@@ -33,7 +33,10 @@ export interface HeadlessEngine {
   readonly script: string;
   /** Ask the script for its own debug lines. */
   readonly debug: boolean;
-  /** Start the engine as an editor, which is the only engine that can make an exporter. */
+  /**
+   * Start the engine as an editor, which is the only engine that can make an exporter and the only
+   * one that leaves a script that is not a tool a placeholder, as the scenes of a write need.
+   */
   readonly editor?: boolean;
   /**
    * The project the run is for where its engine runs on another folder, which gives its slot that

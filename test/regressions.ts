@@ -102564,6 +102564,11 @@ const reparentingScript =
 const notifiedScript =
   'extends Node2D\n\n\nfunc _notification(what: int) -> void:\n\tif what != NOTIFICATION_SCENE_INSTANTIATED:\n\t\treturn\n' +
   '\tvar holder := Node2D.new()\n\tholder.name = "Holder"\n\tadd_child(holder)\n\tvar facing: Node = get_node("Facing")\n\tremove_child(facing)\n\tholder.add_child(facing)\n';
+// A script that is not a tool never runs in an editor, so a setter or an _init changing values as the
+// scene loads leaves what the file holds.
+const settingScript =
+  'extends Node2D\n\n@export var speed: int = 1:\n\tset(value):\n\t\tspeed = value * 10\n\n\n' +
+  'func _init() -> void:\n\trotation = 2.0\n';
 const droppingScript =
   '@tool\nextends Node2D\n\n@export var drop: bool = false:\n\tset(value):\n\t\tdrop = value\n' +
   '\t\tif value and has_node("Facing"):\n\t\t\tget_node("Facing").free()\n';
@@ -102588,23 +102593,44 @@ async function testASceneIsEditedAsSavedWithNoEditor(): Promise<void> {
       'dropper.tscn': twoNodeScene('dropper.gd'),
       'notified.gd': notifiedScript,
       'notified.tscn': twoNodeScene('notified.gd'),
+      'setting.gd': settingScript,
+      'setting.tscn':
+        '[gd_scene format=3]\n\n[ext_resource type="Script" path="res://setting.gd" id="1_s"]\n\n' +
+        '[node name="Page" type="Node2D"]\nscript = ExtResource("1_s")\nspeed = 3\n\n' +
+        '[node name="Facing" type="Node2D" parent="."]\n',
     },
     async ({ call, written, fileOf }) => {
-      // A script answering the instantiate moves Facing before any tool sees it, so every write to
-      // such a scene is refused with the nodes it lacks and the way round, and the file is kept.
+      // A script answering the instantiate never runs, as in an editor, so Facing is where the file
+      // has it and a write under it lands there.
+      await written('scene_node', {
+        op: 'add',
+        scenePath: 'notified.tscn',
+        nodeType: 'Node2D',
+        nodeName: 'Eye',
+        parentNodePath: 'Facing',
+      });
+      await written('scene_node', {
+        op: 'set',
+        scenePath: 'notified.tscn',
+        nodePath: '.',
+        properties: { position: [3, 4] },
+      });
       const notified = fileOf('notified.tscn');
-      for (const args of [
-        { op: 'add', nodeType: 'Node2D', nodeName: 'Eye', parentNodePath: 'Facing' },
-        { op: 'set', nodePath: '.', properties: { position: [3, 4] } },
-      ]) {
-        const said = textOf(await call('scene_node', { ...args, scenePath: 'notified.tscn' })) ?? '';
-        assert.match(
-          said,
-          /^Nothing was written: res:\/\/notified\.tscn holds Facing, which is not in the scene once a headless engine instanced it\. The scene's scripts ran when a headless engine instanced it.*editor_launch with hidden: true/s,
-          said,
-        );
-        assert.equal(fileOf('notified.tscn'), notified, 'and the file is as it was');
-      }
+      assert.match(notified, /\[node name="Eye" type="Node2D" parent="Facing"/, notified);
+      assert.match(notified, /position = Vector2\(3, 4\)/, notified);
+      assert.doesNotMatch(notified, /Holder/, 'the script never ran');
+      // An _init and a setter of such a script never run either, so what the file holds is kept.
+      await written('scene_node', {
+        op: 'add',
+        scenePath: 'setting.tscn',
+        nodeType: 'Node2D',
+        nodeName: 'Eye',
+        parentNodePath: 'Facing',
+      });
+      const setting = fileOf('setting.tscn');
+      assert.match(setting, /\nspeed = 3\n/, setting);
+      assert.doesNotMatch(setting, /rotation|speed = 30/, setting);
+      assert.match(setting, /\[node name="Eye" type="Node2D" parent="Facing"/, setting);
       await written('scene_node', {
         op: 'add',
         scenePath: 'page.tscn',
@@ -102859,7 +102885,8 @@ async function testASceneNodeIsWrittenAndReadWithNoEditor(): Promise<void> {
       });
       assert.deepEqual(
         sets('main.tscn', '[node name="Packed"').toSorted(),
-        ['items = PackedStringArray("a")', 'script = ExtResource', 'unique_name_in_owner = true'],
+        // The script is a placeholder, as in an editor, which knows no type for the property.
+        ['items = ["a"]', 'script = ExtResource', 'unique_name_in_owner = true'],
         fileOf('main.tscn'),
       );
       const packed = parseTextContent(
@@ -104228,24 +104255,18 @@ async function testAScriptThatDoesNotCompileRefusesAWriteWithNoEditor(): Promise
         '[gd_scene format=3]\n\n[ext_resource type="Script" path="res://broken.gd" id="1_broken"]\n\n' +
         '[node name="Broken" type="Node"]\nscript = ExtResource("1_broken")\n\n[node name="Child" type="Node2D" parent="."]\n',
     },
-    async ({ call, fileOf, project }) => {
-      const before = fileOf('broken.tscn');
-      const broken =
-        textOf(
-          await call('scene_node', {
-            op: 'set',
-            scenePath: 'broken.tscn',
-            nodePath: 'Child',
-            properties: { position: [1, 2] },
-          }),
-        ) ?? '';
-      assert.match(
-        broken,
-        /^Nothing was written: the script of Broken did not start when a headless engine instanced res:\/\/broken\.tscn, so the node would be saved without it/,
-        broken,
-      );
-      assert.match(broken, /editor_launch with hidden: true/, broken);
-      assert.equal(fileOf('broken.tscn'), before, 'and the file is as it was');
+    async ({ call, written, fileOf, project }) => {
+      // The scene loads as an editor loads it, which holds a script that does not compile as a
+      // placeholder, so a write to a node beside it keeps the script.
+      await written('scene_node', {
+        op: 'set',
+        scenePath: 'broken.tscn',
+        nodePath: 'Child',
+        properties: { position: [1, 2] },
+      });
+      const saved = fileOf('broken.tscn');
+      assert.match(saved, /script = ExtResource\("1_broken"\)/, saved);
+      assert.match(saved, /position = Vector2\(1, 2\)/, saved);
       // A headless engine compiles the script from its file, so no copy of a class can be behind and
       // the editor's remedy for one is not offered.
       const attached =

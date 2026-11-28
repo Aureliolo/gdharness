@@ -3336,6 +3336,22 @@ const DEPENDED_FAILED = 'Failed to compile depended scripts';
 /** The headless operation that rebuilds the class cache from the declarations on disk. */
 const REFRESH_CLASS_CACHE = 'refresh_class_cache';
 
+/** The editor tools that make a scene or a resource from nothing, so that no scene of the caller's is opened. */
+const TOOLS_THAT_OPEN_NO_SCENE: ReadonlySet<string> = new Set([
+  'create_scene',
+  'create_resource',
+  'modify_resource',
+  'create_shader',
+  'set_theme_color',
+  'set_theme_font_size',
+  'remove_theme_item',
+  'create_tileset',
+]);
+
+function opensAScene(command: unknown): boolean {
+  return typeof command === 'string' && !TOOLS_THAT_OPEN_NO_SCENE.has(command);
+}
+
 /**
  * [param errors] as the answer holds them: every error of a script's own in full, and the scripts
  * that failed only because one they depend on did as their paths alone.
@@ -9479,7 +9495,15 @@ export class GodotServer {
     }
     this.logDebug(`Running ${operation} in ${projectPath}: ${JSON.stringify(params)}`);
     const outcome = await runOperation(
-      { godotPath: engine.value, script: this.operationsScript, debug: DEBUG_MODE },
+      {
+        godotPath: engine.value,
+        script: this.operationsScript,
+        debug: DEBUG_MODE,
+        // A tool that opens a scene the caller's file holds loads it as an editor does, with the
+        // scripts that are not tools left as placeholders, which only an engine started as the
+        // editor does.
+        ...(operation === 'run_editor_tool' && opensAScene(params['command']) ? { editor: true } : {}),
+      },
       operation,
       params,
       projectPath,

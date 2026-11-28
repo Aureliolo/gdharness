@@ -1,3 +1,4 @@
+@tool
 extends RefCounted
 ## The editor addon's scene and resource tools, run by a headless engine for a project no editor
 ## serves.
@@ -5,6 +6,9 @@ extends RefCounted
 ## They are the editor's own scripts, loaded from beside these operations in the package, so a write
 ## made here passes the same checks and answers in the same shape. What the engine does that an
 ## editor does not, running every script, is put back in scene_file.gd and headless_check.gd.
+## A tool that opens a scene is run by an engine started with --editor, which leaves a script that is
+## not a tool as a placeholder as an editor does, so that put-back is for the rest. The tool scripts
+## are tools themselves because an editor instances nothing else.
 
 const GdhAnimationStates = preload("../addons/gdharness_editor/tools/animation_states.gd")
 const GdhAnimationTools = preload("../addons/gdharness_editor/tools/animation_tools.gd")
@@ -60,6 +64,7 @@ static func run(params: Dictionary) -> Dictionary:
 	if not given is Dictionary:
 		return { "ok": false, "error": "arguments must be an object." }
 	var arguments: Dictionary = given
+	GdhSceneFile.operating = true
 	var tools: Node = null
 	if command in SCENE_COMMANDS:
 		tools = GdhSceneTools.new()
