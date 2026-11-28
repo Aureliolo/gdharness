@@ -6,9 +6,9 @@ extends RefCounted
 ## They are the editor's own scripts, loaded from beside these operations in the package, so a write
 ## made here passes the same checks and answers in the same shape. What the engine does that an
 ## editor does not, running every script, is put back in scene_file.gd and headless_check.gd.
-## A tool that opens a scene is run by an engine started with --editor, which leaves a script that is
-## not a tool as a placeholder as an editor does, so that put-back is for the rest. The tool scripts
-## are tools themselves because an editor instances nothing else.
+## A tool that opens a scene is run by an engine started with --editor, which leaves a script that
+## is not a tool as a placeholder as an editor does, so that put-back is for the rest. The tool
+## scripts are tools themselves because an editor instances nothing else.
 
 const GdhAnimationStates = preload("../addons/gdharness_editor/tools/animation_states.gd")
 const GdhAnimationTools = preload("../addons/gdharness_editor/tools/animation_tools.gd")
