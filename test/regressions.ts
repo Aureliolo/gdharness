@@ -102716,6 +102716,86 @@ async function testASceneWhoseScriptsChangeNothingIsWrittenByOneEngine(): Promis
   );
 }
 
+const sheetScene =
+  '[gd_scene format=3]\n\n[node name="Sheet" type="Control" unique_id=500]\n\n' +
+  '[node name="Scroll" type="Control" parent="." unique_id=501]\n\n' +
+  '[node name="Column" type="Control" parent="Scroll" unique_id=502]\n\n' +
+  '[node name="Lead" type="Control" parent="Scroll/Column" unique_id=503]\n';
+const itemScene = '[gd_scene format=3]\n\n[node name="Item" type="Label" unique_id=600]\n';
+const pageFrameScene =
+  '[gd_scene format=3]\n\n[ext_resource type="PackedScene" path="res://sheet.tscn" id="1_s"]\n\n' +
+  '[node name="Frame" type="Control" unique_id=100]\n\n' +
+  '[node name="Stack" type="Control" parent="." unique_id=101]\n\n' +
+  '[node name="Sheet" parent="Stack" unique_id=102 instance=ExtResource("1_s")]\n\n' +
+  '[node name="Body" type="VBoxContainer" parent="Stack/Sheet/Scroll/Column/Lead" unique_id=700]\n';
+const quietScript =
+  'extends Control\n\n\nfunc _notification(what: int) -> void:\n\tif what == NOTIFICATION_SCENE_INSTANTIATED:\n\t\tpass\n';
+const dossierScene =
+  '[gd_scene format=3]\n\n[ext_resource type="Script" path="res://quiet.gd" id="1_q"]\n' +
+  '[ext_resource type="PackedScene" path="res://page_frame.tscn" id="2_f"]\n' +
+  '[ext_resource type="PackedScene" path="res://item.tscn" id="3_i"]\n\n' +
+  '[node name="Dossier" type="Control" unique_id=1]\nscript = ExtResource("1_q")\n\n' +
+  '[node name="Ground" parent="." unique_id=200 instance=ExtResource("2_f")]\n\n' +
+  '[node name="Parts" type="VBoxContainer" parent="Ground/Stack/Sheet/Scroll/Column/Lead/Body" unique_id=300 parent_id_path=PackedInt32Array(200, 700)]\n\n' +
+  [1, 2, 3, 4, 5]
+    .map(
+      (n) =>
+        `[node name="Item${n}" parent="Ground/Stack/Sheet/Scroll/Column/Lead/Body/Parts" unique_id=${310 + n} parent_id_path=PackedInt32Array(200, 700, 300) instance=ExtResource("3_i")]\n`,
+    )
+    .join('\n') +
+  '\n[editable path="Ground"]\n';
+
+/** A write to a scene's root keeps the nodes the scene adds under an instance nested in an instance. */
+async function testNodesAddedUnderANestedInstanceSurviveAWriteWithNoEditor(): Promise<void> {
+  await withASceneProject(
+    'under-instance',
+    {
+      'sheet.tscn': sheetScene,
+      'item.tscn': itemScene,
+      'page_frame.tscn': pageFrameScene,
+      'quiet.gd': quietScript,
+      'dossier.tscn': dossierScene,
+    },
+    async ({ call, fileOf }) => {
+      const before = fileOf('dossier.tscn');
+      const said = textOf(
+        await call('scene_node', {
+          op: 'set',
+          scenePath: 'dossier.tscn',
+          nodePath: '.',
+          addGroups: ['turned'],
+        }),
+      );
+      const after = fileOf('dossier.tscn');
+      assert.match(
+        said ?? '',
+        /^Nothing was written: saving would leave out Ground\/Stack\/Sheet\/Scroll\/Column\/Lead\/Body\/Parts, .*Item5, which res:\/\/dossier\.tscn added under Ground\/Stack\/Sheet,.*Set editableChildren to true on Ground\/Stack\/Sheet first/s,
+        said ?? '',
+      );
+      assert.equal(after, before, 'the file is as it was');
+      // Marked editable, the same write keeps every node.
+      await call('scene_node', {
+        op: 'set',
+        scenePath: 'dossier.tscn',
+        nodePath: 'Ground/Stack/Sheet',
+        editableChildren: true,
+      });
+      const marked = await call('scene_node', {
+        op: 'set',
+        scenePath: 'dossier.tscn',
+        nodePath: '.',
+        addGroups: ['turned'],
+      });
+      const kept = fileOf('dossier.tscn');
+      assert.match(kept, /groups=\["turned"\]/, textOf(marked) ?? kept);
+      assert.match(kept, /\[editable path="Ground\/Stack\/Sheet"\]/, kept);
+      for (const name of ['Parts', 'Item1', 'Item2', 'Item3', 'Item4', 'Item5']) {
+        assert.match(kept, new RegExp(`\\[node name="${name}"`), kept);
+      }
+    },
+  );
+}
+
 const staleShaderScene =
   '[gd_scene format=3]\n\n[ext_resource type="Shader" path="res://s.gdshader" id="1_s"]\n\n' +
   '[sub_resource type="ShaderMaterial" id="ShaderMaterial_a"]\nshader = ExtResource("1_s")\n' +
@@ -120048,6 +120128,7 @@ const TESTS: (() => void | Promise<void>)[] = [
   testASceneMovedByANotifiedScriptIsWrittenAsFiledWithNoEditor,
   testASceneWithASetterIsWrittenAsFiledWithNoEditor,
   testASceneWhoseScriptsChangeNothingIsWrittenByOneEngine,
+  testNodesAddedUnderANestedInstanceSurviveAWriteWithNoEditor,
   testAStaleShaderParameterIsUnset,
   testAWriteKeepsAShaderParameterTheShaderLacks,
   testAConnectionIsWrittenAndJudgedAgainstItsMethodWithNoEditor,

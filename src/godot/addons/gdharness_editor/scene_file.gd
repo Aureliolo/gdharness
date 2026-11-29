@@ -322,6 +322,45 @@ func _dropped() -> PackedStringArray:
 	return gone
 
 
+## The instances inside this scene that hold nodes the scene adds but are not marked editable, as
+## paths from the root, with the paths of those nodes. Godot's save stops at an instance that is not
+## editable here, so it leaves everything the scene adds beneath it out. Such a file loads whole.
+func _under_closed_instances() -> Dictionary:
+	var closed: Dictionary = {}
+	for node: Node in root.find_children("*", "", true, true):
+		if node.owner != root or _removed.has(node.get_instance_id()):
+			continue
+		var above: Node = node.get_parent()
+		while above != root:
+			if above.owner != root and not root.is_editable_instance(above.owner):
+				var at: String = path_of(above.owner)
+				var names: PackedStringArray = closed.get_or_add(at, PackedStringArray())
+				var _added: bool = names.append(path_of(node))
+				closed[at] = names
+				break
+			above = above.get_parent()
+	return closed
+
+
+## Why a save is refused for nodes under instances not marked editable, or "".
+func _closed_instances_said() -> String:
+	var closed: Dictionary = _under_closed_instances()
+	if closed.is_empty():
+		return ""
+	var lost: PackedStringArray = []
+	for names: PackedStringArray in closed.values():
+		lost.append_array(names)
+	var where: String = ", ".join(closed.keys())
+	return (
+		(
+			"Nothing was written: saving would leave out %s, which %s added under %s, and Godot "
+			+ "saves nothing below an instance that is not marked editable in the scene. Set "
+			+ "editableChildren to true on %s first, which keeps them."
+		)
+		% [", ".join(lost), path, where, where]
+	)
+
+
 ## Why an open outside an editor is refused after the load, or "".
 func _unsettled_on_open(for_writing: bool, failed: GdhHeadlessCheck.GdhParseErrors) -> String:
 	if for_writing:
@@ -1811,19 +1850,30 @@ func write(check: Callable = Callable()) -> Dictionary:
 	return written
 
 
-func _write(check: Callable) -> Dictionary:
+## Why a save would hold fewer nodes than the file did, or "".
+func _lost_said() -> String:
+	var closed: String = _closed_instances_said()
+	if not closed.is_empty():
+		return closed
 	var dropped: PackedStringArray = _dropped()
-	if not dropped.is_empty():
-		scripts_changed = true
-		return refuse(
-			(
-				"Nothing was written: saving would hold fewer nodes than %s did when it was read, "
-				+ "and this call removes none of them. Missing: %s. A script that is a tool "
-				+ "probably takes them out as the scene loads, and an editor saves the scene the "
-				+ "same way, so change that script first. %s"
-			)
-			% [path, ", ".join(dropped), _scripts_ran_said()]
+	if dropped.is_empty():
+		return ""
+	scripts_changed = true
+	return (
+		(
+			"Nothing was written: saving would hold fewer nodes than %s did when it was read, "
+			+ "and this call removes none of them. Missing: %s. A script that is a tool "
+			+ "probably takes them out as the scene loads, and an editor saves the scene the "
+			+ "same way, so change that script first. %s"
 		)
+		% [path, ", ".join(dropped), _scripts_ran_said()]
+	)
+
+
+func _write(check: Callable) -> Dictionary:
+	var lost: String = _lost_said()
+	if not lost.is_empty():
+		return refuse(lost)
 	var packed: PackedScene = PackedScene.new()
 	var packing: Error = packed.pack(root)
 	if packing != OK:
