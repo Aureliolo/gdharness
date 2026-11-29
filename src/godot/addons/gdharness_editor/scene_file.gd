@@ -50,6 +50,9 @@ static var scan_due: bool = false
 ## Whether an engine started only to run one operation holds the scenes, with an editor's own hint
 ## on and no editor to serve. The editor's tabs, file list and scan do not exist there.
 static var operating: bool = false
+## Whether a refusal of this call was for what the scene's own scripts changed as it was instanced,
+## which the call's answer says so that an engine started as the editor can try the write.
+static var scripts_changed: bool = false
 ## What the saves of a call wrote on nodes it did not ask to change, differently from their file,
 ## gathered for that call's answer as [method _also_saved] finds them.
 static var also_saved: Array[Dictionary] = []
@@ -176,19 +179,18 @@ func open(scene_path: String, for_writing: bool) -> Dictionary:
 	if for_writing and not editor_serves():
 		var moved: PackedStringArray = _missing_on_open()
 		if not moved.is_empty():
+			scripts_changed = true
 			return refuse(
 				(
-					"Nothing was written: %s holds %s, which %s not in the scene once it was "
-					+ "instanced. A script that is a tool probably moves or frees it as the scene "
-					+ "loads, and an editor holds the scene the same way, so change that script "
-					+ "first. %s"
+					"Nothing was written: %s holds %s, which %s not in the scene once %s. %s"
+					% [
+						path,
+						", ".join(moved),
+						"is" if moved.size() == 1 else "are",
+						_instanced_said(),
+						_scripts_ran_said(true),
+					]
 				)
-				% [
-					path,
-					", ".join(moved),
-					"is" if moved.size() == 1 else "are",
-					_scripts_ran_said(true),
-				]
 			)
 	_note_loaded(root)
 	if not Engine.is_editor_hint():
@@ -258,6 +260,17 @@ func _missing_on_open() -> PackedStringArray:
 		if _node_at(at) == null:
 			var _added: bool = moved.append(_relative(at))
 	return moved
+
+
+## How a scene's nodes came to be missing, for the engine that instanced it. An editor's engine
+## runs the scripts that are tools only, so its answer names that script as the thing to change.
+func _instanced_said() -> String:
+	if Engine.is_editor_hint():
+		return (
+			"it was instanced. A script that is a tool probably moves or frees it as the scene "
+			+ "loads, and an editor holds the scene the same way, so change that script first"
+		)
+	return "a headless engine instanced it"
 
 
 ## Why a node can be missing from a scene a headless engine instanced, and the way round it, or ""
@@ -1801,6 +1814,7 @@ func write(check: Callable = Callable()) -> Dictionary:
 func _write(check: Callable) -> Dictionary:
 	var dropped: PackedStringArray = _dropped()
 	if not dropped.is_empty():
+		scripts_changed = true
 		return refuse(
 			(
 				"Nothing was written: saving would hold fewer nodes than %s did when it was read, "
@@ -2297,6 +2311,8 @@ func _settled(packed: PackedScene) -> Array:
 	if first[1] is Array:
 		var names: Array = first[1]
 		named = str(names[0])
+	# A script that did not start is not one an editor would run either way, so it stays refused.
+	scripts_changed = named != "script"
 	return [null, _stray_text(stray_node, named)]
 
 

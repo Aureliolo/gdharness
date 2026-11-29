@@ -35,7 +35,7 @@ export interface HeadlessEngine {
   readonly debug: boolean;
   /**
    * Start the engine as an editor, which is the only engine that can make an exporter and the only
-   * one that leaves a script that is not a tool a placeholder, as the scenes of a write need.
+   * one that leaves a script that is not a tool a placeholder.
    */
   readonly editor?: boolean;
   /**
@@ -81,7 +81,12 @@ export type HeadlessOutcome =
       /** How the engine ended when it did not exit cleanly after writing its answer. */
       readonly afterAnswer?: string;
     })
-  | (Reported & { readonly ok: false; readonly message: string });
+  | (Reported & {
+      readonly ok: false;
+      readonly message: string;
+      /** The refusal was of a write the scene's own scripts changed as it was instanced. */
+      readonly scriptsChanged?: true;
+    });
 
 /**
  * The script reads its parameters in snake_case, the tools take them in camelCase. Only the
@@ -672,6 +677,10 @@ function judgedOutcome(
   // the exit status says.
   if (answer.kind === 'none') {
     return unansweredOutcome(operation, ran, seen);
+  }
+  if (answer.payload['scriptsChangedAtInstance'] === true) {
+    const refused = unansweredOutcome(operation, ran, seen);
+    return refused.ok ? refused : { ...refused, scriptsChanged: true };
   }
   const fault = scriptFault(problems, engine.script);
   if (fault !== undefined) {
