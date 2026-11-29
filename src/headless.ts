@@ -33,7 +33,10 @@ export interface HeadlessEngine {
   readonly script: string;
   /** Ask the script for its own debug lines. */
   readonly debug: boolean;
-  /** Start the engine as an editor, which is the only engine that can make an exporter. */
+  /**
+   * Start the engine as an editor, which is the only engine that can make an exporter and the only
+   * one that leaves a script that is not a tool a placeholder.
+   */
   readonly editor?: boolean;
   /**
    * The project the run is for where its engine runs on another folder, which gives its slot that
@@ -78,7 +81,12 @@ export type HeadlessOutcome =
       /** How the engine ended when it did not exit cleanly after writing its answer. */
       readonly afterAnswer?: string;
     })
-  | (Reported & { readonly ok: false; readonly message: string });
+  | (Reported & {
+      readonly ok: false;
+      readonly message: string;
+      /** The refusal was of a write the scene's own scripts changed as it was instanced. */
+      readonly scriptsChanged?: true;
+    });
 
 /**
  * The script reads its parameters in snake_case, the tools take them in camelCase. Only the
@@ -654,7 +662,7 @@ function judgedOutcome(
   ran: EngineRun,
   answer: ReturnType<typeof answerIn>,
 ): HeadlessOutcome {
-  const seen = operationLogOf(ran);
+  const seen = operationLogOf(ran, engine.editor === true);
   const { problems, afterAnswered } = seen;
 
   if (answer.kind === 'unreadable') {
@@ -669,6 +677,10 @@ function judgedOutcome(
   // the exit status says.
   if (answer.kind === 'none') {
     return unansweredOutcome(operation, ran, seen);
+  }
+  if (answer.payload['scriptsChangedAtInstance'] === true) {
+    const refused = unansweredOutcome(operation, ran, seen);
+    return refused.ok ? refused : { ...refused, scriptsChanged: true };
   }
   const fault = scriptFault(problems, engine.script);
   if (fault !== undefined) {
@@ -707,8 +719,18 @@ type Asides = Pick<
   'afterAnswerMessages' | 'afterAnswerOmitted' | 'beforeOperationMessages' | 'beforeOperationOmitted'
 >;
 
-function operationLogOf(ran: EngineRun): OperationLog {
-  const everything = withoutAsides(ran.log.everything());
+/**
+ * What an engine started as the editor says as it ends, whatever it ran: it aborts the file scan it
+ * began and reports its own windowless servers and the objects it held as leaked. None of it is
+ * about the operation or the project, and it came back with every answer.
+ */
+const EDITOR_EXIT_NOISE =
+  /^Scan thread aborted\.\.\.$|^\d+ RID allocations of type .* were leaked at exit\.$|^\d+ RIDs of type ".*" were leaked\.$|^\d+ ObjectDB instances were leaked at exit/;
+
+function operationLogOf(ran: EngineRun, editor: boolean): OperationLog {
+  const everything = withoutAsides(ran.log.everything()).filter(
+    (entry) => !editor || !EDITOR_EXIT_NOISE.test(entry.text),
+  );
   const marked = (text: string): number =>
     everything.findIndex((entry) => entry.source === 'stderr' && entry.text === text);
   const answered = marked(ANSWERED);

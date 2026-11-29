@@ -47,6 +47,12 @@ const MOST_LINKS: int = 40
 ## Whether a scan asked for through [method scan_later] is still to start, which a caller waiting
 ## for the editor's files to settle has to wait through as well.
 static var scan_due: bool = false
+## Whether an engine started only to run one operation holds the scenes, with an editor's own hint
+## on and no editor to serve. The editor's tabs, file list and scan do not exist there.
+static var operating: bool = false
+## Whether a refusal of this call was for what the scene's own scripts changed as it was instanced,
+## which the call's answer says so that an engine started as the editor can try the write.
+static var scripts_changed: bool = false
 ## What the saves of a call wrote on nodes it did not ask to change, differently from their file,
 ## gathered for that call's answer as [method _also_saved] finds them.
 static var also_saved: Array[Dictionary] = []
@@ -170,20 +176,21 @@ func open(scene_path: String, for_writing: bool) -> Dictionary:
 	if for_writing:
 		_unmade = _unmade_connections(_state)
 	_note_filed(for_writing)
-	if for_writing and not Engine.is_editor_hint():
+	if for_writing and not editor_serves():
 		var moved: PackedStringArray = _missing_on_open()
 		if not moved.is_empty():
+			scripts_changed = true
 			return refuse(
 				(
-					"Nothing was written: %s holds %s, which %s not in the scene once a headless "
-					+ "engine instanced it. %s"
+					"Nothing was written: %s holds %s, which %s not in the scene once %s. %s"
+					% [
+						path,
+						", ".join(moved),
+						"is" if moved.size() == 1 else "are",
+						_instanced_said(),
+						_scripts_ran_said(true),
+					]
 				)
-				% [
-					path,
-					", ".join(moved),
-					"is" if moved.size() == 1 else "are",
-					_scripts_ran_said(true),
-				]
 			)
 	_note_loaded(root)
 	if not Engine.is_editor_hint():
@@ -191,6 +198,12 @@ func open(scene_path: String, for_writing: bool) -> Dictionary:
 		if not unsettled.is_empty():
 			return refuse(("Nothing was written: " if for_writing else "Not read: ") + unsettled)
 	return {}
+
+
+## Whether an editor is running that [code]EditorInterface[/code] answers for, as against an engine
+## that took the editor's hint to load scenes as an editor does.
+static func editor_serves() -> bool:
+	return Engine.is_editor_hint() and not operating
 
 
 ## Why a write to the scene at [member path] is refused before it loads, or "": the path spells
@@ -247,6 +260,17 @@ func _missing_on_open() -> PackedStringArray:
 		if _node_at(at) == null:
 			var _added: bool = moved.append(_relative(at))
 	return moved
+
+
+## How a scene's nodes came to be missing, for the engine that instanced it. An editor's engine
+## runs the scripts that are tools only, so its answer names that script as the thing to change.
+func _instanced_said() -> String:
+	if Engine.is_editor_hint():
+		return (
+			"it was instanced. A script that is a tool probably moves or frees it as the scene "
+			+ "loads, and an editor holds the scene the same way, so change that script first"
+		)
+	return "a headless engine instanced it"
 
 
 ## Why a node can be missing from a scene a headless engine instanced, and the way round it, or ""
@@ -1027,7 +1051,7 @@ static func _within(held: Variant, top: Node) -> bool:
 
 ## Why [param scene_path] cannot be written while the editor has it open, or "".
 static func unsaved_in_editor(scene_path: String) -> String:
-	if not Engine.is_editor_hint() or not EditorInterface.get_unsaved_scenes().has(scene_path):
+	if not editor_serves() or not EditorInterface.get_unsaved_scenes().has(scene_path):
 		return ""
 	return (
 		(
@@ -1547,7 +1571,7 @@ static func script_at(script_path: String) -> Variant:
 static func uncompiled(script: Script, script_path: String) -> String:
 	if not str(script.get_instance_base_type()).is_empty():
 		return ""
-	if not Engine.is_editor_hint():
+	if not editor_serves():
 		return (
 			(
 				"%s does not compile, so it cannot be attached. script_diagnostics on it gives the "
@@ -1790,6 +1814,7 @@ func write(check: Callable = Callable()) -> Dictionary:
 func _write(check: Callable) -> Dictionary:
 	var dropped: PackedStringArray = _dropped()
 	if not dropped.is_empty():
+		scripts_changed = true
 		return refuse(
 			(
 				"Nothing was written: saving would hold fewer nodes than %s did when it was read, "
@@ -2153,7 +2178,7 @@ static func refresh(scene_path: String) -> void:
 		var _replaced: Resource = ResourceLoader.load(
 			scene_path, "", ResourceLoader.CACHE_MODE_REPLACE
 		)
-	if not Engine.is_editor_hint():
+	if not editor_serves():
 		return
 	scan_later()
 	if EditorInterface.get_open_scenes().has(scene_path):
@@ -2236,7 +2261,7 @@ static func _found_progress(top: Node) -> Node:
 ## Whether the editor holds unsaved changes to [param scene_path], for a read to say that the file
 ## it answers from is not what the editor shows.
 static func unsaved(scene_path: String) -> bool:
-	return Engine.is_editor_hint() and EditorInterface.get_unsaved_scenes().has(scene_path)
+	return editor_serves() and EditorInterface.get_unsaved_scenes().has(scene_path)
 
 
 ## [param packed] with what the scene's scripts changed put back, as [pack, ""], or [null, why not].
@@ -2286,6 +2311,8 @@ func _settled(packed: PackedScene) -> Array:
 	if first[1] is Array:
 		var names: Array = first[1]
 		named = str(names[0])
+	# A script that did not start is not one an editor would run either way, so it stays refused.
+	scripts_changed = named != "script"
 	return [null, _stray_text(stray_node, named)]
 
 

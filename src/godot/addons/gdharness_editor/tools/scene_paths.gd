@@ -188,7 +188,7 @@ func _saved(file: String) -> String:
 	var saving: Error = GdhSceneUids.save_keeping_uid(resource, file)
 	if saving != OK:
 		return "Failed to save %s: %s" % [file, error_string(saving)]
-	if Engine.is_editor_hint():
+	if GdhSceneFile.editor_serves():
 		EditorInterface.get_resource_filesystem().update_file(file)
 	return ""
 

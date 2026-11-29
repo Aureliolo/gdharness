@@ -102564,6 +102564,15 @@ const reparentingScript =
 const notifiedScript =
   'extends Node2D\n\n\nfunc _notification(what: int) -> void:\n\tif what != NOTIFICATION_SCENE_INSTANTIATED:\n\t\treturn\n' +
   '\tvar holder := Node2D.new()\n\tholder.name = "Holder"\n\tadd_child(holder)\n\tvar facing: Node = get_node("Facing")\n\tremove_child(facing)\n\tholder.add_child(facing)\n';
+// A script that is not a tool never runs in an editor, so a setter changing a value as the scene
+// loads leaves what the file holds.
+const setterScript = 'extends Node2D\n\n@export var speed: int = 1:\n\tset(value):\n\t\tspeed = value * 10\n';
+// A tool runs in an editor and in a plain engine alike, and notes which one instanced it.
+const markingScript =
+  '@tool\nextends Node2D\n\n\nfunc _init() -> void:\n\tvar at: String = "res://runs.txt"\n' +
+  '\tvar held: String = FileAccess.get_file_as_string(at) if FileAccess.file_exists(at) else ""\n' +
+  '\tvar out: FileAccess = FileAccess.open(at, FileAccess.WRITE)\n' +
+  '\tout.store_string(held + ("editor" if Engine.is_editor_hint() else "plain") + "\\n")\n';
 const droppingScript =
   '@tool\nextends Node2D\n\n@export var drop: bool = false:\n\tset(value):\n\t\tdrop = value\n' +
   '\t\tif value and has_node("Facing"):\n\t\t\tget_node("Facing").free()\n';
@@ -102586,25 +102595,8 @@ async function testASceneIsEditedAsSavedWithNoEditor(): Promise<void> {
       'page.tscn': twoNodeScene('page.gd'),
       'dropper.gd': droppingScript,
       'dropper.tscn': twoNodeScene('dropper.gd'),
-      'notified.gd': notifiedScript,
-      'notified.tscn': twoNodeScene('notified.gd'),
     },
     async ({ call, written, fileOf }) => {
-      // A script answering the instantiate moves Facing before any tool sees it, so every write to
-      // such a scene is refused with the nodes it lacks and the way round, and the file is kept.
-      const notified = fileOf('notified.tscn');
-      for (const args of [
-        { op: 'add', nodeType: 'Node2D', nodeName: 'Eye', parentNodePath: 'Facing' },
-        { op: 'set', nodePath: '.', properties: { position: [3, 4] } },
-      ]) {
-        const said = textOf(await call('scene_node', { ...args, scenePath: 'notified.tscn' })) ?? '';
-        assert.match(
-          said,
-          /^Nothing was written: res:\/\/notified\.tscn holds Facing, which is not in the scene once a headless engine instanced it\. The scene's scripts ran when a headless engine instanced it.*editor_launch with hidden: true/s,
-          said,
-        );
-        assert.equal(fileOf('notified.tscn'), notified, 'and the file is as it was');
-      }
       await written('scene_node', {
         op: 'add',
         scenePath: 'page.tscn',
@@ -102650,6 +102642,76 @@ async function testASceneIsEditedAsSavedWithNoEditor(): Promise<void> {
         refused,
       );
       assert.equal(fileOf('dropper.tscn'), before, 'and the file is as it was');
+    },
+  );
+}
+
+const addEye = {
+  op: 'add',
+  nodeType: 'Node2D',
+  nodeName: 'Eye',
+  parentNodePath: 'Facing',
+};
+
+/**
+ * A script answering the instantiate never runs in an editor, so Facing is where the file has it
+ * and a write under it lands there. The plain engine runs it and refuses, and an engine started as
+ * the editor writes.
+ */
+async function testASceneMovedByANotifiedScriptIsWrittenAsFiledWithNoEditor(): Promise<void> {
+  await withASceneProject(
+    'notified',
+    { 'notified.gd': notifiedScript, 'notified.tscn': twoNodeScene('notified.gd') },
+    async ({ written, fileOf }) => {
+      await written('scene_node', { ...addEye, scenePath: 'notified.tscn' });
+      await written('scene_node', {
+        op: 'set',
+        scenePath: 'notified.tscn',
+        nodePath: '.',
+        properties: { position: [3, 4] },
+      });
+      const notified = fileOf('notified.tscn');
+      assert.match(notified, /\[node name="Eye" type="Node2D" parent="Facing"/, notified);
+      assert.match(notified, /position = Vector2\(3, 4\)/, notified);
+      assert.doesNotMatch(notified, /Holder/, 'the script never ran');
+    },
+  );
+}
+
+/** A setter that is not a tool never runs in an editor, so the value the file holds is kept. */
+async function testASceneWithASetterIsWrittenAsFiledWithNoEditor(): Promise<void> {
+  await withASceneProject(
+    'setter',
+    {
+      'setter.gd': setterScript,
+      'setter.tscn':
+        '[gd_scene format=3]\n\n[ext_resource type="Script" path="res://setter.gd" id="1_s"]\n\n' +
+        '[node name="Page" type="Node2D"]\nscript = ExtResource("1_s")\nspeed = 3\n\n' +
+        '[node name="Facing" type="Node2D" parent="."]\n',
+    },
+    async ({ written, fileOf }) => {
+      await written('scene_node', { ...addEye, scenePath: 'setter.tscn' });
+      const setter = fileOf('setter.tscn');
+      assert.match(setter, /\nspeed = 3\n/, setter);
+      assert.doesNotMatch(setter, /speed = 30/, setter);
+      assert.match(setter, /\[node name="Eye" type="Node2D" parent="Facing"/, setter);
+    },
+  );
+}
+
+/**
+ * A scene whose scripts change nothing as it loads is written by the plain engine alone, so the
+ * try on an editor's engine is for the scenes above and no others.
+ */
+async function testASceneWhoseScriptsChangeNothingIsWrittenByOneEngine(): Promise<void> {
+  await withASceneProject(
+    'marking',
+    { 'marking.gd': markingScript, 'marking.tscn': twoNodeScene('marking.gd') },
+    async ({ written, fileOf }) => {
+      await written('scene_node', { ...addEye, scenePath: 'marking.tscn' });
+      assert.match(fileOf('marking.tscn'), /\[node name="Eye"/, fileOf('marking.tscn'));
+      // The plain engine instances it more than once, and an editor's engine not at all.
+      assert.match(fileOf('runs.txt'), /^(plain\n)+$/, fileOf('runs.txt'));
     },
   );
 }
@@ -119983,6 +120045,9 @@ const TESTS: (() => void | Promise<void>)[] = [
   testAServerThatDiesMidCallSaysHowItEnded,
   testASceneNodeIsWrittenAndReadWithNoEditor,
   testASceneIsEditedAsSavedWithNoEditor,
+  testASceneMovedByANotifiedScriptIsWrittenAsFiledWithNoEditor,
+  testASceneWithASetterIsWrittenAsFiledWithNoEditor,
+  testASceneWhoseScriptsChangeNothingIsWrittenByOneEngine,
   testAStaleShaderParameterIsUnset,
   testAWriteKeepsAShaderParameterTheShaderLacks,
   testAConnectionIsWrittenAndJudgedAgainstItsMethodWithNoEditor,

@@ -19,7 +19,7 @@ static func save_keeping_uid(resource: Resource, asked_path: String) -> Error:
 	var file_path: String = GdhSceneFile.written_at(asked_path)
 	if file_path.get_extension().to_lower() != asked_path.get_extension().to_lower():
 		return _saved_beside(resource, asked_path, file_path)
-	if Engine.is_editor_hint():
+	if GdhSceneFile.editor_serves():
 		var saved: Error = ResourceSaver.save(resource, file_path)
 		return saved if saved != OK else _as_the_editor_writes(file_path)
 	var uid: int = uid_in(file_path)
@@ -131,7 +131,7 @@ static func reference_uid(named: String) -> String:
 ## cache holds nothing for it: a file made since the project was last scanned, whose uid the cache
 ## learns from the next scan. Not a file whose uid the cache gives to another, which a scan leaves.
 static func note_by_path(named: String) -> void:
-	if Engine.is_editor_hint() or not FileAccess.file_exists(named) or by_path.has(named):
+	if GdhSceneFile.editor_serves() or not FileAccess.file_exists(named) or by_path.has(named):
 		return
 	var own: int = uid_in(named)
 	if own == ResourceUID.INVALID_ID and FileAccess.file_exists(named + ".uid"):

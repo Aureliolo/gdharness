@@ -1298,7 +1298,7 @@ static func _unwritten(scene: GdhSceneFile, branch_path: String, why: String) ->
 	if scene != null:
 		scene.close()
 	var _removed: Error = DirAccess.remove_absolute(branch_path)
-	if Engine.is_editor_hint():
+	if GdhSceneFile.editor_serves():
 		GdhSceneFile.scan_later()
 	return { "ok": false, "error": why }
 
@@ -2053,7 +2053,7 @@ func get_node_properties(args: Dictionary) -> Dictionary:
 		answer["placeholder"] = node.get_scene_instance_load_placeholder()
 	scene.close()
 	# Only an editor holds anything unsaved. A headless engine answering false would say it looked.
-	if Engine.is_editor_hint():
+	if GdhSceneFile.editor_serves():
 		answer["unsavedInEditor"] = GdhSceneFile.unsaved(scene_path)
 	answer.merge(cells)
 	# An empty answer read as a node with nothing on it, rather than one with nothing changed.
@@ -2212,7 +2212,7 @@ func save_scene(args: Dictionary) -> Dictionary:
 
 ## The root of [param scene_path] in the editor's tab for it, or null when no tab holds it.
 static func _open_root(scene_path: String) -> Node:
-	if not Engine.is_editor_hint():
+	if not GdhSceneFile.editor_serves():
 		return null
 	for open: Node in EditorInterface.get_open_scene_roots():
 		if open.scene_file_path == scene_path:
@@ -2222,7 +2222,7 @@ static func _open_root(scene_path: String) -> Node:
 
 ## Whether [param args] ask for the editor's copy of a scene, which only an editor has.
 static func _asked_of_the_editor(args: Dictionary) -> bool:
-	return Engine.is_editor_hint() and str(args.get("from", "")) == "editor"
+	return GdhSceneFile.editor_serves() and str(args.get("from", "")) == "editor"
 
 
 ## Saves the editor's own copy of [param scene_path] through the editor, which is what its Save

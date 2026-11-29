@@ -9478,12 +9478,26 @@ export class GodotServer {
       return rebuilt.outcome;
     }
     this.logDebug(`Running ${operation} in ${projectPath}: ${JSON.stringify(params)}`);
-    const outcome = await runOperation(
-      { godotPath: engine.value, script: this.operationsScript, debug: DEBUG_MODE },
-      operation,
-      params,
-      projectPath,
-    );
+    const run = (editor: boolean): Promise<HeadlessOutcome> =>
+      runOperation(
+        {
+          godotPath: engine.value,
+          script: this.operationsScript,
+          debug: DEBUG_MODE,
+          ...(editor ? { editor: true } : {}),
+        },
+        operation,
+        params,
+        projectPath,
+      );
+    let outcome = await run(false);
+    // The plain engine runs every script of a scene as it instances it, which an editor does for
+    // tool scripts only. A write it refused because those scripts changed the scene is run once
+    // more by an engine started as the editor, which answers either the write or a refusal worded
+    // for a tool script.
+    if (operation === 'run_editor_tool' && !outcome.ok && outcome.scriptsChanged === true) {
+      outcome = await run(true);
+    }
     const told: HeadlessOutcome =
       outcome.ok && rebuilt.listed.length > 0
         ? { ...outcome, payload: { ...outcome.payload, classesRebuiltFirst: rebuilt.listed } }

@@ -141,7 +141,7 @@ static func _bake_notes(
 		notes["note"] = _why_empty(held, flat, parsed)
 	elif flat and not parsed:
 		notes["note"] = _nothing_read(scene, held)
-	if not flat and not Engine.is_editor_hint() and _reads_meshes(region, held):
+	if not flat and not GdhSceneFile.editor_serves() and _reads_meshes(region, held):
 		notes["meshesNote"] = (
 			"The engine's warning that it had to parse RenderingServer meshes at runtime is about "
 			+ "a game rebaking as it runs, where reading a mesh back from the GPU stalls a frame. "
@@ -160,7 +160,7 @@ static func _save_to_file(
 	var saving: Error = GdhSceneUids.save_keeping_uid(held, file)
 	if saving != OK:
 		return { "ok": false, "error": "Failed to save %s: %s" % [file, error_string(saving)] }
-	if Engine.is_editor_hint():
+	if GdhSceneFile.editor_serves():
 		EditorInterface.get_resource_filesystem().update_file(file)
 	answer["savedTo"] = file
 	return answer

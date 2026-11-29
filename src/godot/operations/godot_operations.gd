@@ -360,6 +360,10 @@ func _editor_tool(params: Dictionary) -> Dictionary:
 ## A read the editor answers too, in the shape an operation answers: its refusal as the run's error.
 func _read(read: Dictionary) -> Dictionary:
 	if not read.get("ok", false):
-		return _log.failure(str(read.get("error", "the read failed")))
+		var failed: Dictionary = _log.failure(str(read.get("error", "the read failed")))
+		# What the server needs to try a write that the scene's scripts changed on another engine.
+		if read.get("scriptsChangedAtInstance", false):
+			failed["scriptsChangedAtInstance"] = true
+		return failed
 	var _answered: bool = read.erase("ok")
 	return read

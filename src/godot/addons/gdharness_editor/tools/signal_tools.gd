@@ -707,7 +707,7 @@ func list_connections(args: Dictionary) -> Dictionary:
 
 	scene.close()
 	var answer: Dictionary = { "ok": true, "connections": connections }
-	if Engine.is_editor_hint():
+	if GdhSceneFile.editor_serves():
 		answer["unsavedInEditor"] = GdhSceneFile.unsaved(scene_path)
 	return answer
 
