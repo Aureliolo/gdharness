@@ -164,6 +164,11 @@ static func set_editable(scene: GdhSceneFile, node: Node, editable: bool) -> Str
 			% scene.path_of(node)
 		)
 	scene.root.set_editable_instance(node, editable)
+	if not editable:
+		# The save leaves out what the scene added below, which the call asked for.
+		for added: Node in node.find_children("*", "", true, true):
+			if added.owner == scene.root:
+				scene.removed(added)
 	return ""
 
 
