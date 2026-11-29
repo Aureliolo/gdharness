@@ -657,7 +657,7 @@ function judgedOutcome(
   ran: EngineRun,
   answer: ReturnType<typeof answerIn>,
 ): HeadlessOutcome {
-  const seen = operationLogOf(ran);
+  const seen = operationLogOf(ran, engine.editor === true);
   const { problems, afterAnswered } = seen;
 
   if (answer.kind === 'unreadable') {
@@ -710,8 +710,18 @@ type Asides = Pick<
   'afterAnswerMessages' | 'afterAnswerOmitted' | 'beforeOperationMessages' | 'beforeOperationOmitted'
 >;
 
-function operationLogOf(ran: EngineRun): OperationLog {
-  const everything = withoutAsides(ran.log.everything());
+/**
+ * What an engine started as the editor says as it ends, whatever it ran: it aborts the file scan it
+ * began and reports its own windowless servers and the objects it held as leaked. None of it is
+ * about the operation or the project, and it came back with every answer.
+ */
+const EDITOR_EXIT_NOISE =
+  /^Scan thread aborted\.\.\.$|^\d+ RID allocations of type .* were leaked at exit\.$|^\d+ RIDs of type ".*" were leaked\.$|^\d+ ObjectDB instances were leaked at exit/;
+
+function operationLogOf(ran: EngineRun, editor: boolean): OperationLog {
+  const everything = withoutAsides(ran.log.everything()).filter(
+    (entry) => !editor || !EDITOR_EXIT_NOISE.test(entry.text),
+  );
   const marked = (text: string): number =>
     everything.findIndex((entry) => entry.source === 'stderr' && entry.text === text);
   const answered = marked(ANSWERED);
