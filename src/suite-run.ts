@@ -14,6 +14,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -2058,6 +2059,7 @@ async function runEngine(
   times: SuiteTimes,
   slot: string | null = null,
   reuse?: ShareReuse<EngineRan>,
+  note?: string,
 ): Promise<EngineRan> {
   const directory = join(launch.runDirectory, `engine-${String(index)}`);
   mkdirSync(join(directory, 'user'), { recursive: true });
@@ -2081,6 +2083,7 @@ async function runEngine(
       began: Date.now(),
       from: 0,
       slot: slotOf(lock),
+      ...(note === undefined ? {} : { notes: [note] }),
     },
   };
   let end: EngineEnd;
@@ -2105,7 +2108,36 @@ async function runEngine(
       launch.slots.release(lock);
     }
   }
-  return judgedShare(launch, running.share, log, end);
+  const last = judgedShare(launch, running.share, log, end);
+  if (!foundNothingReused(running.share, last)) {
+    return last;
+  }
+  // Something an earlier share left in the engine kept it from finding this share's cases, so the
+  // share runs again in an engine of its own, which takes the shares after it.
+  const kept = join(running.share.directory, 'found-nothing.log');
+  renameSync(last.log, kept);
+  return await runEngine(
+    launch,
+    running.share.plan,
+    running.share.index,
+    times,
+    slot,
+    reuse,
+    `ran again in a fresh engine, since the engine it was handed to after an earlier share found none of its cases, as ${kept} shows`,
+  );
+}
+
+/**
+ * Whether [param share], run in an engine after an earlier share, ended in [param judged] without
+ * its runner opening a session, so gdUnit4 found none of the cases it was dealt.
+ */
+function foundNothingReused(share: ShareRun, judged: EngineRan): boolean {
+  return (
+    share.from > 0 &&
+    share.plan.suites.length > 0 &&
+    judged.printed.reusedCompiledSeconds === null &&
+    judged.printed.suites.size === 0
+  );
 }
 
 /** One share of suites as an engine runs it: where its files are and when it began. */
@@ -2124,6 +2156,8 @@ interface ShareRun {
   readonly from: number;
   /** The slot the engine holds, the same for every share it runs. */
   readonly slot: number | null;
+  /** What its result notes beside its verdict, which does not count against the run. */
+  readonly notes?: readonly string[];
 }
 
 /** The share a lane draws for an engine that has finished one. */
@@ -2152,11 +2186,16 @@ async function handedOn(
   log: string,
   ended: ShareEnded,
 ): Promise<ShareNext | null> {
+  const judged = judgedShare(launch, running.share, log, ended.end, ended.to);
+  // An engine that found nothing of this share is told to stop, and the share runs again elsewhere.
+  if (foundNothingReused(running.share, judged)) {
+    return null;
+  }
   const drawn = await reuse.next();
   if (drawn === null) {
     return null;
   }
-  reuse.done(judgedShare(launch, running.share, log, ended.end, ended.to));
+  reuse.done(judged);
   const directory = join(launch.runDirectory, `engine-${String(drawn.index)}`);
   mkdirSync(directory, { recursive: true });
   carryLaneFile(running.share.directory, directory);
@@ -2200,7 +2239,11 @@ function judgedShare(launch: Launch, share: ShareRun, log: string, end: EngineEn
     index: share.index,
     plan: share.plan,
     printed,
-    verdict: written === null ? judged : { ...judged, passed: false, faults: [...judged.faults, written] },
+    verdict: {
+      ...judged,
+      ...(written === null ? {} : { passed: false, faults: [...judged.faults, written] }),
+      notes: [...(share.notes ?? []), ...judged.notes],
+    },
     log: shareLog,
     began: share.began,
     seconds: (Date.now() - share.began) / 1000,
