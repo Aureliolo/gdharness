@@ -106196,9 +106196,9 @@ async function testANodeChangesItsType(): Promise<void> {
 
     const boss = await changed({ nodePath: 'Body/Leg', nodeType: 'Boss' });
     assert.deepEqual(
-      [get(boss, 'nodeType'), get(boss, 'scriptClass')],
-      ['Node2D', 'Boss'],
-      JSON.stringify(boss),
+      [get(boss, 'nodeType'), get(boss, 'scriptClass'), get(boss, 'engine_messages')],
+      ['Node2D', 'Boss', undefined],
+      `a class_name type raises no engine error: ${JSON.stringify(boss)}`,
     );
     assert.match(
       scene(),
