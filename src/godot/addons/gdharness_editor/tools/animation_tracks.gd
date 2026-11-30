@@ -68,7 +68,7 @@ func add_animation_track(args: Dictionary) -> Dictionary:
 	if target == null:
 		return (
 			scene
-			. refuse(
+			.refuse(
 				(
 					(
 						"No node at %s from the player's root node, %s, which is what the track "
@@ -376,7 +376,7 @@ func _replaced_keys(
 		# 0.100000001490116.
 		(
 			replaced
-			. append(
+			.append(
 				{
 					"time": time,
 					"was": values.serialize_value(anim.track_get_key_value(track_idx, key)),

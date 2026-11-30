@@ -168,8 +168,8 @@ func _loaded_and_missing(script: String) -> Array[String]:
 		var calls: Dictionary = {}
 		for loading: RegExMatch in (
 			GdhPatterns
-			. compiled("(?:(?<![\\w.])|ResourceLoader\\.)load\\(\\s*(?=[\"'])")
-			. search_all(code)
+			.compiled("(?:(?<![\\w.])|ResourceLoader\\.)load\\(\\s*(?=[\"'])")
+			.search_all(code)
 		):
 			calls[loading.get_end()] = true
 		for literal: RegExMatch in GdhPatterns.compiled(STRING_LITERAL).search_all(code):

@@ -430,7 +430,7 @@ func _check_a_value_refused_by_its_fields() -> void:
 	var named_said: String = str(named.get("message", ""))
 	if not (
 		named_said
-		. contains(
+		.contains(
 			(
 				'A Vector2 has no field called "type", so the value is not read as one: a value '
 				+ 'names its type under "_type". '

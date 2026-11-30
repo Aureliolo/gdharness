@@ -519,7 +519,7 @@ func set_export_preset(params: Dictionary) -> Dictionary:
 	if top.is_empty() and values.is_empty():
 		return (
 			_log
-			. failure(
+			.failure(
 				(
 					"Nothing to change: give outputPath, exportFilter, files, includeFilter, "
 					+ "excludeFilter, customFeatures or options."

@@ -2200,7 +2200,7 @@ func _holds_scripted_embedded() -> bool:
 ## [param keep], and brings the editor up to date with it once the file holds them, since the cached
 ## copy and the editor's tab are read from the file. Answers a refusal, or {}.
 static func save_packed(
-	packed: PackedScene, scene_path: String, keep: Dictionary = { }
+	packed: PackedScene, scene_path: String, keep: Dictionary = {}
 ) -> Dictionary:
 	var folder_refused: String = make_folder_for(scene_path)
 	if not folder_refused.is_empty():

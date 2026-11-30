@@ -105,7 +105,7 @@ func _check_a_near_miss_counts_what_would_be_found() -> void:
 	var said: String = str(by_name.get("note", ""))
 	if not (
 		said
-		. contains(
+		.contains(
 			'2 hidden or out-of-view node names contain "Enemy", which "*Enemy*" with '
 			+ "includeHidden true would find"
 		)

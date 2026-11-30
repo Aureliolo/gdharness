@@ -384,7 +384,7 @@ func list_input_actions(_params: Dictionary) -> Dictionary:
 					events.append(_shaped(shaped))
 		(
 			actions
-			. append(
+			.append(
 				{
 					"name": setting.trim_prefix("input/"),
 					"deadzone": GdhRead.as_float(action.get("deadzone", 0.5), 0.5),
@@ -413,7 +413,7 @@ func remove_input_action(params: Dictionary) -> Dictionary:
 		if ProjectSettings.get_setting(setting) == engine_binding:
 			return (
 				_log
-				. failure(
+				.failure(
 					(
 						(
 							"%s is one of the engine's own actions, and project.godot does not "
@@ -426,7 +426,7 @@ func remove_input_action(params: Dictionary) -> Dictionary:
 			)
 		return (
 			_log
-			. failure(
+			.failure(
 				(
 					(
 						"%s is one of the engine's own actions, so it cannot be removed. "

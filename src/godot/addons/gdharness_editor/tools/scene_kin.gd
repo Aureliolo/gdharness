@@ -515,8 +515,8 @@ static func _base_of(text: String, scene_path: String) -> String:
 			return ""
 		var named: RegExMatch = (
 			RegEx
-			. create_from_string('\\[ext_resource [^\\n]* id="%s"\\]' % instanced.get_string(1))
-			. search(text)
+			.create_from_string('\\[ext_resource [^\\n]* id="%s"\\]' % instanced.get_string(1))
+			.search(text)
 		)
 		return _loaded_from(named.get_string(), scene_path) if named != null else ""
 	return ""

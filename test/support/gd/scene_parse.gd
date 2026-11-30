@@ -54,7 +54,7 @@ func _check_tagged(tools: GdhPropertyValues) -> void:
 
 	var transform2d: Variant = (
 		tools
-		. parse(
+		.parse(
 			{
 				"_type": "Transform2D",
 				"x": { "x": 1, "y": 0 },
@@ -70,7 +70,7 @@ func _check_tagged(tools: GdhPropertyValues) -> void:
 
 	var transform3d: Variant = (
 		tools
-		. parse(
+		.parse(
 			{
 				"_type": "Transform3D",
 				"basis": { "x": { "x": 1 }, "y": { "y": 1 }, "z": { "z": 1 } },

@@ -383,7 +383,7 @@ func get_accessibility(params: Dictionary) -> Dictionary:
 	)
 	var pid: int = (
 		OS
-		. create_process(
+		.create_process(
 			shell,
 			[
 				"-NoProfile",

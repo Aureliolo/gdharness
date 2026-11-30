@@ -255,7 +255,7 @@ func set_audio_bus_send(params: Dictionary) -> Dictionary:
 	if target > bus_idx:
 		return (
 			_log
-			. failure(
+			.failure(
 				(
 					(
 						"%s is bus %d and %s is bus %d: a bus sends only to one before it, which "

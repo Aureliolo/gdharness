@@ -199,7 +199,7 @@ func _inherited_names(class_name_str: String) -> Array[Dictionary]:
 	while not current.is_empty():
 		(
 			inherited
-			. append(
+			.append(
 				{
 					"class": current,
 					"methods": _names(_methods_of(current)),
@@ -302,7 +302,7 @@ func _not_found(wanted: String, declared: Dictionary, answers_own: bool = false)
 	if declared.has(wanted):
 		return (
 			_log
-			. failure(
+			.failure(
 				(
 					(
 						"%s is not an engine class: it is the class_name %s declares, and "
@@ -362,7 +362,7 @@ func _not_found(wanted: String, declared: Dictionary, answers_own: bool = false)
 		)
 	return (
 		_log
-		. failure(
+		.failure(
 			(
 				(
 					"Class not found: %s.%s editor_classes reads the engine's ClassDB, so a "
@@ -573,7 +573,7 @@ func _methods_of(class_name_str: String) -> Array[Dictionary]:
 		var return_info: Dictionary = m.get("return", {})
 		(
 			methods
-			. append(
+			.append(
 				{
 					"name": m.get("name", ""),
 					"args": args,
