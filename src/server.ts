@@ -22270,9 +22270,8 @@ export class GodotServer {
       return picked.refusal;
     }
     const held = picked.run;
-    const waited = pidGiven
-      ? null
-      : await this.ownRunOnItsWay(held, aboutProject ?? this.ownProject, timeoutMs);
+    const aboutRun = aboutProject ?? this.projectOfTheRunMeant(pid, held) ?? this.ownProject;
+    const waited = pidGiven ? null : await this.ownRunOnItsWay(held, aboutRun, timeoutMs);
     if (waited !== null) {
       return this.createErrorResponse(waited, [
         'editor_status lists it under runtimes once it has announced',
@@ -22288,7 +22287,7 @@ export class GodotServer {
     // given the game this server started or plays is the one meant when it is among them: a
     // caller who started a bench and asks about it was refused with "pass pid" the moment the
     // bench opened its first worker.
-    const wanted = aboutProject ?? this.ownProject ?? undefined;
+    const wanted = aboutRun ?? undefined;
     const own = pidGiven
       ? undefined
       : (this.ownGameAmong(held, announced.running, wanted) ??
@@ -22330,6 +22329,19 @@ export class GodotServer {
       chosenAmongSeveral,
       answeredBy,
     });
+  }
+
+  /**
+   * The folder of the game a runtime call naming no project means: the run of [param pid], else the
+   * run this server holds while it goes. A run from a git worktree is not of the project the server
+   * was set up for, and without this a bare call went to the main checkout's game and a pid of the
+   * worktree's game was refused as another project's.
+   */
+  private projectOfTheRunMeant(pid: unknown, held: GodotProcess | null): string | null {
+    if (typeof pid === 'number') {
+      return this.runs.findLast((one) => this.isTheProcessOf(one, pid))?.projectPath ?? null;
+    }
+    return stillRunning(held) ? (held?.projectPath ?? null) : null;
   }
 
   /** The refusal for a runtime call whose game is another live server's or is held by a debugger, or null. */
