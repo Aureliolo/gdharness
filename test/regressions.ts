@@ -13975,6 +13975,98 @@ async function testAServerOnlyAnswersAboutItsOwnGame(): Promise<void> {
 }
 
 /**
+ * A runtime call naming no project reaches the game this server started from a git worktree.
+ *
+ * A worktree is another folder than the project the server was set up for. A bare call went to the
+ * main checkout's game, another session's, and the worktree game's own pid was refused as another
+ * project's. Reported by a game whose builder works in a worktree. The main checkout's game here is
+ * an announcement nobody answers, so a call that reaches it fails, and naming the worktree is the
+ * positive that always worked.
+ */
+async function testARuntimeCallReachesTheGameStartedFromAWorktree(): Promise<void> {
+  const godotPath = resolveGodotPath();
+  if (!godotPath) {
+    if (process.env['GDHARNESS_REQUIRE_GODOT']) {
+      throw new Error('GDHARNESS_REQUIRE_GODOT is set and GODOT_PATH names no existing file.');
+    }
+    console.log('worktree runtime call regression skipped (Godot not found)');
+    return;
+  }
+  const checkout = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-checkout-'));
+  const worktree = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-worktree-'));
+  const runtime = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-worktree-rt-'));
+  writeFileSync(
+    join(runtime, `runtime-${process.pid}.json`),
+    JSON.stringify({
+      protocol: RUNTIME_PROTOCOL,
+      pid: process.pid,
+      port: 51_235,
+      address: '127.0.0.1',
+      project: { name: 'Checkout', path: checkout },
+      addon_version: SERVER_VERSION,
+      addon_digest: shippedRuntimeDigest(),
+    }),
+    'utf8',
+  );
+  const server = new ServerProcess({
+    env: {
+      GODOT_PATH: godotPath,
+      GDHARNESS_PROJECT: checkout,
+      GDHARNESS_RUNTIME_DIR: runtime,
+      GDHARNESS_RUNTIME_TIMEOUT_MS: '3000',
+    },
+  });
+  const games = new MetProcesses();
+  try {
+    writeFileSync(
+      join(worktree, 'project.godot'),
+      '; Engine configuration file.\nconfig_version=5\n\n[application]\nconfig/name="Checkout"\n' +
+        'run/main_scene="res://main.tscn"\n\n[autoload]\n\n' +
+        'GdharnessRuntime="*res://addons/gdharness_runtime/runtime_autoload.gd"\n',
+    );
+    writeFileSync(join(worktree, 'main.tscn'), '[gd_scene format=3]\n\n[node name="Main" type="Node"]\n');
+    cpSync(
+      join('src', 'godot', 'addons', 'gdharness_runtime'),
+      join(worktree, 'addons', 'gdharness_runtime'),
+      { recursive: true },
+    );
+    await server.initialize('regression-test');
+    const started = parseTextContent(
+      await server.request(
+        'tools/call',
+        { name: 'editor_run', arguments: { projectPath: worktree, op: 'start', headless: true } },
+        ENGINE_CALL_TIMEOUT_MS,
+      ),
+    );
+    assert.equal(get(started, 'runtime', 'listening'), true, JSON.stringify(started));
+    const game = asNumber(get(started, 'runtime', 'pid'));
+    await games.meet(game);
+    const answers: string[] = [];
+    for (const which of [{}, { pid: game }, { projectPath: worktree }]) {
+      const said =
+        textOf(
+          await server.request(
+            'tools/call',
+            { name: 'runtime_inspect', arguments: { depth: 1, ...which } },
+            ENGINE_CALL_TIMEOUT_MS,
+          ),
+        ) ?? '';
+      answers.push(`${JSON.stringify(which)}: ${said}`);
+    }
+    await stopItsRun(server);
+    for (const answer of answers) {
+      assert.match(answer, /"type":\s*"tree"/, `each call is answered by the worktree's game: ${answer}`);
+    }
+  } finally {
+    await games.end();
+    await server.stop();
+    sweep(checkout);
+    sweep(worktree);
+    sweep(runtime);
+  }
+}
+
+/**
  * The longest wait the tool offers has to be one it can actually wait out.
  *
  * `runtime_wait frames` takes up to 600, which is ten seconds at sixty a second, and every runtime
@@ -121289,6 +121381,7 @@ const TESTS: (() => void | Promise<void>)[] = [
   testABadPortIsReported,
   testAnEditorPortMovesOnlyWhenItIsHeld,
   testAServerOnlyAnswersAboutItsOwnGame,
+  testARuntimeCallReachesTheGameStartedFromAWorktree,
   testTheLongestWaitCanBeWaitedOut,
   testTheLongerWaitIsOneTheCallTakes,
   testDiagnosticsSurviveUriReEncoding,
