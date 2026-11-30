@@ -73453,6 +73453,46 @@ function testAReportRewrittenUnderTheSameNameFailsTheShareThatRewroteIt(): void 
   }
 }
 
+/** A case body that leaves the engine unable to open another file, so a later share finds no cases. */
+const LOADS_NOTHING_MORE =
+  '\t# Holds every file handle the engine can open past the suite, as a cache a game keeps may.\n' +
+  '\tvar held: Array[FileAccess] = []\n' +
+  '\tvar own: String = (get_script() as Script).resource_path\n' +
+  '\twhile held.size() < 200000:\n' +
+  '\t\tvar handle: FileAccess = FileAccess.open(own, FileAccess.READ)\n' +
+  '\t\tif handle == null:\n' +
+  '\t\t\tbreak\n' +
+  '\t\theld.append(handle)\n' +
+  '\tEngine.set_meta("held_files", held)\n' +
+  '\n';
+
+/**
+ * A share handed to an engine that an earlier share left unable to find any case runs again in a
+ * fresh engine, so every suite of the run runs and none is left as never started.
+ */
+function testASharedEngineThatFindsNoCasesHandsItsShareToAFreshEngine(): void {
+  const engines = commandTestEngines();
+  if (engines === null) {
+    return;
+  }
+  const run = sharedEngineRun(
+    engines,
+    { a: sharedEngineSuite(LOADS_NOTHING_MORE), b: sharedEngineSuite(''), c: sharedEngineSuite('') },
+    1,
+  );
+  try {
+    assert.deepEqual(
+      run.result.engines.map((engine) => engine.passed),
+      [false, true, true],
+      `the share that broke its engine fails, and both after it ran and passed: ${run.said}`,
+    );
+    assert.ok(!run.said.includes('never started'), run.said);
+    assert.match(run.said, /ran again in a fresh engine/, 'and the run says why it started another');
+  } finally {
+    run.cleanup();
+  }
+}
+
 /**
  * The ids the docs site gives headings are the ones GitHub gives them, which markdownlint's link
  * check (MD051) judges: a link to each id passes, and a link to an id no heading has fails.
@@ -120936,6 +120976,7 @@ const TESTS: (() => void | Promise<void>)[] = [
   testAWindowedEngineIsNotReusedForHeadlessShares,
   testAStrayReportFailsOnlyTheShareOfAReusedEngineThatWroteIt,
   testAReportRewrittenUnderTheSameNameFailsTheShareThatRewroteIt,
+  testASharedEngineThatFindsNoCasesHandsItsShareToAFreshEngine,
   testDocsHeadingsHaveTheIdsMarkdownlintComputes,
   testTheCompileTimeOfAReusedShareIsReadFromTheRunnersLine,
   testACrashInAReusedEngineFailsOnlyItsShareAndTheLaneGoesOn,

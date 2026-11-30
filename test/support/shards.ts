@@ -180,6 +180,7 @@ export const REGRESSION_SECONDS: Readonly<Record<string, number>> = {
   testARealGameKeepsRunningBehindAFileDialogAndAWorkersAlert: 14,
   testAReplacedServerAnswersEveryCallAndLetsGoOfItsPort: 14,
   testAReportRewrittenUnderTheSameNameFailsTheShareThatRewroteIt: 14,
+  testASharedEngineThatFindsNoCasesHandsItsShareToAFreshEngine: 20,
   testAStrayReportFailsOnlyTheShareOfAReusedEngineThatWroteIt: 14,
   testATestRunHoldsItsFramesToAFixedStepWhenGivenFixedFps: 14,
   testProjectTestRunsAtOnceEachSeedFromTheKeptCache: 14,

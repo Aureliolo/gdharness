@@ -109,6 +109,8 @@ const NO_MORE_SHARES: String = "stop"
 const SHARE_POLL_SECONDS: float = 0.02
 ## Printed in place of the start time by a share that runs in an engine already started.
 const REUSED: String = "gdharness timing: reused engine, compiled together"
+## What a reused engine prints for each suite of a share in which it found no case.
+const FOUND_NOTHING: String = "gdharness reused engine found no cases in"
 
 var _runner: GdhRunner = null
 var _asking: GdhTreeAsk = null
@@ -168,8 +170,17 @@ func share_ended(code: int) -> void:
 	while not FileAccess.file_exists(next_file):
 		await create_timer(SHARE_POLL_SECONDS).timeout
 	var wanted: String = FileAccess.get_file_as_string(next_file)
+	var unread: Error = FileAccess.get_open_error()
 	var _removed: Error = DirAccess.remove_absolute(next_file)
-	if wanted == NO_MORE_SHARES:
+	# An engine that cannot read the file cannot read the stop that would follow either.
+	if wanted.is_empty():
+		push_error(
+			(
+				"gdharness test could not read the next share from %s: %s"
+				% [next_file, error_string(unread)]
+			)
+		)
+	if wanted == NO_MORE_SHARES or wanted.is_empty():
 		_runner.exits_the_engine = true
 		quit(code)
 		return
@@ -581,8 +592,11 @@ class GdhRunner:
 		var added: Signal = GdUnitSignals.instance().gdunit_test_discover_added
 		_test_cases = _runner_config.test_cases()
 		var scanner: GdUnitTestSuiteScanner = GdUnitTestSuiteScanner.new()
+		var found_in: Dictionary[String, int] = {}
 		for path: String in _included_tests:
-			for script: Script in scanner.scan(path):
+			var scripts: Array[Script] = scanner.scan(path)
+			found_in[path] = scripts.size()
+			for script: Script in scripts:
 				var suite: String = script.resource_path
 				var found: Callable = func(test: GdUnitTestCase) -> void:
 					filed_under(test, suite)
@@ -590,6 +604,15 @@ class GdhRunner:
 						_test_cases.append(test)
 						added.emit(test)
 				GdUnitTestDiscoverer.discover_tests(script, found)
+		# Named, since the share runs again in a fresh engine and what the earlier one left is lost.
+		if reused and _test_cases.is_empty():
+			for path: String in _included_tests:
+				print(
+					(
+						"%s %s: file there %s, suites found %d"
+						% [FOUND_NOTHING, path, FileAccess.file_exists(path), found_in[path]]
+					)
+				)
 		return _test_cases
 
 	## [param test] as a case of the suite at [param suite], under which gdUnit4 groups, reports and
