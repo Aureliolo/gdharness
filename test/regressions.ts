@@ -24292,7 +24292,6 @@ async function testTheEnginesJobHoldsItsChildrenToTheRunnersPriorityClass(): Pro
   if (process.platform !== 'win32') {
     return;
   }
-  const { constants, getPriority, setPriority } = await import('node:os');
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-engine-class-'));
   const pidsFile = join(root, 'pids');
   const release = join(root, 'release');
@@ -81921,6 +81920,9 @@ function testTheShutdownWalkIsHeldAndARealLeakStillFails(): void {
       'func test_keeps_a_cycle() -> void:',
       '\tvar kept: RefCounted = RefCounted.new()',
       '\tkept.set_meta("me", kept)',
+      // Two, since the engine's one-object report alone is the load token's and no fault.
+      '\tvar other: RefCounted = RefCounted.new()',
+      '\tother.set_meta("me", other)',
       keeps,
       '\tassert_object(kept).is_not_null()',
       '',
@@ -81992,7 +81994,7 @@ function testTheShutdownWalkIsHeldAndARealLeakStillFails(): void {
     assert.equal(named.status, 1, named.said);
     assert.match(
       named.said,
-      /The engine named them: objects left alive: [^;\n]*\b1 RefCounted\b[^;\n]*; resources still in use: [^\n]*res:\/\/core\/part\.gd/,
+      /The engine named them: objects left alive: [^;\n]*\b2 RefCounted\b[^;\n]*; resources still in use: [^\n]*res:\/\/core\/part\.gd/,
       named.said,
     );
     assert.doesNotMatch(test('script').said, /The engine named them/, 'an engine not verbose names nothing');
