@@ -59,6 +59,27 @@ export class WalkRead {
 }
 
 const LEAKED_INSTANCE = /^Leaked instance: (\w+):/;
+
+/**
+ * The engine's report of exactly one leaked object. Without the engine's patch for the load token,
+ * a threaded load still running as the game quits leaves one RefCounted behind, which costs a player
+ * nothing, so this sentence alone is no fault.
+ */
+const LOAD_TOKEN_LEAK = /^(?:ERROR|WARNING): 1 ObjectDB instance was leaked at exit/;
+
+/**
+ * [param leaks] without the one-instance report, unless a verbose run names an object that is not a
+ * RefCounted among [param lines]. Every other report stays.
+ */
+export function withoutLoadToken(leaks: readonly string[], lines: Iterable<string>): string[] {
+  for (const line of lines) {
+    const named = LEAKED_INSTANCE.exec(line.trim())?.[1];
+    if (named !== undefined && named !== 'RefCounted') {
+      return [...leaks];
+    }
+  }
+  return leaks.filter((leak) => !LOAD_TOKEN_LEAK.test(leak));
+}
 const STILL_IN_USE = /^Resource still in use: (.+?) \(\w+\)$/;
 /** How many of the resources still in use a sentence names before counting the rest. */
 const IN_USE_NAMED = 8;
