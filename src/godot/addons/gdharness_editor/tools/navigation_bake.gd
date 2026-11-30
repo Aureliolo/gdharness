@@ -92,7 +92,7 @@ static func _not_a_region(scene: GdhSceneFile, region: Node, at: String) -> Dict
 			var _named: bool = regions.append(scene.path_of(node))
 	return (
 		scene
-		. refuse(
+		.refuse(
 			(
 				"%s is a %s, not a NavigationRegion2D or a NavigationRegion3D. %s."
 				% [
@@ -118,7 +118,7 @@ static func _foreign_file(
 		return {}
 	return (
 		scene
-		. refuse(
+		.refuse(
 			(
 				(
 					"The %s %s holds is built into %s, and a bake here cannot save that file. "

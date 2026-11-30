@@ -993,7 +993,7 @@ class GdhSessionCheck:
 			return GdUnitResult.success()
 		return (
 			GdUnitResult
-			. error(
+			.error(
 				(
 					(
 						"gdharness test: gdUnit4 %s handed its session hooks the session before "
@@ -1012,7 +1012,7 @@ class GdhSessionCheck:
 			return GdUnitResult.success()
 		return (
 			GdUnitResult
-			. error(
+			.error(
 				(
 					(
 						"gdharness test: gdUnit4 %s ran %d cases without looking one up in the "

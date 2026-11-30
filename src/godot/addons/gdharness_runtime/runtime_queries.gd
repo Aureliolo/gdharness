@@ -538,7 +538,7 @@ func read_text(params: Dictionary) -> Dictionary:
 		answer["out_of_view"] = tally["out_of_view"]
 		(
 			notes
-			. append(
+			.append(
 				(
 					(
 						"%d line%s drawn outside the viewport or scrolled out of a "
@@ -553,7 +553,7 @@ func read_text(params: Dictionary) -> Dictionary:
 		answer["copies"] = tally["copies"]
 		(
 			notes
-			. append(
+			.append(
 				(
 					(
 						"%d line%s drawn as a copy under a node saying the same words, as an "

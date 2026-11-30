@@ -71,7 +71,7 @@ func _events_of(label: String, action: Dictionary, expected_count: int) -> Array
 func _check_key() -> void:
 	var action: Dictionary = (
 		actions
-		. build_input_action(
+		.build_input_action(
 			0.5,
 			[
 				{
@@ -127,7 +127,7 @@ func _check_mouse_button() -> void:
 func _check_joypad() -> void:
 	var action: Dictionary = (
 		actions
-		. build_input_action(
+		.build_input_action(
 			0.3,
 			[
 				{ "class_name": "InputEventJoypadButton", "button_index": JOY_BUTTON_A },

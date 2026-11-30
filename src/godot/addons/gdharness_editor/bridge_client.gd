@@ -230,10 +230,10 @@ func _record_ports() -> void:
 		return
 	var written: bool = (
 		file
-		. store_string(
+		.store_string(
 			(
 				JSON
-				. stringify(
+				.stringify(
 					{
 						"protocol": EDITORS_RECORDED_PROTOCOL,
 						"pid": OS.get_process_id(),

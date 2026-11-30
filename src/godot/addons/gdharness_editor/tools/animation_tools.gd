@@ -83,7 +83,7 @@ func _finish(
 			if _scripted(home):
 				return (
 					scene
-					. refuse(
+					.refuse(
 						(
 							(
 								(

@@ -601,7 +601,7 @@ func disconnect_signal(args: Dictionary) -> Dictionary:
 		)
 		return (
 			scene
-			. refuse(
+			.refuse(
 				(
 					made_by
 					+ ", and this scene saves nothing about it: disconnect it there, which changes "

@@ -623,7 +623,7 @@ func add_autoload(params: Dictionary) -> Dictionary:
 	if not GdhRead.as_bool(params.get("enabled", true), true):
 		return (
 			_log
-			. failure(
+			.failure(
 				(
 					"An autoload cannot be added disabled: Godot loads every autoload in the list "
 					+ "at every start. global: false keeps its name out of the global scope and "

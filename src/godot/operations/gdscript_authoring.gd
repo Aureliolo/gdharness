@@ -562,7 +562,7 @@ static func _modification_problems(modifications: Array, declared: Dictionary) -
 		):
 			(
 				problems
-				. append(
+				.append(
 					(
 						which
 						+ " has an exportHint and isExport false, and a hint is written only on an "

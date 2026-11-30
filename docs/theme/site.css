@@ -529,19 +529,18 @@ code.cmd {
   }
 
   /* Stacked, the bars have nothing to span and each lane hangs off the one above it. */
-  .flow .fan::before,
-  .flow .fan::after,
-  .flow .lane:first-child::before,
-  .flow .lane:last-child::after {
-    display: none;
-  }
-
   .flow .lane::before {
     top: -24px;
     height: 24px;
   }
 
   .flow .lane::after {
+    display: none;
+  }
+
+  .flow .fan::before,
+  .flow .fan::after,
+  .flow .lane:first-child::before {
     display: none;
   }
 }
