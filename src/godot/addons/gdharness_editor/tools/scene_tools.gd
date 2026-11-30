@@ -566,13 +566,14 @@ func change_node_type(args: Dictionary) -> Dictionary:
 	var now: Node = GdhPlacing.made(null, node_type)
 	now.name = was.name
 	var dropped: Array[String] = _carried_values(was, now, class_script)
-	if class_script != null:
-		# Taken as asked once the values are carried, so a headless write keeps the script the file
-		# never held and still puts back what the script's own code changes from here.
-		scene.asked(now, ["script"])
 	var cut: Array[Dictionary] = _connections_carried(scene, was, now)
 	var was_type: String = was.get_class()
 	var unheld: Array[Dictionary] = scene.replace(was, now)
+	if class_script != null:
+		# Taken as asked once the values are carried, so a headless write keeps the script the file
+		# never held and still puts back what the script's own code changes from here. Only once
+		# the node stands in the scene, since asking reads its path there.
+		scene.asked(now, ["script"])
 	var written: Dictionary = scene.write(
 		func(saved: Node) -> String:
 			var copy: Node = saved.get_node_or_null(at)
