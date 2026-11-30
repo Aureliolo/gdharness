@@ -24284,6 +24284,70 @@ async function testEveryEngineRunsInAJobNamedForItsPid(): Promise<void> {
   }
 }
 
+/**
+ * Every engine runs in a job that holds it and what it starts to the priority class the runner
+ * gave it: a child the engine tries to raise stays at that class.
+ */
+async function testTheEnginesJobHoldsItsChildrenToTheRunnersPriorityClass(): Promise<void> {
+  if (process.platform !== 'win32') {
+    return;
+  }
+  const { constants, getPriority, setPriority } = await import('node:os');
+  const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-engine-class-'));
+  const pidsFile = join(root, 'pids');
+  const release = join(root, 'release');
+  const raising = [
+    "const fs = require('node:fs'); const os = require('node:os');",
+    HIDDEN_SPAWN_PRELUDE,
+    'const [pidsFile, release] = process.argv.slice(1);',
+    "const child = spawnHidden(process.execPath, ['-e', 'setInterval(() => undefined, 1000)'], { stdio: 'ignore' });",
+    'try { os.setPriority(child.pid, os.constants.priority.PRIORITY_HIGH); } catch {}',
+    'fs.writeFileSync(pidsFile, JSON.stringify({ engine: process.pid, child: child.pid, held: os.getPriority(child.pid) }));',
+    'const timer = setInterval(() => { if (fs.existsSync(release)) { child.kill(); clearInterval(timer); } }, 50);',
+  ].join('\n');
+  const before = getPriority(process.pid);
+  try {
+    setPriority(process.pid, constants.priority.PRIORITY_BELOW_NORMAL);
+    const running = runEngine(process.execPath, ['-e', raising, pidsFile, release]);
+    const wrote = await answeredWithin(() => {
+      try {
+        return existsSync(pidsFile) ? (JSON.parse(readFileSync(pidsFile, 'utf8')) as unknown) : undefined;
+      } catch {
+        return undefined;
+      }
+    }, 60_000);
+    writeFileSync(release, '');
+    await running;
+    assert.equal(
+      get(wrote, 'held'),
+      constants.priority.PRIORITY_BELOW_NORMAL,
+      "a child the engine raises stays at the runner's class",
+    );
+  } finally {
+    setPriority(process.pid, before);
+    sweep(root);
+  }
+}
+
+/** Both jobs a start makes carry the priority class limit, and the helper reads the class it was given. */
+function testTheHelperPutsThePriorityClassLimitOnItsJobs(): void {
+  assert.match(HELPER_SOURCE, /const uint PriorityClassLimit = 0x20;/);
+  assert.match(
+    HELPER_SOURCE,
+    /limits\.flags = KillOnJobClose \| PriorityClassLimit;/,
+    'the job the process is made in',
+  );
+  assert.match(
+    HELPER_SOURCE,
+    /limits\.flags = \(endsWithThis \? KillOnJobClose : 0u\) \| PriorityClassLimit;/,
+    'the job named for its pid',
+  );
+  assert.equal(
+    HELPER_SOURCE.split('limits.priorityClass = GetPriorityClass(GetCurrentProcess());').length,
+    3,
+  );
+}
+
 /** The pid a start through the helper names is the engine's own, not the helper's. */
 async function testAStartThroughTheHelperNamesTheEnginesOwnPid(): Promise<void> {
   if (process.platform !== 'win32') {
@@ -38225,9 +38289,14 @@ async function testUpdateCheckHasAnOffSwitch(): Promise<void> {
  */
 function testAHiddenWindowStartsWithVsyncOff(): void {
   const cap = String(HIDDEN_WINDOW_FPS);
-  assert.deepEqual(hiddenWindowFlags([], false), ['--disable-vsync', '--max-fps', cap]);
-  assert.deepEqual(hiddenWindowFlags(['--max-fps', '30'], false), ['--disable-vsync']);
-  assert.deepEqual(hiddenWindowFlags([], true), ['--disable-vsync']);
+  assert.deepEqual(hiddenWindowFlags([], false), ['--screen', '0', '--disable-vsync', '--max-fps', cap]);
+  assert.deepEqual(hiddenWindowFlags(['--max-fps', '30'], false), ['--screen', '0', '--disable-vsync']);
+  assert.deepEqual(hiddenWindowFlags([], true), ['--screen', '0', '--disable-vsync']);
+  assert.deepEqual(
+    hiddenWindowFlags(['--screen', '1'], true),
+    ['--disable-vsync'],
+    'a screen the caller names stands',
+  );
   assert.deepEqual(
     runArguments({
       projectPath: '/p',
@@ -38236,7 +38305,7 @@ function testAHiddenWindowStartsWithVsyncOff(): void {
       engineArgs: ['--verbose'],
       hiddenWindow: { projectCapsFrames: false },
     }),
-    ['--path', '/p', '--disable-vsync', '--max-fps', cap, '--verbose', 'res://a.tscn'],
+    ['--path', '/p', '--screen', '0', '--disable-vsync', '--max-fps', cap, '--verbose', 'res://a.tscn'],
   );
   assert.deepEqual(
     runArguments({
@@ -38246,7 +38315,7 @@ function testAHiddenWindowStartsWithVsyncOff(): void {
       engineArgs: ['--max-fps', '30'],
       hiddenWindow: { projectCapsFrames: false },
     }),
-    ['--path', '/p', '--disable-vsync', '--max-fps', '30'],
+    ['--path', '/p', '--screen', '0', '--disable-vsync', '--max-fps', '30'],
   );
   assert.deepEqual(
     runArguments({
@@ -38307,6 +38376,8 @@ function testRunArgumentsLeaveTheLocalDebuggerOff(): void {
     editorArguments('/p', { lsp: 6005, dap: 6006 }, '/p/.godot/gdharness-editor.log', true, false, 'win32'),
     [
       '-e',
+      '--screen',
+      '0',
       '--disable-vsync',
       '--max-fps',
       '60',
@@ -49187,7 +49258,9 @@ async function testAnExportedBuildIsStartedAndStopped(): Promise<void> {
       [
         '--audio-driver',
         'Dummy',
-        ...(process.platform === 'win32' ? ['--disable-vsync', '--max-fps', String(HIDDEN_WINDOW_FPS)] : []),
+        ...(process.platform === 'win32'
+          ? ['--screen', '0', '--disable-vsync', '--max-fps', String(HIDDEN_WINDOW_FPS)]
+          : []),
         '--',
         script,
         saves,
@@ -71629,7 +71702,6 @@ function testAnEngineRunIsJudgedOnEverythingItPrinted(): void {
   // As the engine words them now, one instance in the singular. A RID made through a server and
   // never freed is reported by the server alone, with no object counted beside it.
   for (const said of [
-    'WARNING: 1 ObjectDB instance was leaked at exit (run with `--verbose` for details).',
     'WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details).',
     'ERROR: 1 resources still in use at exit (run with --verbose for details).',
     'WARNING: 1 RID of type "CanvasItem" was leaked.',
@@ -71689,18 +71761,23 @@ function testAnEngineRunIsJudgedOnEverythingItPrinted(): void {
     ],
     'a verbose run names what was held after the last count',
   );
+  // The one RefCounted a threaded load still running at quit leaves is no fault, alone or named.
+  for (const said of [
+    'WARNING: 1 ObjectDB instance was leaked at exit (run with `--verbose` for details).',
+    'WARNING: 1 ObjectDB instance was leaked at exit (run with `--verbose` for details).\nLeaked instance: RefCounted:1 - Reference count: 1',
+  ]) {
+    assert.deepEqual(judgeEngine(readRun(`${rows([1])}\n${said}`), declaredRows, clean).faults, [], said);
+  }
   assert.deepEqual(
     judgeEngine(
       readRun(
-        `${rows([1])}\nWARNING: 1 ObjectDB instance was leaked at exit (run with \`--verbose\` for details).\nLeaked instance: RefCounted:1 - Reference count: 1`,
+        `${rows([1])}\nWARNING: 1 ObjectDB instance was leaked at exit.\nERROR: 1 resources still in use at exit.`,
       ),
       declaredRows,
       clean,
     ).faults,
-    [
-      `the engine exited holding what it should have freed: WARNING: 1 ObjectDB instance was leaked at exit. The engine named them: objects left alive: 1 RefCounted. ${REFCOUNTED_SAID}`,
-    ],
-    'and objects alone when no resource was still in use',
+    ['the engine exited holding what it should have freed: ERROR: 1 resources still in use at exit.'],
+    'and what else the engine held still fails',
   );
   assert.deepEqual(
     judgeEngine(
@@ -77687,12 +77764,12 @@ function testAWindowedEngineIsStartedWithTheRunsEngineFlags(): void {
     const windowed = { windowed: true };
     assert.deepEqual(
       displayFlags({ projectPath: project, engineArgs: [] }, windowed, 'win32'),
-      ['--disable-vsync', '--max-fps', '60'],
+      ['--screen', '0', '--disable-vsync', '--max-fps', '60'],
       'capped at 60 when nothing else caps it',
     );
     assert.deepEqual(
       displayFlags({ projectPath: project, engineArgs: ['--max-fps', '120'] }, windowed, 'win32'),
-      ['--disable-vsync'],
+      ['--screen', '0', '--disable-vsync'],
       'the cap the run was given is the engine flags, not a second one',
     );
     assert.deepEqual(displayFlags({ projectPath: project, engineArgs: [] }, windowed, 'linux'), []);
@@ -120464,6 +120541,8 @@ const TESTS: (() => void | Promise<void>)[] = [
   testTheHelperWritesItsLaneAndErrorFilesThroughLongPaths,
   testAnExitFileThatCannotBeWrittenStillLeavesTheEnginesCode,
   testEveryEngineRunsInAJobNamedForItsPid,
+  testTheEnginesJobHoldsItsChildrenToTheRunnersPriorityClass,
+  testTheHelperPutsThePriorityClassLimitOnItsJobs,
   testAStartThroughTheHelperNamesTheEnginesOwnPid,
   testATakenJobNameFailsTheStartAndTheEngineNeverRuns,
   testAJobNoHelperTookOverIsLetGoOnceItsEngineHasGone,

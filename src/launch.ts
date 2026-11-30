@@ -103,7 +103,9 @@ export interface RunOptions {
  */
 export function hiddenWindowFlags(engineArgs: readonly string[], projectCapsFrames: boolean): string[] {
   const capped = projectCapsFrames || engineArgs.includes('--max-fps');
-  return ['--disable-vsync', ...(capped ? [] : ['--max-fps', String(HIDDEN_WINDOW_FPS)])];
+  // The window station has no display, so a window is told to open on screen 0, one that exists.
+  const screen = engineArgs.includes('--screen') ? [] : ['--screen', '0'];
+  return [...screen, '--disable-vsync', ...(capped ? [] : ['--max-fps', String(HIDDEN_WINDOW_FPS)])];
 }
 
 /** The frames a second a window on the hidden desktop is held to when nothing else caps it. */

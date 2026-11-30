@@ -18,6 +18,7 @@ import {
   selfTypedSentence,
   WALK_STOPPED_SENTENCE,
   walkStoppedPartWay,
+  withoutLoadToken,
 } from './engine-leaks.js';
 import { CRASH_HEADER, caseLineOf, GDUNIT_TIME, type LogEntry, suiteOpenedBy } from './game-log.js';
 import {
@@ -1718,8 +1719,9 @@ function leakFaults(printed: RunPrinted, handed: EngineAssignment): string[] {
   }
   const selfTyped = selfTypedSentence(handed.selfTyped ?? []);
   const held = heldAtExit(printed.lines);
-  return printed.leaks.map((leak, at) => {
-    const last = at === printed.leaks.length - 1;
+  const leaks = withoutLoadToken(printed.leaks, printed.lines);
+  return leaks.map((leak, at) => {
+    const last = at === leaks.length - 1;
     const after = last ? [held, selfTyped].filter((part) => part !== undefined) : [];
     // A verbose engine still ends its count of objects by advising --verbose, beside the names.
     const quoted = held === undefined ? leak : leak.replace(/\s*\(run with `?--verbose`? for details\)/, '');
@@ -1786,7 +1788,7 @@ export function judgeCompile(printed: RunPrinted, end: EngineEnd): string[] {
   }
   // A walk the engine stopped part way reports as leaked what it never reached, as judgeEngine notes.
   if (!walkStoppedPartWay(printed.lines)) {
-    for (const leak of printed.leaks) {
+    for (const leak of withoutLoadToken(printed.leaks, printed.lines)) {
       faults.push(`the engine exited holding what it should have freed: ${leak}`);
     }
   }
