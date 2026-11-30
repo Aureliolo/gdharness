@@ -197,8 +197,10 @@ public static class GdharnessDesktop {
   static extern bool SetInformationJobObject(IntPtr job, int infoClass, ref JobLimits info, int size);
   [DllImport("kernel32.dll", SetLastError = true)]
   static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+  [DllImport("kernel32.dll")] static extern uint GetPriorityClass(IntPtr process);
   const int ExtendedLimitInformation = 9;
   const uint KillOnJobClose = 0x2000;
+  const uint PriorityClassLimit = 0x20;
   const int ErrorAlreadyExists = 183;
   const string JobNamePrefix = "gdharness-engine-";
   const uint FailCriticalErrors = 0x1;
@@ -1074,7 +1076,10 @@ public static class GdharnessDesktop {
     try {
     Step(stepFile, "starting the process");
     birth = CreateJobObjectW(IntPtr.Zero, null);
-    limits.flags = KillOnJobClose;
+    // Stock Godot starts each child at the normal class. The job holds the engine and everything it
+    // starts to the class this helper was given, which is the one the runner chose.
+    limits.flags = KillOnJobClose | PriorityClassLimit;
+    limits.priorityClass = GetPriorityClass(GetCurrentProcess());
     if (birth == IntPtr.Zero || !SetInformationJobObject(birth, ExtendedLimitInformation, ref limits, Marshal.SizeOf(typeof(JobLimits)))) {
       throw Failure(Marshal.GetLastWin32Error(), "a job to make the process in");
     }
@@ -1127,8 +1132,9 @@ public static class GdharnessDesktop {
         ? Failure(made, "CreateJobObjectW " + jobName)
         : new Win32Exception(made, "the job " + jobName + " already exists");
     }
-    limits.flags = endsWithThis ? KillOnJobClose : 0u;
-    if ((endsWithThis && !SetInformationJobObject(job, ExtendedLimitInformation, ref limits, Marshal.SizeOf(typeof(JobLimits))))
+    limits.flags = (endsWithThis ? KillOnJobClose : 0u) | PriorityClassLimit;
+    limits.priorityClass = GetPriorityClass(GetCurrentProcess());
+    if (!SetInformationJobObject(job, ExtendedLimitInformation, ref limits, Marshal.SizeOf(typeof(JobLimits)))
         || !AssignProcessToJobObject(job, started.process)) {
       throw Failure(Marshal.GetLastWin32Error(), "a job for the process named " + jobName);
     }
