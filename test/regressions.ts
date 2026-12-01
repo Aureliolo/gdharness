@@ -63,7 +63,7 @@ import {
   readAnnouncement,
 } from '../src/bridge-announce.js';
 import { cacheHome, toolHome } from '../src/cache-home.js';
-import { callProgress, stillGoingSaid, withCallSignal } from '../src/call-signal.js';
+import { callProgress, type SlotWaits, stillGoingSaid, withCallSignal } from '../src/call-signal.js';
 import {
   type Contradicted,
   cachedClasses,
@@ -201,6 +201,7 @@ import {
   PROJECTS_FOLDER,
   projectLockOf,
   SLOT_COUNT_VARIABLE,
+  SLOTLESS_COUNT_VARIABLE,
   SLOTS_VARIABLE,
   slotWaitedSaid,
   slotWaitSaid,
@@ -79058,6 +79059,142 @@ async function testTheLocksOfTheOsAreFilesNoReleasedVersionReads(): Promise<void
   }
 }
 
+/** Slotless engines wait for a place in their own pool, and the wait is counted as a slot wait. */
+async function testSlotlessOperationsWaitWhenTheirPoolIsFull(): Promise<void> {
+  const directory = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-slotless-pool-'));
+  const before = {
+    slots: process.env[SLOTS_VARIABLE],
+    held: process.env['GODOT_ENGINE_HELD'],
+    count: process.env[SLOTLESS_COUNT_VARIABLE],
+  };
+  process.env[SLOTS_VARIABLE] = directory;
+  delete process.env['GODOT_ENGINE_HELD'];
+  process.env[SLOTLESS_COUNT_VARIABLE] = '2';
+  try {
+    const release: (() => void)[] = [];
+    const running: Promise<void>[] = [];
+    let started = 0;
+    const start = (project: string, waits?: SlotWaits): Promise<void> =>
+      withCallSignal(
+        undefined,
+        async () =>
+          await inASlot(
+            async () => {
+              started += 1;
+              await new Promise<void>((done) => release.push(done));
+            },
+            project,
+            true,
+          ),
+        undefined,
+        undefined,
+        waits,
+      );
+    running.push(start('one'), start('two'));
+    assert.ok(await untilTrue(() => started === 2, 10_000), 'two start at once');
+    const waits: SlotWaits = { ms: 0, said: undefined };
+    running.push(start('three', waits));
+    await lateAfter(1500);
+    assert.equal(started, 2, 'the third waits while the pool of two is full');
+    release.shift()?.();
+    assert.ok(await untilTrue(() => started === 3, 10_000), 'and starts once one ends');
+    assert.ok(waits.ms >= 1000, `its wait is counted: ${String(waits.ms)}`);
+    for (const done of release) {
+      done();
+    }
+    await Promise.all(running);
+  } finally {
+    for (const [name, value] of [
+      [SLOTS_VARIABLE, before.slots],
+      ['GODOT_ENGINE_HELD', before.held],
+      [SLOTLESS_COUNT_VARIABLE, before.count],
+    ] as const) {
+      if (value === undefined) {
+        delete process.env[name];
+      } else {
+        process.env[name] = value;
+      }
+    }
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+/** A slotless operation starts at once while every long slot is held. */
+async function testSlotlessOperationsStartWhileEveryLongSlotIsHeld(): Promise<void> {
+  const directory = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-slotless-free-'));
+  const before = { slots: process.env[SLOTS_VARIABLE], held: process.env['GODOT_ENGINE_HELD'] };
+  process.env[SLOTS_VARIABLE] = directory;
+  delete process.env['GODOT_ENGINE_HELD'];
+  const holders = new EngineSlots(join(directory), 16);
+  try {
+    for (let n = 0; n < 16; n += 1) {
+      assert.notEqual(holders.takeFree(), null, `long slot ${String(n)} taken`);
+    }
+    assert.equal(holders.takeFree(), null, 'all 16 long slots are held');
+    let ran = false;
+    await inASlot(
+      () => {
+        ran = true;
+        return Promise.resolve();
+      },
+      'free-project',
+      true,
+    );
+    assert.ok(ran, 'the slotless operation ran with no long slot free');
+  } finally {
+    holders.releaseAll();
+    for (const [name, value] of [
+      [SLOTS_VARIABLE, before.slots],
+      ['GODOT_ENGINE_HELD', before.held],
+    ] as const) {
+      if (value === undefined) {
+        delete process.env[name];
+      } else {
+        process.env[name] = value;
+      }
+    }
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+/** One project's slotless operations still run one at a time, whatever room the pool has. */
+async function testSlotlessOperationsOfOneProjectRunOneAtATime(): Promise<void> {
+  const directory = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-slotless-project-'));
+  const before = { slots: process.env[SLOTS_VARIABLE], held: process.env['GODOT_ENGINE_HELD'] };
+  process.env[SLOTS_VARIABLE] = directory;
+  delete process.env['GODOT_ENGINE_HELD'];
+  try {
+    let inside = 0;
+    let most = 0;
+    const one = async (): Promise<void> => {
+      await inASlot(
+        async () => {
+          inside += 1;
+          most = Math.max(most, inside);
+          await lateAfter(300);
+          inside -= 1;
+        },
+        'same-project',
+        true,
+      );
+    };
+    await Promise.all([one(), one(), one()]);
+    assert.equal(most, 1, 'never two at once for one project');
+  } finally {
+    for (const [name, value] of [
+      [SLOTS_VARIABLE, before.slots],
+      ['GODOT_ENGINE_HELD', before.held],
+    ] as const) {
+      if (value === undefined) {
+        delete process.env[name];
+      } else {
+        process.env[name] = value;
+      }
+    }
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
 /**
  * A lent slot named by something that is no file, such as a bare slot number, lends nothing and
  * leaves no file behind: the take holds a slot of its own.
@@ -121198,6 +121335,9 @@ const TESTS: (() => void | Promise<void>)[] = [
   testEveryEngineWaitsForAMachineSlot,
   testASlotIsAnOsLockHeldForAsLongAsItsProcessLives,
   testTheLocksOfTheOsAreFilesNoReleasedVersionReads,
+  testSlotlessOperationsWaitWhenTheirPoolIsFull,
+  testSlotlessOperationsStartWhileEveryLongSlotIsHeld,
+  testSlotlessOperationsOfOneProjectRunOneAtATime,
   testALentSlotNamingNoFileMakesNone,
   testAPythonProcessAndGdharnessExcludeEachOnTheSameSlot,
   testPinnedToolsInstallOutsideTheTemporaryFolder,

@@ -532,6 +532,31 @@ const keptForSteps = new AsyncLocalStorage<{ held: Promise<CallSlot> | null }>()
  */
 export const PROJECTS_FOLDER = 'projects';
 
+/** The folder under the machine's slots holding the pool slotless engines share. */
+export const SLOTLESS_FOLDER = 'slotless';
+/** The variable naming the slotless pool's size in place of {@link SLOTLESS_COUNT}. */
+export const SLOTLESS_COUNT_VARIABLE = 'GODOT_ENGINE_SLOTLESS_COUNT';
+/**
+ * How many slotless engines (imports and other short steps) run at once across the machine. They
+ * skip the long runs' slots so a short step never waits behind a forty-minute run, but one server
+ * started twelve within a minute on a machine already running about forty-five engines. Four keeps
+ * setup quick without adding a second herd. A file `slotless/count` holding a whole number above 0
+ * replaces it, as the slots' count file does.
+ */
+const SLOTLESS_COUNT = 4;
+
+/** What waiting [param waitedMs] for the slotless pool says to the client of the call that waits. */
+function slotlessWaitSaid(waitedMs: number, count: number): string {
+  const so = `Waiting${waitedMs >= 1000 ? ` ${String(Math.round(waitedMs / 1000))} s so far` : ''} for an engine`;
+  return `${so}: all ${String(count)} short-step engine places on this machine are in use, and this one starts when one is given back.`;
+}
+
+/** The size of the slotless pool: the variable, else {@link SLOTLESS_COUNT}. */
+function slotlessCount(): number {
+  const named = nonEmpty(process.env[SLOTLESS_COUNT_VARIABLE]);
+  return (named === undefined ? null : wholeFlag(named, SLOTLESS_COUNT_VARIABLE)) ?? SLOTLESS_COUNT;
+}
+
 /** How often an engine waiting for its project's lock looks again. */
 const PROJECT_LOOK_MS = 100;
 
@@ -606,8 +631,34 @@ async function inTheProjectsTurn<T>(body: () => Promise<T>, project: string | un
     waits.ms += Date.now() - began;
     waits.said ??= (waitedMs) => projectWaitedSaid(waitedMs, project);
   }
+  const pool = new EngineSlots(join(dirname(path), '..', SLOTLESS_FOLDER), slotlessCount());
   try {
-    return await body();
+    const poolBegan = Date.now();
+    let poolBlocked = false;
+    const place = await pool.take(
+      signal,
+      (waitedMs) => {
+        const line = slotlessWaitSaid(waitedMs, pool.count);
+        if (progress !== undefined) {
+          progress(waitedMs / 1000, line);
+        } else if (waitedMs >= COMMAND_WAIT_SAID_MS) {
+          saidTo?.(line);
+        }
+      },
+      () => {
+        poolBlocked = true;
+      },
+    );
+    if (waits !== undefined && poolBlocked) {
+      waits.ms += Date.now() - poolBegan;
+      waits.said ??= (waitedMs) =>
+        `This call waited ${String(Math.round(waitedMs / 1000))} s for a short-step engine place in all.`;
+    }
+    try {
+      return await body();
+    } finally {
+      pool.release(place);
+    }
   } finally {
     lock.release();
   }
