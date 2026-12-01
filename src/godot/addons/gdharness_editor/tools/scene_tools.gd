@@ -49,7 +49,7 @@ func _kept(scene: GdhSceneFile, saved: Node, node: Node, names: Array) -> String
 		var property: String = str(key)
 		var loaded: Variant = _properties.read_at(copy, property)
 		var given: Variant = _properties.read_at(node, property)
-		if not scene.kept(saved, loaded, given):
+		if not scene.kept(saved, loaded, given) and not _same_turn(copy, node, property):
 			# The file holds it, and the copy's own script set it again as the copy loaded, as it
 			# will wherever the scene loads. An editor saves the same.
 			if scene.stores(at, property, given):
@@ -66,6 +66,19 @@ func _kept(scene: GdhSceneFile, saved: Node, node: Node, names: Array) -> String
 				% [at, property, JSON.stringify(_values.serialize_value(loaded), "", false)]
 			)
 	return ""
+
+
+## Whether [param property] turns 3D nodes [param copy] and [param node] the same way. A scene
+## stores a turn as a basis, which reads back as one of several angles for it: a half turn given as
+## pi on one axis can read back as -pi, or as pi on the other two.
+func _same_turn(copy: Node, node: Node, property: String) -> bool:
+	if not (copy is Node3D and node is Node3D):
+		return false
+	if property.get_slice(":", 0) not in ["rotation", "rotation_degrees"]:
+		return false
+	var loaded: Node3D = copy
+	var given: Node3D = node
+	return loaded.basis.is_equal_approx(given.basis)
 
 
 ## [param node]'s stored properties as a read answers them. A property holding a node is answered

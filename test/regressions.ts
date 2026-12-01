@@ -114342,6 +114342,30 @@ async function testA3DLevelIsReadAsItIsWritten(): Promise<void> {
     assert.ok(placed !== undefined, JSON.stringify(sun));
     assert.ok(Math.abs(asNumber(get(placed, 'rotation_degrees', 'x')) + 45) < 1e-3, JSON.stringify(placed));
     assert.deepEqual(get(placed, 'scale'), { x: 1, y: 1, z: 1, _type: 'Vector3' }, JSON.stringify(placed));
+    // A half turn is stored as a basis, which reads back as -pi for pi, so each is the same turn.
+    const halfTurns: [string, Record<string, unknown>][] = [
+      ['HalfTurn', { 'rotation:y': Math.PI }],
+      ['OtherHalfTurn', { 'rotation:y': -Math.PI }],
+      ['HalfTurnInDegrees', { 'rotation_degrees:y': 180 }],
+    ];
+    for (const [nodeName, properties] of halfTurns) {
+      const added = (await node({ op: 'add', parentNodePath: '.', nodeType: 'Node3D', nodeName, properties }))
+        .result;
+      assert.notEqual(get(added, 'isError'), true, `${nodeName} is added: ${JSON.stringify(added)}`);
+      const turned = get(parseTextContent(await node({ op: 'get', nodePath: nodeName })), 'placement');
+      assert.ok(
+        Math.abs(Math.abs(asNumber(get(turned, 'rotation_degrees', 'y'))) - 180) < 1e-3,
+        JSON.stringify(turned),
+      );
+    }
+    const turnedBack = (
+      await node({ op: 'set', nodePath: 'HalfTurn', properties: { 'rotation:y': -Math.PI } })
+    ).result;
+    assert.notEqual(
+      get(turnedBack, 'isError'),
+      true,
+      `a half turn set the other way is written: ${JSON.stringify(turnedBack)}`,
+    );
     const leaning = parseTextContent(await node({ op: 'get', nodePath: 'Leaning' }));
     assert.ok(get(leaning, 'properties', 'transform') !== undefined, JSON.stringify(leaning));
     assert.equal(
