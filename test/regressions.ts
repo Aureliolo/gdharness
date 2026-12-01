@@ -756,6 +756,7 @@ import {
   slowTimeSaid,
   startsSaid,
   suiteImport,
+  takenLanes,
   testOptionsOf,
   wholeTreeSaid,
 } from '../src/suite-run.js';
@@ -73477,6 +73478,51 @@ function reusingEngines(between: (plan: EnginePlan, shares: number) => Promise<v
   return { engines: () => engines, shares, run };
 }
 
+/**
+ * Times that overstate some suites, or none at all, never leave an engine ended while another holds a
+ * suite it has not started: every slot free as the run begins, the suites are still handed out as
+ * engines free up.
+ */
+async function testNoEngineEndsWhileASuiteIsLeftToStart(): Promise<void> {
+  const free = { takeFree: () => 'N', take: () => Promise.resolve('N'), release: () => undefined };
+  const plans = [0, 1, 2, 3].map((lane) => ({ lane }));
+  const said: string[] = [];
+  const started = takenLanes({ slots: free, ordered: false, plans }, (line) => said.push(line));
+  assert.equal(started.shared, true, 'a run with every slot free is handed shares too');
+  assert.deepEqual(said, [], 'and says nothing of slots it did not lack');
+  assert.equal(
+    takenLanes({ slots: free, ordered: true, plans }, () => undefined).shared,
+    false,
+    'an ordered run keeps its fixed engines',
+  );
+  for (const recorded of [900, 0.02]) {
+    // One suite the record overstates (or knows nothing of) and many cheap ones, all quick in fact.
+    const units = [
+      SHARE_UNIT('over', recorded),
+      ...Array.from({ length: 60 }, (_, at) => SHARE_UNIT(`s${String(at)}`, 30)),
+    ];
+    const declared = new Map(units.map((unit) => [unit.suite, ['test_one']]));
+    let handedOut = 0;
+    const leftAtEnd: number[] = [];
+    const rig = reusingEngines(async (plan) => {
+      handedOut += plan.suites.length;
+      await delay(2);
+    });
+    const slots = { take: () => Promise.resolve('N'), release: () => undefined };
+    const ran = await runShares(slots, units, declared, 4, [], async (plan, index, lock, reuse) => {
+      const one = await rig.run(plan, index, lock, reuse);
+      leftAtEnd.push(units.length - handedOut);
+      return one;
+    });
+    assert.ok(ran.length > 4, 'the engines took more than one share each between them');
+    assert.deepEqual(
+      leftAtEnd,
+      [0, 0, 0, 0],
+      `every engine ended with nothing left to start (recorded ${String(recorded)} s)`,
+    );
+  }
+}
+
 /** An engine that finishes its share while shares remain runs the next in the same process. */
 async function testAnEngineFinishingItsShareTakesTheNextInTheSameProcess(): Promise<void> {
   const units = Array.from({ length: 40 }, (_, at) => SHARE_UNIT(`s${String(at)}`, 30));
@@ -74051,7 +74097,7 @@ function testAHungShareInAReusedEngineIsEndedByTheDeadlineOfItsOwn(): void {
   }
 }
 
-/** A run whose slots were all free as it began deals its engines their parts and reuses none. */
+/** A run of one engine is dealt no shares: it starts its engine for its own part and reuses none. */
 function testARunNotDealtInSharesStartsEveryEngineForItsOwnPart(): void {
   const engines = commandTestEngines();
   if (engines === null) {
@@ -74060,13 +74106,13 @@ function testARunNotDealtInSharesStartsEveryEngineForItsOwnPart(): void {
   const run = sharedEngineRun(
     engines,
     { a: sharedEngineSuite(''), b: sharedEngineSuite('\tassert_int(1).is_equal(2)\n') },
-    2,
+    1,
   );
   try {
     assert.equal(run.status, 1, run.said);
     assert.doesNotMatch(run.said, /a share at a time/, run.said);
     const logs = run.result.engines.map((engine) => engine.log ?? '');
-    assert.equal(logs.length, 2, 'two engines ran');
+    assert.equal(logs.length, 1, 'one engine ran');
     for (const log of logs) {
       assert.equal(basename(log), 'engine.log', 'each wrote the log it always has');
       assert.equal(existsSync(join(dirname(log), 'process.log')), false, 'and none was handed shares');
@@ -121285,6 +121331,7 @@ const TESTS: (() => void | Promise<void>)[] = [
   testAProcessATestLeavesRunningIsListedWithTheTestThatStartedIt,
   testAShareFloorIsWhatTheRunsEnginesTookToStart,
   testARunDealtAShareAtATimeStartsNoEngineForLessThanItsFloor,
+  testNoEngineEndsWhileASuiteIsLeftToStart,
   testAnEngineFinishingItsShareTakesTheNextInTheSameProcess,
   testTheLastShareEndsTheEngineAndALaneWaitingForASlotStopsWaiting,
   testARunDealtSharesOverOneSlotStartsOneEngineForThem,
