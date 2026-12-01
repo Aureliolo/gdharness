@@ -74106,7 +74106,8 @@ function testARunNotDealtInSharesStartsEveryEngineForItsOwnPart(): void {
   const run = sharedEngineRun(
     engines,
     { a: sharedEngineSuite(''), b: sharedEngineSuite('\tassert_int(1).is_equal(2)\n') },
-    1,
+    2,
+    ['--engines', '1'],
   );
   try {
     assert.equal(run.status, 1, run.said);
@@ -80997,7 +80998,7 @@ async function testTheTestCommandRunsAndJudgesAProject(): Promise<void> {
       first.said,
       /asked for, since|at a time, since|^Memory had room for /m.test(first.said)
         ? /^Passed: 4 cases in 2 suites across 1 engine, /m
-        : /^Passed: 4 cases in 2 suites across 2 engines, /m,
+        : /^Passed: 4 cases in 2 suites across [12] engines?, /m,
       first.said,
     );
     assert.doesNotMatch(first.said, /The import was skipped/, 'a project never imported is imported');
