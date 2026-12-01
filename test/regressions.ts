@@ -201,7 +201,7 @@ import {
   PROJECTS_FOLDER,
   projectLockOf,
   SLOT_COUNT_VARIABLE,
-  SLOTLESS_COUNT_VARIABLE,
+  SLOTLESS_FOLDER,
   SLOTS_VARIABLE,
   slotWaitedSaid,
   slotWaitSaid,
@@ -79062,14 +79062,11 @@ async function testTheLocksOfTheOsAreFilesNoReleasedVersionReads(): Promise<void
 /** Slotless engines wait for a place in their own pool, and the wait is counted as a slot wait. */
 async function testSlotlessOperationsWaitWhenTheirPoolIsFull(): Promise<void> {
   const directory = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-slotless-pool-'));
-  const before = {
-    slots: process.env[SLOTS_VARIABLE],
-    held: process.env['GODOT_ENGINE_HELD'],
-    count: process.env[SLOTLESS_COUNT_VARIABLE],
-  };
+  const before = { slots: process.env[SLOTS_VARIABLE], held: process.env['GODOT_ENGINE_HELD'] };
   process.env[SLOTS_VARIABLE] = directory;
   delete process.env['GODOT_ENGINE_HELD'];
-  process.env[SLOTLESS_COUNT_VARIABLE] = '2';
+  mkdirSync(join(directory, SLOTLESS_FOLDER), { recursive: true });
+  writeFileSync(join(directory, SLOTLESS_FOLDER, 'count'), '2');
   try {
     const release: (() => void)[] = [];
     const running: Promise<void>[] = [];
@@ -79077,15 +79074,18 @@ async function testSlotlessOperationsWaitWhenTheirPoolIsFull(): Promise<void> {
     const start = (project: string, waits?: SlotWaits): Promise<void> =>
       withCallSignal(
         undefined,
-        async () =>
+        async () => {
           await inASlot(
             async () => {
               started += 1;
-              await new Promise<void>((done) => release.push(done));
+              await new Promise<void>((done) => {
+                release.push(done);
+              });
             },
             project,
             true,
-          ),
+          );
+        },
         undefined,
         undefined,
         waits,
@@ -79107,7 +79107,6 @@ async function testSlotlessOperationsWaitWhenTheirPoolIsFull(): Promise<void> {
     for (const [name, value] of [
       [SLOTS_VARIABLE, before.slots],
       ['GODOT_ENGINE_HELD', before.held],
-      [SLOTLESS_COUNT_VARIABLE, before.count],
     ] as const) {
       if (value === undefined) {
         delete process.env[name];
