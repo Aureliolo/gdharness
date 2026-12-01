@@ -75941,6 +75941,28 @@ async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> {
       'the rows of a case together, and each on its own',
     );
     assert.deepEqual(after[edge.path], times[edge.path], 'a suite that did not run keeps its times');
+    // A short suite run in one engine after a long one records its own time, never the neighbour's.
+    const afterNeighbour = timesAfter(
+      {},
+      [big, small],
+      [
+        {
+          printed: readRun(
+            [
+              `Run Test Suite: ${big.path}`,
+              caseLine(big.path, 'test_x', 'PASSED', '6min 40s 0ms'),
+              `Statistics: 1 test cases | PASSED 6min 40s 0ms`,
+              `Run Test Suite: ${small.path}`,
+              caseLine(small.path, 'test_s', 'PASSED', '3s 0ms'),
+              `Statistics: 1 test cases | PASSED 3s 0ms`,
+            ].join('\n'),
+          ),
+        },
+      ],
+      (path) => [big, small].find((one) => one.path === path) ?? null,
+    );
+    assert.equal(afterNeighbour[small.path]?.seconds, 3, 'a 3 s suite after a 400 s neighbour records 3 s');
+    assert.equal(afterNeighbour[big.path]?.seconds, 400, 'and the neighbour its own 400 s');
     assert.deepEqual(
       Object.keys(after).toSorted(),
       [big.path, edge.path, small.path],
