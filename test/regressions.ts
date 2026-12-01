@@ -83163,9 +83163,14 @@ function mostAtOnce(spans: readonly EngineSpan[]): number {
   return most;
 }
 
-/** What [param directory] holds outside its projects folder: the slot locks and the waiting marks. */
+/**
+ * What [param directory] holds outside its projects folder and the slotless pool: the slot locks and
+ * the waiting marks.
+ */
 function slotEntries(directory: string): string[] {
-  return (folderListing(directory) ?? []).filter((entry) => !entry.startsWith(PROJECTS_FOLDER));
+  return (folderListing(directory) ?? []).filter(
+    (entry) => !entry.startsWith(PROJECTS_FOLDER) && !entry.startsWith(SLOTLESS_FOLDER),
+  );
 }
 
 /** The project locks of [param directory] still held by some process. A lock file stays once it is free. */
@@ -83206,7 +83211,9 @@ async function withServersOnAFullMachine(
 ): Promise<void> {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-full-servers-'));
   const directory = join(root, 'slots');
-  mkdirSync(directory);
+  // Two projects' imports run at once whatever the runner's processors make the pool.
+  mkdirSync(join(directory, SLOTLESS_FOLDER), { recursive: true });
+  writeFileSync(join(directory, SLOTLESS_FOLDER, 'count'), '2');
   const log = join(root, 'engines.log');
   const projects = [memoryProject(), memoryProject()];
   const holder = new EngineSlots(directory, 1);
