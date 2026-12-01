@@ -729,6 +729,12 @@ as a slot's is, and waits while another process holds it. The key is the first 1
 SHA-256 of the project's resolved path, lower-cased on Windows. An engine for another project does
 not wait. A tool call waiting for the lock is told as for a slot, below.
 
+Across projects these engines share a small pool of their own, so many projects importing at once
+cannot crowd the machine. Its places are `<directory>/slotless/<n>.held`, taken as slots are, after
+the project's lock. Its count is the file `<directory>/slotless/count` when it holds a whole number
+above 0, and otherwise a quarter of the default slot count, at least one. A wait for a place is told
+as a slot wait is.
+
 ### Games and their slots
 
 A game outlives the server that started it, so its lock is handed on. It goes to the keeper holding
