@@ -1178,7 +1178,7 @@ function slotsFreeNow(slots: Pick<EngineSlots, 'takeFree'>, most: number): strin
 /**
  * Takes a slot for each lane where one is free now, and says what that leaves for the rest.
  */
-function takenLanes<P extends { readonly lane: number }>(
+export function takenLanes<P extends { readonly lane: number }>(
   run: {
     readonly slots: Pick<EngineSlots, 'takeFree' | 'take' | 'release'>;
     readonly ordered: boolean;
@@ -1190,11 +1190,12 @@ function takenLanes<P extends { readonly lane: number }>(
   const lanes = [...new Set(plans.map((plan) => plan.lane))].map((lane) =>
     plans.flatMap((plan, index) => (plan.lane === lane ? [{ plan, index }] : [])),
   );
-  // A slot for each lane, taken only where one is free now: what the run was dealt holds only when
-  // every lane starts at once. The rest take theirs as slots come free.
+  // A slot for each lane, taken only where one is free now. The suites are always handed out a share
+  // at a time, never fixed per engine before the start: the times kept may overstate some suites, and
+  // an engine dealt a part of them would run on alone after the rest had nothing left to start.
   const taken = slotsFreeNow(run.slots, lanes.length);
-  const shared = !run.ordered && lanes.length > 1 && taken.length < lanes.length;
-  if (shared) {
+  const shared = !run.ordered && lanes.length > 1;
+  if (shared && taken.length < lanes.length) {
     say(sharesSaid(taken.length, lanes.length));
   }
   return { lanes, taken, shared };

@@ -155,7 +155,7 @@ output can still read it there. It holds:
   the millisecond.
 - `enginesAsked`.
 - `slotsFree`: how many of the slots its lanes take were free as it began. Fewer than the lanes
-  means the engines were handed the suites a share at a time.
+  means the run said so and some engines started as slots came free.
 - `dealing`: the lines the run printed about its deal.
 
 ### Each engine
@@ -285,10 +285,13 @@ The median is only a guess at what an untimed case costs. It guesses worst for a
 out of a slow one, and for every suite on a project's first run. A run held below `--engines` by
 processors says so on its first line.
 
-### When some slots are held
+### Handing out shares
 
-That deal needs every slot the run uses free as it begins. Another run or tool may hold some (a
-gate's export, say). Then the run says how many were free and hands the work out a share at a time.
+A run over more than one engine hands the suites out a share at a time, whether or not every slot is
+free as it begins, so no engine ends while another holds a suite it has not started. The times kept
+only order the suites and size the shares, and may overstate some, so no engine is dealt a fixed part
+of them. Where another run or tool holds some slots (a gate's export, say), the run also says how many
+were free.
 
 Each slot it holds starts an engine on a share. An engine starts in each other slot as that slot
 comes free. An engine that finishes its share while shares remain runs the next in the same
