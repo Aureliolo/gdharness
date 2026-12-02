@@ -4,11 +4,8 @@ import { join } from 'node:path';
 import { CompiledHelper } from '../../src/compiled-helper.js';
 
 /**
- * A console program that starts nothing. It writes JSON to the file its first argument names:
- * whether it has a console at all (GetConsoleProcessList counts a process in it) and whether that
- * console has a window (GetConsoleWindow). A process started without a console has none, and one
- * started with a console and no window has the first and not the second, so a start's flags are
- * read here without any window ever being opened.
+ * A console program that writes JSON to its first argument: whether it has a console and whether
+ * that console has a window, so a start's flags are read without opening one.
  */
 const SOURCE = `using System;
 using System.IO;

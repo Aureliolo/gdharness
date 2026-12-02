@@ -1,12 +1,7 @@
 /**
- * A stand-in engine that holds memory. It prints a Godot version for `--version`, answers an
- * operation by writing `{}` to the answer file named last, and otherwise runs like a game: it
- * holds GDH_HOLD_MB of touched memory, reached GDH_GROW_MB every 150 ms, starts one child that
- * holds GDH_CHILD_MB, and stays up for GDH_STAY_MS. With GDH_OPERATION_HOLD_MB set, an operation
- * holds that much the same way and answers only once it has stayed up. With GDH_ENGINE_LOG set, it
- * appends `start` and `end` lines to that file, each with its pid, the time, what it ran (`import`,
- * `op:<name>` or `run`) and the slot it was handed in GODOT_ENGINE_HELD, or `-`. GDH_IMPORT_STATUS
- * is what get_import_status answers in place of `{}`.
+ * A stand-in engine that holds memory, configured by GDH_* variables read in the code. It prints a
+ * version for `--version`, answers an operation by writing `{}` to the answer file named last,
+ * and otherwise runs like a game. GDH_ENGINE_LOG appends start and end lines with the slot held.
  */
 
 import { appendFileSync, writeFileSync } from 'node:fs';

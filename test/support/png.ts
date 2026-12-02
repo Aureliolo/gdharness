@@ -89,7 +89,6 @@ function neighbours(
   return { left, up, corner };
 }
 
-/** A 4 by 4 PNG of one colour. */
 export function solidPng(red: number, green: number, blue: number): Buffer {
   return encode(4, 4, 2, () => [red, green, blue]);
 }

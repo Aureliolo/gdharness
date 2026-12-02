@@ -9,10 +9,8 @@ import { spawnSyncHidden } from '../../../src/spawn.js';
 import { answeredWithin } from './waiting.js';
 
 /**
- * A console program compiled into [param scratch] that writes, to the path it is given, the startup
- * information Windows gave it and whether it has a console window: `flags=… show=… console=0|1
- * desktop=…`. Compiled rather than asked of PowerShell, since Windows PowerShell started detached
- * runs nothing, and PowerShell's own startup information would be the one read.
+ * A console program compiled into [param scratch] that writes the startup information Windows
+ * gave it to the path it is given. Compiled because detached Windows PowerShell runs nothing.
  */
 export function startupProbe(scratch: string): string {
   const probe = join(scratch, 'probe.exe');

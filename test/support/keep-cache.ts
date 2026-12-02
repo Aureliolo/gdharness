@@ -1,8 +1,6 @@
 /**
- * Keeps a pipeline cache from a process of its own, once a start file appears, so several runs
- * can be made to finish at the same moment.
- *
- * Arguments: the user folder, the project, the engine executable, the cache home, the start file.
+ * Keeps a pipeline cache from a process of its own once a start file appears, so several runs
+ * finish at the same moment. Usage: user folder, project, engine, cache home, start file.
  */
 
 import { existsSync } from 'node:fs';

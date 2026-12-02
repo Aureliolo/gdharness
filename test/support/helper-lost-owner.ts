@@ -60,7 +60,6 @@ if (!isRunner(found)) {
 }
 const hiddenSpawn = found;
 
-/** Runs a program with no window. */
 function spawnSync(program: string, args: readonly string[]): void {
   hiddenSpawn(program, args, { encoding: 'utf8' });
 }

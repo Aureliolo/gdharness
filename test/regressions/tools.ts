@@ -68,13 +68,7 @@ function searchAnswer(said: string): SearchResult {
   return parsed;
 }
 
-/**
- * Every two hundred and fiftieth answer carries the block asking for the tool that is missing, as
- * a block of its own after the answer, and the suites read answers without it.
- *
- * Nothing measured this end to end, and the block landing on a refusal an editor case anchors on
- * its last sentence failed that case at whichever call the suite had reached.
- */
+/** Every 250th answer carries a separate block asking for the missing tool, which suites read answers without. */
 export async function testEveryTwoHundredAndFiftiethAnswerAsksForWhatIsMissing(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-feedback-'));
   writeFileSync(join(project, 'project.godot'), 'config_version=5\n');
@@ -121,13 +115,8 @@ export async function testEveryTwoHundredAndFiftiethAnswerAsksForWhatIsMissing()
 }
 
 /**
- * The longest wait the tool offers has to be one it can actually wait out.
- *
- * `runtime_wait frames` takes up to 600, which is ten seconds at sixty a second, and every runtime
- * command was given a flat ten seconds: the answer arrived as the call gave up on it, twice in one
- * session of driving a game. A wait is given the time those frames take at a rate no game falls
- * under now, which is a bound on patience rather than a delay: the answer still comes the moment
- * the frames have passed.
+ * A runtime wait of up to 600 frames is given the time those frames take, so the answer is not
+ * given up on as it arrives. The bound is patience, not a delay.
  */
 export function testTheLongestWaitCanBeWaitedOut(): void {
   const flat = 10_000;
@@ -145,8 +134,7 @@ export function testTheLongestWaitCanBeWaitedOut(): void {
 
 /**
  * A runtime call that ran out of time is told what would wait longer for it, and only an argument
- * its own op takes. The note offered timeoutMs to every call, and runtime_wait frames refused it on a
- * game that had stopped answering. Rendered for every op of every runtime tool, against its schema.
+ * its own op takes. Rendered for every op of every runtime tool, against its schema.
  */
 export function testTheLongerWaitIsOneTheCallTakes(): void {
   const rendered: string[] = [];
@@ -189,12 +177,8 @@ export function testTheLongerWaitIsOneTheCallTakes(): void {
 }
 
 /**
- * The dictionaries every untrusted name is looked up in have nothing behind them.
- *
- * This is the one mechanism every lookup site in index.ts relies on, so it is asserted
- * directly rather than only through whichever of them a fixture can reach. A name
- * belonging to Object.prototype must read as absent, and writing `__proto__` must store a key
- * rather than re-parent the object.
+ * Every untrusted-name lookup relies on dictionaries having nothing behind them, so it is asserted
+ * directly: inherited names read as absent and `__proto__` stores a key.
  */
 export function testDictionariesHaveNothingBehindThem(): void {
   const table = dictionary({ real: 'yes' });
@@ -241,9 +225,8 @@ export async function testToolAndOpLookupsCannotReachThePrototype(): Promise<voi
       assert.match(elsewhere, /^runtime_invoke has no op/, elsewhere);
       assert.doesNotMatch(elsewhere, /is read with/, `${name} is not an op answered elsewhere: ${elsewhere}`);
 
-      // Named as a section rather than merely refused, because every one of these is refused by
-      // something: what this asks is that it was turned away for not being a section, with the
-      // sections there are listed beside it, rather than reaching the table and finding a function.
+      // Named as a section rather than merely refused: it is turned away for not being a section,
+      // with the sections listed beside it, not by reaching the table.
       const unknownSection = await call('project_info', { projectPath: process.cwd(), include: [name] });
       assert.match(
         unknownSection,
@@ -251,8 +234,8 @@ export async function testToolAndOpLookupsCannotReachThePrototype(): Promise<voi
         `${name} must not resolve to a section`,
       );
     }
-    // The read two downstream sessions reached for after a set, sent where reads live. And an op
-    // nothing answers, refused with the valid ops alone.
+    // The read sessions reach for after a set, sent where reads live. And an op nothing answers,
+    // refused with the valid ops alone.
     for (const asked of ['get', 'property']) {
       assert.match(
         await call('runtime_invoke', { op: asked }),
@@ -265,14 +248,7 @@ export async function testToolAndOpLookupsCannotReachThePrototype(): Promise<voi
   });
 }
 
-/**
- * An argument of the wrong type is refused rather than quietly dropped.
- *
- * `includeProperties` given the list of properties to include was taken, ignored, and answered as
- * though it had been read, so a caller saw nodes with no properties on them and no reason why. An
- * argument the tool does not name has always been refused. One it names and cannot use is the same
- * mistake wearing the right word.
- */
+/** An argument the tool names but given the wrong type is refused, not quietly dropped. */
 export async function testArgumentsOfTheWrongTypeAreRefused(): Promise<void> {
   await withStdioServer(async (call) => {
     assert.match(
@@ -286,10 +262,9 @@ export async function testArgumentsOfTheWrongTypeAreRefused(): Promise<void> {
       'a number given a string should be refused',
     );
 
-    // The other half, or the two above pass against a server that refuses everything. A key is
-    // named or numbered and the schema says both, so neither may be turned away. What an accepted
-    // one reaches is the runtime, which is not there, and that sentence is asserted rather than
-    // the absence of a refusal: "not the complaint I named" is also what a crash answers.
+    // The other half, or the refusals above pass against a server that refuses everything. The
+    // accepted keys reach the runtime, and that sentence is asserted because "not my complaint" is
+    // also what a crash answers.
     for (const keycode of ['Space', 32]) {
       assert.match(
         await call('runtime_input', { op: 'key', keycode }),
@@ -316,10 +291,8 @@ export async function testANoEditorRefusalSaysWhetherOneCanConnect(): Promise<vo
         const create = await call('project_settings', fromTheEditor);
         assert.match(create, /^Editor not connected/, create);
 
-        // A project never set up has no addon to enable and no editor that could dial in, so the
-        // refusal says that and how to install it. Each half of the addon check gets the shape only it
-        // refuses, as editor_launch's does, and then the project that has both, which an editor could
-        // still connect from.
+        // A project never set up has no addon to enable and no editor that could dial in. Each half
+        // of the addon check gets the shape only it refuses, then the project that has both.
         const ask = async (): Promise<string> => await call('project_settings', fromTheEditor);
         assert.ok(
           create.startsWith(
@@ -476,8 +449,7 @@ export async function testAnArgumentMeantForAnotherOpIsRefused(): Promise<void> 
       /Not a Godot project/,
       'while modify with its additions reaches the project check',
     );
-    // Inside a list of objects too: params sent as a list was written into the script as
-    // `signal changed([])`, and a misspelt field was dropped and left a variable untyped.
+    // Inside a list of objects too: params sent as a list and a misspelt field must be refused.
     const nested = async (modification: Record<string, unknown>): Promise<string> =>
       await call('script_edit', {
         op: 'modify',
@@ -645,7 +617,7 @@ export async function testAnArgumentMeantForAnotherOpIsRefused(): Promise<void> 
     );
 
     // project_info has no ops, and its preset and detail are read by one section of include. Sent
-    // without it they were dropped and the answer had no validation in it to say so.
+    // without it they would be dropped silently.
     assert.match(
       await call('project_info', { projectPath: '/p', preset: 'Windows' }),
       /^preset is read only by the validation section, which this call does not include: add "validation" to include, or leave it out\./,
@@ -700,12 +672,9 @@ export async function testAnArgumentMeantForAnotherOpIsRefused(): Promise<void> 
       'and the grouping argument is refused on the run the other way round',
     );
 
-    // One rule across the editor_* family, and it is not "all or none": an op takes projectPath
-    // where it is being told which project, and does not where it is about the editor already in
-    // hand. Getting that boundary wrong cost a downstream session two calls, one in each
-    // direction, so the boundary itself is asserted rather than left to whoever edits next. A stop
-    // and a wait take it and check it against the run, because a call copied from the start
-    // carries it. That they do is held where a run is going.
+    // The editor_* family takes projectPath where an op is told which project, and not where it is
+    // about the editor already in hand. Stop and wait take it and check it against the run. That
+    // is held where a run is going.
     for (const [tool, op] of [['editor_launch', 'restart']]) {
       assert.match(
         await call(String(tool), { op, projectPath: '/p' }),
@@ -786,7 +755,7 @@ export async function testAnArgumentMeantForAnotherOpIsRefused(): Promise<void> 
       ['runtime_wait', { op: 'seconds', seconds: 0 }, 'seconds above 0, not 0'],
       ['runtime_wait', { op: 'seconds', seconds: -5 }, 'seconds above 0, not -5'],
       ['runtime_wait', { op: 'seconds', seconds: 200 }, 'seconds of 120 or less, not 200'],
-      // A point of three numbers was taken and its third dropped.
+      // A point of three numbers must not lose its third.
       ['runtime_input', { op: 'mouse_drag', via: [[1, 2, 3]] }, 'via[0] with 2 items, not 3'],
       ['runtime_input', { op: 'mouse_drag', via: [[1, 2], [1]] }, 'via[1] with 2 items, not 1'],
     ];
@@ -815,8 +784,8 @@ export async function testAnArgumentMeantForAnotherOpIsRefused(): Promise<void> 
 /**
  * Every op an argument claims is an op its tool has.
  *
- * A typo here is the refusal firing on a call that was right, which is worse than the silence it
- * replaced, and nothing else would catch it: a name nothing matches simply never passes.
+ * A typo here is a refusal firing on a right call, and nothing else would catch it: a name
+ * nothing matches simply never passes.
  */
 export function testEveryArgumentNamesOpsItsToolHas(): void {
   for (const spec of TOOL_SPECS) {
@@ -971,11 +940,8 @@ function breakingOne(schema: ArgumentSchema, keyword: string, at: string): unkno
 }
 
 /**
- * Every rule a tool's schema holds for an argument's value is one the argument check reads.
- *
- * A client is shown the schema, so a rule in it that nothing reads is a promise to refuse that is
- * not kept: a wait of 0 seconds passed, and a point of three numbers lost its third. Each rule is
- * broken alone, in a value that otherwise fits, and has to be refused once.
+ * A rule in a tool's schema that nothing reads is a promise to refuse that is not kept. Each rule
+ * is broken alone, in a value that otherwise fits, and has to be refused once.
  */
 export function testEveryRuleOfAnArgumentsSchemaIsChecked(): void {
   let broken = 0;
@@ -1045,9 +1011,6 @@ export function testTheToolListStaysSmall(): void {
   assert.deepEqual(large, [], `tools past ${MOST_TOOL_CHARACTERS} characters`);
 }
 
-/**
- * Sentences of the tool text that once said something the code does not do, held against the code.
- */
 export function testTheToolTextSaysWhatTheCodeDoes(): void {
   // add_autoload refuses enabled: false, so the argument says so rather than offering it.
   assert.match(listedText('project_settings', 'enabled'), /add_autoload refuses false/);
@@ -1463,14 +1426,8 @@ function assertArgumentsScopedInWordsAreScoped(
 }
 
 /**
- * What a client is told before it calls a tool: a title, and whether the call can change or destroy
- * anything, read off the list the server sends.
- *
- * A client may run a read-only tool without asking and asks before a destructive one, so a hint
- * that understates is the one that costs somebody's work. Held three ways: tools whose class is
- * plain from what they do, the size of each class as the table stands, and the op names that say a
- * call removes or ends something, which a new op of that kind is caught by however its tool is
- * written up.
+ * A client runs a read-only tool without asking, so a hint that understates costs work. Held by
+ * plain tools, the size of each class and the op names that say a call removes or ends something.
  */
 export async function testEveryToolTellsAClientWhatItCanChange(): Promise<void> {
   const server = new ServerProcess();
@@ -1806,22 +1763,9 @@ export async function testTheServerTellsAClientHowToStart(): Promise<void> {
 }
 
 /**
- * The sentence about which calls need a projectPath is generated, and names every call that does
- * not take one: a tool that declares none, and an op whose tool's `projectPath` belongs to other
- * ops.
- *
- * Both the skill and the tool reference open with it, and both said it in prose naming the
- * `runtime_*` and `debug_*` families. `editor_status` takes no arguments at all and `editor_output`
- * takes its own, and an argument a tool does not declare is refused rather than ignored, so a
- * session following that sentence failed on what is often its first call. Generated by tool, it
- * named four and stood beside per-op lines that refused what it promised: `editor_launch restart`
- * takes none, and a session following the sentence was refused twice in an hour with "stop takes:
- * andChildren". A call is an op, so the list is by op.
- *
- * Held against the schemas rather than reread by eye, because the sentence was true when written
- * and stopped being true when a tool was added. Rewriting it by hand would buy the same sentence
- * wrong again on the next one. The list is compared whole against a walk of every op's declared
- * arguments, so an op that stops taking the argument, or starts, moves the sentence with it.
+ * The sentence about which calls need a projectPath is generated and names every call that takes
+ * none, by op. It is compared whole against a walk of every op's declared arguments, so it moves
+ * when an op starts or stops taking one.
  */
 export function testTheProjectPathSentenceNamesEveryCallThatTakesNone(): void {
   const without = callsWithoutProjectPath();
@@ -1840,7 +1784,7 @@ export function testTheProjectPathSentenceNamesEveryCallThatTakesNone(): void {
     `and not the stop or the wait, which take one: ${without.join(', ')}`,
   );
   // Nor editor_output, which reads the one run this server holds and takes the project as a check
-  // on it, since sessions sent it there as they do to every runtime tool beside it.
+  // on it.
   assert.ok(!without.includes('editor_output'), `nor editor_output: ${without.join(', ')}`);
   assertTheCallsWithoutProjectPathAreWalkedFromEveryOp(without);
   assertEveryCallWithoutProjectPathRefusesIt(without);
@@ -1942,10 +1886,7 @@ function assertTheGeneratedClauseIsCarriedUnaltered(without: readonly string[]):
 
 /** The sentence about which game answers a call that names neither is the same in both renderings. */
 function assertTheGamePickIsCarriedUnaltered(): void {
-  // The other sentence both renderings share: which game answers a call that names neither. It was
-  // written three times and said a different amount each time, which is how a session with a
-  // second project's game listed beside its own was left with "not needed with one game" and no
-  // way to tell what had answered it.
+  // The game-pick sentence is shared by both renderings and must not drift between them.
   const picked = theGamePicked();
   assert.ok(
     renderToolsMarkdown().includes(picked),
@@ -1970,16 +1911,8 @@ function assertTheGamePickIsCarriedUnaltered(): void {
 }
 
 /**
- * Every argument in the reference says what it is for.
- *
- * Ten did not, and the renderer put the colon after the name rather than in front of the
- * description, so each came out as a line ending in a colon: `signalName` (string): and nothing
- * after it, in the published page and in the skill an agent reads before its first call. An
- * argument with no description is a gap whichever way it renders, and the reference is generated,
- * so the only place to close it is the schema.
- *
- * Both halves are held. The count is not a floor because it is zero, which is the one count that
- * does not need raising when something is added.
+ * Every argument in the reference says what it is for. An argument with no description renders as
+ * a bare colon, so the schema is the place to close the gap. The count is held at zero.
  */
 export function testEveryArgumentInTheReferenceIsDescribed(): void {
   const undescribed: string[] = [];
@@ -2004,13 +1937,7 @@ export function testEveryArgumentInTheReferenceIsDescribed(): void {
   );
 }
 
-/**
- * The reference's list of calls a CI job can make names every tool that always answers headless.
- *
- * `project_dependencies` runs only a headless engine and was left out, because the list was built
- * from tables keyed by op and the tool has none. It is held by name as the positive, beside every
- * entry of the tables the list is built from.
- */
+/** The reference's list of calls a CI job can make names every tool that always answers headless. */
 export function testTheHeadlessListNamesEveryHeadlessTool(): void {
   const listed = headlessSection()
     .map((line) => /^- `([a-z_]+)`/.exec(line)?.[1])
@@ -2094,8 +2021,7 @@ export function testAToolSectionSaysWhatItChangesAndEachOpLineSaysWhatItTakes():
     );
   }
 
-  // The answer comes last, under a heading of its own, and the forms the reference used to print
-  // are gone.
+  // The answer comes last, under a heading of its own.
   const answerAt = section('scene_node').indexOf('### scene_node answer');
   assert.ok(answerAt > section('scene_node').indexOf('Arguments:'), 'the answer follows the arguments');
   const markdown = lines.join('\n');
@@ -2121,16 +2047,8 @@ export function testAToolSectionSaysWhatItChangesAndEachOpLineSaysWhatItTakes():
 }
 
 /**
- * Every arm of the type the reference prints, including the one two arguments reach.
- *
- * `namedType` has three: a plain type, a union written as a list, and a fallback for an argument
- * that declares no type at all because it takes any JSON value. 190 arguments reach the first, three
- * reach the third, and two reach the second. Two of a hundred and ninety-five is the arm that reads
- * as covered because the others plainly are, and losing it would print `(any)` where the schema says
- * `string or number`, which is a reference entry that is wrong rather than missing.
- *
- * The two are named rather than counted. A count would also have to move when a third union is
- * added, and what wants confirming is a union going away, not one arriving.
+ * Every arm of the printed type is covered, including the union two arguments reach. The two are
+ * named rather than counted, since what wants confirming is a union going away.
  */
 export function testTheReferencePrintsEveryShapeOfType(): void {
   assert.equal(namedType('string'), 'string', 'a plain type is itself');
@@ -2178,13 +2096,8 @@ export function testTheReferencePrintsEveryShapeOfType(): void {
 }
 
 /**
- * The godot:// resources read inside the project this server serves, and nowhere else.
- *
- * Three ways they read elsewhere, found in review. The containment check was lexical, so a link in
- * the project (a junction here, which needs no privileges on Windows) was followed to whatever it
- * named. The root was the projectPath of the last call, checked for nothing, so a call naming the
- * root of a drive made every file under it readable. And a call naming another project's game
- * moved the root there, so a server set up for one project answered from another.
+ * The godot:// resources read inside the project this server serves and nowhere else, whether by
+ * a link, a drive root named by a call, or another project's game moving the root.
  */
 export async function testTheResourcesReadOnlyTheProject(): Promise<void> {
   const root = mkdtempSync(join(realpathSync.native(tmpdir()), 'gdharness-resources-'));
@@ -2252,7 +2165,7 @@ export async function testTheResourcesReadOnlyTheProject(): Promise<void> {
           ],
         );
         // A query spanning two lines matches nothing a line-by-line search reads, and a limit of no
-        // lines or part of one was taken as no limit and as the line after it.
+        // lines or part of one must not read as no limit.
         assert.equal(
           await call('project_search', { projectPath: ours, query: 'extends Node\n# ours' }),
           'query holds a line break, and project_search matches one line at a time: search for one of its lines.',
@@ -2322,12 +2235,8 @@ export async function testTheResourcesReadOnlyTheProject(): Promise<void> {
 }
 
 /**
- * A budget of zero is an answer, and an argument that cannot carry it cannot turn the wait off.
- *
- * `runtimeWaitMs` is documented as how long to wait for a game to announce itself. Read as a
- * positive number, zero was indistinguishable from the argument being absent, so the default came
- * back and the wait happened anyway: a scene that announces nothing by construction paid five
- * seconds on every start and the only escape was to stop using the tool.
+ * A budget of zero is an answer: read as positive, zero looked absent and the default wait
+ * happened anyway.
  */
 export function testAWaitOfNothingIsAWaitOfNothing(): void {
   assert.equal(readNonNegativeNumber({ runtimeWaitMs: 0 }, 'runtimeWaitMs'), 0);
@@ -2339,13 +2248,7 @@ export function testAWaitOfNothingIsAWaitOfNothing(): void {
   assert.equal(readNonNegativeNumber({}, 'runtimeWaitMs'), undefined);
 }
 
-/**
- * An entry with nothing under it does not carry an empty list saying so.
- *
- * Almost every line an engine prints has no indented detail, so `"detail":[]` rode on nearly every
- * entry of every answer, and a caller watching a run reads that answer over and over. The lines are
- * what they came for. The empty list is thirteen characters of envelope each time.
- */
+/** An entry with nothing under it carries no empty detail list. */
 export function testAnEntryWithNoDetailDoesNotCarryAnEmptyOne(): void {
   const log = new GameLog();
   const eol = String.fromCharCode(10);
@@ -2371,12 +2274,7 @@ export function testAnEntryWithNoDetailDoesNotCarryAnEmptyOne(): void {
   assert.deepEqual(withDetail.detail, ['at: somewhere.gd:12']);
 }
 
-/**
- * The sentences of [param content] that run into the next with no space between: a full stop or
- * other stop, then a capitalised word and a lower-case one, as in "{was, now}.A write is". A
- * description is assembled from template parts, and a part ending without its space reads fine in
- * the source on either side of the join.
- */
+/** The sentences of the content that run into the next with no space, as in "{was, now}.A write is". */
 function sentencesRunTogether(content: string): string[] {
   return [...content.matchAll(/[a-z0-9)}\]"'`][.;:!?]([A-Z][a-z]* [a-z]+)/g)].map((found) =>
     content.slice(Math.max(0, found.index - 20), found.index + 2 + (found[1]?.length ?? 0)),

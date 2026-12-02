@@ -67,12 +67,8 @@ export function parseJsonLines(data: string): JsonRpcMessage[] {
 }
 
 /**
- * The tool result's text blocks joined, or null when the result carries no text at all.
- *
- * Without the feedback block the server adds to every two hundred and fiftieth answer, which is
- * about no answer: a refusal it landed on failed an assertion anchored on the refusal's last
- * sentence, at whichever call the suite had reached. Without the block saying a call waited for
- * engine slots too, which comes of whatever else holds the machine's slots at the time.
+ * The tool result's text blocks joined, or null when it carries no text. The feedback block and
+ * the slot-wait block are left out, since they land on whichever call the run had reached.
  */
 export function textOf(response: JsonRpcMessage | null | undefined): string | null {
   const content = contentOf(response);
@@ -104,14 +100,8 @@ function soleKeyOf(chunk: ToolContentBlock, key: string): unknown {
 }
 
 /**
- * The tool result's answer parsed as JSON, or null when it is not JSON.
- *
- * The first block rather than all of them joined, because a notice is a block of its own on the
- * end, and two JSON documents end to end are not one document. Joined, an answer that happened to
- * land on the two hundred and fiftieth call parsed as nothing and read here as a tool that
- * answered with no content, which is a green suite failing on the count it was run at rather than
- * on anything it measured. A server that answers JSON answers it in one block. The answers with
- * two lead with a sentence, and those were never JSON to begin with.
+ * The tool result's answer parsed as JSON, or null when it is not JSON. Only the first block is
+ * read, since a notice is a block of its own and two documents end to end are not one.
  */
 export function parseTextContent(response: JsonRpcMessage | null | undefined): unknown {
   const answer = contentOf(response)?.[0]?.text;

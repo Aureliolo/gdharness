@@ -11,14 +11,8 @@ import { ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
 /**
- * A touch reaches the game as InputEventScreenTouch and InputEventScreenDrag, and the engine makes
- * its mouse events from the first finger down.
- *
- * Reported from a game that switches its prompts and focus on a finger: input code tells one from a
- * mouse by the event's class, or by mouse events carrying InputEvent.DEVICE_ID_EMULATION, and a
- * mouse_click is neither. The game records every touch, drag and mouse button it reads, and a
- * control in a moved and scaled holder records the touch it is given in its own space. A second
- * finger goes down while the first is held, which the engine makes no mouse events from.
+ * A touch reaches the game as InputEventScreenTouch and InputEventScreenDrag, which input code
+ * tells from a mouse by class, and the engine makes mouse events only from the first finger down.
  */
 export async function testATouchReachesTheGameAsAFinger(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -304,16 +298,7 @@ export async function testATouchReachesTheGameAsAFinger(): Promise<void> {
   }
 }
 
-/**
- * A headless game lays out at the size the project opens its window at, and says it has no window
- * when a click or a capture needs one.
- *
- * Found by driving the tools through a model: a click by the words on a button twenty pixels in
- * from the corner was refused, when the only screen a headless game had was the engine's 64 by 64,
- * and a capture was told to restore a window the game never had. The runtime now gives the root the
- * project's window size, so the button a hundred pixels in is clicked, and one past the project's
- * width is refused with the size it is outside of.
- */
+/** A headless game lays out at the project's window size and says it has no window when a click or capture needs one. */
 export async function testAHeadlessGameSaysItHasNoWindow(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -367,7 +352,7 @@ export async function testAHeadlessGameSaysItHasNoWindow(): Promise<void> {
     assert.match(started, /"listening": true/, started);
 
     // A tree read with properties carries the script's own variables, the game's state, beside what
-    // the node stores: a plain var is not stored, and was left out of every tree read.
+    // the node stores: a plain var is not stored but must still appear.
     const tree: unknown = JSON.parse(
       await call('runtime_inspect', {
         op: 'tree',
@@ -481,16 +466,8 @@ export async function testAHeadlessGameSaysItHasNoWindow(): Promise<void> {
 }
 
 /**
- * A pointer answer from a game on gdharness's own desktop says what does not follow the pointer.
- *
- * Reported from game-a: the engine asks Windows where the pointer is for the root
- * window, GetCursorPos refuses a process on a desktop that is not in use (measured: false, access
- * denied, the point unwritten), the engine does not check, and get_mouse_position() read x 836852416
- * after a motion to 1310. Measured here too, at -698365248 after a motion to 300, while the tooltip
- * opened beside the injected pointer. Nothing can put a pointer there, so the answer says so.
- * The name of the desktop reaches the game through the keeper, which is what is exercised: a
- * windowed run on Windows is started there, and a headless run, started nowhere, answers the same
- * motion without the note.
+ * A pointer answer from a game on gdharness's own desktop notes what does not follow the pointer:
+ * GetCursorPos fails there and the engine reads garbage. A headless run answers without the note.
  */
 export async function testAPointerOnTheHiddenDesktopIsNoted(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -579,8 +556,7 @@ export async function testAPointerOnTheHiddenDesktopIsNoted(): Promise<void> {
       console.log('pointer note regression: the desktop half runs on Windows alone, where desktops are');
       return;
     }
-    // Every answer marked, and the explanation on the first of the run alone (#893): four hundred
-    // characters on each of dozens of calls was most of what a session read back.
+    // Every answer marked, and the explanation on the first of the run alone, to keep answers short.
     const windowed = await moved(false);
     for (const [index, answer] of windowed.entries()) {
       assert.equal(
@@ -756,13 +732,7 @@ const PROBE_SCENE_HEAD =
   '[gd_scene load_steps=2 format=3]\n\n[ext_resource type="Script" path="res://main.gd" id="1"]\n\n' +
   '[node name="Main" type="Control"]\nscript = ExtResource("1")\n\n';
 
-/**
- * Typing replaces a field's text or adds at the caret, and a secret field answers its mask.
- *
- * The answer names the field the characters landed in and what it then holds, read back from the
- * field. The game's own reading of both fields is compared, so a mask in the answer is not a mask
- * in the field.
- */
+/** Typing replaces a field's text or adds at the caret, and the answer reports what the field reads back. */
 export async function testTypedTextLandsWhereTheAnswerSaysItDid(): Promise<void> {
   await withAHeadlessProbeGame(
     'typed-text',
@@ -1033,7 +1003,6 @@ export async function testAKeyPressCarriesItsModifiers(): Promise<void> {
   );
 }
 
-/** Words on a hidden node meet a wait only when it counts hidden nodes. */
 export async function testAWaitForWordsCountsHiddenNodesOnlyWhenAsked(): Promise<void> {
   await withAHeadlessProbeGame(
     'wait-hidden',

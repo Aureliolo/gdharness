@@ -10,12 +10,8 @@ export const BOX_GAME_TITLE = 'Fehler bei der Türöffnung';
 export const BOX_GAME_TEXT = 'Grafiktreiber fehlt: Größe 日本語';
 
 /**
- * A Windows program standing in for a game that opens a message box. The first argument names where:
- * `main` opens it on the thread the game runs on, `text` the same with a title and text outside
- * ASCII, `worker` on a thread of its own while the game runs on, `child` in a second process it
- * starts, and `wrapper` in a second process it starts and waits for, as Godot's console build does.
- * `worker` and `child` print {@link BOX_GAME_RAN_ON} and exit 0 after five seconds when nothing has
- * ended them.
+ * A Windows program standing in for a game that opens a message box, where its first argument says:
+ * `main`, `text` (non-ASCII), `worker`, `child` or `wrapper`. Without an end, `worker` and `child` exit after five seconds.
  */
 const SOURCE = `using System;
 using System.Diagnostics;

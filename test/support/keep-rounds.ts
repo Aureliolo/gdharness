@@ -1,9 +1,6 @@
 /**
- * Keeps a pipeline cache in rounds from a process of its own, each round holding more files than
- * the one before and every file saying which round wrote it, so a copy taken meanwhile can be told
- * whole from partial.
- *
- * Arguments: the scratch folder, the project, the engine executable, the cache home, the rounds.
+ * Keeps a pipeline cache in rounds from a process of its own, each round larger and tagged, so a
+ * copy taken meanwhile can be told whole from partial. Usage: scratch, project, engine, cache home, rounds.
  */
 
 import { mkdirSync, writeFileSync } from 'node:fs';

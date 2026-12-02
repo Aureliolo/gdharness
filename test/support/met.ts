@@ -4,10 +4,8 @@ import { alive } from '../../src/alive.js';
 import { startTimesOf } from '../../src/process-children.js';
 
 /**
- * Ends every process still running that announced in [param runtimeDir], whether or not the
- * fixture got as far as learning its number. Only one that began before its announcement was
- * written: a process given the number since cannot have written it. A second of slack, since some
- * platforms give the start to the second.
+ * Ends every process still running that announced in [param runtimeDir]. Only one that began
+ * before its announcement counts, with a second of slack for platforms that round the start.
  */
 export async function endWhatAnnouncedIn(runtimeDir: string): Promise<void> {
   const announced = new Map<number, number>();
@@ -32,13 +30,8 @@ export async function endWhatAnnouncedIn(runtimeDir: string): Promise<void> {
 }
 
 /**
- * The processes a fixture met, each by the start it had when the fixture first met it.
- *
- * Windows hands a freed pid out again within seconds, and the seconds after a stop are when the
- * server spawns its listings and ends what is left. A successor read as gone and, five seconds on,
- * as running, which was another process under its number. And a cleanup that ends whatever runs
- * under a remembered number can end somebody else's process. So a number is asked about together
- * with the start it was met with.
+ * The processes a fixture met, each by the start it had when first met. Windows reuses a freed
+ * pid within seconds, so a number is only asked about together with its start.
  */
 export class MetProcesses {
   private readonly began = new Map<number, number | undefined>();
@@ -52,13 +45,8 @@ export class MetProcesses {
   }
 
   /**
-   * Notes when each of [param pids] began, and notes one already gone as gone. A caller that cannot
-   * wait, such as an output handler, need not: [method end] waits for every meeting first.
-   *
-   * A number met before is met again, since every caller passes the number of the process it has
-   * just been told of. Kept at its first start, a game started under a number an earlier game of the
-   * same fixture had freed was read as not running while it ran, and as gone before it had gone. The
-   * earlier holder cannot still be there, because a number is not handed out while its holder runs.
+   * Notes when each of [param pids] began, and a gone one as gone. [method end] waits for every
+   * meeting. A number met again is re-dated, since its earlier holder cannot still be running.
    */
   meet(...pids: readonly number[]): Promise<void> {
     const given = [...new Set(pids.filter((pid) => pid > 0))];

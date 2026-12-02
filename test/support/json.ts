@@ -2,12 +2,8 @@ import assert from 'node:assert/strict';
 import { isRecord } from './json-rpc.js';
 
 /**
- * Reads into a parsed JSON value without claiming to know its shape.
- *
- * Tool payloads arrive as `unknown`, and the alternative to this is either `any` or an
- * interface per payload that would have to be kept true by hand. `get` walks a path and
- * answers `undefined` for anything missing, so an assertion on the result says exactly which
- * field was wrong rather than throwing on the way there.
+ * Reads into a parsed JSON value without claiming to know its shape. It answers `undefined` for
+ * anything missing, so an assertion names the wrong field rather than throwing on the way.
  */
 export function get(value: unknown, ...path: (string | number)[]): unknown {
   let current = value;

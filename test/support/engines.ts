@@ -12,13 +12,9 @@ export interface EndedEngine {
 }
 
 /**
- * Ends every process whose command line names one of [param paths], whoever started it, and waits
- * for each to be gone.
- *
- * Asked of the operating system rather than tracked, because the processes worth ending here are
- * the ones nothing has a handle to: an editor a restart brought up, a game the editor played, or a
- * game a server started and handed to its keeper, which outlives the server by design. Each path is
- * a temporary directory a fixture made, so nothing outside the run can match it.
+ * Ends every process whose command line names one of [param paths] and waits for each to be gone.
+ * Asked of the OS because the processes worth ending have no handle: restarted editors, played
+ * games, and games handed to a keeper.
  */
 export async function endEnginesUnder(...given: string[]): Promise<EndedEngine[]> {
   // A relative path names nothing in particular: "demo" is inside half the command lines on a
@@ -29,9 +25,7 @@ export async function endEnginesUnder(...given: string[]): Promise<EndedEngine[]
   }
   const listed = await listProcesses();
 
-  // A listing that did not happen is the failure this had for months, and it looks exactly like a
-  // machine with nothing to clean up. Said out loud, because the cost of it lands on the next run
-  // and on whoever is using the machine, not on this one.
+  // A failed listing looks exactly like a machine with nothing to clean up, so it is said out loud.
   if ('failed' in listed || listed.listing.trim() === '') {
     console.warn(
       `could not list processes to clean up engines under ${paths.join(', ')}: ${'failed' in listed ? listed.failed : 'no output'}`,
@@ -41,9 +35,8 @@ export async function endEnginesUnder(...given: string[]): Promise<EndedEngine[]
 
   const ended = endListed(listed.listing, paths);
 
-  // Waited for, because a signal is not an exit, and an engine on its way out still holds the files
-  // and the ports it had: the next fixture reserves a port, is handed that number because nothing
-  // has released it yet, and is refused by the guard that asks who is really listening.
+  // A signal is not an exit, and an engine on its way out still holds its ports, which the next
+  // fixture would be handed and then refused by the guard that asks who is listening.
   const deadline = Date.now() + 10_000;
   while (ended.some(({ pid }) => alive(pid)) && Date.now() < deadline) {
     await delay(100);
@@ -56,13 +49,8 @@ export async function endEnginesUnder(...given: string[]): Promise<EndedEngine[]
 }
 
 /**
- * Waits up to [param withinMs] for every process whose command line names [param path] to have
- * exited, and answers whether none is left. Ends nothing.
- *
- * For a fixture whose server has stopped and whose editor has gone: the keeper that held the editor
- * and the helper that started it end themselves a moment later, and a listing taken in that moment
- * reads them as an engine the fixture left running. An entry the table still lists for a process
- * that has exited, which a handle on it keeps, is not running.
+ * Waits up to [param withinMs] for every process naming [param path] to have exited, and answers
+ * whether none is left. A keeper and helper end themselves a moment after the server stops.
  */
 export async function untilNothingRunsUnder(path: string, withinMs: number): Promise<boolean> {
   const spelled = spelledForMatching(path);
@@ -87,16 +75,9 @@ export async function untilNothingRunsUnder(path: string, withinMs: number): Pro
 }
 
 /**
- * Every process, matched on its command line alone. Filtering by `Name='godot.exe'` first meant
- * this found nothing at all wherever the engine is not called that, which is every machine using
- * the pinned build: it is `Godot_v4.7.2-stable_win64.exe` on Windows. Nineteen fixture projects
- * and eleven engines were left running on this machine before anybody looked. The path is the
- * discriminator anyway, and a name filter can only subtract from that.
- *
- * Read from the server's own process table, which this process asks through the one PowerShell it
- * keeps. A PowerShell of its own per listing cost half a second of processor time each, and a run
- * lists after every fixture that leaves a directory behind. Where the table cannot be read, a
- * listing of its own is taken instead, since a cleanup that sees nothing ends nothing.
+ * Every process, matched on its command line alone, since the pinned engine's executable is not
+ * called godot.exe. Read from the server's own process table, with a listing of its own where
+ * that cannot be read, since a cleanup that sees nothing ends nothing.
  */
 async function listProcesses(): Promise<{ listing: string } | { failed: string }> {
   const tree = await processTree();

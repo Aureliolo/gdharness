@@ -8,14 +8,9 @@ import { runHidden } from '../../src/spawn.js';
 import { fixtureNow } from './sweep.js';
 
 /**
- * What the run still holds open when its last test is done, named by the test that left it.
- *
- * Bun lists no open handles (`process.getActiveResourcesInfo()` answers an empty list beside a
- * live timer, child and server), so the two things that keep its loop alive are found otherwise.
- * A timer is found by wrapping the global timer calls, and a child process by asking the
- * operating system for the run's descendants and dating each against the tests' own windows. A
- * test's leftover that outlives the run holds the job until its limit, and a job its own limit
- * ends keeps no log.
+ * What the run still holds open when its last test is done, named by the test that left it. Bun
+ * lists no open handles, so timers are found by wrapping the timer calls and child processes by
+ * asking the OS for descendants. A leftover holds the job until its limit.
  */
 
 /** One timer that was set and has not fired or been cleared. */
