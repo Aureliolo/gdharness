@@ -519,18 +519,20 @@ first suite starts. A run that could not ask prints why, starting with
 
 ### The windowed engine
 
-The windowed suites run in one windowed engine, which starts first, counts toward `--engines` and
-runs nothing else. Elsewhere than Windows every window shares one display, where two windows contend
-for the focus. On Windows the engine has a hidden desktop of its own, so its focus, input events and
-window size are what it gets alone. Several windowed engines at once would share the one GPU, and
-twelve of them left a game's GPU copies unfinished. A suite elsewhere than Windows sees the
-machine's real screen size, scale and keyboard layout, and runs slower for drawing frames.
+The windowed suites run in windowed engines, which start first, count toward `--engines` and run
+nothing else. Elsewhere than Windows there is one, since every window shares one display, where two
+windows contend for the focus. On Windows there are up to three, as many as the windowed suites keep
+busy, each on a hidden desktop of its own, so its focus, input events and window size are what it
+gets alone. They share the one GPU. Three ran a game's 75 pixel-reading suites in 15 minutes against
+36 on one, and failed nothing one engine passed. Twelve at once left a game's GPU copies unfinished.
+A suite elsewhere than Windows sees the machine's real screen size, scale and keyboard layout, and
+runs slower for drawing frames.
 
 ### After the windowed engine
 
 Once a windowed engine ends, a headless engine follows it in the same slot without giving the
 slot back. It is dealt as though it began then, so a few quick windowed suites never leave a slot
-idle. The windowed engine takes no second share, since its display flags belong to the windowed
+idle. A windowed engine takes no second share, since its display flags belong to the windowed
 suites. With `--engines 1` the run is that one slot, the windowed engine and then a headless one.
 On a machine with room for fewer engines than asked for, the slots run one after the other. The
 line announcing the run says so.
