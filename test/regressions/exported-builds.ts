@@ -19,7 +19,7 @@ import { freeLibraryCopies } from '../../src/library-copies.js';
 import { exportedBuild, resolveWithinProject } from '../../src/paths.js';
 import { readRunRecord } from '../../src/run-record.js';
 import { exportAnswer } from '../../src/server/export.js';
-import { scanWaitAnswer } from '../../src/server/import-scan.js';
+import { scanWaitAnswer } from '../../src/server/scan-wait.js';
 import type { ChildProcess } from '../../src/spawn.js';
 import { spawnHidden, spawnSyncHidden } from '../../src/spawn.js';
 import { asArray, asNumber, get, text } from '../support/json.js';

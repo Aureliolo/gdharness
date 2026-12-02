@@ -1,9 +1,8 @@
 /** Refusal wording shared by several jobs. */
 
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, relative } from 'node:path';
 import { isWithinRoot, realAsFarAsItExists, relativeWithin } from '../paths.js';
-import { isDirectory } from './project-checks.js';
 
 /**
  * Why a file something here is let write may not be written at [param path], or null when it may:
@@ -88,3 +87,11 @@ export const PATH_SOLUTIONS = [
   'Give the path relative to the project, such as "scenes/main.tscn" or "res://scenes/main.tscn"',
   'Point projectPath at the project the file belongs to',
 ];
+
+export function isDirectory(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+}

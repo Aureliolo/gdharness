@@ -31,7 +31,7 @@ import { folderFiles, projectFiles, steppedOverIn } from '../project-scan.js';
 import { type LeftOut, leftOutAt } from '../project-walk.js';
 import type { GodotServer } from '../server.js';
 import { asParams, type OperationParams, readArray, readString, readStringArray } from '../tool-args.js';
-import { nonEmpty } from './answers.js';
+import { editorHasOpen } from './editor-connection.js';
 import { headlessOperation } from './headless-ops.js';
 import {
   handleLSP,
@@ -39,9 +39,9 @@ import {
   languageServerSolutions,
   waitForTheEditorOpenedHere,
 } from './language-servers.js';
-import { type Checked, checkedProject, isDirectory } from './project-checks.js';
-import { PATH_SOLUTIONS } from './refusals.js';
-import { editorHasOpen } from './settings-write.js';
+import { nonEmpty } from './notes.js';
+import { type Checked, checkedProject } from './project-checks.js';
+import { isDirectory, PATH_SOLUTIONS } from './refusals.js';
 import { describeValue } from './validation.js';
 
 /**

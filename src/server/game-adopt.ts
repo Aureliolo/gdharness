@@ -1,9 +1,7 @@
 /** Picking up the game the editor plays and the runs another server recorded. */
 
 import { alive } from '../alive.js';
-import type { ToolResponse } from '../answer-json.js';
 import { editorHelperOutputSize } from '../editor-log.js';
-import { handedRunSlot } from '../engine-slots.js';
 import { errorMessage } from '../errors.js';
 import { GameLog } from '../game-log.js';
 import type { GodotProcess } from '../godot-process.js';
@@ -20,18 +18,25 @@ import {
   readEditorRunNote,
   readLatestRun,
   readRunRecord,
-  writeLatestRunAsync,
 } from '../run-record.js';
 import { type RuntimeEndpoint, runtimesAnnounced } from '../runtime-client.js';
 import type { GodotServer } from '../server.js';
-import { drainErrorReport } from './editor-play.js';
-import { editorPlayingState } from './editor-status.js';
-import { announcedOfTheRunsProject, couldBeOurs, ourProject, playedRun } from './game-pick.js';
+import { editorHasAnotherThan, editorPlayingState } from './editor-connection.js';
+import { drainErrorReport } from './error-report.js';
 import { drainTranscript } from './game-spawn.js';
-import { editorHasAnotherThan, holdRun, noteBootOf } from './game-start.js';
 import { dap } from './language-servers.js';
-import { gameByCommandLineIn } from './project-stop.js';
 import { beganBy, exited, playedSince, stillRunning } from './run-facts.js';
+import {
+  announcedOfTheRunsProject,
+  announcedPidOf,
+  couldBeOurs,
+  gameByCommandLineIn,
+  heldByAnotherServer,
+  holdRun,
+  ourProject,
+  playedRun,
+  tie,
+} from './run-identity.js';
 
 /**
  * Whether one of [param games] stands between [param pid] and [param root] in [param tree], the
@@ -258,53 +263,6 @@ async function reconnectThePlayedConsole(
 }
 
 /**
- * The process the game of a run announced itself as, tied to the run when it has not been yet.
- *
- * A game that announces inside the start's wait is tied there. One that announces after it, a
- * project that boots for longer than the budget, was never tied at all: a played run went on
- * being judged from the editor's word alone and answered cpu with "nothing here has its process
- * id" while the same call listed the game under runtimes. Tied here to the process the run
- * holds when that is what announced, which is certain, and otherwise to the one game of this
- * project the start did not see announced before it played, and for a picked-up run, which saw
- * nothing, to the one game announced at all.
- *
- * One and not the first of several: a bench opens many workers from one project, and a run tied
- * to the wrong worker is reported over the moment that worker finishes.
- *
- * A game that says which editor played it is told apart from one that does not, or that names
- * another editor: the editor addon marks its environment with its process id and the runtime
- * announces what the game inherited, so a game of the same project that another server started
- * beside the editor's is not the one, however fresh its announcement. The mark reaches whatever
- * the game starts for itself too, so a bench and its workers all carry it and the count still
- * decides between them. Games from a runtime addon that announces no editor are judged by
- * freshness alone, as before.
- */
-export function announcedPidOf(
-  server: GodotServer,
-  run: GodotProcess,
-  announced?: readonly RuntimeEndpoint[],
-): number | undefined {
-  if (run.announcedPid !== undefined) {
-    return run.announcedPid;
-  }
-  // The caller's sweep when it has one: a status call asks this once per announced game, and a
-  // bench with thirty workers announced would otherwise read the directory thirty times over.
-  const ours = announcedOfTheRunsProject(server, run, announced ?? runtimesAnnounced().running);
-  const own = ours.find((one) => one.pid === run.pid);
-  if (own !== undefined) {
-    tie(server, run, own);
-    return run.announcedPid;
-  }
-  const before = run.announcedBefore ?? new Set<number>();
-  const candidates = ours.filter((one) => !before.has(one.pid) && isTheGameOf(server, run, one));
-  const theOne = candidates.length === 1 ? candidates[0] : undefined;
-  if (theOne !== undefined) {
-    tie(server, run, theOne);
-  }
-  return run.announcedPid;
-}
-
-/**
  * The announced process of the run this server holds, when it is among [param running] and the
  * run is of [param projectPath] when one is named: the game a runtime call means when it names
  * none. A run that is over, or whose game is not announced, or of another project, is nobody's
@@ -500,52 +458,6 @@ export function tieThroughTheTree(
 }
 
 /**
- * Ties [param run] to the game that announced as [param endpoint], and notes the boot for the
- * next start of the project. The one place a tie is made, so a run tied by the wait, by a
- * status call after it or through the process tree is noted the same way: the headless starts
- * downstream are tied by the second, and a note written by the first alone left them waiting
- * the usual budget on every start.
- */
-export function tie(server: GodotServer, run: GodotProcess, endpoint: RuntimeEndpoint): void {
-  run.announcedPid = endpoint.pid;
-  noteBootOf(server, run, endpoint);
-  handedRunSlot(run, endpoint.pid);
-}
-
-/**
- * Whether an announced game could be one the connected editor played.
- *
- * A game is the editor's when it names this one: every runtime of this protocol announces the
- * editor that played it, so a game announcing none was started by something other than the
- * editor. Everything passes when this server does not know which editor it has.
- */
-function playedByOurEditor(server: GodotServer, endpoint: RuntimeEndpoint): boolean {
-  const editor = server.godotBridge.getStatus().editorPid;
-  return editor === undefined || endpoint.editorPid === editor;
-}
-
-/**
- * Whether an announced game could be [param run]'s own: the editor's, for a run the editor
- * plays, and for a run started here one that names no editor, since a game this server spawned
- * inherited no editor to name and one that names the connected editor is that editor's game.
- * No run at all is nothing's game.
- */
-export function isTheGameOf(
-  server: GodotServer,
-  run: GodotProcess | null,
-  endpoint: RuntimeEndpoint,
-): boolean {
-  if (run === null) {
-    return false;
-  }
-  if (run.throughEditor) {
-    return playedByOurEditor(server, endpoint);
-  }
-  const editor = server.godotBridge.getStatus().editorPid;
-  return endpoint.editorPid === undefined || endpoint.editorPid !== editor;
-}
-
-/**
  * The run some earlier server started, picked back up.
  *
  * What was lost in a reconnect is recovered here: the record names the process and the file, so
@@ -601,91 +513,6 @@ async function adoptTheLastEndedRun(server: GodotServer, project: string): Promi
     settleAnEndedAdoption(adopted, record);
   }
   holdRun(server, adopted);
-}
-
-/**
- * Whether the run [param record] notes is another server's: the process that started it is still
- * running. A server answers only for the games it started, and for those of a server that has
- * gone, which the next server of the folder takes over. A note with no server process is read as
- * one whose server has gone.
- */
-function heldByAnotherServer(record: RunRecord): boolean {
-  const { serverPid } = record;
-  return serverPid !== undefined && serverPid !== process.pid && alive(serverPid);
-}
-
-/**
- * Whether [param record] notes a game another live server is running now. A note keeps the pid of
- * a game that ended while its server lives on, and Windows hands that number to a later game, so
- * the note of a game that ended names nothing.
- */
-export function anotherServersGameGoing(record: RunRecord): boolean {
-  return heldByAnotherServer(record) && record.endedAt === undefined && alive(record.pid);
-}
-
-/**
- * The note of a game another live server started, among the games going with one of [param pids]
- * as their process or as a process under it, or null. A worker a game opened is under its run's
- * process, so the process tree is read once and only when such a server has a game going.
- */
-async function recordOfAnotherServersGame(pids: readonly number[]): Promise<RunRecord | null> {
-  if (pids.length === 0) {
-    return null;
-  }
-  const going = everyRunRecord().filter((one) => anotherServersGameGoing(one));
-  if (going.length === 0) {
-    return null;
-  }
-  const direct = going.find((one) =>
-    pids.some((pid) => pid === one.pid || (one.restartedFrom ?? []).some((before) => before.pid === pid)),
-  );
-  if (direct !== undefined) {
-    return direct;
-  }
-  const tree = await processTree();
-  if (tree === undefined) {
-    return null;
-  }
-  return going.find((one) => pids.some((pid) => ancestorsIn(tree, pid, one.pid).includes(one.pid))) ?? null;
-}
-
-/**
- * The refusal for a call that names or needs a game another live server started, or null when
- * none of [param pids] is one. It names the folder whose server holds the game and where the call
- * works.
- */
-export async function refusedForAnotherServersGame(
-  server: GodotServer,
-  pids: readonly number[],
-): Promise<ToolResponse | null> {
-  const record = await recordOfAnotherServersGame(pids);
-  return record === null ? null : anotherServersGameRefusal(server, record, false);
-}
-
-/**
- * The refusal naming the folder whose server runs the game [param record] notes. A start would
- * replace that game's note, so it is told to use a folder or `savesIn` of its own instead.
- */
-export function anotherServersGameRefusal(
-  server: GodotServer,
-  record: RunRecord,
-  starting: boolean,
-): ToolResponse {
-  const folder = record.servedBy ?? record.projectPath;
-  const held = `The game with pid ${record.pid} was started by the server of ${folder}, which is running`;
-  if (starting) {
-    return server.createErrorResponse(
-      `${held}, and it holds this project folder and its user:// folder, so nothing was started: a server answers only for the games it started. Start in the session serving ${folder}, or from a worktree of its own with its own server.`,
-      [
-        `Start in the session serving ${folder}`,
-        'A worktree is its own project folder, served by its own server',
-      ],
-    );
-  }
-  return server.createErrorResponse(
-    `${held}, so nothing was done to it: a server answers only for the games it started. Make this call in the session serving ${folder}.`,
-    [`Make the call in the session serving ${folder}`],
-  );
 }
 
 /**
@@ -755,22 +582,6 @@ function settleAnEndedAdoption(adopted: GodotProcess, record: RunRecord): void {
   const exitMayBeComing = !alive(record.pid) && !exited(adopted);
   if (!exitMayBeComing) {
     adopted.endedUnwatched = !exited(adopted);
-  }
-}
-
-/**
- * The project this server serves, for the note of a run it starts, or nothing when it names none.
- */
-export function servedBy(server: GodotServer): { servedBy?: string } {
-  const mine = ourProject(server);
-  return mine === null ? {} : { servedBy: mine };
-}
-
-/** Writes down [param latest] as the run this project's servers started last. See `LatestRun`. */
-export async function noteTheLatestRun(server: GodotServer, latest: LatestRun): Promise<void> {
-  const mine = ourProject(server);
-  if (mine !== null) {
-    await writeLatestRunAsync(mine, latest);
   }
 }
 

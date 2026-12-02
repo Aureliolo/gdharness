@@ -6,30 +6,35 @@ import {
   cacheChangesBetween,
   cachedClassesAsync,
   cachedEntriesAsync,
-  heldButGone,
   isToolScript,
   type NamingScript,
   type NotReloaded,
   type UnseenClass,
-  unseenByEditor,
 } from '../class-cache.js';
 import { errorMessage } from '../errors.js';
 import { applyFileMove, type MoveOutcome, planFileMove } from '../file-move.js';
 import { runImport } from '../headless.js';
-import { isSameDirectory, resolveWithinProject } from '../paths.js';
+import { resolveWithinProject } from '../paths.js';
 import { projectFiles } from '../project-scan.js';
+import { writeLeftAloneDetail } from '../rename-symbol.js';
 import type { GodotServer } from '../server.js';
-import { asParams, type OperationParams, readArray, readNonEmptyString, readString } from '../tool-args.js';
-import { orNothing } from './answers.js';
-import { settingKeysOf } from './editor-status.js';
-import { waitForTheEditorOpenedHere } from './language-servers.js';
+import {
+  asParams,
+  type OperationParams,
+  readArray,
+  readBoolean,
+  readNonEmptyString,
+  readString,
+} from '../tool-args.js';
+import { editorHasOpen, settingKeysOf } from './editor-connection.js';
+import { classesTheEditorCannotSee, waitForTheEditorOpenedHere } from './language-servers.js';
+import { orNothing } from './notes.js';
 import { checkedProject, chosenEngine, containProjectFiles } from './project-checks.js';
 import { withRemedyBehindALink } from './refusals.js';
 import { rebuildClassCache, reloadInEditor, scriptsHeldBehind, unsavedInEditorNote } from './reload.js';
 import { handleRescanFilesystem } from './rescan.js';
 import { compileScripts, editorWritesAShortList, sourceOfClass } from './script-diagnostics.js';
-import { asksForAPreview, foldTheMoveDetail } from './script-edits.js';
-import { changedSettings, editorHasOpen, editorTakes } from './settings-write.js';
+import { changedSettings, editorTakes } from './settings-write.js';
 
 /**
  * resource_edit move: a file with its .import and .uid, or a directory with everything in it, and
@@ -558,50 +563,20 @@ export async function classesAMemberRenameCannotType(
   );
 }
 
-/**
- * The project's own classes a connected editor is not holding, after a scan has finished.
- *
- * Asked of the editor rather than of the cache, because the cache is on disk and the state
- * worth reporting is the one where disk is right and the editor is not.
- *
- * An editor that will not answer says so under `unchecked` rather than answering with nothing.
- * Nothing is what a clean project answers, and a check whose failure is spelled the same as its
- * pass is a check that stops being read: this one exists because two projects were told they
- * were clean by three things in a row that were only silent.
- */
-export async function classesTheEditorCannotSee(
-  server: GodotServer,
-  args: OperationParams,
-): Promise<{ unseen: UnseenClass[]; stillHeld?: string[]; unchecked?: string }> {
-  const projectPath = typeof args['projectPath'] === 'string' ? args['projectPath'] : '';
-  if (projectPath === '') {
-    return { unseen: [], unchecked: 'no projectPath, so there was nothing to read the cache from' };
+/** Whether a call asks only for the plan of a change, which is answered without writing it. */
+export function asksForAPreview(args: OperationParams): boolean {
+  return readBoolean(args, 'preview') === true;
+}
+
+/** Writes the lines a move left alone to a file and points the report at it, when there are too many to list. */
+function foldTheMoveDetail(projectPath: string, outcome: Extract<MoveOutcome, { ok: true }>): void {
+  if (outcome.detail === null) {
+    return;
   }
-  // An editor open on something else holds a list for that project, and every class here would
-  // be missing from it. Comparing them names the whole project as unseen, which is a wrong
-  // answer said loudly, and the failure this exists to end was a wrong answer said quietly.
-  const open = server.godotBridge.getStatus().projectPath;
-  if (open === undefined || !isSameDirectory(open, projectPath)) {
-    return {
-      unseen: [],
-      unchecked: `the connected editor is open on ${open ?? 'a project it did not name'}, not this one`,
-    };
-  }
-  // The list itself is the evidence, rather than an `ok` beside it: the editor plugin erases
-  // that key from every result it reports as a success, so a caller waiting to see one waits
-  // for ever and calls the project clean while doing it. A refusal arrives as a rejection.
-  let held: OperationParams;
-  try {
-    held = asParams(await server.godotBridge.invokeTool('global_classes', args));
-  } catch (error) {
-    return {
-      unseen: [],
-      unchecked: `the editor would not say what classes it is holding: ${errorMessage(error)}`,
-    };
-  }
-  if (!Array.isArray(held['classes'])) {
-    return { unseen: [], unchecked: 'the editor answered without a class list in it' };
-  }
-  const holds = held['classes'].map(String);
-  return { unseen: unseenByEditor(projectPath, holds), stillHeld: heldButGone(projectPath, holds) };
+  const file = writeLeftAloneDetail(projectPath, 'move', outcome.detail);
+  outcome.report['leftAloneDetail'] = {
+    file,
+    note: `Too many lines were left alone to list here: every comment, documentation line, string and text file line naming the moved path that is not a path the engine reads is in ${file} with its text. The newest ten of these files are kept and older ones removed as new ones are written.`,
+    ...asParams(outcome.report['leftAloneDetail']),
+  };
 }

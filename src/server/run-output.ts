@@ -28,17 +28,11 @@ import {
   readPositiveNumber,
   readString,
 } from '../tool-args.js';
+import { launchedEditorIsUp } from './editor-connection.js';
 import { drainEditorOutput } from './editor-play.js';
-import {
-  announcedPidOf,
-  gameProcessOf,
-  pickUpWhatTheEditorIsPlaying,
-  tieThePlayedGame,
-} from './game-adopt.js';
+import { gameProcessOf, pickUpWhatTheEditorIsPlaying, tieThePlayedGame } from './game-adopt.js';
 import { currentRun } from './game-pick.js';
 import { drainTranscript } from './game-spawn.js';
-import { launchedEditorIsUp } from './language-servers.js';
-import { noRunToAnswer } from './project-stop.js';
 import {
   cleanVerdict,
   enterASilentCrash,
@@ -48,7 +42,8 @@ import {
   runCallOf,
   stillRunning,
 } from './run-facts.js';
-import { runStillGoing } from './run-wait.js';
+import { announcedPidOf, noRunToAnswer } from './run-identity.js';
+import { runStillGoing } from './run-polling.js';
 import { holdOf } from './runtime-calls.js';
 
 /**
@@ -795,28 +790,4 @@ function lostConsoleNotes(server: GodotServer, run: GodotProcess): string[] {
   return [
     `The debug adapter this run's console arrives over went away while the run was going, so what is below has a hole in it and the counts are of what was heard rather than of what was printed. ${back ? 'It is connected again, and the line marking where is in the log.' : 'It is still gone, so nothing further will arrive here.'} The project's own user://logs/godot.log has the rest, and "no entries" here means "not heard" rather than a quiet run.`,
   ];
-}
-
-/**
- * The refusal for a stop or a wait whose `projectPath` names a project other than the run's, or
- * null when it names none or the same one.
- *
- * Taken rather than refused outright, since a call copied from the start carries it and the start
- * requires it: refusing it failed a stop that would have done exactly what was meant. Checked
- * rather than ignored, because the one thing it can say is which project's run is meant, and a
- * stop that ended another project's run while being told this one was the worse answer.
- */
-export function anotherProjectsRun(
-  server: GodotServer,
-  runsProject: string | null,
-  args: OperationParams,
-  act: string,
-): ToolResponse | null {
-  const project = readNonEmptyString(args, 'projectPath');
-  if (project === undefined || runsProject === null || isSameDirectory(runsProject, project)) {
-    return null;
-  }
-  return server.createErrorResponse(
-    `The run this server holds is of ${runsProject}, not ${project}, so nothing was ${act}. A run of ${project} is held by the server that started it, in that project's own session.`,
-  );
 }

@@ -27,12 +27,12 @@ import {
 import { handleViaBridge, noEditorYet } from './bridge-calls.js';
 import { handleEditorCapture } from './capture.js';
 import { dispatchDebugTool } from './debug-tools.js';
+import { waitForBridge } from './editor-connection.js';
 import {
   greetingWaitMs,
   handleCloseEditor,
   handleLaunchEditor,
   handleRestartEditor,
-  waitForBridge,
 } from './editor-launch.js';
 import { handleEditorStatus, handleRebindEditorServers } from './editor-status.js';
 import {
@@ -42,8 +42,7 @@ import {
   handleSetExportPreset,
 } from './export.js';
 import { handleRunProject } from './game-start.js';
-import { headlessOutcomeAnswer, runHeadless } from './headless-ops.js';
-import { REFRESH_CLASS_CACHE } from './import-scan.js';
+import { headlessOutcomeAnswer, REFRESH_CLASS_CACHE, runHeadless } from './headless-ops.js';
 import { askScriptInfo } from './language-servers.js';
 import { alsoSayWhatTheEditorCannotSee, handleMoveFile } from './move-file.js';
 import { handleRunProfile } from './profile.js';
@@ -60,8 +59,9 @@ import {
   handleLateAnswer,
   handleRuntimeCommand,
   handleRuntimeWait,
+  patienceForFrames,
   runtimeTimeoutMs,
-  SLOWEST_FRAME_RATE,
+  whichGame,
 } from './runtime-calls.js';
 import { readFromFile, saveFromTheEditor, viaEditorOrEngine } from './scene-writes.js';
 import { handleScriptDiagnostics } from './script-diagnostics.js';
@@ -69,28 +69,9 @@ import { handleCreateScript, handleModifyScript, handleRenameSymbol } from './sc
 import { handleProjectSettingsWrite } from './settings-write.js';
 import { handleRunTests } from './test-run.js';
 
-/**
- * How long a wait of this many frames is given before the game is called stuck, which is never
- * less than [param atLeast], the patience every other command gets.
- */
-export function patienceForFrames(frames: number, atLeast: number): number {
-  return Math.max(atLeast, (frames / SLOWEST_FRAME_RATE) * 1000 + atLeast);
-}
-
 /** [param fields] without the ones that are undefined, for parameters sent only when given. */
 function withDefined(fields: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
-}
-
-/**
- * The two arguments that pick a game for a runtime command, carried as the caller gave them.
- *
- * Every runtime tool takes them and every op forwards them, so they are lifted off the call in
- * one place rather than named at each of the thirteen sites, where one site forgetting `pid`
- * would be a tool that refuses a bench's workers while the others answer.
- */
-export function whichGame(args: OperationParams): { projectPath: unknown; pid: unknown } {
-  return { projectPath: args['projectPath'], pid: args['pid'] };
 }
 
 /** The language server request and the word for it that each script_info op uses. An op not listed is hover. */

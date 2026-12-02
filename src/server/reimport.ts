@@ -20,12 +20,12 @@ import {
   readString,
 } from '../tool-args.js';
 import { editorIsScanningOrImporting } from './capture.js';
+import { editorHasOpen } from './editor-connection.js';
 import { headlessOperation, headlessOutcomeAnswer } from './headless-ops.js';
-import { untilTheEditorsScanIsWritten, withEngineNote, withScanWait } from './import-scan.js';
 import { checkedProject, chosenEngine, containProjectFiles } from './project-checks.js';
 import { handleRescanFilesystem } from './rescan.js';
+import { untilTheEditorsScanIsWritten, withEngineNote, withScanWait } from './scan-wait.js';
 import { writtenOutThroughALink } from './scene-writes.js';
-import { editorHasOpen } from './settings-write.js';
 
 /**
  * What refresh_uids says about the files the engine would not import, counted in their number:

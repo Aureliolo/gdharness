@@ -8,7 +8,7 @@ import { writeBreakpointNoteAsync } from '../breakpoint-note.js';
 import type { GodotDAPClient } from '../dap_client.js';
 import { dictionary } from '../dictionary.js';
 import { errorMessage } from '../errors.js';
-import { type DebugRequest, PAUSE_MS, READ_MS, STEP_MS } from '../game-debugger.js';
+import { type DebugRequest, READ_MS } from '../game-debugger.js';
 import { codeOf, neverStopsOn } from '../gdscript-source.js';
 import type { GodotProcess } from '../godot-process.js';
 import { askTheKeepersDebugger } from '../keeper-channel.js';
@@ -31,9 +31,9 @@ import {
   readPositiveNumber,
   readString,
 } from '../tool-args.js';
+import { editorHasAnotherThan } from './editor-connection.js';
 import { evaluateInAPlayedGame } from './editor-play.js';
 import { pickRun } from './game-pick.js';
-import { editorHasAnotherThan } from './game-start.js';
 import {
   askTheKeptGame,
   breakpointsAsProjectSpells,
@@ -41,12 +41,13 @@ import {
   dap,
   dapHoldingBreakpointsOf,
   handleDAP,
+  KEEPER_DEBUG_MS,
   keptRun,
 } from './language-servers.js';
 import { type Checked, checkedProject } from './project-checks.js';
 import { PATH_SOLUTIONS, projectSpelling } from './refusals.js';
 import { exited, howItExited, runCallOf } from './run-facts.js';
-import { runStillGoing } from './run-wait.js';
+import { runStillGoing } from './run-polling.js';
 import { holdOf } from './runtime-calls.js';
 import { missingScript } from './script-diagnostics.js';
 
@@ -88,12 +89,6 @@ function keptGameRequest(tool: string, op: string, args: OperationParams): Debug
       return { op: 'resume', how: 'continue' };
   }
 }
-
-/**
- * How long a question to a kept game's debugger is given: a pause that lands between frames waits
- * for the game to stop and then for the next line of script, and its stack is read after that.
- */
-export const KEEPER_DEBUG_MS = PAUSE_MS + STEP_MS + 2 * READ_MS;
 
 /** How long a snapshot is given: the game's own wait to serialise, then its slices. */
 const SNAPSHOT_ASK_MS = 120_000;

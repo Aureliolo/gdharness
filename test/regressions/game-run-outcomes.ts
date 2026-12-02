@@ -24,10 +24,11 @@ import {
   RUNTIME_PROTOCOL,
   runtimesAnnounced,
 } from '../../src/runtime-client.js';
-import { leftRunningNote, runtimeVerdict } from '../../src/server/game-start.js';
+import { runtimeVerdict } from '../../src/server/game-announce.js';
+import { leftRunningNote } from '../../src/server/game-start.js';
 import { enterASilentCrash } from '../../src/server/run-facts.js';
 import { endedWithoutACode, noCodeWillCome } from '../../src/server/run-output.js';
-import { PLAY_STARTS_WITHIN_MS, runIsUp } from '../../src/server/run-wait.js';
+import { PLAY_STARTS_WITHIN_MS, runIsUp } from '../../src/server/run-polling.js';
 import { ourRunEnded } from '../../src/server/runtime-calls.js';
 import { runtimeMismatch, SERVER_VERSION } from '../../src/server-version.js';
 import {

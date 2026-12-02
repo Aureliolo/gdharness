@@ -173,8 +173,6 @@
         "noUnnecessaryConditions": "off",
         // oxlint runs this rule and holds the code to it.
         "noShadow": "off",
-        // the value cycles in src/server come from the server split, and breaking them is a redesign of that folder.
-        "noImportCycles": "off",
         // the cases assert through shared helpers.
         "noMisplacedAssertion": "off",
         // the cases assert inside the branches they test.

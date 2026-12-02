@@ -22,9 +22,10 @@ import {
   readStringArray,
 } from '../tool-args.js';
 import type { ProjectInfoSection } from '../tool-definitions.js';
-import { nonEmpty } from './answers.js';
 import { headlessOperation } from './headless-ops.js';
-import { checkedProject, chosenEngine, type EngineChoice, isDirectory } from './project-checks.js';
+import { nonEmpty } from './notes.js';
+import { checkedProject, chosenEngine, type EngineChoice } from './project-checks.js';
+import { isDirectory } from './refusals.js';
 import { compileScripts } from './script-diagnostics.js';
 
 interface Section {

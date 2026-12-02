@@ -1,9 +1,9 @@
 /** The language server and debug adapter clients, and the calls that go to them. */
 
 import { join } from 'node:path';
-import { alive } from '../alive.js';
 import { answerJson, type ToolResponse } from '../answer-json.js';
 import { readBreakpointNote, writeBreakpointNote } from '../breakpoint-note.js';
+import { heldButGone, type UnseenClass, unseenByEditor } from '../class-cache.js';
 import {
   DEFAULT_DAP_PORT,
   GodotDAPClient,
@@ -11,21 +11,19 @@ import {
   handleDAPTool,
   withoutBreakpoint,
 } from '../dap_client.js';
-import { type DebugRequest, EVALUATE_MS, READ_MS } from '../game-debugger.js';
+import { errorMessage } from '../errors.js';
+import { type DebugRequest, EVALUATE_MS, PAUSE_MS, READ_MS, STEP_MS } from '../game-debugger.js';
 import type { GodotProcess } from '../godot-process.js';
 import { idleClosed } from '../idle-close.js';
 import { askTheKeepersDebugger } from '../keeper-channel.js';
 import { DEFAULT_LSP_PORT, GodotLSPClient, handleLSPTool } from '../lsp_client.js';
-import { realAsFarAsItExists } from '../paths.js';
-import { startTimesOf } from '../process-children.js';
+import { isSameDirectory, realAsFarAsItExists } from '../paths.js';
 import { listeningPid } from '../run-record.js';
 import type { GodotServer } from '../server.js';
 import { asParams, type OperationParams, readNonEmptyString } from '../tool-args.js';
 import { noEditorYet } from './bridge-calls.js';
-import { KEEPER_DEBUG_MS } from './debug-tools.js';
-import { editorServes } from './editor-status.js';
-import { writeToTranscript } from './game-spawn.js';
-import { classesTheEditorCannotSee } from './move-file.js';
+import { editorServes, launchedEditorIsUp } from './editor-connection.js';
+import { writeToTranscript } from './error-report.js';
 import { projectSpelling } from './refusals.js';
 import { exited } from './run-facts.js';
 
@@ -219,24 +217,6 @@ export async function adapterBelongsElsewhere(server: GodotServer): Promise<stri
   return `The debug adapter on port ${port} belongs to process ${holder}, and the editor on this server's bridge is process ${ours}. Godot gives every editor the same debug adapter port by default, so the one this editor names in its settings is not necessarily the one it holds. Playing the game now would put another editor's console and another project's debugger under this project's name.`;
 }
 
-/**
- * Whether the editor this server started is still running: its pid alive, and still the process
- * that started when the editor did.
- *
- * The start time is what a reused number cannot share, since a pid is handed out again only after
- * its holder has gone. Where the platform will not say when a process started, the pid alone is
- * what is left, which is the reading this used to make and the one that named another process's
- * number as an editor on its way.
- */
-export async function launchedEditorIsUp(server: GodotServer): Promise<boolean> {
-  const launched = server.launchedEditor;
-  if (launched === null || !alive(launched.pid)) {
-    return false;
-  }
-  const now = (await startTimesOf([launched.pid])).get(launched.pid);
-  return launched.startedAt === null || now === undefined || now === launched.startedAt;
-}
-
 /** The one debug adapter client, which the debug tools and an editor-played game share. */
 export function dap(server: GodotServer): GodotDAPClient {
   const port = editorServes(server, 'dapPort', 'GDHARNESS_DAP_PORT', DEFAULT_DAP_PORT);
@@ -399,4 +379,58 @@ export function breakpointsAsProjectSpells(
     scriptPath: projectSpelling(projectPath, one.scriptPath),
     lines: one.lines,
   }));
+}
+
+/**
+ * How long a question to a kept game's debugger is given: a pause that lands between frames waits
+ * for the game to stop and then for the next line of script, and its stack is read after that.
+ */
+export const KEEPER_DEBUG_MS = PAUSE_MS + STEP_MS + 2 * READ_MS;
+
+/**
+ * The project's own classes a connected editor is not holding, after a scan has finished.
+ *
+ * Asked of the editor rather than of the cache, because the cache is on disk and the state
+ * worth reporting is the one where disk is right and the editor is not.
+ *
+ * An editor that will not answer says so under `unchecked` rather than answering with nothing.
+ * Nothing is what a clean project answers, and a check whose failure is spelled the same as its
+ * pass is a check that stops being read: this one exists because two projects were told they
+ * were clean by three things in a row that were only silent.
+ */
+export async function classesTheEditorCannotSee(
+  server: GodotServer,
+  args: OperationParams,
+): Promise<{ unseen: UnseenClass[]; stillHeld?: string[]; unchecked?: string }> {
+  const projectPath = typeof args['projectPath'] === 'string' ? args['projectPath'] : '';
+  if (projectPath === '') {
+    return { unseen: [], unchecked: 'no projectPath, so there was nothing to read the cache from' };
+  }
+  // An editor open on something else holds a list for that project, and every class here would
+  // be missing from it. Comparing them names the whole project as unseen, which is a wrong
+  // answer said loudly, and the failure this exists to end was a wrong answer said quietly.
+  const open = server.godotBridge.getStatus().projectPath;
+  if (open === undefined || !isSameDirectory(open, projectPath)) {
+    return {
+      unseen: [],
+      unchecked: `the connected editor is open on ${open ?? 'a project it did not name'}, not this one`,
+    };
+  }
+  // The list itself is the evidence, rather than an `ok` beside it: the editor plugin erases
+  // that key from every result it reports as a success, so a caller waiting to see one waits
+  // for ever and calls the project clean while doing it. A refusal arrives as a rejection.
+  let held: OperationParams;
+  try {
+    held = asParams(await server.godotBridge.invokeTool('global_classes', args));
+  } catch (error) {
+    return {
+      unseen: [],
+      unchecked: `the editor would not say what classes it is holding: ${errorMessage(error)}`,
+    };
+  }
+  if (!Array.isArray(held['classes'])) {
+    return { unseen: [], unchecked: 'the editor answered without a class list in it' };
+  }
+  const holds = held['classes'].map(String);
+  return { unseen: unseenByEditor(projectPath, holds), stillHeld: heldButGone(projectPath, holds) };
 }

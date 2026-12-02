@@ -15,12 +15,12 @@ import {
 import { BridgeTimeout } from '../godot-bridge.js';
 import type { GodotServer } from '../server.js';
 import { asParams, type OperationParams, readArray, readNumber, readPositiveNumber } from '../tool-args.js';
-import { orNothing } from './answers.js';
 import { askViaBridge } from './bridge-calls.js';
 import { editorIsScanningOrImporting } from './capture.js';
-import { CACHE_WRITE_MS } from './import-scan.js';
-import { classesTheEditorCannotSee } from './move-file.js';
+import { classesTheEditorCannotSee } from './language-servers.js';
+import { orNothing } from './notes.js';
 import { rebuildCacheAfterLoss, reloadAnswer, reloadDependents, type ScriptReload } from './reload.js';
+import { CACHE_WRITE_MS } from './scan-wait.js';
 import {
   noteAShortListEditor,
   noteUnseenBeforeAnUnfinishedScan,

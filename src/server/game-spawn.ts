@@ -1,6 +1,6 @@
 /** Spawning a game the server owns, holding it, and keeping its transcript. */
 
-import { appendFileSync, closeSync, fstatSync, openSync, readSync } from 'node:fs';
+import { closeSync, fstatSync, openSync, readSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { callSignal } from '../call-signal.js';
@@ -16,21 +16,17 @@ import {
   spawnOnDesktop,
 } from '../desktop.js';
 import { onTheSlot, slotForCall } from '../engine-slots.js';
-import { errorMessage } from '../errors.js';
 import { GameLog } from '../game-log.js';
 import type { GodotProcess, SpawnedGame } from '../godot-process.js';
 import { launchOutsideTheTree } from '../outside.js';
 import { openTranscript, profilePath, readRunRecord, sweepTranscripts } from '../run-record.js';
-import { CONSOLE_BOUNDARY } from '../runtime-client.js';
 import { discard, scratchDirectory } from '../scratch.js';
 import { PROFILE_FROM_START } from '../script-profile.js';
 import type { GodotServer } from '../server.js';
 import { type SpawnOptions, spawnHidden, unstartedChild } from '../spawn.js';
 import { holdChildExit } from '../whole-exit.js';
-import { drainErrorReport } from './editor-play.js';
-import { noteTheLatestRun, servedBy } from './game-adopt.js';
-import { playedRun } from './game-pick.js';
 import { breakpointsForAGame } from './language-servers.js';
+import { noteTheLatestRun, servedBy } from './run-identity.js';
 
 /** How long past its exit a run's output is waited for when something else still holds its pipes. */
 const STREAMS_GRACE_MS = 2_000;
@@ -117,35 +113,6 @@ function refusedStart(
 
 /** How often the pid a helper writes for its engine is looked for. */
 const ENGINE_PID_WAIT_MS = 10;
-
-/**
- * Appends one console line to the editor-played run's own file, if there is one to write to.
- *
- * Failures are swallowed rather than raised: this runs on a socket event with no caller to
- * answer, and the buffer still has the line for whoever polls next.
- */
-export function writeToTranscript(server: GodotServer, line: string): void {
-  const run = playedRun(server);
-  if (run?.throughEditor !== true) {
-    return;
-  }
-  // From the boundary on the report holds this line too, in order with the errors, and it is
-  // already on disk: the game writes it there before the adapter sends it.
-  if (run.consoleFromReport === true || line.startsWith(CONSOLE_BOUNDARY)) {
-    drainErrorReport(server, run, line);
-    if (run.consoleFromReport === true) {
-      return;
-    }
-  }
-  if (run.transcript === null) {
-    return;
-  }
-  try {
-    appendFileSync(run.transcript, line.endsWith('\n') ? line : `${line}\n`);
-  } catch (error) {
-    server.logDebug(`Could not write an editor-played run's transcript: ${errorMessage(error)}`);
-  }
-}
 
 /**
  * The engine as a child process, with everything it prints read into a log as it comes.

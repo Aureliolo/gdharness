@@ -23,10 +23,10 @@ import { codeOf } from '../gdscript-source.js';
 import { type HeadlessOutcome, withNotCompiled } from '../headless.js';
 import type { GodotServer } from '../server.js';
 import { asParams, type OperationParams, readArray, readString } from '../tool-args.js';
-import { headlessOperation } from './headless-ops.js';
-import { REFRESH_CLASS_CACHE, untilTheEditorsScanIsWritten, withScanWait } from './import-scan.js';
+import { editorHasOpen } from './editor-connection.js';
+import { headlessOperation, REFRESH_CLASS_CACHE } from './headless-ops.js';
+import { untilTheEditorsScanIsWritten, withScanWait } from './scan-wait.js';
 import { classesAScriptNames, sourceOfClass } from './script-diagnostics.js';
-import { editorHasOpen } from './settings-write.js';
 
 /**
  * How many scripts one reload request to the editor names. The editor reloads them all in the frame

@@ -12,11 +12,10 @@ import { runtimeRequest, runtimesAnnounced } from '../runtime-client.js';
 import type { GodotServer } from '../server.js';
 import { asParams, readBoolean } from '../tool-args.js';
 import { handleViaBridge } from './bridge-calls.js';
-import { editorPlayingState } from './editor-status.js';
-import { announcedPidOf } from './game-adopt.js';
-import { ourProject } from './game-pick.js';
+import { editorPlayingState } from './editor-connection.js';
 import { exited } from './run-facts.js';
-import { untilTheExitIsRecorded } from './run-wait.js';
+import { announcedPidOf, ourProject } from './run-identity.js';
+import { untilTheExitIsRecorded } from './run-polling.js';
 
 /**
  * How long a stop waits for what it signalled to be gone before it answers.

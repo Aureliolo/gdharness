@@ -4,17 +4,7 @@ import type { ToolResponse } from '../answer-json.js';
 import { GameLog } from '../game-log.js';
 import type { EndedThrough, GodotProcess } from '../godot-process.js';
 import { isSameDirectory } from '../paths.js';
-import {
-  ancestorsIn,
-  CONSOLE_WRAPPER,
-  type CommandLineRead,
-  descendantsIn,
-  type ProcessTree,
-  plainEngineOf,
-  processTree,
-  readCommandLine,
-  whyTheProcessTreeFailed,
-} from '../process-children.js';
+import { ancestorsIn, descendantsIn, processTree, whyTheProcessTreeFailed } from '../process-children.js';
 import { stillTheAnnouncedGame } from '../run-record.js';
 import {
   announcementEnded,
@@ -25,26 +15,24 @@ import {
 import type { GodotServer } from '../server.js';
 import { type OperationParams, readBoolean, readNonEmptyString, readNumber } from '../tool-args.js';
 import { drainEditorOutput } from './editor-play.js';
-import {
-  announcedPidOf,
-  pickUpWhatTheEditorIsPlaying,
-  refusedForAnotherServersGame,
-  tieThePlayedGame,
-  tieThroughTheTree,
-} from './game-adopt.js';
+import { pickUpWhatTheEditorIsPlaying, tieThePlayedGame, tieThroughTheTree } from './game-adopt.js';
+import { currentRun } from './game-pick.js';
+import { drainTranscript } from './game-spawn.js';
+import { closeLikeAPlayer, type Ending, endActiveGame, stopWaitMs, untilGone } from './game-stop.js';
+import { beganBy, cleanVerdict, enterASilentCrash, errorsUnread, runCallOf } from './run-facts.js';
 import {
   allAnnouncedForOurProject,
   announcedOfTheRunsProject,
-  currentRun,
-  everyRuntimeOfOurs,
-  nothingOfOursIsRunning,
-} from './game-pick.js';
-import { drainTranscript } from './game-spawn.js';
-import { anotherProjectThanOurs } from './game-start.js';
-import { closeLikeAPlayer, type Ending, endActiveGame, stopWaitMs, untilGone } from './game-stop.js';
-import { beganBy, cleanVerdict, enterASilentCrash, errorsUnread, runCallOf } from './run-facts.js';
-import { anotherProjectsRun, foldedEntriesAnswer } from './run-output.js';
-import { runStillGoing } from './run-wait.js';
+  announcedPidOf,
+  anotherProjectsRun,
+  anotherProjectThanOurs,
+  gameByCommandLineIn,
+  noRunToAnswer,
+  refusedForAnotherServersGame,
+  theProjectsEngine,
+} from './run-identity.js';
+import { foldedEntriesAnswer } from './run-output.js';
+import { runStillGoing } from './run-polling.js';
 
 /** What a stop answers about the run it was asked to end, apart from what that run had started. */
 interface StopVerdict {
@@ -187,12 +175,6 @@ interface ChildrenEnded {
   readonly ended: readonly GameUnderTheRun[];
   readonly left: readonly number[];
   readonly unknown: false | 'platform' | 'no process';
-}
-
-/** [param executable] and, when it is the console wrapper, the engine it starts. */
-function engineNamesOf(executable: string): string[] {
-  const plain = plainEngineOf(executable);
-  return plain === executable ? [executable] : [executable, plain];
 }
 
 /**
@@ -378,27 +360,6 @@ export async function handleStopProject(server: GodotServer, args: OperationPara
 /** The children of a run ended with it, or none when it was not ended or had none to end. */
 function childrenEnded(children: StartedByTheRun | null, refused: boolean): ChildrenEnded | null {
   return children === null || refused ? null : endChildrenAmong(children);
-}
-
-/** The refusal for a call whose pid or project names no run this server holds. */
-export async function noRunToAnswer(server: GodotServer, args: OperationParams): Promise<ToolResponse> {
-  const pid = readNumber(args, 'pid');
-  const asked = readNonEmptyString(args, 'projectPath');
-  const another = await refusedForAnotherServersGame(
-    server,
-    pid !== undefined
-      ? [pid]
-      : everyRuntimeOfOurs(server, anotherProjectThanOurs(server, asked)).map((one) => one.pid),
-  );
-  if (another !== null) {
-    return another;
-  }
-  if (pid !== undefined) {
-    return server.createErrorResponse(`This server holds no run with pid ${pid}.`, [
-      'editor_status lists the games running on the machine under runtimes, and this server holds under game.run or game.runs',
-    ]);
-  }
-  return server.createErrorResponse(nothingOfOursIsRunning(server, readNonEmptyString(args, 'projectPath')));
 }
 
 /** Whether [param pid] is not the process of [param stopped], or of its announced game. */
@@ -700,71 +661,4 @@ async function whatTheRunStarted(server: GodotServer, run: GodotProcess): Promis
     others.push(pid);
   }
   return { unknown: false, games: found, others };
-}
-
-/**
- * Whether [param pid]'s command line says it is [param run]'s project's engine run on that
- * project: `--path` resolving to the project, no editor flag, and an executable named as one of
- * [param engines] is, or as the engine Godot's Windows console wrapper starts, since
- * `X_console.exe` is a wrapper that runs `X.exe` beside it. The reading when it is, null when
- * it is not or the run names no project to compare.
- */
-function theProjectsEngine(
-  run: GodotProcess,
-  tree: ProcessTree,
-  pid: number,
-  engines: readonly number[],
-): CommandLineRead | null {
-  const project = run.projectPath;
-  if (project === null) {
-    return null;
-  }
-  const read = readCommandLine(tree.get(pid)?.command ?? '');
-  if (
-    read.executable === '' ||
-    read.editor ||
-    read.projectPath === null ||
-    !isSameDirectory(read.projectPath, project)
-  ) {
-    return null;
-  }
-  const names = engines.flatMap((one) =>
-    engineNamesOf(readCommandLine(tree.get(one)?.command ?? '').executable),
-  );
-  const sameName = (one: string, other: string): boolean =>
-    one !== '' && (process.platform === 'win32' ? one.toLowerCase() === other.toLowerCase() : one === other);
-  return names.some((name) => sameName(name, read.executable)) ? read : null;
-}
-
-/**
- * The process doing [param run]'s work when that is not the process the run holds and nothing
- * announced it, found by command line: under the handle, or under the editor for a run it
- * plays, the project's engine with no such engine between the two. A worker has the game above
- * it, and the wrapper and the editor are not the game: the wrapper by its name, the editor by
- * its flag. Not asked when the handle is the game itself, which is the ordinary engine, since
- * then its one worker would be the only candidate.
- */
-export function gameByCommandLineIn(
-  server: GodotServer,
-  run: GodotProcess,
-  tree: ProcessTree,
-): number | undefined {
-  const root = run.pid ?? (run.throughEditor ? server.godotBridge.getStatus().editorPid : undefined);
-  if (root === undefined || run.projectPath === null) {
-    return undefined;
-  }
-  const rootRead = readCommandLine(tree.get(root)?.command ?? '');
-  const rootIsTheGame =
-    !rootRead.editor &&
-    !CONSOLE_WRAPPER.test(rootRead.executable) &&
-    rootRead.projectPath !== null &&
-    isSameDirectory(rootRead.projectPath, run.projectPath);
-  if (rootIsTheGame) {
-    return undefined;
-  }
-  const isEngine = (pid: number): boolean => theProjectsEngine(run, tree, pid, [root]) !== null;
-  const outermostEngines = descendantsIn(tree, root, root === run.pid ? beganBy(run) : undefined).filter(
-    (pid) => isEngine(pid) && !ancestorsIn(tree, pid, root).some((one) => one !== root && isEngine(one)),
-  );
-  return outermostEngines.length === 1 ? outermostEngines[0] : undefined;
 }

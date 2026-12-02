@@ -133,8 +133,6 @@
     // Fixes that cost more than the fault is worth, each with its reason on the line above.
     // callers and tests match the Error these checks of file and network data throw.
     "unicorn/prefer-type-error": "off",
-    // the value cycles in src/server come from the server split, and breaking them is a redesign of that folder.
-    "import/no-cycle": "off",
     // a map that copies each record with one field changed is the plain form, and the loop that replaces it is longer.
     "oxc/no-map-spread": "off",
     // the bridges extend Node EventEmitter, whose once, off and error events EventTarget lacks.

@@ -155,7 +155,7 @@ gdharness
 |       `-- os-lock.ts           the operating system lock a slot is
 |
 `-- server.ts             the MCP server: one call in, one answer out
-    |-- server/*.ts       one module per job of the server
+    |-- server/*.ts       one module per job, layered (see top of server.ts)
     |-- tool-definitions  every tool, op and argument, in one table
     |-- tool-args.ts      reading arguments of each type
     |

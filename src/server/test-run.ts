@@ -19,7 +19,6 @@ import { diedAtStartOf, startedUntilItRuns } from '../engine-run.js';
 import { errorMessage } from '../errors.js';
 import { GameLog, type LogEntry } from '../game-log.js';
 import type { SpawnedGame } from '../godot-process.js';
-import type { HeadlessOutcome } from '../headless.js';
 import { ignoredForTheRunner, parseJUnit, type TestReport, testProgressMessage } from '../junit.js';
 import { envValue, resolveHeadless, userDataIn, waitFromEnv } from '../launch.js';
 import { logLimitBytes, pastTheLogLimit } from '../log-read.js';
@@ -69,17 +68,25 @@ import {
 import { spawnGame } from './game-spawn.js';
 import { untilGone } from './game-stop.js';
 import { headlessOutcomeAnswer } from './headless-ops.js';
-import { afterTheImport, importWhatChanged, scanWaitAnswer } from './import-scan.js';
-import {
-  type Checked,
-  checkedProject,
-  chosenEngine,
-  type EngineChoice,
-  engineArguments,
-} from './project-checks.js';
+import { afterTheImport, importWhatChanged } from './import-scan.js';
+import { checkedProject, chosenEngine, engineArguments } from './project-checks.js';
 import { PATH_SOLUTIONS } from './refusals.js';
 import { rebuildClassCache } from './reload.js';
-import { type SpawnedTest, type TestRan, testJudged, withoutPassedLog } from './test-answer.js';
+import { scanWaitAnswer } from './scan-wait.js';
+import {
+  elsewhereIn,
+  type SpawnedTest,
+  TEST_TIMEOUT_MS,
+  type TestBase,
+  type TestCollected,
+  type TestEngine,
+  type TestFlags,
+  type TestPrepared,
+  type TestRan,
+  type TestScanned,
+  testJudged,
+  withoutPassedLog,
+} from './test-answer.js';
 import { describeValue } from './validation.js';
 
 /** The runner that lists the suites of a project. */
@@ -126,9 +133,6 @@ function scanWaitIn(payload: OperationParams): { waitedForEditorScanMs?: number;
     ...(note === undefined ? {} : { scanNote: note }),
   };
 }
-
-/** How long a project_test run may take when timeoutMs is not given. */
-export const TEST_TIMEOUT_MS = 600_000;
 
 /**
  * How long a call whose client asked for progress goes without a notification before it is sent
@@ -246,34 +250,6 @@ const ERROR_ASSERT = 'GdUnitGodotErrorAssertImpl.gd';
 /** Where gdUnit4 comes from, for a project without it or with one too old to run the tests. */
 export function gdUnit4From(missing: boolean): string {
   return `${missing ? 'Install' : 'Update'} gdUnit4 under addons/gdUnit4, from https://github.com/godot-gdunit-labs/gdUnit4`;
-}
-
-/**
- * Where a run that found nothing might have meant instead, as a sentence, or nothing to add.
- *
- * A test path that is not there is usually one letter off one that is: `test` against `tests` is
- * the whole of what this tool's default and the plural convention disagree about, and the caller
- * who met it read a clean exit as a green tier. Only directories that are actually there are
- * named, and only when the one asked for is not, so a project whose suites are simply empty is
- * never told where else to look.
- */
-export function elsewhereIn(projectPath: string, asked: string): string {
-  const wanted = asked.replace(/^res:\/\//, '').replace(/\/+$/, '');
-  if (wanted === '' || existsSync(join(projectPath, wanted))) {
-    return '';
-  }
-  const root = (wanted.split('/')[0] ?? '').toLowerCase();
-  let near: string[];
-  try {
-    near = readdirSync(projectPath, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && entry.name.toLowerCase() !== root)
-      .map((entry) => entry.name)
-      .filter((name) => name.toLowerCase().startsWith('test') || root.startsWith(name.toLowerCase()));
-  } catch {
-    return '';
-  }
-  const there = near.map((name) => `res://${name}`).join(' and ');
-  return near.length === 0 ? '' : ` The project does have ${there}.`;
 }
 
 const WINDOW_NEEDED_WHY =
@@ -661,48 +637,6 @@ function withoutNestedPaths(resolved: readonly string[]): string[] {
     .map((path) => `res://${path}`);
 }
 
-/** What every step of a test run knows once the project and the paths asked for are read. */
-interface TestBase {
-  args: OperationParams;
-  project: { value: { path: string; file: string } };
-  paths: string[];
-}
-
-/** A test run whose flags are checked and whose paths are sorted into present and missing. */
-interface TestFlags extends TestBase {
-  flags: Extract<Checked<readonly string[]>, { ok: true }>;
-  missing: string[];
-  scripts: ProjectScripts;
-  present: string[];
-  asked: ReturnType<ProjectScripts['searchedAsTold']>;
-}
-
-/** A test run whose paths hold no script that is no suite. */
-interface TestCollected extends TestFlags {
-  uncollected: ReturnType<ProjectScripts['uncollectedUnder']>;
-}
-
-/** A test run whose cases are chosen and whose engine is found. */
-interface TestEngine extends TestCollected {
-  selection: Extract<ReturnType<typeof selectTests>, { ok: true }>;
-  notSuites: string[];
-  leftOut: Set<string>;
-  needs: ReturnType<typeof windowNeedsOf>;
-  needing: string[];
-  accessible: string[];
-  windowed: boolean;
-  engine: Extract<EngineChoice, { ok: true }>;
-}
-
-/** A test run whose class cache is rebuilt and whose imports are done. */
-interface TestScanned extends TestEngine {
-  began: number;
-  classes: Extract<HeadlessOutcome, { ok: true }>;
-  rebuiltAt: number;
-  importedAt: number;
-  scanned: ReturnType<typeof scanWaitAnswer>;
-}
-
 /** The suites of the scripts and folders named, each folder as the suites gdharness test finds in it. */
 function suitesUnderPaths(scripts: ProjectScripts, paths: readonly string[]) {
   return paths.flatMap((path) =>
@@ -716,20 +650,6 @@ function displayArguments(windowed: boolean, viewport: { width: number; height: 
     return ['--headless'];
   }
   return viewport === null ? [] : ['--resolution', `${String(viewport.width)}x${String(viewport.height)}`];
-}
-
-/** A test run whose command line and files are made. */
-export interface TestPrepared extends TestScanned {
-  ours: string;
-  ignored: string[];
-  declaredUnder: ReturnType<ProjectScripts['suitesUnder']>;
-  userData: string;
-  engineLog: string;
-  expectedFile: string;
-  windowSaid: { windowed?: boolean; windowNote?: string };
-  cmdArgs: string[];
-  timeoutMs: number;
-  helperFiles: HelperFiles;
 }
 
 /**

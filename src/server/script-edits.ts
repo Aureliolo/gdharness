@@ -4,7 +4,6 @@ import { existsSync } from 'node:fs';
 import type { ToolResponse } from '../answer-json.js';
 import { cachedClassesAsync, isToolScript } from '../class-cache.js';
 import { errorMessage } from '../errors.js';
-import type { MoveOutcome } from '../file-move.js';
 import { type GodotLSPClient, LSPTimeout, normalizeLSPError } from '../lsp_client.js';
 import { resolveWithinProject } from '../paths.js';
 import { applyRewrites } from '../rename.js';
@@ -18,11 +17,12 @@ import {
   readString,
   readStringArray,
 } from '../tool-args.js';
-import { settingKeysOf } from './editor-status.js';
+import { editorHasOpen, settingKeysOf } from './editor-connection.js';
 import { headlessOperation, headlessOutcomeAnswer, runHeadless } from './headless-ops.js';
 import { lsp, waitForTheEditorOpenedHere } from './language-servers.js';
 import {
   alsoSayWhatTheEditorCannotSee,
+  asksForAPreview,
   classesAMemberRenameCannotType,
   editorTakesSettingsWritten,
   noteOfASettling,
@@ -40,7 +40,6 @@ import {
   missingScript,
   sourceOfClass,
 } from './script-diagnostics.js';
-import { editorHasOpen } from './settings-write.js';
 
 /**
  * Why the editor still answers from the script it compiled before a write, for [param problem], the
@@ -383,11 +382,6 @@ async function writeTheRename(
   return await answerTheRename(server, outcome, editorSettled, projectPath, settingsBefore);
 }
 
-/** Whether a call asks only for the plan of a change, which is answered without writing it. */
-export function asksForAPreview(args: OperationParams): boolean {
-  return readBoolean(args, 'preview') === true;
-}
-
 /** Writes the lines a rename left alone to a file and points the report at it, when there are too many to list. */
 function foldTheLeftAloneDetail(
   projectPath: string,
@@ -403,19 +397,6 @@ function foldTheLeftAloneDetail(
     file,
     note: `Too many lines were left alone to list here, and none of them is a use: every comment, documentation line, string and text file line that only shares the word, and every other symbol of the same name, is in ${file} with its text. The newest ten of these files are kept and older ones removed as new ones are written.`,
     ...folded,
-  };
-}
-
-/** Writes the lines a move left alone to a file and points the report at it, when there are too many to list. */
-export function foldTheMoveDetail(projectPath: string, outcome: Extract<MoveOutcome, { ok: true }>): void {
-  if (outcome.detail === null) {
-    return;
-  }
-  const file = writeLeftAloneDetail(projectPath, 'move', outcome.detail);
-  outcome.report['leftAloneDetail'] = {
-    file,
-    note: `Too many lines were left alone to list here: every comment, documentation line, string and text file line naming the moved path that is not a path the engine reads is in ${file} with its text. The newest ten of these files are kept and older ones removed as new ones are written.`,
-    ...asParams(outcome.report['leftAloneDetail']),
   };
 }
 
