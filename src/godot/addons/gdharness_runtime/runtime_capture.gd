@@ -6,8 +6,7 @@ const GdhValues = preload("runtime_values.gd")
 const GdhQueries = preload("runtime_queries.gd")
 const GdhScreen = preload("runtime_screen.gd")
 const GdhPictures = preload("picture_saves.gd")
-## How far zoom enlarges at most. Sixteen makes a 3-pixel ring 48 pixels across, past any need to
-## see it, and a 200-pixel region 3200, past the size anybody reads a picture at.
+## How far zoom enlarges at most: sixteen makes a 3-pixel ring 48 pixels across.
 const ZOOM_MOST: int = 16
 
 var _host: Node
@@ -35,9 +34,8 @@ func capture_viewport(params: Dictionary) -> Dictionary:
 	if not node is Viewport:
 		return { "type": "error", "message": "Node is not a Viewport: " + viewport_path }
 	var viewport: Viewport = node
-	# The root's own state is refused in _capture. Another window of the game's that is hidden or
-	# minimised holds no frame, and asking it for its image makes the engine log the empty read into
-	# the game's output, so the run would stop unclean for an error the capture raised.
+	# The root's own state is refused in _capture. A hidden or minimised window holds no frame, and
+	# asking for its image logs an engine error into the game's output.
 	if viewport is Window and viewport != _host.get_tree().root:
 		var window: Window = viewport
 		if not window.visible:
@@ -66,18 +64,14 @@ func capture_viewport(params: Dictionary) -> Dictionary:
 			}
 	if not viewport is SubViewport:
 		return await _capture(viewport, params)
-	# Drawn now rather than taken as it stands. A SubViewport the game does not redraw every frame
-	# (disabled, a spent update-once, or update-when-visible behind a hidden container) keeps the
-	# last frame it drew, and that frame was answered as the viewport now. One update is asked for
-	# and the game's own mode put back after it.
+	# Drawn now rather than taken as it stands: a SubViewport the game does not redraw every frame
+	# keeps its last frame. One update is asked for and the game's own mode put back.
 	var sub: SubViewport = viewport
 	var mode: SubViewport.UpdateMode = sub.render_target_update_mode
-	# Nothing is drawn without a window, so the frame waited for below may never come. The capture
-	# refuses that state itself.
+	# Nothing is drawn without a window. The capture refuses that state itself.
 	if mode == SubViewport.UPDATE_ALWAYS or not _host.get_tree().root.can_draw():
 		return await _capture(viewport, params)
-	# Asked for before the wait: in low-processor mode a still game draws no frame of its own, and
-	# this request is what makes it draw the one waited for.
+	# Asked for before the wait: in low-processor mode a still game draws no frame of its own.
 	sub.render_target_update_mode = SubViewport.UPDATE_ONCE
 	await RenderingServer.frame_post_draw
 	var answer: Dictionary = await _capture(viewport, params)
@@ -85,12 +79,9 @@ func capture_viewport(params: Dictionary) -> Dictionary:
 	return answer
 
 
-## Lays the game's own windows that the root viewport does not draw over [param image], where
-## they sit on screen.
-##
-## With subwindows not embedded, a dialog or a menu's popup is a window of the operating system's
-## with a render target of its own, so a screenshot of the root viewport was the screen without the
-## dialog the game was showing. In tree order, so a window added later lies over an earlier one.
+## Lays the game's own windows that the root viewport does not draw over [param image]. With
+## subwindows not embedded, a dialog or popup has a render target of its own. In tree order, so a
+## later window lies over an earlier one.
 func _lay_native_windows(image: Image) -> void:
 	var root: Window = _host.get_tree().root
 	if root.gui_embed_subwindows:
@@ -116,13 +107,9 @@ func _lay_native_windows(image: Image) -> void:
 		)
 
 
-## What part of the picture a capture is cut to and how far it is enlarged, from what was asked, or
-## a refusal saying what is wrong with the asking. Read before a frame is waited for, so a call that
-## cannot be answered costs no wait.
-##
-## A region and a node are asked for because width and height scale the whole picture, and a
-## question about a 3-pixel ring in a 1600-pixel window was answered by capturing the window, saving
-## it and cropping it with a script of the caller's own, three calls for every look.
+## What part of the picture a capture is cut to and how far it is enlarged, or a refusal. Read
+## before a frame is waited for, so a call that cannot be answered costs no wait. A region and a
+## node are asked for because width and height scale the whole picture.
 func _cut_asked(params: Dictionary, in_window: bool) -> Dictionary:
 	var region_given: Variant = params.get("region")
 	var node_path: String = str(params.get("nodePath", ""))
@@ -163,7 +150,7 @@ func _cut_asked(params: Dictionary, in_window: bool) -> Dictionary:
 		asked["region"] = region
 	if not node_path.is_empty():
 		# Before any refusal of the window: a headless game refused a path that named nothing for
-		# having no window, and the wrong path was found only after a restart with one.
+		# having no window.
 		var standing: Dictionary = GdhValues.node_at(_host.get_tree().root, node_path)
 		if standing.has("message"):
 			return standing
@@ -175,9 +162,8 @@ static func _refused(message: String) -> Dictionary:
 	return { "type": "error", "message": message }
 
 
-## The rectangle [param given] names: the four numbers x, y, width and height, or a rectangle as the
-## runtime answers one, its two corners tagged with their type, passed back as it came. Null when it
-## is neither or has no area.
+## The rectangle [param given] names: x, y, width and height, or a rectangle as the runtime answers
+## one, passed back as it came. Null when it is neither or has no area.
 static func region_of(values: GdhValues, given: Variant) -> Variant:
 	if not given is Dictionary:
 		return null
@@ -199,9 +185,8 @@ static func region_of(values: GdhValues, given: Variant) -> Variant:
 	return region
 
 
-## Where [param node] is drawn, in window pixels, as runtime_inspect rect answers it: a Control's
-## rectangle, what a 3D node's geometry covers, or what a 2D node that knows its own rectangle
-## draws. A refusal's message when it has no extent on screen.
+## Where [param node] is drawn, in window pixels, as runtime_inspect rect answers it. A refusal's
+## message when it has no extent on screen.
 static func drawn_rect_of(node: Node) -> Variant:
 	if node is Control:
 		var control: Control = node
@@ -233,16 +218,14 @@ static func drawn_rect_of(node: Node) -> Variant:
 
 
 ## [param region], in window pixels, as pixels of a picture drawn at [param drawn] in a window
-## [param window] pixels across: the same rectangle when the two match, scaled when the project
-## draws at its own size and stretches that to the window. Widened to whole pixels, so an edge
-## falling inside a pixel keeps that pixel, and cut to the picture. Without area when none of it is
-## in it.
+## [param window] pixels across. Widened to whole pixels and cut to the picture. Without area when
+## none of it is in it.
 static func in_picture(region: Rect2, window: Vector2i, drawn: Vector2i) -> Rect2i:
 	return widened(region, window, drawn).intersection(Rect2i(Vector2i.ZERO, drawn))
 
 
-## [param region] in the picture's pixels as [method in_picture] takes it, before it is cut to the
-## picture, which is what tells a region that was clipped from one that fitted.
+## [param region] in the picture's pixels, before it is cut to the picture, which tells a clipped
+## region from one that fitted.
 static func widened(region: Rect2, window: Vector2i, drawn: Vector2i) -> Rect2i:
 	var scale: Vector2 = Vector2.ONE
 	if window.x > 0 and window.y > 0:
@@ -252,9 +235,8 @@ static func widened(region: Rect2, window: Vector2i, drawn: Vector2i) -> Rect2i:
 	return Rect2i(Vector2i(start), Vector2i(end - start))
 
 
-## [param picture], pixels of a picture drawn at [param drawn], as the window pixels it covers in a
-## window [param window] pixels across: what an answer names, since the region was asked for in
-## them.
+## [param picture], pixels of a picture drawn at [param drawn], as the window pixels it covers: what
+## an answer names.
 static func in_window_pixels(picture: Rect2i, window: Vector2i, drawn: Vector2i) -> Dictionary:
 	var scale: Vector2 = Vector2.ONE
 	if drawn.x > 0 and drawn.y > 0 and window.x > 0 and window.y > 0:
@@ -264,8 +246,8 @@ static func in_window_pixels(picture: Rect2i, window: Vector2i, drawn: Vector2i)
 	return { "x": start.x, "y": start.y, "width": size.x, "height": size.y }
 
 
-## [param image] cut to [param picture] and enlarged [param zoom] times, each pixel made a square of
-## them rather than blended with its neighbours, so a pixel in the answer is a pixel the game drew.
+## [param image] cut to [param picture] and enlarged [param zoom] times, each pixel made a square
+## rather than blended, so a pixel in the answer is a pixel the game drew.
 static func cut(image: Image, picture: Rect2i, zoom: int) -> Image:
 	var part: Image = image.get_region(picture)
 	if zoom > 1:
@@ -273,8 +255,7 @@ static func cut(image: Image, picture: Rect2i, zoom: int) -> Image:
 	return part
 
 
-## The server names the file, so a game cannot point it at a path of its own choosing. A call
-## with no path is a call the server did not make.
+## The server names the file, so a game cannot point it at a path of its own choosing.
 func _capture(viewport: Viewport, params: Dictionary, with_windows: bool = false) -> Dictionary:
 	var requested_path: String = str(params.get("output_path", ""))
 	if requested_path.is_empty():
@@ -287,10 +268,9 @@ func _capture(viewport: Viewport, params: Dictionary, with_windows: bool = false
 	if not undrawn.is_empty():
 		return undrawn
 
-	# The game announces itself before its first frame, and until a frame has been drawn the texture
-	# holds nothing the game drew: blank on one machine, solid white on another, which a caller took
-	# for the game flashing white on boot. Measured on 4.7.2 with both renderers, only the first
-	# processed frame reads it so. The next one holds the scene.
+	# Until a frame has been drawn the texture holds nothing the game drew: blank on one machine,
+	# solid white on another. Measured on 4.7.2 with both renderers: only the first processed frame
+	# reads so.
 	while Engine.get_frames_drawn() == 0:
 		await _host.get_tree().process_frame
 
@@ -322,9 +302,8 @@ func _capture(viewport: Viewport, params: Dictionary, with_windows: bool = false
 	var screenshot_path: String = requested_path
 	if screenshot_path.begins_with("user://") or screenshot_path.begins_with("res://"):
 		screenshot_path = ProjectSettings.globalize_path(screenshot_path)
-	# The server makes the folder for each capture and takes it away when it stops waiting for one,
-	# and a server replaced since the capture was asked for took it with it. Saving into a folder
-	# that is gone raises an engine error, which counts against a game that did nothing wrong.
+	# The server makes the folder for each capture and takes it away when it stops waiting. Saving
+	# into a gone folder raises an engine error that counts against the game.
 	if not DirAccess.dir_exists_absolute(screenshot_path.get_base_dir()):
 		return _refused(
 			(
@@ -340,12 +319,9 @@ func _capture(viewport: Viewport, params: Dictionary, with_windows: bool = false
 	return answer
 
 
-## The refusal of a capture when the game's window draws nothing, or an empty dictionary when it
-## draws. Godot draws nothing to a minimised window and nothing at all without one, and the texture
-## keeps whatever was drawn last. A capture then comes back byte for byte the same every time, with
-## a success payload, and a game running perfectly well reads as a game that has frozen. A frame
-## nobody drew is not evidence of anything, so it is refused. Told apart, because the remedies are:
-## a headless game told to restore its window had none.
+## The refusal of a capture when the game's window draws nothing, or an empty dictionary. Godot
+## draws nothing to a minimised window or without one, and the texture keeps the last drawing, so a
+## capture would succeed with the same bytes for a game that looks frozen.
 func _undrawn() -> Dictionary:
 	if DisplayServer.get_name() == "headless":
 		return {
@@ -369,8 +345,8 @@ func _undrawn() -> Dictionary:
 	return {}
 
 
-## The rectangle the node at [param node_path] is drawn in, or the refusal when there is none. A
-## hidden node notes so in [param described].
+## The rectangle the node at [param node_path] is drawn in, or the refusal. A hidden node notes so
+## in [param described].
 func _node_region(node_path: String, described: Dictionary) -> Variant:
 	var standing: Dictionary = GdhValues.node_at(_host.get_tree().root, node_path)
 	if standing.has("message"):
@@ -380,8 +356,7 @@ func _node_region(node_path: String, described: Dictionary) -> Variant:
 	if placed is String:
 		var why: String = placed
 		return _refused(why)
-	# A hidden node's rectangle is still a place, and what is drawn there is whatever is behind
-	# it.
+	# A hidden node's rectangle is still a place, showing whatever is behind it.
 	if not GdhQueries.shown(node):
 		described["note"] = (
 			"%s is hidden, so this is what is drawn where it would be rather than the node"
@@ -390,8 +365,6 @@ func _node_region(node_path: String, described: Dictionary) -> Variant:
 	return placed
 
 
-## [param image] cut to [param region], a rectangle in window pixels, or the refusal for one
-## outside the window. What was cut goes into [param described].
 func _cut_to(image: Image, region: Variant, described: Dictionary) -> Variant:
 	var asked_region: Rect2 = region
 	var window: Vector2i = _host.get_tree().root.size
@@ -408,16 +381,13 @@ func _cut_to(image: Image, region: Variant, described: Dictionary) -> Variant:
 	described["region"] = in_window_pixels(picture, window, picture_size)
 	if picture != whole:
 		described["clipped"] = true
-	# The project draws at its own size and stretches that to the window, so the picture's
-	# pixels are not the window's: said, because a caller sizing a region by window pixels gets
-	# fewer.
+	# The project draws at its own size and stretches that to the window, so a caller sizing a
+	# region by window pixels gets fewer: said.
 	if picture_size != window:
 		described["drawnAt"] = { "width": picture_size.x, "height": picture_size.y }
 	return cut(image, picture, 1)
 
 
-## [param image] zoomed by [param zoom], or scaled to the width and height [param params] ask for.
-## A zoom goes into [param described].
 static func _sized(image: Image, zoom: int, params: Dictionary, described: Dictionary) -> Image:
 	if zoom > 1:
 		described["zoom"] = zoom

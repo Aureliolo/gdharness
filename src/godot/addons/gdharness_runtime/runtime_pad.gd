@@ -1,16 +1,11 @@
 extends RefCounted
-## What reaches the running game the way a controller reaches it: a button pressed and a stick or
-## trigger moved, as the events a pad sends.
-##
-## The events themselves rather than the actions bound to them: a game reading the pad in _input or
-## _unhandled_input looks for InputEventJoypadButton and InputEventJoypadMotion, and an action
-## reached it as an InputEventAction it never reads, so a controller layout could only be driven by
-## calling the game's own methods. The engine still fires the actions bound to a button from these.
+## Controller input as InputEventJoypadButton and InputEventJoypadMotion, which a game
+## reading the pad in _input looks for. An InputEventAction would not reach it. Actions bound to a
+## button still fire.
 
 const GdhRead = preload("reading.gd")
 const GdhValues = preload("runtime_values.gd")
-## Controller buttons by the names Godot gives them, for a caller naming one rather than numbering
-## it.
+## Controller buttons by the names Godot gives them.
 const JOY_BUTTONS: Dictionary[String, int] = {
 	"a": JOY_BUTTON_A,
 	"b": JOY_BUTTON_B,
@@ -34,7 +29,6 @@ const JOY_BUTTONS: Dictionary[String, int] = {
 	"paddle4": JOY_BUTTON_PADDLE4,
 	"touchpad": JOY_BUTTON_TOUCHPAD,
 }
-## Stick and trigger axes by the names Godot gives them.
 const JOY_AXES: Dictionary[String, int] = {
 	"left_x": JOY_AXIS_LEFT_X,
 	"left_y": JOY_AXIS_LEFT_Y,
@@ -51,8 +45,8 @@ func _init(host: Node) -> void:
 	_host = host
 
 
-## Presses a controller button, and lets go of it again unless asked to hold it, as a key press
-## does: a button left down is a press that never ends, and everything reading it goes on seeing it.
+## Presses a controller button and lets go unless asked to hold it, as a key press does: a held
+## button is a press that never ends.
 func inject_joypad_button(params: Dictionary) -> Dictionary:
 	var given: Variant = params.get("button", null)
 	var button: int = _named_or_numbered(given, JOY_BUTTONS, JOY_BUTTON_MAX)
@@ -75,8 +69,8 @@ func inject_joypad_button(params: Dictionary) -> Dictionary:
 		GdhValues.split_half("pad %d button %d" % [device, button], held) if not whole else null
 	)
 	if whole:
-		# A frame between the halves at least, as a key has, so a game that acts on the press and
-		# one that acts on the release each get a frame to do it in.
+		# A frame between the halves at least, as a key has, so a game acting on the press and one
+		# acting on the release each get a frame.
 		lasted = await GdhValues.hold(_host.get_tree(), frames)
 		Input.parse_input_event(_button(button, device, false))
 	# The engine hands a parsed event on at the next frame, so the focus is read after one.
@@ -97,9 +91,8 @@ func inject_joypad_button(params: Dictionary) -> Dictionary:
 	return GdhValues.focus_noted(answer, focused, _host)
 
 
-## Moves a stick or trigger axis to a value, where it stays until another motion moves it, as a
-## stick held over does. With holdFrames it is held there for that many frames inside the game, then
-## let go back to 0.
+## Moves a stick or trigger axis to a value, where it stays until another motion. With holdFrames it
+## is held for that many frames, then let go back to 0.
 func inject_joypad_motion(params: Dictionary) -> Dictionary:
 	var given: Variant = params.get("axis", null)
 	var axis: int = _named_or_numbered(given, JOY_AXES, JOY_AXIS_MAX)
@@ -172,7 +165,6 @@ static func _button(button: int, device: int, down: bool) -> InputEventJoypadBut
 	return event
 
 
-## [param given] as one of [param names], or as a number below [param count], or -1 for neither.
 static func _named_or_numbered(given: Variant, names: Dictionary[String, int], count: int) -> int:
 	if given is String:
 		var named: String = given
@@ -192,7 +184,6 @@ static func _not_one_of(
 	)
 
 
-## The name [param number] goes by in [param names], or empty for a number with none.
 static func _name_of(number: int, names: Dictionary[String, int]) -> String:
 	for named: String in names:
 		if names[named] == number:

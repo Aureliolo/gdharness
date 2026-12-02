@@ -1,21 +1,15 @@
 extends RefCounted
 ## Where a control drawing a list draws one of its items, for a click by words: a tab, a list entry,
-## a tree row or a menu bar title. Each is drawn by the control rather than held as a node, so a
-## click on the control's path presses its middle, which is whichever item happens to sit there.
+## a tree row or a menu bar title. These are drawn by the control, not held as nodes.
 
 const GdhSays = preload("runtime_says.gd")
 const GdhValues = preload("runtime_values.gd")
 const GdhWords = preload("runtime_words.gd")
 
 
-## Where [param control] draws [param item], one of [method GdhWords.items_of], in the control's own
-## space, or an empty rectangle while it draws it nowhere a pointer reaches: a tab scrolled off its
-## bar, an entry or a row scrolled out of its list, a menu bar the operating system draws. A tree
-## row is the cell saying [param wanted] when one does, and the whole row otherwise.
-##
-## Each one checked against the control's own answer to which item is under a point, where it has
-## one, since an entry's rectangle is kept in the list's unscrolled space and a row's is computed
-## from the scroll as of the last draw.
+## Where [param control] draws [param item], in the control's own space, or an empty rectangle while
+## it draws it nowhere a pointer reaches, such as a tab scrolled off its bar. Checked against the
+## control's own answer to which item is under a point.
 static func item_rect(control: Control, item: Variant, wanted: String) -> Rect2:
 	var bounds: Rect2 = Rect2(Vector2.ZERO, control.size)
 	var bar: TabBar = control as TabBar
@@ -54,7 +48,7 @@ static func item_rect(control: Control, item: Variant, wanted: String) -> Rect2:
 
 
 ## The column of [param row] whose cell says [param wanted], or -1 when only the row as a whole
-## does, its cells read together.
+## does.
 static func tree_column(tree: Tree, row: TreeItem, wanted: String) -> int:
 	for column: int in tree.columns:
 		if GdhSays.matches(GdhWords.cell_says(tree, row, column), wanted):
@@ -62,8 +56,6 @@ static func tree_column(tree: Tree, row: TreeItem, wanted: String) -> int:
 	return -1
 
 
-## [param item] of [param control] as an answer names it: what it is, its number where the control
-## numbers its items, and what it says.
 static func item_named(control: Control, item: Variant, says: String) -> Dictionary:
 	if control is Tree:
 		return { "kind": "row", "says": says }
@@ -71,12 +63,9 @@ static func item_named(control: Control, item: Variant, says: String) -> Diction
 	return { "kind": kind, "index": item, "says": says }
 
 
-## Where in [param control] to press for [param item], the one of its items a click by
-## [param wanted] matched, as {"point", "scrolled"}, or a refusal saying why there is nowhere.
-##
-## Scrolled into the control's own view first when it is drawn nowhere yet, the way a player brings
-## a tab or an entry into view before pressing it. A disabled item is refused as a disabled button
-## is. A tree row is pressed on the cell saying the words, whose column goes into [param found].
+## Where in [param control] to press for [param item], as {"point", "scrolled"}, or a refusal.
+## Scrolled into view first when drawn nowhere yet. A disabled item is refused. A tree row is
+## pressed on the cell saying the words, whose column goes into [param found].
 static func in_view(
 	scene: SceneTree,
 	control: Control,
@@ -135,9 +124,8 @@ static func in_view(
 	return { "point": placed.get_center(), "scrolled": scrolled }
 
 
-## Where [param menus] draws the title of [param menu], worked out as the engine works it out,
-## since the bar keeps it to itself: each title shaped in the bar's font, padded by its normal style
-## and spaced by its separation, counting only the menus it shows.
+## Where [param menus] draws the title of [param menu], worked out as the engine does since the bar
+## keeps it to itself.
 static func _menu_title_rect(menus: MenuBar, menu: int) -> Rect2:
 	var style: StyleBox = menus.get_theme_stylebox("normal")
 	var separation: int = menus.get_theme_constant("h_separation")
@@ -162,8 +150,7 @@ static func _menu_title_size(menus: MenuBar, menu: int, style: StyleBox) -> Vect
 
 
 ## Scrolls [param control] until it draws [param item], and answers whether it asked anything to
-## move. A tab bar and a tree have a call for it. A list is scrolled by its own bar, by as little as
-## brings the whole entry in.
+## move.
 static func _scroll_to(control: Control, item: Variant) -> bool:
 	var index: int = item if item is int else -1
 	var bar: TabBar = control as TabBar

@@ -1,9 +1,8 @@
 @tool
 extends Node
-## Pictures of a scene as the editor draws it, with what its @tool scripts draw only there.
-##
-## A game never runs a script's editor branch, so runtime_capture cannot show it, and a headless
-## engine draws nothing at all. The editor's own 2D and 3D views are the one place it is drawn.
+## Pictures of a scene as the editor draws it, with what its @tool scripts draw only there. A game
+## never runs a script's editor branch and a headless engine draws nothing, so the editor's own 2D
+## and 3D views are the one place it is drawn.
 
 const GdhRead = preload("../reading.gd")
 const GdhSceneFile = preload("../scene_file.gd")
@@ -12,7 +11,6 @@ const GdhPictures = preload("../picture_saves.gd")
 const HEADLESS_DISPLAY: String = "headless"
 
 var _editor_plugin: EditorPlugin = null
-## The main screen the editor shows, as it last said, or "" before it has said.
 var _screen: String = ""
 
 
@@ -28,8 +26,8 @@ func _on_main_screen_changed(screen_name: String) -> void:
 	_screen = screen_name
 
 
-## The scene at scenePath as the editor's 2D or 3D view draws it, saved at output_path, which the
-## server names. The editor is left showing the scene and the screen it showed before.
+## The scene at scenePath as the editor's 2D or 3D view draws it, saved at output_path. The editor
+## is left showing the scene and the screen it showed before.
 func capture_editor_view(args: Dictionary) -> Dictionary:
 	var output_path: String = str(args.get("output_path", ""))
 	var scene_path: String = GdhSceneFile.res_path(str(args.get("scenePath", "")))
@@ -68,14 +66,11 @@ func capture_editor_view(args: Dictionary) -> Dictionary:
 	return _save_capture(image, args, output_path, [scene_path, view], unsaved)
 
 
-## Sets the editor's main screen for [param view] and lets the screen draw.
 static func _switch_view(view: String) -> void:
 	EditorInterface.set_main_screen_editor("3D" if view == "3d" else "2D")
 	await GdhShownScene.settled()
 
 
-## The refusal when [param scene_path] does not load or no capture of it can be saved at
-## [param output_path], or an empty answer.
 static func _capture_unavailable(output_path: String, scene_path: String) -> Dictionary:
 	if output_path.is_empty():
 		return { "ok": false, "error": "output_path required" }
@@ -94,15 +89,13 @@ static func _capture_unavailable(output_path: String, scene_path: String) -> Dic
 	return {}
 
 
-## Puts the screen [param screen_before] back, unless it is the one [param view] needs.
 static func _restore_screen(screen_before: String, view: String) -> void:
 	if not screen_before.is_empty() and screen_before != ("3D" if view == "3d" else "2D"):
 		EditorInterface.set_main_screen_editor(screen_before)
 
 
-## Scales [param image] to the width and height of [param args], saves it at [param output_path] and
-## answers where it went. [param shown] holds the scene path and the view that were captured, and
-## [param unsaved] whether the editor held edits to the scene.
+## Scales [param image] to the size in [param args] and saves it. [param shown] holds the scene path
+## and view captured, [param unsaved] whether the editor held edits to the scene.
 static func _save_capture(
 	image: Image, args: Dictionary, output_path: String, shown: Array[String], unsaved: bool
 ) -> Dictionary:

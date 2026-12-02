@@ -1,26 +1,16 @@
 extends Node
-## The runtime autoload: a TCP server inside the running game that the gdharness server asks
-## about the scene tree, drives with input, and captures. This file is the server and the
-## command table. What each command does lives in a sibling module.
-##
-## The port is whatever the operating system hands out, and the game announces it by writing
-## one file named after its process id into a directory the server derives the same way. Two
-## games can therefore run at once, and a headless operation never takes the port a game
-## wanted. Both directions of the socket carry one JSON object per line. Every request names an
-## id and the reply carries it back.
+## The runtime autoload: a TCP server inside the running game, with the command table. The port is
+## the operating system's, announced in a file named after the process id. Both directions carry one
+## JSON object per line.
 
 const GdhCallErrors = preload("call_errors.gd")
 const GdhErrorReport = preload("error_report.gd")
 const GdhFrames = preload("runtime_frames.gd")
 const GdhRead = preload("reading.gd")
-## Where the modules are loaded from. Kept in step with the markers below.
+## Where the modules are loaded from.
 const ADDON_DIR: String = "res://addons/gdharness_runtime/"
 ## The modules that answer commands, compiled on the engine's loading threads rather than preloaded.
-## A preload compiles as this script parses, and the modules are twelve thousand lines: compiling
-## them took most of a second of every debug start, in games nobody asks anything, a bench's quiet
-## workers and script runs among them. Compiled at a command instead, they held that frame for up
-## to 590 ms, which a game's frame bench read as its own stall. So a served game compiles them on a
-## loading thread from its first frame, where a game nobody serves compiles none.
+## A preload compiles every module on each debug start, and compiling at a command stalls a frame.
 const QUERIES: String = "runtime_queries.gd"
 const CHANGES: String = "runtime_changes.gd"
 const INPUT: String = "runtime_input.gd"
@@ -31,12 +21,10 @@ const CAPTURE: String = "runtime_capture.gd"
 const WAITS: String = "runtime_waits.gd"
 const ACCESSIBILITY: String = "runtime_accessibility.gd"
 const VALUES: String = "runtime_values.gd"
-## Every module in the order a loading thread compiles them: the values one first, since most others
-## are built with it, then by how soon a caller tends to need one.
+## Every module in the order a loading thread compiles them: the values one first.
 const MODULES: PackedStringArray = [
 	VALUES, QUERIES, WAITS, INPUT, TYPING, CHANGES, CAPTURE, PAD, TOUCH, ACCESSIBILITY,
 ]
-## Every module command, by the name a request uses, as the module and the method that answers it.
 const MODULE_COMMANDS: Dictionary = {
 	"get_tree": [QUERIES, "get_tree"],
 	"find_nodes": [QUERIES, "find_nodes"],
@@ -68,67 +56,58 @@ const MODULE_COMMANDS: Dictionary = {
 	"watch_recorded": [WAITS, "recorded"],
 	"wait_until": [WAITS, "wait_until"],
 }
-## The size the engine gives a headless game's root viewport. Kept in step with
-## `HEADLESS_VIEWPORT` in runtime_targets.gd, which this script does not load as it starts.
+## The size the engine gives a headless game's root viewport, as `HEADLESS_VIEWPORT` in
+## runtime_targets.gd.
 const HEADLESS_VIEWPORT: Vector2 = Vector2(64, 64)
 const PROTOCOL: int = 3
 const DEFAULT_BIND_ADDRESS: String = "127.0.0.1"
 const BIND_ADDRESS_SETTING: String = "gdharness/runtime/bind_address"
-## 0 asks the operating system for a free port, which is the default and what the server
-## expects. A fixed port is for a client that cannot read the announcement.
+## 0 asks the operating system for a free port, which the server expects. A fixed port is for a
+## client that cannot read the announcement.
 const PORT_SETTING: String = "gdharness/runtime/port"
-## The debugger messages that confirm a profile's totals arrived: the game sends the first after
-## them, and the debugger answers with the second once it has read that far. Kept in step with
-## `PROFILE_SENT` and `PROFILE_RECEIVED` in src/script-profile.ts and the editor addon's
-## profile_tools.gd.
+## The debugger messages that confirm a profile's totals arrived: the game sends the first, the
+## debugger answers with the second. Kept in step with `PROFILE_SENT` and `PROFILE_RECEIVED` in
+## src/script-profile.ts and profile_tools.gd.
 const PROFILE_CAPTURE: String = "gdharness"
 const PROFILE_SENT: String = "gdharness:profile_sent"
 const PROFILE_RECEIVED: String = "gdharness:profile_received"
-## The longest a quitting game waits for that answer from a debugger that may not give one, such as
-## an editor without the gdharness addon, which holds every profiled exit this long.
+## The longest a quitting game waits for a debugger that may not answer, such as an editor without
+## the addon.
 const PROFILE_CONFIRM_MS: int = 3000
-## The longest it waits for a debugger gdharness gave it, which answers once it has read that far:
-## long enough for one far behind, and an end for one that has hung.
+## The longest it waits for a debugger gdharness gave it: long enough for one far behind.
 const PROFILE_ANSWERED_MS: int = 60000
-## How many times the empty function is called to measure what the profiler costs per call: enough
-## that the clock's microsecond steps are lost in the sum, and a few milliseconds of one frame.
+## Calls of the empty function that measure the profiler's cost per call, enough to lose the clock's
+## microsecond steps.
 const PROFILER_PROBE_CALLS: int = 10000
-## How many calls of `EngineDebugger.line_poll` read the debugger's messages once: it reads them
-## on every 2048th call and only counts the others.
+## Calls of `EngineDebugger.line_poll` per read of the debugger's messages: it reads on every
+## 2048th.
 const POLLS_PER_READ: int = 2048
-## The most frames a close waits for its answer to leave: a client that stopped reading would
-## otherwise hold the close for ever, and the server is past caring about the answer by then.
+## The most frames a close waits for its answer to leave, so a client that stopped reading cannot
+## hold it for ever.
 const CLOSE_AFTER_FRAMES: int = 30
-## Set in a game's environment by whatever starts it to be profiled from its start: the server for
-## a run it spawns, the editor for a play. Kept in step with `PROFILE_FROM_START` in the server.
+## Set in a game's environment to profile it from its start. Kept in step with `PROFILE_FROM_START`
+## in the server.
 const PROFILE_FROM_START: String = "GDHARNESS_PROFILE_FROM_START"
-## How long such a game waits for its debugger to switch the profiler on before carrying on.
+## How long such a game waits for its debugger to switch the profiler on.
 const PROFILER_WAIT_MS: int = 5000
 ## How the engine is told to run a script instead of the game: `godot -s thing.gd`.
 const SCRIPT_FLAGS: PackedStringArray = ["-s", "--script"]
-## Serve a script run anyway, for somebody driving a `-s` script rather than a game.
 const SCRIPT_RUNS_SETTING: String = "gdharness/runtime/serve_script_runs"
-## The `res://` folders of scenes that are not the game, such as a bench: a run started on one is
-## not served. Kept in step with `QUIET_SCENES_SETTING` in src/setup.ts.
+## The `res://` folders of scenes that are not the game, such as a bench, which are not served. Kept
+## in step with `QUIET_SCENES_SETTING` in src/setup.ts.
 const QUIET_SCENES_SETTING: String = "gdharness/runtime/quiet_scenes_under"
 ## What every user argument `gdharness spread` hands its engines starts with. Kept in step with
-## the constants of GdhShare in addons/gdharness_tests/share.gd.
+## GdhShare in addons/gdharness_tests/share.gd.
 const SPREAD_ARGUMENTS: String = "--gdh-share"
-## What the engine takes a bare argument for as the scene to run, by its extension.
 const SCENE_EXTENSIONS: PackedStringArray = ["tscn", "scn", "escn", "res", "tres"]
-## The variable the editor addon puts into its own environment, which every game the editor plays
-## inherits: it says which editor played this game, so a server can tell the editor's game from
-## another of the same project that some other server started. Kept in step with
-## `EDITOR_PID_VARIABLE` in the editor addon's bridge client.
+## The variable the editor addon puts in its environment, which says which editor played this game.
+## Kept in step with `EDITOR_PID_VARIABLE` in the editor addon's bridge client.
 const EDITOR_PID_VARIABLE: String = "GDHARNESS_EDITOR_PID"
-## The directory the keeper holding this run reads, once the game has exited, to learn whether it
-## set a restart with OS.set_restart_on_exit. The engine starts the process it restarts into after
-## the tree has gone, and from outside that looks like a worker the game started in its last
-## moments, so only the game can say which it was. Kept in step with `EXIT_NOTES_VARIABLE` in
-## src/keeper.ts.
+## The directory the keeper reads, once the game has exited, to learn whether it set a restart with
+## OS.set_restart_on_exit, which from outside looks like a worker started in its last moments. Kept
+## in step with `EXIT_NOTES_VARIABLE` in src/keeper.ts.
 const EXIT_NOTES_VARIABLE: String = "GDHARNESS_EXIT_NOTES"
-## The file the engine's error reports go to, beside the announcement and named the same way,
-## which is where the server reads them for a run the editor plays. Kept in step with
+## The file the engine's error reports go to, beside the announcement. Kept in step with
 ## `errorReportPath` in src/runtime-client.ts.
 const ERROR_REPORT_NAME: String = "runtime-%d.log"
 ## Written beside this addon by setup and upgrade. Kept in step with `VERSION_MARKER` and
@@ -136,8 +115,7 @@ const ERROR_REPORT_NAME: String = "runtime-%d.log"
 const VERSION_MARKER: String = "res://addons/gdharness_runtime/.gdharness-version"
 const DIGEST_MARKER: String = "res://addons/gdharness_runtime/.gdharness-digest"
 
-## The values module every other module reads and writes values with, one for them all, loaded with
-## the first of them.
+## The values module every other module reads and writes values with, loaded with the first of them.
 var values: RefCounted:
 	get:
 		if _values == null:
@@ -147,42 +125,29 @@ var values: RefCounted:
 var _values: RefCounted
 var _frames: GdhFrames = GdhFrames.new()
 var _modules_requested: bool = false
-## The module path a loading thread is compiling, or "" for none.
 var _in_flight: String = ""
-## The module paths waiting for a loading thread, the next first.
 var _queued: Array[String] = []
-## Each module loaded so far, by its file. Held here because a Callable holds its object by id
-## rather than by reference, and a module referenced only by the Callable answering one command
-## would be freed once it answered.
+## Each module loaded so far, by its file. A Callable holds its object by id, so a module referenced
+## only by one would be freed once it answered.
 var _modules: Dictionary = {}
 var _server: TCPServer
 var _clients: Array[StreamPeerTCP] = []
-## Bytes received from each client that do not yet end in a newline, keyed by the peer.
 var _pending: Dictionary = {}
-## Bytes owed to each client that the socket has not taken yet, keyed by the peer.
-##
-## A reply is queued rather than written, because the write happens on the main thread and
-## `put_data` blocks until every byte is gone. A client that asked a large question and then
-## stopped reading, which is exactly what our own server does when a call times out, leaves that
-## write with nowhere to go: the frame never ends, the game freezes, and the listener never
-## accepts again, so every later request times out too. One timeout would take the game with it.
+## Bytes owed to each client that the socket has not taken yet, keyed by the peer. A reply is queued
+## because `put_data` blocks until every byte is gone, and a client that stopped reading would
+## freeze the game and its listener.
 var _outgoing: Dictionary = {}
 var _port: int = 0
 var _enabled: bool = true
 var _announcement: String = ""
-## Held for as long as the game runs: a Logger the engine has is kept by reference, and one
-## that goes away mid-run takes the report with it.
+## Held for as long as the game runs: a Logger the engine has is kept by reference.
 var _errors: GdhErrorReport
-## The commands this script answers itself, by the name a request uses.
 var _commands: Dictionary = {}
 ## The addon this game loaded, read once at start: an upgrade rewrites the markers under a running
-## game, whose code stays what it loaded, and reading them later would call that code current.
-## Empty when the markers cannot be read, as in a copy made by hand.
+## game, whose code stays what it loaded. Empty when the markers cannot be read.
 var _loaded_version: String = _read_marker(VERSION_MARKER)
 var _loaded_digest: String = _read_marker(DIGEST_MARKER)
 var _profile_received: bool = false
-## Whether whatever started this game asked for a profile from its start, read before the variable
-## is taken out of the environment.
 var _profiled_from_start: bool = false
 var _close_asked: bool = false
 var _close_frames: int = 0
@@ -200,10 +165,8 @@ func _init() -> void:
 
 func _ready() -> void:
 	name = "GdharnessRuntime"
-	# The TCP control loop runs in _process. With the default PROCESS_MODE_INHERIT it stops
-	# while the tree is paused, so the runtime silently goes unreachable and the game cannot
-	# even be un-paused over the socket. A debug server has to stay responsive while the game
-	# is frozen, to inspect, capture, inject or resume it.
+	# The TCP loop runs in _process. With PROCESS_MODE_INHERIT it stops while the tree is paused,
+	# and a debug server must stay responsive then.
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_size_a_windowless_game()
 	var watched: int = get_tree().root.tree_exiting.connect(_send_the_profile)
@@ -236,8 +199,8 @@ func _process(_delta: float) -> void:
 	elif not _in_flight.is_empty() or not _queued.is_empty():
 		_advance_modules()
 
-	# Every connection waiting rather than one a frame: the engine queues eight a game has not taken
-	# and refuses the rest, so calls sent together would be refused as if the game were not up.
+	# Every connection waiting rather than one a frame: the engine queues eight and refuses the
+	# rest.
 	while _server.is_connection_available():
 		var client: StreamPeerTCP = _server.take_connection()
 		if client == null:
@@ -245,14 +208,13 @@ func _process(_delta: float) -> void:
 		_clients.append(client)
 		_send_welcome(client)
 		# Out before the request that came with it is read: a request can hold the game in a
-		# breakpoint before the frame's drain, and the server, never welcomed, took a game held
-		# inside its call for one that had not taken it. A client gone already is dropped below.
+		# breakpoint before the drain, and a server never welcomed took the game for one that had
+		# not taken it.
 		var _welcomed: bool = _drain(client)
 
 	var gone: Array[StreamPeerTCP] = []
 	for client: StreamPeerTCP in _clients:
-		# A poll that fails is a client that has already gone, which the status check below is
-		# about to find. The answer is read so it is not dropped, not because it adds anything.
+		# A poll that fails is a client already gone. The answer is read so it is not dropped.
 		var polled: Error = client.poll()
 		if polled != OK or client.get_status() != StreamPeerTCP.STATUS_CONNECTED:
 			gone.append(client)
@@ -267,14 +229,12 @@ func _process(_delta: float) -> void:
 
 	for client: StreamPeerTCP in gone:
 		_clients.erase(client)
-		# Dictionary.erase answers with whether the key was there, and underscore-prefixed locals
-		# are how GDScript says an answer is deliberately unwanted: a client that had nothing
-		# pending or owed is as forgotten as one that had both.
+		# Underscore-prefixed locals say an answer is deliberately unwanted: erase answers whether
+		# the key was there.
 		var _had_pending: bool = _pending.erase(client)
 		var _had_outgoing: bool = _outgoing.erase(client)
 
-	# After the answer to the close has gone out: the close request reaches this node too, which
-	# then drops its clients and whatever they were still owed.
+	# After the answer to the close has gone out: the close request reaches this node too.
 	if _close_asked:
 		_close_frames += 1
 		if _close_frames >= CLOSE_AFTER_FRAMES or _outgoing.values().all(_is_empty):
@@ -283,25 +243,18 @@ func _process(_delta: float) -> void:
 
 
 ## Down with the window only when the close is taken. A game that asks before quitting turns
-## auto_accept_quit off and decides for itself, and one whose player answered No went on running
-## with no runtime and no announcement, so every later call said no game was running. A quit it
-## does take ends the tree, which [method _exit_tree] cleans up after.
-##
-## One line for every notification, and the last this node runs in a frame, after [method _process]:
-## a pause that stops in this addon is let go to a breakpoint here and stepped once into the game's
-## own script, rather than stepped through the frame a line at a time.
+## auto_accept_quit off, and a No left it running with no runtime. The last notification this node
+## runs in a frame, so a pause stopping in this addon is let go to a breakpoint here.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and _takes_the_close():
 		_cleanup()
 
 
-## The script of the module in [param file], compiled here if no thread has it.
 static func _loaded(file: String) -> GDScript:
 	return load(ADDON_DIR + file) as GDScript
 
 
-## Queues every module not yet compiled for a loading thread. Called at the first frame a served
-## game runs, after its main scene has loaded.
+## Queues every module not yet compiled for a loading thread, at the first frame a served game runs.
 func _request_modules() -> void:
 	for file: String in MODULES:
 		var path: String = ADDON_DIR + file
@@ -310,8 +263,8 @@ func _request_modules() -> void:
 	_advance_modules()
 
 
-## Takes the module a loading thread has finished and asks for the next. One at a time, because
-## many threaded loads at once have deadlocked a game's boot in Godot's loader.
+## Takes the module a loading thread has finished and asks for the next, one at a time: many
+## threaded loads at once have deadlocked Godot's loader.
 func _advance_modules() -> void:
 	if not _in_flight.is_empty():
 		var status: ResourceLoader.ThreadLoadStatus = ResourceLoader.load_threaded_get_status(
@@ -320,28 +273,21 @@ func _advance_modules() -> void:
 		if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 			return
 		# Taken so the loader lets go of the request. A failed one answers null, and the module's
-		# first command then compiles it and reports why.
+		# first command compiles it and reports why.
 		var _taken: Resource = ResourceLoader.load_threaded_get(_in_flight)
 		_in_flight = ""
 	while not _queued.is_empty():
 		var path: String = _queued.pop_front()
 		if ResourceLoader.has_cached(path):
 			continue
-		# A request the loader refuses leaves the module to be compiled at its first command.
 		if ResourceLoader.load_threaded_request(path, "GDScript") == OK:
 			_in_flight = path
 			return
 
 
-## The script of the module in [param file], finished in this frame when its loading thread has not
-## finished it yet. A command acts in the frame it arrives, so it never waits frames for its module:
-## a frame wait let 38 frames pass for three, and a signal fired before the wait began. Such a frame
-## is the runtime's slowness, and is left out of the timing.
-##
-## A module compiled here while the thread compiles another that shares preloads with it is two
-## loads at once, which have deadlocked Godot's loader. So the thread's module is taken first, which
-## waits for that one compile. A module already compiled, such as one another module preloads, is
-## returned at once: waiting for the thread there held a timed frame some 150 ms.
+## The script of the module in [param file], finished in this frame when its loading thread has not,
+## since a command acts in the frame it arrives. The thread's module is taken first, because two
+## loads at once have deadlocked Godot's loader.
 func _compiled(file: String) -> GDScript:
 	var path: String = ADDON_DIR + file
 	var cached: bool = ResourceLoader.has_cached(path)
@@ -354,7 +300,6 @@ func _compiled(file: String) -> GDScript:
 	return _loaded(file)
 
 
-## The module in [param file], built at its first command with what it is built with.
 func _module(file: String) -> Object:
 	var made: Object = _modules.get(file)
 	if made != null:
@@ -371,8 +316,6 @@ func _module(file: String) -> Object:
 	return made
 
 
-## What answers [param command], loading its module if no command has needed it yet, or an invalid
-## Callable for a command nothing answers.
 func _handler(command: String) -> Callable:
 	if _commands.has(command):
 		return _commands[command]
@@ -384,19 +327,13 @@ func _handler(command: String) -> Callable:
 	return Callable(_module(file), method)
 
 
-## Every command the runtime answers, its own and the modules', loaded or not.
 func _command_names() -> Array:
 	return _commands.keys() + MODULE_COMMANDS.keys()
 
 
-## Gives a game with no window the size the project opens its window at. Measured: a
-## headless engine's root viewport is 64 by 64 whatever the project settings or --resolution say, so
-## a headless game laid its interface out in 64 pixels, and a button every windowed run shows was
-## refused as off screen. The root takes a size set once the autoloads are in the tree, before the
-## main scene enters it, and the scene lays out at it from its first frame. A size set at the
-## autoload's construction does not hold: the root is a 100 by 100 placeholder then, and the engine
-## gives it the 64 by 64 afterwards. A script run is not a game and keeps the viewport its own code
-## gives it, and a release build is left as the engine made it.
+## Gives a game with no window the size the project opens its window at, since a headless root
+## viewport is 64 by 64. Set once the autoloads are in the tree, because at construction the root is
+## a 100 by 100 placeholder. Script runs and release builds are left alone.
 func _size_a_windowless_game() -> void:
 	if DisplayServer.get_name() != "headless" or _script_run() or not OS.is_debug_build():
 		return
@@ -406,8 +343,6 @@ func _size_a_windowless_game() -> void:
 	root.size = Vector2i(_window_dimension("width", 1152), _window_dimension("height", 648))
 
 
-## The window's [param axis] as the project opens it: the override when one is set, otherwise the
-## viewport's size, whose engine default is [param fallback].
 static func _window_dimension(axis: String, fallback: int) -> int:
 	var override: int = GdhRead.as_int(
 		ProjectSettings.get_setting("display/window/size/window_%s_override" % axis, 0)
@@ -419,18 +354,14 @@ static func _window_dimension(axis: String, fallback: int) -> int:
 	)
 
 
-## Holds the game's start until the profiler is on, when whatever started the game asked for a
-## profile from its start. The debugger switches the profiler on with a message the game reads only
-## on a poll, which comes every [constant POLLS_PER_READ] lines of script, so the main scene's
-## _ready could run first: a game played on a macOS runner counted 25 calls of a function called 26
-## times, the first of them from _ready. Run at the autoload's construction, before the main scene
-## loads.
+## Holds the game's start until the profiler is on, when asked to profile from the start. The
+## debugger switches it on with a message read only on a poll, so the main scene's _ready could run
+## first. Run at the autoload's construction.
 func _wait_for_the_profiler() -> void:
 	if OS.get_environment(PROFILE_FROM_START).is_empty():
 		return
 	_profiled_from_start = true
-	# Read once: a process this game starts inherits its environment and must not wait as well, nor
-	# be served as a profiled run where a quiet scene would not be, as a bench's workers are.
+	# Read once: a process this game starts inherits the environment and must not wait as well.
 	OS.unset_environment(PROFILE_FROM_START)
 	if not EngineDebugger.is_active():
 		return
@@ -452,16 +383,13 @@ func _wait_for_the_profiler() -> void:
 		OS.delay_msec(1)
 
 
-## Whether this runtime is listening for gdharness's server. It is not in a release build, a script
-## run, a scene the project keeps quiet, an engine `gdharness spread` started, or a game that could
-## not have its port, though the node is there in all of them, so ask this rather than whether the
-## node exists.
+## Whether this runtime is listening for the server. The node exists in release builds and script
+## runs too, so ask this rather than whether the node exists.
 func serving() -> bool:
 	return _enabled and _server != null and _server.is_listening()
 
 
-## Says whether this game restarts as it exits, once the whole tree has gone, so a game's own
-## _exit_tree and every autoload's have had their say.
+## Whether this game restarts as it exits, once the whole tree has gone.
 func _note_the_exit() -> void:
 	var path: String = OS.get_environment(EXIT_NOTES_VARIABLE).path_join(
 		"exit-%d.json" % OS.get_process_id()
@@ -474,33 +402,9 @@ func _note_the_exit() -> void:
 	file.close()
 
 
-## A profiled run's totals, sent as the game quits.
-##
-## The engine sends its script profiler's totals only when the profiler is switched off, and at
-## exit it is torn down without being switched off, so a scene that did its work in _ready and
-## quit took its whole profile with it, last frame included.
-##
-## The totals go out on the debugger's own thread, which stops without emptying its queue, so the
-## game waits until the debugger says it has read them. A fixed wait of 100 ms lost the totals of
-## games quitting under load, whose debugger thread did not get its turn in time.
-##
-## On the root leaving rather than this node: the root leaves only as the game quits, and after
-## every other node's _exit_tree, so what those do is counted. A project that sent this node away
-## mid-run had the profiler switched off then, and its run answered as complete with none of the
-## frames after it.
-##
-## The debugger reads in order, so its answer comes once it has read everything the game queued
-## before the totals, and a debugger that has fallen behind answers late rather than not at all. A
-## debugger gdharness gave this game, the keeper of a run the server started or an editor with the
-## gdharness addon, is waited for until it answers. A fixed three seconds lost the totals of a run
-## whose first frame named 1536 functions, on a loaded runner that read them slower than that. Any
-## other debugger may never answer, and holds the exit for the short wait only.
-##
-## The debugger is asked once before the profiler goes off as well, so the totals go into an empty
-## queue. They name each function no frame did, one message apiece, and with the names of a large
-## first frame still queued for a debugger behind on its reading, they did not fit and the engine
-## dropped them. One that does not answer that is not asked again, as it would not answer the
-## second.
+## A profiled run's totals, sent as the game quits. The engine sends them only when the profiler is
+## switched off, which exit never does, so the game waits for the debugger to say it has read them.
+## Sent from the root leaving, after every other node's _exit_tree.
 func _send_the_profile() -> void:
 	if not (EngineDebugger.is_active() and EngineDebugger.is_profiling("servers")):
 		return
@@ -526,8 +430,6 @@ func _send_the_profile() -> void:
 		)
 
 
-## Sends the debugger the message it answers once it has read everything sent before it, and waits
-## up to [param waits] ms for the answer. It polls for it since the game's loop is over.
 func _debugger_answered(waits: int) -> bool:
 	_profile_received = false
 	EngineDebugger.send_message(PROFILE_SENT, [])
@@ -539,9 +441,8 @@ func _debugger_answered(waits: int) -> bool:
 	return _profile_received
 
 
-## The totals sent now, for a stop that is about to end the game without letting it quit: ended by
-## its process, a game takes the totals with it, and every stopped profile came back as the frames
-## summed. Nothing of the game's own runs, which quitting the tree would have done.
+## The totals sent now, for a stop that ends the game without letting it quit, which would take them
+## with it.
 func _send_profile_now(_params: Dictionary) -> Dictionary:
 	if not (EngineDebugger.is_active() and EngineDebugger.is_profiling("servers")):
 		return { "sent": false }
@@ -550,12 +451,8 @@ func _send_profile_now(_params: Dictionary) -> Dictionary:
 
 
 ## What the script profiler costs per call in this game, measured once each time it is switched on.
-##
-## The profiler times every call it counts, and that bookkeeping lands in the self time of the
-## function called, so a function doing almost nothing, called six hundred thousand times, can read
-## as a second of its own that is mostly the profiler's. So an empty function
-## is called here [constant PROFILER_PROBE_CALLS] times while the profiler watches, under the load
-## the game is under, and the server reads its row as the cost of one call.
+## Its bookkeeping lands in the self time of the function called, so an empty function is called
+## [constant PROFILER_PROBE_CALLS] times while it watches and the server reads its row as the cost.
 func _calibrate_the_profiler() -> void:
 	var profiling: bool = EngineDebugger.is_active() and EngineDebugger.is_profiling("servers")
 	if not profiling:
@@ -581,14 +478,9 @@ func _on_debugger_message(message: String, _data: Array) -> bool:
 	return false
 
 
-## The engine's error reports, written to a file for the server, for a game the editor plays, and
-## its prints as well from the line announcing the runtime on.
-##
-## Only for one the editor plays: a game the server starts itself has its stderr in the run's
-## transcript already, and a game somebody runs from a terminal has it on the terminal. The
-## editor's game prints to the editor's stderr, which nobody reads, and the editor's debug
-## adapter relays what the game prints and not what it reports. Before the server starts, so
-## a port that cannot be bound is reported there too, and whether or not the server comes up.
+## The engine's error reports, written to a file for the server, and its prints from the announcing
+## line on. Only for a game the editor plays: its stderr and the debug adapter's relay reach nobody.
+## Before the server starts, so an unbindable port is reported too.
 func _report_errors() -> void:
 	if not OS.get_environment(EDITOR_PID_VARIABLE).is_valid_int():
 		return
@@ -600,9 +492,6 @@ func _report_errors() -> void:
 	OS.add_logger(_errors)
 
 
-## Hands the socket as much of what it is owed as it will take, and says whether it is still worth
-## talking to. Reading comes first in the frame, so a client that asked and left is noticed here
-## rather than blocking on a write that can never finish.
 func _drain(client: StreamPeerTCP) -> bool:
 	var owed: PackedByteArray = _outgoing.get(client, PackedByteArray())
 	if owed.is_empty():
@@ -614,8 +503,6 @@ func _drain(client: StreamPeerTCP) -> bool:
 	return true
 
 
-## Bytes arrive in whatever pieces the socket makes of them, so a request is only handled once
-## its newline has arrived, and two that arrive together are handled one after the other.
 func _receive(client: StreamPeerTCP, bytes: PackedByteArray) -> void:
 	var buffered: PackedByteArray = _pending.get(client, PackedByteArray())
 	buffered.append_array(bytes)
@@ -626,8 +513,8 @@ func _receive(client: StreamPeerTCP, bytes: PackedByteArray) -> void:
 		start = newline + 1
 		newline = buffered.find(10, start)
 		if not line.is_empty():
-			# Through a Callable and not awaited: a request that waits on the game must not stop
-			# the others being read, and the analyser would otherwise insist on the await.
+			# Through a Callable and not awaited: a request that waits on the game must not stop the
+			# others being read.
 			_handle_message.call(client, line)
 	_pending[client] = buffered.slice(start)
 
@@ -639,11 +526,8 @@ func _start_server() -> void:
 		_enabled = false
 		return
 
-	# And a script run has nothing to serve. Autoloads come up for `godot -s` as well, so a test
-	# tier or a batch tool binds a loopback port and writes an announcement under the project's
-	# own path: a gate that starts sixteen engines at once announces sixteen games that are not
-	# games, and a client asking the runtime anything while they run can be answered by whichever
-	# of them replies first. Measured on two projects before it was written here.
+	# And a script run has nothing to serve: autoloads come up for `godot -s` too, and many engines
+	# at once would announce games that are not games.
 	if (
 		_script_run()
 		and not GdhRead.as_bool(ProjectSettings.get_setting(SCRIPT_RUNS_SETTING, false))
@@ -651,17 +535,14 @@ func _start_server() -> void:
 		_enabled = false
 		return
 
-	# Nor a scene the project says is not the game. A bench is handed to the engine as a scene, the
-	# way a screen is, so it announced as the game for as long as it ran, and so did every worker
-	# engine it started, all under the project's own path. One started to be profiled from its start
-	# is served all the same, since only this addon hands the totals back as it quits.
+	# Nor a scene the project says is not the game, such as a bench and the workers it starts. One
+	# started to be profiled from its start is served, since only this addon hands the totals back.
 	var prefixes: Variant = ProjectSettings.get_setting(QUIET_SCENES_SETTING, PackedStringArray())
 	if not _profiled_from_start and not quiet_scene_in(OS.get_cmdline_args(), prefixes).is_empty():
 		_enabled = false
 		return
 
-	# Nor an engine `gdharness spread` started, whatever folder its scene is in: its workers and the
-	# engine gathering their outcomes play a bench rather than the game, several at once.
+	# Nor an engine `gdharness spread` started: its workers play a bench rather than the game.
 	if spread_engine(OS.get_cmdline_user_args()):
 		_enabled = false
 		return
@@ -674,8 +555,7 @@ func _start_server() -> void:
 	var wanted_port: int = GdhRead.as_int(ProjectSettings.get_setting(PORT_SETTING, 0))
 	var error: Error = _server.listen(wanted_port, bind_address)
 	if error != OK:
-		# A warning, not an error: callers treat any ERROR line on stderr as a failed
-		# operation, and a game without a runtime server is a handled condition.
+		# A warning, not an error: callers treat any ERROR line on stderr as a failed operation.
 		push_warning(
 			(
 				"[gdharness] runtime port %d is unavailable (%s), running without a server"
@@ -691,9 +571,8 @@ func _start_server() -> void:
 		"[gdharness] runtime listening on %s:%d, announced at %s"
 		% [bind_address, _port, _announcement]
 	)
-	# The line the server tells the two streams apart by: it takes the prints before it from the
-	# debug adapter and everything from it on from the file, which has it first. After the
-	# announcement, so a server reading the line finds the file beside it.
+	# The line the server tells the two streams apart by: prints before it come from the debug
+	# adapter, everything after from the file. After the announcement.
 	if _errors != null:
 		_errors.take_the_console(listening)
 	else:
@@ -701,10 +580,9 @@ func _start_server() -> void:
 
 
 ## The scene [param given] names for the engine to run, as a `res://` path, when it lies under one
-## of [param prefixes], and otherwise empty. The engine takes any bare argument ending in a scene's
-## extension for the scene, relative to the project or absolute, so each is read as it would.
+## of [param prefixes], else empty.
 static func quiet_scene_in(given: PackedStringArray, prefixes: Variant) -> String:
-	# A PackedStringArray as project.godot writes one, or an Array of strings as a hand might.
+	# A PackedStringArray as project.godot writes one, or an Array of strings.
 	var folders: PackedStringArray = []
 	if prefixes is PackedStringArray:
 		folders = prefixes
@@ -726,8 +604,6 @@ static func quiet_scene_in(given: PackedStringArray, prefixes: Variant) -> Strin
 	return ""
 
 
-## Whether [param given], the engine's user arguments, are those `gdharness spread` hands its
-## engines, which the tests addon's GdhShare reads.
 static func spread_engine(given: PackedStringArray) -> bool:
 	for argument: String in given:
 		if argument.begins_with(SPREAD_ARGUMENTS):
@@ -735,7 +611,6 @@ static func spread_engine(given: PackedStringArray) -> bool:
 	return false
 
 
-## Whether the engine was told to run a script rather than the game.
 func _script_run() -> bool:
 	var given: PackedStringArray = OS.get_cmdline_args()
 	for flag: String in SCRIPT_FLAGS:
@@ -744,8 +619,8 @@ func _script_run() -> bool:
 	return false
 
 
-## Where the announcement goes. The server derives the same path with the same precedence, so
-## the two only meet if this stays in step with `runtimeDirectory` in src/runtime-directories.ts.
+## Where the announcement goes. Must stay in step with `runtimeDirectory` in
+## src/runtime-directories.ts.
 func _announcement_directory() -> String:
 	var explicit: String = OS.get_environment("GDHARNESS_RUNTIME_DIR")
 	if not explicit.is_empty():
@@ -767,10 +642,8 @@ func _announce(bind_address: String) -> void:
 		)
 		return
 	var path: String = directory.path_join("runtime-%d.json" % OS.get_process_id())
-	# Written whole under a name no server reads and moved into place, so no look ever meets
-	# the file empty: a server sweeping the directory between an open and a write took the
-	# announcement for a dead game's leftover, and the directory is shared by every server on
-	# the machine.
+	# Written whole under a name no server reads and moved into place, so no look meets the file
+	# empty: a server sweeping the shared directory mid-write took it for a dead game's leftover.
 	var staged: String = path + ".tmp"
 	var file: FileAccess = FileAccess.open(staged, FileAccess.WRITE)
 	if file == null:
@@ -800,15 +673,12 @@ func _announce(bind_address: String) -> void:
 	_announcement = path
 
 
-## Takes a staged announcement down after a write or a move that failed. The answer is taken
-## rather than dropped, since these scripts compile under the game's own warning levels. A
-## staged file that will not go either is nothing any server reads.
+## Takes a staged announcement down after a failed write or move. The answer is taken, since these
+## scripts compile under the game's own warning levels.
 func _unstage(staged: String) -> void:
 	var _removed: Error = DirAccess.remove_absolute(staged)
 
 
-## What the announcement file and the welcome both carry: enough to pick this game out of
-## several and to know whether the server speaks its protocol.
 func _identity(bind_address: String) -> Dictionary:
 	var identity: Dictionary = {
 		"protocol": PROTOCOL,
@@ -821,8 +691,7 @@ func _identity(bind_address: String) -> Dictionary:
 			"path": ProjectSettings.globalize_path("res://").rstrip("/"),
 		},
 		"godot": Engine.get_version_info().get("string", ""),
-		# Where user:// is for this run, which only the engine can say: it follows the project's
-		# name and settings and the environment the run was started in.
+		# Where user:// is for this run, which only the engine can say.
 		"user_dir": OS.get_user_data_dir(),
 		"addon_version": _loaded_version,
 		"addon_digest": _loaded_digest,
@@ -877,9 +746,8 @@ func _handle_message(client: StreamPeerTCP, line: String) -> void:
 		return
 	var arguments: Dictionary = params
 
-	# A command that waits on the game (a frame, a signal, a condition) suspends here and answers
-	# when it is done, while _process keeps serving the other clients in the meantime. A client
-	# that hung up while its command waited is simply not written to.
+	# A command that waits on the game suspends here and answers when done, while _process serves
+	# the others. A client that hung up is not written to.
 	var result: Dictionary = await _execute_command(command, arguments)
 	result["id"] = request_id
 	if client.get_status() == StreamPeerTCP.STATUS_CONNECTED:
@@ -897,20 +765,17 @@ func _execute_command(command: String, params: Dictionary) -> Dictionary:
 	var waits: Object = _modules.get(WAITS)
 	if waits != null:
 		var _seen: Variant = waits.call(&"saw_call", command, params)
-	# The errors the request's reads make are gathered while the handler runs up to its first
-	# await, and a handler that reads after an await binds the collector again. They go into the
-	# answer whatever it is, so no route that reads can leave them out. The bind is undone where
-	# the handler first gives control back. Its end can come inside another request's read, which
-	# a bind undone there would take its collector from.
+	# The request's read errors are gathered while the handler runs to its first await, and a
+	# handler that reads after an await binds again. The bind is undone where the handler first
+	# gives control back, since its end can come inside another request's read.
 	var errors: GdhCallErrors.GdhCollected = GdhCallErrors.GdhCollected.new()
 	var before: GdhCallErrors.GdhCollected = GdhCallErrors.bind(errors)
 	# Through the object's callv: the engine refuses a Callable's call of a function that awaits
-	# when the call is not awaited where it is made.
+	# when not awaited.
 	var module: Object = handler.get_object()
 	var answer: Variant = module.callv(handler.get_method(), [params])
 	var _rebound: GdhCallErrors.GdhCollected = GdhCallErrors.bind(before)
-	# A handler that awaits hands back its state at the first await, and its answer only once it
-	# ends.
+	# A handler that awaits hands back its state at the first await, and its answer once it ends.
 	if answer is Object:
 		var state: Object = answer
 		if state != null and state.get_class() == "GDScriptFunctionState":
@@ -924,18 +789,16 @@ func _ping(_params: Dictionary) -> Dictionary:
 	return { "type": "pong", "timestamp": Time.get_unix_time_from_system() }
 
 
-## The game asked to close, as a player's close asks it: answered at once and delivered once the
-## answer has gone out. `acceptsQuit` says whether the tree quits on the request by itself. A game
-## that turned that off decides for itself, and may ask the player first.
+## The game asked to close, as a player's close asks: answered at once, delivered once the answer
+## has gone out. `acceptsQuit` says whether the tree quits by itself.
 func _close_game(_params: Dictionary) -> Dictionary:
 	_close_asked = true
 	_close_frames = 0
 	return { "type": "closing", "acceptsQuit": get_tree().auto_accept_quit }
 
 
-## What a player's close does: the close request reaches every node, and then the root window says
-## it was asked to close, which the tree answers by quitting when it accepts quits. So the game's
-## own close runs, a crash guard's included, where a stop that ended the process ran none of it.
+## What a player's close does: the close request reaches every node, then the root window is asked
+## to close. So the game's own close runs, a crash guard's included.
 func _deliver_close() -> void:
 	var root: Window = get_tree().root
 	root.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST)
@@ -947,20 +810,15 @@ static func _is_empty(owed: Variant) -> bool:
 	return bytes.is_empty()
 
 
-## One JSON object and a newline, queued for [method _drain] rather than written here.
-##
-## Raw bytes rather than put_utf8_string, which would prefix them with a length the other side is
-## not expecting, and queued rather than put_data, which blocks the frame until the socket has
-## taken the lot: see [member _outgoing].
+## One JSON object and a newline, queued for [method _drain]. Raw bytes, since put_utf8_string would
+## prefix a length, and queued since put_data blocks the frame.
 func _send_response(client: StreamPeerTCP, data: Dictionary) -> void:
 	var owed: PackedByteArray = _outgoing.get(client, PackedByteArray())
-	# Keys left in the order they were put in: sorted, a map read came back in another order than
-	# its keys() and the game iterate it in.
+	# Keys left in the order they were put in: sorted, a map read came back in another order.
 	owed.append_array((JSON.stringify(data, "", false) + "\n").to_utf8_buffer())
 	_outgoing[client] = owed
 
 
-## A request that could not be read far enough to find its id is answered with a null one.
 func _send_error(client: StreamPeerTCP, request_id: Variant, message: String) -> void:
 	_send_response(client, { "type": "error", "message": message, "id": request_id })
 
@@ -975,8 +833,8 @@ func _cleanup() -> void:
 	_clients.clear()
 	_pending.clear()
 	_outgoing.clear()
-	# A threaded request nobody takes leaves its load token behind, which the engine reports as a
-	# leaked instance at exit. Taken here, which waits for that one module to finish compiling.
+	# A threaded request nobody takes leaves its load token behind, reported as a leaked instance at
+	# exit.
 	_queued.clear()
 	if not _in_flight.is_empty():
 		var _taken: Resource = ResourceLoader.load_threaded_get(_in_flight)
@@ -986,8 +844,8 @@ func _cleanup() -> void:
 		_server.stop()
 		_server = null
 
-	# The announcement is what tells the server this game exists, so it goes before the
-	# process does. A crash leaves it behind, and the server drops one whose process is gone.
+	# The announcement goes before the process does: a crash leaves it behind, and the server drops
+	# one whose process is gone.
 	if not _announcement.is_empty():
 		var removed: Error = DirAccess.remove_absolute(_announcement)
 		if removed != OK:

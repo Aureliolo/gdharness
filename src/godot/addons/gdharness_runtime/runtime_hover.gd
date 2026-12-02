@@ -1,36 +1,20 @@
 extends RefCounted
-## The hover Godot gives the controls under the pointer, supplied in a native window the operating
-## system has not said the pointer entered.
-##
-## With display/window/subwindows/embed_subwindows off, every window is a native one, and the engine
-## hovers a control in one only once the window has had its mouse-enter:
-## Viewport::_update_mouse_over asks the root which window the pointer is over, and only
-## Window::_event_callback, called by the platform when the pointer crosses into the window, sets
-## it. An injected event never crosses anything, and on gdharness's own desktop no pointer ever
-## enters a window, so nothing was hovered. A BaseButton takes a mouse press only while hovered, so
-## every click on a button in such a window was dropped while the press itself was routed to it.
-## Reported from Game C and traced through Godot 4.7.2's source.
-##
-## What is supplied is what the engine does once the window has been entered: the control its own
-## search finds under the point, MOUSE_ENTER and mouse_entered on it and on each holder the pointer
-## passes to, MOUSE_ENTER_SELF on it, and the exits in the engine's order when the pointer moves on.
-## The engine's own record of the hover is not reachable from a script, so
-## Viewport.gui_get_hovered_control() still answers null there; [method hovered_in] answers for
-## both.
+## The hover Godot gives the controls under the pointer in a native window the OS has not said the
+## pointer entered. With embed_subwindows off no injected event triggers it, so
+## gui_get_hovered_control() answers null: use [method hovered_in].
 
 ## Per viewport, by instance id, the instance ids of the controls the supplied hover is on,
-## outermost first, ending with the one under the pointer, as the engine keeps its own.
+## outermost first.
 var _supplied: Dictionary[int, Array] = {}
 ## The windows whose mouse-enter and mouse-exit are listened for, and whether the platform has said
-## the pointer is inside each: once it has, the engine hovers there by itself.
+## the pointer is inside each.
 var _listened: Dictionary[int, bool] = {}
 var _inside: Dictionary[int, bool] = {}
 ## The windows told here that the pointer is in them, and whether the telling is under way, since
-## the window answers it with the same mouse_entered the platform's enter sends.
+## the window answers with the same mouse_entered.
 var _told: Dictionary[int, bool] = {}
 var _telling: bool = false
-## Whether a script on a control declares `_has_point`, per script, since the search asks it of
-## every control it passes.
+## Whether a script on a control declares `_has_point`, per script.
 var _shapes: Dictionary[Script, bool] = {}
 
 
@@ -43,9 +27,8 @@ func cannot_hover(window: Window) -> bool:
 	return not _inside.get(window.get_instance_id(), false)
 
 
-## Hovers what is under [param point], in [param viewport]'s own coordinates, when the engine could
-## not. Answers whether it did. Where the engine hovers by itself, any hover supplied before is
-## taken down first, so a control is never entered twice.
+## Hovers what is under [param point] when the engine could not, and answers whether it did. Where
+## the engine hovers itself, any supplied hover is taken down first.
 func follow(viewport: Viewport, point: Vector2) -> bool:
 	var window: Window = viewport as Window
 	if window == null:
@@ -58,11 +41,9 @@ func follow(viewport: Viewport, point: Vector2) -> bool:
 	return _supplied.has(window.get_instance_id())
 
 
-## Tells [param window] the pointer is in it, as Viewport.notify_mouse_entered is documented for
-## input pushed into a viewport. A native window hands a motion to the control under it only once
-## told, and only the platform's enter tells it: a motion pushed there reached no control's
-## _gui_input, so a control that draws its parts could be pressed and never hovered. Once a window,
-## until the platform says the pointer left it, since telling it twice is a warning.
+## Tells [param window] the pointer is in it, as Viewport.notify_mouse_entered is documented. Only
+## the platform's enter lets a native window hand a motion to the control under it. Once per window
+## until the platform says the pointer left, since telling twice is a warning.
 func _tell_entered(window: Window) -> void:
 	var id: int = window.get_instance_id()
 	if _told.get(id, false):
@@ -73,7 +54,6 @@ func _tell_entered(window: Window) -> void:
 	_telling = false
 
 
-## The control hovered in [param viewport], by the engine or by this.
 func hovered_in(viewport: Viewport) -> Control:
 	var own: Control = viewport.gui_get_hovered_control()
 	if own != null:
@@ -107,8 +87,8 @@ func _left(window: Window) -> void:
 
 
 ## Viewport::_update_mouse_over for [param point]: the control under it entered, from the outermost
-## holder not already entered, and what is no longer under it left. Into what a SubViewportContainer
-## under it shows as well, as the engine carries the pointer there.
+## holder not already entered, and what is no longer under it left. Into a SubViewportContainer's
+## content too.
 func _hover(viewport: Viewport, point: Vector2) -> void:
 	var over: Control = control_at(viewport, point)
 	var id: int = viewport.get_instance_id()
@@ -129,8 +109,8 @@ func _hover(viewport: Viewport, point: Vector2) -> void:
 		_hover_shown(container, point)
 
 
-## The id of the innermost holder of [param over] already in [param held], or 0 for none. Each
-## holder below it that takes the pointer goes into [param entering], innermost first.
+## The id of the innermost holder of [param over] already in [param held], or 0. Each holder below
+## it that takes the pointer goes into [param entering], innermost first.
 func _first_held(over: Control, held: Array, entering: Array[int]) -> int:
 	var walk: CanvasItem = over
 	while walk != null:
@@ -149,8 +129,6 @@ func _first_held(over: Control, held: Array, entering: Array[int]) -> int:
 	return 0
 
 
-## Enters each of [param entering], outermost first, and then [param over] itself, in the
-## viewport whose id is [param id].
 func _enter(id: int, over: Control, entering: Array[int]) -> void:
 	var kept: Array = _supplied.get(id, [])
 	for index: int in range(entering.size() - 1, -1, -1):
@@ -163,8 +141,6 @@ func _enter(id: int, over: Control, entering: Array[int]) -> void:
 	over.notification(Control.NOTIFICATION_MOUSE_ENTER_SELF)
 
 
-## Hovers [param point] in each viewport [param container] shows, as the engine carries the
-## pointer there.
 func _hover_shown(container: SubViewportContainer, point: Vector2) -> void:
 	var inside: Vector2 = container.get_global_transform_with_canvas().affine_inverse() * point
 	if container.stretch:
@@ -175,9 +151,8 @@ func _hover_shown(container: SubViewportContainer, point: Vector2) -> void:
 			_hover(shown, shown.get_final_transform().affine_inverse() * inside)
 
 
-## Viewport::_drop_mouse_over: the hovered control left, then each holder down to and not including
-## the one whose id is [param until], innermost first. What a SubViewportContainer left showed is
-## left too.
+## Viewport::_drop_mouse_over: the hovered control left, then each holder down to but not including
+## [param until], innermost first. A SubViewportContainer's content too.
 func _drop(viewport: Viewport, until: int) -> void:
 	var id: int = viewport.get_instance_id()
 	var held: Array = _supplied.get(id, [])
@@ -208,12 +183,9 @@ func _drop(viewport: Viewport, until: int) -> void:
 		_supplied[id] = held
 
 
-## Viewport::gui_find_control: the control a pointer at [param point] in [param viewport] is over,
-## searching the controls that hold no other control's place from the one drawn last.
-##
-## Where the engine asks a control's own has_point, a script's `_has_point` is asked and every other
-## control is its rect: TextureButton's click mask, GraphEdit, GraphFrame and FoldableContainer
-## answer it in C++ that a script cannot call, so for those this answers the rect they sit in.
+## Viewport::gui_find_control: the control a pointer at [param point] is over, searching from the
+## one drawn last. A script's `_has_point` is asked and every other control is its rect, since
+## TextureButton's click mask, GraphEdit, GraphFrame and FoldableContainer answer in C++.
 func control_at(viewport: Viewport, point: Vector2) -> Control:
 	var roots: Array[Control] = []
 	_gather_roots(viewport, roots)
@@ -234,11 +206,9 @@ func control_at(viewport: Viewport, point: Vector2) -> Control:
 	return null
 
 
-## What a pointer answer says of a press at [param position], in [param viewport]'s window pixels:
-## press_went_to, the path of what the GUI hands it to or null, and for a press aimed at a control,
-## landed, whether that is the control or inside it. Read before the press, which can free both. A
-## press aimed at a slider that went to a button drawn over it answered the slider's path alone,
-## and the caller read that as the slider having been pressed.
+## What a pointer answer says of a press at [param position]: press_went_to, the path of what the
+## GUI hands it to or null, and for a press aimed at a control, landed, whether that is the control
+## or inside it. Read before the press, which can free both.
 func press_of(aim: Dictionary, viewport: Viewport, position: Vector2) -> Dictionary:
 	var took: Node = _pressed_at(
 		viewport, viewport.get_final_transform().affine_inverse() * position
@@ -253,9 +223,8 @@ func press_of(aim: Dictionary, viewport: Viewport, position: Vector2) -> Diction
 	return said
 
 
-## What a press at [param point], in [param viewport]'s own coordinates, goes to: the control the
-## GUI picks, carried into a window embedded over the point and into what a SubViewportContainer
-## shows, as the engine carries it. Null when nothing there takes the pointer.
+## What a press at [param point] goes to: the control the GUI picks, carried into an embedded window
+## and a SubViewportContainer's content as the engine does. Null when nothing takes the pointer.
 func _pressed_at(viewport: Viewport, point: Vector2) -> Node:
 	var windows: Array[Window] = viewport.get_embedded_subwindows()
 	for index: int in range(windows.size() - 1, -1, -1):
@@ -284,11 +253,9 @@ func _pressed_at(viewport: Viewport, point: Vector2) -> Node:
 	return container
 
 
-## The controls [param node] holds that the engine keeps as roots of [param node]'s viewport: drawn
-## on their own, or with no control above them. Not into another viewport, a window or a
-## SubViewport, whose controls are that one's. Internal children count, as they do for the engine,
-## though get_children leaves them out unless asked: a layer added with INTERNAL_MODE_BACK was
-## passed over, and the press predicted for the control under it.
+## The controls [param node] holds that the engine keeps as roots of its viewport: drawn on their
+## own, or with no control above them. Not into another viewport, a window or a SubViewport.
+## Internal children count, as for the engine, though get_children leaves them out.
 static func _gather_roots(node: Node, roots: Array[Control]) -> void:
 	for child: Node in node.get_children(true):
 		if child is Viewport:
