@@ -155,6 +155,7 @@ gdharness
 |       `-- os-lock.ts           the operating system lock a slot is
 |
 `-- server.ts             the MCP server: one call in, one answer out
+    |-- server/*.ts       one module per job of the server
     |-- tool-definitions  every tool, op and argument, in one table
     |-- tool-args.ts      reading arguments of each type
     |
@@ -244,11 +245,11 @@ A failed call is a refusal or a defect, and the answer says which.
 
 A **refusal** is a failure the tool anticipated. Examples are an argument outside the valid set, a
 node not in the scene, or an editor that is not connected. It names what would have worked instead.
-Most refusals are written in `server.ts`.
+Most refusals are written in `server.ts` and `server/`.
 
-A **defect** is any other throw, caught at the tool boundary in `server.ts` or at the bottom of
-`cli.ts`. Its answer says first that this is a gdharness defect. Without that, an agent reads an
-exception message as something it did wrong. The answer carries the version, the runtime, the
+A **defect** is any other throw, caught at the tool boundary in `server/answers.ts` or at the
+bottom of `cli.ts`. Its answer says first that this is a gdharness defect. Without that, an agent
+reads an exception message as something it did wrong. The answer carries the version, the runtime, the
 platform and a short signature that is the same for one bug on two machines.
 
 ### Retrying a defect

@@ -12,7 +12,7 @@ import {
   whyTheProcessTreeFailed,
 } from '../../src/process-children.js';
 import { runningAs } from '../../src/run-record.js';
-import { beganBy } from '../../src/server.js';
+import { beganBy } from '../../src/server/run-facts.js';
 import { spawnHidden } from '../../src/spawn.js';
 import { followSuccessor } from '../../src/successor.js';
 import { askWindows } from '../../src/windows-ask.js';

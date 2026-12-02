@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { CONTROL_SEQUENCE, caseLineOf, GameLog } from '../../../src/game-log.js';
 import type { TestReport } from '../../../src/junit.js';
 import { parseJUnit } from '../../../src/junit.js';
+import { testReported } from '../../../src/server/test-answer.js';
 import { GodotServer } from '../../../src/server.js';
 import type { Expected } from '../../../src/suite-judge.js';
 import { funcOf, judgeEngine, readEngineLog as readEngineLogOf } from '../../../src/suite-judge.js';
@@ -211,11 +212,9 @@ This test is skipped!
       tookMsBy: {},
       classes: { payload: {} },
     };
-    // Private to the server and reached by name, with none of the server's state: it reads only its input.
+    // Reached with none of the server's state: it reads only its input.
     const server: unknown = Object.create(GodotServer.prototype);
-    const testReported: unknown = Reflect.get(GodotServer.prototype, 'testReported');
-    assert.ok(typeof testReported === 'function', 'the server answers a run through testReported');
-    const response: unknown = Reflect.apply(testReported, server, [input]);
+    const response: unknown = Reflect.apply(testReported, undefined, [server, input]);
     const answer: unknown = JSON.parse(String(get(asArray(get(response, 'content'))[0], 'text')));
     assert.ok(isRecord(answer), 'the answer is an object');
     const handed = {

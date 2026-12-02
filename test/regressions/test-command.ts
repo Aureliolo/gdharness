@@ -47,17 +47,15 @@ import { priorityNamed, priorityOf } from '../../src/priority.js';
 import { processTree } from '../../src/process-children.js';
 import type { CheckScript } from '../../src/script-origins.js';
 import { originsOf, withoutListed } from '../../src/script-origins.js';
+import { scriptsToDiagnose } from '../../src/server/script-diagnostics.js';
+import { finishedBeforeTheEnd, foldedScriptErrors, scriptErrorsNote } from '../../src/server/test-answer.js';
 import {
   aboveTheRunner,
-  finishedBeforeTheEnd,
-  foldedScriptErrors,
-  scriptErrorsNote,
-  scriptsToDiagnose,
   testPathsIn,
   withoutUidUnder,
   withPreviousCut,
   withUidsMissing,
-} from '../../src/server.js';
+} from '../../src/server/test-run.js';
 import type { ChildProcess } from '../../src/spawn.js';
 import { spawnHidden, spawnSyncHidden } from '../../src/spawn.js';
 import { COMPILED_SAID, judgeCompile, judgeEngine } from '../../src/suite-judge.js';

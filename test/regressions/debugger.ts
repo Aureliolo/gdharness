@@ -65,7 +65,7 @@ import {
   UNNAMED_PREFIX,
   withEngineArguments,
 } from '../../src/script-profile.js';
-import { profileAnswer, profileOnStart, projectSourceOf } from '../../src/server.js';
+import { profileAnswer, profileOnStart, projectSourceOf } from '../../src/server/profile.js';
 import { spawnHidden } from '../../src/spawn.js';
 import { greeting } from '../support/greeting.js';
 import { asArray, asString, get, text } from '../support/json.js';

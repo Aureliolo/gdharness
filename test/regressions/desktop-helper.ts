@@ -51,12 +51,10 @@ import type { SentSpec } from '../../src/outside.js';
 import { readLaunched, receivedSpec, sendSpec, withChanges } from '../../src/outside.js';
 import type { RunRecord } from '../../src/run-record.js';
 import { readRunRecord, runRecordPath, writeRunRecord } from '../../src/run-record.js';
-import {
-  boxThatEndedTheGame,
-  editorPickedUpRun,
-  gameTheEditorPlays,
-  untilStoppedEngineGone,
-} from '../../src/server.js';
+import { gameTheEditorPlays } from '../../src/server/editor-play.js';
+import { editorPickedUpRun } from '../../src/server/game-adopt.js';
+import { boxThatEndedTheGame } from '../../src/server/game-start.js';
+import { untilStoppedEngineGone } from '../../src/server/test-run.js';
 import type { ChildProcess, SpawnOptions } from '../../src/spawn.js';
 import { runHidden, runSyncHidden, spawnHidden, spawnShown, spawnSyncHidden } from '../../src/spawn.js';
 import { holdExit, prepareWholeExits } from '../../src/whole-exit.js';

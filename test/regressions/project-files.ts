@@ -48,7 +48,7 @@ import { leftOutAt, walkProject } from '../../src/project-walk.js';
 import { resourcePathOf } from '../../src/rename-symbol.js';
 import { parseProjectGodot, settingKeys } from '../../src/resources.js';
 import { callersOf } from '../../src/script-profile.js';
-import { scriptsToDiagnose } from '../../src/server.js';
+import { scriptsToDiagnose } from '../../src/server/script-diagnostics.js';
 import type { ProjectReport } from '../../src/setup.js';
 import {
   ADDONS,

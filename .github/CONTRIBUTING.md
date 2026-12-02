@@ -164,7 +164,8 @@ checker covers everything Bun runs.
 ```text
 .
 ├── src/
-│   ├── server.ts          # The MCP server: validation and dispatch of every tool
+│   ├── server.ts          # The MCP server: its state and wiring
+│   ├── server/            # One module per job of the server: dispatch, answers, editor, games, tests
 │   ├── cli.ts             # CLI entry point: the server by default, setup, doctor, runtime, classes, test
 │   ├── setup.ts           # What the CLI does to a project
 │   ├── suite-run.ts       # gdharness test: a game's suites over engines, judged by suite-judge.ts

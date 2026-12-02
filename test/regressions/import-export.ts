@@ -31,15 +31,10 @@ import { exportedBuild, resolveWithinProject } from '../../src/paths.js';
 import { listingFailure } from '../../src/process-children.js';
 import { forceNextImport, importRecord } from '../../src/reimport.js';
 import { readRunRecord } from '../../src/run-record.js';
-import {
-  bakingRenderer,
-  exportAnswer,
-  exportPresetRefusal,
-  scanWaitAnswer,
-  settingsNamedBy,
-  uidsLeftNote,
-  writtenBeside,
-} from '../../src/server.js';
+import { bakingRenderer, exportAnswer, exportPresetRefusal, writtenBeside } from '../../src/server/export.js';
+import { scanWaitAnswer } from '../../src/server/import-scan.js';
+import { uidsLeftNote } from '../../src/server/reimport.js';
+import { settingsNamedBy } from '../../src/server/settings-write.js';
 import type { ChildProcess } from '../../src/spawn.js';
 import { runHidden, spawnHidden, spawnSyncHidden } from '../../src/spawn.js';
 import type { EngineEnd } from '../../src/suite-judge.js';

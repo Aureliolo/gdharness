@@ -28,14 +28,14 @@ import { Refusal } from '../../src/errors.js';
 import { GameLog } from '../../src/game-log.js';
 import { isLibraryCopy } from '../../src/library-copies.js';
 import { bytesOf, entriesOf, contentOf as listedContentOf, statOf } from '../../src/listed-reads.js';
-import type { TestEnginePlan } from '../../src/server.js';
+import type { TestEnginePlan } from '../../src/server/test-run.js';
 import {
   engineRunnerOf,
   enginesOfTestRun,
   runEngines,
   windowedNeeds,
   windowNoteFor,
-} from '../../src/server.js';
+} from '../../src/server/test-run.js';
 import { spawnHidden, spawnSyncHidden } from '../../src/spawn.js';
 import {
   EVERY_FILE,

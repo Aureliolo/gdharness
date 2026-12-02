@@ -40,7 +40,8 @@ import {
 } from '../../src/launch.js';
 import { processTree } from '../../src/process-children.js';
 import { ANNOUNCE_BUDGET_MS, RUNTIME_PROTOCOL } from '../../src/runtime-client.js';
-import { CRASH_EXIT_GRACE_MS, runtimeVerdict } from '../../src/server.js';
+import { runtimeVerdict } from '../../src/server/game-start.js';
+import { CRASH_EXIT_GRACE_MS } from '../../src/server/run-wait.js';
 import { SERVER_VERSION } from '../../src/server-version.js';
 import { autoloadIsOurs, installAddons, shippedRuntimeDigest } from '../../src/setup.js';
 import type { ChildProcess } from '../../src/spawn.js';
