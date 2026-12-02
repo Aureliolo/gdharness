@@ -3,11 +3,8 @@ extends RefCounted
 const GdhRead = preload("reading.gd")
 const GdhLog = preload("logger.gd")
 const GdhSerialisation = preload("serialisation.gd")
-# How far below the closest name another may score and still be offered beside it.
 const CLOSE_TO_THE_BEST: float = 0.2
-# The base classes each category name stands for. Kept to the list the tool's schema offers, which
-# a case holds: the schema offered physics3d and ui, which this refused, and physics answered the 3D
-# bodies alone beside physics2d and physics3d.
+# Kept to the list the tool's schema offers, which a case holds.
 const CATEGORY_BASES: Dictionary = {
 	"node": ["Node"],
 	"node2d": ["Node2D"],
@@ -22,7 +19,6 @@ const CATEGORY_BASES: Dictionary = {
 	"visual": ["VisualInstance3D"],
 	"animation": ["AnimationMixer"],
 }
-## The engine's MethodFlags, each by the name an answer gives it.
 const METHOD_FLAG_NAMES: Dictionary[int, String] = {
 	METHOD_FLAG_NORMAL: "normal",
 	METHOD_FLAG_EDITOR: "editor",
@@ -50,7 +46,6 @@ static func _under_any(name: String, bases: Array) -> bool:
 	return false
 
 
-# Query available classes from ClassDB with optional filtering
 func query_classes(params: Dictionary) -> Dictionary:
 	var filter: String = str(params.get("filter", ""))
 	var category: String = str(params.get("category", ""))
@@ -127,7 +122,6 @@ func query_classes(params: Dictionary) -> Dictionary:
 	}
 
 
-# Query detailed info about a specific class from ClassDB
 func query_class_info(params: Dictionary) -> Dictionary:
 	var class_name_str: String = str(params.get("class_name", ""))
 	var include_inherited: bool = GdhRead.as_bool(params.get("include_inherited", false))
@@ -190,9 +184,8 @@ func query_class_info(params: Dictionary) -> Dictionary:
 	return answer
 
 
-# What [param class_name_str] inherits, by name under the ancestor declaring it, nearest first. In
-# full, CharacterBody2D's inherited members ran to two hundred thousand characters, more than a
-# client takes in one answer, and any one of them is read in full by asking for it as member.
+# Inherited members come by name under the declaring ancestor: in full they overran a client's
+# answer limit.
 func _inherited_names(class_name_str: String) -> Array[Dictionary]:
 	var inherited: Array[Dictionary] = []
 	var current: String = ClassDB.get_parent_class(class_name_str)
@@ -220,8 +213,6 @@ static func _names(members: Array[Dictionary]) -> Array[String]:
 	return names
 
 
-## What the project's scripts declare on disk, class to its path, what it extends and whether it is
-## abstract, as the server read them.
 static func _declared_classes(params: Dictionary) -> Dictionary:
 	var given: Variant = params.get("project_classes", {})
 	if given is Dictionary:
@@ -246,8 +237,7 @@ static func _sorted_names(declared: Dictionary) -> Array[String]:
 	return names
 
 
-## [param name]'s ancestors, nearest first: the project classes it extends, then the engine's. A
-## base that is neither ends the line, as it is written.
+## A base that is neither a project nor an engine class ends the line.
 static func _ancestors_of(name: String, declared: Dictionary) -> Array[String]:
 	var ancestors: Array[String] = []
 	var current: String = name
@@ -266,7 +256,6 @@ static func _ancestors_of(name: String, declared: Dictionary) -> Array[String]:
 	return ancestors
 
 
-## The engine class [param name] is built on, or empty when its line reaches none.
 static func _engine_base_of(name: String, declared: Dictionary) -> String:
 	if not declared.has(name):
 		return name if ClassDB.class_exists(name) else ""
@@ -293,11 +282,8 @@ static func _project_entry(name: String, declared: Dictionary) -> Dictionary:
 	}
 
 
-## Why [param wanted] has no answer here. A class_name a project script declares is not in ClassDB,
-## and "Class not found" for one read as though the project had no such class. [param declared] is
-## what the project's scripts declare on disk, class to path, rather than the engine's list, which
-## is the class cache: that lags the scripts, and a class written a moment ago was refused as
-## declared nowhere.
+## A project class_name is not in ClassDB, and [param declared] is read from disk because the class
+## cache lags the scripts.
 func _not_found(wanted: String, declared: Dictionary, answers_own: bool = false) -> Dictionary:
 	if declared.has(wanted):
 		return (
@@ -314,9 +300,7 @@ func _not_found(wanted: String, declared: Dictionary, answers_own: bool = false)
 				)
 			)
 		)
-	# The usual miss is a spelling, one letter off a class the engine has or one the project
-	# declares. Ranked as one pool and kept near the best, since a project class a letter off came
-	# behind three engine classes that shared only "Texture" with it.
+	# The usual miss is a spelling. Project and engine classes rank as one pool, kept near the best.
 	var pool: PackedStringArray = ClassDB.get_class_list()
 	pool.append_array(PackedStringArray(declared.keys()))
 	var close: PackedStringArray = GdhRead.nearest(wanted, pool)
@@ -326,9 +310,8 @@ func _not_found(wanted: String, declared: Dictionary, answers_own: bool = false)
 	for name: String in close:
 		if name.to_lower().similarity(wanted.to_lower()) < best - CLOSE_TO_THE_BEST:
 			continue
-		# Similarity counts shared letter pairs, so a word the two names share passes it:
-		# NoSuchClass was offered ClassDB. A spelling is a few letters off, a swap of two among
-		# them.
+		# Similarity counts shared letter pairs, so a shared word passes it. A spelling is a few
+		# letters off.
 		if _edits(name.to_lower(), wanted.to_lower()) > maxi(2, floori(wanted.length() / 3.0)):
 			continue
 		if declared.has(name):
@@ -375,7 +358,6 @@ func _not_found(wanted: String, declared: Dictionary, answers_own: bool = false)
 	)
 
 
-## How many letters must be put in, taken out or changed to make [param from] into [param to].
 static func _edits(from: String, to: String) -> int:
 	var above: PackedInt32Array = PackedInt32Array(range(to.length() + 1))
 	for row: int in range(1, from.length() + 1):
@@ -389,13 +371,9 @@ static func _edits(from: String, to: String) -> int:
 	return above[to.length()]
 
 
-# One member of a class by name, wherever in its ancestry it is declared.
-#
-# The question a member is asked by name for is "does this engine have it, and what does it take":
-# the whole class in answer to that ran to seventy thousand characters for Control, and the member
-# is as often an ancestor's as the class's own, so the ancestry is walked without being asked. Each
-# match says which class declares it. Nothing found names the members whose names contain the one
-# asked for, since the usual miss is a spelling.
+# Walks the ancestry, since the whole class is too large an answer and the member is often an
+# ancestor's.
+# Nothing found names members containing the asked name, as the usual miss is a spelling.
 func _member_of(class_name_str: String, member: String) -> Dictionary:
 	var found: Array[Dictionary] = []
 	var current: String = class_name_str
@@ -447,7 +425,6 @@ func _member_of(class_name_str: String, member: String) -> Dictionary:
 	return { "class_name": class_name_str, "member": member, "found": found }
 
 
-# The names, across a class and its ancestors, that contain the asked-for one, case-insensitively.
 func _members_alike(class_name_str: String, member: String) -> Array[String]:
 	var alike: Array[String] = []
 	var wanted: String = member.to_lower()
@@ -470,7 +447,6 @@ func _members_alike(class_name_str: String, member: String) -> Array[String]:
 	return alike
 
 
-# Inspect class inheritance hierarchy
 func inspect_inheritance(params: Dictionary) -> Dictionary:
 	var class_name_str: String = str(params.get("class_name", ""))
 
@@ -481,8 +457,8 @@ func inspect_inheritance(params: Dictionary) -> Dictionary:
 	if not own_class and not ClassDB.class_exists(class_name_str):
 		return _not_found(class_name_str, declared, true)
 
-	# A class a project script declares can stand only under another or under an engine class, so
-	# both answers carry the project's own beneath the class asked about.
+	# A project class stands only under another or an engine class, so both answers carry the
+	# project's own.
 	var project_children: Array[Dictionary] = []
 	var project_descendants: Array[Dictionary] = []
 	for name: String in _sorted_names(declared):
@@ -585,9 +561,7 @@ func _methods_of(class_name_str: String) -> Array[Dictionary]:
 					},
 					"flags": m.get("flags", 0),
 					"flag_names": _flag_names(GdhRead.as_int(m.get("flags", 0))),
-					# As values, tagged the way every other answer tags one: JSON writes a Vector2i
-					# it is handed as its text, so TileMapLayer.set_cell's default atlas coords read
-					# "(-1, -1)".
+					# Tagged as every other answer is: JSON would write a Vector2i as its text.
 					"default_args": _values.serialize_value(m.get("default_args", [])),
 				}
 			)
@@ -596,8 +570,6 @@ func _methods_of(class_name_str: String) -> Array[Dictionary]:
 	return methods
 
 
-# The MethodFlags set in [param flags] by name, beside the number the engine reports, which reads as
-# nothing without its enum: 1 is normal, and a const method is 5.
 static func _flag_names(flags: int) -> Array[String]:
 	var named: Array[String] = []
 	for flag: int in METHOD_FLAG_NAMES:
@@ -606,10 +578,7 @@ static func _flag_names(flags: int) -> Array[String]:
 	return named
 
 
-# What [param info]'s type is called: its class for an object of one, and otherwise the engine's own
-# name for the type, beside the number the engine reports, which reads as nothing without its enum.
-# Nil is a value that can be anything when the usage says so, and [param nil_name] otherwise: void
-# for what a method returns, and Variant for an argument or property with no type.
+# Nil is void for a return and Variant for an argument or property with no type.
 static func _type_name(info: Dictionary, nil_name: String) -> String:
 	var type: int = GdhRead.as_int(info.get("type", 0))
 	var named: String = str(info.get("class_name", ""))
@@ -624,15 +593,12 @@ static func _type_name(info: Dictionary, nil_name: String) -> String:
 	return type_string(type)
 
 
-## The properties [param class_name_str] declares, each with the value a new [param defaults_of]
-## holds when that class can be made: a subclass can start a property its ancestor declares at
-## another value, as Button does focus_mode.
+## A subclass can start a property at another value than its ancestor, as Button does focus_mode.
 func _properties_of(class_name_str: String, defaults_of: String = "") -> Array[Dictionary]:
 	var properties: Array[Dictionary] = []
 	var made: bool = not defaults_of.is_empty() and ClassDB.can_instantiate(defaults_of)
 
 	for p: Dictionary in ClassDB.class_get_property_list(class_name_str, true):
-		# A category, group or subgroup is an editor heading rather than a property.
 		var usage: int = GdhRead.as_int(p.get("usage", 0))
 		if (
 			usage & PROPERTY_USAGE_CATEGORY

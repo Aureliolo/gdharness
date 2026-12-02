@@ -1,9 +1,8 @@
 extends RefCounted
 
-# The editor keeps the list of global classes it knows in .godot/global_script_class_cache.cfg
-# and refreshes it only on a filesystem scan, which it does not always do (godotengine/godot#42786).
-# A game started from a stale editor then cannot resolve any class_name written since, and the
-# engine reads the same file headless, so the list is rebuilt here from the scripts themselves.
+# The editor refreshes .godot/global_script_class_cache.cfg only on a filesystem scan, not always
+# (godotengine/godot#42786), and the engine reads it headless too, so it is rebuilt from the
+# scripts.
 
 const GdhPatterns = preload("patterns.gd")
 const GdhRead = preload("reading.gd")
@@ -30,9 +29,7 @@ func refresh_class_cache(_params: Dictionary) -> Dictionary:
 		var entry: Dictionary = _entry_for(path, skipped)
 		if not entry.is_empty():
 			_add_declarer(declarers, entry)
-	# Another language's classes are kept while their files are there. Only GDScript is read here
-	# and the list is written whole, so a C# project's global classes were dropped from it and
-	# answered as removed, and nothing started next could resolve them.
+	# Another language's classes are kept while their files exist, since only GDScript is read here.
 	for entry: Variant in cached:
 		if not entry is Dictionary:
 			continue
@@ -42,7 +39,7 @@ func refresh_class_cache(_params: Dictionary) -> Dictionary:
 	var carried: Array[String] = []
 	var twice_declared: Array[Dictionary] = []
 	var entries: Array = _kept_entries(declarers, before, carried, twice_declared)
-	# By name as text: StringName's own order is by identity, not by spelling.
+	# Sorted by text, as StringName orders by identity.
 	entries.sort_custom(
 		func(a: Dictionary, b: Dictionary) -> bool: return str(a["class"]) < str(b["class"])
 	)
@@ -72,17 +69,14 @@ func refresh_class_cache(_params: Dictionary) -> Dictionary:
 	}
 	if not carried.is_empty():
 		answer["carried"] = carried
-	# A list the engine could not read gave it none of its classes, so each is answered added.
 	if unreadable:
 		answer["unreadableList"] = true
-	# The engine refuses each of these scripts but the one kept, with "Class hides a global script
-	# class" (modules/gdscript/gdscript_analyzer.cpp).
+	# The engine refuses each of these but the one kept (modules/gdscript/gdscript_analyzer.cpp).
 	if not twice_declared.is_empty():
 		answer["twiceDeclared"] = twice_declared
 	return answer
 
 
-# The classes [param after] gained, lost and holds otherwise than [param before], by name.
 static func _differences(before: Dictionary, after: Dictionary) -> Dictionary:
 	var added: Array[String] = []
 	var removed: Array[String] = []
@@ -110,8 +104,8 @@ static func _is_gdscript(entry: Dictionary) -> bool:
 	return str(entry.get("language", "GDScript")) == "GDScript"
 
 
-# Another language's entry is carried while its file is there, and a C# one only at a .cs file. The
-# extension of a language a GDExtension adds is not known here, so its entry is taken at any file.
+# A C# entry is carried only at a .cs file. A GDExtension language's extension is unknown, so any
+# file counts.
 static func _is_carried(entry: Dictionary) -> bool:
 	var path: String = str(entry.get("path", ""))
 	var language: String = str(entry.get("language", "GDScript"))
@@ -120,8 +114,6 @@ static func _is_carried(entry: Dictionary) -> bool:
 	return FileAccess.file_exists(path)
 
 
-# One entry per name, the declarer that holds it, naming in [param carried] each kept from another
-# language and in [param twice_declared] each name more than one script declares.
 static func _kept_entries(
 	declarers: Dictionary,
 	before: Dictionary,
@@ -142,10 +134,8 @@ static func _kept_entries(
 	return entries
 
 
-# A class more than one script declares, which is an error in the project, not a list to repair:
-# the engine fails every declarer but the one it holds with "Class hides a global script class"
-# (modules/gdscript/gdscript_analyzer.cpp), and which one it holds can change from one editor
-# start to the next (editor/file_system/editor_file_system.cpp, _process_file_system).
+# An error in the project, not a list to repair. Which declarer the engine holds can change per
+# editor start (editor_file_system.cpp, _process_file_system).
 static func _twice_declared(name: String, all: Array, kept: String) -> Dictionary:
 	var scripts: Array[String] = []
 	for one: Dictionary in all:
@@ -162,10 +152,8 @@ static func _twice_declared(name: String, all: Array, kept: String) -> Dictionar
 	return { "class": name, "scripts": scripts, "kept": kept, "note": note }
 
 
-# Which of a name's declarers, in the scan's order, the list keeps: the one it holds while that
-# still declares the name, so a rebuild does not move it, and otherwise the last, as a first scan
-# registers them in turn and each registration replaces the path (_first_scan_process_scripts,
-# ScriptServer::add_global_class).
+# Keep the declarer already held while it still declares the name, else the last, as a first scan
+# registers each in turn (_first_scan_process_scripts).
 static func _kept_of(all: Array, held: String) -> Dictionary:
 	for one: Dictionary in all:
 		if str(one["path"]) == held:
@@ -174,9 +162,8 @@ static func _kept_of(all: Array, held: String) -> Dictionary:
 	return last
 
 
-# Whether the scan reaches [param a] before [param b]: a folder's subfolders before its own files,
-# each sorted with the engine's FileNoCaseComparator (editor_file_system.cpp, _scan_new_dir), which
-# is String.filenocasecmp_to. find_files lists by code point, as DirAccess sorts.
+# Subfolders come before a folder's own files, each sorted with the engine's FileNoCaseComparator
+# (editor_file_system.cpp, _scan_new_dir), unlike find_files' code point order.
 static func _scans_before(a: Dictionary, b: Dictionary) -> bool:
 	var left: PackedStringArray = str(a["path"]).trim_prefix("res://").split("/")
 	var right: PackedStringArray = str(b["path"]).trim_prefix("res://").split("/")
@@ -189,11 +176,8 @@ static func _scans_before(a: Dictionary, b: Dictionary) -> bool:
 	return left[at].filenocasecmp_to(right[at]) < 0
 
 
-# The cache entry for one script, or empty for a script with no class_name.
-#
-# Read from the source rather than by loading the script, as the editor does: loading a script
-# that extends a class_name resolves that name through the very list being rebuilt, so a stale
-# list would fail every script written against a newer class and leave the list stale.
+# Read from source, not by loading: loading a script extending a class_name resolves it through the
+# list being rebuilt.
 func _entry_for(path: String, skipped: Array[Dictionary]) -> Dictionary:
 	var header: Dictionary = _header_of(path)
 	var declared: String = str(header.get("class_name", ""))
@@ -204,7 +188,7 @@ func _entry_for(path: String, skipped: Array[Dictionary]) -> Dictionary:
 	if base == null:
 		return {}
 
-	# The field order is the editor's, so a rebuilt file reads as one the editor wrote.
+	# Field order is the editor's, so a rebuilt file reads as the editor's.
 	return {
 		"base": StringName(str(base)),
 		"class": StringName(declared),
@@ -216,20 +200,9 @@ func _entry_for(path: String, skipped: Array[Dictionary]) -> Dictionary:
 	}
 
 
-# What the editor records as the base, worked out as the engine's own class scan works it out,
-# measured on 4.7.2 against `--import`, so a rebuilt list is the one the editor would write and a
-# rebuild over a current list changes nothing:
-#
-# - nothing extended: RefCounted;
-# - one name, a global class or a native one: that name, unresolved;
-# - a dotted name, `Outer.Inner`, an inner class of a global class: nothing, as the scan does not
-#   look names up;
-# - a path: what that script's class records, after walking into the inner classes named after
-#   the path, `"res://outer.gd".Inner`, so a parent with a class_name is passed over for its own
-#   base. A path the engine cannot open records nothing, and it opens a relative one from the
-#   project root rather than from the script's folder.
-#
-# Null for a script that extends itself, which is left out of the list and named in [param skipped].
+# Measured on 4.7.2 against `--import`, so a rebuild over a current list changes nothing.
+# A path resolves to what that script records after walking its inner classes. The engine opens a
+# relative path from the project root. Nothing extended is RefCounted, a dotted name nothing.
 func _base_of(path: String, header: Dictionary, skipped: Array[Dictionary]) -> Variant:
 	var visited: Array[String] = [path + ":"]
 	var extends_what: Variant = header.get("extends", null)
@@ -260,9 +233,6 @@ func _base_of(path: String, header: Dictionary, skipped: Array[Dictionary]) -> V
 	return ""
 
 
-# The path and the class names an `extends` names, from the text after the keyword:
-# `"res://outer.gd".Inner` is the path and ["Inner"], `Outer.Inner` no path and two names. The
-# reading stops at whatever follows, a colon or a comment.
 static func _extends_parts(text: String) -> Dictionary:
 	var rest: String = text.strip_edges()
 	var path: String = ""
@@ -289,8 +259,7 @@ static func _extends_parts(text: String) -> Dictionary:
 	return { "path": path, "names": names }
 
 
-# The file the engine's class scan reads for an `extends` path. It opens the path as written, and
-# the engine runs from the project root, so a relative path is read from there.
+# The engine opens an `extends` path as written, from the project root.
 static func _as_the_engine_opens(path: String) -> String:
 	if path.is_absolute_path():
 		return path
@@ -298,9 +267,6 @@ static func _as_the_engine_opens(path: String) -> String:
 	return ProjectSettings.localize_path(absolute)
 
 
-# The inner class [param names] reaches in a script of [param lines], one class inside the
-# previous, as {"found": true, "extends": the text after its keyword} with no "extends" for one that
-# extends nothing, or {} when one of them is not there.
 func _inner_class(lines: PackedStringArray, names: Array[String]) -> Dictionary:
 	var class_line: RegEx = GdhPatterns.compiled("^class\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(.*)$")
 	var inline_extends: RegEx = GdhPatterns.compiled("^extends\\s+(.*)$")
@@ -356,10 +322,7 @@ func _header_of(path: String) -> Dictionary:
 	return _header_in(FileAccess.get_file_as_string(path).split("\n"))
 
 
-# The declarations at the top of a script: class_name, what it extends (the text after the
-# keyword, a class name or a quoted path, either followed by inner class names), and the @tool,
-# @abstract and @icon annotations. Reading stops at the first statement that is none of those,
-# which is where the body begins.
+# Reading stops at the first statement that is not a header declaration.
 func _header_in(lines: PackedStringArray) -> Dictionary:
 	var header: Dictionary = {}
 	var annotation: RegEx = GdhPatterns.compiled(
@@ -369,7 +332,6 @@ func _header_in(lines: PackedStringArray) -> Dictionary:
 	var same_line: RegEx = GdhPatterns.compiled("^\\s+extends\\s+(.*)$")
 	for line: String in lines:
 		var rest: String = line.strip_edges()
-		# Annotations may share a line with what they annotate, as in `@abstract class_name X`.
 		var annotated: RegExMatch = annotation.search(rest)
 		while annotated != null:
 			var name: String = annotated.get_string(1)
@@ -399,9 +361,8 @@ func _header_in(lines: PackedStringArray) -> Dictionary:
 	return header
 
 
-# Whether the engine started knowing fewer classes than the list file names. It knows none from a
-# file cut short or edited by hand, or one whose `list` key a byte order mark, a stray word or a
-# [section] header above it hides, and none of the entries a list written before 4.4 holds.
+# The engine knows none from a cut-short or hand-edited file, a hidden `list` key, or a list written
+# before 4.4.
 static func list_unreadable() -> bool:
 	if not FileAccess.file_exists(CACHE_PATH):
 		return false
@@ -409,10 +370,9 @@ static func list_unreadable() -> bool:
 	return known_entries(ProjectSettings.get_global_class_list()).size() < named
 
 
-# The entries of [param loaded] the engine registered. The list was loaded once at start, and
-# ScriptServer::init_languages skips an entry that lacks any of these keys
-# (core/object/script_language.cpp:293-299), as one written before 4.4 lacks is_abstract and
-# is_tool.
+# ScriptServer::init_languages skips an entry lacking any of these keys
+# (script_language.cpp:293-299),
+# as lists before 4.4 lack is_abstract and is_tool.
 static func known_entries(loaded: Array) -> Array:
 	var known: Array = []
 	for entry: Variant in loaded:
