@@ -1,6 +1,5 @@
 import { syncSharedGdscript } from '../scripts/sync-shared-gd.js';
 import { retireHelper } from '../src/desktop.js';
-import { TESTS } from './regressions/registry.js';
 import {
   beginWindow,
   describeOpenHandles,
@@ -9,10 +8,13 @@ import {
   testsThatLeftTimers,
   trackTimers,
 } from './support/open-handles.js';
+import { regressionCases } from './support/regression/cases.js';
 import { stopServersOf } from './support/server.js';
 import { regressionPart } from './support/shards.js';
 import { withTheSuitesOwnSlotVariables } from './support/slots.js';
 import { endEnginesLeft, leftBehindBy, lookUnder, reportUnswept, sweepingFor } from './support/sweep.js';
+
+const TESTS = await regressionCases();
 
 async function main(): Promise<void> {
   syncSharedGdscript();

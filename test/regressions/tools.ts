@@ -45,9 +45,8 @@ import { asArray, asObject, get, text } from '../support/json.js';
 import type { JsonRpcMessage } from '../support/json-rpc.js';
 import { contentOf, isFeedbackBlock, isRecord, textOf } from '../support/json-rpc.js';
 import { standInEngine } from '../support/regression/playing-editor.js';
-import { type ArgumentSchema, requiredOf, schemaOf } from '../support/regression/scene-trees.js';
+import { type ArgumentSchema, listedText, requiredOf, schemaOf } from '../support/regression/scene-trees.js';
 import { type RawRequest, withStdioServer } from '../support/regression/stdio-server.js';
-import { listedText } from '../support/regression/tool-list.js';
 import { reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 

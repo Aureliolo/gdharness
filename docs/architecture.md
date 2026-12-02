@@ -315,7 +315,8 @@ that is not watching what its name says.
 `bun test/regressions.ts` runs every regression even after a failure and lists the failures at the
 end. So one disarm shows every test that noticed. Arguments select tests by name, loosely matched, to
 run one on its own while writing it. The cases live in `test/regressions/`, one file for each area,
-and `test/regressions/registry.ts` lists them in the order they run.
+and the runner takes every exported `test…` function in them, files by name and cases in the order
+a file declares them.
 
 ## What talks to what
 

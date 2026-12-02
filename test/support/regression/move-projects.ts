@@ -1,6 +1,8 @@
+import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { applyFileMove, planFileMove } from '../../../src/file-move.js';
 import { spawnSyncHidden } from '../../../src/spawn.js';
 
 /**
@@ -51,4 +53,15 @@ export function engineProbe(project: string): string | null {
     timeout: 120_000,
   });
   return `${loaded.stdout}${loaded.stderr}`;
+}
+
+export function movedIn(
+  project: string,
+  from: string,
+  to: string,
+): Extract<ReturnType<typeof planFileMove>, { ok: true }> {
+  const outcome = planFileMove(project, join(project, from), join(project, to));
+  assert.ok(outcome.ok, `the move of ${from} was refused: ${JSON.stringify(outcome)}`);
+  applyFileMove(outcome);
+  return outcome;
 }

@@ -84,9 +84,10 @@ the headless engine operations. Both are GDScript. `test/` holds the suites, wit
 `test/`.
 
 The regressions sit in `test/regressions/`, one file for each area, with the fixtures several areas
-share in `test/support/regression/`. `test/regressions/registry.ts` lists every case in the order it
-runs, and `test/regressions.ts` is the runner. A case missing from the list never runs, and
-`testEveryFixtureIsCalled` fails on it. Name a helper anything but `test…`.
+share in `test/support/regression/`. `test/regressions.ts` is the runner. It runs every exported
+`test…` function of the area files, files by name and cases in the order a file declares them. A
+case that is not exported never runs, and `testEveryFixtureIsCalled` fails on it. Name a helper
+anything but `test…`.
 
 ### Running suites
 

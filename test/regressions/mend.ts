@@ -25,7 +25,7 @@ import {
   uidCacheEntries,
 } from '../../src/uid-cache.js';
 import { get } from '../support/json.js';
-import { godotClassList } from '../support/regression/class-lists.js';
+import { godotClassList } from '../support/regression/imported-files.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
 import { commandTestEngines } from '../support/regression/run-results.js';
 import { resolveGodotPath } from '../support/regression/scene-projects.js';

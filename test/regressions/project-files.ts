@@ -65,9 +65,8 @@ import { encodedUidCache, mendUidCache } from '../../src/uid-cache.js';
 import { withHome } from '../support/cli-home.js';
 import { asArray, get, text } from '../support/json.js';
 import { standInEngine } from '../support/regression/playing-editor.js';
-import { linkTo, writeTree } from '../support/regression/scene-trees.js';
+import { linkTo, tmpDir, writeTree } from '../support/regression/scene-trees.js';
 import { withStdioServer } from '../support/regression/stdio-server.js';
-import { tmpDir } from '../support/regression/temp-folders.js';
 import { sweep } from '../support/sweep.js';
 
 /**
