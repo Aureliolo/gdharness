@@ -34,25 +34,19 @@ import {
 import { foldedEntriesAnswer } from './run-output.js';
 import { runStillGoing } from './run-polling.js';
 
-/** What a stop answers about the run it was asked to end, apart from what that run had started. */
 interface StopVerdict {
   readonly stopped: boolean;
   readonly endedPid?: number | null;
   readonly notSignalled?: number | null;
-  /** The process told to end that had not gone by the end of the wait. */
   readonly stillGoing?: number | null;
   readonly clean?: boolean | undefined;
   readonly note: string;
-  /** Whether the note goes on to say what became of the processes the run had started. */
   readonly withChildren: boolean;
 }
 
 /**
- * The verdict of a stop. `stopped` is false when nothing was signalled, and when what was told to
- * end is still running at the end of the wait, and the run is then given no `endedPid` and no
- * `clean`: a caller reads those fields as the game being gone and its verdict in, and a refusal or a
- * game still going said only in a note beside `stopped: true` is one nobody reads. A windowed game
- * left running on a Windows runner answered `stopped: true` that way.
+ * `stopped` is false when nothing was signalled or the target is still running after the wait, and the run then gets no
+ * `endedPid` or `clean`: callers read those as the game being gone, and a note beside `stopped: true` goes unread.
  */
 export function stopVerdict(stop: {
   readonly wasRunning: boolean;
@@ -61,12 +55,9 @@ export function stopVerdict(stop: {
   readonly throughEditor: boolean;
   readonly exitSignal: string | null;
   readonly clean: boolean | undefined;
-  /** Which property of the run the pid no longer answered to, for a stop that was refused. */
   readonly notEndedBecause?: string;
   readonly endedThrough?: EndedThrough;
-  /** Why the game was not ended by the close the stop asked for first. */
   readonly notClosedBecause?: string;
-  /** False for a stop given graceful: false, which asks no close. */
   readonly graceful?: boolean;
 }): StopVerdict {
   const notClosed =
@@ -116,7 +107,6 @@ export function stopVerdict(stop: {
 
 type StopFacts = Parameters<typeof stopVerdict>[0];
 
-/** The verdict of a stop that signalled the run and found it gone, with the note on how it went. */
 function endedStopVerdict(stop: StopFacts, notClosed: string): StopVerdict {
   if (stop.endedThrough === 'close') {
     return {
@@ -150,18 +140,12 @@ function endedStopVerdict(stop: StopFacts, notClosed: string): StopVerdict {
   };
 }
 
-/** A process under the run that is a game of its project, and what says so. */
 interface GameUnderTheRun {
   readonly pid: number;
   readonly how: 'announced' | 'command line';
-  /** The sentence for the answer: what identified this process as the project's game. */
   readonly identifiedBy: string;
 }
 
-/**
- * The processes under a run's, read while the run lived: the games of its project and the rest,
- * or why they could not be read.
- */
 type StartedByTheRun =
   | { readonly unknown: 'platform' | 'no process' }
   | {
@@ -170,21 +154,13 @@ type StartedByTheRun =
       readonly others: readonly number[];
     };
 
-/** What a stop did about the processes under the run's, or why it could not do anything. */
 interface ChildrenEnded {
   readonly ended: readonly GameUnderTheRun[];
   readonly left: readonly number[];
   readonly unknown: false | 'platform' | 'no process';
 }
 
-/**
- * Ends the games among what the run started, and names the rest.
- *
- * Signalled after the run is, and a game that was gone before the signal reached it is ended all
- * the same: one that exits as its slice ends, or one the platform takes down with its parent. It
- * was listed while the run lived and it is gone now, which is the state the caller asked for,
- * whichever side brought it about, and it is not a worker left.
- */
+/** A game gone before the signal reached it is ended all the same: it was listed while the run lived and is gone now, not a worker left. */
 function endChildrenAmong(started: StartedByTheRun): ChildrenEnded {
   if (started.unknown !== false) {
     return { ended: [], left: [], unknown: started.unknown };
@@ -199,10 +175,6 @@ function endChildrenAmong(started: StartedByTheRun): ChildrenEnded {
   return { ended: started.games, left: [...started.others], unknown: false };
 }
 
-/**
- * What a stop says about the processes the game started for itself: left running unless the stop
- * was asked to end them, and then what it ended, what it left, or that the platform would not say.
- */
 function aboutTheChildren(ended: ChildrenEnded | null, throughEditor: boolean): string {
   const reaches =
     "andChildren ends what it started that is a game of this project: announced as one, or this project's engine run with --path on it.";
@@ -212,8 +184,7 @@ function aboutTheChildren(ended: ChildrenEnded | null, throughEditor: boolean): 
       : `Anything that game started for itself, with OS.create_process or otherwise, is a separate process this stop did not signal. ${reaches}`;
   }
   if (ended.unknown === 'platform') {
-    // Why, as well as that: a listing killed at its budget on a loaded machine is worth asking for
-    // again, and one the system refused is not.
+    // Why, as well as that: a listing killed at its budget on a loaded machine is worth asking for again.
     const why = whyTheProcessTreeFailed();
     return `andChildren was asked for and this platform would not list what the game had started, so nothing else was ended.${why === undefined ? '' : ` The listing failed: ${why}.`}`;
   }
@@ -223,12 +194,10 @@ function aboutTheChildren(ended: ChildrenEnded | null, throughEditor: boolean): 
   return aboutTheChildrenEnded(ended);
 }
 
-/** The processes of a name, counted with the noun in its right number. */
 function countedProcesses(n: number): string {
   return `${n} ${n === 1 ? 'process' : 'processes'}`;
 }
 
-/** What identified [param games] as games of the project: their announcement or their command line. */
 function howTheGamesWereIdentified(games: readonly GameUnderTheRun[]): string {
   const announced = games.filter((one) => one.how === 'announced').length;
   const byCommandLine = games.length - announced;
@@ -244,7 +213,6 @@ function howTheGamesWereIdentified(games: readonly GameUnderTheRun[]): string {
     .join(' and ');
 }
 
-/** What a stop says it ended among the game's own processes, and what it left. */
 function aboutTheChildrenEnded(ended: ChildrenEnded): string {
   const counted = countedProcesses;
   const how = howTheGamesWereIdentified(ended.ended);
@@ -259,14 +227,7 @@ function aboutTheChildrenEnded(ended: ChildrenEnded): string {
   return `${endedToo}${leftToo}`;
 }
 
-/**
- * The fields a stop answers with about what the game had started, when it was asked to end those:
- * the processes the operating system listed under the run's, to any depth, that are games of this
- * project, announced as one or this project's engine run with --path on it, signalled here or taken
- * down with the run before the signal reached them, each with what identified it. A process under
- * the run that is neither is left and named, since what it is cannot be told from here and a
- * number is not a licence to signal.
- */
+/** A process under the run that is not a game of this project is left and named, since a pid is not a licence to signal. */
 function childrenFields(ended: ChildrenEnded | null): Record<string, unknown> {
   if (ended === null) {
     return {};
@@ -282,11 +243,9 @@ function childrenFields(ended: ChildrenEnded | null): Record<string, unknown> {
   };
 }
 
-/** editor_run stop: the game is ended and its verdict answered, errors and warnings kept. */
 export async function handleStopProject(server: GodotServer, args: OperationParams): Promise<ToolResponse> {
-  // Before anything is picked to end. A reconnect leaves the editor-played run unrecorded, and
-  // what would otherwise be adopted here is the last run this project spawned: a pid belonging
-  // to something nobody asked about, offered to be killed while the run the caller means goes on.
+  // Before anything is picked to end. A reconnect leaves the editor-played run unrecorded, and adopting the last
+  // spawned run would offer a pid nobody asked about for killing.
   await pickUpWhatTheEditorIsPlaying(server, readNonEmptyString(args, 'projectPath'));
   const picked = await currentRun(server, runCallOf(args));
   const askedPid = readNumber(args, 'pid');
@@ -307,16 +266,12 @@ export async function handleStopProject(server: GodotServer, args: OperationPara
   await tieThePlayedGame(server, stopped);
   drainEditorOutput(server, stopped);
   drainTranscript(stopped);
-  // Read before the stop, since a game that goes on the stop is one that was running.
   const wasRunning = await runStillGoing(server, stopped);
-  // Read now rather than after the stop, since the sweep it may take is of the announcements
-  // and the game's is about to go.
+  // Read now, since the sweep it may take is of the announcements and the game's is about to go.
   const announcedPid = announcedPidOf(server, stopped) ?? null;
   const endedPid = stopped.pid ?? announcedPid;
-  // Listed before the run is ended, because ending it is what makes them somebody else's
-  // children: POSIX hands them to init the moment the parent goes, and the question "whose are
-  // you" has no answer after that. Which of them are games is read now too, since a sweep taken
-  // after the stop reads a worker that went down with its parent as never having been one.
+  // Listed before the run is ended, since POSIX hands the children to init when the parent goes. Which are games is
+  // read now too, since a sweep after the stop reads a worker that went down with its parent as never one.
   const children =
     readBoolean(args, 'andChildren') === true && wasRunning ? await whatTheRunStarted(server, stopped) : null;
   server.logDebug('Stopping the running game');
@@ -328,18 +283,12 @@ export async function handleStopProject(server: GodotServer, args: OperationPara
     readBoolean(args, 'graceful') !== false,
   );
   const refused = ending === 'refused' || ending === 'unreached';
-  // The process the run was in when it ended, which is another than the one it was in before the
-  // stop when the game restarted itself as it closed.
+  // Another process than before the stop when the game restarted itself as it closed.
   const endedIn = stopped.throughEditor ? endedPid : (stopped.pid ?? endedPid);
-  // Nothing under a pid that is not the run's is the run's to end either.
   const ended = childrenEnded(children, refused);
-  // The announcement of the game just ended goes with it, here rather than on the next sweep,
-  // because a number the operating system hands out again before that sweep reads as the game
-  // still starting for as long as the newcomer lives. By the number the game announced under
-  // as well as by the run's own, since the two differ for the Windows console build: the run
-  // holds the wrapper and the announcement is the engine's, the wrapper's child, which goes
-  // with it. Measured: the child was listed under the wrapper and gone two seconds after the
-  // wrapper was killed.
+  // The announcement goes with the game here, not on the next sweep, since a pid the OS hands out again would read as the
+  // game still starting. By both numbers, since under the Windows console build the run holds the wrapper and the
+  // announcement is the engine's, its child.
   if (wasRunning && !refused) {
     await dropTheAnnouncementsOf([endedPid, endedIn, announcedPid]);
   }
@@ -357,17 +306,14 @@ export async function handleStopProject(server: GodotServer, args: OperationPara
   return stopAnswer(server, stopped, verdict, ended, wasRunning);
 }
 
-/** The children of a run ended with it, or none when it was not ended or had none to end. */
 function childrenEnded(children: StartedByTheRun | null, refused: boolean): ChildrenEnded | null {
   return children === null || refused ? null : endChildrenAmong(children);
 }
 
-/** Whether [param pid] is not the process of [param stopped], or of its announced game. */
 function isNotTheRunsGame(server: GodotServer, stopped: GodotProcess | null, pid: number): boolean {
   return stopped === null || (pid !== stopped.pid && pid !== announcedPidOf(server, stopped));
 }
 
-/** The answer of editor_run stop for [param stopped], once [param verdict] has judged how it ended. */
 function stopAnswer(
   server: GodotServer,
   stopped: GodotProcess,
@@ -378,30 +324,17 @@ function stopAnswer(
   return server.jsonTextResponse({
     stopped: verdict.stopped,
     through: stopped.throughEditor ? 'editor' : 'gdharness',
-    // How this stop ended it, for a stop that did: by asking the game to close, through the
-    // keeper holding the game, by a signal to its pid, or by asking the editor. A caller checking
-    // a stop reads the answer, and the run's log, where this was said before, is the one place
-    // nobody looked.
+    // How this stop ended it, in the answer, since the run's log is where nobody looked.
     endedThrough: wasRunning ? stopped.endedThrough : undefined,
     notClosedBecause: wasRunning ? stopped.notClosedBecause : undefined,
-    // What was ended, named. One run is one process, and a game that started others is not one
-    // of them: a bench fanning out to thirty-one workers with OS.create_process had the process
-    // that prints ended and thirty left grinding, which went on writing their slice files until
-    // the next run of the same bench read their lines as its own and reported 107.9% of runs
-    // won. A stop that says which process it ended is one a caller can compare against what they
-    // know their game started. One that says "stopped" is not. For a run the editor plays the
-    // number is the one its game announced, when it announced one: the process is the same
-    // whichever side ended it.
+    // One run is one process: a bench fanning out workers had the printing process ended and the rest left writing,
+    // so a stop that names the process it ended can be compared against what the game started.
     endedPid: verdict.endedPid,
     notSignalled: verdict.notSignalled,
     stillGoing: verdict.stillGoing,
     ...childrenFields(ended),
-    // Whether there was anything left to stop. A run whose exit nobody collected, which is a
-    // played run picked up after a reconnect and gone since, has no exit code and is over all
-    // the same. Answering false there said a game had been ended that had ended itself. Read
-    // before the stop and not off the exit code after it: the kill's exit lands while this answer
-    // is being built, so the code was there for a run this very stop had ended, and on Linux the
-    // answer said it had exited before the stop.
+    // A played run picked up after a reconnect and gone since has no exit code and is over all the same. Read before the
+    // stop, since the kill's exit lands while this answer is built.
     exitedBeforeStop: !wasRunning,
     exitCode: stopped.exitCode,
     exitSignal: stopped.exitSignal ?? undefined,
@@ -416,7 +349,6 @@ function stopAnswer(
   });
 }
 
-/** Drops the announcement under each of [param pids] that is a number, once its game is ended. */
 async function dropTheAnnouncementsOf(pids: readonly (number | null)[]): Promise<void> {
   for (const pid of new Set(pids)) {
     if (pid !== null) {
@@ -425,7 +357,6 @@ async function dropTheAnnouncementsOf(pids: readonly (number | null)[]): Promise
   }
 }
 
-/** The fields of [param stopped] that say why a stop did not end or close the run, when they do. */
 function whyTheStopDidNotEnd(stopped: GodotProcess): {
   notEndedBecause?: string;
   endedThrough?: EndedThrough;
@@ -439,13 +370,8 @@ function whyTheStopDidNotEnd(stopped: GodotProcess): {
 }
 
 /**
- * editor_run stop with a pid: a game of this project that no server here is holding, ended by its
- * number once its announcement and its command line both say it is this project's game.
- *
- * For the runs nothing names: one a server before a reconnect started and left no note for, or
- * one started some other way. Without this the only way to end one was to ask it to quit through
- * runtime_invoke, which a game held at a breakpoint or hung does not answer, and killing it by
- * hand is not something a caller should have to do to a game the harness launched.
+ * For runs nothing names, such as one a server before a reconnect left no note for. Otherwise the only way to end one was
+ * runtime_invoke, which a game held at a breakpoint or hung does not answer.
  */
 async function stopAnnouncedGame(
   server: GodotServer,
@@ -501,7 +427,6 @@ async function stopAnnouncedGame(
   return announcedGameStopAnswer(server, { pid, closed, landed, gone, notClosedBecause, ended, read });
 }
 
-/** The answer of editor_run stop for a game of this project stopped by its number. */
 function announcedGameStopAnswer(
   server: GodotServer,
   what: {
@@ -535,7 +460,6 @@ function announcedGameStopAnswer(
   });
 }
 
-/** The first clause of the note for a game of this project stopped by its number, saying how it ended. */
 function whatBecameOfAStoppedGame(
   pid: number,
   how: { closed: boolean; gone: boolean; landed: boolean },
@@ -552,10 +476,7 @@ function whatBecameOfAStoppedGame(
     : `pid ${pid} had already gone when it was signalled: ${held}`;
 }
 
-/**
- * What the children of an announced game are listed under, as the run of a stop would be: the
- * game's own number, which is the only process there is here.
- */
+/** The game's own number is the only process there is here. */
 function runOfAnAnnouncedGame(
   pid: number,
   projectPath: string,
@@ -577,7 +498,6 @@ function runOfAnAnnouncedGame(
   };
 }
 
-/** Signals [param pid], and whether it took the signal rather than being gone in between. */
 function signalAnAnnouncedGame(pid: number): boolean {
   try {
     process.kill(pid);
@@ -589,30 +509,9 @@ function signalAnAnnouncedGame(pid: number): boolean {
 }
 
 /**
- * What [param run] has started for itself, read while it is still there to be asked about:
- * every process under the run's, to any depth, sorted into the games of the run's project and
- * the rest.
- *
- * Being under the run is the property a stranger's bench cannot have, and what says a process
- * is a game at all rather than whatever else a game might start is one of two things: it is
- * announced as a game of the project, or its command line is the project's engine run with
- * `--path` on the project. The second is for the bench whose workers announce nothing on
- * purpose: a project that keeps the runtime out of its benches, so that thirty-one workers do
- * not each bind a port, was the fan-out this argument was written for and the one it could not
- * reach, thirty engines named under childrenLeft as things that could not be told apart. The
- * engine is the executable of the run's own process or of one between the child and it, since a
- * worker is started with the game's own executable and a wrapper's name differs from it, and an
- * editor is refused whatever its path says.
- *
- * To any depth rather than one, because the process the run holds is not always the game: the
- * Windows console build is a wrapper whose child is the engine, and a worker the engine opens is
- * the wrapper's grandchild. The run's own game is not something it started, so it is neither
- * listed nor, when it is under the handle, taken for a worker. Under the game as well as under
- * the handle, since a run the editor plays has no handle and its game is all there is to list
- * under.
- *
- * A platform that would not list its processes, and a run with no process to list under, are
- * each said rather than read as a game that started nothing.
+ * A game is announced as one of the project, or has the project's engine run with `--path` on it, for benches whose
+ * workers announce nothing. To any depth, since under the Windows console wrapper a worker is the grandchild.
+ * An unlistable platform or a run with no process is said, not read as nothing started.
  */
 async function whatTheRunStarted(server: GodotServer, run: GodotProcess): Promise<StartedByTheRun> {
   const tree = await processTree();
@@ -646,8 +545,7 @@ async function whatTheRunStarted(server: GodotServer, run: GodotProcess): Promis
       found.push({ pid, how: 'announced', identifiedBy: 'announced as a game of this project' });
       continue;
     }
-    // The engine is what the run's own process is, or what stands between this one and it: a
-    // worker is started with the game's own executable, and a wrapper's name differs from it.
+    // A worker is started with the game's own executable, and a wrapper's name differs from it.
     const engines = [...roots, ...roots.flatMap((root) => ancestorsIn(tree, pid, root))];
     const read = theProjectsEngine(run, tree, pid, engines);
     if (read !== null) {

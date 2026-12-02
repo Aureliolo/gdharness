@@ -23,16 +23,10 @@ import { checkedProject, chosenEngine, type EngineChoice } from './project-check
 import { foldedEntriesAnswer } from './run-output.js';
 import { importedFirstAnswer } from './scan-wait.js';
 
-/** The export options read once per engine and platform. */
 export class ExportState {
-  /** The options of each platform's presets, by engine and platform, read once in an editor. */
   readonly exportOptionsRead = new Map<string, ExportOptions>();
 }
 
-/**
- * The name and platform of each preset in the project's export_presets.cfg, in the file's order, or
- * null when it has none.
- */
 function presetsIn(projectPath: string): { name: string; platform: string; bakes: boolean }[] | null {
   let text: string;
   try {
@@ -63,7 +57,6 @@ function presetsIn(projectPath: string): { name: string; platform: string; bakes
   return presets;
 }
 
-/** The preset a `[preset.N]` section starts, recorded in both collections, or null for any other section. */
 function openedPreset(
   section: string,
   presets: { name: string; platform: string; bakes: boolean }[],
@@ -79,15 +72,11 @@ function openedPreset(
   return held;
 }
 
-/** The string [param key] is set to on [param line] of export_presets.cfg, unescaped, if it is set there. */
 function quotedPresetValue(line: string, key: string): string | undefined {
   return new RegExp(`^\\s*${key}\\s*=\\s*"((?:[^"\\\\]|\\\\.)*)"`).exec(line)?.[1]?.replace(/\\(.)/g, '$1');
 }
 
-/**
- * The feature tags of each platform that a renderer override in project.godot may name, the most
- * particular first, and the renderer the engine itself gives a tag the project leaves unset.
- */
+/** Most particular first, then the renderer the engine gives a tag the project leaves unset. */
 const RENDERER_FEATURES: Readonly<Record<string, readonly string[]>> = {
   'Windows Desktop': ['windows', 'pc'],
   Linux: ['linuxbsd', 'linux', 'pc'],
@@ -99,13 +88,8 @@ const RENDERER_FEATURES: Readonly<Record<string, readonly string[]>> = {
 
 const ENGINE_RENDERERS: Readonly<Record<string, string>> = { mobile: 'mobile', web: 'gl_compatibility' };
 
-/** The renderers Godot's shader baker bakes for. Compatibility has no RenderingDevice to bake with. */
 const BAKED_RENDERERS = new Set(['forward_plus', 'mobile']);
 
-/**
- * The renderer whose shaders [param preset] bakes into its export, or null when it bakes none: its
- * shader baker is off, or its platform draws with Compatibility.
- */
 export function bakingRenderer(projectPath: string, preset: string): string | null {
   const held = presetsIn(projectPath)?.find((one) => one.name === preset);
   if (held?.bakes !== true) {
@@ -131,21 +115,15 @@ export function bakingRenderer(projectPath: string, preset: string): string | nu
   return BAKED_RENDERERS.has(drawn) ? drawn : null;
 }
 
-/**
- * The options a preset of one platform lists, as the engine's exporter describes them, and for an
- * option asked for that the preset has but would not list, what would list it.
- */
 interface ExportOptions {
   readonly options: unknown[];
   readonly hidden: unknown;
 }
 
-/** The platform of the preset called [param preset], or null when the project has none by that name. */
 function presetPlatform(projectPath: string, preset: string): string | null {
   return presetsIn(projectPath)?.find((held) => held.name === preset)?.platform ?? null;
 }
 
-/** How [param ending] ended, for after "as", where it did not end cleanly. */
 function engineEndSaid(ending: EngineRun): string {
   if (ending.failure === null && ending.exitSignal === null) {
     return `the engine ended with ${exitCodeText(ending.exitCode)}`;
@@ -154,14 +132,7 @@ function engineEndSaid(ending: EngineRun): string {
   return how.startsWith('ended by') ? `the engine was ${how}` : how;
 }
 
-/**
- * Why [param preset] cannot be exported with, read off the project's export_presets.cfg, or null
- * when it is one of the presets there.
- *
- * Asked before the engine is started: the engine refused a missing file with "doesn't have an
- * export_presets.cfg file at its root" and never named the preset, and starting it cost an import
- * of the whole project to learn that.
- */
+/** Asked before the engine starts: the engine's own refusal never names the preset and costs a full import. */
 export function exportPresetRefusal(projectPath: string, preset: string): string | null {
   const presets = presetsIn(projectPath);
   if (presets === null) {
@@ -177,16 +148,8 @@ export function exportPresetRefusal(projectPath: string, preset: string): string
 }
 
 /**
- * What project_export answers for [param ending], given when its output file was last written
- * before the export and after it, null where there was none.
- *
- * Exported means this run wrote the file. A file an earlier export left there read as this one's, so
- * an export that exited cleanly having written nothing was answered as having exported.
- *
- * [param beside] is what else the run wrote into the output's directory. A Windows or Linux export
- * writes the game's pack beside the executable unless the preset embeds it, and the build does not
- * start without it, so an answer naming only the executable sent the caller to ship half a game.
- * [param bytes] is the output's size after the run.
+ * Exported means this run wrote the file, since an earlier export's file would read as this one's.
+ * [param beside] is what else the run wrote into the output's directory, such as the game's pack, without which the build does not start.
  */
 export function exportAnswer(
   ending: EngineRun,
@@ -216,8 +179,7 @@ export function exportAnswer(
     failure: ending.failure ?? undefined,
     errors: log.count('error'),
     warnings: log.count('warning'),
-    // Exported says the file was written, not what it holds: a filter that leaves nearly
-    // everything out still writes a pack, and only its size shows it.
+    // Exported says the file was written, not what it holds: a filter can still write a pack, so size shows it.
     ...(written && bytes !== null ? { bytes } : {}),
     ...exportNotes({ beside, imports, notCopied, docCacheNote, engineNote }),
     ...foldedEntriesAnswer(log),
@@ -225,7 +187,6 @@ export function exportAnswer(
   return exportResponse(ending, asked, verdict, after, written);
 }
 
-/** The export's answer fields that say what else happened around it, each absent when nothing did. */
 function exportNotes(notes: {
   readonly beside: readonly string[];
   readonly imports: ReturnType<typeof importedFirstAnswer>;
@@ -248,7 +209,6 @@ function exportNotes(notes: {
   };
 }
 
-/** The fields an export answers with for libraries it could not load, none when it loaded them all. */
 function librariesNotLoadedAnswer(notCopied: readonly string[]): {
   librariesNotLoaded?: readonly string[];
   extensionNote?: string;
@@ -262,7 +222,6 @@ function librariesNotLoadedAnswer(notCopied: readonly string[]): {
   };
 }
 
-/** The export's answer for its verdict:the verdict alone when exported, else a line saying why not. */
 function exportResponse(
   ending: EngineRun,
   asked: { readonly preset: string; readonly outputPath: string },
@@ -315,11 +274,6 @@ function exportResponse(
   };
 }
 
-/**
- * What an export wrote beside [param output] in the folder it wrote into, as project paths: every
- * file in [param after] that [param before] did not hold, or held written at another time.
- * [param within] is the folder's own project path, `.` for the project's root.
- */
 export function writtenBeside(
   before: ReadonlyMap<string, number>,
   after: ReadonlyMap<string, number>,
@@ -332,7 +286,6 @@ export function writtenBeside(
     .toSorted();
 }
 
-/** The files directly inside [param folder], each with when it was last written. */
 function filesIn(folder: string): Map<string, number> {
   const found = new Map<string, number>();
   try {
@@ -348,12 +301,10 @@ function filesIn(folder: string): Map<string, number> {
   return found;
 }
 
-/** The same for an export's output, which is a file to write rather than one the project holds. */
 const OUTPUT_PATH_SOLUTIONS = [
   'Give outputPath inside the project, relative to it, such as "build/game.exe" or "res://build/game.exe". Copy the build elsewhere once it is exported',
 ];
 
-/** What a project_export run is working on once its checks pass, passed from step to step. */
 interface ExportCall {
   readonly project: { readonly value: { readonly path: string } };
   readonly preset: string;
@@ -366,12 +317,8 @@ interface ExportCall {
 }
 
 /**
- * project_export add_preset, written by a headless engine, with outputPath judged against the
- * project as run judges it.
- *
- * An editor open on the project read export_presets.cfg when it started and reads it again only
- * when an export platform comes or goes (Godot's EditorExport), so it lists none of this, and the
- * next save of its own presets writes its list over the file.
+ * An open editor reads export_presets.cfg when it starts and again only when a platform comes or goes,
+ * so it lists none of this, and its next save of its own presets overwrites the file.
  */
 export async function handleAddExportPreset(
   server: GodotServer,
@@ -411,11 +358,6 @@ export async function handleAddExportPreset(
   return presetsAnswer(server, outcome, project.value.path, 'does not list this preset');
 }
 
-/**
- * [param outcome] of a write to export_presets.cfg, with a note when an editor is open on the
- * project, which holds the presets it read as it started and saves its own list over the file.
- * [param unseen] says what that editor does not know of the write.
- */
 function presetsAnswer(
   server: GodotServer,
   outcome: HeadlessOutcome,
@@ -433,10 +375,8 @@ function presetsAnswer(
 }
 
 /**
- * project_export set_preset. The option names are checked against what the preset's platform's
- * exporter gives a new preset, which only an engine started as an editor can make, so that list is
- * read in one on an empty project of its own, once for each platform, rather than on this project,
- * where an editor would scan and import it.
+ * The option names are checked against what the platform's exporter gives a new preset. Only an engine
+ * started as an editor can list that, so it is read once per platform in an empty project of its own.
  */
 export async function handleSetExportPreset(
   server: GodotServer,
@@ -480,10 +420,6 @@ export async function handleSetExportPreset(
   return presetsAnswer(server, outcome, project.value.path, 'does not have this change');
 }
 
-/**
- * The options the preset's exporter lists for the options a set_preset call gives, with the ones it
- * hides, or why they could not be read. None are read when no options were given.
- */
 async function optionsAskedFor(
   server: GodotServer,
   projectPath: string,
@@ -505,7 +441,6 @@ async function optionsAskedFor(
   return typeof known === 'string' ? known : { knownOptions: known.options, hiddenOptions: known.hidden };
 }
 
-/** project_export remove_preset. */
 export async function handleRemoveExportPreset(
   server: GodotServer,
   args: OperationParams,
@@ -524,12 +459,8 @@ export async function handleRemoveExportPreset(
 }
 
 /**
- * The options a preset of [param platform] lists, from an editor-mode engine on an empty project,
- * or why they could not be read. The engine is [param projectPath]'s, whose exporters are the
- * ones its export runs. With no [param standing], a new preset's, kept for the server's life
- * since the list is the engine's and changes only with it. With it, the preset's as it would
- * stand with its own options and the ones asked applied, since an exporter lists some options only
- * while others are on.
+ * With no [param standing], a new preset's options, kept for the server's life since only the engine changes them.
+ * With it, the preset as it would stand with the asked options applied, since some options list only while others are on.
  */
 async function exportOptions(
   server: GodotServer,
@@ -572,10 +503,6 @@ async function exportOptions(
   }
 }
 
-/**
- * project_export run: the engine's own export, which is not an operation of the script. The
- * destination is documented as inside the project and is contained like every other path.
- */
 export async function handleExportProject(server: GodotServer, args: OperationParams): Promise<ToolResponse> {
   const project = checkedProject(server, args);
   if (!project.ok) {
@@ -595,10 +522,9 @@ export async function handleExportProject(server: GodotServer, args: OperationPa
       'project_export add_preset adds one',
     ]);
   }
-  // Godot's shader baker runs only in an editor drawing with the preset's renderer. A headless
-  // one exports every shader unbaked without a word, and the game then compiles them at its first
-  // start: a game's export stalled 219 s there. Only Windows has a desktop out of sight to draw on,
-  // so elsewhere the editor's window shows, which the caller allows with showWindow.
+  // The shader baker runs only in an editor drawing with the preset's renderer. A headless one exports every
+  // shader unbaked and the game compiles them at first start. Only Windows has a hidden desktop to draw on,
+  // so elsewhere the editor's window shows, which showWindow allows.
   const baking = bakingRenderer(project.value.path, preset);
   const outOfSight = process.platform === 'win32';
   if (baking !== null && !outOfSight && readBoolean(args, 'showWindow') !== true) {
@@ -610,7 +536,6 @@ export async function handleExportProject(server: GodotServer, args: OperationPa
   return await exportAfterTheChecks(server, args, project, preset, output, baking);
 }
 
-/** The export once the project, preset and output are judged: the engine found and the flags checked. */
 async function exportAfterTheChecks(
   server: GodotServer,
   args: OperationParams,
@@ -640,12 +565,8 @@ async function exportAfterTheChecks(
       ['Give outputPath ending in .pck, or .zip for a zip of the resources'],
     );
   }
-  // Godot's command-line exporter does not create the directory it is told to write into, where
-  // the editor's own export dialog does, and what it says when it is missing is "The given export
-  // path doesn't exist", which reads as a wrong path in the preset and sends the caller to check
-  // the preset. The tool was handed the path and has already contained it inside the project, so
-  // it knows exactly which directory it is about to need. Made only once nothing else refuses the
-  // call, so a refused call leaves no folder behind.
+  // The command-line exporter does not create the output directory, and its error reads as a wrong preset path.
+  // Made only once nothing else refuses the call, so a refused call leaves no folder behind.
   const folder = dirname(output.absolutePath);
   try {
     mkdirSync(folder, { recursive: true });
@@ -666,21 +587,14 @@ async function exportAfterTheChecks(
   });
 }
 
-/** The export run once the files that changed are imported, with the engine's log kept apart. */
 async function exportWithImportedFiles(server: GodotServer, call: ExportCall): Promise<ToolResponse> {
   const { project, preset, output, baking, engine, debug, pack } = call;
-  // The export's own scan imports what changed only by the editor's cache, so in a checkout
-  // without it a sidecar a tool wrote, naming no output, went into the build as an asset that
-  // fails to load.
+  // The export's own scan imports only by the editor's cache, so without it a tool-written sidecar went into the build.
   const imported = await importWhatChanged(server, project.value.path);
-  // Away from the project's own user://logs/, for the reason the operations are: the engine
-  // renames that file when a process starts, so an export beside a running game rotated the
-  // game's log out from under it. What this run printed is read off its streams just below and
-  // answered with, so the file it writes is of no use to anybody either.
+  // Away from the project's user://logs/, since the engine renames that file at process start and would rotate a running game's log.
   const exportLogs = scratchDirectory('export');
   const exportArgs = [
-    // Vulkan whatever driver the project names, since the baker writes each driver's shaders
-    // either way, and Vulkan is the one proved drawing on the hidden desktop.
+    // Vulkan whatever driver the project names: the baker writes each driver's shaders either way and Vulkan is proved on the hidden desktop.
     ...(baking === null
       ? ['--headless']
       : ['--rendering-method', baking, '--rendering-driver', 'vulkan', '--audio-driver', 'Dummy']),
@@ -697,7 +611,6 @@ async function exportWithImportedFiles(server: GodotServer, call: ExportCall): P
   return await runExportEngine(server, call, { imported, exportLogs, exportArgs });
 }
 
-/** The engine's export, run again once when it crashed writing its doc cache, and the answer built from it. */
 async function runExportEngine(
   server: GodotServer,
   call: ExportCall,
@@ -710,8 +623,7 @@ async function runExportEngine(
   const { project, preset, output, baking, engine, debug, pack, folder } = call;
   const { imported, exportLogs, exportArgs } = prepared;
   const outOfSight = process.platform === 'win32';
-  // The file this run writes, told from one an earlier export left there: an export that exited
-  // cleanly and wrote nothing read as exported from the last one's file.
+  // Told from a file an earlier export left there.
   const writtenAt = (): number | null =>
     existsSync(output.absolutePath) ? statSync(output.absolutePath).mtimeMs : null;
   const caches = editorCacheDirectory(engine.value);

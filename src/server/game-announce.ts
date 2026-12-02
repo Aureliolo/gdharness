@@ -19,27 +19,16 @@ import { isTheGameOf, tie } from './run-identity.js';
 import { RUN_POLL_MS, runStillGoing } from './run-polling.js';
 import { keptHold, theEditorsSessionStoppedOn } from './runtime-calls.js';
 
-/**
- * The run a start ended to happen, or tried to. The pid is the run's own or the one its game
- * announced, and null for a game the editor was playing that never announced one, which is the one
- * kind of run with no number of any sort.
- */
+/** The pid is null for an editor-played game that never announced one, the one run with no number. */
 export interface EndedRun {
   readonly pid: number | null;
   readonly ending: Ending;
-  /** How the start ended it, when it did: see `GodotProcess.endedThrough`. */
   readonly through?: EndedThrough;
-  /** Why a start that asked the run to close first had to end it another way. */
   readonly notClosedBecause?: string;
-  /** Why nothing was signalled, for a run whose pid no longer answered as it. */
   readonly notEndedBecause?: string;
 }
 
-/**
- * How a start ended the run before it, and why it left one it did not end, as a stop says both. The
- * answer is the only place this survives: the run's log, which also records it, is replaced by the
- * new run's.
- */
+/** The answer is the only place this survives, since the run's log is replaced by the new run's. */
 export function previousRunHow(ended: EndedRun | null): {
   endedPreviousRunThrough?: EndedThrough;
   previousRunLeftBecause?: string;
@@ -59,12 +48,7 @@ export function previousRunHow(ended: EndedRun | null): {
   };
 }
 
-/**
- * The field on a start's answer: the number when there is one, true when a run was ended and has
- * none. Absent for a run nothing was signalled for, and for one still running after the wait,
- * which `previousRunLeft` names instead: a caller reading this field is reading whether the run it
- * had is over.
- */
+/** Absent for a run nothing was signalled for and for one still running, which `previousRunLeft` names. */
 export function endedPreviousRun(ended: EndedRun | null): number | true | undefined {
   if (ended?.ending !== 'gone') {
     return undefined;
@@ -72,14 +56,12 @@ export function endedPreviousRun(ended: EndedRun | null): number | true | undefi
   return ended.pid ?? true;
 }
 
-/** The field on a start's answer for a run it could not end, which is still going beside the new one. */
 export function previousRunLeft(ended: EndedRun | null): number | undefined {
   return (ended?.ending === 'refused' || ended?.ending === 'lingering') && ended.pid !== null
     ? ended.pid
     : undefined;
 }
 
-/** The sentence a start adds to its message when it ended a run to happen. */
 export function endedToStartThis(ended: EndedRun | null): string {
   if (ended === null) {
     return '';
@@ -98,19 +80,14 @@ export function endedToStartThis(ended: EndedRun | null): string {
   return ` ${which} was ended to start this one. Its output is no longer what editor_output answers about.`;
 }
 
-/** The wait a start gives its game to announce, and the boot it was sized to when it was. */
 export interface AnnounceBudget {
   readonly ms: number;
   readonly sizedToMs?: number;
-  /** The scene the start runs, as its boot is noted under: see `MAIN_SCENE`. */
   readonly scene: string;
 }
 
 /**
- * Why the desktop helper ended [param run]'s game on a message box nobody can press, or null. A game
- * this server started prints the helper's line into its own transcript. A game an editor plays has
- * the helper of the editor, whose output is read from where this play began, and the verdict is put
- * in the run's log too, which is what editor_output answers from.
+ * A game an editor plays has the editor's helper, so the verdict is also put in the run's log, which editor_output answers from.
  */
 export function boxThatEndedTheGame(
   run: Pick<GodotProcess, 'throughEditor' | 'projectPath' | 'helperOutputFrom' | 'log'> | null,
@@ -122,8 +99,7 @@ export function boxThatEndedTheGame(
   const printed = viaEditor
     ? editorHelperEntries(run.projectPath ?? '', run.helperOutputFrom ?? 0)
     : run.log.all;
-  // The editor's helper output holds the editor's own console. What the game printed is the run's
-  // own log, which starts where the play did.
+  // The editor's helper output holds the editor's own console. The game's output is the run's log from where the play began.
   const ending = desktopBoxEnding(
     printed,
     viaEditor ? run.log.all.filter((entry) => !isBoxVerdict(entry.text)) : undefined,
@@ -134,53 +110,25 @@ export function boxThatEndedTheGame(
   return ending;
 }
 
-/** What was true when the wait for an announcement ran out. */
 interface AfterWaiting {
-  /** Whether the addon is on disk at all, since a project without it can never announce. */
   readonly addon: boolean;
   readonly budgetMs: number;
-  /** The slowest recent boot the budget was sized to, when it was longer than usual for that reason. */
   readonly sizedToMs?: number;
   readonly heldAt: StoppedAt | null;
   readonly running: boolean;
-  /**
-   * Whether this run was given arguments of its own, which the note names as a reason it might be
-   * late. A caller who asks for six years of simulation before the first frame is drawn has bought
-   * the delay and has no way to see that from here: the same project announces promptly without it.
-   */
+  /** A caller asking for long work before the first frame has bought the delay, so the note names it as a reason. */
   readonly withArgs: boolean;
-  /**
-   * Whether this server is set up for one project, which decides what a runtime call naming no
-   * project meets while the game has not announced: a refusal, or another project's game.
-   */
+  /** Decides what a runtime call naming no project meets before the game announces: a refusal or another project's game. */
   readonly servesAProject: boolean;
-  /**
-   * For a run the editor plays, whether the editor has yet said it is playing it. `running` is
-   * true either way while the play is within its grace, and the note says which it is: a game
-   * that is up and slow to announce, or one the editor has not started yet.
-   */
+  /** `running` is true either way within the play's grace, so this says whether the editor has started it yet. */
   readonly playingSeen?: boolean;
-  /**
-   * Whether the run printed the line its runtime prints as it starts listening. A game that quits
-   * in the frame after its runtime came up takes the announcement away with it before the wait
-   * looks again, and was answered as one that never announced.
-   */
+  /** A game that quits the frame after its runtime came up takes its announcement away before the wait looks again. */
   readonly runtimeCameUp?: boolean;
-  /**
-   * Why the desktop's helper ended the game on a message box nobody can press, which a game that
-   * could not create a renderer opens. Nothing is coming from a game ended there.
-   */
+  /** Nothing is coming from a game ended there, such as one that could not create a renderer. */
   readonly endedOnABox?: string;
 }
 
-/**
- * What a start says about the runtime it waited for.
- *
- * `listening: false` is four situations, and three of them are not "there is no runtime". A
- * project that boots slower than the budget was told the same thing as a project with no addon
- * installed, so the honest answer, one more call, looked like the hopeless one. `mayYetAnnounce`
- * is the field that separates them: false is final, true means ask again rather than give up.
- */
+/** `listening: false` has several causes. `mayYetAnnounce` separates them: false is final, true means ask again. */
 export function runtimeVerdict(
   endpoint: RuntimeEndpoint | null,
   after: AfterWaiting,
@@ -215,10 +163,8 @@ export function runtimeVerdict(
     after.playingSeen === false
       ? 'the editor has not yet reported the game as playing, which a restarted editor does not until its scan is over'
       : 'the game is still running';
-  // Said when the wait was already longer than usual for this project, so a caller reading the
-  // note does not pass a runtimeWaitMs shorter than the one they just had. A wait the ceiling cut
-  // short of half as long again is named as the ceiling, since "half as long again as 100000ms"
-  // is not what 60000ms is, and the boot itself is the number the caller sizes their own wait to.
+  // Said when the wait was longer than usual, so the note does not suggest a runtimeWaitMs shorter than the one
+  // just had. A wait the ceiling cut short of half as long again is named as the ceiling.
   const sized =
     after.sizedToMs === undefined
       ? ''
@@ -243,14 +189,7 @@ export function runtimeVerdict(
   };
 }
 
-/**
- * What a runtime call meets while the game it means has not announced.
- *
- * A start under load answered that the game may yet announce, and the next call naming no project
- * was refused for another project's game being the only one announced. Which of two things happens
- * depends on the server: one set up for a project refuses every other project's game, and one set
- * up for none talks to whichever game is the only one announced.
- */
+/** One set up for a project refuses every other project's game, and one set up for none talks to the only game announced. */
 function untilItAnnounces(servesAProject: boolean): string {
   return servesAProject
     ? "Until it does, a runtime_* call for it waits briefly and is then refused, and another project's game answers only a call whose projectPath names that project."
@@ -258,22 +197,9 @@ function untilItAnnounces(servesAProject: boolean): string {
 }
 
 /**
- * Waits for the game just started to be something the runtime tools can talk to, and says so.
- *
- * A start answered the moment the engine was asked to play, and the runtime binds its port and
- * announces itself some way into the boot after that, so the first `runtime_*` call after a
- * start was routinely answered "No game with the runtime addon is running" about a game that
- * was starting. Twice in one session the way through was to make the same call again.
- *
- * A project with no runtime addon on disk can never announce, so it is not waited for: the
- * autoload is deliberately not asked about, because a project is free to bring the addon up
- * through a script of its own rather than by registering the addon's path.
- *
- * `listening: false` alone is two situations spelled the same way: a runtime that is never
- * coming, and one that announced a moment after the budget ran out. A project whose boot takes
- * longer than the budget was being told its runtime was not there, when one more call would
- * have found it. `mayYetAnnounce` separates them, and is the field to read before giving up:
- * false is final, true is not yet. `runtimeWaitMs` waits longer for a project that needs it.
+ * The runtime announces some way into the boot, after the start has answered. A project with no runtime
+ * addon on disk is not waited for, but the autoload is not asked about, since a project may bring the
+ * addon up through its own script. `mayYetAnnounce` is the field to read before giving up.
  */
 export async function runtimeUp(
   server: GodotServer,
@@ -305,29 +231,17 @@ export async function runtimeUp(
     heldHere: null,
   };
   const waitBegan = Date.now();
-  // Counted from the run's start rather than from here, since the boot the budget is sized to is
-  // measured from there and the answer says "within" the budget: counted from here, whatever the
-  // start did after the play lengthened the wait unsaid, and a loaded machine that took two
-  // seconds over it found a game announcing two seconds past a five-second budget.
+  // Counted from the run's start, since the boot the budget is sized to is measured from there and the answer says "within" it.
   const runBegan = Math.min(started.startedAt, waitBegan);
   const fresh = await announcedSince(projectPath, before, {
     budgetMs: Math.max(runBegan + budgetMs - waitBegan, 0),
-    // Not a game of this project that somebody else started: for a run the editor plays, one
-    // naming another editor as the one that played it, or none where the project's games name
-    // theirs. For a run started here, it is one naming the editor at all, since a game this server
-    // spawned inherited no editor to name. A start that took a stranger's game for its own
-    // answered listening about a process it did not start while its own was still booting,
-    // and a spawned start judged by the played rule waited its whole budget on its own game.
-    // The run held rather than one picked up from disk: the start that waits here has just taken it.
+    // Not a game of this project that somebody else started. For a run the editor plays, one naming another
+    // editor or none. For a run started here, one naming an editor at all, since a spawned game names none.
     accept: (one) => isTheGameOf(server, started, one),
     giveUp: () => giveUpOnTheAnnouncement(server, started, probe),
   });
-  // How the wait ended, for the log a slow start is read back from: what it found, how long it
-  // took, how often the editor was asked on the way and how far into the wait it was first asked.
-  // A run started here never asks the editor, and "last said playing" about an editor nobody
-  // asked is the closure's starting value rather than an answer. The end is also given as wall
-  // time in epoch milliseconds, so it can be set against a file's modification time from the
-  // server's own clock rather than from when a reader got the line.
+  // How the wait ended, for the log a slow start is read back from. A run started here never asks the editor,
+  // so "last said playing" is then only the closure's starting value. The end is also wall time in epoch ms.
   const asked =
     probe.editorAsks === 0
       ? 'editor not asked'
@@ -342,14 +256,9 @@ export async function runtimeUp(
 }
 
 /**
- * Whether the wait for an announcement is over without one. A game held at a breakpoint set
- * before the run is not booting any more, and waiting out the budget on one says nothing. It
- * cannot announce until it is let go. Nor is there anything to wait for once the process is
- * over: a boot that fails on a parse error is gone in half a second, and sitting out the rest of
- * the budget delays the answer that says so. The announcement is looked for before this is
- * asked, so a game that announced and then quit is still found. A run the editor plays has no
- * process to ask, so the editor is asked instead: without that a played scene that died on boot
- * was waited for the whole budget and then reported, correctly, as no longer running.
+ * A game held at a breakpoint cannot announce, and a process that is over never will, so waiting out the
+ * budget only delays the answer. The announcement is looked for first, so a game that announced and quit is
+ * found. A run the editor plays has no process, so the editor is asked.
  */
 function giveUpOnTheAnnouncement(server: GodotServer, run: GodotProcess, probe: AnnounceProbe): boolean {
   if (theEditorsSessionStoppedOn(server, run)) {
@@ -366,10 +275,7 @@ function giveUpOnTheAnnouncement(server: GodotServer, run: GodotProcess, probe: 
   return !probe.editorSaysGoing;
 }
 
-/**
- * A run started here is held by the debugger its keeper holds, which the editor's session
- * never sees, so the keeper is asked beside the looks, no more often than the wait loop asks.
- */
+/** The editor's session never sees the keeper's debugger, so the keeper is asked beside the looks. */
 function askTheKeeperBesidesTheLooks(probe: AnnounceProbe, keeper: string | undefined): void {
   if (keeper === undefined || probe.holding !== null || Date.now() - probe.keeperAskedAt < RUN_POLL_MS) {
     return;
@@ -385,10 +291,8 @@ function askTheKeeperBesidesTheLooks(probe: AnnounceProbe, keeper: string | unde
 }
 
 /**
- * The editor is asked about a run it is playing no more often than the wait loop asks it, so
- * a look every fifty milliseconds does not become a request every fifty milliseconds, and
- * beside the looks rather than between them: an editor that does not answer holds the
- * question for a second, and an announcement that lands in that second should not wait it out.
+ * Asked no more often than the wait loop asks, and beside the looks rather than between them, since an
+ * unanswering editor holds the question for a second.
  */
 function askTheEditorBesidesTheLooks(server: GodotServer, probe: AnnounceProbe, run: GodotProcess): void {
   if (probe.asking !== null || Date.now() - probe.editorAskedAt < RUN_POLL_MS) {
@@ -408,7 +312,6 @@ function askTheEditorBesidesTheLooks(server: GodotServer, probe: AnnounceProbe, 
     });
 }
 
-/** Ties [param going] to the game it announced, unless it is already tied to one. */
 function tieTheAnnouncedGame(
   server: GodotServer,
   going: GodotProcess | null,
@@ -419,10 +322,6 @@ function tieTheAnnouncedGame(
   }
 }
 
-/**
- * Where the debugger holds the game of [param going], or null. The editor's session is read for
- * a run the editor plays, and the keeper only when [param unannouncedAndGoing].
- */
 async function whereTheStartedGameIsHeld(
   server: GodotServer,
   going: GodotProcess | null,
@@ -434,7 +333,6 @@ async function whereTheStartedGameIsHeld(
   return unannouncedAndGoing && going.keeper !== undefined ? await keptHold(going.keeper) : null;
 }
 
-/** The verdict on the run just started once the announcement wait is over: its runtime, or why none. */
 async function verdictOnTheAnnouncement(
   server: GodotServer,
   going: GodotProcess,
@@ -443,13 +341,9 @@ async function verdictOnTheAnnouncement(
 ): Promise<Record<string, unknown>> {
   const { budget, withArgs } = start;
   const budgetMs = budget.ms;
-  // Kept on the run: a number the game gave for itself, which is what the announcement was
-  // waited for. For a run the editor plays it is the only process the run has, so its liveness
-  // is the editor's word without it. For a run started here it is usually the run's own number
-  // and not always: the Windows console build is a wrapper that starts the engine as its child,
-  // so the game announces a number the run's process does not have, and a runtime call asking for
-  // this server's own game found nothing under the run's. Only when it is this run's:
-  // `announcedSince` excludes everything that was already announced before the start.
+  // The game's own announced number. A run the editor plays has no other process. For a run started here it
+  // can differ from the run's: the Windows console build is a wrapper whose child is the engine.
+  // `announcedSince` excludes what was announced before the start.
   const endpoint = await theRunsAmong(server, going, fresh);
   tieTheAnnouncedGame(server, going, endpoint);
   if (endpoint === null && fresh.length > 1) {
@@ -459,8 +353,7 @@ async function verdictOnTheAnnouncement(
       note: `${fresh.length} games of this project announced at once and none could be told from the process tree as this run's own game rather than one it started, so none is taken as its runtime. editor_status lists them under runtimes.`,
     };
   }
-  // Only asked when there is no announcement to answer with: a game that announced is up, and
-  // asking the editor about a played one costs a round trip the answer would not use.
+  // Only asked with no announcement to answer with, since asking the editor costs a round trip.
   const running = endpoint !== null || (await runStillGoing(server, going));
   if (!running) {
     drainTranscript(going);
@@ -478,13 +371,11 @@ async function verdictOnTheAnnouncement(
     ...(going.throughEditor ? { playingSeen: going.seenPlaying === true } : {}),
     runtimeCameUp: !running && going.log.all.some((entry) => entry.text.startsWith(CONSOLE_BOUNDARY)),
   });
-  // Listening is not answering: a game on another build's runtime addon is asked nothing, and a
-  // start that says only that it listened leaves the caller to learn it from the first refusal.
+  // Listening is not answering: a game on another build's runtime addon is asked nothing.
   const staleNote = endpoint === null ? undefined : runtimeStaleNote(endpoint);
   return staleNote === undefined ? verdict : { ...verdict, addonIsStale: true, staleNote };
 }
 
-/** What the wait for a game's announcement has learnt from the editor and the keeper beside its looks. */
 interface AnnounceProbe {
   asking: Promise<void> | null;
   editorAskedAt: number;
