@@ -1,28 +1,14 @@
 class_name GdhShare
 extends RefCounted
-## Plays a bench's runs here, or this engine's share of them under `gdharness spread`, and hands
-## back every run's outcome in run order.
-##
-## A bench whose run `i` depends on `i` alone (its seed worked out from the index, nothing carried
-## from one run to the next) calls [method outcomes] for each arm with the number of runs and a
-## callable playing run `i`. Run on its own, the scene plays every run here, as it always did. Under
-## `gdharness spread`, each worker engine plays every Nth run from its own index and leaves what
-## each run answered. Then one more engine runs the scene to gather, and there [method outcomes]
-## plays nothing and answers every run's outcome, read back as the type it went in as. The bench
-## folds them in run order either way, so a spread table is the same table to the last digit, floats
-## included.
-##
-## An outcome is a plain value: a number, a string, a vector, or an array or dictionary of them. An
-## object cannot be handed from one engine to another, so one is refused with an error.
+## Plays a bench's runs here, or this engine's share under `gdharness spread`, and hands back every
+## outcome in run order, so a spread table matches a single run. A run `i` that depends on `i`
+## alone calls [method outcomes] per arm. An outcome is a plain value, never an object.
 
-## What `gdharness spread` tells a worker: which of how many it is.
 const SHARE: String = "--gdh-share="
-## What it tells the engine gathering: how many workers left outcomes.
 const GATHER: String = "--gdh-share-gather="
-## Where the workers leave their outcomes, an absolute path, since each engine has its own
-## `user://`.
+## An absolute path, since each engine has its own `user://`.
 const INTO: String = "--gdh-share-dir="
-## What a worker prints as it goes, which `gdharness spread` reads to say how far each has got.
+## Printed by a worker as it goes. `gdharness spread` reads it for progress.
 const PROGRESS: String = "gdharness share: %s %d of %d runs"
 
 static var _learnt: bool = false
@@ -37,21 +23,18 @@ static var _found: Dictionary[String, Dictionary] = {}
 static var _found_runs: Dictionary[String, int] = {}
 
 
-## Whether this engine is one of the workers of a spread run, which prints no table.
 static func working() -> bool:
 	_learn()
 	return _index >= 0
 
 
-## Whether this engine is the one gathering a spread run's outcomes.
 static func gathering() -> bool:
 	_learn()
 	return _gathering > 0
 
 
-## The runs of [param runs] this engine plays: every one on its own, its share as a worker (every
-## Nth from its own index, so each worker draws long runs and short ones alike), and none when it
-## gathers.
+## The runs of [param runs] this engine plays. A worker takes every Nth from its own index, so
+## each draws long runs and short ones alike. A gatherer takes none.
 static func dealt(runs: int) -> PackedInt32Array:
 	_learn()
 	var played: PackedInt32Array = []
@@ -63,9 +46,8 @@ static func dealt(runs: int) -> PackedInt32Array:
 	return played
 
 
-## Every outcome of the arm [param arm]'s [param runs] runs, in run order: played here by
-## [param play], which is called with a run's index, or gathered from the workers. A worker plays
-## its share, leaves the outcomes for the engine gathering, and answers an empty array.
+## Every outcome of [param arm]'s [param runs] runs in run order, played here by [param play] or
+## gathered from the workers. A worker leaves its outcomes and answers an empty array.
 static func outcomes(arm: String, runs: int, play: Callable) -> Array:
 	_learn()
 	if _arms.has(arm):
@@ -107,9 +89,8 @@ static func outcomes(arm: String, runs: int, play: Callable) -> Array:
 	return ordered
 
 
-## [param counted], each a dictionary of whole numbers, added up key by key. A key named in
-## [param largest] keeps the largest instead. Adding and taking the largest come out the same in
-## any order, which is what lets a bench fold its runs however it likes.
+## [param counted], each a dictionary of whole numbers, added up by key. A key in [param largest]
+## keeps the largest instead. Both are order-free, so a bench may fold its runs in any order.
 static func added(
 	counted: Array, largest: PackedStringArray = PackedStringArray()
 ) -> Dictionary[String, int]:
@@ -142,8 +123,7 @@ static func added(
 	return total
 
 
-## Leaves one arm's outcomes, then the line saying so, which `gdharness spread` checks the share
-## against. The outcomes first, so a line is never there without them.
+## Leaves the outcomes first and then the line saying so, so a line is never there without them.
 static func _leave(arm: String, runs: int, by_index: Dictionary[int, Variant]) -> void:
 	var left: Dictionary = { "arm": arm, "runs": runs, "outcomes": by_index }
 	if not _appended(
@@ -156,7 +136,6 @@ static func _leave(arm: String, runs: int, by_index: Dictionary[int, Variant]) -
 	)
 
 
-## Appends to [param name] in the share directory with [param write], answering whether it did.
 static func _appended(name: String, write: Callable) -> bool:
 	var path: String = _directory.path_join(name)
 	var file: FileAccess = FileAccess.open(
@@ -233,7 +212,6 @@ static func _read_workers() -> void:
 		file.close()
 
 
-## Adds one arm a worker left to what has been found, answering why it cannot, or empty.
 static func _took(left: Variant, path: String) -> String:
 	if not left is Dictionary:
 		return "GdhShare: %s holds something other than a worker's outcomes" % path
@@ -283,7 +261,6 @@ static func _learn() -> void:
 		)
 
 
-## What in [param value] cannot be written by one engine and read by another, or empty.
 static func _not_plain(value: Variant) -> String:
 	match typeof(value):
 		TYPE_OBJECT:

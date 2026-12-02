@@ -22,22 +22,19 @@ const MOST_SECONDS: int = 120
 ## gives looking about a tenth of the time.
 const LOOKS_APART: int = 9
 ## The longest a wait for words holds one of the game's frames while it looks, in microseconds: a
-## look over a screen too large to read in that time carries on in the next frame from where it
-## stopped. Read whole, a look over an interface of about 1,000 labels held a frame for 28ms every
-## few dozen, which a game logging its own frame times took for a hitch of its own.
+## look over a larger screen carries on in the next frame. Read whole, a look over about 1,000
+## labels held a frame for 28ms, which a game logging its frame times took for a hitch.
 const LOOK_SLICE_USEC: int = 2000
-## How a property wait compares what it reads with the value: equality by default, and order for a
-## number that steps rather than lands, as a day counter on a fast clock goes from 31 to 34 between
-## two looks and a wait for 32 never sees it.
+## How a property wait compares: equality by default, and order for a number that steps rather than
+## lands, as a day counter on a fast clock goes from 31 to 34 between two looks.
 const COMPARES: Array[String] = ["==", "!=", ">=", "<=", ">", "<"]
-## The most signal watches kept at once. Arming one past this lets the oldest go. Property watches
+## The most signal watches kept at once: the oldest goes when one more is armed. Property watches
 ## are counted apart, to the same number.
 const MOST_WATCHES: int = 16
 ## The most changes a property watch keeps. Past it, each new one takes the last place, so what is
 ## kept still ends on the latest value.
 const MOST_CHANGES: int = 1000
-## The commands that can change the game, by the tool call that sends each, which a property watch
-## notes as they arrive.
+## The commands that can change the game, by tool call, which a property watch notes as they arrive.
 const CALLS_NAMED: Dictionary[String, String] = {
 	"set_property": "runtime_invoke set",
 	"call_method": "runtime_invoke call",
@@ -52,7 +49,6 @@ const CALLS_NAMED: Dictionary[String, String] = {
 	"inject_joypad_button": "runtime_input joypad_button",
 	"inject_joypad_motion": "runtime_input joypad_motion",
 }
-## What a call noted by a property watch carries of its parameters, when it was given them.
 const CALL_FIELDS: Array[String] = [
 	"path", "method", "property", "action", "keycode", "button", "pressed", "says",
 ]
@@ -69,11 +65,9 @@ func _init(host: Node, values: GdhValues) -> void:
 	_values = values
 
 
-## Refuses [param asked] rather than bringing it inside [param least] to [param most].
-##
-## A number quietly brought inside the range is a wait that did not last as long as the caller
-## believes and a timeout that gave up sooner: asking for 900 frames and waiting 600 reads as 900
-## frames of the game having passed, and everything measured off it is out by that much.
+## Refuses [param asked] rather than bringing it inside [param least] to [param most]. A number
+## quietly brought inside the range is a wait that did not last as long as the caller believes, and
+## everything measured off it is out by that much.
 static func _out_of_range(named: String, asked: int, least: int, most: int) -> Dictionary:
 	return {
 		"type": "error",
@@ -101,9 +95,9 @@ func wait_frames(params: Dictionary) -> Dictionary:
 	return { "type": "waited", "frames": frames, "elapsed_ms": Time.get_ticks_msec() - started }
 
 
-## Lets [code]seconds[/code] of the game's own time pass, as a SceneTreeTimer counts it: scaled by
-## Engine.time_scale, as the game's tweens, timers and smoothing are. A headless game draws far
-## more frames a second than a windowed one, so no count of frames is a stretch of its time.
+## Lets [code]seconds[/code] of the game's own time pass, as a SceneTreeTimer counts it, scaled by
+## Engine.time_scale. A headless game draws far more frames a second than a windowed one, so no
+## count of frames is a stretch of its time.
 func wait_seconds(params: Dictionary) -> Dictionary:
 	# The server's schema holds seconds above 0 and up to MOST_SECONDS.
 	var seconds: float = GdhRead.as_float(params.get("seconds", 0.0))
@@ -190,12 +184,9 @@ func wait_signal(params: Dictionary) -> Dictionary:
 	return answer
 
 
-## Starts recording a signal and answers at once with the watch to collect it by.
-##
-## A wait sent beside the call meant to set its signal off does not see it when the client runs the
-## two in turn: Claude Code ran a key press only after the signal wait beside it had answered, so
-## the wait ran out and the press landed after it. A watch is armed before the call and collected
-## after.
+## Starts recording a signal and answers at once with the watch to collect it by. A client may run a
+## wait and the call that sets its signal off in turn, so the wait runs out before the call lands. A
+## watch is armed before the call and collected after.
 func watch_signal(params: Dictionary) -> Dictionary:
 	var node_path: String = str(params.get("path", ""))
 	var signal_name: String = str(params.get("signal", ""))
@@ -301,11 +292,8 @@ func _let_go(id: int) -> void:
 
 
 ## Starts recording [param property] every frame and answers at once with the watch and what it
-## reads now.
-##
-## A tween or an animation is over before a client's next call reaches the game: a slide of 0.3
-## seconds had finished by the time a wait sent after the click began, so its middle could be read
-## only by slowing the game's clock. Armed before the click, the watch has every frame of it.
+## reads now. A tween is over before a client's next call reaches the game, so a watch armed before
+## the click has every frame of it.
 func _watch_property(node_path: String, property: String) -> Dictionary:
 	if node_path.is_empty():
 		return { "type": "error", "message": "Node path required" }
@@ -329,8 +317,8 @@ func _watch_property(node_path: String, property: String) -> Dictionary:
 	_next_watch += 1
 	_traces[id] = trace
 	# Left to run across frames while the answer goes now. Deferred calls run once the frame's
-	# _process is done and before its tweens step, so the recording starts in the frame it was armed
-	# in.
+	# _process is done and before its tweens step, so the recording starts in the frame it was
+	# armed in.
 	_record.call_deferred(trace)
 	return {
 		"type": "watching",
@@ -342,11 +330,8 @@ func _watch_property(node_path: String, property: String) -> Dictionary:
 
 
 ## Reads the watched property at the start of every frame until the watch is collected, the node
-## goes or the ceiling a wait has is reached.
-##
-## Read where a frame begins, which is after the last one's tweens and _process ran: the game time
-## beside each reading is the time those had been given, which counts the frame the watch was armed
-## in, since commands run before that frame's tweens step.
+## goes or the wait ceiling is reached. Read where a frame begins, after the last one's tweens and
+## _process, so the game time beside each reading counts the frame the watch was armed in.
 func _record(trace: GdhTrace) -> void:
 	var started: int = Time.get_ticks_msec()
 	var given: float = _host.get_process_delta_time()
@@ -383,9 +368,8 @@ func _record(trace: GdhTrace) -> void:
 
 
 ## Notes [param command] in every property watch still recording, beside the last reading taken
-## before it ran, so a recording shows where the call that started a change landed. A call two
-## round trips apart from another lands dozens of frames later, which only this tells apart from
-## the game's own delay.
+## before it ran, so a recording shows where the call that started a change landed and tells a
+## call's lag from the game's own delay.
 func saw_call(command: String, params: Dictionary) -> void:
 	var named: String = CALLS_NAMED.get(command, "")
 	if named.is_empty():
@@ -487,10 +471,9 @@ func wait_until(params: Dictionary) -> Dictionary:
 
 	var node: Node = standing["node"]
 
-	# A property the node has not got, refused here rather than waited on. Waiting answered "not
-	# met" after the whole timeout, which is what a game that never reached the state answers too,
-	# so a mistyped name and a condition that did not happen read the same. The property read
-	# refuses that typo in one call, and two tools disagreeing about it is the fault.
+	# A property the node has not got is refused here rather than waited on: waiting answered
+	# "not met" after the whole timeout, like a game that never reached the state. The property
+	# read refuses the typo in one call, and the two tools must agree.
 	var watched: Dictionary = _watched(node, node_path, property, request_errors)
 	if watched.has("message"):
 		return watched
@@ -510,11 +493,9 @@ func wait_until(params: Dictionary) -> Dictionary:
 
 	var started: int = Time.get_ticks_msec()
 	var frames: int = 0
-	# The type is checked every time round, not only at the top: a property that holds an object a
+	# The type is checked every time round, not only at the top: a property holding an object a
 	# frame later is the same error arriving late. At the precision the property keeps, as set
-	# compares: a float arrives as 64 bits and most engine properties keep 32, so h_offset waited on
-	# as -1.1 read -1.10000002384186 every frame and the wait ran out on a value the game had
-	# reached.
+	# compares: a float arrives as 64 bits and most engine properties keep 32.
 	var differs: bool = compare == "!="
 	while (
 		GdhValues.comparable(current, wanted)
@@ -539,8 +520,6 @@ static func _named_value(by_name: Array, value: Variant) -> Variant:
 	return value
 
 
-## The answer of a property wait [param params] asked for, which last read [param watched], after
-## [param elapsed_ms] and [param frames] of waiting for [param wanted].
 func _condition_answer(
 	params: Dictionary, watched: Dictionary, wanted: Variant, elapsed_ms: int, frames: int
 ) -> Dictionary:
@@ -564,9 +543,8 @@ func _condition_answer(
 	# quote marks inside it.
 	if not met:
 		answer["waited_for"] = _values.serialize(wanted)
-	# Said rather than refused, since a game may store a number no value has, as set says it stores
-	# one: a wait for 7 on an enum of three ran its whole timeout and answered only that it was not
-	# met.
+	# Said rather than refused, since a game may store a number no value has, as set says it
+	# stores one: a wait for 7 on an enum of three would run its whole timeout.
 	if watched["holder"] is Object:
 		var owner: Object = watched["holder"]
 		var declaration: Dictionary = watched["declaration"]
@@ -576,11 +554,9 @@ func _condition_answer(
 	return answer
 
 
-## Why a wait asking for [param says] asks for a property as well, or "". Two different questions,
-## not two ways of asking one: says looks for words anywhere under the path, a property compares
-## one value on one node. Taking says and dropping the other left a caller watching a screen while
-## believing they were watching a property, and the answer says which of them it is about only if
-## you already know that says wins.
+## Why a wait asking for [param says] asks for a property as well, or "". They are two different
+## questions: says looks for words anywhere under the path and a property compares one value on one
+## node. Taking says and dropping the other would leave a caller believing they watched a property.
 static func _says_and_property(says: String, property: String, params: Dictionary) -> String:
 	if says.is_empty():
 		return ""
@@ -601,9 +577,8 @@ static func _says_and_property(says: String, property: String, params: Dictionar
 
 
 ## [param sent] fitted to the property [param watched] reads. Read against what the property is
-## declared as, not only against what it holds this frame: an object property holding null holds
-## nothing typed, so any value was taken as it came and compared with null until the time ran out.
-## A wait of a minute for "null" answered met false with value null beside it.
+## declared as, not only what it holds this frame: an object property holding null holds nothing
+## typed, so any value was compared with null until the time ran out.
 func _wanted_value(watched: Dictionary, sent: Variant) -> Variant:
 	var current: Variant = watched["value"]
 	var wanted: Variant = _values.fitted(sent, typeof(current))
@@ -619,8 +594,6 @@ func _wanted_value(watched: Dictionary, sent: Variant) -> Variant:
 	return wanted
 
 
-## Why a wait for [param wanted], sent as [param sent], on the property [param watched] reads
-## cannot be met, or "".
 static func _wait_refused(
 	watched: Dictionary, sent: Variant, wanted: Variant, node_path: String, property: String
 ) -> String:
@@ -653,7 +626,6 @@ func _outside_declared(owner: Object, declaration: Dictionary, wanted: Variant) 
 	return GdhDeclared.outside(owner, declaration, wanted, shown)
 
 
-## What a property wait is missing or was given wrongly, or "" when it can go ahead.
 static func _property_wait_unasked(property: String, params: Dictionary) -> String:
 	if property.is_empty():
 		return "A property and a value, or says, are required"
@@ -665,12 +637,9 @@ static func _property_wait_unasked(property: String, params: Dictionary) -> Stri
 	return ""
 
 
-## [method wait_until] for a number compared by order: met on the first look at which the property
-## is past the value, or level with it at the precision the property keeps, as `==` compares.
-##
-## The value is read as the number it is rather than fitted to the property's type, since fitting
-## truncates: 31.5 on a whole-number property became 31, and a wait for "at least 31.5" was met at
-## 31.
+## [method wait_until] for a number compared by order: met once the property is past the value, or
+## level with it at the precision it keeps. The value is read as a number, not fitted to the
+## property's type, since fitting truncates 31.5 to 31.
 func _wait_in_order(
 	node: Node, params: Dictionary, current: Variant, timeout_ms: int
 ) -> Dictionary:
@@ -730,7 +699,6 @@ func _wait_in_order(
 	return answer
 
 
-## Why [param current] cannot be put in order, or "" when it is a number.
 static func _no_order(
 	current: Variant, node_path: String, property: String, compare: String
 ) -> String:
@@ -761,11 +729,9 @@ static func _in_order(compare: String, limit: float, current: Variant) -> bool:
 			return not level and reading < limit
 
 
-## Why [param given] would have to be cut to be waited on a whole number or a truth, or "" when not.
-##
-## A number arrives from JSON as a float, so one is converted to what the property holds, and the
-## conversion truncates: 3.5 waited on an int became 3 and 0.2 on a bool became true, and a property
-## already holding that answered met at once, about a state nobody asked for.
+## Why [param given] would have to be cut to be waited on a whole number or a truth, or "". A number
+## arrives from JSON as a float and converting it truncates: 3.5 waited on an int became 3, and a
+## property already holding that answered met at once.
 static func _cut_to_fit(given: Variant, type: int, node_path: String, property: String) -> String:
 	if not GdhValues.cuts(given, type):
 		return ""
@@ -778,17 +744,9 @@ static func _cut_to_fit(given: Variant, type: int, node_path: String, property: 
 	)
 
 
-## Why [param wanted] cannot be waited for against [param current], or "" when it can.
-##
-## Refused before anything is evaluated, because the evaluation is what does the damage: an object
-## compared against anything else is a hard error in GDScript, raised inside the game, which holds
-## it at a debugger break. Both types are named because the caller cannot see either from where
-## they are standing.
-##
-## And a value that cannot become what the property holds, which lands worse than the halt: a word
-## where a number goes became 0.0, 0.0 already equalled the property, and the wait answered met the
-## instant it started, about a state nobody asked about, with the real value beside it. A refusal
-## is read and a met is acted on.
+## Why [param wanted] cannot be waited for against [param current], or "". Refused before anything
+## is evaluated: an object compared against anything else is a hard error that halts the game. A
+## value that cannot become the property's type is refused too.
 static func _not_comparable(
 	current: Variant, wanted: Variant, node_path: String, property: String
 ) -> String:
@@ -831,9 +789,8 @@ static func _not_comparable(
 	return ""
 
 
-## [param sent] as the number of the value an enum property names by it, as
-## [method GdhDeclared.enum_by_name] answers, for a word waited for on what [param watched] read; []
-## when the property is no enum or the value no word.
+## The number of the enum value [param sent] names, as [method GdhDeclared.enum_by_name] answers, or
+## [] when the property is no enum or the value no word.
 static func _enum_by_name(watched: Dictionary, sent: Variant, node_path: String) -> Array:
 	var declaration: Dictionary = watched["declaration"]
 	var enum_hint: bool = (
@@ -847,14 +804,8 @@ static func _enum_by_name(watched: Dictionary, sent: Variant, node_path: String)
 	return GdhDeclared.enum_by_name(owner, declaration, str(sent), node_path)
 
 
-## What [param property] reads as on [param node] right now, under `value`, or a `message` saying
-## why it cannot be read.
-##
-## Through the same walk as the property read, so a wait can watch what a node holds,
-## "_game:run:day", and what a call answers, "get_viewport():gui_get_focus_owner()". Walked from the
-## node every time rather than read off the holder found at the start, because a game replaces what
-## its nodes hold: a run object built afresh each day would leave a wait watching the day before. A
-## step that has gone in the meantime ends the wait with what went.
+## What [param property] reads as on [param node] now, under `value`, or a `message` saying why not.
+## Walked from the node every time, since a game replaces what its nodes hold.
 static func _watched(
 	node: Node, node_path: String, property: String, errors: GdhCallErrors.GdhCollected
 ) -> Dictionary:
@@ -864,7 +815,6 @@ static func _watched(
 	return looked
 
 
-## One look at [param property] of [param node], which [method _watched] reads the errors of.
 static func _look(node: Node, node_path: String, property: String) -> Dictionary:
 	var reached: Dictionary = GdhPaths.walk_to(node, node_path, property)
 	if reached.has("message"):
@@ -884,42 +834,17 @@ static func _look(node: Node, node_path: String, property: String) -> Dictionary
 
 
 ## What [param named] is declared with on [param holder], as [method GdhValues.slot_declared]
-## answers, read the way a set reads it, so the two refuse the same values: a property's
-## declaration, or a typed list's or map's element type. Read off properties alone, an element of an
-## Array[Node] holding null declares nothing, and a wait for 5 on it runs out the timeout while a
-## set of 5 on it is refused at once. TYPE_NIL for anything declaring none, and for a call, whose
-## answer nothing declares.
+## answers, read as a set reads it so the two refuse the same values. Read off properties alone, an
+## element of an Array[Node] holding null declares nothing. TYPE_NIL for anything declaring none.
 static func _declared_slot(holder: Variant, named: String) -> Dictionary:
 	if not GdhPaths.method_of(named).is_empty():
 		return { "type": TYPE_NIL, "class": "", "script": null, "declared": {} }
 	return GdhValues.slot_declared(holder, named)
 
 
-## Waits until something under [param node_path] has [param said] written on it.
-##
-## A screen rather than one node, because a panel following a clock builds its labels again every
-## time it redraws and the engine names those `@Label@1163`. A wait holding one of them is waiting
-## on a node that was freed a frame later, and that is what it answered: the date along the top of a
-## screen could not be waited on at all. What a caller is watching for is a word arriving on a
-## screen, and the screen is the part that stays put.
-##
-## On the screen, which is to say shown: a control carrying the words while hidden satisfied the
-## wait at once, so a match screen whose "Keep going" button exists hidden through the whole sweep
-## answered met in two milliseconds while the sweep was still animating, and every wait on that
-## screen fell back to counting frames. [param include_hidden] asks the other question, for a
-## caller waiting on words a hidden node holds.
-##
-## Paced by what a look costs, so the watching leaves the game its speed: every frame while a look
-## is cheap, and on a screen large enough for one to cost a real share of a frame, often enough that
-## looking takes about a tenth of the time. Every frame over 3,500 nodes held the game at a
-## sixth of its frame rate, and its clock, which advances by the frame's delta, lost three quarters
-## of its time, so a wait for a date timed out on a clock that turned a day every thirty seconds.
-## Each look is read a slice at a time, [constant LOOK_SLICE_USEC] to a frame, so the frames it runs
-## in keep their length. The last is read whole, since the wait answers on it.
-##
-## The answer says how many frames the wait spanned, how many looks it took, how long they took
-## between them and the longest they held one frame, which is how a caller sees what it cost and
-## whether the game lost its speed, or a frame its length, to the looks or to something else.
+## Waits until something under [param node_path] has [param said] on it, across the screen rather
+## than one node. Hidden nodes count only with [param include_hidden]. Looks are paced and sliced so
+## the game keeps its speed.
 func _wait_until_said(
 	node_path: String, said: String, timeout_ms: int, include_hidden: bool
 ) -> Dictionary:
@@ -945,19 +870,18 @@ func _wait_until_said(
 			if look.done:
 				looks += 1
 				found = look.found
-				# From where the look began, since the frames it was read across are the game's:
-				# counted from its end, a look spread over a third of a second waited out its nine
-				# lengths after that, and a wait on 3,500 nodes looked four times in two seconds.
+				# From where the look began, since the frames it was read across are the
+				# game's: counted from its end, a look over 3,500 nodes waited its pace
+				# again after.
 				next_look = look_began + look.took_usec * (LOOKS_APART + 1)
 				look = null
 		if found or Time.get_ticks_msec() - started >= timeout_ms:
 			break
 		await _host.get_tree().process_frame
 		frames += 1
-	# One more look at the end, so words that arrived between two paced looks are not answered as
-	# never having come. Taken once a whole frame has run since the last look, which is two frame
-	# starts: a first look that outlasted the timeout otherwise left none, so the wait answered with
-	# the game not having run at all, and a command sent during that look not yet read.
+	# One more look at the end, so words that arrived between paced looks are not answered as
+	# never come. Taken once a whole frame has run since the last look, which is two frame
+	# starts: a first look that outlasted the timeout otherwise left none.
 	var heard: bool = found
 	if not found:
 		while frames - looked_at_frame < 2:
@@ -1001,19 +925,18 @@ func _under(node_path: String) -> Node:
 	return _host.get_tree().root.get_node_or_null(node_path)
 
 
-## Remembers that a signal fired and what it carried, for a wait that polls rather than
-## awaits the signal directly, so the wait can also give up. Takes any number of arguments: a
-## handler of five fixed ones covered the engine's signals, and a game's own signal with six was
-## never delivered to it, so the wait ran out and said the signal had not fired.
+## Remembers that a signal fired and what it carried, for a wait that polls so it can also give up.
+## Takes any number of arguments: a game's own signal with six was never delivered to a handler of
+## five.
 class GdhSignalCatcher:
 	extends RefCounted
 	var fired: bool = false
 	## How many times it fired; [member args] holds what the first carried.
 	var times: int = 0
 	var args: Array = []
-	## Milliseconds from when this began listening to the first emission, -1 before one. A wait
-	## collecting a watch measured only itself, so a call made between the arming and the wait left
-	## nothing saying how long after it the signal came.
+	## Milliseconds from when this began listening to the first emission, -1 before one.
+	## Measured from arming, so a call between the arming and the wait shows how long after it
+	## the signal came.
 	var fired_after_ms: int = -1
 	var _armed_at: int = Time.get_ticks_msec()
 
@@ -1063,8 +986,8 @@ class GdhTrace:
 		elif value is Dictionary:
 			var map: Dictionary = value
 			_last = map.duplicate(true)
-		# Game time unrounded: a frame can be a tenth of a millisecond long, and a rate worked out
-		# over one from times cut to a ten-thousandth was off by its own size.
+		# Game time unrounded: a frame can be a tenth of a millisecond long, and a rate
+		# worked out over one from rounded times was off by its own size.
 		var change: Dictionary = {
 			"frame": frame,
 			"elapsed_ms": elapsed,
@@ -1078,11 +1001,9 @@ class GdhTrace:
 			dropped += 1
 
 
-## One look for whether anything under a node says some words, the node itself included, and where
-## the player can read it unless hidden ones are wanted too. Matched as a find and a click match
-## `says`, a glob over the whole text when it has `*` or `?`: read as literal words, a glob a click
-## had just pressed by was waited on for the whole timeout with its label on screen, and answered as
-## words never arriving.
+## One look for whether anything under a node says some words, where the player can read it unless
+## hidden ones are wanted too. Matched as a find and a click match `says`, a glob when it has `*` or
+## `?`: literal words waited on a glob forever.
 class GdhLook:
 	extends RefCounted
 	## Whether a node that counts says the words.
@@ -1104,8 +1025,8 @@ class GdhLook:
 		if root != null:
 			_pending.append(root)
 
-	## Reads on until the look is done or [param budget_usec] has passed, -1 for no limit, and
-	## answers how long it read.
+	## Reads on until the look is done or [param budget_usec] has passed, -1 for no limit.
+	## Answers how long it read.
 	func go_on(budget_usec: int) -> int:
 		var from: int = Time.get_ticks_usec()
 		while not _pending.is_empty():
@@ -1128,7 +1049,6 @@ class GdhLook:
 		return read
 
 
-## A signal recorded from when it was armed until it is collected.
 class GdhWatch:
 	extends RefCounted
 	var node: WeakRef

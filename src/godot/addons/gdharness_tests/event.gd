@@ -1,14 +1,10 @@
 class_name GdhEvent
 extends RefCounted
-## Input events built in one line, for a case that hands them to a control or to the engine.
-##
-## A position is the point in the window, which is where `Input.parse_input_event` delivers the
-## event and what a control's own `_gui_input` reads when it is handed the event directly. The
-## global position is set to the same point, as the window's own events carry it, for code that
-## reads that field instead.
+## Input events built in one line. A position is the window point, which is where
+## `Input.parse_input_event` delivers and what `_gui_input` reads. The global position is set
+## to the same point, as the window's own events carry it.
 
 
-## [param button] pressed at [param at], or released when [param pressed] is false.
 static func click(
 	at: Vector2, button: MouseButton = MOUSE_BUTTON_LEFT, pressed: bool = true
 ) -> InputEventMouseButton:
@@ -22,18 +18,14 @@ static func click(
 	return made
 
 
-## The release of [param button] at [param at], which ends the press [method click] began.
 static func release(at: Vector2, button: MouseButton = MOUSE_BUTTON_LEFT) -> InputEventMouseButton:
 	return click(at, button, false)
 
 
-## One turn of the wheel at [param at], up or down. The engine sends a wheel turn as a press.
 static func wheel(at: Vector2, up: bool = true) -> InputEventMouseButton:
 	return click(at, MOUSE_BUTTON_WHEEL_UP if up else MOUSE_BUTTON_WHEEL_DOWN)
 
 
-## The mouse moved to [param at] by [param moved], holding [param held], a mask of buttons such
-## as MOUSE_BUTTON_MASK_LEFT for a drag.
 static func motion(
 	at: Vector2, moved: Vector2 = Vector2.ZERO, held: int = 0
 ) -> InputEventMouseMotion:
@@ -45,8 +37,7 @@ static func motion(
 	return made
 
 
-## [param key_pressed] pressed, or released when [param pressed] is false. The key is set as both
-## the keycode and the physical keycode, so a binding to either matches it.
+## The key is set as both keycode and physical keycode, so a binding to either matches.
 static func key(key_pressed: Key, pressed: bool = true) -> InputEventKey:
 	var made: InputEventKey = InputEventKey.new()
 	made.keycode = key_pressed
@@ -55,7 +46,6 @@ static func key(key_pressed: Key, pressed: bool = true) -> InputEventKey:
 	return made
 
 
-## [param button] of the pad [param device] pressed, or released when [param pressed] is false.
 static func pad(button: JoyButton, pressed: bool = true, device: int = 0) -> InputEventJoypadButton:
 	var made: InputEventJoypadButton = InputEventJoypadButton.new()
 	made.button_index = button
@@ -65,7 +55,6 @@ static func pad(button: JoyButton, pressed: bool = true, device: int = 0) -> Inp
 	return made
 
 
-## [param axis_moved] of the pad [param device] at [param value], from -1 to 1.
 static func axis(axis_moved: JoyAxis, value: float, device: int = 0) -> InputEventJoypadMotion:
 	var made: InputEventJoypadMotion = InputEventJoypadMotion.new()
 	made.axis = axis_moved
@@ -74,8 +63,6 @@ static func axis(axis_moved: JoyAxis, value: float, device: int = 0) -> InputEve
 	return made
 
 
-## The action [param action_named] pressed at [param strength], or released when [param pressed] is
-## false.
 static func action(
 	action_named: StringName, pressed: bool = true, strength: float = 1.0
 ) -> InputEventAction:
@@ -86,9 +73,8 @@ static func action(
 	return made
 
 
-## Hands [param event], a press, to the engine through [method Input.parse_input_event], then the
-## same event let go. Each is flushed, so both have reached the game when this returns. A press
-## never let go stays held in [Input] for every suite after it in the same engine.
+## Parses [param event], a press, then the same event let go, flushing each. A press never let
+## go stays held in [Input] for every later suite in the same engine.
 static func press_and_release(event: InputEvent) -> void:
 	Input.parse_input_event(event)
 	Input.flush_buffered_events()

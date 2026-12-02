@@ -1,13 +1,7 @@
 extends RefCounted
-## What reaches the running game the way a touchscreen reaches it: a finger pressed, held, lifted
-## and dragged, as InputEventScreenTouch and InputEventScreenDrag.
-##
-## The events themselves rather than a mouse standing in for them: input code tells a finger from a
-## mouse by the event's class, or by the mouse events the engine makes from a touch, which carry
-## InputEvent.DEVICE_ID_EMULATION. A mouse_click carries the mouse's own device, so a game switching
-## its glyphs or focus on a touch never saw one. Sent through Input for the game's window, so the
-## engine makes those mouse events itself where input_devices/pointing/emulate_mouse_from_touch is
-## on.
+## Touchscreen events: InputEventScreenTouch and InputEventScreenDrag. A mouse_click stands in for
+## neither, since games tell a finger by event class or DEVICE_ID_EMULATION. Sent through Input, so
+## the engine makes the mouse events itself where emulate_mouse_from_touch is on.
 
 const GdhRead = preload("reading.gd")
 const GdhValues = preload("runtime_values.gd")
@@ -15,8 +9,8 @@ const GdhMouse = preload("runtime_mouse.gd")
 const EMULATE_SETTING: String = "input_devices/pointing/emulate_mouse_from_touch"
 
 var _host: Node
-# The finger the engine makes mouse events from, as Input keeps it for the touches sent here: the
-# first one pressed while none is, until it lifts. -1 for none.
+# The finger the engine makes mouse events from: the first one pressed while none is, until it
+# lifts. -1 for none.
 var _emulating: int = -1
 
 
@@ -24,8 +18,8 @@ func _init(host: Node) -> void:
 	_host = host
 
 
-## Presses a finger at a position, and lifts it a frame later unless asked to hold it, as
-## inject_mouse_click does a button: a finger left down is a touch that never ends.
+## Presses a finger and lifts it a frame later unless held, as inject_mouse_click does: a finger
+## left down is a touch that never ends.
 func inject_touch(params: Dictionary) -> Dictionary:
 	var root: Window = _host.get_tree().root
 	var aimed: Variant = GdhMouse.aim_of(params, root)
@@ -74,10 +68,8 @@ func inject_touch(params: Dictionary) -> Dictionary:
 	return answer
 
 
-## Drags a finger from one point to another through any between: the touch, one drag each process
-## frame along the stroke, and the lift where the last drag left it, a frame after it. Each drag
-## goes in a frame of its own because the engine merges the drags it is given within one frame, as
-## it merges a mouse's motions.
+## Drags a finger along a stroke: the touch, one drag per process frame, then the lift a frame
+## after. Each drag gets a frame of its own because the engine merges drags within one frame.
 func inject_touch_drag(params: Dictionary) -> Dictionary:
 	var root: Window = _host.get_tree().root
 	var aimed: Variant = GdhMouse.aim_of(params, root)
@@ -150,7 +142,6 @@ func inject_touch_drag(params: Dictionary) -> Dictionary:
 	return answer
 
 
-## The finger [param params].index names, 0 when none is given, or the String refusing it.
 static func _finger_of(params: Dictionary) -> Variant:
 	if not params.has("index"):
 		return 0
@@ -164,12 +155,9 @@ static func _finger_of(params: Dictionary) -> Variant:
 	return index
 
 
-## Sends [param event] into [param viewport]: through Input for the game's window, and pushed into
-## any other, since Input reaches only the game's window. Answers whether the engine makes a mouse
-## event from it, which it does in Input, with the setting on, for one finger at a time.
-##
-## [param viewport] is a Variant because a touch can close the window it went to, and a parameter
-## typed Viewport refuses that freed window before the check here can run.
+## Sends [param event] through Input for the game's window and pushes it into any other viewport.
+## Answers whether the engine makes a mouse event from it. [param viewport] is a Variant because a
+## touch can close its window, and a Viewport-typed parameter refuses the freed one.
 func _send(viewport: Variant, event: InputEvent) -> bool:
 	if viewport != _host.get_tree().root:
 		if is_instance_valid(viewport):
@@ -201,8 +189,6 @@ static func _touch(position: Vector2, index: int, pressed: bool) -> InputEventSc
 	return event
 
 
-## A drag carrying [param relative] as the movement since the last, and the speed that is at the
-## frame rate the game runs at.
 func _drag(position: Vector2, relative: Vector2, index: int) -> InputEventScreenDrag:
 	var event: InputEventScreenDrag = InputEventScreenDrag.new()
 	event.index = index

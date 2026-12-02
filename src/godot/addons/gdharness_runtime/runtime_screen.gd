@@ -1,31 +1,21 @@
 extends RefCounted
-## Where a point in some viewport is on the game's own screen, for a click to be sent there and for
-## an answer to say where something is drawn.
+## Where a point in some viewport is on the game's own screen, for sending a click there and for
+## saying where something is drawn.
 
 const GdhHover = preload("runtime_hover.gd")
 
 
-## The viewport a pointer at [param point], in [param viewport]'s own coordinates, arrives through,
-## and where it is there: {"viewport", "point"}.
-##
-## A real pointer arrives at the outermost viewport showing this one and is handed down, so that is
-## where a click is sent. An embedded [Window], a ConfirmationDialog for one, is drawn inside its
-## parent under `gui_embed_subwindows`: pushing into its own viewport delivered nothing, measured,
-## with the pointer reading as over no control at all. A [SubViewport] shown by a
-## [SubViewportContainer] is drawn inside the container, scaled by its shrink when it stretches, and
-## pushing into it read the point as the container's: the click on a dropdown inside one landed on
-## nothing. Walked rather than stepped once, because a dialog can open a dialog and a container can
-## sit inside another viewport. A SubViewport drawn some other way, onto a mesh for one, has no
-## place on the screen to carry the point to, and the point stays in it.
+## The viewport a pointer at [param point] arrives through, and where: {"viewport", "point"}. A
+## real pointer arrives at the outermost viewport showing this one. A SubViewport drawn onto a
+## mesh has no screen place, so its point stays in it.
 static func reach(viewport: Viewport, point: Vector2) -> Dictionary:
 	var out: Array[Dictionary] = steps_out(viewport, point)
 	return out.back()
 
 
-## Every viewport a pointer at [param point] in [param viewport] passes through on the way out to
-## the one it arrives at, innermost first, as {"viewport", "point", "through"}: the point in that
-## viewport's space, and the embedded [Window] or the [SubViewportContainer] in it that shows the
-## step before, null for the first. What [method reach] answers is the last of them.
+## Every viewport a pointer passes through on the way out, innermost first, as {"viewport",
+## "point", "through"}: the point in that viewport and the embedded [Window] or
+## [SubViewportContainer] showing the step before, null for the first.
 static func steps_out(viewport: Viewport, point: Vector2) -> Array[Dictionary]:
 	var out: Array[Dictionary] = [{ "viewport": viewport, "point": point, "through": null }]
 	while true:
@@ -35,8 +25,8 @@ static func steps_out(viewport: Viewport, point: Vector2) -> Array[Dictionary]:
 		)
 		if host != null:
 			# A window's canvas is drawn into its embedder through its own final transform, which is
-			# where a content scale goes: one at 4 drew a button at four times the point it was
-			# clicked at, and the click missed it.
+			# where
+			# a content scale goes: a scale of 4 drew a button at four times the point.
 			point = Vector2(window.position) + window.get_final_transform() * point
 			viewport = host
 			out.append({ "viewport": viewport, "point": point, "through": window })
@@ -54,9 +44,8 @@ static func steps_out(viewport: Viewport, point: Vector2) -> Array[Dictionary]:
 	return out
 
 
-## The viewport [param window] is embedded in and placed by, found as the engine finds it, which
-## does not offer it to scripts: the nearest viewport above that embeds subwindows. That is not
-## always its parent's: a window under a window that does not embed is embedded in the one above.
+## The viewport [param window] is embedded in, found as the engine finds it and does not offer to
+## scripts: the nearest viewport above that embeds subwindows, not always its parent.
 static func embedder_of(window: Window) -> Viewport:
 	var above: Node = window.get_parent()
 	# A viewport's get_viewport is itself, so a window's parent that is one is asked first.
@@ -67,8 +56,6 @@ static func embedder_of(window: Window) -> Viewport:
 	return viewport
 
 
-## Where [param point], in [param viewport]'s own coordinates, is in the pixels of the window the
-## game is shown in, which is what a mouse event names.
 static func in_window(viewport: Viewport, point: Vector2) -> Vector2:
 	var reached: Dictionary = reach(viewport, point)
 	var outermost: Viewport = reached["viewport"]
@@ -76,27 +63,22 @@ static func in_window(viewport: Viewport, point: Vector2) -> Vector2:
 	return outermost.get_final_transform() * there
 
 
-## [param rect], in [param viewport]'s own coordinates, in the window's pixels: the box its two
-## corners make once carried there, which is the rect itself for anything not turned.
 static func rect_in_window(viewport: Viewport, rect: Rect2) -> Rect2:
 	var start: Vector2 = in_window(viewport, rect.position)
 	var end: Vector2 = in_window(viewport, rect.end)
 	return Rect2(start.min(end), (end - start).abs())
 
 
-## Whether any of [param node] is drawn where the player can see it: inside its viewport, and inside
-## every ScrollContainer between it and the viewport, each of which clips what it holds. A label
-## placed past the window's edge was read out as written on the screen. Only a Control has a box to
-## ask about, so anything else is in view.
+## Whether any of [param node] is drawn where the player can see it: inside its viewport and every
+## ScrollContainer between, each of which clips. Only a Control has a box, so anything else is in
+## view.
 static func in_view(node: Node) -> bool:
 	var control: Control = node as Control
 	return control == null or shown_part(control) != null
 
 
-## The part of [param control] the player can see, in its viewport's canvas, or null when there is
-## none: its drawn box cut to the viewport and to every ScrollContainer between, each cut taken from
-## what the last one left. A control in view of an inner list and of the outer one can still sit
-## where the two do not overlap.
+## The part of [param control] the player can see, in its viewport's canvas, or null: its box cut to
+## the viewport and each ScrollContainer between, each cut taken from what the last one left.
 static func shown_part(control: Control) -> Variant:
 	var part: Rect2 = control.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, control.size)
 	var clips: Array[Rect2] = [control.get_viewport().get_visible_rect()]
@@ -115,14 +97,12 @@ static func shown_part(control: Control) -> Variant:
 	return part
 
 
-## Whether [param centre] is somewhere a click can reach it: inside the viewport, and inside every
-## ScrollContainer between the control and the root, each of which clips what it holds.
 static func in_sight(control: Control, viewport: Viewport, centre: Vector2) -> bool:
 	return viewport.get_visible_rect().has_point(centre) and clipped_by(control, centre) == null
 
 
-## The ScrollContainer between [param control] and its viewport that clips [param centre] away from
-## it, or null when none does. Not past the viewport: one holding a dialog is in another space.
+## The ScrollContainer between [param control] and its viewport that clips [param centre] away, or
+## null. Stops at the viewport: one holding a dialog is in another space.
 static func clipped_by(control: Control, centre: Vector2) -> ScrollContainer:
 	var walking: Node = control.get_parent()
 	while walking != null and not (walking is Viewport):
@@ -139,15 +119,9 @@ static func clipped_by(control: Control, centre: Vector2) -> ScrollContainer:
 	return null
 
 
-## Scrolls whatever is holding [param control] until it is on screen, and answers whether the view
-## moved.
-##
-## Innermost container first and outwards, a frame apart. A container moves what it holds on the
-## next layout pass rather than inside the call, and the next one out works out where the control is
-## from where it is drawn, so asked in the same frame it scrolled to where the control had been.
-## Moved means a scroll value changed: a container asked to show what it already shows moves
-## nothing, and answering true for it said the view had moved when it had not. Only the containers
-## in the control's own viewport: one holding a dialog scrolls the page behind it, not the dialog.
+## Scrolls what holds [param control] until it is on screen, answering whether a value changed.
+## Innermost first, a frame apart, since a container moves its content on the next layout pass.
+## Only containers in the control's own viewport.
 static func scroll_into_view(control: Control, tree: SceneTree) -> bool:
 	var moved: bool = false
 	var walking: Variant = control.get_parent()
@@ -167,15 +141,9 @@ static func scroll_into_view(control: Control, tree: SceneTree) -> bool:
 	return moved
 
 
-## Whether a pointer on its way out through [param out], the steps [method steps_out] answers, gets
-## past the interface in every viewport, as {"landed", "hovered"}: the path of the control that took
-## it, or of the one under it that let it by, or null. [param hover] answers what is hovered.
-##
-## In the viewport the node is drawn in, a control under the pointer takes it unless it and every
-## control holding it let the pointer pass. In each viewport outside that one, the pointer has to be
-## over what shows the one inside: the SubViewportContainer, with nothing drawn over it, or inside
-## the embedded window. Read in the first viewport alone, a click beside a container that is smaller
-## than what it shows, or under a panel drawn over the container, answered landed.
+## Whether a pointer on its way out through [param out] gets past the interface in every viewport,
+## as {"landed", "hovered"}: the path of the control that took it, or of the one under it that let
+## it by, or null. Outside the node's own viewport it must be over what shows the inner one.
 static func through_the_interface(out: Array[Dictionary], hover: GdhHover) -> Dictionary:
 	var first_under: Variant = null
 	for step: Dictionary in out:
@@ -200,10 +168,8 @@ static func through_the_interface(out: Array[Dictionary], hover: GdhHover) -> Di
 
 
 ## Whether a pointer over [param control] goes on past the interface: a control that lets it pass
-## hands it to the one holding it, and one that stops it takes it, up to a control drawn on its own
-## or something that is not a control. Measured on 4.7.2: a HUD over the room letting the pointer
-## pass answered not landed while the game's own input took the press. A script on a control that
-## lets it pass can still take the event for itself, which nothing outside it can see.
+## hands it to its holder, one that stops it takes it. A script on a passing control can still take
+## the event, which nothing outside it can see.
 static func _passes_on(control: Control) -> bool:
 	var walk: Node = control
 	while walk is Control:

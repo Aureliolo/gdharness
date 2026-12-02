@@ -1,21 +1,15 @@
 extends RefCounted
-## What crosses the wire between the game and the server, in both directions: Godot values
-## as JSON-safe dictionaries, and JSON back into the values a property or parameter wants.
-##
-## The conversion itself is the shared one, so a value read off a running game is spelled exactly
-## as the same value read off the editor or off a headless engine. What is here is the part that is
-## only true of a running game: reaching a node by path, and fitting an argument to the type the
-## method it is going to declares.
+## What crosses the wire between the game and the server: Godot values as JSON-safe dictionaries
+## and back. Only what needs a running game is here: reaching a node by path, and fitting an
+## argument to its method's declared type.
 
 const GdhDeclared = preload("declared_values.gd")
 const GdhRead = preload("reading.gd")
 const GdhSerialisation = preload("serialisation.gd")
 const GdhShapes = preload("value_shapes.gd")
-## The engine singletons a call, a write or a read may name instead of a node: what the engine
-## measures, and the engine settings that are the game's own, such as the actions InputMap binds,
-## which a game's own key rebinding changes. Not every singleton: OS runs programs
-## and opens files and DisplayServer switches the keyboard's layout, and none of that is a game's to
-## do to the machine it runs on.
+## The engine singletons a call, a write or a read may name instead of a node, such as the actions
+## InputMap binds. Not every one: OS runs programs and DisplayServer switches the keyboard's layout,
+## which are no game's to do to the machine.
 const SINGLETONS: Array[String] = [
 	"Engine",
 	"Performance",
@@ -29,9 +23,8 @@ const SINGLETONS: Array[String] = [
 	"TranslationServer",
 	"InputMap",
 ]
-## The singleton reached only to read: the game's actions, keys and joypads as the engine sees them,
-## through its methods named with one of [constant READ_PREFIXES]. The rest of it warps, captures or
-## redraws the real pointer.
+## The singleton reached only to read, through its methods named with one of [constant
+## READ_PREFIXES]. The rest of it warps, captures or redraws the real pointer.
 const READ_ONLY_SINGLETON: String = "Input"
 const READ_PREFIXES: Array[String] = ["is_", "get_", "has_"]
 ## The most frames a press is held in one call, as many as a frames wait takes.
@@ -55,17 +48,9 @@ func deserialize(value: Variant) -> Variant:
 	return _shared.deserialize_value(value)
 
 
-## The node [param path] names under [param root], or a refusal saying why there is not one.
-##
-## The other direction of what a node serialises as, and here for that reason: a node crosses the
-## wire as its path, so a path crossing back is a node or it is nothing. One answer for every op,
-## because each of them read a path for itself and they could disagree about what one means.
-##
-## A colon is the disagreement worth its own sentence. Godot reads everything after the first one
-## as subnames and [method Node.get_node_or_null] drops them, so "/root/Main:_game:run" was quietly
-## answered about "/root/Main", and an op that then said the path had no method `advance` was right
-## about an object nobody had asked for. Colons reach through what a node holds, and the arguments
-## that take them are the property and the method.
+## The node [param path] names under [param root], or a refusal saying why there is not one. One
+## answer for every op. A colon is refused: Godot reads what follows the first as subnames and drops
+## them.
 static func node_at(root: Node, path: String) -> Dictionary:
 	if path.is_empty():
 		return { "type": "error", "message": "Node path required" }
@@ -92,9 +77,7 @@ static func node_at(root: Node, path: String) -> Dictionary:
 
 
 ## "Node not found" for [param path], with the deepest node of it the game has and the children that
-## node has instead, as a scene's refusal names them: a mistyped step was otherwise found by reading
-## the whole tree. A path written from the current scene rather than from the root, as a scene's
-## tools take one, is given the path that reaches it.
+## node has instead. A path written from the current scene is given the path that reaches it.
 static func _not_found(root: Node, path: String) -> String:
 	var said: String = "Node not found: " + path
 	var scene: Node = root.get_tree().current_scene if root.is_inside_tree() else null
@@ -149,9 +132,8 @@ static func _not_found(root: Node, path: String) -> String:
 
 
 ## How many process frames a whole press holds before its release, from `holdFrames`: one unless
-## asked, as the halves of a press have always been a frame apart. Held inside the game because the
-## time between a press, a wait and a release sent as three calls counts as held too: a 60-frame
-## pour poured for nearly three seconds. A String saying why, where the hold cannot be.
+## asked. Held inside the game, since the time between three separate calls counts as held too. A
+## String saying why, where the hold cannot be.
 static func held_for(params: Dictionary) -> Variant:
 	if not params.has("holdFrames"):
 		return 1
@@ -202,11 +184,9 @@ static func held_answer(lasted: Variant) -> Variant:
 	return frames
 
 
-## Waits out [param frames] process frames of [param tree], how long a whole press is held down,
-## and answers how long that was by the clock and in physics ticks. A process frame is no set
-## time: a headless game draws nothing and runs them as fast as it can, so thirty held a movement
-## read in _physics_process for twelve ticks, a fifth of a second, where a caller counting sixty
-## frames a second expected half of one.
+## Waits out [param frames] process frames of [param tree] and answers how long that was by the
+## clock and in physics ticks. A process frame is no set time: a headless game runs them as fast as
+## it can.
 static func hold(tree: SceneTree, frames: int) -> Dictionary:
 	var began_usec: int = Time.get_ticks_usec()
 	var began_tick: int = Engine.get_physics_frames()
@@ -224,12 +204,9 @@ static func hold(tree: SceneTree, frames: int) -> Dictionary:
 	}
 
 
-## The character a key produces, or nothing for a key that produces none.
-##
-## Godot's keycodes below [constant KEY_SPECIAL] are the Unicode code points of the keys that
-## print something, so the mapping is the value itself. Letters are held as their capitals, which
-## is the one place the shift a caller asked for changes the answer rather than the key: the small
-## letter is 32 above its capital.
+## The character a key produces, or nothing for a key that produces none. Keycodes below [constant
+## KEY_SPECIAL] are the Unicode code points of the keys that print, with letters held as capitals,
+## so shift changes the answer there.
 static func glyph_of(keycode: Key, shifted: bool) -> int:
 	if keycode >= KEY_SPECIAL:
 		return 0
@@ -255,11 +232,8 @@ static func unknown_key(name: String) -> String:
 	)
 
 
-## Every key name the engine takes, read once a game. The engine spells a code it has no name for as
-## the character it would be, and past the last code point that is an error it prints: 136 of them
-## for the special range, two seconds of console on a fast machine, more than a call's whole wait on
-## a loaded one, and each in the game's log as an error the game never made. So they are asked with
-## the engine's error printing off, which no other line of the main thread runs beside.
+## Every key name the engine takes, read once a game. The engine prints an error for each code past
+## the last code point, so they are asked with its error printing off.
 static func _key_names() -> PackedStringArray:
 	if not _named_keys.is_empty():
 		return _named_keys
@@ -274,9 +248,8 @@ static func _key_names() -> PackedStringArray:
 
 
 ## The refusal for [param action], which the input map lacks, with the nearest of the project's own
-## actions, or else all of them. The engine's ui_ ones are in every project, and offered for any
-## name they only buried the project's ("dance" is near ui_cancel), so they are offered for a ui_
-## name only.
+## actions, or else all of them. The engine's ui_ ones are offered for a ui_ name only, as they
+## buried the project's own.
 static func no_action(action: String) -> String:
 	var engine: PackedStringArray = []
 	var own: PackedStringArray = []
@@ -333,15 +306,9 @@ static func focus_path(host: Node) -> String:
 	return "" if holding == null else str(holding.get_path())
 
 
-## [param said] with [param focused], the Control that had the focus, under focused. A key, an
-## action or a pad's event reaches that Control before the game's _unhandled_input: Space on a
-## focused Button pressed it and the game's own handler counted the key as well, and a stick pushed
-## down moved a focused list's selection and never reached the game, with nothing in the answer
-## saying why.
-##
-## Where the focus is once the event has been handled goes under focused_after when it moved, null
-## when nothing holds it then: ui_down on a focused button hands the focus to its neighbour, and an
-## answer naming only the button that took the press read as the focus never having moved.
+## [param said] with [param focused], the Control that had the focus, under focused. An event
+## reaches that Control before the game's _unhandled_input, so the answer says which. Where the
+## focus is after the event goes under focused_after when it moved, null when nothing holds it.
 static func focus_noted(said: Dictionary, focused: String, host: Node) -> Dictionary:
 	if not focused.is_empty():
 		said["focused"] = focused
@@ -353,16 +320,9 @@ static func focus_noted(said: Dictionary, focused: String, host: Node) -> Dictio
 	return said
 
 
-## Presses the buttons under [param root] whose Shortcut [param action] matches, as the player's key
-## bound to it would, and answers their paths under "shortcuts" and the one that took the press
-## under "shortcut_pressed". A Viewport hands a shortcut only keys, joypad buttons and
-## InputEventShortcut, so an action pressed on its own never reached a Button whose Shortcut holds
-## that action, which is how a game gives a button a binding the player can change.
-##
-## A key goes to the shortcuts last in the tree first and stops at the first button that takes it,
-## while an InputEventShortcut reaches only the buttons holding that one Shortcut. So each Shortcut
-## is sent in that order, a frame apart, until a button is pressed. A button still decides by its
-## disabled, its visibility and its shortcut context, as it does for the key.
+## Presses the buttons under [param root] whose Shortcut [param action] matches, and answers their
+## paths under "shortcuts" and the one pressed under "shortcut_pressed". Each Shortcut is sent in
+## tree order, a frame apart.
 static func press_shortcuts(root: Node, action: String) -> Dictionary:
 	var pressing: InputEventAction = InputEventAction.new()
 	pressing.action = action
@@ -417,11 +377,9 @@ static func methods_of(object: Object) -> Array[Dictionary]:
 	return listed
 
 
-## What [param path] names: a node under [param root], as [method node_at] reads it, or an engine
-## singleton by its name. Answers the object under "object", and under "node" the node that objects
-## named in a value are found from, which for a singleton is [param root]. [param reading] says the
-## caller only reads, calling the methods [param calls], which is all
-## [constant READ_ONLY_SINGLETON] is reached for.
+## What [param path] names: a node under [param root], or an engine singleton. Answers the object
+## under "object" and under "node" the node that objects in a value are found from. [param reading]
+## says the caller only reads, calling the methods [param calls].
 static func target_at(
 	root: Node, path: String, reading: bool = false, calls: PackedStringArray = []
 ) -> Dictionary:
@@ -474,12 +432,9 @@ static func target_at(
 	return { "object": standing["node"], "node": standing["node"] }
 
 
-## The script [param path] names for a call of one of its static functions, as [method target_at]
-## answers a node, with [param root] as the node objects named in its arguments are found from: a
-## script by its res:// path, or the global class of that name where no node is at [param path].
-## Answers {} when it names a node or no class, and a message for a res:// path holding no script.
-## A class no node carries could not be called at all, and each way of naming it read as a node or
-## a method misspelt.
+## The script [param path] names for a call of one of its static functions, with [param root] as the
+## node objects in its arguments are found from: a res:// path, or the global class of that name.
+## Answers {} when it names a node or no class.
 static func class_at(root: Node, path: String) -> Dictionary:
 	var script_path: String = path
 	if not path.begins_with("res://"):
@@ -524,11 +479,8 @@ static func acceptable(value: Variant, type: int) -> bool:
 
 
 ## Whether [param given] would have to be cut to become a [param type]: a fraction made a whole
-## number, or a number other than 0 or 1 made a truth.
-##
-## A number arrives from JSON as a float, so one is converted to what the slot holds, and the
-## conversion truncates: 2.5 written into an int was stored as 2 and answered as written, and 0.2 on
-## a bool became true. A number written as text counts as the number.
+## number, or a number other than 0 or 1 made a truth. A number arrives from JSON as a float and
+## converting truncates: 2.5 into an int was stored as 2.
 static func cuts(given: Variant, type: int) -> bool:
 	if type != TYPE_INT and type != TYPE_BOOL:
 		return false
@@ -629,8 +581,7 @@ func returned_enum_name(object: Object, method: String, value: Variant) -> Strin
 
 
 ## The enum [param named] declared by [param script] or a script it extends, or {}. A script built
-## in a scene or made at run time names its enums by an id nothing loads, gdscript://-92233….gd.Mood
-## measured on 4.7.2, and a method of the object called declares its enums along this chain.
+## in a scene or at run time names its enums by an id nothing loads.
 static func _enum_along(script: Variant, named: String) -> Dictionary:
 	if not script is Script:
 		return {}
@@ -667,20 +618,9 @@ func parameter_class(object: Object, method: String, index: int) -> String:
 	return ""
 
 
-## What the slot [param named] on [param holder] declares it holds, as
-## `{"type": int, "class": String, "script": Script or null, "declared": Dictionary}`: a property's
-## declaration, or the element type of a typed list or the value type of a typed map. TYPE_NIL when
-## nothing is declared, which is also what a property declared as Variant or left untyped reads as:
-## either way it takes anything. declared is the property's entry in the property list, which
-## carries its enum or range, and empty for anything that is not a property.
-##
-## Asked rather than read off the value in the slot, because an object slot can be empty: a
-## property typed `Part` holding null reads as TYPE_NIL, and anything written into it passed the
-## check and was then dropped by the engine, which answered with the slot still null.
-##
-## The script only for a typed container, the one place the engine hands it over. A property typed
-## as a script class with no `class_name` is declared under the engine class the script extends,
-## measured on 4.7.2: `var quarrel: Walker` with Walker a preloaded Node3D script lists as Node3D.
+## What the slot [param named] on [param holder] declares it holds, as {"type", "class", "script",
+## "declared"}, or TYPE_NIL. Asked rather than read off the value, since an object slot can be
+## empty.
 static func slot_declared(holder: Variant, named: String) -> Dictionary:
 	# A component holds one kind of value and no other: a vector's axis is a number, its integer
 	# form's an integer, a rectangle's size a vector of the same form.
@@ -734,12 +674,8 @@ static func _typed_class(script: Variant, engine_class: StringName) -> String:
 
 
 ## Whether [param object] is a [param declared]: an engine class, or a script class by its global
-## name anywhere along the script's inheritance.
-##
-## Against [param declared_script] itself when there is one. A script with no global name is named
-## by the engine class it extends, so an object of that class with another script, or none, passes
-## the name, and a typed list built with it drops the element: measured on 4.7.2, an Array[Walker]
-## given a plain Node3D comes out empty, the engine's errors going to the game's output alone.
+## name along the script's inheritance. Against [param declared_script] itself when there is one,
+## since a script with no global name is named by the class it extends.
 static func is_a(object: Object, declared: String, declared_script: Script = null) -> bool:
 	if declared_script != null:
 		var own: Variant = object.get_script()
@@ -861,19 +797,9 @@ static func _element_type(named: String) -> Dictionary:
 	return {}
 
 
-## [param given] rebuilt as the typed list or map [param like] is, as `{"value": ...}`, or
-## `{"message": ...}` naming the element that cannot become what the container holds.
-##
-## A typed container refuses a plain one, and the engine says nothing about it: an Array[int]
-## property written with the list JSON carries kept what it held, and the answer showed the write
-## as done. Each element is fitted the way a single value is, and an object element is named by
-## its path through [param resolve], which is called with the path, the class declared and the
-## script declared, and answers the way an object argument does. Anything that is not a typed
-## container comes back as it was given.
-##
-## The container built is counted against what went into it. The engine drops an element it will
-## not take and says so only in the game's output, so a list that came out shorter is refused here
-## rather than written, which would empty the game's own.
+## [param given] rebuilt as the typed list or map [param like] is, as {"value"} or {"message"}
+## naming the element that cannot fit. Each element is fitted alone and the result counted against
+## what went in.
 func typed_like(given: Variant, like: Variant, resolve: Callable) -> Dictionary:
 	if like is Array and given is Array:
 		var template: Array = like
@@ -944,12 +870,8 @@ func typed_like(given: Variant, like: Variant, resolve: Callable) -> Dictionary:
 	return { "value": given }
 
 
-## One element fitted to a container's element type, as `{"value"}` or `{"message"}` saying what it
-## was and what goes there. The message is the part after "element N", whole sentences, since it
-## can end with how a value of that type is sent.
-##
-## An object element given as a record goes to [param resolve] as a path would, which says how an
-## object is named, rather than being refused as a map that cannot become the class.
+## One element fitted to a container's element type, as {"value"} or {"message"}. An object element
+## given as a record goes to [param resolve] as a path would.
 func _element(
 	item: Variant, builtin: int, declared: String, script: Script, resolve: Callable
 ) -> Dictionary:
