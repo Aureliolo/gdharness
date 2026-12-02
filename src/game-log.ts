@@ -1,11 +1,7 @@
 /**
- * What a running game printed, read as the engine writes it rather than as raw lines.
- *
- * The engine reports a problem as a headline (`ERROR:`, `SCRIPT ERROR:`, `SHADER ERROR:`,
- * `WARNING:`, or the `USER` forms push_error and push_warning produce) followed by indented lines
- * that say where:
- * an `at:` line, and a backtrace when there is one. Those belong to the headline, so a filter
- * on severity keeps them with it, and a count of errors counts problems and not lines.
+ * What a running game printed, read as the engine writes it. A problem is a headline (`ERROR:`, `SCRIPT ERROR:`,
+ * `WARNING:`, the `USER` forms) followed by indented lines saying where. Those belong to the headline, so a
+ * severity filter keeps them with it and a count of errors counts problems, not lines.
  */
 
 import { StringDecoder } from 'node:string_decoder';
@@ -14,17 +10,8 @@ import { owned } from './log-read.js';
 export type Severity = 'error' | 'warning' | 'info';
 
 /**
- * Where an entry came from.
- *
- * `debugger` is the odd one and it is not a detail: a game the editor is playing can be broken
- * on an error the engine prints down neither pipe, and an entry that claimed to be stdout would
- * be saying the game printed something it never printed.
- *
- * `transcript` is a run this server started, whose two streams are written to one file so the
- * order the lines landed in is the order they are read back in, and so the run keeps printing
- * into something when no server is reading. Which stream a line came down is lost in the merge
- * and nothing asks: severity is read off the headline, not off the stream. Saying `stdout` for
- * a line the engine wrote to stderr would be the same untruth the paragraph above refuses.
+ * `debugger` entries are errors the engine prints down neither pipe, so none may claim to be stdout.
+ * `transcript` is one file for both streams of a run this server started, so which stream a line came down is lost.
  */
 type Source = 'stdout' | 'stderr' | 'debugger' | 'transcript';
 
@@ -32,18 +19,15 @@ export interface LogEntry {
   readonly index: number;
   readonly severity: Severity;
   readonly source: Source;
-  /** The headline, without its severity prefix. */
   readonly text: string;
-  /** The indented lines the engine printed under the headline, if any. */
   readonly detail: readonly string[];
   /** The call that made the engine print an error the game did not raise, kept as info. */
   readonly raisedBy?: RaisedBy;
 }
 
 /**
- * The engine files whose errors a debugger call can be told apart by: an expression that does not
- * work out names the Expression class, and a pause that reached a game already held at a breakpoint
- * the remote debugger.
+ * The engine files by which a debugger call's errors are told apart: an expression that does not work out names
+ * the Expression class, and a pause on an already held game the remote debugger.
  */
 export const RAISED_FROM = {
   'debug_state evaluate': 'core/math/expression.cpp',
@@ -51,11 +35,9 @@ export const RAISED_FROM = {
 } as const;
 
 /**
- * The calls that make the engine print an error the game did not raise. Besides the two above, an
- * evaluate loads the script of every global class first, and one that does not parse prints its
- * errors then, as does the evaluate a step out asks of a function the engine called. The engine
- * prints each as the game's, so the run read as unclean. A step of a `property` path that makes the
- * engine report an error is the same, and the game prints that mark itself, as `path read`.
+ * Besides the two above, an evaluate loads every global class and one that does not parse prints errors then, as does
+ * the evaluate a step out asks of an engine-called function. The engine prints each as the game's, so the run would
+ * read as unclean. A `property` step that errors is the same, marked by the game as `path read`.
  */
 const RAISERS = [
   'debug_state evaluate',
@@ -65,16 +47,11 @@ const RAISERS = [
 ] as const;
 export type RaisedBy = (typeof RAISERS)[number];
 
-/** What the engine prints when a pause reaches a game already held. */
 export const ALREADY_HELD = 'Got break when already broke!';
 
 const RAISED_MARK = /^gdharness: (.+?) raised from (.+?): (.*)$/;
 
-/**
- * The line written into a run's transcript for an error the call [param by] raised, with
- * the file the engine named for it. In the transcript rather than in a server's memory, so a server
- * that takes the run over reads it too.
- */
+/** In the transcript rather than a server's memory, so a server that takes the run over reads it too. */
 export function raisedMark(by: RaisedBy, text: string, file: string): string {
   // An entry's text is its headline's first line, so a message of several lines is marked by that
   // line. Its other lines on the mark's own line would be printed lines of their own.
@@ -84,10 +61,6 @@ export function raisedMark(by: RaisedBy, text: string, file: string): string {
 const REPORTED_ERROR =
   /^(?:USER )?(?:SCRIPT ERROR|SHADER ERROR|ERROR): (.*)\r?\n {3}at: .* \((.+):\d+\)\r?$/gm;
 
-/**
- * The errors in [param text], a stretch of the report the runtime addon writes for a game the
- * editor plays, each with the file the engine named for it.
- */
 export function errorsInReport(text: string): { text: string; file: string }[] {
   return [...text.matchAll(REPORTED_ERROR)].map((found) => ({ text: found[1] ?? '', file: found[2] ?? '' }));
 }
@@ -99,21 +72,16 @@ function raisedBy(named: string): RaisedBy | null {
 const HEADLINE = /^(USER )?(SCRIPT ERROR|SHADER ERROR|ERROR|WARNING):\s?(.*)$/;
 
 /**
- * The line the engine's crash handler starts its report with: `CrashHandlerException` on Windows,
- * `handle_crash` on Linux and macOS. Nothing in the report is indented, so read as ordinary lines
- * it was a column of info entries, and a run that crashed counted no errors and read as clean.
- * Windows' handler for an exception, such as one in `Main::cleanup` as a game quits, names no signal.
+ * `CrashHandlerException` on Windows, `handle_crash` elsewhere. Nothing in the report is indented, so read as ordinary
+ * lines a crashed run read as clean. Windows' handler for an exception such as one in `Main::cleanup` names no signal.
  */
 export const CRASH_HEADER =
   /^(?:CrashHandlerException|handle_crash): Program crashed(?: with signal (\d+))?\s*$/;
 
-/** A gdUnit4 duration such as `1min 2s 30ms`. */
 export const GDUNIT_TIME = String.raw`(?:\d+h )?(?:\d+min )?(?:\d+s )?\d+ms`;
 
-/** The script a `Run Test Suite:` line names, which a coloured line may hold after other text. */
 const SUITE_OPENED = /Run Test Suite:\s*(res:\/\/.+?\.gd)(?=\s|$)/;
 
-/** The suite gdUnit4's line announcing a suite opens, or null for any other line. */
 export function suiteOpenedBy(line: string): string | null {
   return SUITE_OPENED.exec(line)?.[1] ?? null;
 }
@@ -122,17 +90,12 @@ const CASE_HEAD = /^\s*res:\/\/.+?\.gd > (.+)$/;
 const CASE_TAIL = new RegExp(
   String.raw` (STARTED|PASSED|FAILED|FLAKY|SKIPPED|WARNING)(?: \((?:retry \d+|\d+ retries)\))?(?: (${GDUNIT_TIME}))?$`,
 );
-/** More characters than a case line's verdict, retries and time run to. */
 const CASE_TAIL_MOST = 96;
 
 /**
- * The line gdUnit4 prints as a case starts and ends, indented like an error's detail, or null for any
- * other line. A windowed engine on Windows prints its errors on stdout beside these, so a case's
- * script error took every line of the suite after it as its detail: a run cut off by its timeout
- * named one failing case of a suite counting four.
- *
- * Read from the end, and the name from what is left: one pattern for the whole line tried every
- * split of a long line naming many scripts, and took thirteen seconds over 260,000 characters.
+ * A windowed engine on Windows prints errors on stdout beside these, so a case's script error took every later line
+ * of the suite as its detail. Read from the end, and the name from what is left: one pattern for the whole line
+ * took thirteen seconds over 260,000 characters.
  */
 export function caseLineOf(line: string): { name: string; verdict: string; time: string } | null {
   const trimmed = line.trimEnd();
@@ -142,19 +105,12 @@ export function caseLineOf(line: string): { name: string; verdict: string; time:
   return tail === null || name === undefined ? null : { name, verdict: tail[1] ?? '', time: tail[2] ?? '' };
 }
 
-/**
- * Lines of a crash report that say nothing: the rules around its parts, the markers ending them,
- * and a native frame the build has no symbol for, which is an address and nothing else.
- */
+/** Lines of a crash report that say nothing: rules, end markers and native frames without symbols. */
 const CRASH_FILLER = /^(?:=+|-- END OF .* BACKTRACE --|\[\d+\] .* - no debug info in .*)$/;
 
-/**
- * A terminal control sequence: the escape byte, a bracket, the parameters, a letter. Colours are one
- * kind. gdUnit4 opens its output by clearing the screen, which left on a line hid its headline.
- */
+/** gdUnit4 opens its output by clearing the screen, which left on a line hid its headline. */
 export const CONTROL_SEQUENCE = new RegExp(`${String.fromCharCode(0x1b)}\\[[0-9;?]*[A-Za-z]`, 'g');
 
-/** The severity a headline announces, or null for a line that announces nothing. */
 export function announced(line: string): { severity: Severity; text: string; byScript: boolean } | null {
   const match = HEADLINE.exec(line);
   if (!match) {
@@ -167,28 +123,20 @@ export function announced(line: string): { severity: Severity; text: string; byS
   };
 }
 
-/** The headline a stream printed last, with the entry it made and the lines that may belong to it. */
 interface Headed {
   index: number;
   readonly detail: string[];
   continues: boolean;
-  /** Entries of unindented lines that followed the headline, until an indented line claims them. */
   loose: LogEntry[];
 }
 
-/** The sources a log is written into as bytes arrive, as against the debugger's own entries. */
 type Stream = 'stdout' | 'stderr' | 'transcript';
 
 const STREAMS: readonly Stream[] = ['stdout', 'stderr', 'transcript'];
 
 const SEVERITIES: readonly Severity[] = ['error', 'warning', 'info'];
 
-/**
- * What a read at each floor admits, which is also what it has offered the caller.
- *
- * The two are the same set and are written once, because a floor that admits an entry without
- * marking it seen shows it twice, and one that marks an entry it did not admit loses it.
- */
+/** A floor that admits an entry without marking it seen shows it twice, and one that marks an entry it did not admit loses it. */
 const ADMITTED: Record<Severity, ReadonlySet<Severity>> = {
   error: new Set(['error']),
   warning: new Set(['error', 'warning']),
@@ -196,15 +144,8 @@ const ADMITTED: Record<Severity, ReadonlySet<Severity>> = {
 };
 
 /**
- * The entries as an answer carries them, with an empty `detail` left out rather than sent.
- *
- * Nearly every line the engine prints has no indented detail under it, so `"detail":[]` rode on
- * almost every entry of every answer: thirteen characters saying nothing, times two hundred
- * entries, times each of the thirty reads a session watching a bench makes. A caller reading the
- * lines pays for the envelope every time and gets nothing back for it.
- *
- * Left out rather than nulled, because absent and empty mean the same thing here and absent is the
- * one that costs nothing. `entry.detail ?? []` reads either.
+ * An empty `detail` is left out rather than sent, since it costs on every entry of every answer and absent reads
+ * the same as empty (`entry.detail ?? []`).
  */
 export function forAnswer(entries: readonly LogEntry[]): readonly ReportedEntry[] {
   return entries.map(reported);
@@ -222,17 +163,9 @@ function reported(entry: LogEntry): ReportedEntry {
     : { ...entry, ...scriptRaising(entry.detail), detail: framesCollapsed(entry.detail) };
 }
 
-/** `at: _on_greet (res://ui.gd:27)`, or a backtrace frame, `[0] _on_greet (res://ui.gd:27)`. */
 const LOCATION = /^(?:at: |\[\d+\] )(.+) \((res:\/\/.+):(\d+)\)$/;
 
-/**
- * The project script and line an entry points at: its `at:` line when that names one, and
- * otherwise the innermost backtrace frame that does.
- *
- * push_error and push_warning print the engine's own function as the `at:` line, so the first
- * location an entry carried was `core/variant/variant_utility.cpp` and the script that raised it
- * was three lines down, in a backtrace that goes on into whatever called it.
- */
+/** The `at:` line of push_error is the engine's own function, so the script is the innermost backtrace frame that names one. */
 function scriptRaising(detail: readonly string[]): Pick<ReportedEntry, 'script' | 'line' | 'function'> {
   for (const line of detail) {
     const match = LOCATION.exec(line);
@@ -245,18 +178,12 @@ function scriptRaising(detail: readonly string[]): Pick<ReportedEntry, 'script' 
 
 const FRAME = /^\[(\d+)\] (.+)$/;
 
-/** The longest cycle of frames looked for: a recursion through more functions than this is rare. */
 const LONGEST_CYCLE = 64;
 
 /**
- * A backtrace with each run of repeated frames written once.
- *
- * A recursion without end prints one frame per call down to the engine's limit. One function
- * calling itself repeats one frame, written `[first-last] frame`: a thousand lines of
- * `[n] depth (res://overflow_test.gd:5)` differing only in n. Functions calling each other repeat a
- * cycle of several, written as a line saying which frames it covers and how many times, then the
- * cycle once: an eight-function recursion carried a thousand frames whole in every answer with the
- * entry, and two such entries put an answer past what a client takes inline.
+ * Repeated frames are written once: `[first-last] frame` for one function calling itself, and for a cycle of several
+ * a line saying which frames it covers and how many times, then the cycle once. An endless recursion otherwise
+ * puts a thousand frames in every answer.
  */
 function framesCollapsed(detail: readonly string[]): readonly string[] {
   const out: string[] = [];
@@ -274,7 +201,6 @@ function framesCollapsed(detail: readonly string[]): readonly string[] {
   return out;
 }
 
-/** Writes [param frames], which follow one another, to [param out] with each repeated cycle once. */
 function collapseRun(frames: readonly Frame[], out: string[]): void {
   let index = 0;
   while (index < frames.length) {
@@ -304,7 +230,6 @@ interface Frame {
   readonly frame: string;
 }
 
-/** The backtrace frames from [param at] on whose numbers follow one another. */
 function consecutiveFrames(detail: readonly string[], at: number): Frame[] {
   const frames: Frame[] = [];
   for (const line of detail.slice(at)) {
@@ -321,11 +246,8 @@ function consecutiveFrames(detail: readonly string[], at: number): Frame[] {
 }
 
 /**
- * The cycle starting at [param from] that repeats at least twice in a row and covers the most
- * frames, the shorter on a tie, with how many whole times, or null when none repeats.
- *
- * The most frames rather than the shortest cycle, because a cycle can hold a frame twice in a row:
- * `X X Y` over and over has `X X` at its start, and taking that would cut the cycle into pieces.
+ * The most frames rather than the shortest cycle, because `X X Y` repeated has `X X` at its start, and taking that
+ * would cut the cycle into pieces.
  */
 function repeatedCycle(frames: readonly Frame[], from: number): { period: number; times: number } | null {
   let best: { period: number; times: number } | null = null;
@@ -345,26 +267,16 @@ function repeatedCycle(frames: readonly Frame[], from: number): { period: number
   return best;
 }
 
-/** An entry on its way out: the same fields, with `detail` there only when it says something. */
 type ReportedEntry = Omit<LogEntry, 'detail'> & {
   readonly detail?: readonly string[];
-  /** The project script, line and function the entry points at, when it names one. */
   readonly script?: string;
   readonly line?: number;
   readonly function?: string;
 };
 
-/** An entry standing for every identical one, with how many there were when more than one. */
 export type FoldedEntry = ReportedEntry & { readonly times?: number };
 
-/**
- * The entries with identical ones folded into the first, which says how many times it was printed.
- *
- * A runaway error prints the same entry hundreds of times: a recursion without end left two
- * hundred `Stack underflow` entries in one answer, identical but for the index, and the distinct
- * line that explained them came last. Identical means the same severity, source, text and detail,
- * so a line printed from two places stays two entries.
- */
+/** A runaway error prints one entry hundreds of times and its explaining line comes last. Identical means same severity, source, text and detail. */
 export function foldedRepeats(entries: readonly LogEntry[]): readonly FoldedEntry[] {
   const folded = new FoldedRepeats();
   for (const entry of entries) {
@@ -374,13 +286,11 @@ export function foldedRepeats(entries: readonly LogEntry[]): readonly FoldedEntr
 }
 
 /**
- * {@link foldedRepeats}, an entry at a time, holding at most [param most] distinct entries. Past that
- * a fold that keeps the newest lets its oldest distinct entry go for each new one, and one that keeps
- * the oldest takes no new one. Below it the fold is exact.
+ * {@link foldedRepeats} an entry at a time, holding at most [param most] distinct entries: past that, the fold keeping
+ * the newest lets its oldest go and the one keeping the oldest takes no new one.
  */
 export class FoldedRepeats {
   private readonly first = new Map<string, { entry: LogEntry; times: number }>();
-  /** How many entries the result leaves out for the bound: those not taken, or let go with their times. */
   leftOut = 0;
 
   private readonly most: number;
@@ -391,7 +301,6 @@ export class FoldedRepeats {
     this.keeps = keeps;
   }
 
-  /** Takes [param entry], printed [param times] times over. */
   take(entry: LogEntry, times = 1): void {
     const key = JSON.stringify([entry.severity, entry.source, entry.text, entry.detail]);
     const seen = this.first.get(key);
@@ -424,32 +333,21 @@ export class FoldedRepeats {
   }
 }
 
-/** How many entries a log holds, and who reads each one it lets go. */
 interface LogBound {
   readonly most: number;
   readonly retired: (entry: LogEntry, byScript: boolean) => void;
 }
 
 /**
- * Collects the lines a game prints, one stream at a time, into entries.
- *
- * Bytes arrive in the chunks the pipe makes of them, which can cut a character as easily as a
- * line, so each stream is decoded here and its last piece held back until the newline that
- * ends it turns up. An indented line after a headline is the headline's detail, and so are the
- * lines of a stderr error message that ends in a colon, up to its first indented line. Anything
- * else starts an entry of its own.
+ * Pipe chunks can cut a character as easily as a line, so each stream is decoded here and its last piece held back
+ * until its newline. An indented line after a headline is its detail, as are a stderr message's lines to its first
+ * indented line.
  */
 export class GameLog {
-  /**
-   * The entries, whose index the log renumbers when it folds a line into an earlier entry. A log
-   * kept to a bound holds only its newest ones here, and the first is at index {@link gone}.
-   */
+  /** A bounded log renumbers on folds and holds only its newest entries, the first at index {@link gone}. */
   private readonly entries: (LogEntry & { index: number })[] = [];
-  /** How many entries have been handed to {@link kept}'s reader and dropped. */
   private gone = 0;
-  /** Of the entries dropped, how many there were of each severity. */
   private readonly goneSeen: Record<Severity, number> = { error: 0, warning: 0, info: 0 };
-  /** The index of the entry each stream's crash report is going into, while it is. */
   private readonly crashIndex: Record<Stream, number | null> = {
     stdout: null,
     stderr: null,
@@ -457,10 +355,9 @@ export class GameLog {
   };
 
   /**
-   * A log kept to [param kept]'s bound holds about twice that many of its newest entries, and hands
-   * each older one to its reader once no later line can change it. Such a log's `all` and
-   * `crashReport` see only the entries held, and its counts every entry. `record` and the marks of
-   * `select` are for a log that keeps every entry.
+   * A log kept to [param kept]'s bound holds about twice that many newest entries and hands each older one to its reader
+   * once no later line can change it. `all` and `crashReport` see only those held. `record` and the marks of `select`
+   * are for a log that keeps every entry.
    */
   constructor(kept?: LogBound) {
     this.kept = kept;
@@ -471,58 +368,31 @@ export class GameLog {
     stderr: new StringDecoder('utf8'),
     transcript: new StringDecoder('utf8'),
   };
-  /**
-   * The unfinished last line of each stream, in the pieces it arrived in. Joined only when a newline
-   * ends it, because joining on every read costs the square of the line for a megabyte printed
-   * without one.
-   */
+  /** Joined only when a newline ends it, since joining on every read costs the square of the line for a megabyte without one. */
   private readonly partial: Record<Stream, string[]> = { stdout: [], stderr: [], transcript: [] };
   /**
-   * The headline each stream printed last, while nothing but its detail has followed it there.
-   *
-   * Per stream, because the engine writes a headline and its detail down one pipe and other lines
-   * arrive down the other in between. gdUnit4 indents its progress lines on stdout, and with one
-   * headline for both streams a `PASSED` line landing after a stderr error became that error's
-   * detail and was gone from what the run printed, which the suite counts are read off.
+   * Per stream, because the engine writes a headline and its detail down one pipe while other lines arrive down the other:
+   * with one headline for both, a `PASSED` line after a stderr error became its detail and the suite counts were lost.
    */
   private readonly lastHeadline: Record<Stream, Headed | null> = {
     stdout: null,
     stderr: null,
     transcript: null,
   };
-  /**
-   * How far a caller has been shown, one mark per severity floor.
-   *
-   * One mark for all three read as though a filtered call had shown everything. A session polling
-   * for errors while a bench runs, and then asking what the run printed, was told nothing had been
-   * printed since: the error polls had walked the single mark to the end over hundreds of lines
-   * none of them reported. Empty then means "silent run" and "you were never shown it" at once, and
-   * a parked bench is what a caller reaches for that answer to find.
-   */
+  /** One mark per severity floor: with one mark, error polls walked it past lines no poll reported, and the next read was told nothing had been printed. */
   private readonly seen: Record<Severity, number> = { error: 0, warning: 0, info: 0 };
-  /**
-   * The detail of the crash each stream reported, once it has: everything the stream prints after
-   * the crash handler's first line is that report, the engine version, the native backtrace and the
-   * GDScript one, and the process ends with it.
-   */
+  /** Everything a stream prints after the crash handler's first line is the report, and the process ends with it. */
   private readonly crashed: Record<Stream, string[] | null> = {
     stdout: null,
     stderr: null,
     transcript: null,
   };
   /**
-   * The entries the engine headed `SCRIPT ERROR`, by index.
-   *
-   * Kept beside the entries rather than on them, because every answer carries entries and none of
-   * them needs the word: what does is a test run, where `push_error` and the engine's own checks
-   * print the same `ERROR` headline and only a script error says the code under test faulted.
+   * Kept beside the entries since only a test run needs the word: `push_error` and engine checks print the same
+   * `ERROR` headline and only a script error says the code under test faulted.
    */
   private readonly byScript = new Set<number>();
-  /**
-   * The errors a debugger call raised that were marked before the engine's line reached here, with
-   * the file the engine named for each. An error is taken as the call's only when its own `at:` line
-   * names that file, which arrives after its headline.
-   */
+  /** An error is taken as the call's only when its own `at:` line names the file, which arrives after its headline. */
   private readonly awaitedRaised: { readonly by: RaisedBy; readonly text: string; readonly file: string }[] =
     [];
 
@@ -541,11 +411,7 @@ export class GameLog {
     this.retire();
   }
 
-  /**
-   * Hands the oldest entries past the bound to the reader. Only entries no later line can change go:
-   * none from a headline still taking its detail on, or from a crash report still being printed,
-   * unless the log holds four times its bound.
-   */
+  /** Only entries no later line can change go: none from a headline still taking detail or a crash report still printing, unless the log holds four times its bound. */
   private retire(): void {
     if (this.kept === undefined) {
       return;
@@ -574,11 +440,7 @@ export class GameLog {
     this.gone += count;
   }
 
-  /**
-   * Hands every entry still held to the reader of a log kept to a bound, once its streams have
-   * ended, and keeps them, so the reader has read the whole run and the log still answers for its
-   * end. Called once.
-   */
+  /** Keeps them, so the reader has read the whole run and the log still answers for its end. Called once. */
   handOverHeld(): void {
     const { kept } = this;
     for (const entry of kept === undefined ? [] : this.entries) {
@@ -586,7 +448,6 @@ export class GameLog {
     }
   }
 
-  /** Whatever was printed without a final newline, once the stream has ended. */
   finish(): void {
     for (const source of STREAMS) {
       const tail = (this.partial[source].join('') + this.decoders[source].end()).replace(/\r$/, '');
@@ -622,7 +483,6 @@ export class GameLog {
     this.recordEntry(source, line, headline, owner);
   }
 
-  /** Takes [param line] when it is a call's mark or part of a crash report, and says whether it did. */
   private takenAsMarkOrCrash(source: Stream, line: string): boolean {
     const mark = RAISED_MARK.exec(line);
     const by = mark === null ? null : raisedBy(mark[1] ?? '');
@@ -650,7 +510,6 @@ export class GameLog {
     return false;
   }
 
-  /** Adds [param line] as an entry of its own, and notes it as the headline later lines may continue. */
   private recordEntry(
     source: Stream,
     line: string,
@@ -669,11 +528,9 @@ export class GameLog {
     if (headline?.byScript === true) {
       this.byScript.add(entry.index);
     }
-    // An engine error whose message runs over several lines prints them unindented, with its `at:`
-    // line after them: an export refused for configuration errors ends its headline in a colon and
-    // names every missing template on the lines below, which read as prints of their own and never
-    // reached the answer. Only stderr, where the engine's errors go, so a game printing a line that
-    // looks like a headline does not take the prints after it.
+    // An engine error's multi-line message prints unindented with its `at:` line after: an export refused for
+    // configuration errors names every missing template that way. Only stderr, so a game printing a headline-like
+    // line takes nothing.
     if (headline) {
       this.lastHeadline[source] = {
         index: entry.index,
@@ -690,7 +547,6 @@ export class GameLog {
     }
   }
 
-  /** Moves the lines that followed [param owner]'s headline, now known to be its message, into its detail. */
   private takeLooseLines(owner: Headed): void {
     const taken = owner.loose.filter((entry) => this.entries[entry.index - this.gone] === entry);
     owner.loose = [];
@@ -704,13 +560,7 @@ export class GameLog {
     this.removeEntries(taken);
   }
 
-  /**
-   * Takes [param gone] out of the entries, wherever other streams and the debugger have put entries
-   * between them, and renumbers what follows: an index is a position, and the script-error set, each
-   * stream's last headline and the read marks all count positions. Only what follows the first
-   * removed entry moves, which is nothing but the removed lines when they are the newest, as they
-   * are unless another stream has printed since. A run of per-frame errors costs the same each frame.
-   */
+  /** An index is a position, and the script-error set, last headlines and read marks all count it, so what follows is renumbered. */
   private removeEntries(gone: readonly LogEntry[]): void {
     const dropped = new Set(gone.map((entry) => entry.index));
     const before = [...dropped].toSorted((a, b) => a - b);
@@ -745,7 +595,6 @@ export class GameLog {
     }
   }
 
-  /** Takes the error at [param index] as raised by a call whose mark waits for the file its detail names. */
   private claimedByCall(index: number): void {
     const entry = this.entries[index - this.gone];
     if (entry?.severity !== 'error') {
@@ -760,11 +609,7 @@ export class GameLog {
     }
   }
 
-  /**
-   * Takes the error with [param text] that the call [param by] raised out of the game's errors, as
-   * info. The engine prints it before it tells the debugger, which writes the mark, so it is looked
-   * for among the entries first, newest first, and otherwise awaited.
-   */
+  /** The engine prints the error before it tells the debugger, which writes the mark, so it is looked for among the entries first, newest first, and otherwise awaited. */
   private raisedByCall(by: RaisedBy, text: string, file: string): void {
     for (let at = this.entries.length - 1; at >= 0; at -= 1) {
       const entry = this.entries[at];
@@ -780,18 +625,13 @@ export class GameLog {
     this.awaitedRaised.push({ by, text, file });
   }
 
-  /** Whether the engine headed [param entry] `SCRIPT ERROR`, for an entry of this log or a copy. */
   raisedByScript(entry: LogEntry): boolean {
     return this.byScript.has(entry.index);
   }
 
   /**
-   * A problem the engine reported somewhere other than its output.
-   *
-   * The editor's debug adapter is what does this. Godot breaks a game on a script error and
-   * names it in the `stopped` event alone, printing nothing an `output` event carries, so a log
-   * built from printed lines held no trace of it: a game sitting dead at an error counted zero
-   * errors and read as clean, which is the answer this whole file exists to get right.
+   * The editor's debug adapter reports a script error in the `stopped` event alone, printing nothing an `output` event
+   * carries, so a log of printed lines held no trace and a game dead at an error read as clean.
    */
   record(severity: Severity, text: string): void {
     this.entries.push({
@@ -803,21 +643,15 @@ export class GameLog {
     });
   }
 
-  /** The entries still held, the newest of the run when older ones were let go. */
   get all(): readonly LogEntry[] {
     return this.entries;
   }
 
-  /** How many entries were let go before the first of {@link all}. */
   get retiredCount(): number {
     return this.gone;
   }
 
-  /**
-   * The entries held at or past [param read], a position among every entry the log has made, and
-   * the position after the last of them, which the next look passes. A reader that also reads what
-   * the log lets go has read every entry once.
-   */
+  /** A reader that also reads what the log lets go has read every entry once. */
   heldFrom(read: number): { readonly entries: readonly LogEntry[]; readonly next: number } {
     return {
       entries: this.entries.slice(Math.max(0, read - this.gone)),
@@ -829,36 +663,20 @@ export class GameLog {
     return this.goneSeen[severity] + this.entries.filter((entry) => entry.severity === severity).length;
   }
 
-  /**
-   * The engine crash handler's report, if the engine printed one. An engine can exit 0 after
-   * crashing, as 4.7.2 on macOS does when an import crashes on its way out, so the exit code alone
-   * does not say a run crashed.
-   */
+  /** An engine can exit 0 after crashing (4.7.2 on macOS, when an import crashes on its way out), so the exit code alone does not say a run crashed. */
   crashReport(): LogEntry | undefined {
     return this.entries.find((entry) => CRASH_HEADER.test(entry.text));
   }
 
-  /**
-   * Every entry, for a reader that groups rather than filters.
-   *
-   * Apart from `select` because it marks nothing seen and admits everything: a burst is found by
-   * what the whole log holds, and the line that explains one is usually an ordinary print that
-   * any severity floor above info would have dropped.
-   */
+  /** Apart from `select` because it marks nothing seen and admits everything: the line explaining a burst is usually an ordinary print a severity floor would drop. */
   everything(): readonly LogEntry[] {
     return this.entries;
   }
 
   /**
-   * Entries at or above a severity, optionally only those since the last time this was asked
-   * and only those mentioning a phrase, and at most `limit` of the newest.
-   *
-   * "Since the last time this was asked" is per severity floor, because a read has offered the
-   * caller everything at or above its own floor and nothing below it. So an error poll moves the
-   * error mark and leaves the info one where it was, and the read after it still has the lines the
-   * poll never reported. A `contains` search moves no mark at all: it answers about the whole run
-   * rather than about a window, and consuming the lines it did not match would make a search cost
-   * the caller the output it was searching.
+   * "Since last asked" is per severity floor: an error poll moves the error mark and leaves the info one, so the next
+   * read still has lines the poll never reported. A `contains` search moves no mark, since consuming unmatched lines
+   * would cost the caller the output it was searching.
    */
   select(options: {
     severity: Severity;
@@ -881,12 +699,7 @@ export class GameLog {
     return { entries: matching.slice(omitted), omitted };
   }
 
-  /**
-   * What `select` answers, as an answer carries it: identical entries folded into one before the
-   * limit, so the limit counts distinct entries and `omitted` the distinct ones left out. A per-frame
-   * error fills two hundred entries of an answer with one line otherwise, and pushes everything
-   * printed before it out of the window.
-   */
+  /** Identical entries are folded before the limit, so a per-frame error does not push everything printed before it out of the window. */
   selectFolded(options: Parameters<GameLog['select']>[0]): {
     entries: readonly FoldedEntry[];
     omitted: number;
@@ -897,10 +710,6 @@ export class GameLog {
   }
 }
 
-/**
- * Whether [param entry] is one a read at [param severity] and mentioning [param contains] answers
- * with: at or above the floor, and holding the phrase in its text or its detail, case aside.
- */
 export function answersTo(entry: LogEntry, severity: Severity, contains: string | undefined): boolean {
   if (!ADMITTED[severity].has(entry.severity)) {
     return false;

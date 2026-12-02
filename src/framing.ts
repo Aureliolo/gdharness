@@ -1,9 +1,6 @@
 /**
- * The Content-Length framing both the language server and the debug adapter speak.
- *
- * Bytes, never strings: Content-Length counts bytes, and every string index in JavaScript
- * counts UTF-16 code units. A stream held as text walks off its own message boundaries the
- * first time a body carries an accent, and never recovers.
+ * The Content-Length framing of the language server and the debug adapter. Bytes, never strings:
+ * Content-Length counts bytes, and a text stream walks off its boundaries at the first accent.
  */
 
 import { errorMessage } from './errors.js';
@@ -11,13 +8,8 @@ import { errorMessage } from './errors.js';
 const HEADER_TERMINATOR = '\r\n\r\n';
 
 /**
- * A ceiling on a message body, and on the bytes held while waiting for a header block to end.
- *
- * Without one, a peer that announces an absurd Content-Length, or never finishes a header,
- * grows this process until it dies, and says nothing on the way. The largest real traffic on either
- * socket is a completion list over the whole global scope or the diagnostics for a very long
- * script, both of which Godot answers in hundreds of kilobytes, and 32 MiB is two orders of
- * magnitude above that, so reaching it means the stream is broken rather than busy.
+ * Ceiling on a message body and on bytes held waiting for a header to end, so a broken peer cannot grow
+ * this process unbounded. Real traffic stays in hundreds of kilobytes, so 32 MiB means a broken stream.
  */
 export const MAX_MESSAGE_BYTES = 32 * 1024 * 1024;
 
@@ -32,18 +24,14 @@ export class OversizedStreamError extends Error {
   }
 }
 
-/** One message as the peer expects it on the wire. */
 export function frame(message: unknown): Buffer {
   const body = Buffer.from(JSON.stringify(message), 'utf8');
   return Buffer.concat([Buffer.from(`Content-Length: ${body.length}${HEADER_TERMINATOR}`, 'ascii'), body]);
 }
 
 /**
- * The Content-Length a header block announces, or null when it announces none.
- *
- * Headers are ASCII by specification, so latin1 decodes them one byte to one character and
- * nothing here can shift a byte offset. A header block with no usable Content-Length is
- * skipped rather than failed: the only way to find the next message is to move on.
+ * Headers are ASCII, so latin1 keeps byte offsets. A block with no usable Content-Length is skipped,
+ * since moving on is the only way to the next message.
  */
 function announcedLength(header: string, resyncing: boolean): number | null {
   for (const line of header.split('\r\n')) {
@@ -65,16 +53,11 @@ function announcedLength(header: string, resyncing: boolean): number | null {
   return null;
 }
 
-/** Accumulates bytes as they arrive and yields every complete message they hold. */
 export class FrameReader {
   private buffer: Buffer = Buffer.alloc(0);
   private resyncing = false;
 
-  /**
-   * Adds a chunk and returns the frames it completed, in order. Throws OversizedStreamError
-   * when the peer announces or accumulates more than the ceiling. The reader is unusable
-   * after that and the caller drops the connection.
-   */
+  /** Returns the frames the chunk completed. Throws OversizedStreamError past the ceiling, after which the reader is unusable. */
   push(chunk: Buffer): Frame[] {
     this.buffer = this.buffer.length === 0 ? chunk : Buffer.concat([this.buffer, chunk]);
     const frames: Frame[] = [];
@@ -113,9 +96,8 @@ export class FrameReader {
         frames.push({ kind: 'message', value: JSON.parse(body) as unknown, byteLength: contentLength });
         this.resyncing = false;
       } catch (error) {
-        // A body that will not parse is the only symptom a framing fault has, so it is
-        // reported rather than skipped in silence. A length that was wrong leaves bytes of the
-        // body in front of the next header, so that one is read through them.
+        // A body that will not parse is the only symptom of a framing fault, so it is reported. A wrong length
+        // leaves body bytes before the next header, which is then read through them.
         this.resyncing = true;
         frames.push({
           kind: 'malformed',
