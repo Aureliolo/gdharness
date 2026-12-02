@@ -54,30 +54,48 @@ function shareCosts(costs: readonly number[], lanes: number): number[] {
   return drawn;
 }
 
-/** A share holds at most 120 s, at least the floor while that much is left, and a long suite is alone. */
-export function testAShareHoldsNoMoreThanTwoMinutesOfWork(): void {
+/** A share holds no more than the longest suite left, or one engine start's work when that is more. */
+export function testAShareHoldsNoMoreThanTheLongestSuiteLeft(): void {
   const long = shareCosts(
     Array.from({ length: 30 }, () => 30),
     2,
   );
-  assert.ok(
-    long.every((cost) => cost <= 120),
-    `a long run is cut into shares of 120 s: ${JSON.stringify(long)}`,
-  );
-  assert.ok(long.length >= 8, '900 s makes at least eight of them');
-  assert.equal(
-    long.reduce((sum, cost) => sum + cost, 0),
-    900,
-    'holding every unit once',
-  );
   assert.deepEqual(
-    shareCosts([300, 10, 10], 1),
-    [300, 20],
-    'a suite over 120 s is a share of its own, the rest after it',
+    long,
+    Array.from({ length: 30 }, () => 30),
+    'equal suites are a share each',
   );
-  assert.deepEqual(shareCosts([10, 10, 10, 10], 4), [30, 10], 'the floor of 30 s beats left over lanes');
+  assert.deepEqual(shareCosts([300, 10, 10], 1), [300, 10, 10], 'a long suite is a share of its own');
+  assert.deepEqual(shareCosts([10, 10, 10, 10], 4), [10, 10, 10, 10], 'and lanes left over change nothing');
+  assert.deepEqual(shareCosts([3, 2, 2, 1, 1, 1], 1), [5, 5], 'suites under one start fill it');
   assert.deepEqual(shareCosts([], 3), [], 'nothing left makes no share');
-  assert.deepEqual(shareCosts([120], 1), [120], 'a suite of exactly 120 s is one share');
+  assert.deepEqual(shareCosts([120], 1), [120], 'a suite of 120 s is one share');
+}
+
+/**
+ * Run from one queue, longest first, the engines end within the longest suite's time of each other:
+ * each takes the next waiting share as it ends, so none ends early while a suite waits.
+ */
+export function testEnginesTakingFromOneQueueEndWithinTheLongestSuiteOfEachOther(): void {
+  const costs = [90, 70, 50, 40, 40, 30, 30, 20, 20, 15, 10, 10, 10, 8, 6, 6, 5, 5, 5, 5, 5, 5, 5, 5];
+  const units = costs.map((cost, at) => SHARE_UNIT(`s${String(at)}`, cost));
+  const shares = new Shares(units, new Map(units.map((unit) => [unit.suite, ['test_one']])), 4);
+  const ends = [0, 0, 0, 0];
+  let waiting = true;
+  while (waiting) {
+    const free = ends.indexOf(Math.min(...ends));
+    const plan = shares.next(free);
+    waiting = plan !== null;
+    ends[free] = (ends[free] ?? 0) + (plan?.cost ?? 0);
+  }
+  const spread = Math.max(...ends) - Math.min(...ends);
+  assert.ok(spread <= 90, `the engines end within 90 s of each other: ${JSON.stringify(ends)}`);
+  assert.equal(
+    ends.reduce((sum, end) => sum + end, 0),
+    costs.reduce((sum, cost) => sum + cost, 0),
+    'holding every suite once',
+  );
+  assert.ok(spread <= 10, `and in fact within the suites left at the end: ${JSON.stringify(ends)}`);
 }
 
 /** The shares of [param count] units of 1 s, the engines' starts [param starts] noted after the first. */
@@ -92,34 +110,30 @@ function sharesAfterStarts(starts: readonly number[], count = 600): { first: num
 }
 
 /**
- * A share's floor is six engine starts, read off the engines of the run once two have shown it. No
- * start is read from one alone, and one slow start among others sets nothing.
+ * A share of small suites holds one engine start's work, read off the engines of the run once two
+ * have shown it. No start is read from one alone, and one slow start among others sets nothing.
  */
-export function testAShareFloorIsWhatTheRunsEnginesTookToStart(): void {
-  assert.deepEqual(sharesAfterStarts([]), { first: 30, later: 30 }, 'with no start seen it is 30 s');
-  assert.equal(sharesAfterStarts([8, 8]).later, 48, 'two starts of 8 s make it 48 s');
+export function testAShareOfSmallSuitesIsWhatTheRunsEnginesTookToStart(): void {
+  assert.deepEqual(sharesAfterStarts([]), { first: 5, later: 5 }, 'with no start seen it is 5 s');
+  assert.equal(sharesAfterStarts([8, 8]).later, 8, 'two starts of 8 s make it 8 s');
   assert.equal(
     sharesAfterStarts([14.2, 8.3, 11, 9]).later,
-    54,
-    'starts of 8 to 14 s make it 54 s, six times the middle of them and the 5 s',
+    9,
+    'starts of 8 to 14 s make it the middle of them and the 5 s',
   );
-  assert.equal(sharesAfterStarts([300]).later, 30, 'one start alone changes nothing, however slow');
-  assert.equal(sharesAfterStarts([8, 8, 8, 300]).later, 48, 'and a slow one among the rest sets nothing');
-  assert.equal(
-    sharesAfterStarts([2, 2, 2]).later,
-    12,
-    'engines that start in 2 s make it 12 s, since the middle reading is theirs',
-  );
-  assert.equal(sharesAfterStarts([0, -3, Number.NaN]).later, 30, 'nor one that is no time');
-  assert.equal(sharesAfterStarts([0.3]).later, 30, 'one fast start alone changes nothing either');
-  assert.equal(sharesAfterStarts([0.3, 10]).later, 30, 'nor does a fast one beside a slow one');
+  assert.equal(sharesAfterStarts([300]).later, 5, 'one start alone changes nothing, however slow');
+  assert.equal(sharesAfterStarts([8, 8, 8, 300]).later, 8, 'and a slow one among the rest sets nothing');
+  assert.equal(sharesAfterStarts([2, 2, 2]).later, 2, 'engines that start in 2 s make it 2 s');
+  assert.equal(sharesAfterStarts([0, -3, Number.NaN]).later, 5, 'nor one that is no time');
+  assert.equal(sharesAfterStarts([0.3]).later, 5, 'one fast start alone changes nothing either');
+  assert.equal(sharesAfterStarts([0.3, 10]).later, 5, 'nor does a fast one beside a slow one');
 }
 
 /**
- * A run of many suites over fewer free slots than engines asked for starts no engine for less than the
- * start-sized floor while that much work is left: engines taking 10 s to start make the floor 60 s.
+ * A run of many suites over fewer free slots than engines asked for hands out every suite once, and
+ * no share holds more than the start-sized work of engines taking 10 s to start.
  */
-export async function testARunDealtAShareAtATimeStartsNoEngineForLessThanItsFloor(): Promise<void> {
+export async function testARunDealtAShareAtATimeHoldsNoMoreThanOneStartsWork(): Promise<void> {
   const units = Array.from({ length: 550 }, (_, at) => SHARE_UNIT(`s${String(at)}`, 2.7));
   const declared = new Map(units.map((unit) => [unit.suite, ['test_one']]));
   const costs: number[] = [];
@@ -132,9 +146,36 @@ export async function testARunDealtAShareAtATimeStartsNoEngineForLessThanItsFloo
   const total = costs.reduce((sum, cost) => sum + cost, 0);
   assert.ok(Math.abs(total - 550 * 2.7) < 0.001, 'every suite is handed out once');
   assert.equal(ran.length, costs.length, 'one result for each engine started');
-  const small = costs.slice(0, -1).filter((cost) => cost < 60 - 2.7);
-  assert.deepEqual(small, [], `no share but the last holds less than 60 s: ${JSON.stringify(costs)}`);
-  assert.ok(costs.length <= 17, `engines started, 21 before: ${String(costs.length)}`);
+  const large = costs.filter((cost) => cost > 10);
+  assert.deepEqual(
+    large,
+    [],
+    `no share holds more than 10 s once two engines showed it: ${JSON.stringify(costs.slice(0, 12))}`,
+  );
+}
+
+/**
+ * Lanes whose slots come free after the run began start their engines then, up to the lanes the run
+ * has, and an engine that ends its share takes the next waiting one from the same queue.
+ */
+export async function testLanesWhoseSlotsComeFreeLaterStartTheirEnginesThen(): Promise<void> {
+  const units = Array.from({ length: 24 }, (_, at) => SHARE_UNIT(`s${String(at)}`, 30));
+  const declared = new Map(units.map((unit) => [unit.suite, ['test_one']]));
+  const rig = reusingEngines(() => delay(10));
+  const later = (lock: string, after: number): Promise<string> => delay(after).then(() => lock);
+  const waiting = ['B', 'C'];
+  const slots = {
+    take: (): Promise<string> => later(waiting.shift() ?? 'D', 15),
+    release: () => undefined,
+  };
+  const ran = await runShares(slots, units, declared, 3, ['A'], rig.run);
+  assert.equal(rig.engines(), 3, 'one engine for each lane, two of them started once their slots came free');
+  assert.deepEqual(
+    rig.shares.flatMap((plan) => plan.suites.map((suite) => suite.path)).toSorted(),
+    units.map((unit) => unit.suite).toSorted(),
+    'every suite ran once',
+  );
+  assert.ok(ran.length > 3, `the engines took more than one share each between them: ${String(ran.length)}`);
 }
 
 /** What a stand-in engine answers for a share: its number, and the start time it printed if it started. */
