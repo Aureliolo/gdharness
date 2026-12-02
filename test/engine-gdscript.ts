@@ -1,10 +1,8 @@
 /**
  * Drives the GDScript that ships inside the bundle against a real engine.
  *
- * The rest of the suite exercises the TypeScript in front of these scripts. Nothing exercised
- * the scripts themselves, which is where the value serialisers, the project.godot writers and
- * the dependency walk live: code that answers rather than fails when it is wrong, so a silent
- * regression in it reads as a working tool returning a plausible shape.
+ * The scripts answer rather than fail when wrong, so a regression reads as a working tool
+ * returning a plausible shape. These fixtures are what catch it.
  */
 
 import assert from 'node:assert/strict';
@@ -50,7 +48,6 @@ import { sweep } from './support/sweep.js';
 
 const tried: string[] = [];
 
-/** True when the binary at this path answers --version, which is the only test that counts. */
 function godotRuns(candidate: string): boolean {
   const probe = spawnSyncHidden(candidate, ['--version'], { encoding: 'utf8', timeout: 60000 });
   const failure: NodeJS.ErrnoException | undefined = probe.error;
@@ -59,13 +56,8 @@ function godotRuns(candidate: string): boolean {
 }
 
 /**
- * GODOT_PATH first, then GODOT, then plain `godot` on PATH.
- *
- * Every candidate is tried by running it rather than by looking for it on disk, because a path
- * that exists is not an engine. Windows gets the .exe spelling tried as well, since a bare name
- * handed to spawn does not go through PATHEXT the way it would in a shell. Nothing beyond that
- * is guessed at: CI installs the engine itself through scripts/install-godot.ts and exports an
- * absolute GODOT_PATH, so a miss here is a real miss rather than a layout nobody predicted.
+ * GODOT_PATH, then GODOT, then `godot` on PATH, each tried by running it. A path that exists is
+ * not an engine, and spawn does not apply PATHEXT, so Windows also gets the .exe spelling.
  */
 function resolveGodotPath(): string | null {
   const spellings = (name: string): string[] =>
@@ -79,12 +71,10 @@ function resolveGodotPath(): string | null {
   );
 }
 
-/** Every GDScript file the package ships, as the engine will see it inside the fixture project. */
 function shippedScripts(): string[] {
   return ['operations', 'addons', 'loader'].flatMap((root) => scriptsUnder(join('src', 'godot', root), root));
 }
 
-/** Every fixture script, as the engine will see it once the typed gate copies them to res://fixtures. */
 function fixtureScripts(): string[] {
   return scriptsUnder(join('test', 'support', 'gd'), 'fixtures');
 }
@@ -96,20 +86,8 @@ function scriptsUnder(directory: string, root: string): string[] {
 }
 
 /**
- * Every GDScript warning this engine has, asked of the engine rather than written down here.
- *
- * A list kept by hand is a list that goes stale. This one was missing eight of them,
- * `unsafe_call_argument` among them, so a project that turned that warning on lost every headless
- * operation at once while the gate calling itself the strictest project Godot can be configured as
- * went on passing. What is asked for is whatever this engine has, so a warning added by a future
- * Godot arrives here without anybody noticing it had to.
- *
- * Asking also survives the set being rearranged between versions: 4.7.2 has no `exclude_addons`
- * among these at all, and covers addons through `directory_rules` instead.
- *
- * What comes back is the settings that take a level, which is not all of them, decided on the type
- * the engine registers rather than on a list of exceptions kept here. Such a list goes stale the
- * same way: `renamed_in_godot_4_hint` sits among the warnings and is a bool.
+ * Every GDScript warning this engine has, asked of the engine because a hand list goes stale.
+ * Only settings registered as an int take a level: `renamed_in_godot_4_hint` is a bool.
  */
 function everyWarning(godotPath: string): string[] {
   const dir = mkdtempSync(join(tmpdir(), 'gdharness-warnings-'));
@@ -137,10 +115,7 @@ function everyWarning(godotPath: string): string[] {
         '\t\tvar setting: String = str(property.get("name", ""))',
         '\t\tif not setting.begins_with("debug/gdscript/warnings/"):',
         '\t\t\tcontinue',
-        // The ones that take a level are the ones registered as an int. Asked of the engine rather
-        // than named here, because a list of exceptions goes stale exactly the way the list of
-        // warnings did: renamed_in_godot_4_hint sits among them and is a bool, so it was being sent
-        // a level, and 2 being truthy is the only reason nothing looked wrong.
+        // Settings that take a level are the ones registered as an int. A list of exceptions goes stale.
         '\t\tvar kind: int = property.get("type", TYPE_NIL)',
         '\t\tif kind != TYPE_INT:',
         '\t\t\tcontinue',
@@ -154,29 +129,18 @@ function everyWarning(godotPath: string): string[] {
     const run = runScript(godotPath, dir, join(dir, 'warnings.gd'));
     const said = [run.stdout, run.stderr].join('\n');
     const line = run.stdout.split('\n').find((printed) => printed.startsWith('WARNINGS:')) ?? '';
-    // Already filtered to the settings that take a level, by the engine's own idea of their type.
-    // Three of the 52 do not: `enable`, `directory_rules`, which the callers here set for
-    // themselves, and `renamed_in_godot_4_hint`.
     const names = line
       .slice('WARNINGS:'.length)
       .split(',')
       .filter((name) => name !== '');
-    // A query that answered with nothing would build the laxest project rather than the strictest,
-    // and every fixture after it would pass for the wrong reason.
-    //
-    // The count the pinned engine holds rather than a comfortable minimum below it. The floor was
-    // 40 against a real 49, which is an anchor against the query breaking altogether and no guard
-    // at all against it quietly returning eight fewer, and eight fewer is a project built laxer
-    // than the one this gate is named for. `scripts/install-godot.ts` pins 4.7.2-stable here and
-    // in CI, so this moving means the engine moved: raise it in the same change as the pin and
-    // read what arrived, because a warning the engine added is one nothing has been compiled under.
+    // An empty answer would build the laxest project and every fixture would pass for the wrong reason.
+    // The count is the pinned engine's exact one, since a floor below it cannot see a few warnings
+    // going missing. Moving it means the engine pin moved: raise both and read what arrived.
     assert.ok(
       names.length >= 49,
       `the engine should have named every warning it takes a level for: ${names.length}\n${said}`,
     );
-    // And the two this gate was built for are named, because a count alone still passes while the
-    // filtering above quietly drops them, which is the gate going quiet about the one thing it
-    // exists to catch.
+    // Named as well, because a count still passes when the filtering drops these two.
     for (const wanted of ['unsafe_call_argument', 'return_value_discarded']) {
       assert.ok(names.includes(wanted), `the derived warnings should include ${wanted}: ${said}`);
     }
@@ -187,29 +151,14 @@ function everyWarning(godotPath: string): string[] {
 }
 
 /**
- * A project holding the shipped GDScript exactly where the bundle puts it, so the fixtures
- * load the same paths the addons and the operations script use in the field.
- *
- * The whole operations directory is copied rather than the entry script alone: the entry
- * dispatches to sibling modules it preloads by relative path, and half of them are only
- * reachable that way. The addons are copied whole for the same reason, plugin.cfg included,
- * which is also what lets the plugin operations be driven against real ones.
- *
- * The warning settings make every GDScript warning a parse error, in the addons as well, which
- * the engine otherwise exempts. That is the strictest project Godot can be configured as, and a
- * project configured that way parses the shipped scripts under it: the operations script from
- * wherever the package is installed, the addons from its own addons/. Every script the fixtures
- * load is parsed under those settings, so a script that regresses to `var x = ...`, `var x := ...`,
- * a method called on a Variant or a static function called on an instance stops loading here
- * rather than in somebody's project.
+ * A project holding the shipped GDScript where the bundle puts it, with every warning an error
+ * in the addons too, so a script that stops compiling under them fails here and not in a game.
  */
 function createProject(godotPath: string): string {
   const dir = mkdtempSync(join(tmpdir(), 'gdharness-engine-'));
 
   cpSync('src/godot/addons', join(dir, 'addons'), { recursive: true });
-  // Marked as an install marks them, so what the operations step over as gdharness's own is what
-  // they step over in a game: unmarked, the tests addon's suites scene was offered as a scene of
-  // the project's.
+  // Marked as an install marks them, so the operations step over them as they do in a game.
   for (const addon of readdirSync('src/godot/addons')) {
     writeFileSync(join(dir, 'addons', addon, '.gdharness-version'), '0.0.0\n');
   }
@@ -226,9 +175,7 @@ function createProject(godotPath: string): string {
       'config/name="GdharnessEngineFixture"',
       '',
       '[debug]',
-      // Godot exempts res://addons from warnings by default, which would leave the shipped addons
-      // unchecked here. Emptied rather than lowered: a project is free to do the same, and an
-      // addon that only compiles where nobody is looking is an addon that breaks in the field.
+      // Godot exempts res://addons from warnings by default. Emptied so the shipped addons are checked.
       'gdscript/warnings/directory_rules={}',
       ...everyWarning(godotPath).map((warning) => `gdscript/warnings/${warning}=2`),
       '',
@@ -238,7 +185,6 @@ function createProject(godotPath: string): string {
   return dir;
 }
 
-/** A script run, with how long the engine took, its start included. */
 type ScriptRun = SpawnSyncReturns<string> & { ms: number };
 
 function runScript(
@@ -260,9 +206,8 @@ function runScript(
 }
 
 /**
- * Why a script run failed. A Windows runner's engine once exited 127 having printed nothing, not
- * even its banner, and the time it ran is what tells an engine that never started from one that
- * stopped partway.
+ * A runner's engine once exited 127 with no output, so the run time tells a never-started engine
+ * from one that stopped partway.
  */
 function failedRun(
   name: string,
@@ -274,10 +219,8 @@ function failedRun(
 }
 
 /**
- * A GDScript runtime error does not stop the engine: it aborts the running function and
- * carries on, so a fixture whose checks never ran exits 0 and prints whatever its caller
- * printed next. The engine says so on stderr and nothing else does, which makes that line the
- * only thing separating a fixture that passed from one that never executed.
+ * A GDScript runtime error aborts the function and the engine carries on, so a fixture whose checks
+ * never ran exits 0. The stderr line is the only sign of it.
  */
 function assertNoEngineErrors(label: string, output: string, expected: readonly RegExp[] = []): void {
   const errors = output
@@ -286,8 +229,7 @@ function assertNoEngineErrors(label: string, output: string, expected: readonly 
     .filter((line) => /^(USER )?(SCRIPT ERROR|ERROR|WARNING):/.test(line));
   const unexpected = errors.filter((line) => !expected.some((pattern) => pattern.test(line)));
   assert.equal(unexpected.length, 0, `${label} hit engine errors or warnings:\n${unexpected.join('\n')}`);
-  // An error the fixture provokes on purpose is part of what it checks, so one that stops appearing
-  // means the check stopped reaching the engine rather than that the engine improved.
+  // An error provoked on purpose that stops appearing means the check no longer reaches the engine.
   for (const pattern of expected) {
     assert.ok(
       errors.some((line) => pattern.test(line)),
@@ -296,14 +238,8 @@ function assertNoEngineErrors(label: string, output: string, expected: readonly 
   }
 }
 
-/**
- * The engine errors a fixture provokes on purpose, by fixture. Each has to appear, and nothing else
- * may. Here rather than at the call, so running one fixture by name expects what the leg expects.
- */
+/** The engine errors a fixture provokes on purpose. Each has to appear and nothing else may. */
 const PROVOKED: Readonly<Record<string, readonly RegExp[]>> = {
-  // The call refused for its argument and the method reporting on its way through, both of which
-  // the fixture asserts reach the answer, and the typed list and map built with an element of another
-  // script to show the container coming back shorter is caught.
   runtime_change: [
     /^ERROR: Error calling method from 'callv': 'Node::take': Cannot convert argument 1 from Object to Object\.$/,
     /^ERROR: noisy said so$/,
@@ -312,28 +248,21 @@ const PROVOKED: Readonly<Record<string, readonly RegExp[]>> = {
     /^ERROR: Unable to convert array index 0 from "Object" to "Object"\.$/,
     /^ERROR: Attempted to assign an object into a TypedDictionary\.Value, that does not inherit from 'GDScript'\.$/,
     /^ERROR: Unable to convert value at key "a" from "Object" to "Object"\.$/,
-    // A setter's own reports, which the write's answer carries.
     /^ERROR: health cannot go below zero$/,
     /^WARNING: level is high$/,
   ],
-  // The parse error the refused reload is refused for.
   reload_script: [/^SCRIPT ERROR: Parse Error: Expected parameter name\.$/],
-  // One report for each shader compile the fixture makes fail.
   shader_include_cache: [/^ERROR: Shader compilation failed\.$/],
 };
 
 const SHUT_PORT = 'GDHARNESS_TEST_SHUT_PORT';
-// The port the reconnect fixture keeps shut and then listens on. Set here, before any engine
-// starts, so the leg and a fixture run by name give it the same reserved number: each engine
-// inherits the variables.
+// Set before any engine starts, so the leg and a fixture run by name share the reserved port.
 process.env[SHUT_PORT] = String(await reservePort());
 
-/** Runs one of the fixture scripts in test/support/gd and returns the JSON it reported. */
 function runFixture(godotPath: string, projectDir: string, name: string): unknown {
   const scriptPath = join(projectDir, `${name}.gd`);
   cpSync(join('test', 'support', 'gd', `${name}.gd`), scriptPath);
-  // A fixture is copied to the project root on its own, so anything it preloads by a bare name has
-  // to arrive beside it rather than stay behind in test/support/gd.
+  // A fixture is copied to the project root alone, so what it preloads by bare name must come with it.
   cpSync(join('test', 'support', 'gd', 'checked.gd'), join(projectDir, 'checked.gd'));
 
   const run = runScript(godotPath, projectDir, scriptPath);
@@ -349,19 +278,15 @@ function runFixture(godotPath: string, projectDir: string, name: string): unknow
 }
 
 /**
- * The typing gate: every shipped script parses with an untyped declaration as an error.
- *
- * The count of what was checked is pinned to the files on disk, so a walk that finds nothing
- * cannot pass, and the gate is then shown to bite by planting one untyped script and watching
- * it refuse. A check that only ever says yes has not been shown to be a check.
+ * The typing gate. Its count is pinned to the files on disk, and a planted untyped script shows
+ * it refuses.
  */
 function testTypedGate(godotPath: string, projectDir: string): void {
   const shipped = shippedScripts();
   const fixtures = fixtureScripts();
   assert.ok(shipped.length >= 101, `the package ships GDScript: ${shipped.length} files`);
   assert.ok(fixtures.length >= 36, `the fixtures are GDScript: ${fixtures.length} files`);
-  // The fixtures run under these settings on the engine leg and nowhere else, so a fixture that
-  // discarded a return value passed every local check and failed there.
+  // The fixtures run under these settings on the engine leg only.
   const fixturesDir = join(projectDir, 'fixtures');
   cpSync(join('test', 'support', 'gd'), fixturesDir, { recursive: true });
   try {
@@ -395,12 +320,8 @@ function testTypedGate(godotPath: string, projectDir: string): void {
 }
 
 /**
- * The gdUnit4 runner the package ships, parsed under the same warnings.
- *
- * Apart from the project above because it extends gdUnit4's classes, so it compiles only beside
- * gdUnit4, and gdUnit4's own scripts do not pass every warning: they sit under res://addons, which
- * the engine exempts unless told otherwise, as it is not told here. The runner is loaded from its
- * own path outside the project, as the games start it, where no exemption reaches it.
+ * Kept apart because it extends gdUnit4's classes. It is loaded from outside the project, as the
+ * games start it, where the res://addons exemption does not reach it.
  */
 function testTypedRunner(godotPath: string): void {
   const gdunit = process.env['GDUNIT4_PATH'];
@@ -460,14 +381,10 @@ function testTypedRunner(godotPath: string): void {
   }
 }
 
-/**
- * The dependency walk is the one piece that cannot be called directly: the operations script
- * runs its whole job from _init and prints JSON, so it is driven the way the server drives it.
- */
+/** The operations script runs its whole job from _init, so the walk is driven as the server drives it. */
 function testDependencyWalk(godotPath: string, projectDir: string): void {
   mkdirSync(join(projectDir, 'chain'), { recursive: true });
 
-  // A chain three deep, plus a cycle, so both the depth cut and the cycle detection are hit.
   writeFileSync(join(projectDir, 'chain', 'leaf.gd'), 'extends Node\n');
   writeFileSync(
     join(projectDir, 'chain', 'middle.gd'),
@@ -497,7 +414,6 @@ function testDependencyWalk(godotPath: string, projectDir: string): void {
   assert.ok(middle, 'top should depend on middle');
   assert.ok(get(middle, 'exists'), 'middle should be reported as existing');
 
-  // Recursion is the half that broke when the walk state was six loose arguments.
   const leaf = asArray(get(middle, 'dependencies') ?? []).find(
     (dep) => get(dep, 'path') === 'res://chain/leaf.gd',
   );
@@ -506,7 +422,6 @@ function testDependencyWalk(godotPath: string, projectDir: string): void {
   assert.equal(get(payload, 'summary', 'total_resources'), 1, 'one resource was asked for');
   assert.equal(get(payload, 'summary', 'total_dependencies'), 2, 'the chain has two dependencies');
 
-  // A cycle has to be reported rather than walked forever.
   const cyclicPayload = runOperation(godotPath, projectDir, 'get_dependencies', {
     resource_path: 'res://chain/ouro.gd',
   });
@@ -514,13 +429,11 @@ function testDependencyWalk(godotPath: string, projectDir: string): void {
     asArray(get(cyclicPayload, 'circular_references')).length > 0,
     'the walk should report the cycle it found rather than silently stopping',
   );
-  // The cycle's way back names ouro itself, which is not one of its own dependencies.
   assert.deepEqual(
     [get(cyclicPayload, 'summary', 'total_dependencies'), get(cyclicPayload, 'summary', 'total_references')],
     [1, 2],
     `ouro depends on boros alone: ${JSON.stringify(get(cyclicPayload, 'summary'))}`,
   );
-  // The cycle is marked at boros's reference back, which is the one that closes it.
   assert.deepEqual(
     get(cyclicPayload, 'dependencies', 'res://chain/ouro.gd'),
     [
@@ -533,8 +446,7 @@ function testDependencyWalk(godotPath: string, projectDir: string): void {
     ],
     'ouro is not a dependency of itself',
   );
-  // Counting what boros names past the depth reads boros alone, and not ouro again in turn, which
-  // around a cycle has no end.
+  // Counting past the depth reads boros alone, since reading ouro again has no end around a cycle.
   assert.deepEqual(
     get(
       runOperation(godotPath, projectDir, 'get_dependencies', {
@@ -547,9 +459,8 @@ function testDependencyWalk(godotPath: string, projectDir: string): void {
     [{ path: 'res://chain/boros.gd', exists: true, kind: 'preload', beyond_depth: 1 }],
     'boros names one file the depth kept out',
   );
-  // A cycle is met from a second of its files only when it is walked again, which the depth cutting
-  // the far walk short through the tail does: b is reached nearer, walks a again, and closes the
-  // cycle at b. Still one cycle, listed as the walk first closed it.
+  // A second file of a cycle is met only when walked again, as the depth cut does: b is reached
+  // nearer and closes the cycle at b. It stays one cycle.
   mkdirSync(join(projectDir, 'twice'), { recursive: true });
   for (const [name, loads] of [
     ['both', ['far', 'b']],
@@ -576,8 +487,7 @@ function testDependencyWalk(godotPath: string, projectDir: string): void {
     'the cycle through a and b is listed once',
   );
 
-  // Each way a script names a file, one line naming two of them two ways: read by its line, the
-  // path written beside a preload was answered as preloaded too.
+  // A line naming a file two ways: the path beside a preload was once answered as preloaded too.
   writeFileSync(join(projectDir, 'chain', 'loaded.gd'), 'extends Node\n');
   writeFileSync(
     join(projectDir, 'chain', 'kinds.gd'),
@@ -614,13 +524,10 @@ function testDependencyWalk(godotPath: string, projectDir: string): void {
     `each file by how it is named: ${JSON.stringify(kinds)}`,
   );
 
-  // addons/ is project content and often shipping content, so it is walked like anything
-  // else. What the walk leaves out by default is the engine's own res://. space.
+  // addons/ is project content, so it is walked. Only the engine's own res://. space is left out.
   mkdirSync(join(projectDir, 'addons', 'fixture'), { recursive: true });
   writeFileSync(join(projectDir, 'addons', 'fixture', 'helper.gd'), 'extends Node\n');
-  // The engine-internal path is loaded at run time rather than preloaded: the walk reads source
-  // text, while a preload of a file that does not exist is a parse error every later fixture
-  // that loads the project's scripts would trip over.
+  // Loaded at run time, since a preload of a missing file is a parse error for every later fixture.
   writeFileSync(
     join(projectDir, 'chain', 'shipping.gd'),
     'extends Node\n\nconst Helper = preload("res://addons/fixture/helper.gd")\n\n\nfunc _cache() -> Variant:\n\treturn load("res://.godot/fixture_cache.gd")\n',
@@ -648,14 +555,9 @@ function testDependencyWalk(godotPath: string, projectDir: string): void {
 }
 
 /**
- * Whether add_export_preset finds the templates of the preset's own platform, read from a copy of
- * the engine marked self-contained, so the templates directory is one this fixture fills.
- *
- * The directory is one per engine version and holds whichever platforms were installed into it.
- * Its being there was taken as the templates being installed, so an engine with only the Windows
- * templates answered yes for a Linux preset whose export then failed for want of them. The engine
- * legs run these fixtures on Linux and Windows only, so testASelfContainedEngineKeepsItsTemplates
- * in the regressions holds the macOS bundle.
+ * Whether add_export_preset finds the templates of the preset's own platform. The templates
+ * directory is per engine version, so its existing does not mean every platform is installed.
+ * The macOS bundle is held by testASelfContainedEngineKeepsItsTemplates.
  */
 function checkTemplatesArePerPlatform(godotPath: string, projectDir: string): void {
   const home = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-contained-'));
@@ -709,12 +611,7 @@ function checkTemplatesArePerPlatform(godotPath: string, projectDir: string): vo
   }
 }
 
-/**
- * Runs one operation the way the server runs it, and returns the JSON object it printed.
- *
- * `scriptPath` defaults to the copy inside the project. The server runs the one in its own
- * package instead, from outside the project entirely, which is what testInstalledLayout passes.
- */
+/** `scriptPath` defaults to the project's copy. The server runs its package's, from outside the project. */
 function runOperation(
   godotPath: string,
   projectDir: string,
@@ -728,11 +625,8 @@ function runOperation(
   if (run.status !== 0) {
     throw failedRun(operation, run, output);
   }
-  // Anything on stderr from an operation that succeeded is the engine complaining about
-  // something the operation did, a leaked object or a resource still in use at exit included,
-  // and the server hands every such line on to the caller. So an operation that passes here is
-  // one that answers cleanly. The lines marking when it began and answered are the script's own,
-  // and the only ones, with what it set aside between its aside marks, which the server drops.
+  // Stderr from a successful operation is the engine complaining, and the server passes it on, so a
+  // clean answer is asserted. The script's own begin and answer lines and its aside lines are dropped.
   let aside = false;
   const complaints = run.stderr
     .split(/\r?\n/)
@@ -757,16 +651,9 @@ interface OperationRun {
   stdout: string;
   stderr: string;
   ms: number;
-  /** What the operation wrote to its answer file, or null when it wrote none. */
   answer: unknown;
 }
 
-/**
- * One operation run the way the server runs it, whatever it answers.
- *
- * `scriptPath` defaults to the copy inside the project. The server runs the one in its own
- * package instead, from outside the project entirely, which is what testInstalledLayout passes.
- */
 function runOperationScript(
   godotPath: string,
   projectDir: string,
@@ -793,7 +680,6 @@ function runOperationScript(
   };
 }
 
-/** The exit status, output and answer of an operation that is expected to refuse. */
 function runRefusedOperation(
   godotPath: string,
   projectDir: string,
@@ -803,7 +689,6 @@ function runRefusedOperation(
   return runOperationScript(godotPath, projectDir, operation, params);
 }
 
-/** A scene with one node of each shape the scene operations are asked to work on. */
 function writeFixtureScene(projectDir: string): void {
   writeFileSync(
     join(projectDir, 'fixture_scene.tscn'),
@@ -822,7 +707,6 @@ function writeFixtureScene(projectDir: string): void {
   );
 }
 
-/** An importable resource and the .import sidecar the import operations read and write. */
 function writeImportedResource(projectDir: string): void {
   writeFileSync(join(projectDir, 'art.png'), 'fixture bytes, never decoded');
   writeFileSync(
@@ -846,11 +730,8 @@ function writeImportedResource(projectDir: string): void {
 }
 
 /**
- * Drives the operations the server can ask for, through the dispatch, against the engine.
- *
- * Each one is asserted on something only it produces. A tool that answers rather than fails is
- * the failure mode here: every one of these builds a plausible-looking dictionary, so a module
- * wired to the wrong place, or a payload that lost a key, reads as success without this.
+ * Each operation is asserted on something only it produces, since a wrong wiring or a lost key
+ * still builds a plausible dictionary.
  */
 function testOperations(godotPath: string, projectDir: string): void {
   const rig: OperationsRig = {
@@ -879,7 +760,6 @@ function testOperations(godotPath: string, projectDir: string): void {
   checksInheritance(rig);
 }
 
-/** What the phases of the operations case share: the project, its settings file and the dispatch. */
 interface OperationsRig {
   godotPath: string;
   projectDir: string;
@@ -888,10 +768,6 @@ interface OperationsRig {
   named: (entries: unknown, name: string) => unknown;
 }
 
-/**
- * A rewritten project.godot keeps the header the editor writes and every line it did not touch,
- * in the order the file had them.
- */
 function keptWhole(original: string, rewritten: string, what: string): void {
   assert.match(rewritten, /^; Engine configuration file\.$/m, `${what} should keep the editor's header`);
   const rewrittenLines = rewritten.split('\n');
@@ -903,9 +779,7 @@ function keptWhole(original: string, rewritten: string, what: string): void {
   }
 }
 
-/** Script authoring through the dispatch, then the analysis of what it wrote. Answers the hero's uid. */
 function checksScriptCreation({ godotPath, projectDir, operation }: OperationsRig): unknown {
-  // GDScript authoring, then the analysis of what it wrote.
   const created = operation('create_script', {
     script_path: 'made/hero.gd',
     class_name: 'FixtureHero',
@@ -922,8 +796,7 @@ function checksScriptCreation({ godotPath, projectDir, operation }: OperationsRi
   const heroSource = readFileSync(join(projectDir, 'made', 'hero.gd'), 'utf8');
   assert.match(heroSource, /^class_name FixtureHero/m, 'the class_name should be written first');
   assert.match(heroSource, /func change_state/, 'the state_machine template should be the one used');
-  // The editor writes a .uid beside a script it makes, and a headless engine writes none until an
-  // import, so a check tracking the sidecars failed on every script made here.
+  // A headless engine writes no .uid until an import, so the check does not track sidecars.
   const heroUid = get(created, 'uid');
   assert.match(String(heroUid), /^uid:\/\/[a-z0-9]+$/, 'the answer names the uid it wrote');
   assert.equal(
@@ -937,12 +810,8 @@ function checksScriptCreation({ godotPath, projectDir, operation }: OperationsRi
   assert.equal(get(returned, 'uid'), leftUid, 'a sidecar already there is the uid the engine reads');
   assert.equal(readFileSync(join(projectDir, 'made', 'returned.gd.uid'), 'utf8'), `${leftUid}\n`);
 
-  // Every template has to parse in the strictest project there is, which this one is: a
-  // template that trips a warning there is a script the tool wrote that the engine refuses.
-  // The operation loads what it wrote and says so, and anything it printed on the way is
-  // stderr the run above refuses.
-  // Given no extends, each takes the class it is written for: the resource template on the default
-  // of Node wrote a script that did not parse.
+  // Every template must parse in the strictest project. Given no extends, each takes the class it is
+  // written for: the resource template on the default Node did not parse.
   for (const [template, base] of [
     ['singleton', 'Node'],
     ['state_machine', 'Node'],
@@ -954,7 +823,7 @@ function checksScriptCreation({ godotPath, projectDir, operation }: OperationsRi
       script_path: `made/${template}_template.gd`,
       template: template === 'none' ? '' : template,
     });
-    // No class_name was given, so none is read, which is null rather than an empty name.
+    // No class_name was given, so none is read: null, not an empty name.
     assert.deepEqual(
       [get(made, 'parses'), get(made, 'extends'), get(made, 'class_name')],
       [true, base, null],
@@ -969,7 +838,7 @@ function checksScriptCreation({ godotPath, projectDir, operation }: OperationsRi
       `the ${template} template names no gdharness tool`,
     );
   }
-  // Its doc comment straight below the header, where Godot reads it as the class's.
+  // Read as the class's doc when straight below the header.
   assert.match(
     readFileSync(join(projectDir, 'made', 'resource_template.gd'), 'utf8'),
     /^extends Resource\n## Data kept in a \.tres file/,
@@ -1000,7 +869,6 @@ function checksScriptCreation({ godotPath, projectDir, operation }: OperationsRi
   );
   const broken = runRefusedOperation(godotPath, projectDir, 'create_script', {
     script_path: 'made/broken.gd',
-    // With an inner class whose own extends is not the script's.
     content:
       'class_name FixtureBroken\nextends Node2D\n\n\nfunc _ready() -> void:\n\tvar loose = 1\n\n\nclass Inner:\n\textends Resource\n',
   });
@@ -1013,7 +881,7 @@ function checksScriptCreation({ godotPath, projectDir, operation }: OperationsRi
     JSON.stringify(broken.answer),
   );
   assert.match(broken.stderr, /loose/, 'the reason is on stderr, where the server reads it from');
-  // Gone again before the resave below walks the project, which would trip over it.
+  // Removed before the resave below walks the project.
   rmSync(join(projectDir, 'made', 'broken.gd'));
   const nameless = runRefusedOperation(godotPath, projectDir, 'create_script', {
     script_path: 'made/nameless.gd',
@@ -1026,7 +894,6 @@ function checksScriptCreation({ godotPath, projectDir, operation }: OperationsRi
   );
   rmSync(join(projectDir, 'made', 'nameless.gd'));
 
-  // Content is the whole file: written as sent, header and all, and read back from what was parsed.
   const whole = 'class_name FixtureWhole\nextends Sprite2D\n\n\nfunc _ready() -> void:\n\tpass\n';
   const wrote = operation('create_script', { script_path: 'made/whole.gd', content: whole });
   assert.equal(readFileSync(join(projectDir, 'made', 'whole.gd'), 'utf8'), whole, 'the file is the content');
@@ -1049,8 +916,7 @@ function checksScriptCreation({ godotPath, projectDir, operation }: OperationsRi
   );
   assert.ok(!existsSync(join(projectDir, 'made', 'doubled.gd')), 'and nothing is written');
 
-  // A header that cannot compile is refused before anything is written. FixtureHero is in no class
-  // list yet, since nothing has rebuilt one since hero.gd was made, so it is found in the script.
+  // Refused before anything is written. FixtureHero is in no class list yet, so it is found in the script.
   for (const [file, header, said] of [
     [
       'taken',
@@ -1080,11 +946,9 @@ function checksScriptCreation({ godotPath, projectDir, operation }: OperationsRi
   return heroUid;
 }
 
-/** Additions that would break a script are refused and leave it as it was. */
 function checksRefusedScriptAdditions({ godotPath, projectDir, operation }: OperationsRig): void {
-  // An addition that would break a script that parses is the engine's to find, the base class's
-  // members and a body that does not compile among it, and the script is left as it was. One that
-  // does not parse yet is written to, since the addition can be what mends it.
+  // The engine judges an addition to a script that parses, and the script is left as it was. One that
+  // does not parse yet is written to, since the addition can mend it.
   const plain = 'extends Node2D\n\n\nfunc _ready() -> void:\n\tpass\n';
   operation('create_script', { script_path: 'made/plain.gd', content: plain });
   for (const [modification, reason] of [
@@ -1133,7 +997,6 @@ function checksRefusedScriptAdditions({ godotPath, projectDir, operation }: Oper
   assert.equal(get(mended.answer, 'parses'), true, `${JSON.stringify(mended.answer)} ${mended.stderr}`);
   rmSync(join(projectDir, 'made', 'unmended.gd'));
 
-  // The first variable is set apart from the header above it, and the second sits with the first.
   operation('create_script', {
     script_path: 'made/bare.gd',
     content: 'extends Node\nsignal hit\n\n\nfunc _ready() -> void:\n\thit.emit()\n',
@@ -1156,10 +1019,8 @@ function checksRefusedScriptAdditions({ godotPath, projectDir, operation }: Oper
   );
   rmSync(join(projectDir, 'made', 'bare.gd'));
 
-  // A class doc comment stays with the header it documents: Godot reads the `##` lines straight
-  // below `extends` as the class's, and a signal or a variable put between them took them over. A
-  // signal is set apart by a blank line from the header above it and from a variable below it.
-  // Each body uses what the call adds, so the script parses once the additions are in and not before.
+  // A class doc comment stays with its header, so a signal or variable never goes between them.
+  // Each body uses what the call adds, so the script parses only once the additions are in.
   const ready = (body: string): string => `\n\nfunc _ready() -> void:\n\t${body}\n`;
   for (const [content, modifications, expected] of [
     [
@@ -1195,10 +1056,8 @@ function checksRefusedScriptAdditions({ godotPath, projectDir, operation }: Oper
   }
 }
 
-/** modify_script adds members and keeps the result parsing. */
 function checksScriptModifications({ godotPath, projectDir, operation }: OperationsRig): void {
-  // What gets written has to parse where an untyped declaration is an error, which the
-  // autoload check further down proves by booting the project with this script as one.
+  // Written code must parse where an untyped declaration is an error, as the autoload check below proves.
   const modified = operation('modify_script', {
     script_path: 'made/hero.gd',
     modifications: [
@@ -1212,7 +1071,6 @@ function checksScriptModifications({ godotPath, projectDir, operation }: Operati
   });
   assert.equal(get(modified, 'total_modifications'), 6, 'every modification should be applied');
   assert.equal(get(modified, 'parses'), true, 'and what they made parses under every warning');
-  // Each line answered is where the declaration is in the file written.
   const onTheirLines = (answer: unknown): void => {
     const written = readFileSync(join(projectDir, 'made', 'hero.gd'), 'utf8').split('\n');
     const keywords: Record<string, string> = {
@@ -1232,8 +1090,7 @@ function checksScriptModifications({ godotPath, projectDir, operation }: Operati
     }
   };
   onTheirLines(modified);
-  // The function first and the others above it after, so a number taken at the moment of placing
-  // is two short for the function, and the variable moves when the signal goes in above it.
+  // The function goes first and the others above it, so a number taken when placing is two short.
   onTheirLines(
     operation('modify_script', {
       script_path: 'made/hero.gd',
@@ -1246,7 +1103,6 @@ function checksScriptModifications({ godotPath, projectDir, operation }: Operati
   );
   const modifiedSource = readFileSync(join(projectDir, 'made', 'hero.gd'), 'utf8');
 
-  // One addition that cannot be made refuses the call, and the file is left as it was.
   const refused = runRefusedOperation(godotPath, projectDir, 'modify_script', {
     script_path: 'made/hero.gd',
     modifications: [
@@ -1267,9 +1123,8 @@ function checksScriptModifications({ godotPath, projectDir, operation }: Operati
     modifiedSource,
     'and nothing is written',
   );
-  // A name the script already declares, or one the call adds twice, is refused before anything is
-  // written. A second variable of a name was written and did not parse, and a second function of a
-  // name behind it was written with nothing said, since the engine reports only its first error.
+  // Refused before anything is written: a second variable of a name did not parse, and a second
+  // function was written silently, since the engine reports only its first error.
   const duplicated = runRefusedOperation(godotPath, projectDir, 'modify_script', {
     script_path: 'made/hero.gd',
     modifications: [
@@ -1312,7 +1167,6 @@ function checksScriptModifications({ godotPath, projectDir, operation }: Operati
     'a function with no return type returns void',
   );
 
-  // A constant goes in typed, after the header and the signals, and on the line it is answered at.
   const constant = operation('modify_script', {
     script_path: 'made/hero.gd',
     modifications: [{ type: 'add_constant', name: 'FLOOR', defaultValue: '0' }],
@@ -1321,7 +1175,6 @@ function checksScriptModifications({ godotPath, projectDir, operation }: Operati
   onTheirLines(constant);
 }
 
-/** The lines a modification lands on, and the analysis of the script it left. */
 function checksScriptLineEdits({ projectDir, operation, named }: OperationsRig): void {
   const withConstant = readFileSync(join(projectDir, 'made', 'hero.gd'), 'utf8');
   assert.match(withConstant, /^const FLOOR: int = 0$/m, withConstant);
@@ -1332,9 +1185,8 @@ function checksScriptLineEdits({ projectDir, operation, named }: OperationsRig):
       constantAt < lines.findIndex((line) => line.startsWith('var ')),
     `the constant sits after the header and before the variables:\n${withConstant}`,
   );
-  // Set apart from the header and from the variables as the style guide groups them, below the
-  // class's own documentation, which a constant above would take over, and joined to the constants
-  // already there. One went in directly under extends, against the header with no blank line.
+  // Grouped as the style guide has them, below the class's documentation, which a constant above would
+  // take over.
   const spacedConstants: [string, string][] = [
     [
       'extends Node\n\nvar score: int = 0\n',
@@ -1368,10 +1220,9 @@ function checksScriptLineEdits({ projectDir, operation, named }: OperationsRig):
     );
   }
 
-  // Functions are spaced the way gdstyle and gdformat write them, two blank lines on each side counting those
-  // already there, and the file still ends with a newline. One placed after _ready goes above the
-  // doc comment and the annotation line of the function that follows, not between them and it. The
-  // comment indented in _ready's body is the end of that body and stays there.
+  // Functions get two blank lines each side, and the file ends with a newline. One placed after _ready
+  // goes above the doc comment and annotation of the next function. A comment indented in _ready's body
+  // stays with that body.
   const spacedPath = join(projectDir, 'made', 'spaced.gd');
   writeFileSync(
     spacedPath,
@@ -1421,7 +1272,7 @@ function checksScriptLineEdits({ projectDir, operation, named }: OperationsRig):
     'float',
     'the parser should read the type off the variable that was just added',
   );
-  // Files walked a_ before z_ declare their classes the other way round, so the order is the sort's.
+  // Walked a_ before z_ they declare classes the other way round, so the order is the sort's.
   writeFileSync(join(projectDir, 'made', 'a_listed.gd'), 'class_name ZListed\nextends RefCounted\n');
   writeFileSync(join(projectDir, 'made', 'z_listed.gd'), 'class_name AListed\nextends RefCounted\n');
   const declared = asArray(get(operation('list_script_classes', {}), 'classes'));
@@ -1449,9 +1300,9 @@ function checksScriptLineEdits({ projectDir, operation, named }: OperationsRig):
   rmSync(countedPath);
   assert.deepEqual(counts, [3, 3, 2, 0], 'a script counts the lines it holds');
 
-  // A `##` block documents the class above its class_name or extends line, or above a blank line
-  // before any member, and otherwise the member directly below it, past a line of annotations
-  // alone. A blank line in between leaves it documenting nothing, and one in a body is a comment.
+  // A `##` block documents the class above class_name or extends, or above a blank line before any
+  // member, else the member below it past annotation lines. A blank line between leaves it documenting
+  // nothing.
   const documentedPath = join(projectDir, 'made', 'documented.gd');
   writeFileSync(
     documentedPath,
@@ -1510,9 +1361,7 @@ function checksScriptLineEdits({ projectDir, operation, named }: OperationsRig):
   rmSync(documentedPath);
 }
 
-/** Project settings, including the value serialisers on both the way in and the way out. */
 function checksProjectSettings({ godotPath, projectDir, operation }: OperationsRig): void {
-  // Project settings, including the value serialisers on both the way in and the way out.
   const name = operation('get_project_setting', { setting: 'application/config/name' });
   assert.equal(get(name, 'exists'), true);
   assert.equal(get(name, 'value'), 'GdharnessEngineFixture');
@@ -1521,7 +1370,7 @@ function checksProjectSettings({ godotPath, projectDir, operation }: OperationsR
     [false, ''],
     `a name the project set is not at the default, which it names: ${JSON.stringify(name)}`,
   );
-  // Registered by the engine, so it exists whether or not project.godot says anything of it.
+  // Registered by the engine, so it exists whether or not project.godot names it.
   const width = operation('get_project_setting', { setting: 'display/window/size/viewport_width' });
   assert.deepEqual(
     [get(width, 'exists'), get(width, 'at_default'), get(width, 'default_value')],
@@ -1536,8 +1385,7 @@ function checksProjectSettings({ godotPath, projectDir, operation }: OperationsR
   assert.equal(get(written, 'was_new'), true);
   assert.equal(get(written, 'was_default'), false, 'a setting nobody registers has no default');
   assert.equal(get(written, 'saved'), true);
-  // A setting the engine registers is there at its default before any file sets it, which is new to
-  // the file all the same, and one the file sets is not.
+  // A setting the engine registers is there at its default, yet new to the file.
   const described = operation('set_project_setting', {
     setting: 'application/config/description',
     value: 'A fixture',
@@ -1573,9 +1421,7 @@ function checksProjectSettings({ godotPath, projectDir, operation }: OperationsR
     'and a setting nothing registers has no default to be at',
   );
 
-  // JSON has one number type, so an int setting was written as "50.0" and every reader cast it
-  // back: the tool said 50, the editor said 50, and only the file in the commit said otherwise.
-  // The file is the assertion for that reason.
+  // JSON has one number type, so an int was once written as "50.0" and read back cast. The file is the assertion.
   const counted = operation('set_project_setting', {
     setting: 'debug/file_logging/max_log_files',
     value: 50,
@@ -1597,7 +1443,7 @@ function checksProjectSettings({ godotPath, projectDir, operation }: OperationsR
     /max_log_files is declared as int, which holds whole numbers, and 50\.5 would be cut to fit/,
     `the refusal should say why:\n${truncated.stderr.trim()}`,
   );
-  // A word for a number is a different refusal: nothing would be cut, it cannot become one at all.
+  // A word for a number cannot become one at all, which is a different refusal.
   const worded = runRefusedOperation(godotPath, projectDir, 'set_project_setting', {
     setting: 'debug/file_logging/max_log_files',
     value: 'many',
@@ -1613,7 +1459,6 @@ function checksProjectSettings({ godotPath, projectDir, operation }: OperationsR
     /^file_logging\/max_log_files=50$/m,
     'and a refused write leaves the file as it was',
   );
-  // An enum setting takes the name its menu shows, and a name it lacks is refused with its names.
   const filter = 'rendering/textures/canvas_textures/default_texture_filter';
   const nearest = operation('set_project_setting', { setting: filter, value: 'Nearest' });
   assert.equal(get(nearest, 'new_value'), 0, `Nearest is 0: ${JSON.stringify(nearest)}`);
@@ -1634,12 +1479,9 @@ function checksProjectSettings({ godotPath, projectDir, operation }: OperationsR
   operation('unset_project_setting', { setting: filter });
 }
 
-/** A write to project.godot keeps the order its sections and keys had. */
 function checksProjectSettingOrder({ projectFile, operation }: OperationsRig): void {
-  // The engine writes each section's keys in the order it registered them, and an engine running a
-  // script registers them in another order than the editor, so a one-setting change moved lines
-  // nobody touched. The file is turned around here, sections and the keys in each, which is an
-  // order the engine would not write, and every write after this has to keep it.
+  // An engine running a script registers keys in another order than the editor. The file is turned
+  // around here, which the engine would not write, and every later write has to keep it.
   const turnedAround = (file: string): string => {
     const [preamble = '', ...sections] = file.split(/\n(?=\[)/);
     const reversed = sections.map((section) => {
@@ -1673,7 +1515,7 @@ function checksProjectSettingOrder({ projectFile, operation }: OperationsRig): v
   );
   assert.equal(readFileSync(projectFile, 'utf8'), handOrdered, 'and the file is left byte for byte');
   assert.equal(get(unchanged, 'note'), undefined, 'a value the file holds needs no word on defaults');
-  // A default the file has no line for is unchanged too, and said, since a caller looked for the line.
+  // A default the file has no line for is unchanged too, and said.
   const atDefault = operation('set_project_setting', {
     setting: 'internationalization/locale/fallback',
     value: 'en',
@@ -1711,13 +1553,9 @@ function checksProjectSettingOrder({ projectFile, operation }: OperationsRig): v
     'a new section is added whole and nothing else moves',
   );
 
-  // Every write to project.godot goes through the engine's own save, which keeps the header
-  // the editor writes and every line it did not touch, in the order the file had them, so from
-  // here on a round trip has to give the bytes back and an addition has to keep every line that
-  // was there.
+  // Every write goes through the engine's save, so a round trip has to give the bytes back.
 
-  // A setting nothing declares has no type to fit a number to, and JSON sends every number as a
-  // float, so a whole one was written as 800.0. One named like a declared setting is said to be.
+  // A setting nothing declares has no type, and JSON sends every number as a float, so 800 was written 800.0.
   const beforeNew = readFileSync(projectFile, 'utf8');
   const widht = operation('set_project_setting', {
     setting: 'display/window/size/viewport_widht',
@@ -1736,7 +1574,6 @@ function checksProjectSettingOrder({ projectFile, operation }: OperationsRig): v
     `a section nothing declares has nothing to be near: ${JSON.stringify(own)}`,
   );
   assert.match(readFileSync(projectFile, 'utf8'), /^\[fixture_game\]\n\ntempo=3$/m);
-  // The way back from a misspelt set: unset takes the line out, and every other line stays as it was.
   const unwritten = operation('unset_project_setting', { setting: 'display/window/size/viewport_widht' });
   assert.deepEqual(
     [get(unwritten, 'removed'), get(unwritten, 'old_value'), get(unwritten, 'default_value')],
@@ -1767,8 +1604,6 @@ function checksProjectSettingOrder({ projectFile, operation }: OperationsRig): v
     JSON.stringify(nothing),
   );
   assert.equal(readFileSync(projectFile, 'utf8'), unsaid, 'and an unset of a line not there writes nothing');
-  // A write of the base value with an override beside it says which builds still read the override,
-  // and one with none says nothing of overrides.
   const unoverridden = operation('set_project_setting', {
     setting: 'display/window/size/viewport_width',
     value: 700,
@@ -1790,9 +1625,8 @@ function checksProjectSettingOrder({ projectFile, operation }: OperationsRig): v
   writeFileSync(projectFile, beforeNew);
 }
 
-/** Autoloads written into project.godot by hand. */
 function checksAutoloads({ godotPath, projectDir, projectFile, operation, named }: OperationsRig): void {
-  // Autoloads are written into project.godot by hand, so the round trip is the only proof.
+  // Written by hand, so the round trip is the only proof.
   const beforeAutoload = readFileSync(projectFile, 'utf8');
   const added = operation('add_autoload', { name: 'Hero', path: 'made/hero.gd' });
   assert.equal(get(added, 'action'), 'added');
@@ -1808,7 +1642,7 @@ function checksAutoloads({ godotPath, projectDir, projectFile, operation, named 
     [true, true, true],
     'the leading asterisk makes the name global',
   );
-  // Without the asterisk it still loads, which is why it is listed as enabled and not global.
+  // Without the asterisk it still loads, so it is listed as enabled and not global.
   const quiet = operation('add_autoload', { name: 'Quiet', path: 'made/hero.gd', global: false });
   assert.deepEqual([get(quiet, 'enabled'), get(quiet, 'global')], [true, false], JSON.stringify(quiet));
   assert.match(
@@ -1827,8 +1661,8 @@ function checksAutoloads({ godotPath, projectDir, projectFile, operation, named 
   });
   assert.equal(disabled.answer, null, 'an autoload cannot be added disabled, since it would load anyway');
   assert.match(disabled.stderr, /global: false keeps its name out of the global scope/, disabled.stderr);
-  // A name every script would then reach the autoload by instead of what it names now: an autoload
-  // called Input turned each Input.is_action_pressed into a call on the autoload.
+  // A name every script would reach the autoload by: one called Input turned each Input.is_action_pressed
+  // into a call on it.
   const beforeClash = readFileSync(projectFile, 'utf8');
   const clashes = [
     ['Input', 'it is the engine class Input, and every script naming Input would reach the autoload instead'],
@@ -1852,7 +1686,6 @@ function checksAutoloads({ godotPath, projectDir, projectFile, operation, named 
     `each name is refused with its reason: ${JSON.stringify(clashes)}`,
   );
   assert.equal(readFileSync(projectFile, 'utf8'), beforeClash, 'and nothing was written for any of them');
-  // Any identifier the editor takes, which is one in Unicode.
   operation('add_autoload', { name: 'Mönch', path: 'made/hero.gd' });
   assert.ok(named(get(operation('list_autoloads', {}), 'autoloads'), 'Mönch'), 'a Unicode name is taken');
   assert.equal(get(operation('remove_autoload', { name: 'Mönch' }), 'removed'), true);
@@ -1863,7 +1696,7 @@ function checksAutoloads({ godotPath, projectDir, projectFile, operation, named 
     'adding then removing an autoload should give project.godot back byte for byte',
   );
 
-  // The main scene is a project setting with a file behind it, so both halves are checked.
+  // The main scene is a setting with a file behind it, so both halves are checked.
   writeFixtureScene(projectDir);
   const notAScene = runRefusedOperation(godotPath, projectDir, 'set_main_scene', {
     scene_path: 'made/hero.gd',
@@ -1880,8 +1713,7 @@ function checksAutoloads({ godotPath, projectDir, projectFile, operation, named 
     'res://fixture_scene.tscn',
   );
 
-  // Scripts and a scene and nothing the engine imports: none counted, and said why rather than
-  // left to read as a walk that found nothing.
+  // None counted, and said why, so it does not read as a walk that found nothing.
   const nothingImported = operation('get_import_status', {});
   assert.equal(get(nothingImported, 'summary', 'total'), 0, 'scripts and scenes are not imported');
   assert.match(
@@ -1890,7 +1722,6 @@ function checksAutoloads({ godotPath, projectDir, projectFile, operation, named 
     `and the answer says so: ${JSON.stringify(nothingImported)}`,
   );
 
-  // The import pipeline reads and writes the .import sidecar, which is a ConfigFile.
   writeImportedResource(projectDir);
   const status = operation('get_import_status', { include_up_to_date: true });
   assert.equal(get(status, 'summary', 'total'), 1, 'the one importable resource should be found');
@@ -1915,10 +1746,9 @@ function checksAutoloads({ godotPath, projectDir, projectFile, operation, named 
   );
 }
 
-/** Import options are read and written through the sidecar file. */
 function checksImportOptions({ godotPath, projectDir, operation }: OperationsRig): void {
-  // An option holding an engine type is read tagged and written back as that type. Straight into
-  // JSON it came back as the text "(1, 2, 3)", and writing that back put a string in the sidecar.
+  // An engine-typed option is read tagged and written back as that type. Straight through JSON it
+  // came back as the text "(1, 2, 3)".
   const sidecarFile = join(projectDir, 'art.png.import');
   writeFileSync(
     sidecarFile,
@@ -1943,8 +1773,7 @@ function checksImportOptions({ godotPath, projectDir, operation }: OperationsRig
     wrong.stderr,
   );
   assert.equal(readFileSync(sidecarFile, 'utf8'), kept, 'and the sidecar is left as it was');
-  // Only the importer knows its options, so one the sidecar does not hold is written for the
-  // reimport to judge. Read with a default, the missing key put an engine error in the output.
+  // Only the importer knows its options. A missing key read with a default put an engine error in the output.
   const unlisted = runOperationScript(godotPath, projectDir, 'set_import_options', {
     resource_path: 'art.png',
     options: { 'compress/mod': 1 },
@@ -1952,7 +1781,6 @@ function checksImportOptions({ godotPath, projectDir, operation }: OperationsRig
   assert.deepEqual(get(unlisted.answer, 'changed', 'compress/mod'), { now: 1 }, unlisted.stderr);
   assert.doesNotMatch(unlisted.stderr, /Couldn't find the given section/, 'read without an engine error');
   writeFileSync(sidecarFile, kept);
-  // A sidecar whose source has gone takes options nothing will ever apply.
   writeFileSync(
     join(projectDir, 'gone.png.import'),
     '[remap]\n\nimporter="texture"\n\n[params]\n\ncompress/mode=0\n',
@@ -1967,8 +1795,7 @@ function checksImportOptions({ godotPath, projectDir, operation }: OperationsRig
     orphan.stderr,
     /res:\/\/gone\.png is not on disk, so there is nothing its import options apply to/,
   );
-  // A misspelt path is offered what was likely meant: the file of the same name beside it for a
-  // misspelt extension, which has no file of its own extension to be near, else the nearest name.
+  // A misspelt extension has no file of its own extension to be near, so the same-name file is offered.
   const misspeltExtension = runRefusedOperation(godotPath, projectDir, 'get_import_options', {
     resource_path: 'art.pgn',
   });
@@ -1986,12 +1813,10 @@ function checksImportOptions({ godotPath, projectDir, operation }: OperationsRig
 
   assert.equal(
     get(operation('get_import_status', { resource_path: 'art.png' }), 'resources', 0, 'status'),
-    // A sidecar the engine never wrote has no uid and no recorded hash, and the editor imports it.
     'needs_reimport',
   );
 
-  // A file with no sidecar has not been imported only if the engine imports that kind of file.
-  // A scene was answered as needing an import, and asking for its options as not imported yet.
+  // A file with no sidecar is unimported only if the engine imports that kind of file. A scene is not.
   const statusOf = (path: string): unknown[] => {
     const one = get(operation('get_import_status', { resource_path: path }), 'resources', 0);
     return [get(one, 'status'), get(one, 'reason')];
@@ -2006,9 +1831,8 @@ function checksImportOptions({ godotPath, projectDir, operation }: OperationsRig
   writeFileSync(join(projectDir, 'fresh.png'), '');
   writeFileSync(join(projectDir, 'model.blend'), '');
   writeFileSync(join(projectDir, 'layers.psd'), '');
-  // A sidecar with no source beside it, once under the .gdignore and once where the engine looks.
-  // The whole-project listing is what a reimport reads its missingSource from, and asking about one
-  // path never walks: the first is not the engine's, and the second, listed, shows the walk ran.
+  // Once under the .gdignore and once where the engine looks. Asking about one path never walks, so
+  // the listed one shows the walk ran.
   const orphanSidecar = '[remap]\n\nimporter="texture"\n';
   writeFileSync(join(projectDir, 'kept_out', 'packed.png.import'), orphanSidecar);
   writeFileSync(join(projectDir, 'stray.png.import'), orphanSidecar);
@@ -2040,8 +1864,6 @@ function checksImportOptions({ godotPath, projectDir, operation }: OperationsRig
       /res:\/\/fresh\.png has not been imported yet, so it has no import file: project_import reimport imports it with the importer's defaults and writes that file/,
       freshOptions.stderr,
     );
-    // Named by health and validation both, the one under the .gdignore, the one the engine has no
-    // importer for and the one only Blender imports left out.
     const neverImported =
       'res://fresh.png has never been imported, so nothing can load it until project_import reimport imports it';
     const resources = get(operation('get_project_health', {}), 'checks', 'resources');
@@ -2063,7 +1885,6 @@ function checksImportOptions({ godotPath, projectDir, operation }: OperationsRig
   }
 }
 
-/** Scene import options are refused, and export presets are read and written. */
 function checksExportPresets({ godotPath, projectDir, operation }: OperationsRig): void {
   const sceneOptions = runRefusedOperation(godotPath, projectDir, 'get_import_options', {
     resource_path: 'fixture_scene.tscn',
@@ -2091,7 +1912,6 @@ function checksExportPresets({ godotPath, projectDir, operation }: OperationsRig
     'a project with no export presets should be warned about',
   );
 
-  // A preset added as the editor's Export dialog adds one, then listed as the editor saved it.
   const presetsFile = join(projectDir, 'export_presets.cfg');
   const desktop = operation('add_export_preset', {
     preset: 'Desktop',
@@ -2135,7 +1955,6 @@ function checksExportPresets({ godotPath, projectDir, operation }: OperationsRig
     ],
     `the list reads templates as add_preset does: ${JSON.stringify(presetList)}`,
   );
-  // A preset named answers its options as the file holds them, so a set can be read back.
   const optionsRead = operation('list_export_presets', { preset: 'Desktop Debug' });
   assert.match(
     presetsText,
@@ -2197,14 +2016,11 @@ function checksExportPresets({ godotPath, projectDir, operation }: OperationsRig
   rmSync(presetsFile);
 }
 
-/** The health score and the reverse dependency search. */
 function checksProjectDiagnostics({ projectDir, operation }: OperationsRig): void {
-  // Diagnostics: the health score and the reverse dependency search.
   const health = operation('get_project_health', {});
   assert.match(asString(get(health, 'grade')), /^[A-F]$/);
   assert.ok(asNumber(get(health, 'checks', 'scripts', 'total_scripts')) > 0, 'the project has scripts in it');
-  // A category passes when it found nothing, and what it found is listed as an issue: every one said
-  // passed beside its own failures, and issues was always empty.
+  // A category passes when it found nothing, and what it found is listed as an issue.
   for (const [category, check] of Object.entries(asObject(get(health, 'checks')))) {
     const details = asArray(get(check, 'details'));
     assert.equal(get(check, 'passed'), details.length === 0, `${category}: ${JSON.stringify(check)}`);
@@ -2218,9 +2034,7 @@ function checksProjectDiagnostics({ projectDir, operation }: OperationsRig): voi
     }
   }
 
-  // Only faults fail a check. The fixture keeps no res://scenes, res://scripts or res://assets and has
-  // no export presets, which failed two checks and cost a grade: a layout Godot's own guidance
-  // advises against, and presets a project in the making has no need of yet.
+  // Only faults fail a check. A layout without res://scenes or export presets is not one.
   assert.equal(
     get(health, 'checks', 'structure', 'passed'),
     true,
@@ -2251,7 +2065,7 @@ function checksProjectDiagnostics({ projectDir, operation }: OperationsRig): voi
   const unnoted = notedCount(operation('get_project_health', {}));
   const unvalidated = validatedIssues();
   const noted = join(projectDir, 'noted_for_later.gd');
-  // An addon's notes are its authors' work, so one there moves neither count.
+  // An addon's notes are its authors' work, so they move neither count.
   const addonNoted = join(projectDir, 'addons', 'vendored', 'noted_upstream.gd');
   mkdirSync(dirname(addonNoted), { recursive: true });
   writeFileSync(addonNoted, 'extends Node\n\n\n# TODO: upstream work\nfunc later() -> void:\n\tpass\n');
@@ -2279,7 +2093,7 @@ function checksProjectDiagnostics({ projectDir, operation }: OperationsRig): voi
     rmSync(join(projectDir, 'addons', 'vendored'), { recursive: true, force: true });
   }
 
-  // A main scene named by a UID nothing resolves is said to be that, not a file that does not exist.
+  // A UID nothing resolves is said to be that, not a missing file.
   operation('set_project_setting', { setting: 'application/run/main_scene', value: 'uid://b0gusb0gusb0g' });
   try {
     const unresolved = operation('get_project_health', {});
@@ -2297,7 +2111,6 @@ function checksProjectDiagnostics({ projectDir, operation }: OperationsRig): voi
     });
   }
 
-  // A preset asked about is looked for, rather than logged and passed over.
   const presetless = operation('validate_project', { preset: 'Nope' });
   assert.equal(get(presetless, 'valid'), false, JSON.stringify(presetless));
   assert.ok(asArray(get(presetless, 'checks_performed')).includes('export_preset'));
@@ -2308,9 +2121,7 @@ function checksProjectDiagnostics({ projectDir, operation }: OperationsRig): voi
     JSON.stringify(presetless),
   );
 
-  // The chain the dependency walk was pointed at is also what refers to leaf.gd, and each
-  // reference says how: middle.gd preloads it. Written here as dependencyWalk writes them, so the
-  // case reads the same files when it runs on its own.
+  // Written as dependencyWalk writes them, so the case reads the same files run on its own.
   mkdirSync(join(projectDir, 'chain'), { recursive: true });
   writeFileSync(join(projectDir, 'chain', 'leaf.gd'), 'extends Node\n');
   writeFileSync(
@@ -2326,8 +2137,7 @@ function checksProjectDiagnostics({ projectDir, operation }: OperationsRig): voi
   assert.equal(get(usages, 'summary', 'by_kind', 'preload'), 1);
   assert.equal(get(usages, 'class_name'), null, 'leaf.gd declares no class_name');
 
-  // A script with a class_name is referred to by that name, which no path search finds: one
-  // script extends it, another instances it, and a scene attaches it by path.
+  // A script with a class_name is referred to by that name, which no path search finds.
   writeFileSync(join(projectDir, 'made', 'knight.gd'), 'extends FixtureHero\n');
   writeFileSync(
     join(projectDir, 'made', 'spawner.gd'),
@@ -2349,15 +2159,10 @@ function checksProjectDiagnostics({ projectDir, operation }: OperationsRig): voi
   assert.deepEqual(kinds.get('res://made/spawner.gd'), ['class_name', 'class_name']);
   assert.deepEqual(kinds.get('res://made/hero.tscn'), ['ext_resource']);
   assert.equal(get(byName, 'summary', 'files_with_usages'), 3);
-
-  // The global class list, rebuilt from the scripts on disk over a stale one, then read back
-  // by a fresh engine: the file is only right if the engine itself lists the classes from it.
 }
 
-/** The class cache is rebuilt, and a stale entry is told apart from one whose script is gone. */
 function checksTheClassCache({ godotPath, projectDir, operation }: OperationsRig, heroUid: unknown): void {
-  // The stale entry names a script that is there but declares no class: one whose script is gone
-  // is dropped as every engine starts, before the rebuild could read it.
+  // A script that is gone is dropped as every engine starts, before the rebuild could read it.
   writeFileSync(join(projectDir, 'made', 'squire.gd'), 'class_name FixtureSquire\nextends FixtureHero\n');
   const stale = join(projectDir, 'made', 'stale.gd');
   writeFileSync(stale, 'extends Node\n');
@@ -2381,8 +2186,8 @@ function checksTheClassCache({ godotPath, projectDir, operation }: OperationsRig
   assert.equal(get(known, 'classes', 'Stale'), undefined, 'the stale entry is gone');
   rmSync(stale);
 
-  // Another language's classes are kept while their files are there: the rebuild reads GDScript
-  // only and writes the list whole, so a C# project's global classes were dropped and called removed.
+  // The rebuild reads GDScript only and writes the list whole, so another language's classes are kept
+  // while their files are there.
   const cacheFile = join(projectDir, '.godot', 'global_script_class_cache.cfg');
   const csharp = (className: string, path: string): string =>
     `{\n"base": &"Node",\n"class": &"${className}",\n"icon": "",\n"is_abstract": false,\n"is_tool": false,\n"language": &"C#",\n"path": "${path}"\n}`;
@@ -2394,7 +2199,6 @@ function checksTheClassCache({ godotPath, projectDir, operation }: OperationsRig
   try {
     const refreshed = operation('refresh_class_cache', {});
     assert.deepEqual(get(refreshed, 'carried'), ['Foe'], JSON.stringify(refreshed));
-    // Dropped as the engine started, so the rebuild never saw it: the server answers it as removed.
     assert.doesNotMatch(readFileSync(cacheFile, 'utf8'), /"Lost"/, 'one whose file has gone is dropped');
     assert.match(
       readFileSync(cacheFile, 'utf8'),
@@ -2410,17 +2214,12 @@ function checksTheClassCache({ godotPath, projectDir, operation }: OperationsRig
     );
   }
 
-  // A script the engine has never imported has no .uid beside it, and the answer says which of the
-  // two it is rather than returning an empty string for both. This used to sit next to a call to
-  // resave_resources, which walked the project writing every scene and script back: the assertion
-  // here recorded that the resave minted no UID, while the assertion above it took that same
-  // operation's `scripts_resaved` count as correct. Both were true about the engine and the pair
-  // was still wrong, because nothing asked what a caller reads `scripts_resaved: 1` as meaning.
-  // create_script writes the sidecar, so the script here is written as a file edit writes one.
+  // A script the engine never imported has no .uid, and the answer says which of the two it is. The
+  // script is written as a file edit writes it, since create_script writes the sidecar.
   writeFileSync(join(projectDir, 'made', 'unimported.gd'), 'extends Node\n');
   const absent = operation('get_uid', { resource_path: 'made/unimported.gd' });
   rmSync(join(projectDir, 'made', 'unimported.gd'));
-  // The file is there and only its uid is not. exists: false was read as the file being gone.
+  // Only the uid is missing: exists: false was read as the file being gone.
   assert.deepEqual([get(absent, 'uid'), Object.hasOwn(asObject(absent), 'exists')], [null, false]);
   assert.equal(get(absent, 'file'), 'res://made/unimported.gd');
   assert.match(
@@ -2434,9 +2233,7 @@ function checksTheClassCache({ godotPath, projectDir, operation }: OperationsRig
     [false, heroUid],
     'the sidecar create_script wrote is the uid the engine reads',
   );
-  // Every other kind keeps its UID somewhere else, and refresh_uids makes none of them: a scene in its
-  // header and an imported file in its import file. All were answered as having no .uid, with
-  // refresh_uids named as what would make one.
+  // A scene keeps its UID in its header and an imported file in its import file, so neither has a .uid.
   writeFileSync(
     join(projectDir, 'uid_scene.tscn'),
     '[gd_scene format=3 uid="uid://c4c550daekhi1"]\n\n[node name="S" type="Node"]\n',
@@ -2480,14 +2277,10 @@ function checksTheClassCache({ godotPath, projectDir, operation }: OperationsRig
       rmSync(join(projectDir, file), { force: true });
     }
   }
-
-  // Plugins: the shipped addons are installed and none is enabled until one is asked for.
 }
 
-/** Plugins are enabled and disabled in the list project.godot holds. */
 function checksPlugins({ projectDir, projectFile, operation, named }: OperationsRig): void {
-  // The enabled list in project.godot is an engine expression the editor reads, so what was
-  // written is read back through the same file rather than trusted from the answer.
+  // The enabled list is an engine expression, so it is read back from the file rather than trusted.
   const plugins = operation('list_plugins', {});
   assert.equal(get(plugins, 'addons_directory_exists'), true);
   assert.equal(get(named(get(plugins, 'plugins'), 'gdharness_editor'), 'enabled'), false);
@@ -2510,7 +2303,6 @@ function checksPlugins({ projectDir, projectFile, operation, named }: Operations
   const enabled = operation('list_plugins', {});
   assert.equal(get(named(get(enabled, 'plugins'), 'gdharness_editor'), 'enabled'), true);
   assert.equal(get(enabled, 'enabled_count'), 1);
-  // Whether project.godot was written, as every project_settings write answers it.
   const enabledAgain = operation('enable_plugin', { plugin_name: 'gdharness_editor' });
   assert.deepEqual([get(enabledAgain, 'action'), get(enabledAgain, 'saved')], ['already_enabled', false]);
 
@@ -2528,9 +2320,7 @@ function checksPlugins({ projectDir, projectFile, operation, named }: Operations
     'enabling then disabling a plugin should give project.godot back byte for byte',
   );
 
-  // A plugin one folder down is a plugin to the editor, which loads it from the path in the list.
-  // Read through a pattern for one folder, it was never listed, and enabling any other plugin wrote
-  // the list back without it.
+  // A plugin one folder down is a plugin to the editor. A one-folder pattern never listed it.
   const nested = join(projectDir, 'addons', 'pack', 'sub');
   mkdirSync(nested, { recursive: true });
   writeFileSync(join(nested, 'plugin.cfg'), '[plugin]\n\nname="Nested"\nscript="nested.gd"\n');
@@ -2549,7 +2339,6 @@ function checksPlugins({ projectDir, projectFile, operation, named }: Operations
       `and it is listed, enabled: ${JSON.stringify(both)}`,
     );
     assert.equal(get(both, 'enabled_but_missing'), undefined, 'every enabled plugin is there');
-    // An entry whose folder has gone is one the editor fails to load at every start.
     rmSync(join(projectDir, 'addons', 'pack'), { recursive: true, force: true });
     const gone = operation('list_plugins', {});
     assert.deepEqual(
@@ -2564,8 +2353,7 @@ function checksPlugins({ projectDir, projectFile, operation, named }: Operations
     rmSync(join(projectDir, 'addons', 'pack'), { recursive: true, force: true });
   }
 
-  // A plugin the editor will not load is still enabled, since its script can be put right before
-  // the editor starts, and the answer says what the editor will find.
+  // Still enabled, since its script can be put right before the editor starts.
   const unloadable: Array<[string, string, string]> = [
     [
       'broken',
@@ -2614,9 +2402,7 @@ function checksPlugins({ projectDir, projectFile, operation, named }: Operations
   }
 }
 
-/** Input actions, which are stored as an engine expression. */
 function checksInputActions({ godotPath, projectDir, projectFile, operation }: OperationsRig): void {
-  // Input actions, which are stored as an engine expression rather than as JSON.
   const beforeAction = readFileSync(projectFile, 'utf8');
   const action = operation('add_input_action', {
     action_name: 'fixture_jump',
@@ -2626,7 +2412,7 @@ function checksInputActions({ godotPath, projectDir, projectFile, operation }: O
   assert.equal(get(action, 'events', 0, 'keycode'), 32, 'Space is KEY_SPACE');
   assert.equal(get(action, 'events', 0, 'ctrl_pressed'), true);
   keptWhole(beforeAction, readFileSync(projectFile, 'utf8'), 'adding an input action');
-  // Read back, the binding says what it is: a bare resource said InputEventKey and nothing else.
+  // A bare resource said InputEventKey and nothing else.
   const boundTo = get(
     operation('get_project_setting', { setting: 'input/fixture_jump' }),
     'value',
@@ -2642,7 +2428,6 @@ function checksInputActions({ godotPath, projectDir, projectFile, operation }: O
   assert.equal(get(action, 'was_new'), true, JSON.stringify(action));
   assert.equal(get(action, 'old_events'), undefined, JSON.stringify(action));
 
-  // Adding an action that exists rebinds it: the old events go, and the answer says what they were.
   const rebound = operation('add_input_action', {
     action_name: 'fixture_jump',
     events: [{ type: 'key', keycode: 'W' }],
@@ -2666,8 +2451,7 @@ function checksInputActions({ godotPath, projectDir, projectFile, operation }: O
     JSON.stringify(rebound),
   );
   assert.match(String(get(oldEvents[0], 'text')), /Space/, JSON.stringify(rebound));
-  // One of the engine's own actions, which only add_input_action can change, has the engine's
-  // bindings until then, and those are what it answers as replaced.
+  // The engine's own actions have its bindings until add_input_action changes them.
   const beforeUi = readFileSync(projectFile, 'utf8');
   const accept = operation('add_input_action', {
     action_name: 'ui_accept',
@@ -2678,8 +2462,6 @@ function checksInputActions({ godotPath, projectDir, projectFile, operation }: O
     asArray(get(accept, 'old_events')).some((event) => String(get(event, 'text')).includes('Enter')),
     `the engine binds ui_accept to Enter: ${JSON.stringify(accept)}`,
   );
-  // What project.godot holds, the project's own and an engine action it rebinds, and none of the
-  // engine's that it leaves alone.
   const actions = asArray(get(operation('list_input_actions', {}), 'actions'));
   const listedAction = (actionName: string): unknown =>
     actions.find((entry) => get(entry, 'name') === actionName);
@@ -2699,8 +2481,7 @@ function checksInputActions({ godotPath, projectDir, projectFile, operation }: O
     undefined,
     `an engine action left alone is not listed: ${JSON.stringify(actions)}`,
   );
-  // A rebind naming no deadzone keeps the action's own. A key can be bound by where it sits. Every
-  // event is bound to every device, as the editor binds it, so a second joypad reaches it.
+  // Every event is bound to every device, as the editor binds it, so a second joypad reaches it.
   const physical = operation('add_input_action', {
     action_name: 'fixture_jump',
     events: [
@@ -2726,7 +2507,6 @@ function checksInputActions({ godotPath, projectDir, projectFile, operation }: O
     `a physical binding reads back as one: ${JSON.stringify(relisted)}`,
   );
   assert.equal(get(relisted, 'events', 1, 'device'), undefined, JSON.stringify(relisted));
-  // An event a file binds to one device says which, as the editor's binding to every device does not.
   writeFileSync(
     projectFile,
     boundEverywhere.replace(jumpLine, jumpLine.replace('"device":-1,', '"device":2,')),
@@ -2740,7 +2520,6 @@ function checksInputActions({ godotPath, projectDir, projectFile, operation }: O
     JSON.stringify(onePad),
   );
   writeFileSync(projectFile, beforeUi);
-  // A name the Input Map would refuse, and a key no name reaches, are refused with what is taken.
   const quoted = runRefusedOperation(godotPath, projectDir, 'add_input_action', {
     action_name: 'say "hi"',
     events: [{ type: 'key', keycode: 'Space' }],
@@ -2773,8 +2552,7 @@ function checksInputActions({ godotPath, projectDir, projectFile, operation }: O
     events: [{ type: 'key', keycode: 'Qwxz' }],
   });
   assert.match(farOff.stderr, /Unknown key: Qwxz\. A key is named by its letter/, farOff.stderr);
-  // The engine reads a chord as one name, which is a key and its modifiers rather than a key. Its
-  // nearest name is the modifier, so the refusal gives the fields instead.
+  // The engine reads a chord as one name, and its nearest name is the modifier, so the refusal gives the fields.
   const chorded = runRefusedOperation(godotPath, projectDir, 'add_input_action', {
     action_name: 'fixture_dash',
     events: [{ type: 'key', keycode: 'Ctrl+Shift+QuoteLeft' }],
@@ -2784,7 +2562,6 @@ function checksInputActions({ godotPath, projectDir, projectFile, operation }: O
     /Ctrl\+Shift\+QuoteLeft is a key held with modifiers, which are fields of the event: give keycode QuoteLeft with ctrl true and shift true\./,
     chorded.stderr,
   );
-  // The engine drops a part before a + that it reads as no modifier, and answers the key after it.
   for (const keycode of ['Meta+A', 'A+B']) {
     const unchorded = runRefusedOperation(godotPath, projectDir, 'add_input_action', {
       action_name: 'fixture_dash',
@@ -2798,8 +2575,7 @@ function checksInputActions({ godotPath, projectDir, projectFile, operation }: O
       unchorded.stderr,
     );
   }
-  // A field an event needs was given a default, a left click or axis 0 pushed right, and a number the
-  // engine has no button or direction for was written as bound.
+  // A field an event needs once got a default, and a number with no button or direction was written as bound.
   const unbound: [Record<string, unknown>, RegExp][] = [
     [
       { type: 'mouse_button' },
@@ -2856,8 +2632,7 @@ function checksInputActions({ godotPath, projectDir, projectFile, operation }: O
     ],
     JSON.stringify(aimed),
   );
-  // Keys the table leaves out reach the engine's own names, as its default ui_menu binds Menu. An
-  // added event answers as the action list gives it.
+  // Keys the table leaves out reach the engine's own names, as its default ui_menu binds Menu.
   const engineNamed = operation('add_input_action', {
     action_name: 'fixture_menu',
     events: [
@@ -2892,10 +2667,8 @@ function checksInputActions({ godotPath, projectDir, projectFile, operation }: O
   writeFileSync(projectFile, beforeUi);
 }
 
-/** Audio buses live in the AudioServer and survive a run only through the saved layout. */
 function checksAudioBuses({ godotPath, projectDir, operation, named }: OperationsRig): void {
-  // Audio buses live in the AudioServer and only survive the run if the layout is saved. Before any
-  // change there is no layout file, and the setting names its path all the same.
+  // Buses survive a run only if the layout is saved. Before any change the setting names a path with no file.
   assert.equal(
     existsSync(join(projectDir, 'default_bus_layout.tres')),
     false,
@@ -2921,8 +2694,7 @@ function checksAudioBuses({ godotPath, projectDir, operation, named }: Operation
   );
   assert.ok(named(get(buses, 'buses'), 'Master'), 'every project has a Master bus');
   assert.ok(named(get(buses, 'buses'), 'Fixture'), 'the layout was written, so a fresh process sees the bus');
-  // A second bus sending to Master goes in right after it, ahead of the first. Taking the last index
-  // as the new one renamed the first bus and answered with it.
+  // A bus sending to Master goes in right after it. Taking the last index as new renamed the first bus.
   const second = operation('create_audio_bus', { bus_name: 'Second' });
   const layoutNames = (answer: unknown): unknown[] =>
     asArray(get(answer, 'buses')).map((bus) => [get(bus, 'index'), get(bus, 'name'), get(bus, 'send')]);
@@ -2944,7 +2716,6 @@ function checksAudioBuses({ godotPath, projectDir, operation, named }: Operation
   assert.equal(twice.answer, null, 'a name a bus already has is refused');
   assert.match(twice.stderr, /A bus named Fixture already exists, at index 2/, twice.stderr);
 
-  // Set means the slot holds this effect afterwards: added at the end, replaced where one is.
   const effects = (answer: unknown): unknown[] =>
     asArray(get(answer, 'bus', 'effects')).map((effect) => get(effect, 'type'));
   const reverb = operation('set_audio_bus_effect', {
@@ -2959,7 +2730,6 @@ function checksAudioBuses({ godotPath, projectDir, operation, named }: Operation
     [['AudioEffectChorus'], 'AudioEffectReverb', 'AudioEffectChorus'],
     `the effect in the slot is replaced, not pushed along: ${JSON.stringify(chorus)}`,
   );
-  // The chorus tuned as the editor would leave it, then turned off: it keeps its tuning.
   const layoutFile = join(projectDir, 'default_bus_layout.tres');
   writeFileSync(
     layoutFile,
@@ -2995,8 +2765,7 @@ function checksAudioBuses({ godotPath, projectDir, operation, named }: Operation
     beyond.stderr,
   );
 
-  // A bus removed, with one sending to it: that one is sent on to where the removed bus went rather
-  // than left sending to a name nothing has, which the engine reads as Master whatever the chain.
+  // The bus sending to it is sent on to where the removed one went, not left on a name nothing has.
   const child = operation('create_audio_bus', { bus_name: 'Child', parent_bus_index: 1 });
   assert.deepEqual(
     [get(child, 'bus', 'index'), get(child, 'bus', 'send')],
@@ -3016,7 +2785,6 @@ function checksAudioBuses({ godotPath, projectDir, operation, named }: Operation
   );
 }
 
-/** The bus operations refuse what they cannot do, and the class list follows. */
 function checksAudioBusRefusals({
   godotPath,
   projectDir,
@@ -3037,8 +2805,7 @@ function checksAudioBusRefusals({
     absentBus.stderr,
   );
 
-  // An input action removed, and one of the engine's own refused, since clearing it from the file
-  // brings the engine's binding back rather than removing it.
+  // Clearing an engine action from the file brings its binding back, so removal is refused.
   assert.deepEqual(operation('remove_input_action', { action_name: 'fixture_jump' }), {
     action_name: 'fixture_jump',
     removed: true,
@@ -3055,8 +2822,6 @@ function checksAudioBusRefusals({
   const untouchedBinding =
     "ui_accept is one of the engine's own actions, and project.godot does not rebind it, so there is nothing to remove: the engine's binding holds. Rebind it with add_input_action.";
   assert.ok(builtIn.stderr.includes(untouchedBinding), builtIn.stderr);
-  // Rebound, it can go back to the engine's binding, and the refusal says how. The way it names
-  // has to work, so it is taken.
   operation('add_input_action', { action_name: 'ui_accept', events: [{ type: 'key', keycode: 'E' }] });
   const reboundRefused = runRefusedOperation(godotPath, projectDir, 'remove_input_action', {
     action_name: 'ui_accept',
@@ -3082,7 +2847,6 @@ function checksAudioBusRefusals({
     missingAction.stderr,
   );
 
-  // ClassDB, which is the one source of answers that does not touch the project at all.
   const classes = operation('query_classes', { filter: 'camera', category: 'node' });
   assert.ok(asArray(get(classes, 'classes')).includes('Camera2D'));
   assert.ok(
@@ -3090,8 +2854,7 @@ function checksAudioBusRefusals({
     'the filter should exclude something',
   );
 
-  // Every category the schema offers is one the operation knows. The schema offered physics3d and
-  // ui, which were refused, and physics answered the 3D bodies alone.
+  // Every category the schema offers must be one the operation knows. It once offered physics3d and ui, which were refused.
   const offered = asArray(
     get(
       TOOL_SPECS.find((spec) => spec.name === 'editor_classes'),
@@ -3123,13 +2886,11 @@ function checksAudioBusRefusals({
   assert.equal(get(classInfo, 'parent_class'), 'Node2D');
   assert.ok(asNumber(get(classInfo, 'methods_count')) > 0);
   assert.ok(named(get(classInfo, 'properties'), 'zoom'));
-  // Each property says what a new one holds, and a member read says what a new one of the class
-  // asked about holds: Button starts focus_mode, which Control declares, at another value.
+  // Button starts focus_mode, which Control declares, at another value, so a member read gives the class's own default.
   const zoom = asArray(get(classInfo, 'properties')).find((one) => get(one, 'name') === 'zoom');
   assert.deepEqual(get(zoom, 'default'), { _type: 'Vector2', x: 1, y: 1 }, JSON.stringify(zoom));
 }
 
-/** Class information for a node class and the members it inherits. */
 function checksClassInfo({ operation, named }: OperationsRig): void {
   assert.deepEqual(
     [
@@ -3158,9 +2919,8 @@ function checksClassInfo({ operation, named }: OperationsRig): void {
     'and a class that cannot be made has none to give',
   );
 
-  // What a class inherits comes by name under each ancestor, its own members in full: in full, the
-  // inherited members of CharacterBody2D ran to two hundred thousand characters, past what a client
-  // takes in one answer.
+  // Inherited members sit by name under each ancestor, as CharacterBody2D's in full ran to 200,000
+  // characters, past what a client takes in one answer.
   const withInherited = operation('query_class_info', {
     class_name: 'CharacterBody2D',
     include_inherited: true,
@@ -3184,8 +2944,7 @@ function checksClassInfo({ operation, named }: OperationsRig): void {
   const inheritedSize = JSON.stringify(withInherited).length;
   assert.ok(inheritedSize < 40_000, `and the whole answer stays small: ${inheritedSize} characters`);
 
-  // Every type named as well as numbered: the number is the engine's enum, which reads as nothing to
-  // somebody who has not got it to hand. One member for each way a name is arrived at.
+  // Types are named as well as numbered, since the engine's enum number reads as nothing alone.
   const memberOf = (className: string, member: string): unknown =>
     get(operation('query_class_info', { class_name: className, member }), 'found', 0, 'member');
   assert.equal(get(memberOf('Node2D', 'position'), 'type_name'), 'Vector2', 'a value type by its own name');
@@ -3201,14 +2960,12 @@ function checksClassInfo({ operation, named }: OperationsRig): void {
     'Node',
     'an argument named the same way',
   );
-  // A default argument is a value like any other answer's, so a Vector2i is tagged rather than the
-  // text JSON makes of it.
+  // A default argument is tagged like any other value, so a Vector2i is not JSON's text.
   assert.deepEqual(
     get(memberOf('TileMapLayer', 'set_cell'), 'default_args'),
     [-1, { _type: 'Vector2i', x: -1, y: -1 }, 0],
     JSON.stringify(memberOf('TileMapLayer', 'set_cell')),
   );
-  // The flags by name beside the number, which reads as nothing without the engine's enum.
   assert.deepEqual(
     [
       get(memberOf('CharacterBody2D', 'move_and_slide'), 'flag_names'),
@@ -3220,14 +2977,12 @@ function checksClassInfo({ operation, named }: OperationsRig): void {
   );
 }
 
-/** Inheritance of an engine class and the refusals for names a project script declares. */
 function checksInheritance({ godotPath, projectDir, operation }: OperationsRig): void {
   const inheritance = operation('inspect_inheritance', { class_name: 'Node2D' });
   assert.ok(asArray(get(inheritance, 'ancestors')).includes('CanvasItem'));
   assert.ok(asArray(get(inheritance, 'all_descendants')).includes('Camera2D'));
 
-  // A class_name the project declares is not in ClassDB, and "Class not found" for one read as
-  // though the project had no such class. The cache rebuilt above holds FixtureHero.
+  // A project class_name is not in ClassDB, and "Class not found" read as though it did not exist.
   const scripted = runRefusedOperation(godotPath, projectDir, 'query_class_info', {
     class_name: 'FixtureHero',
     project_classes: { FixtureHero: { path: 'res://made/hero.gd', extends: 'Node2D', abstract: false } },
@@ -3245,7 +3000,6 @@ function checksInheritance({ godotPath, projectDir, operation }: OperationsRig):
     /Class not found: FixtureNobody\. Neither the engine nor a project script declares it\./,
     nowhere.stderr,
   );
-  // A letter short of an engine class is offered the class, as the usual miss is a spelling.
   const misspelt = runRefusedOperation(godotPath, projectDir, 'query_class_info', {
     class_name: 'CharacterBody2',
   });
@@ -3254,8 +3008,7 @@ function checksInheritance({ godotPath, projectDir, operation }: OperationsRig):
     /Class not found: CharacterBody2\. The nearest engine classes are CharacterBody2D, CharacterBody3D[,.].* editor_classes reads the engine's ClassDB/,
     misspelt.stderr,
   );
-  // Two letters swapped are still a spelling, and a name sharing only a word is not: NoSuchClass was
-  // offered ClassDB, both holding "class", which scores as high as the swap does.
+  // Two swapped letters are a spelling. A name sharing only the word "class" is not.
   const swapped = runRefusedOperation(godotPath, projectDir, 'query_class_info', { class_name: 'Lable' });
   assert.match(
     swapped.stderr,
@@ -3270,9 +3023,7 @@ function checksInheritance({ godotPath, projectDir, operation }: OperationsRig):
     /Class not found: NoSuchClass\. editor_classes reads the engine's ClassDB/,
     unlike.stderr,
   );
-  // The classes the scripts declare on disk are the ones judged, not the class cache, which lags
-  // them: a class written a moment ago was refused as declared nowhere, and a misspelt one was
-  // offered only engine classes.
+  // The classes the scripts declare on disk are judged, not the lagging class cache.
   const unscanned = runRefusedOperation(godotPath, projectDir, 'query_class_info', {
     class_name: 'FixtureLater',
     project_classes: {
@@ -3297,13 +3048,8 @@ function checksInheritance({ godotPath, projectDir, operation }: OperationsRig):
 }
 
 /**
- * A reference is missing only where the engine would fail to load it, and a missing one is named
- * in the summary as well as in the tree.
- *
- * Two shapes were called missing that load: an ext_resource whose path is stale and whose uid the
- * cache resolves, which is how a file moved outside the editor still loads, and a literal that is
- * a directory or the start of a path a script builds as it runs. A file that is really gone was one
- * `exists: false` deep in the tree, which a caller reading the summary never met.
+ * A reference is missing only where the engine would fail to load it: a stale path whose uid the
+ * cache resolves, a directory, or a literal prefix a script builds on are not.
  */
 function testAReferenceIsMissingOnlyWhereTheEngineMissesIt(godotPath: string, _projectDir: string): void {
   const dir = createProject(godotPath);
@@ -3320,8 +3066,7 @@ function testAReferenceIsMissingOnlyWhereTheEngineMissesIt(godotPath: string, _p
     importAll();
     const uid = readFileSync(join(dir, 'leaf.gd.uid'), 'utf8').trim();
     assert.match(uid, /^uid:\/\/[a-z0-9]+$/, 'the import mints the script a uid');
-    // Moved with its sidecar and imported again, so the cache has the uid at the new place while
-    // the scene still names the old one.
+    // Moved with its sidecar and imported again, so the cache has the uid at the new place.
     mkdirSync(join(dir, 'moved'));
     for (const name of ['leaf.gd', 'leaf.gd.uid']) {
       writeFileSync(join(dir, 'moved', name), readFileSync(join(dir, name)));
@@ -3358,7 +3103,7 @@ function testAReferenceIsMissingOnlyWhereTheEngineMissesIt(godotPath: string, _p
       'res://leaf.gd',
       'with the path the scene still writes',
     );
-    // Asked what uses the old path, the line is no use of it, since the engine loads the moved file.
+    // The line is no use of the old path, since the engine loads the moved file.
     const old = operation('find_resource_usages', { resource_path: 'res://leaf.gd' });
     assert.deepEqual(
       [
@@ -3428,9 +3173,8 @@ function testAReferenceIsMissingOnlyWhereTheEngineMissesIt(godotPath: string, _p
     );
     assert.deepEqual(get(walker, 'summary', 'missing'), [], 'and nothing is missing from it');
 
-    // A uid the project does not know: beside a path that has the file, the engine warns and loads
-    // the path, and loaded on its own it names nothing, which the game reports as an unrecognised
-    // uid at that line. The walk followed the first without a word and passed over the second.
+    // Beside a path that has the file the engine warns and loads the path. Alone it names nothing, which
+    // the game reports as an unrecognised uid.
     writeFileSync(
       join(dir, 'old.tscn'),
       '[gd_scene format=3]\n\n[ext_resource type="Script" uid="uid://c0ld0ldst4le1" path="res://moved/leaf.gd" id="1_leaf"]\n\n[node name="Old" type="Node"]\nscript = ExtResource("1_leaf")\n',
@@ -3483,7 +3227,6 @@ function testAReferenceIsMissingOnlyWhereTheEngineMissesIt(godotPath: string, _p
     rmSync(join(dir, 'old.tscn'));
     rmSync(join(dir, 'badge.gd'));
 
-    // A folder is refused as one, in both directions, where it was refused as a file not there.
     for (const [name, asked] of [
       ['get_dependencies', 'res://moved'],
       ['find_resource_usages', 'res://moved/'],
@@ -3495,7 +3238,6 @@ function testAReferenceIsMissingOnlyWhereTheEngineMissesIt(godotPath: string, _p
       );
     }
 
-    // A path nothing is at is refused with the files of its kind nearest it, or every one of few.
     assert.match(
       runRefusedOperation(godotPath, dir, 'get_dependencies', { resource_path: 'res://stagee.tscn' }).stderr,
       /Resource file does not exist: res:\/\/stagee\.tscn\. The nearest \.tscn file is res:\/\/stage\.tscn\./,
@@ -3509,7 +3251,7 @@ function testAReferenceIsMissingOnlyWhereTheEngineMissesIt(godotPath: string, _p
         .stderr,
       /Resource file does not exist: res:\/\/glow\.gdshader, and nothing in the project refers to it\. The project holds no \.gdshader file\./,
     );
-    // A gone file something still refers to is searched for, since that is what is asked of one.
+    // A gone file something still refers to is searched for, since that is what is asked.
     const gone = operation('find_resource_usages', { resource_path: 'res://gone.png' });
     assert.deepEqual(
       [
@@ -3522,8 +3264,7 @@ function testAReferenceIsMissingOnlyWhereTheEngineMissesIt(godotPath: string, _p
       [false, [['res://stage.tscn', ['ext_resource']]]],
       JSON.stringify(gone),
     );
-    // Every operation that reads a named file refuses one that is not there the same way. A script
-    // named unlike the operations and addons this project carries, which are scripts of it too.
+    // A script named unlike the operations and addons this project carries, which are scripts of it too.
     writeFileSync(join(dir, 'zebra_pen.gd'), 'extends Node\n');
     writeFileSync(join(dir, 'keeper.gd'), 'class_name Keeper\nextends Node\n');
     importAll();
@@ -3540,7 +3281,6 @@ function testAReferenceIsMissingOnlyWhereTheEngineMissesIt(godotPath: string, _p
         { resource_path: 'res://stagee.tscn' },
         `File does not exist: res://stagee.tscn. ${nearStage}`,
       ],
-      // A misspelt extension has no file of its own extension to be near.
       [
         'get_uid',
         { resource_path: 'res://stage.tcsn' },
@@ -3567,7 +3307,7 @@ function testAReferenceIsMissingOnlyWhereTheEngineMissesIt(godotPath: string, _p
         { script_path: 'res://zebra_pn.gd' },
         `Script file does not exist: res://zebra_pn.gd. ${nearZebra}`,
       ],
-      // A scene was read as a script with nothing in it that extends RefCounted.
+      // A scene was once read as a script that extends RefCounted.
       [
         'get_script_info',
         { script_path: 'res://stage.tscn' },
@@ -3583,7 +3323,6 @@ function testAReferenceIsMissingOnlyWhereTheEngineMissesIt(godotPath: string, _p
         { script_path: 'res://notes.txt' },
         'res://notes.txt is not a GDScript file, and script_info reads .gd files only.',
       ],
-      // A class name given where the path goes.
       [
         'get_script_info',
         { script_path: 'Timer' },
@@ -3625,10 +3364,8 @@ function testAReferenceIsMissingOnlyWhereTheEngineMissesIt(godotPath: string, _p
 }
 
 /**
- * A file claiming the uid of the one asked about is no use of it. A resource copied with its header
- * declares the same uid, and the reverse walk answered the copy's header line as a use by path, of
- * the original asked about the copy and of the copy asked about the original, while nothing said two
- * files claimed one uid. An import sidecar claims a uid the same way.
+ * A file claiming the uid of the one asked about is no use of it: a copy's header declares the
+ * same uid, and an import sidecar claims one the same way.
  */
 function testAFileClaimingTheSameUidIsNoUse(godotPath: string, _projectDir: string): void {
   const dir = createProject(godotPath);
@@ -3665,7 +3402,6 @@ function testAFileClaimingTheSameUidIsNoUse(godotPath: string, _projectDir: stri
         `${asked}: used by the scene alone, with the files claiming its uid named apart: ${JSON.stringify(used)}`,
       );
     }
-    // A file whose uid nothing else claims answers no such list.
     writeFileSync(join(dir, 'look_copy.tres'), '[gd_resource type="StyleBoxFlat" format=3]\n\n[resource]\n');
     rmSync(join(dir, 'badge.png.import'));
     const alone = operation('find_resource_usages', { resource_path: 'res://look.tres' });
@@ -3677,11 +3413,8 @@ function testAFileClaimingTheSameUidIsNoUse(godotPath: string, _projectDir: stri
 }
 
 /**
- * A setting a run's override file sets is answered with the project's value, beside the file's. A
- * run lays res://override.cfg and then the file application/config/project_settings_override names
- * over project.godot, and the editor lays neither. A game keeping a player's window size in user://
- * had that size answered headless as the project's own setting, and a set of the same value answered
- * unchanged and wrote nothing to a project.godot that held no line for it.
+ * A run lays res://override.cfg and the file project_settings_override names over project.godot,
+ * and the editor lays neither, so its setting is answered with the project's value beside the file's.
  */
 function testASettingARunLaysOverIsNotTheProjects(godotPath: string, _projectDir: string): void {
   const dir = createProject(godotPath);
@@ -3745,13 +3478,8 @@ function testASettingARunLaysOverIsNotTheProjects(godotPath: string, _projectDir
 }
 
 /**
- * A uid is followed to the file declaring it before the project has been imported, as on a fresh
- * clone or a CI checkout, where the engine has no uid cache until its first import.
- *
- * The walk asked only the cache, so every uid named no file: a scene moved outside the editor was
- * missing under its old path with its uid called unknown, which is wrong for every project that
- * has not been opened yet. Each place a file declares its uid is used once: a scene's header, a
- * script's .uid sidecar and an image's import sidecar.
+ * A uid is followed to the file declaring it before any import, as on a fresh clone where the engine
+ * has no uid cache. Each place a uid is declared is used once: scene header, .uid sidecar, import sidecar.
  */
 function testAUidIsFollowedBeforeAnyImport(godotPath: string, _projectDir: string): void {
   const dir = createProject(godotPath);
@@ -3827,8 +3555,7 @@ function testAUidIsFollowedBeforeAnyImport(godotPath: string, _projectDir: strin
       'the operations ran on a project the engine has never imported',
     );
 
-    // Imported, then moved with its sidecar: the cache names a path with no file, and the file
-    // declaring the uid is where the next import puts it.
+    // The cache names a path with no file, and the declaring file is where the next import puts it.
     const run = spawnSyncHidden(godotPath, ['--headless', '--path', dir, '--import'], {
       encoding: 'utf8',
       timeout: 180_000,
@@ -3858,14 +3585,9 @@ function testAUidIsFollowedBeforeAnyImport(godotPath: string, _projectDir: strin
 }
 
 /**
- * An import is judged by content: what it built is there, its source is the one it recorded, and a
- * scene depends on every image it names.
- *
- * File times cannot judge it. Compared by time, 64 glTF scenes imported before their textures, and
- * so untextured, all read as up to date. Comparing more times was wrong the other way: 31 images an
- * installer rewrote byte for byte read as changed. And 33 correct scenes read as built before their
- * textures, because a texture a 3D scene uses is reimported compressed after the scene. Everything
- * here is imported by the engine itself with --import, so the files are the ones the editor writes.
+ * An import is judged by content, not file times: times read 64 untextured scenes as current and
+ * 31 byte-identical images as changed. A texture a 3D scene uses is reimported after the scene.
+ * The engine itself imports everything here with --import.
  */
 function testAnImportIsJudgedByWhatItWasBuiltFrom(godotPath: string, _projectDir: string): void {
   const dir = createProject(godotPath);
@@ -3886,21 +3608,18 @@ function testAnImportIsJudgedByWhatItWasBuiltFrom(godotPath: string, _projectDir
     writeFileSync(join(dir, 'models', 'hut.gltf'), JSON.stringify(triangleUsing('tex/wall.png')));
     // Named before its image exists, so the import builds it without one.
     writeFileSync(join(dir, 'models', 'shack.gltf'), JSON.stringify(triangleUsing('tex/later.png')));
-    // Saved materials: one using the image the scenes name, one using another.
     writeFileSync(join(dir, 'models', 'tex', 'stone.png'), solidPng(120, 120, 120));
     mkdirSync(join(dir, 'materials'));
     const material = (image: string): string =>
       `[gd_resource type="StandardMaterial3D" load_steps=2 format=3]\n\n[ext_resource type="Texture2D" path="res://models/tex/${image}" id="1"]\n\n[resource]\nalbedo_texture = ExtResource("1")\n`;
     writeFileSync(join(dir, 'materials', 'trim.tres'), material('wall.png'));
     writeFileSync(join(dir, 'materials', 'stone.tres'), material('stone.png'));
-    // Its material set to the saved one by an import option, so the scene uses the image only
-    // through the material.
+    // Material set by an import option, so the scene uses the image only through it.
     writeFileSync(join(dir, 'models', 'shed.gltf'), JSON.stringify(triangleUsing('tex/wall.png')));
     writeFileSync(
       join(dir, 'models', 'shed.gltf.import'),
       '[remap]\n\nimporter="scene"\ntype="PackedScene"\n\n[params]\n\n_subresources={\n"materials": {\n"Trim": {\n"use_external/enabled": true,\n"use_external/path": "res://materials/trim.tres"\n}\n}\n}\n',
     );
-    // Shaped by a post-import script that swaps its material for one using another image entirely.
     writeFileSync(
       join(dir, 'kit_import.gd'),
       '@tool\nextends EditorScenePostImport\n\n\nfunc _post_import(scene: Node) -> Object:\n\tvar swapped: Material = load("res://materials/stone.tres")\n\tfor found: Node in scene.find_children("*", "MeshInstance3D", true, false):\n\t\tvar mesh: MeshInstance3D = found as MeshInstance3D\n\t\tmesh.mesh.surface_set_material(0, swapped)\n\treturn scene\n',
@@ -3910,16 +3629,14 @@ function testAnImportIsJudgedByWhatItWasBuiltFrom(godotPath: string, _projectDir
       join(dir, 'models', 'kit.gltf.import'),
       '[remap]\n\nimporter="scene"\ntype="PackedScene"\n\n[params]\n\nimport_script/path="res://kit_import.gd"\n',
     );
-    // Its mesh saved to a .mesh file, which holds the material and so the image. The importer keys
-    // a mesh by the file's name and the mesh's.
+    // The .mesh file holds the material and so the image. The importer keys a mesh by file and mesh name.
     writeFileSync(join(dir, 'models', 'barn.gltf'), JSON.stringify(triangleUsing('tex/wall.png', 'Barn')));
     mkdirSync(join(dir, 'meshes'));
     writeFileSync(
       join(dir, 'models', 'barn.gltf.import'),
       '[remap]\n\nimporter="scene"\ntype="PackedScene"\n\n[params]\n\n_subresources={\n"meshes": {\n"barn_Barn": {\n"save_to_file/enabled": true,\n"save_to_file/path": "res://meshes/barn.mesh"\n}\n}\n}\n',
     );
-    // Its material the head of a chain of next passes longer than any cap a walk might set, with
-    // the image at the far end.
+    // The head of a chain of next passes longer than any cap a walk might set.
     const chain = 201;
     mkdirSync(join(dir, 'materials', 'chain'));
     for (let link = 0; link < chain; link++) {
@@ -3937,7 +3654,7 @@ function testAnImportIsJudgedByWhatItWasBuiltFrom(godotPath: string, _projectDir
       join(dir, 'models', 'yard.gltf.import'),
       '[remap]\n\nimporter="scene"\ntype="PackedScene"\n\n[params]\n\n_subresources={\n"materials": {\n"Trim": {\n"use_external/enabled": true,\n"use_external/path": "res://materials/chain/0.tres"\n}\n}\n}\n',
     );
-    // One image for each way an import goes stale, so each is stale for its own reason only.
+    // One image per way an import goes stale, so each is stale for its own reason only.
     const tex = join(dir, 'models', 'tex');
     for (const [name, red] of [
       ['tint', 30],
@@ -3994,7 +3711,7 @@ function testAnImportIsJudgedByWhatItWasBuiltFrom(godotPath: string, _projectDir
     );
     assert.deepEqual(get(shack, 'imported_without'), ['res://models/tex/later.png'], JSON.stringify(shack));
 
-    // Rewritten byte for byte, which moves the time and not the content.
+    // Byte for byte, so the time moves and the content does not.
     const later = Math.floor(Date.now() / 1000) + 60;
     writeFileSync(wall, readFileSync(wall));
     utimesSync(wall, later, later);
@@ -4013,7 +3730,7 @@ function testAnImportIsJudgedByWhatItWasBuiltFrom(godotPath: string, _projectDir
     );
     assert.match(asString(get(edited, 'reason')), /source changed/, JSON.stringify(edited));
 
-    // A texture otherwise current, so only the missing output can make it stale.
+    // Otherwise current, so only the missing output can make it stale.
     const imported = asArray(
       get(operation('get_import_options', { resource_path: 'models/tex/later.png' }), 'deps', 'dest_files'),
     );
@@ -4036,8 +3753,7 @@ function testAnImportIsJudgedByWhatItWasBuiltFrom(godotPath: string, _projectDir
     assert.equal(get(held, 'status'), 'up_to_date', `a resource kept as it is: ${JSON.stringify(held)}`);
     expectStale('models/tex/broken.png', 'failed', /last import failed/, 'an image that would not import');
 
-    // An option set in the sidecar without a reimport, as set_options does. The editor holds the
-    // sidecar's hash from its last import in its filesystem cache.
+    // Set as set_options does, without a reimport. The editor holds the last import's hash in its cache.
     const tintSidecar = join(tex, 'tint.png.import');
     const tintText = readFileSync(tintSidecar, 'utf8');
     assert.match(tintText, /compress\/mode=0/, 'the fixture should change an option the sidecar holds');
@@ -4049,7 +3765,6 @@ function testAnImportIsJudgedByWhatItWasBuiltFrom(godotPath: string, _projectDir
       'an option set without a reimport',
     );
 
-    // Its output rewritten, with the source and the sidecar as the import left them.
     const rugOutput = asString(
       asArray(
         get(operation('get_import_options', { resource_path: 'models/tex/rug.png' }), 'deps', 'dest_files'),
@@ -4064,7 +3779,7 @@ function testAnImportIsJudgedByWhatItWasBuiltFrom(godotPath: string, _projectDir
       'an output changed after its import',
     );
 
-    // A sidecar copied beside a copy of its image. It names the image it was written for.
+    // It names the image it was written for.
     writeFileSync(join(tex, 'twin.png'), readFileSync(join(tex, 'plain.png')));
     writeFileSync(join(tex, 'twin.png.import'), readFileSync(join(tex, 'plain.png.import')));
     expectStale(
@@ -4074,7 +3789,6 @@ function testAnImportIsJudgedByWhatItWasBuiltFrom(godotPath: string, _projectDir
       'a copied sidecar',
     );
 
-    // Its record of the hashes gone, with everything else as the import left it.
     const plainRecord = join(
       dir,
       '.godot',
@@ -4090,8 +3804,7 @@ function testAnImportIsJudgedByWhatItWasBuiltFrom(godotPath: string, _projectDir
       'an import with no record of its hashes',
     );
 
-    // Past the cache from here, since a sidecar with no uid is also a sidecar changed since its
-    // import, and the editor reads the cache first.
+    // Past the cache, since the editor reads it first and a sidecar with no uid also reads as changed.
     const cacheDir = join(dir, '.godot', 'editor');
     const caches = readdirSync(cacheDir).filter((name) => name.startsWith('filesystem_cache'));
     assert.ok(
@@ -4107,8 +3820,6 @@ function testAnImportIsJudgedByWhatItWasBuiltFrom(godotPath: string, _projectDir
     writeFileSync(bareSidecar, bareText.replace(/^uid=.*\n/m, ''));
     expectStale('models/tex/bare.png', 'needs_reimport', /no uid/, 'a sidecar without a uid');
 
-    // Walked for as a whole: a sidecar whose source is gone, and a source of a type the first
-    // import did not meet.
     rmSync(join(tex, 'dropped.png'));
     writeFileSync(join(tex, 'fresh.bmp'), solidBmp());
     const walked = asArray(get(operation('get_import_status', {}), 'resources'));
@@ -4137,7 +3848,6 @@ function testAnImportIsJudgedByWhatItWasBuiltFrom(godotPath: string, _projectDir
   }
 }
 
-/** A 1 by 1 bitmap, 24 bits a pixel. */
 function solidBmp(): Buffer {
   const bytes = Buffer.alloc(58);
   bytes.write('BM', 0, 'ascii');
@@ -4153,7 +3863,6 @@ function solidBmp(): Buffer {
   return bytes;
 }
 
-/** A glTF document of one textured triangle whose image is [uri], with its buffer inline. */
 function triangleUsing(uri: string, meshName?: string): Record<string, unknown> {
   const data = Buffer.alloc(60);
   const values = [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1];
@@ -4187,13 +3896,8 @@ function triangleUsing(uri: string, meshName?: string): Record<string, unknown> 
 }
 
 /**
- * A `.gdignore` is how a project tells the engine a directory is not part of it: nothing under
- * one is imported, so nothing in there is a resource, a dependency or a global class. Both
- * walks have to stop at it, or every answer built on them names files the engine will never
- * load, and a class list holding one sends a game looking for a script it cannot resolve.
- *
- * Each half adds a visible file beside an ignored one and counts, because a walk that had
- * stopped finding anything at all satisfies the absence just as well.
+ * A `.gdignore` marks a directory as outside the project. Each half adds a visible file beside
+ * an ignored one and counts, since a walk that found nothing satisfies the absence too.
  */
 function testAGdignoreStopsTheWalk(godotPath: string, projectDir: string): void {
   const operation = (name: string, params: unknown): unknown =>
@@ -4214,9 +3918,7 @@ function testAGdignoreStopsTheWalk(godotPath: string, projectDir: string): void 
     'the visible script should count and the one under .gdignore should not',
   );
 
-  // An addon gdharness installed is not the project's, told by the marker setup writes and not by
-  // its name. An addon the project wrote is. And a WebP texture is something the engine imports,
-  // which the health check counted as nothing beside five other formats.
+  // An addon gdharness installed is told by the marker setup writes, not its name. A WebP texture is imported by the engine.
   const installed = join(projectDir, 'addons', 'installed_tool');
   const theirs = join(projectDir, 'addons', 'their_tool');
   mkdirSync(installed, { recursive: true });
@@ -4247,8 +3949,7 @@ function testAGdignoreStopsTheWalk(godotPath: string, projectDir: string): void 
     rmSync(join(projectDir, 'made', 'pic.webp.import'), { force: true });
   }
 
-  // Rebuilt from nothing so the answer is the whole list rather than the difference from a
-  // cache that already holds the project's classes.
+  // Rebuilt from nothing, so the answer is the whole list.
   rmSync(join(projectDir, '.godot', 'global_script_class_cache.cfg'), { force: true });
   const added = asArray(get(operation('refresh_class_cache', {}), 'added')).map((name) => asString(name));
   assert.ok(added.includes('FixtureHero'), `the project's own classes are listed: ${added.join(', ')}`);
@@ -4257,7 +3958,6 @@ function testAGdignoreStopsTheWalk(godotPath: string, projectDir: string): void 
     `a class_name under .gdignore is not a global class: ${added.join(', ')}`,
   );
 
-  // The extension walk, which import status is built from.
   const importable = (): number =>
     asNumber(get(operation('get_import_status', { include_up_to_date: true }), 'summary', 'total'));
   const importableBefore = importable();
@@ -4271,12 +3971,8 @@ function testAGdignoreStopsTheWalk(godotPath: string, projectDir: string): void 
 }
 
 /**
- * A folder below the project holding a `project.godot` of its own is another project to the
- * engine, which steps over it and warns that it detected one. Every engine-side walk has to do the
- * same, or its answers name files the engine never loads.
- *
- * Each half puts a visible file beside the nested one and counts it, because a walk that had
- * stopped finding anything at all satisfies the absence just as well.
+ * A folder holding its own `project.godot` is another project to the engine, which steps over it.
+ * Each half puts a visible file beside the nested one and counts it.
  */
 function testANestedProjectStopsTheWalk(godotPath: string, projectDir: string): void {
   const operation = (name: string, params: unknown): unknown =>
@@ -4342,10 +4038,7 @@ function testANestedProjectStopsTheWalk(godotPath: string, projectDir: string): 
   }
 }
 
-/**
- * The test runner lists the files the engine's own scan would, so a nested project's files are not
- * among them. Its own project, because the runner extends gdUnit4's classes.
- */
+/** The runner lists the files the engine's own scan would. Its own project, since it extends gdUnit4. */
 function testTheRunnerListsNoFileOfANestedProject(godotPath: string): void {
   const gdunit = process.env['GDUNIT4_PATH'];
   if (!gdunit || !existsSync(join(gdunit, 'bin', 'GdUnitCmdTool.gd'))) {
@@ -4392,10 +4085,9 @@ function testTheRunnerListsNoFileOfANestedProject(godotPath: string): void {
 }
 
 /**
- * The test runner's walks of res://, and the operations' listings of one folder, pass a folder that
- * lists but does not open without an engine error. Another engine of the same gate can make and remove a folder while a walk is under way,
- * and the gate counts an engine error outside every suite against the run. A link whose target is
- * gone stands for that folder on Windows, and a folder nobody may enter elsewhere.
+ * Walks of res:// pass a folder that lists but does not open, without an engine error. Another
+ * engine of the gate can make and remove a folder mid-walk, and an engine error outside a suite
+ * counts against the run. A link with a gone target is such a folder on Windows.
  */
 function testTheRunnerWalksPastAFolderThatDoesNotOpen(godotPath: string): void {
   const gdunit = process.env['GDUNIT4_PATH'];
@@ -4467,7 +4159,6 @@ function testTheRunnerWalksPastAFolderThatDoesNotOpen(godotPath: string): void {
   }
 }
 
-/** Writes [param files] under [param root], each folder made as it is needed. */
 function writeTreeAt(root: string, files: Readonly<Record<string, string>>): void {
   for (const [path, content] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
@@ -4475,7 +4166,6 @@ function writeTreeAt(root: string, files: Readonly<Record<string, string>>): voi
   }
 }
 
-/** The one `godot.log` under `home`, which is wherever the engine decided `user://` was. */
 function benchLog(home: string): string | null {
   const look = (directory: string): string | null => {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -4495,22 +4185,13 @@ function benchLog(home: string): string | null {
 }
 
 /**
- * A headless operation does not touch the log of a run already going against the project.
- *
- * The engine renames `user://logs/godot.log` when a process starts, so on a project with file
- * logging on, one operation rotated a running bench's log out from under it and the bench went on
- * writing at the offset it still believed it was at. Measured before the fix: the operation's 237
- * bytes, then 964 zero bytes, then the bench's next row. A downstream project found it with
- * `project_settings get`, but nothing about that op is special. Every operation here boots the
- * same way, so the guard belongs where the boot is built rather than on the tool that revealed it.
- *
- * The bench is asserted to have gone on logging, because a bench that died at the first boot
- * leaves a log that is intact in exactly the same way.
+ * A headless operation does not touch the log of a run already going: the engine renames
+ * `user://logs/godot.log` at process start. The bench must be seen to keep logging, since one
+ * that died at the first boot leaves an equally intact log.
  */
 async function testAnOperationLeavesARunningLogAlone(godotPath: string): Promise<void> {
-  // `user://` comes off APPDATA and XDG_DATA_HOME, and off HOME where neither is read: on macOS
-  // this would write into the Godot directory of whoever is running it, and reaching into a real
-  // one is the thing the whole case is about.
+  // `user://` comes off APPDATA and XDG_DATA_HOME, and HOME where neither is read. On macOS this
+  // would write into the real Godot directory of whoever runs it.
   if (process.platform === 'darwin') {
     console.log('the log race is not checked on macOS: user:// cannot be moved off the real HOME');
     return;
@@ -4568,9 +4249,8 @@ async function testAnOperationLeavesARunningLogAlone(godotPath: string): Promise
   );
   const moved = ['APPDATA', 'XDG_DATA_HOME'];
   const saved = new Map(moved.map((variable) => [variable, process.env[variable]]));
-  // Put back, rather than set back: assigning undefined to a variable stores the word "undefined",
-  // and a relative XDG_DATA_HOME is one the engine warns about on stderr in every later operation,
-  // which is how this leaked out of the case that set it and failed a different one.
+  // Put back, not set back: assigning undefined stores "undefined", and a relative XDG_DATA_HOME
+  // makes the engine warn on stderr in every later operation.
   const restore = (): void => {
     for (const [variable, value] of saved) {
       if (value === undefined) {
@@ -4594,8 +4274,7 @@ async function testAnOperationLeavesARunningLogAlone(godotPath: string): Promise
     const before = readFileSync(log, 'utf8');
     assert.match(before, /row 0004/, `the bench should be logging rows: ${before.slice(0, 200)}`);
 
-    // The operation the way the server runs it, pointed at the same project and reading the same
-    // moved user directory, which is what makes the two engines want one file.
+    // Pointed at the same project and moved user directory, so the two engines want one file.
     process.env['APPDATA'] = home;
     process.env['XDG_DATA_HOME'] = home;
     const answered = await runThroughTheServersOwnPath(
@@ -4606,7 +4285,7 @@ async function testAnOperationLeavesARunningLogAlone(godotPath: string): Promise
     );
     assert.ok(answered.ok, `the operation should still answer: ${answered.ok ? '' : answered.message}`);
 
-    // Time for the bench to write past wherever a truncation would have left the end.
+    // Time for the bench to write past where a truncation would have left the end.
     const rows = (logText: string): number => (logText.match(/row \d{4}/g) ?? []).length;
     const grown = Date.now() + 30_000;
     while (rows(readFileSync(log, 'utf8')) <= rows(before) && Date.now() < grown) {
@@ -4640,20 +4319,15 @@ async function testAnOperationLeavesARunningLogAlone(godotPath: string): Promise
     sweep(home);
   }
 
-  // Checked here rather than left to whichever later case the engine happens to warn in. This
-  // leaked once, and what reported it was an operation two cases further on writing a warning
-  // about a relative path to stderr, which named neither the variable's owner nor this case.
+  // Checked here, since a leak surfaces as a warning in a later case that names neither owner.
   for (const [variable, value] of saved) {
     assert.equal(process.env[variable], value, `${variable} should be back as it was, unset included`);
   }
 }
 
 /**
- * An operation that cannot answer has to say so rather than print a payload.
- *
- * The failure path is the half that breaks silently: a module that answers with an empty
- * result and one that answers with a half-built dictionary look alike from the outside until
- * somebody reads the exit status as well as the output.
+ * An operation that cannot answer has to say so: an empty result and a half-built dictionary look
+ * alike until the exit status is read too.
  */
 function testRefusals(godotPath: string, projectDir: string): void {
   const missing = runRefusedOperation(godotPath, projectDir, 'get_script_info', {
@@ -4669,9 +4343,8 @@ function testRefusals(godotPath: string, projectDir: string): void {
 }
 
 /**
- * The server runs the operations script from inside its own package, so the whole directory
- * sits outside the project it is pointed at. Relative preloads resolve against the script
- * rather than against res://, and this is the only test that exercises that layout.
+ * The server runs the script from its own package, outside the project. Relative preloads resolve
+ * against the script, and only this test exercises that layout.
  */
 function testInstalledLayout(godotPath: string, projectDir: string): void {
   const installed = resolve('src/godot/operations/godot_operations.gd');
@@ -4685,13 +4358,8 @@ function testInstalledLayout(godotPath: string, projectDir: string): void {
 }
 
 /**
- * A whole family of settings is answerable in one call, with the type the engine registers for each.
- *
- * Reading one setting by name cannot answer a question about a family, and the engine is the only
- * thing that knows what a family contains, so the way round it was a script written to walk
- * `get_property_list()` and an engine started to run it. The type is the half that matters: this
- * suite's own gate wrote a level over `renamed_in_godot_4_hint`, which is a bool sitting among the
- * warning levels, and nothing looked wrong because 2 is as true as true is.
+ * A family of settings is answerable in one call, with the type the engine registers for each.
+ * The type matters: `renamed_in_godot_4_hint` is a bool among warning levels, and 2 is as true as true.
  */
 function testAFamilyOfSettingsAnswersWithItsTypes(godotPath: string, projectDir: string): void {
   const payload = runOperation(godotPath, projectDir, 'get_project_setting', {
@@ -4705,16 +4373,14 @@ function testAFamilyOfSettingsAnswersWithItsTypes(godotPath: string, projectDir:
     settings.map((entry) => [asString(get(entry, 'setting')), asString(get(entry, 'type'))]),
   );
   assert.equal(byName.get('debug/gdscript/warnings/unsafe_call_argument'), 'int');
-  // The one this exists for: among fifty settings that take a level, it takes a bool.
+  // Among fifty settings that take a level, this one takes a bool.
   assert.equal(byName.get('debug/gdscript/warnings/renamed_in_godot_4_hint'), 'bool');
   assert.equal(byName.get('debug/gdscript/warnings/directory_rules'), 'Dictionary');
 
-  // And a prefix nothing matches is an empty answer rather than an error, because "no settings
-  // start with this" is a fact about the project rather than a fault in the call.
+  // No settings starting with a prefix is a fact about the project, not a fault in the call.
   const none = runOperation(godotPath, projectDir, 'get_project_setting', { prefix: 'nothing/starts/here/' });
   assert.equal(asNumber(get(none, 'count')), 0);
 
-  // A typed array or dictionary is answered with what it holds, as project.godot writes it.
   const typed = createProject(godotPath);
   try {
     appendFileSync(
@@ -4742,7 +4408,6 @@ function testAFamilyOfSettingsAnswersWithItsTypes(godotPath: string, projectDir:
     const kinds = asArray(
       get(runOperation(godotPath, typed, 'get_project_setting', { prefix: 'kinds/' }), 'settings'),
     );
-    // As project.godot lists them, the order a project's own settings are read in.
     assert.deepEqual(
       kinds.map((entry) => [get(entry, 'setting'), get(entry, 'type')]),
       [
@@ -4753,7 +4418,7 @@ function testAFamilyOfSettingsAnswersWithItsTypes(godotPath: string, projectDir:
       ],
       JSON.stringify(kinds),
     );
-    // Godot loads autoloads in the order the file lists them, so the read keeps that order.
+    // Godot loads autoloads in the order the file lists them.
     const autoloads = asArray(
       get(runOperation(godotPath, typed, 'get_project_setting', { prefix: 'autoload/' }), 'settings'),
     );
@@ -4762,7 +4427,6 @@ function testAFamilyOfSettingsAnswersWithItsTypes(godotPath: string, projectDir:
       ['autoload/Zeta', 'autoload/Alpha', 'autoload/Mid'],
       JSON.stringify(autoloads),
     );
-    // The engine's own settings come as it registers them, so the numbered layers count up.
     const layers = asArray(
       get(
         runOperation(godotPath, typed, 'get_project_setting', { prefix: 'layer_names/2d_physics/' }),
@@ -4782,13 +4446,8 @@ function testAFamilyOfSettingsAnswersWithItsTypes(godotPath: string, projectDir:
 
 /**
  * A reverse search finds every way the engine is told to load a file, and nothing that only shares
- * its name.
- *
- * An autoload, the main scene and a plugin's script are named only in project.godot and plugin.cfg,
- * and each was answered as used by nothing, which is the answer a file is deleted on. A relative
- * preload and a scene named by its UID were missed, a node and a string sharing a class's name were
- * counted as uses of it, and the forward walk passed over relative paths and handed a list cut short
- * deep in the walk to a nearer reach of the same file.
+ * its name. Autoloads, the main scene and a plugin script are named only in project.godot and
+ * plugin.cfg, and were once answered as used by nothing.
  */
 function testEveryUseIsFound(godotPath: string): void {
   const dir = createProject(godotPath);
@@ -4804,9 +4463,8 @@ function testEveryUseIsFound(godotPath: string): void {
     );
     writeFileSync(
       join(dir, 'project.godot'),
-      // An input action sharing a class's name is a key written bare, which only the rule that a
-      // class is used by name in code alone keeps from counting. The autoload's name is one no
-      // shipped script's prose holds: named Auto, it was found in an addon comment opening "Auto".
+      // An input action sharing a class's name is a bare key, which only the code-only rule keeps from
+      // counting. The autoload name is one no shipped prose holds: named Auto, it was found in a comment.
       `${readFileSync(join(dir, 'project.godot'), 'utf8')}\n[autoload]\n\nAutoProbe="*res://auto/autoload.gd"\n\n[application]\n\nrun/main_scene="uid://c4c550daekhi1"\n\n[input]\n\nEnemy={\n"deadzone": 0.5,\n"events": []\n}\n`,
     );
     mkdirSync(join(dir, 'addons', 'probe'), { recursive: true });
@@ -4835,8 +4493,7 @@ function testEveryUseIsFound(godotPath: string): void {
       ['res://sub/b.gd'],
       'and the forward walk follows it',
     );
-    // A path a comment names is not a dependency, in any of the three places a comment sits. The
-    // shipped serialisation module's example path was one of every project with the addon.
+    // A path a comment names is not a dependency, in any of the three places a comment sits.
     writeFileSync(
       join(dir, 'sub', 'commented.gd'),
       'extends Node\n## Loads b.gd, as res://sub/ghost_doc.gd once did.\n# res://sub/ghost_line.gd\n' +
@@ -4854,7 +4511,6 @@ function testEveryUseIsFound(godotPath: string): void {
       'a path named in a comment is not walked',
     );
 
-    // A class used by name in code, and only there: a node and a string with the same word are not uses.
     writeFileSync(join(dir, 'enemy.gd'), 'class_name Enemy\nextends Node2D\n');
     writeFileSync(
       join(dir, 'spawner.gd'),
@@ -4866,7 +4522,6 @@ function testEveryUseIsFound(godotPath: string): void {
       { class_name: 1, comment: 1 },
       'the declaration uses it; the string and node do not',
     );
-    // The forward walk follows the same use, and the reverse answer above is the one it has to agree with.
     assert.deepEqual(
       get(operation('get_dependencies', { resource_path: 'spawner.gd' }), 'dependencies', 'res://spawner.gd'),
       [{ path: 'res://enemy.gd', exists: true, by_class: 'Enemy' }],
@@ -4881,7 +4536,6 @@ function testEveryUseIsFound(godotPath: string): void {
       [],
       'a class named in a string, a comment or documentation is not depended on',
     );
-    // script_info structure reads the same uses, so the two tools name the same dependencies.
     const structure = (path: string): unknown[] => {
       const info = operation('get_script_info', { script_path: path });
       return [get(info, 'dependencies'), get(info, 'classes_used')];
@@ -4893,9 +4547,8 @@ function testEveryUseIsFound(godotPath: string): void {
     );
     assert.deepEqual(structure('herald.gd'), [[], []], 'and not one named only in words');
     assert.deepEqual(structure('enemy.gd'), [[], []], 'nor a script for its own name');
-    // A base named by its path, a constant handed to load, and an inner class's base are loaded
-    // as surely as a path written in the call. A constant only printed, or one held in a variable,
-    // is not loaded by name.
+    // A base named by path, a constant handed to load and an inner class's base are loaded. A constant
+    // only printed, or held in a variable, is not.
     writeFileSync(
       join(dir, 'based.gd'),
       [
@@ -4922,8 +4575,8 @@ function testEveryUseIsFound(godotPath: string): void {
     );
     rmSync(join(dir, 'based.gd'));
 
-    // Five deep and a shortcut to the middle: at depth three the middle is first reached two down,
-    // where its list stops short, and then again one down, where it does not.
+    // Five deep with a shortcut to the middle: at depth three the middle is first reached two down,
+    // where its list stops short, and then one down, where it does not.
     for (const [name, next] of [
       ['a', ['b', 'c']],
       ['b', ['c']],
@@ -4952,8 +4605,7 @@ function testEveryUseIsFound(godotPath: string): void {
       [['res://sub/chain_d.gd', ['res://sub/chain_e.gd']]],
       `one down, the middle has its whole list: ${JSON.stringify(walked)}`,
     );
-    // Reached through b and directly, c lists what it loads under b, where it is first reached, and
-    // the second entry says so.
+    // c lists what it loads under b, where it is first reached, and the second entry says so.
     const whole = operation('get_dependencies', { resource_path: 'sub/chain_a.gd' });
     assert.deepEqual(
       [get(whole, 'summary', 'total_dependencies'), get(whole, 'summary', 'total_references')],
@@ -4987,9 +4639,7 @@ function testEveryUseIsFound(godotPath: string): void {
       ],
       'c is listed once',
     );
-    // Each rung loads the next two, so the routes to the top double every two rungs while the
-    // references grow by two a rung. Listed under every route, the tree for thirty rungs did not
-    // finish.
+    // The routes double every two rungs while references grow by two, so listing every route did not finish.
     const rungs = 30;
     mkdirSync(join(dir, 'ladder'));
     for (let rung = 0; rung < rungs; rung++) {
@@ -5006,8 +4656,7 @@ function testEveryUseIsFound(godotPath: string): void {
       `every rung once, each reference once: ${JSON.stringify(get(ladder, 'summary'))}`,
     );
     rmSync(join(dir, 'ladder'), { recursive: true });
-    // At depth three, d is reached through b and c at the limit and says it names one more file,
-    // while e at the limit names none and says nothing.
+    // At the limit d names one more file and says so, while e names none and says nothing.
     const throughB = asArray(
       get(
         walked.find((dep) => get(dep, 'path') === 'res://sub/chain_b.gd'),
@@ -5025,8 +4674,7 @@ function testEveryUseIsFound(godotPath: string): void {
       'and e names nothing',
     );
 
-    // A shader includes relative to itself, as the preprocessor reads it, and its comments are // and
-    // /* */: a # there opens a directive. A word in a shader is no use of a class.
+    // A shader includes relative to itself, and its comments are // and /* */: a # there opens a directive.
     const enemyUses = kinds('enemy.gd');
     mkdirSync(join(dir, 'sub', 'parts'));
     writeFileSync(
@@ -5072,7 +4720,6 @@ function testEveryUseIsFound(godotPath: string): void {
     );
     assert.equal(get(enemyUses, 'class_name'), 1, JSON.stringify(enemyUses));
     assert.deepEqual(kinds('enemy.gd'), enemyUses, 'and a uniform named like a class is no use of it');
-    // An ext_resource path relative to its scene, under a word holding load.
     writeFileSync(
       join(dir, 'sub', 'loader.tscn'),
       '[gd_scene format=3]\n\n[ext_resource type="Texture2D" path="art/loading.png" id="1_l"]\n\n[node name="Loader" type="Sprite2D"]\ntexture = ExtResource("1_l")\n',
@@ -5092,9 +4739,8 @@ function testEveryUseIsFound(godotPath: string): void {
 }
 
 /**
- * Each script compiled as the engine loads it, judged by the errors it raises. An abstract class
- * compiles and cannot be instantiated, and a script whose dependency fails is handed back as one
- * that can, so neither can_instantiate() answer says whether a script compiles.
+ * Judged by the errors raised. An abstract class compiles and cannot be instantiated, and a script
+ * whose dependency fails is handed back as instantiable, so can_instantiate() says nothing.
  */
 function testScriptsAreCompiled(godotPath: string): void {
   const dir = createProject(godotPath);
@@ -5110,8 +4756,7 @@ function testScriptsAreCompiled(godotPath: string): void {
     );
     writeFileSync(join(dir, 'checked', 'shape.gd'), '@abstract\nclass_name Shape\nextends Node\n');
     writeFileSync(join(dir, 'checked', 'fine.gd'), 'extends Node\n');
-    // Through the run rather than runOperation, which refuses anything on stderr: the engine prints
-    // every compile error it raises there as well.
+    // Through the run, not runOperation, which refuses anything on stderr, where compile errors also go.
     const check = (...names: string[]): unknown => {
       const run = runOperationScript(godotPath, dir, 'check_scripts', {
         paths: names.map((name) => `res://checked/${name}.gd`),
@@ -5120,8 +4765,7 @@ function testScriptsAreCompiled(godotPath: string): void {
       return run.answer;
     };
 
-    // Up to the first failure and no further, since a script loaded after it that loads it would
-    // compile in silence in the same engine.
+    // Stops at the first failure, since a later script that loads it would compile silently.
     const first = check('shape', 'fine', 'broken', 'dependent');
     assert.deepEqual(
       [get(first, 'checked'), get(first, 'failed')],
@@ -5165,9 +4809,8 @@ function testScriptsAreCompiled(godotPath: string): void {
 }
 
 /**
- * A setting is answered with the feature overrides that replace it, since the value under its own
- * name is not the one a Windows build or the editor reads. Measured on 4.7.2: `get_setting` answers
- * the plain value in a headless run, so the answer was right and the one a game showed was elsewhere.
+ * A setting is answered with the feature overrides that replace it, since a Windows build or the
+ * editor reads those, not the plain value `get_setting` gives headless.
  */
 function testASettingSaysWhatReplacesIt(godotPath: string): void {
   const dir = createProject(godotPath);
@@ -5187,8 +4830,7 @@ function testASettingSaysWhatReplacesIt(godotPath: string): void {
     const bare = runOperation(godotPath, dir, 'get_project_setting', { setting: 'application/config/name' });
     assert.equal(get(bare, 'overrides'), undefined, 'and a setting with none carries none');
 
-    // An override names its base setting, and one the file does not set is not a setting nobody
-    // knows: a build with its feature reads the base setting, which the answer holds.
+    // An override names its base setting. A build with its feature reads the base when the file sets no override.
     const set = runOperation(godotPath, dir, 'get_project_setting', {
       setting: 'application/config/description.windows',
     });
@@ -5239,8 +4881,7 @@ function testASettingSaysWhatReplacesIt(godotPath: string): void {
       JSON.stringify(family),
     );
 
-    // Taking an override out says what its builds read now, which default_value, null for an
-    // override, does not.
+    // Says what its builds read now, which default_value, null for an override, does not.
     const taken = runOperation(godotPath, dir, 'unset_project_setting', {
       setting: 'application/config/description.windows',
     });
@@ -5264,7 +4905,6 @@ function testASettingSaysWhatReplacesIt(godotPath: string): void {
       ],
       JSON.stringify(again),
     );
-    // A new override is not a misspelt setting, so it is written with no nearest names offered.
     const back = runOperation(godotPath, dir, 'set_project_setting', {
       setting: 'application/config/description.windows',
       value: 'on windows again',
@@ -5276,10 +4916,9 @@ function testASettingSaysWhatReplacesIt(godotPath: string): void {
 }
 
 /**
- * A family read says which of its settings the project sets. `input/` answers the ninety actions the
- * engine ships beside the project's own, and without `at_default` on each a caller after the one it
- * added read them all. Three kinds are rendered: a setting the project changed, one it left alone,
- * and an action only the project defines, which the engine registers no default for.
+ * A family read says which settings the project sets. `input/` answers about ninety engine actions
+ * beside the project's own, so `at_default` is rendered for a changed setting, an untouched one and
+ * a project-only action with no engine default.
  */
 function testAFamilySaysWhatTheProjectSets(godotPath: string): void {
   const dir = createProject(godotPath);
@@ -5292,14 +4931,12 @@ function testAFamilySaysWhatTheProjectSets(godotPath: string): void {
       asArray(get(runOperation(godotPath, dir, 'get_project_setting', { prefix }), 'settings')).find(
         (one) => get(one, 'setting') === setting,
       );
-    // The fixture sets every warning to error, so a warning is the setting it changed.
     const changed = entry('debug/gdscript/warnings/', 'debug/gdscript/warnings/unsafe_call_argument');
     assert.equal(
       get(changed, 'at_default'),
       false,
       `a setting the project changed: ${JSON.stringify(changed)}`,
     );
-    // With the default it left, as a single get names it.
     assert.equal(typeof get(changed, 'default_value'), 'number', JSON.stringify(changed));
     assert.notEqual(get(changed, 'default_value'), get(changed, 'value'), JSON.stringify(changed));
     const untouched = entry('application/run/', 'application/run/max_fps');
@@ -5316,12 +4953,8 @@ function testAFamilySaysWhatTheProjectSets(godotPath: string): void {
 }
 
 /**
- * Validation reads every script for TODO and FIXME comments, as health does, and a load written in
- * a string that runs across lines is text, not a missing file.
- *
- * Cut at a hundred, the count sat beside a compile check of every script and read as how many
- * compiled. A test suite template's example `load("res://folder/my_class.gd")` made a game's
- * validation fail.
+ * Validation reads every script for TODO and FIXME as health does, and a load inside a string
+ * spanning lines is text, not a missing file. A count cut at a hundred must not read as how many compiled.
  */
 function testValidationReadsEveryScript(godotPath: string): void {
   const dir = createProject(godotPath);
@@ -5331,12 +4964,10 @@ function testValidationReadsEveryScript(godotPath: string): void {
       'message',
     );
   try {
-    // No warning at all is none found.
     const unnoted = noted(runOperation(godotPath, dir, 'validate_project', {}));
     const before = unnoted === undefined ? 0 : Number(/^\d+/.exec(asString(unnoted))?.[0]);
     mkdirSync(join(dir, 'many'));
-    // Written as the editor still highlights them, with no space after the mark, and one left as a
-    // stub, which counts twice: once noted, once unimplemented.
+    // No space after the mark, as the editor still highlights them. A stub counts twice: noted and unimplemented.
     writeFileSync(join(dir, 'many', 's0.gd'), 'extends Node\n\n\nfunc later() -> void:\n\tpass #TODO\n');
     for (let index = 1; index < 110; index++) {
       writeFileSync(join(dir, 'many', `s${index}.gd`), 'extends Node\n\n#TODO: one each\n');
@@ -5374,7 +5005,6 @@ function testValidationReadsEveryScript(godotPath: string): void {
       ['res://folder/really_missing.gd'],
       `only the load in code: ${JSON.stringify(missing)}`,
     );
-    // The dependency walk reads the same code, and names the same one file.
     assert.deepEqual(
       get(
         runOperation(godotPath, dir, 'get_dependencies', { resource_path: 'many/template.gd' }),
@@ -5390,12 +5020,9 @@ function testValidationReadsEveryScript(godotPath: string): void {
 }
 
 /**
- * Validation and health name each scene connection whose method or signal is not there, judging
- * the node by its type, its script and every script that script extends, by path or by class_name,
- * and leave alone every node the text cannot settle.
- *
- * A connection to a method nobody wrote loads without a word and fails on every emission, and one
- * from a signal the node lacks is dropped as the scene loads, so neither shows until the game runs.
+ * A connection to a missing method loads silently and fails on every emission. One from a missing
+ * signal is dropped at load. Nodes are judged by type, script and its extends chain, and any node
+ * the text cannot settle is left alone.
  */
 function testAConnectionNamesWhatItReaches(godotPath: string): void {
   const dir = createProject(godotPath);
@@ -5484,9 +5111,8 @@ function testAConnectionNamesWhatItReaches(godotPath: string): void {
 }
 
 /**
- * A scene tree names the nodes the engine did not read. Measured on the engine: it stops reading a
- * scene at a node instancing a scene it cannot load, so the game loads the scene without that node
- * and every one after it, while a missing texture leaves the rest of the file read.
+ * The engine stops reading a scene at a node instancing a scene it cannot load, so the game loses
+ * that node and every one after it. A missing texture leaves the rest read.
  */
 function testASceneTreeSaysWhatTheEngineDidNotRead(godotPath: string): void {
   const dir = createProject(godotPath);
@@ -5557,11 +5183,9 @@ function testASceneTreeSaysWhatTheEngineDidNotRead(godotPath: string): void {
 }
 
 /**
- * Validation and health name each scene connection whose method takes a number of arguments other
- * than the signal sends, less what it unbinds and plus its appended source and what it binds, which
- * fails on every emission as a missing method does. Measured on the engine: defaults, a rest parameter, unbinds and a
- * signature over several lines all take the call, and a script signal is not held to the arguments
- * it declares, so one is not judged.
+ * A method taking a different number of arguments than the signal sends fails on every emission.
+ * Defaults, a rest parameter, unbinds and multi-line signatures all take the call, and a script
+ * signal is not held to its declared arguments.
  */
 function testAConnectionPassesWhatItsMethodTakes(godotPath: string): void {
   const dir = createProject(godotPath);
@@ -5602,7 +5226,6 @@ function testAConnectionPassesWhatItsMethodTakes(godotPath: string): void {
       ['toggled', 'B', '.', 'remote_hit', ''],
       ['shouted', '.', '.', 'none', ''],
       ['timeout', 'T', 'T', 'start', ''],
-      // flags 18 holds append_source_object, which passes the emitter after what unbinds leaves.
       ['pressed', 'B', '.', 'one', ' flags=18'],
       ['toggled', 'B', '.', 'one', ' flags=18 unbinds=1'],
       ['pressed', 'B', '.', 'two', ' flags=18 binds= [7]'],
@@ -5649,13 +5272,9 @@ function testAConnectionPassesWhatItsMethodTakes(godotPath: string): void {
 }
 
 /**
- * Moves [sidecar]'s time two seconds past the second [importedAt] falls in, for a case that rewrites
- * a sidecar and then has `--import` act on it. The engine's filesystem cache keeps whole seconds and
- * asks the importer only about a sidecar whose time has moved, so a rewrite landing in the second
- * the import wrote it is never looked at: on a fast Linux runner it landed there and the engine
- * rebuilt nothing, once in the importer case and once in the font case. A sidecar somebody changes
- * is changed after its import, so this is the state those cases are about. The server's own
- * reimport forces the resources it names and does not depend on it.
+ * Moves the sidecar's time two seconds past the second of the import. The engine's filesystem cache
+ * keeps whole seconds and asks the importer only about a sidecar whose time moved, so a rewrite in
+ * the import's own second is never looked at. The server's reimport forces its resources instead.
  */
 function pastTheImportsSecond(sidecar: string, importedAt: number): void {
   const at = new Date((Math.floor(importedAt / 1000) + 2) * 1000);
@@ -5663,12 +5282,8 @@ function pastTheImportsSecond(sidecar: string, importedAt: number): void {
 }
 
 /**
- * An import is judged stale when the importer would judge it so, before any of its files is looked at.
- *
- * Both states have every file current: an importer that now writes a newer format, which every scene
- * meets after an engine upgrade, and a VRAM texture imported before the project asked for another
- * compression format. Both read as up to date while the editor's next scan imported them. Each is
- * checked against the engine's own verdict: the import pass after the reading has to rebuild it.
+ * Both states have every file current: an importer writing a newer format, and a VRAM texture imported
+ * before another compression format was asked for. The engine's next import pass has to rebuild each.
  */
 function testTheImporterIsAskedFirst(godotPath: string): void {
   const dir = createProject(godotPath);
@@ -5701,14 +5316,12 @@ function testTheImporterIsAskedFirst(godotPath: string): void {
     assert.deepEqual(statusOf('thing.gltf')[0], 'up_to_date', 'a fresh import is current');
     assert.deepEqual(statusOf('tex.png')[0], 'up_to_date', 'a fresh import is current');
 
-    // The version this engine writes, read off the sidecar it just wrote, has to be the one judged
-    // against, or an engine that raises it leaves every older scene answered as current.
+    // The version this engine writes is judged against, so an engine raising it does not leave old scenes current.
     const sidecarPath = join(dir, 'thing.gltf.import');
     const sidecar = readFileSync(sidecarPath, 'utf8');
     const written = /^importer_version=(\d+)$/m.exec(sidecar)?.[1];
     assert.ok(written !== undefined, `the scene importer writes its version: ${sidecar}`);
-    // Older, and with the hash the editor recorded for the sidecar moved to match it, so the version
-    // is the only thing that differs from a sidecar the editor wrote.
+    // Older, with the editor's hash for the sidecar moved to match, so only the version differs.
     const cachePath = join(dir, '.godot', 'editor', 'filesystem_cache10');
     const md5 = (contents: string): string => createHash('md5').update(contents).digest('hex');
     const older = sidecar.replace(/^importer_version=\d+\n/m, '');
@@ -5741,8 +5354,7 @@ function testTheImporterIsAskedFirst(godotPath: string): void {
     assert.ok(imported('tex.png') > textureBefore, 'and the engine reimports it, in the format asked for');
     assert.deepEqual(statusOf('tex.png')[0], 'up_to_date');
 
-    // Asking for less is not a reason: an import holding a format the project no longer asks for
-    // stays, measured as the engine leaving it alone.
+    // Asking for less is not a reason: the engine leaves an import in a format no longer asked for.
     operation('set_project_setting', {
       setting: 'rendering/textures/vram_compression/import_etc2_astc',
       value: false,
@@ -5755,12 +5367,8 @@ function testTheImporterIsAskedFirst(godotPath: string): void {
 
 /**
  * The answer is what the operation wrote, whatever the project prints and however the engine ends.
- *
- * Through the server's own path, because the reading is the server's. The project's autoloads run
- * after the operation has answered: one printing a dictionary in `_process` was the last JSON line
- * out and was taken as the answer, and one quitting with a code afterwards turned a write that had
- * happened into a failure a caller would retry. The third project is the operations script faulting
- * part-way, which the engine survives by handing the caller a default value and exiting 0.
+ * Autoloads run after the operation has answered, so their output and exit code must not read as
+ * the answer. The third project has the script fault part-way: the engine hands back a default and exits 0.
  */
 async function testTheAnswerIsTheOperations(godotPath: string): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'gdharness-answer-'));
@@ -5814,8 +5422,7 @@ async function testTheAnswerIsTheOperations(godotPath: string): Promise<void> {
       ['application/config/name', 'Answered', undefined],
       `the answer is the operation's, not the autoload's: ${JSON.stringify(read.payload)}`,
     );
-    // And so are its messages. Godot runs the autoloads in every script run, after the operation has
-    // answered, and their errors rode on the answer as the operation's own.
+    // Autoload errors, raised after the operation answered, must not ride on its answer.
     const raised = (entries: readonly { text: string }[] | undefined): boolean =>
       (entries ?? []).some((entry) => entry.text.includes('raised by the loud autoload'));
     assert.ok(
@@ -5857,8 +5464,7 @@ async function testTheAnswerIsTheOperations(godotPath: string): Promise<void> {
       'and the write it answered for is on disk',
     );
     rmSync(join(dir, 'quit_after'));
-    // An engine that ends badly having printed nothing is not sent to read messages that are not
-    // there, as one crashing on its way out after reading a scene of editor-only scripts was.
+    // An engine that ends badly having printed nothing is not sent to read messages that are not there.
     writeFileSync(join(dir, 'quiet_quit'), '');
     const quiet = await runThroughTheServersOwnPath(
       engine,
@@ -5878,7 +5484,6 @@ async function testTheAnswerIsTheOperations(godotPath: string): Promise<void> {
     );
     rmSync(join(dir, 'quiet_quit'));
 
-    // One helper made to raise part-way through building the answer, in a copy of the scripts.
     cpSync(resolve('src/godot/operations'), operations, { recursive: true });
     const reads = join(operations, 'setting_reads.gd');
     const source = readFileSync(reads, 'utf8');
@@ -5904,8 +5509,7 @@ async function testTheAnswerIsTheOperations(godotPath: string): Promise<void> {
       partial.message,
     );
 
-    // An autoload whose script does not compile: the note still says the answer stands, and says
-    // what it means for the project, which a raised error does not.
+    // For an autoload that does not compile, the note says the answer stands and what it means for the project.
     assert.doesNotMatch(
       String(get(extras, 'engine_messages_after_answer_note')),
       /did not compile/,
@@ -5942,11 +5546,8 @@ async function testTheAnswerIsTheOperations(godotPath: string): Promise<void> {
 }
 
 /**
- * A script naming an autoload compiles headless as it does in the game. The engine knows the name
- * only once the autoload is in the tree, after the operations script's `_init`, so compiled there
- * every such script failed with "Identifier not found". A wrong use of one still fails: the analyser
- * types the autoload from its script, which a type mismatch shows and a missing method does not,
- * since the engine warns about that one on any base but self.
+ * An autoload name is known only once the autoload is in the tree, after `_init`, so a script naming
+ * one once failed with "Identifier not found". A wrong use still fails: the analyser types it from its script.
  */
 async function testAScriptNamingAnAutoloadCompiles(godotPath: string): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'gdharness-autoloads-'));
@@ -6047,7 +5648,6 @@ async function testAScriptNamingAnAutoloadCompiles(godotPath: string): Promise<v
       [true, true],
       `a script written naming an autoload parses: ${JSON.stringify([created, modified])}`,
     );
-    // A body written with the function's indent already on, and a blank line inside it.
     const indented = await runThroughTheServersOwnPath(
       engine,
       'modify_script',
@@ -6065,8 +5665,7 @@ async function testAScriptNamingAnAutoloadCompiles(godotPath: string): Promise<v
       /\nfunc greet\(\) -> void:\n\tprint\(Thing\.hello\(\)\)\n\n\nfunc twice\(\) -> void:\n\tvar n: int = Thing\.hello\(\)\n\n\tprint\(n, n\)\n$/,
       readFileSync(join(dir, 'made.gd'), 'utf8'),
     );
-    // Each level of a body takes the file's own unit, whichever the caller nested it with: the
-    // engine refuses a script indented with spaces in one place and tabs in another.
+    // The engine refuses a script indented with spaces in one place and tabs in another.
     const nested = await runThroughTheServersOwnPath(
       engine,
       'modify_script',
@@ -6148,15 +5747,8 @@ async function testAScriptNamingAnAutoloadCompiles(godotPath: string): Promise<v
 }
 
 /**
- * The operations run under the target project's warning levels, all of them, with nothing to hide
- * behind.
- *
- * `--path` puts the operations script under the project's settings even though the file lives in
- * the server's package, and `exclude_addons` cannot cover it: that only reaches `res://addons/`,
- * and this script is not in the project at all. So one project setting `unsafe_call_argument` or
- * `return_value_discarded` to error takes every headless operation with it, which is what happened.
- * The project here holds every warning this engine has at error level and contains nothing else, so
- * what compiles is the shipped operations directory and only that.
+ * `--path` puts the operations script under the project's warning levels, and `exclude_addons` does not
+ * reach it, since it is outside res://. The project here holds every warning at error and nothing else.
  */
 function testTheOperationsSurviveEveryWarning(godotPath: string): void {
   const dir = mkdtempSync(join(tmpdir(), 'gdharness-strict-'));
@@ -6188,13 +5780,7 @@ function testTheOperationsSurviveEveryWarning(godotPath: string): void {
   }
 }
 
-/**
- * A scene saved binary counts as a scene in the health check.
- *
- * It looked for `.tscn` alone, so a project saving its scenes as `.scn` was told it had none and
- * lost five points for it. The file is taken away again, since it is empty and a later case walking
- * the project's scenes would try to load it.
- */
+/** A scene saved as `.scn` counts as a scene. The empty file is removed again, so a later walk does not load it. */
 function testBinaryScenesAreScenes(godotPath: string, projectDir: string): void {
   const counted = (): number =>
     asNumber(
@@ -6211,17 +5797,9 @@ function testBinaryScenesAreScenes(godotPath: string, projectDir: string): void 
 }
 
 /**
- * The class list a rebuild writes is the one the engine's own import writes, so a rebuild over a
- * current list changes nothing and says so.
- *
- * Reported from game-a: `class_name Leaf extends Outer.Inner`, an inner class of a global class,
- * was written with the base `Outer.Inner` where the engine writes nothing. Every refresh then
- * reported Leaf changed. The engine's class scan does not look names up, so the rules here
- * are its own and several are not what a reader would guess: a script extending another by path is
- * given that script's base rather than its class_name, a relative path is read from the project
- * root and not from the script's folder, and a parent that is missing still lists the class, with
- * no base. Each shape the scan treats differently is one script here, and the comparison is the
- * whole file, so a shape not listed is still held to agreeing.
+ * The class list a rebuild writes is the one the engine's own import writes. The engine's scan does not
+ * look names up: a script extending another by path takes that script's base, a relative path reads from
+ * the project root, and a missing parent still lists the class with no base. The whole file is compared.
  */
 function testTheClassListIsTheEnginesOwn(godotPath: string): void {
   const projectDir = createProject(godotPath);
@@ -6269,8 +5847,7 @@ function testTheClassListIsTheEnginesOwn(godotPath: string): void {
       }
       return found;
     };
-    // The engine's answers for the shapes that are not a guess, so a fixture whose engine had stopped
-    // listing them would not pass by agreeing with a rebuild that had stopped too.
+    // The engine's answers for shapes that are not a guess, so a stopped engine cannot agree with a stopped rebuild.
     assert.deepEqual(
       Object.fromEntries(
         ['Leaf', 'SameLine', 'ByPath', 'ByPathInner', 'Missing', 'UsesBare', 'Beside', 'FromRoot'].map(
@@ -6308,16 +5885,9 @@ function testTheClassListIsTheEnginesOwn(godotPath: string): void {
 }
 
 /**
- * The shipped scripts compile and run in a project whose own classes and autoloads share the names
- * they would otherwise use.
- *
- * Godot resolves a type as a global class, then an autoload, before the script's own constants and
- * inner classes, so in a project with `class_name Log` a module's `var logger: Log` named the
- * project's class and the module refused to compile, and every headless call failed. An inner
- * class of that name is refused as hiding the global one. Found when a fixture here declared
- * `class_name Shapes`. So every name a shipped script declares in a class's casing carries the
- * prefix, and the same name without it is one class, and in a second project one autoload, here.
- * The names in capitals are constants, which no project names a class after.
+ * Godot resolves a type as a global class, then an autoload, before the script's own constants and inner
+ * classes, so a project's `class_name Log` hides a module's. Every shipped name in a class's casing carries
+ * the prefix. Names in capitals are constants, which no project names a class after.
  */
 function testOurNamesStandAsideForAProjectsClasses(godotPath: string): void {
   const declared = new Set<string>();
@@ -6374,7 +5944,6 @@ function testOurNamesStandAsideForAProjectsClasses(godotPath: string): void {
   }
 }
 
-/** Every shipped script compiles in [projectDir], and an operation runs there and answers cleanly. */
 function standsAside(godotPath: string, projectDir: string, beside: string): void {
   assert.equal(
     get(runFixture(godotPath, projectDir, 'typed'), 'checked'),
@@ -6389,13 +5958,9 @@ function standsAside(godotPath: string, projectDir: string, beside: string): voi
 }
 
 /**
- * A font's OpenType features are written as the engine reads them, and the font is shaped by them.
- *
- * JSON names every key as a string and every number as a float, so set_options wrote
- * opentype_features as {"1818847073": 0.0}, said it had, and the font still formed its ligatures:
- * FontFile keys a feature by its tag as an int. The font is the engine's own fallback, written out,
- * which forms fi, fl and ff, so shaping "fi fl ff" before and after the change is the effect itself
- * rather than the sidecar's text.
+ * JSON writes every key as a string, so opentype_features once went out as {"1818847073": 0.0} and the
+ * font still formed ligatures: FontFile keys a feature by its tag as an int. Shaping "fi fl ff" with the
+ * engine's own fallback font shows the effect itself.
  */
 function testAFontsFeaturesAreWrittenAsTheEngineReadsThem(godotPath: string, _projectDir: string): void {
   const dir = createProject(godotPath);
@@ -6439,7 +6004,6 @@ function testAFontsFeaturesAreWrittenAsTheEngineReadsThem(godotPath: string, _pr
       'the font forms fi, fl and ff, so the five characters and two spaces are five glyphs',
     );
 
-    // Ligatures by their name, contextual ligatures by their number.
     const sidecarPath = join(dir, 'fallback.ttf.import');
     const importedAt = statSync(sidecarPath).mtimeMs;
     const set = operation('set_import_options', {
@@ -6454,7 +6018,7 @@ function testAFontsFeaturesAreWrittenAsTheEngineReadsThem(godotPath: string, _pr
     importAll();
     assert.equal(glyphs(), 8, 'with ligatures off, every character is a glyph of its own');
 
-    // A longer name is refused rather than read by its first four characters, which the engine does.
+    // The engine reads a longer name by its first four characters, so it is refused.
     const kept = readFileSync(join(dir, 'fallback.ttf.import'), 'utf8');
     const long = runRefusedOperation(godotPath, dir, 'set_import_options', {
       resource_path: 'fallback.ttf',
@@ -6468,7 +6032,6 @@ function testAFontsFeaturesAreWrittenAsTheEngineReadsThem(godotPath: string, _pr
     );
     assert.equal(readFileSync(join(dir, 'fallback.ttf.import'), 'utf8'), kept, 'and nothing is written');
 
-    // Any option already keyed by ints keeps its keys ints, and its values where they are ints.
     const sidecarFile = join(dir, 'fallback.ttf.import');
     writeFileSync(sidecarFile, kept.replace('[params]\n', '[params]\n\nnumbered={\n1: 2\n}\n'));
     operation('set_import_options', { resource_path: 'fallback.ttf', options: { numbered: { '3': 4 } } });
@@ -6488,10 +6051,8 @@ function testAFontsFeaturesAreWrittenAsTheEngineReadsThem(godotPath: string, _pr
 }
 
 /**
- * A script naming an autoload depends on the autoload's script, both ways round. Asked what used
- * an autoload's script, the answer was its line in project.godot alone, beside the script calling
- * it by name, and asked what that script depended on, the autoload was not there. An autoload
- * that is not global is no name code can use, so a word spelling it is not a use.
+ * A script naming an autoload depends on its script, both ways round. A non-global autoload is no
+ * name code can use, so a word spelling it is not a use.
  */
 function testAnAutoloadIsUsedByItsName(godotPath: string): void {
   const dir = createProject(godotPath);
@@ -6549,15 +6110,9 @@ function testAnAutoloadIsUsedByItsName(godotPath: string): void {
   }
 }
 
-/** The cases after the fixtures, in the order the leg runs them, by the name `case` takes. */
 /**
- * The classes a project's scripts declare stand beside the engine's in query and inheritance.
- *
- * Found by a probe: Creature extends Node2D, and inheritance on Node2D listed fifty descendants
- * without it, a query for "Creature" answered nothing, and inheritance on a project class was
- * refused, with no word that the answers covered the engine's classes alone. The case hands the
- * operation what the server reads from this project's scripts, so the reading and the answer are
- * held together rather than against a table written here.
+ * Project script classes stand beside the engine's in query and inheritance. The operation is handed
+ * what the server reads from the project's scripts, not a table written here.
  */
 function testTheProjectsClassesStandBesideTheEngines(godotPath: string): void {
   const dir = createProject(godotPath);
@@ -6565,14 +6120,12 @@ function testTheProjectsClassesStandBesideTheEngines(godotPath: string): void {
     const scripts: Record<string, string> = {
       'creature.gd': 'class_name Creature\nextends Node2D\n',
       'dragon.gd': 'class_name Dragon\nextends Creature\n',
-      // A base script with no class_name, between two that have one.
       'wyrm.gd': 'extends "res://dragon.gd"\n',
       'wyvern.gd': 'class_name Wyvern\nextends "wyrm.gd"\n',
       'shape.gd': '@abstract\nclass_name Shape\nextends Resource\n\n\n@abstract func area() -> float\n',
       'polygon.gd': '@abstract class_name Polygon extends Shape\n',
       'circle.gd': 'class_name Circle\nextends Shape\n\n\nfunc area() -> float:\n\treturn 1.0\n',
       'plain.gd': 'class_name Plain\n',
-      // Concrete itself, on an engine class that cannot be instantiated.
       'body.gd': 'class_name Body\nextends PhysicsBody2D\n',
     };
     for (const [file, source] of Object.entries(scripts)) {
@@ -6668,9 +6221,8 @@ function testTheProjectsClassesStandBesideTheEngines(godotPath: string): void {
 }
 
 /**
- * An editor opened before its server has to keep asking. The wait is read back rather than trusted:
- * a client that connected before the fixture started listening would otherwise pass without ever
- * having been refused.
+ * The wait is read back rather than trusted, since a client that connected before the fixture listened
+ * would pass without ever being refused.
  */
 function testTheReconnectFixtureListensWhereItIsTold(godotPath: string, projectDir: string): void {
   const markerPath = join(projectDir, 'addons', 'gdharness_editor', '.gdharness-version');
@@ -6680,8 +6232,7 @@ function testTheReconnectFixtureListensWhereItIsTold(godotPath: string, projectD
     asNumber(get(reconnect, 'waited_msec')) >= asNumber(get(reconnect, 'silence_msec')),
     'the client should have been refused before anything answered it',
   );
-  // Both arrivals, because the version it announces is only wrong on the second one: the upgrade
-  // happens under it between the two.
+  // The version it announces is only wrong on the second arrival, after the upgrade between the two.
   assert.equal(asNumber(get(reconnect, 'arrivals')), 2, 'the client should have arrived twice');
   const port = asNumber(get(reconnect, 'port'));
   assert.equal(port, Number(process.env[SHUT_PORT]), 'the fixture should listen on the reserved port');
@@ -6695,8 +6246,7 @@ function testTheReconnectFixtureListensWhereItIsTold(godotPath: string, projectD
     'the fixture should leave the marker as found',
   );
 
-  // The leg runs this through the loop over CASES, so it runs once and, being last, after every
-  // step that meets the project as createProject made it.
+  // The leg runs this through the loop over CASES, so being last it runs after every step that meets the project as made.
   assert.equal(Object.keys(CASES).at(-1), 'reconnect', 'reconnect should be the last case');
 
   const saved = process.env[SHUT_PORT];
@@ -6797,9 +6347,8 @@ async function main(): Promise<void> {
   }
 
   const projectDir = createProject(godotPath);
-  // The gate on its own, in seconds, for after a GDScript edit: the linter and the formatter pass a
-  // script the engine refuses under warnings as errors, and a regression run with an engine loads
-  // the addon under the default warnings, so both said yes to an addon that did not compile.
+  // Quick gate for after a GDScript edit: the linter and formatter pass scripts the engine refuses
+  // under warnings as errors, and a regression run loads addons under default warnings.
   if (process.argv.includes('typed')) {
     try {
       testTypedGate(godotPath, projectDir);
@@ -6809,14 +6358,12 @@ async function main(): Promise<void> {
     console.log('typed gate passed');
     return;
   }
-  // Cases by name, in the order given, for the same reason as one fixture below. Several, because
-  // some read what an earlier one left in the project: operations reads the chain dependencyWalk writes.
+  // Several, since some read what an earlier one left: operations reads the chain dependencyWalk writes.
   const one = process.argv.indexOf('case');
   if (one !== -1) {
     await runNamedCases(godotPath, projectDir, process.argv.slice(one + 1));
     return;
   }
-  // One fixture script by name, for working on the thing it checks without the whole leg.
   const named = process.argv.indexOf('fixture');
   if (named !== -1) {
     runNamedFixture(godotPath, projectDir, process.argv[named + 1]);
@@ -6831,13 +6378,10 @@ async function main(): Promise<void> {
   console.log('engine gdscript tests passed');
 }
 
-/** Ends the run where no engine was found: a pass on a machine without one, a failure where one is required. */
 function skipWithoutGodot(): void {
-  // A skip is fine on a machine with no engine and never fine where the job exists to run
-  // this. Without the flag, CI installing Godot wrong would read as a pass.
+  // A skip is never fine where the job exists to run the engine, or CI installing Godot wrongly reads as a pass.
   if (process.env['GDHARNESS_REQUIRE_GODOT']) {
-    // The list of what was tried and how each one failed, because the next person to hit
-    // this is looking at a CI log for a platform they cannot reproduce.
+    // Lists what was tried and how each failed, for a CI log of a platform nobody can reproduce.
     throw new Error(
       [
         'GDHARNESS_REQUIRE_GODOT is set and no Godot could be run.',
@@ -6849,7 +6393,6 @@ function skipWithoutGodot(): void {
   console.log('engine gdscript tests skipped (no Godot found)');
 }
 
-/** Runs the cases called [param names], in that order, and sweeps the project afterwards. */
 async function runNamedCases(godotPath: string, projectDir: string, names: string[]): Promise<void> {
   const unknown = names.filter((name) => CASES[name] === undefined);
   if (names.length === 0 || unknown.length > 0) {
@@ -6865,7 +6408,6 @@ async function runNamedCases(godotPath: string, projectDir: string, names: strin
   console.log(`cases ${names.join(', ')} passed`);
 }
 
-/** Runs the fixture script called [param fixture] and sweeps the project afterwards. */
 function runNamedFixture(godotPath: string, projectDir: string, fixture: string | undefined): void {
   if (fixture === undefined) {
     throw new Error('fixture needs the name of a script in test/support/gd, without .gd');
@@ -6878,13 +6420,11 @@ function runNamedFixture(godotPath: string, projectDir: string, fixture: string 
   console.log(`fixture ${fixture} passed`);
 }
 
-/** The typed gate, every fixture script and then every case. */
 async function runEveryCase(godotPath: string, projectDir: string): Promise<void> {
   testTypedGate(godotPath, projectDir);
   runFixture(godotPath, projectDir, 'scene_parse');
   runFixture(godotPath, projectDir, 'operations_serialize');
-  // Identity rather than equality, and both directions: the pattern cache was argued for in the
-  // source and held by nothing, so taking it away would have broken no answer and failed no case.
+  // Identity and both directions: nothing else held the pattern cache, so removing it failed no case.
   const cached = runFixture(godotPath, projectDir, 'patterns_cache');
   for (const claim of [
     'same_pattern_is_one_object',
@@ -6894,8 +6434,7 @@ async function runEveryCase(godotPath: string, projectDir: string): Promise<void
   ]) {
     assert.equal(get(cached, claim), true, `${claim}: ${JSON.stringify(cached)}`);
   }
-  // The cache holds an include the file has since changed and one with an unsaved edit, and the
-  // shader read judges the files while leaving both copies where they are.
+  // The cache holds an include the file has since changed and one with an unsaved edit.
   const included = runFixture(godotPath, projectDir, 'shader_include_cache');
   for (const claim of [
     'missing_before',
@@ -6945,18 +6484,13 @@ async function runEveryCase(godotPath: string, projectDir: string): Promise<void
   runFixture(godotPath, projectDir, 'runtime_lazy');
   runFixture(godotPath, projectDir, 'runtime_lazy_quit');
   runFixture(godotPath, projectDir, 'runtime_capture');
-  // The editor's client goes where the project says the bridge is, and moves when that changes,
-  // which is what stops two projects wanting one port and an abandoned server keeping an editor.
+  // Stops two projects wanting one port and an abandoned server keeping an editor.
   const follows = runFixture(godotPath, projectDir, 'bridge_follows');
   assert.equal(asNumber(get(follows, 'arrivals')), 2, 'the client should have greeted both servers');
-  // And an announcement that does not answer is set aside rather than waited on for good.
   runFixture(godotPath, projectDir, 'bridge_leftover');
-  // A refusal a person must act on is said, and a server announced on ::1 is dialled.
   runFixture(godotPath, projectDir, 'bridge_refusals');
-  // The game announces itself under the engine's temporary directory and the server looks
-  // under Bun's. A platform where the two differ is one where no game is ever found. Both go
-  // through the filesystem's own spelling, because Windows hands one side the 8.3 short name
-  // and the other the long one for the same directory.
+  // The game announces under the engine's temporary directory and the server looks under Bun's. Both go
+  // through the filesystem's own spelling, since Windows gives one side the 8.3 short name.
   const clients = runFixture(godotPath, projectDir, 'runtime_clients');
   assert.equal(
     realpathSync.native(asString(get(clients, 'temp_dir'))),
@@ -6964,7 +6498,6 @@ async function runEveryCase(godotPath: string, projectDir: string): Promise<void
     'the engine and the server should agree on the temporary directory',
   );
   runFixture(godotPath, projectDir, 'input_action');
-  // Said for each, so a leg nearing its limit shows which cases grew.
   for (const [name, run] of Object.entries(CASES)) {
     const began = performance.now();
     await run(godotPath, projectDir);
