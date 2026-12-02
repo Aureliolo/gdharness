@@ -1,10 +1,6 @@
 /**
- * Where the server looks for an engine when nothing names one.
- *
- * A release download is a file called `Godot_v4.4.1-stable_win64.exe`, which no fixed list of
- * install paths can name, so the directories a download lands in are read as well. The list is
- * asserted against a temp directory laid out like a home, so the order in which candidates are
- * tried is a fact about the function rather than about this machine.
+ * Where the server looks for an engine when nothing names one. A release download has a versioned file name no fixed list can name,
+ * so the download directories are read too. The list is asserted against a temp directory laid out like a home.
  */
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
@@ -190,15 +186,12 @@ function testIgnoresDirectoriesMatchingPattern() {
 }
 
 /**
- * A download in the home directory is tried, after every conventional path and never before.
- *
- * The scan reads the host's filesystem with the host's separators, so it is exercised for the
- * platform this runs on. The other platforms' lists are shape-checked without a scan.
+ * A download in the home directory is tried after every conventional path and never before. The scan uses the host's filesystem,
+ * so it runs for this platform and the other platforms' lists are shape-checked.
  */
 function testDownloadsAreTriedAfterTheConventionalPaths() {
   const home = mkdtempSync(join(tmpdir(), 'gdharness-detect-home-'));
   try {
-    // Where a release download lands on each platform, and what it is called there.
     const hosts = {
       win32: {
         directory: 'Downloads',

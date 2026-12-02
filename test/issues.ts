@@ -1,10 +1,6 @@
 /**
- * What the harness says when the answer is "tell the maintainer": the defect report a call that
- * fell through every modelled failure carries, and the invitation to name a missing tool.
- *
- * Both are read by an agent that will act on them, so what is asserted here is the part that
- * decides what it does next: what it is told about trying again, that the decision to file is
- * handed to the user, and that the link it would be handed is one a browser can open.
+ * What the harness says when the answer is "tell the maintainer": the defect report for a call that fell through every modelled failure,
+ * and the invitation to name a missing tool. Asserted: what the agent is told about retrying, that filing is left to the user, and that the link opens.
  */
 
 import assert from 'node:assert/strict';
@@ -28,30 +24,20 @@ import { asObject } from './support/json.js';
 
 const report = defectReport('editor_scene op=open', new TypeError('Cannot read properties of undefined'));
 
-// The facts a report is useless without. Version and platform above all: the first question on
-// any bug is "which one", and an agent cannot answer it from a message alone.
+// Version and platform: the first question on any bug, which an agent cannot answer from a message alone.
 assert.match(report, /editor_scene op=open/, 'the report should say which call failed');
 assert.match(report, /Cannot read properties of undefined/, 'the report should carry the error');
 assert.match(report, new RegExp(`gdharness ${pkg.version.replaceAll('.', '\\.')}`), 'and the version');
 assert.match(report, new RegExp(process.platform), 'and the platform it happened on');
 
-// The two sentences that decide what the agent does with it. Without the first it either loops on
-// a call that cannot succeed or walks away from one that would have worked on the next attempt.
-// Without the second it files on somebody's behalf without asking.
+// The two sentences that decide what the agent does: without the first it loops or walks away, without the second it files unasked.
 assert.match(report, /Send the call once more before anything else/, 'a first sighting is worth a retry');
 assert.match(report, /Do not open an issue on your own initiative/, 'and hand the decision over');
 assert.match(report, /ask whether you may report it/, 'by asking the user first');
 assert.match(report, /no way to open an issue yourself/, 'with the case where it cannot file at all');
 
-// What the report says about trying again is taken off how many times it has already been said,
-// because the two states behind an unmodelled failure need opposite advice and nothing in the
-// error tells them apart. The report used to open with "sending it again will not change it" for
-// both, which is right for a state and wrong for a lock the editor held for a moment: Windows
-// against a live editor produces those, and the advice sent an agent to interrupt somebody over a
-// fault that had already cleared.
-//
-// Both branches are asserted for what they offer, not for the absence of the other, so a fifth
-// wording that says nothing about retrying fails here rather than passing twice.
+// Retry advice depends on how often the report was already said, since the two states behind an unmodelled failure need opposite advice.
+// Both branches are asserted for what they offer, so a new wording that says nothing about retrying fails.
 const twice = defectReport('editor_scene op=open', new Error('EBUSY: locked'), { seenBefore: 1 });
 assert.match(twice, /Sending the call again will not change it/, 'a repeat says the retry is spent');
 assert.match(twice, /this exact failure once in this session already/, 'and counts what it has seen');
@@ -62,9 +48,7 @@ assert.match(
   'and counts more than one as a number rather than as "once"',
 );
 
-// The counting itself, which is what the server actually calls. A report that reads correctly from
-// a number handed to it says nothing about where that number comes from, and the catch-all it comes
-// from only runs when something is already wrong.
+// The counting as the server calls it, since the catch-all it comes from only runs when something is already wrong.
 const seen = new DefectsSeen();
 assert.equal(seen.before('editor_scene op=open', 'EBUSY: locked'), 0, 'the first sighting is the first');
 assert.equal(seen.before('editor_scene op=open', 'EBUSY: locked'), 1, 'and the second knows about it');
@@ -85,8 +69,7 @@ assert.equal(
   'and a fresh server has seen nothing, which is what makes this per session',
 );
 
-// The engine's version is a field the template asks for, and the server knows it whenever anything
-// has asked the engine this session. Left unpassed it said "not known" on every report ever sent.
+// The engine's version is a template field the server knows once the engine was asked. Unpassed, it read "not known".
 assert.match(
   defectReport('editor_scene op=open', new Error('EBUSY: locked'), { godotVersion: '4.7.2.stable' }),
   /Godot +4\.7\.2\.stable/,
@@ -94,9 +77,7 @@ assert.match(
 );
 assert.match(report, /Godot +not known at the point this failed/, 'and an unknown one says so');
 
-// The one report nobody would think to send: the message itself being wrong. A failure this
-// program anticipates arriving dressed as one it does not is the misclassification that keeps
-// every future caller chasing a bug that is not there.
+// A failure the program anticipates arriving as one it does not is a misclassification that sends callers after a bug that is not there.
 assert.match(
   report,
   /Report it even when the cause was the project, the environment or the call, and say so/,
@@ -215,9 +196,7 @@ assert.match(
   'and say what does not count as a gap, since everything else here invites reporting',
 );
 
-// The other half of the same line, on the server side: a failure that was anticipated has to
-// carry its type, or the boundary in server.ts reads it as a state nobody modelled and answers a
-// misconfigured environment with a bug report.
+// An anticipated failure must carry its type, or the boundary in server.ts reads it as unmodelled and answers a misconfigured environment with a bug report.
 process.env['GDHARNESS_TEST_PORT'] = 'banana';
 assert.throws(
   () => portFromEnv('GDHARNESS_TEST_PORT', 6005),
@@ -227,9 +206,7 @@ assert.throws(
 delete process.env['GDHARNESS_TEST_PORT'];
 assert.ok(new Refusal('x') instanceof Error, 'a refusal is still an Error wherever one is caught');
 
-// The same line has to hold at the command line, where it is drawn by a class rather than a
-// catch: a mistyped command is the caller's, and answering one with a bug report would have
-// people filing their own typos.
+// The same at the command line, where a class draws it: a mistyped command is the caller's and gets no bug report.
 const mistyped = spawnSyncHidden(process.execPath, ['src/cli.ts', 'nonsense-command'], {
   cwd: join(import.meta.dirname, '..'),
 });
