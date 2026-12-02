@@ -681,8 +681,8 @@ static func resource(res_path: String, include_defaults: bool) -> Dictionary:
 		"resourceType": loaded.get_class(),
 		"properties": properties,
 	}
-	# A line the engine does not load, such as a shader parameter whose uniform no longer exists, would
-	# be dropped on the next save.
+	# A line the engine does not load, such as a shader parameter whose uniform is gone, would be
+	# dropped on the next save.
 	var unloaded: Array[String] = _not_loaded(loaded, file, res_path)
 	if not unloaded.is_empty():
 		answer["notLoaded"] = unloaded
