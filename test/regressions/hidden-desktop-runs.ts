@@ -41,11 +41,7 @@ import { resolveGodotPath } from '../support/regression/scene-projects.js';
 import { answeredWithin, delay } from '../support/regression/waiting.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * The helper starts with no window and a console that has none, and opens none for any start it
- * serves, a failed one included. Read from the system: the helper and everything it started that is
- * still running own no visible window.
- */
+/** The helper has no window and a console with none, and opens none for any start, a failed one included. Read from the system. */
 export async function testTheHelperOpensNoWindowForAnyStart(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -58,7 +54,6 @@ export async function testTheHelperOpensNoWindowForAnyStart(): Promise<void> {
   try {
     const refused = collectedStart(root, 'refused', join(root, 'missing.exe'), []);
     assert.ok(await exitedWithin(refused.start.child, 60_000), 'a start that fails ends');
-    // The stand-in reports whether it has a console and whether that console has a window.
     const reported = join(root, 'console.json');
     const probed = collectedStart(root, 'probe', await consoleProbe(), [reported], { desktop: true });
     assert.ok(await exitedWithin(probed.start.child, 60_000), 'the stand-in ends');
@@ -99,11 +94,8 @@ export async function testTheHelperOpensNoWindowForAnyStart(): Promise<void> {
 }
 
 /**
- * Every engine the helper starts has a console that has no window, so a console program the engine
- * starts joins that console and opens no window of its own. A process with no console at all gives
- * each such child a new one, which Windows Terminal shows on the desktop in use. The stand-in
- * starts nothing and reports whether it has a console and whether that console has a window, so no
- * window can open whatever the flags are.
+ * Every engine the helper starts has a console with no window, so a console program the engine starts joins it. With no console at
+ * all, each such child gets a new one that Windows Terminal shows on the desktop in use. The stand-in starts nothing.
  */
 export async function testEveryEngineTheHelperStartsHasAConsoleWithNoWindow(): Promise<void> {
   if (process.platform !== 'win32') {
@@ -168,7 +160,6 @@ export async function testEveryEngineTheHelperStartsHasAConsoleWithNoWindow(): P
   }
 }
 
-// A folder the compile cannot use is said at once, not waited out and blamed on the compile.
 export async function testAHelperFolderThatCannotBeUsedIsReportedAtOnce(): Promise<void> {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-helper-folder-'));
   try {
@@ -193,13 +184,9 @@ export async function testAHelperFolderThatCannotBeUsedIsReportedAtOnce(): Promi
 }
 
 /**
- * Every start `src/spawn.ts` offers as hidden is hidden, under Bun, which runs the suites and the
- * scripts, and under Node, which runs the server. So is each start in the prelude a test hands to
- * Node. Read back by the process started, which reports the show state its start named and whether
- * it has a console window: the flag that keeps a console program's window off the screen names
- * SW_HIDE, and a start that names no show state at all leaves the window to the program. The
- * shown start is the control, and it names a show state of its own. Detached, so that it gets no
- * console either way and opens nothing on the desktop of whoever runs the suite.
+ * Every start `src/spawn.ts` offers as hidden is hidden, under Bun and Node, and so is each start in a test's prelude.
+ * The process reads back its show state, which must name SW_HIDE, with a shown start as the control.
+ * Detached, so it opens nothing on the desktop of whoever runs the suite.
  */
 export async function testEveryHiddenStartIsStartedHidden(): Promise<void> {
   if (process.platform !== 'win32') {
@@ -217,8 +204,7 @@ export async function testEveryHiddenStartIsStartedHidden(): Promise<void> {
       spawnSyncHidden: (file) => Promise.resolve(spawnSyncHidden(probe, [file])),
     };
     const offered = Object.entries(await import('../../src/spawn.js'))
-      // `unstartedChild` makes an object and starts nothing, and `RelayedChild` is the class of a
-      // process another process started.
+      // `unstartedChild` makes an object and starts nothing, and `RelayedChild` is another process's.
       .filter(
         ([name, value]) =>
           typeof value === 'function' && name !== 'unstartedChild' && name !== 'RelayedChild',
@@ -243,7 +229,6 @@ export async function testEveryHiddenStartIsStartedHidden(): Promise<void> {
         `import { runHidden, runSyncHidden, spawnHidden, spawnShown, spawnSyncHidden } from ${JSON.stringify(pathToFileURL(resolve('build', 'spawn.js')).href)};`,
         `const [probe, scratch] = process.argv.slice(2);`,
         `const at = (name) => scratch + '/node-' + name + '.txt';`,
-        // Each start named as it begins, so a run that hangs shows which start it hung in.
         `console.error('spawnHidden', Date.now()); spawnHidden(probe, [at('spawnHidden')], { stdio: 'ignore' });`,
         `console.error('runHidden', Date.now()); await runHidden(probe, [at('runHidden')]);`,
         `console.error('runSyncHidden', Date.now()); runSyncHidden(probe, [at('runSyncHidden')], { encoding: 'utf8' });`,
@@ -279,7 +264,7 @@ export async function testEveryHiddenStartIsStartedHidden(): Promise<void> {
       }
       return existsSync(written) ? readFileSync(written, 'utf8') : 'nothing written in 30s';
     };
-    // Every start read before any is judged, so one that is not hidden is named with every other.
+    // Every start read before any is judged, so each one not hidden is named.
     const starts = [
       ...['bun', 'node'].flatMap((runtime) => Object.keys(hidden).map((name) => `${runtime}-${name}`)),
       'prelude-spawnHidden',
@@ -289,7 +274,6 @@ export async function testEveryHiddenStartIsStartedHidden(): Promise<void> {
     for (const start of [...starts, 'bun-spawnShown', 'node-spawnShown']) {
       reported.set(start, await said(start));
     }
-    // STARTF_USESHOWWINDOW is 1, so the flags are odd, and SW_HIDE is 0.
     const named = (start: string, state: RegExp): boolean => state.test(reported.get(start) ?? '');
     assert.deepEqual(
       ['bun-spawnShown', 'node-spawnShown'].filter(
@@ -309,16 +293,8 @@ export async function testEveryHiddenStartIsStartedHidden(): Promise<void> {
 }
 
 /**
- * A run started on a desktop of its own is on that desktop, under its own pid.
- *
- * Every windowed run downstream put the game on the developer's screen and took the keyboard, and a
- * window started hidden was measured still taking it. A desktop is the boundary Windows keeps focus
- * inside. The launch goes through the launcher and the keeper the server uses, and the process
- * launched asks Windows which desktop it is on, which is the one thing that can say where it
- * went without a window being put anywhere to look at. The same launch without a desktop is the
- * control: it reads the desktop in use, so the probe is known to read the desktop rather than to
- * print the name it was expected to. The pid it prints is its own, because the keeper records the
- * process the helper started and not the helper.
+ * A run started on a desktop of its own is on that desktop, under its own pid. The process asks Windows which
+ * desktop it is on, and the same launch without a desktop is the control, reading the desktop in use. The keeper records the game's pid, not the helper's.
  */
 export async function testARunOnItsOwnDesktopIsThere(): Promise<void> {
   if (process.platform !== 'win32') {
@@ -339,8 +315,7 @@ export async function testARunOnItsOwnDesktopIsThere(): Promise<void> {
     '[DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);',
     '[DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr context);',
     "'",
-    // Aware of the display's scale, as Godot is: a process that is not is told a scaled screen on
-    // the user's desktop and the screen as it is in a non-interactive station.
+    // Aware of the display's scale, as Godot is, or it is told a scaled screen on the user's desktop.
     '[void][Probe.Desk]::SetProcessDpiAwarenessContext([IntPtr]-4)',
     '$screens ="monitors=$([Probe.Desk]::GetSystemMetrics(80)) screen=$([Probe.Desk]::GetSystemMetrics(76)),$([Probe.Desk]::GetSystemMetrics(77)),$([Probe.Desk]::GetSystemMetrics(78))x$([Probe.Desk]::GetSystemMetrics(79))"',
     '$needed = 0',
@@ -353,15 +328,11 @@ export async function testARunOnItsOwnDesktopIsThere(): Promise<void> {
     '[void][Probe.Desk]::GetUserObjectInformationW([Probe.Desk]::GetThreadDesktop([Probe.Desk]::GetCurrentThreadId()), 2, $name, 512, [ref]$needed)',
     '"$screens station=$($station.ToString()) cursor=$(if ($read) { "read" } else { "refused $refused" }) desktop=$($name.ToString())"',
   ].join('\n');
-  // Node as the process launched, asking a PowerShell of its own: Windows PowerShell started detached
-  // runs nothing, and the launch without a desktop starts its process detached. A child is on its
-  // parent's desktop, so the answer is the launched process's. Written to a file as well as printed,
-  // for the launch with no run, which is how an editor starts and has no transcript.
+  // Node as the process launched, asking a PowerShell of its own, since a detached Windows PowerShell runs nothing. Written to a file as well as printed, for a launch with no run, as an editor starts.
   const asker = [
     HIDDEN_SPAWN_PRELUDE,
     "const { writeFileSync } = require('node:fs');",
-    // Asked after the launch has answered and its launcher has gone, the way an editor starts a game
-    // long after it was opened: whatever held the desktop for the launch may have gone with it.
+    // Asked after the launch has answered and its launcher has gone, as an editor starts a game long after opening.
     'Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3000);',
     `const asked = spawnSyncHidden('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', ${JSON.stringify(Buffer.from(probe, 'utf16le').toString('base64'))}], { encoding: 'utf8' });`,
     "const said = 'pid=' + process.pid + ' ' + asked.stdout.trim();",
@@ -416,8 +387,7 @@ export async function testARunOnItsOwnDesktopIsThere(): Promise<void> {
     return { pid: asNumber(get(launched, 'pid')), said: said.trim() };
   };
   try {
-    // The desktop in use is the one this process is on, asked the same way: a session or a queue
-    // can run the tests on a desktop other than Default.
+    // The desktop in use is the one this process is on, since a session or a queue can run the tests elsewhere than Default.
     const own = spawnSyncHidden(
       'powershell.exe',
       ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(probe, 'utf16le').toString('base64')],
@@ -431,7 +401,6 @@ export async function testARunOnItsOwnDesktopIsThere(): Promise<void> {
       new RegExp(` desktop=${inUse.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`),
       `the probe should read the desktop in use, ${inUse}: ${control.said}`,
     );
-    // A desktop of each case's own, so nothing but its own launch can be holding it open.
     for (const read of ['file', 'transcript'] as const) {
       const desktop = `${HIDDEN_DESKTOP}-${randomUUID().slice(0, 8)}`;
       const hidden = await where(`hidden-${read}`, desktop, read);
@@ -445,22 +414,18 @@ export async function testARunOnItsOwnDesktopIsThere(): Promise<void> {
         new RegExp(`^pid=${hidden.pid} `),
         `under the pid the launch answered: ${hidden.said}`,
       );
-      // In a window station of the session's own, where Windows refuses the cursor outright, so a
-      // game there cannot confine or move the user's: a desktop of the user's station shares its one
-      // cursor, and refuses GetCursorPos only with access denied (5) rather than 1459.
+      // A window station of the session's own refuses the cursor outright, so a game there cannot move the user's. A desktop of the user's station refuses GetCursorPos only with access denied (5), not 1459.
       assert.match(
         hidden.said,
         / station=Service-0x[0-9a-f]+-[0-9a-f]+\$ cursor=refused 1459 /,
         `the launch should be in a non-interactive window station: ${hidden.said}`,
       );
-      // And sees the display the user's desktop does, which a game sizes its window from: the
-      // screens a desktop sees come from its station.
+      // And it sees the display the user's desktop does, which a game sizes its window from.
       const screens = (said: string): string | undefined => / (monitors=\d+ screen=\S+) /.exec(said)?.[1];
       assert.ok(screens(control.said)?.match(/^monitors=[1-9]/), control.said);
       assert.equal(screens(hidden.said), screens(control.said), `${hidden.said}\n${control.said}`);
     }
-    // The helper runs as a program of its own, so no Windows PowerShell starts for an engine. One
-    // handed a spec that is not there says why in its error file and exits 1.
+    // The helper runs as a program of its own, so no Windows PowerShell starts an engine. A spec that is not there is said in its error file with exit 1.
     const files = {
       spec: join(scratch, 'spec'),
       pid: join(scratch, 'pid'),
@@ -482,17 +447,8 @@ export async function testARunOnItsOwnDesktopIsThere(): Promise<void> {
 }
 
 /**
- * A run on a desktop of its own that quits at once is seen to end, and its keeper ends with it.
- *
- * The helper that starts a game on another desktop writes the game's pid and waits for it, and the
- * keeper reads that pid every 50ms. A game gone before the next read took the helper with it in
- * between, and the keeper listened for an exit that had already been told: the run's note never
- * gained its end, and the keeper stayed up holding nothing until the machine restarted. Thirty-eight
- * of them were found on a development machine, some three days old.
- *
- * Whether a game lands in the gap is timing: `cmd /c exit 3` left the keeper up in about half of its
- * runs, so it is run six times, and a keeper that misses the exit fails at least one of them nineteen
- * times in twenty. testAnExitAlreadyToldIsStillSeen holds the same line without the timing.
+ * A run on a desktop of its own that quits at once is seen to end, and its keeper ends with it. A game gone before the keeper's
+ * next read of its pid left the keeper waiting on an exit already told. The gap is timing, so the run repeats six times.
  */
 export async function testARunThatQuitsAtOnceOnItsOwnDesktopEnds(): Promise<void> {
   if (process.platform !== 'win32') {
@@ -517,7 +473,6 @@ async function quitsAtOnceOnItsOwnDesktop(project: string, runtime: string): Pro
   const launcher = join(project, 'launch.mjs');
   const spec = {
     command: join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'cmd.exe'),
-    // `exit` passes over the debugger's arguments, which a run is given unless asked otherwise.
     args: ['/c', 'exit', '3'],
     run: { transcript: join(project, 'run.log'), startedAt: Date.now(), projectPath: project },
     desktop: `${HIDDEN_DESKTOP}-${randomUUID().slice(0, 8)}`,
@@ -558,9 +513,6 @@ async function quitsAtOnceOnItsOwnDesktop(project: string, runtime: string): Pro
   );
 }
 
-/**
- * A stand-in game in [param folder] that prints a line, then exits 3 once a file named `go` is there.
- */
 function gameThatExitsThreeOnGo(folder: string): string[] {
   return [
     '-e',
@@ -574,7 +526,6 @@ function gameThatExitsThreeOnGo(folder: string): string[] {
   ];
 }
 
-/** Whether [param file] holds [param line] within 30 seconds. */
 async function printedWithin(file: string, line: string): Promise<boolean> {
   const printed = await answeredWithin(
     () => (existsSync(file) && readFileSync(file, 'utf8').includes(line) ? true : undefined),
@@ -584,15 +535,9 @@ async function printedWithin(file: string, line: string): Promise<boolean> {
 }
 
 /**
- * A run on a desktop of its own, held by its keeper from start to close: what the game prints reaches
- * the transcript, the keeper answers a request for the run's debugger, and the run's note gains the
- * game's own exit code once it has gone. The keeper starts the game through a helper of its own,
- * which carries the game's output to the transcript and tells the keeper how the game ended.
- *
- * A launch with no run, as an editor's is, has its output carried to the file it names and its exit
- * code written to its exit note. The game exits 3, whose low byte is that of the code Windows reads
- * off a process still running (259). The helper outlives the game, so a code read off the helper
- * rather than the game is 259. A launch the helper cannot start answers why, rather than waiting.
+ * A run on its own desktop is held by its keeper from start to close: the game's prints reach the transcript and its exit code the note.
+ * The game exits 3, whose low byte is that of 259, the code of a running process, so a code read off the helper rather than the game fails.
+ * A launch with no run writes its output to the file it names and its exit code to its exit note.
  */
 export async function testAHiddenRunIsHeldByItsKeeperFromStartToClose(): Promise<void> {
   if (process.platform !== 'win32') {
@@ -681,7 +626,6 @@ export async function testAHiddenRunIsHeldByItsKeeperFromStartToClose(): Promise
   }
 }
 
-/** A project in [param root] that holds [param scripts], each run as a scene tree script by name. */
 function aProjectOfScripts(root: string, scripts: Readonly<Record<string, string>>): string {
   const project = join(root, 'project');
   mkdirSync(project, { recursive: true });
@@ -692,7 +636,6 @@ function aProjectOfScripts(root: string, scripts: Readonly<Record<string, string
   return project;
 }
 
-/** The note of the run at [param project], read again until it says the game has exited, or null. */
 async function noteOfAnEndedRun(project: string, runtime: string): Promise<unknown> {
   const note = runRecordPath(project, runtime);
   return await answeredWithin(() => {
@@ -701,24 +644,17 @@ async function noteOfAnEndedRun(project: string, runtime: string): Promise<unkno
   }, 60_000);
 }
 
-/** How many lines a game prints in one frame, and the most that takes. Each line cost 1.5 ms through a file. */
+/** Each line cost 1.5 ms through a file. */
 const FRAME_BURST_LINES = 200;
 
 const FRAME_BURST_LIMIT_MS = 50;
 
-/**
- * How many bursts the game prints. The fastest is the measure: a transcript's cost is on every
- * line of every burst, and a busy machine pausing the game falls on one burst or two.
- */
+/** The fastest burst is the measure, since a busy machine pausing the game falls on one or two. */
 const FRAME_BURSTS = 5;
 
 /**
- * A game a keeper holds prints a burst of lines in one frame without waiting on its transcript, and
- * the transcript holds every line in order, the last ones before the exit is noted.
- *
- * On Windows an engine flushes a file to disk after every write, so a game given the transcript
- * itself spent about 1.5 ms on each line (0.3 s for the burst) and the keeper must give it a pipe.
- * The game reports the time its fastest burst took, so the measure is the game's own.
+ * A kept game prints a burst of lines in one frame without waiting on its transcript. On Windows an engine
+ * flushes a file after every write, so the keeper gives it a pipe. The game reports its fastest burst's time.
  */
 export async function testAKeptGamesBurstOfPrintsIsNotSlowedByItsTranscript(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -783,10 +719,7 @@ export async function testAKeptGamesBurstOfPrintsIsNotSlowedByItsTranscript(): P
   }
 }
 
-/**
- * A game whose keeper is killed runs on and is not held up by a transcript nobody is reading: its
- * output goes to a pipe the keeper served, and a write to a pipe with no reader fails at once.
- */
+/** A game whose keeper is killed runs on, since its output goes to a pipe and a write with no reader fails at once. */
 export async function testAKeptGameRunsOnWhenItsKeeperIsKilled(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {

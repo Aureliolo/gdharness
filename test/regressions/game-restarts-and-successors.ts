@@ -36,15 +36,8 @@ import { ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
 /**
- * A run outlives the harness's tree kill of the server that started it, and the next server reads
- * its exit code.
- *
- * The run is held by a keeper rather than by the server, and the keeper writes the exit into the
- * run's note as the game ends. Before, the run was the server's child: a `taskkill /T` of a real
- * server took a ninety-second run with it two seconds later. The game quits with 7 once told to,
- * after its survival has been checked, so the code a later server reports can only be the one the
- * keeper wrote. Told rather than timed: a game that quit after six seconds had quit on its own by
- * the time a slow process listing on a loaded Windows runner let the check look at it.
+ * A run outlives the harness's tree kill of its server, and the next server reads its exit code. The
+ * keeper writes the exit into the run's note, so the game is told to quit rather than timed: a timed quit could pass before a slow listing looked.
  */
 export async function testARunOutlivesItsServersTree(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -127,13 +120,8 @@ export async function testARunOutlivesItsServersTree(): Promise<void> {
 }
 
 /**
- * The process a game restarts itself into is picked out by when it started and what it runs.
- *
- * `OS.set_restart_on_exit` has the engine start itself again at the end of its teardown, so the
- * successor starts moments before its parent exits. A worker the game started earlier is not it,
- * nor a process of another executable, nor an orphan of an earlier holder of the number, which
- * started before the game existed. Two candidates are one too many to choose between. On POSIX the
- * listing gives starts to the second, cut down, so a successor listed up to a second early is kept.
+ * `OS.set_restart_on_exit` starts the successor moments before its parent exits. It is picked out by start time and executable:
+ * not an earlier worker, another executable or an orphan, and two candidates are too many. POSIX starts are cut to the second.
  */
 export async function testASuccessorIsTheEngineStartedAsTheGameExited(): Promise<void> {
   const engine = process.platform === 'win32' ? 'C:\\Godot\\Godot_v4.exe' : '/opt/godot/godot';
@@ -215,8 +203,7 @@ export async function testASuccessorIsTheEngineStartedAsTheGameExited(): Promise
     cut,
     'and a second of slack where starts are cut to the second',
   );
-  // Linux's reading is cut twice, the boot time to the second and the start to the tick, and a CI
-  // runner dated a start 1008 ms early.
+  // Linux's reading is cut twice, the boot time to the second and the start to the tick.
   const ticked = { ...restarted, startedAt: exitedAt - RESTARTED_WITHIN_MS - 1008 };
   assert.equal(successorAmong([ticked], 11, engine, notBefore, exitedAt, 1000), null, 'past a second');
   assert.deepEqual(
@@ -230,8 +217,7 @@ export async function testASuccessorIsTheEngineStartedAsTheGameExited(): Promise
     );
     return;
   }
-  // The listing itself: stand-ins of this runtime that write to the run's transcript, one of them
-  // older than the window, and each read through the process table and the dated starts.
+  // Stand-ins of this runtime, one older than the window, read through the process table.
   const folder = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-successor-'));
   const transcript = join(folder, 'transcript.log');
   const output = openSync(transcript, 'w');
@@ -271,12 +257,8 @@ export async function testASuccessorIsTheEngineStartedAsTheGameExited(): Promise
 }
 
 /**
- * A game's exit is dated by the kernel, so a sighting that comes late does not lose its successor.
- *
- * The keeper saw an exit up to a second or two after the successor started, and under load seconds
- * more, so a window measured back from the sighting refused the one candidate. The stand-ins here
- * are the game, a worker it started earlier, and the process it restarted into, and the sighting is
- * given as nine seconds late. A worker started beside the successor is still a second candidate.
+ * A game's exit is dated by the kernel, so a late sighting does not lose its successor. The sighting is
+ * given as nine seconds late, and a worker started beside the successor is still a second candidate.
  */
 export async function testALateSightingOfAnExitDoesNotLoseTheSuccessor(): Promise<void> {
   if (process.platform !== 'win32') {
@@ -333,11 +315,6 @@ export async function testALateSightingOfAnExitDoesNotLoseTheSuccessor(): Promis
   }
 }
 
-/**
- * The kernel's exit time is taken only where it can be this game's: told in time, and between the
- * start and the sighting. Anything else is another process under a number handed on, or a sighting
- * that came before the exit, and the sighting stands.
- */
 export async function testAnExitTimeIsTakenOnlyWhereItCanBeTheGames(): Promise<void> {
   const told = (at: number | null): Promise<number | null> => Promise.resolve(at);
   assert.equal(await exitDateOf(told(5000), 1000, 9000), 5000, 'an exit time between the two is taken');
@@ -362,8 +339,7 @@ export async function testAnExitTimeIsTakenOnlyWhereItCanBeTheGames(): Promise<v
     assert.equal(await watchExit(process.pid, started).endedBy(started + 5), started + 5, 'off Windows');
     return;
   }
-  // A game already running when the holder starts is no game this keeper started, however its number
-  // came about, so a process older than the start is refused.
+  // A process older than the holder's start is no game this keeper started, however its number came about.
   const old = spawnHidden(process.execPath, ['--eval', 'setInterval(() => undefined, 1000)'], {
     stdio: 'ignore',
   });
@@ -380,14 +356,8 @@ export async function testAnExitTimeIsTakenOnlyWhereItCanBeTheGames(): Promise<v
 }
 
 /**
- * A game that restarts itself with `OS.set_restart_on_exit` stays one run, which a stop ends.
- *
- * The keeper saw the first process exit 0 and recorded the run as over, cleanly. The process it had
- * restarted into went on untracked: `editor_run stop` answered that the run was over before the
- * stop, `andChildren` listed nothing, and one such successor sat on a hidden desktop for hours
- * holding a file a later export needed. The keeper now follows the successor: the run reads as going
- * in it, a replacement server picks it up there, a stop ends it, and an end of its own is the run's
- * end, with its exit code where the platform tells the keeper one.
+ * A game that restarts itself with `OS.set_restart_on_exit` stays one run, which a stop ends. The keeper
+ * follows the successor, so the run reads as going in it and a replacement server picks it up there.
  */
 export async function testARunFollowsTheGamesRestart(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -432,7 +402,6 @@ export async function testARunFollowsTheGamesRestart(): Promise<void> {
   }
 }
 
-/** What the phases of the case of the game that restarts itself share. */
 interface RestartRun {
   readonly godotPath: string;
   readonly project: string;
@@ -441,12 +410,10 @@ interface RestartRun {
   readonly first: ServerProcess;
   second: ServerProcess | null;
   readonly met: MetProcesses;
-  /** The file the successor writes its pid to. */
   readonly mark: string;
   readonly decoyProject: string;
 }
 
-/** Writes the game: a script that restarts itself, starts a worker or quits on request, by what is beside it. */
 function writeTheGameThatRestartsItself(project: string): void {
   writeFileSync(
     join(project, 'project.godot'),
@@ -465,8 +432,7 @@ function writeTheGameThatRestartsItself(project: string): void {
       '\t\tvar lock := FileAccess.open("res://successor_lock", FileAccess.WRITE)',
       '\t\tlock.store_string(OS.get_environment("GODOT_ENGINE_HELD"))',
       '\t\tlock.close()',
-      // Written whole under another name and renamed: a stop can end the successor between
-      // opening its mark and writing it, which left an empty mark that read as pid 0.
+      // Written whole and renamed: a stop between opening the mark and writing it left an empty mark that read as pid 0.
       '\t\tvar mark := FileAccess.open("res://successor_pid.part", FileAccess.WRITE)',
       '\t\tmark.store_string(str(OS.get_process_id()))',
       '\t\tmark.close()',
@@ -510,7 +476,6 @@ function writeTheGameThatRestartsItself(project: string): void {
   );
 }
 
-/** Starts the game on [server] and waits for it to restart itself into a successor, which is met. */
 async function startTheGameThatRestartsItself(
   { project, mark, met }: RestartRun,
   server: ServerProcess,
@@ -538,13 +503,11 @@ async function startTheGameThatRestartsItself(
   return { first: firstPid, successor };
 }
 
-/** What `editor_output` answers on [server], parsed, with the text it came as. */
 async function outputOfTheRestartingGame(server: ServerProcess): Promise<{ answer: unknown; said: string }> {
   const read = await server.request('tools/call', { name: 'editor_output', arguments: {} });
   return { answer: parseTextContent(read), said: textOf(read) ?? '' };
 }
 
-/** Starts the first server and an engine beside the game, which is the closest thing to the successor that is not it. */
 async function runADecoyBesideTheRestartingGame({
   godotPath,
   decoyProject,
@@ -553,9 +516,7 @@ async function runADecoyBesideTheRestartingGame({
 }: RestartRun): Promise<void> {
   const meet = (pid: number): Promise<void> => met.meet(pid);
   await first.initialize('regression-test');
-  // The closest thing to the successor that is not it: the same engine, started in the same
-  // moments, with its output somewhere else. Taken for it, it is one of two and neither is
-  // followed.
+  // The same engine started in the same moments with its output elsewhere. Taken for the successor, it is one of two and neither is followed.
   writeFileSync(
     join(decoyProject, 'project.godot'),
     '; Engine configuration file.\nconfig_version=5\n\n[application]\nconfig/name="Decoy"\n' +
@@ -579,7 +540,6 @@ async function runADecoyBesideTheRestartingGame({
   }
 }
 
-/** A run that goes on in the successor of a game that restarted itself reads as going, with where it came from. */
 async function assertARunFollowsTheGamesRestartIntoItsSuccessor(
   run: RestartRun,
 ): Promise<{ first: number; successor: number }> {
@@ -587,8 +547,7 @@ async function assertARunFollowsTheGamesRestartIntoItsSuccessor(
   const output = outputOfTheRestartingGame;
   const one = await startTheGameThatRestartsItself(run, first);
   const going = await output(first);
-  // What the keeper's search met, read once it has answered, for a run that was not followed: the
-  // engines listed with their starts, and where the successor writes its output.
+  // What the keeper's search met, for a run that was not followed.
   const searched = (): string => {
     if (process.platform === 'win32') {
       return '';
@@ -615,7 +574,7 @@ async function assertARunFollowsTheGamesRestartIntoItsSuccessor(
     `the run goes on in the successor: ${going.said}${get(going.answer, 'running') === true ? '' : searched()}`,
   );
   assert.equal(get(going.answer, 'pid'), one.successor, going.said);
-  // The slot its keeper holds stays locked while the successor runs, so what it starts rides it.
+  // The keeper's slot stays locked while the successor runs, so what it starts rides it.
   const successorLock = readFileSync(join(project, 'successor_lock'), 'utf8');
   const successorHeld = (): boolean => lockIsHeld(successorLock);
   await cameTrue(successorHeld, 10_000);
@@ -662,7 +621,6 @@ async function assertARunFollowsTheGamesRestartIntoItsSuccessor(
   return one;
 }
 
-/** A replacement server picks the run up in the successor and ends it there. Answers that server. */
 async function assertAReplacementServerEndsTheRunInTheSuccessor(
   run: RestartRun,
   one: { first: number; successor: number },
@@ -701,7 +659,6 @@ async function assertAReplacementServerEndsTheRunInTheSuccessor(
   return second;
 }
 
-/** An end of the successor's own is the run's end. */
 async function assertAnEndOfTheSuccessorsOwnIsTheRunsEnd(
   run: RestartRun,
   second: ServerProcess,
@@ -709,9 +666,7 @@ async function assertAnEndOfTheSuccessorsOwnIsTheRunsEnd(
   const { project, met } = run;
   const output = outputOfTheRestartingGame;
   const runs = (pid: number): Promise<boolean | 'unsaid'> => met.runs(pid);
-  // An end of the successor's own is the run's end.
-  // Once the run is in the successor: a successor gone before the keeper's listing saw it is not
-  // followed, and the run then ends with the first process's exit.
+  // A successor gone before the keeper's listing saw it is not followed, and the run ends with the first process's exit.
   const two = await startTheGameThatRestartsItself(run, second);
   let carried = await output(second);
   for (let waited = 0; waited < 30_000 && get(carried.answer, 'pid') !== two.successor; waited += 250) {
@@ -741,7 +696,6 @@ async function assertAnEndOfTheSuccessorsOwnIsTheRunsEnd(
   assert.equal(get(ended.answer, 'endedUnwatched'), undefined, ended.said);
 }
 
-/** A game that restarts as it is asked to close, as a stop asks first: the close starts the successor, and the stop ends that. */
 async function assertAStopFollowsAGameThatRestartsAsItCloses(
   run: RestartRun,
   second: ServerProcess,
@@ -749,8 +703,6 @@ async function assertAStopFollowsAGameThatRestartsAsItCloses(
   const { project, mark, met } = run;
   const meet = (pid: number): Promise<void> => met.meet(pid);
   const runs = (pid: number): Promise<boolean | 'unsaid'> => met.runs(pid);
-  // A game that restarts as it is asked to close, as a stop asks first: the close starts the
-  // successor, and the stop goes on to end that.
   rmSync(join(project, 'quit_now'), { force: true });
   rmSync(mark, { force: true });
   writeFileSync(join(project, 'restart_on_close'), '');
@@ -788,8 +740,7 @@ async function assertAStopFollowsAGameThatRestartsAsItCloses(
       ENGINE_CALL_TIMEOUT_MS,
     ),
   );
-  // The keeper can end the successor before its script has run, so its mark is not required.
-  // A successor that lived long enough to write one must be the process the stop ended.
+  // The keeper can end the successor before its script writes a mark. One that did must be the process the stop ended.
   const closedSuccessor = asNumber(get(closed, 'endedPid'));
   await meet(closedSuccessor);
   assert.notEqual(
@@ -825,7 +776,6 @@ async function assertAStopFollowsAGameThatRestartsAsItCloses(
   );
 }
 
-/** A run ended without the close leaves nothing of itself, whether or not the engine restarts on the keeper's signal. */
 async function assertAStopLeavesNothingOfARunWhoseSignalRestartsIt(
   run: RestartRun,
   second: ServerProcess,
@@ -833,9 +783,7 @@ async function assertAStopLeavesNothingOfARunWhoseSignalRestartsIt(
   const { project, mark, met } = run;
   const meet = (pid: number): Promise<void> => met.meet(pid);
   const runs = (pid: number): Promise<boolean | 'unsaid'> => met.runs(pid);
-  // Ended without the close: whatever the engine makes of the keeper's signal, nothing of the
-  // run is left. Where a signal ends the engine at once there is no restart. Where the engine
-  // treats it as a quit, it restarts, and the stop ends that too.
+  // Where a signal ends the engine at once there is no restart. Where it reads as a quit, it restarts and the stop ends that too.
   rmSync(mark, { force: true });
   const killing = parseTextContent(
     await second.request(
@@ -867,7 +815,6 @@ async function assertAStopLeavesNothingOfARunWhoseSignalRestartsIt(
   );
 }
 
-/** A worker the game started in its last moments is not followed: the run ends with the game. */
 async function assertAWorkerStartedAtTheEndIsNotFollowed(
   run: RestartRun,
   second: ServerProcess,
@@ -876,9 +823,7 @@ async function assertAWorkerStartedAtTheEndIsNotFollowed(
   const output = outputOfTheRestartingGame;
   const meet = (pid: number): Promise<void> => met.meet(pid);
   const runs = (pid: number): Promise<boolean | 'unsaid'> => met.runs(pid);
-  // A worker the game started in its last moments is the same engine, started in the same window,
-  // writing into the same transcript, and the only candidate there is. The game says as it exits
-  // that it set no restart, so the run ends with it and the worker is left to the game's own.
+  // The worker is the same engine in the same window writing the same transcript. The game says on exit that it set no restart.
   rmSync(join(project, 'restart_on_close'), { force: true });
   writeFileSync(join(project, 'worker_on_start'), '');
   const workerMark = join(project, 'worker_pid');
