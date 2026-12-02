@@ -1,27 +1,8 @@
 /**
- * Starting a process on a Windows desktop of its own, where its windows can neither show nor take
- * the keyboard from the desktop somebody is working on.
- *
- * Downstream, every windowed run put the game on the developer's screen and took the focus from
- * whatever they were typing in, and the owner ruled that development never does that. A window
- * started hidden was measured staying invisible and still taking the focus. A desktop is the
- * boundary Windows keeps focus inside, and an engine on another one still renders: suites there
- * asserted on drawn pixels and passed. Whatever the process starts lands on the same desktop, so an
- * editor started here plays its games here too.
- *
- * The desktop is made in the logon session's non-interactive window station rather than in the one
- * the user works in. A desktop keeps the focus to itself but shares its window station's cursor: a
- * game run on a desktop of the user's station held the user's real pointer to one monitor while it
- * ran, because ClipCursor confines the station's one cursor whatever desktop asks. Windows refuses
- * ClipCursor, SetCursorPos and GetCursorPos to a process in a non-interactive station, so nothing a
- * game, its add-ons or a driver loaded into it calls can reach the user's pointer, and engines still
- * render there. A non-admin user cannot make a named station, but asking for one with no name opens
- * the session's own, which every such request in the session shares.
- *
- * Node cannot name a desktop when it starts a process, and the package ships no native code, so the
- * one call that can, CreateProcessW with a desktop in its startup information, is made from C# (see
- * `compiled-helper.ts`). Every such start is `spawnOnDesktop`, which hands it to the one helper this
- * process keeps running (see `desktop-process.ts`).
+ * A process on a Windows desktop of its own, where its windows neither show nor take the user's keyboard.
+ * The desktop is in the session's non-interactive window station, where ClipCursor and SetCursorPos are refused, so no
+ * game reaches the user's pointer. CreateProcessW is called from C# (`compiled-helper.ts`) by the one helper this process
+ * keeps running (`desktop-process.ts`), since Node cannot name a desktop and no native code ships.
  */
 
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -35,31 +16,27 @@ import type { ChildProcess, SpawnOptions } from './spawn.js';
 import { mendBeforeStart } from './uid-cache.js';
 
 /**
- * The name of the Windows job every engine this package starts runs in, for the engine with pid
- * [param pid]. The job holds the engine and everything it starts, so a reader opens it with
- * OpenJobObjectW and reads their processor time together. Kept in step with `JobNamePrefix` in the
- * helper's source.
+ * The job holds the engine and everything it starts, so a reader opens it with OpenJobObjectW and reads
+ * their processor time together.
+ * Kept in step with `JobNamePrefix` in the helper's source.
  */
 export function engineJobName(pid: number): string {
   return `gdharness-engine-${String(pid)}`;
 }
 
-/** The desktop every process started this way shares. */
 export const HIDDEN_DESKTOP = 'gdharness';
 
 /**
- * The desktop a windowed engine in [param lane] runs on. Lane 0 keeps the shared one. Every other
- * lane gets one of its own on the same window station, so two windowed engines never share a
- * focus, an input queue or a window size.
+ * Lane 0 keeps the shared desktop. Every other lane gets its own on the same window station, so two
+ * windowed engines never share a focus or input queue.
  */
 export function windowedDesktop(lane: number): string {
   return lane === 0 ? HIDDEN_DESKTOP : `${HIDDEN_DESKTOP}-${String(lane)}`;
 }
 
 /**
- * Names the desktop to a process started on one, and to everything it starts: an editor there plays
- * its games there too. Kept in step with `DESKTOP_VARIABLE` in the runtime autoload, which says what
- * a desktop with no pointer does to a game's own reading of the mouse.
+ * Names the desktop to a process and to everything it starts. Kept in step with `DESKTOP_VARIABLE` in the
+ * runtime autoload.
  */
 const DESKTOP_VARIABLE = 'GDHARNESS_DESKTOP';
 
@@ -1347,15 +1324,12 @@ const HELPER = new CompiledHelper('desktop helper', 'gdharness-desktop', SOURCE,
   cached: true,
 });
 
-/** The helper's C# source, which a test compiles with a change of its own to reach a case no real start can. */
 export const HELPER_SOURCE = SOURCE;
 
-/** Where the compiled desktop helper is kept, named after its source. */
 export function helperAssembly(directory = tmpdir()): string {
   return HELPER.assembly(directory);
 }
 
-/** Compiles the desktop helper unless it is there. See [method CompiledHelper.ensure]. */
 export function ensureHelperCompiled(
   directory = tmpdir(),
   budgetMs = HELPER_COMPILE_MS,
@@ -1365,9 +1339,8 @@ export function ensureHelperCompiled(
 }
 
 /**
- * One argument as the Microsoft C runtime reads it back out of a command line: quoted when it is
- * empty or holds a space, a tab or a quote, with every quote escaped and every run of backslashes
- * before a quote, the closing one included, doubled.
+ * The Microsoft C runtime's quoting: every quote escaped and every run of backslashes before a quote, the
+ * closing one included, doubled.
  */
 function quoted(argument: string): string {
   if (argument !== '' && !/[\s"]/.test(argument)) {
@@ -1387,12 +1360,10 @@ function quoted(argument: string): string {
   return `${text}${'\\'.repeat(backslashes * 2)}"`;
 }
 
-/** The command line CreateProcessW is handed for [param command] and [param args]. */
 export function windowsCommandLine(command: string, args: readonly string[]): string {
   return [command, ...args].map(quoted).join(' ');
 }
 
-/** What the helper wrote to [param file] on failing, or null when it wrote nothing there. */
 export function helperFailure(file: string): string | null {
   try {
     const said = readFileSync(file, 'utf8').trim();
@@ -1402,7 +1373,6 @@ export function helperFailure(file: string): string | null {
   }
 }
 
-/** The pid the helper wrote to [param file] for the process it started, or undefined before it has. */
 export function helperPid(file: string): number | undefined {
   try {
     const written = Number(readFileSync(file, 'utf8').trim());
@@ -1412,26 +1382,19 @@ export function helperPid(file: string): number | undefined {
   }
 }
 
-/** The files a helper is handed and writes, all in a directory of the caller's own. */
 export interface HelperFiles {
-  /** What to start, read by the helper as it starts. */
   readonly spec: string;
   readonly pid: string;
   readonly error: string;
-  /** Empty for a start nothing will be asked to end. */
   readonly stop: string;
-  /** The step the helper last reached, which a start that waited in vain reads with `helperStep`. */
   readonly step: string;
-  /** The process's exit code as the helper read it, whole, which `helperExit` reads. */
   readonly exit: string;
 }
 
 /**
- * The exit code of the process the helper behind [param exitFile] started, where the helper's own
- * exit, [param told], says only part of it. Bun on Windows hands a parent the low byte of a child's
- * code alone, so an engine's access violation, 0xC0000005, read as an exit of 5 and was named a
- * quit(5) in the game's code. The code written there stands when its low byte is the one told, and
- * [param told] otherwise, such as when the helper itself failed or was ended before writing it.
+ * Bun on Windows hands a parent only the low byte of a child's code, so the written code stands when its
+ * low byte is the one told, and [param told] otherwise, such as when the helper failed or was ended before
+ * writing it.
  */
 export function helperExit(exitFile: string, told: number | null): number | null {
   if (told === null) {
@@ -1446,15 +1409,9 @@ export function helperExit(exitFile: string, told: number | null): number | null
   if (!Number.isInteger(written) || written < 0 || written > 0xffffffff) {
     return told;
   }
-  // Node hands the whole code and Bun its low byte, so only the low bytes are compared.
   return (written & 0xff) === (told & 0xff) ? written : told;
 }
 
-/**
- * Where the helper behind [param stepFile] stood, as a clause: a start waiting for its pid in vain
- * otherwise said only that it waited, and a Windows CI runner's one such minute left nothing behind
- * to say which step took it.
- */
 export function helperStep(stepFile: string): string {
   let step: string | null = null;
   try {
@@ -1466,40 +1423,24 @@ export function helperStep(stepFile: string): string {
 }
 
 /**
- * The helper invocation that starts [param command] on [param how]'s desktop, or on the one in use
- * when it names none, shown without activation when it says so. It writes its pid to the pid file,
- * waits for it and exits with its code, and ends it first if the stop file appears. What stops it
- * before the pid is written goes to the error file, since its own streams are the ones the process
- * inherits. The process starts in [param how]'s directory, which the helper is not run in.
- *
- * The spec goes in a file rather than on the command line. A long command line in base64 of the JSON
- * inside base64 of the script passed Windows' limit of 32767 characters on a command line: a keeper
- * starting a long command on a desktop of its own failed with ENAMETOOLONG before anything started.
- *
- * [param assembly] is the compiled helper, which {@link ensureHelperCompiled} makes first, and is
- * run as itself. A Windows PowerShell that loaded it for every engine cost each start an
- * interpreter and an antimalware scan of its script, which no path exclusion skips: thirty of them
- * alive at once kept Defender at about two cores.
+ * The spec goes in a file, since base64 of the JSON inside base64 of the script passed Windows' command line limit.
+ * [param assembly] is run as itself: a PowerShell loading it per engine cost an interpreter and an antimalware scan
+ * of its script, which no path exclusion skips.
  */
 export function throughHelper(
   how: {
     readonly desktop?: string;
     readonly noActivate?: boolean;
     readonly directory: string;
-    /** The processors the process is held to, one bit each, or none for every processor. */
     readonly affinity?: bigint;
-    /** The process is ended once the helper has gone, as it goes with the process that spawned it. */
     readonly endsWithHelper?: boolean;
-    /** The process's error stream is the helper's own, apart from its output, for a reader that tells them apart. */
     readonly separateErrors?: boolean;
-    /** Where the helper writes the engine's lane and pid before it runs, and the lane's number. */
     readonly lane?: { readonly file: string; readonly number: number };
     /**
-     * Where the engine's three streams go, as the helper reads them: `nul`, `pipe:<name>`,
-     * `file:<path>` or `same` for the error stream on the output. Empty is the helper's own.
+     * `nul`, `pipe:<name>`, `file:<path>` or `same` for the error stream on the output. Empty is the helper's
+     * own.
      */
     readonly streams?: readonly [string, string, string];
-    /** The engine's environment as `NAME=value` entries each ended by a NUL, or empty for the helper's own. */
     readonly environment?: string;
   },
   command: string,
@@ -1507,7 +1448,6 @@ export function throughHelper(
   files: HelperFiles,
   assembly = helperAssembly(),
 ): { command: string; args: string[] } {
-  // The helper is what is spawned, with the engine's command line in a file it reads.
   mendBeforeStart(args, how.directory);
   const fields = [
     how.desktop ?? '',
@@ -1534,19 +1474,17 @@ export function throughHelper(
   return { command: assembly, args: [files.spec, files.error, files.step] };
 }
 
-/** The line the helper prints where it ended a process on a message box. Kept in step with `BoxMarker` in its source. */
+/** Kept in step with `BoxMarker` in the helper's source. */
 const BOX_MARKER = '[gdharness] desktop-box ';
 
-/** The title Godot gives the box it opens when its display server cannot start, in `DisplayServerWindows::create_func`. */
+/**
+ * Godot's title for the box it opens when its display server cannot start, in
+ * `DisplayServerWindows::create_func`.
+ */
 const VIDEO_DRIVER_TITLE = 'Unable to initialize video driver';
 
-/** How many of the engine's own error lines a verdict quotes. */
 const QUOTED_ERRORS = 4;
 
-/**
- * What the helper said of the message box it ended the process on, from [param printed], or null
- * when the lines hold no such word.
- */
 function boxSaid(
   printed: readonly LogEntry[],
 ): { title: string; text: string; engine: boolean; before: readonly LogEntry[] } | null {
@@ -1569,7 +1507,6 @@ function boxSaid(
     : null;
 }
 
-/** Whether [param text] is a verdict or note this file wrote about a box, which is no line of the engine's own. */
 export function isBoxVerdict(text: string): boolean {
   return (
     text.includes('on the hidden desktop, where nobody can press it') ||
@@ -1577,10 +1514,7 @@ export function isBoxVerdict(text: string): boolean {
   );
 }
 
-/**
- * The note for a run whose engine went on while the helper ended a process it started on a message
- * box, or null. The engine's own outcome stands, since the box was not its own.
- */
+/** The engine's own outcome stands, since the box was not its own. */
 export function childBoxNote(printed: readonly LogEntry[]): string | null {
   const box = boxSaid(printed);
   return box === null || box.engine
@@ -1589,15 +1523,9 @@ export function childBoxNote(printed: readonly LogEntry[]): string | null {
 }
 
 /**
- * Why the helper ended the process that printed [param printed], or null when it ended none on a
- * message box. A box on the hidden desktop is one nobody can press, so the process would wait on it
- * for the rest of the run. Godot opens one whenever it cannot create a renderer, and the helper's
- * marker line is the one signal that holds whichever driver failed: the engine's own lines differ
- * between ANGLE, Direct3D 12 and Vulkan. A box of a process the engine started ended that process
- * alone, which {@link childBoxNote} words. The engine's lines come from [param engineLines], which
- * is [param printed] unless the helper is an editor's, whose marker comes with the game's own lines
- * from elsewhere. The game an editor plays is that helper's child, so there a box of any process
- * is the game's.
+ * A box on the hidden desktop is one nobody can press. Godot opens one when it cannot create a renderer, and the helper's
+ * marker holds whichever driver failed. A box of a process the engine started ends that process alone ({@link childBoxNote}).
+ * The game an editor plays is the helper's child, so there a box of any process is the game's.
  */
 export function desktopBoxEnding(
   printed: readonly LogEntry[],
@@ -1623,27 +1551,21 @@ export function desktopBoxEnding(
 
 export { HelperRefused, retireHelper };
 
-/** A process started on a desktop by `spawnOnDesktop`. */
 export interface DesktopStart {
   /**
-   * Stands for the process: it tells its exit with the whole code once the helper has, and its
-   * streams are the engine's. Its pid is the helper's, which serves every start of this process.
+   * Tells its exit with the whole code once the helper has. Its pid is the helper's, which serves every start
+   * of this process.
    */
   readonly child: ChildProcess;
   readonly files: HelperFiles;
-  /** Writes the stop file, or asks the helper to end the process where the start named none. */
   stop(): void;
-  /** The process's own pid, undefined until the helper has written it. */
   pid(): number | undefined;
 }
 
 /**
- * Starts [param command] through the helper, with its files in [param how]'s scratch folder. The
- * stop and exit files are whole paths of the caller's, each named apart and in a folder that
- * outlives the process, since the scratch folder may be deleted once the pid is read. A start that
- * names neither hands the helper an empty name for it.
- *
- * The last start's files are removed first, so a start never reads another's pid, error or stop.
+ * The stop and exit files are whole paths of the caller's in a folder that outlives the process, since the
+ * scratch folder may be deleted once the pid is read. The last start's files are removed first, so a start
+ * never reads another's.
  */
 export function spawnOnDesktop(
   how: {
@@ -1657,7 +1579,6 @@ export function spawnOnDesktop(
     readonly scratch: string;
     readonly stop?: string;
     readonly exit?: string;
-    /** Where an output that is not piped is appended to, and the null device where there is none. */
     readonly outputFile?: string | undefined;
   },
   command: string,
@@ -1719,7 +1640,6 @@ export function spawnOnDesktop(
   };
 }
 
-/** The environment as the helper hands it to the engine: each entry ended by a NUL, sorted as Windows asks. */
 function environmentBlock(environment: NodeJS.ProcessEnv): string {
   return Object.entries(environment)
     .filter((entry): entry is [string, string] => entry[1] !== undefined)
@@ -1728,7 +1648,6 @@ function environmentBlock(environment: NodeJS.ProcessEnv): string {
     .join('');
 }
 
-/** What the helper is sent for a start: its spec, error and step files, each as base64 of its UTF-8. */
 function requestFor(files: readonly string[]): string {
   return files.map((file) => Buffer.from(file, 'utf8').toString('base64')).join(' ');
 }

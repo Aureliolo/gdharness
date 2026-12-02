@@ -1,10 +1,7 @@
 /**
  * Where a Godot executable might be when nothing names one.
- *
- * The list is ordered: the conventional install paths first, then whatever a scan of the
- * directories a release download lands in turns up, newest first. It is a pure function of the
- * platform and the home directory so that the order can be asserted without a machine laid out
- * a particular way. The caller runs each candidate and takes the first that answers --version.
+ * Ordered: conventional install paths, then a scan of the release download directories, newest first.
+ * Pure in platform and home directory, so the order is testable. The caller takes the first that answers --version.
  */
 
 import { existsSync, readdirSync, statSync } from 'node:fs';
@@ -13,14 +10,8 @@ import { join } from 'node:path';
 import { plainEngineOf } from './process-children.js';
 
 /**
- * The user's home directory, or an empty string when there is not one.
- *
- * `homedir()` reads HOME or USERPROFILE and falls back to the OS user database, so it answers
- * in cases a bare environment read does not. It can still come back empty, and every caller
- * has to treat that as "skip the home-relative candidates" rather than build a path from it.
- * Interpolating the miss once produced candidates beginning with the literal text "undefined",
- * which the detector then stat'd and scanned, and the only symptom was detection failing for
- * no stated reason.
+ * `homedir()` can come back empty. Callers skip the home-relative candidates then, since a built path
+ * began with the literal text "undefined" and detection failed silently.
  */
 export function resolveHomeDirectory(): string {
   try {
@@ -30,7 +21,6 @@ export function resolveHomeDirectory(): string {
   }
 }
 
-/** `godot`, optionally followed by a version, as release downloads and distributions name it. */
 const ENGINE = /^godot(?:[_-]?v?\d[^\\/]*)?$/i;
 const WINDOWS_ENGINE = /^godot(?:[_-]?v?\d[^\\/]*)?\.exe$/i;
 const MAC_BUNDLE = /^godot(?:[_-]?v?\d[^\\/]*|_mono)?\.app$/i;
@@ -38,11 +28,8 @@ const NOT_AN_ENGINE =
   /\.(?:exe|zip|tpz|tar(?:\.\w+)?|7z|gz|xz|sh|png|txt|md|json|sig|sha\d*)$|export_templates/i;
 
 /**
- * Every Godot binary in one directory, newest first.
- *
- * Release downloads are named `Godot_v4.4.1-stable_win64.exe` or `Godot_v4.3-stable_linux.x86_64`,
- * which no fixed list of paths can name, so the directory is read for anything that starts with
- * the engine's name. Newest first so that the most recently installed build is the one tried.
+ * Release downloads carry a version in the name, so no fixed list names them: any entry starting
+ * with the engine's name is read.
  */
 export function scanDirectoryForGodotBinaries(directory: string, platform: NodeJS.Platform): string[] {
   const entries = entriesIn(directory);
@@ -50,10 +37,8 @@ export function scanDirectoryForGodotBinaries(directory: string, platform: NodeJ
     return [];
   }
 
-  // A download directory also holds the archives and export templates beside the engine, installers
-  // and launchers that start with the same word, and on a shared drive the other platform's build.
-  // None answers --version, and the caller starts every one it is given, so only a name that is the
-  // engine's own, with an optional version, is listed.
+  // Archives, export templates, installers and the other platform's build sit beside the engine and none
+  // answers --version, so only a name that is the engine's own, with an optional version, is listed.
   const pattern = platform === 'win32' ? WINDOWS_ENGINE : ENGINE;
   const plain = new Set(entries.map((name) => name.toLowerCase()));
 
@@ -63,8 +48,7 @@ export function scanDirectoryForGodotBinaries(directory: string, platform: NodeJ
     if (!bundle && (!pattern.test(name) || (platform !== 'win32' && NOT_AN_ENGINE.test(name)))) {
       continue;
     }
-    // The plain program is what is tried. Its console wrapper is the same engine, so it is only
-    // listed when the plain one is not there.
+    // The plain program is tried. Its console wrapper is listed only when the plain one is absent.
     if (
       platform === 'win32' &&
       plainEngineOf(name) !== name &&
@@ -82,7 +66,6 @@ export function scanDirectoryForGodotBinaries(directory: string, platform: NodeJ
   return matches.map((m) => m.path);
 }
 
-/** The names in [param directory], or null when there is no such directory or it cannot be read. */
 function entriesIn(directory: string): string[] | null {
   if (!directory || !existsSync(directory)) {
     return null;
@@ -94,7 +77,6 @@ function entriesIn(directory: string): string[] | null {
   }
 }
 
-/** The program at [param fullPath], or inside it for a macOS bundle, with its age, or null when there is none. */
 function binaryAt(fullPath: string, bundle: boolean): { path: string; mtime: number } | null {
   try {
     const stat = statSync(fullPath);
@@ -104,12 +86,10 @@ function binaryAt(fullPath: string, bundle: boolean): { path: string; mtime: num
     }
     return stat.isFile() ? { path: fullPath, mtime: stat.mtimeMs } : null;
   } catch {
-    // An entry that cannot be stat'd is not a binary this can run.
     return null;
   }
 }
 
-/** The install paths worth trying by name, before any directory is read. */
 function conventionalPaths(platform: NodeJS.Platform, home: string): string[] {
   const paths = ['godot'];
 
@@ -145,7 +125,6 @@ function conventionalPaths(platform: NodeJS.Platform, home: string): string[] {
   return paths;
 }
 
-/** The directories a release download is likely to have been left in. */
 function downloadDirectories(platform: NodeJS.Platform, home: string): string[] {
   const directories: string[] = [];
 
@@ -174,7 +153,6 @@ function downloadDirectories(platform: NodeJS.Platform, home: string): string[] 
   return directories;
 }
 
-/** Every path worth asking for --version, in the order to ask. */
 export function godotCandidates(platform: NodeJS.Platform, home: string): string[] {
   return [
     ...conventionalPaths(platform, home),
