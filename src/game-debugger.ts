@@ -137,6 +137,8 @@ export interface DebugObserver {
  * for, gets there slowly: one sleeping a millisecond a turn took over five seconds on a macOS runner.
  */
 export const PAUSE_MS = 30_000;
+/** How many times a pause asks again when a breakpoint's stop let the game go with its request. */
+const PAUSE_TRIES = 3;
 /** How long a step waits for the game to stop again, as the editor's adapter is given. */
 export const STEP_MS = 10_000;
 /**
@@ -1049,7 +1051,10 @@ export class GameDebugger {
    * line of script it runs, which is where a caller wants to look.
    */
   private async pause(): Promise<DebugAnswer> {
-    if (this.held === null) {
+    // A break sent to a game a breakpoint had just stopped makes the engine's debug loop log "Got
+    // break when already broke!" and leave, so the game is let go with the request spent. A game
+    // running a breakpoint's line again stops there anew, and one that does not is asked again.
+    for (let tries = 0; this.held === null && tries < PAUSE_TRIES; tries += 1) {
       this.forget('debug_enter');
       this.send('break', []);
       const entered = await this.next(GameDebugger.named('debug_enter'), PAUSE_MS);
