@@ -21,19 +21,9 @@ import { installAddons } from '../../src/setup.js';
 import { spawnHidden } from '../../src/spawn.js';
 
 /**
- * Each shared helper is byte for byte the original it was copied from.
- *
- * `reading.gd` and `serialisation.gd` each live beside the operations and again inside both addons,
- * because an addon is installed as a directory and cannot preload out of one. Copies of one
- * conversion with nothing holding them together is how an argument comes back as a number in the
- * editor and as zero in an exported game, and the call that exposes it is the one that went to the
- * copy nobody edited. The serialiser matters twice over, because the same setting can be asked of
- * the editor or of the file and the two answers compared: spelled one way here and another there,
- * they would read as a disagreement about a value the two sides agree about.
- *
- * Git does not track the copies. The build and every suite that reads the source addons write them,
- * so what this asks is that the writer makes each one equal to its original, in the source tree, in
- * the bundle and in an install, and that it leaves every `.uid` and every edit alone.
+ * Each shared helper copy is byte for byte its original, since an addon cannot preload out of its
+ * directory and drifting copies make the editor and an exported game disagree. The build and the
+ * suites write them in the source tree, bundle and install, leaving every `.uid` and edit alone.
  */
 export function testTheHelperCopiesAreWrittenFromTheirOriginals(): void {
   const scratch = mkdtempSync(join(tmpdir(), 'gdharness-helper-copies-'));
@@ -103,9 +93,8 @@ export function testTheHelperCopiesAreWrittenFromTheirOriginals(): void {
     rmSync(scratch, { recursive: true, force: true });
   }
 
-  // The repository's own tree, which the suites copy addons out of and the typed gate reads. The
-  // suite wrote it at its start. Line endings as the repository keeps them, LF: gdformat on Windows
-  // wrote CRLF, and a copy the formatter touched read as drifted with nothing changed.
+  // The repository's own tree, which the suites copy addons out of. Line endings are LF as the repository
+  // keeps them: gdformat on Windows writes CRLF, which would read as drift.
   const repository = sharedCopies();
   assert.ok(repository.length >= 17, `only ${repository.length} copies were listed, so this proved little`);
   const committed = (path: string): string => readFileSync(path, 'utf8').replaceAll('\r\n', '\n');
@@ -149,10 +138,7 @@ export function testTheHelperCopiesAreWrittenFromTheirOriginals(): void {
   }
 }
 
-/**
- * Points gdharness's cache folder at one under [scratch] for this process and the children it
- * starts, so no sync here writes the real record. Answers the call that puts the old value back.
- */
+/** Points gdharness's cache folder at one under [scratch] for this process and its children. Answers the call that restores it. */
 function pointTheCacheAt(scratch: string): () => void {
   const before = process.env['XDG_CACHE_HOME'];
   process.env['XDG_CACHE_HOME'] = join(scratch, 'cache');
@@ -173,12 +159,9 @@ function scratchGodotForTheHelperCopies(scratch: string): string {
 }
 
 /**
- * Two suites starting together after an original changed both succeed.
- *
- * Both find the same copies due. One reads a copy and finds it differs, the other writes it, and a
- * judgement that looked at the copy's time then took the other's fresh write for a hand edit and
- * stopped the suite with a refusal nobody earned. The processes here are real ones started on the
- * same instant, because a call in one process cannot interleave with itself.
+ * Two suites starting together find the same copies due: one reads a copy that differs while the other
+ * writes it, and judging by the copy's time would take that write for a hand edit. Real processes are
+ * started at the same instant, since a call in one process cannot interleave with itself.
  */
 export async function testTwoSyncsAtOnceAfterAnOriginalChangedBothSucceed(): Promise<void> {
   const scratch = mkdtempSync(join(tmpdir(), 'gdharness-helper-race-'));
@@ -227,12 +210,9 @@ export async function testTwoSyncsAtOnceAfterAnOriginalChangedBothSucceed(): Pro
 }
 
 /**
- * A copy holding text a sync wrote is stale however later syncs went, so it is rewritten.
- *
  * Two syncs running while an original changes twice can note an older text after a newer one was
- * written, so a record that keeps only the latest note names an older text than the copy holds. The
- * next change then read the copy as a hand edit. Real syncs run here in a loop while the originals
- * change often, and every sync must succeed.
+ * written, so a record keeping only the latest note names a text the copy no longer holds. Real syncs
+ * run in a loop while the originals change, and every sync must succeed.
  */
 export async function testAnOriginalChangingTwiceDuringTwoSyncsLeavesNoFalseRefusal(): Promise<void> {
   const scratch = mkdtempSync(join(tmpdir(), 'gdharness-helper-twice-'));
@@ -281,13 +261,9 @@ export async function testAnOriginalChangingTwiceDuringTwoSyncsLeavesNoFalseRefu
 }
 
 /**
- * Whether a copy is stale or edited is a question about its text, never about file times.
- *
- * A copy that keeps its source's time (`cp -p`, `Copy-Item`, an unpacked backup) puts an original
- * older than the copy last written, and that is no edit of the copy. A copy edited by hand differs
- * from its original and from what the sync last wrote, and is the only one refused. With no record
- * of what was written, a copy that differs is taken for stale: the trees an earlier sync left and a
- * clone built on another branch have no record and must not stop a suite.
+ * Staleness is judged by the copy's text, never file times: a copy keeping its source's time (cp -p, an
+ * unpacked backup) is no edit. Only a copy differing from its original and the last sync's text is
+ * refused. With no record a differing copy is stale, so a tree an earlier sync left does not stop a suite.
  */
 export function testTheHelperCopiesAreJudgedByTheirTextNotTheirTimes(): void {
   const scratch = mkdtempSync(join(tmpdir(), 'gdharness-helper-text-'));
@@ -347,11 +323,8 @@ export function testTheHelperCopiesAreJudgedByTheirTextNotTheirTimes(): void {
 }
 
 /**
- * A record made fresh from copies already equal to their originals still guards them.
- *
- * With no record, a sync that finds every copy equal has nothing to write, and the texts the copies
- * hold are the only ones a later sync can tell from a hand edit. Left unnoted, the next edit of an
- * original makes those copies refused as edited by hand, though nobody touched them.
+ * A record made fresh from copies already equal to their originals still guards them: left unnoted,
+ * the next original edit would make those copies refused as hand edits.
  */
 export function testACleanRecordNotesTheCopiesAlreadyEqualToTheirOriginals(): void {
   const scratch = mkdtempSync(join(tmpdir(), 'gdharness-helper-equal-'));
@@ -371,11 +344,8 @@ export function testACleanRecordNotesTheCopiesAlreadyEqualToTheirOriginals(): vo
 }
 
 /**
- * A `godot` folder copied in from a tree whose copies are stale is not refused.
- *
- * Tree A had an original edited, a sync, and the edit undone with no sync since, so its copies hold
- * a text its original no longer does. Copying only its `godot` folder into tree B brings those
- * copies, and the text is one a sync on this machine wrote, so B's sync rewrites them.
+ * A `godot` folder copied in from a tree whose copies are stale is not refused: its copies hold a text
+ * a sync on this machine wrote, so the sync rewrites them.
  */
 export function testAGodotFolderCopiedFromATreeWithStaleCopiesIsNotRefused(): void {
   const scratch = mkdtempSync(join(tmpdir(), 'gdharness-helper-trees-'));
@@ -405,11 +375,8 @@ export function testAGodotFolderCopiedFromATreeWithStaleCopiesIsNotRefused(): vo
 }
 
 /**
- * A cache folder that cannot be written stops neither the build nor a suite.
- *
- * A read-only home, or a container run with no home of its own, leaves nowhere to keep the record.
- * The copies are still written, and a stale one is taken for stale, since a record nobody can keep
- * current cannot tell an edit from an old sync.
+ * A cache folder that cannot be written (a read-only home, no home) stops neither the build nor a suite:
+ * the copies are still written and a differing one is taken for stale, since no record can tell.
  */
 export function testAnUnwritableCacheFolderStillWritesTheHelperCopies(): void {
   const scratch = mkdtempSync(join(tmpdir(), 'gdharness-helper-nocache-'));

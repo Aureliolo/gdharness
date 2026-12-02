@@ -36,15 +36,9 @@ import { ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
 /**
- * A capture asked for the moment the game announces is a picture of what the game drew.
- *
- * The runtime announces itself before the game's first frame, and until a frame has been drawn the
- * viewport texture holds nothing the game drew: blank here, solid white downstream, where it was
- * answered as a screenshot and read as the game flashing white on boot. The main scene takes three
- * seconds over its `_ready`, which falls after the announcement and before the first frame, so the
- * capture sent on the announcement is read before anything is drawn on every machine rather than
- * on a slow one. Asked for at one pixel, so the answer is the scene's one colour and needs no
- * decoder: a one-pixel PNG row reads the same under every filter.
+ * The runtime announces before the game's first frame, when the viewport texture holds nothing drawn.
+ * The main scene takes three seconds in _ready, after the announcement and before the first frame.
+ * Asked at one pixel, so the answer is one colour and needs no PNG decoder.
  */
 export async function testACaptureBeforeTheFirstFrameWaitsForIt(): Promise<void> {
   const engine = resolveGodotPath();
@@ -143,18 +137,9 @@ export async function testACaptureBeforeTheFirstFrameWaitsForIt(): Promise<void>
 }
 
 /**
- * A capture of a SubViewport the game no longer redraws is the viewport now, not its last frame.
- *
- * A SubViewport set to update once, disabled, or updating only while a hidden container shows it
- * keeps the texture it last drew. The capture read that texture and answered it as the viewport as
- * it is. The game here draws its SubViewport red once and then turns the rectangle in it blue
- * without drawing again, so an answer of red is the stale frame.
- *
- * Windowed, since nothing is drawn without a window. On Windows the server starts it on a desktop
- * of its own, where it renders and shows nothing, so it runs here as well as on CI.
- *
- * Run again in low-processor mode, where the engine draws a frame only when something has changed.
- * A still game there draws none, so a capture waiting for the next drawn frame waited for good.
+ * A SubViewport set to update once, disabled or hidden keeps its last texture, so a capture must show
+ * it as now: the game draws it red once then turns the rectangle blue, and red is the stale frame.
+ * Windowed. Run again in low-processor mode, where a still game draws no frame to wait for.
  */
 export async function testASubViewportCaptureIsDrawnNow(): Promise<void> {
   await aSubViewportCaptureIsDrawnNow(false);
@@ -181,7 +166,6 @@ async function aSubViewportCaptureIsDrawnNow(lowProcessor: boolean): Promise<voi
   await captureTheSubViewportAsItIsNow(engine, project, runtimeDir, lowProcessor);
 }
 
-/** A game whose SubViewport turns blue after a second, and then draws nothing while it waits if the project is low-processor. */
 function writeTheSubViewportGame(project: string, lowProcessor: boolean): void {
   cpSync(join('src', 'godot', 'addons', 'gdharness_runtime'), join(project, 'addons', 'gdharness_runtime'), {
     recursive: true,
@@ -210,7 +194,6 @@ function writeTheSubViewportGame(project: string, lowProcessor: boolean): void {
   );
 }
 
-/** Plays the game and holds the capture of the SubViewport to the blue it has now, not the red it last drew. */
 async function captureTheSubViewportAsItIsNow(
   engine: string,
   project: string,
@@ -278,14 +261,9 @@ async function captureTheSubViewportAsItIsNow(
 }
 
 /**
- * A screenshot holds the game's windows that the root viewport does not draw.
- *
- * With subwindows not embedded, a dialog or a popup is an operating-system window with a render
- * target of its own, and the capture of the root viewport showed the screen without it. The game
- * here fills its screen blue and opens a borderless red window over the right half of it, so a
- * picture brought down to one pixel is half red only when the window is in it, where it sits.
- *
- * Windowed, since nothing is drawn without a window. On Windows it runs on a desktop of its own.
+ * With subwindows not embedded, a dialog is an OS window with a render target of its own, which the
+ * root capture misses. The game fills blue and opens a red window over the right half, so a one-pixel
+ * capture is half red only when the window is in it. Windowed.
  */
 export async function testAScreenshotHoldsTheGamesOwnWindows(): Promise<void> {
   const engine = resolveGodotPath();
@@ -350,7 +328,6 @@ export async function testAScreenshotHoldsTheGamesOwnWindows(): Promise<void> {
   }
 }
 
-/** The screenshot, brought down to one pixel, is half red where the game's own window lies over the right half. */
 async function captureTheScreenWithTheGamesOwnWindowOverIt(
   server: ServerProcess,
   project: string,
@@ -391,7 +368,6 @@ async function captureTheScreenWithTheGamesOwnWindowOverIt(
   );
 }
 
-/** A capture of the window over the screen, brought down to one pixel. */
 async function captureTheOverWindow(server: ServerProcess): Promise<JsonRpcMessage> {
   return await server.request(
     'tools/call',
@@ -403,11 +379,8 @@ async function captureTheOverWindow(server: ServerProcess): Promise<JsonRpcMessa
   );
 }
 
-/** The window on its own is captured as the red it draws while shown, and refused once hidden. */
 async function captureTheOwnWindowShownAndThenHidden(server: ServerProcess): Promise<void> {
-  // The window on its own, shown and then hidden. Hidden it holds no frame, and asking it for its
-  // image made the engine log an error into the game's output, so the run stopped unclean for the
-  // capture's doing rather than the game's.
+  // Hidden it holds no frame, and asking for its image logged an engine error into the game's output.
   const ofTheWindow = (): Promise<JsonRpcMessage> => captureTheOverWindow(server);
   const shown = await ofTheWindow();
   const shownImage = asArray(get(shown, 'result', 'content')).find((chunk) => get(chunk, 'type') === 'image');
@@ -435,7 +408,6 @@ async function captureTheOwnWindowShownAndThenHidden(server: ServerProcess): Pro
   }
 }
 
-/** A minimised window is refused where the platform minimises it, and is not laid over the screen. */
 async function captureTheScreenWithTheOwnWindowMinimised(server: ServerProcess): Promise<void> {
   const ofTheWindow = (): Promise<JsonRpcMessage> => captureTheOverWindow(server);
   // Windows minimises the window on its desktop by itself. An X server with no window manager
@@ -477,7 +449,6 @@ async function captureTheScreenWithTheOwnWindowMinimised(server: ServerProcess):
   }
 }
 
-/** The run stops clean, the refusals having asked the engine nothing. Notes in [run] whether it stopped. */
 async function stopTheGameWithItsOwnWindowCleanly(
   server: ServerProcess,
   run: { stopped: boolean },
@@ -499,8 +470,7 @@ async function stopTheGameWithItsOwnWindowCleanly(
 
 /**
  * A capture of part of the window says which part, in the window pixels it was asked in, and how it
- * was enlarged, so a picture 60 pixels wide is not read as the whole screen. Each branch rendered,
- * including the ones a whole-window capture never reaches.
+ * was enlarged. Each branch is rendered, including those a whole-window capture never reaches.
  */
 export function testACaptureSaysWhatPartOfTheWindowItIs(): void {
   assert.equal(captureDetail({ type: 'screenshot_file', width: 1152, height: 648 }), '');
@@ -525,15 +495,9 @@ export function testACaptureSaysWhatPartOfTheWindowItIs(): void {
 }
 
 /**
- * A capture of one node or one region is that part of the window at the game's own pixels, and zoom
- * enlarges it with every pixel kept square.
- *
- * Width and height scale the whole picture, so a question about a 3-pixel ring in a 1600-pixel
- * window was answered by capturing the window, saving it and cropping it with a script of the
- * caller's own, three calls for every look (#831). The scene has a red 20x10 panel at 40,30 with a
- * green 2x2 square in its corner on a blue window: the capture's size says what was cut, the corner
- * says where, and the pixels either side of the green square's edge at zoom 3 say whether the
- * enlargement blended them.
+ * A capture of one node or region is that part at the game's own pixels, and zoom enlarges it with
+ * square pixels. The scene is a red 20x10 panel at 40,30 with a green 2x2 corner square on blue: size
+ * says what was cut, the corner where, and pixels at the square's edge at zoom 3 whether it blended.
  */
 export async function testACaptureOfOneNodeIsThatNodeAtItsOwnPixels(): Promise<void> {
   const engine = resolveGodotPath();
@@ -711,10 +675,7 @@ interface PngPixels {
   rgb(x: number, y: number): number[];
 }
 
-/**
- * The pixels of an 8-bit RGB or RGBA PNG, which is what the engine saves. Every row filter is undone,
- * so a reading does not depend on which filter the encoder chose for a row.
- */
+/** Every row filter is undone, so a reading does not depend on the filter the encoder chose. */
 function pngPixels(png: Buffer): PngPixels {
   const width = png.readUInt32BE(16);
   const height = png.readUInt32BE(20);
@@ -744,7 +705,6 @@ function pngPixels(png: Buffer): PngPixels {
   };
 }
 
-/** The data of every IDAT chunk of a PNG, in order. */
 function imageDataChunksOf(png: Buffer): Buffer[] {
   const chunks: Buffer[] = [];
   for (let at = 8; at < png.length; ) {
@@ -757,7 +717,6 @@ function imageDataChunksOf(png: Buffer): Buffer[] {
   return chunks;
 }
 
-/** Of the pixel to the left, above and diagonally above-left, the one nearest their sum less the corner, as the Paeth filter picks. */
 function paethNeighbour(left: number, up: number, corner: number): number {
   const guess = left + up - corner;
   if (Math.abs(guess - left) <= Math.abs(guess - up) && Math.abs(guess - left) <= Math.abs(guess - corner)) {
@@ -766,7 +725,6 @@ function paethNeighbour(left: number, up: number, corner: number): number {
   return Math.abs(guess - up) <= Math.abs(guess - corner) ? up : corner;
 }
 
-/** The decoded bytes to the left of, above and diagonally above-left of a byte of a row, each 0 off the edge. */
 function neighboursOfAPngByte(
   pixels: Buffer,
   row: number,
@@ -780,7 +738,6 @@ function neighboursOfAPngByte(
   return [left, up, corner];
 }
 
-/** The red, green and blue of a one-pixel PNG. */
 function onePixelOf(png: Buffer): Buffer {
   const chunks: Buffer[] = [];
   for (let at = 8; at < png.length; ) {
@@ -796,10 +753,8 @@ function onePixelOf(png: Buffer): Buffer {
 }
 
 /**
- * Every place a capture may not be saved is refused, and the place it may is accepted.
- *
  * Each refusal is taken on its own input, with everything else about the path right, so a check
- * that stopped firing is seen as the one path it let through.
+ * that stopped firing shows.
  */
 export function testACaptureIsSavedOnlyWhereItMayBe(): void {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-capture-place-'));
@@ -832,11 +787,8 @@ export function testACaptureIsSavedOnlyWhereItMayBe(): void {
 }
 
 /**
- * A windowed run given --write-movie writes the movie, in both of Movie Maker's forms.
- *
- * Issue #1067: a trailer rendered from the game itself, which the engine does at a fixed timestep
- * whatever the machine's speed. Windowed, because a headless engine has no renderer for Movie Maker
- * to read and crashed when asked. The compatibility renderer, as the other windowed cases use.
+ * Windowed, because a headless engine has no renderer for Movie Maker to read and crashes when asked.
+ * The compatibility renderer, as the other windowed cases use.
  */
 export async function testAWindowedRunWritesItsMovie(): Promise<void> {
   const engine = resolveGodotPath();
@@ -914,12 +866,9 @@ export async function testAWindowedRunWritesItsMovie(): Promise<void> {
 }
 
 /**
- * A movie is written only where a capture could be, and only from a run that draws.
- *
- * Issue #1067: a trailer rendered with Movie Maker writes a file at the caller's word, so it is held
- * to the capture's rules, with two of its own. A PNG movie is a sequence named from the path with a
- * WAV beside it, so a first frame or a WAV already there is a file written over. And a headless run
- * has no renderer to read frames from, which crashed Godot 4.7.2 on the first frame when asked.
+ * A movie is written only where a capture could be, and only from a run that draws. A PNG movie is a
+ * sequence plus a WAV beside it, so a first frame or WAV already there is overwritten. A headless run
+ * has no renderer and crashed the engine on the first frame.
  */
 export function testAMovieIsWrittenOnlyWhereACaptureCouldBe(): void {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-movie-place-'));

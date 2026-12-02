@@ -30,11 +30,6 @@ import { delay } from '../support/regression/waiting.js';
 import { reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * Two headless writes to one scene at once both land, each with its own properties. Each loaded the
- * file and the later save put back what it had read: a game's eight adds to one scene, two of them
- * left running by its client, lost a Line2D and gave its antialiased to a Polygon2D.
- */
 export async function testTwoWritesToOneSceneAtOnceBothLand(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -123,9 +118,8 @@ export async function testTwoWritesToOneSceneAtOnceBothLand(): Promise<void> {
 }
 
 /**
- * A write's turn holds across processes, since two sessions each run a server of their own: a lock
- * another live process holds keeps the write waiting until it goes, and one whose holder has gone is
- * taken over at once.
+ * A write's turn holds across processes: a lock another live process holds makes the write wait,
+ * and one whose holder has gone is taken over at once.
  */
 export async function testAWriteWaitsForAnotherProcesssTurn(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-turns-'));
@@ -173,9 +167,8 @@ export async function testAWriteWaitsForAnotherProcesssTurn(): Promise<void> {
 }
 
 /**
- * A turn that cannot be given back is reported, since its lock names this live server and every
- * later write to the file would wait on it for good. A give-back that is refused once is tried
- * again, and a write that threw gives its turn back and keeps its own error.
+ * A turn that cannot be given back is reported, since later writes would wait on its lock for good.
+ * A refused give-back is retried, and a write that threw keeps its own error.
  */
 export async function testAWriteReportsATurnItCouldNotGiveBack(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-turns-'));
@@ -226,8 +219,8 @@ export async function testAWriteReportsATurnItCouldNotGiveBack(): Promise<void> 
 }
 
 /**
- * A whole-file write answers at once for a target that refuses for good, and clears the partial
- * file a dead writer left beside its note in any folder, never one a live process may be writing.
+ * A whole-file write answers at once for a target that refuses for good, and clears a dead writer's
+ * partial file, never one a live process may be writing.
  */
 export async function testAWholeFileWriteAnswersAtOnceWhereTheTargetRefusesAndSweepsDeadPartials(): Promise<void> {
   const folder = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-whole-'));
@@ -302,10 +295,8 @@ export async function testAWholeFileWriteAnswersAtOnceWhereTheTargetRefusesAndSw
 }
 
 /**
- * editor_capture shows what a scene's @tool script draws only in the editor. A game asked to check
- * such a sample had no way to see it: runtime_capture needs a game, which never runs the editor
- * branch, and a headless editor draws nothing. A hidden editor on Windows is a window on a desktop
- * of its own, which draws without showing. Elsewhere it is headless, and the capture says so.
+ * editor_capture shows what a @tool script draws only in the editor. runtime_capture never runs that
+ * branch and a headless editor draws nothing, so on Windows a hidden editor on its own desktop is used.
  */
 export async function testTheEditorsViewShowsWhatToolScriptsDrawThere(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -467,7 +458,6 @@ async function theEditorsViewRefusesABrokenScene(fixture: {
   );
 }
 
-/** What the editor view case hands the checks of the picture it captured. */
 interface EditorViewCapture {
   call: (name: string, args: Record<string, unknown>) => Promise<JsonRpcMessage>;
   captured: JsonRpcMessage;
@@ -475,7 +465,6 @@ interface EditorViewCapture {
   shown: (said: unknown) => unknown[];
 }
 
-/** The capture answers with the picture, which shows the red the script draws, and the editor shows its scene again. */
 async function theEditorsViewHoldsWhatTheScriptDrawsThere(fixture: EditorViewCapture): Promise<void> {
   const { call, captured, picture, shown } = fixture;
   assert.match(
@@ -507,7 +496,6 @@ async function theEditorsViewHoldsWhatTheScriptDrawsThere(fixture: EditorViewCap
   );
 }
 
-/** A capture asked for a width is scaled and not sent, and a scene in the wrong folder names where it is. */
 async function theEditorsViewIsScaledAndAWrongFolderNamesTheScene(fixture: {
   call: (name: string, args: Record<string, unknown>) => Promise<JsonRpcMessage>;
   project: string;
@@ -543,10 +531,8 @@ async function theEditorsViewIsScaledAndAWrongFolderNamesTheScene(fixture: {
 }
 
 /**
- * A headless write saves what the editor would. A model-driven probe renamed a node in a scene whose
- * ShaderMaterial set none of its parameters, and the save wrote each as null, since the saver leaves
- * out a parameter at the default the renderer gives and a headless renderer gives none. The same
- * probe moved an instanced Control and was told its position was not stored, when its offsets were.
+ * A headless write saves what the editor would: the saver omits a parameter at the renderer's default
+ * and a headless renderer gives none, so unset ShaderMaterial parameters must not be written as null.
  */
 export async function testAHeadlessWriteSavesWhatTheEditorWould(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -716,13 +702,7 @@ export async function testAHeadlessWriteSavesWhatTheEditorWould(): Promise<void>
 
 /**
  * A headless write of a node whose script sets its own properties as it is made saves what the
- * editor would, and a scene saved that way can be written again.
- *
- * Reported downstream: an add of a script-class Container child or of a Control setting its anchors
- * in _init was refused, though an add and a set wrote the same node. Metadata a script set was saved
- * as null, which erases it on load and refused every later write. An instance under a Control was
- * saved at layout mode 0 with its offsets at 0. A scene whose script did not compile was written,
- * and a set naming a property at its default was refused.
+ * editor would, and the saved scene can be written again.
  */
 export async function testAHeadlessWriteOfScriptedNodesSavesWhatTheEditorWould(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -1034,15 +1014,9 @@ export async function testAHeadlessWriteOfScriptedNodesSavesWhatTheEditorWould()
 }
 
 /**
- * A script that reads a node by its path breaks when the node is renamed, moved or deleted, and code
- * is left as it was, as the editor's own rename leaves it, so each such line is named with the path
- * that reaches the node now. A model-driven probe renamed a label `main.gd` read as `$Status`, got
- * an answer saying nothing, and found out only when the game failed to boot.
- *
- * The lines that name nothing are as much the case as the ones that do: a path in a string or a
- * comment, a `%` that is a division's remainder by a constant named like a unique node, and a
- * get_node called on another node. A script on an instance's root is read in both scenes and named
- * once, and a script the attached one extends is read too.
+ * Code reading a node by path breaks when the node is renamed, moved or deleted, so each such line
+ * is named with the path that now reaches it. Lines naming nothing (strings, comments, a % remainder,
+ * get_node on another node) are not named. An instance root's script is read in both scenes, once.
  */
 export async function testAMovedNodeNamesTheScriptLinesReadingIt(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -1241,10 +1215,8 @@ export async function testAMovedNodeNamesTheScriptLinesReadingIt(): Promise<void
 }
 
 /**
- * A headless write to a file with a resource whose script is not a tool, written by hand: a default
- * set outright, which the saver leaves out, and a value spelt otherwise than the saver spells it, 3
- * for 3.0. Neither is a change the script made, so neither refuses the write, in a resource built
- * into a scene or in a resource file's own.
+ * A hand-written value in a resource whose script is not a tool, a default set outright or 3 for
+ * 3.0, is no change of the script's, so it does not refuse the write.
  */
 export async function testAHandWrittenValueIsNoChangeOfAScripts(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -1338,11 +1310,8 @@ export async function testAHandWrittenValueIsNoChangeOfAScripts(): Promise<void>
 }
 
 /**
- * A control is laid out as the editor lays it out. An anchor preset on a control in Position mode
- * was refused as a value the engine would not hold, since Godot applies one only in Anchors mode,
- * which picking a preset in the editor switches to. A container's child was refused its position
- * as a property no scene keeps, with nothing naming the container that places it. A size flag
- * with bits no flag has was written without a word.
+ * A control is laid out as the editor lays it out: Godot applies an anchor preset only in Anchors
+ * mode, a container places its children, and a size flag with unknown bits is reported.
  */
 export async function testAControlIsLaidOutAsTheEditorLaysItOut(): Promise<void> {
   const engine = resolveGodotPath();
@@ -1418,10 +1387,8 @@ export async function testAControlIsLaidOutAsTheEditorLaysItOut(): Promise<void>
       hud(),
     );
 
-    // Added under a container with a script that is not a tool, as an instance and as a node. The
-    // engine keeps a container's child in Container mode whatever it is set to, and the editor saves
-    // it so. Putting back what the script was taken to have done never settled, and every such add
-    // was refused.
+    // Added under a container with a script that is not a tool. The engine keeps a container's child in
+    // Container mode and the editor saves it so, so putting back what the script did must not refuse.
     writeFileSync(
       join(project, 'cell.tscn'),
       '[gd_scene format=3]\n\n[ext_resource type="Script" path="res://strip.gd" id="1_strip"]\n\n' +
