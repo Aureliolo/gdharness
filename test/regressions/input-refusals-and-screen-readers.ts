@@ -23,15 +23,10 @@ import { ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
 /**
- * A start on a project holding a runtime addon other than this server's is refused, naming the
- * upgrade, and once the upgrade's addon is in place the game starts and says nothing of the kind.
- *
- * No runtime_* call is sent to such a game. Started anyway, the answer said so only when the game
- * announced inside the start's wait, so a caller learned it from the refusal of the first call they
- * made. The project here holds the runtime addon of this release with one script changed and markers
- * naming that build, which is a different build of the same version, as a project set up before a
- * rebuild has. A changed script without markers is a copy that cannot say, which is not called stale.
- */
+ /**
+  * A start on a project holding another build's runtime addon is refused, naming the upgrade, and
+  * starts clean once the upgrade is in place. A changed script without markers cannot say, so it is not stale.
+  */
 export async function testAStartRefusesAnotherBuildOfItsRuntimeAddon(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -124,11 +119,8 @@ export async function testAStartRefusesAnotherBuildOfItsRuntimeAddon(): Promise<
 }
 
 /**
- * A windowed game on the hidden desktop reads its vsync as off and its frames as capped. That
- * desktop has no display, and a Vulkan game waiting on a refresh there drew two frames a second,
- * which only the command line can prevent, since the boot splash presents before any script runs.
- * Read inside the game, since its own reading is the effect the flags are for. Off Windows the
- * window has a display and is given neither.
+ * A windowed game on the hidden desktop reads its vsync as off and its frames as capped: a Vulkan
+ * game waiting on a refresh there drew two frames a second, and only the command line prevents it.
  */
 export async function testAGameOnTheHiddenDesktopIsNotHeldToARefresh(): Promise<void> {
   const engine = resolveGodotPath();
@@ -146,7 +138,6 @@ export async function testAGameOnTheHiddenDesktopIsNotHeldToARefresh(): Promise<
   }
   const project = mkdtempSync(join(tmpdir(), 'gdharness-paced-'));
   const runtimeDir = mkdtempSync(join(tmpdir(), 'gdharness-paced-rt-'));
-  // The game's user data, which would otherwise go in the user's own application data.
   const saves = mkdtempSync(join(tmpdir(), 'gdharness-paced-saves-'));
   cpSync(join('src', 'godot', 'addons', 'gdharness_runtime'), join(project, 'addons', 'gdharness_runtime'), {
     recursive: true,
@@ -169,7 +160,6 @@ export async function testAGameOnTheHiddenDesktopIsNotHeldToARefresh(): Promise<
   const server = new ServerProcess({
     env: { GODOT_PATH: engine, GDHARNESS_RUNTIME_DIR: runtimeDir, GDHARNESS_PROJECT: project },
   });
-  // What the start put on the command line, and what the game read of its pacing.
   const runWith = async (extra: Record<string, unknown>): Promise<{ arguments: unknown; paced: string }> => {
     const started = await server.request(
       'tools/call',
@@ -192,8 +182,7 @@ export async function testAGameOnTheHiddenDesktopIsNotHeldToARefresh(): Promise<
       true,
       `${JSON.stringify(extra)} starts a game: ${textOf(started) ?? JSON.stringify(started)}`,
     );
-    // Read until the scene has said it. The runtime is an autoload and announces before the main
-    // scene's _ready prints, so on a slow runner a single read straight after found only the banner.
+    // The runtime announces before the main scene's _ready prints, so one read can find only the banner.
     const deadline = Date.now() + 30_000;
     let printed = '';
     let paced: string | undefined;
@@ -228,7 +217,6 @@ export async function testAGameOnTheHiddenDesktopIsNotHeldToARefresh(): Promise<
       "the project's cap holds",
     );
     if (hidden && windowedRunRefused() === null) {
-      // On the desktop in use the display has a refresh to wait on, so nothing is turned off.
       const shown = await runWith({ visible: true });
       assert.equal(
         shown.paced,
@@ -248,15 +236,6 @@ export async function testAGameOnTheHiddenDesktopIsNotHeldToARefresh(): Promise<
   }
 }
 
-/**
- * Input that names nothing, or reaches nothing, says what would have worked.
- *
- * Found by probe 117:
- * - a misspelt key was refused as "Invalid key_label: Spaec", naming a field nobody passes and no
- *   key
- * - a wait on a signal the node lacks named none of the ones it has
- * - a click outside the window answered exactly as one that landed.
- */
 export async function testInputThatReachesNothingSaysWhatWould(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -320,9 +299,8 @@ export async function testInputThatReachesNothingSaysWhatWould(): Promise<void> 
       /^No key is called Spaec\. The nearest key names? (?:is|are) [^.]*\bSpace\b[^.]*\. A key is named as Godot names it/,
       `a misspelt key is offered the key it was meant to be: ${misspelt.said}`,
     );
-    // Finding those names asks the engine to spell every code, and it prints an error for each code
-    // that has no name: 136 of them, which on a loaded Windows runner took the refusal past its
-    // ten-second wait, and which the game's log counted as errors the game made.
+    // Finding those names makes the engine print an error for each of 136 unnamed codes, which can
+    // outlast the refusal's wait and count as game errors.
     const output = await call('editor_output', { op: 'run' });
     assert.deepEqual(
       [get(output.answer, 'errors'), output.said.includes('Unicode parsing error')],
@@ -374,14 +352,7 @@ export async function testInputThatReachesNothingSaysWhatWould(): Promise<void> 
   }
 }
 
-/**
- * An operation that refuses answers with its refusal, once.
- *
- * It answered "set_import_options failed (exit code 1): " and then the sentence, and the same
- * sentence again under engine_messages: the name is the operations script's own, which no caller
- * uses, and the exit status read as a crash. The contrast is an engine error in the same call, which
- * is not the refusal and stays under engine_messages.
- */
+/** An operation that refuses answers with its refusal once, and an engine error in the same call stays under engine_messages. */
 export async function testARefusalIsSaidOnce(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -397,7 +368,6 @@ export async function testARefusalIsSaidOnce(): Promise<void> {
     '; Engine configuration file.\nconfig_version=5\n\n[application]\nconfig/name="Refusal"\n\n' +
       '[autoload]\n\nBroken="*res://broken.gd"\n',
   );
-  // An autoload that fails to load, so the engine reports an error of its own in the same call.
   writeFileSync(join(project, 'broken.gd'), 'extends Node\n\nfunc _ready() -> void:\n\tthis is not code\n');
   const server = new ServerProcess({ env: { GODOT_PATH: engine, GDHARNESS_PROJECT: project } });
   try {
@@ -441,17 +411,9 @@ export async function testARefusalIsSaidOnce(): Promise<void> {
 }
 
 /**
- * What a running game tells a screen reader is read back as a tree.
- *
- * The engine builds the tree only when something asks for it, and nothing on gdharness's desktop
- * did, so a game's NOTIFICATION_ACCESSIBILITY_UPDATE never came. The page here makes three lines
- * of static text in that notification, two with words and a click and one with neither, beside a
- * Label, so the answer has to carry each line's words, role, place and action, and the note has to
- * count the one a screen reader would read as nothing. The same game started without the flag is
- * the contrast: it builds no tree, and the answer says how to make it build one.
- *
- * Windowed, since a headless run has no window to read. UI Automation is Windows' own, so on Linux
- * and macOS the case holds the refusal naming the platform instead.
+ * What a running game tells a screen reader is read back as a tree. The engine builds it only when
+ * asked, and without the flag the answer says how to get one. UI Automation is Windows only, so
+ * elsewhere the case holds the refusal naming the platform.
  */
 export async function testWhatTheGameTellsAScreenReaderIsRead(): Promise<void> {
   const engine = resolveGodotPath();
@@ -522,25 +484,21 @@ export async function testWhatTheGameTellsAScreenReaderIsRead(): Promise<void> {
       'focus_mode = 2\naccessibility_name = "Page"\nscript = ExtResource("2")\n\n' +
       '[node name="Three" type="Label" parent="."]\noffset_top = 120.0\noffset_right = 200.0\noffset_bottom = 143.0\n' +
       'tooltip_text = "Hover words"\naccessibility_description = "The third line"\ntext = "Three"\n\n' +
-      // A log line drawn as a RichTextLabel with a link, in plain containers, all of which
-      // AccessKit leaves out, so its text surfaces under the window.
+      // Drawn text in plain containers, which AccessKit leaves out, so its text surfaces under the window.
       '[node name="Log" type="VBoxContainer" parent="."]\noffset_top = 160.0\noffset_right = 400.0\noffset_bottom = 200.0\n\n' +
       '[node name="Row" type="HBoxContainer" parent="Log"]\nlayout_mode = 2\n\n' +
       '[node name="Line" type="RichTextLabel" parent="Log/Row"]\nlayout_mode = 2\nsize_flags_horizontal = 3\n' +
       'bbcode_enabled = true\nfit_content = true\ntext = "[url=ticket]Rena[/url] gave up waiting on ticket 235"\n\n' +
-      // Two drawn on one rectangle, which only their words tell apart.
       '[node name="Under" type="RichTextLabel" parent="."]\noffset_top = 220.0\noffset_right = 300.0\noffset_bottom = 250.0\n' +
       'text = "Beneath words"\n\n' +
       '[node name="Over" type="RichTextLabel" parent="."]\noffset_top = 220.0\noffset_right = 300.0\noffset_bottom = 250.0\n' +
       'text = "Above words"\n\n' +
-      // A Label over both that holds their words too: UI Automation shows it, so its own parts
-      // would be under it, and it is no candidate for a part found elsewhere.
+      // UI Automation shows this Label, so its own parts would sit under it and need no part found elsewhere.
       '[node name="Caption" type="Label" parent="."]\noffset_top = 220.0\noffset_right = 300.0\noffset_bottom = 250.0\n' +
       'text = "Beneath words, Above words"\n\n' +
       // Named so its path begins with the log's, which a narrowing to the log must not take.
       '[node name="Logbook" type="Label" parent="."]\noffset_top = 270.0\noffset_right = 300.0\noffset_bottom = 293.0\n' +
       'text = "Logbook words"\n\n' +
-      // A slider whose game says its value in words.
       '[node name="Volume" type="HSlider" parent="."]\noffset_top = 310.0\noffset_right = 200.0\noffset_bottom = 330.0\n' +
       'value = 75.0\nscript = ExtResource("3")\n',
   );
@@ -559,8 +517,6 @@ export async function testWhatTheGameTellsAScreenReaderIsRead(): Promise<void> {
   const server = new ServerProcess({
     env: { GODOT_PATH: engine, GDHARNESS_RUNTIME_DIR: runtimeDir, GDHARNESS_PROJECT: project },
   });
-  // What the game answered, read once it has drawn a frame or two.
-  // Narrowed reads of the same game, asked after the whole one and before it stops.
   const narrowed: JsonRpcMessage[] = [];
   const readWith = async (
     engineArgs: string[],
@@ -621,8 +577,7 @@ export async function testWhatTheGameTellsAScreenReaderIsRead(): Promise<void> {
       );
       return;
     }
-    // The first read starts PowerShell cold. A Windows runner once took it past the client's whole
-    // deadline, so the time it took is printed beside the stages a slow one says it reached.
+    // The first read starts PowerShell cold and has outlasted the client's deadline on a runner.
     const coldAt = Date.now();
     const unbuilt = textOf(await readWith([])) ?? '';
     console.log(
@@ -692,7 +647,6 @@ export async function testWhatTheGameTellsAScreenReaderIsRead(): Promise<void> {
       `the line with no words is counted: ${shown}`,
     );
 
-    // Each element traced to the node that made it, and the parts a node made of itself to it.
     assert.equal(get(window, 'node'), '/root', `the window is the root's: ${shown}`);
     assert.deepEqual(
       [get(page, 'node'), get(label, 'node'), get(label, 'part_of')],
@@ -774,7 +728,6 @@ export async function testWhatTheGameTellsAScreenReaderIsRead(): Promise<void> {
       shown,
     );
 
-    // Narrowed: one node's elements, one element by its words, and the fields and count cut.
     const [underLog, sayingAbove, cutPage, sayingVolume] = narrowed.map((answer) => parseTextContent(answer));
     const keptUnder = (answer: unknown): unknown[] => asArray(get(answer, 'windows', 0, 'children'));
     const logParts = keptUnder(underLog);
