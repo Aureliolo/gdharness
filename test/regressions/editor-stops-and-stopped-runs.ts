@@ -21,16 +21,9 @@ import { reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
 /**
- * An editor that clears its breakpoints when a session opens is said so, and one that keeps them
- * is not.
- *
- * Godot's adapter answers `initialize` by clearing every breakpoint in the script editor unless
- * `network/debug_adapter/sync_breakpoints` is on, and it is off by default, so a harness session
- * took the user's breakpoints away on its first debug call. The addon turns the setting on as it
- * loads and says in its greeting whether it holds. An editor saying it does not had it turned off
- * again since.
- *
- * Two greetings on one server, each from a fresh socket the way a restarted editor greets.
+ * An editor that clears its breakpoints when a session opens is said so, and one that keeps them is
+ * not. Godot's adapter clears them on `initialize` unless `sync_breakpoints` is on, which the addon
+ * sets and its greeting reports. Two greetings on one server, each from a fresh socket.
  */
 export async function testAnEditorThatClearsBreakpointsIsSaidSo(): Promise<void> {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-sync-'));
@@ -116,21 +109,9 @@ export async function testAnEditorThatClearsBreakpointsIsSaidSo(): Promise<void>
 }
 
 /**
- * A game the editor has stopped playing stops being reported as active.
- *
- * A run the editor plays has no handle and no pid here, so the only thing that can say whether it
- * is still up is the editor. `editor_output` asks it. `editor_status` asked it too, for
- * `playingInEditor`, and then answered `processActive` from the record alone, which for a played
- * run is true for as long as the record lasts. So one answer carried the editor saying it was
- * playing nothing beside a field saying a game was active, and a bench that had quit went on
- * reading as running for the caller polling for it to end.
- *
- * Reported downstream twice: a bench whose process was gone by a `Win32_Process` listing while the
- * server said running, and a game ended from outside that went on reading as active with an empty
- * `runtimes` beside it.
- *
- * The editor here is a socket rather than an engine, because what is under test is which source the
- * answer is taken from, and a real editor can only be asked to stop playing by stopping.
+ * A game the editor has stopped playing stops being reported as active. A played run has no handle
+ * or pid here, so only the editor can say it is up. The editor here is a socket, since a real one
+ * can only be asked to stop playing by stopping.
  */
 export async function testAGameTheEditorHasStoppedPlayingIsNotStillActive(): Promise<void> {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-played-gone-'));
@@ -224,9 +205,7 @@ export async function testAGameTheEditorHasStoppedPlayingIsNotStillActive(): Pro
       false,
       `and the run should not still be reported as active: ${JSON.stringify(afterwards)}`,
     );
-    // A run that is over is held nowhere, in the same answer: the hold used to be judged from the
-    // record alone, so this call said the game might be sitting at a breakpoint beside the field
-    // saying it was gone.
+    // A run that is over is held nowhere, in the same answer.
     assert.equal(
       get(afterwards, 'game', 'heldAt'),
       null,
@@ -246,10 +225,8 @@ export async function testAGameTheEditorHasStoppedPlayingIsNotStillActive(): Pro
       `a stack read on a run the editor says is over is refused as a run that is over: ${afterGone}`,
     );
 
-    // The same answer from the two calls that used to have their own: editor_output said running
-    // about this game for the rest of the session, and editor_run wait sat out its whole budget,
-    // because both read a record that no process number could ever contradict. A game the editor
-    // plays and that announced no runtime is the editor's to report on, and it said it had stopped.
+    // editor_output and editor_run wait read a record no process number could contradict. A game the
+    // editor plays with no announced runtime is the editor's to report on.
     const began = Date.now();
     const waited = parseTextContent(
       await server.request(
@@ -293,7 +270,7 @@ export async function testAGameTheEditorHasStoppedPlayingIsNotStillActive(): Pro
 
     // The editor plays again and the game goes again, and this time the stop is the first call
     // after it went: nothing has read the run, so the stop has only the editor's word to go on,
-    // and it used to claim it had ended a game that had ended itself.
+    // so it must not claim it ended a game that ended itself.
     playing = true;
     let pickedUp = false;
     for (let waitedMs = 0; waitedMs < 10_000 && !pickedUp; waitedMs += 100) {
@@ -327,10 +304,8 @@ export async function testAGameTheEditorHasStoppedPlayingIsNotStillActive(): Pro
 /**
  * A stop is a stop only when the editor took it.
  *
- * The editor's answer to stop_playing was thrown away, and a game that had announced no process was
- * judged gone by waiting on an empty list, which is true at once. So a stop the editor never
- * received answered `stopped: true` about a game still playing, and the run read as ended here for
- * the rest of its life. And one the editor took and went on playing through answered the same.
+ * A game with no announced process was judged gone by waiting on an empty list, which is true at
+ * once. So an untaken stop, or one the editor took and played through, answered `stopped: true`.
  */
 export async function testAStopTheEditorDidNotTakeIsNotAStop(): Promise<void> {
   const editor = { playing: false, refuses: false, keepsPlaying: false };
@@ -390,20 +365,9 @@ export async function testAStopTheEditorDidNotTakeIsNotAStop(): Promise<void> {
 }
 
 /**
- * A run this server stopped is still the run it answers about.
- *
- * A stop that drops the run leaves editor_output afterwards to fall through to the notes on disk,
- * and those are shared by every project on the machine: a played run stopped before its game
- * announced was answered with another project's recorded run, refused as not this server's to
- * answer for, and what the stop had done was nowhere. Written with another project's note on disk,
- * which is the shape it was found in. Without one the answer was "No game is running", no better.
- *
- * Then the states keeping the run creates. A second stop finds the run over and leaves it as the
- * first recorded it, rather than ending it again. A scene the editor plays afterwards is the
- * current run: a run this server stopped gives way to it, as it did while it was dropped, and asked
- * before anything has read the stopped run, since a read is what otherwise settles it as over. And
- * a play the editor never reported as playing, which is what an editor still scanning answers, is
- * over once stopped rather than a play still on its way for the rest of the grace.
+ * A run this server stopped is still the run it answers about. Dropping it would fall through to
+ * the notes on disk, shared by every project, so another project's note is written to reproduce it.
+ * A scene played afterwards becomes the current run. A play never reported as playing is over once stopped.
  */
 export async function testAStoppedRunIsStillTheOneAnswered(): Promise<void> {
   let playing = false;
@@ -520,10 +484,8 @@ export async function testAStoppedRunIsStillTheOneAnswered(): Promise<void> {
 /**
  * A spawned run this server stopped gives way to a scene the editor plays afterwards.
  *
- * The other half of the rule above. A spawned run that finished on its own stays the answer,
- * because its output is what somebody is waiting to read. One this server was asked to stop is
- * finished with, and the editor's play is the current run, as it was while a stop dropped the run.
- * A real engine, because the run has to be going until the stop ends it.
+ * A spawned run that finished on its own stays the answer, since its output is awaited. A real
+ * engine, because the run has to be going until the stop ends it.
  */
 export async function testAStoppedSpawnedRunGivesWayToAPlay(): Promise<void> {
   const engine = resolveGodotPath();
@@ -569,9 +531,7 @@ export async function testAStoppedSpawnedRunGivesWayToAPlay(): Promise<void> {
         false,
         `it was going until the stop: ${JSON.stringify(stopped)}`,
       );
-      // And gone by the time the stop answers, with how it exited: the answer used to be given as
-      // the signal left, so the process was still there, holding its project directory, and its
-      // exit had not been collected yet.
+      // Gone by the time the stop answers: a process still there holds its project directory.
       assert.equal(
         alive(asNumber(get(stopped, 'endedPid'))),
         false,
@@ -600,13 +560,8 @@ export async function testAStoppedSpawnedRunGivesWayToAPlay(): Promise<void> {
 /**
  * A run ended by a signal has no exit code, and says which signal instead.
  *
- * Node hands the exit handler a null code and the signal's name for a process that went to a
- * signal, and the null was written down as -1. That is also a code a program can exit with: a
- * crash or `exit(-1)` leaves it on Windows, so a caller reading a dead run could not tell a stop
- * from the game ending itself. A run that exits with a code keeps it, which is the other half.
- *
- * Both endings are read from the run note as well as from the answers, since the note is what the
- * next server reads after a reconnect, and the server that saw a kept run exit wrote nothing there.
+ * A null code was written as -1, which a crash or `exit(-1)` also leaves on Windows. Both endings
+ * are read from the run note too, which the next server reads after a reconnect.
  */
 export async function testAKilledRunHasNoExitCode(): Promise<void> {
   const engine = resolveGodotPath();
@@ -735,18 +690,8 @@ export async function testAKilledRunHasNoExitCode(): Promise<void> {
 
 /**
  * A played game's console comes out in the order the game made it, and reaches the transcript
- * without anybody asking.
- *
- * The prints came over the debug adapter as they arrived and the errors from the runtime's report
- * when it was read, which was when somebody asked, so a warning raised in `_ready` was listed after
- * a print made a second later. Seen through a real editor. The runtime now writes its prints to the
- * report as well from the line announcing it, and the server takes the console from the report
- * from that line on.
- *
- * The scripted adapter relays the real game's stdout as output events, late, the way the editor's
- * debugger relays a game's prints: late is what put the two streams out of step. The game prints,
- * warns, prints a second later, and then raises an error with no print after it, which only a
- * reading of the report on its own schedule puts in the transcript before somebody asks.
+ * without anybody asking. The scripted adapter relays stdout late, as the editor's debugger does, and
+ * the last error has no print after it.
  */
 export async function testAPlayedGamesConsoleKeepsItsOrder(): Promise<void> {
   const engine = resolveGodotPath();
@@ -903,13 +848,9 @@ export async function testAPlayedGamesConsoleKeepsItsOrder(): Promise<void> {
 }
 
 /**
- * Where a picked-up run reads its report from: on from what the server before it already copied
- * into the transcript, so nothing is written twice and nothing after it is missed.
- *
- * The server before took the adapter's lines up to the runtime's boundary line and the report's
- * bytes from it on, so the transcript ends with the report from the boundary. Every shape the
- * transcript can be in when a new server picks the run up: past the boundary, short of it, from an
- * addon that writes errors alone, and one whose end does not match.
+ * Where a picked-up run reads its report from: on from what the previous server already copied into
+ * the transcript, so nothing is written twice or missed. Every transcript shape: past the boundary,
+ * short of it, an addon writing errors alone, and an end that does not match.
  */
 export function testAPickedUpRunReadsItsReportOnFromTheTranscript(): void {
   const boundary = `${CONSOLE_BOUNDARY}127.0.0.1:5, announced at /tmp/runtime-7.json\n`;

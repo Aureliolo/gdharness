@@ -52,21 +52,9 @@ import { sweep } from '../support/sweep.js';
 const SHUTDOWN_LIMIT_MS = 15_000;
 
 /**
- * An editor a server opened is restarted by starting it again. One opened by hand restarts itself.
- *
- * Godot consumes the arguments an editor was started with and hands none of them back, so an editor
- * that restarts itself comes up without the ports it was moved to. That was answered by writing
- * those ports into Godot's editor settings, and there is one of those per engine version per
- * machine: a port chosen for one project became the number every other project's editor came up on,
- * and an editor opened by hand for something else inherited it and collided with the one it was
- * moved away from. Reported by another session, whose editor for one project was attached to a
- * server for another.
- *
- * Driven on the wire, because which of the two an editor gets is the whole of the fix: the fake
- * editor says whether a server opened it, and which way the server went is read off what it did
- * next. The engine is pointed at nothing on purpose. Starting an editor again needs one and looks
- * it up first, so an editor a server opened stops there and says so, which is the answer no editor
- * restarting itself could ever produce. And nothing here puts a real editor on anybody's desk.
+ * An editor a server opened is restarted by starting it again. One opened by hand restarts itself,
+ * since ports in Godot's per-machine editor settings leak into other projects. The engine points at
+ * nothing, so an editor a server opened stops at the lookup and says so.
  */
 export async function testAnEditorAServerOpenedIsStartedAgain(): Promise<void> {
   for (const opened of [true, false]) {
@@ -109,8 +97,7 @@ async function restartAnEditorOpenedByAServerOrNot(opened: boolean): Promise<voi
     assert.ok(greeted, 'the server should read the greeting the editor sent');
     assert.equal(greeted['openedByAServer'], opened, 'and take the editor at its word about it');
 
-    // An editor restarting itself comes back as it was, so hidden cannot be honoured there. It
-    // was accepted and the window came back.
+    // An editor restarting itself comes back as it was, so hidden cannot be honoured there.
     if (!opened) {
       await assertAHiddenRestartOfAnEditorOpenedByHandIsRefused(server, asked);
     }
@@ -147,10 +134,7 @@ async function restartAnEditorOpenedByAServerOrNot(opened: boolean): Promise<voi
 /**
  * The editor's status once the server has read its greeting, or null when it never has.
  *
- * The greeting goes over the socket and the call over stdio, so the server can answer the
- * call before it has read the greeting: an editor it has not been told about is one it
- * restarts the other way, and this fixture then asserts the wrong half. Asked rather than
- * assumed, which is also what says the flag travelled.
+ * The greeting goes over the socket and the call over stdio, so the call can be answered first.
  */
 async function readTheGreetingOfTheFakeEditor(
   server: ServerProcess,
@@ -168,7 +152,6 @@ async function readTheGreetingOfTheFakeEditor(
   return null;
 }
 
-/** A restart asked to come back hidden is refused for an editor opened by hand, and the editor is asked nothing. */
 async function assertAHiddenRestartOfAnEditorOpenedByHandIsRefused(
   server: ServerProcess,
   asked: readonly string[],
@@ -197,12 +180,10 @@ interface RestartOfAStandIn {
 }
 
 /**
- * Restarts a stand-in editor that greets with [param saying], with the call's [param args], and
- * reports the answer, what the editor was asked and what editor_status said of it first.
+ * Restarts a stand-in editor that greets with [param saying] and reports the answer, what the
+ * editor was asked and what editor_status said of it first.
  *
- * The engine is pointed at nothing, so an editor a server opened stops there and says so. A restart
- * that goes ahead on an editor opened elsewhere waits for a comeback no stand-in makes, so it is
- * read as soon as `restart_editor` has gone down the socket and the answer is then "no answer".
+ * The engine points at nothing. A restart on an editor opened elsewhere waits for a comeback, so it is read once `restart_editor` has gone down the socket.
  */
 async function restartAStandIn(
   saying: Record<string, unknown>,
@@ -307,10 +288,8 @@ export async function testAnEditorAServerOpenedIsNotJudgedByItsWindow(): Promise
 }
 
 /**
- * An editor another editor started, of one on a server's hidden desktop, is not restarted into a
- * window either. Godot's restart forwards neither `--headless` nor the marker after `--`, but the new
- * editor inherits the environment and the desktop, so the addon reads it as hidden through
- * `GDHARNESS_DESKTOP`, which a real window would need to see.
+ * Godot's restart forwards neither `--headless` nor the marker after `--`, but the new editor
+ * inherits the desktop, so the addon reads it as hidden through `GDHARNESS_DESKTOP`.
  */
 export async function testAnEditorStartedByAHiddenEditorIsHiddenToo(): Promise<void> {
   const { answer, asked } = await restartAStandIn({ hidden: true, started_by_an_editor: true }, {});
@@ -327,7 +306,6 @@ export async function testARestartFollowsTheHiddenEditorStatusReports(): Promise
   }
 }
 
-/** An editor opened elsewhere that never said whether it has a window is not restarted on a guess. */
 export async function testAnEditorThatNeverSaidItHasNoWindowIsNotRestarted(): Promise<void> {
   const unsaid = await restartAStandIn({ hidden: undefined }, {});
   assert.match(unsaid.answer, /did not say whether it has a window/, unsaid.answer);
@@ -336,7 +314,6 @@ export async function testAnEditorThatNeverSaidItHasNoWindowIsNotRestarted(): Pr
   assert.ok(accepted.asked.includes('restart_editor'), 'and hidden: false accepts a window');
 }
 
-/** The editor_launch reference says what a restart of an editor opened elsewhere does. */
 export function testTheLaunchDescriptionSaysWhatARestartOfAnotherEditorDoes(): void {
   assert.match(
     toolSpec('editor_launch')?.answer ?? '',
@@ -347,12 +324,8 @@ export function testTheLaunchDescriptionSaysWhatARestartOfAnotherEditorDoes(): v
 /**
  * A call made while an editor is still arriving waits for it to settle and is then served.
  *
- * An editor is arriving from its socket opening until it has greeted and, when nobody's server
- * opened it, until its command line has been read. On the macOS editor leg a test editor read as
- * connected in that span had its first call refused as not connected. Here a fake editor opens the
- * socket, is read as arriving, is asked for a scene while it has not greeted, and greets without a
- * server's mark half a second later: the call reaches it only
- * after the greeting and the lookup, and answers with what the editor said.
+ * An editor arrives from its socket opening until it has greeted and, when no server opened it,
+ * until its command line has been read. The fake editor greets half a second after the call.
  */
 export async function testACallWaitsForAnArrivingEditor(): Promise<void> {
   const port = await reservePort();
@@ -436,10 +409,9 @@ export async function testACallWaitsForAnArrivingEditor(): Promise<void> {
 }
 
 /**
- * An editor refusing a class_name that a script declares and the class cache lacks is answered with
- * why. The editor knows a class_name from its last scan, which is what it wrote to the cache, so it
- * calls a class in a script written since then no class at all. The stand-in refuses both creates in
- * those words. Only the declared class gets the note naming the rescan.
+ * An editor refusing a class_name that a script declares and the class cache lacks is answered
+ * with why. The editor knows a class_name only from its last scan. Only the declared class gets the
+ * note naming the rescan.
  */
 export async function testAnEditorRefusingAnUncachedClassSaysWhy(): Promise<void> {
   const port = await reservePort();
@@ -529,12 +501,9 @@ export async function testAnEditorRefusingAnUncachedClassSaysWhy(): Promise<void
 }
 
 /**
- * editor_status counts the requests calls are waiting on the editor for, not its own questions. It
- * asks what the editor is playing and scanning with a one-second wait, and an editor busy importing
- * answers later than that, so the questions are still out when it answers and when the next status
- * call counts. Counting them reported an idle editor with two requests pending, which a downstream
- * session took for two calls stuck in an editor that was importing. The fake editor takes 1.5s
- * over every answer, and holds one scene_tree call open to be the request that is pending.
+ * editor_status counts the requests calls are waiting on the editor for, not its own questions.
+ * Its own are still out when a busy editor answers, so counting them reported two pending. The fake
+ * editor takes 1.5s per answer and holds one scene_tree call open.
  */
 export async function testEditorStatusCountsOnlyOtherCallsInFlight(): Promise<void> {
   const port = await reservePort();
@@ -658,19 +627,15 @@ export async function testEditorStatusCountsOnlyOtherCallsInFlight(): Promise<vo
 /**
  * An editor_status asked while an editor arrives describes one moment.
  *
- * The editor's play and scan were asked beside the slow questions about the process table, and
- * the connection was read after those. An editor that finished arriving in between was answered as
- * connected with `scan: null` and nothing asked of it, which a probe read as the editor having no
- * open scenes to report. The stand-in greets as the call is sent, and every attempt where the server
- * says the editor connected during the call must carry the editor's answers.
+ * An editor that finished arriving mid-call was answered as connected with `scan: null`. Each
+ * attempt where the server says it connected during the call must carry the editor's answers.
  */
 export async function testAStatusDuringArrivalIsOfOneMoment(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-status-arrival-'));
   writeFileSync(join(project, 'project.godot'), 'config_version=5\n');
-  // The state needs the greeting's read of the process table, which identifies the editor, to end
-  // while the call's own read is under way. Both start a moment apart and take about as long, so
-  // on POSIX the first read once armed is held until a later one ends. Windows lists through its
-  // own query, which is slow enough there that the race is met within the tries.
+  // The greeting's read of the process table must end while the call's own read is under way. On
+  // POSIX the first read once armed is held until a later one ends. Windows is slow enough to meet
+  // the race within the tries.
   const held = process.platform === 'win32' ? null : join(project, 'ps-held');
   const shimCalls = (): string => callsOfThePsShim(held);
   if (held !== null) {
@@ -888,16 +853,8 @@ async function attemptAStatusDuringArrival(arrival: StatusArrival, attempts: num
 
 /**
  * An editor that has connected and not yet greeted is described as that, and nothing is read off it.
- *
- * The socket opens a frame before the greeting, longer on an editor that is importing, and every
- * field the greeting carries is undefined in between. Read in the gap:
- * - the version compared as stale and a healthy editor was sent to a restart
- * - the opener read as "by hand", so a restart asked the editor to restart itself, which brings
- *   back an editor a server opened without its ports
- * - the console was refused as not ours.
- *
- * The fake editor holds its greeting while each is asked, then greets as an editor a server opened
- * while the restart waits.
+ * Every greeting field is undefined in the gap, so a read there compares the version as stale, reads
+ * the opener as "by hand" or refuses the console. The fake editor holds its greeting meanwhile.
  */
 export async function testAnEditorIsReadOnceItHasSaidWhoItIs(): Promise<void> {
   const port = await reservePort();
@@ -954,10 +911,8 @@ export async function testAnEditorIsReadOnceItHasSaidWhoItIs(): Promise<void> {
       'the console is not refused as another',
     );
 
-    // Asked in the gap, and greeted while it waits: the answer is the path an editor a server opened
-    // takes, which stops at the engine here, and the editor is never asked to restart itself.
-    // A restart that goes the other way waits for an editor to come back, which this one never
-    // does, so the answer is cut short rather than left to fail as a timeout.
+    // Greeted while it waits, the restart takes the path of an editor a server opened and stops at the
+    // engine here. The other way waits for a comeback this editor never makes.
     const restart = call('editor_launch', { op: 'restart' }).catch(
       () => 'no answer: it waited for a comeback',
     );
@@ -1043,10 +998,8 @@ export async function testAnEditorIsReadOnceItHasSaidWhoItIs(): Promise<void> {
 /**
  * A restart whose old editor does not go in time starts no replacement.
  *
- * The result of the wait for the old editor to exit was ignored, so a save that ran long, or a tool
- * script holding up the exit, had the replacement launched onto ports the old one still held. It
- * bound neither, reported both, and the answer said restarted. The editor here answers the quit and
- * its pid is a live stand-in that never exits. The timeout is shortened so the case waits seconds.
+ * Its replacement would launch onto ports the old editor still holds. The pid is a live stand-in
+ * that never exits, and the timeout is shortened.
  */
 export async function testARestartWaitsForTheOldEditorToGo(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-slow-exit-'));
@@ -1124,9 +1077,7 @@ export async function testARestartWaitsForTheOldEditorToGo(): Promise<void> {
 /**
  * A greeting is this release's only when it holds every field this release sends, each typed.
  *
- * The integration case below drops one field. This renders the rest, since a field left off the
- * list is one whose absence lets another release's editor through. The list is read off the
- * stand-in greeting rather than written here, so a field the addon starts sending reaches this case.
+ * The list is read off the stand-in greeting, so a field the addon starts sending reaches this case.
  */
 export function testEveryGreetingFieldIsRequired(): void {
   const full = greeting('/p');
@@ -1201,7 +1152,6 @@ export async function testEditorOpenRefusesAnAddonThatCannotConnect(): Promise<v
   }
 }
 
-/** An open under way elsewhere, or an engine that will not start, is refused with the reason. */
 export async function testEditorOpenRefusesAnOpenUnderWayAndAnEngineThatWillNotStart(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-open-'));
   try {
@@ -1263,10 +1213,7 @@ export function testEditorOpenOptionsRefuseEachMisuse(): void {
  * An editor on another release's addon is asked nothing but to quit, and every other call is
  * refused with what brings it into step.
  *
- * The server and the addons of one release work with each other only, so an answer from another
- * release's editor is that release's answer. Two ways to be another release: a digest that is not
- * the shipped one, and a greeting short of a field this release sends. The project holds no addons
- * of this server's, so the remedy is the upgrade command before the restart.
+ * Another release means a digest that is not the shipped one, or a greeting short of a field.
  */
 export async function testAnEditorOfAnotherReleaseIsAskedNothing(): Promise<void> {
   const version = SERVER_VERSION.replaceAll('.', '\\.');
@@ -1317,11 +1264,8 @@ export async function testAnEditorOfAnotherReleaseIsAskedNothing(): Promise<void
 }
 
 /**
- * A rename or a move written while the editor is of another release says the files are written and
- * why the editor did not take them.
- *
- * The editor's rescan is refused with plain text, and the answer was a defect report that never
- * said the files had changed.
+ * A rename or a move written while the editor is of another release says the files are written
+ * and why the editor did not take them.
  */
 export async function testAWriteBesideAnEditorOfAnotherReleaseIsSaidToBeWritten(): Promise<void> {
   if (!resolveGodotPath()) {
@@ -1387,10 +1331,8 @@ export async function testAWriteBesideAnEditorOfAnotherReleaseIsSaidToBeWritten(
 }
 
 /**
- * An addon of this server's own build lacking a command is not called older. A script of the
- * addon that failed to compile in the editor leaves the commands it holds unregistered, and the
- * refusal sent the caller to restart into the same failure. Found when an addon script was edited
- * into one the engine refused under warnings as errors.
+ * An addon of this server's own build lacking a command is not called older. A script that failed
+ * to compile leaves its commands unregistered, and a restart would meet the same failure.
  */
 export async function testACurrentAddonLackingAnOpSaysAScriptFailedToLoad(): Promise<void> {
   await anAddonLackingAnOp({}, async (read, project, call, invoked) => {
@@ -1407,8 +1349,7 @@ export async function testACurrentAddonLackingAnOpSaysAScriptFailedToLoad(): Pro
     // An op the addon has is answered as usual, so the refusal above is about the op.
     const modified = await call({ op: 'modify', properties: {} });
     assert.match(modified, /"ok": true/, modified);
-    // A refusal from the editor names the tool and op called, not the command the editor runs,
-    // which a probe pass went looking for as a tool of that name.
+    // A refusal from the editor names the tool and op called, not the command the editor runs.
     const refused = await call({ op: 'modify', properties: { nonesuch: 1 } });
     assert.match(
       refused,
@@ -1512,11 +1453,8 @@ async function anAddonLackingAnOp(
 /**
  * A close is answered once the editor has gone, and not while it lingers.
  *
- * A hidden editor has no window, so close is the only way to end one short of killing it. The
- * editor that goes rewrites project.godot on its way out, dropping a key named at its default as a
- * real one does, and the answer has to say which. The one that stays is refused rather than called
- * closed. Both stand-ins are processes of their own, detached, so whether one is alive is the
- * operating system's answer and not the test's.
+ * The editor that goes rewrites project.godot on the way out, and the answer says which key it
+ * dropped. Both stand-ins are detached processes, so the OS says whether one is alive.
  */
 export async function testAnEditorCloseWaitsForItToGo(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-close-'));
@@ -1709,10 +1647,9 @@ export async function testAnEditorCloseWaitsForItToGo(): Promise<void> {
 }
 
 /**
- * The server's half of a hidden editor quitting unused. It tells the editor calls are coming, since
- * most never reach it. A call met by the editor's word that it is quitting is asked again of the
- * editor that comes in its place, once the one quitting has gone. The record the editor wrote names
- * the editor in editor_status, and an editor connecting removes it.
+ * A call met by a hidden editor's word that it is quitting unused is asked again of the editor
+ * that replaces it. The record the editor wrote names it in editor_status, and a connecting editor
+ * removes it.
  */
 export async function testACallMetByAnEditorQuittingUnusedIsAskedAgain(): Promise<void> {
   await aCallMetByAnEditorQuitting(false);
@@ -1843,11 +1780,9 @@ async function aCallMetByAnEditorQuitting(dropsItsReply: boolean): Promise<void>
         socket.terminate();
         return;
       }
-      // Closed once the reply is out, so the reply arrives, as this case is about an editor whose
-      // word that it quits reaches the server. A socket destroyed with the server's messages unread
-      // is reset, and on Windows the reset can drop the reply before the server reads it. A real
-      // editor's reply can be lost that way too, and the record it wrote naming itself, which the
-      // other case holds, is what has it asked again then. Here the record names another editor.
+      // Closed once the reply is out. A socket destroyed with unread messages is reset, and on Windows
+      // the reset can drop the reply. The record the other case holds then has it asked again. Here the
+      // record names another editor.
       socket.send(
         JSON.stringify({
           type: 'tool_result',
@@ -2070,16 +2005,8 @@ export function testTheIdleRecordAndTheEditorsPortsAreRead(): void {
 /**
  * A server told to go ends, with an editor still holding the bridge.
  *
- * Written to catch a hang and it found none, which is worth saying plainly: `http.Server.close`
- * calls back only once every connection has gone, and an editor on the bridge is an upgraded
- * socket, so a close that waited on it would never settle and the process would sit there
- * holding the port for good. It settles. Two abandoned servers were found holding 6505 in one
- * day and neither of them was this.
- *
- * So it stays as what it turned out to be: the thing nobody had pinned. Its stdin is closed and
- * nothing else, because that is what a harness going away looks like and it is the only shutdown
- * nobody finishes for us. Every other fixture here kills the server outright, so none of them
- * says anything about the path a real harness takes.
+ * `http.Server.close` waits for every connection, and an editor on the bridge is an upgraded socket.
+ * Only stdin is closed, which is what a harness going away looks like. Other fixtures kill outright.
  */
 export async function testAServerEndsWithAnEditorStillOnTheBridge(): Promise<void> {
   const port = await reservePort();
@@ -2125,13 +2052,8 @@ export async function testAServerEndsWithAnEditorStillOnTheBridge(): Promise<voi
 /**
  * A port variable holding something that is not a port is said so, rather than fallen back on.
  *
- * Three of them now name a port outside this process, and the failure they share is the quiet
- * one: a server that used the default instead would talk to whatever holds it, or to nothing,
- * and report the editor unavailable while the value the user set sat there being ignored.
- *
- * Said as the tool's refusal, in the result and marked isError. The refusal is thrown from deep in
- * the language server path, and a throw out of the request handler reached the caller as JSON-RPC
- * internal error -32603, where a tool's own refusals do not belong.
+ * Said as the tool's refusal, marked isError. A throw out of the request handler reached the caller
+ * as JSON-RPC -32603.
  */
 export async function testABadPortIsReported(): Promise<void> {
   const server = new ServerProcess({ env: { GDHARNESS_LSP_PORT: 'banana' } });
@@ -2157,11 +2079,8 @@ export async function testABadPortIsReported(): Promise<void> {
 /**
  * The port an editor is opened on is the default until somebody else has it.
  *
- * Godot serves the language server and the debug adapter on one port each for the whole machine,
- * so the second editor open binds neither and every script and debug tool behind it is answered
- * by the first editor, about another project. Keeping the default whenever it is free is what
- * leaves a machine with one editor on it exactly where it was, and an external client that was
- * pointed at 6005 by hand still looking at the right place.
+ * Godot serves the language server and debug adapter on one port each per machine, so a second
+ * editor binds neither. Keeping the default when free leaves a one-editor machine where it was.
  */
 export async function testAnEditorPortMovesOnlyWhenItIsHeld(): Promise<void> {
   const holder = createServer();
@@ -2182,9 +2101,6 @@ export async function testAnEditorPortMovesOnlyWhenItIsHeld(): Promise<void> {
 
 /**
  * editor_launch open refuses a project whose editor addon on disk is another release's.
- *
- * Found by a probe session: the open answered launched, the editor imported the project, and only
- * once it had connected did editor_status say this server asked it nothing but to quit.
  */
 export async function testAnOpenRefusesAnotherReleasesAddon(): Promise<void> {
   const projectPath = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-other-addon-'));
@@ -2254,9 +2170,6 @@ export async function testAnOpenRefusesAnotherReleasesAddon(): Promise<void> {
 /**
  * editor_run start refuses a project whose runtime addon on disk is another release's, before it
  * ends or starts anything.
- *
- * Found by a probe session: the game started, announced after the start's wait, and every runtime
- * call was then refused, with nothing in the start's answer saying why.
  */
 export async function testAStartRefusesAnotherReleasesRuntimeAddon(): Promise<void> {
   const projectPath = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-other-runtime-'));
@@ -2316,9 +2229,7 @@ export async function testAStartRefusesAnotherReleasesRuntimeAddon(): Promise<vo
 /**
  * editor_status says no editor can connect to a server whose project has no editor addon.
  *
- * A probe session asked editor_status on a project never set up and was told mayYetConnect true,
- * because the server was young, while editor_launch refused to open an editor there for the same
- * missing addon. The wait it invited could not end.
+ * Otherwise `mayYetConnect` stays true from the server's age for a wait that cannot end.
  */
 export async function testEditorStatusOnAProjectWithNoAddonIsFinal(): Promise<void> {
   const projectPath = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-no-addon-'));
@@ -2374,10 +2285,7 @@ export async function testEditorStatusOnAProjectWithNoAddonIsFinal(): Promise<vo
 /**
  * `from` is offered exactly where there is an editor to ask.
  *
- * The schema says which ops take the argument and `EDITOR_ANSWERS` says which ops the editor can
- * answer, and they are written in different files. Offered where there is no editor side, a caller
- * reads the schema, asks for the editor and is refused by something they had every reason to think
- * would work. Missing where there is one, the editor's answer is unreachable and the entry is dead.
+ * The schema and `EDITOR_ANSWERS` live in different files, so they can drift either way.
  */
 export function testTheEditorIsOfferedWhereItCanAnswer(): void {
   const offered = new Set<string>();
@@ -2401,10 +2309,7 @@ export function testTheEditorIsOfferedWhereItCanAnswer(): void {
 /**
  * A read asked of the editor is refused rather than answered from disk.
  *
- * The two are not the same reading, which is the whole reason for saying which one you want: disk
- * is what the file holds, the editor is what it has been told, unsaved changes and all. Answering
- * from disk when no editor is there would be the file's answer wearing the editor's name, and the
- * caller would have nothing to tell them apart by.
+ * Disk is what the file holds and the editor is what it has been told, so one must not wear the other's name.
  */
 export async function testAReadAskedOfTheEditorIsNotAnsweredFromDisk(): Promise<void> {
   const server = new ServerProcess();
@@ -2466,9 +2371,8 @@ export async function testASaveFromTheEditorIsRefusedWithNoEditor(): Promise<voi
 
 /**
  * A hidden editor nobody calls quits once the project's idle minutes pass, and the next call that
- * needs it opens it again with the scenes it had open. Calls that never reach the editor keep it
- * open too, and so does a scene with unsaved edits. A fixture plugin marks the edited scene unsaved
- * while `dirty.flag` exists, since no tool leaves a scene unsaved.
+ * needs it opens it again with its scenes. Calls that never reach the editor keep it open, as does
+ * an unsaved scene, which a fixture plugin fakes while `dirty.flag` exists.
  */
 export async function testAnUnusedHiddenEditorQuitsAndOpensAgain(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -2713,7 +2617,6 @@ interface IdleEditorSecondStretch extends IdleEditorFirstStretch {
   shown: unknown[];
 }
 
-/** The call that needs the quit editor opens it again hidden, and an editor with unsaved edits stays open. */
 async function theUnusedEditorOpensAgainAndAnUnsavedOneStays(
   fixture: IdleEditorSecondStretch,
 ): Promise<void> {
@@ -2748,14 +2651,9 @@ async function theUnusedEditorOpensAgainAndAnUnsavedOneStays(
 }
 
 /**
- * A call reaching the editor while it registers script classes waits until it has.
- *
- * The editor's progress dialog runs frames of the editor at every step of a task, and the bridge
- * handled calls in those frames. A scene_node add saved its scene there, and the save asked for
- * the script classes again inside the editor's own registration of them. The editor logged "Task
- * 'update_scripts_classes' already exists", and the two registrations walked one list, which crashed
- * the editor at its next scan. Here the scan the first saves start registers forty new classes,
- * while adds to several scenes are kept in flight, so one is waiting whenever the task runs a frame.
+ * A call reaching the editor while it registers script classes waits until it has. Calls handled in
+ * the progress dialog's frames made a scene save ask for the classes inside the registration, which
+ * crashed the next scan. Forty classes register while adds to several scenes stay in flight.
  */
 export async function testACallWaitsOutTheEditorsProgressTask(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -2902,7 +2800,6 @@ async function addsInFlightWhileTheEditorRegistersNewClasses(
   return added;
 }
 
-/** The editor finishes scanning, registers the new classes, and every scene holds the nodes added to it. */
 async function theEditorFinishesScanningAndEachSceneKeptItsAdds(
   fixture: EditorTaskAdds & { added: string[][] },
 ): Promise<void> {

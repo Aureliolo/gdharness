@@ -57,21 +57,9 @@ import { reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
 /**
- * A wall of one message collapses to a count, what varied in it, and the line above it.
- *
- * The case is a project downstream whose editor printed hundreds of `Could not parse global class`
- * lines at startup. Everything gdharness could see said the project was fine, because everything
- * gdharness could see was something other than the editor's console, and the owner had to read the
- * window and paste it.
- *
- * Two shapes rather than one is the answer their wall wants: a class whose script would not parse
- * and a class whose name resolved to nothing mean different things, so the normalisation is
- * deliberately conservative about what it collapses.
- *
- * What a severity filter would have thrown away is the line the diagnosis rested on. The errors
- * began immediately after a plugin announced itself, which is an info line, so the context is
- * carried with the group and is found by walking back past the burst rather than by counting
- * lines: a fixed three would have missed it the moment the wall was four lines long.
+ * A wall of one message collapses to a count, what varied in it, and the line above it. That
+ * context is found by walking back past the burst, not by counting lines, since a fixed count
+ * breaks on a longer wall.
  */
 export function testAWallOfOneMessageCollapsesToItsShape(): void {
   const shaped = shapeOf('Parse Error: Could not parse global class "Run" from "res://core/run.gd"');
@@ -81,10 +69,8 @@ export function testAWallOfOneMessageCollapsesToItsShape(): void {
   assert.equal(located.shape, '… - Parse Error', 'a path and the line on it are one slot');
   assert.deepEqual(located.values, ['res://tests/parts_test.gd:26']);
 
-  // The whole line the engine prints, which is a location and then the message. Three placeholders
-  // and three values in the order they stand in the line: taken a pattern at a time the two quoted
-  // values came back first and the location last, so the file an error was found in would have
-  // been read as the script that would not parse.
+  // Three placeholders and three values in line order. Taken a pattern at a time, the file an
+  // error was found in would be read as the script that would not parse.
   const wholeLine = shapeOf(
     'res://tests/parts_test.gd:26 - Parse Error: Could not parse global class "Run" from "res://core/run.gd"',
   );
@@ -273,9 +259,7 @@ export function testTheEditorsConsoleLeavesOutTheLookElsewhere(): void {
 /**
  * There is no console to read, said three different ways.
  *
- * An empty answer is the one thing this must never give, because an editor that printed nothing
- * and an editor nobody captured look identical from the outside, and the project this was built
- * for would have read the first as the wall having gone away.
+ * An empty answer is never right, because an uncaptured editor and a silent one look alike.
  */
 export function testAnUncapturedConsoleSaysWhichEditorItIs(): void {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-console-'));
@@ -319,10 +303,8 @@ export function testAnUncapturedConsoleSaysWhichEditorItIs(): void {
       assert.equal(ours.of, undefined, 'a console read whole says nothing about how much of it was read');
     }
 
-    // An editor left open for days printing warnings writes a file with no bound on it, and
-    // reading one whole is this server allocating it. The start is kept, because the session from
-    // the editor's first line is what this promises, and the cut lands on a line boundary so the
-    // last entry is not half a line reported as a whole one.
+    // An unbounded console file must not be read whole. The start is kept, and the cut lands on a
+    // line boundary so the last entry is not half a line.
     const line = `WARNING: this editor has been open a long time ${'x'.repeat(200)}\n`;
     writeFileSync(editorLogPath(project), line.repeat(60_000));
     const huge = editorConsole(project, 4242, true);
@@ -415,9 +397,7 @@ export function testALiteralEllipsisIsNotAValueInAShape(): void {
 /**
  * A headless editor's progress bars are one line per task, and what was printed during one stays.
  *
- * The console of a small project was 55 lines, 50 of them progress and 35 of those a bare
- * percentage, so the answer was mostly bar. A task that never finished is the one whose steps
- * matter, and its line keeps how far it got and the last step it named.
+ * A task that never finished keeps how far it got and the last step it named.
  */
 export function testAnEditorsProgressIsOneLinePerTask(): void {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-console-'));
@@ -468,14 +448,8 @@ export function testAnEditorsProgressIsOneLinePerTask(): void {
 
 /**
  * An editor started by another editor reports the ports it serves, not the ones in its environment.
- *
- * Godot's own restart and the project manager start the new editor as the old one's child, so it
- * has the old environment, the ports and the marker a server put there included, and none of the
- * arguments: the engine consumes `--lsp-port`, `--dap-port` and `--log-file` and hands none back,
- * measured on 4.7.2. It reported the moved ports, which it never bound, and that a server had
- * opened it. What gives it away is the variable the addon sets to its own pid as it loads, still
- * naming the editor before it. A real headless editor is started twice here: as a server starts
- * one, and with what it would inherit, with its settings kept out of the machine's.
+ * Godot passes the child none of the arguments, measured on 4.7.2, and its own-pid variable still
+ * names the earlier editor.
  */
 export async function testAnEditorStartedByAnEditorSaysSo(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -718,13 +692,9 @@ export function testADefectReportHidesTheFoldersOfTheMachine(): void {
 }
 
 /**
- * editor_output takes the project it is meant to read and refuses one that is not the run's.
+ * editor_output refuses a project that is not the run's, and answers for the run's own.
  *
- * Two probe sessions sent projectPath here as they do to every runtime tool, and were refused for
- * an argument the tool did not declare. With one run going it picks nothing, so it is a
- * check: the run's own project answers, and another is refused naming the run's, rather than handing
- * back one game's output to a caller who believes it is another's. The engine is a stand-in that
- * exits at once, which still leaves a run, ended, with the project it was started for.
+ * The engine is a stand-in that exits at once, which still leaves an ended run with its project.
  */
 export async function testEditorOutputChecksTheProjectItIsGiven(): Promise<void> {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-output-project-'));
@@ -773,15 +743,8 @@ export async function testEditorOutputChecksTheProjectItIsGiven(): Promise<void>
 }
 
 /**
- * A call needing the editor, made while the editor this server opened is on its way, waits for it,
- * and close ends that editor before it has connected.
- *
- * Found by a probe session: scene_create sent straight after editor_launch open was told to open an
- * editor, beside the one already opening, and editor_launch close then said there was nothing to
- * close and left the hidden editor running. The editor here is a real headless one on a project
- * whose addon is enabled and empty, so it runs and never dials in. A fake editor connects while the
- * first call waits, which is the editor arriving. Once it has gone, a second call meets an editor
- * that does not arrive within the wait.
+ * A call needing the editor waits for the editor this server is opening, and close ends that editor
+ * before it has connected. The real headless editor never dials in. A fake one connects meanwhile.
  */
 export async function testACallWaitsForTheEditorThisServerOpened(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -800,12 +763,9 @@ export async function testACallWaitsForTheEditorThisServerOpened(): Promise<void
   for (const directory of [home, workdir, temp]) {
     mkdirSync(directory, { recursive: true });
   }
-  // The editor's own settings and user data, so nothing here is written into the machine's. On
-  // Windows the profile too, which is what put a Microsoft directory into the repository: a profile
-  // with no local application data in it resolves to nothing, and Windows PowerShell then saves its
-  // module cache relative to where it runs. The server queries Windows through one PowerShell and
-  // starts a hidden editor through another, and both ran in the server's directory, which for a
-  // user is their project.
+  // The editor's own settings and user data, so nothing is written into the machine's. On Windows
+  // the profile too: one with no local application data makes PowerShell save its module cache
+  // relative to where it runs, which is the user's project.
   const windows = process.platform === 'win32';
   const own = {
     HOME: home,
@@ -1002,13 +962,10 @@ async function assertACallToAnEditorThatNeverArrivesNamesIt(run: AwaitedEditorRu
   assert.match(refused, /- Ask again: the call waits for this editor rather than opening another\n/, refused);
 }
 
-/** The calls asked of the language server, and a rebind, wait for the opened editor as the bridge's calls do. */
 async function assertLanguageServerCallsWaitForTheOpenedEditor(run: AwaitedEditorRun): Promise<void> {
   const { project, server, pid } = run;
-  // The calls asked of the editor's language server rather than its bridge wait for it the same
-  // way. Until the editor says which port it serves, the default is all there is to ask on, and an
-  // editor opened beside another project's is moved off the default: a diagnostics call made
-  // straight after the open was asked of the other project's editor and refused for it.
+  // Until the editor says which port it serves, the default is all there is to ask on, and an
+  // editor opened beside another project's is moved off the default.
   writeFileSync(join(project, 'asked.gd'), 'extends Node\n\n\nfunc greet() -> void:\n\tpass\n');
   const languageServerCalls: ReadonlyArray<readonly [string, Record<string, unknown>]> = [
     ['script_diagnostics', { scriptPath: 'res://asked.gd' }],
@@ -1033,7 +990,7 @@ async function assertLanguageServerCallsWaitForTheOpenedEditor(run: AwaitedEdito
     [],
     `each waits for the editor this server opened, and names it: ${JSON.stringify(Object.fromEntries(answers))}`,
   );
-  // And a rebind, which was refused at once as though no editor were coming.
+  // A rebind waits too.
   const rebind =
     textOf(
       await server.request('tools/call', { name: 'editor_launch', arguments: { op: 'rebind' } }, 60_000),
@@ -1045,10 +1002,8 @@ async function assertLanguageServerCallsWaitForTheOpenedEditor(run: AwaitedEdito
 async function assertThePowerShellSavedItsCacheInTheTemporaryDirectory(run: AwaitedEditorRun): Promise<void> {
   const { windows, temp, workdir, launchedAt, cachePathVariable, inheritedCachePath } = run;
   if (windows) {
-    // Saved some thirteen seconds after a PowerShell first loads a module, measured here, so it is
-    // waited for while both are still running rather than assumed. Both save to the same place, so
-    // the first to save meets the positive. The wait runs on until the later of the two, the one
-    // that started the editor, has had its chance to save in the wrong place.
+    // The module cache is saved about thirteen seconds after PowerShell first loads a module, so it
+    // is waited for while both are running. The wait runs to the later of the two.
     const cache = join(temp, 'Microsoft', 'Windows', 'PowerShell', 'ModuleAnalysisCache');
     for (let waited = 0; waited < 40_000 && !existsSync(cache); waited += 250) {
       await delay(250);
@@ -1062,7 +1017,6 @@ async function assertThePowerShellSavedItsCacheInTheTemporaryDirectory(run: Awai
   }
 }
 
-/** Close ends the editor that never connected, and its process is gone. */
 async function assertCloseEndsAnEditorThatNeverConnected(run: AwaitedEditorRun): Promise<void> {
   const { server, pid, met } = run;
   const closed = parseTextContent(
@@ -1081,16 +1035,8 @@ async function assertCloseEndsAnEditorThatNeverConnected(run: AwaitedEditorRun):
 /**
  * The console of an editor this server launched is read before that editor has connected.
  *
- * Reported downstream: `editor_output op: "editor"`, asked while an editor gdharness had just
- * launched was still connecting, answered "This editor was not opened by gdharness". Who opened an
- * editor was taken only from the editor's own greeting, so before the greeting there was no
- * editor as far as the answer knew and the default was "not ours". Startup is when the console
- * matters most, because a wall of parse errors goes past before the editor dials in.
- *
- * The engine is a stand-in that exits at once, so what is exercised is the server's own record of
- * what it launched: the note it writes for that pid, then a console written here for it. Asked
- * before anything was launched, the same call says no editor is connected, which is the other
- * wrong reading the old default gave.
+ * Who opened an editor was taken only from its greeting, so before it the answer was "not ours".
+ * The engine is a stand-in that exits at once, so the server's own note for that pid is what is read.
  */
 export async function testALaunchedEditorsConsoleIsReadBeforeItConnects(): Promise<void> {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-console-early-'));
@@ -1134,8 +1080,7 @@ export async function testALaunchedEditorsConsoleIsReadBeforeItConnects(): Promi
       `and it says the editor has not connected: ${early}`,
     );
 
-    // A filtered read carries the repeated shapes it asked about and no others. Reported from a
-    // read for one class name, which came back with the whole console's twenty shapes on it.
+    // A filtered read carries the repeated shapes it asked about and no others.
     writeFileSync(
       editorLogPath(project),
       [
@@ -1230,11 +1175,8 @@ export async function testEditorClassesAnswersTheProjectsClasses(): Promise<void
 /**
  * What each declared class extends and whether it is abstract, read from its script.
  *
- * editor_classes stands the project's classes beside the engine's from this, so a wrong reading is
- * a wrong inheritance line. Each script is a shape the header can take: a base reached through
- * scripts with no class_name, a quoted path relative to the script, annotations on their own lines
- * and on the class line, an @abstract that marks a function rather than the class, one inside a
- * comment, a loop of unnamed bases, and an inner class as a base.
+ * Each script is a shape the header can take: indirect bases, quoted paths, annotations, an
+ * @abstract on a function or in a comment, a loop of bases, and an inner class as base.
  */
 export function testWhatADeclaredClassExtendsIsReadFromItsScript(): void {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-class-lines-'));
@@ -1277,16 +1219,8 @@ export function testWhatADeclaredClassExtendsIsReadFromItsScript(): void {
 /**
  * The console of an editor that has gone is still read, and says what became of it.
  *
- * Found by a probe: after editor_launch close the call was refused with "No editor is connected",
- * while the file the editor wrote sat beside the project, and the console of an editor that
- * crashed is the one thing that says why. The editor this server launched also stays its launched
- * editor after connecting, so one that connected and then went was answered as having exited before
- * it connected.
- *
- * The editor is a stand-in: a launch of an engine that exits at once, for the pid and the note, and
- * a socket greeting with that pid. A second server has none of the first one's memory and reads
- * the note alone, and the note's start time is what tells the editor from a live process holding
- * its pid, which the last two reads take apart.
+ * A second server has none of the first one's memory and reads the note alone. The note's start
+ * time tells the editor from a live process holding its pid.
  */
 export async function testAGoneEditorsConsoleIsStillRead(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-console-gone-'));
@@ -1460,14 +1394,7 @@ export async function testAGoneEditorsConsoleIsStillRead(): Promise<void> {
 
 /**
  * What a server starts to outlive it is nobody's child there, so the harness's tree kill of the
- * server leaves it running.
- *
- * Claude Code ends a gdharness server by killing its process tree, at every reconnect and every
- * session end, and game-b lost the editor its previous server had opened that way: spawned
- * `detached` it was still the server's child, and a tree walk by parent pid reached it. A stand-in
- * server launches a long-lived stand-in through the launcher the server uses, and the tree is then
- * killed the way the harness kills it. The stand-in server holding its launch as a child is what
- * the walk found. What is asserted is that the walk finds nothing, and that the launch outlives it.
+ * server leaves it running. A `detached` spawn was still a child, reached by a walk on parent pid.
  */
 export async function testALaunchIsOutsideTheServersTree(): Promise<void> {
   const scratch = mkdtempSync(join(tmpdir(), 'gdharness-outside-'));
@@ -1527,19 +1454,9 @@ export async function testALaunchIsOutsideTheServersTree(): Promise<void> {
 }
 
 /**
- * A real editor writes its console where this server reads it, through the argv the server builds.
- *
- * The chain nothing else can check. The other console cases are told what the file holds. This
- * asks an engine to write one. `--log-file` on an editor is the whole mechanism, and it is a claim
- * about Godot rather than about this code: measured here so that an engine which stopped honouring it,
- * or an argv that stopped passing it, fails on the case built for it rather than as an empty
- * console somebody reads as a quiet editor.
- *
- * Through `editorArguments` rather than a list written out here, since an argv written twice is an
- * argv that can differ from the one the server spawns.
- *
- * The project carries an editor plugin that prints on load. The engine's own first line would pass
- * on any engine start at all, including one that never became an editor.
+ * A real editor writes its console where this server reads it, through `editorArguments`. The
+ * `--log-file` claim is about Godot. The plugin prints on load, since the engine's own first line
+ * would pass on any start.
  */
 export async function testAnEditorWritesItsConsoleWhereTheServerLooks(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -1586,11 +1503,8 @@ export async function testAnEditorWritesItsConsoleWhereTheServerLooks(): Promise
       ].join('\n'),
     );
 
-    // A second plugin that will not load, so the engine's own parse errors are in the console
-    // beside the raised ones. Those are the lines this exists for and they are not push_error:
-    // they arrive as `SCRIPT ERROR: Parse Error: ...` with an indented `at:` line under them, and
-    // a parser that read the headline as ordinary text would give a wall back as a few info
-    // entries with no symptom saying so.
+    // A second plugin that will not load puts the engine's own `SCRIPT ERROR: Parse Error: ...`
+    // lines, with an indented `at:` line, in the console. They are not push_error.
     const broken = join(project, 'addons', 'wont_parse');
     mkdirSync(broken, { recursive: true });
     mkdirSync(join(project, 'core'), { recursive: true });
@@ -1658,11 +1572,8 @@ export async function testAnEditorWritesItsConsoleWhereTheServerLooks(): Promise
       `push_error and the engine's own errors both arrive with their severity: ${JSON.stringify(forAnswer(printed))}`,
     );
 
-    // The engine's own parse error, which is the line this whole route exists for and is not one
-    // the fixture raised. Its headline is flush left and the `at:` under it is indented, so the
-    // parser takes the headline as the error and the location as its detail. Asserted because a
-    // headline read as ordinary text has no symptom: the wall comes back as a few info entries
-    // and a reader sees a quiet console.
+    // The engine's own parse error has a flush-left headline and an indented `at:` line. Read as
+    // ordinary text, a wall would come back as a few info entries with no symptom.
     const parseError = printed.find((entry) => entry.text.startsWith('Parse Error: '));
     assert.ok(parseError !== undefined, `the engine reports the unparsable script: ${texts.join(' | ')}`);
     assert.equal(parseError.severity, 'error', JSON.stringify(parseError));
@@ -1709,15 +1620,8 @@ export async function testAnEditorWritesItsConsoleWhereTheServerLooks(): Promise
 /**
  * An open and a restart say the same thing about what the editor saved away.
  *
- * Only the restart did. Godot drops a key sitting at its own default whenever it saves, which it
- * does on an open just as much as on the way out, and `editor_launch open` answered with `launched`,
- * a pid and two ports and nothing else. Reported downstream as a sixth strip of the same key and the
- * first from an open.
- *
- * The comparison is one function for both now. What differs is when each call can make it: a
- * restart waits for the editor to come back and says so in its own answer, while an open returns as
- * soon as the process exists and the save happens during the import, so `editor_status` makes the
- * reading once there is an editor to have done the saving.
+ * Godot drops a key at its own default whenever it saves. A restart waits for the editor and says so
+ * in its answer, while an open returns at once, so `editor_status` makes the reading.
  */
 export function testWhatTheEditorSavedAwayIsReportedTheSameWay(): void {
   const before = new Map<string, unknown>([
@@ -1757,11 +1661,8 @@ export function testWhatTheEditorSavedAwayIsReportedTheSameWay(): void {
     'and a project that named nothing cannot have lost anything',
   );
 
-  // The third answer, which used to be the second. A file that could not be read arrived here as a
-  // map naming nothing, and a comparison against nothing finds nothing missing, so the caller was
-  // told their settings survived a save on the strength of a reading that never happened. That is
-  // the worst place for it: this report is the only thing that ever names a key Godot drops, and its
-  // own sentence says nothing else will say it has gone until something depends on one.
+  // A file that could not be read must not arrive as a map naming nothing, since a comparison
+  // against nothing finds nothing missing and the caller is told their settings survived.
   for (const [what, gap] of [
     ['before', settingsDroppedReport(null, after)],
     ['after', settingsDroppedReport(before, null)],
@@ -1792,11 +1693,8 @@ export function testWhatTheEditorSavedAwayIsReportedTheSameWay(): void {
 /**
  * What a launched editor's import saved away is read as that editor greets, and only for it.
  *
- * The reading taken before the launch was compared with the file at the first status call after
- * any editor connected, however much later, so a key removed in between by somebody else (a
- * project_settings write, `gdharness runtime off`, a person) was credited to the import, with the
- * remedy to put it back. The editor here is a stand-in: the launch starts a process that exits,
- * and a socket greets under its pid after the file has lost the key the import would take.
+ * A key removed later by somebody else must not be credited to the import. The editor is a
+ * stand-in, greeting under its pid after the file has lost the key.
  */
 export async function testWhatALaunchedEditorDroppedIsReadAsItArrives(): Promise<void> {
   for (const whose of ['launched', 'another'] as const) {
@@ -1902,15 +1800,8 @@ export async function testWhatALaunchedEditorDroppedIsReadAsItArrives(): Promise
 /**
  * The restart reports the settings its editor dropped, end to end.
  *
- * The diff itself is asserted beside this, over two readings of a file. What that cannot reach is
- * whether the answer carries it, and the tier that drives a real editor cannot reach it either: an
- * editor with no window refuses to restart, because the engine hands back none of the arguments it
- * consumed, and the tier's editor is headless. That refusal is the addon's, so a fixture editor
- * that answers `restart_editor` goes straight past it and through the whole handler.
- *
- * A restart is modelled the way one happens: the editor answers, goes, and a newer connection
- * arrives. `project.godot` loses a line in between, which is what Godot does to a key named at its
- * own default value.
+ * A real headless editor refuses to restart, so a fixture editor that answers `restart_editor`
+ * takes the whole handler. `project.godot` loses a line between the answer and the new connection.
  */
 export async function testARestartSaysWhatTheEditorDropped(): Promise<void> {
   const port = await reservePort();
@@ -1978,10 +1869,8 @@ export async function testARestartSaysWhatTheEditorDropped(): Promise<void> {
     writeFileSync(settings, 'config_version=5\n\n[debug]\n\ngdscript/warnings/unsafe_call_argument=2\n');
     editor.close();
     await delay(1100);
-    // The editor that comes back names its two servers, and its language server starts listening a
-    // second after it greets. Godot binds the debug adapter as the editor is built, before the
-    // greeting, and the language server once the editor is ready, after it. A restart reads an
-    // adapter down beside a language server up as one that failed.
+    // Godot binds the debug adapter as the editor is built, before the greeting, and the language
+    // server once the editor is ready, after it. A restart reads that as a failed adapter.
     const [lspPort, dapPort] = [await reservePort(), await reservePort()];
     const listen = async (on: number): Promise<Server> => {
       const made = createServer((socket) => {
@@ -2043,14 +1932,8 @@ export async function testARestartSaysWhatTheEditorDropped(): Promise<void> {
 }
 
 /**
- * A restart whose editor came back without its debug adapter binds it again in that editor, and says
- * what Godot said about the port.
- *
- * Reported from game-a: four restarts in a hundred and thirty came back with the
- * language server up and nothing on the adapter's port, each cured by restarting again. Godot binds
- * the adapter once, as the editor is built, so the fixture's editor greets with the language server
- * listening and the adapter not, and binds the adapter only when asked to. Asked once: a second ask
- * would mean the restart rebinds while the port is already taken, which is a bind that fails.
+ * A restart whose editor came back without its debug adapter binds it again, and says what Godot
+ * said about the port. It is asked once, since a second ask would bind a port already taken.
  */
 export async function testARestartBindsAnAdapterThatCameBackWithoutItsPort(): Promise<void> {
   const port = await reservePort();
@@ -2145,8 +2028,7 @@ export async function testARestartBindsAnAdapterThatCameBackWithoutItsPort(): Pr
     // the restart does not wait out the twenty seconds it gives servers that are still starting.
     assert.ok(Number(get(answer, 'tookMs')) < 15_000, `without waiting for an adapter that failed: ${said}`);
 
-    // A rebind asked for afterwards answers with what it made Godot say, not with every line the
-    // panel has kept since the editor started, which a probe saw grow by two with each call.
+    // A rebind answers with what it made Godot say, not every line the panel has kept.
     for (const time of ['first', 'second']) {
       const rebound = parseTextContent(
         await server.request('tools/call', { name: 'editor_launch', arguments: { op: 'rebind' } }),
