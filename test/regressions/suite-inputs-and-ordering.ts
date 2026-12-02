@@ -41,10 +41,8 @@ import { writeTree } from '../support/regression/scene-trees.js';
 import { sweep } from '../support/sweep.js';
 
 /**
- * A suite's GDHARNESS_NEEDS_WINDOW or GDHARNESS_TOGETHER can name a constant of a class the project
- * declares, so games sharing one suite each keep the value in a class of their own. A declaration
- * gdharness cannot read is refused and names the suite, where reading it as undeclared would deal
- * the suite to the wrong engine without a word.
+ * A suite's GDHARNESS_NEEDS_WINDOW or GDHARNESS_TOGETHER can name a class constant. A declaration
+ * gdharness cannot read is refused by suite name, since reading it as undeclared deals to the wrong engine.
  */
 export function testASuiteDeclarationCanNameAClassConstant(): void {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-declared-'));
@@ -118,11 +116,8 @@ export function testASuiteDeclarationCanNameAClassConstant(): void {
 }
 
 /**
- * A hidden editor starts on an empty script reference cache, made once per engine by that engine.
- *
- * With no cache the editor walks its file list on a thread, and a scan ending during the walk frees
- * the list under it, which crashed the editor. The cache made is read back by the engine as the
- * empty reference, a project's own cache is left alone, and a second project reuses the one made.
+ * A hidden editor starts on an empty script reference cache, made once per engine. Without one the
+ * editor's file-list thread can race a scan and crash. A project's own cache is left alone.
  */
 export async function testAHiddenEditorStartsOnAnEmptyScriptReference(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -270,12 +265,8 @@ export function testACrashIsBlamedOnlyOnTheCacheOfTheEnginesOwnVersion(): void {
 }
 
 /**
- * A read's path is followed only through the calls that can reach its function, however many
- * functions deep.
- *
- * Every same-named call in the project was taken as one. An addon's `read(path)` given a run-time
- * path, a local named `read`, or a chain of three wrappers made a read by constant folders count as
- * one of every file. `--whole-tree` names what is left, so a gate can see it come back.
+ * A read's path is followed only through the calls that can reach its function, however deep.
+ * `--whole-tree` names what is left, so a gate can see it come back.
  */
 export function testAReadsCallersAreThoseThatCanReachIt(): void {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-callers-'));
@@ -424,10 +415,8 @@ export function testAReadsCallersAreThoseThatCanReachIt(): void {
 }
 
 /**
- * A suite's inputs are what its engine recorded, followed along what compiles with a script and what
- * a resource names, and its print moves with those and nothing else. A file read or a folder listed
- * by a literal or constant path is an input. One read by a path worked out at run time makes every
- * file in the project one.
+ * A suite's inputs are what its engine recorded, followed along compiled scripts and resource names.
+ * A literal or constant path is one input. A path worked out at run time makes every file one.
  */
 export function testASuitesInputsAreWhatItsEngineLoaded(): void {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-inputs-'));
@@ -822,10 +811,8 @@ export function testASuitesInputsAreWhatItsEngineLoaded(): void {
 }
 
 /**
- * A suite depends on every file a script, scene, shader or resource names, by whichever spelling the
- * engine takes: a constant of another script, a sum of strings, a path with a space, a binary
- * resource, an included shader, an import's materials, a base given to an inner class, a class
- * declared in lower case, a file opened by a parser, and the settings the engine reads at start.
+ * A suite depends on every file a script, scene, shader or resource names, in whichever spelling the
+ * engine takes, plus the settings the engine reads at start.
  */
 export function testASuiteDependsOnEveryFileItsScriptsAndResourcesNameInAnySpelling(): void {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-named-'));

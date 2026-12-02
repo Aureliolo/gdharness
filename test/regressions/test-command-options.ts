@@ -153,8 +153,7 @@ export function testTheTestCommandReadsItsOwnOptions(): void {
       [['--cores', '0'], /whole number above 0/],
       [['--bogus'], /Unknown option --bogus/],
       [['--engines'], /--engines needs a value/],
-      // An empty value read as the directory the command ran in, for a path that was a variable
-      // holding nothing.
+      // An empty value must not read as the directory the command ran in.
       [['--result', ''], /--result needs a value/],
       [['--times', ''], /--times needs a value/],
       [['--slots', ''], /--slots needs a value/],
@@ -593,9 +592,8 @@ export function testAWindowedEngineIsStartedWithTheRunsEngineFlags(): void {
 
 /**
  * A passing run keeps the log of each engine that ran a case past `--keep-slower-than`, and no other,
- * and names the case, its time, the engine's slot and priority and the log in its report and result.
- * A failing run keeps every engine's as before, a run with no slow case or no option keeps none, and
- * the kept run's directory is one the sweep ages out like a failed run's.
+ * and names the case, time, slot, priority and log in its report. A failing run keeps every log, and
+ * the kept run's directory ages out like a failed run's.
  */
 export async function testAPassingRunKeepsTheLogOfAnEngineThatRanASlowCase(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -624,10 +622,8 @@ export async function testAPassingRunKeepsTheLogOfAnEngineThatRanASlowCase(): Pr
     const env = { ...process.env, GODOT_PATH: godotPath };
     const resultFile = join(project, 'result.json');
     const testRuns = join(project, '.godot', 'gdharness', 'test-runs');
-    // Every suite recorded at 40 s, written again before each run since a run records what it took.
-    // Each suite is then dealt an engine's share whatever memory a machine has free: a machine with
-    // room for one engine at once hands the suites out a share at a time, and still starts one
-    // engine for each.
+    // Every suite is recorded at 40 s, rewritten before each run since a run records what it took, so
+    // each is dealt an engine's share whatever memory is free.
     const pinned = join(project, 'pinned-times.json');
     const pinnedTimes = JSON.stringify(
       Object.fromEntries(

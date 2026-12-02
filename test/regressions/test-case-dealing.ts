@@ -68,11 +68,9 @@ export function testAFreshCloneHasItsExtensionsListed(): void {
 }
 
 /**
- * A test run imports first what setup left unimported. Setup writes the class cache without an
- * import, so a project it set up has a cache and still no extension list, and the engine loads none
- * of its extensions: every suite using a class one adds failed to compile until it was imported by
- * hand. A cache lacking a class a script declares, or listing it at another path, fails the suites
- * reaching it the same way. Each is put to it alone, then the project with all three current.
+ * A test run imports first what setup left unimported: setup writes the class cache without an
+ * import, so extension classes fail to compile. A cache missing a declared class, or listing it at
+ * another path, fails the same way. Each is put alone, then all three current.
  */
 export function testATestRunImportsWhatSetupLeftUnimported(): void {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-import-needed-'));
@@ -147,13 +145,8 @@ export function testATestRunImportsWhatSetupLeftUnimported(): void {
 
 /**
  * A parameterised case too slow for one engine is dealt out by its rows, and each row runs once.
- *
- * The games write their matrices as parameterised cases, single cases of 110 to 408 s, which no
- * number of engines brought down while each ran whole. Each row prints the engine it ran in. The
- * times are set by hand after a first run, since six rows of nothing are too quick to be dealt. And
- * a row the case gains after they were taken runs once all the same, in the engine holding the last.
- * A suite declaring GDHARNESS_TOGETHER is not dealt out at all: its cases share a setup kept in the
- * suite, which every engine holding part of it computed again, 394 s whole against 612 s dealt out.
+ * Times are set by hand since six rows of nothing are too quick to deal. A row added after they were
+ * taken runs in the engine holding the last. GDHARNESS_TOGETHER suites are never dealt out.
  */
 export function testAParameterisedCaseIsDealtByItsRows(): void {
   const godotPath = resolveGodotPath();
@@ -325,15 +318,9 @@ export function testAParameterisedCaseIsDealtByItsRows(): void {
 }
 
 /**
- * A case a suite inherits is left out of that suite alone. gdUnit4 matches a leave-out against the
- * script declaring a case, so a game's shell suite extending a kit's base suites, dealt out case by
- * case once it passed 10 s, ran every inherited case in each engine it was dealt to, and the run
- * failed on cases nobody asked for while every case passed. The same match left a case of
- * `res://tests/shell_test.gd` out of `res://tests/more/tests/shell_test.gd` too. gdUnit4's reports
- * added an inherited case to no suite, so project_test counted none, and an inherited parameterised
- * case ran as a suite of the base's own, outside the suites inheriting it. And project_test read a
- * suite's cases from its own file, so it refused a suite inheriting all of them as having none and
- * could not be asked for an inherited case.
+ * A case a suite inherits is left out of that suite alone, since gdUnit4 matches a leave-out against
+ * the script declaring the case. project_test counts inherited cases, runs an inherited parameterised
+ * case with the suites inheriting it, and can be asked for one.
  */
 export async function testAnInheritedCaseIsLeftOutOfItsOwnSuiteOnly(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -485,11 +472,8 @@ export async function testAnInheritedCaseIsLeftOutOfItsOwnSuiteOnly(): Promise<v
 }
 
 /**
- * The orphan nodes a case or a suite's hooks leave are named, with the case. gdUnit4 names them only
- * where a case calls collect_orphan_node_details(), so a run said "exited 101" and nothing else, and
- * a game found Sandbox nodes held through a static only by printing Node.print_orphan_nodes() at the
- * end of the case. And the suite was recorded as passed, so the next run skipping what passed
- * skipped it and passed.
+ * The orphan nodes a case or a suite's hooks leave are named with the case, and the suite is not
+ * recorded as passed. gdUnit4 names orphans only where a case calls collect_orphan_node_details().
  */
 export async function testAnOrphanIsNamedWithTheCaseThatLeftIt(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -577,10 +561,8 @@ export async function testAnOrphanIsNamedWithTheCaseThatLeftIt(): Promise<void> 
       said,
     );
     assert.doesNotMatch(said, /exited 101/, `the code says nothing the lines do not: ${said}`);
-    // The suite that left them is not one that passed, and the clean one beside it is when it had an
-    // engine of its own. A machine with room for one engine runs both together, and the nodes the
-    // leaking suite keeps are then leaked at that engine's exit, which names no suite, so neither
-    // is kept.
+    // The leaking suite is not one that passed, and the clean one beside it is when it had its own
+    // engine. With room for one engine both run together and the leak is named to no suite.
     const passed = asObject(
       JSON.parse(readFileSync(join(project, '.godot', 'gdharness', 'suite-passed.json'), 'utf8')),
       'suite-passed.json',
@@ -627,10 +609,8 @@ export async function testAnOrphanIsNamedWithTheCaseThatLeftIt(): Promise<void> 
 }
 
 /**
- * Each case begins on an engine frame after the one the case before it ended on, rows of a
- * parameterised case included. gdUnit4 ends a case with a deferred call, so a suite ran inside one
- * flush of deferred calls: a guard counting work per frame saw thirty-two cases' work in one frame
- * and warned on a later case than the one doing it.
+ * Each case begins on an engine frame after the one the case before it ended on, rows included.
+ * gdUnit4 ends a case with a deferred call, so a suite otherwise ran inside one flush.
  */
 export function testEachCaseBeginsOnAFrameOfItsOwn(): void {
   const godotPath = resolveGodotPath();
