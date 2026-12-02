@@ -11,7 +11,7 @@
  * Every client carries the whole list on every call, so the text is short: what a tool and each op
  * does, and what a first correct call needs. What a caller learns from a refusal is said by the
  * refusal, and what the answer's fields mean is in `answer`, which the reference carries and the
- * list does not. `test/regressions.ts` holds the size of the list.
+ * list does not. `test/regressions/tools.ts` holds the size of the list.
  */
 
 import type { JSONValue, Tool, ToolAnnotations } from '@modelcontextprotocol/server';

@@ -9,6 +9,8 @@ paths:
 
 - Check a fixture by disarming what it guards. Break the line on purpose, say which tests should
   notice before running them, then run and compare.
+- A new case goes in the area file it tests under `test/regressions/` and in the list in
+  `test/regressions/registry.ts`. Fixtures two areas share go in `test/support/regression/`.
 - `bun test/regressions.ts` keeps going after a failure and names every failure at the end. One
   disarm therefore shows every test that caught it.
 - A disarm counts only when it fails on the assertion you aimed at. Read the message, not the exit

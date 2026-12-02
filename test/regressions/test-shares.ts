@@ -1,0 +1,1060 @@
+import assert from 'node:assert/strict';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
+import { carryLaneFile, inTurns, writeLaneFile } from '../../src/engine-launch.js';
+import { spawnSyncHidden } from '../../src/spawn.js';
+import type { EnginePlan, Unit } from '../../src/suite-plan.js';
+import { readTimes, Shares } from '../../src/suite-plan.js';
+import type { RunResult, ShareReuse } from '../../src/suite-run.js';
+import { RunLogs, runShares, takenLanes } from '../../src/suite-run.js';
+import { readRun } from '../support/regression/console-reports.js';
+import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
+import { commandTestEngines, laneFileOf, readRunResult } from '../support/regression/run-results.js';
+import { resolveGodotPath } from '../support/regression/scene-projects.js';
+import { writeTree } from '../support/regression/scene-trees.js';
+import { delay } from '../support/regression/waiting.js';
+import { sweep } from '../support/sweep.js';
+
+/**
+ * A process started by an engine on a slot runs one engine on that slot, named in GODOT_ENGINE_HELD,
+ * only while the slot's holder is the nearest process above it running another executable. A game
+ * an editor plays inherits the editor's environment and runs the editor's executable, so it takes a
+ * slot of its own.
+ */
+const SHARE_UNIT = (suite: string, cost: number): Unit => ({
+  suite: `res://${suite}.gd`,
+  cases: ['test_one'],
+  cost,
+  timed: true,
+  windowed: false,
+  accessible: false,
+  headless: false,
+});
+
+/** The cost of each share a lane is handed from units of [param costs], one lane's draws in turn. */
+function shareCosts(costs: readonly number[], lanes: number): number[] {
+  const units = costs.map((cost, at) => SHARE_UNIT(`s${String(at)}`, cost));
+  const declared = new Map(units.map((unit) => [unit.suite, ['test_one']]));
+  const shares = new Shares(units, declared, lanes);
+  const drawn: number[] = [];
+  for (let plan = shares.next(0); plan !== null; plan = shares.next(0)) {
+    drawn.push(plan.cost);
+  }
+  return drawn;
+}
+
+/** A share holds at most 120 s, at least the floor while that much is left, and a long suite is alone. */
+export function testAShareHoldsNoMoreThanTwoMinutesOfWork(): void {
+  const long = shareCosts(
+    Array.from({ length: 30 }, () => 30),
+    2,
+  );
+  assert.ok(
+    long.every((cost) => cost <= 120),
+    `a long run is cut into shares of 120 s: ${JSON.stringify(long)}`,
+  );
+  assert.ok(long.length >= 8, '900 s makes at least eight of them');
+  assert.equal(
+    long.reduce((sum, cost) => sum + cost, 0),
+    900,
+    'holding every unit once',
+  );
+  assert.deepEqual(
+    shareCosts([300, 10, 10], 1),
+    [300, 20],
+    'a suite over 120 s is a share of its own, the rest after it',
+  );
+  assert.deepEqual(shareCosts([10, 10, 10, 10], 4), [30, 10], 'the floor of 30 s beats left over lanes');
+  assert.deepEqual(shareCosts([], 3), [], 'nothing left makes no share');
+  assert.deepEqual(shareCosts([120], 1), [120], 'a suite of exactly 120 s is one share');
+}
+
+/** The shares of [param count] units of 1 s, the engines' starts [param starts] noted after the first. */
+function sharesAfterStarts(starts: readonly number[], count = 600): { first: number; later: number } {
+  const units = Array.from({ length: count }, (_, at) => SHARE_UNIT(`s${String(at)}`, 1));
+  const shares = new Shares(units, new Map(units.map((unit) => [unit.suite, ['test_one']])), 300);
+  const first = shares.next(0)?.cost ?? 0;
+  for (const seconds of starts) {
+    shares.noteStart(seconds);
+  }
+  return { first, later: shares.next(0)?.cost ?? 0 };
+}
+
+/**
+ * A share's floor is six engine starts, read off the engines of the run once two have shown it. No
+ * start is read from one alone, and one slow start among others sets nothing.
+ */
+export function testAShareFloorIsWhatTheRunsEnginesTookToStart(): void {
+  assert.deepEqual(sharesAfterStarts([]), { first: 30, later: 30 }, 'with no start seen it is 30 s');
+  assert.equal(sharesAfterStarts([8, 8]).later, 48, 'two starts of 8 s make it 48 s');
+  assert.equal(
+    sharesAfterStarts([14.2, 8.3, 11, 9]).later,
+    54,
+    'starts of 8 to 14 s make it 54 s, six times the middle of them and the 5 s',
+  );
+  assert.equal(sharesAfterStarts([300]).later, 30, 'one start alone changes nothing, however slow');
+  assert.equal(sharesAfterStarts([8, 8, 8, 300]).later, 48, 'and a slow one among the rest sets nothing');
+  assert.equal(
+    sharesAfterStarts([2, 2, 2]).later,
+    12,
+    'engines that start in 2 s make it 12 s, since the middle reading is theirs',
+  );
+  assert.equal(sharesAfterStarts([0, -3, Number.NaN]).later, 30, 'nor one that is no time');
+  assert.equal(sharesAfterStarts([0.3]).later, 30, 'one fast start alone changes nothing either');
+  assert.equal(sharesAfterStarts([0.3, 10]).later, 30, 'nor does a fast one beside a slow one');
+}
+
+/**
+ * A run of many suites over fewer free slots than engines asked for starts no engine for less than the
+ * start-sized floor while that much work is left: engines taking 10 s to start make the floor 60 s.
+ */
+export async function testARunDealtAShareAtATimeStartsNoEngineForLessThanItsFloor(): Promise<void> {
+  const units = Array.from({ length: 550 }, (_, at) => SHARE_UNIT(`s${String(at)}`, 2.7));
+  const declared = new Map(units.map((unit) => [unit.suite, ['test_one']]));
+  const costs: number[] = [];
+  const slots = { take: () => Promise.resolve('N'), release: () => undefined };
+  const ran = await runShares(slots, units, declared, 6, [], async (plan, index) => {
+    costs.push(plan.cost);
+    await delay(2);
+    return { index, printed: { started: { seconds: 10 } } };
+  });
+  const total = costs.reduce((sum, cost) => sum + cost, 0);
+  assert.ok(Math.abs(total - 550 * 2.7) < 0.001, 'every suite is handed out once');
+  assert.equal(ran.length, costs.length, 'one result for each engine started');
+  const small = costs.slice(0, -1).filter((cost) => cost < 60 - 2.7);
+  assert.deepEqual(small, [], `no share but the last holds less than 60 s: ${JSON.stringify(costs)}`);
+  assert.ok(costs.length <= 17, `engines started, 21 before: ${String(costs.length)}`);
+}
+
+/** What a stand-in engine answers for a share: its number, and the start time it printed if it started. */
+interface StandInRan {
+  readonly index: number;
+  readonly printed: { readonly started: { readonly seconds: number } | null };
+}
+
+/**
+ * Stand-in engines that run every share their lane draws after the first, counting the engines
+ * started and the shares run. [param between] runs once a share has begun, before the engine asks for
+ * the next.
+ */
+function reusingEngines(between: (plan: EnginePlan, shares: number) => Promise<void> = () => delay(1)): {
+  engines: () => number;
+  shares: EnginePlan[];
+  run: (plan: EnginePlan, index: number, lock: string, reuse?: ShareReuse<StandInRan>) => Promise<StandInRan>;
+} {
+  let engines = 0;
+  const shares: EnginePlan[] = [];
+  const ranOf = (index: number, first: boolean): StandInRan => ({
+    index,
+    printed: { started: first ? { seconds: 10 } : null },
+  });
+  const run = async (
+    plan: EnginePlan,
+    index: number,
+    _lock: string,
+    reuse?: ShareReuse<StandInRan>,
+  ): Promise<StandInRan> => {
+    engines += 1;
+    shares.push(plan);
+    let at = index;
+    let first = true;
+    await between(plan, shares.length);
+    for (let next = await reuse?.next(); next !== undefined && next !== null; next = await reuse?.next()) {
+      reuse?.done(ranOf(at, first));
+      first = false;
+      at = next.index;
+      shares.push(next.plan);
+      await between(next.plan, shares.length);
+    }
+    return ranOf(at, first);
+  };
+  return { engines: () => engines, shares, run };
+}
+
+/**
+ * Times that overstate some suites, or none at all, never leave an engine ended while another holds a
+ * suite it has not started: every slot free as the run begins, the suites are still handed out as
+ * engines free up.
+ */
+export async function testNoEngineEndsWhileASuiteIsLeftToStart(): Promise<void> {
+  const free = { takeFree: () => 'N', take: () => Promise.resolve('N'), release: () => undefined };
+  const plans = [0, 1, 2, 3].map((lane) => ({ lane }));
+  const said: string[] = [];
+  const started = takenLanes({ slots: free, ordered: false, plans }, (line) => said.push(line));
+  assert.equal(started.shared, true, 'a run with every slot free is handed shares too');
+  assert.deepEqual(said, [], 'and says nothing of slots it did not lack');
+  assert.equal(
+    takenLanes({ slots: free, ordered: true, plans }, () => undefined).shared,
+    false,
+    'an ordered run keeps its fixed engines',
+  );
+  for (const recorded of [900, 0.02]) {
+    // One suite the record overstates (or knows nothing of) and many cheap ones, all quick in fact.
+    const units = [
+      SHARE_UNIT('over', recorded),
+      ...Array.from({ length: 60 }, (_, at) => SHARE_UNIT(`s${String(at)}`, 30)),
+    ];
+    const declared = new Map(units.map((unit) => [unit.suite, ['test_one']]));
+    let handedOut = 0;
+    const leftAtEnd: number[] = [];
+    const rig = reusingEngines(async (plan) => {
+      handedOut += plan.suites.length;
+      await delay(2);
+    });
+    const slots = { take: () => Promise.resolve('N'), release: () => undefined };
+    const ran = await runShares(slots, units, declared, 4, [], async (plan, index, lock, reuse) => {
+      const one = await rig.run(plan, index, lock, reuse);
+      leftAtEnd.push(units.length - handedOut);
+      return one;
+    });
+    assert.ok(ran.length > 4, 'the engines took more than one share each between them');
+    assert.deepEqual(
+      leftAtEnd,
+      [0, 0, 0, 0],
+      `every engine ended with nothing left to start (recorded ${String(recorded)} s)`,
+    );
+  }
+}
+
+/** An engine that finishes its share while shares remain runs the next in the same process. */
+export async function testAnEngineFinishingItsShareTakesTheNextInTheSameProcess(): Promise<void> {
+  const units = Array.from({ length: 40 }, (_, at) => SHARE_UNIT(`s${String(at)}`, 30));
+  const declared = new Map(units.map((unit) => [unit.suite, ['test_one']]));
+  const rig = reusingEngines();
+  const slots = { take: () => Promise.resolve('N'), release: () => undefined };
+  const ran = await runShares(slots, units, declared, 2, [], rig.run);
+  assert.equal(rig.engines(), 2, 'one engine started for each of the two lanes');
+  assert.ok(rig.shares.length >= 8, `and the shares dealt outnumber them: ${String(rig.shares.length)}`);
+  assert.equal(ran.length, rig.shares.length, 'every share has a result of its own');
+  assert.deepEqual(
+    ran.map((one) => one.index),
+    Array.from({ length: rig.shares.length }, (_, at) => at),
+    'numbered in the order they were dealt',
+  );
+  assert.deepEqual(
+    rig.shares.flatMap((plan) => plan.suites.map((suite) => suite.path)).toSorted(),
+    units.map((unit) => unit.suite).toSorted(),
+    'and every suite ran once',
+  );
+}
+
+/** When no share remains the engine exits, and a lane still waiting for a slot stops waiting. */
+export async function testTheLastShareEndsTheEngineAndALaneWaitingForASlotStopsWaiting(): Promise<void> {
+  const units = Array.from({ length: 4 }, (_, at) => SHARE_UNIT(`s${String(at)}`, 30));
+  const declared = new Map(units.map((unit) => [unit.suite, ['test_one']]));
+  const released: string[] = [];
+  let stopped = 0;
+  const slots = {
+    take: (signal?: AbortSignal): Promise<string> =>
+      new Promise((_resolve, reject) => {
+        signal?.addEventListener('abort', () => {
+          stopped += 1;
+          reject(new Error('stopped waiting'));
+        });
+      }),
+    release: (lock: string): void => {
+      released.push(lock);
+    },
+  };
+  let stoppedAtTheLastShare = -1;
+  const rig = reusingEngines(async (_plan, shares) => {
+    if (shares === 4) {
+      await delay(50);
+      stoppedAtTheLastShare = stopped;
+    }
+  });
+  const ran = await Promise.race([
+    runShares(slots, units, declared, 3, ['A'], rig.run),
+    delay(10_000).then(() => null),
+  ]);
+  assert.ok(ran !== null, 'the run ends although two lanes never got a slot');
+  assert.equal(rig.engines(), 1, 'the one slot held ran every share in one engine');
+  assert.equal(ran.length, 4, 'with a result for each share');
+  assert.equal(stoppedAtTheLastShare, 2, 'and both waiting lanes stopped waiting while the last share ran');
+  assert.deepEqual(released, ['A'], 'the slot goes back once, after the engine exits');
+}
+
+/** An engine started with display flags ends after its windowed share, then a headless one starts in its lane. */
+export async function testAWindowedEngineIsNotReusedForHeadlessShares(): Promise<void> {
+  const units = [
+    { ...SHARE_UNIT('win', 30), windowed: true, accessible: true },
+    ...Array.from({ length: 6 }, (_, at) => SHARE_UNIT(`h${String(at)}`, 30)),
+  ];
+  const declared = new Map(units.map((unit) => [unit.suite, ['test_one']]));
+  const rig = reusingEngines();
+  const slots = { take: () => Promise.resolve('N'), release: () => undefined };
+  const ran = await runShares(slots, units, declared, 1, [], rig.run);
+  assert.ok(rig.shares[0]?.windowed === true, 'the windowed share is dealt first');
+  assert.equal(rig.engines(), 2, 'the windowed engine ends after it, and one headless engine takes the rest');
+  assert.deepEqual(
+    rig.shares.map((plan) => plan.windowed),
+    [true, ...rig.shares.slice(1).map(() => false)],
+    'no headless share ran in the windowed engine',
+  );
+  assert.ok(ran.length > 2, 'and the headless shares after the first reuse their engine');
+}
+
+/** A reused engine's runner prints its share's compile time on a line of its own. */
+export function testTheCompileTimeOfAReusedShareIsReadFromTheRunnersLine(): void {
+  const printed = readRun('gdharness timing: reused engine, compiled together 450 ms\n');
+  assert.equal(printed.reusedCompiledSeconds, 0.45, 'read in seconds');
+  assert.equal(printed.started, null, 'and not taken for the start of an engine');
+  assert.equal(readRun('').reusedCompiledSeconds, null, 'a share without the line has none');
+}
+
+/** A case body that writes a report into the folder gdUnit4 was told to put its reports in. */
+const STRAY_REPORT =
+  '\tvar args: PackedStringArray = OS.get_cmdline_args()\n' +
+  '\tvar at: int = args.find("-rd")\n' +
+  '\tvar dir: String = ProjectSettings.globalize_path(args[at + 1])\n' +
+  '\tDirAccess.make_dir_recursive_absolute(dir)\n' +
+  '\tvar file: FileAccess = FileAccess.open(dir.path_join("stray.html"), FileAccess.WRITE)\n' +
+  '\tfile.store_string("x")\n' +
+  '\tfile.close()\n';
+
+/**
+ * A report gdUnit4 wrote during one share of a reused engine fails that share, and the shares after
+ * it are judged on what they wrote themselves.
+ */
+export function testAStrayReportFailsOnlyTheShareOfAReusedEngineThatWroteIt(): void {
+  const engines = commandTestEngines();
+  if (engines === null) {
+    return;
+  }
+  const run = sharedEngineRun(
+    engines,
+    { a: sharedEngineSuite(STRAY_REPORT), b: sharedEngineSuite(''), c: sharedEngineSuite('') },
+    1,
+  );
+  try {
+    assert.notEqual(run.status, 0, run.said);
+    assert.deepEqual(
+      run.result.engines.map((engine) => engine.passed),
+      [false, true, true],
+      'only the share that wrote the report fails',
+    );
+  } finally {
+    run.cleanup();
+  }
+}
+
+/** A later share that writes a report under a name an earlier share used fails too. */
+export function testAReportRewrittenUnderTheSameNameFailsTheShareThatRewroteIt(): void {
+  const engines = commandTestEngines();
+  if (engines === null) {
+    return;
+  }
+  const run = sharedEngineRun(
+    engines,
+    { a: sharedEngineSuite(STRAY_REPORT), b: sharedEngineSuite(STRAY_REPORT), c: sharedEngineSuite('') },
+    1,
+  );
+  try {
+    assert.notEqual(run.status, 0, run.said);
+    assert.deepEqual(
+      run.result.engines.map((engine) => engine.passed),
+      [false, false, true],
+      'each share that wrote the report fails, the one that wrote none passes',
+    );
+  } finally {
+    run.cleanup();
+  }
+}
+
+/** A case body that leaves the engine unable to open another file, so a later share finds no cases. */
+const LOADS_NOTHING_MORE =
+  '\t# Holds every file handle the engine can open past the suite, as a cache a game keeps may.\n' +
+  '\tvar held: Array[FileAccess] = []\n' +
+  '\tvar own: String = (get_script() as Script).resource_path\n' +
+  '\twhile held.size() < 200000:\n' +
+  '\t\tvar handle: FileAccess = FileAccess.open(own, FileAccess.READ)\n' +
+  '\t\tif handle == null:\n' +
+  '\t\t\tbreak\n' +
+  '\t\theld.append(handle)\n' +
+  '\tEngine.set_meta("held_files", held)\n' +
+  '\n';
+
+/**
+ * A share handed to an engine that an earlier share left unable to find any case runs again in a
+ * fresh engine, so every suite of the run runs and none is left as never started.
+ */
+export function testASharedEngineThatFindsNoCasesHandsItsShareToAFreshEngine(): void {
+  const engines = commandTestEngines();
+  if (engines === null) {
+    return;
+  }
+  const run = sharedEngineRun(
+    engines,
+    { a: sharedEngineSuite(LOADS_NOTHING_MORE), b: sharedEngineSuite(''), c: sharedEngineSuite('') },
+    1,
+  );
+  try {
+    assert.deepEqual(
+      run.result.engines.map((engine) => engine.passed),
+      [false, true, true],
+      `the share that broke its engine fails, and both after it ran and passed: ${run.said}`,
+    );
+    assert.ok(!run.said.includes('never started'), run.said);
+    assert.match(run.said, /ran again in a fresh engine/, 'and the run says why it started another');
+  } finally {
+    run.cleanup();
+  }
+}
+
+/** One suite of the shared-engine runs, whose one case runs [param body] and then passes. */
+function sharedEngineSuite(body: string): string {
+  return `extends GdUnitTestSuite\n\nfunc test_it() -> void:\n${body}\tassert_bool(true).is_true()\n`;
+}
+
+/**
+ * Runs `gdharness test` over [param suites], each kept as 40 s of work so each is a share of its own,
+ * with [param slotCount] slots for the two engines it asks for. With one slot the second engine never
+ * gets one, and the first takes every share.
+ */
+function sharedEngineRun(
+  engines: { godotPath: string; gdunit: string },
+  suites: Readonly<Record<string, string>>,
+  slotCount: number,
+  extra: readonly string[] = [],
+): { said: string; status: number | null; result: RunResult; cleanup: () => void } {
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-shared-engine-'));
+  const slots = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-shared-engine-slots-'));
+  writeTree(project, {
+    'project.godot': 'config_version=5\n\n[application]\nconfig/name="SharedEngine"\n',
+    ...Object.fromEntries(Object.entries(suites).map(([name, body]) => [`tests/${name}_test.gd`, body])),
+  });
+  cpSync(engines.gdunit, join(project, 'addons', 'gdUnit4'), { recursive: true });
+  const times = join(project, 'gate', 'suite-times.json');
+  const resultFile = join(project, 'gate', 'result.json');
+  mkdirSync(dirname(times), { recursive: true });
+  writeFileSync(
+    times,
+    JSON.stringify(
+      Object.fromEntries(
+        Object.keys(suites).map((name) => [
+          `res://tests/${name}_test.gd`,
+          // Seen to hold a quarter of a gigabyte, so a runner with little memory free still has room
+          // for both engines: a run memory holds starts an engine for every share.
+          { seconds: 40, cases: { test_it: 40 }, peak: 0.25 * 1024 ** 3 },
+        ]),
+      ),
+    ),
+  );
+  const ran = spawnSyncHidden(
+    process.execPath,
+    [
+      'build/cli.js',
+      'test',
+      project,
+      '--slots',
+      slots,
+      '--times',
+      times,
+      '--result',
+      resultFile,
+      '--engines',
+      '2',
+      '--slot-count',
+      String(slotCount),
+      ...extra,
+    ],
+    {
+      encoding: 'utf8',
+      env: { ...process.env, GODOT_PATH: engines.godotPath },
+      timeout: 4 * ENGINE_CALL_TIMEOUT_MS,
+    },
+  );
+  const said = `${ran.stdout}${ran.stderr}`;
+  const cleanup = (): void => {
+    rmSync(project, { recursive: true, force: true });
+    rmSync(slots, { recursive: true, force: true });
+  };
+  if (/^Memory had room for /m.test(said)) {
+    cleanup();
+    assert.fail(`the machine had too little memory free for the run these cases need: ${said}`);
+  }
+  return { said, status: ran.status, result: readRunResult(resultFile), cleanup };
+}
+
+/** With Godot, a run dealt shares over one slot starts one engine for three shares. */
+export function testARunDealtSharesOverOneSlotStartsOneEngineForThem(): void {
+  const engines = commandTestEngines();
+  if (engines === null) {
+    return;
+  }
+  const run = sharedEngineRun(
+    engines,
+    { a: sharedEngineSuite(''), b: sharedEngineSuite(''), c: sharedEngineSuite('') },
+    1,
+  );
+  try {
+    assert.equal(run.status, 0, run.said);
+    assert.deepEqual(
+      run.result.engines.map((engine) => engine.suites),
+      [['res://tests/a_test.gd'], ['res://tests/b_test.gd'], ['res://tests/c_test.gd']],
+      `three shares, a suite each: ${run.said}`,
+    );
+    assert.match(
+      run.said,
+      /^Before its first suite the engine spent /m,
+      `and one engine was started for them: ${run.said}`,
+    );
+  } finally {
+    run.cleanup();
+  }
+}
+
+/**
+ * A share run in an engine already started has no start time of its own, so the figure the share
+ * floor and the run's line on starts are read from is the first share's alone.
+ */
+export function testAShareInAReusedEngineHasNoStartTime(): void {
+  const engines = commandTestEngines();
+  if (engines === null) {
+    return;
+  }
+  const run = sharedEngineRun(engines, { a: sharedEngineSuite(''), b: sharedEngineSuite('') }, 1);
+  try {
+    assert.equal(run.status, 0, run.said);
+    const starts = run.result.engines.map((engine) => engine.startSeconds);
+    assert.ok(
+      (starts[0] ?? 0) > 0 && starts[1] === null,
+      `the first share has the start its engine took, and the share after it none rather than 0: ${JSON.stringify(starts)}`,
+    );
+    const compiled = run.result.engines.map((engine) => engine.compiledSeconds);
+    assert.ok(
+      compiled.every((seconds) => seconds !== null),
+      `and each share has the time its suites compiled together, the reused one from the runner's own line: ${JSON.stringify(compiled)}`,
+    );
+  } finally {
+    run.cleanup();
+  }
+}
+
+/**
+ * Each share of an engine that takes several is judged on its own lines: a crash fails the share it
+ * happened in, the shares before it keep their results, and the run goes on in a new engine.
+ */
+export function testACrashInAReusedEngineFailsOnlyItsShareAndTheLaneGoesOn(): void {
+  const engines = commandTestEngines();
+  if (engines === null) {
+    return;
+  }
+  const run = sharedEngineRun(
+    engines,
+    {
+      a: sharedEngineSuite(''),
+      b: sharedEngineSuite('\tOS.crash("deliberate")\n'),
+      c: sharedEngineSuite(''),
+    },
+    1,
+  );
+  try {
+    assert.equal(run.status, 1, run.said);
+    assert.deepEqual(
+      run.result.engines.map((engine) => [engine.suites[0], engine.passed]),
+      [
+        ['res://tests/a_test.gd', true],
+        ['res://tests/b_test.gd', false],
+        ['res://tests/c_test.gd', true],
+      ],
+      `only the share that crashed failed: ${run.said}`,
+    );
+    assert.deepEqual(
+      run.result.engines.map((engine) => engine.startSeconds === null),
+      [false, true, false],
+      `the share after the crash started an engine of its own: ${JSON.stringify(run.result.engines)}`,
+    );
+  } finally {
+    run.cleanup();
+  }
+}
+
+/**
+ * A share that ran out of memory in an engine that took several keeps its verdict and runs no more.
+ */
+export function testAnOutOfMemoryShareInAReusedEngineIsNotRunAgain(): void {
+  const engines = commandTestEngines();
+  if (engines === null) {
+    return;
+  }
+  const starving =
+    '\tawait get_tree().create_timer(1.5).timeout\n\tprinterr("ERROR: Parameter \\"mem\\" is null.\\n   at: alloc_static (core/os/memory.cpp:75)")\n\tassert_int(1).is_equal(2)\n';
+  const waiting = '\tawait get_tree().create_timer(1.5).timeout\n';
+  const run = sharedEngineRun(
+    engines,
+    { a: sharedEngineSuite(waiting), b: sharedEngineSuite(starving), c: sharedEngineSuite(waiting) },
+    1,
+  );
+  try {
+    assert.equal(run.status, 1, run.said);
+    const logs = run.result.logs ?? '';
+    assert.deepEqual(
+      ['engine-0-again', 'engine-1-again', 'engine-2-again'].map((name) => existsSync(join(logs, name))),
+      [false, false, false],
+      `no share ran again: ${logs}`,
+    );
+  } finally {
+    run.cleanup();
+  }
+}
+
+/** A suite whose `before()` prints the allocator's null, after which its one case passes. */
+const STARVING_IN_BEFORE =
+  'extends GdUnitTestSuite\n\nfunc before() -> void:\n\tprinterr("ERROR: Parameter \\"mem\\" is null.\\n   at: alloc_static (core/os/memory.cpp:75)")\n\nfunc test_it() -> void:\n\tawait get_tree().create_timer(1.5).timeout\n\tassert_bool(true).is_true()\n';
+
+/** The engines of [param result] that ran [param path], with their verdicts. */
+function enginesRunning(result: RunResult, path: string): boolean[] {
+  return result.engines.filter((engine) => engine.suites.includes(path)).map((engine) => engine.passed);
+}
+
+/** Whether an engine of the run kept under [param logs] was run again. */
+function anyRunAgain(logs: string): boolean {
+  return existsSync(logs) && readdirSync(logs).some((name) => name.endsWith('-again'));
+}
+
+/**
+ * An engine that ran out of memory in `before()` and failed no case is not run again, and the run is
+ * red.
+ */
+export function testAStarvedEngineWithNoFailedCaseIsNotRunAgain(): void {
+  const engines = commandTestEngines();
+  if (engines === null) {
+    return;
+  }
+  const run = sharedEngineRun(
+    engines,
+    { a: STARVING_IN_BEFORE, b: sharedEngineSuite('\tawait get_tree().create_timer(1.5).timeout\n') },
+    2,
+  );
+  try {
+    assert.equal(run.status, 1, run.said);
+    assert.equal(run.result.passed, false, run.said);
+    assert.deepEqual(enginesRunning(run.result, 'res://tests/a_test.gd'), [false], run.said);
+    assert.deepEqual(enginesRunning(run.result, 'res://tests/b_test.gd'), [true], run.said);
+    assert.ok(
+      run.result.problems.some((problem) => problem.includes('the engine ran out of memory')),
+      run.result.problems.join('\n'),
+    );
+    assert.doesNotMatch(run.said, /runs? again/, run.said);
+    assert.equal(anyRunAgain(run.result.logs ?? ''), false, `no engine ran again: ${run.said}`);
+  } finally {
+    run.cleanup();
+  }
+}
+
+/** An engine that ran out of memory beside one with a real failure: neither runs again, and both are named. */
+export function testAStarvedEngineBesideARealFailureLeavesBothNamed(): void {
+  const engines = commandTestEngines();
+  if (engines === null) {
+    return;
+  }
+  const failing =
+    'extends GdUnitTestSuite\n\nfunc test_it() -> void:\n\tawait get_tree().create_timer(1.5).timeout\n\tassert_int(1).is_equal(2)\n';
+  const run = sharedEngineRun(engines, { a: STARVING_IN_BEFORE, b: failing }, 2);
+  try {
+    assert.equal(run.status, 1, run.said);
+    assert.deepEqual(enginesRunning(run.result, 'res://tests/a_test.gd'), [false], run.said);
+    assert.deepEqual(enginesRunning(run.result, 'res://tests/b_test.gd'), [false], run.said);
+    const { problems } = run.result;
+    assert.ok(
+      problems.some((problem) => problem.includes('the engine ran out of memory')),
+      problems.join('\n'),
+    );
+    assert.ok(
+      problems.some((problem) => problem.includes('res://tests/b_test.gd > test_it failed')),
+      problems.join('\n'),
+    );
+    assert.equal(anyRunAgain(run.result.logs ?? ''), false, `no engine ran again: ${run.said}`);
+  } finally {
+    run.cleanup();
+  }
+}
+
+/**
+ * A failed engine is not run again. The one case here fails unless an earlier run of it left its marker,
+ * so a build that reruns the engine would pass it, and the marker would hold two lines.
+ */
+export function testAFailedEngineBesideAStarvedOneIsNotRunToPassOnASecondTry(): void {
+  const engines = commandTestEngines();
+  if (engines === null) {
+    return;
+  }
+  const failsFirst =
+    'extends GdUnitTestSuite\n\nfunc test_it() -> void:\n\tvar marker := ProjectSettings.globalize_path("res://") + "first-run.txt"\n\tvar seen := FileAccess.file_exists(marker)\n\tvar file := FileAccess.open(marker, FileAccess.READ_WRITE if seen else FileAccess.WRITE)\n\tfile.seek_end()\n\tfile.store_line("ran")\n\tfile.close()\n\tawait get_tree().create_timer(1.5).timeout\n\tassert_bool(seen).is_true()\n';
+  const run = sharedEngineRun(engines, { a: STARVING_IN_BEFORE, b: failsFirst }, 2);
+  try {
+    assert.equal(run.status, 1, run.said);
+    assert.equal(run.result.passed, false, run.said);
+    assert.deepEqual(enginesRunning(run.result, 'res://tests/a_test.gd'), [false], run.said);
+    assert.deepEqual(enginesRunning(run.result, 'res://tests/b_test.gd'), [false], run.said);
+    const { problems } = run.result;
+    assert.ok(
+      problems.some((problem) => problem.includes('res://tests/b_test.gd > test_it failed')),
+      problems.join('\n'),
+    );
+    assert.ok(
+      problems.some((problem) => problem.includes('the engine ran out of memory')),
+      problems.join('\n'),
+    );
+    assert.equal(anyRunAgain(run.result.logs ?? ''), false, `no engine ran again: ${run.said}`);
+  } finally {
+    run.cleanup();
+  }
+}
+
+/** A suite that hangs in an engine taken over for a later share is ended by the deadline counted from its share. */
+export function testAHungShareInAReusedEngineIsEndedByTheDeadlineOfItsOwn(): void {
+  const engines = commandTestEngines();
+  if (engines === null) {
+    return;
+  }
+  const run = sharedEngineRun(
+    engines,
+    {
+      a: sharedEngineSuite('\tawait get_tree().create_timer(8.0).timeout\n'),
+      b: sharedEngineSuite('\tawait get_tree().create_timer(60.0).timeout\n'),
+    },
+    1,
+    ['--deadline', '12'],
+  );
+  try {
+    assert.equal(run.status, 1, run.said);
+    const passed = run.result.engines.map((engine) => engine.passed);
+    assert.deepEqual(passed, [true, false], `the hung share failed, the one before it passed: ${run.said}`);
+    assert.match(run.said, /the engine ran past the 12 s deadline/, run.said);
+    const seconds = run.result.engines.map((engine) => engine.seconds);
+    assert.ok(
+      (seconds[1] ?? 0) >= 10,
+      `after the 12 s of its own, not the 12 s of the engine: ${JSON.stringify(seconds)}`,
+    );
+  } finally {
+    run.cleanup();
+  }
+}
+
+/** A run of one engine is dealt no shares: it starts its engine for its own part and reuses none. */
+export function testARunNotDealtInSharesStartsEveryEngineForItsOwnPart(): void {
+  const engines = commandTestEngines();
+  if (engines === null) {
+    return;
+  }
+  const run = sharedEngineRun(
+    engines,
+    { a: sharedEngineSuite(''), b: sharedEngineSuite('\tassert_int(1).is_equal(2)\n') },
+    2,
+    ['--engines', '1'],
+  );
+  try {
+    assert.equal(run.status, 1, run.said);
+    assert.doesNotMatch(run.said, /a share at a time/, run.said);
+    const logs = run.result.engines.map((engine) => engine.log ?? '');
+    assert.equal(logs.length, 1, 'one engine ran');
+    for (const log of logs) {
+      assert.equal(basename(log), 'engine.log', 'each wrote the log it always has');
+      assert.equal(existsSync(join(dirname(log), 'process.log')), false, 'and none was handed shares');
+      assert.equal(existsSync(join(dirname(log), 'shares')), false);
+    }
+    assert.ok(
+      run.result.engines.every((engine) => engine.startSeconds !== null),
+      'every engine has its start',
+    );
+  } finally {
+    run.cleanup();
+  }
+}
+
+/** A run of two engines gives each engine's folder a lane file naming its lane and its own pid. */
+export function testEachEnginesFolderNamesItsLaneAndPid(): void {
+  const godotPath = resolveGodotPath();
+  const gdunit = process.env['GDUNIT4_PATH'];
+  if (!godotPath || !gdunit || !existsSync(join(gdunit, 'bin', 'GdUnitCmdTool.gd'))) {
+    if (process.env['GDHARNESS_REQUIRE_GODOT']) {
+      throw new Error('GDHARNESS_REQUIRE_GODOT is set and GODOT_PATH or GDUNIT4_PATH names nothing usable.');
+    }
+    console.log('lane file regression skipped (Godot or gdUnit4 not found)');
+    return;
+  }
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-test-lanes-'));
+  const slots = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-test-lane-slots-'));
+  try {
+    // Failing suites, since a run that passes removes its logs.
+    const failing = (name: string): string =>
+      `extends GdUnitTestSuite\n\nfunc test_${name}() -> void:\n\tassert_int(1).is_equal(2)\n`;
+    writeTree(project, {
+      'project.godot': 'config_version=5\n\n[application]\nconfig/name="LaneFiles"\n',
+      'tests/a_test.gd': failing('a'),
+      'tests/b_test.gd': failing('b'),
+    });
+    cpSync(gdunit, join(project, 'addons', 'gdUnit4'), { recursive: true });
+    // A tiny measured peak for each suite, so a machine short of memory cannot hold the run to one
+    // engine.
+    const times = join(project, 'times.json');
+    writeFileSync(
+      times,
+      JSON.stringify(
+        Object.fromEntries(
+          ['a', 'b'].map((name) => [
+            `res://tests/${name}_test.gd`,
+            { seconds: 100, cases: { [`test_${name}`]: 100 }, peak: 1 },
+          ]),
+        ),
+      ),
+    );
+    spawnSyncHidden(
+      process.execPath,
+      [
+        'build/cli.js',
+        'test',
+        project,
+        '--slots',
+        slots,
+        '--engines',
+        '2',
+        '--slot-count',
+        '4',
+        '--times',
+        times,
+      ],
+      {
+        encoding: 'utf8',
+        env: { ...process.env, GODOT_PATH: godotPath },
+        timeout: 4 * ENGINE_CALL_TIMEOUT_MS,
+      },
+    );
+    const runs = join(project, '.godot', 'gdharness', 'test-runs');
+    const run = readdirSync(runs).toSorted().at(-1) ?? '';
+    const engines = readdirSync(join(runs, run)).filter((name) => /^engine-\d+$/.test(name));
+    const lanes = engines.map((name) => laneFileOf(join(runs, run, name)));
+    assert.equal(engines.length, 2, `two engines ran: ${engines.join(' ')}`);
+    assert.deepEqual(
+      lanes.map((lane) => lane?.lane ?? -1).toSorted((a, b) => a - b),
+      [0, 1],
+      `each engine's folder names its own lane: ${JSON.stringify(lanes)}`,
+    );
+    const pids = lanes.map((lane) => lane?.pid);
+    assert.ok(
+      pids.every((pid) => typeof pid === 'number' && pid > 0) && pids[0] !== pids[1],
+      `and an engine pid of its own: ${JSON.stringify(lanes)}`,
+    );
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+    rmSync(slots, { recursive: true, force: true });
+  }
+}
+
+/**
+ * With one slot for two lanes the engine that holds it is handed each further share while it runs,
+ * and every share's folder names that engine's lane and pid. The kept times make each suite cost
+ * 100 s, so every suite is a share of its own, and give each engine a tiny peak, so memory never
+ * holds the run and turns the reuse off.
+ */
+export function testEveryShareAnEngineIsHandedNamesItsLaneAndPid(): void {
+  const godotPath = resolveGodotPath();
+  const gdunit = process.env['GDUNIT4_PATH'];
+  if (!godotPath || !gdunit || !existsSync(join(gdunit, 'bin', 'GdUnitCmdTool.gd'))) {
+    if (process.env['GDHARNESS_REQUIRE_GODOT']) {
+      throw new Error('GDHARNESS_REQUIRE_GODOT is set and GODOT_PATH or GDUNIT4_PATH names nothing usable.');
+    }
+    console.log('handed share lane regression skipped (Godot or gdUnit4 not found)');
+    return;
+  }
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-test-handed-'));
+  const slots = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-test-handed-slots-'));
+  try {
+    const names = ['a', 'b', 'c', 'd', 'e', 'f'];
+    const failing = (name: string): string =>
+      `extends GdUnitTestSuite\n\nfunc test_${name}() -> void:\n\tassert_int(1).is_equal(2)\n`;
+    writeTree(project, {
+      'project.godot': 'config_version=5\n\n[application]\nconfig/name="HandedShares"\n',
+      ...Object.fromEntries(names.map((name) => [`tests/${name}_test.gd`, failing(name)])),
+    });
+    cpSync(gdunit, join(project, 'addons', 'gdUnit4'), { recursive: true });
+    const times = join(project, 'times.json');
+    writeFileSync(
+      times,
+      JSON.stringify(
+        Object.fromEntries(
+          names.map((name) => [
+            `res://tests/${name}_test.gd`,
+            { seconds: 100, cases: { [`test_${name}`]: 100 }, peak: 1 },
+          ]),
+        ),
+      ),
+    );
+    const ran = spawnSyncHidden(
+      process.execPath,
+      [
+        'build/cli.js',
+        'test',
+        project,
+        '--slots',
+        slots,
+        '--engines',
+        '2',
+        '--slot-count',
+        '1',
+        '--times',
+        times,
+      ],
+      {
+        encoding: 'utf8',
+        env: { ...process.env, GODOT_PATH: godotPath },
+        timeout: 4 * ENGINE_CALL_TIMEOUT_MS,
+      },
+    );
+    const runs = join(project, '.godot', 'gdharness', 'test-runs');
+    const run = readdirSync(runs).toSorted().at(-1) ?? '';
+    const shares = readdirSync(join(runs, run)).filter((name) => /^engine-\d+$/.test(name));
+    const named = shares.map((name) => laneFileOf(join(runs, run, name)));
+    assert.ok(shares.length >= 3, `the suites were dealt as shares: ${shares.join(' ')}\n${ran.stdout}`);
+    assert.ok(
+      named.every((lane) => lane !== null),
+      `every share's folder names a lane and an engine: ${JSON.stringify(named)}`,
+    );
+    const engines = new Set(named.map((lane) => lane.pid));
+    assert.ok(
+      engines.size < shares.length,
+      `an engine ran more than one share: ${JSON.stringify(named)}\n${ran.stdout}`,
+    );
+    for (const pid of engines) {
+      const ofEngine: number[] = named.flatMap((share) => (share.pid === pid ? [share.lane] : []));
+      assert.equal(
+        new Set(ofEngine).size,
+        1,
+        `the shares of engine ${String(pid)} name one lane: ${JSON.stringify(named)}`,
+      );
+    }
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+    rmSync(slots, { recursive: true, force: true });
+  }
+}
+
+/** An engine handed a further share keeps its lane there, and a kept log takes its lane file along. */
+export function testAHandedShareKeepsItsEnginesLane(): void {
+  const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-lane-share-'));
+  try {
+    const first = join(root, 'run', 'engine-0');
+    const share = join(root, 'run', 'engine-3');
+    mkdirSync(first, { recursive: true });
+    mkdirSync(share, { recursive: true });
+    writeLaneFile(first, 1, 4242);
+    assert.deepEqual(laneFileOf(first), { lane: 1, pid: 4242 }, 'the lane and pid are written');
+    assert.equal(existsSync(join(first, 'lane.json.tmp')), false, 'by a rename, leaving no temporary file');
+    carryLaneFile(first, share);
+    assert.deepEqual(
+      laneFileOf(share),
+      { lane: 1, pid: 4242 },
+      "the share's folder names the same lane and engine",
+    );
+    writeFileSync(join(share, 'engine.log'), 'x\n');
+    new RunLogs(join(root, 'run'), join(root, 'kept')).keepOnly(new Set([join(share, 'engine.log')]));
+    assert.deepEqual(
+      laneFileOf(join(root, 'kept', 'engine-3')),
+      { lane: 1, pid: 4242 },
+      'and a log kept beside the main checkout has it too',
+    );
+    assert.deepEqual(laneFileOf(join(root, 'run', 'engine-3')), { lane: 1, pid: 4242 }, 'and in the run');
+    assert.equal(laneFileOf(first), null, 'while a folder whose log was not kept is gone');
+  } finally {
+    sweep(root);
+  }
+}
+
+/** The lane an engine runs in is the one [function inTurns] gave it. */
+export async function testInTurnsNamesEachItemsLane(): Promise<void> {
+  const seen: number[] = [];
+  await inTurns([0, 1, 2, 3], 2, async (_item, _index, lane) => {
+    seen.push(lane);
+    await delay(20);
+  });
+  assert.deepEqual(
+    seen.toSorted((a, b) => a - b),
+    [0, 0, 1, 1],
+    'two lanes took two items each',
+  );
+}
+
+/**
+ * A run given `--times` deals by that file and records into it, leaving the project's own alone, so a
+ * gate keeping times of its own runs never deals by a hand run's.
+ */
+export function testATestRunDealsByAndRecordsIntoTheTimesItIsGiven(): void {
+  const godotPath = resolveGodotPath();
+  const gdunit = process.env['GDUNIT4_PATH'];
+  if (!godotPath || !gdunit || !existsSync(join(gdunit, 'bin', 'GdUnitCmdTool.gd'))) {
+    if (process.env['GDHARNESS_REQUIRE_GODOT']) {
+      throw new Error('GDHARNESS_REQUIRE_GODOT is set and GODOT_PATH or GDUNIT4_PATH names nothing usable.');
+    }
+    console.log('times file regression skipped (Godot or gdUnit4 not found)');
+    return;
+  }
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-test-times-'));
+  const slots = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-test-slots-'));
+  try {
+    writeTree(project, {
+      'project.godot': 'config_version=5\n\n[application]\nconfig/name="TimesNamed"\n',
+      'tests/ok_test.gd':
+        'extends GdUnitTestSuite\n\nfunc test_one() -> void:\n\tassert_int(1).is_equal(1)\n\n\nfunc test_two() -> void:\n\tawait get_tree().process_frame\n\tassert_int(2).is_equal(2)\n',
+      'tests/other_test.gd':
+        'extends GdUnitTestSuite\n\nfunc test_other() -> void:\n\tassert_int(3).is_equal(3)\n',
+    });
+    cpSync(gdunit, join(project, 'addons', 'gdUnit4'), { recursive: true });
+    const test = (...args: string[]): { said: string; status: number | null } => {
+      const ran = spawnSyncHidden(
+        process.execPath,
+        ['build/cli.js', 'test', project, '--slots', slots, ...args],
+        {
+          encoding: 'utf8',
+          env: { ...process.env, GODOT_PATH: godotPath },
+          timeout: 4 * ENGINE_CALL_TIMEOUT_MS,
+        },
+      );
+      return { said: `${ran.stdout}${ran.stderr}`, status: ran.status };
+    };
+    const own = join(project, '.godot', 'gdharness', 'suite-times.json');
+    const gateTimes = join(project, 'gate', 'suite-times.json');
+    const first = test('--times', gateTimes);
+    assert.equal(first.status, 0, first.said);
+    const recorded = readTimes(gateTimes);
+    assert.deepEqual(
+      Object.keys(recorded['res://tests/ok_test.gd']?.cases ?? {}).toSorted(),
+      ['test_one', 'test_two'],
+      `what the run took, recorded into the file named: ${JSON.stringify(recorded)}`,
+    );
+    assert.equal(existsSync(own), false, "and nothing into the project's own");
+
+    writeFileSync(own, '{}\n');
+    writeFileSync(
+      gateTimes,
+      JSON.stringify({
+        ...recorded,
+        'res://tests/ok_test.gd': { seconds: 30, cases: { test_one: 15, test_two: 15 } },
+      }),
+    );
+    const byGateTimes = test('--engines', '2', '--times', gateTimes);
+    assert.equal(byGateTimes.status, 0, byGateTimes.said);
+    // Dealt for two engines whatever the memory, which then decides only how many run at once.
+    assert.match(
+      byGateTimes.said,
+      /^Dealt out case by case, since it took more than an engine's share of this run \(\d+ s\) last time: res:\/\/tests\/ok_test\.gd\.$/m,
+      `dealt by the times in the file named, the project's own being empty: ${byGateTimes.said}`,
+    );
+    assert.equal(readFileSync(own, 'utf8'), '{}\n', "the project's own left as it was");
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+    rmSync(slots, { recursive: true, force: true });
+  }
+}
