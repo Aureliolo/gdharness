@@ -1,16 +1,9 @@
 /**
  * How a server asks the keeper holding a run to end it.
  *
- * Ending a run by its pid means first proving the pid is still the run, and on Windows that takes a
- * query PowerShell answers and a `tasklist` behind it. A machine loaded by the game itself, a
- * windowed engine rendering in software on a runner with no GPU, started neither in time, and the
- * stop refused to end its own game three times in one day. The keeper needs no proof: it started the
- * game, or started the helper that did, and the handle held there names that one process for as long
- * as it is held. So the keeper listens here, and the stop is asked of it first.
- *
- * A named pipe on Windows, whose default access lets only its creator's account and administrators
- * write to it, and a socket in a directory only this user can enter elsewhere. The name is random,
- * so nothing can be waiting on it before the keeper is.
+ * The keeper started the game, so its handle names that process with no pid proof, which can time
+ * out on a loaded Windows machine. It listens on a named pipe on Windows and a user-only socket
+ * elsewhere. The name is random, so nothing can be waiting on it before the keeper is.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -22,16 +15,13 @@ import { type DebugAnswer, type DebugRequest, debugRequestOf } from './game-debu
 import { isRecord } from './records.js';
 import { discard, scratchDirectory } from './scratch.js';
 
-/** How a question for the game's debugger starts its line. The JSON of the request follows. */
 const DEBUG_PREFIX = 'debug ';
 
-/** What the keeper did when asked: ended the game, or found it already gone. */
 type KeeperAnswer = 'signalled' | 'gone';
 
 /**
- * [param end], answering `gone` to every stop after the first it answered. A child signalled a
- * moment ago still takes a signal, so two servers ending one game at once would each be told they
- * had ended it, and both would say so.
+ * [param end], answering `gone` to every stop after the first. A child signalled a moment ago still
+ * takes a signal, so two servers ending one game would each be told they ended it.
  */
 export function endedOnce(end: () => KeeperAnswer): () => KeeperAnswer {
   let answered = false;
@@ -51,9 +41,8 @@ export interface KeeperListening {
 }
 
 /**
- * What [param end] did, or why it could not, which the asking server reads as a keeper it could not
- * reach and ends the run by its pid instead. Caught here because a throw from inside the listener
- * ends the keeper, and the game it holds would run on held by nobody.
+ * What [param end] did, or why it could not. Caught because a throw inside the listener ends the
+ * keeper and leaves the game held by nobody.
  */
 function endedOrWhyNot(end: () => KeeperAnswer): string {
   try {
@@ -63,7 +52,6 @@ function endedOrWhyNot(end: () => KeeperAnswer): string {
   }
 }
 
-/** What the keeper's debugger answers, as one line of JSON. */
 async function debuggedOrWhyNot(
   debug: ((request: DebugRequest) => Promise<DebugAnswer>) | null,
   asked: string,
@@ -87,9 +75,8 @@ function errorText(error: unknown): string {
 }
 
 /**
- * Listens for the server: a stop, answered with what [param end] did, and a question for the game's
- * debugger, answered by [param debug]. Null when it cannot listen, which leaves a stop to the check
- * it makes without a keeper.
+ * Listens for a stop, answered with what [param end] did, and for a debugger question, answered by
+ * [param debug]. Null when it cannot listen.
  */
 export async function listenForTheServer(
   end: () => KeeperAnswer,
@@ -151,9 +138,8 @@ function listening(server: Server, address: string): Promise<void> {
 }
 
 /**
- * Asks the keeper at [param address] to end its game, or says why it could not be asked. A keeper
- * that has gone took its game with it or saw it go, but a stop does not rest on that: whoever answers,
- * the caller still waits for the process itself to go.
+ * Asks the keeper at [param address] to end its game. Whoever answers, the caller still waits for
+ * the process itself to go.
  */
 export async function askTheKeeperToStop(
   address: string,
@@ -168,7 +154,6 @@ export async function askTheKeeperToStop(
     : { unreached: `it answered ${JSON.stringify(answered)}` };
 }
 
-/** Asks the debugger of the game the keeper at [param address] holds. */
 export async function askTheKeepersDebugger(
   address: string,
   request: DebugRequest,
@@ -189,7 +174,6 @@ export async function askTheKeepersDebugger(
   return { unreached: `it answered ${JSON.stringify(answered.slice(0, 200))}` };
 }
 
-/** The first line the keeper at [param address] answers [param line] with, or why there was none. */
 function askTheKeeper(
   address: string,
   line: string,

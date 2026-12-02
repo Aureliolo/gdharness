@@ -2,24 +2,22 @@ import { alive } from './alive.js';
 import { amendRunRecord, type RunRecord, readRunRecord, sameRun } from './run-record.js';
 
 /**
- * How long a run may go with no server alive before its keeper ends the game. A reconnect starts the
- * next server within seconds, and that server takes the run over and writes its own pid into the
- * note. A game nobody took over holds its engine slot for as long as it runs, and a windowed one
- * keeps drawing, so no other rule ends it.
+ * How long a run may go with no server alive before its keeper ends the game. A reconnect starts
+ * the next server within seconds. A game nobody took over holds its engine slot, and a windowed one
+ * keeps drawing.
  */
 const ORPHANED_AFTER_MS = 10 * 60_000;
 const ORPHANED_AFTER_VARIABLE = 'GDHARNESS_ORPHANED_AFTER_MS';
 
-/** [constant ORPHANED_AFTER_MS], or the whole number of milliseconds a test set to shorten it. */
 function orphanedAfterMs(): number {
   const set = Number(process.env[ORPHANED_AFTER_VARIABLE]);
   return Number.isInteger(set) && set > 0 ? set : ORPHANED_AFTER_MS;
 }
 
 /**
- * Whether a run whose server went at [param since] has gone unclaimed for long enough, and the time
- * it has been without one, or null when a server is there. The state of one look, kept apart from
- * the timer so the clock can be handed in.
+ * Whether a run whose server went at [param since] has gone unclaimed long enough, with the time
+ * without one, or null when a server is there. Kept apart from the timer so the clock can be handed
+ * in.
  */
 export function orphanedSince(
   serverPid: number | undefined,
@@ -35,8 +33,8 @@ export function orphanedSince(
 }
 
 /**
- * Writes [param pid], the server taking [param record]'s run over, into the run's note, so the
- * run's keeper sees a server has it. Left alone for a run that has ended or is not going.
+ * Writes [param pid], the server taking the run over, into the run's note so the keeper sees a
+ * server has it. Left alone for a run that has ended.
  */
 export function claimRun(record: RunRecord, pid: number): void {
   if (record.endedAt !== undefined || record.serverPid === pid || !alive(record.pid)) {
@@ -51,8 +49,8 @@ export function claimRun(record: RunRecord, pid: number): void {
 
 /**
  * Calls [param end] once the server named by [param record] has been gone for the limit with no
- * other server having put its own pid in the run's note. Answers the function that stops watching.
- * A note with no server pid is for a keeper that was started for none, and is not watched.
+ * other server in the run's note. Answers the function that stops watching. A note with no server
+ * pid is not watched.
  */
 export function endWhenOrphaned(record: RunRecord, end: () => void): () => void {
   if (record.serverPid === undefined) {

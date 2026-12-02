@@ -1,11 +1,9 @@
 /**
- * The names a refusal offers for one that is not there, read the way the engine reads them.
- *
- * The same measure as Godot's `String.similarity`, which the operations' refusals use through
- * `GdhRead.nearest`, so a misspelt path is offered the same files whichever half refuses it.
+ * The names a refusal offers for one that is not there, read the way the engine reads them. The
+ * same measure as Godot's `String.similarity`, used through `GdhRead.nearest`, so both halves offer
+ * the same files.
  */
 
-/** Godot's `String.similarity`: twice the shared character pairs over all of them. */
 function similarity(one: string, other: string): number {
   if (one === other) {
     return 1;
@@ -21,15 +19,12 @@ function similarity(one: string, other: string): number {
   return (2 * shared) / (ones.length + others.length);
 }
 
-/** How many names a refusal lists at most, near or not, as `NAMED_CHILDREN` does. */
 const LISTED_FILES = 12;
 
 /**
- * [param said], the refusal for [param wanted], a res:// path nothing is at, with those of
- * [param files] (res:// paths of its extension) named nearest it, or every one when there are few
- * and none is near. Those of [param beside] (res:// paths of the files in its folder) named as it is
- * with another extension come first, since a misspelt extension has no file of its own extension to
- * be near. The wording is `GdhFileWalk.with_nearest_files`'s.
+ * [param said], the refusal for [param wanted], with the nearest of [param files] named, or all
+ * when few and none is near. [param beside] (other extension) come first, since a misspelt
+ * extension has no near file of its own. Wording is `GdhFileWalk.with_nearest_files`'s.
  */
 export function withNearestFiles(
   said: string,
@@ -38,8 +33,8 @@ export function withNearestFiles(
   beside: readonly string[],
 ): string {
   const stem = (path: string): string => (path.split('/').pop() ?? path).replace(/\.[^.]*$/, '');
-  // One the refusal names is the file it refuses, as a script given for a scene is. Word by word,
-  // since res://brain.gd is inside res://brain.gdd.
+  // A file the refusal names is the file it refuses. Word by word, since res://brain.gd is inside
+  // res://brain.gdd.
   const named = new Set(said.split(/[\s,;]+/).map((word) => word.replace(/[.:]+$/, '')));
   const namesakes = beside
     .filter((file) => file !== wanted && stem(file) === stem(wanted) && !named.has(file))
@@ -71,9 +66,8 @@ export function withNearestFiles(
 
 /**
  * Three of [param names] closest to [param word], closest first, and every further name that only
- * adds to the word, since cutting at three named three corners of `corner_radius` and left out the
- * fourth, up to [constant LISTED_FILES] in all. Case is ignored, and equally near names keep the
- * order given. The engine's `GdhRead.nearest` keeps the same names.
+ * adds to the word (cutting at three left out a fourth `corner_radius` name), up to [constant
+ * LISTED_FILES]. Case is ignored. The engine's `GdhRead.nearest` keeps the same names.
  */
 export function nearest(word: string, names: readonly string[]): string[] {
   const wanted = word.toLowerCase();

@@ -1,11 +1,8 @@
 /**
- * Exclusive locks held by the operating system, which frees one when its process ends, however it
- * ends. The lock is LockFileEx on byte 0 with length 1 on Windows, an open file description lock
- * (fcntl F_OFD_SETLK, over the whole file) on Linux and flock on macOS. Node and Bun on Windows take
- * them through the prebuilt addon of fs-native-extensions, which the build copies beside the
- * bundle. Bun on Linux and macOS calls libc through bun:ffi instead, because the addon's POSIX code
- * answers a held lock with a libuv call Bun panics on. See `docs/test-runs.md` for how another
- * program locks the same file.
+ * Exclusive OS locks, freed when the process ends however it ends: LockFileEx on Windows, an open
+ * file description lock on Linux, flock on macOS. Windows uses the prebuilt fs-native-extensions
+ * addon. Bun elsewhere uses bun:ffi, since the addon's held-lock answer panics Bun. See
+ * `docs/test-runs.md`.
  */
 
 import type * as BunFfi from 'bun:ffi';
@@ -20,16 +17,12 @@ interface Binding {
   unlock(fd: number, offset: number, length: number): void;
 }
 
-/** The folder of the bundle's prebuilt addons, one folder a platform and architecture. */
 export const PREBUILDS_FOLDER = 'prebuilds';
-/** The platforms the build ships an addon for, as `<platform>-<architecture>`. */
 export const PREBUILT_PLATFORMS = ['win32-x64', 'darwin-arm64', 'darwin-x64', 'linux-x64', 'linux-arm64'];
-/** The addon's file name inside each platform's folder. */
 export const ADDON_FILE = 'fs-native-extensions.node';
 
 let loaded: Binding | undefined;
 
-/** Where the addon for this platform is: beside the bundle, else in the installed package. */
 function addonPath(): string {
   const platform = `${process.platform}-${process.arch}`;
   const beside = join(dirname(fileURLToPath(import.meta.url)), PREBUILDS_FOLDER, platform, ADDON_FILE);
@@ -66,22 +59,20 @@ const F_UNLCK = 2;
 const LOCK_EX_NB = 6;
 const LOCK_UN = 8;
 
-/** A lock that is held answers like the addon's error, so one reading of it serves both. */
 function heldError(): Error {
   return Object.assign(new Error('The file is locked by another descriptor.'), { code: 'EAGAIN' });
 }
 
-/**
- * Locks through libc, for Bun on Linux and macOS. The struct flock of Linux is the same on x64 and
- * arm64: type and whence as shorts, then start, length, and the owner's pid, which an open file
- * description lock needs to be 0.
- */
 function isFfi(value: unknown): value is typeof BunFfi {
   return (
     typeof value === 'object' && value !== null && 'dlopen' in value && typeof value.dlopen === 'function'
   );
 }
 
+/**
+ * Locks through libc, for Bun on Linux and macOS. The Linux struct flock is the same on x64 and
+ * arm64: type and whence as shorts, then start, length and the owner's pid, which must be 0.
+ */
 function libcBinding(): Binding {
   const loadedFfi: unknown = createRequire(import.meta.url)('bun:ffi');
   if (!isFfi(loadedFfi)) {
@@ -125,7 +116,6 @@ function libcBinding(): Binding {
   };
 }
 
-/** Throws the held error for EAGAIN or EACCES, which [param errnoAt] points at, else a plain one. */
 function failed(
   errnoAt: BunFfi.Pointer | bigint | null,
   eagain: number,
@@ -154,19 +144,16 @@ function binding(): Binding {
   return loaded;
 }
 
-/** A lock held on an open file, given up by {@link OsLock.release} or by the process ending. */
 export interface OsLock {
   readonly path: string;
   release(): void;
 }
 
-/** The codes a lock held by another descriptor or process answers with, by platform. */
 const HELD_CODES = new Set(['EAGAIN', 'EBUSY', 'EACCES', 'EWOULDBLOCK']);
 
 /**
- * Takes an exclusive lock on the file at [param path], making it empty where it is
- * not there, and answers it, or null while another descriptor or process holds it. Nothing is
- * written to the file.
+ * Takes an exclusive lock on the file at [param path], creating it empty if missing, and answers
+ * it, or null while another descriptor or process holds it. Nothing is written to the file.
  */
 export function tryOsLock(path: string): OsLock | null {
   const api = binding();

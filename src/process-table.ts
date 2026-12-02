@@ -1,13 +1,8 @@
 /**
- * The Windows process table, read from the kernel by C# loaded into the one PowerShell this process
- * asks Windows through (see `windows-ask.ts`).
- *
- * Read from NtQuerySystemInformation rather than WMI. Every Win32_Process query is answered by the
- * WMI provider host, which walks every process and formats every property it was asked for, and a
- * machine running several servers, benches and a gate kept a whole core busy in wmiprvse for
- * listings nobody was waiting on. The kernel hands the same table over in one call, with the parent
- * links, start times and processor times in it. A handle is opened only for a command line, a
- * process's memory and the children `HoldChildren` keeps.
+ * The Windows process table, read from the kernel by C# in the one PowerShell this process asks
+ * Windows through (see `windows-ask.ts`). Read from NtQuerySystemInformation, not WMI, whose
+ * provider host walks every process per query and kept a core busy. Handles open only for command
+ * lines, memory and `HoldChildren`.
  */
 
 import { tmpdir } from 'node:os';
@@ -532,17 +527,15 @@ public static class GdhProcessTable
 
 const TABLE = new CompiledHelper('process table', 'gdharness-processes', SOURCE, { cached: true });
 
-/** The process table could not be compiled, which is why Windows was not asked. */
 export class ProcessTableUnbuilt extends Error {}
 
-/** Compiles the table unless it is there. A server starting up passes [param wait] false. */
 export function ensureProcessTable(wait = true): Promise<string | null> {
   return TABLE.ensure(tmpdir(), HELPER_COMPILE_MS, wait);
 }
 
 /**
- * The PowerShell that loads the compiled table, for a script to call it after. Fails with why when
- * the table could not be compiled.
+ * The PowerShell that loads the compiled table. Fails with why when the table could not be
+ * compiled.
  */
 export async function loadingTheTable(): Promise<string> {
   const failed = await ensureProcessTable();
@@ -552,10 +545,6 @@ export async function loadingTheTable(): Promise<string> {
   return `$null = [Reflection.Assembly]::LoadFrom('${TABLE.assembly().replaceAll("'", "''")}')`;
 }
 
-/**
- * What [param call], a static method of `GdhProcessTable` with its arguments, answers, asked in the
- * shared PowerShell within [param withinMs].
- */
 export async function askProcessTable(call: string, withinMs: number): Promise<string> {
   return await askWindows(`${await loadingTheTable()}; [GdhProcessTable]::${call}`, withinMs);
 }

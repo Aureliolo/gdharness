@@ -1,6 +1,5 @@
 import { constants, getPriority } from 'node:os';
 
-/** The names Windows gives the priority classes Node reports as these values. */
 const WINDOWS_CLASSES = new Map<number, string>([
   [constants.priority.PRIORITY_LOW, 'idle'],
   [constants.priority.PRIORITY_BELOW_NORMAL, 'below normal'],
@@ -11,8 +10,8 @@ const WINDOWS_CLASSES = new Map<number, string>([
 ]);
 
 /**
- * [param value], a priority as Node reads it, named as the platform names it: a priority class on
- * Windows, such as `normal`, and the nice value elsewhere, such as `nice 0`.
+ * [param value], a priority as Node reads it, named as the platform names it: a class such as
+ * `normal` on Windows, `nice 0` elsewhere.
  */
 export function priorityNamed(value: number, platform: NodeJS.Platform = process.platform): string {
   return platform === 'win32'
@@ -20,7 +19,6 @@ export function priorityNamed(value: number, platform: NodeJS.Platform = process
     : `nice ${String(value)}`;
 }
 
-/** The priority the process [param pid] has now, named by {@link priorityNamed}, or null once it is gone. */
 export function priorityOf(pid: number): string | null {
   try {
     return priorityNamed(getPriority(pid));

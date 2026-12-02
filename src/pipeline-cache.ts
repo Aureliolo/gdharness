@@ -21,20 +21,16 @@ import { parseProjectGodot } from './resources.js';
 import { tryTake } from './write-turns.js';
 
 /**
- * A test run's engine gets a user:// of its own, and Godot keeps its shader cache there, in
- * user://shader_cache. A drawing engine started cold compiled every shader again: one game's windowed
- * suite spent five to seven seconds of a case building the pipelines of one screen. So the cache a
- * run leaves is kept per project, and handed to the next run on the same engine build before it
- * starts. Copied in and out rather than shared, since runs go side by side.
+ * A test run's engine has its own user://, where Godot keeps the shader cache, so a cold drawing
+ * engine recompiled every shader. The cache is kept per project and handed to the next run on the
+ * same engine build, copied rather than shared since runs go side by side.
  */
 const NAME = 'shader_cache';
 
 /**
- * The Vulkan driver keeps its own pipeline cache beside the shader cache, in
- * user://vulkan/pipelines.<rendering method>.<device>.cache. Building them cold costs a first draw
- * two to nine seconds per run, so these files travel with the shader cache. The
- * editor's file, which ends in `.editor.cache`, is not a game's. The engine judges a file's
- * validity itself, against the device and driver, and builds cold when it refuses one.
+ * The Vulkan driver's pipeline cache (user://vulkan/pipelines.<method>.<device>.cache) travels with
+ * the shader cache, since building it cold costs a first draw two to nine seconds. The editor's
+ * `.editor.cache` is not a game's. The engine judges validity itself.
  */
 const PIPELINES = 'vulkan';
 
@@ -42,7 +38,6 @@ const PIPELINE_FILE = /^pipelines\..+\.cache$/;
 
 const EDITOR_PIPELINE_SUFFIX = '.editor.cache';
 
-/** The pipeline cache files in [param folder], as their names. */
 function pipelineFilesIn(folder: string): string[] {
   try {
     return readdirSync(folder, { withFileTypes: true })
@@ -58,14 +53,13 @@ const DEPTH = 4;
 
 const RECORD = 'kept.json';
 
-/** Where every project's kept cache is. */
 function keptHome(home: string): string {
   return join(home, 'pipeline-caches');
 }
 
-/** The folder [param projectPath]'s cache is kept in: one per project, whichever engine built it. */
 function keptFor(projectPath: string, home: string): string {
-  // As the file system spells it, so a project given in another case or through a link is the same one.
+  // As the file system spells it, so a project given in another case or through a link is the same
+  // one.
   const key = createHash('sha256')
     .update(realAsFarAsItExists(resolve(projectPath)))
     .digest('hex')
@@ -73,7 +67,6 @@ function keptFor(projectPath: string, home: string): string {
   return join(keptHome(home), key);
 }
 
-/** The engine build at [param godotPath], which a pipeline cache is good for alone. */
 function engineBuild(godotPath: string): string | null {
   try {
     const engine = statSync(godotPath);
@@ -83,7 +76,6 @@ function engineBuild(godotPath: string): string | null {
   }
 }
 
-/** The pipeline cache under [param user], as its path from there, or null for none. */
 function cacheUnder(user: string): string | null {
   return findCache(user, user, DEPTH);
 }
@@ -129,14 +121,13 @@ interface Kept {
   readonly engine: string;
   readonly where: string;
   readonly bytes: number;
-  /** The settings that name the run's user folder, as the project had them when this was kept. */
   readonly layout: string;
 }
 
 /**
  * The project's settings that decide which folder under the user data its engine reads, as the
- * project file spells them, and a hash of `override.cfg`, which the engine reads over it. A cache
- * kept under another name is in a folder the engine no longer reads.
+ * project file spells them, plus a hash of `override.cfg`. A cache kept under another name is in a
+ * folder the engine no longer reads.
  */
 function layoutOf(projectPath: string): string {
   try {
@@ -153,7 +144,6 @@ function layoutOf(projectPath: string): string {
   }
 }
 
-/** A hash of the project's `override.cfg`, empty when there is none. */
 function overrideOf(projectPath: string): string {
   try {
     return createHash('sha256')
@@ -186,11 +176,9 @@ function keptRecord(kept: string): Kept | null {
 }
 
 /**
- * Puts the pipeline cache kept for [param projectPath] into [param user], the user folder a run is
- * about to start with, where the last run's engine kept it, when the same engine build made it.
- * The copy holds the lock a keep's swap holds, so it takes the old cache whole or the new one whole,
- * never what is left of the old one while it is removed. A run is never held up by the cache: any
- * failure, or a lock not had in time, leaves it to build its pipelines as it would have.
+ * Puts the cache kept for [param projectPath] into [param user] when the same engine build made it.
+ * Taken under the swap's lock, so whole old or whole new. Any failure or a lock not had in time
+ * leaves the run to build cold.
  */
 export async function seedPipelineCache(
   user: string,
@@ -221,7 +209,7 @@ export async function seedPipelineCache(
       cpSync(join(kept, NAME), shaders, { recursive: true });
       const into = join(dirname(shaders), PIPELINES);
       for (const file of pipelineFilesIn(join(kept, PIPELINES))) {
-        // Renamed into place, so the engine never reads a file that is half copied.
+        // Renamed into place, so the engine never reads a half-copied file.
         mkdirSync(into, { recursive: true });
         const partial = join(into, `${file}.seeding`);
         try {
@@ -237,14 +225,13 @@ export async function seedPipelineCache(
       }
     });
   } catch {
-    // A partial copy is a cache with fewer pipelines in it, which the engine fills in.
+    // A partial copy is a cache with fewer pipelines, which the engine fills in.
   }
   return seeded;
 }
 
 type CopyFile = (from: string, to: string) => void;
 
-/** A file's size and modification time, which the engine changes whenever it writes the file. */
 type Stamp = readonly [number, number];
 
 function stampOf(path: string): Stamp | null {
@@ -257,15 +244,15 @@ function stampOf(path: string): Stamp | null {
 }
 
 /**
- * The pipeline files a seed put in a run's folder and how they stood, by name. The caller hands them
- * to the run's keep, which tells a file the run's engine wrote from the seeded copy it left alone.
+ * The pipeline files a seed put in a run's folder and how they stood, by name. The run's keep uses
+ * them to tell a file the run's engine wrote from the seeded copy it left alone.
  */
 export type SeededFiles = Readonly<Record<string, Stamp>>;
 
 /**
  * Keeps the pipeline cache a run left in [param user] for the next run of [param projectPath]. It
  * replaces the kept one when another engine build made that, and otherwise as [function settled]
- * says. The caches of projects no longer on disk go at the same time, as test projects do.
+ * says. Caches of projects no longer on disk go at the same time.
  */
 export async function keepPipelineCache(
   user: string,
@@ -285,8 +272,7 @@ export async function keepPipelineCache(
   try {
     const vulkan = join(dirname(left), PIPELINES);
     const all = pipelineFilesIn(vulkan);
-    // A seeded file the engine left alone is the kept one, or an older one if the kept one has
-    // moved on since: it says nothing about the pipelines this run built.
+    // A seeded file the engine left alone says nothing about the pipelines this run built.
     const files = all.filter((file) => {
       const was = seeded[file];
       const now = stampOf(join(vulkan, file));
@@ -308,8 +294,8 @@ export async function keepPipelineCache(
     if (!verdict.whole && !verdict.shaders && !verdict.changed) {
       return;
     }
-    // Built beside the kept one and swapped in whole, so a run seeding from it meanwhile copies
-    // the old cache or the new one and never half of each.
+    // Built beside the kept one and swapped in whole, so a seeding run copies the old or the new,
+    // never half of each.
     const building = `${kept}.${process.pid}.${Date.now()}`;
     mkdirSync(building, { recursive: true });
     if (verdict.shaders) {
@@ -319,8 +305,8 @@ export async function keepPipelineCache(
       mkdirSync(join(building, PIPELINES), { recursive: true });
       copy(join(vulkan, file), join(building, PIPELINES, file));
     }
-    // The copy takes a while and runs go side by side, so the kept one is judged again under the lock
-    // the swap holds: a smaller shader cache that finished last would otherwise replace a larger one.
+    // The copy takes a while and runs go side by side, so the kept one is judged again under the
+    // lock: a smaller shader cache finishing last would otherwise replace a larger one.
     const swapped = await underLock(`${kept}.lock`, () => {
       if (!settled(kept, building, made, { files, all, left, vulkan, copy })) {
         return false;
@@ -353,17 +339,14 @@ function sameFile(a: string, b: string): boolean {
 interface Verdict {
   /** The kept set is another engine build's, or under another folder name, or gone: replace it. */
   readonly whole: boolean;
-  /** The run's shader cache is larger than the kept one. */
   readonly shaders: boolean;
-  /** A pipeline file the run's engine wrote differs from the kept one of its name. */
   readonly changed: boolean;
 }
 
 /**
- * What a run adds to the set kept in [param kept]. Of the same engine build's set, the shader cache
- * is the run's only when it is larger, since a run of one suite builds fewer than a run of all of
- * them. Each pipeline file the run's engine wrote is the run's when it differs from the kept one of
- * its name, whatever its size, since an engine that refuses a seeded file writes a smaller valid one.
+ * What a run adds to the set kept in [param kept]. The shader cache counts only when larger, since
+ * a one-suite run builds fewer. A pipeline file counts when it differs from the kept one of its
+ * name, since an engine that refuses a seeded file writes a smaller valid one.
  */
 function judge(kept: string, made: Kept, files: readonly string[], vulkan: string): Verdict {
   const record = keptRecord(kept);
@@ -383,9 +366,7 @@ function judge(kept: string, made: Kept, files: readonly string[], vulkan: strin
 }
 
 interface Run {
-  /** The pipeline files the run's engine wrote, which the building folder holds copies of. */
   readonly files: readonly string[];
-  /** Every pipeline file in the run's folder. */
   readonly all: readonly string[];
   readonly left: string;
   readonly vulkan: string;
@@ -395,7 +376,7 @@ interface Run {
 /**
  * Judges again with the lock held and makes [param building] what replaces [param kept]. Answers
  * false when the kept set needs no change. A pipeline file the run's engine did not write stays as
- * kept. A set replaced whole takes the run's files, written or not.
+ * kept.
  */
 function settled(kept: string, building: string, made: Kept, run: Run): boolean {
   const verdict = judge(kept, made, run.files, run.vulkan);
@@ -429,17 +410,15 @@ function settled(kept: string, building: string, made: Kept, run: Run): boolean 
   return true;
 }
 
-/** How long a keep waits for another's swap, which takes milliseconds, before leaving its copy unkept. */
 const LOCK_WAIT_MS = 10_000;
 
 let ownStarted: Promise<number> | undefined;
 
-/** How often a keep waiting for the swap's lock looks at it again. */
 const LOCK_LOOK_MS = 20;
 
 /**
- * Runs [param swap] holding the lock file [param lock], and answers what it did, or null when the
- * lock could not be had in time. A lock whose holder has gone is taken over as a write turn's is.
+ * Runs [param swap] holding the lock file [param lock], or answers null when it could not be had in
+ * time. A lock whose holder has gone is taken over.
  */
 async function underLock<T>(lock: string, swap: () => T): Promise<T | null> {
   // Read once, since on Windows each read is a query of its own.
@@ -460,13 +439,10 @@ async function underLock<T>(lock: string, swap: () => T): Promise<T | null> {
   }
 }
 
-/** A keep builds its copy in `<key>.<pid>.<time>`, which one that ended midway leaves behind. */
 const BUILDING = /^[0-9a-f]{16}\.\d+\.\d+$/;
 
-/** Long enough for any keep still copying, since a copy is a few files and takes seconds. */
 const BUILDING_ABANDONED_MS = 60 * 60 * 1000;
 
-/** Removes every kept cache whose project folder is gone, and every copy a keep left unfinished. */
 function forgetGoneProjects(home: string): void {
   for (const entry of readdirSync(keptHome(home), { withFileTypes: true })) {
     if (!entry.isDirectory()) {

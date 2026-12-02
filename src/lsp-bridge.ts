@@ -1,13 +1,8 @@
 /**
- * `gdharness lsp`: a stdio client's bytes to the GDScript language server of the project's editor,
- * and its bytes back, so a harness that speaks LSP over stdio reads the engine's own type checker.
- *
- * Nothing is parsed on the way through. The bridge connects to an editor that is already open and
- * never starts one: an editor started here would take the port from the one on the desk, which
- * then gives up on it without trying again, and every answer would come from a process nobody can
- * see. Before the first byte goes through, the port is asked whether it serves this project, since
- * Godot binds one language server a machine by default and the editor holding it may be another
- * project's.
+ * `gdharness lsp`: a stdio client's bytes to the project's GDScript language server and back, with
+ * nothing parsed. It never starts an editor, since one started here would take the port from the
+ * one on the desk. It first asks whether the port serves this project, since Godot binds one server
+ * a machine.
  */
 import { readdirSync, readFileSync, unlinkSync } from 'node:fs';
 import { connect, type Socket } from 'node:net';
@@ -23,13 +18,11 @@ import { isRecord } from './records.js';
 /** Kept in step with `EDITORS_RECORDED_PROTOCOL` in the editor addon's bridge_client.gd. */
 const EDITOR_RECORD_PROTOCOL = 1;
 
-/** How long to wait for an editor of the project to serve, by default. */
 export const LSP_WAIT_SECONDS = 20;
 
 const HOST = '127.0.0.1';
 const LOOK_AGAIN_MS = 500;
 
-/** The ports one editor of the project says it serves. */
 interface EditorRecord {
   readonly file: string;
   readonly pid: number;
@@ -38,9 +31,8 @@ interface EditorRecord {
 }
 
 /**
- * What every editor of the project at [param projectPath] wrote about its ports, newest first,
- * kept in `.godot/gdharness-editors/<pid>.json` by the editor addon. A file that is not the shape
- * it writes is passed over.
+ * Every editor's port record for the project, newest first, from
+ * `.godot/gdharness-editors/<pid>.json`. A file not in the written shape is passed over.
  */
 export function editorRecordsIn(projectPath: string): EditorRecord[] {
   const directory = join(projectPath, '.godot', 'gdharness-editors');
@@ -74,13 +66,9 @@ export function editorRecordsIn(projectPath: string): EditorRecord[] {
 }
 
 /**
- * The records among [param records] written by an editor still running, judged by
- * [param startedAt] and [param oneShotOf].
- *
- * A pid is handed out again once its holder has gone, so the process under it has to have started
- * before the record was written, give or take the second some platforms round a start to. One
- * whose command line makes it a single job, a gate's `--import` or an export, loaded the addon and
- * wrote a record of the ports it would have served, and is nobody's editor.
+ * The records written by an editor still running. A pid is reused, so its process must have started
+ * before the record, give or take the second some platforms round to. A single-job process
+ * (`--import`, export) writes a record and is nobody's editor.
  */
 export function liveEditorRecords(
   records: readonly EditorRecord[],
@@ -90,18 +78,14 @@ export function liveEditorRecords(
   return records.filter((record) => heldByItsWriter(record, startedAt) && oneShotOf.get(record.pid) === null);
 }
 
-/** Whether the process under [param record]'s pid is the one that wrote it. */
 function heldByItsWriter(record: EditorRecord, startedAt: ReadonlyMap<number, number>): boolean {
   const began = startedAt.get(record.pid);
   return began !== undefined && began <= record.writtenAtMs + 1000;
 }
 
 /**
- * Deletes each of [param records] whose writer has gone, and answers how many: its pid is held by
- * nothing, or by a process that started after the record was written. An editor removes its own as
- * it closes, so these are the ones a crash or a kill left behind, which would otherwise be read on
- * every start for as long as the project's `.godot` lasts. A pid missing from [param startedAt] is
- * one the platform would not say about, and is not taken as gone.
+ * Deletes each record whose writer has gone and answers how many: crash leftovers, since editors
+ * remove their own. A pid missing from [param startedAt] is not taken as gone.
  */
 export function removeLeftRecords(
   records: readonly EditorRecord[],
@@ -124,16 +108,15 @@ export function removeLeftRecords(
   return removed;
 }
 
-/** Where `gdharness lsp` looks for the language server, in order. */
 interface LspPortChoice {
   readonly port: number;
   readonly from: string;
 }
 
 /**
- * The ports to try, in order: one named by [param named] or the GDHARNESS_LSP_PORT in
- * [param variable] alone, since a port somebody named is the only one meant. Otherwise each live
- * editor's, newest first, then Godot's default.
+ * The ports to try, in order: a port named by [param named] or GDHARNESS_LSP_PORT in [param
+ * variable] alone, since a named port is the only one meant. Otherwise each live editor's, newest
+ * first, then Godot's default.
  */
 export function lspPortChoices(
   named: number | undefined,
@@ -156,13 +139,8 @@ export function lspPortChoices(
   return choices;
 }
 
-/** What asking a port about the project found. */
 type Probe = { serves: true } | { serves: false; why: string };
 
-/**
- * Whether the language server on [param port] serves [param projectPath]: one that answers an
- * initialize for this project without telling the client to move to another workspace.
- */
 async function probe(port: number, projectPath: string): Promise<Probe> {
   const client = new GodotLSPClient(port, HOST, {
     requestMs: 10_000,
@@ -181,19 +159,16 @@ async function probe(port: number, projectPath: string): Promise<Probe> {
   }
 }
 
-/** Options of `gdharness lsp`. */
 interface LspOptions {
   readonly projectPath: string;
   readonly port: number | undefined;
   readonly waitSeconds: number;
 }
 
-/** The seconds [param raw] spells in plain decimal digits, or null when it spells anything else. */
 function secondsIn(raw: string): number | null {
   return /^\d+(?:\.\d+)?$/u.test(raw) ? Number(raw) : null;
 }
 
-/** `gdharness lsp [project] [--port N] [--wait S]` read from [param args], relative to [param cwd]. */
 export function lspOptionsOf(args: readonly string[], cwd: string): LspOptions {
   let named: string | undefined;
   let port: number | undefined;
@@ -222,7 +197,6 @@ export function lspOptionsOf(args: readonly string[], cwd: string): LspOptions {
   return { projectPath, port, waitSeconds };
 }
 
-/** The number [param given] spells for [param flag], which is `--port` or `--wait`, or a refusal naming it. */
 function flagNumberOf(flag: string, given: string | undefined): number {
   const value = given === undefined ? null : flag === '--port' ? portIn(given) : secondsIn(given);
   if (given === undefined || value === null) {
@@ -233,7 +207,6 @@ function flagNumberOf(flag: string, given: string | undefined): number {
   return value;
 }
 
-/** The project word [param arg], refused when [param named] already holds one. */
 function onlyProject(named: string | undefined, arg: string): string {
   if (named !== undefined) {
     throw new EngineUsageError(`gdharness lsp takes one project, and was given ${named} and ${arg}.`);
@@ -241,16 +214,15 @@ function onlyProject(named: string | undefined, arg: string): string {
   return arg;
 }
 
-/** A line on standard error, which is the only place anything but LSP traffic may go. */
+/** A line on standard error, the only place anything but LSP traffic may go. */
 function note(message: string): void {
   process.stderr.write(`gdharness lsp: ${message}\n`);
 }
 
 /**
- * Finds the language server of the project's editor, waiting up to the option's seconds for one,
- * then pipes standard input to it and it to standard output until either side ends. Answers the
- * exit code: 0 when the client or the editor ended the session, 1 when no editor of the project
- * served in time.
+ * Finds the language server of the project's editor, waiting up to the option's seconds, then pipes
+ * stdin to it and it to stdout until either side ends. Answers 0 when the client or editor ended
+ * the session, 1 when no editor served in time.
  */
 export async function runLspBridge(options: LspOptions): Promise<number> {
   const fromVariable = portFromEnvOrNull('GDHARNESS_LSP_PORT');
@@ -305,7 +277,6 @@ export async function runLspBridge(options: LspOptions): Promise<number> {
   return 1;
 }
 
-/** Connects to [param port] and passes the bytes both ways until either side ends. */
 async function pipe(port: number): Promise<number> {
   const socket: Socket = connect({ host: HOST, port });
   socket.setNoDelay(true);
