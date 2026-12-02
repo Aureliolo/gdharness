@@ -78,9 +78,8 @@ const SKIPS_PRINTED = [
 ].join('\n');
 
 /**
- * A case skipped with do_skip fails the run in gdharness test and in project_test, listed with its
- * reason. gdUnit4 prints it passed and exits 0, so a run of one skipped case beside passing ones was
- * called passed.
+ * A case skipped with do_skip fails the run in gdharness test and project_test, listed with its
+ * reason, since gdUnit4 prints it passed and exits 0.
  */
 export function testACaseSkippedWithDoSkipFailsTheRunInBothTools(): void {
   const { answer, faults } = fedRunAnswered([
@@ -163,10 +162,7 @@ export function testASuiteSkippedWholeFailsTheRunWithItsReason(): void {
   );
 }
 
-/**
- * A case whose every row is skipped never ran a row, and the run does not say they passed: 324 rows
- * of one suite were skipped beside a summary of 352 cases passed.
- */
+/** A case whose every row is skipped never ran a row, and the run does not say they passed. */
 export function testACaseWithEveryRowSkippedIsNoPass(): void {
   const rows = Array.from({ length: 324 }, (_unused, row) =>
     fedSkipped(FED_A, `test_rows:${String(row)} (${String(row + 1)})`, 'rows wait'),

@@ -332,14 +332,9 @@ const CHATTY_LIMIT = 300_000;
 let chattyEngineBuilt: string | null = null;
 
 /**
- * A stand-in engine for project_test. It answers an operation with an empty class list. As a test
- * run it opens each suite of GDH_SUITES (`path:bytes`, comma separated) and prints that many bytes
- * in it, into its --log-file with GDH_PRINT_TO=log, on its console with stdout, and both with both.
- * With split it prints the suites' lines on stdout and their bytes on stderr. With GDH_BURST=1 each
- * suite's bytes go in one write. Each value below is base64: GDH_IN_SUITE is JSON naming what each
- * suite prints on stdout after its line, GDH_STDERR what is printed on stderr after the suites, and
- * GDH_REPORT the JUnit report written where gdUnit4 writes it. GDH_EXIT is the exit code. It ends
- * itself after 15 s.
+ * Stand-in engine for project_test: opens each GDH_SUITES entry (`path:bytes`) and prints that many
+ * bytes to GDH_PRINT_TO (log, stdout, both), or split across streams. GDH_BURST, GDH_EXIT and the
+ * base64 GDH_IN_SUITE, GDH_STDERR and GDH_REPORT shape the rest. It ends itself after 15 s.
  */
 function chattyEngine(): string {
   if (chattyEngineBuilt !== null) {
@@ -556,7 +551,6 @@ export async function testASuitePastTheLimitIsEndedWhateverFollowsAndOnEitherStr
   );
 }
 
-/** gdharness test ends the same engine printing past the limit with the same sentence. */
 export async function testGdharnessTestEndsTheSameEngineWithTheSameSentence(): Promise<void> {
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-chatty-test-'));
   const kept = {
@@ -620,7 +614,6 @@ export async function testATestRunWhoseSuitesTogetherPassTheLimitIsJudgedWhole()
   );
 }
 
-/** A project_test run printing past the limit on its console alone is ended with the same sentence. */
 export async function testATestRunPrintingPastTheLimitOnItsConsoleIsEnded(): Promise<void> {
   const answer = await aRunOfTheChattyEngine(`${CHATTY_A}:100000,${CHATTY_B}:1000000000`, 'stdout');
   assert.deepEqual(
@@ -1178,7 +1171,6 @@ export function testAStarvedErrorIsFoundPastAnyRunOfBlankLines(): void {
   }
 }
 
-/** An autoload that did not compile is still found once the bounded log has let its line go. */
 export function testAnAutoloadThatDidNotCompileIsFoundAfterTheLogLetItGo(): void {
   const tally = new TestRunTally({
     autoloaded: new Map([['res://guard.gd', 'Guard']]),

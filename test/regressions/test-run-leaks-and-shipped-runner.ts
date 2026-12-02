@@ -64,15 +64,9 @@ export async function testATestRunsFlagsAreJudgedFirst(): Promise<void> {
 }
 
 /**
- * A test run can be handed engine flags, and an ignore entry that left nothing out says so.
- *
- * Issue #1065: a gdUnit4 run ended with the engine's "ObjectDB instances were leaked at exit (run
- * with `--verbose` for details)", project_test refused engineArgs, and the leak took a bisection by
- * hand to find. The same report: `ignore` given test function names ran nine cases of nine, since
- * gdUnit4 leaves a case out only as suite_name:test_name. The form the answer gives back is then
- * used, so the remedy is shown to work rather than read. A probe then named one failing row of a
- * parameterised case as it was reported: every row of the case was left out, none was listed, and
- * the entry was answered as matching nothing.
+ * A test run can be handed engine flags, and an ignore entry that left nothing out says so. The form
+ * the answer gives back is used, so the remedy is shown to work. gdUnit4 leaves a case out only as
+ * suite_name:test_name, and reads suite:case:row as the case.
  */
 export async function testATestRunNamesItsLeaksAndItsUnusedIgnores(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -271,15 +265,9 @@ export async function testATestRunNamesItsLeaksAndItsUnusedIgnores(): Promise<vo
 }
 
 /**
- * The runner gdharness ships runs the suites a file lists, in its order, from outside the project.
- *
- * The games each carried this runner in their own tree, because gdUnit4 takes one `-a` a suite and a
- * few hundred suites outgrow Windows' command line. It is started with `-s` and its own absolute path,
- * which the engine reports with forward slashes, so finding its options after that path is what
- * this case reaches first: started with the native spelling, a runner comparing the two as written
- * hands gdUnit4 no options and it prints its help. The skipping file leaves one case out, the
- * expected errors a suite declares are written where asked, and each report is written only when not
- * turned off.
+ * The runner gdharness ships runs the suites a file lists, in its order, from outside the project. It
+ * is started with `-s` and its absolute path, which the engine reports with forward slashes, so a
+ * runner comparing the spellings as written hands gdUnit4 no options and it prints its help.
  */
 export function testTheShippedRunnerRunsAFileOfSuites(): void {
   const godotPath = resolveGodotPath();
@@ -592,10 +580,8 @@ export function testTheShippedRunnerRunsAFileOfSuites(): void {
 }
 
 /**
- * A reused engine keeps trying when the file of its next share is held for a moment. On Windows a
- * scanner can open a new file with no sharing, so the engine saw the file and could not read it.
- * The file is made by a process that holds it with no sharing for most of a second, as the engine
- * ends its first share, and the engine still runs the share in it.
+ * A reused engine keeps trying when its next share's file is held for a moment. On Windows a scanner
+ * can open a new file with no sharing, so the engine saw the file and could not read it.
  */
 export async function testAReusedEngineReadsAShareFileHeldForAMoment(): Promise<void> {
   if (process.platform !== 'win32') {
@@ -764,12 +750,9 @@ export function testAnEngineRunsStartAndSetUpAreReadApart(): void {
 }
 
 /**
- * An engine's console is read case by case, every error credited to what was running.
- *
- * The shapes are gdUnit4's own, captured from a real run: a parameterised row prints as
- * `test_p:0 (1)`, times run past a minute as `1min 2s 30ms`, and both streams arrive in one file in
- * the order printed. What a case leaves for a later frame prints after its verdict, so that counts
- * as the case's own until the next case starts, and once the last one is done as `after`'s.
+ * An engine's console is read case by case, every error credited to what was running. The shapes are
+ * gdUnit4's own: a row prints as `test_p:0 (1)`, times past a minute as `1min 2s 30ms`, and both
+ * streams arrive in one file. What a case leaves for a later frame counts as its own.
  */
 export function testAnEngineRunIsReadCaseByCase(): void {
   const printed = readRun(
@@ -853,11 +836,8 @@ export function testAnEngineRunIsReadCaseByCase(): void {
 
 /**
  * An engine may be silent for as long as what it is running last took, four times over, and no
- * longer than the floor for anything that took less.
- *
- * The limit was four times the slowest suite dealt to the engine, so a suite taking 350 s let every
- * suite beside it hang for 1,400 s: a game's focus walk looping without end in another suite ran for
- * twenty minutes before it was ended. Read from the log, a case is held to its own time.
+ * longer than the floor for anything that took less. Read from the log, a case is held to its own
+ * time, not the slowest suite dealt to the engine.
  */
 export function testAnEngineMayBeSilentAsLongAsWhatItRuns(): void {
   const OTHER = 'res://tests/other_test.gd';
@@ -920,13 +900,6 @@ export function testAnEngineMayBeSilentAsLongAsWhatItRuns(): void {
   );
 }
 
-/**
- * An engine's run is judged on everything it printed, not its exit code.
- *
- * Each condition has passed a run another one let through: gdUnit4 exits 0 having run nothing, a
- * suite that does not load is reported by none of its cases, a case printing an engine error passes,
- * and a declared error that stopped printing means the case no longer reaches what it tests.
- */
 /** An export annotation whose arguments hold a call or a bracket in a string is still an export. */
 export function testAnExportAnnotationHoldingACallIsFound(): void {
   const found = selfTypedExports([
@@ -956,11 +929,8 @@ export function testAnExportAnnotationHoldingACallIsFound(): void {
 
 /**
  * The scripts Godot never frees once loaded: an exported array or dictionary typed with the script's
- * own class, the annotation on its own line or the variable's. A headless write of such a resource
- * answered that the engine's report of a leak at exit came from the project's autoloads, and a test
- * run loading one fails with nothing naming why. The found shapes leak when tried against the
- * engine, and a group heading, an unexported variable and one typed with a base class do not. The
- * rest are text that only looks like a declaration.
+ * own class. A test run loading one fails with nothing naming why. A group heading, an unexported
+ * variable and one typed with a base class do not leak.
  */
 export function testTheScriptsGodotNeverFreesAreFound(): void {
   const found = selfTypedExports([

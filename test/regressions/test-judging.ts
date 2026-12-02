@@ -9,8 +9,7 @@ import { resolveGodotPath } from '../support/regression/scene-projects.js';
 import { withStdioServer } from '../support/regression/stdio-server.js';
 
 /**
- * A run of named cases. gdUnit4 takes suites and leaves cases out, so a probe that wanted one case
- * ran its suite with every other case under ignore, by names it had to read off the file first.
+ * gdUnit4 takes suites only, so a run of named cases ignores every other case of their suites.
  */
 export async function testATestRunTakesTheCasesNamed(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -219,11 +218,9 @@ export async function testATestRunTakesTheCasesNamed(): Promise<void> {
 }
 
 /**
- * A suite gdUnit4 runs and passes can leave out a case it declares, or skip every row of one, and say
- * nothing that fails the run. Both were answered passed. The two shapes are those gdUnit4 was seen to
- * do it with: a parameterised case whose list of rows is empty, and rows a function returns with too few values. A case
- * it cannot run as declared is skipped the same way, and run alone it was the whole run, exit 0 and
- * answered passed.
+ * A suite gdUnit4 runs and passes can leave out a case it declares, or skip every row of one, without
+ * failing the run. Seen with an empty row list and rows with too few values. A case it cannot run as
+ * declared is skipped the same way.
  */
 export async function testACaseGdUnitLeavesUnrunIsNoPass(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -551,9 +548,6 @@ export function testASelectedCaseThatIsIgnoredLeavesItsSuiteStarted(): void {
   );
 }
 
-/**
- * An ignore entry hides the cases of the suite at its path and no other of the same file name.
- */
 export function testAnIgnoreEntryHidesNoSuiteOfTheSameFileName(): void {
   const beside: FedSuite = { path: FED_B, cases: [fedCase(FED_B, 'test_b')], closed: 'PASSED' };
   const silent = fedRunAnswered(

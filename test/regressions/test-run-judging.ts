@@ -317,9 +317,8 @@ export async function testProjectTestJudgesItsRunAsTheGateDoes(): Promise<void> 
           );
           rmSync(join(project, 'near'), { recursive: true, force: true });
 
-          // Godot writes an error raised while it prints another straight to stderr, past the log
-          // file the run is read from. gdUnit4's loggers raise two as the engine exits after a stack
-          // overflow, and they were counted under engineErrors and judged nowhere.
+          // Godot writes an error raised while it prints another straight to stderr, past the log file the
+          // run is read from. gdUnit4's loggers raise two as the engine exits after a stack overflow.
           writeTree(project, {
             'deep/deep_test.gd': [
               'extends GdUnitTestSuite',
@@ -415,10 +414,9 @@ export async function testProjectTestJudgesItsRunAsTheGateDoes(): Promise<void> 
                 `the two kinds ran in two engines: ${JSON.stringify(shown)}`,
               );
               const theTreeIsBuiltForAnAccessibilitySuite = async (): Promise<void> => {
-                // A suite asking for the accessibility tree gets a window with the tree on, and its case
-                // sees the element the tree made for a Control. A window alone starts the engine without
-                // the flag. Only Linux shows that the flag is what builds the tree, since a GitHub
-                // Windows runner built it for a window alone.
+                // A suite asking for the accessibility tree gets a window with the tree on, and its case sees the
+                // element built for a Control. Only Linux shows the flag builds the tree, since a GitHub Windows
+                // runner built it for a window alone.
                 writeTree(project, {
                   'tree/tree_test.gd': accessibilityTreeSuite('GDHARNESS_ACCESSIBILITY'),
                   'bare/bare_test.gd': accessibilityTreeSuite('GDHARNESS_NEEDS_WINDOW'),
@@ -591,10 +589,9 @@ const NO_FAULT_BOX = 0x2;
 const NO_OPEN_FILE_BOX = 0x8000;
 
 /**
- * Reads any process's Windows error mode from outside it, as GetErrorMode would answer inside it.
- * The kernel keeps SEM_FAILCRITICALERRORS inverted in what it answers for the process, which
- * GetErrorMode undoes; [method own] reads this process both ways so a reading that got it wrong
- * shows.
+ * Reads any process's Windows error mode from outside it, as GetErrorMode would answer inside. The
+ * kernel keeps SEM_FAILCRITICALERRORS inverted, which GetErrorMode undoes. [method own] reads this
+ * process both ways.
  */
 async function errorModes(): Promise<{
   of: (pid: number) => number | null;
@@ -649,14 +646,9 @@ async function errorModes(): Promise<{
 }
 
 /**
- * Every engine gdharness starts on Windows can have its crash reported, under Bun and under Node.
- *
- * Node and Bun both set SEM_NOGPFAULTERRORBOX in themselves as they start, and every process
- * inherits its parent's error mode, so each engine they started had it too. With that bit set
- * Windows Error Reporting never runs when the process crashes: an engine that died of an access
- * violation left no dump on a machine set to write one, and no Application Error event. The other
- * two bits must stay, or a missing drive or file opens a box nobody will answer. Read from outside
- * the engine, since what an engine starts to report it would be a Node or a Bun setting it again.
+ * Every engine started on Windows can have its crash reported, under Bun and Node. Both set
+ * SEM_NOGPFAULTERRORBOX and children inherit it, which stops Windows Error Reporting. The other two
+ * bits stay, or a missing drive opens a box nobody answers. Read from outside the engine.
  */
 export async function testAnEngineGdharnessStartsCanHaveItsCrashReported(): Promise<void> {
   if (process.platform !== 'win32') {
@@ -911,14 +903,8 @@ async function checksTheEngineOfATestRun(
 }
 
 /**
- * A run whose every case raises the same errors over and over answers a size a client can take.
- *
- * Issue #1142: nineteen suites on a project whose core had stopped compiling answered 18 MB on one
- * line, one case carrying 2,062 near-identical reports, and Claude Code closed the connection on it.
- * Failing assertions rather than the issue's runtime errors, because gdUnit4 ends a case at the
- * first runtime error in its own body and goes on past a failed assertion: the loop makes 2,000
- * identical reports, and the hundred and twenty cases beside it, each failing on twenty long lines
- * of its own, are more than the budget for `failed` holds once folded.
+ * A run whose every case raises the same errors over and over answers a size a client can take. It
+ * uses failing assertions, since gdUnit4 ends a case at its first runtime error but not a failed one.
  */
 export async function testARunawayTestRunAnswersASizeTheClientTakes(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -1007,16 +993,9 @@ export async function testARunawayTestRunAnswersASizeTheClientTakes(): Promise<v
 }
 
 /**
- * A run whose cases all passed beside a stack overflow is not called passed.
- *
- * gdUnit4 fails a case on a script error through a logger written in GDScript, and a stack
- * overflow is raised at the deepest call the engine allows, where that logger cannot be called. So
- * a case whose assertion accepted what the overflowed call returned passed, gdUnit4 exited 0, and
- * the answer said passed beside two thousand engine errors. Three runs:
- * - the overflow
- * - a suite whose only errors are its own (an expected runtime error and a deliberate push_error),
- *   which must still pass
- * - the overflow again with the project's gdUnit4 setting for script errors turned off.
+ * A run whose cases all passed beside a stack overflow is not called passed, though gdUnit4's
+ * script-error logger cannot be called at the deepest call. Three runs: the overflow, a suite with
+ * only its own expected errors that still passes, and the overflow with that setting off.
  */
 export async function testAStackOverflowIsNotAPass(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -1137,8 +1116,7 @@ export async function testAStackOverflowIsNotAPass(): Promise<void> {
         .reduce((sum: number, entry) => sum + Number(get(entry, 'times') ?? 1), 0);
       assert.equal(get(overflow, 'engineErrors'), printedErrors, `every error is counted once: ${shown}`);
 
-      // Two functions calling each other give a backtrace of one two-frame cycle a thousand frames
-      // deep, and the answer once carried it whole, twice: once here and once under engineEntries.
+      // Two functions calling each other give a backtrace of one two-frame cycle a thousand frames deep.
       const cycled = uncaught.find((entry) =>
         asArray(get(entry, 'detail')).some((line) => /these 2 frames, \d+ times over:$/.test(String(line))),
       );

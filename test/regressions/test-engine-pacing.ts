@@ -20,9 +20,8 @@ import { ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
 /**
- * Every call whose client asked for progress hears from the server while it runs, whichever tool
- * it is. Only test runs and the diagnostics loop reported, so Claude Code's thirty-minute idle limit
- * cut off a forty-five-minute `editor_run wait` while the game it watched kept running.
+ * Every call whose client asked for progress hears from the server while it runs, whichever tool it
+ * is, so a long `editor_run wait` is not cut off by Claude Code's idle limit.
  */
 export async function testEveryLongCallIsHeardFrom(): Promise<void> {
   assert.equal(stillGoingSaid('editor_run', 'wait', 125_400), 'editor_run wait is still going, 2m 5s in.');
@@ -150,10 +149,9 @@ export async function testEveryLongCallIsHeardFrom(): Promise<void> {
 }
 
 /**
- * The tests addon's waits, tween steps and input events, in a real engine: a tween stepped to its
- * end leaves the callback after it until `past` gives it a frame more, a wait asks once a frame and
- * gives up on its bound, `still` holds while a tween runs, and each event reaches what it is built
- * for when the engine is handed it, a button, an action, a key binding and a pad binding.
+ * The tests addon's waits, tween steps and input events, in a real engine: `past` gives a stepped
+ * tween one frame more, a wait asks once a frame and gives up on its bound, and each event reaches
+ * what it is built for.
  */
 export function testTheTestHelpersWaitStepAndPress(): void {
   const godotPath = resolveGodotPath();
@@ -319,9 +317,9 @@ function stampOf(file: string): { pid: number; at: number; frames: number } | nu
 }
 
 /**
- * Runs one gdUnit4 case in a project through the test command and reads what it stamped: the engine's
- * pid, the time and the frame count when the case's wait began and ended. [param sampling] has the
- * engine's processor time read in between. Null where no engine is to be had and none is required.
+ * Runs one gdUnit4 case through the test command and reads what it stamped: the engine's pid, and
+ * the time and frame count at the wait's start and end. [param sampling] reads processor time in
+ * between. Null where no engine is available and none is required.
  */
 async function runSleepProbe(
   body: string,
@@ -410,9 +408,8 @@ async function runSleepProbe(
 }
 
 /**
- * A test engine sleeps after each frame for the wait the system it runs on sleeps through: the
- * measured one on Windows, where a short delay spins, and 1 ms on Linux and macOS. The runner's own
- * answer for each system is read through the script the server ships.
+ * A test engine sleeps after each frame for the wait its system sleeps through: the measured one on
+ * Windows, where a short delay spins, and 1 ms elsewhere. Read through the shipped script.
  */
 export async function testATestEngineGetsTheFrameWaitItsSystemSleepsThrough(): Promise<void> {
   const wanted = process.platform === 'win32' ? WINDOWS_FRAME_SLEEP_USEC : FRAME_SLEEP_USEC;
@@ -506,7 +503,6 @@ export async function testASuiteNamingItsOwnFrameCapKeepsIt(): Promise<void> {
   }
 }
 
-/** A project setting its own low-processor wait still gets the frame wait the runner chooses for the system. */
 export async function testAProjectSettingItsOwnLowProcessorWaitGetsTheRunnersWait(): Promise<void> {
   const wanted = process.platform === 'win32' ? WINDOWS_FRAME_SLEEP_USEC : FRAME_SLEEP_USEC;
   const probe = await runSleepProbe(
@@ -521,11 +517,8 @@ export async function testAProjectSettingItsOwnLowProcessorWaitGetsTheRunnersWai
 
 /**
  * A headless suite run starts the engine with the same flags through project_test as through
- * gdharness test, so a suite reading its own command line passes under both. Only the windowed
- * project_test run named the dummy audio driver, and a suite asserting it failed there alone.
- *
- * Read off the process table while the suite holds, because the engine hands a script none of the
- * options it took for itself: OS.get_cmdline_args() leaves out --headless and --audio-driver alike.
+ * gdharness test. Read off the process table, since OS.get_cmdline_args() omits --headless and
+ * --audio-driver.
  */
 export async function testASuiteRunHasNoSoundWhicheverWayItStarts(): Promise<void> {
   const engines = commandTestEngines();
