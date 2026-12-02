@@ -124,9 +124,7 @@ async function testAReleaseFileComesThroughTheApi(): Promise<void> {
       );
     }
     if (url.endsWith('/assets/7')) {
-      return Promise.resolve(
-        new Response(null, { status: 302, headers: { location: 'https://storage.invalid/signed?sig=1' } }),
-      );
+      return Promise.resolve(Response.redirect('https://storage.invalid/signed?sig=1', 302));
     }
     return Promise.resolve(new Response('the tool'));
   };

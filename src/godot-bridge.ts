@@ -556,7 +556,7 @@ export class GodotBridge extends EventEmitter {
   private readonly oneShots = new Map<number, string>();
   private turnedAway: TurnedAway | null = null;
   private readonly pending = new PendingRequests<string, BridgeAnswer, WaitingCall>();
-  private resourceQueues = new Turns<string>();
+  private readonly resourceQueues = new Turns<string>();
 
   private readonly wantedPort: number;
   private boundPort: number | null = null;
@@ -888,7 +888,9 @@ export class GodotBridge extends EventEmitter {
           );
         }
       }
-      await new Promise((settle) => setTimeout(settle, BUSY_RETRY_MS));
+      await new Promise((settle) => {
+        setTimeout(settle, BUSY_RETRY_MS);
+      });
     }
   }
 
@@ -1126,7 +1128,7 @@ export class GodotBridge extends EventEmitter {
         if (this.connectionInfo) {
           this.connectionInfo.lastPongAt = new Date();
         }
-        return;
+        break;
     }
   }
 

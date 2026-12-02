@@ -1643,8 +1643,8 @@ async function withEditor(godotPath: string, body: (editor: Editor) => Promise<v
         `the editor's main thread was sampled: ${account}`,
       );
     }
-  } catch (failure) {
-    throw await editorFailure(failure, { editor, engineOutput, thread, server, atStall });
+  } catch (error) {
+    throw await editorFailure(error, { editor, engineOutput, thread, server, atStall });
   } finally {
     noteStall = noStall;
     await thread.stop();
@@ -4728,7 +4728,7 @@ async function testABakeReadsOnlyItsOwnScene({ call, project }: Editor): Promise
   const saved = fileText(project, 'nav/outline.tres');
   const listed = /^vertices = PackedVector2Array\(([^)]*)\)/m.exec(saved)?.[1] ?? '';
   const numbers = listed.split(',').map(Number);
-  const points = numbers.flatMap((x, at) => (at % 2 === 0 ? [[x, numbers[at + 1] ?? NaN]] : []));
+  const points = numbers.flatMap((x, at) => (at % 2 === 0 ? [[x, numbers[at + 1] ?? Number.NaN]] : []));
   // The pillar in the baked scene's group is carved, with the agent's radius of 10 around it.
   assert.ok(
     points.some(([x = 0, y = 0]) => Math.hypot(x - 150, y - 150) <= 41),
@@ -5512,9 +5512,9 @@ async function testARescanKeepsWhatTheRebuildWrote({ call, project }: Editor): P
   // has an editor still holding the short list, so the next one drops them again.
   const lost = asArray(get(scanned, 'cacheLost') ?? []).map((one) => asString(one));
   if (lost.length > 0) {
-    const restored = asArray(get(scanned, 'cacheRestored') ?? []).map((one) => asString(one));
+    const restored = new Set(asArray(get(scanned, 'cacheRestored') ?? []).map((one) => asString(one)));
     assert.deepEqual(
-      lost.filter((name) => !restored.includes(name)),
+      lost.filter((name) => !restored.has(name)),
       [],
       `everything it lost should be named as put back: ${text(scanned)}`,
     );
@@ -7612,8 +7612,8 @@ async function testAPlayedRunOutlivesTheServerUnderIt(godotPath: string): Promis
       assert.equal(get(ended, 'through'), 'editor', `through the editor that owns it: ${text(ended)}`);
       await delay(1500);
       assert.ok(!alive(pid), 'after which the game is actually gone, rather than reported gone');
-    } catch (failure) {
-      throw withTheAccountOf(replacement, failure);
+    } catch (error) {
+      throw withTheAccountOf(replacement, error);
     } finally {
       await replacement.stop();
     }
@@ -7717,8 +7717,8 @@ async function checksTheReplacementOfAHeldGame(own: Editor, pid: number): Promis
     await waitsForTheGameToTick(own, replacement);
     await stopsTheReleasedGame(replacement, pid);
     await replaysTheBreakpoint(own, answered);
-  } catch (failure) {
-    throw withTheAccountOf(replacement, failure);
+  } catch (error) {
+    throw withTheAccountOf(replacement, error);
   } finally {
     await replacement.stop();
   }
@@ -8638,7 +8638,7 @@ async function testRuntime({ call, refusal, attempt, project, lspPort, dapPort }
     op: 'call',
     nodePath: '/root/Main',
     method: 'stow',
-    args: [3.0],
+    args: [3],
   });
   assert.equal(get(numeric, 'result'), 3, 'and a float where an int is wanted is still a number');
 

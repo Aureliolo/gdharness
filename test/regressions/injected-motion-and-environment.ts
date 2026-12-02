@@ -125,7 +125,7 @@ export async function testAnInjectedMotionCarriesHowFarThePointerMoved(): Promis
         // motion of its own on a desk and on the Windows runner, and it lands nowhere named here.
         const motionAt = async (x: number, y: number): Promise<{ relative: unknown[]; mask: unknown }> => {
           const seen = asArray(await read('motions'));
-          const last = seen.filter((motion) => get(motion, 'x') === x && get(motion, 'y') === y).at(-1);
+          const last = seen.findLast((motion) => get(motion, 'x') === x && get(motion, 'y') === y);
           assert.ok(last !== undefined, `a motion reached the game at ${x},${y}: ${JSON.stringify(seen)}`);
           return { relative: [get(last, 'rx'), get(last, 'ry')], mask: get(last, 'mask') };
         };

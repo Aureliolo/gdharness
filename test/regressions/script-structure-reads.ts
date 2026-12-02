@@ -409,11 +409,11 @@ export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<v
         `still readable afterwards: ${JSON.stringify(reread)}`,
       );
       assert.ok(
-        asArray(get(reread, 'variables') ?? []).length >= 1,
+        asArray(get(reread, 'variables') ?? []).length > 0,
         `and the variable is in it: ${JSON.stringify(reread)}`,
       );
       assert.ok(
-        asArray(get(reread, 'signals') ?? []).length >= 1,
+        asArray(get(reread, 'signals') ?? []).length > 0,
         `and the signal is in it: ${JSON.stringify(reread)}`,
       );
 

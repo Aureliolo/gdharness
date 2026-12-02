@@ -324,7 +324,7 @@ function wentAway(file: string, pid: number): void {
   // shared by every server on the machine: a crash in one project told to another is the right
   // shape about the wrong game, which is the mistake that once had a suite ending somebody else's
   // bench six times in fifty minutes.
-  let project = '';
+  let project: string;
   try {
     const fields = asParams(JSON.parse(readFileSync(file, 'utf8')));
     project = readString(readParams(fields, 'project') ?? {}, 'path') ?? '';
@@ -463,7 +463,11 @@ export function strangersAmong(
   );
 }
 
-type ListedAnnouncement = { file: string; pid: number; running: boolean };
+interface ListedAnnouncement {
+  file: string;
+  pid: number;
+  running: boolean;
+}
 
 /** The announcement files of a directory, with the running ones also timed for judging. */
 function listAnnouncements(directory: string): {

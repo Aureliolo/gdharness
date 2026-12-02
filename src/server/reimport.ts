@@ -698,7 +698,9 @@ async function reimportInTheEditor(
   let completedBefore: number | undefined;
   for (;;) {
     while (Date.now() - started < timeoutMs && (await editorIsScanningOrImporting(server))) {
-      await new Promise((settle) => setTimeout(settle, 100));
+      await new Promise((settle) => {
+        setTimeout(settle, 100);
+      });
     }
     let answer: OperationParams;
     try {
@@ -722,7 +724,9 @@ async function reimportInTheEditor(
     if (Date.now() - started >= timeoutMs) {
       return { ok: true, finished: false };
     }
-    await new Promise((settle) => setTimeout(settle, 100));
+    await new Promise((settle) => {
+      setTimeout(settle, 100);
+    });
   }
   return await untilTheReimportsAreCounted(server, timeoutMs, started, completedBefore);
 }
@@ -735,7 +739,9 @@ async function untilTheReimportsAreCounted(
   completedBefore: number | undefined,
 ): Promise<{ ok: true; finished: boolean }> {
   while (Date.now() - started < timeoutMs) {
-    await new Promise((settle) => setTimeout(settle, 250));
+    await new Promise((settle) => {
+      setTimeout(settle, 250);
+    });
     try {
       const status = asParams(await server.godotBridge.invokeTool('scan_status', {}));
       const completed = readNumber(status, 'reimportsCompleted');

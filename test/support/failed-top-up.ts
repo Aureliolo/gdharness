@@ -18,7 +18,10 @@ async function run(): Promise<void> {
     unhandled += 1;
   });
 
-  const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+  const sleep = (ms: number): Promise<void> =>
+    new Promise((done) => {
+      setTimeout(done, ms);
+    });
   const dead = (): Promise<number> =>
     unheldPort(
       () => 1120,

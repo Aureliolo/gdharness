@@ -408,7 +408,7 @@ export async function editorPlayingState(server: GodotServer): Promise<{
         .then(() => {
           server.logDebug(`playing_status answered after ${Date.now() - askedAt}ms`);
         })
-        .catch(() => {});
+        .catch(() => undefined);
       return null;
     }
     return {

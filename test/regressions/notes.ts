@@ -291,7 +291,12 @@ async function withAHeldNote(
 ): Promise<void> {
   const reader = await heldOpenByAReader(file, 'Read', forMs, 'ReadWrite');
   try {
-    await body(() => new Promise((settle) => setTimeout(settle, 100)));
+    await body(
+      () =>
+        new Promise((settle) => {
+          setTimeout(settle, 100);
+        }),
+    );
   } finally {
     await reader.letGo();
   }
@@ -366,7 +371,9 @@ export async function testAWriteMadeAfterARemovalWaitsIsNotRemovedByIt(): Promis
     const reader = await heldOpenByAReader(note, 'Read');
     try {
       const removed = removeWholeAsync(note);
-      await new Promise((settle) => setTimeout(settle, 100));
+      await new Promise((settle) => {
+        setTimeout(settle, 100);
+      });
       const letGo = reader.letGo();
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
       const written = writeWholeAsync(note, 'later');
@@ -593,7 +600,9 @@ export async function testASyncWriteBehindThreeWaitingWritesBlocksForOneWaitInAl
         const waiting = [writeWholeAsync(note, 'a'), writeWholeAsync(note, 'b'), writeWholeAsync(note, 'c')];
         // A short pause keeps the waiting writes' deadlines near the sync call's own, so a build that
         // restarts the wait after finishing them blocks close to two seconds against one.
-        await new Promise((settle) => setTimeout(settle, 20));
+        await new Promise((settle) => {
+          setTimeout(settle, 20);
+        });
         const started = Date.now();
         const landed = call();
         const blocked = Date.now() - started;

@@ -25,7 +25,9 @@ const ending = spawnOnDesktop(
 );
 let engine = helperPid(ending.files.pid);
 for (let waited = 0; engine === undefined && waited < 60_000; waited += 20) {
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await new Promise((resolve) => {
+    setTimeout(resolve, 20);
+  });
   engine = helperPid(ending.files.pid);
 }
 if (engine === undefined) {

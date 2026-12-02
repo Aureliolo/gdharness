@@ -152,7 +152,9 @@ export async function testAWriteWaitsForAnotherProcesssTurn(): Promise<void> {
     assert.equal(ran.holder, process.pid, 'and wrote in a turn of its own');
     assert.equal(existsSync(lock), false, 'which it gave back');
 
-    const exited = new Promise((resolved) => other.once('exit', resolved));
+    const exited = new Promise((resolved) => {
+      other.once('exit', resolved);
+    });
     other.kill();
     await exited;
     writeFileSync(lock, JSON.stringify({ pid, started }));
@@ -279,7 +281,9 @@ export async function testAWholeFileWriteAnswersAtOnceWhereTheTargetRefusesAndSw
     const gone = spawnHidden(process.execPath, ['-e', ''], { stdio: 'ignore' });
     const live = spawnHidden(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
     try {
-      const ended = new Promise((resolved) => gone.once('exit', resolved));
+      const ended = new Promise((resolved) => {
+        gone.once('exit', resolved);
+      });
       await ended;
       const deadPartial = join(folder, `other.json.${String(gone.pid)}.partial`);
       const livePartial = join(folder, `other.json.${String(live.pid)}.partial`);

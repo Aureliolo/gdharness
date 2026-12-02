@@ -116,7 +116,9 @@ export class MetProcesses {
       if (Date.now() >= until) {
         return false;
       }
-      await new Promise((resolve) => setTimeout(resolve, 250));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 250);
+      });
     }
   }
 

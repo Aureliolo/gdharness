@@ -566,8 +566,10 @@ function renderTools(): string {
       parts.push(`<h2 id="${current}">${escaped(current)}</h2>\n`);
     }
 
-    parts.push(`<section class="tool" id="${escaped(tool.name)}">\n`);
-    parts.push(`<h3><code>${escaped(tool.name)}</code></h3>\n`);
+    parts.push(
+      `<section class="tool" id="${escaped(tool.name)}">\n`,
+      `<h3><code>${escaped(tool.name)}</code></h3>\n`,
+    );
     if (tool.description !== '') {
       parts.push(`<p>${escaped(tool.description)}</p>\n`);
     }

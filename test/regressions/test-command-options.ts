@@ -786,7 +786,9 @@ export async function testAPassingRunKeepsTheLogOfAnEngineThatRanASlowCase(): Pr
       holder.kill();
       // The system frees its lock as the process ends, which is after the kill is sent.
       if (holder.exitCode === null && holder.signalCode === null) {
-        await new Promise((settle) => holder.once('exit', settle));
+        await new Promise((settle) => {
+          holder.once('exit', settle);
+        });
       }
     }
     assert.equal(shared.status, 0, shared.said);

@@ -629,5 +629,5 @@ function linesBefore(
       found.push(entry.text);
     }
   }
-  return found.reverse();
+  return found.toReversed();
 }

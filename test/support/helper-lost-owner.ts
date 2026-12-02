@@ -90,7 +90,9 @@ const ended = new Promise<{ code: number | null; signal: string | null }>((resol
   });
 });
 for (let waited = 0; helperPid(start.files.pid) === undefined && waited < 30_000; waited += 20) {
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await new Promise((resolve) => {
+    setTimeout(resolve, 20);
+  });
 }
 const user = process.env['USERNAME'] ?? '';
 const icacls = join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'icacls.exe');
@@ -105,11 +107,11 @@ if (start.child.pid !== undefined) {
 }
 const end = await Promise.race([
   ended,
-  new Promise<string>((resolve) =>
+  new Promise<string>((resolve) => {
     setTimeout(() => {
       resolve('no end in 20 s');
-    }, 20_000),
-  ),
+    }, 20_000);
+  }),
 ]);
 const used = process.cpuUsage(before);
 const engine = helperPid(start.files.pid);

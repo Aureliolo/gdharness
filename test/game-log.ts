@@ -381,17 +381,19 @@ function testAScriptErrorDoesNotTakeTheCasesAfterIt(): void {
 function aLongRunPrinted(rounds: number): { stream: 'stdout' | 'stderr'; text: string }[] {
   const printed: { stream: 'stdout' | 'stderr'; text: string }[] = [];
   for (let at = 0; at < rounds; at += 1) {
-    printed.push({ stream: 'stdout', text: `print ${String(at)}\n` });
-    printed.push({
-      stream: 'stderr',
-      text: [
-        `SCRIPT ERROR: failure ${String(at % 7)}`,
-        `   at: case_${String(at % 3)} (res://tests/a_test.gd:${String(at % 11)})`,
-        '   GDScript backtrace (most recent call first):',
-        `       [0] case_${String(at % 3)} (res://tests/a_test.gd:${String(at % 11)})`,
-        '',
-      ].join('\n'),
-    });
+    printed.push(
+      { stream: 'stdout', text: `print ${String(at)}\n` },
+      {
+        stream: 'stderr',
+        text: [
+          `SCRIPT ERROR: failure ${String(at % 7)}`,
+          `   at: case_${String(at % 3)} (res://tests/a_test.gd:${String(at % 11)})`,
+          '   GDScript backtrace (most recent call first):',
+          `       [0] case_${String(at % 3)} (res://tests/a_test.gd:${String(at % 11)})`,
+          '',
+        ].join('\n'),
+      },
+    );
     if (at % 5 === 0) {
       // A headline ending in a colon, whose message runs on over unindented lines.
       printed.push({
@@ -409,11 +411,13 @@ function aLongRunPrinted(rounds: number): { stream: 'stdout' | 'stderr'; text: s
     if (at % 50 === 0) {
       // A message running over more unindented lines than the log holds, and a headline whose `at:`
       // line comes after more prints on the other stream than that.
-      printed.push({
-        stream: 'stderr',
-        text: `ERROR: long message ${String(at)}\n${Array.from({ length: 60 }, (_line, part) => `part ${String(part)}\n`).join('')}   at: long (core/long.cpp:3)\n`,
-      });
-      printed.push({ stream: 'stderr', text: `ERROR: awaited ${String(at)}\n` });
+      printed.push(
+        {
+          stream: 'stderr',
+          text: `ERROR: long message ${String(at)}\n${Array.from({ length: 60 }, (_line, part) => `part ${String(part)}\n`).join('')}   at: long (core/long.cpp:3)\n`,
+        },
+        { stream: 'stderr', text: `ERROR: awaited ${String(at)}\n` },
+      );
       for (let between = 0; between < 60; between += 1) {
         printed.push({ stream: 'stdout', text: `between ${String(between)}\n` });
       }

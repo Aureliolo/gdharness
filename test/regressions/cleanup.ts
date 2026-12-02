@@ -209,7 +209,9 @@ export async function testAnAbandonedScratchDirectoryIsSweptAndNothingElse(): Pr
   const parent = mkdtempSync(join(tmpdir(), 'gdharness-abandoned-scratch-'));
   try {
     const exited = spawnHidden(process.execPath, ['-e', ''], { stdio: 'ignore' });
-    await new Promise((settle) => exited.once('exit', settle));
+    await new Promise((settle) => {
+      exited.once('exit', settle);
+    });
     const gone = exited.pid ?? 0;
     assert.equal(alive(gone), false, 'the owner stood in for has to have gone');
     const running = process.ppid;
@@ -255,7 +257,9 @@ export async function testAKeepersScratchFoldersAreSweptWhenItIsGone(): Promise<
   const kinds = ['keeper', 'keeper-exit', 'keeper-stop'] as const;
   try {
     const exited = spawnHidden(process.execPath, ['-e', ''], { stdio: 'ignore' });
-    await new Promise((settle) => exited.once('exit', settle));
+    await new Promise((settle) => {
+      exited.once('exit', settle);
+    });
     const gone = exited.pid ?? 0;
     assert.equal(alive(gone), false, 'the owner stood in for has to have gone');
     const running = process.ppid;

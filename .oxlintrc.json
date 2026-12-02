@@ -1,85 +1,180 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
 
-  // oxlint owns the checks that need a type checker, which it runs through typescript-go
-  // rather than a second copy of the compiler. Biome owns formatting and the syntactic
-  // rules; where the two overlap, Biome's verdict is the one in biome.jsonc.
-  "plugins": ["typescript", "oxc", "unicorn"],
+  // Every category and every plugin is on, type-aware rules included, so a rule oxlint adds later
+  // is enforced until it is turned off here with a reason. oxlint owns the checks that need a type
+  // checker, which it runs through typescript-go rather than a second copy of the compiler. Biome
+  // owns formatting and the syntactic rules; where the two overlap, Biome's verdict is the one in
+  // biome.jsonc.
+  "plugins": ["typescript", "oxc", "unicorn", "import", "node", "promise"],
   "categories": {
-    "correctness": "error"
+    "correctness": "error",
+    "suspicious": "error",
+    "pedantic": "error",
+    "perf": "error",
+    "style": "error",
+    "restriction": "error",
+    "nursery": "error"
   },
-
-  // Written out rather than inherited from a category, so the file says what it enforces.
-  // These are the type-aware rules tsgolint implements, minus the five below. Each one
-  // was measured against src/ on its own before being turned on, and src/ is clean under
-  // every one of them.
-  //
-  // Not enabled: prefer-readonly, prefer-readonly-parameter-types, promise-function-async,
-  // strict-boolean-expressions and strict-void-return. strict-void-return refuses two
-  // promisify(execFile) calls, where the callback genuinely returns a ChildProcess.
   "rules": {
     // Every returned promise is awaited, inside a try or not: the await is what keeps the
     // caller's frame in an async stack trace.
     "typescript/return-await": ["error", "always"],
-    "typescript/no-unsafe-type-assertion": "error",
-    "typescript/no-explicit-any": "error",
-    "typescript/no-non-null-assertion": "error",
-    "unicorn/no-array-sort": "error",
-    "eslint/no-shadow": "error",
-    "eslint/no-unmodified-loop-condition": "error",
-    "eslint/preserve-caught-error": "error",
-    "typescript/await-thenable": "error",
-    "typescript/consistent-return": "error",
-    "typescript/consistent-type-exports": "error",
-    "typescript/dot-notation": "error",
-    "typescript/no-array-delete": "error",
-    "typescript/no-base-to-string": "error",
-    "typescript/no-confusing-void-expression": "error",
-    "typescript/no-deprecated": "error",
-    "typescript/no-duplicate-type-constituents": "error",
-    "typescript/no-floating-promises": "error",
-    "typescript/no-for-in-array": "error",
-    "typescript/no-implied-eval": "error",
-    "typescript/no-meaningless-void-operator": "error",
-    "typescript/no-misused-promises": "error",
-    "typescript/no-misused-spread": "error",
-    "typescript/no-mixed-enums": "error",
-    "typescript/no-redundant-type-constituents": "error",
-    "typescript/no-unnecessary-boolean-literal-compare": "error",
-    "typescript/no-unnecessary-condition": "error",
-    "typescript/no-unnecessary-qualifier": "error",
-    "typescript/no-unnecessary-template-expression": "error",
-    "typescript/no-unnecessary-type-arguments": "error",
-    "typescript/no-unnecessary-type-assertion": "error",
-    "typescript/no-unnecessary-type-conversion": "error",
-    "typescript/no-unnecessary-type-parameters": "error",
-    "typescript/no-unsafe-argument": "error",
-    "typescript/no-unsafe-assignment": "error",
-    "typescript/no-unsafe-call": "error",
-    "typescript/no-unsafe-enum-comparison": "error",
-    "typescript/no-unsafe-member-access": "error",
-    "typescript/no-unsafe-return": "error",
-    "typescript/no-unsafe-unary-minus": "error",
-    "typescript/no-useless-default-assignment": "error",
-    "typescript/non-nullable-type-assertion-style": "error",
-    "typescript/only-throw-error": "error",
-    "typescript/prefer-find": "error",
-    "typescript/prefer-includes": "error",
-    "typescript/prefer-nullish-coalescing": "error",
-    "typescript/prefer-optional-chain": "error",
-    "typescript/prefer-promise-reject-errors": "error",
-    "typescript/prefer-reduce-type-parameter": "error",
-    "typescript/prefer-regexp-exec": "error",
-    "typescript/prefer-return-this-type": "error",
-    "typescript/prefer-string-starts-ends-with": "error",
-    "typescript/related-getter-setter-pairs": "error",
-    "typescript/require-array-sort-compare": "error",
-    "typescript/require-await": "error",
-    "typescript/restrict-plus-operands": "error",
-    "typescript/restrict-template-expressions": "error",
-    "typescript/switch-exhaustiveness-check": "error",
-    "typescript/unbound-method": "error",
-    "typescript/use-unknown-in-catch-callback-variable": "error"
+    // Biome writes a type import apart from a value import of the same module.
+    "eslint/no-duplicate-imports": ["error", { "allowSeparateTypeImports": true }],
+
+    // Contradicts Biome, which owns formatting, import order and the syntactic rules. Where the two overlap, biome.jsonc decides.
+    "eslint/sort-imports": "off",
+    "eslint/curly": "off",
+    "eslint/one-var": "off",
+    "eslint/capitalized-comments": "off",
+    "eslint/no-inline-comments": "off",
+    "unicorn/number-literal-case": "off",
+    "unicorn/escape-case": "off",
+    "unicorn/switch-case-braces": "off",
+    "eslint/arrow-body-style": "off",
+    "eslint/prefer-template": "off",
+    "eslint/no-useless-concat": "off",
+    "unicorn/import-style": "off",
+    "import/consistent-type-specifier-style": "off",
+
+    // Contradicts another gate that is on: tsc's strictest settings, typescript/no-unnecessary-condition, typescript/require-await, typescript/prefer-optional-chain or typescript/no-misused-spread.
+    "eslint/no-undef": "off",
+    "eslint/no-undefined": "off",
+    "unicorn/no-useless-undefined": "off",
+    "oxc/no-optional-chaining": "off",
+    "oxc/no-rest-spread-properties": "off",
+    "typescript/promise-function-async": "off",
+    "typescript/strict-boolean-expressions": "off",
+    "typescript/strict-void-return": "off",
+    "eslint/no-use-before-define": "off",
+    "eslint/default-case": "off",
+    "eslint/complexity": "off",
+    "typescript/explicit-function-return-type": "off",
+    "typescript/explicit-module-boundary-types": "off",
+    "typescript/explicit-member-accessibility": "off",
+    "typescript/prefer-readonly-parameter-types": "off",
+
+    // Contradicts how this code is written: a Node server and CLI that reads its environment, exits, writes to the console, uses sync file calls in tools and tests, takes null from JSON and Node, awaits one engine after another on purpose, and marks an intended floating promise with void.
+    "eslint/no-console": "off",
+    "node/no-process-env": "off",
+    "node/no-sync": "off",
+    "node/no-top-level-await": "off",
+    "node/callback-return": "off",
+    "import/no-nodejs-modules": "off",
+    "unicorn/no-process-exit": "off",
+    "unicorn/prefer-top-level-await": "off",
+    "unicorn/no-null": "off",
+    "eslint/no-await-in-loop": "off",
+    "eslint/no-void": "off",
+    "oxc/no-async-await": "off",
+    "promise/avoid-new": "off",
+    "promise/prefer-await-to-then": "off",
+    "promise/prefer-await-to-callbacks": "off",
+    "promise/prefer-catch": "off",
+    "promise/always-return": "off",
+    "promise/param-names": "off",
+    "eslint/no-extend-native": "off",
+    "import/no-unassigned-import": "off",
+    "eslint/no-empty-function": "off",
+    "eslint/no-underscore-dangle": "off",
+    "unicorn/filename-case": "off",
+    "eslint/eqeqeq": "off",
+    "eslint/no-eq-null": "off",
+
+    // Counts that the cognitive-complexity ceiling of 15 (Biome) and lizard already bound, or a budget with no fault behind it.
+    "eslint/max-statements": "off",
+    "eslint/max-lines": "off",
+    "eslint/max-lines-per-function": "off",
+    "eslint/max-params": "off",
+    "eslint/max-depth": "off",
+    "eslint/max-classes-per-file": "off",
+    "import/max-dependencies": "off",
+    "unicorn/max-nested-calls": "off",
+    "eslint/id-length": "off",
+    "eslint/no-magic-numbers": "off",
+    "eslint/init-declarations": "off",
+    "eslint/sort-keys": "off",
+
+    // Taste with no fault behind it, and a fix that reads worse. The ternary and the optional chain are used throughout, and one-line guards, `++` and bit flags are idiomatic in the parsers.
+    "eslint/no-ternary": "off",
+    "eslint/no-nested-ternary": "off",
+    "unicorn/no-nested-ternary": "off",
+    "eslint/no-negated-condition": "off",
+    "unicorn/no-negated-condition": "off",
+    "eslint/no-continue": "off",
+    "eslint/no-plusplus": "off",
+    "eslint/no-bitwise": "off",
+    "eslint/func-style": "off",
+    "eslint/class-methods-use-this": "off",
+    "eslint/prefer-destructuring": "off",
+    "eslint/require-unicode-regexp": "off",
+    "eslint/prefer-named-capture-group": "off",
+    "eslint/new-cap": "off",
+    "unicorn/numeric-separators-style": "off",
+    "unicorn/prefer-string-raw": "off",
+    "unicorn/no-await-expression-member": "off",
+    "unicorn/no-array-callback-reference": "off",
+    "unicorn/consistent-function-scoping": "off",
+    "unicorn/consistent-existence-index-check": "off",
+    "unicorn/prefer-number-coercion": "off",
+    "unicorn/custom-error-definition": "off",
+    "unicorn/prefer-string-replace-all": "off",
+    "typescript/method-signature-style": "off",
+    "typescript/array-type": "off",
+    "typescript/no-dynamic-delete": "off",
+    "import/no-named-export": "off",
+    "import/group-exports": "off",
+    "import/exports-last": "off",
+    "import/no-relative-parent-imports": "off",
+    "import/prefer-default-export": "off",
+    "import/no-named-as-default-member": "off",
+
+    // Fixes that cost more than the fault is worth, each with its reason on the line above.
+    // callers and tests match the Error these checks of file and network data throw.
+    "unicorn/prefer-type-error": "off",
+    // the value cycles in src/server come from the server split, and breaking them is a redesign of that folder.
+    "import/no-cycle": "off",
+    // a map that copies each record with one field changed is the plain form, and the loop that replaces it is longer.
+    "oxc/no-map-spread": "off",
+    // the bridges extend Node EventEmitter, whose once, off and error events EventTarget lacks.
+    "unicorn/prefer-event-target": "off",
+    // the bundle runs on Node releases where import.meta.dirname is absent.
+    "unicorn/prefer-import-meta-properties": "off",
+    // the scanners read UTF-16 units on purpose, so offsets match JavaScript string indexes.
+    "unicorn/prefer-code-point": "off",
+    // the imported names are used in the file as well as re-exported.
+    "unicorn/prefer-export-from": "off",
+    // the defaults are read-only and never mutated.
+    "unicorn/no-object-as-default-parameter": "off",
+    // the tuples are positional wire formats, and named reads would be longer.
+    "unicorn/no-unreadable-array-destructuring": "off",
+    // three folds read best as reduce.
+    "unicorn/no-array-reduce": "off",
+    // the JSON round trip is the point, since it drops what JSON drops.
+    "unicorn/prefer-structured-clone": "off",
+    // contradicts typescript/no-misused-spread on strings.
+    "unicorn/prefer-spread": "off",
+    // protocol.onerror is the SDK property, not a DOM event.
+    "unicorn/prefer-add-event-listener": "off",
+    // a two-argument then handles the rejection.
+    "promise/catch-or-return": "off",
+    // the callback is Node close callback inside an executor.
+    "promise/no-callback-in-promise": "off",
+    // the callback must return a promise without being async, which require-await refuses.
+    "promise/no-return-wrap": "off",
+    // a patched built-in keeps a descriptive function name.
+    "eslint/func-name-matching": "off",
+    // an interface has no implicit index signature, which the SDK result type needs of ToolResponse.
+    "typescript/consistent-type-definitions": "off",
+    // the type-only namespace import of bun:ffi is how its types are named without a value import.
+    "import/no-namespace": "off",
+    // each closure runs before the next iteration.
+    "eslint/no-loop-func": "off",
+    // the shared assignment needs a cast once pulled out of the branches.
+    "oxc/branches-sharing-code": "off",
+    // the loop counts UTF-16 units, which for-of would count as code points.
+    "typescript/prefer-for-of": "off"
   },
   "ignorePatterns": ["build/**", "dist/**", "node_modules/**", ".claude/**"]
 }

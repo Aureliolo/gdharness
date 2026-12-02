@@ -659,7 +659,9 @@ async function aListenerDeclinesAPortAlreadyHandedOut(): Promise<void> {
     );
     // A number held by something that took it before the listener could, as another process can take
     // a reserved port before it is bound: given up for the next one offered.
-    await new Promise<void>((ready) => listeners[1]?.listen(held, '127.0.0.1', ready));
+    await new Promise<void>((ready) => {
+      listeners[1]?.listen(held, '127.0.0.1', ready);
+    });
     const taken = [held, next];
     let offeredNext = 0;
     assert.equal(

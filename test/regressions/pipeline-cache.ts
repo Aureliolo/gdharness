@@ -415,7 +415,7 @@ export async function testASmallerDifferingPipelineFileReplacesTheKeptOne(): Pro
 /** Takes the lock a project's keep and seed share, as a live process would, and answers its release. */
 async function holdTheKeptLock(home: string): Promise<() => void> {
   const kept = join(home, 'pipeline-caches');
-  const [key] = readdirSync(kept).filter((name) => /^[0-9a-f]{16}$/.test(name));
+  const key = readdirSync(kept).find((name) => /^[0-9a-f]{16}$/.test(name));
   assert.ok(key !== undefined, 'something is kept to take the lock of');
   const lock = join(kept, `${key}.lock`);
   writeFileSync(lock, JSON.stringify({ pid: process.pid, started: await ownStart() }));

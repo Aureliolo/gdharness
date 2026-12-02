@@ -1371,7 +1371,7 @@ export async function testARenameWritesEveryFileOrNone(): Promise<void> {
 
     const second = await plan();
     // A directory where the last file is to be written, which fails the write after the others.
-    const last = second[second.length - 1];
+    const last = second.at(-1);
     assert.ok(last !== undefined);
     const blocked = { ...last, writeTo: join(project, 'blocked', 'file.gd') };
     writeFileSync(join(project, 'blocked'), 'a file where a directory has to be');
@@ -1599,11 +1599,11 @@ export async function testARenameWithNoEditorLeavesTheCacheAndTheScriptsRight():
       for (const socket of held) {
         socket.destroy();
       }
-      await new Promise<void>((closed) =>
+      await new Promise<void>((closed) => {
         silent.close(() => {
           closed();
-        }),
-      );
+        });
+      });
     }
     assert.match(readFileSync(join(project, 'loud.gd'), 'utf8'), /say\(2\)/, 'and nothing was written');
   } finally {

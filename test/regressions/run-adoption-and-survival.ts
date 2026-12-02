@@ -192,7 +192,9 @@ export async function testAPidIsNotAnIdentity(): Promise<void> {
     );
   } finally {
     held.kill();
-    await new Promise((done) => held.once('exit', done));
+    await new Promise((done) => {
+      held.once('exit', done);
+    });
   }
 
   // The dead pid, asked after the process is gone rather than about a number that was never

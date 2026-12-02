@@ -17,7 +17,7 @@ export function getLocalVersion(): string {
 
   for (const packagePath of packageCandidates) {
     try {
-      const value: unknown = JSON.parse(readFileSync(packagePath, 'utf-8'));
+      const value: unknown = JSON.parse(readFileSync(packagePath, 'utf8'));
       if (
         typeof value === 'object' &&
         value !== null &&

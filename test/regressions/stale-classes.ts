@@ -339,7 +339,7 @@ export function testEveryRemedyLeadsWithTheScan(): void {
     .filter(
       (sentence) => /(?:engine|CI run|clone)/.test(sentence) && /(?:starts? from|inherits?)/.test(sentence),
     );
-  assert.ok(aboutInheriting.length >= 1, 'the Editing section still says who inherits the cache');
+  assert.ok(aboutInheriting.length > 0, 'the Editing section still says who inherits the cache');
   for (const sentence of aboutInheriting) {
     const verb = /(?:starts? from|inherits?)/.exec(sentence)?.index ?? 0;
     assert.match(
@@ -1214,7 +1214,7 @@ export function testAStaleStaticFunctionIsNamed(): void {
     'a call on the class to an instance function is not called stale by either reading',
   );
   assert.deepEqual(
-    contradictedDiagnostics([...closingOnTheClass].reverse(), classes, sourceOf),
+    contradictedDiagnostics(closingOnTheClass.toReversed(), classes, sourceOf),
     [],
     'whichever reading arrives first',
   );

@@ -229,9 +229,9 @@ function testHarnessesSharingAFileAreWrittenOnce(): void {
 
     const shared = groups.find((group) => group.path === join(root, '.mcp.json'));
     assert.ok(shared, '.mcp.json is one group');
-    const names = shared.harnesses.map((harness) => harness.id);
+    const names = new Set(shared.harnesses.map((harness) => harness.id));
     for (const id of ['claude-code', 'copilot-cli', 'qoder', 'command-code']) {
-      assert.ok(names.includes(id), `${id} reads .mcp.json and is named on that group`);
+      assert.ok(names.has(id), `${id} reads .mcp.json and is named on that group`);
     }
 
     const grouped = groups.flatMap((group) => group.harnesses).length;

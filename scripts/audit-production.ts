@@ -77,7 +77,9 @@ async function main(): Promise<void> {
       return;
     }
     console.error(`\nThe advisory service did not answer; retrying in ${delayMs / 1000}s.`);
-    await new Promise((wait) => setTimeout(wait, delayMs));
+    await new Promise((wait) => {
+      setTimeout(wait, delayMs);
+    });
     delayMs *= 2;
   }
 }

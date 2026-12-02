@@ -441,7 +441,9 @@ export async function testTheKeeperAnswersItsDebuggersQuestions(): Promise<void>
     process.platform === 'win32'
       ? `\\\\.\\pipe\\gdharness-garbled-keeper-${process.pid}`
       : join(mkdtempSync(join(tmpdir(), 'gdharness-garbled-keeper-')), 'k.sock');
-  await new Promise<void>((settle) => garbled.listen(address, settle));
+  await new Promise<void>((settle) => {
+    garbled.listen(address, settle);
+  });
   try {
     assert.deepEqual(await askTheKeepersDebugger(address, { op: 'stack' }, 5_000), {
       unreached: 'it answered "unknown"',
@@ -839,7 +841,7 @@ export async function testTheKeeperAnswersAStop(): Promise<void> {
     failing.close();
   }
   const silent = createServer((socket) => {
-    socket.on('error', () => {});
+    socket.on('error', () => undefined);
   });
   const address =
     process.platform === 'win32'

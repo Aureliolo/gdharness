@@ -1355,7 +1355,9 @@ export async function testAnotherRunsExitIsNotThisRuns(): Promise<void> {
           'utf8',
         );
         live.kill();
-        await new Promise((settle) => live.once('close', settle));
+        await new Promise((settle) => {
+          live.once('close', settle);
+        });
         const gone: unknown = jsonOf(await call('editor_output', {}), 'editor_output');
         assert.deepEqual(
           [get(gone, 'running'), get(gone, 'exitCode'), get(gone, 'endedUnwatched')],

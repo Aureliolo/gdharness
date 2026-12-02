@@ -526,7 +526,9 @@ async function runASilenceCase(one: SilenceCase, hiddenHeadless: boolean): Promi
   });
   const holder = spawnTheEditorBeingRestarted(one, project);
   if (one.was === null && holder !== null && holder.exitCode === null) {
-    await new Promise((settle) => holder.once('exit', settle));
+    await new Promise((settle) => {
+      holder.once('exit', settle);
+    });
   }
   const run: SilenceRun = { one, project, port, server, holder, sockets: [], quitAsked: false };
   try {

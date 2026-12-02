@@ -8,7 +8,7 @@
  * program locks the same file.
  */
 
-import type { Pointer } from 'bun:ffi';
+import type * as BunFfi from 'bun:ffi';
 import { closeSync, existsSync, openSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
@@ -76,7 +76,7 @@ function heldError(): Error {
  * arm64: type and whence as shorts, then start, length, and the owner's pid, which an open file
  * description lock needs to be 0.
  */
-function isFfi(value: unknown): value is typeof import('bun:ffi') {
+function isFfi(value: unknown): value is typeof BunFfi {
   return (
     typeof value === 'object' && value !== null && 'dlopen' in value && typeof value.dlopen === 'function'
   );
@@ -126,7 +126,11 @@ function libcBinding(): Binding {
 }
 
 /** Throws the held error for EAGAIN or EACCES, which [param errnoAt] points at, else a plain one. */
-function failed(errnoAt: Pointer | bigint | null, eagain: number, readInt: (at: Pointer) => number): never {
+function failed(
+  errnoAt: BunFfi.Pointer | bigint | null,
+  eagain: number,
+  readInt: (at: BunFfi.Pointer) => number,
+): never {
   // Bun types a returned pointer as a bigint as well, which it is only when asked for one.
   const code = errnoAt === null || typeof errnoAt === 'bigint' ? 0 : readInt(errnoAt);
   if (code === eagain || code === EACCES) {

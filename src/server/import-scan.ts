@@ -367,7 +367,9 @@ async function untilTheScanIsWritten(server: GodotServer, projectPath: string): 
       if (Date.now() - started >= scanWaitMs()) {
         return { waitedMs: Date.now() - started, stillScanning: true };
       }
-      await new Promise((settle) => setTimeout(settle, 100));
+      await new Promise((settle) => {
+        setTimeout(settle, 100);
+      });
       continue;
     }
     // Measured from when the answer came back, which is no earlier than when the addon read its
@@ -395,7 +397,9 @@ async function untilTheCacheIsWritten(
     const writeDue = scanEndedAt + CACHE_WRITE_MS;
     while (Date.now() < writeDue && (cacheWrittenAt(projectPath) ?? 0) < scanEndedAt) {
       waitedForTheWrite = true;
-      await new Promise((settle) => setTimeout(settle, 50));
+      await new Promise((settle) => {
+        setTimeout(settle, 50);
+      });
     }
   }
   return {

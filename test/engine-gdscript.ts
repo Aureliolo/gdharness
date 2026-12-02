@@ -1653,10 +1653,10 @@ function checksProjectSettingOrder({ projectFile, operation }: OperationsRig): v
         }
       }
       const kept = entries.filter((entry) => entry !== '');
-      return `${head}\n\n${kept.reverse().join('\n')}`;
+      return `${head}\n\n${kept.toReversed().join('\n')}`;
     });
     const ending = /\n*$/.exec(file)?.[0] ?? '';
-    return `${preamble}\n${reversed.reverse().join('\n\n')}${ending}`;
+    return `${preamble}\n${reversed.toReversed().join('\n\n')}${ending}`;
   };
   const engineOrder = readFileSync(projectFile, 'utf8');
   writeFileSync(projectFile, turnedAround(engineOrder));
@@ -3099,7 +3099,7 @@ function checksAudioBusRefusals({
       'category',
       'enum',
     ),
-  ).map((one) => String(one));
+  ).map(String);
   assert.ok(offered.length >= 12, `the schema's categories: ${offered.join(', ')}`);
   for (const category of offered) {
     const found = operation('query_classes', { category });
@@ -6578,14 +6578,14 @@ function testTheProjectsClassesStandBesideTheEngines(godotPath: string): void {
     for (const [file, source] of Object.entries(scripts)) {
       writeFileSync(join(dir, file), source);
     }
-    const mine = ['Body', 'Circle', 'Creature', 'Dragon', 'Plain', 'Polygon', 'Shape', 'Wyvern'];
+    const mine = new Set(['Body', 'Circle', 'Creature', 'Dragon', 'Plain', 'Polygon', 'Shape', 'Wyvern']);
     const project_classes = Object.fromEntries(declaredClassLines(dir));
     const operation = (name: string, params: Record<string, unknown>): unknown =>
       runOperation(godotPath, dir, name, { ...params, project_classes });
     const names = (list: unknown): string[] =>
       asArray(list)
         .map((entry) => String(get(entry, 'name')))
-        .filter((name) => mine.includes(name));
+        .filter((name) => mine.has(name));
 
     const found = operation('query_classes', { filter: 'creature' });
     assert.deepEqual(

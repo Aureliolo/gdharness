@@ -83,7 +83,10 @@ async function run(): Promise<void> {
   }
   const { askWindows } = await import('../../src/windows-ask.js');
 
-  const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+  const sleep = (ms: number): Promise<void> =>
+    new Promise((done) => {
+      setTimeout(done, ms);
+    });
   const told = (pending: Promise<string>): Promise<string> =>
     pending.then(
       (value) => `answered ${value.trim()}`,

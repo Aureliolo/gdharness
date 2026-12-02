@@ -19,8 +19,9 @@ import { delay } from '../support/regression/waiting.js';
 export async function testTurnsRunInOrderAFailureBlocksNoneAndASettledKeyIsForgotten(): Promise<void> {
   const turns = new Turns<string>();
   const seen: string[] = [];
-  const call = (name: string, wait: number, fail = false): (() => Promise<string>) => {
-    return async () => {
+  const call =
+    (name: string, wait: number, fail = false): (() => Promise<string>) =>
+    async () => {
       seen.push(`${name} start`);
       await delay(wait);
       seen.push(`${name} end`);
@@ -29,7 +30,6 @@ export async function testTurnsRunInOrderAFailureBlocksNoneAndASettledKeyIsForgo
       }
       return name;
     };
-  };
   const first = turns.run(call('a', 30, true), 'k');
   const second = turns.run(call('b', 1), 'k');
   const beside = turns.run(call('c', 1), 'other');
@@ -109,7 +109,9 @@ export async function testATimerATestLeavesRunningIsNamedWithTheTestThatSetIt():
   clearTimeout(left);
   clearInterval(repeating);
   assert.deepEqual(mineNow(), [], 'a timer cleared is no longer open');
-  const fired = new Promise<void>((done) => setTimeout(done, 5));
+  const fired = new Promise<void>((done) => {
+    setTimeout(done, 5);
+  });
   await fired;
   assert.deepEqual(
     openTimers().filter((timer) => timer.what === 'timeout of 5ms'),

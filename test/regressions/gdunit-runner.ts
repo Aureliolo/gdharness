@@ -1604,7 +1604,7 @@ export async function testATestRunSaysHowFarItHasGot(): Promise<void> {
     );
     assert.equal(get(answerOf(asked).json, 'verdict'), 'failures', JSON.stringify(asked));
     const told = progressFor('two');
-    assert.ok(told.length >= 1, JSON.stringify(server.notifications));
+    assert.ok(told.length > 0, JSON.stringify(server.notifications));
     for (const [at, each] of told.entries()) {
       assert.ok(
         at === 0 || each.progress > (told[at - 1]?.progress ?? 0),

@@ -1119,7 +1119,7 @@ export function testAWindowsExitStatusIsNamedTheSameEverywhere(): void {
   for (const [code, name, meaning] of statuses) {
     const hex = `0x${code.toString(16).toUpperCase()}`;
     assert.equal(exitNamed(code), `${hex} (${name})`, `the judge names ${hex}`);
-    assert.equal(exitNamed(code | 0), `${hex} (${name})`, `and ${hex} signed`);
+    assert.equal(exitNamed(Math.trunc(code)), `${hex} (${name})`, `and ${hex} signed`);
     assert.equal(
       howItEnded({ exitCode: code, exitSignal: null, failure: null }),
       `exit code ${hex}, ${meaning}`,

@@ -270,7 +270,7 @@ function sentSpecOf(value: unknown): SentSpec | null {
 type Launched = { readonly pid: number; readonly keeperPid?: number } | { readonly error: string };
 
 /** Beside the bundle that imports this, which is where the build puts it. */
-export const KEEPER_SCRIPT = fileURLToPath(new URL('./keeper.js', import.meta.url));
+export const KEEPER_SCRIPT = fileURLToPath(new URL('keeper.js', import.meta.url));
 
 /** The one line a launcher or a keeper hands back up: `pid N`, `pid N keeper M`, or `error` and why. */
 export function readLaunched(printed: string): Launched {

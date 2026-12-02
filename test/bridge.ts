@@ -597,7 +597,7 @@ async function checksClassIntrospection(rig: BridgeRig): Promise<void> {
     );
     const method = inheritedFound.find((one) => get(one, 'kind') === 'method');
     assert.ok(
-      asArray(get(method, 'member', 'args')).length >= 1,
+      asArray(get(method, 'member', 'args')).length > 0,
       `with its signature: ${JSON.stringify(method)}`,
     );
     const anEnum = await payload('editor_classes', {

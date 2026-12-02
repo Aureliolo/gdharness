@@ -807,7 +807,9 @@ export async function testEditableChildrenAreOpenedAndClosedWithNoEditor(): Prom
         if (get(entry, 'instanceOf') !== undefined) {
           found[String(get(entry, 'path'))] = get(entry, 'editableChildren');
         }
-        asArray(get(entry, 'children')).forEach(walk);
+        for (const child of asArray(get(entry, 'children'))) {
+          walk(child);
+        }
       };
       walk(get(parseTextContent(await call('scene_tree', { scenePath })), 'tree'));
       return found;

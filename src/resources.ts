@@ -436,7 +436,7 @@ function readResourceText(
 
   if (parsedUri.kind === 'project-info') {
     const projectFilePath = resolveProjectFile(projectPath, 'project.godot');
-    const rawProject = readFileSync(projectFilePath, 'utf-8');
+    const rawProject = readFileSync(projectFilePath, 'utf8');
     const parsedProject = parseProjectGodot(rawProject);
 
     return {
@@ -447,7 +447,7 @@ function readResourceText(
 
   const filePath = resolveProjectFile(projectPath, parsedUri.resourcePath);
   ensureAllowedExtension(parsedUri.kind, filePath);
-  const text = readFileSync(filePath, 'utf-8');
+  const text = readFileSync(filePath, 'utf8');
 
   return {
     mimeType: parsedUri.kind === 'script' ? 'text/x-gdscript' : 'text/plain',

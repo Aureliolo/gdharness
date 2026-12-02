@@ -198,7 +198,7 @@ export function testEveryProcessStartsThroughTheHiddenSpawn(): void {
       .split(['Bun', 'spawn'].join('.'))
       .slice(1),
   );
-  assert.ok(standInStarts.length >= 1, 'the stand-in engine starts the engine it hands a start to');
+  assert.ok(standInStarts.length > 0, 'the stand-in engine starts the engine it hands a start to');
   assert.deepEqual(
     standInStarts.filter((start) => !/^\w*\([^;]*windowsHide: true/.test(start)),
     [],
@@ -251,7 +251,7 @@ export function testEveryProcessStartsThroughTheHiddenSpawn(): void {
       }
     }
   }
-  assert.ok(starts.length >= 1, `the scripts' process starts were found: ${JSON.stringify(starts)}`);
+  assert.ok(starts.length > 0, `the scripts' process starts were found: ${JSON.stringify(starts)}`);
   assert.deepEqual(consoles, [], 'a process a script starts opens no console window');
   assert.deepEqual(unchecked, [], 'a script starts programs through create_process or execute alone');
 }

@@ -598,7 +598,7 @@ function suitesOfEntry(scripts: ProjectScripts, options: TestOptions, path: stri
 export function ordered(units: readonly Unit[], order: RunOrder, selected: readonly string[]): Unit[] {
   const sorted = [...units].toSorted((a, b) => byCodeUnit(a.suite, b.suite));
   if (order === 'reversed') {
-    return sorted.reverse();
+    return sorted.toReversed();
   }
   if (order === 'named') {
     // A suite comes where the first entry naming it stands, the suites of one folder by path.
@@ -614,7 +614,7 @@ export function ordered(units: readonly Unit[], order: RunOrder, selected: reado
   const next = (): number => {
     state = (state + 0x6d2b79f5) >>> 0;
     let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
-    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed);
     return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
   };
   for (let at = sorted.length - 1; at > 0; at -= 1) {

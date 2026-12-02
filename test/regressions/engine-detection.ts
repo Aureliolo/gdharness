@@ -255,7 +255,9 @@ export async function testAnEngineThatCrashesAtStartIsAskedAgain(): Promise<void
     assert.equal(starts, 3 * VERSION_STARTS, 'two finds at once share one search');
     assert.deepEqual(together[0], together[1], 'and its answer');
 
-    const signed = versionStartOf(failure({ code: 0xc06d007f | 0, signal: null, stdout: '', stderr: '' }));
+    const signed = versionStartOf(
+      failure({ code: Math.trunc(0xc06d007f), signal: null, stdout: '', stderr: '' }),
+    );
     assert.deepEqual(
       signed,
       { kind: 'crashed', said: 'it exited 0xC06D007F and printed nothing' },

@@ -473,7 +473,10 @@ function pathGroups(realProject: string, files: readonly Reached[]): Map<string,
 /** The paths of [param files] grouped by the file they reach, built on the first lookup. */
 function reachOf(realProject: string, files: readonly Reached[]): Reach {
   let groups: Map<string, readonly string[]> | null = null;
-  const built = (): Map<string, readonly string[]> => (groups ??= pathGroups(realProject, files));
+  const built = (): Map<string, readonly string[]> => {
+    groups ??= pathGroups(realProject, files);
+    return groups;
+  };
   return {
     pathsOf: (path) => built().get(path) ?? [path],
     paths: () => built().keys(),

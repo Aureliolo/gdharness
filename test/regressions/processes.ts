@@ -431,7 +431,7 @@ export async function testChildrenAreListedWhileTheParentLives(): Promise<void> 
     ],
     { stdio: ['ignore', 'pipe', 'ignore'] },
   );
-  let child = 0;
+  let child: number;
   const met = new MetProcesses();
   try {
     assert.ok(typeof parent.pid === 'number');

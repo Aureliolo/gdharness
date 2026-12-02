@@ -40,9 +40,9 @@ export function withNearestFiles(
   const stem = (path: string): string => (path.split('/').pop() ?? path).replace(/\.[^.]*$/, '');
   // One the refusal names is the file it refuses, as a script given for a scene is. Word by word,
   // since res://brain.gd is inside res://brain.gdd.
-  const named = said.split(/[\s,;]+/).map((word) => word.replace(/[.:]+$/, ''));
+  const named = new Set(said.split(/[\s,;]+/).map((word) => word.replace(/[.:]+$/, '')));
   const namesakes = beside
-    .filter((file) => file !== wanted && stem(file) === stem(wanted) && !named.includes(file))
+    .filter((file) => file !== wanted && stem(file) === stem(wanted) && !named.has(file))
     .toSorted();
   if (namesakes.length > 0) {
     const alone = namesakes.length === 1;

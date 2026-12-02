@@ -89,13 +89,13 @@ function testNewestFirstOrdering() {
 
 /** Writes the files with the first newest, so the expected list is the order given. */
 function layDown(dir: string, names: readonly string[]) {
-  names.forEach((name, index) => {
+  for (const [index, name] of names.entries()) {
     const path = join(dir, name);
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, '');
     const at = new Date(Date.now() - (index + 1) * 60_000);
     utimesSync(path, at, at);
-  });
+  }
 }
 
 function testOnlyEnginesAreListedNotInstallersTemplatesOrArchives() {

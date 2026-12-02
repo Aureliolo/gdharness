@@ -8,8 +8,15 @@
   // stopped-engine.ts are started as processes by the fuzz properties and regressions, so nothing
   // imports them. The area files of test/regressions are loaded by name from that folder, so nothing
   // imports them either.
+  // Entries marked ! are the production entries: what the package ships and starts. The second run
+  // of `lint:dead` reads only those, under --strict, for unused files and dependencies. It does not
+  // report unused exports, because 238 exports of src are called directly by the regressions and the
+  // fuzz properties, which test the units rather than the tools around them. Making each private
+  // would leave the units out of the tests' reach, so they stay exported.
   "entry": [
-    "src/cli.ts",
+    "src/cli.ts!",
+    // Bundled beside cli.js and started by it with Node, so nothing imports it.
+    "src/keeper.ts!",
     "scripts/*.ts",
     "test/*.ts",
     "test/regressions/*.ts",
@@ -25,7 +32,7 @@
     "test/support/run-engine-once.ts",
     "test/support/stopped-engine.ts"
   ],
-  "project": ["src/**/*.ts", "scripts/**/*.ts", "test/**/*.ts"],
+  "project": ["src/**/*.ts!", "scripts/**/*.ts", "test/**/*.ts"],
   // uv is no npm package. It comes from `.github/actions/install-uv` in CI and from the setup in
   // CONTRIBUTING.md elsewhere, and its tools are pinned in uv.lock.
   "ignoreBinaries": ["uv"],

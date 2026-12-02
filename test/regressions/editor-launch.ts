@@ -2394,7 +2394,7 @@ export function testTheEditorIsOfferedWhereItCanAnswer(): void {
   const answerable = new Set(
     Object.entries(EDITOR_ANSWERS).flatMap(([tool, ops]) => Object.keys(ops).map((op) => `${tool} ${op}`)),
   );
-  assert.ok(answerable.size >= 1, 'no op has an editor side, so this compared two empty sets');
+  assert.ok(answerable.size > 0, 'no op has an editor side, so this compared two empty sets');
   assert.deepEqual([...offered].toSorted(), [...answerable].toSorted());
 }
 
@@ -2925,7 +2925,7 @@ async function theEditorFinishesScanningAndEachSceneKeptItsAdds(
     cache.includes(`GdhMany${String(classes - 1)}`),
     'the editor registered the new classes, which is the task the adds met',
   );
-  scenes.forEach((scene, which) => {
+  for (const [which, scene] of scenes.entries()) {
     const saved = readFileSync(join(project, scene), 'utf8');
     for (const name of added[which] ?? []) {
       assert.ok(
@@ -2933,5 +2933,5 @@ async function theEditorFinishesScanningAndEachSceneKeptItsAdds(
         `${scene} holds ${name}: ${saved}`,
       );
     }
-  });
+  }
 }

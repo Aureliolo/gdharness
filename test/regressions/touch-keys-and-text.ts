@@ -116,7 +116,12 @@ export async function testATouchReachesTheGameAsAFinger(): Promise<void> {
       const response = await server.request('tools/call', { name, arguments: args }, ENGINE_CALL_TIMEOUT_MS);
       return parseTextContent(response) ?? textOf(response);
     };
-    type Seen = { touches: unknown[]; drags: number[][]; buttons: unknown[]; motions: unknown[] };
+    interface Seen {
+      touches: unknown[];
+      drags: number[][];
+      buttons: unknown[];
+      motions: unknown[];
+    }
     const record = async (): Promise<Seen> => {
       const seen = get(
         plainFloats(await call('runtime_invoke', { op: 'call', nodePath: '/root/Main', method: 'record' })),
@@ -1056,8 +1061,7 @@ export async function testACallReadsThePropertiesOfWhatItReturned(): Promise<voi
     'call-properties',
     PROBE_SCENE_HEAD,
     {
-      'main.gd':
-        'extends Control\n\n' + 'func make_lamp() -> Object:\n' + '\treturn preload("res://lamp.gd").new()\n',
+      'main.gd': 'extends Control\n\nfunc make_lamp() -> Object:\n\treturn preload("res://lamp.gd").new()\n',
       'lamp.gd': 'extends RefCounted\n\nvar label: String = "lamp"\nvar weight: int = 3\n',
     },
     async (call) => {

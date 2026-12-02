@@ -168,10 +168,10 @@ export async function testAMovedNodeIsFollowedIntoTheScenesNamingIt(): Promise<v
       `[gd_scene format=3]\n\n${lamp}\n\n[node name="Other" type="Node3D"]\n\n` +
       '[node name="Top" type="Node3D" parent="."]\n\n[node name="DeskLamp" parent="Top" instance=ExtResource("1_lamp")]\n\n' +
       '[node name="Bulb" parent="Top/DeskLamp"]\nlight_energy = 3.0\n\n[editable path="Top/DeskLamp"]\n',
+    'export/.gdignore': '',
   };
   // Copies of room.tscn the engine never sees: one in a folder holding a .gdignore, as a build
   // writes, and one inside a project of its own.
-  files['export/.gdignore'] = '';
   files['export/room.tscn'] = files['room.tscn'] ?? '';
   files['nested/project.godot'] = 'config_version=5\n';
   files['nested/room.tscn'] = files['room.tscn'] ?? '';

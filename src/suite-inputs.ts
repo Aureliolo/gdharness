@@ -698,7 +698,7 @@ export class SuiteInputs {
       return null;
     }
     if (index !== -1) {
-      const fallback = /=\s*(.+)$/s.exec(parameters[index] ?? '')?.[1];
+      const fallback = /[=]\s*(.+)$/s.exec(parameters[index] ?? '')?.[1];
       const most = parameters.some((parameter) => parameter.startsWith('...'))
         ? Number.POSITIVE_INFINITY
         : parameters.length;

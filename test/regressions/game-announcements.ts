@@ -714,7 +714,7 @@ export async function testARunsEnvironmentStaysOffCommandLines(): Promise<void> 
   const server = new ServerProcess({
     env: { GODOT_PATH: godotPath, GDHARNESS_PROJECT: project, GDHARNESS_TEST_SECRET: secret },
   });
-  let game = 0;
+  let game: number;
   const met = new MetProcesses();
   try {
     writeFileSync(
@@ -882,7 +882,7 @@ export async function testARuntimeCallReachesThisServersOwnGame(): Promise<void>
           socket.write(`${JSON.stringify({ id: get(asked, 'id'), type: 'tree', game: name })}\n`);
         }
       });
-      socket.on('error', () => {});
+      socket.on('error', () => undefined);
     });
     sockets.push(answering);
     await listenOnAReservedPort(answering);

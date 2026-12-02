@@ -338,10 +338,10 @@ function withBlock(lines: readonly string[], found: readonly Range[], block: rea
   }
   const next: string[] = [];
   let cursor = 0;
-  found.forEach((range, count) => {
+  for (const [count, range] of found.entries()) {
     next.push(...lines.slice(cursor, range.from), ...(count === 0 ? block : []));
     cursor = range.to;
-  });
+  }
   next.push(...lines.slice(cursor));
   return next;
 }
@@ -386,15 +386,12 @@ export function removeToml(existing: string, entry: TomlEntry): string {
     kept.push(...lines.slice(cursor, range.from));
     cursor = range.to;
     // The block's own separator and the reader's next one are two blank lines for one gap.
-    if (
-      (kept.length === 0 || (kept[kept.length - 1] ?? '').trim() === '') &&
-      (lines[cursor] ?? 'x').trim() === ''
-    ) {
+    if ((kept.length === 0 || (kept.at(-1) ?? '').trim() === '') && (lines[cursor] ?? 'x').trim() === '') {
       cursor += 1;
     }
   }
   kept.push(...lines.slice(cursor));
-  while (kept.length > 0 && (kept[kept.length - 1] ?? '').trim() === '') {
+  while (kept.length > 0 && (kept.at(-1) ?? '').trim() === '') {
     kept.pop();
   }
   return joinText(text, kept);
@@ -429,12 +426,12 @@ export function writeYaml(existing: string, path: readonly string[], entry: unkn
   }
   try {
     document.setIn([...path], entry);
-  } catch (cause) {
-    const reason = cause instanceof Error ? cause.message : String(cause);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
     throw new Refusal(
       `The YAML config has a value where gdharness needs a mapping (${reason}), so it was not added.`,
       {
-        cause,
+        cause: error,
       },
     );
   }

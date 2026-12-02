@@ -248,7 +248,7 @@ export async function testAnAnimationBehindALinkOutIsNotSaved(): Promise<void> {
         String(get(row, 'reason')),
       ]);
       assert.deepEqual(
-        left.toSorted((a, b) => a.join().localeCompare(b.join())),
+        left.toSorted((a, b) => a.join(',').localeCompare(b.join(','))),
         [
           ['a0', behindTheLink('res://shared/walk.tres', 'res://shared/')],
           ['a1', behindTheLink('res://shared/stride.res', 'res://shared/')],

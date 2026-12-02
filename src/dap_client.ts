@@ -198,7 +198,7 @@ export class GodotDAPClient {
   private connected = false;
   /** Public so a caller can tell when the editor it is following has moved to another one. */
   readonly port: number;
-  private host: string;
+  private readonly host: string;
   /** Numbers run on across connections, so a request's seq names it for the client's life. */
   private readonly nextSeq = numbering();
   /** The held connection's requests, beside its `socket`. */
@@ -208,7 +208,7 @@ export class GodotDAPClient {
   private outputBuffer: string[] = [];
   /** Called with each console line as the adapter delivers it, for a reader that cannot poll. */
   private onOutput: ((line: string) => void) | null = null;
-  private maxOutputLines = 1000;
+  private readonly maxOutputLines = 1000;
   /** Lines pushed out of the buffer by newer ones, which nothing here holds any more. */
   private outputDropped = 0;
   /** Lines taken out of the buffer by a draining read, into the run's log. */
@@ -230,9 +230,9 @@ export class GodotDAPClient {
   /** Why the frames of the stop numbered `stop` cannot be read. See [markUnreadable]. */
   private unreadable: { stop: number; why: string } | null = null;
   /** The breakpoints set through this side, by [fileKey]: sent again before every play and kept. */
-  private breakpoints = new Map<string, Set<number>>();
+  private readonly breakpoints = new Map<string, Set<number>>();
   /** How each file is named when it is sent or answered: the spelling this side gave, or else the adapter's. */
-  private spelled = new Map<string, string>();
+  private readonly spelled = new Map<string, string>();
   /**
    * Every breakpoint the editor has told this connection about, by file, including the ones above.
    *
@@ -241,7 +241,7 @@ export class GodotDAPClient {
    * syncing on the editor names them all as a session opens, and every toggle after that, so what
    * is sent is the union. Learned per connection: the next one is told again.
    */
-  private inEditor = new Map<string, Set<number>>();
+  private readonly inEditor = new Map<string, Set<number>>();
   /** Told whenever the set this side holds changes without a call: see [setBreakpointsSink]. */
   private onBreakpointsChanged: ((held: HeldBreakpoint[]) => void) | null = null;
   private onRemovedNotHeld: ((scriptPath: string, line: number) => void) | null = null;
@@ -539,7 +539,7 @@ export class GodotDAPClient {
       case 'exited':
         this.attached = false;
         this.halt = null;
-        return;
+        break;
       default:
         break;
     }
@@ -807,8 +807,7 @@ export class GodotDAPClient {
    * one on a game already past it.
    */
   async setBreakpoint(filePath: string, line: number): Promise<DAPBody> {
-    const wanted = new Set(this.breakpoints.get(fileKey(filePath)) ?? []);
-    wanted.add(line);
+    const wanted = new Set([...(this.breakpoints.get(fileKey(filePath)) ?? []), line]);
     return await this.sendBreakpoints(filePath, wanted);
   }
 
@@ -817,7 +816,7 @@ export class GodotDAPClient {
    * a caller asking for a line to be clear is asking about the line and not about provenance.
    */
   async removeBreakpoint(filePath: string, line: number): Promise<DAPBody> {
-    const wanted = new Set(this.breakpoints.get(fileKey(filePath)) ?? []);
+    const wanted = new Set(this.breakpoints.get(fileKey(filePath)));
     wanted.delete(line);
     return await this.sendBreakpoints(filePath, wanted, line);
   }
@@ -1336,12 +1335,7 @@ const DAP_TOOL_HANDLERS = new Map<string, DAPToolHandler>([
   ],
   ['dap_step_over', (client, _args, toolName) => stepAnswer(client, toolName)],
   ['dap_step_into', (client, _args, toolName) => stepAnswer(client, toolName)],
-  [
-    'dap_get_stack_trace',
-    async (client) => {
-      return textResponse(answerJson(await client.getStackTrace()));
-    },
-  ],
+  ['dap_get_stack_trace', async (client) => textResponse(answerJson(await client.getStackTrace()))],
   ['dap_get_variables', (client, args) => variablesAnswer(client, args)],
   ['dap_evaluate', (client, args) => evaluateAnswer(client, args)],
 ]);

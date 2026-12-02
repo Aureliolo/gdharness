@@ -36,7 +36,7 @@ function rewriteBusNamed(
   to: string,
 ): { report: Record<string, unknown>; changed: string[] } {
   const quoted = (name: string): string => name.replaceAll('\\', '\\\\').replaceAll('"', '\\"');
-  const giving = [`bus = &"${quoted(from)}"`, `bus = "${quoted(from)}"`];
+  const giving = new Set([`bus = &"${quoted(from)}"`, `bus = "${quoted(from)}"`]);
   const rewritten: { file: string; lines: number[] }[] = [];
   for (const file of projectFiles(projectPath, SCENE_OR_RESOURCE_EXTENSIONS)) {
     const absolute = join(projectPath, file);
@@ -44,7 +44,7 @@ function rewriteBusNamed(
     const at: number[] = [];
     const after = lines.map((line, index) => {
       const ending = line.endsWith('\r') ? '\r' : '';
-      if (!giving.includes(line.slice(0, line.length - ending.length))) {
+      if (!giving.has(line.slice(0, line.length - ending.length))) {
         return line;
       }
       at.push(index + 1);
@@ -57,13 +57,12 @@ function rewriteBusNamed(
   }
   const namedInScripts: { file: string; line: number; text: string }[] = [];
   for (const file of projectFiles(projectPath, ['.gd'])) {
-    readFileSync(join(projectPath, file), 'utf8')
-      .split('\n')
-      .forEach((line, index) => {
-        if (line.includes(`"${from}"`)) {
-          namedInScripts.push({ file: `res://${file}`, line: index + 1, text: line.trim() });
-        }
-      });
+    const lines = readFileSync(join(projectPath, file), 'utf8').split('\n');
+    for (const [index, line] of lines.entries()) {
+      if (line.includes(`"${from}"`)) {
+        namedInScripts.push({ file: `res://${file}`, line: index + 1, text: line.trim() });
+      }
+    }
   }
   return {
     report: { rewritten, ...(namedInScripts.length > 0 ? { namedInScripts } : {}) },
