@@ -14,7 +14,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { selfTypedExports, selfTypedSentence } from '../../src/engine-leaks.js';
-import { spawnSyncHidden } from '../../src/spawn.js';
+import { handedOver, SHARES_IN, shareMarker } from '../../src/engine-shares.js';
+import { spawnHidden, spawnSyncHidden } from '../../src/spawn.js';
 import { COMPILED_SAID, failedOnPushErrors, funcOf, judgeEngine, secondsOf } from '../../src/suite-judge.js';
 import type { SuiteTimes } from '../../src/suite-plan.js';
 import { gdUnitFailsOnPushErrors } from '../../src/suite-plan.js';
@@ -585,6 +586,129 @@ export function testTheShippedRunnerRunsAFileOfSuites(): void {
       /GdUnitHtmlReporterTestSessionHook/,
       'the hook it found is turned off',
     );
+  } finally {
+    sweep(projectDir, scratch);
+  }
+}
+
+/**
+ * A reused engine keeps trying when the file of its next share is held for a moment. On Windows a
+ * scanner can open a new file with no sharing, so the engine saw the file and could not read it.
+ * The file is made by a process that holds it with no sharing for most of a second, as the engine
+ * ends its first share, and the engine still runs the share in it.
+ */
+export async function testAReusedEngineReadsAShareFileHeldForAMoment(): Promise<void> {
+  if (process.platform !== 'win32') {
+    return;
+  }
+  const godotPath = resolveGodotPath();
+  const gdunit = process.env['GDUNIT4_PATH'];
+  if (!godotPath || !gdunit || !existsSync(join(gdunit, 'bin', 'GdUnitCmdTool.gd'))) {
+    if (process.env['GDHARNESS_REQUIRE_GODOT']) {
+      throw new Error('GDHARNESS_REQUIRE_GODOT is set and GODOT_PATH or GDUNIT4_PATH names nothing usable.');
+    }
+    console.log('held share file regression skipped (Godot or gdUnit4 not found)');
+    return;
+  }
+  const projectDir = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-held-share-'));
+  const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-held-share-files-'));
+  try {
+    writeTree(projectDir, {
+      'project.godot':
+        '; Engine configuration file.\nconfig_version=5\n\n[application]\nconfig/name="Held"\n',
+      'tests/a_test.gd':
+        'extends GdUnitTestSuite\n\n\nfunc test_one() -> void:\n\tassert_bool(true).is_true()\n',
+    });
+    cpSync(gdunit, join(projectDir, 'addons', 'gdUnit4'), { recursive: true });
+    const imported = spawnSyncHidden(godotPath, ['--headless', '--path', projectDir, '--import'], {
+      encoding: 'utf8',
+      timeout: ENGINE_CALL_TIMEOUT_MS,
+    });
+    assert.equal(imported.status, 0, `${imported.stdout}${imported.stderr}`);
+    const suites = join(scratch, 'suites.txt');
+    writeFileSync(suites, 'res://tests/a_test.gd\n');
+    const shares = join(scratch, 'shares');
+    mkdirSync(shares);
+    const noReports = ['--html-report-off', '--junit-report-off'];
+    const engine = spawnHidden(
+      godotPath,
+      [
+        '--headless',
+        '--audio-driver',
+        'Dummy',
+        '--path',
+        projectDir,
+        '-s',
+        join(process.cwd(), 'src', 'godot', 'tests', 'listed.gd'),
+        '--ignoreHeadlessMode',
+        '-c',
+        '-rd',
+        'res://.godot/reports/held',
+        '-rc',
+        '1',
+        '--',
+        '--suites-in',
+        suites,
+        SHARES_IN,
+        shares,
+        ...noReports,
+      ],
+      { stdio: ['ignore', 'pipe', 'pipe'] },
+    );
+    let said = '';
+    let heldFirst = false;
+    let stopped = false;
+    const hold = (): void => {
+      const next = join(shares, 'next-1.txt');
+      const holder = spawnHidden(
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-Command',
+          "$s = [IO.File]::Open($env:HELD_FILE, 'CreateNew', 'Write', 'None'); " +
+            '$b = [Text.Encoding]::UTF8.GetBytes($env:HELD_TEXT); $s.Write($b, 0, $b.Length); ' +
+            '$s.Flush(); Start-Sleep -Milliseconds 700; $s.Close()',
+        ],
+        {
+          stdio: 'ignore',
+          env: {
+            ...process.env,
+            HELD_FILE: next,
+            HELD_TEXT: ['--suites-in', suites, ...noReports].join('\n'),
+          },
+        },
+      );
+      holder.on('error', () => undefined);
+    };
+    const heard = (chunk: Buffer): void => {
+      said += stripVTControlCharacters(chunk.toString('utf8'));
+      if (!heldFirst && said.includes(shareMarker(0))) {
+        heldFirst = true;
+        hold();
+      }
+      if (!stopped && said.includes(shareMarker(1))) {
+        stopped = true;
+        handedOver(shares, 2, null);
+      }
+    };
+    engine.stdout.on('data', heard);
+    engine.stderr.on('data', heard);
+    const status = await new Promise<number | null>((resolve) => {
+      const timer = setTimeout(() => {
+        engine.kill();
+      }, ENGINE_CALL_TIMEOUT_MS);
+      engine.on('close', (code) => {
+        clearTimeout(timer);
+        resolve(code);
+      });
+    });
+    assert.doesNotMatch(said, /could not read the next share/, said);
+    assert.equal(
+      said.split('Run Test Suite: res://tests/a_test.gd').length - 1,
+      2,
+      `the suite ran in both shares: ${said}`,
+    );
+    assert.equal(status, 0, said);
   } finally {
     sweep(projectDir, scratch);
   }

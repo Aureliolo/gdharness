@@ -107,6 +107,9 @@ const SHARE_ENDED: String = "gdharness share ended"
 const NO_MORE_SHARES: String = "stop"
 ## How often the engine looks for the file of the next share.
 const SHARE_POLL_SECONDS: float = 0.02
+## How long the engine keeps trying to read a next-share file that exists but will not open. On
+## Windows a scanner or indexer can hold a new file with no sharing for a moment.
+const SHARE_READ_RETRY_SECONDS: float = 2.0
 ## Printed in place of the start time by a share that runs in an engine already started.
 const REUSED: String = "gdharness timing: reused engine, compiled together"
 ## What a reused engine prints for each suite of a share in which it found no case.
@@ -171,15 +174,22 @@ func share_ended(code: int) -> void:
 		await create_timer(SHARE_POLL_SECONDS).timeout
 	var wanted: String = FileAccess.get_file_as_string(next_file)
 	var unread: Error = FileAccess.get_open_error()
-	var _removed: Error = DirAccess.remove_absolute(next_file)
+	var retried: float = 0.0
+	while wanted.is_empty() and retried < SHARE_READ_RETRY_SECONDS:
+		await create_timer(SHARE_POLL_SECONDS).timeout
+		retried += SHARE_POLL_SECONDS
+		wanted = FileAccess.get_file_as_string(next_file)
+		unread = FileAccess.get_open_error()
 	# An engine that cannot read the file cannot read the stop that would follow either.
 	if wanted.is_empty():
 		push_error(
 			(
-				"gdharness test could not read the next share from %s: %s"
-				% [next_file, error_string(unread)]
+				"gdharness test could not read the next share from %s after trying for %s s: %s"
+				% [next_file, SHARE_READ_RETRY_SECONDS, error_string(unread)]
 			)
 		)
+	else:
+		var _removed: Error = DirAccess.remove_absolute(next_file)
 	if wanted == NO_MORE_SHARES or wanted.is_empty():
 		_runner.exits_the_engine = true
 		quit(code)
