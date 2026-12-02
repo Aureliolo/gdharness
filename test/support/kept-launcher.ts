@@ -28,7 +28,9 @@ const started = spawnOnDesktop({ directory: scratch, scratch }, program, listOfT
 started.child.unref();
 let pid = helperPid(started.files.pid);
 for (let waited = 0; pid === undefined && waited < 60_000; waited += 20) {
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await new Promise((resolve) => {
+    setTimeout(resolve, 20);
+  });
   pid = helperPid(started.files.pid);
 }
 process.stdout.write(`pid ${String(pid)} helper ${String(started.child.pid)}\n`);

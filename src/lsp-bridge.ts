@@ -289,7 +289,9 @@ export async function runLspBridge(options: LspOptions): Promise<number> {
       break;
     }
     sayOnce(`no language server of ${options.projectPath} yet, waiting for its editor`);
-    await new Promise((settle) => setTimeout(settle, LOOK_AGAIN_MS));
+    await new Promise((settle) => {
+      setTimeout(settle, LOOK_AGAIN_MS);
+    });
   }
   note(
     [

@@ -939,7 +939,7 @@ async function withALanguageServerThatEnds<T>(
     const onThis: HeardByALanguageServer = { openedUris: [], asked: [] };
     heard.push(onThis);
     let buffer: Buffer = Buffer.alloc(0);
-    socket.on('error', () => {});
+    socket.on('error', () => undefined);
     socket.on('data', (chunk: Buffer) => {
       buffer = Buffer.concat([buffer, chunk]);
       for (let taken = takeByteFrame(buffer); taken !== null; taken = takeByteFrame(buffer)) {
@@ -958,11 +958,11 @@ async function withALanguageServerThatEnds<T>(
     for (const socket of sockets) {
       socket.destroy();
     }
-    await new Promise<void>((closed) =>
+    await new Promise<void>((closed) => {
       server.close(() => {
         closed();
-      }),
-    );
+      });
+    });
   }
 }
 

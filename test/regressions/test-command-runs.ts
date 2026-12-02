@@ -769,7 +769,8 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
     assert.ok(
       passedResult.suites.every(
         (suite, at) =>
-          suite.verdict === 'PASSED' && suite.seconds <= (passedResult.suites[at - 1]?.seconds ?? Infinity),
+          suite.verdict === 'PASSED' &&
+          suite.seconds <= (passedResult.suites[at - 1]?.seconds ?? Number.POSITIVE_INFINITY),
       ),
       `slowest first: ${JSON.stringify(passedResult.suites)}`,
     );

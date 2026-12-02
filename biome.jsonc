@@ -44,7 +44,9 @@
   "linter": {
     "enabled": true,
     "rules": {
-      "preset": "recommended",
+      "preset": "all",
+      // Every rule is on. Each one off below says why, and the ones that are off for a fault in
+      // the rule rather than a taste have the hit that shows it.
       "complexity": {
         // Off because it contradicts the type checker, which is the stronger of the two here.
         // noPropertyAccessFromIndexSignature requires obj['key'] wherever key comes from an
@@ -56,7 +58,139 @@
         "noExcessiveCognitiveComplexity": {
           "level": "error",
           "options": { "maxAllowedComplexity": 15 }
-        }
+        },
+        // bounded by the cognitive-complexity ceiling instead.
+        "noExcessiveLinesPerFunction": "off",
+        // bounded by the cognitive-complexity ceiling instead.
+        "useMaxParams": "off",
+        // the spelled-out form is the clearer one.
+        "useSimplifiedLogicExpression": "off",
+        // void marks a promise left floating on purpose.
+        "noVoid": "off",
+        // a for loop with a counter reads as a loop with a counter.
+        "useWhile": "off",
+        // contradicts oxlint typescript/consistent-return, which wants the explicit return undefined.
+        "noUselessUndefined": "off"
+      },
+      "correctness": {
+        // every module reads the process global in Bun and Node, and an import of it adds nothing.
+        "noProcessGlobal": "off",
+        // a Qwik rule, and this is no Qwik project.
+        "useQwikValidLexicalScope": "off",
+        // a Node server and CLI.
+        "noNodejsModules": "off",
+        // imports carry the .js extension the bundler resolves, and tsc checks them.
+        "useImportExtensions": "off",
+        // does not know the Bun global, which tsc types.
+        "noUndeclaredVariables": "off",
+        // reads any function named use... as a React hook.
+        "useHookAtTopLevel": "off",
+        // does not read the @types package that types ws.
+        "noUnresolvedImports": "off",
+        // a Playwright rule reading any function named describe.
+        "usePlaywrightValidDescribeCallback": "off"
+      },
+      "performance": {
+        // the loops await one engine after another on purpose.
+        "noAwaitInLoops": "off",
+        // a regex used once reads best where it is used.
+        "useTopLevelRegex": "off",
+        // deleting the key is the point: an environment variable set to undefined is the string "undefined".
+        "noDelete": "off"
+      },
+      "security": {
+        // matches long identifiers and paths, and no secret is written in this repository.
+        "noSecrets": "off"
+      },
+      "style": {
+        // The one field flagged is reassigned in a method, which the rule's own reading missed.
+        "useReadonlyClassProperties": "off",
+        // the hex strings are protocol and test data, not colours.
+        "noHexColors": "off",
+        // file length is bounded by the cognitive-complexity ceiling and lizard instead.
+        "noExcessiveLinesPerFile": "off",
+        // a module reads in the order of its subject, not exports last.
+        "useExportsLast": "off",
+        // protocol offsets, sizes and timeouts are written where they are used.
+        "noMagicNumbers": "off",
+        // the patterns match ASCII source text, and the v flag changes nothing for them.
+        "useUnicodeRegex": "off",
+        // one-use captures read by index are shorter.
+        "useNamedCaptureGroup": "off",
+        // the ternary is used throughout.
+        "noTernary": "off",
+        // a negated guard with an else reads as written.
+        "noNegationElse": "off",
+        // the sizes and offsets are grouped by meaning, not by thousands.
+        "useNumericSeparators": "off",
+        // a CLI and server reads its environment.
+        "noProcessEnv": "off",
+        // the nested forms are flat chains of one condition each.
+        "noNestedTernary": "off",
+        // `+= 1` is already the form used; the rule has no fault behind it.
+        "noIncrementDecrement": "off",
+        // a plain index or property read is shorter.
+        "useDestructuring": "off",
+        // file length is bounded by the cognitive-complexity ceiling instead.
+        "noExcessiveClassesPerFile": "off",
+        // wire and engine names keep their own spelling.
+        "useNamingConvention": "off",
+        // an interface has no implicit index signature, which the SDK result type needs of ToolResponse.
+        "useConsistentTypeDefinitions": "off",
+        // the property form is used where the value is replaced in tests.
+        "useConsistentMethodSignatures": "off",
+        // the imported names are used in the file as well as re-exported.
+        "noExportedImports": "off",
+        // methods are kept on the class for its interface.
+        "useThisInClassMethods": "off",
+        // a project of plain modules with few classes, where the default is readable.
+        "useConsistentMemberAccessibility": "off",
+        // the refusal classes take a message only.
+        "useErrorCause": "off",
+        // the two forms are used where each reads better.
+        "useConsistentArrayType": "off",
+        // a block body with one statement is kept where a comment or a later line is expected.
+        "useConsistentArrowReturn": "off",
+        // the loop counts UTF-16 units, which for-of would count as code points.
+        "useForOf": "off",
+        // one-line guards are the idiom in the parsers.
+        "useBlockStatements": "off",
+        // a template without a substitution is kept where a quote appears inside.
+        "noUnusedTemplateLiteral": "off",
+        // contradicts oxlint typescript/switch-exhaustiveness-check, which holds a switch over a union to its cases.
+        "useDefaultSwitchClause": "off",
+        // continue is a guard clause in the parsers.
+        "noContinue": "off"
+      },
+      "suspicious": {
+        // the parsers and flags read bits.
+        "noBitwiseOperators": "off",
+        // a CLI and server writes to the console.
+        "noConsole": "off",
+        // oxlint runs this rule with the type checker, which knows which arrays are strings.
+        "useArraySortCompare": "off",
+        // oxlint runs this rule with the type checker.
+        "noUnnecessaryConditions": "off",
+        // oxlint runs this rule and holds the code to it.
+        "noShadow": "off",
+        // the value cycles in src/server come from the server split, and breaking them is a redesign of that folder.
+        "noImportCycles": "off",
+        // the cases assert through shared helpers.
+        "noMisplacedAssertion": "off",
+        // the cases assert inside the branches they test.
+        "noConditionalExpect": "off",
+        // reads the helper `fit` as a focused test.
+        "noFocusedTests": "off",
+        // `== null` is the one loose comparison Biome noDoubleEquals allows, for null and undefined together.
+        "noEqualsToNull": "off",
+        // the site is read in browsers that support both features.
+        "useBaseline": "off",
+        // each closure runs before the next iteration.
+        "noLoopFunc": "off",
+        // a for-in with hasOwn over a generic record, whose keys for-of would need a cast to read.
+        "noForIn": "off",
+        // a false positive on a send callback that calls itself through the observer: line 555 of src/game-debugger.ts.
+        "noParametersOnlyUsedInRecursion": "off"
       }
     }
   },

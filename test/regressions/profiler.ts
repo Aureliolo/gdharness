@@ -306,11 +306,11 @@ async function playUnderADebugger(options: {
     said += String(chunk);
   });
   const limit = setTimeout(() => game.kill(), 30_000);
-  await new Promise<void>((done) =>
+  await new Promise<void>((done) => {
     game.on('close', () => {
       done();
-    }),
-  );
+    });
+  });
   clearTimeout(limit);
   return said;
 }
@@ -362,7 +362,9 @@ export async function testAProfileIsWrittenPastAReader(): Promise<void> {
   const heldFor = async (ms: number): Promise<ChildProcess> => await aReaderHolding(path, ms);
   const finished = async (holder: ChildProcess): Promise<void> => {
     if (holder.exitCode === null) {
-      await new Promise((settle) => holder.once('exit', settle));
+      await new Promise((settle) => {
+        holder.once('exit', settle);
+      });
     }
   };
   try {
@@ -441,7 +443,9 @@ export async function testAProfiledRunsKeeperNeverSleepsForAHeldProfile(): Promi
       `and the thread never slept for the held file: ${String(longestGapMs)}ms between two turns`,
     );
     if (reader.exitCode === null) {
-      await new Promise((settle) => reader.once('exit', settle));
+      await new Promise((settle) => {
+        reader.once('exit', settle);
+      });
     }
 
     writer.changed(summed(4));
@@ -541,7 +545,9 @@ export async function testAProfiledGameIsNotHeldByAReaderOfItsProfile(): Promise
       const waited = await call({ op: 'wait', timeoutMs: 60_000 });
       assert.match(waited, /"running": false/, `the run ended: ${waited}`);
       if (reader.exitCode === null) {
-        await new Promise((settle) => reader.once('exit', settle));
+        await new Promise((settle) => {
+          reader.once('exit', settle);
+        });
       }
       const ticks = [...readFileSync(transcript, 'utf8').matchAll(/^tick (\d+) /gmu)].map((m) =>
         Number(m[1]),
@@ -652,7 +658,9 @@ export async function testARunNoteIsNeverReadHalfWritten(): Promise<void> {
         failed(new Error(`the rewriter ended before it rewrote: ${rewrites}`));
       });
     });
-    const rewritten = new Promise((settle) => rewriter.once('close', settle));
+    const rewritten = new Promise((settle) => {
+      rewriter.once('close', settle);
+    });
     await rewriting;
     mark('rewriting');
     // The reader counts the versions it parsed, which is what says its reads overlapped rewrites. The
@@ -674,7 +682,9 @@ export async function testARunNoteIsNeverReadHalfWritten(): Promise<void> {
       said += chunk.toString();
     });
     // Closed rather than exited, which can come before what it printed has been read.
-    await new Promise((settle) => reader.once('close', settle));
+    await new Promise((settle) => {
+      reader.once('close', settle);
+    });
     mark('read');
     writeFileSync(stop, '');
     await rewritten;
@@ -1470,7 +1480,7 @@ async function checksAStoppedRunsProfile({ project, call }: ProfiledRuns): Promi
   });
   assert.match(kept, /"started": true/, kept);
   const framesBy = Date.now() + 60_000;
-  let going = '';
+  let going: string;
   for (;;) {
     going = await call({ op: 'profile', limit: 10 });
     const read = going.trimStart().startsWith('{') ? (JSON.parse(going) as unknown) : null;

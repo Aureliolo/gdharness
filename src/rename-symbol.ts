@@ -131,7 +131,7 @@ export function onDiskSpelling(path: string): string {
   let at = resolve(path);
   for (;;) {
     try {
-      return join(realpathSync.native(at), ...missing.reverse());
+      return join(realpathSync.native(at), ...missing.toReversed());
     } catch {
       const parent = dirname(at);
       if (parent === at) {
@@ -997,7 +997,7 @@ export function writeLeftAloneDetail(projectPath: string, symbol: string, detail
   const kept = readdirSync(directory)
     .filter((name) => name.endsWith('.json'))
     .toSorted()
-    .reverse();
+    .toReversed();
   for (const old of kept.slice(10)) {
     rmSync(join(directory, old), { force: true });
   }

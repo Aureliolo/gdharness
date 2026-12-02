@@ -156,8 +156,12 @@ function errorInTheMiddlePrinted(): string {
       );
     }
   }
-  lines.push(caseLine(S_TEST, 'test_b', 'PASSED', '900ms'), caseLine(S_TEST, 'test_c', 'STARTED'));
-  lines.push(caseLine(S_TEST, 'test_c', 'PASSED', '5ms'), ' Exit code: 0');
+  lines.push(
+    caseLine(S_TEST, 'test_b', 'PASSED', '900ms'),
+    caseLine(S_TEST, 'test_c', 'STARTED'),
+    caseLine(S_TEST, 'test_c', 'PASSED', '5ms'),
+    ' Exit code: 0',
+  );
   return lines.join('\r\n');
 }
 

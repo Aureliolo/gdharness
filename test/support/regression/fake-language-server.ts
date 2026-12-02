@@ -1,6 +1,5 @@
 import { once } from 'node:events';
-import type { Server } from 'node:net';
-import { createServer, type Socket } from 'node:net';
+import { createServer, type Server, type Socket } from 'node:net';
 import { get } from '../json.js';
 import type { JsonRpcMessage } from '../json-rpc.js';
 import { isRecord } from '../json-rpc.js';
@@ -154,11 +153,11 @@ export async function withFakeLanguageServer<T>(
     return await handler(portOf(server));
   } finally {
     for (const socket of sockets) socket.destroy();
-    await new Promise<void>((closed) =>
+    await new Promise<void>((closed) => {
       server.close(() => {
         closed();
-      }),
-    );
+      });
+    });
   }
 }
 
@@ -308,7 +307,7 @@ export type FramedPeerHandler = (message: Record<string, unknown>, socket: Socke
 export async function withFramedPeer<T>(
   onMessage: FramedPeerHandler,
   handler: (port: number) => Promise<T>,
-  onConnect: (socket: Socket) => void = () => {},
+  onConnect: (socket: Socket) => void = () => undefined,
 ): Promise<T> {
   const sockets = new Set<Socket>();
 
@@ -339,11 +338,11 @@ export async function withFramedPeer<T>(
     return await handler(portOf(server));
   } finally {
     for (const socket of sockets) socket.destroy();
-    await new Promise<void>((closed) =>
+    await new Promise<void>((closed) => {
       server.close(() => {
         closed();
-      }),
-    );
+      });
+    });
   }
 }
 

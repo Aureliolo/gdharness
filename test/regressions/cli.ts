@@ -574,7 +574,10 @@ export function testAStaleUpdateAnswerIsNotHandedOut(): void {
   // The window itself rather than a second copy of it, so that shortening one does not leave this
   // fixture seeding a timestamp on the other side of a boundary it no longer describes.
   const window = CACHE_MS;
-  const pending = (): Promise<string | null> => new Promise<string | null>(() => {});
+  const pending = (): Promise<string | null> =>
+    new Promise<string | null>(() => {
+      // Never settles.
+    });
 
   try {
     // The witness first: an answer inside the window is reported, so the silence below is this
@@ -642,7 +645,9 @@ export async function testAFreshServerAsksRatherThanInheritingAnAnswer(): Promis
     assert.equal(asks, 1, 'and the server asks anyway, because it has just started');
 
     // Settled, so what the registry said is taken up rather than merely requested.
-    await new Promise((settle) => setTimeout(settle, 0));
+    await new Promise((settle) => {
+      setTimeout(settle, 0);
+    });
     assert.equal(check.notice()?.latest, '0.13.36', 'the release published since is what it reports');
 
     check.refresh();
@@ -773,7 +778,10 @@ export async function testTheUpdateCheckKeepsItsCacheWithTheOthersAndDistrustsAF
       asks += 1;
       return Promise.resolve(null);
     };
-    const settle = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
+    const settle = (): Promise<void> =>
+      new Promise((done) => {
+        setTimeout(done, 0);
+      });
     const now = Date.now();
     writeFileSync(
       cacheFile(environment),
@@ -825,7 +833,10 @@ export async function testARegistryThatIsDownIsAskedOnADoublingWindow(): Promise
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-update-retry-'));
   try {
     const environment = { XDG_CACHE_HOME: root, GDHARNESS_NO_UPDATE_CHECK: '' };
-    const settle = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
+    const settle = (): Promise<void> =>
+      new Promise((done) => {
+        setTimeout(done, 0);
+      });
     for (const failure of [
       (): Promise<string | null> => Promise.resolve(null),
       (): Promise<string | null> => Promise.reject(new Error('the registry is down')),

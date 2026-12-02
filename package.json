@@ -25,7 +25,7 @@
     "lint:fix": "bun x biome check --write . && oxlint --type-aware --fix src test scripts && markdownlint-cli2 --fix",
     "lint:biome": "bun x biome check --error-on-warnings .",
     "lint:types": "oxlint --type-aware --deny-warnings src test scripts",
-    "lint:dead": "KNIP_DISABLE_RAW_TRANSFER=1 knip",
+    "lint:dead": "KNIP_DISABLE_RAW_TRANSFER=1 knip && KNIP_DISABLE_RAW_TRANSFER=1 knip --production --strict --include files,dependencies,unlisted,binaries,unresolved",
     "lint:prose": "markdownlint-cli2",
     "lint:gd": "bun scripts/gdstyle.ts --lint src/godot test/support/gd",
     "lint:gd:complexity": "uv run --locked lizard -l GDScript -C 15 -w src/godot test/support/gd",

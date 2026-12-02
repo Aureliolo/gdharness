@@ -228,7 +228,7 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     'step',
     0.001,
     'flush',
-    0.0,
+    0,
     10,
     0,
     calls,

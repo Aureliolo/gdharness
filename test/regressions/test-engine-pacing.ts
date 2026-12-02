@@ -64,7 +64,11 @@ export async function testEveryLongCallIsHeardFrom(): Promise<void> {
     },
     still,
   );
-  assert.deepEqual(busy, Array(8).fill('own'), 'a call reporting for itself is left to say its own');
+  assert.deepEqual(
+    busy,
+    Array.from({ length: 8 }, () => 'own'),
+    'a call reporting for itself is left to say its own',
+  );
 
   // And one that falls silent after reporting is heard from again an interval after its last word.
   const lapsed: string[] = [];
@@ -136,8 +140,7 @@ export async function testEveryLongCallIsHeardFrom(): Promise<void> {
       .filter((params) => params['progressToken'] === 'waiting')
       .map((params) => text(params['message']));
     assert.ok(
-      told.length >= 1 &&
-        told.every((message) => /^editor_run wait is still going, \d+s in\.$/.test(message)),
+      told.length > 0 && told.every((message) => /^editor_run wait is still going, \d+s in\.$/.test(message)),
       `a wait that says nothing of its own is told it is still going: ${JSON.stringify(told)}`,
     );
   } finally {
@@ -365,13 +368,21 @@ async function runSleepProbe(
       },
     );
     let said = '';
-    child.stdout.on('data', (chunk: Buffer) => (said += chunk.toString()));
-    child.stderr.on('data', (chunk: Buffer) => (said += chunk.toString()));
-    const exited = new Promise<number | null>((done) => child.once('close', done));
+    child.stdout.on('data', (chunk: Buffer) => {
+      said += chunk.toString();
+    });
+    child.stderr.on('data', (chunk: Buffer) => {
+      said += chunk.toString();
+    });
+    const exited = new Promise<number | null>((done) => {
+      child.once('close', done);
+    });
     const killer = setTimeout(() => child.kill(), 4 * ENGINE_CALL_TIMEOUT_MS);
     const readings: SleepProbe['readings'] = [];
     const over = { ended: false };
-    void exited.then(() => (over.ended = true));
+    void exited.then(() => {
+      over.ended = true;
+    });
     while (!over.ended) {
       const start = stampOf(join(stamps, 'start.txt'));
       if (options.sampling && start && !existsSync(join(stamps, 'end.txt'))) {

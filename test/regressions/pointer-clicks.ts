@@ -532,7 +532,7 @@ export async function testAWatchRecordsAPropertyEveryFrame(): Promise<void> {
       clockAnswer.said,
     );
     assert.ok(
-      (sets[0]?.frame ?? 0) >= 20 && (sets[1]?.frame ?? 0) >= (sets[0]?.frame ?? Infinity),
+      (sets[0]?.frame ?? 0) >= 20 && (sets[1]?.frame ?? 0) >= (sets[0]?.frame ?? Number.POSITIVE_INFINITY),
       clockAnswer.said,
     );
     const atArming = asNumber(clock[0]?.value);

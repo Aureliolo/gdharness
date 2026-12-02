@@ -1422,7 +1422,9 @@ async function writersTakeTurnsInTheOrderTheyAsked(): Promise<void> {
           const asked = writers.map((writer, index) =>
             inTurnFor(project, files[writer.file] ?? '', async () => {
               events.push(`start ${String(index)}`);
-              await new Promise((done) => setTimeout(done, writer.holdMs));
+              await new Promise((done) => {
+                setTimeout(done, writer.holdMs);
+              });
               events.push(`end ${String(index)}`);
               if (writer.fails) {
                 throw new Error(`writer ${String(index)} failed`);
@@ -1625,7 +1627,9 @@ async function theLargerKeptCacheSurvivesConcurrentKeeps(): Promise<void> {
               [child, join(root, `user-${String(index)}`), project, process.execPath, home, start],
               { stdio: 'ignore' },
             );
-            return new Promise<number | null>((done) => run.once('exit', done));
+            return new Promise<number | null>((done) => {
+              run.once('exit', done);
+            });
           });
           writeFileSync(start, '');
           assert.deepEqual(
@@ -2158,7 +2162,7 @@ function aWideFoldSpreadsNoList(): void {
   };
   const log = new GameLog();
   const lines = Array.from({ length: count }, (_, at) => `line ${String(at)}\n`).join('');
-  Array.prototype.push = function (this: unknown[], ...given: unknown[]): number {
+  Array.prototype.push = function refusingMany(this: unknown[], ...given: unknown[]): number {
     refuseMany(given);
     return push.apply(this, given);
   };
@@ -2604,7 +2608,9 @@ async function fakeGame(mode: GameMode, pid: number): Promise<FakeGame> {
       gameRespondsTo(socket, mode, id);
     });
   });
-  await new Promise<void>((listening) => server.listen(0, '127.0.0.1', listening));
+  await new Promise<void>((listening) => {
+    server.listen(0, '127.0.0.1', listening);
+  });
   const address = server.address();
   const port = typeof address === 'object' && address !== null ? address.port : 0;
   return {
@@ -2663,11 +2669,9 @@ async function everyEndOfARequestIsSaid(): Promise<void> {
       const mode = drawn.kind === 'mode' ? drawn.mode : 'silent';
       const game = await fakeGame(mode, process.pid);
       try {
-        if (drawn.kind === 'mode') {
-          await modeIsSaid(game, drawn.mode, 0);
-        } else {
-          await lateAnswerIsKept(game, drawn.how, drawn.end);
-        }
+        await (drawn.kind === 'mode'
+          ? modeIsSaid(game, drawn.mode, 0)
+          : lateAnswerIsKept(game, drawn.how, drawn.end));
       } finally {
         await game.close();
       }
@@ -2833,7 +2837,9 @@ async function lateAnswerIsKept(game: FakeGame, how: 'keep' | 'function', end: E
   } else {
     assert.match(late?.ok === false ? late.message : '', /closed the connection before answering 'slow'/);
   }
-  await new Promise((settle) => setTimeout(settle, 5));
+  await new Promise((settle) => {
+    setTimeout(settle, 5);
+  });
   assert.equal(handed.length, how === 'function' ? 1 : 0, 'a late answer is handed over once');
 }
 
@@ -2867,7 +2873,9 @@ async function eventually(done: () => boolean): Promise<void> {
   const deadline = Date.now() + 5000;
   while (!done()) {
     assert.ok(Date.now() < deadline, 'the wait ended');
-    await new Promise((settle) => setImmediate(settle));
+    await new Promise((settle) => {
+      setImmediate(settle);
+    });
   }
 }
 
@@ -2931,7 +2939,9 @@ function answeredTo(address: string, pieces: readonly string[], cutOffAfterMs: n
       void (async (): Promise<void> => {
         for (const piece of pieces) {
           socket.write(piece);
-          await new Promise((gap) => setTimeout(gap, 3));
+          await new Promise((gap) => {
+            setTimeout(gap, 3);
+          });
         }
       })();
     });
@@ -2987,9 +2997,7 @@ async function theKeeperAnswersEachConnectionOnce(): Promise<void> {
         try {
           const half = halfLine ? answeredTo(listening.address, ['sto'], 150) : Promise.resolve('');
           const answers = await Promise.all(
-            connections.map((one) => {
-              return answeredTo(listening.address, piecesOf(one), 3000);
-            }),
+            connections.map((one) => answeredTo(listening.address, piecesOf(one), 3000)),
           );
           for (const [at, one] of connections.entries()) {
             assert.equal(
@@ -3076,7 +3084,9 @@ async function holdingGame(): Promise<{
       }
     });
   });
-  await new Promise<void>((listening) => server.listen(0, '127.0.0.1', listening));
+  await new Promise<void>((listening) => {
+    server.listen(0, '127.0.0.1', listening);
+  });
   const address = server.address();
   const game = await fakeGame('silent', process.pid);
   await game.close();
@@ -3122,8 +3132,10 @@ async function noMoreThanFourConnectionsWaitForOneGame(): Promise<void> {
         let peak = 0;
         let answered = 0;
         while (answered < requests) {
-          await eventually(() => game.connections.filter((one) => !one.welcomed).length > 0);
-          await new Promise((settle) => setTimeout(settle, 15));
+          await eventually(() => game.connections.some((one) => !one.welcomed));
+          await new Promise((settle) => {
+            setTimeout(settle, 15);
+          });
           const waiting = game.connections.filter((one) => !one.welcomed).length;
           peak = Math.max(peak, waiting);
           assert.ok(waiting <= 4, `${String(waiting)} connections waiting for ${String(requests)} requests`);
@@ -3147,7 +3159,9 @@ async function noMoreThanFourConnectionsWaitForOneGame(): Promise<void> {
 async function realTick(done: () => boolean): Promise<void> {
   // Counted in turns of the event loop, since fake timers hold every clock still.
   for (let tick = 0; tick < 5_000_000 && !done(); tick += 1) {
-    await new Promise((settle) => setImmediate(settle));
+    await new Promise((settle) => {
+      setImmediate(settle);
+    });
   }
   assert.ok(done(), 'the wait ended');
 }
@@ -3174,7 +3188,9 @@ async function theHalfHourEnds(
   assert.match(neverMessage(reply, handed[0]), /No answer came within 30 minutes/);
   gameEnds(held.socket, held.id, 'answers');
   for (let turn = 0; turn < 2000; turn += 1) {
-    await new Promise((settle) => setImmediate(settle));
+    await new Promise((settle) => {
+      setImmediate(settle);
+    });
   }
   assert.equal(handed.length, how === 'keep' ? 0 : 1, 'an answer after the end is not taken');
 }
@@ -3703,7 +3719,9 @@ const BRIDGE_STEPS: Record<BridgeStep['kind'], (model: BridgeModel, step: Bridge
 
 /** Lets the bridge's own follow-ups run, then holds every request and the wire to the model. */
 async function checkBridgeModel(model: BridgeModel): Promise<void> {
-  await new Promise((settle) => setImmediate(settle));
+  await new Promise((settle) => {
+    setImmediate(settle);
+  });
   promoteBridgeCalls(model);
   const wire = bridgeWire(model);
   for (const call of model.calls) {
@@ -3859,7 +3877,9 @@ async function framedPeer(): Promise<FramedPeer> {
       }
     });
   });
-  await new Promise<void>((listening) => server.listen(0, '127.0.0.1', listening));
+  await new Promise<void>((listening) => {
+    server.listen(0, '127.0.0.1', listening);
+  });
   const address = server.address();
   return {
     port: typeof address === 'object' && address !== null ? address.port : 0,
@@ -4728,14 +4748,12 @@ function applyClassStep(scripts: ClassScript[], step: ClassStep): void {
     script.exists = true;
   } else if (step.kind === 'delete') {
     script.exists = false;
-  } else if (!script.exists) {
-    return;
-  } else if (step.kind === 'name' && (step.name === null || !taken)) {
+  } else if (script.exists && step.kind === 'name' && (step.name === null || !taken)) {
     script.name = step.name;
     script.nameFirst = step.slot % 2 === 0;
-  } else if (step.kind === 'base') {
+  } else if (script.exists && step.kind === 'base') {
     script.base = step.base;
-  } else if (step.kind === 'move') {
+  } else if (script.exists && step.kind === 'move') {
     script.folder = step.folder;
   }
 }

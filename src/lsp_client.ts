@@ -162,7 +162,7 @@ export class GodotLSPClient {
   private connected = false;
   /** Public so a caller can tell when the editor it is following has moved to another one. */
   readonly port: number;
-  private host: string;
+  private readonly host: string;
   /** Ids run on across connections, so a request's number names it for the client's life. */
   private readonly nextRequestId = numbering();
   /** The held connection's tables, beside its `socket`. */
@@ -174,9 +174,9 @@ export class GodotLSPClient {
   private rootPath: string | null = null;
   /** The project the server named as its own while answering the last initialize, or null. */
   private servedWorkspace: string | null = null;
-  private documentVersions = new Map<string, number>();
+  private readonly documentVersions = new Map<string, number>();
   /** The last ask queued on each file, which the next one waits behind. See [withDocument]. */
-  private documentTurns = new Turns<string>();
+  private readonly documentTurns = new Turns<string>();
 
   private readonly timeouts: LSPTimeouts;
   /** Whether the editor on the bridge says its language server is on this client's port. */

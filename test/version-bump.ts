@@ -102,7 +102,10 @@ async function refsAreAskedUntilAnswered(): Promise<void> {
     body: {},
   });
   assert.equal(await refState(busy.ask, repository, 'tags/v1.0.0', pause), 'present', 'a 503 is asked again');
-  assert.deepEqual(busy.asked, Array(3).fill('GET /repos/owner/name/git/ref/tags/v1.0.0'));
+  assert.deepEqual(
+    busy.asked,
+    Array.from({ length: 3 }, () => 'GET /repos/owner/name/git/ref/tags/v1.0.0'),
+  );
   assert.deepEqual(pauses, [5_000, 10_000], 'with a longer pause each time');
 
   const down = scripted(...Array.from({ length: 5 }, () => ({ status: 503, body: 'busy' })));

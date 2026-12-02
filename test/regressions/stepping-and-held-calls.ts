@@ -177,10 +177,10 @@ export async function testAnEvaluateNamesAGlobalClassThatDoesNotParse(): Promise
     // The engine lists a script's variables as its members and not its constants, which an evaluate
     // reads by name, as the tool's reference says.
     const read = await call('debug_state', { op: 'variables' });
-    const members = asArray(get(asArray(get(read.answer, 'scopes'))[1], 'variables')).map((one) =>
-      get(one, 'name'),
+    const members = new Set(
+      asArray(get(asArray(get(read.answer, 'scopes'))[1], 'variables')).map((one) => get(one, 'name')),
     );
-    assert.ok(members.includes('count') && !members.includes('LIMIT'), read.said);
+    assert.ok(members.has('count') && !members.has('LIMIT'), read.said);
     const limit = await call('debug_state', { op: 'evaluate', expression: 'LIMIT' });
     assert.equal(get(limit.answer, 'value'), '7', limit.said);
     await raisedIn('debug_state evaluate');
@@ -1067,7 +1067,7 @@ export function testAThrownNonErrorReadsAsTheFallback(): void {
   assert.equal(errorMessage(Symbol('x'), 'gone'), 'gone');
   assert.equal(errorMessage('plain'), 'plain');
   assert.equal(errorMessage(7), '7');
-  assert.equal(errorMessage(new Error('')), 'Unknown error');
+  assert.equal(errorMessage(Object.assign(new Error('x'), { message: '' })), 'Unknown error');
   assert.equal(errorCode(Object.assign(new Error('x'), { code: 'EEXIST' })), 'EEXIST');
   assert.equal(errorCode({ code: 'EEXIST' }), undefined);
   const own = new Error('kept');

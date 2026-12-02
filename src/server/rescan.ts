@@ -95,7 +95,7 @@ async function startTheRescan(
   let completedBefore: number | undefined;
   // Files whose `.uid` the editor had not taken in and was told to read again, and files on disk
   // naming one UID between them, from the call that started the scan.
-  let uidsReread: string[] = [];
+  const uidsReread: string[] = [];
   let uidsDuplicatedOnDisk: string[][] = [];
   for (;;) {
     const idle = await waitOutTheEditorsOwnScan(server, () => deadline());
@@ -113,7 +113,7 @@ async function startTheRescan(
     }
     const firstAnswer = asParams(JSON.parse(first.content[0]?.text ?? '{}'));
     completedBefore = readNumber(firstAnswer, 'scansCompletedBefore');
-    uidsReread = [...uidsReread, ...(readArray(firstAnswer, 'uidsReread') ?? []).map(String)];
+    uidsReread.push(...(readArray(firstAnswer, 'uidsReread') ?? []).map(String));
     const duplicated = readArray(firstAnswer, 'uidsDuplicatedOnDisk');
     if (duplicated !== undefined) {
       uidsDuplicatedOnDisk = duplicated.map((group) => (Array.isArray(group) ? group.map(String) : []));
@@ -121,7 +121,9 @@ async function startTheRescan(
     if (firstAnswer['started'] !== false || Date.now() >= deadline()) {
       break;
     }
-    await new Promise((settle) => setTimeout(settle, 100));
+    await new Promise((settle) => {
+      setTimeout(settle, 100);
+    });
   }
   return await settleTheRescan(server, args, call, {
     before,
@@ -167,7 +169,9 @@ async function waitOutTheEditorsOwnScan(
       break;
     }
     wasBusy = true;
-    await new Promise((settle) => setTimeout(settle, 100));
+    await new Promise((settle) => {
+      setTimeout(settle, 100);
+    });
   }
   return { waitedMs: wasBusy ? Date.now() - busySince : 0, stalledMs };
 }
@@ -194,7 +198,9 @@ async function untilTheScanSettles(
   let looked = false;
   while (!looked || Date.now() < deadline()) {
     looked = true;
-    await new Promise((settle) => setTimeout(settle, 100));
+    await new Promise((settle) => {
+      setTimeout(settle, 100);
+    });
     const status = await rescanStatus(server, args);
     if (status === null) {
       busy = true;
@@ -272,7 +278,9 @@ async function settleTheRescan(
   ) {
     const until = Date.now() + CACHE_WRITE_MS;
     while (Date.now() < until && cacheWrittenAt(projectPath) === writtenBefore) {
-      await new Promise((settle) => setTimeout(settle, 100));
+      await new Promise((settle) => {
+        setTimeout(settle, 100);
+      });
     }
   }
 

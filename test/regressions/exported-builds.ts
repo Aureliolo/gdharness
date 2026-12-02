@@ -370,7 +370,7 @@ async function anOutsideBuildAcrossAReconnect(mode: 'next' | 'keeperGone' | 'sam
     async (name: string, args: Record<string, unknown>): Promise<JsonRpcMessage> =>
       await server.request('tools/call', { name, arguments: { projectPath: project, ...args } }, 60_000);
   const met = new MetProcesses();
-  let pid = 0;
+  let pid: number;
   const first = new ServerProcess({ env });
   let next: ServerProcess | null = null;
   try {
@@ -546,7 +546,7 @@ export async function testAnExportedBuildIsStartedAndStopped(): Promise<void> {
   const server = new ServerProcess({
     env: { GDHARNESS_PROJECT: project, GDHARNESS_RUNTIME_DIR: runtimeDir, GODOT_PATH: '' },
   });
-  let pid = 0;
+  let pid: number;
   const met = new MetProcesses();
   try {
     await server.initialize('regression-test');

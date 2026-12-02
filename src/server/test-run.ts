@@ -263,7 +263,7 @@ export function elsewhereIn(projectPath: string, asked: string): string {
     return '';
   }
   const root = (wanted.split('/')[0] ?? '').toLowerCase();
-  let near: string[] = [];
+  let near: string[];
   try {
     near = readdirSync(projectPath, { withFileTypes: true })
       .filter((entry) => entry.isDirectory() && entry.name.toLowerCase() !== root)
@@ -419,7 +419,7 @@ interface RanEngine {
 /** What the engine that answered [param json] for [param half] had finished. */
 function ranEngineOf(half: OperationParams, json: Record<string, unknown>): RanEngine {
   const paths = readStringArray(half, 'path') ?? [];
-  const absent = new Set(readStringArray(json, 'missing') ?? []);
+  const absent = new Set(readStringArray(json, 'missing'));
   const failedList = Array.isArray(json['failed']) ? json['failed'] : [];
   const suites = Array.isArray(json['suites']) ? json['suites'] : [];
   return {
@@ -979,7 +979,7 @@ async function testSelected(server: GodotServer, run: TestCollected): Promise<To
   // As gdharness test deals them, so a suite passing there is not failed here for running without
   // the window it was given there: a scene that sets itself up only off the headless display
   // server answered six errors pointing at the game. A suite left out whole by ignore is not run.
-  const leftOut = new Set(readStringArray(args, 'ignore') ?? []);
+  const leftOut = new Set(readStringArray(args, 'ignore'));
   const needs = windowNeedsOf(scripts, selection.value?.suites ?? asked);
   const casesOf = (path: string): readonly string[] =>
     selection.value === null

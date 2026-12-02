@@ -60,7 +60,7 @@ export async function testARunOutlivesItsServersTree(): Promise<void> {
   const env = { GODOT_PATH: godotPath, GDHARNESS_PROJECT: project, GDHARNESS_RUNTIME_DIR: runtime };
   const first = new ServerProcess({ env });
   let second: ServerProcess | null = null;
-  let game = 0;
+  let game: number;
   const met = new MetProcesses();
   try {
     writeFileSync(
@@ -346,7 +346,14 @@ export async function testAnExitTimeIsTakenOnlyWhereItCanBeTheGames(): Promise<v
   assert.equal(await exitDateOf(told(null), 1000, 9000), 9000, 'nor none');
   const started = Date.now();
   assert.equal(
-    await exitDateOf(new Promise<number | null>(() => undefined), 1000, 9000, 100),
+    await exitDateOf(
+      new Promise<number | null>(() => {
+        // Never settles.
+      }),
+      1000,
+      9000,
+      100,
+    ),
     9000,
     'one never told is not waited for past the limit',
   );
@@ -594,7 +601,7 @@ async function assertARunFollowsTheGamesRestartIntoItsSuccessor(
       .split('\n')
       .filter((line) => line.includes(basename(godotPath)))
       .join('\n');
-    let writing = 'unread';
+    let writing: string;
     try {
       writing = readlinkSync(`/proc/${String(one.successor)}/fd/1`);
     } catch (error) {

@@ -252,7 +252,7 @@ export function readRun(printed: string, reports?: readonly TestReport[]): RunPr
     judged: _judged,
     declaredErrors: _declaredErrors,
     ...read
-  } = readRunLines(lines, Infinity, undefined, reports);
+  } = readRunLines(lines, Number.POSITIVE_INFINITY, undefined, reports);
   return { lines, ...read };
 }
 
@@ -971,7 +971,7 @@ export class SuiteCuts {
       return;
     }
     try {
-      for (let size = fstatSync(fd).size; this.taken < size; ) {
+      for (const size = fstatSync(fd).size; this.taken < size; ) {
         const chunk = bytesAt(fd, this.taken, Math.min(TAKE_BYTES, size - this.taken));
         if (chunk.length === 0) {
           break;
@@ -1939,7 +1939,7 @@ function owedKey(path: string, during: string, warning: boolean): string {
 /** The texts [param expected] declares for [param during] of the suite at [param path], or none. */
 function declaredTexts(expected: Expected, path: string, during: string, warning: boolean): string[] {
   const texts: unknown = (warning ? expected.warnings : expected.errors)[path]?.[funcOf(during)];
-  return Array.isArray(texts) ? texts.map((text: unknown) => String(text)) : [];
+  return Array.isArray(texts) ? texts.map(String) : [];
 }
 
 /**
@@ -1992,9 +1992,7 @@ class DeclaredErrors {
     if (texts === undefined) {
       const declared = (warning ? this.expected.warnings : this.expected.errors)[path] ?? {};
       texts = new Set(
-        Object.values(declared).flatMap((one: unknown) =>
-          Array.isArray(one) ? one.map((each: unknown) => String(each)) : [],
-        ),
+        Object.values(declared).flatMap((one: unknown) => (Array.isArray(one) ? one.map(String) : [])),
       );
       this.anyCase.set(key, texts);
     }

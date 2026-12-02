@@ -318,7 +318,7 @@ export function walkProject(start: string, options: WalkOptions = {}): ProjectWa
     leftOut,
   };
   const atRoot = realInside === null || realInside === realStart;
-  const folders = function* (): Generator<WalkedFolder> {
+  const folders = function* folders(): Generator<WalkedFolder> {
     let standing: Map<string, Standing> | null = null;
     for (const raw of foldersOf(
       plan,

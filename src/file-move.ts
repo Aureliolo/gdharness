@@ -551,7 +551,7 @@ function rollBack(staged: readonly string[], undo: (() => void)[]): void {
   for (const staging of staged) {
     rmSync(staging, { force: true });
   }
-  for (const step of undo.reverse()) {
+  for (const step of undo.toReversed()) {
     try {
       step();
     } catch {

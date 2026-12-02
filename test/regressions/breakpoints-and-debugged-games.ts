@@ -378,7 +378,7 @@ async function withAnEngineBesideAnEditorOfAnotherProject(
         const openEditor = async (): Promise<void> => {
           const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
           editor.socket = socket;
-          socket.on('error', () => {});
+          socket.on('error', () => undefined);
           await new Promise<void>((settle, reject) => {
             socket.once('open', () => {
               settle();

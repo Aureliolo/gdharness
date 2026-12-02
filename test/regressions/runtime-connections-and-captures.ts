@@ -11,8 +11,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import type { Server } from 'node:net';
-import { createConnection, createServer, type Socket } from 'node:net';
+import { createConnection, createServer, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { helperFailure, helperStep } from '../../src/desktop.js';
@@ -336,7 +335,7 @@ export async function testAGameThatDoesNotWelcomeIsRefused(): Promise<void> {
           );
         }
       });
-      socket.on('error', () => {});
+      socket.on('error', () => undefined);
     });
   const ask = async (welcomes: boolean): Promise<unknown> => {
     const game = answering(welcomes);
@@ -392,7 +391,7 @@ export async function testAGameWelcomingAnotherProtocolIsRefused(): Promise<void
           socket.write(`${JSON.stringify({ id: get(asked, 'id'), type: 'pong' })}\n`);
         }
       });
-      socket.on('error', () => {});
+      socket.on('error', () => undefined);
     });
     try {
       await listenOnAReservedPort(game);
@@ -470,7 +469,7 @@ export async function testAGameOnEveryInterfaceIsReached(): Promise<void> {
           socket.write(`${JSON.stringify({ id: get(asked, 'id'), type: 'pong' })}\n`);
         }
       });
-      socket.on('error', () => {});
+      socket.on('error', () => undefined);
     });
     const holder = spawnHidden(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
     const server = new ServerProcess({
@@ -545,7 +544,7 @@ export async function testCallsSentTogetherWaitTheirTurnAtTheGame(): Promise<voi
   const seen = { waiting: 0, mostWaiting: 0, answered: 0, slow: 0, taking: true };
   const game = createServer((socket) => {
     socket.setEncoding('utf8');
-    socket.on('error', () => {});
+    socket.on('error', () => undefined);
     seen.waiting += 1;
     seen.mostWaiting = Math.max(seen.mostWaiting, seen.waiting);
     if (!seen.taking) {
@@ -815,7 +814,7 @@ async function fillTheQueueOfTheHoldingEngine(
   }
   for (let more = 0; more < 24; more += 1) {
     const socket = createConnection({ port, host: '127.0.0.1' });
-    socket.on('error', () => {});
+    socket.on('error', () => undefined);
     queued.push(socket);
   }
 }
@@ -874,7 +873,7 @@ export async function testACaptureTheWaitRanOutOnKeepsItsFolder(): Promise<void>
   writeFileSync(join(project, 'project.godot'), 'config_version=5\n');
   const runtimeDir = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-late-capture-rt-'));
   const saved: { into: string; folderWasThere: boolean | null } = { into: '', folderWasThere: null };
-  let answered: () => void = () => {};
+  let answered: () => void = () => undefined;
   const lateAnswer = new Promise<void>((settle) => {
     answered = settle;
   });
@@ -905,7 +904,7 @@ export async function testACaptureTheWaitRanOutOnKeepsItsFolder(): Promise<void>
         }, 1_500);
       }
     });
-    socket.on('error', () => {});
+    socket.on('error', () => undefined);
   });
   const holder = spawnHidden(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
   const server = new ServerProcess({
@@ -1047,7 +1046,7 @@ export async function testACaptureSendsTheSmallerPicture(): Promise<void> {
         answerACaptureWithTwoFiles(socket, request, jpeg, png, elsewhere);
       }
     });
-    socket.on('error', () => {});
+    socket.on('error', () => undefined);
   });
   const holder = spawnHidden(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
   const server = new ServerProcess({
@@ -1189,7 +1188,7 @@ export async function testRuntimeConnectedIsAboutThisProjectsGames(): Promise<vo
           socket.write(`${JSON.stringify({ id: get(asked, 'id'), type: 'pong' })}\n`);
         }
       });
-      socket.on('error', () => {});
+      socket.on('error', () => undefined);
     });
     listening.push(answering);
     await listenOnAReservedPort(answering);
@@ -1306,7 +1305,7 @@ export async function testACallBesideAnotherOnTheGameSaysSo(): Promise<void> {
           answerAsAGameBesideAnother(socket, asked, ONE_PIXEL_PNG);
         }
       });
-      socket.on('error', () => {});
+      socket.on('error', () => undefined);
     });
     listening.push(answering);
     await listenOnAReservedPort(answering);

@@ -154,7 +154,10 @@ if (import.meta.main) {
     process.exit(1);
   }
   const ask = askGitHub(token);
-  const pause: Pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const pause: Pause = (ms) =>
+    new Promise((resolve) => {
+      setTimeout(resolve, ms);
+    });
   try {
     console.log(
       command === 'state'

@@ -1306,7 +1306,9 @@ function localNamesOf(code: string, lines: Lines, body: ClassBody): Set<string> 
         members.add(`${lines.positionOf(declared.offset).line}:${declared.name}`);
       }
     }
-    one.inner.forEach(addMembers);
+    for (const nested of one.inner) {
+      addMembers(nested);
+    }
   };
   addMembers(body);
   const names = new Set<string>();

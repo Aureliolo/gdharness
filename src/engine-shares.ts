@@ -73,7 +73,7 @@ export function shareText(log: string, from: number, to?: number): string {
   // Only the share's bytes are read, since a log of several shares can pass what one read holds.
   const fd = openSync(log, 'r');
   try {
-    const end = Math.min(to ?? Infinity, fstatSync(fd).size);
+    const end = Math.min(to ?? Number.POSITIVE_INFINITY, fstatSync(fd).size);
     const text = withoutMarkers(bytesAt(fd, from, Math.max(0, end - from)).toString('utf8'));
     return from === 0
       ? text

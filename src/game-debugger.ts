@@ -1508,7 +1508,7 @@ export class GameDebugger {
 
   /** The refusal for [param frame] when [param frames] has no such frame, or null when it does. */
   private static noFrame(frames: readonly DebugFrame[], frame: number): DebugAnswer | null {
-    if (frames.find((each) => each.id === frame) !== undefined) {
+    if (frames.some((each) => each.id === frame)) {
       return null;
     }
     return {

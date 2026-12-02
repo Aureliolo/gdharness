@@ -78,7 +78,7 @@ export async function testAReferencesRequestIsGivenItsOwnTime(): Promise<void> {
         const started = performance.now();
         const error = await asked.then(
           () => null,
-          (thrown: unknown) => thrown,
+          (error_: unknown) => error_,
         );
         return { error, ms: performance.now() - started };
       };

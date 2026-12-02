@@ -319,20 +319,18 @@ async function applyBreakpoint(server: GodotServer, call: BreakpointCall): Promi
       return answered;
     }
     answer = asParams(JSON.parse(answered.content[0]?.text ?? '{}'));
-  } else {
+  } else if (op === 'set') {
     // Held here for whoever plays next: a game this server starts takes them as it starts, and
     // an editor that connects is given them before its first play.
-    if (op === 'set') {
-      session.holdBreakpoints([{ scriptPath, lines: [line] }]);
-      answer = { set: true };
-    } else {
-      answer = session.forgetBreakpoint(scriptPath, line)
-        ? { removed: true }
-        : {
-            removed: false,
-            why: `No breakpoint was held on line ${line} of res://${located.relativePath}, so there was nothing to remove. held lists the ones that are.`,
-          };
-    }
+    session.holdBreakpoints([{ scriptPath, lines: [line] }]);
+    answer = { set: true };
+  } else {
+    answer = session.forgetBreakpoint(scriptPath, line)
+      ? { removed: true }
+      : {
+          removed: false,
+          why: `No breakpoint was held on line ${line} of res://${located.relativePath}, so there was nothing to remove. held lists the ones that are.`,
+        };
   }
   return await breakpointResponse(server, call, editor, answer);
 }

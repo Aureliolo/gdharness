@@ -119,7 +119,7 @@ export class HelpedChild extends RelayedChild {
   private watchdog: NodeJS.Timeout | undefined;
   private watching: NodeJS.Timeout | undefined;
   private abort: (() => void) | undefined;
-  private signal: AbortSignal | undefined;
+  private readonly signal: AbortSignal | undefined;
 
   constructor(plan: StreamPlan, signal?: AbortSignal) {
     super();

@@ -398,7 +398,7 @@ export interface CommandLineRead {
  * of them (OS.get_cmdline_args() answered ["--editor"] under --import and under --quit-after alike,
  * measured on 4.7.2), so whether a run that connects is an editor is read here from its command line.
  */
-const ONE_SHOT_OPTIONS: readonly string[] = [
+const ONE_SHOT_OPTIONS: ReadonlySet<string> = new Set([
   '--import',
   '--quit',
   '--quit-after',
@@ -418,7 +418,7 @@ const ONE_SHOT_OPTIONS: readonly string[] = [
   '--validate-extension-api',
   '--convert-3to4',
   '--validate-conversion-3to4',
-];
+]);
 
 /**
  * Godot's Windows console build, by name: `X_console.exe` is a wrapper that starts `X.exe` beside
@@ -484,7 +484,7 @@ export function readCommandLine(command: string): CommandLineRead {
     executable,
     projectPath,
     editor: words.some((word) => word === '-e' || word === '--editor'),
-    oneShot: words.find((word) => ONE_SHOT_OPTIONS.includes(word)) ?? null,
+    oneShot: words.find((word) => ONE_SHOT_OPTIONS.has(word)) ?? null,
   };
 }
 

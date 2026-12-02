@@ -105,7 +105,10 @@ const DOWNLOAD_WAITS_MS = [2_000, 4_000, 8_000, 16_000, 32_000] as const;
 export async function download(
   url: string,
   fetching: (url: string) => Promise<Response> = (target) => fetch(target, { redirect: 'follow' }),
-  waiting: (ms: number) => Promise<void> = (ms) => new Promise((wake) => setTimeout(wake, ms)),
+  waiting: (ms: number) => Promise<void> = (ms) =>
+    new Promise((wake) => {
+      setTimeout(wake, ms);
+    }),
 ): Promise<Buffer> {
   let lastFailure: unknown = null;
 
@@ -116,11 +119,11 @@ export async function download(
     }
     try {
       return await fetchOnce(url, fetching);
-    } catch (failure) {
-      lastFailure = failure;
+    } catch (error) {
+      lastFailure = error;
       const next = DOWNLOAD_WAITS_MS[attempt];
       console.error(
-        `attempt ${attempt + 1} of ${DOWNLOAD_WAITS_MS.length + 1} failed: ${reasonOf(failure)}` +
+        `attempt ${attempt + 1} of ${DOWNLOAD_WAITS_MS.length + 1} failed: ${reasonOf(error)}` +
           (next === undefined ? '' : `; trying again in ${next / 1000}s`),
       );
     }

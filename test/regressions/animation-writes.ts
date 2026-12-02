@@ -219,9 +219,9 @@ export async function testAnAnimationsKeysAndLengthAreWrittenWithNoEditor(): Pro
     await written({ op: 'add_state', animTreePath: 'Tree', stateName: 'Idle', animationName: 'moves/idle' });
     await written({ op: 'connect_states', animTreePath: 'Tree', fromState: 'Spin', toState: 'Idle' });
     const states = parseTextContent(await call({ op: 'read_states', animTreePath: 'Tree' }));
-    const named = asArray(get(states, 'states')).map((state) => get(state, 'stateName'));
+    const named = new Set(asArray(get(states, 'states')).map((state) => get(state, 'stateName')));
     for (const name of ['Spin', 'Idle']) {
-      assert.ok(named.includes(name), JSON.stringify(states));
+      assert.ok(named.has(name), JSON.stringify(states));
       assert.match(fileOf('moves.tscn'), new RegExp(`states/${name}/node = SubResource`));
     }
     assert.equal(asArray(get(states, 'transitions')).length, 1, JSON.stringify(states));

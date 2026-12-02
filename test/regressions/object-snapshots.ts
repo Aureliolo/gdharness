@@ -89,8 +89,13 @@ function standInSnapshot(count: number, script: string, kind: 'ref_count' | 'nod
  */
 export function testAnInnerClassIsCountedUnderItsNativeClass(): void {
   const snapshotOf = (inner: number): Buffer => {
-    const all: unknown[] = [{ mem_usage: 1 }];
-    all.push(1, 'Node', [['script', 24, 17, 'Script', 6, 'res://main.gd']], { node_name: 'Main' });
+    const all: unknown[] = [
+      { mem_usage: 1 },
+      1,
+      'Node',
+      [['script', 24, 17, 'Script', 6, 'res://main.gd']],
+      { node_name: 'Main' },
+    ];
     for (let at = 0; at < inner; at += 1) {
       all.push(
         at + 2,
@@ -292,7 +297,9 @@ export async function testASnapshotTellsAnEngineWithoutItFromABusyGame(): Promis
       }
       // What was sent before the request was read, still on its way as the request goes out.
       if (kind === 'busy' && message === 'snapshot:request_prepare_snapshot') {
-        Array.from({ length: 5 }).forEach(frame);
+        for (let sent = 0; sent < 5; sent += 1) {
+          frame();
+        }
       }
     };
     const stream = new DebuggerStream();

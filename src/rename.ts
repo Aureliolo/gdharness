@@ -229,7 +229,7 @@ export class ClassGraph {
   /** The native class at the bottom of [param id]'s chain, or null where the chain is broken. */
   nativeBase(id: ClassId): string | null {
     const chain = [id, ...this.ancestors(id)];
-    return this.nodes.get(chain[chain.length - 1] ?? id)?.native ?? null;
+    return this.nodes.get(chain.at(-1) ?? id)?.native ?? null;
   }
 
   /** [param id] and every class inheriting from it. */
@@ -1543,7 +1543,10 @@ export function joinedByTheDisk(args: JoinArguments): void {
     const parts = path.slice('res://'.length).split('/').filter(Boolean);
     return parts.length < 2 ? 'res://' : `res://${parts.slice(0, -1).join('/')}`;
   };
-  type Moved = { path: string; goesTo: string };
+  interface Moved {
+    path: string;
+    goesTo: string;
+  }
   const group = <T>(map: Map<string, T[]>, key: string, one: T): void => {
     const found = map.get(key);
     if (found === undefined) {
@@ -1778,7 +1781,7 @@ function splice(body: string, root: number, original: Reading, plain: boolean): 
     .map((name, at) => (at < fresh.length - 1 || tail > 0 ? name + separator : name))
     .join('');
   const from = root + (own[head]?.start ?? 0);
-  const to = tail > 0 ? root + (own[own.length - tail]?.start ?? 0) : original.text.length;
+  const to = tail > 0 ? root + (own.at(-tail)?.start ?? 0) : original.text.length;
   const at = (index: number): Span => original.spans[index] ?? [original.text.length, original.text.length];
   // The first changed character starts the splice and the last one ends it, so a line continuation
   // beside the changed part stays with the text that is kept.
@@ -2034,7 +2037,7 @@ export function applyRewrites(rewrites: readonly Rewrite[]): void {
       done.push({ rewrite, movedUid: writeRewrite(rewrite) });
     }
   } catch (error) {
-    for (const { rewrite, movedUid } of done.reverse()) {
+    for (const { rewrite, movedUid } of done.toReversed()) {
       putBack(rewrite, movedUid);
     }
     throw error;

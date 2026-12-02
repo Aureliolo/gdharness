@@ -625,7 +625,7 @@ export function displayPath(harness: Harness, platform: NodeJS.Platform = proces
 }
 
 /** The two variables the install decides. Everything else in an entry belongs to somebody else. */
-const OURS: readonly string[] = ['GODOT_PATH', 'GDHARNESS_PROJECT'];
+const OURS: ReadonlySet<string> = new Set(['GODOT_PATH', 'GDHARNESS_PROJECT']);
 
 /**
  * The environment for the entry: whatever was already there, with the two the install owns over it.
@@ -641,7 +641,7 @@ function environmentFor(launch: Launch, held: unknown): Record<string, string> {
   const kept: Record<string, string> = {};
   if (isRecord(held)) {
     for (const [name, value] of Object.entries(held)) {
-      if (typeof value === 'string' && !OURS.includes(name)) {
+      if (typeof value === 'string' && !OURS.has(name)) {
         kept[name] = value;
       }
     }
@@ -1190,8 +1190,8 @@ export function connect(harness: Harness, projectPath: string, launch: Launch): 
   if (held.trim() !== '') {
     try {
       existing = JSON.parse(held);
-    } catch (cause) {
-      throw new Refusal(`${path} is not valid JSON, so gdharness was not added to it.`, { cause });
+    } catch (error) {
+      throw new Refusal(`${path} is not valid JSON, so gdharness was not added to it.`, { cause: error });
     }
   }
   const container = reach(existing, harness.container);

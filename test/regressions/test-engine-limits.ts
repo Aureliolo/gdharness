@@ -327,7 +327,9 @@ export async function testAnEngineIsHeldToTheProcessorsAsked(): Promise<void> {
         files,
       );
       const helper = spawnHidden(wrapper.command, wrapper.args, { stdio: 'ignore' });
-      const ended = new Promise<number | null>((settle) => helper.once('exit', settle));
+      const ended = new Promise<number | null>((settle) => {
+        helper.once('exit', settle);
+      });
       try {
         const until = Date.now() + 60_000;
         while (!existsSync(ran) && !existsSync(files.error) && Date.now() < until) {

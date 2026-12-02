@@ -27,7 +27,10 @@ import { headlessOperation } from './headless-ops.js';
 import { checkedProject, chosenEngine, type EngineChoice, isDirectory } from './project-checks.js';
 import { compileScripts } from './script-diagnostics.js';
 
-type Section = { operation: string; params: (args: OperationParams, detailed: boolean) => OperationParams };
+interface Section {
+  operation: string;
+  params: (args: OperationParams, detailed: boolean) => OperationParams;
+}
 
 /**
  * The sections project_info can add, each a headless operation, with what it is asked.

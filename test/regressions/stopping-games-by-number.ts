@@ -596,7 +596,7 @@ export async function testAGameNoNoteNamesIsStoppedByItsNumber(): Promise<void> 
   // editor's pid in its environment. A game it starts is not that editor's, and announced as its.
   const first = new ServerProcess({ env: { ...env, GDHARNESS_EDITOR_PID: String(bystander.pid ?? 0) } });
   let second: ServerProcess | null = null;
-  let game = 0;
+  let game: number;
   const met = new MetProcesses();
   try {
     writeFileSync(

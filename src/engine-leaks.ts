@@ -226,8 +226,7 @@ export function selfTypedSentence(found: readonly SelfTypedExport[]): string | u
     return undefined;
   }
   const listed = found.map((one) => `${one.script} (${one.className}.${one.property})`);
-  const named =
-    listed.length === 1 ? listed[0] : `${listed.slice(0, -1).join(', ')} and ${listed[listed.length - 1]}`;
+  const named = listed.length === 1 ? listed[0] : `${listed.slice(0, -1).join(', ')} and ${listed.at(-1)}`;
   const one = found.length === 1;
   return (
     `Godot never frees a script exporting an array or dictionary typed with its own class once a run ` +

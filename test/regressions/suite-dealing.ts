@@ -595,7 +595,9 @@ export async function testACutRunIsDrivenThroughItsEngines(): Promise<void> {
   const spanned: unknown[] = [];
   const slowEngine = async (given: OperationParams, abort?: AbortController): Promise<ToolResponse> => {
     spanned.push(given['timeoutMs']);
-    await new Promise((settle) => setTimeout(settle, 60));
+    await new Promise((settle) => {
+      setTimeout(settle, 60);
+    });
     abort?.abort();
     return reply({ passed: true, tests: 1 });
   };
@@ -1279,7 +1281,9 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
     const turned = await inTurns([30, 10, 20, 5], 2, async (wait, index) => {
       going += 1;
       most = Math.max(most, going);
-      await new Promise((settle) => setTimeout(settle, wait));
+      await new Promise((settle) => {
+        setTimeout(settle, wait);
+      });
       going -= 1;
       return `${String(index)}:${String(wait)}`;
     });

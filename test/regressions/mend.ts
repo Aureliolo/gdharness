@@ -727,8 +727,34 @@ export function testTwinUidsSettleAsTheEditorScans(): void {
     assert.equal(run.status, 0, `the project should import: ${run.stdout}\n${run.stderr}`);
 
     // Names that part every step of the comparison, sorted by the engine and by the port.
-    const names = ['_a', '.b', 'a10', 'a9', 'A2', 'a01', 'a1', 'b', 'é', 'É', 'ß', '..x', 'a_b', 'a-b'];
-    names.push('__z', 'Z', 'x.gd', 'x.gd.tscn', 'x.gd.uid', 'v007', 'v7a', '_.c', '9', 'Ab', 'aB', 'ab');
+    const names = [
+      '_a',
+      '.b',
+      'a10',
+      'a9',
+      'A2',
+      'a01',
+      'a1',
+      'b',
+      'é',
+      'É',
+      'ß',
+      '..x',
+      'a_b',
+      'a-b',
+      '__z',
+      'Z',
+      'x.gd',
+      'x.gd.tscn',
+      'x.gd.uid',
+      'v007',
+      'v7a',
+      '_.c',
+      '9',
+      'Ab',
+      'aB',
+      'ab',
+    ];
     writeFileSync(
       join(scanned, 'order.gd'),
       `extends SceneTree\n\n\nfunc _init() -> void:\n\tvar names: Array = ${JSON.stringify(names)}\n\tnames.sort_custom(func(a: String, b: String) -> bool: return a.filenocasecmp_to(b) < 0)\n\tprint("ORDER=" + "|".join(PackedStringArray(names)))\n\tquit()\n`,

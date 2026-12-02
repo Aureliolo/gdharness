@@ -886,7 +886,7 @@ async function assertEightQueuedConnectionsAreAllWelcomed({
   await longFrame;
   assert.deepEqual(
     told,
-    Array(8).fill('welcome'),
+    Array.from({ length: 8 }, () => 'welcome'),
     `each of eight queued connections was welcomed: ${told.join(', ')}`,
   );
   const beforeTheCall = welcomedAt.filter((at) => at <= answeredAt).length;
