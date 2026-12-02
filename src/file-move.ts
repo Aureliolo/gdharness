@@ -1,14 +1,8 @@
 /**
- * resource_edit move, up to the writes: where each file goes, what in the project names one of them
- * and is rewritten to name the new place, and the report a caller reads. The server does the
- * writing and what the editor or the engine needs afterwards.
- *
- * What Godot's FileSystem dock does on a move, worked out from the files: a file goes with its
- * `.import` and `.uid`, a directory with everything in it, and every path naming one of them in a
- * scene, resource, script or project.godot is rewritten, where the dock asks each dependent's loader
- * to rename its dependencies. A relative path inside a moved file is rewritten too, which the dock
- * does not do. A scene or resource saved as .scn or .res names its dependencies in bytes this cannot
- * rewrite, so it is answered instead. It still finds a file that has a UID.
+ * resource_edit move, up to the writes: where each file goes, what names it and is rewritten, and the report.
+ * As the FileSystem dock does, a file goes with its `.import` and `.uid` and a directory with its contents.
+ * Relative paths inside a moved file are rewritten too, which the dock does not. A .scn or .res names its
+ * dependencies in bytes this cannot rewrite, so it is answered instead.
  */
 
 import {
@@ -51,16 +45,13 @@ import {
   summaryOf,
 } from './rename-symbol.js';
 
-/** The sidecars Godot keeps beside a file and moves with it. */
 const SIDECARS = ['.uid', '.import'];
 
-/** One file moving, with the text it is written with when what it names moved too. */
 interface MovedFile {
   readonly from: string;
   readonly to: string;
   readonly absoluteFrom: string;
   readonly absoluteTo: string;
-  /** The text it was planned from and the text it is written with, or null to move its bytes. */
   readonly text: { readonly before: string; readonly after: string } | null;
 }
 
@@ -68,23 +59,18 @@ export type MoveOutcome =
   | {
       readonly ok: true;
       readonly report: Record<string, unknown>;
-      /** Files that stay where they are and are rewritten. */
       readonly inPlace: readonly Rewrite[];
       readonly moved: readonly MovedFile[];
-      /** The directory moved, which goes in one rename with everything in it, or null for a file. */
+      /** The directory moved, in one rename with everything in it, or null for a file. */
       readonly directory: { readonly absoluteFrom: string; readonly absoluteTo: string } | null;
       /** Every changed script as it is spelled afterwards, each after the scripts it inherits from. */
       readonly scriptsInOrder: readonly string[];
-      /** Every scene or resource rewritten, as it is spelled afterwards. */
       readonly scenesChanged: readonly string[];
       readonly detail: LeftAloneDetail | null;
     }
   | { readonly ok: false; readonly reason: string; readonly advice?: string[] };
 
-/**
- * Every file under [param directory]. A link is none of them: it goes with the folder that holds it
- * in the one rename, and what it leads to stays where it is.
- */
+/** Every file under [param directory]. A link is none of them: it moves with its folder and its target stays. */
 function filesUnder(directory: string): string[] {
   return entriesOf(directory).flatMap((entry) => {
     const path = join(directory, entry.name);
@@ -95,7 +81,6 @@ function filesUnder(directory: string): string[] {
   });
 }
 
-/** Why [param path], a `res://` path, is somewhere the engine does not look, or null. */
 function unseenByTheEngine(projectPath: string, path: string): string | null {
   const steps = path.slice('res://'.length).split('/');
   const left = leftOutsOnPath(projectPath, steps.slice(0, -1).join('/')).find(
@@ -115,7 +100,6 @@ function unseenByTheEngine(projectPath: string, path: string): string | null {
   return null;
 }
 
-/** The addon gdharness installed that [param path] is inside, or null. */
 function installedAddonOf(projectPath: string, path: string): string | null {
   const steps = path.slice('res://'.length).split('/');
   if (steps[0] !== 'addons' || steps[1] === undefined) {
@@ -124,7 +108,6 @@ function installedAddonOf(projectPath: string, path: string): string | null {
   return installedByUs(join(projectPath, 'addons', steps[1])) ? `res://addons/${steps[1]}` : null;
 }
 
-/** The addon gdharness installed that [param path], a directory, holds, or null. */
 function holdingAddonOf(projectPath: string, path: string): string | null {
   if (path !== 'res://addons') {
     return null;
@@ -135,7 +118,6 @@ function holdingAddonOf(projectPath: string, path: string): string | null {
   return held === undefined ? null : `res://addons/${held.name}`;
 }
 
-/** The nearest part of [param absolute]'s parent chain that exists and is a file, or null. */
 function fileInTheWay(absolute: string): string | null {
   for (let at = dirname(absolute); ; at = dirname(at)) {
     if (existsSync(at)) {
@@ -147,7 +129,6 @@ function fileInTheWay(absolute: string): string | null {
   }
 }
 
-/** Every .scn and .res in the project the engine sees, none behind a link out of the project. */
 function binaryResources(projectPath: string): string[] {
   const found: string[] = [];
   for (const folder of walkProject(projectPath, { withOurs: true, inside: projectPath }).folders) {
@@ -162,9 +143,8 @@ function binaryResources(projectPath: string): string[] {
 }
 
 /**
- * [param absolute] as a `res://` path with its last step spelled as given. Resolved whole, a target
- * differing from the source only in case is spelled as the source on a file system that does not
- * tell the two apart, and the rename reads as a move to where the file already is.
+ * [param absolute] as a `res://` path with its last step spelled as given, so a target differing from the
+ * source only in case does not read as a move to where the file already is on a case-blind file system.
  */
 function targetPathOf(projectPath: string, absolute: string): string | null {
   const inside = relativeWithin(
@@ -174,7 +154,6 @@ function targetPathOf(projectPath: string, absolute: string): string | null {
   return inside === null || inside === '' ? null : `res://${inside}`;
 }
 
-/** A move that can go ahead, or the reason it cannot. */
 type CheckedMove = { from: string; to: string; isDirectory: boolean } | { reason: string };
 
 function checkedMove(projectPath: string, absoluteFrom: string, absoluteTo: string): CheckedMove {
@@ -205,7 +184,6 @@ function checkedMove(projectPath: string, absoluteFrom: string, absoluteTo: stri
   return reason === null ? { from, to, isDirectory } : { reason };
 }
 
-/** Why [param from] stays where it is, because the engine or gdharness owns it there, or null. */
 function keptInPlaceReason(projectPath: string, from: string): string | null {
   if (from === 'res://project.godot') {
     return `${from} belongs to the engine where it is: it marks the project's root, so the project is wherever it sits.`;
@@ -224,7 +202,6 @@ function keptInPlaceReason(projectPath: string, from: string): string | null {
   return null;
 }
 
-/** Why nothing can be moved to [param move].to, or null. */
 function destinationReason(
   projectPath: string,
   move: { from: string; to: string; absoluteFrom: string; absoluteTo: string; isDirectory: boolean },
@@ -244,7 +221,6 @@ function destinationReason(
   return unseen === null ? null : `${unseen}, so nothing there could load what was moved.`;
 }
 
-/** Why the file [param from] cannot become [param to], when it moves with another file or changes extension. */
 function fileMoveReason(projectPath: string, from: string, to: string): string | null {
   const owner = SIDECARS.map((sidecar) =>
     from.toLowerCase().endsWith(sidecar) ? from.slice(0, -sidecar.length) : null,
@@ -258,7 +234,6 @@ function fileMoveReason(projectPath: string, from: string, to: string): string |
   return null;
 }
 
-/** Every file that moves, from its `res://` path to where it goes. */
 function movesOf(
   projectPath: string,
   move: { from: string; to: string; absoluteFrom: string; isDirectory: boolean },
@@ -283,7 +258,6 @@ function movesOf(
   return moves;
 }
 
-/** The reason a file of [param moves] would land on one that is already there, or null. */
 function collisionReason(projectPath: string, moves: ReadonlyMap<string, string>): string | null {
   for (const [source, target] of moves) {
     const taken = join(projectPath, target.slice('res://'.length));
@@ -294,7 +268,6 @@ function collisionReason(projectPath: string, moves: ReadonlyMap<string, string>
   return null;
 }
 
-/** A mention for each binary resource that names a file of [param moves]. */
 function binaryMentions(projectPath: string, moves: ReadonlyMap<string, string>): Mention[] {
   const binaries: Mention[] = [];
   for (const path of binaryResources(projectPath)) {
@@ -314,9 +287,8 @@ function binaryMentions(projectPath: string, moves: ReadonlyMap<string, string>)
 }
 
 /**
- * Where each path that names a moving file must point afterwards: the files of [param moves], every
- * path below a moved folder (a link in it moves with it, so its paths follow), and every other path
- * that reaches a moving file.
+ * Where each path that names a moving file must point afterwards, including paths below a moved folder
+ * (a link in it moves with it) and every other path that reaches a moving file.
  */
 function referencesOf(
   reach: Reach,
@@ -392,7 +364,6 @@ export function planFileMove(projectPath: string, absoluteFrom: string, absolute
       };
     }
   }
-  // Each file named where a caller finds it once the move is made, as under changed.
   const mentions = asWritten([...plan.mentions, ...binaries], rewrites).map((mention) => ({
     ...mention,
     file: afterwards(mention.file),
@@ -456,9 +427,8 @@ export function planFileMove(projectPath: string, absoluteFrom: string, absolute
 }
 
 /**
- * Makes every write of a planned move or none. Each file is checked against what the plan was made
- * from before anything is written, so an edit made in between is not overwritten with a plan that
- * never saw it. A write that fails part of the way puts back everything already done.
+ * Makes every write of a planned move or none. Each file is checked against what the plan was made from
+ * first, so an edit made in between is not overwritten. A failed write puts back everything done.
  */
 export function applyFileMove(outcome: Extract<MoveOutcome, { ok: true }>): void {
   checkUnchangedOnDisk(outcome);
@@ -497,7 +467,6 @@ export function applyFileMove(outcome: Extract<MoveOutcome, { ok: true }>): void
   }
 }
 
-/** Refuses to write when the plan no longer matches the disk. */
 function checkUnchangedOnDisk(outcome: Extract<MoveOutcome, { ok: true }>): void {
   for (const rewrite of outcome.inPlace) {
     if (readFileSync(rewrite.absolute, 'utf8') !== rewrite.before) {
@@ -521,7 +490,6 @@ function checkUnchangedOnDisk(outcome: Extract<MoveOutcome, { ok: true }>): void
   }
 }
 
-/** Renames [param source] to [param target], creating its parents, and adds to [param undo] how to put it all back. */
 function renameNoting(source: string, target: string, undo: (() => void)[]): void {
   // Found by walking up from the target rather than from what mkdirSync answers, which Bun on
   // Windows spells with a `\\?\` prefix that no path built from the target compares equal to.
@@ -546,7 +514,6 @@ function renameNoting(source: string, target: string, undo: (() => void)[]): voi
   });
 }
 
-/** Removes the staging files and runs [param undo] last to first. */
 function rollBack(staged: readonly string[], undo: (() => void)[]): void {
   for (const staging of staged) {
     rmSync(staging, { force: true });

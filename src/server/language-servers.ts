@@ -27,11 +27,8 @@ import { writeToTranscript } from './error-report.js';
 import { projectSpelling } from './refusals.js';
 import { exited } from './run-facts.js';
 
-/** Which debug adapter connection and breakpoint note were checked. */
 export class AdapterState {
-  /** The adapter connection and editor the owner check last passed for. See [adapterBelongsElsewhere]. */
   adapterPassed: { connection: object; editorPid: number } | null = null;
-  /** Which client has taken on which project's breakpoint note. See [dapHoldingBreakpointsOf]. */
   breakpointsSeededOn: { readonly client: GodotDAPClient; readonly project: string } | null = null;
 }
 
@@ -40,12 +37,9 @@ export async function handleLSP(server: GodotServer, toolName: string, args: unk
 }
 
 /**
- * The editor this server opened, waited for when it has not connected yet, so that a call for its
- * language server is asked on the port it serves. Until the editor says which port that is, the
- * default is all there is to ask on, and an editor opened here beside another project's is moved
- * off the default: a diagnostics call made straight after the open was asked of the other
- * project's editor and refused for it. Null when nothing is on its way or once it has connected,
- * and the refusal the bridge's calls give when it never does.
+ * Until the editor says its port, only the default is there to ask on, and an editor opened beside another
+ * project's is moved off it, so a call made straight after the open went to the other editor. Null once connected
+ * or when nothing is on its way, else the refusal the bridge gives when it never does.
  */
 export async function waitForTheEditorOpenedHere(
   server: GodotServer,
@@ -63,7 +57,6 @@ export async function waitForTheEditorOpenedHere(
   return await noEditorYet(server, args, instead);
 }
 
-/** A script_info question for the language server, whose refusal is the caller's error. */
 export async function askScriptInfo(
   server: GodotServer,
   toolName: string,
@@ -83,8 +76,7 @@ export async function askScriptInfo(
   if (!server.godotBridge.isConnected()) {
     return answer;
   }
-  // The language server reads a class the editor has not seen as nothing, so a completion after
-  // self. in a script extending one came back empty and a hover lost its types, with no word of why.
+  // The language server reads a class the editor has not seen as nothing, so completions came back empty with no word of why.
   const { unseen } = await classesTheEditorCannotSee(server, args);
   if (unseen.length === 0) {
     return answer;
@@ -98,11 +90,7 @@ export async function askScriptInfo(
   };
 }
 
-/**
- * What the language server client refused, as an error carrying what clears it, or null for an
- * answer. `asked` names what was unavailable, and `perScript` says whether the refusal is about
- * this script rather than the language server, which would refuse every script the same way.
- */
+/** `perScript` says whether the refusal is about this script rather than the language server, which would refuse every script. */
 export function languageServerRefusal(
   server: GodotServer,
   payload: OperationParams,
@@ -115,9 +103,7 @@ export function languageServerRefusal(
   if (payload['refusedArguments'] === true) {
     return { refusal: server.createErrorResponse(reason), perScript: true };
   }
-  // A server still reading the project, or one the connected editor names and has yet to start,
-  // is the right one on the right port, so the port and settings remedies would send the caller
-  // after a fault that is not there.
+  // A server still reading, or one the editor names and has yet to start, is the right one on the right port, so port remedies would mislead.
   if (payload['stillReading'] === true) {
     return { refusal: server.createErrorResponse(`${asked} unavailable: ${reason}`), perScript: false };
   }
@@ -130,11 +116,9 @@ export function languageServerRefusal(
   };
 }
 
-/** What to do about a language server that refused [param payload]'s call for itself. */
 export function languageServerSolutions(server: GodotServer, payload: OperationParams): string[] {
   if (typeof payload['serves'] === 'string') {
     return [
-      // Only with an editor there to name: with none, the status call answers nothing about the port.
       ...(server.godotBridge.getStatus().connected
         ? ['editor_status names the editor on the bridge and the port it says it serves']
         : []),
@@ -148,13 +132,11 @@ export function languageServerSolutions(server: GodotServer, payload: OperationP
   ];
 }
 
-/** The client for the language server of the editor this server follows, on the port it serves. */
 export async function lsp(server: GodotServer): Promise<GodotLSPClient> {
   const port = editorServes(server, 'lspPort', 'GDHARNESS_LSP_PORT', DEFAULT_LSP_PORT);
   const moved = server.lspClient;
   if (moved !== null && moved.port !== port) {
-    // Let go before the wait, so a call arriving during it builds on the client already made
-    // for the new port instead of finding the old one and tearing the new one down.
+    // Let go before the wait, so a call arriving during it builds on the client made for the new port.
     server.lspClient = null;
     await moved.disconnect();
   }
@@ -170,25 +152,9 @@ export async function handleDAP(server: GodotServer, toolName: string, args: unk
 }
 
 /**
- * Why the debug adapter on the port this editor named is not this editor's, or null.
- *
- * Godot has one default debug adapter port and every editor on a machine would take it, so the
- * addon reporting the port its editor's settings name is not the same as that editor having
- * bound it: two editors opened by hand both answer 6006, one of them holds it, and the answer
- * does not say which. A server connecting on that number then reads a console belonging to
- * another project, which is the wrong answer said with every field well-formed. It happened
- * here, to a fixture in this repository, against a real editor of another project on this
- * machine.
- *
- * Null where the operating system will not say who is listening, and null where the editor did
- * not say its own process id. Not knowing whose it is has never been grounds to refuse anywhere
- * else in this server and is not grounds here: the cost of refusing a working setup is a caller
- * who cannot run their game at all.
- *
- * Asked once per connection to the adapter and editor on the bridge, because the answer cannot
- * change while both last: a connection is to the process that accepted it. Asked before every
- * play, it started a process for every play, and a played start on a machine with every core
- * taken sat nine and then fourteen seconds before playing, in the stretch this query is part of.
+ * Every editor would take the one default adapter port, so reporting it is not binding it. Null where the OS will
+ * not say who listens or the editor gave no pid, since refusing a working setup costs more. Asked once per
+ * connection, since asking per play started a process each time.
  */
 export async function adapterBelongsElsewhere(server: GodotServer): Promise<string | null> {
   const status = server.godotBridge.getStatus();
@@ -217,28 +183,22 @@ export async function adapterBelongsElsewhere(server: GodotServer): Promise<stri
   return `The debug adapter on port ${port} belongs to process ${holder}, and the editor on this server's bridge is process ${ours}. Godot gives every editor the same debug adapter port by default, so the one this editor names in its settings is not necessarily the one it holds. Playing the game now would put another editor's console and another project's debugger under this project's name.`;
 }
 
-/** The one debug adapter client, which the debug tools and an editor-played game share. */
 export function dap(server: GodotServer): GodotDAPClient {
   const port = editorServes(server, 'dapPort', 'GDHARNESS_DAP_PORT', DEFAULT_DAP_PORT);
   if (server.dapClient !== null && server.dapClient.port !== port) {
-    // Not disconnected first: the client whose port has moved is one whose editor is gone, so
-    // there is nothing on the other end of it to say goodbye to.
+    // Not disconnected first: the client whose port moved has an editor that is gone.
     server.dapClient = null;
   }
   if (server.dapClient === null) {
     server.dapClient = new GodotDAPClient(port);
-    // Written where it lands rather than where it is polled. The sink reads the run in hand each
-    // time it fires, so a second play and a run picked up after a reconnect both write to their
-    // own file without anything having to remember to re-point it.
+    // The sink reads the run in hand each time it fires, so a second play and a run picked up later write to their own file.
     server.dapClient.setOutputSink((line) => {
       writeToTranscript(server, line);
     });
-    // The note follows the held set when it changes without a call: a breakpoint of this
-    // server's clicked off in the editor's gutter, or a file the adapter would not take back
-    // before a play. Without this the next server put back what the user had just removed.
+    // The note follows the held set when it changes without a call, such as a breakpoint clicked off in the gutter,
+    // or the next server put back what the user had removed.
     const client = server.dapClient;
-    // Into the note of the project whose set the client holds, which after a call naming
-    // another project is not the editor's.
+    // Into the note of the project whose set the client holds, which after a call naming another project is not the editor's.
     client.setBreakpointsSink((held) => {
       const seeded = server.adapter.breakpointsSeededOn;
       const project =
@@ -249,8 +209,7 @@ export function dap(server: GodotServer): GodotDAPClient {
         writeBreakpointNote(project, held);
       }
     });
-    // The gutter is the editor's project's, so a line clicked off there while the client holds
-    // another project's set is taken out of the editor project's note.
+    // The gutter is the editor project's, so a line clicked off there is taken out of that project's note.
     client.setRemovedNotHeldSink((scriptPath, line) => {
       const project = server.godotBridge.getStatus().projectPath;
       if (typeof project !== 'string') {
@@ -266,13 +225,8 @@ export function dap(server: GodotServer): GodotDAPClient {
 }
 
 /**
- * The adapter client, with the breakpoints noted in [projectPath] as well as its own.
- *
- * Seeded once per client and project. What an earlier server set is taken on before this one's
- * first breakpoint call and before its first play, and a client replaced because its editor moved
- * is seeded again, since the set it held went with it. A call naming another project lets go of
- * the set held for the first and takes on the other's note, because a breakpoint is a line of one
- * project's script. Each project's own set stays in its note.
+ * Seeded once per client and project, and again for a client replaced because its editor moved. A call naming
+ * another project lets go of the first's set and takes on the other's note, since a breakpoint is a line of one project's script.
  */
 export function dapHoldingBreakpointsOf(server: GodotServer, projectPath: string): GodotDAPClient {
   const client = dap(server);
@@ -291,12 +245,8 @@ export function dapHoldingBreakpointsOf(server: GodotServer, projectPath: string
 }
 
 /**
- * What a caller should know when the editor is one that clears its breakpoints as a session
- * opens. Empty when the editor keeps them.
- *
- * Godot's adapter answers `initialize` by clearing every breakpoint in the script editor unless
- * `network/debug_adapter/sync_breakpoints` is on. The addon turns it on as it loads, so an editor
- * reporting it off had it turned off again since.
+ * Godot's adapter answers `initialize` by clearing every breakpoint unless `network/debug_adapter/sync_breakpoints`
+ * is on. The addon turns it on, so an editor reporting it off had it turned off again since.
  */
 export function breakpointsAtRisk(server: GodotServer): { breakpointsAtRisk?: string } {
   if (server.godotBridge.getStatus().syncsBreakpoints !== false) {
@@ -308,17 +258,13 @@ export function breakpointsAtRisk(server: GodotServer): { breakpointsAtRisk?: st
   };
 }
 
-/** Every held breakpoint as a game started here is handed it: `res://path:line`. */
 export function breakpointsForAGame(server: GodotServer, projectPath: string): string[] {
   return dapHoldingBreakpointsOf(server, projectPath)
     .breakpointsHeld()
     .flatMap((one) => one.lines.map((line) => `${projectSpelling(projectPath, one.scriptPath)}:${line}`));
 }
 
-/**
- * The running game when this server started it and its keeper is its debugger, which answers the
- * debug_* tools for it. Null for a game the editor plays, and for none.
- */
+/** Null for a game the editor plays, and for none. */
 export function keptRun(game: GodotProcess | null): (GodotProcess & { keeper: string }) | null {
   if (game === null || game.throughEditor || exited(game) || game.keeper === undefined) {
     return null;
@@ -326,14 +272,13 @@ export function keptRun(game: GodotProcess | null): (GodotProcess & { keeper: st
   return { ...game, keeper: game.keeper };
 }
 
-/** [param request] put to the debugger of the run this server started, as a tool's answer. */
 export async function askTheKeptGame(
   server: GodotServer,
   keeper: string,
   request: DebugRequest,
   projectPath: string,
 ): Promise<ToolResponse> {
-  // An evaluate reads the frame before it asks, and then waits out the engine's first load.
+  // An evaluate reads the frame before it asks, then waits out the engine's first load.
   const answered = await askTheKeepersDebugger(
     keeper,
     request,
@@ -370,7 +315,6 @@ export async function askTheKeptGame(
   });
 }
 
-/** The held set as the project spells its files, which is how the caller named them. */
 export function breakpointsAsProjectSpells(
   projectPath: string,
   held: readonly HeldBreakpoint[],
@@ -381,22 +325,12 @@ export function breakpointsAsProjectSpells(
   }));
 }
 
-/**
- * How long a question to a kept game's debugger is given: a pause that lands between frames waits
- * for the game to stop and then for the next line of script, and its stack is read after that.
- */
+/** A pause that lands between frames waits for the game to stop and then for the next line of script. */
 export const KEEPER_DEBUG_MS = PAUSE_MS + STEP_MS + 2 * READ_MS;
 
 /**
- * The project's own classes a connected editor is not holding, after a scan has finished.
- *
- * Asked of the editor rather than of the cache, because the cache is on disk and the state
- * worth reporting is the one where disk is right and the editor is not.
- *
- * An editor that will not answer says so under `unchecked` rather than answering with nothing.
- * Nothing is what a clean project answers, and a check whose failure is spelled the same as its
- * pass is a check that stops being read: this one exists because two projects were told they
- * were clean by three things in a row that were only silent.
+ * Asked of the editor rather than of the cache, since the state worth reporting is disk right and editor not.
+ * An editor that will not answer says so under `unchecked`, since a failure spelled like a pass stops being read.
  */
 export async function classesTheEditorCannotSee(
   server: GodotServer,
@@ -406,9 +340,7 @@ export async function classesTheEditorCannotSee(
   if (projectPath === '') {
     return { unseen: [], unchecked: 'no projectPath, so there was nothing to read the cache from' };
   }
-  // An editor open on something else holds a list for that project, and every class here would
-  // be missing from it. Comparing them names the whole project as unseen, which is a wrong
-  // answer said loudly, and the failure this exists to end was a wrong answer said quietly.
+  // An editor open on something else holds a list for that project, so comparing would name the whole project unseen.
   const open = server.godotBridge.getStatus().projectPath;
   if (open === undefined || !isSameDirectory(open, projectPath)) {
     return {
@@ -416,9 +348,7 @@ export async function classesTheEditorCannotSee(
       unchecked: `the connected editor is open on ${open ?? 'a project it did not name'}, not this one`,
     };
   }
-  // The list itself is the evidence, rather than an `ok` beside it: the editor plugin erases
-  // that key from every result it reports as a success, so a caller waiting to see one waits
-  // for ever and calls the project clean while doing it. A refusal arrives as a rejection.
+  // The list itself is the evidence, since the editor plugin erases `ok` from every success result.
   let held: OperationParams;
   try {
     held = asParams(await server.godotBridge.invokeTool('global_classes', args));

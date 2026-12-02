@@ -1,36 +1,22 @@
 extends RefCounted
-## What a node says to a player, read the way it is drawn: the parsed words of rich text, as much of
-## a line as is typed out so far, the translation rather than its key, a mask over a secret, and the
-## items of the controls that draw a list.
-##
-## One module because three questions are the same question: what a screen reads as, which nodes say
-## a given word, and whether anything has come to say it yet. Two copies of what a node says is how
-## the three of them come to disagree about a SpinBox.
+## What a node says to a player, read the way it is drawn: parsed rich text, typed-out part,
+## translation, secret masks and list items. One module so a find, a read and a wait agree.
 
 
-## What one node says, or "" for a node that says nothing. Anything with a `text` property, which
-## is every label, button and field the interface is built out of.
-##
-## Read rather than looked up in the property list, which the engine builds afresh on every call: a
-## wait asks this of every node on the screen every frame, and over 3,500 nodes the lookup
-## took the game it was watching from 60 frames a second to 11. A node without the property reads
-## as null, which is not a string.
-##
-## A label is asked about first and read directly, because a screen is mostly labels and this runs
-## for each of them on every look a wait takes.
+## What one node says, or "" for none. A `text` property is read directly, since the engine builds
+## the property list afresh per call: over 3,500 nodes that took a watched game from 60 frames a
+## second to 11. Labels are read first, as most of a screen is labels.
 static func said_by(node: Node) -> String:
 	var own: String = drawn_by(node)
-	# A control showing a picture rather than words is named for a player who cannot see it, and
-	# that name is the one the words a caller asks by are meant for: a side bar's "Away" tab is a
-	# square with an icon on it, and a click on "Away" found only the words around it.
+	# A control showing a picture is named for a player who cannot see it, and a caller's words mean
+	# that name: a click on "Away" found only the words around an icon tab.
 	if own.is_empty() and node is Control and not node is Label and not draws_a_list(node):
 		var control: Control = node
 		return control.atr(control.accessibility_name).strip_edges()
 	return own
 
 
-## The words [param node] draws: what [method said_by] answers, without the name a control is given
-## for a player who cannot see it, which nothing on the screen shows.
+## The words [param node] draws, without the name given for a player who cannot see it.
 static func drawn_by(node: Node) -> String:
 	var label: Label = node as Label
 	if label != null:
@@ -40,10 +26,8 @@ static func drawn_by(node: Node) -> String:
 	return _text_of(node)
 
 
-## Every line [param node] draws for a player to read, one to an entry: a label's one line, or each
-## item of a control that draws a list of them. Tab titles, list items, tree rows, menu titles and
-## the items of an open menu are held by the control rather than in any `text`, so a screen read as
-## every label on it and none of those, and a wait for a tab's title or a list item was never met.
+## Every line [param node] draws for a player to read: a label's line or each item of a list
+## control. Tab titles, list items, tree rows and menu items live in the control, not in `text`.
 static func lines_said_by(node: Node) -> Array[String]:
 	var lines: Array[String] = []
 	if not draws_a_list(node):
@@ -60,19 +44,15 @@ static func lines_said_by(node: Node) -> Array[String]:
 	return lines
 
 
-## The node [param node] is drawn as a copy of, or null: the nearest node above it that draws any
-## words, when it draws the same ones, followed up while that one is a copy in turn. A word drawn
-## with an outline or a glow is often a label holding copies of itself, offset or tinted, and a
-## player reads one sign where a find counted four. Drawn words only: a page's root named for a
-## screen reader by the title its heading shows draws nothing, and taken for the original it left
-## the heading read as a copy of words nobody reads.
+## The node [param node] is drawn as a copy of, or null: the nearest node above that draws the same
+## words, followed up while that one is a copy. Outlines and glows are often labels holding offset
+## copies. Drawn words only: a page root named for a screen reader draws nothing.
 static func copied_from(node: Node) -> Node:
 	var chain: Array[Node] = copied_through(node)
 	return null if chain.is_empty() else chain.back()
 
 
-## Every node above [param node] that it is drawn as a copy of, nearest first: see
-## [method copied_from], which is the last of them.
+## Every node above [param node] that it is drawn as a copy of, nearest first.
 static func copied_through(node: Node) -> Array[Node]:
 	var chain: Array[Node] = []
 	var words: String = drawn_by(node)
@@ -89,10 +69,8 @@ static func copied_through(node: Node) -> Array[Node]:
 	return chain
 
 
-## Each item [param node] draws as one of a list, as {"says", "item"}: a tab, a menu title, a list
-## entry or a menu item by its index, and a tree row by its TreeItem. Empty for a node drawing none.
-## Held apart rather than joined, so a click on a tab's title presses that tab: the bar's middle is
-## whichever tab happens to sit there.
+## Each item [param node] draws as one of a list, as {"says", "item"}. Held apart so a click on a
+## tab's title presses that tab, not whichever sits at the bar's middle.
 static func items_of(node: Node) -> Array[Dictionary]:
 	var items: Array[Dictionary] = []
 	if node is TabBar:
@@ -125,30 +103,25 @@ static func items_of(node: Node) -> Array[Dictionary]:
 	return items
 
 
-## What item [param index] of [param menu] shows: the translation where the item has one. A menu is
-## chosen from by these words, since they are the ones a caller has read off the screen.
+## What item [param index] of [param menu] shows: the translation where it has one.
 static func item_says(menu: PopupMenu, index: int) -> String:
 	return _as_drawn(menu, menu.get_item_text(index), menu.get_item_auto_translate_mode(index))
 
 
-## What a secret [param field] draws: one mask character for each character it holds. Reading the
-## words back would hand a password to whoever reads the answer, which the player cannot see either.
+## What a secret [param field] draws: one mask character per character. The words would hand a
+## password to whoever reads the answer.
 static func masked(field: LineEdit) -> String:
 	return field.secret_character.repeat(field.text.length())
 
 
-## Whether [param node] draws a list of items rather than holding words in a `text`. See
-## [method items_of].
 static func draws_a_list(node: Node) -> bool:
 	return (
 		node is TabBar or node is MenuBar or node is ItemList or node is PopupMenu or node is Tree
 	)
 
 
-## The words of the enabled buttons under [param from], quoted, each once and in the order they are
-## drawn, that [param open] says a player could press: at most [param most], then "and more". What a
-## refusal of words nothing on screen says offers instead: a click for "Settings" named nothing,
-## though Play, Options and Quit were all there.
+## The quoted words of enabled buttons under [param from] that [param open] says a player could
+## press, each once in drawn order: at most [param most], then "and more". A refusal offers them.
 static func pressable_words(from: Node, open: Callable, most: int) -> String:
 	var offered: Array[String] = []
 	var pending: Array[Node] = [from]
@@ -181,9 +154,8 @@ static func _keep_item(line: String, item: Variant, into: Array[Dictionary]) -> 
 		into.append({ "says": trimmed, "item": item })
 
 
-## [param words] as [param node] draws them, which for a game with translations is the translation
-## rather than the key it holds: a control set to `UI_HIRE` shows "Hire", and a wait for "Hire" was
-## never met. [param mode] is an item's own setting, which the engine reads before the node's.
+## [param words] as [param node] draws them: the translation rather than the key. [param mode] is
+## an item's own setting, which the engine reads before the node's.
 static func _as_drawn(
 	node: Node, words: String, mode: Node.AutoTranslateMode = Node.AUTO_TRANSLATE_MODE_INHERIT
 ) -> String:
@@ -195,9 +167,9 @@ static func _as_drawn(
 	return node.atr(words)
 
 
-## The rows of a tree from [param item] down, a row being its columns' text side by side, and
-## nothing under a collapsed row or a hidden one, since neither is drawn. A hidden root is only the
-## place its children hang from.
+## The rows of a tree from [param item] down, a row being its columns' text side by side. Nothing
+## under a collapsed or hidden row, since neither is drawn. A hidden root is only where children
+## hang.
 static func _tree_rows(tree: Tree, item: TreeItem, skip: bool, into: Array[Dictionary]) -> void:
 	if item == null or not item.visible:
 		return
@@ -214,21 +186,17 @@ static func _tree_rows(tree: Tree, item: TreeItem, skip: bool, into: Array[Dicti
 		child = child.get_next()
 
 
-## What [param column] of the row [param item] of [param tree] shows.
 static func cell_says(tree: Tree, item: TreeItem, column: int) -> String:
 	return _as_drawn(tree, item.get_text(column), item.get_auto_translate_mode(column))
 
 
-## What a node with a `text` says, as it is drawn.
 static func _text_of(node: Node) -> String:
 	var label: Label = node as Label
 	if label != null:
 		return _label_says(label)
-	# A RichTextLabel's text is its markup when it reads BBCode, and nobody reads the tags: a
-	# ledger line came back as `"[b][color=#3a7bd5]Osric Halcott[/color], [/b]..."` and a phrase
-	# running across a tag could not be found or waited for. The parsed text is what is drawn, and
-	# it also holds what a game added with append_text(), which the property never shows. It is
-	# parsed from the translation already.
+	# A RichTextLabel's text is its markup under BBCode, which nobody reads. The parsed text is what
+	# is
+	# drawn and holds what append_text() added, already translated.
 	if node is RichTextLabel:
 		var rich: RichTextLabel = node
 		return _shown_part(rich.get_parsed_text(), rich.visible_characters)
@@ -236,8 +204,8 @@ static func _text_of(node: Node) -> String:
 	if not text is String:
 		return ""
 	var words: String = text
-	# What somebody typed is drawn as typed, never translated. An empty field draws its placeholder
-	# instead, which is what a player reads it by: a search field was found by nothing it showed.
+	# What somebody typed is drawn as typed, never translated. An empty field draws its placeholder,
+	# which is what a player reads it by.
 	if node is LineEdit:
 		var field: LineEdit = node
 		if words.is_empty():
@@ -258,8 +226,7 @@ static func _label_says(label: Label) -> String:
 	return _shown_part(words.to_upper() if label.uppercase else words, label.visible_characters)
 
 
-## As much of [param words] as is drawn: a label typing a line out shows [param drawn] characters
-## of it, and -1 is all of them. Read whole, a words wait was met on the first frame of a line being
-## typed out, before the player could read any of it.
+## As much of [param words] as is drawn: a label typing a line shows [param drawn] characters, -1 is
+## all. Read whole, a wait was met on the first frame of a line being typed out.
 static func _shown_part(words: String, drawn: int) -> String:
 	return (words if drawn < 0 else words.substr(0, drawn)).strip_edges()

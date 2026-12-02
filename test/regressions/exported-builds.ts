@@ -32,10 +32,8 @@ import { sweep } from '../support/sweep.js';
 
 /**
  * The exported build editor_run starts is a file inside the project, judged where it really is.
- *
- * It is a file this server runs, so a link inside the project leading to any program on the machine
- * must not pass for the game: a directory junction to a folder outside holds that, and the plain
- * containment check, which does not follow links, passes it.
+ * A junction leading outside must not pass for the game, as it does the plain containment check,
+ * which does not follow links.
  */
 export function testAnExportedBuildIsFoundInsideTheProject(): void {
   const sandbox = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-exported-'));
@@ -495,13 +493,9 @@ export async function testAnExportedBuildInsideTheProjectStartsWithNoPowerShell(
 }
 
 /**
- * An exported build is started on its own, with no project, no Godot and no debugger, and stopped.
- *
- * Asked by game-c to measure what a release costs a player, on the desktop of its own a
- * windowed run gets. The build is Node running a script, which needs no export template:
- * it writes what it was given and what it reads of its saves, and it would refuse the debugger's
- * --remote-debug and never write, which is what holds that none was given. The project names no
- * main scene, which a project run would be refused for.
+ * An exported build is started on its own, with no project, Godot or debugger, and stopped.
+ * The build is Node running a script, so no template is needed. It would refuse --remote-debug and
+ * never write, which shows none was given. The project names no main scene, as a project run needs.
  */
 export async function testAnExportedBuildIsStartedAndStopped(): Promise<void> {
   const node = spawnSyncHidden('node', ['-p', 'process.execPath'], { encoding: 'utf8' });
@@ -655,8 +649,7 @@ export async function testAnExportedBuildIsStartedAndStopped(): Promise<void> {
 
 /**
  * An export that could not copy an extension library says which and why, for one and for two.
- * Reported from game-d, whose export straight after an editor restart failed with eight errors
- * and nothing saying the open editor's copies were the cause.
+ * The open editor's copies of the libraries are the usual cause.
  */
 export function testAnExportThatCouldNotCopyALibrarySaysSo(): void {
   const ran = (...libraries: string[]): unknown => {
@@ -699,10 +692,7 @@ export function testAnExportThatCouldNotCopyALibrarySaysSo(): void {
 /**
  * Before an engine runs as the editor, each Windows library's ~ copy is moved aside and what is
  * named after it is swept, for the libraries the project's extensions list and no others.
- *
- * The manifest names a library by res:// and another by a path beside it, and has a Linux library
- * and a dependency the sweep must leave alone. Asked as Linux, nothing is touched, since there a
- * mapped copy can be replaced.
+ * A Linux library and a dependency are left alone, and nothing is touched when asked as Linux.
  */
 export function testLibraryCopiesAreMovedAsideAndSwept(): void {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-library-copies-'));
@@ -771,10 +761,8 @@ export function testLibraryCopiesAreMovedAsideAndSwept(): void {
 
 /**
  * A copy an engine has loaded is moved aside, kept while it is held, and swept once it is not.
- *
- * The open editor's copy is a mapped image, which Windows lets be renamed and not deleted, and a
- * plain file stands in for neither: here a child process loads the copy with LoadLibrary, as the
- * engine does. That the copy set aside is still there while held is what shows the hold was real.
+ * The open editor's copy is a mapped image, which Windows lets be renamed and not deleted, so a child
+ * loads it with LoadLibrary as the engine does. Still there while held shows the hold was real.
  */
 export async function testAHeldLibraryCopyIsSetAsideAndSweptLater(): Promise<void> {
   if (process.platform !== 'win32') {
@@ -851,10 +839,8 @@ export async function testAHeldLibraryCopyIsSetAsideAndSweptLater(): Promise<voi
 
 /**
  * The note on a scan still running names what started and where its complaints are.
- *
- * A headless operation's answer once carried the game's note: it spoke of a game that never
- * existed and sent the caller to editor_output, which holds nothing from that engine, while the
- * engine's own complaints were in the same answer under engine_messages.
+ * A headless operation's answer must not carry the game's note, which sends the caller to editor_output.
+ * The engine's own complaints are in the answer under engine_messages.
  */
 export function testTheScanNoteNamesWhatStarted(): void {
   const running = { waitedMs: 30_000, stillScanning: true };

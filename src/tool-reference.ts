@@ -1,8 +1,6 @@
 /**
- * The tool reference as markdown, rendered from the tool definitions themselves.
- *
- * One renderer, used by the documentation site and by the skill gdharness writes into a project,
- * so neither can describe a tool the server does not have or miss one it does.
+ * The tool reference as markdown, rendered from the tool definitions, so the documentation site and the project skill
+ * cannot describe a tool the server lacks or miss one it has.
  */
 
 import { ENGINE_PASSES, HEADLESS_OPERATIONS, HEADLESS_TOOLS } from './headless-operations.js';
@@ -32,11 +30,7 @@ export function namedType(declared: unknown): string {
   return 'any';
 }
 
-/**
- * What an argument takes, in prose: its type, with what an array holds. A list of suite files was
- * accepted by `path` and read as "string or array" in the reference and as the bare name in a
- * refusal, and a session that guessed `suites` found the form only in its own earlier transcript.
- */
+/** What an argument takes, in prose: its type, with what an array holds. */
 export function argumentShape(schema: Readonly<Record<string, unknown>>): string {
   const named = namedType(schema['type']);
   const values = schema['enum'];
@@ -58,15 +52,8 @@ export function argumentShape(schema: Readonly<Record<string, unknown>>): string
 }
 
 /**
- * Which calls a CI job can make, listed rather than described.
- *
- * The rest of this page says what each tool does and not what it needs to exist before it can do
- * it, and that is the fact somebody wiring gdharness into CI needs first: an editor is a person's
- * window, so anything that talks to one cannot be part of an automatic check. The split was stated
- * in passing and a reader had to infer it tool by tool.
- *
- * Rendered from the dispatch table rather than written out, so a tool that stops being headless,
- * or a new one that is, cannot leave this paragraph quietly wrong.
+ * Which calls a CI job can make, rendered from the dispatch table so it cannot go stale.
+ * An editor is a person's window, so anything that talks to one cannot be part of an automatic check.
  */
 export function headlessSection(): string[] {
   const everyOp = new Map<string, string[]>();
@@ -109,11 +96,8 @@ export function headlessSection(): string[] {
 }
 
 /**
- * Paragraphs several tools' descriptions share, each stated once under its own heading.
- *
- * The tool list a client loads has no headings, so each description there carries the paragraph
- * whole. On this page it would be the same paragraph three or four times, so each copy becomes a
- * link to the one here. `detail` is what the section adds that the list has no room for.
+ * Paragraphs several tools' descriptions share, each stated once under its own heading. The tool list has no headings, so each
+ * description there carries the paragraph whole, and on this page each copy becomes a link. `detail` is what the section adds.
  */
 export const SHARED_PARAGRAPHS: readonly {
   readonly heading: string;
@@ -148,8 +132,7 @@ function toolsSharing(shared: string): string[] {
 }
 
 /**
- * [text] with each shared paragraph taken out, since its section says it once and names the tools
- * it applies to. A link in its place was a sentence that said nothing.
+ * [text] with each shared paragraph taken out, since its section says it once and names the tools it applies to.
  */
 export function withoutSharedParagraphs(text: string): string {
   return SHARED_PARAGRAPHS.reduce(
@@ -196,11 +179,7 @@ function whatItCanChange(tool: ToolSpec): string {
 }
 
 /**
- * The tool reference as markdown, which is what an agent gets pointed at.
- *
- * An agent handed an HTML page pays for the chrome, the navigation and the stylesheet link before
- * it reaches a sentence, so every page of the site has a plain twin and the links written for
- * agents go to those.
+ * The tool reference as markdown, which is what an agent gets pointed at: every page of the site has a plain twin without chrome.
  */
 export function renderToolsMarkdown(): string {
   const lines: string[] = [
@@ -229,10 +208,7 @@ export function renderToolsMarkdown(): string {
   return lines.join('\n');
 }
 
-/**
- * The markdown lines of one tool: its description, what it can change, its ops, its arguments and
- * then its answer, which a caller reads after the call rather than before it.
- */
+/** The markdown lines of one tool: description, effect, ops, arguments, then its answer. */
 export function toolSection(tool: ToolSpec): string[] {
   const description = withoutSharedParagraphs(tool.description);
   const lines = [
@@ -261,8 +237,7 @@ export function toolSection(tool: ToolSpec): string[] {
     lines.push('Arguments:', '');
     for (const [name, schema] of parameters) {
       const type = argumentShape(schema);
-      // The colon goes with the description rather than with the name. Ten arguments had none and
-      // rendered as a line ending in a colon, in the page and in the skill an agent reads.
+      // The colon goes with the description rather than the name, so an argument with no description renders no trailing colon.
       const note = typeof schema['description'] === 'string' ? `: ${schema['description']}` : '';
       lines.push(`- \`${name}\` (${type})${note}`);
     }
@@ -276,14 +251,12 @@ export function toolSection(tool: ToolSpec): string[] {
   return lines;
 }
 
-/** [names] in backticks, as prose. */
 function coded(names: readonly string[]): string {
   return listed(names.map((name) => `\`${name}\``));
 }
 
 /**
- * What every op of [tool] needs, and what every op takes on top, said once for the tool so the op
- * lines carry only what tells one op from another. A tool without ops says what its call needs.
+ * What every op of [tool] needs and takes, said once so the op lines carry only what tells one op from another.
  */
 function sharedArgumentsLine(tool: ToolSpec): string {
   const { needs, takes } = sharedArguments(tool);
@@ -317,10 +290,7 @@ function sharedArguments(tool: ToolSpec): { needs: string[]; takes: string[] } {
   return { needs, takes };
 }
 
-/**
- * The bullet for op [param op] of [param tool], in the tool list's own form: the op, then in
- * brackets what it needs and what else it takes beyond what every op does, then its summary.
- */
+/** The bullet for op [param op] of [param tool], in the tool list's own form. */
 function operationLine(
   tool: ToolSpec,
   op: string,

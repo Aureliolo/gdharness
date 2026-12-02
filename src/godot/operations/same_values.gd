@@ -1,12 +1,10 @@
 @tool
 extends RefCounted
-## Whether a value read back is the value that was given, as the tools that write properties judge
-## what a write kept and what it changed besides.
+## Whether a property read back is the value that was given.
 
 const GdhRead = preload("reading.gd")
 const GdhSerialisation = preload("serialisation.gd")
-# The types made of floats, which a read back compares within float precision: a Vector2 property
-# stores 32-bit components, so 0.1 comes back as 0.100000001.
+# Float-made types compare within float precision: a Vector2 stores 32-bit components.
 const FLOAT_SHAPES: Array[int] = [
 	TYPE_VECTOR2,
 	TYPE_VECTOR3,
@@ -34,21 +32,17 @@ const PACKED: Array[int] = [
 	TYPE_PACKED_COLOR_ARRAY,
 ]
 
-# The pairs of built-in resources being compared, so a resource that holds itself ends the
-# comparison instead of recursing into it for ever.
+# Resource pairs being compared, so a resource holding itself ends the comparison.
 static var _comparing: Array[Array] = []
 
 
-## Whether [param held] is [param given], as a property read back after a set answers it.
-##
-## Close enough rather than equal for anything made of floats: a Vector2 property stores 32-bit
-## components, so 0.1 comes back as 0.100000001. A packed array read back against the list it was
-## given compares element by element, since `==` between the two is an error rather than false.
+## Whether [param held] is [param given] after a set. Float types compare approximately (0.1 reads
+## back as 0.100000001) and a packed array compares per element, since `==` between it and a list
+## errors.
 static func same(held: Variant, given: Variant) -> bool:
 	var held_type: int = typeof(held)
 	var given_type: int = typeof(given)
-	# An empty object property reads back as an Object that is null, not as nil, and the two are
-	# the same nothing.
+	# An empty object property reads back as a null Object, not nil.
 	var held_none: bool = held_type == TYPE_NIL or (held_type == TYPE_OBJECT and held == null)
 	var given_none: bool = given_type == TYPE_NIL or (given_type == TYPE_OBJECT and given == null)
 	if held_none or given_none:
@@ -97,22 +91,20 @@ static func _same_object(held: Variant, given: Variant) -> bool:
 		return held_resource.resource_path == given_resource.resource_path
 	if held_resource.get_class() != given_resource.get_class():
 		return false
-	# A resource local to the scene is duplicated for every instance, so the copy read back is
-	# another object of the same class.
+	# A scene-local resource is duplicated per instance, so the copy is another object of the same
+	# class.
 	if held_resource.resource_local_to_scene:
 		return true
 	return _built_in(given_resource) and _same_stored(held_resource, given_resource)
 
 
-## A resource no other file can refer to: one with no path, or one of a file's own sub-resources,
-## whose path is the file's with "::" and an id after it.
+## No path, or a file's own sub-resource (its path holds "::").
 static func _built_in(resource: Resource) -> bool:
 	return resource.resource_path.is_empty() or resource.resource_path.contains("::")
 
 
-## Two built-in resources of one class, by every property they store. Neither has a path to be
-## known by, and a file loaded again holds a new object for each, so a Curve written into a
-## resource file and read back was judged lost by the save that had just kept it.
+## Compared by every stored property: a file loaded again holds a new object for each built-in
+## resource.
 static func _same_stored(held: Resource, given: Resource) -> bool:
 	for pair: Array in _comparing:
 		if is_same(pair[0], held) and is_same(pair[1], given):
@@ -148,9 +140,8 @@ static func _same_entries(held: Dictionary, given: Dictionary) -> bool:
 	return true
 
 
-## Two values of one type made of floats, compared component by component through the type's own
-## text form, which lists every component: each type has its own is_equal_approx, and reaching it
-## through a Variant is a call the typed gate refuses.
+## Compared through the type's text form, which lists every component, since is_equal_approx
+## cannot be reached through a Variant under the typed gate.
 static func _same_shape(held: Variant, given: Variant) -> bool:
 	if typeof(held) not in FLOAT_SHAPES:
 		return held == given

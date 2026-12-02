@@ -1,10 +1,7 @@
 #!/usr/bin/env bun
 /**
- * The harness table, driven against real files.
- *
- * What matters is not that a config is written but that the harness's own file survives it: these
- * are the reader's files, holding their other servers and their settings, and gdharness is a
- * guest in every one of them.
+ * The harness table, driven against real files. A harness's own file must survive a write,
+ * since it holds the reader's other servers and settings.
  */
 
 import assert from 'node:assert/strict';
@@ -51,20 +48,15 @@ function projectFile(harness: Harness, root: string): string {
   return join(root, file);
 }
 
-/** The servers section of [config], which every harness in these cases calls `mcpServers`. */
 function mcpServers(config: Record<string, unknown>): Record<string, unknown> {
   return asObject(config['mcpServers'], 'mcpServers');
 }
 
-/**
- * The harnesses whose config this writes as JSON, rather than handing the reader a command or a
- * block. JSON is the shape this file reads back.
- */
+/** The harnesses whose config this writes as JSON, the shape this file reads back. */
 const JSON_WRITERS = HARNESSES.filter(
   (harness) => harness.snippet === undefined && harness.toml === undefined && harness.yaml === undefined,
 );
 
-/** The two whose file is documented but whose key is not, so the block is printed. */
 const PRINTERS = HARNESSES.filter((harness) => harness.snippet !== undefined);
 
 function testEveryIdIsUniqueAndFindable(): void {
@@ -77,29 +69,21 @@ function testEveryIdIsUniqueAndFindable(): void {
 }
 
 function testTheLaunchIsTheSameEverywhere(): void {
-  // The whole reason for publishing to npm: one command, and the only per-harness difference is
-  // where it is written down.
   assert.equal(LAUNCH.command, 'npx');
   assert.deepEqual(LAUNCH.args, ['-y', 'gdharness@9.9.9'], 'the version is pinned, never latest');
-  // The project with it, because a server that knows which one it serves announces its bridge
-  // there, and an editor then finds that bridge wherever it landed rather than at one number
-  // every project on the machine wants.
   assert.deepEqual(LAUNCH.env, {
     GODOT_PATH: '/opt/godot/godot',
     GDHARNESS_PROJECT: '/home/you/game',
   });
 
-  // Whoever installed with bunx may have no Node at all, so the config has to name their runner,
-  // and it is the other runner here: these tests run under Bun, so `npx` is the one we have no
-  // path for and can only name.
+  // Bun users may have no Node, so the config names their runner. Under Bun here `npx` can only be named, not located.
   const bun = spawnFor('bunx', '9.9.9', '/somewhere/bin/bun');
   assert.deepEqual(bun.args.slice(-1), ['gdharness@9.9.9'], 'the version is pinned either way');
 }
 
 /**
- * The runner is named by the link it was started through, not by the store entry behind it. A
- * project links `.tools/bun` to a machine-wide store, and a pin raise moves the link: a config naming
- * the resolved entry stayed on the old one, which the store then deleted.
+ * The runner is named by the link it was started through, not the store entry behind it. A pin raise moves the link,
+ * and a config naming the old entry broke when the store deleted it.
  */
 function testTheRunnerIsNamedByThePathItWasStartedThrough(): void {
   const root = project();
@@ -116,7 +100,6 @@ function testTheRunnerIsNamedByThePathItWasStartedThrough(): void {
       throughLink,
       'a relative path, read from where it ran',
     );
-    // The closest thing that is not the target: a file of the same name that is another program.
     const impostor = join(root, 'other');
     mkdirSync(impostor);
     writeFileSync(join(impostor, name), 'not bun');
@@ -138,11 +121,8 @@ function testTheRunnerIsNamedByThePathItWasStartedThrough(): void {
 }
 
 function testTheRunnerRunningUsIsNamedByItsPathRatherThanItsName(): void {
-  // A harness spawns what a config names, through PATH, and a runner's name is not always on it:
-  // a Bun installed under a project ships a `bun` and no `bunx` beside it, so an entry saying
-  // `bunx` starts nothing. Found by a project that pins Bun under `.tools/`, where setup reported
-  // success over a config that could not spawn. Nothing is lost by naming a path: every entry
-  // carries an absolute GODOT_PATH already, so none of these was ever portable between machines.
+  // A harness spawns what a config names through PATH, and a project-pinned Bun ships `bun` with no `bunx` beside it.
+  // So the entry names a path. Every entry already carries an absolute GODOT_PATH.
   const mine = currentRunner();
   const here = spawnFor(mine, '9.9.9', '/somewhere/bin/bun');
   assert.notEqual(here.command, mine, 'the runner running us is named by a path, not by a name');
@@ -152,20 +132,14 @@ function testTheRunnerRunningUsIsNamedByItsPathRatherThanItsName(): void {
     assert.deepEqual(here.args, ['x', '--bun', 'gdharness@9.9.9'], '`bunx` is `bun x`');
   }
 
-  // The other runner is somebody else's, and there is no path here to know: its name is all there
-  // is to offer, and offering it is better than offering nothing.
+  // The other runner has no known path, so its name is offered.
   const theirs: Runner = mine === 'bunx' ? 'npx' : 'bunx';
   assert.equal(spawnFor(theirs, '9.9.9').command, theirs);
 }
 
 /**
- * A Bun entry starts the server under Bun, rather than under whatever Node is lying around.
- *
- * Our bundles carry a Node shebang so that the npx line works, and a runner honours a shebang, so
- * a plain `bun x` hands the file to Node. An entry that names a pinned Bun and then runs a server
- * under an unpinned Node says one thing and does another, and which runtime it lands on becomes a
- * property of the machine. Found by a project that pins Bun under `.tools/` and read its own
- * config back: it named `npx.cmd` under `C:\\Program Files`.
+ * A Bun entry starts the server under Bun. Our bundles carry a Node shebang and a runner honours it,
+ * so a plain `bun x` would hand the file to Node and the runtime would depend on the machine.
  */
 function testABunEntryRunsUnderBun(): void {
   for (const spawn of [spawnFor('bunx', '9.9.9', '/somewhere/bin/bun'), spawnFor('bunx', '9.9.9')]) {
@@ -213,10 +187,7 @@ function testAConfigIsWrittenWhereTheHarnessLooks(): void {
   }
 }
 
-/**
- * Four harnesses read `.mcp.json`. Writing it once and naming all four is the point of grouping,
- * and a group that silently dropped a harness would leave somebody unconfigured.
- */
+/** Four harnesses read `.mcp.json`. One write names all four, and a group that dropped one would leave it unconfigured. */
 function testHarnessesSharingAFileAreWrittenOnce(): void {
   const root = project();
   try {
@@ -307,13 +278,8 @@ function testWritingTwiceReplacesRatherThanDuplicates(): void {
 }
 
 /**
- * An upgrade keeps what somebody put in gdharness's own entry, not just the rest of the file.
- *
- * The entry was rebuilt from nothing on every write, so ports a person had pinned by hand went with
- * it and nothing said so. They are the worst keys to lose: nobody sets them until they already have
- * a port conflict, so the only config that loses them is the one that needed them. Reported from a
- * project holding all three, whose next editor would have come back on the defaults and collided
- * with the project they were set to avoid.
+ * An upgrade keeps what somebody put in gdharness's own entry, such as hand-pinned ports.
+ * Nobody sets those until a port conflict exists, so losing them hurts most.
  */
 function testAnUpgradeKeepsWhatWasPinnedByHand(): void {
   const harness = harnessById('claude-code');
@@ -350,13 +316,8 @@ function testAnUpgradeKeepsWhatWasPinnedByHand(): void {
 }
 
 /**
- * An install that replaces a command somebody set by hand says which one it replaced.
- *
- * The command and the arguments are written over on purpose, because they carry the version and
- * that is the whole of what an upgrade is. So a config pointed at a local build goes back to the
- * published package, and "replaced .mcp.json" says nothing about it: the session afterwards runs a
- * different server from the one somebody chose, under a line that read like success. Reported from
- * a project running gdharness out of a working tree to get at an unreleased fix.
+ * An install that replaces a hand-set command says which one it replaced. Command and arguments are overwritten on purpose,
+ * as they carry the version, so a config pointed at a local build would otherwise silently return to the published package.
  */
 function testAnInstallSaysWhatItLaunchedInsteadOf(): void {
   const harness = harnessById('claude-code');
@@ -389,13 +350,8 @@ function testAnInstallSaysWhatItLaunchedInsteadOf(): void {
 }
 
 /**
- * What an upgrade says the harness is still running is what the config held, not what the addons
- * were.
- *
- * The note inferred one from the other, which holds only while a gdharness install is the thing
- * that wrote the config. A project pointed at a local build to get at an unreleased fix was told a
- * version that appeared nowhere in its config, and the instruction beside it was right either way,
- * which is exactly why a wrong number there could sit for good.
+ * What an upgrade says the harness still runs is what the config held, not what the addons were.
+ * The two differ when the config points at a local build.
  */
 function testTheUpgradeNoteNamesTheConfigRatherThanTheAddons(): void {
   const moved = harnessNote(
@@ -405,8 +361,7 @@ function testTheUpgradeNoteNamesTheConfigRatherThanTheAddons(): void {
   assert.match(moved, /node \.\.\/gdharness\/build\/cli\.js/, 'it names what the config held');
   assert.match(moved, /npx -y gdharness@9\.9\.10/, 'and what it holds now');
 
-  // Nothing moved, so there is nothing it can honestly name: the server the harness is running is
-  // whichever one it spawned, and an upgrade cannot see into another process.
+  // Nothing moved, so nothing honest can be named: an upgrade cannot see into the process the harness spawned.
   const still = harnessNote({ moved: [], written: 1, byHand: 0 }, 'npx -y gdharness@9.9.10');
   assert.match(still, /already named this version/, 'it says the config was already there');
   assert.doesNotMatch(still, /9\.9\.10 *\n? *when/, 'and claims nothing about what is running');
@@ -414,14 +369,8 @@ function testTheUpgradeNoteNamesTheConfigRatherThanTheAddons(): void {
 }
 
 /**
- * What an upgrade says is running is what the server serving the project says, not the old pin.
- *
- * Issue #622: two upgrades without a reconnect, and the second said "your harness is still running
- * the server it spawned from gdharness@1.0.15" while editor_status answered 1.0.13. The line the
- * config held before this upgrade is what a reconnect would have spawned, not what is running, and
- * a session wrote it down as the running version twice. The running server is taken as an argument
- * here, which is what the live one's own announcement says, so the case where the two disagree is
- * the case written down.
+ * What an upgrade says is running is what the serving server reports, not the old pin. The running server is an argument,
+ * so the case where it differs from the config's line is covered.
  */
 function testTheUpgradeNoteNamesTheServerThatIsRunning(): void {
   const now = 'npx -y gdharness@1.0.16';
@@ -459,11 +408,8 @@ function testTheUpgradeNoteNamesTheServerThatIsRunning(): void {
 }
 
 /**
- * The server behind an announcement is the process that could have written it.
- *
- * A pid is handed out again once its holder has gone, so a live process under the announced pid
- * is not the server unless it started before the announcement was written. The start time is an
- * argument, so the recycled case is written down rather than waited for.
+ * The server behind an announcement is the process that could have written it. A pid is reused after its holder goes,
+ * so a live process under it counts only if it started before the announcement. The start time is an argument.
  */
 function testAnAnnouncementIsReadOnlyFromTheProcessThatWroteIt(): void {
   const at = '2026-09-23T01:00:00.000Z';
@@ -487,17 +433,8 @@ function testAnAnnouncementIsReadOnlyFromTheProcessThatWroteIt(): void {
 }
 
 /**
- * The three ways nothing moved, each with its own answer.
- *
- * An empty list of replaced launch lines used to be one sentence, and it was the sentence for the
- * one state of the three that has a config in it: "your harness config already named this version".
- * A project where nothing names gdharness got that under a line saying no config was re-pinned, and
- * a project whose harness prints a command got it with the command still unrun. Both were then sent
- * to reconnect, which reads the same config and comes back on the same server, so the one step the
- * note exists to ask for was the step that could not work.
- *
- * Asserted on what each answer offers rather than on the absence of the wrong one, so a fifth state
- * arriving as an empty string would fail here instead of passing three times.
+ * The three ways nothing moved, each with its own answer. Asserted on what each answer offers, not on the absence of the wrong one,
+ * so a fifth state arriving as an empty string fails here.
  */
 function testTheUpgradeNoteSeparatesTheThreeWaysNothingMoved(): void {
   const now = 'npx -y gdharness@9.9.10';
@@ -556,9 +493,8 @@ function testAConfigThatDoesNotParseIsLeftAlone(): void {
 }
 
 /**
- * Every project-scoped harness made to look set up, by whatever evidence that harness actually
- * leaves: its own directory, the directory it is recognised by, or the config file itself for the
- * ones that keep it at the project root.
+ * Every project-scoped harness made to look set up by whatever evidence it leaves: its own directory,
+ * its recognition directory, or the config file at the project root.
  */
 function makeEveryProjectHarnessPresent(root: string): void {
   for (const harness of HARNESSES.filter((known) => known.scope === 'project')) {
@@ -573,10 +509,7 @@ function makeEveryProjectHarnessPresent(root: string): void {
   }
 }
 
-/**
- * The whole point of the split. Installing gdharness into one project must not register it for
- * every project the reader opens with a harness whose configuration is machine-wide.
- */
+/** Installing into one project must not register gdharness for every project, for harnesses whose configuration is machine-wide. */
 function testDetectionNeverReachesOutOfTheProject(): void {
   const root = project();
   try {
@@ -619,13 +552,8 @@ function testDetectionNeverReachesOutOfTheProject(): void {
 }
 
 /**
- * A harness that will not take the config's word for it says so.
- *
- * Writing the file is not the same as being connected: one reads its config only at startup, one
- * asks you to trust the folder, one asks you to trust the server, one asks before every tool
- * call, and one will not start a project server until you toggle it on. Each of those is an
- * install that reports success and then answers nothing, so the sentence explaining it has to
- * exist and has to be a sentence.
+ * A harness that will not take the config's word for it says so. Writing the file is not being connected: some read config only at startup,
+ * ask to trust the folder or server, ask before each call, or need a toggle.
  */
 function testEveryManualStepIsSaidOutLoud(): void {
   const named = HARNESSES.filter((harness) => harness.manual !== undefined);
@@ -635,8 +563,6 @@ function testEveryManualStepIsSaidOutLoud(): void {
     assert.match(line, /\.$/, `${harness.id}: and end like one: ${line}`);
     assert.ok(line.length > 20, `${harness.id}: and actually say something: ${line}`);
   }
-  // Each of these was read off that harness's own documentation rather than assumed from how a
-  // similar one behaves, and each holds the reader up before anything answers.
   for (const id of ['codex', 'cursor', 'vscode', 'copilot-cli', 'warp']) {
     assert.ok(
       named.some((harness) => harness.id === id),
@@ -646,9 +572,8 @@ function testEveryManualStepIsSaidOutLoud(): void {
 }
 
 /**
- * What the prompt is built from. A candidate that is already configured here is a different
- * question from one that merely exists on the machine, and a machine-wide one is a different
- * question again, so the reason has to survive detection rather than being inferred later.
+ * What the prompt is built from. Already configured here, merely present and machine-wide are three different reasons,
+ * so the reason survives detection.
  */
 function testEveryCandidateCarriesWhyItIsOffered(): void {
   const root = project();
@@ -735,10 +660,7 @@ function testAHarnessWeCannotWriteIsNeverWrittenTo(): void {
   }
 }
 
-/**
- * TOML is written, not printed. The engine path is this machine's, which is the one thing a block
- * of copy-paste cannot carry, and the reason a paste step was worth removing.
- */
+/** TOML is written, not printed. The engine path is this machine's, which a block of copy-paste cannot carry. */
 function testATomlConfigIsWrittenAndCarriesTheGodotPath(): void {
   const harness = harnessById('codex');
   assert.ok(harness?.toml, 'codex is in the table with a TOML block');
@@ -756,7 +678,6 @@ function testATomlConfigIsWrittenAndCarriesTheGodotPath(): void {
     assert.match(written, /\[mcp_servers\.gdharness]/, 'ours is in it');
     assert.match(written, /GODOT_PATH = "\/opt\/godot\/godot"/, 'carrying this machine\u2019s engine');
 
-    // Twice over is once: an entry replaced rather than a second copy appended.
     assert.equal(
       connect(local, root, launchFor('9.9.10', '/opt/godot/other', root, 'npx')).action,
       'replaced',
@@ -830,10 +751,7 @@ function testAConfigWeCannotEditIsDescribedRatherThanTouched(): void {
   }
 }
 
-/**
- * Taking gdharness out again. The file belongs to the harness, so the only thing that may change
- * is our own entry: everything else in it, servers and settings alike, comes through untouched.
- */
+/** Taking gdharness out changes only our own entry. Everything else in the harness's file comes through untouched. */
 function testRemovingTakesOnlyOurEntry(): void {
   const harness = harnessById('cursor');
   assert.ok(harness, 'cursor is in the table');

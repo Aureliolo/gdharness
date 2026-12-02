@@ -7,17 +7,9 @@ import { errorMessage } from '../../src/errors.js';
 import { spawnHidden } from '../../src/spawn.js';
 
 /**
- * A console program that samples one thread's call stack, since Windows has no /proc to read a
- * thread's state from. Every interval it suspends the process's first thread, walks its stack with
- * dbghelp and appends one line: the time, the thread's user and kernel time so far in 100 ns
- * units, and its frames from the innermost out. A file named as the output plus `.ask` has it walk
- * every thread once into the output plus `.threads`.
- *
- * A frame in a system library is named by its export, which dbghelp reads without symbols. A frame
- * in the program itself is named by its offset from the image base, since the official engine
- * ships stripped and its debug symbols, where published, are DWARF that dbghelp cannot read.
- *
- * C# 5, since Add-Type in Windows PowerShell compiles with the .NET Framework's compiler.
+ * A console program sampling one thread's call stack, since Windows has no /proc. Each interval it walks the first
+ * thread with dbghelp and appends a line. Program frames are image-base offsets, as the engine ships stripped.
+ * C# 5, since Add-Type in Windows PowerShell uses the .NET Framework's compiler.
  */
 const SOURCE = String.raw`
 using System;
@@ -271,18 +263,13 @@ public static class StackSampler {
 
 const HELPER = new CompiledHelper('stack sampler', 'gdharness-stack-sampler', SOURCE, { program: true });
 
-/** One walk of the sampled thread. */
 export interface StackSample {
-  /** Milliseconds since the epoch. */
   at: number;
-  /** The thread's user and kernel time so far, in 100 ns units. */
   user: number;
   kernel: number;
-  /** Innermost first. */
   frames: string[];
 }
 
-/** The samples in [param text], one a line, and the sampler's own failure if it wrote one. */
 function parseStackSamples(text: string): { samples: StackSample[]; failed: string | null } {
   const samples: StackSample[] = [];
   let failed: string | null = null;
@@ -298,9 +285,8 @@ function parseStackSamples(text: string): { samples: StackSample[]; failed: stri
 }
 
 /**
- * One line per change of stack, innermost frame first and cut at [param depth] frames, with the
- * CPU time the thread used since the sample before. A run of samples on the same stack using no
- * CPU is folded into its first, which is how a thread blocked in one wait reads.
+ * One line per change of stack, innermost first and cut at [param depth], with the CPU time since the sample
+ * before. A run on the same stack using no CPU folds into its first, as a blocked thread reads.
  */
 export function describeStackSamples(samples: StackSample[], depth: number, since: number): string {
   const lines: string[] = [];
@@ -330,13 +316,11 @@ export function describeStackSamples(samples: StackSample[], depth: number, sinc
   return lines.join('\n');
 }
 
-/** How long past one interval the sampler is given to end between walks before it is killed. */
 const STOP_GRACE_MS = 5_000;
 
 /**
- * The call stack of a Windows process's main thread every [param intervalMs], for a case that
- * fails on an engine that stopped answering. The sampler is compiled and started in the background,
- * since the first compile on a CI runner takes longer than a fixture should wait to start.
+ * The call stack of a Windows process's main thread every [param intervalMs]. Compiled and started in the
+ * background, since the first compile on a CI runner is slow.
  */
 export function sampleStacks(
   pid: number,

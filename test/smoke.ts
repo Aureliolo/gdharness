@@ -148,11 +148,7 @@ function serverTransport(): { transport: StdioClientTransport; runtimeDir: strin
   return { transport, runtimeDir };
 }
 
-/**
- * A client that opens in the 2026-07-28 revision, from the SDK rather than hand-written frames, so
- * the opening it sends is the one real clients send: no `initialize`, a `server/discover`, and an
- * envelope on every request.
- */
+/** A client opening in the modern revision from the SDK: no `initialize`, a `server/discover`, an envelope on every request. */
 async function servesTheSdksClient(toolCount: number): Promise<void> {
   const revision = badgedRevision();
   const { transport, runtimeDir } = serverTransport();

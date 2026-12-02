@@ -1,13 +1,7 @@
 /**
- * The skill gdharness writes into a project, in the format every major harness now reads.
- *
- * `.agents/skills/` is the cross-tool convention, and the reason this is one folder rather than an
- * integration per harness: Codex looks nowhere else, and Cursor, VS Code, Copilot, Gemini CLI,
- * opencode, Junie, Windsurf and Hermes all read it too. The three that do not, Claude Code, Kiro
- * and Cline, get a copy in their own directory.
- *
- * It is written rather than documented because the alternative is every agent rediscovering the
- * same five Godot behaviours by hitting them, which is what this project exists to stop.
+ * The skill gdharness writes into a project. `.agents/skills/` is the cross-tool convention that
+ * Codex and most other harnesses read, so it is one folder rather than an integration per harness.
+ * Claude Code, Kiro and Cline get a copy in their own directory.
  */
 
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -24,10 +18,8 @@ import {
 import { projectPathSentence, TOOL_SPECS, theGamePicked } from './tool-definitions.js';
 import { renderToolsMarkdown } from './tool-reference.js';
 
-/** The skill's name, which is also its directory. The format requires them to match. */
 export const SKILL_NAME = 'gdharness';
 
-/** The directory every harness that follows the convention reads, relative to the project. */
 export const SHARED_SKILLS = join('.agents', 'skills');
 
 const SKILL_DESCRIPTION =
@@ -37,7 +29,7 @@ const SKILL_DESCRIPTION =
   'says it should do.';
 
 function skillMarkdown(version: string): string {
-  // Quoted, because a colon followed by a space inside a plain YAML value starts a mapping.
+  // Quoted, because a colon and a space inside a plain YAML value starts a mapping.
   return `---
 name: ${SKILL_NAME}
 description: ${JSON.stringify(SKILL_DESCRIPTION)}
@@ -283,7 +275,6 @@ what they report while starting comes back under \`engine_messages_before_operat
 `;
 }
 
-/** The skill's files, by path relative to the skill's own directory. */
 export function skillFiles(version: string): ReadonlyMap<string, string> {
   return new Map([
     ['SKILL.md', skillMarkdown(version)],
@@ -292,11 +283,8 @@ export function skillFiles(version: string): ReadonlyMap<string, string> {
 }
 
 /**
- * Where the skill goes for a given set of harnesses.
- *
- * The shared directory always, because it is what most of them read and what the rest can be
- * pointed at. A harness's own directory as well when it does not read the shared one, or when this
- * project already keeps skills there, since that is where its author will look.
+ * The shared directory always, plus a harness's own when it does not read the shared one or the
+ * project already keeps skills there.
  */
 export function skillDirectories(
   harnesses: readonly Harness[],
@@ -316,12 +304,7 @@ export function skillDirectories(
   return directories;
 }
 
-/**
- * Every directory a skill could have been written into, whether or not this run would choose it.
- *
- * Uninstalling has to find what was written when a different set of harnesses was set up here, so
- * it looks everywhere rather than only where it would write now.
- */
+/** Every directory a skill could have been written into, since a different harness set may have been used. */
 export function everySkillDirectory(projectPath: string, harnesses: readonly Harness[]): readonly string[] {
   const directories = new Set([join(projectPath, SHARED_SKILLS, SKILL_NAME)]);
   for (const harness of harnesses) {
@@ -332,7 +315,6 @@ export function everySkillDirectory(projectPath: string, harnesses: readonly Har
   return [...directories];
 }
 
-/** The skill taken out of wherever it was put. Only what was actually there is named. */
 export function removeSkill(directories: readonly string[], projectPath: string): readonly string[] {
   const removed: string[] = [];
   for (const directory of directories) {
@@ -345,13 +327,7 @@ export function removeSkill(directories: readonly string[], projectPath: string)
   return removed;
 }
 
-/**
- * The directories that held the skill and now hold nothing.
- *
- * Only the ones gdharness itself creates: the `skills` folder it wrote into, and the shared
- * `.agents` above it. A harness's own directory is that harness's, empty or not, and removing it
- * would be deleting somebody else's folder rather than uninstalling ours.
- */
+/** Only directories gdharness creates are pruned. A harness's own directory is that harness's, empty or not. */
 function pruneEmpty(directory: string, projectPath: string): void {
   const shared = join(projectPath, '.agents');
   let path = directory;
@@ -370,13 +346,11 @@ interface SkillWritten {
   readonly replaced: boolean;
 }
 
-/** The skill written into each directory, over any copy already there. */
 export function writeSkill(directories: readonly string[], version: string): readonly SkillWritten[] {
   const files = skillFiles(version);
   return directories.map((directory) => {
     const replaced = existsSync(directory);
-    // Removed rather than merged: a stale reference file left beside a new SKILL.md is a tool list
-    // that describes a server nobody is running.
+    // Removed rather than merged: a stale reference file beside a new SKILL.md describes another server.
     rmSync(directory, { recursive: true, force: true });
     for (const [name, contents] of files) {
       const path = join(directory, name);

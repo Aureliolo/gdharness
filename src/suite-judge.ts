@@ -1,12 +1,7 @@
 /**
- * What one engine's run of suites did, and the judgement of it.
- *
- * Every case's outcome, its skip reason and message, and the suites' totals come from gdUnit4's
- * JUnit report as it wrote them. The engine's console is read only for what the report cannot
- * hold: the `ERROR` and `WARNING` lines a case printed and which case printed each one, a script
- * that failed to load, the leaks the engine reports as it exits, and how far a run got when it
- * crashed, hung or wrote no report. Both of the engine's streams go into one file, so an error is
- * read in order with where each suite and case began and ended.
+ * What one engine's run of suites did, and the judgement of it. Case outcomes and suite totals come
+ * from gdUnit4's JUnit report. The console is read only for what the report cannot hold: error and
+ * warning lines and their case, unloadable scripts, exit leaks, and how far a crashed or silent run got.
  */
 
 import { closeSync, existsSync, fstatSync, openSync, readFileSync } from 'node:fs';
@@ -32,15 +27,11 @@ import {
 import { bytesAt, eachLogLine, owned } from './log-read.js';
 import { isRecord, isStringList } from './records.js';
 
-/** One case as the JUnit report holds it. */
 interface CaseRan {
-  /** As gdUnit4 named it: the function, or `test_params:0 (1)` for one row of a parameterised case. */
   readonly name: string;
-  /** The function the case is, which is what a suite declares and a skipping file names. */
   readonly func: string;
   /** Which row of a parameterised case it is, or null for a case that is not one. */
   readonly row: number | null;
-  /** PASSED, FAILED or SKIPPED, a case that raised an error counting as FAILED. */
   readonly verdict: string;
   readonly seconds: number;
   /** The first message the report holds for it, or null for a case that passed. */
@@ -61,36 +52,25 @@ interface SuitePrinted {
  * one and spread over the other.
  */
 interface SuiteSetUp {
-  /** From the suite before it ending, or the session opening, until gdUnit4 began it: its load. */
   readonly loadSeconds: number;
-  /** Its `before()`, up to its first case. */
   readonly beforeSeconds: number;
 }
 
-/** What an engine spent before its first suite, as the runner printed it. */
 export interface EngineStart {
-  /** From the engine starting until gdUnit4 opened its session. */
   readonly seconds: number;
-  /** The part of it spent compiling the engine's suites together. */
   readonly compiledSeconds: number;
 }
 
-/** An error or warning line the engine printed, and what was running when it did. */
 interface PrintedError {
-  /** The line's text after `ERROR: ` or `WARNING: `, which is what a suite declares it expects. */
   readonly text: string;
-  /** Whether it is a warning, which a suite declares apart from its errors. */
   readonly warning: boolean;
-  /** Whether the engine headed it `SCRIPT ERROR` or `SCRIPT WARNING`, a fault in running a script. */
   readonly script?: boolean;
   readonly at: number;
   /** The suite that was open, or null for one printed outside every suite. */
   readonly suite: string | null;
   /**
-   * The case that printed it, as {@link CaseRan.name}, or `before` or `after` for the suite's own
-   * hooks. Null outside every suite. A line printed after a case's verdict counts as that case's
-   * when another case follows, since what a case leaves for a later frame prints there, and as
-   * `after`'s once the last case is done, since `after` runs there.
+   * The case that printed it, or `before` or `after` for the suite's hooks. A line after a verdict
+   * counts for the next case if one follows, since a case leaves work for a later frame, else for `after`.
    */
   readonly during: string | null;
 }
@@ -99,9 +79,7 @@ export interface RunPrinted {
   readonly lines: readonly string[];
   readonly suites: ReadonlyMap<string, SuitePrinted>;
   readonly errors: readonly PrintedError[];
-  /** Lines saying objects, resources, memory pages or RIDs were still held as the engine exited. */
   readonly leaks: readonly string[];
-  /** Lines saying the engine ran out of memory, or a decode the memory pressure starved. */
   readonly starved: readonly string[];
   /** How many cases the report holds that were not skipped, or null when the run wrote no report. */
   readonly executed: number | null;
@@ -125,7 +103,6 @@ export interface RunPrinted {
   readonly started: EngineStart | null;
   /** The time a reused engine spent compiling its share's suites together, or null for any other share. */
   readonly reusedCompiledSeconds: number | null;
-  /** The orphans each case or suite's hooks left, as the runner named them. */
   readonly orphansLeft: readonly OrphansLeft[];
   /** The rows the report holds as skipped for data that does not fit their case's parameters. */
   readonly mismatched: readonly MismatchedRow[];
@@ -141,18 +118,13 @@ export interface RunPrinted {
  */
 interface MismatchedRow {
   readonly suite: string;
-  /** The row as gdUnit4 named it, `test_fit:0 (…)`. */
   readonly name: string;
-  /** gdUnit4's reason as the report holds it. */
   readonly reason: string;
 }
 
-/** A case or a row of a parameterised one the report holds as skipped with `do_skip`. */
 interface SkippedRow {
   readonly suite: string;
-  /** The case or row as gdUnit4 named it. */
   readonly name: string;
-  /** The reason as the report holds it. */
   readonly reason: string;
 }
 
@@ -177,15 +149,11 @@ const MISMATCHED_ROW = /^\s*The test data set at index \(\d+\) does not match th
 // fuzzer declared after a setting. Not a skip the case asked for with do_skip.
 const UNRUNNABLE_CASE =
   /^(?:Unknown test case argument's \[.*\] found|Fuzzer argument '.+' must be declared before the test config argument\(s\) \[.*\])\.$/;
-// The engine's first line, `Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org`.
-// A build of its own adds when it was built, `(2026-08-17 01:18:38 UTC)`, before the address.
+// Godot's banner, optionally with a build date of its own before the address.
 const BANNER = /^\s*Godot Engine v(\S+?)(?:\s+\([^)]*\))?(?:\s+-\s+\S+)?\s*$/;
 // Printed by the runner in src/godot/tests/listed.gd as it leaves a row out, -1 for a case whole.
 const LEFT_OUT = /^gdharness left out (res:\/\/.+?\.gd) > ([^:\s]+):(-?\d+)\s*$/;
-// Godot giving up on a rendering driver it could not start, and starting the next. The display
-// server is made before any script of the project runs, so every error printed before this line
-// is the engine probing a driver: a windowed engine on a machine without a Vulkan surface prints
-// two and then runs its cases on Direct3D 12 or OpenGL.
+// A rendering driver Godot could not start before it tried the next. Errors printed before this line are driver probing, not the project's.
 const DRIVER_FALLBACK = /^\s*WARNING: Your video card drivers .*, switching to /;
 // The line under a warning naming where in the engine it was raised, when that is the platform layer
 // or a rendering driver: `at: DisplayServerMacOS (platform/macos/display_server_macos.mm:3837)`.
@@ -203,7 +171,6 @@ const STARVED = [
   /ERROR: Failed decoding WebP image\.\s*\n\s*at: _webp_unpack/g,
 ];
 
-/** A gdUnit4 time such as `1min 2s 30ms`, as seconds. */
 export function secondsOf(time: string): number {
   // Summed in whole milliseconds, so 74ms reads as 0.074 and not a hair off it.
   let ms = 0;
@@ -213,7 +180,6 @@ export function secondsOf(time: string): number {
   return ms / 1000;
 }
 
-/** The function a printed case name is: the part before a parameterised row's `:index (values)`. */
 export function funcOf(name: string): string {
   const colon = name.indexOf(':');
   return colon < 0 ? name : name.slice(0, colon);
@@ -256,15 +222,12 @@ export function readRun(printed: string, reports?: readonly TestReport[]): RunPr
   return { lines, ...read };
 }
 
-/** A run read as {@link readRun} reads it, without its lines, which were read once and let go. */
 type RunRead = Omit<RunPrinted, 'lines'> & {
-  /** How many lines the run printed. */
   readonly lineCount: number;
   /** How many errors past the most kept were judged and not kept. */
   readonly errorsDropped: number;
 };
 
-/** A log read with {@link readEngineLog}, its errors judged against what the suites declare. */
 export type LogRead = RunRead & {
   /**
    * As {@link unexpectedErrors} answers for every suite the log opened. Each error the log printed
@@ -275,13 +238,10 @@ export type LogRead = RunRead & {
   readonly declaredErrors: number;
 };
 
-/** The most errors a run read off a log of any size keeps. */
 export const ERRORS_KEPT = 100_000;
 
-/** The lines read once, in order, with a look at those just ahead and nothing kept behind. */
 class LinesAhead {
   private readonly ahead: string[] = [];
-  /** The index of the first line held. */
   private base = 0;
   private ended = false;
   private readonly source: Iterator<string>;
@@ -303,7 +263,6 @@ class LinesAhead {
     return this.ahead[index - this.base];
   }
 
-  /** Lets go of every line before [param index]. */
   dropBefore(index: number): void {
     if (index > this.base) {
       this.ahead.splice(0, index - this.base);
@@ -396,12 +355,7 @@ interface SkipKinds {
   readonly skipped: SkippedRow[];
 }
 
-/**
- * Puts what [param reports] hold into [param suites]: each case, with the suite's verdict and time,
- * and answers the cases they hold as skipped, by kind, and how many cases ran. A suite only the
- * reports name is added. A run with no report has none of these, and its suites stay as the
- * console began them.
- */
+/** Puts what [param reports] hold into [param suites] and answers the skipped cases by kind and how many ran. A run with no report leaves the suites as the console began them. */
 function reportedRun(
   suites: Map<string, SuitePrinted>,
   reports: readonly TestReport[] | undefined,
@@ -446,12 +400,10 @@ function heldFrom(suites: Map<string, SuitePrinted>, suite: TestReport['suites']
   return suite.cases.filter((entry) => entry.status !== 'skipped').length;
 }
 
-/** The verdict a report's case status is, as the console words it. */
 function verdictOf(status: string): string {
   return status === 'passed' ? 'PASSED' : status === 'skipped' ? 'SKIPPED' : 'FAILED';
 }
 
-/** Files [param row] under the kind of skip its reason says it is. */
 function sortedSkip(kinds: SkipKinds, row: SkippedRow): void {
   const list = MISMATCHED_ROW.test(row.reason)
     ? kinds.mismatched
@@ -461,7 +413,6 @@ function sortedSkip(kinds: SkipKinds, row: SkippedRow): void {
   list.push(row);
 }
 
-/** An error or warning printed after a case's verdict, before it is known whose it is. */
 interface HeldError {
   readonly text: string;
   readonly at: number;
@@ -469,7 +420,6 @@ interface HeldError {
   readonly script: boolean;
 }
 
-/** How many blank lines {@link StarvedRead} holds apart before it joins them into one text. */
 const BLANKS_JOINED = 1024;
 
 /**
@@ -514,7 +464,6 @@ class StarvedRead {
   }
 }
 
-/** Whether another error can be kept, the held ones counted. */
 function errorKept(state: RunState): boolean {
   return state.errors.length + state.afterCase.length < state.errorsKept;
 }
@@ -540,12 +489,7 @@ function errorRead(state: RunState, error: PrintedError, kept = errorKept(state)
   }
 }
 
-/**
- * Holds [param error], printed after a case's verdict, until it is known whose it is. One past the
- * most kept is held only by its text and how many times it came, and only when the open suite
- * declares that text for some case, since no other can be settled. The rest no suite declares, and
- * each is held whole while fewer undeclared ones are held than the most kept, then counted.
- */
+/** Holds [param error], printed after a verdict, until its case is known. Past the most kept it is held by text and count, and only when the open suite declares that text. */
 function errorHeld(state: RunState, error: HeldError): void {
   if (errorKept(state)) {
     state.afterCase.push(error);
@@ -569,21 +513,16 @@ function errorHeld(state: RunState, error: HeldError): void {
   }
 }
 
-/** What {@link readRun} has read so far. */
 interface RunState {
   /** The lines, of which only the one being read and those after it are looked at. */
   readonly lines: { at(index: number): string | undefined };
-  /** The most errors kept, the held ones included. */
   readonly errorsKept: number;
   /** How many errors were not kept for that. */
   errorsDropped: number;
   /** How many errors, not warnings, the suites declared and printed, of every line. */
   declaredErrors: number;
-  /** What the suites declare, which each error is judged against as its suite and case are known. */
   readonly declared: DeclaredErrors;
-  /** The errors kept that no suite declared, in the order printed. */
   readonly undeclared: PrintedError[];
-  /** The errors past the most kept that are held after a verdict, by text, with how often each came. */
   readonly heldDropped: Map<string, { readonly error: HeldError; times: number }>;
   readonly suites: Map<string, SuitePrinted>;
   readonly errors: PrintedError[];
@@ -592,7 +531,6 @@ interface RunState {
   readonly orphansLeft: OrphansLeft[];
   open: SuitePrinted | null;
   during: string | null;
-  /** Errors printed after a verdict, held until it is known whether another case follows. */
   afterCase: HeldError[];
   lastCase: string | null;
   engineVersion: string | null;
@@ -600,7 +538,6 @@ interface RunState {
   reusedCompiledSeconds: number | null;
 }
 
-/** Reads one printed line into the state, and says whether it did. */
 type LineReader = (state: RunState, line: string, at: number) => boolean;
 
 /** Gives the errors held since the last verdict to [param owner]. */
@@ -619,7 +556,6 @@ function settleAfterCase(state: RunState, owner: string): void {
   state.heldDropped.clear();
 }
 
-/** Where a run that printed no more lines was, as a sentence: in the suite [param last] open at the end. */
 function stoppedInOf(last: SuitePrinted, during: string | null, lastCase: string | null): string {
   if (during === null) {
     return `${last.path}, after ${lastCase ?? 'its cases'}`;
@@ -759,10 +695,7 @@ const readDriverFallback: LineReader = (state, line) => {
 
 const readEngineError: LineReader = (state, line, at) => {
   const error = ERROR_LINE.exec(line);
-  // Outside every suite too, where one is the project's own, from an autoload, a session hook or
-  // the import, except one the engine's platform layer or a rendering driver raised: those are
-  // about the machine, as a windowed engine on a macOS runner's virtual GPU warns that it is
-  // switching to ANGLE as its display server starts. The leaks it reports at exit are read above.
+  // Outside every suite, a warning is the project's own unless the engine's platform layer or a rendering driver raised it, which is about the machine.
   const warned =
     error === null && !(state.open === null && MACHINE_WARNED.test(state.lines.at(at + 1) ?? ''))
       ? WARNING_LINE.exec(line)
@@ -801,7 +734,6 @@ const LINE_READERS: readonly LineReader[] = [
   readEngineError,
 ];
 
-/** Reads [param line], the one at [param at], with the first reader that takes it. */
 function readLine(state: RunState, line: string, at: number): void {
   for (const read of LINE_READERS) {
     if (read(state, line, at)) {
@@ -815,12 +747,9 @@ function readLine(state: RunState, line: string, at: number): void {
 const NESTED_ERROR = 'While attempting to print an error, another error was printed:';
 
 /**
- * What the engine printed into the log at [param path], read whole a line at a time, so a log of any
- * size is judged as its text would be, keeping at most {@link ERRORS_KEPT} errors. A log not there
- * is an empty run. [param nested] are the errors Godot raised while printing another, which
- * {@link nestedError} finds in the piped streams, added as {@link withNestedErrors} adds them.
- * Every error is judged against [param expected] as it is read. [param chunkBytes] is how much is
- * read at once. The outcome of each case is [param reports]'.
+ * What the engine printed into the log at [param path], read a line at a time so a log of any size
+ * is judged as its text would be, keeping at most {@link ERRORS_KEPT} errors. A missing log is an
+ * empty run. [param nested] is added as {@link withNestedErrors} adds it.
  */
 export function readEngineLog(
   path: string,
@@ -861,10 +790,8 @@ export function nestedError(entry: LogEntry, next: LogEntry | undefined): string
     : null;
 }
 
-/** The bytes gdUnit4's line opening a suite holds, which the line is looked for by. */
 const SUITE_MARK = Buffer.from('Run Test Suite:');
 
-/** The longest unfinished line kept for where it began. A suite's line is far shorter. */
 const CARRY_MOST = 64 * 1024;
 
 /**
@@ -875,30 +802,24 @@ const CARRY_MOST = 64 * 1024;
 export class SuiteCuts {
   /** The suite printing now, or null before the first. */
   suite: string | null = null;
-  /** How many bytes have been read. */
   taken = 0;
   /** The first suite found to have printed past the limit, null for the lines before the first suite. */
   past: { readonly suite: string | null } | null = null;
-  /** The byte the running suite's line began at. */
   private opened = 0;
-  /** What the running suite printed elsewhere, such as down the engine's other stream. */
   private elsewhere = 0;
   /** The unfinished last line, or null for one too long to keep. */
   private carry: Buffer | null = Buffer.alloc(0);
 
   private readonly limit: number;
 
-  /** [param limit] is the most bytes one suite may print. */
   constructor(limit = Number.POSITIVE_INFINITY) {
     this.limit = limit;
   }
 
-  /** How many bytes the running suite has printed, or the engine before its first suite. */
   get printed(): number {
     return this.taken - this.opened + this.elsewhere;
   }
 
-  /** Counts [param bytes] the running suite printed somewhere other than what is read here. */
   add(bytes: number): void {
     this.elsewhere += bytes;
     this.judge();
@@ -911,7 +832,6 @@ export class SuiteCuts {
     }
   }
 
-  /** Reads [param chunk], the bytes printed next. */
   take(chunk: Buffer): void {
     this.readCuts(chunk);
     this.judge();
@@ -951,7 +871,6 @@ export class SuiteCuts {
     this.carry = rest.length > CARRY_MOST ? null : Buffer.from(rest);
   }
 
-  /** Opens the suite at [param path], whose line begins at byte [param at], once the running one is judged. */
   private opens(path: string, at: number): void {
     // The suite that ends here is judged on what it printed up to this line.
     if (this.past === null && at - this.opened + this.elsewhere > this.limit) {
@@ -962,7 +881,6 @@ export class SuiteCuts {
     this.elsewhere = 0;
   }
 
-  /** Reads what the file at [param path] holds past what has been read, if it is there. */
   takeFrom(path: string): void {
     let fd: number;
     try {
@@ -984,15 +902,11 @@ export class SuiteCuts {
   }
 }
 
-/** The most of a growing log read at once. */
 const TAKE_BYTES = 1024 * 1024;
 
 /**
- * [param printed], read off the engine's --log-file, with the errors Godot raised while printing
- * another added from [param piped], the log of its streams. They belong to no suite, since where
- * in the run they came went with them, and fail it as gdharness test does, which reads both streams
- * through one handle and so has them in place. gdUnit4's own loggers raise them, after a stack
- * overflow has left the engine counting a call stack it no longer has.
+ * [param printed] with the errors Godot raised while printing another, found in [param piped],
+ * added. They belong to no suite and fail the run. gdUnit4's loggers raise them after a stack overflow.
  */
 export function withNestedErrors(printed: RunPrinted, piped: readonly LogEntry[]): RunPrinted {
   const nested = piped.flatMap((entry, at) => {
@@ -1004,7 +918,6 @@ export function withNestedErrors(printed: RunPrinted, piped: readonly LogEntry[]
   return nested.length === 0 ? printed : { ...printed, errors: [...printed.errors, ...nested] };
 }
 
-/** What suites declare they print, by suite and then by function or hook. */
 type Declared = Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
 
 /**
@@ -1016,15 +929,12 @@ export interface Expected {
   readonly warnings: Declared;
 }
 
-/** One suite an engine is handed. */
 export interface HandedSuite {
   readonly path: string;
   readonly cases: readonly string[];
-  /** By function, the rows this engine runs of each case dealt by its rows. */
   readonly rows?: Readonly<Record<string, RowShare>>;
 }
 
-/** What one engine was handed, which is what its run is judged against. */
 export interface EngineAssignment {
   /**
    * Each suite, with the functions this engine is to run of it, and of a parameterised one dealt
@@ -1036,7 +946,6 @@ export interface EngineAssignment {
   readonly selfTyped?: readonly SelfTypedExport[];
   /** The version the engine must say it is as it starts, as `--godot-version` gives it. */
   readonly godotVersion?: string | null;
-  /** Whether the project turns on gdUnit4's `report/godot/push_error`. */
   readonly failsOnPushErrors?: boolean;
 }
 
@@ -1053,7 +962,6 @@ export function versionFault(said: string | null, wanted: string): string | null
     : `the engine that ran is Godot ${said}, not the ${wanted} --godot-version asks for`;
 }
 
-/** What each suite declares, as the runner's `--expected-out` wrote it, or nothing. */
 export function readExpected(file: string): Expected {
   // A part that is not the shape the runner writes reads as declaring nothing.
   const entriesOf = (value: unknown): [string, unknown][] => Object.entries(isRecord(value) ? value : {});
@@ -1074,48 +982,35 @@ export function readExpected(file: string): Expected {
   }
 }
 
-/** How the engine's process ended. */
 export interface EngineEnd {
   readonly code: number | null;
   readonly signal: string | null;
-  /** Why gdharness ended it, when it did. */
   readonly ended: string | null;
   /**
    * The memory free as an engine that died on a Windows exception ended, which tells a machine
    * that ran out from a fault in the engine.
    */
   readonly freeBytes?: number;
-  /** How many starts before this one died before printing past the banner, and were started again. */
   readonly crashedStarts?: number;
-  /** The priority the engine's process was last read with while it ran, named as its platform names it. */
   readonly priority?: string;
 }
 
 export interface EngineVerdict {
   readonly passed: boolean;
-  /** Each thing wrong with the run, one sentence each. */
   readonly faults: readonly string[];
   /** What the engine got wrong that is not counted against the run, one sentence each. */
   readonly notes: readonly string[];
-  /** The suites that passed whole here: every case it was handed passed and printed nothing unexpected. */
   readonly passedSuites: readonly string[];
-  /** Whether the machine running out of memory may be why it failed. */
   readonly starved: boolean;
   /**
    * Whether a fault names no suite: the engine crashed, leaked at exit or printed an error outside
    * every suite. Any of its suites may be the cause, so none of them is kept as passed.
    */
   readonly unattributed: boolean;
-  /** The printed lines worth showing for a failure, in order, with gaps marked. */
   readonly shown: readonly string[];
 }
 
-/**
- * Windows' exit statuses an engine dies with, by name and by what each means. Windows ends a process
- * that raised an exception it did not handle with the exception's status as its exit code, a number
- * from 0xC0000000 up that says nothing in decimal. Godot's own exit codes are small, so a code this
- * large is the operating system saying the process was ended.
- */
+/** Windows exit statuses an engine dies with. An unhandled exception becomes the exit code, a number from 0xC0000000 up, where Godot's own are small. */
 const WINDOWS_STATUSES: ReadonlyMap<number, { name: string; meaning: string }> = new Map([
   [0xc0000005, { name: 'STATUS_ACCESS_VIOLATION', meaning: 'a crash on an access violation' }],
   [0xc0000017, { name: 'STATUS_NO_MEMORY', meaning: 'a crash with no memory left' }],
@@ -1174,7 +1069,6 @@ const GDUNIT_EXITS: ReadonlyMap<number, string> = new Map([
  */
 const GODOT_EXITS = new Set([1, 255]);
 
-/** The exit code as a person reads it: a Windows status by name and in hex, gdUnit4's by meaning. */
 export function exitNamed(code: number): string {
   const unsigned = code >>> 0;
   const status = windowsStatusOf(code)?.name;
@@ -1192,11 +1086,9 @@ export function exitNamed(code: number): string {
 }
 
 /**
- * What is wrong with the cases dealt by their rows, read over every engine that held one: each row
- * printed by exactly one engine, from row 0 up to the last any engine found, with none missing.
- * Judged over all of them rather than in each, since an engine dealt rows a case no longer has
- * rightly runs none of them. It is judged only once every engine holding the case closed its suite,
- * since one that did not is a fault already and says why.
+ * What is wrong with the cases dealt by rows, judged over every engine that held one: each row
+ * printed by exactly one engine, from 0 to the last found. Not judged in each engine, since one dealt
+ * rows the case has lost rightly runs none, and only once every engine closed its suite.
  */
 export function rowsAcross(
   engines: ReadonlyArray<{ readonly handed: readonly HandedSuite[]; readonly printed: RunPrinted }>,
@@ -1217,19 +1109,16 @@ export function rowsAcross(
   );
 }
 
-/** One case dealt by its rows, and the runs of the engines that were dealt some. */
 interface DealtRows {
   readonly path: string;
   readonly func: string;
   readonly holders: RunPrinted[];
 }
 
-/** [param row] as a sentence names it. */
 function rowSaid(row: number | null): string {
   return row === null ? 'the case whole' : `row ${String(row)}`;
 }
 
-/** How many engines ran each row of [param func], among the [param suites] that printed it. */
 function enginesPerRow(
   suites: readonly (SuitePrinted | undefined)[],
   func: string,
@@ -1246,7 +1135,6 @@ function enginesPerRow(
   return counts;
 }
 
-/** The rows from 0 up to the last any engine found that no engine ran. */
 function rowGaps(
   key: string,
   holders: readonly RunPrinted[],
@@ -1259,7 +1147,6 @@ function rowGaps(
   return Array.from({ length: top + 1 }, (_, row) => row).filter((row) => !counts.has(row));
 }
 
-/** What is wrong with the rows of one case dealt over several engines, once all of them closed their suite. */
 function dealtRowFaults(key: string, { path, func, holders }: DealtRows): string[] {
   const suites = holders.map((printed) => printed.suites.get(path));
   if (suites.some((suite) => suite?.closed === null || suite?.closed === undefined)) {
@@ -1287,7 +1174,6 @@ function dealtRowFaults(key: string, { path, func, holders }: DealtRows): string
   return faults;
 }
 
-/** The build a crash report names, as `Engine version: Godot Engine v... (<commit>)`. */
 const CRASH_BUILD = /^Engine version: .*\(([0-9a-f]{40})\)$/;
 
 /**
@@ -1306,16 +1192,13 @@ const QUEUE_OVERFLOW_FRAMES: ReadonlyMap<string, readonly string[]> = new Map([
   ['ed1daf0bf001b61586d9930840f2f1394092c079', ['main+3e1082a', 'main+3e0f4aa']],
 ]);
 
-/** What Godot's crash handler printed, if it printed a report. */
 interface CrashReported {
   /** Whether the handler printed its report, as against only the overflow's line. */
   readonly reported: boolean;
-  /** The signal the report names. Windows' handler for an exception names none. */
   readonly signal: string | undefined;
   readonly overflowed: boolean;
 }
 
-/** What Godot's crash handler reported in [param lines]: the signal and whether the call queue overflowed. */
 function crashIn(lines: readonly string[]): CrashReported | null {
   const trimmed = lines.map((line) => line.trim());
   const at = trimmed.findIndex((line) => CRASH_HEADER.test(line));
@@ -1330,13 +1213,11 @@ function crashIn(lines: readonly string[]): CrashReported | null {
   return { reported: true, signal: CRASH_HEADER.exec(trimmed[at] ?? '')?.[1], overflowed: said || framed };
 }
 
-/** The engine crashing as [param crashed] reports it, with [param during] after the verb. */
 function crashSaid(crashed: CrashReported, during: string): string {
   const signal = crashed.signal === undefined ? '' : `, its crash handler reporting signal ${crashed.signal}`;
   return `the engine crashed${during}${signal}`;
 }
 
-/** Where [param running] had got to, as a clause: ` while <suite> > <case> ran`, or empty. */
 function whileRunning(running: RunPrinted['running']): string {
   if (running === null) {
     return '';
@@ -1344,12 +1225,9 @@ function whileRunning(running: RunPrinted['running']): string {
   return running.during === null ? ` in ${running.suite}` : ` while ${running.suite} > ${running.during} ran`;
 }
 
-/** How many lines of a run's end are shown when nothing in it says what went wrong. */
 const TAIL = 60;
-/** How many cases are named in one sentence before the rest are counted. */
 const MOST_NAMED = 8;
 
-/** [param items] joined, the first few by name and the rest counted. */
 export function named(items: readonly string[]): string {
   const shown = items.slice(0, MOST_NAMED).join(', ');
   return items.length > MOST_NAMED ? `${shown} and ${String(items.length - MOST_NAMED)} more` : shown;
@@ -1369,11 +1247,8 @@ export function uncollectedSaid(
 }
 
 /**
- * [param printed] judged against what the engine was handed and how it ended.
- *
- * Every condition is checked whatever the exit code says, because each one has passed a run the
- * others failed to stop: gdUnit4 exits 0 having found nothing to run, a suite that does not load is
- * reported by none of its cases, and a case that prints an engine error passes.
+ * [param printed] judged against what the engine was handed and how it ended. Every condition is
+ * checked whatever the exit code says, since each has passed a run the others missed.
  */
 export function judgeEngine(printed: RunPrinted, handed: EngineAssignment, end: EngineEnd): EngineVerdict {
   const judging: Judging = { faults: [], failing: new Set(), shownAt: new Set(), unattributed: 0 };
@@ -1431,24 +1306,19 @@ function skippedFault(row: SkippedRow): string {
   return `${row.suite} > ${row.name} never ran: gdUnit4 skipped it, saying "${row.reason}"`;
 }
 
-/** What judging one engine's run has found so far. */
 interface Judging {
   readonly faults: string[];
   /** The suites a fault names, which are not kept as passed. */
   readonly failing: Set<string>;
-  /** The printed lines worth showing for a failure. */
   readonly shownAt: Set<number>;
-  /** How many faults name no suite. */
   unattributed: number;
 }
 
-/** Adds [param fault] and fails the suite at [param path]. */
 function failSuite(judging: Judging, path: string, fault: string): void {
   judging.faults.push(fault);
   judging.failing.add(path);
 }
 
-/** Whether gdUnit4's exit code says no more than a case or the orphans already do. */
 function exitExplained(printed: RunPrinted, end: EngineEnd): boolean {
   // gdUnit4's 100 beside a case that failed says only what that case's own line says, and its 101
   // beside the orphans the runner named only what those say.
@@ -1458,14 +1328,12 @@ function exitExplained(printed: RunPrinted, end: EngineEnd): boolean {
   return end.code === GDUNIT_ORPHANS && printed.orphansLeft.length > 0;
 }
 
-/** The memory free as the engine ended, as a clause for the sentence saying how it ended. */
 function freeMemorySaid(end: EngineEnd): string {
   return end.freeBytes === undefined
     ? ''
     : `, with ${(end.freeBytes / 1024 ** 3).toFixed(1)} GB of memory free as it ended`;
 }
 
-/** How the engine's process ended, and the call queue overflowing, as faults. */
 function endingFaults(printed: RunPrinted, end: EngineEnd): string[] {
   const faults: string[] = [];
   // A crash is read from the report the engine's crash handler printed, since the code a crashed
@@ -1490,7 +1358,6 @@ function endingFaults(printed: RunPrinted, end: EngineEnd): string[] {
   return faults;
 }
 
-/** Whether the exit code is the operating system saying the process ran out of memory. */
 function endedOutOfMemory(end: EngineEnd): boolean {
   return end.code !== null && MEMORY_EXITS.has(end.code >>> 0);
 }
@@ -1542,7 +1409,6 @@ function summaryFault(
     : 'the run executed no test case at all, whatever it exited with';
 }
 
-/** Whether every row of every case [param suite] was handed was left out by the engine. */
 function allRowsLeftOut(printed: RunPrinted, { path, cases, rows = {} }: HandedSuite): boolean {
   return (
     !printed.suites.has(path) &&
@@ -1560,7 +1426,6 @@ function suitesWithoutTheirRows(printed: RunPrinted, handed: EngineAssignment): 
   return new Set(handed.suites.filter((suite) => allRowsLeftOut(printed, suite)).map(({ path }) => path));
 }
 
-/** Judges what [param printed] holds of one suite the engine was handed. */
 function judgeSuite(
   judging: Judging,
   printed: RunPrinted,
@@ -1617,7 +1482,6 @@ export function suiteNotRunFault(printed: Pick<RunPrinted, 'suites'>, path: stri
   return suite.closed === null ? `${path} never finished` : undefined;
 }
 
-/** Judges how the suite at [param path] ended on a verdict other than PASSED. */
 function judgeClosing(judging: Judging, path: string, suite: SuitePrinted): void {
   if (suite.closed === null || suite.closed.verdict === 'PASSED') {
     return;
@@ -1629,14 +1493,12 @@ function judgeClosing(judging: Judging, path: string, suite: SuitePrinted): void
   judging.failing.add(path);
 }
 
-/** What [param suite] printed of the case [param func] that [param share] deals to another engine. */
 function strayRows(suite: SuitePrinted, func: string, share: RowShare): string[] {
   return suite.cases
     .filter((ran) => ran.func === func && !rowRuns(share, ran.row))
     .map((ran) => (ran.row === null ? 'the case whole' : `row ${String(ran.row)}`));
 }
 
-/** Fails the suite at [param path] for the [param strays] of [param func] that another engine was dealt. */
 function judgeStrayRows(judging: Judging, path: string, func: string, strays: readonly string[]): void {
   if (strays.length === 0) {
     return;
@@ -1648,7 +1510,6 @@ function judgeStrayRows(judging: Judging, path: string, func: string, strays: re
   );
 }
 
-/** Fails the suite at [param path] for [param ran] failing, with the message the report holds for it. */
 function judgeFailedCase(judging: Judging, path: string, ran: CaseRan): void {
   if (ran.verdict !== 'FAILED') {
     return;
@@ -1656,7 +1517,6 @@ function judgeFailedCase(judging: Judging, path: string, ran: CaseRan): void {
   failSuite(judging, path, `${path} > ${ran.name} failed${ran.message === null ? '' : `: ${ran.message}`}`);
 }
 
-/** Fails the suites the engine ran without being handed them. */
 function judgeSuitesNotHanded(judging: Judging, printed: RunPrinted, handed: EngineAssignment): void {
   // No loop over the handed suites reads a suite the engine ran without being handed it, so a case
   // failing in one explained gdUnit4's exit and the run passed.
@@ -1672,7 +1532,6 @@ function judgeSuitesNotHanded(judging: Judging, printed: RunPrinted, handed: Eng
   }
 }
 
-/** The sentence for [param error], a line the engine printed that no suite declared. */
 function unexpectedErrorSaid(error: PrintedError): string {
   if (error.suite === null) {
     return `an engine ${errorKind(error)} outside every suite: ${error.text}`;
@@ -1681,7 +1540,6 @@ function unexpectedErrorSaid(error: PrintedError): string {
   return `an engine ${errorKind(error)} in ${error.suite} > ${error.during ?? ''}: ${error.text}${stop} ${declaringAdvice(error.during ?? '', error.warning)}`;
 }
 
-/** Judges the errors and warnings against what the suites declare. */
 function judgeUnexpectedErrors(judging: Judging, printed: RunPrinted, handed: EngineAssignment): void {
   const unexpected = unexpectedErrors(
     printed,
@@ -1707,7 +1565,6 @@ function judgeUnexpectedErrors(judging: Judging, printed: RunPrinted, handed: En
   }
 }
 
-/** Whether the engine stopped its walk of the objects part way, which makes what it reports as leaked unreliable. */
 function leaksCutShort(printed: RunPrinted): boolean {
   return printed.leaks.length > 0 && walkStoppedPartWay(printed.lines);
 }
@@ -1749,7 +1606,6 @@ function engineNotes(printed: RunPrinted, handed: EngineAssignment, end: EngineE
   return notes;
 }
 
-/** Marks the lines of the run's closing summary to be shown. */
 function markSummaryLines(shownAt: Set<number>, lines: readonly string[]): void {
   for (const [at, line] of lines.entries()) {
     if (/^(?:Overall Summary|Executed test|Total execution time| ?Exit code)/.test(line.trim())) {
@@ -1758,7 +1614,6 @@ function markSummaryLines(shownAt: Set<number>, lines: readonly string[]): void 
   }
 }
 
-/** Whether the run stopped short, which it says why in its last lines, if anywhere. */
 function runCutShort(printed: RunPrinted, handed: EngineAssignment, end: EngineEnd): boolean {
   return (
     end.ended !== null ||
@@ -1767,7 +1622,6 @@ function runCutShort(printed: RunPrinted, handed: EngineAssignment, end: EngineE
   );
 }
 
-/** What the runner prints once it has compiled every script together. Kept in step with `listed.gd`. */
 export const COMPILED_SAID = 'gdharness compiled every script together';
 
 /**
@@ -1795,7 +1649,6 @@ export function judgeCompile(printed: RunPrinted, end: EngineEnd): string[] {
   return faults;
 }
 
-/** Whether [param error] is the engine's warning or its error, as a sentence names it. */
 function errorKind(error: PrintedError): string {
   return error.warning ? 'warning' : 'error';
 }
@@ -1861,10 +1714,8 @@ export function declaringAdvice(during: string, warning = false): string {
 }
 
 /**
- * The cases gdUnit4 failed during which the engine printed an error or a warning that was not a
- * script's, as `suite > case`. A project turning on gdUnit4's `report/godot/push_error` has each of
- * those fail its case, declared or not, so a case that declares it for gdharness, as the advice
- * above asks, still fails, and gdUnit4's report gives only the text.
+ * The cases gdUnit4 failed while the engine printed a non-script error or warning, as `suite > case`.
+ * With `report/godot/push_error` on, each fails its case even when declared.
  */
 export function failedOnPushErrors(printed: Pick<RunPrinted, 'suites' | 'errors'>): string[] {
   const failed = new Set<string>();
@@ -1885,7 +1736,6 @@ export function failedOnPushErrors(printed: Pick<RunPrinted, 'suites' | 'errors'
   ];
 }
 
-/** What to say of [param cases], from {@link failedOnPushErrors}, or nothing when there are none. */
 export function pushErrorsFailedSentence(cases: readonly string[]): string | undefined {
   if (cases.length === 0) {
     return undefined;
@@ -1907,10 +1757,9 @@ interface MissingError {
 }
 
 /**
- * The errors and warnings printed that no suite declared, and the declared ones that were not
- * printed, for the suites at [param paths]. A case declares each text once for every time it prints
- * it, and a parameterised case each time per row. An error is declared among the errors and a
- * warning among the warnings, so a text declared as one does not accept the other.
+ * The errors and warnings printed that no suite declared, and the declared ones not printed, for the
+ * suites at [param paths]. A case declares a text once per print, per row for a parameterised case,
+ * and errors and warnings do not accept each other's texts.
  */
 export function unexpectedErrors(
   printed: Pick<RunPrinted, 'suites' | 'errors'>,
@@ -1931,30 +1780,22 @@ export interface ErrorsJudged {
   readonly neverPrinted: MissingError[];
 }
 
-/** The key the declarations of one kind of line printed during [param during] are held under. */
 function owedKey(path: string, during: string, warning: boolean): string {
   return `${path}\n${during}\n${String(warning)}`;
 }
 
-/** The texts [param expected] declares for [param during] of the suite at [param path], or none. */
 function declaredTexts(expected: Expected, path: string, during: string, warning: boolean): string[] {
   const texts: unknown = (warning ? expected.warnings : expected.errors)[path]?.[funcOf(during)];
   return Array.isArray(texts) ? texts.map(String) : [];
 }
 
 /**
- * What the suites declare, each declared text taken off once by every line that settles it, one
- * error at a time and in the order printed. A case or hook owes its own texts, so a suite's errors
- * are settled against its declarations alone, whatever another suite printed.
- *
- * A case the engine ended in printed what it declares all the same. It owes nothing it had yet to
- * print, since the engine ending there is the fault and is said, so only the cases and hooks that ran
- * to their end are owed their texts.
+ * What the suites declare, each text taken off once by every line that settles it, in print order.
+ * A case or hook owes its own texts. One the engine ended in owes nothing yet unprinted, since the
+ * ending is the fault, so only cases and hooks that ran to their end are owed.
  */
 class DeclaredErrors {
-  /** The texts each case or hook still owes, by {@link owedKey}, from its first line on. */
   private readonly owed = new Map<string, string[]>();
-  /** Every text each suite declares for any case, by path and kind of line. */
   private readonly anyCase = new Map<string, ReadonlySet<string>>();
   private readonly expected: Expected;
   private readonly judged: ReadonlySet<string> | null;
@@ -1965,7 +1806,6 @@ class DeclaredErrors {
     this.judged = judged;
   }
 
-  /** Whether [param error] is one its suite declared, which takes one of the declared texts off. */
   settles(error: Pick<PrintedError, 'suite' | 'during' | 'warning' | 'text'>): boolean {
     const { suite, during, warning, text } = error;
     if (suite === null || during === null || (this.judged !== null && !this.judged.has(suite))) {
@@ -1985,7 +1825,6 @@ class DeclaredErrors {
     return true;
   }
 
-  /** Whether the suite at [param path] declares [param text] for any case, as a warning or an error. */
   mayDeclare(path: string, warning: boolean, text: string): boolean {
     const key = `${path}\n${String(warning)}`;
     let texts = this.anyCase.get(key);

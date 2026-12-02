@@ -1,25 +1,18 @@
 extends RefCounted
 ## Godot values as JSON can carry them, and JSON back into the values the engine wants.
 ##
-## This file is the one beside the operations, and the build copies it into each addon,
-## because an addon is installed as a directory and cannot preload out of one. The copies are
-## byte for byte this file and a fixture says so. Three spellings of one value is what there was
-## before: the same Vector2 came back three ways depending on which tool was asked, and a caller
-## reading a property off the editor could not feed it back to the game.
+## The build copies this file into each addon, since an addon is installed as a directory and
+## cannot preload out of one. A fixture checks the copies are byte for byte this file.
 
 const GdhRead = preload("reading.gd")
 const GdhShapes = preload("value_shapes.gd")
-# What the engine carries from one to another without complaint, which is what a value written to a
-# property or handed to a parameter may arrive as. Numbers include bool because the engine counts it
-# as one, and the three text types are one string wearing three hats.
+# What the engine converts between without complaint. Numbers include bool because the engine
+# counts it as one.
 const NUMBERS: Array[int] = [TYPE_BOOL, TYPE_INT, TYPE_FLOAT]
 const TEXTS: Array[int] = [TYPE_STRING, TYPE_STRING_NAME, TYPE_NODE_PATH]
-# 2^53. A JSON number is a double, and every whole number below this one in size has a double of
-# its own. From here on two or more share each double, so one arriving tells nobody which was sent.
+# 2^53. A JSON number is a double, and from here on neighbouring whole numbers share one.
 const EXACT: int = 9_007_199_254_740_992
-# The types that cross as a plain JSON list and have to be built back into themselves. A list is
-# what a caller can write by hand and what the serialiser answers with, and the parameter or
-# property being written is the only thing that knows which of these it wanted.
+# The types that cross as a plain JSON list and are built back by the type the receiver declares.
 const LIST_TYPES: Array[int] = [
 	TYPE_PACKED_INT32_ARRAY,
 	TYPE_PACKED_INT64_ARRAY,
@@ -31,26 +24,9 @@ const LIST_TYPES: Array[int] = [
 	TYPE_PACKED_VECTOR4_ARRAY,
 	TYPE_PACKED_COLOR_ARRAY,
 ]
-# What each Godot type becomes on the wire, as one table you can read rather than an order you
-# have to trust. Keyed on typeof() rather than written as a chain of `is` tests, because the
-# order mattered: Resource had to be tested before Object or every resource came back as a bare
-# class name with its path dropped, and nothing but a comment said so.
-#
-# Method names rather than Callables: a table of Callables bound to this object is a reference
-# cycle that nothing breaks, so the object outlives the run and the engine reports its script as
-# a resource still in use at exit, on the same stderr the server reads failures off.
-#
-# Every type the engine has that JSON cannot carry is in here, and a fixture walks the engine's own
-# type list to say so, because what this table used to be was the types somebody had thought of.
-# JSON does not refuse what it cannot carry: it writes the value's own text and moves on, so a
-# Polygon2D's points came back as the string "[(1.0, 2.0), (3.0, 4.0)]" and a Quaternion as
-# "(0, 0, 0, 1)". Both read as an answer, neither can be read back, and nothing anywhere said the
-# value had been flattened on the way out.
-#
-# The types JSON does carry exactly are left alone, PackedStringArray and the numeric packed arrays
-# among them, because a plugin list reads better as ["res://addons/x/plugin.cfg"] than as a tagged
-# wrapper around one, and type_convert restores the exact type wherever the receiver knows which
-# type it wanted.
+# What each Godot type becomes on the wire. A fixture checks every type JSON cannot carry is here,
+# since JSON writes its text and moves on. Method names, not Callables: Callables bound to this
+# object form a cycle, so the script is reported in use at exit.
 const SERIALISERS: Dictionary = {
 	TYPE_NIL: "_serialize_nil",
 	TYPE_INT: "_serialize_int",
@@ -87,9 +63,7 @@ const SERIALISERS: Dictionary = {
 	TYPE_PACKED_VECTOR4_ARRAY: "_serialize_vector4s",
 	TYPE_PACKED_COLOR_ARRAY: "_serialize_colors",
 }
-# What each tag builds back into. The other half of the table above, and separate from it because
-# they are keyed differently: one by the type of a value in hand, the other by the name in a
-# dictionary that arrived from somewhere else.
+# What each tag builds back into, keyed by the tag name in a received dictionary.
 const BUILDERS: Dictionary = {
 	"Vector2": "_build_vector2",
 	"Vector2i": "_build_vector2i",
@@ -115,23 +89,17 @@ const BUILDERS: Dictionary = {
 	"Dictionary": "_build_dictionary",
 }
 
-## The built-in resources being described, outermost first, so one holding itself somewhere inside
-## is answered by its class rather than without end.
+## The built-in resources being described, outermost first, so one holding itself is answered by
+## class.
 var _describing: Array[Resource] = []
-## Whether a built-in resource is described with the properties still at their default. A read
-## asking for defaults asks for them inside the resources a file builds in too, such as the offsets
-## of a Gradient it holds.
+## Whether a built-in resource is described with the properties still at their default, such as a
+## held Gradient's offsets.
 var with_defaults: bool = false
 
 
-# Converts a Godot value into something JSON can carry. A type with no entry in the table
-# passes through as itself, which is what the JSON-native ones want.
-#
-# A property that holds no object is Object-typed and null rather than nil, which is most of what
-# a node's property list is, and an object that has been freed is the same shape again. Both are
-# refused here rather than inside _serialize_object, because a freed one never reaches it: the
-# call itself fails on the argument, with "previously freed is not a subclass of the expected
-# argument class", and a guard behind that is a guard that never runs.
+# Converts a Godot value into something JSON can carry. A type with no table entry passes through.
+# Null objects and freed objects are refused here, not in _serialize_object, because a call with a
+# freed argument fails before any guard behind it runs.
 func serialize_value(value: Variant) -> Variant:
 	if typeof(value) == TYPE_OBJECT and not is_instance_valid(value):
 		return null
@@ -139,8 +107,8 @@ func serialize_value(value: Variant) -> Variant:
 	if serialiser.is_empty():
 		return value
 	var carried: Variant = call(serialiser, value)
-	# The fixed shapes carry their components as bare floats, so an infinite one in a Vector2 is
-	# tagged here, and a 32-bit one shortened. Containers reach their members through this already.
+	# Fixed shapes carry bare floats, so an infinite component is tagged here and a 32-bit one
+	# shortened.
 	var type: int = typeof(value)
 	return (
 		carried
@@ -149,9 +117,8 @@ func serialize_value(value: Variant) -> Variant:
 	)
 
 
-# [param carried] with every non-finite float in it tagged. JSON has no spelling for infinity or
-# NaN: the engine writes 1e99999 and null, and the server, reading 1e99999 as Infinity, writes it
-# back out as null, so a property holding INF was answered as holding nothing.
+# [param carried] with every non-finite float tagged. JSON has no spelling for infinity or NaN,
+# and the server would write INF back out as null.
 func _finite(carried: Variant, single: bool = false) -> Variant:
 	if carried is float:
 		var number: float = carried
@@ -180,7 +147,6 @@ func _serialize_float(value: float) -> Variant:
 	}
 
 
-# A packed float array stays the JSON list it is unless something in it has no JSON spelling.
 func _serialize_floats(value: Variant) -> Variant:
 	var numbers: Array = []
 	if value is PackedFloat32Array:
@@ -198,11 +164,8 @@ func _serialize_floats(value: Variant) -> Variant:
 	return numbers if value is PackedFloat32Array else value
 
 
-# Rebuilds a Godot value from the shape serialize_value gave it.
-#
-# A tag with no builder is left as the dictionary it arrived as. Some of them describe something
-# that cannot be rebuilt at all, a Callable or a live object, and answering with a default-built
-# one of those would be inventing a value rather than reporting one.
+# A tag with no builder stays the dictionary it arrived as. Some describe what cannot be rebuilt,
+# such as a Callable, and a default-built one would invent a value.
 func deserialize_value(value: Variant) -> Variant:
 	if value == null:
 		return null
@@ -222,10 +185,9 @@ func deserialize_value(value: Variant) -> Variant:
 			mapped[key] = untyped_member(fields[key])
 		return mapped
 
-	# Each component read as the type the constructor wants before it is handed over. These come
-	# out of JSON as Variant, and a project holding `unsafe_call_argument` at error level refuses
-	# to compile a script that gives a Variant to a typed parameter: the operations are compiled
-	# under the target project's warning levels, so one such project lost every headless call.
+	# Each component is read as the type the constructor wants, since a project holding
+	# `unsafe_call_argument` at error refuses a script that gives a Variant to a typed parameter,
+	# and operations compile under it.
 	var tag: String = str(fields["_type"])
 	if GdhShapes.LIST_TAGS.has(tag):
 		return GdhShapes.packed_tagged(fields, fitted)
@@ -247,10 +209,8 @@ func deserialize_value(value: Variant) -> Variant:
 	return call(builder, fields)
 
 
-## [param held] as the whole number it spells exactly, or null: an int, a JSON number that is whole
-## and no larger than a double holds exactly, the digits of one, or the int tag carrying them. A
-## fraction, or a number past 2^53 that arrived as a number and so may already be a neighbour of the
-## one meant, is no id.
+## [param held] as the whole number it spells exactly, or null. A fraction, or a number past 2^53
+## that arrived as a number and so may be a neighbour of the one meant, is no id.
 func _exact_int(held: Variant) -> Variant:
 	if held is int:
 		return held
@@ -272,10 +232,8 @@ func _exact_int(held: Variant) -> Variant:
 	return null
 
 
-## The components a path reads off [param value], by the names GDScript gives them, or none for a
-## value that has none: a vector's axes, a colour's channels, a rectangle's corners and size, a
-## transform's basis and origin. A value of one of these is a copy wherever it is read, so a write
-## into a component is a write into the copy until it is put back where it was read from.
+## The components a path reads off [param value], by GDScript names, or none. A component is a
+## copy, so a write into it is lost until put back where it was read from.
 static func components_of(value: Variant) -> PackedStringArray:
 	match typeof(value):
 		TYPE_VECTOR2, TYPE_VECTOR2I:
@@ -301,15 +259,13 @@ static func components_of(value: Variant) -> PackedStringArray:
 	return PackedStringArray()
 
 
-## Whether [param fields], untagged, may be read as a value of [param type] by the fields its tag
-## carries. An int is read so only from its digits: the tag is there to carry what a number cannot,
-## and {"value": 5} meant for some other shape is not to be read as 5. A caller who tags it says
-## what it is, so the tag takes a whole number as well.
+## Whether untagged [param fields] may be read as [param type]. An int is read only from its
+## digits, so {"value": 5} meant for another shape is not read as 5. A tagged int takes a whole
+## number too.
 static func untagged_reads_as(fields: Dictionary, type: int) -> bool:
 	return type != TYPE_INT or fields.get("value") is String
 
 
-## Whether [param entries] is a list of [key, value] pairs, as a Dictionary tag carries them.
 static func pairs(entries: Variant) -> bool:
 	if not entries is Array:
 		return false
@@ -325,18 +281,8 @@ static func pairs(entries: Variant) -> bool:
 
 ## Whether two values can be compared without the comparison itself failing.
 ##
-## GDScript's `==` is not total. An Object against a String is a hard error rather than false, and
-## an error raised inside a game is not a wrong answer: it stops the game. A caller who asked
-## `runtime_wait until` for the wrong kind of value got their game held at a debugger break, every
-## later call answering "did not respond within 10000ms, it may be stuck in a long frame", and
-## nothing anywhere naming the argument that did it. A wrong argument costs a refusal, never the
-## session's game.
-##
-## Measured on 4.7.2 over every pair of built-in types: two values of different types compare only
-## as an int against a float, a String against a StringName, or anything against null. Every other
-## pair is that error, a word against a number as much as an object against a word, and so is a bool
-## against an int and a NodePath against a String. An int against a float is kept because it is the
-## same number to a caller waiting for 1 on a property holding 1.0.
+## `==` errors on most pairs of different types and holds a game at a debugger break. Only int
+## with float, String with StringName and anything with null compare (4.7.2).
 static func comparable(one: Variant, other: Variant) -> bool:
 	var left: int = typeof(one)
 	var right: int = typeof(other)
@@ -349,25 +295,14 @@ static func comparable(one: Variant, other: Variant) -> bool:
 
 ## Whether [param value] can be given to something declared as [param type] without damage.
 ##
-## Here rather than beside either caller because the running game and the editor ask it of the same
-## values and must not answer differently. What it protects against differs by side and both are
-## silent: `callv` and `==` raise inside a running game, which holds it at a debugger break, while
-## `Object.set` in the editor converts instead and writes the result to the scene file. A word where
-## an int goes is stored as 0, where a bool goes as true, where a Vector2 goes as (0, 0), and the
-## tool reports the change as made. The property keeps a value nobody asked for and the scene is
-## saved with it.
-##
-## A list of what is accepted rather than of what is refused, which is the way round that errs
-## safely. The engine's own conversion table is not readable from GDScript, so either list is a
-## guess at it. Guessing narrow costs a caller a refusal naming both types, and guessing wide costs
-## them the damage above. A refusal is the cheaper mistake, and it is the one they can act on.
+## `callv` raises in a game, while `Object.set` in the editor converts silently and saves it (a
+## word for an int is stored as 0). The list names what is accepted, so a guess costs a refusal.
 static func acceptable(value: Variant, type: int) -> bool:
 	if type == TYPE_NIL:
 		return true
 	var given: int = typeof(value)
 	if given == type:
 		return true
-	# null is a value for anything that holds an object, and for nothing else.
 	if given == TYPE_NIL:
 		return type == TYPE_OBJECT
 	if NUMBERS.has(given) and NUMBERS.has(type):
@@ -377,8 +312,8 @@ static func acceptable(value: Variant, type: int) -> bool:
 	return given == TYPE_ARRAY and LIST_TYPES.has(type)
 
 
-## [param value] built as [param type] from the fields it carries untagged, or null when it is no
-## such dictionary.
+## [param value] built as [param type] from untagged fields, or null when it is no such
+## dictionary.
 func _built_untagged(value: Variant, type: int) -> Variant:
 	if not value is Dictionary or type == TYPE_DICTIONARY:
 		return null
@@ -390,21 +325,9 @@ func _built_untagged(value: Variant, type: int) -> Variant:
 	return deserialize_value(tagged)
 
 
-## A value from the wire fitted to the type a property or parameter declares. Arguments arrive
-## as strings often enough, and callv refuses a "2.0" where a float is wanted, so a string that
-## reads as the wanted scalar is read as one.
-##
-## The conversion is also what restores a packed array's exact type. Those cross as the plain JSON
-## lists they fit into, so what comes back from the wire is an Array, and the parameter is what says
-## it was a PackedStringArray.
-##
-## A dictionary with no tag is read as the type wanted when it carries that type's fields, as
-## scene_node and resource_edit read one: runtime_invoke refused {"x": 140, "y": 300} for a Vector2
-## argument the editor tools took, so one value was right for one tool and wrong for the next. The
-## value as sent is what is tagged, since the builders read a nested vector from its own fields.
-##
-## A property or parameter that declares no type reads a bare whole number as the int GDScript reads
-## the literal as, the rule [method untyped_member] keeps for a list that declares none.
+## A wire value fitted to the declared type: a string reading as the wanted scalar is read as one,
+## a packed array's exact type is restored, and an untagged dictionary with the type's fields is
+## read as that type. With no declared type a bare whole number is an int.
 func fitted(value: Variant, type: int) -> Variant:
 	if type == TYPE_NIL:
 		return untyped_member(value)
@@ -420,13 +343,13 @@ func fitted(value: Variant, type: int) -> Variant:
 		var items: Array = value if value is Array else rebuilt
 		return GdhShapes.packed_from(items, type, fitted)
 
-	# The inspector and every colour picker give a colour as its html code. Anything else stays the
-	# text it is, for the refusal to name.
+	# The inspector and colour pickers give a colour as html code. Anything else stays text for
+	# the refusal.
 	if type == TYPE_COLOR and rebuilt is String and Color.html_is_valid(str(rebuilt)):
 		return Color.html(str(rebuilt))
 
-	# JSON has no StringName or NodePath, so text stands for them. Left as text, a key of a
-	# Dictionary[StringName, int] kept the map untyped, and the engine refused the whole map.
+	# JSON has no StringName or NodePath, so text stands for them. Left as text, a
+	# Dictionary[StringName, int] stayed untyped and the engine refused the map.
 	if type == TYPE_STRING_NAME and rebuilt is String:
 		return StringName(str(rebuilt))
 	if type == TYPE_NODE_PATH and rebuilt is String:
@@ -435,25 +358,21 @@ func fitted(value: Variant, type: int) -> Variant:
 	var simple: Array[int] = [TYPE_BOOL, TYPE_INT, TYPE_FLOAT, TYPE_STRING]
 	if not simple.has(type) or not simple.has(typeof(rebuilt)):
 		return rebuilt
-	# A number or a truth value stays as sent where text is wanted, for the refusal to name.
-	# Converted, 1 arrived as the double it is in JSON and was saved as "1.0", which is not the text
-	# anyone sends.
+	# A number or truth value stays as sent where text is wanted, for the refusal to name.
+	# Converted, 1 would be saved as "1.0".
 	if type == TYPE_STRING and not rebuilt is String:
 		return rebuilt
 
-	# Digits are read as digits, since read as JSON they become a double and one past 2^53 a
-	# neighbour of the number written.
+	# Digits are read as digits, since as JSON a number past 2^53 becomes a neighbour.
 	if rebuilt is String and type == TYPE_INT and _exact_int(rebuilt) != null:
 		return _exact_int(rebuilt)
 
 	if rebuilt is String and type != TYPE_STRING:
 		var text: String = rebuilt
 		var parsed: Variant = GdhRead.json_or_null(text)
-		# A string that does not read as the type wanted is handed back as the string it is, so
-		# whoever asked can refuse it. type_convert answers 0 for "not an index" and true for any
-		# text at all, and a caller who sent a word got back a number they never sent: get_child
-		# answered about child 0 with no refusal and no note, which is a halt traded for a plausible
-		# wrong answer, and the wrong answer is the worse of the two.
+		# A string that does not read as the type is handed back as the string, for the caller to
+		# refuse. type_convert answers 0 for "not an index" and true for any text, a plausible
+		# wrong answer.
 		if typeof(parsed) == TYPE_NIL or typeof(parsed) == TYPE_STRING:
 			return rebuilt
 		rebuilt = parsed
@@ -461,11 +380,9 @@ func fitted(value: Variant, type: int) -> Variant:
 	return type_convert(rebuilt, type)
 
 
-## Why [param given], meant for an int, may not be the number that was sent, or "" when it is. A
-## JSON number is a double wherever it is read, so a whole number from 2^53 on arrives as the
-## nearest double to the one written: 9007199254740993 sent as a number arrives as 9007199254740992,
-## and a seed written that way would be stored as its neighbour with the answer saying it was
-## written.
+## Why [param given], meant for an int, may not be the number sent, or "" when it is. A JSON
+## number is a double, so a whole number from 2^53 on arrives as the nearest double
+## (9007199254740993 as ...992).
 static func inexact(given: Variant, type: int) -> String:
 	if type != TYPE_INT or (typeof(given) != TYPE_FLOAT and typeof(given) != TYPE_INT):
 		return ""
@@ -586,24 +503,22 @@ func _serialize_node_path(value: NodePath) -> Dictionary:
 	return { "path": str(value), "_type": "NodePath" }
 
 
-# By its id, which is all an RID is from outside the server holding it, and which builds it back:
-# a viewport's RID read off one call is what RenderingServer's render timing takes in the next.
+# By its id, which builds it back: a viewport's RID from one call is what RenderingServer takes in
+# the next.
 func _serialize_rid(value: RID) -> Dictionary:
 	return { "id": _serialize_int(value.get_id()), "_type": "RID" }
 
 
-# A whole number from 2^53 on as its digits, because JSON numbers are doubles on the server's side
-# and on the engine's, and from there on neighbouring whole numbers share a double. A RefCounted's
-# instance id is one, with its top bit set, and a resource uid another. Read as numbers they came
-# back as a neighbouring id, which named nothing or something else.
+# A whole number from 2^53 on as its digits, since doubles on either side cannot tell neighbours
+# apart. A RefCounted's instance id (top bit set) and a resource uid are such numbers.
 func _serialize_int(value: int) -> Variant:
 	if value > -EXACT and value < EXACT:
 		return value
 	return { "_type": "int", "value": str(value) }
 
 
-# A packed list of 64-bit numbers stays the JSON list it is unless something in it is too large for
-# a double to hold.
+# A packed list of 64-bit numbers stays a JSON list unless something in it is too large for a
+# double.
 func _serialize_ints(value: PackedInt64Array) -> Variant:
 	for number: int in value:
 		if number <= -EXACT or number >= EXACT:
@@ -614,8 +529,8 @@ func _serialize_ints(value: PackedInt64Array) -> Variant:
 	return value
 
 
-# A bound method, said in the terms a caller could act on: what it is on, and what it is called.
-# It cannot be rebuilt from here, and saying so is the answer rather than a silent null.
+# A bound method as what it is on and what it is called. It cannot be rebuilt, and saying so beats
+# a null.
 func _serialize_callable(value: Callable) -> Dictionary:
 	var described: Dictionary = { "method": str(value.get_method()), "_type": "Callable" }
 	var holder: Object = value.get_object()
@@ -632,9 +547,8 @@ func _serialize_signal(value: Signal) -> Dictionary:
 	return described
 
 
-## A dictionary keyed by text as itself, and any other as its entries. JSON keys are text, so an
-## int or Vector2 key was answered as its text, and a dictionary read and written back had its keys
-## replaced by words: `{1: "a"}` came back as `{"1": "a"}`.
+## Text keys stay as the dictionary, any other as its entries, since JSON keys are text and `{1:
+## "a"}` would come back as `{"1": "a"}`.
 func _serialize_dictionary(value: Dictionary) -> Dictionary:
 	var texts: bool = value.keys().all(
 		func(key: Variant) -> bool: return key is String or key is StringName
@@ -659,10 +573,9 @@ func _serialize_array(value: Array) -> Array:
 	return value.map(func(item: Variant) -> Variant: return serialize_member(item, typed))
 
 
-## [param value], a member of a list or map whose type [param typed] says it declares or not. JSON
-## writes 7 and 7.0 alike, and in a list or map that declares no type the member's own type is all
-## that says which it is, so a whole float crosses tagged and a bare whole number is an int, as
-## GDScript reads the literal. A caller walking a list itself answers each member through this.
+## [param value], a member of a list or map whose declaring type [param typed] says. JSON writes 7
+## and 7.0 alike, so in an undeclared list a whole float crosses tagged and a bare whole number is
+## an int.
 func serialize_member(value: Variant, typed: bool) -> Variant:
 	if not typed and value is float:
 		var number: float = value
@@ -671,8 +584,8 @@ func serialize_member(value: Variant, typed: bool) -> Variant:
 	return serialize_value(value)
 
 
-## [param item] of a list or map that declares no type, rebuilt: a bare whole number is the int
-## GDScript reads the literal as, and a whole float arrives tagged.
+## [param item] of an undeclared list or map rebuilt: a bare whole number is an int, a tagged
+## float a float.
 func untyped_member(item: Variant) -> Variant:
 	if item is float:
 		var number: float = item
@@ -681,21 +594,16 @@ func untyped_member(item: Variant) -> Variant:
 	return deserialize_value(item)
 
 
-# Base64 rather than a list of numbers. A byte array is a texture, a sound or a save file often
-# enough that the list would be the whole answer, megabytes of it, and unreadable either way.
-#
-# The engine's encoder raises an error on an empty array, and an empty tile_map_data is every
-# TileMapLayer with nothing painted yet, so a read of one carried an engine error in its answer.
+# Base64, since a byte array is often a texture or save file and a number list would be megabytes.
+# The engine's encoder errors on an empty array, which is every unpainted tile_map_data.
 func _serialize_bytes(value: PackedByteArray) -> Dictionary:
 	var text: String = "" if value.is_empty() else Marshalls.raw_to_base64(value)
 	return { "base64": text, "size": value.size(), "_type": "PackedByteArray" }
 
 
-# The packed vector and colour arrays, each element serialised the way one of them on its own is.
-# A plain list rather than a tagged wrapper, so a polygon reads as the points it is, and because
-# the receiver of a write knows the type it wanted and converts to it. One function each rather
-# than one taking a Variant, because a Variant handed to the element serialiser is the unsafe
-# argument a project with every warning at error level refuses to compile.
+# The packed vector and colour arrays as plain lists of their elements, so a polygon reads as its
+# points and the writer converts by the declared type. One function each, since a Variant passed
+# to the element serialiser is the unsafe argument that all-warnings-as-errors projects refuse.
 func _serialize_vector2s(value: PackedVector2Array) -> Array:
 	var serialised: Array = []
 	for element: Vector2 in value:
@@ -724,22 +632,22 @@ func _serialize_colors(value: PackedColorArray) -> Array:
 	return serialised
 
 
-# A pathless Resource says so rather than inventing an empty path for the caller to load.
+# A pathless Resource says so rather than inventing a path.
 func _serialize_object(value: Object) -> Variant:
 	if value is InputEvent:
 		var event: InputEvent = value
 		return _describe_input_event(event)
 	if value is Resource:
 		var resource: Resource = value
-		# A file's built-in resources load with a path of the file's own and "::", which no other
-		# file can refer to.
+		# A built-in resource loads with the file's path plus "::", which no other file can refer
+		# to.
 		if resource.resource_path.is_empty() or resource.resource_path.contains("::"):
 			return _describe_built_in(resource)
 		var filed: Dictionary = {
 			"path": resource.resource_path, "class": resource.get_class(), "_type": "Resource",
 		}
-		# The engine class of a resource with a script is the one its script extends, so a Stats
-		# file read as a Resource and nothing said it was a Stats.
+		# A script-bearing resource's engine class is its script's base, so the script class is
+		# named instead.
 		var attached: Variant = resource.get_script()
 		if attached is Script:
 			var script: Script = attached
@@ -753,10 +661,8 @@ func _serialize_object(value: Object) -> Variant:
 	return _describe_object(value)
 
 
-## A resource built into the file it was read from, in the form a write builds one from: its class
-## under _type beside every property it stores away from its default. As its class alone it said
-## nothing of what it held, so a CollisionShape2D's radius could not be read, and it could not be
-## written back.
+## A built-in resource in the form a write builds one from: its class under _type beside every
+## stored property away from its default.
 func _describe_built_in(resource: Resource) -> Dictionary:
 	if _describing.has(resource):
 		return { "class": resource.get_class(), "_type": "Resource" }
@@ -766,9 +672,7 @@ func _describe_built_in(resource: Resource) -> Dictionary:
 	var script: Script = null
 	if attached is Script:
 		script = attached
-		# By the class its script declares, which a write takes as the _type and which says what it
-		# is: as Resource with the script beside it, one answer named a Shop's built-in item that
-		# way and the file item beside it as an Item.
+		# By the class its script declares, which a write takes as the _type.
 		if script.get_global_name().is_empty():
 			described["script"] = serialize_value(script)
 		else:
@@ -794,11 +698,9 @@ func _describe_built_in(resource: Resource) -> Dictionary:
 	return described
 
 
-## A new instance of [param script] to read defaults off, or null where none should be made. What
-## the script's own code sets as it is made (a resource_name in _init, a list built by a
-## constructor, which the engine reports no default for) is then a default rather than a value
-## the file holds. None is made for a script whose _init needs arguments, nor in the editor for one
-## that is not a tool: the editor never runs those, and can_instantiate says so.
+## A new instance of [param script] to read defaults off, or null. Whatever the script's own code
+## sets becomes a default. None is made when _init needs arguments, nor in the editor for a
+## non-tool script, which the editor never runs (can_instantiate says so).
 static func _fresh(script: Script) -> Object:
 	if script == null or not script.can_instantiate():
 		return null
@@ -813,9 +715,8 @@ static func _fresh(script: Script) -> Object:
 	return made if made is Object else null
 
 
-## An input event, by what it is bound to: the engine's own words for it and every field it stores
-## away from its default. As a bare resource it was its class and nothing else, so an input action
-## read back from project.godot could not say whether it was bound to Space or to a joypad button.
+## An input event by what it is bound to: the engine's words for it and every stored non-default
+## field.
 func _describe_input_event(event: InputEvent) -> Dictionary:
 	var described: Dictionary = {
 		"class": event.get_class(), "_type": "Resource", "text": event.as_text(),
@@ -836,19 +737,13 @@ func _describe_input_event(event: InputEvent) -> Dictionary:
 	return described
 
 
-## A plain object, said in enough detail to tell it from the one beside it.
-##
-## `{"class": "RefCounted"}` was all of it, so a roster of twelve people came back as the word
-## RefCounted twelve times: correct, useless, and indistinguishable from a list of twelve of
-## anything else. The state worth looking at in a game is lists of these, so each one carries what
-## it is (the `class_name` its script declares, or the script's path when it has no name), what it
-## says about itself when the game has given it a `_to_string`, and an id that is at least
-## different per object. None of it is invented: every field is left out when there is nothing to
-## put in it, because a key holding "" is a worse answer than a key that is not there.
+## A plain object said in enough detail to tell it from the one beside it: its class_name (or
+## script path), its `_to_string` when the game gave one, and an id that differs per object. Empty
+## fields are left out.
 func _describe_object(value: Object) -> Dictionary:
 	var described: Dictionary = { "class": value.get_class(), "_type": "Object" }
-	# Asked as a Variant and narrowed, because get_script answers one and an object without a
-	# script answers null: casting that to Script is the unsafe cast the engine refuses to compile.
+	# Asked as a Variant and narrowed, since casting a null get_script to Script is the unsafe
+	# cast the engine refuses to compile.
 	var attached: Variant = value.get_script()
 	if attached is Script:
 		var script: Script = attached
@@ -857,8 +752,7 @@ func _describe_object(value: Object) -> Dictionary:
 			described["script_class"] = declared
 		elif not script.resource_path.is_empty():
 			described["script"] = script.resource_path
-	# Only when the game wrote one. The default is "<RefCounted#31098236>", which is the id again
-	# in a costume and reads as if the object had been asked and had nothing to say.
+	# Only when the game wrote one. The default "<RefCounted#31098236>" is only the id again.
 	if value.has_method("_to_string"):
 		described["says"] = value.to_string()
 	described["id"] = _serialize_int(value.get_instance_id())
@@ -907,8 +801,7 @@ func _build_vector4i(fields: Dictionary) -> Vector4i:
 	)
 
 
-## A rectangle from its two corners, or from the four numbers this tool answered with before the
-## serialisers were made one, so an answer somebody kept can still be written back.
+## A rectangle from its two corners, or from four numbers.
 func _build_rect2(fields: Dictionary) -> Rect2:
 	if not fields.has("position"):
 		return Rect2(
@@ -1012,9 +905,8 @@ func _build_rid(fields: Dictionary) -> RID:
 	return rid_from_int64(id)
 
 
-## The entries of a dictionary whose keys are not all text. JSON carries every number as a float,
-## and a dictionary keys 1.0 apart from 1, so a whole-number key is built as an int: the key a
-## game uses far more often, and one JSON cannot tell from the float.
+## The entries of a dictionary whose keys are not all text. A whole-number key is built as an int,
+## since JSON cannot tell it from the float.
 func _build_dictionary(fields: Dictionary) -> Dictionary:
 	var built: Dictionary = {}
 	var entries: Array = fields["entries"]
@@ -1024,19 +916,9 @@ func _build_dictionary(fields: Dictionary) -> Dictionary:
 	return built
 
 
-## One component of a compound value, as the type its constructor wants.
-##
-## Their own functions because a constructor refuses a Variant under `unsafe_call_argument`, and
-## because a component that is not there at all has to answer with a default rather than take the
-## whole build down with it.
-##
-## The component is built from its keys rather than deserialised, so it does not matter whether it
-## carries a tag. A caller writing a transform by hand writes {"x": {"x": 1, "y": 0}}, and that is
-## the same value as the tagged form this answers with.
-##
-## [param fallback] is what a missing component is, which is the zero vector everywhere except the
-## columns of a basis: a matrix half given should come out the identity it was being varied from
-## rather than the degenerate one that collapses everything drawn with it.
+## One component as the type its constructor wants, built from its keys, tagged or not. A missing
+## one answers [param fallback], zero except for a basis column, where the identity avoids a
+## degenerate matrix.
 func _vector2_at(fields: Dictionary, key: String, fallback: Vector2 = Vector2.ZERO) -> Vector2:
 	var held: Variant = fields.get(key, null)
 	if not held is Dictionary:

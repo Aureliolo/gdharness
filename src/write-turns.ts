@@ -1,11 +1,7 @@
 /**
  * Headless writes to one scene or resource file, one at a time across every server on the machine.
- *
- * A headless write loads the file, changes it and saves it whole. Two at once each loaded the file,
- * and the later save put back what it had read: a game's eight adds to one scene, two of them left
- * running by its client, lost a Line2D and gave its antialiased to a Polygon2D. Two sessions each
- * run a server of their own, so the turn is a lock file in the project's .godot folder rather than
- * anything one server holds.
+ * A headless write loads the file, changes it and saves it whole, so two at once lose the earlier one's changes. Each session runs a server of its own,
+ * so the turn is a lock file in the project's .godot folder rather than anything one server holds.
  */
 
 import { createHash } from 'node:crypto';
@@ -28,7 +24,6 @@ const TURN_LOOK_MS = 100;
 /** How many times a refused give-back is tried, each after a look's wait. */
 const GIVE_BACK_TRIES = 5;
 
-/** The lock for writes to [param file], an absolute path in [param projectPath]. */
 export function writeLockOf(projectPath: string, file: string): string {
   const named = relative(projectPath, file).split('\\').join('/');
   const key = process.platform === 'win32' ? named.toLowerCase() : named;
@@ -37,14 +32,8 @@ export function writeLockOf(projectPath: string, file: string): string {
 }
 
 /**
- * Runs [param write] once no other write to [param file] in [param projectPath] is under way, this
- * server's or another's, and holds the turn until it ends however it ends. A lock whose holder has
- * gone is taken over under its steal file, so a lock another waiter has just
- * made in its place is never removed.
- *
- * Writes from this server to one file run in the order they asked, since a client sends a later
- * call while an earlier one is still queued and the file must end as the later call left it. Across
- * servers the lock is polled, so whichever looks first after the turn is given back takes it.
+ * Runs [param write] once no other write to [param file] in [param projectPath] is under way, this server's or another's, and holds the turn however it ends.
+ * A lock whose holder has gone is taken over under its steal file. This server's writes to one file run in the order asked, and across servers the lock is polled.
  */
 export async function inTurnFor<T>(projectPath: string, file: string, write: () => Promise<T>): Promise<T> {
   const lock = writeLockOf(projectPath, file);
@@ -82,10 +71,8 @@ async function takeTurn<T>(
 }
 
 /**
- * One try at taking the lock file [param lock] for [param holder], a JSON `{pid, started}`: made
- * when there is none, or taken over under its steal file when the holder it names has gone. Shared
- * with every other lock file that names its holder this way, so each is judged by one rule.
- * [param starts] keeps each holder's start, read once.
+ * One try at taking the lock file [param lock] for [param holder], a JSON `{pid, started}`: made when there is none, or taken over under its steal file when its holder has gone.
+ * Shared with every lock file that names its holder this way, so each is judged by one rule.
  */
 export async function tryTake(
   lock: string,

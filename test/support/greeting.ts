@@ -2,11 +2,8 @@ import { SERVER_VERSION } from '../../src/server-version.js';
 import { shippedEditorDigest } from '../../src/setup.js';
 
 /**
- * The greeting an editor on this release's addon sends, for a stand-in editor to send.
- *
- * Every field, because a greeting short of one is another release's and the bridge asks that
- * editor nothing but to quit. [param overrides] replaces fields, and a field set to undefined is
- * left out, which is how a case sends a greeting this release would not.
+ * The greeting an editor on this release's addon sends. [param overrides] replaces fields, and a
+ * field set to undefined is left out, as an editor of another release would.
  */
 export function greeting(
   projectPath: string,

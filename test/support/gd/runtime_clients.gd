@@ -1,22 +1,15 @@
 extends SceneTree
-## The runtime's server against a real socket: it takes the port it is given, announces
-## itself where the server will look, greets a client, answers requests by id however the
-## bytes arrive, refuses what it cannot read, drops a client that hangs up without the engine
-## printing an error about it, serves everybody else while one of them has stopped reading, and
-## takes its announcement down with it.
-##
-## This file is itself the case the runtime refuses to serve: it is a `-s` run, so everything below
-## holds only because it asks for one, which is the other half of what is checked here.
+## The runtime's server against a real socket: port, announcement, greeting, request ids,
+## unreadable input, a client hanging up silently, one client not reading, and the announcement
+## removed at exit. This file is a `-s` run, which the runtime refuses to serve unless asked.
 
 const Checked = preload("checked.gd")
 const Runtime = preload("res://addons/gdharness_runtime/runtime_autoload.gd")
 const DEADLINE_MSEC: int = 5000
-## Comfortably past any socket buffer, so one reply cannot go out in a single write however the
-## platform happens to be tuned.
 const BLOB_BYTES: int = 4 * 1024 * 1024
 
 var failures: Array[String] = []
-# A member rather than a local, because a lambda cannot assign to a captured local.
+# A member, because a lambda cannot assign to a captured local.
 var lines: Array[String] = []
 var received: PackedByteArray = PackedByteArray()
 var second_lines: Array[String] = []
@@ -52,7 +45,6 @@ func _init() -> void:
 func _finish(directory: String) -> void:
 	_check_a_declined_quit(directory)
 
-	# Not checked: the directory is gone either way by the time this runs.
 	var _removed: Error = DirAccess.remove_absolute(directory)
 
 	if failures.is_empty():
@@ -68,7 +60,6 @@ func _fail(message: String) -> void:
 	failures.append(message)
 
 
-## Spins the runtime's frame loop and the client's poll until `done` answers true.
 func _pump(node: Runtime, client: StreamPeerTCP, done: Callable) -> bool:
 	var deadline: int = Time.get_ticks_msec() + DEADLINE_MSEC
 	while Time.get_ticks_msec() < deadline:
@@ -80,7 +71,6 @@ func _pump(node: Runtime, client: StreamPeerTCP, done: Callable) -> bool:
 	return false
 
 
-## Reads whatever the client holds and appends each complete line to `lines`.
 func _drain(client: StreamPeerTCP) -> void:
 	var available: int = client.get_available_bytes()
 	if available > 0:
@@ -94,7 +84,6 @@ func _drain(client: StreamPeerTCP) -> void:
 		newline = received.find(10)
 
 
-## The same, for the second client of the pair, which needs a buffer of its own.
 func _drain_second(client: StreamPeerTCP) -> void:
 	var available: int = client.get_available_bytes()
 	if available > 0:
@@ -115,13 +104,10 @@ func _reply(index: int) -> Dictionary:
 	return parsed if parsed is Dictionary else {}
 
 
-## A client that asks a large question and then stops reading must not take the game with it.
+## A client asking a large question and then not reading must not take the game with it.
 ##
-## The reply goes out from the frame loop, and `put_data` blocks until the socket has taken every
-## byte, so a peer that has stopped reading freezes that loop: the listener never accepts again
-## and every later request times out, for the rest of the run. Our own server is that peer, since
-## it destroys its socket when a call times out, so one slow answer cost the whole session. Seen
-## on a real game: one query, then nothing ever answered again, not even a ping.
+## `put_data` blocks until the socket takes every byte, so a stalled peer froze the frame loop and
+## every later request timed out. Our own server is such a peer when a call times out.
 func _check_a_client_that_stopped_reading(node: Runtime) -> void:
 	node._start_server()
 	if node._port <= 0:
@@ -136,8 +122,6 @@ func _check_a_client_that_stopped_reading(node: Runtime) -> void:
 		_fail("the runtime never accepted the first of the two clients")
 		return
 
-	# Queued rather than written, which is the whole of the fix: nothing reaches the socket until
-	# the frame loop hands over as much as it will take.
 	var peer: StreamPeerTCP = node._clients[0]
 	node._send_response(peer, { "type": "blob", "data": "x".repeat(BLOB_BYTES) })
 	var owed: PackedByteArray = node._outgoing.get(peer, PackedByteArray())
@@ -157,7 +141,6 @@ func _check_a_client_that_stopped_reading(node: Runtime) -> void:
 	)
 	Checked.done(talker.put_data(asked), "asking over the socket")
 
-	# The welcome, then the pong. The first client never reads a byte of its four megabytes.
 	var answered: Callable = func() -> bool:
 		_drain_second(talker)
 		return second_lines.size() >= 2
@@ -172,9 +155,8 @@ func _check_a_client_that_stopped_reading(node: Runtime) -> void:
 	if pong.get("type") != "pong":
 		_fail("the second client should have been answered with a pong: %s" % second_lines[1])
 
-	# And the client goes away mid-reply, which is what our server does to a call it has given up
-	# on: it destroys the socket. The bytes still owed have nowhere to go, and the runtime has to
-	# notice rather than keep offering them.
+	# The client goes away mid-reply, as our server does to a call it gave up on. The runtime must
+	# notice rather than keep offering the owed bytes.
 	quiet.disconnect_from_host()
 	var dropped: Callable = func() -> bool: return node._clients.size() == 1
 	if not _pump(node, talker, dropped):
@@ -190,10 +172,9 @@ func _check_a_client_that_stopped_reading(node: Runtime) -> void:
 		_fail("the runtime stopped answering after a client left mid-reply: %s" % str(second_lines))
 
 
-## A `-s` run is not a game, and every engine that starts one announces itself under the project's
-## own path. Sixteen of them at once is a test tier, and a client asking the runtime anything while
-## they run gets whichever answers first: a process with no game in it, from a path identical to the
-## real one. So it stays quiet unless the project asks, which is what everything below relies on.
+## A `-s` run is not a game, but announces itself under the project's path. Many at once would
+## answer a client with a process with no game in it, so the runtime stays quiet unless the
+## project asks.
 func _check_a_script_run_serves_nobody(directory: String) -> void:
 	ProjectSettings.set_setting(Runtime.SCRIPT_RUNS_SETTING, false)
 	var quiet: Runtime = Runtime.new()
@@ -211,9 +192,8 @@ func _check_a_script_run_serves_nobody(directory: String) -> void:
 	quiet.free()
 
 
-## Which command lines name a quiet scene: a scene argument under a listed folder, read from the
-## PackedStringArray project.godot writes or an Array a hand might, and nothing else. An empty
-## folder would match every scene, and a flag's value or a script is not the scene the engine runs.
+## A scene argument under a listed folder, from a PackedStringArray or an Array, and nothing else.
+## An empty folder would match every scene, and a flag's value or a script is not the scene.
 func _check_which_scenes_are_quiet() -> void:
 	var bench: String = "res://tests/bench_run.tscn"
 	var cases: Array[Array] = [
@@ -232,11 +212,8 @@ func _check_which_scenes_are_quiet() -> void:
 			_fail("%s under %s should find %s, not %s" % [given, row[1], row[2], found])
 
 
-## A close request the game declines leaves the runtime up. One it accepts takes it down.
-##
-## A game that asks before quitting turns auto_accept_quit off, and the runtime cleaned up on the
-## request itself, so a player answering No left the game running with no runtime and no
-## announcement.
+## A close request the game declines leaves the runtime up. One it accepts takes it down. A game
+## asking before quitting turns auto_accept_quit off, so cleanup must wait for the real quit.
 func _check_a_declined_quit(directory: String) -> void:
 	var announcement: String = directory.path_join("runtime-%d.json" % OS.get_process_id())
 	set_auto_accept_quit(false)
@@ -276,7 +253,6 @@ func _check(node: Runtime, directory: String) -> void:
 		_fail("the announcement should be gone once the runtime stops")
 
 
-## The file a started runtime announces itself in, checked, or "" when there is none to go on with.
 func _check_the_announcement(node: Runtime, directory: String) -> String:
 	node._start_server()
 	if node._port <= 0:
@@ -304,7 +280,6 @@ func _check_the_announcement(node: Runtime, directory: String) -> String:
 	return announcement
 
 
-## A client the runtime accepted and welcomed, with the welcome checked, or null when none was.
 func _greeted_client(node: Runtime) -> StreamPeerTCP:
 	var client: StreamPeerTCP = StreamPeerTCP.new()
 	if client.connect_to_host("127.0.0.1", node._port) != OK:
@@ -330,9 +305,6 @@ func _greeted_client(node: Runtime) -> StreamPeerTCP:
 	return client
 
 
-## Two requests in one write, one of them for a command that does not exist, then one with no id at
-## all, then one request split across two writes. False when the runtime answered too few of them to
-## go on.
 func _check_requests_however_they_are_written(node: Runtime, client: StreamPeerTCP) -> bool:
 	var batch: String = (
 		JSON.stringify({ "id": 7, "command": "ping", "params": {} })

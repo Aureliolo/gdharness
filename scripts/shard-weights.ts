@@ -23,7 +23,6 @@ function gh(args: readonly string[]): string {
   return ran.stdout;
 }
 
-/** The longest each regression took in the run's engine legs. */
 function tookIn(logs: readonly string[]): Map<string, number> {
   const took = new Map<string, number>();
   for (const log of logs) {
@@ -34,7 +33,6 @@ function tookIn(logs: readonly string[]): Map<string, number> {
   return took;
 }
 
-/** [param source] with the table raised to [param took], heaviest first. */
 function raised(source: string, took: ReadonlyMap<string, number>): string {
   const block = /\nexport const REGRESSION_SECONDS[^{]*\{\n([\s\S]*?)\n\};/u.exec(source);
   if (block?.[1] === undefined) {

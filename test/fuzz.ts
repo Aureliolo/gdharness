@@ -1,11 +1,6 @@
 /**
  * Properties over the readers that take input nobody here wrote, over the order a run's waits come in, and over the port walk.
- *
- * The example tests beside these pin one crafted input each. A property states what must hold for
- * every input and lets the generator hunt for the one that breaks it, which is how the cases nobody
- * thought to craft turn up: a header cut across a chunk boundary, a body whose bytes and characters
- * count differently, an archive entry the filesystem would place on another drive. A failure is
- * reported with the seed and the shrunken input that reproduce it.
+ * A failure is reported with the seed and the shrunken input that reproduce it.
  */
 
 import { jest } from 'bun:test';
@@ -102,11 +97,6 @@ import { buildZip, DEFLATED, STORED, type ZipEntrySpec } from './support/zip.js'
 
 const WINDOWS = process.platform === 'win32';
 
-// ---------------------------------------------------------------------------------------------
-// Content-Length framing
-// ---------------------------------------------------------------------------------------------
-
-/** The bytes cut at the given points, so a stream can arrive in any number of pieces. */
 function chunked(bytes: Buffer, cuts: readonly number[]): Buffer[] {
   const points = [...new Set(cuts.map((cut) => cut % (bytes.length + 1)))]
     .filter((cut) => cut > 0 && cut < bytes.length)
@@ -159,7 +149,6 @@ interface HeaderSpelling {
   readonly ahead: string;
 }
 
-/** The header forms a peer may legitimately use, and the blocks it may send that carry no message. */
 const headerSpelling = fc.record<HeaderSpelling>({
   name: fc.constantFrom('Content-Length', 'content-length', 'CONTENT-LENGTH'),
   separator: fc.constantFrom(': ', ':', ':\t', ' : '),
@@ -196,7 +185,6 @@ function everyHeaderSpellingIsRead(): void {
   );
 }
 
-/** Bytes shaped enough like the protocol to reach every branch of the reader. */
 const wirePiece = fc.oneof(
   fc.uint8Array({ maxLength: 64 }).map((bytes) => Buffer.from(bytes)),
   fc
@@ -242,7 +230,6 @@ function junkNeverEscapesTheContract(): void {
   );
 }
 
-/** A block with a body but no usable length, or a body of the wrong length, costs only itself. */
 function messagesAfterAFaultyBlockStillArrive(): void {
   const faulty = fc.constantFrom(
     'Content-Length: -7\r\n\r\n{"a":1}',
@@ -293,10 +280,6 @@ function theCeilingHoldsOnBothSides(): void {
   assert.equal(only.byteLength, MAX_MESSAGE_BYTES);
 }
 
-// ---------------------------------------------------------------------------------------------
-// project.godot
-// ---------------------------------------------------------------------------------------------
-
 const hostileKey = fc.constantFrom(
   '__proto__',
   'constructor',
@@ -306,7 +289,6 @@ const hostileKey = fc.constantFrom(
   'hasOwnProperty',
 );
 
-/** Lines of a project file, most of them wrong in some way. */
 const projectLine = fc.oneof(
   fc.string({ unit: 'binary', maxLength: 40 }),
   fc.tuple(hostileKey, fc.string({ unit: 'binary', maxLength: 20 })).map(([key, value]) => `${key}=${value}`),
@@ -346,9 +328,7 @@ function projectFileNeverThrowsOrPollutes(): void {
 type IniValue = string | number | boolean | null;
 
 interface WrittenValue {
-  /** The value as a project file spells it; `\n` where it spans lines. */
   readonly text: string;
-  /** What reading that text must give back. */
   readonly value: IniValue;
 }
 
@@ -376,7 +356,6 @@ const writtenValue: fc.Arbitrary<WrittenValue> = fc.oneof(
   fc
     .stringMatching(/^[A-Z][a-z]{1,8}\([0-9]{1,3}(, [0-9]{1,3}){0,2}\)$/)
     .map((text) => ({ text, value: text })),
-  // A dictionary spread over lines, the way Godot writes input maps and autoloads.
   fc.array(fc.tuple(identifier, fc.integer()), { minLength: 1, maxLength: 3 }).map((pairs) => {
     const inner = pairs.map(([key, value]) => `"${key}": ${value},`);
     return {
@@ -414,9 +393,8 @@ const writtenProject: fc.Arbitrary<WrittenProject> = fc
     let noiseAt = 0;
     const filler = (): string => noiseLines[noiseAt++ % noiseLines.length] ?? '';
 
-    // Defined rather than assigned, because `__proto__` is a key the pattern allows and assigning
-    // it on a plain object sets the prototype instead of a property: the parser keeps it as an own
-    // key, as it must, and the model silently had no such key to compare against.
+    // Defined rather than assigned: assigning `__proto__` on a plain object sets the prototype,
+    // and the parser keeps it as an own key, so the model had no such key to compare.
     const write = (
       into: Record<string, IniValue>,
       pairs: readonly (readonly [string, WrittenValue])[],
@@ -430,7 +408,6 @@ const writtenProject: fc.Arbitrary<WrittenProject> = fc
     write(topLevel, topLevelSettings);
     for (const [name, pairs] of sections) {
       const section: Record<string, IniValue> = {};
-      // The same for a section named `__proto__`, which the pattern allows too.
       Object.defineProperty(expected, name, {
         value: section,
         enumerable: true,
@@ -445,7 +422,6 @@ const writtenProject: fc.Arbitrary<WrittenProject> = fc
     return { text: lines.join('\n').split('\n').join(eol), expected };
   });
 
-/** Own enumerable data of a record tree, so it can be compared with a literal. */
 function plain(parsed: Record<string, Record<string, IniValue>>): Record<string, Record<string, IniValue>> {
   return Object.fromEntries(Object.entries(parsed).map(([name, section]) => [name, { ...section }]));
 }
@@ -458,9 +434,7 @@ function projectFilesRoundTrip(): void {
     { numRuns: 500 },
   );
 
-  // Held on purpose rather than left to the generator, which found it once in a great many runs:
-  // a setting named `__proto__` reads back as a key of that name, at the top and in a section,
-  // and so does a section named that.
+  // Held on purpose: a setting, a section, or a setting in a section named `__proto__` reads back as that key.
   const named = plain(parseProjectGodot('__proto__=1\n[a]\n__proto__="x"\n[__proto__]\nb=2\n'));
   assert.deepEqual(
     named,
@@ -471,10 +445,6 @@ function projectFilesRoundTrip(): void {
     ]),
   );
 }
-
-// ---------------------------------------------------------------------------------------------
-// Paths inside the project
-// ---------------------------------------------------------------------------------------------
 
 const projectRoot = resolve(tmpdir(), 'gdharness-fuzz-project');
 
@@ -594,10 +564,6 @@ function absoluteFormsAreRefusedEverywhere(): void {
   );
 }
 
-// ---------------------------------------------------------------------------------------------
-// The engine archive
-// ---------------------------------------------------------------------------------------------
-
 /** Names Windows reads as devices whatever directory they are written in. */
 const DEVICE_NAMES = new Set([
   'con',
@@ -644,11 +610,8 @@ function filesUnder(dir: string): string[] {
 }
 
 /**
- * Runs whose pids and starts repeat, on two projects and two runtime directories.
- *
- * The model keeps one note per project and directory, replaced whole by a start, left alone by an
- * amend or an ending that is another run's, and told apart by transcript alone. A note reads back
- * as the model's, the first directory first.
+ * Runs whose pids and starts repeat, on two projects and two runtime directories. The model keeps one note
+ * per project and directory: a start replaces it whole, and an amend or an ending of another run leaves it alone.
  */
 function aRunNoteHoldsOnlyItsOwnRun(): void {
   const aRun = fc.record({
@@ -687,7 +650,6 @@ function aRunNoteHoldsOnlyItsOwnRun(): void {
   );
 }
 
-/** One step of the run-note model: an action on one of two runtime directories and two projects. */
 interface RunStep {
   kind: 'start' | 'amend' | 'end' | 'clear' | 'sweep';
   directory: 0 | 1;
@@ -697,7 +659,6 @@ interface RunStep {
   looking: boolean;
 }
 
-/** The notes and transcript files the real ones must match, per runtime directory and project. */
 interface RunModel {
   directories: readonly [string, string];
   projects: readonly [string, string];
@@ -737,7 +698,6 @@ function keyed(note: RunRecord): string {
   return JSON.stringify(Object.entries(normal(note)).toSorted(([one], [other]) => one.localeCompare(other)));
 }
 
-/** Does [param step] on the real run notes and records what the model expects of it. */
 function applyRunStep(model: RunModel, step: RunStep): void {
   const { directories, projects } = model;
   const directory = directories[step.directory];
@@ -790,7 +750,6 @@ function startAModelRun(model: RunModel, step: RunStep, base: RunRecord): void {
   setNote(model, step.directory, step.project, base);
 }
 
-/** Sweeps old transcripts and checks that the first directory keeps only what a note names. */
 function sweepModelTranscripts(model: RunModel): void {
   const { directories, files } = model;
   sweepTranscripts(24 * 60 * 60 * 1000, Date.now() + 2 * 24 * 60 * 60 * 1000);
@@ -811,7 +770,6 @@ function sweepModelTranscripts(model: RunModel): void {
   assert.deepEqual(other.toSorted(), [...(files[1] ?? [])].toSorted(), 'and leaves the other directory');
 }
 
-/** Reads every note back and holds it to the model. */
 function checkRunModel(model: RunModel): void {
   const { directories, projects } = model;
   for (const which of [0, 1]) {
@@ -883,7 +841,6 @@ function bytesThatAreNotAnArchiveWriteNothing(): void {
   );
 }
 
-/** An archive with a few bytes changed after it was built: what a corrupt download looks like. */
 function damagedArchivesFailCleanly(): void {
   fc.assert(
     fc.property(
@@ -904,11 +861,6 @@ function damagedArchivesFailCleanly(): void {
   );
 }
 
-// ---------------------------------------------------------------------------------------------
-// The game log
-// ---------------------------------------------------------------------------------------------
-
-/** Whether any character is a control character, other than the ones named. */
 function hasControlCharacter(text: string, allowed: readonly number[] = []): boolean {
   for (const character of text) {
     const code = character.codePointAt(0) ?? 0;
@@ -932,9 +884,8 @@ const logText = fc
   .map(([lines, ending]) => ({ text: lines.map((line) => `${line}${ending}`).join(''), ending }));
 
 /**
- * The pipe may cut the bytes anywhere, inside a line or inside a character, and the entries
- * are the same as if the whole text had arrived at once. Every non-blank line lands in exactly
- * one entry, and the severity counts add up to the entries.
+ * The pipe may cut the bytes anywhere, inside a character too, and the entries are the same as if the text
+ * had arrived whole. Every non-blank line lands in one entry.
  */
 function logsReadTheSameInAnyPieces(): void {
   fc.assert(
@@ -957,10 +908,6 @@ function logsReadTheSameInAnyPieces(): void {
     }),
   );
 }
-
-// ---------------------------------------------------------------------------------------------
-// JUnit reports
-// ---------------------------------------------------------------------------------------------
 
 /** Text as XML may carry it: no control characters, which XML 1.0 has no spelling for. */
 const xmlText = fc
@@ -985,7 +932,6 @@ function attribute(value: string): string {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
 }
 
-/** Detail as a writer may spell it: CDATA where it can, escaped text where it cannot. */
 function body(value: string, cdata: boolean): string {
   if (cdata && !value.includes(']]>')) {
     return `<![CDATA[${value}]]>`;
@@ -993,7 +939,6 @@ function body(value: string, cdata: boolean): string {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
 
-/** Whatever a writer puts in a report comes back out of it, spelled either way it may be. */
 function reportsRoundTrip(): void {
   fc.assert(
     fc.property(fc.array(reportSuite, { minLength: 1, maxLength: 4 }), fc.boolean(), (suites, cdata) => {
@@ -1026,7 +971,6 @@ function reportsRoundTrip(): void {
             time: entry.time,
           })),
         })),
-        // In order of path, which is the order a report is read in whatever order it was written.
         suites
           .toSorted((a, b) => {
             const [left, right] = [`res://test/${a.name}.gd`, `res://test/${b.name}.gd`];
@@ -1053,7 +997,6 @@ function reportsRoundTrip(): void {
   );
 }
 
-/** Bytes that are not a report are refused as such, never read as a run with no tests. */
 function junkIsNeverAReport(): void {
   fc.assert(
     fc.property(fc.string({ unit: 'binary', maxLength: 200 }), (text) => {
@@ -1090,13 +1033,8 @@ function junkIsNeverAReport(): void {
   );
 }
 
-// ---------------------------------------------------------------------------------------------
-// The waits of a run for a machine slot
-// ---------------------------------------------------------------------------------------------
-
 const IDLE_STEPS_BEFORE_HUNG = 100;
 
-/** Slots handed on in the order they were asked for, taking and giving back with no folder behind. */
 class StandInSlots {
   private free: number;
   private readonly waiting: Array<() => void> = [];
@@ -1198,7 +1136,6 @@ function takeFreeSlots(slots: StandInSlots, count: number): string[] {
   return taken;
 }
 
-/** Starts the run the setup describes, with the scheduler deciding when each wait ends. */
 function startRun(s: fc.Scheduler, setup: RunSetup, peak: { engines: number }): StartedRun {
   const slots = new StandInSlots(setup.slotCount);
   if (setup.outsideHolds && setup.slotCount > 1) {
@@ -1247,8 +1184,8 @@ function advanceToNextTimer(): void {
 }
 
 /**
- * Steps a run: one await so the lanes a slot woke run on, then the scheduler's next task. Answers
- * whether the run ended before 100 steps in a row had nothing to run.
+ * One await so the lanes a slot woke run on, then the scheduler's next task.
+ * Answers whether the run ended before 100 steps in a row had nothing to run.
  */
 async function stepUntilEnded(s: fc.Scheduler, started: StartedRun): Promise<boolean> {
   let idle = 0;
@@ -1302,7 +1239,6 @@ async function noOrderOfSlotWaitsHangsARun(): Promise<void> {
   assert.ok(peak.engines >= 2, `at most ${String(peak.engines)} engine ran at once`);
 }
 
-/** A stand-in `hold` that takes the blocks named, records each ask and answers after [param turns] microtask turns. */
 function standInHold(
   taken: ReadonlySet<number>,
   turns: readonly number[],
@@ -1322,7 +1258,6 @@ function standInHold(
 const WALK_CALLS = 300;
 const WALK_BLOCKS = 200;
 
-/** A batch's results against the walk's rules, given what the walk has handed out this lap. */
 function checkWalkBatch(
   results: PromiseSettledResult<number>[],
   taken: ReadonlySet<number>,
@@ -1388,20 +1323,13 @@ function theWalkGivesOnlyWhatItHolds(): Promise<void> {
   );
 }
 
-// ---------------------------------------------------------------------------------------------
-// Writes to one file, taken in turn
-// ---------------------------------------------------------------------------------------------
-
 interface Writer {
   readonly file: 0 | 1;
   readonly holdMs: number;
   readonly fails: boolean;
 }
 
-/**
- * Writers to a path, asked in any order and to either of two files, run one at a time per file and
- * in the order they asked. A writer that throws gives its turn back, so the ones behind it still run.
- */
+/** Writers to a path run one at a time per file in the order they asked, and a writer that throws gives its turn back. */
 async function writersTakeTurnsInTheOrderTheyAsked(): Promise<void> {
   await fc.assert(
     fc.asyncProperty(
@@ -1465,10 +1393,6 @@ async function writersTakeTurnsInTheOrderTheyAsked(): Promise<void> {
   );
 }
 
-// ---------------------------------------------------------------------------------------------
-// The order a plan deals in
-// ---------------------------------------------------------------------------------------------
-
 const PLAN_SUITES = [
   'res://a_test.gd',
   'res://a-b_test.gd',
@@ -1507,9 +1431,8 @@ function byCodeUnit(a: string, b: string): number {
 }
 
 /**
- * Units are dealt slowest first and each engine runs its suites cheapest first, ties by path then
- * case, all by code unit, so the plan is a function
- * of the units alone: not of the order they were listed in, nor of the machine's locale.
+ * Units are dealt slowest first and each engine runs its suites cheapest first, ties by path then case, all by code unit.
+ * The plan depends on the units alone, not on their listed order or the locale.
  */
 function aPlanDependsOnItsUnitsAlone(): void {
   fc.assert(
@@ -1573,14 +1496,7 @@ function aPlanDependsOnItsUnitsAlone(): void {
   );
 }
 
-// ---------------------------------------------------------------------------------------------
-// The kept pipeline cache
-// ---------------------------------------------------------------------------------------------
-
-/**
- * Runs that finish together each keep the cache they left, and the larger one stays whichever
- * process swaps last.
- */
+/** Runs that finish together each keep their cache, and the larger one stays whichever process swaps last. */
 async function theLargerKeptCacheSurvivesConcurrentKeeps(): Promise<void> {
   const child = resolve(import.meta.dir, 'support', 'keep-cache.ts');
   await fc.assert(
@@ -1656,10 +1572,7 @@ async function theLargerKeptCacheSurvivesConcurrentKeeps(): Promise<void> {
   );
 }
 
-/**
- * However many takers meet one lock whose holder has gone, whatever it holds, exactly one of them
- * ends up holding it, and the lock names that one.
- */
+/** However many takers meet one lock whose holder has gone, exactly one ends up holding it, and the lock names that one. */
 async function exactlyOneTakerHoldsAStaleLock(): Promise<void> {
   await fc.assert(
     fc.asyncProperty(
@@ -1669,7 +1582,6 @@ async function exactlyOneTakerHoldsAStaleLock(): Promise<void> {
         const root = mkdtempSync(join(tmpdir(), 'gdharness-fuzz-take-'));
         try {
           const lock = join(root, 'held.lock');
-          // A pid no process has: the largest a 32-bit signed id holds.
           writeFileSync(lock, kind === 'unwritten' ? '0' : JSON.stringify({ pid: 2 ** 31 - 1, started: 1 }));
           const longAgo = new Date(Date.now() - 3_600_000);
           utimesSync(lock, longAgo, longAgo);
@@ -1689,10 +1601,6 @@ async function exactlyOneTakerHoldsAStaleLock(): Promise<void> {
     { numRuns: 30 },
   );
 }
-
-// ---------------------------------------------------------------------------------------------
-// Installing the addons
-// ---------------------------------------------------------------------------------------------
 
 type InstallFailure =
   | { readonly at: 'none' }
@@ -1737,9 +1645,8 @@ function treeOf(folder: string): string[] {
 }
 
 /**
- * An install either puts all four addons in with their markers, or leaves the project's addons as
- * it found them, whichever step fails: a missing addon, a version marker or a digest marker that
- * cannot be written. A half install is read as current by one reader and refused by another.
+ * An install puts all four addons in with their markers or leaves the addons as found, whichever step fails.
+ * A half install is read as current by one reader and refused by another.
  */
 function aFailedInstallLeavesTheProjectAsItWas(): void {
   const failures = fc.oneof(
@@ -1808,9 +1715,8 @@ function aFailedInstallLeavesTheProjectAsItWas(): void {
 }
 
 /**
- * A whole install whose removal of the addons it replaced was cut short, by a kill or a locked
- * file, is kept by the next install, which only finishes that removal. A refused rerun then leaves
- * the whole install, whichever addon the removal had reached.
+ * A whole install whose removal of the replaced addons was cut short is kept by the next install, which only finishes
+ * that removal. A refused rerun leaves the whole install.
  */
 function aWholeInstallOutlivesItsCutShortCleanup(): void {
   fc.assert(
@@ -1824,7 +1730,6 @@ function aWholeInstallOutlivesItsCutShortCleanup(): void {
         cpSync(join(project, 'addons'), replaced, { recursive: true });
         installAddons(project, fakePackage(root, 'new', { at: 'none' }));
         const whole = treeOf(join(project, 'addons'));
-        // The removal got through the first [reached] addons and stopped.
         for (const name of ADDONS.slice(reached)) {
           cpSync(join(replaced, name), join(project, 'addons', '.gdharness-replaced', name), {
             recursive: true,
@@ -1842,10 +1747,7 @@ function aWholeInstallOutlivesItsCutShortCleanup(): void {
   );
 }
 
-/**
- * The folder an install killed midway leaves: the addon it had reached set aside in the folder for
- * replaced addons, and with [param partial] the start of the new copy in its place.
- */
+/** The folder an install killed midway leaves: the reached addon set aside, and with [param partial] the start of the new copy. */
 function killAnInstallAt(project: string, addon: number, partial: boolean): void {
   const name = ADDONS[addon] ?? ADDONS[0];
   const addons = join(project, 'addons');
@@ -1857,10 +1759,6 @@ function killAnInstallAt(project: string, addon: number, partial: boolean): void
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Giving back a scratch folder
-// ---------------------------------------------------------------------------------------------
-
 const RETRY_WAITS = [250, 500, 1000, 2000, 4000, 8000, 16000];
 
 interface RetryModel {
@@ -1871,7 +1769,6 @@ interface RetryModel {
   step: number;
 }
 
-/** One removal try in the model: whether it worked. */
 function modelTry(model: RetryModel): boolean {
   model.tries += 1;
   if (model.failuresLeft > 0) {
@@ -1881,7 +1778,6 @@ function modelTry(model: RetryModel): boolean {
   return true;
 }
 
-/** The timed try the schedule makes at the model's due time. */
 function modelTimerFires(model: RetryModel): void {
   if (modelTry(model)) {
     model.waiting = false;
@@ -1893,7 +1789,6 @@ function modelTimerFires(model: RetryModel): void {
   model.due += after ?? 0;
 }
 
-/** A call to discard at [param at]: a try at once, and a schedule when it failed and none is running. */
 function modelCall(model: RetryModel, at: number): void {
   if (!modelTry(model) && !model.waiting) {
     model.waiting = true;
@@ -1902,7 +1797,6 @@ function modelCall(model: RetryModel, at: number): void {
   }
 }
 
-/** How many tries a removal that fails [param failures] times has had by [param until] ms, given the calls. */
 function retryTriesBy(failures: number, calls: readonly number[], until: number): number {
   const model: RetryModel = { tries: 0, failuresLeft: failures, waiting: false, due: 0, step: 0 };
   let next = 0;
@@ -1922,9 +1816,8 @@ function retryTriesBy(failures: number, calls: readonly number[], until: number)
 }
 
 /**
- * The tries a removal gets, by the clock: the first at once, then after each wait of the schedule,
- * a second call for a path already waiting adding a try of its own and no second schedule, and none
- * after one has worked.
+ * The tries a removal gets, by the clock: the first at once, then after each wait of the schedule. A second call for
+ * a waiting path adds a try and no second schedule, and none follow a success.
  */
 function theRetryScheduleHoldsWhateverFails(): void {
   fc.assert(
@@ -1971,16 +1864,11 @@ function theRetryScheduleHoldsWhateverFails(): void {
   );
 }
 
-// ---------------------------------------------------------------------------------------------
-// The game log, read as it is written
-// ---------------------------------------------------------------------------------------------
-
 type LogStep =
   | { readonly kind: 'write'; readonly source: 'stdout' | 'stderr' | 'transcript'; readonly cut: number }
   | { readonly kind: 'record'; readonly severity: Severity; readonly text: string }
   | { readonly kind: 'read'; readonly mode: 'since' | 'all' | 'contains'; readonly limit: number };
 
-/** The log text of three streams, each with its own line ending and a tail that may lack one. */
 const streamText = fc
   .tuple(
     fc.array(logLine, { maxLength: 14 }),
@@ -1992,11 +1880,7 @@ const streamText = fc
     text: `${lines.map((line) => `${line}${ending}`).join('')}${tail}`,
   }));
 
-/**
- * One read of [param log] at [param floor], checked against the entries not yet [param covered] by
- * an earlier read. A search names the whole run and moves no mark, and any other read covers every
- * entry there is, which a later fold of some of them into an earlier entry does not undo.
- */
+/** One read of [param log] at [param floor], checked against the entries not yet [param covered]. A search names the whole run and moves no mark. */
 function readsAsShown(
   log: GameLog,
   floor: Severity,
@@ -2024,9 +1908,8 @@ function readsAsShown(
 }
 
 /**
- * Three streams interleaved and cut anywhere, a text that ends with no line ending or between CR
- * and LF included, each stream reads as if it had arrived whole, and every non-blank line is in one
- * entry. Reads between the writes show each entry once, and the three marks never move for a search.
+ * Three streams interleaved and cut anywhere each read as if they arrived whole, and every non-blank line is in one entry.
+ * Reads between the writes show each entry once, and a search never moves a mark.
  */
 function aGameLogReadsTheSameWhenInterleavedAndRead(): void {
   const streams = ['stdout', 'stderr', 'transcript'] as const;
@@ -2082,8 +1965,6 @@ function aGameLogReadsTheSameWhenInterleavedAndRead(): void {
           whole.append(streams[index] ?? 'stdout', entry.text);
         }
         whole.finish();
-        // Whatever other streams and the debugger put between a headline's unindented lines and its
-        // `at:` line, the entries of a stream fold as they do when it arrives whole.
         for (const source of streams) {
           const foldedOf = (reader: GameLog) =>
             reader.all
@@ -2115,9 +1996,8 @@ function aGameLogReadsTheSameWhenInterleavedAndRead(): void {
 }
 
 /**
- * An error of two lines printed every frame beside a print on stdout folds at the same cost each
- * frame: 20,000 frames take about 0.15 s, where a fold that scans the whole log took 11 s. The
- * bound is checked as the frames go, so a slow fold fails after seconds and not minutes.
+ * An error of two lines printed every frame folds at the same cost each frame: 20,000 frames take about 0.15 s, where a fold
+ * that scans the whole log took 11 s. The bound is checked as the frames go, so a slow fold fails after seconds.
  */
 function aFoldedErrorCostsTheSameAtEveryFrame(): void {
   const frames = 20_000;
@@ -2145,10 +2025,9 @@ function aFoldedErrorCostsTheSameAtEveryFrame(): void {
 }
 
 /**
- * A headline followed by a game's tens of thousands of loose prints folds them without spreading
- * the list into one call. Node's stack takes about 120,000 arguments and Bun's far more, so a spread
- * here would pass under Bun and crash every read of that console under Node. Calls given more than
- * a thousand arguments throw while the log folds.
+ * A headline followed by tens of thousands of loose prints folds them without spreading the list into one call.
+ * Node's stack takes about 120,000 arguments, so a spread passes under Bun and crashes under Node.
+ * Calls given more than a thousand arguments throw while the log folds.
  */
 function aWideFoldSpreadsNoList(): void {
   const count = 20_000;
@@ -2180,10 +2059,6 @@ function aWideFoldSpreadsNoList(): void {
   assert.equal(log.all.length, 1, JSON.stringify(log.all.slice(0, 3)));
   assert.equal(log.all[0]?.detail.length, count + 1);
 }
-
-// ---------------------------------------------------------------------------------------------
-// The debugger stream
-// ---------------------------------------------------------------------------------------------
 
 const sentValue: fc.Arbitrary<SentValue> = fc.letrec<{ value: SentValue }>((tie) => ({
   value: fc.oneof(
@@ -2234,9 +2109,8 @@ function streamed(pieces: readonly Uint8Array[]): { messages: DebuggerMessage[];
 }
 
 /**
- * Commands of any values, joined and cut anywhere down to single bytes, come out as the commands
- * that went in. Arbitrary bytes, with lengths at the engine's limit, are read the same whole or in
- * pieces, and fail only with a RangeError.
+ * Commands of any values, cut anywhere down to single bytes, come out as the commands that went in.
+ * Arbitrary bytes, with lengths at the engine's limit, read the same whole or in pieces and fail only with a RangeError.
  */
 function theDebuggerStreamIsCutProof(): void {
   fc.assert(
@@ -2299,10 +2173,6 @@ function theDebuggerStreamIsCutProof(): void {
   );
 }
 
-// ---------------------------------------------------------------------------------------------
-// The order of a run's suites, and what follows an engine that ran out of memory
-// ---------------------------------------------------------------------------------------------
-
 const ORDER_SUITES = [
   'res://tests/a_test.gd',
   'res://tests/B_test.gd',
@@ -2332,9 +2202,8 @@ function keysOf(units: readonly Unit[]): string[] {
 }
 
 /**
- * Every order keeps every unit once. A seed names one order whatever order the units were listed
- * in and whatever the machine's locale sorts first. Reversed runs the suites from the last path to
- * the first by code unit, and named runs them as the entries name them.
+ * Every order keeps every unit once. A seed names one order whatever the listed order or locale. Reversed runs from the last
+ * path to the first by code unit, and named runs them as the entries name them.
  */
 function aSuiteOrderKeepsEveryUnitAndRepeats(): void {
   const entriesOf = fc.array(
@@ -2359,7 +2228,6 @@ function aSuiteOrderKeepsEveryUnitAndRepeats(): void {
         assert.deepEqual(ordered(units, order, selected), result, `${String(order)} repeats`);
         const suites = result.map((unit) => unit.suite);
         suitesFollowTheOrder(order, suites, selected);
-        // The suites come out in one order whatever order the units were listed in.
         assert.deepEqual(
           ordered(turned, order, selected).map((unit) => unit.suite),
           suites,
@@ -2371,7 +2239,6 @@ function aSuiteOrderKeepsEveryUnitAndRepeats(): void {
   );
 }
 
-/** Reversed runs from the last path to the first, and named by where the entries first name a suite. */
 function suitesFollowTheOrder(order: RunOrder, suites: readonly string[], selected: readonly string[]): void {
   const rank = (suite: string): number =>
     order === 'named'
@@ -2396,10 +2263,7 @@ function suitesFollowTheOrder(order: RunOrder, suites: readonly string[], select
 
 type SlotOffer = { readonly kind: 'give'; readonly lock: string } | { readonly kind: 'ended' };
 
-/**
- * The compile check takes the first slot offered while it still wants one. A later offer, and any
- * offer after the check ended, is refused.
- */
+/** The compile check takes the first slot offered while it wants one. A later offer, or one after the check ended, is refused. */
 async function theCompileCheckTakesOnlyTheFirstSlotOffered(): Promise<void> {
   const offer: fc.Arbitrary<SlotOffer> = fc.oneof(
     fc.record({ kind: fc.constant('give' as const), lock: fc.constantFrom('0.lock', '1.lock', '2.lock') }),
@@ -2431,14 +2295,7 @@ async function theCompileCheckTakesOnlyTheFirstSlotOffered(): Promise<void> {
   );
 }
 
-// ---------------------------------------------------------------------------------------------
-// The slots of one directory
-// ---------------------------------------------------------------------------------------------
-
-/**
- * The slot an engine's parent holds is lent to one engine of this process at a time, however many
- * takes begin together, and is lent again once given back.
- */
+/** The slot an engine's parent holds is lent to one engine of this process at a time, however many takes begin together. */
 function anInheritedSlotServesOneTakeAtATime(): void {
   const round = fc.record({
     takes: fc.integer({ min: 1, max: 4 }),
@@ -2494,7 +2351,6 @@ type SlotStep =
   | { readonly kind: 'take'; readonly taker: 0 | 1 }
   | { readonly kind: 'release'; readonly taker: 0 | 1; readonly which: number };
 
-/** One step of the slot takers, checked against what the takers hold between them. */
 function applySlotStep(takers: readonly EngineSlots[], held: string[][], count: number, one: SlotStep): void {
   const mine = held[one.taker] ?? [];
   const taker = takers[one.taker];
@@ -2514,10 +2370,7 @@ function applySlotStep(takers: readonly EngineSlots[], held: string[][], count: 
   }
 }
 
-/**
- * Two takers of one directory never hold one lock between them, a take finds a slot exactly when
- * fewer than the count are held, and a slot given back is taken again.
- */
+/** Two takers of one directory never hold one lock, a take finds a slot exactly when fewer than the count are held, and a given-back slot is taken again. */
 function twoTakersNeverHoldOneSlot(): void {
   const step: fc.Arbitrary<SlotStep> = fc.oneof(
     fc.record({ kind: fc.constant('take' as const), taker: fc.constantFrom<0 | 1>(0, 1) }),
@@ -2548,15 +2401,10 @@ function twoTakersNeverHoldOneSlot(): void {
   );
 }
 
-// ---------------------------------------------------------------------------------------------
-// The connection to a game
-// ---------------------------------------------------------------------------------------------
-
 type GameMode = 'answers' | 'errors' | 'wrongProtocol' | 'closes' | 'resets' | 'silent';
 
 interface FakeGame {
   readonly endpoint: RuntimeEndpoint;
-  /** The connections a request came in on, with the id it carried. */
   readonly held: { readonly socket: Socket; readonly id: number }[];
   close(): Promise<void>;
 }
@@ -2565,7 +2413,6 @@ function welcome(protocol = RUNTIME_PROTOCOL): string {
   return `${JSON.stringify({ type: 'welcome', protocol })}\n`;
 }
 
-/** What a fake game does with request [param id] once it has read it. */
 function gameRespondsTo(socket: Socket, mode: GameMode, id: number): void {
   const say = (message: Record<string, unknown>): void => {
     socket.write(`${JSON.stringify(message)}\n`);
@@ -2573,7 +2420,6 @@ function gameRespondsTo(socket: Socket, mode: GameMode, id: number): void {
   if (mode === 'closes') {
     socket.destroy();
   } else if (mode === 'answers') {
-    // Another request's reply first, and a second reply to this one after the first.
     say({ id: id + 1000, type: 'result' });
     say({ id, type: 'result', value: id });
     say({ id, type: 'result', value: 'again' });
@@ -2582,7 +2428,6 @@ function gameRespondsTo(socket: Socket, mode: GameMode, id: number): void {
   }
 }
 
-/** A listener that speaks as a game does, in the way [param mode] says. */
 async function fakeGame(mode: GameMode, pid: number): Promise<FakeGame> {
   const held: { socket: Socket; id: number }[] = [];
   const sockets = new Set<Socket>();
@@ -2642,7 +2487,6 @@ const SETTLED_WAIT_MS = 10_000;
 
 type Ended = 'answers' | 'closes' | 'errors';
 
-/** The reply a request gets in each state a game's end can find it in. */
 async function everyEndOfARequestIsSaid(): Promise<void> {
   type Case =
     | { readonly kind: 'mode'; readonly mode: GameMode }
@@ -2680,7 +2524,6 @@ async function everyEndOfARequestIsSaid(): Promise<void> {
   );
 }
 
-/** Every way a game can end a request is run on every run, whatever the draw above picks. */
 async function everyModeIsSaidOnEveryRun(): Promise<void> {
   for (const mode of ['answers', 'errors', 'wrongProtocol', 'closes', 'resets', 'silent'] as const) {
     const game = await fakeGame(mode, process.pid);
@@ -2694,7 +2537,6 @@ async function everyModeIsSaidOnEveryRun(): Promise<void> {
   await aClosedPortIsSaid(true, 0);
 }
 
-/** A process that is held still for longer than a wait still gets the reply its game or its refused port gives. */
 async function aStalledProcessGetsTheSameReplies(): Promise<void> {
   const stall = 3 * SHORT_WAIT_MS;
   await aClosedPortIsSaid(false, stall);
@@ -2710,9 +2552,8 @@ async function aStalledProcessGetsTheSameReplies(): Promise<void> {
 }
 
 /**
- * A port nobody listens on is a game that has ended once its process is gone, told at the first
- * refusal, and is dialled for the wait while it lives. The clocks are fake and move only by hand, so
- * neither the wait nor a redial can run before the refusal however slowly this process is scheduled.
+ * A port nobody listens on is a game that has ended once its process is gone, told at the first refusal, and is dialled for the wait
+ * while it lives. The clocks are fake and move by hand, so scheduling speed changes nothing.
  */
 async function aClosedPortIsSaid(processLives: boolean, stallMs: number): Promise<void> {
   const game = await fakeGame('silent', processLives ? process.pid : DEAD_PID);
@@ -2747,7 +2588,6 @@ async function aClosedPortIsSaid(processLives: boolean, stallMs: number): Promis
   );
 }
 
-/** Holds this process still for [param ms], as a loaded machine does between a request and the game's reply. */
 function stallTheLoop(ms: number): void {
   if (ms > 0) {
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -2755,8 +2595,8 @@ function stallTheLoop(ms: number): void {
 }
 
 /**
- * A request whose wait runs out on a game that holds it. The timer is advanced by hand once the
- * game has read the request, so the wait cannot end before the connect however loaded the machine is.
+ * A request whose wait runs out on a game that holds it. The timer is advanced by hand once the game has read
+ * the request, so the wait cannot end before the connect.
  */
 async function askUntilTheWaitRuns(
   game: FakeGame,
@@ -2806,7 +2646,6 @@ async function modeIsSaid(game: FakeGame, mode: GameMode, stallMs: number): Prom
   assert.equal(reply.requestId, undefined, 'a request that is dropped has no id to ask after');
 }
 
-/** A request whose wait ran out is answered at once, and what the game does next is kept or handed over. */
 async function lateAnswerIsKept(game: FakeGame, how: 'keep' | 'function', end: Ended): Promise<void> {
   const handed: RuntimeReplyOf[] = [];
   const reply = await askUntilTheWaitRuns(
@@ -2843,7 +2682,6 @@ async function lateAnswerIsKept(game: FakeGame, how: 'keep' | 'function', end: E
   assert.equal(handed.length, how === 'function' ? 1 : 0, 'a late answer is handed over once');
 }
 
-/** The game answers request [param id], answers it with an error, or drops the connection. */
 function gameEnds(socket: Socket, id: number, end: Ended): void {
   if (end === 'closes') {
     socket.destroy();
@@ -2854,7 +2692,6 @@ function gameEnds(socket: Socket, id: number, end: Ended): void {
   socket.write(`${JSON.stringify(message)}\n`);
 }
 
-/** The late reply a game's answer or error leaves. */
 function lateReplyIs(late: RuntimeReplyOf | undefined, end: 'answers' | 'errors'): void {
   assert.ok(late !== undefined, 'a late reply came');
   if (end === 'answers') {
@@ -2879,7 +2716,6 @@ async function eventually(done: () => boolean): Promise<void> {
   }
 }
 
-/** However many requests wait on one game, the fifty answered last are the ones kept. */
 async function onlyTheFiftyLastLateAnswersAreKept(): Promise<void> {
   await fc.assert(
     fc.asyncProperty(
@@ -2924,7 +2760,6 @@ async function onlyTheFiftyLastLateAnswersAreKept(): Promise<void> {
   );
 }
 
-/** Everything a connection to the keeper's channel is sent is read, up to its end, as its answer. */
 function answeredTo(address: string, pieces: readonly string[], cutOffAfterMs: number): Promise<string> {
   return new Promise((settle) => {
     let read = '';
@@ -2969,9 +2804,8 @@ function answeredTo(address: string, pieces: readonly string[], cutOffAfterMs: n
 }
 
 /**
- * The keeper answers each connection once, to its first whole line only, however the line is cut
- * and whatever follows it. A peer that sends half a line and stops gets no answer and holds up
- * nobody else.
+ * The keeper answers each connection once, to its first whole line, however the line is cut.
+ * A peer that sends half a line and stops gets no answer and holds up nobody.
  */
 async function theKeeperAnswersEachConnectionOnce(): Promise<void> {
   const connection = fc.record({
@@ -3021,7 +2855,6 @@ async function theKeeperAnswersEachConnectionOnce(): Promise<void> {
   );
 }
 
-/** A line and what follows it, cut where it says and always after the line. */
 function piecesOf(one: { line: string; cuts: readonly number[]; after: string }): string[] {
   const text = `${one.line}\n${one.after}`;
   const points = [...new Set([one.line.length + 1, ...one.cuts.map((cut) => cut % (text.length + 1))])]
@@ -3030,7 +2863,6 @@ function piecesOf(one: { line: string; cuts: readonly number[]; after: string })
   return chunkedText(text, points);
 }
 
-/** What the keeper answers a first line with, for a run without a debugger whose end does [param endsWith]. */
 function keeperSays(line: string, endsWith: 'signalled' | 'gone' | 'throws'): string {
   if (line.startsWith('debug ')) {
     return '{"refused":"This run has no debugger."}';
@@ -3057,7 +2889,6 @@ interface Dialled {
   welcomed: boolean;
 }
 
-/** A listener that welcomes a connection only when told, and answers each request once it has. */
 async function holdingGame(): Promise<{
   readonly endpoint: RuntimeEndpoint;
   readonly connections: Dialled[];
@@ -3119,10 +2950,7 @@ async function holdingGame(): Promise<{
   };
 }
 
-/**
- * However many requests are sent to one game together, no more than four connections wait for the
- * game to take them, the rest dial as places come free, and every request is answered.
- */
+/** However many requests go to one game together, no more than four connections wait to be taken, the rest dial as places free, and every request is answered. */
 async function noMoreThanFourConnectionsWaitForOneGame(): Promise<void> {
   await fc.assert(
     fc.asyncProperty(fc.integer({ min: 1, max: 11 }), async (requests) => {
@@ -3155,7 +2983,6 @@ async function noMoreThanFourConnectionsWaitForOneGame(): Promise<void> {
   );
 }
 
-/** Real time passing, for a wait that fake timers do not move. */
 async function realTick(done: () => boolean): Promise<void> {
   // Counted in turns of the event loop, since fake timers hold every clock still.
   for (let tick = 0; tick < 5_000_000 && !done(); tick += 1) {
@@ -3166,7 +2993,6 @@ async function realTick(done: () => boolean): Promise<void> {
   assert.ok(done(), 'the wait ended');
 }
 
-/** The complaint of a late wait that ended unanswered, from whichever way it was kept. */
 function neverMessage(kept: ReturnType<typeof lateAnswer>, handed: RuntimeReplyOf | undefined): string {
   if (kept?.state === 'never') {
     return kept.why;
@@ -3174,7 +3000,6 @@ function neverMessage(kept: ReturnType<typeof lateAnswer>, handed: RuntimeReplyO
   return handed?.ok === false ? handed.message : '';
 }
 
-/** The last millisecond of the half hour passes, then the game answers too late. */
 async function theHalfHourEnds(
   held: { socket: Socket; id: number },
   how: 'keep' | 'function',
@@ -3196,8 +3021,8 @@ async function theHalfHourEnds(
 }
 
 /**
- * A request the wait ran out on is still listened for until its answer, a close, or half an hour
- * after the wait ended, which ends it as never answered. An answer after that is ignored.
+ * A request the wait ran out on is still listened for until its answer, a close, or half an hour after the wait ended,
+ * which ends it as never answered. A later answer is ignored.
  */
 async function aLateWaitEndsAfterHalfAnHour(): Promise<void> {
   const LATE = 30 * 60_000;
@@ -3256,7 +3081,6 @@ interface JudgedFile {
   readonly stranger: boolean;
 }
 
-/** Whether an announcement is asked about: a minute old, and new, rewritten or a confirmed one gone stale. */
 function needsJudging(
   had: JudgedFile | undefined,
   one: { readonly writtenAt: number },
@@ -3270,7 +3094,6 @@ function needsJudging(
   );
 }
 
-/** The operating system's answer for a judgement: each process began [param starts] after its file was written, or not at all. */
 function platformSaying(
   step: { readonly fails: boolean; readonly starts: readonly (number | undefined)[] },
   toJudge: readonly { readonly pid: number; readonly writtenAt: number }[],
@@ -3293,9 +3116,8 @@ function platformSaying(
 }
 
 /**
- * Whether an announced process is its game is asked once an announcement is a minute old, in one
- * judgement at a time, and answered from what has landed. A verdict counts for the file as written,
- * a confirmed one is asked again after a minute, and a stranger never is.
+ * Whether an announced process is its game is asked once an announcement is a minute old, one judgement at a time.
+ * A verdict counts for the file as written, a confirmed one is asked again after a minute, and a stranger never.
  */
 async function aStrangerIsJudgedOnceAndForTheFileAsWritten(): Promise<void> {
   const ask = fc.record({
@@ -3366,7 +3188,6 @@ async function aStrangerIsJudgedOnceAndForTheFileAsWritten(): Promise<void> {
           }
         }
       } finally {
-        // A run that failed leaves no judgement waiting for the next.
         release();
         await untilJudged();
       }
@@ -3375,13 +3196,8 @@ async function aStrangerIsJudgedOnceAndForTheFileAsWritten(): Promise<void> {
   );
 }
 
-// ---------------------------------------------------------------------------------------------
-// The editor bridge
-// ---------------------------------------------------------------------------------------------
-
 const BRIDGE_ANSWER_MS = 1000;
 
-/** The slice of a ws socket the bridge touches, in the state ws would hold it in. */
 class StandInEditor extends EventEmitter {
   readyState = 1;
   readonly sent: Record<string, unknown>[] = [];
@@ -3423,7 +3239,6 @@ interface BridgeModel {
   readonly project: string;
   holds: StandInEditor | null;
   greeted: boolean;
-  /** The editor has written the record a hidden editor leaves as it quits unused. */
   idle: boolean;
   clock: number;
 }
@@ -3505,7 +3320,6 @@ function settleBridgeCall(call: BridgeCall, outcome: string): void {
   call.expected = outcome;
 }
 
-/** The request goes out when the editor is served, or is refused at once. */
 function dispatchBridgeCall(model: BridgeModel, call: BridgeCall): void {
   if (!bridgeConnected(model)) {
     settleBridgeCall(call, 'not-connected');
@@ -3517,7 +3331,6 @@ function dispatchBridgeCall(model: BridgeModel, call: BridgeCall): void {
   call.sock = model.holds;
 }
 
-/** A keyed request starts once every earlier request on its key has settled. */
 function promoteBridgeCalls(model: BridgeModel): void {
   for (let moved = true; moved; ) {
     moved = false;
@@ -3563,7 +3376,6 @@ function askBridge(model: BridgeModel, step: BridgeStep): void {
   }
 }
 
-/** What the editor was sent, by request tag. */
 function bridgeWire(model: BridgeModel): Map<number, string> {
   const wire = new Map<number, string>();
   for (const sock of model.sockets) {
@@ -3598,7 +3410,6 @@ function answerBridge(model: BridgeModel, step: BridgeStep): void {
   settleBridgeCall(call, outcome);
 }
 
-/** An answer on a socket the bridge no longer holds, or for a request already settled, changes nothing. */
 function misdirectedAnswer(model: BridgeModel, step: BridgeStep): void {
   const aimed = step.kind === 'stale' ? 'sent' : 'settled';
   const calls = model.calls.filter((call) => call.state === aimed && (aimed === 'sent' || call.wasSent));
@@ -3677,7 +3488,6 @@ function tickBridge(model: BridgeModel, step: BridgeStep): void {
   }
 }
 
-/** The editor writes the record a hidden editor leaves as it quits unused. */
 function writeIdleRecord(model: BridgeModel): void {
   mkdirSync(join(model.project, '.godot'), { recursive: true });
   const record = {
@@ -3717,7 +3527,6 @@ const BRIDGE_STEPS: Record<BridgeStep['kind'], (model: BridgeModel, step: Bridge
   idle: writeIdleRecord,
 };
 
-/** Lets the bridge's own follow-ups run, then holds every request and the wire to the model. */
 async function checkBridgeModel(model: BridgeModel): Promise<void> {
   await new Promise((settle) => {
     setImmediate(settle);
@@ -3788,15 +3597,10 @@ async function everyBridgeRequestSettlesOnceWithItsOwnAnswer(): Promise<void> {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// The language server and debug adapter clients
-// ---------------------------------------------------------------------------------------------
-
 type FramedKind = 'lsp' | 'dap';
 
 /** A request is long enough to outlast a run, so only an end the model draws settles it. */
 const FRAMED_WAIT_MS = 60_000;
-/** A request the peer is never going to answer. */
 const FRAMED_SHORT_WAIT_MS = 60;
 
 interface FramedStep {
@@ -3841,16 +3645,13 @@ const framedStep: fc.Arbitrary<FramedStep> = fc.record({
   how: fc.constantFrom('ok' as const, 'fail' as const),
 });
 
-/** A listener that records which connection each request came in on and says nothing unasked. */
 interface FramedPeer {
   readonly port: number;
   readonly connections: Socket[];
-  /** Where each request, by the name it was sent under, came in and under which number. */
   readonly seen: Map<string, { readonly connection: number; readonly id: number }>;
   stop(): Promise<void>;
 }
 
-/** The name and number a frame asks under, or null for one that asks nothing. */
 function requestIn(heard: Frame): { name: string; id: number } | null {
   if (heard.kind !== 'message' || !isRecord(heard.value)) {
     return null;
@@ -3897,15 +3698,11 @@ async function framedPeer(): Promise<FramedPeer> {
   };
 }
 
-/** What a client of either protocol is asked, through the one call both build their requests with. */
 interface FramedClient {
   ask(name: string, waitMs: number): Promise<unknown>;
   close(): Promise<void>;
-  /** The socket the client holds, or null. */
   held(): unknown;
-  /** Whether the client takes the game to be stopped, which only a debug adapter can. */
   knowsAStop(): boolean;
-  /** How many requests the held connection's table is waiting on. */
   waiting(): number;
 }
 
@@ -3945,8 +3742,8 @@ interface FramedModel {
 }
 
 /**
- * The way a request of either client ended, in the words the model draws its ends in. A language
- * server's end is read as its tools word it, so an end that names no next step is not a close.
+ * The way a request of either client ended, in the words the model draws its ends in. A language server's end is read
+ * as its tools word it, so an end that names no next step is not a close.
  */
 function framedOutcome(kind: FramedKind, error: unknown): string {
   const said = error instanceof Error ? error.message : String(error);
@@ -3976,7 +3773,6 @@ function framedOutcome(kind: FramedKind, error: unknown): string {
   return failed?.[1] === undefined ? `other: ${said}` : `fail:${failed[1]}`;
 }
 
-/** What the peer writes to answer request [param id], or a number nothing asked with. */
 function framedAnswer(kind: FramedKind, request: { name: string; id: number }, how: 'ok' | 'fail'): Buffer {
   const tag = Number(request.name.slice(1));
   if (kind === 'lsp') {
@@ -4001,14 +3797,12 @@ function settleFramed(request: FramedRequest, outcome: string): void {
   request.expected = outcome;
 }
 
-/** Sends request [param name] and returns once the peer has it, so the connection it went out on is known. */
 async function askFramed(model: FramedModel, waitMs: number): Promise<FramedRequest> {
   const request = sendFramed(model, waitMs);
   await arrivedFramed(model, request);
   return request;
 }
 
-/** Sends a request and returns at once, before the client has dialled. */
 function sendFramed(model: FramedModel, waitMs: number): FramedRequest {
   const tag = model.requests.length;
   const request: FramedRequest = {
@@ -4034,7 +3828,6 @@ function sendFramed(model: FramedModel, waitMs: number): FramedRequest {
   return request;
 }
 
-/** Waits for the peer to have [param request], and notes the connection it went out on. */
 async function arrivedFramed(model: FramedModel, request: FramedRequest): Promise<void> {
   await eventually(() => model.peer.seen.has(request.name));
   const arrived = model.peer.seen.get(request.name);
@@ -4047,7 +3840,6 @@ function framedWaiting(model: FramedModel): FramedRequest[] {
   return model.requests.filter((request) => request.state === 'waiting');
 }
 
-/** The connection the client holds: the newest one the peer still has open, or undefined with none. */
 function framedHeldBy(model: FramedModel): { socket: Socket; number: number } | undefined {
   const number = model.peer.connections.length - 1;
   const socket = model.peer.connections[number];
@@ -4063,7 +3855,6 @@ function framedAnswers(model: FramedModel, step: FramedStep): Promise<void> {
   return Promise.resolve();
 }
 
-/** The peer answers [param request] on the connection it came in on. */
 function answerFramed(model: FramedModel, request: FramedRequest, how: 'ok' | 'fail'): void {
   model.peer.connections[request.connection]?.write(framedAnswer(model.kind, request, how));
   settleFramed(
@@ -4110,7 +3901,6 @@ async function framedWaitsOut(model: FramedModel): Promise<void> {
   settleFramed(await askFramed(model, FRAMED_SHORT_WAIT_MS), 'timeout');
 }
 
-/** Ends the connection the client holds from the peer's side, which every request on it is told of. */
 function framedPeerEnds(end: 'closed' | 'reset' | 'oversized'): (model: FramedModel) => Promise<void> {
   return async (model) => {
     const held = framedHeldBy(model);
@@ -4134,8 +3924,8 @@ function framedPeerEnds(end: 'closed' | 'reset' | 'oversized'): (model: FramedMo
 }
 
 /**
- * The client lets go of its connection and a request is made beside it. The peer closes its half
- * when the client ends, so a request still waiting reads as a close.
+ * The client lets go of its connection and a request is made beside it. The peer closes its half when the client ends,
+ * so a waiting request reads as a close.
  */
 async function framedClientCloses(model: FramedModel): Promise<void> {
   const closing = model.client.close();
@@ -4146,10 +3936,7 @@ async function framedClientCloses(model: FramedModel): Promise<void> {
   await closing;
 }
 
-/**
- * The client lets go of its connection, and the peer answers a request on it before it reads the
- * end, as a busy Godot does. That answer still reaches its request.
- */
+/** The client lets go and the peer answers a request before it reads the end, as a busy Godot does. That answer still reaches its request. */
 async function framedAnswerAsLetGo(model: FramedModel, step: FramedStep): Promise<void> {
   const held = framedHeldBy(model);
   const onHeld = framedWaiting(model).filter((request) => request.connection === held?.number);
@@ -4166,8 +3953,8 @@ async function framedAnswerAsLetGo(model: FramedModel, step: FramedStep): Promis
 }
 
 /**
- * The held debug adapter connection says the game stopped as the client lets go of it. The client
- * reads it during the close, and the connection it dials next was never told of that stop.
+ * The held debug adapter connection says the game stopped as the client lets go. The client reads it during the close,
+ * and the connection it dials next was never told of that stop.
  */
 async function framedStopAsLetGo(model: FramedModel): Promise<void> {
   const held = framedHeldBy(model);
@@ -4180,7 +3967,6 @@ async function framedStopAsLetGo(model: FramedModel): Promise<void> {
   assert.equal(model.client.knowsAStop(), false, 'a stop the let-go connection said is not kept');
 }
 
-/** The client lets go while it dials, and the next request opens a connection of its own. */
 async function framedDialLetGo(model: FramedModel): Promise<void> {
   if (model.client.held() !== null) {
     return;
@@ -4212,7 +3998,6 @@ const FRAMED_STEPS: Record<FramedStep['kind'], (model: FramedModel, step: Framed
   dialLetGo: framedDialLetGo,
 };
 
-/** Waits for every request the model has settled to have settled, then holds each to its own end. */
 async function checkFramedModel(model: FramedModel): Promise<void> {
   await eventually(() =>
     model.requests.every((request) => request.state === 'waiting' || request.got !== null),
@@ -4257,18 +4042,12 @@ async function everyFramedRequestSettlesOnceWithItsOwnAnswer(kind: FramedKind): 
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Moving files in a project
-// ---------------------------------------------------------------------------------------------
-
-/** A file of the model project. Its text names the files in [field refs] by their current paths. */
 interface ProjectFile {
   readonly name: string;
   readonly head: string;
   readonly refs: readonly number[];
   readonly sidecars: readonly string[];
   at: string;
-  /** What an edit made while a move was planned added. */
   extra: string;
 }
 
@@ -4304,7 +4083,6 @@ function newProjectFiles(): ProjectFile[] {
   ];
 }
 
-/** The text a file has when every path it names is where the model holds it. */
 function renderProjectFile(files: readonly ProjectFile[], file: ProjectFile): string {
   const lines = file.refs.map((ref) => {
     const path = `res://${files[ref]?.at ?? ''}`;
@@ -4326,7 +4104,6 @@ function writeModelProject(root: string, files: readonly ProjectFile[]): void {
   }
 }
 
-/** Every file the model says the project holds, with its text. */
 function expectedProject(root: string, files: readonly ProjectFile[]): Map<string, string> {
   const expected = new Map<string, string>([[join(root, 'project.godot'), 'config_version=5\n']]);
   for (const file of files) {
@@ -4355,7 +4132,6 @@ function holdsTheModel(root: string, files: readonly ProjectFile[], when: string
   }
 }
 
-/** Where the step sends the file, as a path in the project. */
 function moveTarget(files: readonly ProjectFile[], step: MoveStep, original: readonly string[]): string {
   const file = files[step.file];
   assert.ok(file !== undefined);
@@ -4432,10 +4208,6 @@ function aMoveLeavesEveryFileAtOnePath(): void {
   );
 }
 
-// ---------------------------------------------------------------------------------------------
-// Renaming classes, methods and script files
-// ---------------------------------------------------------------------------------------------
-
 interface RenameModel {
   readonly classes: [string, string];
   method: string;
@@ -4458,7 +4230,6 @@ interface RenameStep {
   readonly pick: number;
   readonly back: boolean;
   readonly move: boolean;
-  /** A name and a place given outright, for the steps that put everything back. */
   readonly name: string | null;
   readonly path: string | null;
 }
@@ -4473,7 +4244,6 @@ const renameStep: fc.Arbitrary<RenameStep> = fc.record({
   path: fc.constant(null),
 });
 
-/** Every file the model project holds, from its names. */
 function renameTexts(model: RenameModel): Map<string, string> {
   const [alpha, beta] = model.classes;
   const [alphaPath, betaPath] = model.paths;
@@ -4512,7 +4282,6 @@ interface Located {
   readonly character: number;
 }
 
-/** A language server that resolves a word to every place the project's scripts spell it. */
 function wordsResolvedByName(root: string): Pick<RenameServices, 'references' | 'definitions'> {
   const places = (text: string, position: { line: number; character: number }, only: RegExp): Located[] => {
     const line = text.split('\n')[position.line] ?? '';
@@ -4611,7 +4380,6 @@ function theProjectHoldsTheRenames(root: string, model: RenameModel, when: strin
   }
 }
 
-/** Every name and place changed away from where it began and then changed back, step by step. */
 const RENAMES_BACK: readonly RenameStep[] = [
   { kind: 'class', which: 0, pick: 0, back: false, move: true, name: 'Park0', path: 'park0.gd' },
   { kind: 'class', which: 1, pick: 0, back: false, move: true, name: 'Park1', path: 'park1.gd' },
@@ -4647,10 +4415,6 @@ async function aSequenceOfRenamesKeepsEveryReference(): Promise<void> {
     { numRuns: 25 },
   );
 }
-
-// ---------------------------------------------------------------------------------------------
-// The classes a project declares
-// ---------------------------------------------------------------------------------------------
 
 type ClassBase = { kind: 'none' } | { kind: 'engine' } | { kind: 'class' | 'path'; of: number };
 
@@ -4697,7 +4461,6 @@ function classPathOf(scripts: readonly ClassScript[], slot: number): string {
   return `res://${scripts[slot]?.folder ?? ''}s${String(slot)}.gd`;
 }
 
-/** The source of one script, with the class it extends spelled as the model says it is written. */
 function classSource(scripts: readonly ClassScript[], slot: number): string {
   const script = scripts[slot];
   assert.ok(script !== undefined);
@@ -4777,10 +4540,7 @@ function writeClassScripts(root: string, scripts: readonly ClassScript[]): void 
   }
 }
 
-/**
- * The editor's order of two of the model's names: a leading `_` first, then letter case ignored and
- * digits read as numbers, which is what FileNoCaseComparator makes of them.
- */
+/** The editor's order of two model names: a leading `_` first, then letter case ignored and digits read as numbers, as FileNoCaseComparator does. */
 function editorNameOrder(a: string, b: string): number {
   const key = (name: string): string =>
     `${name.startsWith('_') ? '0' : '1'}${name.toLowerCase().replace(/\d+/g, (digits) => digits.padStart(6, '0'))}`;
@@ -4799,10 +4559,7 @@ function scanOrder(a: string, b: string): number {
   return editorNameOrder(left[at] ?? '', right[at] ?? '');
 }
 
-/**
- * Where two scripts declare one class_name, the engine keeps the one its scan registers last, since
- * each registration replaces the path held for the name.
- */
+/** Where two scripts declare one class_name, the engine keeps the one its scan registers last. */
 function theScanHoldsTheClasses(root: string, scripts: readonly ClassScript[], when: string): void {
   const declared = new Map<string, string>();
   const lines = new Map<string, { path: string; extends: string }>();
@@ -4846,13 +4603,8 @@ function theClassesFollowEveryChangeOfTheScripts(): void {
   );
 }
 
-// ---------------------------------------------------------------------------------------------
-// Opening a project's editor
-// ---------------------------------------------------------------------------------------------
-
 type AddonState = 'none' | 'disabled' | 'ready' | 'other';
 
-/** The project's state at one open, and whether two opens arrive at once. */
 interface OpenStep {
   readonly twice: boolean;
   readonly addon: AddonState;
@@ -4891,7 +4643,6 @@ function setAddonState(project: string, state: AddonState): void {
   }
 }
 
-/** Why an open of a project in this state is refused, the engine being one that will not start. */
 function openRefusal(state: AddonState, restarting: boolean): RegExp {
   if (state === 'none' || state === 'disabled') {
     return /addon is not (installed|enabled)/;
@@ -4926,7 +4677,6 @@ async function setRestartNote(project: string, underway: boolean): Promise<void>
   }
 }
 
-/** The opens of one step all end, each with the cause the project's state gives, and none keeps its turn. */
 async function opensAreRefusedWithTheirCause(
   project: string,
   step: OpenStep,

@@ -26,13 +26,9 @@ import { reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
 /**
- * #926: script_diagnostics answers several scripts in one call. A change across seventeen scripts
- * was one call each, so four were asked about and thirteen waited for the unit tier.
- *
- * The stand-in language server publishes one error for every file except the quiet one, which it
- * takes in and says nothing about, and one listed script is not there: the two are named with why,
- * and the rest are still answered. A server nobody is listening for is the same answer for every
- * script, so it refuses the call once.
+ * The stand-in server publishes one error for every file but the quiet one, and one listed script is
+ * missing: both are named with why and the rest are answered. With nobody listening the call is
+ * refused once.
  */
 export async function testDiagnosticsAnswerSeveralScripts(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-diagnose-several-'));
@@ -154,7 +150,7 @@ export async function testDiagnosticsAnswerSeveralScripts(): Promise<void> {
     for (let at = 0; at < 301; at += 1) {
       writeFileSync(join(project, 'many', `s${String(at).padStart(3, '0')}.gd`), 'extends Node\n');
     }
-    // #936: no count is refused, since a flat folder has no narrower folders to name instead.
+    // No count is refused, since a flat folder has no narrower folders to name instead.
     const many = scriptsToDiagnose(project, 'many');
     assert.equal(many.ok && many.value?.length, 301, JSON.stringify(many).slice(0, 300));
 
@@ -335,7 +331,7 @@ export async function testDiagnosticsAnswerSeveralScripts(): Promise<void> {
             'told as each script is asked about',
           );
 
-          // One script is answered in the shape it always was.
+          // One script is answered in the single-script shape.
           const one = parseTextContent(
             await server.request('tools/call', {
               name: 'script_diagnostics',
@@ -391,11 +387,7 @@ export async function testDiagnosticsAnswerSeveralScripts(): Promise<void> {
   }
 }
 
-/**
- * With no language server of the project to ask, the scripts are compiled by a headless engine and
- * answered in the language server's shape, and the answer says so. Without it, a caller with no
- * editor open had no way to learn that a script did not compile short of running the game.
- */
+/** With no language server, a headless engine compiles the scripts and the answer says so. */
 export async function testDiagnosticsWithoutAnEditorComeFromTheEngine(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -834,8 +826,7 @@ export async function testDiagnosticsWithoutAnEditorComeFromTheEngine(): Promise
       `${readFileSync(join(project, 'project.godot'), 'utf8')}\n[input]\n\nmove_right={"deadzone": 0.5, "events": []}\n`,
     );
 
-    // The health and validation sections compile what script_diagnostics does and follow every
-    // reference, where the health check had read only comments and called the scripts passed.
+    // The health and validation sections compile what script_diagnostics does and follow every reference.
     const projectInfo = await server.request(
       'tools/call',
       { name: 'project_info', arguments: { projectPath: project, include: ['health', 'validation'] } },
@@ -902,7 +893,6 @@ export async function testDiagnosticsWithoutAnEditorComeFromTheEngine(): Promise
   }
 }
 
-/** Calls sent together on a project whose class cache lacks a class share one rebuild of it. */
 export async function testCallsSentTogetherShareOneClassRebuild(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -952,11 +942,8 @@ export async function testCallsSentTogetherShareOneClassRebuild(): Promise<void>
 }
 
 /**
- * testAStaleEnumMemberIsNamed asked of the server: `script_diagnostics` answers a stale enum member with the member
- * under contradictedByTheFile and the reload in staleAnalysis. The stand-in language server
- * publishes the two messages game-b's reproduction returned, the member and its follow-on, and
- * the class cache and declaring file are the project's own, so what is checked is the answer a
- * caller reads rather than the functions that build it.
+ * The stand-in server publishes a stale enum member's message and its follow-on. The class cache and
+ * declaring file are the project's own, so what is checked is the answer a caller reads.
  */
 export async function testDiagnosticsNameAStaleEnumMember(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-stale-enum-'));
@@ -1045,15 +1032,9 @@ export async function testDiagnosticsNameAStaleEnumMember(): Promise<void> {
 }
 
 /**
- * #945: a member the type inherits from a project base class is found in the base, and a diagnostic
- * naming only the member is read against its line. game-b's 270 stale scripts denied a constant
- * declared in a base class the named type extends, with `Could not resolve external class member`
- * and no type. They also denied a static function inherited the same way. Four scripts, whose
- * members sat in the named type's own file, were the only ones given a remedy, and following it
- * cleared all 274.
- *
- * PartKinds reaches its base by a relative path and Store by name, the two ways a script extends
- * another. A member nothing in the chain declares is still passed on, and a chain that loops ends.
+ * A member the type inherits from a project base class is found in the base, and a diagnostic naming
+ * only the member is read against its line. PartKinds reaches its base by a relative path and Store
+ * by name. A member nothing in the chain declares is passed on, and a looping chain ends.
  */
 export async function testDiagnosticsFindAMemberInAProjectBase(): Promise<void> {
   const classes = new Map([

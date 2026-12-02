@@ -1,18 +1,8 @@
 /**
  * Installs the pinned Godot for this platform and says where it landed.
  *
- * The engine is a 180 MB binary that CI executes, which makes it the largest untrusted input in
- * a repository whose claim is that everything in it is pinned by digest. A setup action cannot
- * make that claim for us: it fetches whatever the release is today, puts it somewhere it does
- * not document under a name that differs per platform, and checks nothing about what arrived.
- * This fetches the published asset, refuses anything but the digest written below, and hands
- * back an absolute path to a binary that has already answered --version.
- *
- * The digests are the ones Godot publishes in the SHA512-SUMS.txt attached to the release, and
- * a mismatch is a hard failure rather than a warning. Renovate raises the tag and the digest of
- * each platform together, which is why the tag is written three times: a digest can only be
- * looked up beside the version it belongs to, and the three are checked against each other
- * below so that a partial update cannot install anything.
+ * CI executes this binary, so it is pinned by digest: anything but the digest in SHA512-SUMS.txt is
+ * refused. Renovate raises the tag and digest of each platform together, and a partial update installs nothing.
  */
 
 import { createHash } from 'node:crypto';
@@ -25,11 +15,9 @@ import { isWithinRoot } from '../src/paths.js';
 import { runSyncHidden } from '../src/spawn.js';
 
 /**
- * Per platform: the release tag, the SHA-512 of the asset as published, and where the executable
- * sits once the archive is open. The Windows archive holds two binaries and this is the plain
- * one on purpose: the console build derives the real executable's filename from its own and
- * dies if it is ever renamed, while the plain build writes to a redirected pipe, which is what
- * every caller here gives it.
+ * Per platform: the release tag, the SHA-512 of the asset, and where the executable sits. The Windows
+ * pin is the plain binary on purpose: the console build derives the real executable's name from its
+ * own and dies if renamed, and the plain build writes to a redirected pipe, as every caller gives it.
  */
 interface Build {
   tag: string;
@@ -65,7 +53,6 @@ const BUILDS: Partial<Record<NodeJS.Platform, Build>> = {
   },
 };
 
-/** The one tag every platform pins, or a throw naming the disagreement. */
 function pinnedTag(): string {
   const tags = new Set(Object.values(BUILDS).map((build) => build.tag));
   const [tag] = tags;
@@ -85,23 +72,13 @@ const DEFLATED = 8;
 const NEEDS_ZIP64 = 0xffffffff;
 
 /**
- * How the attempts at a download are spaced, in milliseconds between one and the next.
- *
- * Sized to what it absorbs. A reset or a refusal lands in milliseconds, and a second attempt in
- * the same millisecond is close enough to the first to fail with it, so nothing is immediate. A
- * gateway timeout from the release host is the other shape: GitHub's download front answered
- * 504 to three attempts two seconds apart, and an outage of that kind clears in tens of seconds
- * to a minute, so the spacing doubles until a minute has been given over to it in all. Longer
- * than that is a host that is down, and a red build saying so is the right answer.
+ * Milliseconds between download attempts. A retry in the same millisecond fails with the first.
+ * GitHub's download front has answered 504 for tens of seconds to a minute, so the spacing doubles
+ * until a minute is spent. Longer than that is a host that is down, and a red build is right.
  */
 const DOWNLOAD_WAITS_MS = [2_000, 4_000, 8_000, 16_000, 32_000] as const;
 
-/**
- * The release asset, or a throw naming what came back instead.
- *
- * Retried, because a transient network failure here is a red build that says nothing about the
- * code. Each failed attempt is printed so the log shows what the host answered and when.
- */
+/** The release asset, or a throw naming what came back. Each failed attempt is printed. */
 export async function download(
   url: string,
   fetching: (url: string) => Promise<Response> = (target) => fetch(target, { redirect: 'follow' }),
@@ -145,11 +122,9 @@ function reasonOf(failure: unknown): string {
 }
 
 /**
- * A file attached to a GitHub release, fetched through the API. The `releases/download` address on
- * github.com answered 504 for over half an hour while the API served the same files.
- *
- * The API answers with a redirect to signed storage, which is followed without the token, since
- * the token is for GitHub and the signed address needs none.
+ * A file attached to a GitHub release, fetched through the API: the `releases/download` address on
+ * github.com answered 504 for over half an hour. The API redirects to signed storage, which is
+ * followed without the token.
  */
 export async function releaseAsset(
   repository: string,
@@ -214,13 +189,7 @@ function endOfCentralDirectory(zip: Buffer): number {
   throw new Error('Not a zip archive: no end-of-central-directory record.');
 }
 
-/**
- * Every entry, read from the central directory rather than from the local headers.
- *
- * The central directory is the authoritative copy: a local header may carry zeroed sizes with
- * the real ones in a trailing data descriptor, which cannot be found without already knowing
- * where the entry ends.
- */
+/** Every entry, read from the central directory: a local header may carry zeroed sizes. */
 interface Entry {
   name: string;
   method: number;
@@ -248,8 +217,8 @@ function* entriesOf(zip: Buffer): Generator<Entry> {
       localHeader: zip.readUInt32LE(at + 42),
     };
 
-    // Godot's archives are well under 4 GB, so a zip64 marker here means the archive is not the
-    // shape this reader was written for. Say so rather than extract something wrong.
+    // Godot's archives are well under 4 GB, so a zip64 marker means an archive this reader was not
+    // written for.
     if ([entry.compressedSize, entry.uncompressedSize, entry.localHeader].includes(NEEDS_ZIP64)) {
       throw new Error(`${entry.name} needs zip64, which this reader does not support.`);
     }
@@ -259,7 +228,6 @@ function* entriesOf(zip: Buffer): Generator<Entry> {
   }
 }
 
-/** One entry's bytes, decompressed and checked against the size the directory promised. */
 function contentsOf(zip: Buffer, entry: Entry): Buffer {
   if (zip.readUInt32LE(entry.localHeader) !== LOCAL_FILE_HEADER) {
     throw new Error(`${entry.name} has no local header where the directory says it is.`);
@@ -278,9 +246,8 @@ function contentsOf(zip: Buffer, entry: Entry): Buffer {
   if (entry.method === STORED) {
     contents = compressed;
   } else if (entry.method === DEFLATED) {
-    // Deflate expands up to a thousandfold, so a body that unpacks past the size the directory
-    // promised is stopped there rather than allowed to fill memory first and fail the size
-    // check afterwards. zlib insists the limit be at least one byte.
+    // Deflate expands up to a thousandfold, so unpacking stops at the promised size instead of
+    // filling memory. zlib insists the limit be at least one byte.
     contents = inflateRawSync(compressed, { maxOutputLength: Math.max(1, entry.uncompressedSize) });
   } else {
     throw new Error(`${entry.name} uses compression method ${entry.method}, which is not stored or deflate.`);
@@ -296,21 +263,15 @@ function contentsOf(zip: Buffer, entry: Entry): Buffer {
 }
 
 /**
- * Opens the archive in process, because shelling out to tar or unzip makes the install depend
- * on which one PATH resolves. GNU tar cannot read a zip at all and is what a Windows machine
- * with git on it finds first, while Windows ships no unzip. That is one platform branch whose
- * two halves have to be right on a runner nobody here can reproduce. Reading the format is
- * about sixty lines and behaves the same everywhere.
+ * Opens the archive in process, because tar or unzip depends on what PATH resolves: GNU tar, which
+ * a Windows machine with git finds first, cannot read a zip, and Windows ships no unzip.
  */
 export function extract(zip: Buffer, into: string): void {
   const root = resolve(into);
 
-  // Every entry is judged and unpacked before the first one is written, so an archive that
-  // turns out to be bad halfway through has put nothing on disk. It was fetched over the network
-  // before anything looked at it, and a name such as `../x`, `/etc/x`, `D:/x` or `//host/share/x`
-  // otherwise writes wherever it likes. The containment check is the same arithmetic the
-  // filesystem will do, shared with the server's own path handling. Holding the unpacked engine
-  // in memory for a moment costs a few hundred megabytes on a runner that has gigabytes.
+  // Every entry is judged before the first is written, so a bad archive puts nothing on disk. A
+  // name such as `../x`, `/etc/x`, `D:/x` or `//host/share/x` otherwise writes wherever it likes.
+  // The containment check is shared with the server's own path handling.
   const planned: { target: string; contents: Buffer | null }[] = [];
   for (const entry of entriesOf(zip)) {
     if (entry.name.includes('\0')) {

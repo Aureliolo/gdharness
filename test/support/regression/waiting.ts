@@ -5,9 +5,7 @@ import { get } from '../json.js';
 import { sweep } from '../sweep.js';
 
 /**
- * A pause that does not hold the process. The test running holds it through its deadline timer, so
- * a pause nothing waits on any more, the loser of a race against a child's exit, must not keep the
- * run alive for the rest of its time.
+ * A pause that does not hold the process, so the loser of a race against a child's exit cannot keep the run alive.
  */
 export function delay(milliseconds: number): Promise<void> {
   return new Promise((done) => {
@@ -24,7 +22,6 @@ export function isAlive(pid: number): boolean {
   }
 }
 
-/** What [param read] answers once it is not undefined, asked every 100 ms for at most [param ms]. */
 export async function answeredWithin<T>(read: () => T | undefined, ms: number): Promise<T | undefined> {
   for (let waited = 0; waited < ms; waited += 100) {
     const answer = read();
@@ -37,9 +34,8 @@ export async function answeredWithin<T>(read: () => T | undefined, ms: number): 
 }
 
 /**
- * Ends what a case that went through the keeper left running, waits for the run's note to hold its
- * end, and only then removes the case's folders. A keeper writes the note as the game it holds ends,
- * and one written after the removal put the folder back.
+ * Ends what a keeper left running and waits for the run's note to hold its end before removing the folders:
+ * a keeper writes the note as the game ends, and one written after the removal put the folder back.
  */
 export async function sweepAKeeperCase(project: string, runtime: string): Promise<void> {
   await endEnginesUnder(project);

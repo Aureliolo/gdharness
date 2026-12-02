@@ -13,10 +13,8 @@ export interface ZipEntrySpec {
 }
 
 /**
- * A zip holding exactly the entries given, written by hand.
- *
- * Building one rather than checking in a fixture file is what lets a test ask for a name no
- * archiver would produce, or a size field the format reserves, which is the whole point here.
+ * A zip holding exactly the entries given, written by hand, so a test can ask for a name no archiver would
+ * produce or a size field the format reserves.
  */
 export function buildZip(entries: ZipEntrySpec[]): Buffer {
   const locals: Buffer[] = [];

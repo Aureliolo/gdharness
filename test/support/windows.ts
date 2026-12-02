@@ -1,6 +1,5 @@
 import { runHidden } from '../../src/spawn.js';
 
-/** The pids of the processes whose command line holds [param fragment] and whose image starts with [param image]. */
 export async function pidsWithCommandLine(image: string, fragment: string): Promise<number[]> {
   const { stdout } = await runHidden(
     'powershell.exe',

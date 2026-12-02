@@ -16,38 +16,14 @@ import type { ServerProcess } from '../support/server.js';
 
 /**
  * How long three engines of one bench are given to announce between them.
- *
- * Thirty seconds was sized to a machine doing nothing else, and this machine does: another
- * project's six headless engines were running when this failed, with the commit charge at 55 GB
- * of an 85 GB limit, and nothing announced in the window at all. What binds an engine starting is
- * the commit charge rather than free memory, measured downstream on the same machine the same
- * day, and an engine that cannot commit either starts slowly or comes up with nothing loaded. So
- * this is sized to three cold boots on a machine under load rather than to three on a quiet one:
- * the assertion is unchanged, and what it no longer does is fail about the neighbours.
+ * Sized to three cold boots on a loaded machine: what binds an engine start is the commit charge, not free memory.
  */
 const BENCH_ANNOUNCE_MS = 90_000;
 
 /**
- * A stop with andChildren ends a worker a real game opened with OS.create_process.
- *
- * The regression beside this one measures the mechanism with Node processes standing in for the
- * games. This is the shape downstream actually has, under the engine: a bench scene that opens a
- * worker with `OS.create_process`, which opens a helper of its own, all three announcing through
- * the runtime addon as games of the project, the bench started headless by this server. The stop
- * has to list the worker and the helper under the bench by asking the operating system, end them,
- * and name them, and their announcements have to be gone afterwards because the processes are.
- *
- * Run under every shape of engine the machine has. The Windows console build is a wrapper that
- * starts the engine as its child, so the process this server holds is not the game, the game
- * announces a number the handle does not have, and the worker is the handle's grandchild: a
- * listing one level deep found the game and took it for a worker, and found no worker at all. The
- * archive the installer unpacks carries both builds, so the sibling is run when it is there.
- *
- * And twice under each: with the bench announcing inside the start's wait, which ties the run to
- * its game there, and with the wait too short for that, so that by the time anything asks, the
- * bench and its worker have both announced and neither is fresher than the other. Under the
- * wrapper that is the case only the process tree can decide, and the case a bench that boots
- * slowly puts every stop in.
+ * A stop with andChildren ends a worker a real game opened with OS.create_process, which opens a helper of its own, all announcing through the runtime addon.
+ * Under every engine shape: with the Windows console wrapper the handle is not the game and the worker is its grandchild.
+ * Twice each: the bench announcing inside the start's wait, and with the wait too short, where only the process tree can decide.
  */
 export async function testARealBenchTakesItsWorkerWithIt(): Promise<void> {
   const engine = resolveGodotPath();
@@ -66,8 +42,7 @@ export async function testARealBenchTakesItsWorkerWithIt(): Promise<void> {
 }
 
 /**
- * [param engine] and, on Windows, the console build beside it when there is one: a wrapper that
- * starts the engine as its child, which the installer's archive carries next to the other build.
+ * [param engine] and, on Windows, the console build beside it when there is one, which the installer's archive carries.
  */
 function engineShapes(engine: string): string[] {
   const consoleSibling = engine.replace(/(_console)?\.exe$/i, '_console.exe');
@@ -105,10 +80,8 @@ async function aRealBenchTakesItsWorkerWithIt(engine: string, tiedAtStart: boole
         '[gd_scene load_steps=2 format=3]\n\n[ext_resource type="Script" path="res://bench.gd" id="1"]\n\n' +
           '[node name="Bench" type="Node"]\nscript = ExtResource("1")\n',
       );
-      // The worker opens a helper of its own, so the stop has a process two levels down to find:
-      // one level would end the worker and leave the helper, and under the wrapper the helper is
-      // three levels below the handle. Its pid goes into a file, since what a process opened with
-      // OS.create_process prints reaches no transcript.
+      // The worker opens a helper of its own, so the stop has a process two levels down to find. Its pid goes into a file,
+      // since what a process opened with OS.create_process prints reaches no transcript.
       writeFileSync(
         join(project, 'worker.gd'),
         'extends Node\n\n\nfunc _ready() -> void:\n' +
@@ -130,11 +103,8 @@ async function aRealBenchTakesItsWorkerWithIt(engine: string, tiedAtStart: boole
         '[gd_scene load_steps=2 format=3]\n\n[ext_resource type="Script" path="res://worker.gd" id="1"]\n\n' +
           '[node name="Worker" type="Node"]\nscript = ExtResource("1")\n',
       );
-      // The second shape needs the runtime to announce after the start has answered. How soon a
-      // warm engine boots against how long the launch takes decides that on its own, and a game
-      // that announced first is a runtime the call rightly reports. An autoload ahead of the
-      // runtime holds the engine's boot until the file the test writes once the call has answered,
-      // so no announcement can come earlier.
+      // The second shape needs the runtime to announce after the start has answered: an autoload ahead of the runtime holds
+      // the engine's boot until the file the test writes once the call has answered.
       const release = join(project, 'release.flag');
       if (!tiedAtStart) {
         writeFileSync(
@@ -193,10 +163,8 @@ async function aRealBenchTakesItsWorkerWithIt(engine: string, tiedAtStart: boole
             .join(' | ')}`,
         );
         const benchPid = asNumber(get(started, 'pid'), 'the spawned bench has a pid');
-        // The worker announces on its own boot, a moment after the bench's, and the helper after
-        // that. Waited for on disk rather than through the server, because a status call in the
-        // moment between the announcements would tie the run to the one game announced, and the
-        // second shape is about the stop that finds several.
+        // The worker announces a moment after the bench, and the helper after that. Waited for on disk, since a status call
+        // between the announcements would tie the run to the one game announced.
         const announcedFiles = (): string[] =>
           readdirSync(runtimeDir).filter((entry) => /^runtime-\d+\.json$/.test(entry));
         assert.ok(
@@ -258,11 +226,8 @@ async function aRealBenchTakesItsWorkerWithIt(engine: string, tiedAtStart: boole
           `${shape}: a call naming no pid reaches the bench: ${JSON.stringify(inspected)}`,
         );
         assert.match(JSON.stringify(inspected), /"Bench"/, `${shape}: and it is the bench's tree`);
-        // The boot is noted for the next start whichever way the run was tied: inside the wait
-        // for the first shape, and through the process tree at the call above for the second,
-        // where three games announced and nothing else could say which was the run's. The
-        // headless starts downstream are tied after their wait, and a note written only inside
-        // the wait would leave them waiting the usual budget on every start.
+        // The boot is noted for the next start however the run was tied, or headless starts tied after their wait
+        // would wait the usual budget on every start.
         assert.ok(
           existsSync(bootNotePath(project)),
           `${shape}: the boot is noted once the run is tied; the server said:\n${server.stderr
@@ -283,11 +248,8 @@ async function aRealBenchTakesItsWorkerWithIt(engine: string, tiedAtStart: boole
         );
         assert.doesNotMatch(JSON.stringify(inspected), /"Worker"/, `${shape}: not the worker's`);
 
-        // Processor time is the bench's, which has been working every frame since it started,
-        // and not a wrapper's, which does nothing and would read as a bench standing still. The
-        // number when the platform gives one, or its note when it would not, since a loaded
-        // Windows runner holds the ask past its budget. Two seconds in, so that a bench sharing
-        // a runner with its own worker and helper has had a quarter of a core's worth to show.
+        // Processor time is the bench's, working every frame, not a wrapper's, which does nothing. The number when the platform
+        // gives one, or its note, since a loaded Windows runner holds the ask past its budget.
         await delay(Math.max(0, 2_000 - asNumber(get(printed, 'elapsedMs')) - (Date.now() - printedAt)));
         const measured = parseTextContent(
           await server.request(
@@ -328,9 +290,7 @@ async function aRealBenchTakesItsWorkerWithIt(engine: string, tiedAtStart: boole
           await cameTrue(() => !alive(workerPid) && !alive(helperPid), 10_000),
           `${shape}: and both processes are gone`,
         );
-        // Given a moment, since the stop signals and answers without waiting for the exit, and a
-        // process that has been signalled is read as alive until the operating system is done
-        // with it.
+        // Given a moment: the stop answers without waiting for the exit, and a signalled process reads as alive until the OS is done.
         const deadline = Date.now() + 10_000;
         let afterwards = asArray(get(await status(), 'game', 'runtimes'));
         while (afterwards.length > 0 && Date.now() < deadline) {
@@ -348,9 +308,7 @@ async function aRealBenchTakesItsWorkerWithIt(engine: string, tiedAtStart: boole
           { name: 'editor_run', arguments: { op: 'stop' } },
           ENGINE_CALL_TIMEOUT_MS,
         );
-        // Everything that announced in this fixture's own directory is this fixture's: four
-        // workers were found running on this machine from runs that failed before the worker's
-        // number had been read.
+        // Everything that announced in this fixture's own directory is this fixture's, so workers of failed runs are still ended.
         await endWhatAnnouncedIn(runtimeDir);
       }
     },
@@ -359,18 +317,9 @@ async function aRealBenchTakesItsWorkerWithIt(engine: string, tiedAtStart: boole
 }
 
 /**
- * A stop with andChildren ends the workers of a bench that announce nothing.
- *
- * A project that keeps the runtime out of its benches on purpose, so that thirty-one workers do
- * not each bind a port, has workers that are never "announced as a game of this project", and
- * `andChildren` ended none of them: thirty engines named under childrenLeft as things that could
- * not be told apart, twice in a row, with the note saying so. They can be: each is the project's
- * own engine run with `--path` on the project, which its command line says. Here the project has
- * no runtime addon at all, the bench opens two workers and one process that is not an engine,
- * and the stop ends the two, names what identified each, and leaves the third named.
- *
- * Under every shape of engine the machine has, since under the console wrapper the workers'
- * executable is the engine's and not the handle's.
+ * A stop with andChildren ends the workers of a bench that announce nothing, as in a project that keeps the runtime out of its benches.
+ * Each is the project's own engine run with `--path` on the project. The stop ends two, names what identified each, and leaves a non-engine process named.
+ * Under every engine shape, since under the console wrapper the workers' executable is the engine's, not the handle's.
  */
 export async function testAStopEndsTheProjectsUnannouncedWorkers(): Promise<void> {
   const engine = resolveGodotPath();
@@ -398,10 +347,8 @@ async function aStopEndsTheProjectsUnannouncedWorkers(engine: string): Promise<v
       // No runtime addon anywhere in the project, so nothing here can announce and the start
       // does not wait for it.
       rmSync(join(project, 'addons'), { recursive: true, force: true });
-      // A third child that is not an engine, so that the answer has something to leave: this
-      // process's own executable running a script that sleeps, given the project's `--path` as an
-      // argument of its own, so that the path alone does not make it the project's engine. A
-      // script file rather than `-e`, since `-e` is also how an editor is asked for.
+      // A third child that is not an engine: this process's own executable running a script that sleeps, given `--path` as an
+      // argument of its own. A script file rather than `-e`, since `-e` is also how an editor is asked for.
       const bystander = process.execPath.replaceAll('\\', '/');
       writeFileSync(join(project, 'bystander.js'), 'setInterval(() => {}, 1000);\n');
       writeFileSync(
@@ -446,9 +393,8 @@ async function aStopEndsTheProjectsUnannouncedWorkers(engine: string): Promise<v
         await readTheWorkersAndTheBystanderTheBenchOpened(run);
         await assertAStopWithChildrenEndsTheWorkersAndNamesTheBystander(run);
       } finally {
-        // Listed before the stop, since POSIX hands a bench's orphans to init the moment it goes:
-        // everything under the bench is this fixture's, learned or not, so a run that failed
-        // before the workers' numbers were read still leaves no engine behind.
+        // Listed before the stop, since POSIX hands a bench's orphans to init the moment it goes. Everything under the bench
+        // is this fixture's, so no engine is left behind.
         const benchPid = get(started, 'pid');
         const tree = typeof benchPid === 'number' ? await processTree() : undefined;
         const under = tree === undefined || typeof benchPid !== 'number' ? [] : descendantsIn(tree, benchPid);
@@ -465,7 +411,6 @@ async function aStopEndsTheProjectsUnannouncedWorkers(engine: string): Promise<v
   );
 }
 
-/** What the phases of the unannounced-workers case share. */
 interface UnannouncedWorkersRun {
   readonly shape: string;
   readonly engine: string;
@@ -523,7 +468,6 @@ async function waitForTheBenchToPrintWhatItOpened(server: ServerProcess): Promis
   return lines;
 }
 
-/** The worker pids, sorted, and the bystander pid the bench printed. */
 function workersAndBystanderPrintedBy(lines: readonly string[]): { workers: number[]; other: number } {
   const workers: number[] = [];
   let other = 0;

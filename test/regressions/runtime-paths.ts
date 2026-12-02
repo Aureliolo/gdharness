@@ -11,14 +11,9 @@ import { resolveGodotPath } from '../support/regression/scene-projects.js';
 import { delay } from '../support/regression/waiting.js';
 
 /**
- * A find by className reaches the nodes whose script extends that class, at any distance.
- *
- * `className Card` answered 0 over a tree of rows whose scripts extend Card two steps down,
- * InboxRow extends TicketCard extends Card: the match read the script's own class_name alone,
- * while a native class reaches every subclass through `is_class`. A caller naming a class means
- * what extends it, the way a typed `is` reads it, whichever side of the line the class is declared
- * on. Under the engine, since the matching is the addon's. The scripts extend by path so the
- * fixture does not depend on the class cache an editor would have written.
+ * A find by className reaches the nodes whose script extends that class, at any distance, the way a
+ * typed `is` reads it. Under the engine, since the matching is the addon's. The scripts extend by
+ * path so the fixture does not need the class cache an editor would have written.
  */
 export async function testAFindByClassReachesWhatExtendsIt(): Promise<void> {
   const engine = resolveGodotPath();
@@ -107,14 +102,9 @@ export async function testAFindByClassReachesWhatExtendsIt(): Promise<void> {
 }
 
 /**
- * A line break written as a backslash and an n finds a label with the break in it.
- *
- * A button with two lines on it was asked for by `runtime_inspect find` with `says` carrying the
- * break as the two characters, the way it is typed into a JSON string one escape short, and was
- * answered as not there: 0 found, which reads as a control that is not on the screen. Nothing on a
- * screen says a backslash and an n, so the two characters mean the break. The same words on a
- * `runtime_wait until` are met rather than timed out. Under the engine, since the matching is the
- * addon's.
+ * A line break written as a backslash and an n finds a label with the break in it, and the same
+ * words on a `runtime_wait until` are met. Nothing on a screen says a backslash and an n, so the
+ * two characters mean the break. Under the engine, since the matching is the addon's.
  */
 export async function testAWrittenLineBreakMatchesATwoLineLabel(): Promise<void> {
   const engine = resolveGodotPath();
@@ -178,8 +168,7 @@ export async function testAWrittenLineBreakMatchesATwoLineLabel(): Promise<void>
           timeoutMs: 2_000,
         });
         assert.equal(get(waited, 'met'), true, `a wait on the same words is met: ${JSON.stringify(waited)}`);
-        // Issue #615: the skill waits for words with no node named, and the tool refused that. With
-        // none, the whole game is where the words are looked for.
+        // The skill waits for words with no node named. With none, the whole game is searched.
         const anywhere = await call('runtime_wait', {
           op: 'until',
           says: 'glow\\nSHINES',
@@ -218,18 +207,9 @@ export async function testAWrittenLineBreakMatchesATwoLineLabel(): Promise<void>
 }
 
 /**
- * A word drawn with an outline is one sign, and a 2D node answers the rectangle it covers.
- *
- * A label drawn with outline and glow copies of itself as children was answered by `find` as four
- * matches for one word, and `text` read the word four times. Every match stays listed, since a
- * caller may mean any of them, and each copy names the label it copies; `text` reads the word
- * once. A copy of a copy names the outermost, and a sibling saying the same words is a second sign,
- * as is the same word inside a sign saying something else.
- * A copy whose original is out of view is the one the player reads, so it is read.
- *
- * `rect` on a Node2D answered only its position, so the extent of a floor to aim inside took a read
- * of its shape and some arithmetic. A collision shape, a sprite and a polygon answer what they
- * cover, through the node's transform, scale and polygon offset included.
+ * A word drawn with outline and glow copies is one sign: every match stays listed and each copy names
+ * its label, while `text` reads the word once. A copy of a copy names the outermost, and a copy
+ * whose original is out of view is read. `rect` on a Node2D answers the extent it covers.
  */
 export async function testALayeredWordIsOneSignAndAShapeHasExtent(): Promise<void> {
   const engine = resolveGodotPath();
@@ -394,19 +374,9 @@ export async function testALayeredWordIsOneSignAndAShapeHasExtent(): Promise<voi
 }
 
 /**
- * What a game the editor plays reports reaches editor_output and the transcript.
- *
- * The editor's game prints to the editor's own stderr, which nobody reads, and the debug adapter
- * relays what the game prints and not what it reports: a `push_error` raised in one reached
- * neither `editor_output` nor the transcript, and a run whose game had just refused something
- * out loud was answered `clean: true`. Every clean verdict a project had read off a played run
- * was in question. The runtime addon takes the report where it is made, with a Logger in the
- * game, and the server reads it beside the announcement.
- *
- * A real engine stands in for the editor's game: the fake editor starts it on `play_scene` with
- * the editor's mark in its environment, the way a real editor's game inherits it, so the addon
- * announces the editor and writes the report. One error and one warning at boot, and an error
- * raised later through a runtime call, so the report is read both on the first look and after.
+ * What a game the editor plays reports reaches editor_output and the transcript, since a `push_error`
+ * there reaches neither otherwise. A real engine stands in, started on `play_scene` with the editor's
+ * mark. One error and one warning at boot, and an error raised later through a runtime call.
  */
 export async function testAPlayedGamesReportsReachTheOutput(): Promise<void> {
   const engine = resolveGodotPath();
@@ -476,12 +446,8 @@ export async function testAPlayedGamesReportsReachTheOutput(): Promise<void> {
         asArray(get(answer, 'entries')).map(
           (entry) => `${text(get(entry, 'severity'))}: ${text(get(entry, 'text'))}`,
         );
-      // The boot's error and warning, with the engine's own `at:` line under the headline. Given a
-      // moment to arrive: the runtime autoload announces in its own _ready and the main scene
-      // reports in its, a frame later, so a read the instant the start answers can come before
-      // the report is written, which it did once on macOS. What is held is that it arrives. Both
-      // halves of it: the two are written as two lines, and a read between them has the error
-      // and not yet the warning, which it did once on macOS as well.
+      // The boot's error and warning, with the engine's own `at:` line. Given a moment to arrive, since
+      // the two are written as two lines a frame after the announcement and an instant read misses them.
       const deadline = Date.now() + 10_000;
       let first = await output({});
       while (
@@ -557,22 +523,17 @@ export async function testAPlayedGamesReportsReachTheOutput(): Promise<void> {
 
 /** What a read-path regression asks of the played game, and how it reads the run's verdict. */
 interface ReadingGame {
-  /** A tool call, answered as text: a refusal is its message. */
   readonly ask: (name: string, args: Record<string, unknown>) => Promise<string>;
-  /**
-   * The errors the run counts against the game, once the report has settled: clean, or holding
-   * [param expected] errors at least.
-   */
+  /** The errors the run counts, once the report has settled: none, or at least [param expected]. */
   readonly counted: (expected?: number) => Promise<{ errors: number; clean: unknown }>;
-  /** What the server has written to its stderr so far. */
   readonly stderr: () => string;
   /** The run's error output as it stands, without waiting for it to settle. */
   readonly errorOutput: () => Promise<unknown>;
 }
 
 /**
- * A headless game the server starts, with three labels under `Rows`: `When` and `Pad` have no children, `Who`
- * has one, `Kid`. Its method `fail` raises an error of the game's own.
+ * A headless game with three labels under `Rows`: `When` and `Pad` have no children, `Who` has one,
+ * `Kid`. Its method `fail` raises an error of the game's own.
  */
 async function withAReadingGame(skipped: string, body: (game: ReadingGame) => Promise<void>): Promise<void> {
   const engine = resolveGodotPath();
@@ -755,11 +716,7 @@ function foundByName(answer: string): Map<string, unknown> {
 
 /**
  * A find whose `property` path takes an index step past a node's children says the step is not
- * there, and the engine is never asked.
- *
- * `get_child(0):get_class()` over labels answered `has_property` false for the ones with no child
- * and left the engine's out-of-bounds error in the game's log for each, so the run read as unclean
- * with errors the game never made.
+ * there, and the engine is never asked, so its out-of-bounds error never reaches the game's log.
  */
 export async function testAFindIndexStepPastTheChildrenIsNotThere(): Promise<void> {
   await withAReadingGame('find index step regression', async ({ ask, counted }) => {
@@ -919,7 +876,6 @@ export async function testAChildStepWithAnOddSecondArgumentRaisesNoScriptError()
   });
 }
 
-/** A wait on a child step waits for the child to come or go, as it does for any other step. */
 export async function testAWaitOnAChildStepWaitsForTheChild(): Promise<void> {
   await withAReadingGame('child wait regression', async ({ ask, counted }) => {
     await ask('runtime_invoke', { op: 'call', nodePath: '/root/Main', method: 'drop_later' });
@@ -1021,10 +977,9 @@ export async function testTwoPathsInOneRequestKeepBothSetsOfErrors(): Promise<vo
 }
 
 /**
- * What a call left pending says about where the time went: when its late answer came and what it
- * said, or that none did, and how many of its error lines the run held at the timeout. Only a
- * `pending: true` answer keeps the poll going. Words in place of JSON are a refusal or a lost
- * game, which no later poll changes.
+ * What a call left pending says about where the time went: its late answer and when it came, and how
+ * many error lines the run held at the timeout. Only `pending: true` keeps the poll going. Words in
+ * place of JSON are a refusal or a lost game, which no later poll changes.
  */
 async function saidOfAPendingCall(
   { ask, stderr, errorOutput }: ReadingGame,
@@ -1051,10 +1006,8 @@ async function saidOfAPendingCall(
 }
 
 /**
- * How long a step that raises 25 errors is given. The game writes its output into a pipe, so an
- * error costs about 0.1 ms in the engine. Measured locally on Windows: the call took 220 to 285 ms
- * and the read 115 to 170 ms, a round trip through the server included. Five seconds is about 17
- * times the slowest of those.
+ * How long a step that raises 25 errors is given. An error costs about 0.1 ms in the engine, and the
+ * call and the read took under 300 ms locally on Windows. Five seconds is about 17 times the slowest.
  */
 const NOISY_STEP_MS = 5000;
 
@@ -1267,12 +1220,8 @@ export async function testOverlappingRequestsKeepTheirOwnErrors(): Promise<void>
 
 /**
  * Two awaiting calls that a read's step resumes, inside that read, each keep their own errors, and
- * the read keeps its own.
- *
- * The step emits the signal both calls wait on, so both end and read their results inside the step.
- * Each call's end put back the collector bound when that call began, which left the read adding
- * its errors to a call already answered. The read's listener also heard what the calls' own reads
- * raised.
+ * the read keeps its own. Each call's end must restore the collector bound when it began, and the
+ * read's listener must not hear what the calls' own reads raised.
  */
 export async function testCallsEndedInsideAReadKeepTheirOwnErrors(): Promise<void> {
   await withAReadingGame('ended inside a read regression', async ({ ask, counted }) => {
@@ -1352,7 +1301,6 @@ export async function testAGamesOwnErrorStillCountsBesideReads(): Promise<void> 
   });
 }
 
-/** Indexes inside the children, negative ones included, are read as before. */
 export async function testIndexStepsInsideTheChildrenStillRead(): Promise<void> {
   await withAReadingGame('index step regression', async ({ ask, counted }) => {
     const who = '/root/Main/Rows/Who';

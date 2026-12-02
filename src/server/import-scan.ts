@@ -9,21 +9,12 @@ import type { Checked } from './project-checks.js';
 import { reimport } from './reimport.js';
 import { type ImportedFirst, type ScanWait, scanWaitMs, untilTheEditorsScanIsWritten } from './scan-wait.js';
 
-/** Class cache rebuilds in progress and their failures. */
 export class ClassCacheState {
-  /** By project, the stale classes the last class cache rebuild left out, one per line. */
   readonly unlistedClasses = new Map<string, string>();
-  /** By project, the class cache rebuild in progress, which a call arriving meanwhile waits on. */
   readonly classRebuilds = new Map<string, Promise<ClassRebuild>>();
 }
 
-/**
- * Rebuilds the engine's class cache when the declarations on disk have outgrown it, and
- * answers with the names that were missing from it.
- *
- * The staleness is read from files, so a project whose cache is current pays a directory walk
- * and starts no engine.
- */
+/** The staleness is read from files, so a current cache costs a directory walk and no engine. */
 export async function refreshStaleClasses(
   server: GodotServer,
   projectPath: string,
@@ -35,15 +26,9 @@ export async function refreshStaleClasses(
 }
 
 /**
- * Imports what changed on disk since it was imported, before a run reads the imports.
- *
- * An editor takes in a changed file only when its window regains focus, which an editor an
- * agent drives never does, and an engine started without one never imports at all, so a game
- * or a test run read the old import and drew a picture the project no longer held. The check
- * reads the files and starts no engine. Only when it finds something behind does the run pay
- * for project_import reimport, which judges the project with project_import status and imports
- * through the editor when one has the project open. A run is not refused for an import that
- * failed: it is what the caller asked for, and the answer says which files it shows as before.
+ * An editor imports a changed file only when its window regains focus, which a driven editor never does,
+ * and an engine started without one never imports. The check starts no engine. A run is not refused for
+ * an import that failed: the answer says which files it shows as before.
  */
 export async function importWhatChanged(
   server: GodotServer,
@@ -52,8 +37,7 @@ export async function importWhatChanged(
   if (staleImports(projectPath).length === 0) {
     return undefined;
   }
-  // The import gives a uid to every script without one, as the editor's scan does, so the files
-  // it writes beside them are named as well as the ones it imported.
+  // The import gives every script without a uid one, as the editor's scan does.
   const unminted = scriptsWithoutUid(projectPath);
   const began = Date.now();
   const done = await reimport(server, projectPath, undefined, false, scanWaitMs());
@@ -83,11 +67,7 @@ export async function importWhatChanged(
   return { imported, notImported, uidsWritten, tookMs, ...(note === undefined ? {} : { note }) };
 }
 
-/**
- * [param waited] with the import that followed it, and with the wait for the cache the editor
- * writes after importing, which it does by scanning: a game booted in that frame reads a cache
- * being rewritten, as after any other scan.
- */
+/** A game booted while the editor rewrites the cache after its scan would read it half written. */
 export async function afterTheImport(
   server: GodotServer,
   projectPath: string,

@@ -13,7 +13,6 @@ const fixtureRoot = await mkdtemp(path.join(os.tmpdir(), 'gdharness-version-bump
 const maintainedFiles = ['README.md'];
 
 try {
-  // Given: every maintained install surface points at the current release asset.
   await mkdir(path.join(fixtureRoot, 'scripts'), { recursive: true });
   await cp(
     path.join(root, 'scripts', 'bump-version.ts'),
@@ -33,10 +32,8 @@ try {
     );
   }
 
-  // When: the release version is bumped once.
   const bump = spawnSyncHidden(process.execPath, ['scripts/bump-version.ts', '0.2.0'], { cwd: fixtureRoot });
 
-  // Then: metadata and every maintained download/install reference move together.
   assert.equal(bump.status, 0, bump.stderr.toString());
   for (const manifest of ['package.json', 'server.json']) {
     const parsed: unknown = JSON.parse(await readFile(path.join(fixtureRoot, manifest), 'utf8'));
@@ -64,9 +61,8 @@ try {
 console.log('version bump synchronization checks passed');
 
 /**
- * The refs a release is built on, asked through a stand-in for the API that answers in the order
- * given. A 503 is the answer that stopped a release being prepared on 2026-09-23, and read as
- * "absent" it would also have called a taken tag free.
+ * The refs a release is built on, asked through a stand-in API that answers in the order given. A 503 must not
+ * read as "absent", which would call a taken tag free.
  */
 async function refsAreAskedUntilAnswered(): Promise<void> {
   const scripted = (...answers: (Answer | Error)[]): { ask: Ask; asked: string[] } => {

@@ -101,10 +101,8 @@ export async function testABridgeOnNoPortSaysSo(): Promise<void> {
 
 /**
  * A predecessor that does not let go of the configured port is not waited on for ever.
- *
- * A wedged server never stands down. The replacement waits the handover out, then takes a free port, announces it, and
- * says in portNote which process kept the configured one. The holder stands in as a listener on the
- * port and an announcement naming this live process, which is what a predecessor looks like.
+ * The replacement waits the handover out, takes a free port, announces it, and says in portNote which process kept the configured one.
+ * The holder is a listener plus an announcement naming this live process.
  */
 export async function testAPredecessorThatKeepsThePortIsNotWaitedOnForEver(): Promise<void> {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-held-over-'));
@@ -168,18 +166,8 @@ export async function testAPredecessorThatKeepsThePortIsNotWaitedOnForEver(): Pr
 
 /**
  * Who is listening on a port, which is what says a debug adapter is the connected editor's.
- *
- * Godot gives every editor the same debug adapter port by default, and the addon reports the port
- * its editor's settings name rather than the one it managed to bind. Two editors opened by hand
- * both answer 6006, one of them holds it, and nothing in the answer says which. A server that
- * connects on that number reads a console belonging to another project, with every field of the
- * reply well-formed. That is not a worry: a fixture in this file did it, to a real editor of
- * another project on this machine, and read its game's output.
- *
- * What is asserted here is the reading itself, because the refusal built on it is only as good as
- * this is, and because the answer that matters most is the one meaning "I cannot tell". Not knowing
- * who holds a port has to stay distinct from knowing it is somebody else: the first is no grounds
- * to refuse anything and the second is.
+ * Godot gives every editor the same adapter port by default, so two editors both answer 6006 and a connect there may read another project's console.
+ * Not knowing who holds a port must stay distinct from knowing it is somebody else: the first is no grounds to refuse.
  */
 export async function testWhoIsHoldingAPortIsAskable(): Promise<void> {
   // The Windows table as netstat prints it, with the header, both address families, a
@@ -305,10 +293,8 @@ export async function testWhoIsHoldingAPortIsAskable(): Promise<void> {
     const askedAt = Date.now();
     const holder = await listeningPid(port);
     const took = Date.now() - askedAt;
-    // Null is allowed: a platform that will not say is a case this has to have, and reading it as
-    // "somebody else" would refuse every working setup on that platform. Windows says, through its
-    // TCP table or netstat, and the time it takes is printed, since the ask sits on the first play
-    // through each adapter connection: PowerShell's answer took a second here and nine on a runner.
+    // Null is allowed: a platform that will not say must not be read as "somebody else", which would refuse every working setup there.
+    // The time taken is printed, since the ask sits on the first play through each adapter connection.
     if (process.platform === 'win32') {
       assert.equal(holder, process.pid, `Windows names the holder of a port: ${holder}`);
     } else if (holder !== null) {
@@ -328,18 +314,8 @@ export async function testWhoIsHoldingAPortIsAskable(): Promise<void> {
 
 /**
  * A setting the editor dropped on its way out is one the answer names.
- *
- * Godot writes only what differs from its own defaults, so a key a project names deliberately at
- * its default value is redundant to the editor and is stripped the next time it saves. A project
- * names one there to keep "off by decision" and "not set" apart, and losing it hands the choice
- * back to the engine. Downstream, one `editor_launch restart` took
- * `gdscript/warnings/return_value_discarded=0` out of project.godot and changed nothing else. Their
- * own gate caught it, which is not something this tool can rely on.
- *
- * The comparison rather than the restart, because an editor with no window refuses to restart at
- * all: the engine hands back none of the arguments it consumed, so the tier's headless editor is
- * the one case that cannot drive this end to end. What can go wrong here is the reading of the
- * file, so that is what is asked.
+ * Godot writes only what differs from its defaults, so a key a project names at its default is stripped on the editor's next save.
+ * The comparison is asserted rather than a restart, since a windowless editor refuses to restart.
  */
 export function testASettingTheEditorDroppedIsNamed(): void {
   const named = [
@@ -377,13 +353,8 @@ export function testASettingTheEditorDroppedIsNamed(): void {
 }
 
 /**
- * Whether the editor's language server and debug adapter are listening is asked of their ports, not
- * read off the editor's greeting.
- *
- * Reported in #987: a restarted editor came back with its language server up and nothing on its
- * debug adapter port. Godot reports a failed bind only in the editor's own log panel, so the played
- * start was refused with ECONNREFUSED while editor_status went on naming the port. Here a fake editor
- * names two ports, one with a listener behind it and one with none, and then the second gets one.
+ * Whether the editor's language server and debug adapter are listening is asked of their ports, not read off the editor's greeting.
+ * Godot reports a failed bind only in the editor's log panel. A fake editor names two ports, one with a listener and one without, then the second gets one.
  */
 export async function testAnEditorsServersAreAskedOfTheirPorts(): Promise<void> {
   // The note's branches, rendered: one down, both down, an editor still starting, and a port that
@@ -582,16 +553,9 @@ export async function testAReplacedServerAnswersEveryCallAndLetsGoOfItsPort(): P
 }
 
 /**
- * Two reservations are two ports.
- *
- * A source that offers one number twice gives a fixture two of something, and the failure shows far
- * away, in the check on who holds the debug adapter port.
- *
- * Forty ports drawn from the band differ whether or not anything deduplicates, so the repeating
- * source is written down. A stand-in number no socket binds sits below the band, and a number this case binds comes from the walk.
- *
- * The band is checked against each platform's range for port zero, since a kernel pick inside it
- * could be a reserved number.
+ * Two reservations are two ports: a source offering one number twice gives a fixture two of something, and the failure shows far away.
+ * Forty ports drawn from the band differ whether or not anything deduplicates, so a repeating source is written down.
+ * The band is checked against each platform's range for port zero.
  */
 export async function testEveryReservedPortIsItsOwn(): Promise<void> {
   const offers = [1100, 1100, 1101];
@@ -616,7 +580,6 @@ export async function testEveryReservedPortIsItsOwn(): Promise<void> {
   await aProcessDrawsOnlyFromBlocksItHolds();
 }
 
-/** The real reservations are in the band and a few steps along the walk from the one before. */
 async function theRealReservationsComeFromTheBandAlongTheWalk(): Promise<void> {
   // The real one still answers, so what is asserted above is not the only thing that runs. Each
   // number is in the band and a few steps along the walk from the one before.
@@ -639,11 +602,9 @@ function followsAlongTheWalk(walked: number[]): void {
   }
 }
 
-/** A listener takes its port the same way, so it never sits on one a server has been given. */
 async function aListenerDeclinesAPortAlreadyHandedOut(): Promise<void> {
-  // A listener takes its port the same way, so it never sits on one a server has been given: the
-  // fake debug adapter on port zero took a reserved bridge port, and the fake editor dialling the
-  // bridge reached the adapter and timed out. 1100 is handed out above, so it is declined here.
+  // A listener takes its port the same way, so it never sits on one a server was given.
+  // 1100 is handed out above, so it is declined here.
   const fresh = await unheldPort();
   const held = await unheldPort();
   const next = await unheldPort();
@@ -784,7 +745,6 @@ async function unheldPortProvesFreeTheNumberItReturns(): Promise<void> {
   }
 }
 
-/** The walk wraps inside the band, a port zero starts above it, and each process starts its walk somewhere of its own. */
 async function thePortWalkWrapsAndEachProcessStartsItsOwn(): Promise<void> {
   const asked: number[] = [];
   const walk = bandWalk(29_998, (first) => {

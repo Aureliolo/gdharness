@@ -56,18 +56,14 @@ import { ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 import { WINDOWS_ASK_STAND_IN } from '../support/windows-ask-stand-in.js';
 
-/** What a run reads when the engine on the hidden desktop could not create a renderer, lines included. */
 const NO_RENDERER_VERDICT =
   /the windowed engine could not create a renderer on the hidden desktop.*Can't initialize an EGL display.*Failed to create ANGLE OpenGL window.*headless/s;
 
-/** How long a run on a lost renderer is given to end, against the minutes a hung box took. */
 const NO_RENDERER_END_MS = 60_000;
 
 /**
- * An engine that cannot create a renderer on the hidden desktop opens a box nobody can press, and
- * waited on it until the caller's limit. An engine run for an export ends at once now, and names
- * the renderer in its failure with the engine's own lines. The engine is a stand-in printing what
- * Godot prints and opening the box Godot opens.
+ * An engine that cannot create a renderer on the hidden desktop opens a box nobody can press. The run
+ * ends at once and names the renderer with the engine's own lines. The engine is a stand-in.
  */
 export async function testARunWhoseEngineMakesNoRendererOnItsOwnDesktopEnds(): Promise<void> {
   if (process.platform !== 'win32') {
@@ -89,9 +85,7 @@ export async function testARunWhoseEngineMakesNoRendererOnItsOwnDesktopEnds(): P
   }
 }
 
-/**
- * The same engine under the watch every suite run uses, which names the end it gave the engine.
- */
+/** The same engine under the watch every suite run uses. */
 export async function testATestEngineThatMakesNoRendererEnds(): Promise<void> {
   if (process.platform !== 'win32') {
     console.log('no-renderer watch regression skipped (desktops are a Windows boundary)');
@@ -125,9 +119,7 @@ export async function testATestEngineThatMakesNoRendererEnds(): Promise<void> {
 
 /**
  * A windowed suite run on a machine whose engine makes no renderer ends with a verdict naming it,
- * through project_test and through the test command. Windows opens the box the engine shows on a
- * desktop nobody can press on, and both runs waited on it until their limit. The engine hands
- * every start that needs no window to the real one, so the import and the listing work.
+ * through project_test and the test command. The stand-in hands every start needing no window to the real engine.
  */
 export async function testAWindowedSuiteWhoseEngineMakesNoRendererEnds(): Promise<void> {
   const engines = commandTestEngines();
@@ -145,7 +137,7 @@ export async function testAWindowedSuiteWhoseEngineMakesNoRendererEnds(): Promis
   }
   const { project, slots, checkouts, env } = commandTestProject(engines.godotPath, engines.gdunit);
   const lacking = rendererLessEngine();
-  // A suite that declares it needs a window, since an engine starts headless for one that does not.
+  // Declares it needs a window, since an engine starts headless for a suite that does not.
   const suite = 'tests/needs_window_test.gd';
   writeFileSync(
     join(project, suite),
@@ -188,9 +180,7 @@ export async function testAWindowedSuiteWhoseEngineMakesNoRendererEnds(): Promis
 
 /**
  * A game started windowed on a machine whose engine makes no renderer is answered as one that will
- * not announce, with the renderer named, rather than as one that may yet announce. Its box is one
- * nobody can press, and the start waited out its whole budget for a game that could never come up.
- * Then the case's own folders go, the run's note included, which the keeper writes last.
+ * not announce, with the renderer named. The case's folders then go, the run's note included, which the keeper writes last.
  */
 export async function testAStartedGameWhoseEngineMakesNoRendererWillNotAnnounce(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -257,11 +247,7 @@ export async function testAStartedGameWhoseEngineMakesNoRendererWillNotAnnounce(
   assert.equal(existsSync(runtime), false, 'the run folder goes with the case');
 }
 
-/**
- * A game an editor plays is a child of the process the helper started, and its box is ended alone:
- * the editor stays up. The stand-in game is started by a parent that outlives it, as an editor
- * outlives the game it plays.
- */
+/** An editor's played game is a child of the helper's process, and its box is ended alone: the editor stays up. */
 export async function testAPlayedGameThatMakesNoRendererIsEndedWithoutItsEditor(): Promise<void> {
   if (process.platform !== 'win32') {
     console.log('played no-renderer regression skipped (desktops are a Windows boundary)');
@@ -303,12 +289,9 @@ export async function testAPlayedGameThatMakesNoRendererIsEndedWithoutItsEditor(
 }
 
 /**
- * What the desktop helper of a hidden editor says of a game the editor plays reaches the run: the
- * helper's output is a file the keeper opens for it, and the verdict is read from where the play
- * began, so a box an earlier game was ended on is not this game's. It lands in the run's log, which
- * editor_output answers from. The full play needs an editor whose game cannot create a renderer,
- * and an editor plays its game from its own executable, which no stand-in replaces, so this covers
- * both halves the play joins: the output carried from an editor launch, and its reading.
+ * The desktop helper's output for a hidden editor's played game is a file the keeper opens, and the
+ * verdict is read from where the play began. No stand-in replaces the editor's own executable, so
+ * this covers the carried output and its reading, the two halves the play joins.
  */
 export async function testAnEditorsGameBoxIsReadFromTheHelperOutput(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-editor-box-'));
@@ -386,10 +369,7 @@ export async function testAnEditorsGameBoxIsReadFromTheHelperOutput(): Promise<v
   }
 }
 
-/**
- * A play the editor was already running when this server picked it up reads its box verdict from the
- * helper output as it stands then, so the box an earlier game was ended on is not this game's.
- */
+/** A play already running when the server picked it up reads the helper output as it stands then. */
 export function testAPickedUpEditorRunDoesNotTakeAnEarlierGamesBox(): void {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-picked-up-box-'));
   try {
@@ -406,10 +386,7 @@ export function testAPickedUpEditorRunDoesNotTakeAnEarlierGamesBox(): void {
   }
 }
 
-/**
- * Runs the box stand-in at [param where] on the hidden desktop and answers the run. The stand-in
- * prints once it has run its five seconds out, which only a process nothing ended gets to.
- */
+/** Runs the box stand-in at [param where] on the hidden desktop. It prints only once its five seconds run out, which a process nothing ended reaches. */
 async function runBoxGame(where: 'main' | 'text' | 'worker' | 'child' | 'wrapper'): Promise<EngineRun> {
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-box-game-'));
   try {
@@ -425,10 +402,7 @@ async function runBoxGame(where: 'main' | 'text' | 'worker' | 'child' | 'wrapper
   }
 }
 
-/**
- * A box on the thread a game runs on stops the whole game, which waits on it for good, so it is ended
- * and the verdict names the box.
- */
+/** A box on the game's own thread stops the whole game for good, so it is ended and the verdict names the box. */
 export async function testABoxOnTheMainThreadEndsTheGame(): Promise<void> {
   if (process.platform !== 'win32') {
     console.log('main thread box regression skipped (desktops are a Windows boundary)');
@@ -439,10 +413,7 @@ export async function testABoxOnTheMainThreadEndsTheGame(): Promise<void> {
   assert.equal(JSON.stringify(run.log.all.map((entry) => entry.text)).includes(BOX_GAME_RAN_ON), false);
 }
 
-/**
- * A box on a worker thread stops that thread only, as a game's alert from a thread does, so the game
- * runs on and nothing ends it.
- */
+/** A box on a worker thread stops that thread only, so the game runs on and nothing ends it. */
 export async function testABoxOnAWorkerThreadLeavesTheGameRunning(): Promise<void> {
   if (process.platform !== 'win32') {
     console.log('worker thread box regression skipped (desktops are a Windows boundary)');
@@ -457,10 +428,7 @@ export async function testABoxOnAWorkerThreadLeavesTheGameRunning(): Promise<voi
   );
 }
 
-/**
- * A box in a process the game started ends that process alone. The game's own outcome stands, with a
- * note on the child that was ended, where the run once failed with the game's exit code 0.
- */
+/** A box in a process the game started ends that process alone, with a note on it. The game's own outcome stands. */
 export async function testAChildProcessesBoxIsEndedAndTheGamesOutcomeStands(): Promise<void> {
   if (process.platform !== 'win32') {
     console.log('child process box regression skipped (desktops are a Windows boundary)');
@@ -478,10 +446,7 @@ export async function testAChildProcessesBoxIsEndedAndTheGamesOutcomeStands(): P
   assert.match(note.text, /Game alert.*Hello from the game/s, 'with its box');
 }
 
-/**
- * Godot's console build starts the engine as its child and waits for it, so the engine's own box is a
- * child's box to the helper. The wrapper's only child is the engine, so the run ends with the verdict.
- */
+/** Godot's console build runs the engine as its only child, so the engine's box is a child's box to the helper. */
 export async function testAConsoleWrappersEngineBoxEndsTheRun(): Promise<void> {
   if (process.platform !== 'win32') {
     console.log('console wrapper box regression skipped (desktops are a Windows boundary)');
@@ -491,7 +456,6 @@ export async function testAConsoleWrappersEngineBoxEndsTheRun(): Promise<void> {
   assert.match(run.failure ?? '', /message box on the hidden desktop.*Game alert/s, 'the engine is ended');
 }
 
-/** A box titled and worded outside ASCII reaches the verdict as written, whatever the console's code page. */
 export async function testABoxWithLettersOutsideAsciiReachesTheVerdictAsWritten(): Promise<void> {
   if (process.platform !== 'win32') {
     console.log('non-ASCII box regression skipped (desktops are a Windows boundary)');
@@ -504,13 +468,9 @@ export async function testABoxWithLettersOutsideAsciiReachesTheVerdictAsWritten(
   );
 }
 
-/** How much processor time the helper may use over ten seconds of watching a process that opens no box. */
 const QUIET_HELPER_CPU_MS = 150;
 
-/**
- * A helper watching a process with no box lists no processes, so it costs next to nothing. It once
- * took a snapshot of every process twice a second, which was about 5% of a core for each engine.
- */
+/** A helper watching a process with no box lists no processes. It once took a snapshot of every process twice a second. */
 export async function testAHelperWatchingNoBoxUsesNoProcessorTime(): Promise<void> {
   if (process.platform !== 'win32') {
     console.log('helper cost regression skipped (desktops are a Windows boundary)');
@@ -552,7 +512,6 @@ export async function testAHelperWatchingNoBoxUsesNoProcessorTime(): Promise<voi
   }
 }
 
-/** The script a real engine runs for the box cases below: one way to open a dialog, then four seconds of running. */
 const REAL_BOX_SCRIPT = [
   'extends Node',
   '',
@@ -575,10 +534,6 @@ const REAL_BOX_SCRIPT = [
   '',
 ].join('\n');
 
-/**
- * Runs the real engine on a game opening a dialog the way [param how] names, on the hidden desktop,
- * and answers the run. Null where this machine does not run windowed engines.
- */
 async function runRealBox(how: 'file' | 'worker' | 'main' | 'dialog'): Promise<EngineRun | null> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -621,9 +576,8 @@ async function runRealBox(how: 'file' | 'worker' | 'main' | 'dialog'): Promise<E
 }
 
 /**
- * The real engine keeps running behind a native file dialog, which it shows on a thread of its own
- * and closes itself, and behind an alert a worker thread raises. Neither stops the game, so neither
- * is ended. Windowed, so CI's engine legs run it.
+ * The real engine keeps running behind a native file dialog and behind a worker thread's alert, so
+ * neither is ended. Windowed, so CI's engine legs run it.
  */
 export async function testARealGameKeepsRunningBehindAFileDialogAndAWorkersAlert(): Promise<void> {
   for (const how of ['file', 'worker'] as const) {
@@ -632,8 +586,7 @@ export async function testARealGameKeepsRunningBehindAFileDialogAndAWorkersAlert
       return;
     }
     assert.equal(run.failure, null, `the ${how} box does not end the game: ${run.failure}`);
-    // Godot 4.7.2 ends with an access violation when it quits while a native file dialog is still
-    // open, with or without the helper, so only the worker box's exit code says the game ran out.
+    // Godot ends with an access violation when it quits with a native file dialog open, so only the worker box's exit code says the game ran out.
     if (how === 'worker') {
       assert.equal(run.exitCode, 0, `the game runs to its own end after the ${how} box`);
     }
@@ -644,10 +597,7 @@ export async function testARealGameKeepsRunningBehindAFileDialogAndAWorkersAlert
   }
 }
 
-/**
- * The real engine's own alert on its main thread and its task dialog both stop the game for good, so
- * both are ended with a verdict naming the box. Windowed, so CI's engine legs run it.
- */
+/** The real engine's main-thread alert and task dialog stop the game for good, so both are ended. Windowed, so CI's engine legs run it. */
 export async function testARealGamesMainThreadBoxEndsIt(): Promise<void> {
   for (const how of ['main', 'dialog'] as const) {
     const run = await runRealBox(how);
@@ -658,11 +608,7 @@ export async function testARealGamesMainThreadBoxEndsIt(): Promise<void> {
   }
 }
 
-/**
- * A case through the keeper that fails with its game still running leaves no run folder. The game
- * is ended and its note written before the folders are removed, where a removal first was followed
- * by the keeper writing the note into the folder it had just lost.
- */
+/** The game is ended and its note written before the folders go, since the keeper writes the note into the folder it lost. */
 export async function testAKeeperCaseThatFailsLeavesNoRunFolder(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-left-running-'));
   const runtime = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-left-running-rt-'));
@@ -701,10 +647,7 @@ export async function testAKeeperCaseThatFailsLeavesNoRunFolder(): Promise<void>
   );
 }
 
-/**
- * The end of a child that has already exited is still given. Node tells an exit once, to the
- * listeners there at the time, and a keeper that listened late held an ended run for good.
- */
+/** Node tells an exit once, to the listeners there at the time, so a keeper that listened late must still see it. */
 export async function testAnExitAlreadyToldIsStillSeen(): Promise<void> {
   const child = spawnHidden(process.execPath, ['-e', 'process.exit(4)'], { stdio: 'ignore' });
   const running = exitOf(child);
@@ -719,25 +662,17 @@ export async function testAnExitAlreadyToldIsStillSeen(): Promise<void> {
 }
 
 /**
- * The PowerShell that answers questions about processes goes with the process that asked, however
- * that process goes, and keeps nothing alive by itself.
- *
- * It is one long-lived process per server, which is what makes a listing take a fraction of a second
- * on a machine where starting PowerShell took past fifteen. A process that outlives the server is a
- * process on somebody's machine that nothing will end, so both ways out are held: a server killed
- * without warning, which runs no code on the way, and one with nothing left to do, which must be let
- * go rather than held open by its helper. Each under the runtime it would ship on.
+ * The PowerShell helper is one long-lived process per server and goes with the process that asked:
+ * a server killed without warning, or one with nothing left to do, must not be held open by it.
  */
 export async function testThePowerShellHelperGoesWithItsProcess(): Promise<void> {
   if (process.platform !== 'win32') {
     console.log('PowerShell helper regression skipped (only Windows asks PowerShell)');
     return;
   }
-  // The built module, which is what both runtimes would run: its imports are to the `.js` files
-  // beside it, which Node stripping the types from the source cannot find.
+  // The built module, since Node cannot follow the source's `.js` imports.
   const helperModule = pathToFileURL(resolve('build', 'windows-ask.js')).href;
-  // Two questions at once, the second waiting on the first: Bun counts a pipe's refs, and a helper
-  // held once per question and let go once at the end kept a finished process running.
+  // Two questions at once: Bun counts a pipe's refs, and a helper held per question kept a finished process running.
   const asking = `import(${JSON.stringify(helperModule)}).then(async ({ askWindows }) => { const [pid] = await Promise.all([askWindows("$PID", 60000), askWindows("$PID", 60000)]); console.log("helper " + pid.trim()); if (process.argv.includes("stay")) setInterval(() => {}, 1000); })`;
   for (const [runtime, command] of [
     ['bun', process.execPath],
@@ -764,7 +699,6 @@ export async function testThePowerShellHelperGoesWithItsProcess(): Promise<void>
       return !alive(pid);
     };
 
-    // Killed without warning.
     const killed = spawnHidden(command, ['-e', asking, 'stay'], {
       stdio: ['ignore', 'pipe', 'inherit'],
     });
@@ -776,7 +710,6 @@ export async function testThePowerShellHelperGoesWithItsProcess(): Promise<void>
       `${runtime}: the helper ${killedHelper} goes when its process is killed`,
     );
 
-    // Nothing left to do.
     const idle = spawnHidden(command, ['-e', asking], { stdio: ['ignore', 'pipe', 'inherit'] });
     const idleHelper = await helperOf(idle);
     const exited = await Promise.race([
@@ -796,9 +729,8 @@ export async function testThePowerShellHelperGoesWithItsProcess(): Promise<void>
 }
 
 /**
- * A helper's ended predecessor cannot spoil its answers, and a start slower than a budget cannot
- * use that budget up. Run on stand-in helpers under Bun, since the real one is PowerShell: the
- * module's `spawn.ts` is replaced before it loads, and the script refuses to ask if it was not.
+ * A helper's ended predecessor cannot spoil its answers, and a slow start cannot use up a budget. Run
+ * on stand-in helpers under Bun, with the module's `spawn.ts` replaced before it loads.
  */
 export function testWindowsAskKeepsEachHelpersAnswersApartAndDoesNotChargeAStart(): void {
   const run = spawnSyncHidden(process.execPath, [WINDOWS_ASK_STAND_IN], {
@@ -822,8 +754,7 @@ export function testWindowsAskKeepsEachHelpersAnswersApartAndDoesNotChargeAStart
     'answered right',
     "the ended helper's unfinished answer does not swallow the new helper's",
   );
-  // The first question's own budget runs out before the helper has started, and that one is
-  // refused. The helper is kept, so every question after it is answered.
+  // The first question's budget runs out before the helper starts and is refused. The helper is kept.
   assert.deepEqual(
     out['slowStart'],
     ['PowerShell did not answer within 300ms', ...Array.from({ length: 4 }, () => 'answered ready')],
@@ -841,11 +772,7 @@ export function testALauncherAnswersWithTheKeepersPidToo(): void {
   assert.deepEqual(readLaunched('pid 12\n'), { pid: 12 });
 }
 
-/**
- * An engine started without the desktop helper is told by its whole exit code as well. The server's
- * headless test runs start the engine directly, as do exports and the headless operations through
- * `runEngine`. Under Bun on Windows each reported an access violation as an exit of 5.
- */
+/** The server's direct engine starts (headless tests, exports, `runEngine`) read the whole exit code, since Bun reported an access violation as 5. */
 export async function testAnEngineStartedDirectlyIsToldByItsWholeExitCode(): Promise<void> {
   await prepareWholeExits();
   if (process.platform !== 'win32') {
@@ -856,7 +783,6 @@ export async function testAnEngineStartedDirectlyIsToldByItsWholeExitCode(): Pro
   }
   const cmd = join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'cmd.exe');
   const crashing = ['/d', '/c', 'exit', '-1073741819'];
-  // As the server's spawnHeld starts an engine with no desktop of its own.
   const child = spawnHidden(cmd, crashing, { stdio: ['ignore', 'pipe', 'pipe'] });
   const whole = holdExit(child.pid);
   const told = (await exitOf(child)).code;
@@ -869,10 +795,8 @@ export async function testAnEngineStartedDirectlyIsToldByItsWholeExitCode(): Pro
 }
 
 /**
- * An engine started for a run writes to a pipe on Windows, copied into its log, and to the log file
- * itself elsewhere. The stream is the property the cost depends on: an engine on Windows spent 1.5
- * to 4 ms on each line written to a file and 0.04 ms on one written to a pipe. Either way the log
- * holds both streams in the order printed, up to the line printed as the engine quits.
+ * On Windows an engine writes to a pipe copied into its log, since a file write cost 1.5 to 4 ms a line
+ * against 0.04 ms. The log holds both streams in print order, up to the line printed as the engine quits.
  */
 export async function testAnEngineWritesItsLogThroughAPipeOnWindows(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -914,7 +838,6 @@ export async function testAnEngineWritesItsLogThroughAPipeOnWindows(): Promise<v
       running: new Set<() => void>(),
       cores: null,
     };
-    // The slot the engine runs on, named to it so the programs it starts run on it too.
     const lock = join(project, '3.held');
     const end = await watchedEngine(
       launch,
@@ -948,9 +871,7 @@ export async function testAnEngineWritesItsLogThroughAPipeOnWindows(): Promise<v
     if (process.platform !== 'win32') {
       return;
     }
-    // Godot's own create_process hands a child none of its handles, so the stand-in is a runtime
-    // whose detached child inherits the pipe, prints after its parent has exited, and then holds the
-    // pipe open far longer than the drain waits.
+    // Godot's create_process hands a child none of its handles, so the stand-in's detached child inherits the pipe and holds it open past the drain.
     const linger = [
       HIDDEN_SPAWN_PRELUDE,
       "const child = spawnHidden(process.execPath, ['-e', 'setTimeout(() => { console.log(\"the late line\"); setTimeout(() => {}, 30000); }, 1500)'],",

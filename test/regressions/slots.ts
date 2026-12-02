@@ -444,7 +444,6 @@ export async function testSlotlessOperationsWaitWhenTheirPoolIsFull(): Promise<v
   }
 }
 
-/** A slotless operation starts at once while every long slot is held. */
 export async function testSlotlessOperationsStartWhileEveryLongSlotIsHeld(): Promise<void> {
   const directory = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-slotless-free-'));
   const before = { slots: process.env[SLOTS_VARIABLE], held: process.env['GODOT_ENGINE_HELD'] };
@@ -809,16 +808,13 @@ async function checksTheServerWaitsBehindTheSlotHeld(
   );
 }
 
-/** The wait for a game to announce is counted from its engine's start, after the slot. */
 async function checksTheStartWaitCountsAfterTheSlot(
   fixture: MachineSlotFixture,
   server: ServerProcess,
 ): Promise<void> {
   const { slots, hold, giveBack } = fixture;
-  // The wait for a game to announce is counted from its engine's start, after the slot: counted
-  // from the call, a start that waited 24 minutes for a slot was told nothing had announced in its
-  // four, about a game that had announced in seconds. The slot is held past the whole wait, so a
-  // wait counted from the call has none left by the time the engine starts.
+  // The announce wait counts from the engine's start, after the slot. Counted from the call, a
+  // start that waited for a slot had no wait left. The slot is held past the whole wait.
   const announcing = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-slot-announce-'));
   try {
     writeTree(announcing, {
@@ -967,7 +963,6 @@ function waitSaid(printed: string): boolean {
   return /^said Waiting/m.test(printed);
 }
 
-/** Settles with 'late' after [param ms]. */
 async function lateAfter(ms: number): Promise<'late'> {
   await delay(ms);
   return 'late';
@@ -1061,7 +1056,6 @@ export async function testSetupTakesNoSlotOnAFullMachine(): Promise<void> {
   });
 }
 
-/** A test run's engines and script_diagnostics take a slot, and wait for one on a full machine. */
 export async function testATestRunsEnginesAndScriptDiagnosticsStillTakeSlots(): Promise<void> {
   const bodies = [
     "await run.runEngine(engine, ['--headless', '--path', project], { project });",
@@ -1295,7 +1289,6 @@ export async function testProjectImportReimportAnswersWithoutASlotWait(): Promis
   );
 }
 
-/** project_test's import first starts with every slot held, and its test engine still takes a slot. */
 export async function testProjectTestsImportFirstStartsAtOnceAndItsEngineTakesASlot(): Promise<void> {
   await withServersOnAFullMachine(
     1,
@@ -1456,7 +1449,6 @@ export async function testALeftProjectLockFileIsTakenAtOnce(): Promise<void> {
   });
 }
 
-/** The classes command waiting for its project's lock says so on its output, naming the holder. */
 export async function testTheClassesCommandSaysItWaitsForItsProjectsLock(): Promise<void> {
   await onAFullMachine(async (machine) => {
     machine.holder.releaseAll();
@@ -1606,11 +1598,9 @@ function folderListing(directory: string | undefined): string[] | null {
 let operationStandInBuilt: string | null = null;
 
 /**
- * A program a server accepts as an engine that answers the check_scripts, check_warnings and
- * create_script operations without a real Godot, and logs each start and end to the file GDH_STAND_IN_LOG names.
- * A script whose path holds "broken" fails to compile, and stops the engine at it, as Godot does.
- * GDH_STAND_IN_PAUSE_MS holds each engine that long before it answers. GDH_STAND_IN_CRASH names an
- * operation whose engine ends with no answer.
+ * A stand-in engine for check_scripts, check_warnings and create_script, logging each start and end
+ * to GDH_STAND_IN_LOG. A script path holding "broken" fails to compile. GDH_STAND_IN_PAUSE_MS and
+ * GDH_STAND_IN_CRASH hold or end an engine.
  */
 function operationStandIn(): string {
   if (operationStandInBuilt !== null) {
@@ -1930,10 +1920,8 @@ interface TwoCallsAtOneRebuild {
 }
 
 /**
- * A call over three scripts, and a second call sent once the first one's engine started, after a
- * class_name script was written. The second starts the class rebuild, which takes no slot, and the
- * first joins it before its next engine, holding its slot. With [param slotCount] 2, another process
- * takes the second slot once the first engine starts and keeps it for 12 seconds.
+ * Three scripts, then a second call once the first's engine started, after a class_name script was
+ * written. The second starts the class rebuild, which takes no slot, and the first joins it.
  */
 async function twoDiagnosticsAtOneRebuild(slotCount: 1 | 2): Promise<TwoCallsAtOneRebuild> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-diagnose-rebuild-'));

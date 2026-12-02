@@ -12,20 +12,12 @@ import type { OperationParams } from '../tool-args.js';
 import { checkedProject, chosenEngine, containProjectFiles } from './project-checks.js';
 import { untilTheEditorsScanIsWritten, withEngineNote, withScanWait } from './scan-wait.js';
 
-/** List rebuilds that failed, retried once the list changes. */
 export class HeadlessState {
-  /**
-   * By project, the rebuild of a class list the engine could not read that failed, with the list
-   * file's size and time when it did. It is tried again once the file changes.
-   */
+  /** Tried again once the list file changes. */
   readonly failedListRebuilds = new Map<string, { file: string; failure: string }>();
 }
 
-/**
- * A tool answered by the operations script: the project checked, the file arguments
- * contained, the engine found, and the script's answer handed on as it is. Whatever the
- * engine said on stderr along the way comes back with it under `engine_messages`.
- */
+/** The engine's stderr comes back under `engine_messages`. */
 export async function runHeadless(
   server: GodotServer,
   operation: string,
@@ -35,8 +27,7 @@ export async function runHeadless(
   if (!project.ok) {
     return project.response;
   }
-  // Before the engine is looked for, so that a path the server will not open is refused as
-  // such rather than as a missing Godot.
+  // Before the engine is looked for, so a path the server will not open is not reported as a missing Godot.
   const contained = containProjectFiles(server, args);
   if (!contained.ok) {
     return contained.response;
@@ -56,22 +47,17 @@ export async function headlessOperation(
 ): Promise<HeadlessOutcome> {
   const engine = await chosenEngine(server, projectPath);
   if (!engine.ok) {
-    // The refusal as built, with its reason and advice, rather than a sentence of its own: this
-    // and the uid refresh both used to answer "No Godot executable found" over a GODOT_PATH that
-    // was set, and threw away the one answer that named the path.
+    // The refusal as built, since it names the path and its advice.
     return {
       ok: false,
       message: engine.response.content.map((block) => block.text).join(' '),
       messages: [],
     };
   }
-  // Every operation boots an engine on the project, and an engine resolves the project's classes
-  // from the cache as it starts, so one started while the editor rewrites it fails on correct
-  // scripts. A class cache rebuilt here would also be written over by the editor's list.
+  // An engine resolves classes from the cache as it starts, so one started while the editor rewrites it
+  // fails on correct scripts.
   const scanned = await untilTheEditorsScanIsWritten(server, projectPath);
-  // The engine resolves a class_name from the cache as it starts, so a script written since by
-  // anything but script_edit read as a missing base class, and its users' calls as members
-  // missing on a Variant, until somebody called project_import refresh_classes.
+  // A class_name written by anything but script_edit reads as a missing base class until the cache is rebuilt.
   const rebuilt =
     operation === REFRESH_CLASS_CACHE
       ? { ok: true as const, listed: [] }
@@ -93,10 +79,8 @@ export async function headlessOperation(
       projectPath,
     );
   let outcome = await run(false);
-  // The plain engine runs every script of a scene as it instances it, which an editor does for
-  // tool scripts only. A write it refused because those scripts changed the scene is run once
-  // more by an engine started as the editor, which answers either the write or a refusal worded
-  // for a tool script.
+  // The plain engine runs every script of a scene, an editor only tool scripts. A write refused for that
+  // is run once more by an engine started as the editor.
   if (operation === 'run_editor_tool' && !outcome.ok && outcome.scriptsChanged === true) {
     outcome = await run(true);
   }
@@ -109,11 +93,8 @@ export async function headlessOperation(
 }
 
 /**
- * [param outcome], with the class list rebuilt after it when its engine could not read the list.
- * No reading of the files tells that list apart from a sound one, so only an engine that started
- * on it can, and the operation it ran knew no class_name. The note saying so goes on the answer of
- * the call being answered, whichever fields of this outcome its tool keeps, and on the outcome
- * outside a call.
+ * No reading of the files tells an unreadable list from a sound one, so only an engine that started on it can.
+ * The note goes on the answer of the call being answered.
  */
 async function withAnUnreadableClassListRebuilt(
   server: GodotServer,
@@ -141,11 +122,7 @@ async function withAnUnreadableClassListRebuilt(
     : { ...outcome, message: `${outcome.message} ${classListNote}` };
 }
 
-/**
- * The class list of [param projectPath] rebuilt, or why that failed. A rebuild that failed is not
- * run again until the list file changes, so a list no rebuild can write costs one engine rather
- * than one after every operation.
- */
+/** A failed rebuild is not run again until the list file changes, so one list costs one engine. */
 async function rebuildAnUnreadableClassList(
   server: GodotServer,
   projectPath: string,
@@ -181,26 +158,20 @@ export function headlessOutcomeAnswer(server: GodotServer, outcome: HeadlessOutc
   return server.jsonTextResponse({ ...outcome.payload, ...extras });
 }
 
-/** The headless operation that rebuilds the class cache from the declarations on disk. */
 export const REFRESH_CLASS_CACHE = 'refresh_class_cache';
 
-/** A class cache rebuild's outcome: the classes it listed, or the engine's failure. */
 export type ClassRebuild = { ok: true; listed: string[] } | { ok: false; outcome: HeadlessOutcome };
 
 /**
- * The class cache rebuilt when the declarations on disk name a class it lacks, with the classes
- * the rebuild then listed. A rebuild leaves some out, such as a script extending itself, and
- * those are not rebuilt for again until the set changes, so a list no rebuild completes costs one
- * engine rather than one before every call. [param unreadable] rebuilds whatever the files say,
- * for a list an engine reported it could not read, which no reading of the files can tell.
+ * A rebuild leaves some classes out, such as a script extending itself, and those are not rebuilt for
+ * again until the set changes. [param unreadable] rebuilds whatever the files say.
  */
 export async function rebuildStaleClasses(
   server: GodotServer,
   projectPath: string,
   unreadable = false,
 ): Promise<ClassRebuild> {
-  // Calls sent together each find the same classes missing. Unshared, each starts its own rebuild
-  // engine, waits for a slot of its own and writes the same cache file.
+  // Calls sent together find the same classes missing, so they share one rebuild.
   const running = server.classCache.classRebuilds.get(projectPath);
   if (running !== undefined) {
     const joined = await running;

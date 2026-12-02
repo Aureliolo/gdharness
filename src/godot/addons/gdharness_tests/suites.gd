@@ -1,9 +1,7 @@
 extends Node
-## gdUnit4 suites run inside a played scene, which the engine's script profiler sees and a script
-## run with `-s` never does. `editor_run start` given `suites` plays this scene with
-## [constant RUNNER] naming the runner `gdharness test` uses, where the server ships it, followed by
-## that runner's own arguments. The runner is loaded from there rather than kept in this addon,
-## since it extends gdUnit4's classes and a project without gdUnit4 must still compile the addon.
+## Plays the gdUnit4 runner inside a scene, where the script profiler sees it. `editor_run start`
+## with `suites` plays this scene with [constant RUNNER] naming the runner. The runner loads by
+## path, so a project without gdUnit4 still compiles this addon.
 
 const RUNNER: String = "--gdh-runner"
 

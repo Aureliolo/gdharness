@@ -1,12 +1,9 @@
 extends SceneTree
-## Drives the value serialisers the headless operations use. They convert Godot values to
-## JSON-safe dictionaries and back, and they are dispatch chains where a reordered branch
-## silently changes the answer rather than failing, so the round trip is asserted value by value.
+## Drives the value serialisers the headless operations use. They are dispatch chains where a
+## reordered branch changes the answer silently, so the round trip is asserted value by value.
 
 const GdhSerialisation = preload("res://operations/serialisation.gd")
-## The types that are described rather than rebuilt, because nothing can send one back.
 const DESCRIBED: Array[int] = [TYPE_OBJECT, TYPE_CALLABLE, TYPE_SIGNAL]
-## 2^53, from which on whole numbers share doubles.
 const EXACT: int = 9_007_199_254_740_992
 
 var failures: Array[String] = []
@@ -80,7 +77,6 @@ func _check_serialize() -> void:
 
 
 func _check_serialize_containers() -> void:
-	# Arrays and dictionaries recurse, so a flattened branch shows up as an untagged member.
 	var nested: Variant = values.serialize_value([Vector2(1, 1), { "inner": Vector3(2, 2, 2) }])
 	if not nested is Array:
 		_fail("array shape: %s" % JSON.stringify(nested))
@@ -97,8 +93,7 @@ func _check_serialize_containers() -> void:
 
 
 func _check_serialize_objects() -> void:
-	# A Resource is also an Object, so the Resource branch has to be reached first or the path
-	# is dropped and the caller gets a bare class name back.
+	# A Resource is also an Object, so the Resource branch must come first or the path is dropped.
 	var resource: Resource = Resource.new()
 	resource.resource_path = "res://thing.tres"
 	var serialised: Dictionary = values.serialize_value(resource)
@@ -107,7 +102,6 @@ func _check_serialize_objects() -> void:
 	elif serialised.get("path", "") != "res://thing.tres":
 		_fail("Resource path: %s" % JSON.stringify(serialised))
 
-	# A pathless Resource says so rather than inventing an empty path.
 	var unsaved: Dictionary = values.serialize_value(Resource.new())
 	if unsaved.has("path"):
 		_fail("unsaved Resource claims a path: %s" % JSON.stringify(unsaved))
@@ -115,9 +109,8 @@ func _check_serialize_objects() -> void:
 	if _tag_of(values.serialize_value(RefCounted.new())) != "Object":
 		_fail("Object tag: %s" % JSON.stringify(values.serialize_value(RefCounted.new())))
 
-	# Object-typed and holding nothing, which is not the plain null below and does not take its
-	# branch: one that was never set, and one that has been freed. The second never reaches the
-	# object serialiser at all, because the call fails on the argument before it runs.
+	# Object-typed and empty is not the plain null below. A freed one never reaches the object
+	# serialiser, because the call fails on the argument first.
 	var holder: Node = Node.new()
 	var nothing: Variant = holder.callv("find_child", ["nonesuch", true, false])
 	if values.serialize_value(nothing) != null:
@@ -148,11 +141,8 @@ func _check_serialize_plain() -> void:
 		_fail("an empty PackedByteArray back: %s" % str(values.deserialize_value(no_bytes)))
 
 
-## Keys that are not text, through JSON and back. JSON keys are text, so an int key was answered as
-## its text and a dictionary written back from the answer had words where its numbers were.
-## A 32-bit float read back as the decimal it was written as, where the double it widens to is
-## 0.200000002980232, and the shorter decimal, rebuilt, is the same 32 bits. A plain float is left
-## as it is, since a 64-bit one shortened would be a different number.
+## Keys that are not text, through JSON and back. A 32-bit float is read back as its short
+## decimal. A plain float is left alone, since shortening a 64-bit one would change it.
 func _check_single_floats() -> void:
 	var colour: Variant = values.serialize_value(Color(0.2, 0.4, 0.6, 1))
 	if JSON.stringify(colour) != '{"_type":"Color","a":1.0,"b":0.6,"g":0.4,"r":0.2}':
@@ -251,27 +241,19 @@ func _check_deserialize_containers() -> void:
 	if values.deserialize_value(42) != 42:
 		_fail("passthrough int")
 
-	# An untagged dictionary is walked rather than handed back whole.
 	var tagged_inside: Dictionary = { "a": { "_type": "Vector2", "x": 9, "y": 9 } }
 	var untagged: Dictionary = values.deserialize_value(tagged_inside)
 	if untagged["a"] != Vector2(9, 9):
 		_fail("untagged dictionary recursion: %s" % str(untagged))
 
-	# An unknown tag comes back as it arrived rather than being guessed at.
 	var unknown: Dictionary = { "_type": "Nonesuch", "x": 1 }
 	if values.deserialize_value(unknown) != unknown:
 		_fail("unknown tag: %s" % str(values.deserialize_value(unknown)))
 
 
-## Every type the engine has, carried through JSON and back.
-##
-## JSON does not refuse a value it cannot carry: it writes the value's own text and moves on, so a
-## type nobody added to the table came back as a string that reads like an answer and cannot be
-## read back. A Polygon2D's points were "[(1.0, 2.0), (3.0, 4.0)]" and a Quaternion "(0, 0, 0, 1)".
-##
-## The engine's own type count is what is walked, rather than a list kept here, because a list kept
-## here is the mistake this exists to catch. A type with no sample below fails rather than being
-## skipped, so an engine that grows one says so.
+## Every type the engine has, carried through JSON and back. JSON writes a value it cannot carry
+## as its own text, so a type missing from the table came back unreadable. The walk uses the
+## engine's type count, not a list kept here, and a type with no sample below fails.
 func _check_every_type() -> void:
 	for kind: int in range(TYPE_MAX):
 		if DESCRIBED.has(kind):
@@ -302,10 +284,9 @@ func _check_every_type() -> void:
 			)
 
 
-## Infinity and NaN, bare and inside the shapes that carry floats as components. The walk above goes
-## through the engine's own JSON, which reads 1e99999 back as infinity, so it passes on the very
-## wire that loses them: the server reads 1e99999 as Infinity and writes it, and NaN, out as null.
-## So the wire is held to having neither, and then to building back.
+## Infinity and NaN, bare and inside float-carrying shapes. The engine's JSON reads 1e99999 as
+## infinity, so the walk above passes on a wire that loses them. So the wire is held to having
+## neither.
 func _check_non_finite() -> void:
 	var cases: Array = [
 		INF,
@@ -334,16 +315,13 @@ func _check_non_finite() -> void:
 					% [var_to_str(original), wire, var_to_str(rebuilt)]
 				)
 			)
-	# A tag naming no such number is left as it arrived rather than read as 0.
 	var unnamed: Variant = values.deserialize_value({ "_type": "float", "value": "lots" })
 	if not unnamed is Dictionary:
 		_fail("a float tag naming no number was built into %s" % var_to_str(unnamed))
 
 
-## Whole numbers from 2^53 on, bare, in a packed list, as an RID's id and as an object's, carried
-## through the engine's JSON, which reads every number as a double and so gives a neighbour back for
-## one that large. Each side of the bound too, since the bound itself is the first number two others
-## share a double with.
+## Whole numbers from 2^53 on, through the engine's JSON, which reads every number as a double and
+## gives back a neighbour. Each side of the bound too, since the bound is the first shared number.
 func _check_exact_ints() -> void:
 	var cases: Array = [
 		EXACT,
@@ -370,7 +348,6 @@ func _check_exact_ints() -> void:
 					% [var_to_str(original), wire, var_to_str(rebuilt)]
 				)
 			)
-	# Below the bound a number is still the number it was, not a tag.
 	if values.serialize_value(EXACT - 1) != EXACT - 1:
 		_fail("2^53 - 1 was tagged: %s" % JSON.stringify(values.serialize_value(EXACT - 1)))
 
@@ -385,11 +362,9 @@ func _check_exact_ints() -> void:
 			)
 		)
 
-	# An RID's id written by hand as a number below the bound builds it too.
 	var by_hand: Variant = values.deserialize_value({ "_type": "RID", "id": 81_604_378_624.0 })
 	if not _same(by_hand, rid_from_int64(81_604_378_624)):
 		_fail("an RID tag with a number for its id was built into %s" % var_to_str(by_hand))
-	# A tag that cannot be the number it names is left as it arrived rather than read as another.
 	var refused: Array = [
 		{ "_type": "int", "value": "lots" },
 		{ "_type": "int", "value": "007" },
@@ -403,8 +378,7 @@ func _check_exact_ints() -> void:
 		if not built is Dictionary:
 			_fail("%s was built into %s" % [JSON.stringify(tag), var_to_str(built)])
 
-	# A whole number in an int tag the caller wrote is that int. Untagged, the same fields are not
-	# read as one: {"value": 5} meant for some other shape is not 5.
+	# Untagged, {"value": 5} meant for another shape is not read as 5.
 	var tagged_int: Variant = values.deserialize_value({ "_type": "int", "value": 5 })
 	if not tagged_int is int or tagged_int != 5:
 		_fail("an int tag holding 5 came back %s" % var_to_str(tagged_int))
@@ -412,7 +386,6 @@ func _check_exact_ints() -> void:
 	if untagged is int:
 		_fail('{"value": 5} fitted to an int was read as %d' % untagged)
 
-	# Digits handed to an int are read as digits, and a number that large is refused by name.
 	var digits: Variant = values.fitted(str((1 << 62) + 1), TYPE_INT)
 	if not digits is int or digits != (1 << 62) + 1:
 		_fail("digits fitted to an int came back %s" % var_to_str(digits))
@@ -422,7 +395,6 @@ func _check_exact_ints() -> void:
 		_fail("2^53 - 1 for an int was refused")
 
 
-## Whether [param a] and [param b] are the same value, an RID by its id, since two RIDs print alike.
 func _same(a: Variant, b: Variant) -> bool:
 	if a is RID and b is RID:
 		var first: RID = a
@@ -431,9 +403,8 @@ func _same(a: Variant, b: Variant) -> bool:
 	return typeof(a) == typeof(b) and var_to_str(a) == var_to_str(b)
 
 
-## The types that describe rather than rebuild: an object, a bound method and a signal are all
-## things a caller can be told about and none of them can be sent back. What is asked of
-## these is that the answer is a tagged description rather than the engine's own text for them.
+## Described rather than rebuilt: the answer must be a tagged description, not the engine's own
+## text.
 func _check_described(kind: int) -> void:
 	if not samples.has(kind):
 		_fail("%s has no sample" % type_string(kind))
@@ -448,11 +419,8 @@ func _check_described(kind: int) -> void:
 		_fail("%s came back untagged: %s" % [type_string(kind), JSON.stringify(described)])
 
 
-## A value of each type, chosen so that a serialiser answering with a default would be caught: a
-## Vector2 that came back as the zero vector is indistinguishable from one that was never read.
-##
-## One table rather than a branch per type, because a branch per type is forty exits out of one
-## function and the linter is right about that.
+## One value per type, chosen so a serialiser answering with a default is caught. One table rather
+## than a branch per type, which would be forty exits from one function.
 func _samples() -> Dictionary:
 	return {
 		TYPE_NIL: null,

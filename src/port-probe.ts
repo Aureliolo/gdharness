@@ -1,12 +1,8 @@
 /**
  * Whether the editor's language server and debug adapter are listening, asked of the ports rather
- * than taken from what the editor says it serves.
- *
- * The editor reports the ports it was told to use, and Godot binds each once, as the editor starts,
- * reporting a failure only to the editor's own log panel (`DebugAdapterServer::start` in the
- * engine's editor sources), never to stdout. A restarted editor
- * came back with its language server up and nothing on its debug adapter port, and every answer
- * still named the port.
+ * than taken from what the editor says it serves. Godot binds each once at start and reports a
+ * failure only to the editor's own log panel, never stdout, so a restarted editor could name a port
+ * nothing served.
  */
 
 import { connect } from 'node:net';
@@ -14,10 +10,9 @@ import { connect } from 'node:net';
 const ANSWER_WITHIN_MS = 2000;
 
 /**
- * Whether something on this machine accepts a connection on [param port], or null when it neither
- * accepted nor refused within two seconds. On loopback the kernel accepts for a listener before
- * the program does, so a listener answers at once however loaded the machine is, and a port with
- * nothing on it is refused at once.
+ * Whether something accepts a connection on [param port], or null when it neither accepted nor
+ * refused within two seconds. On loopback the kernel accepts for a listener before the program
+ * does, so a listener answers at once however loaded the machine is.
  */
 export function acceptsConnections(port: number): Promise<boolean | null> {
   return new Promise((resolve) => {
@@ -38,20 +33,17 @@ export function acceptsConnections(port: number): Promise<boolean | null> {
   });
 }
 
-/** One of the editor's servers: the port it names, and whether anything accepts connections there. */
 interface ServedPort {
   readonly port: number;
   readonly listening: boolean | null;
 }
 
-/** How long after its greeting an editor may still be starting its servers. */
 const STARTING_MS = 20_000;
 
 /**
- * What a caller is told when the editor names a port that nothing accepts connections on, or
- * undefined when both are listening or neither could be asked. [param greetedAgoMs] is how long ago
- * the editor greeted: its language server comes up a few seconds after that, so a young editor's
- * closed port may only be one still starting.
+ * What a caller is told when the editor names a port nothing accepts connections on, or undefined
+ * when both listen or neither could be asked. The language server comes up a few seconds after
+ * [param greetedAgoMs], so a young editor's closed port may still be starting.
  */
 export function notListeningNote(
   servers: { readonly lsp: ServedPort; readonly dap: ServedPort },

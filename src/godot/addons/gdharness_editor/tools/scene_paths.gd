@@ -1,12 +1,8 @@
 @tool
 extends RefCounted
-## The node paths scenes hold, carried after a node moves as the editor's own rename carries them:
-## the NodePath values on their nodes, inside arrays, dictionaries and the resources built into the
-## scene too, and the tracks of the animations their players play. After a delete they are named
-## rather than changed, since what they named is gone and dropping a track would lose its keys.
-##
-## A path is worked out from where its holder was and where it pointed before the move, so it is
-## followed in a scene loaded after the move as well, where the old path no longer resolves.
+## The node paths scenes hold, carried after a node moves as the editor's rename carries them:
+## NodePath values (also inside containers and built-in resources) and animation tracks. After a
+## delete they are named, not changed, since dropping a track would lose its keys.
 
 enum {
 	UNCHANGED,
@@ -19,8 +15,8 @@ const GdhRead = preload("../reading.gd")
 const GdhSceneFile = preload("../scene_file.gd")
 const GdhSceneUids = preload("../scene_uids.gd")
 const GdhScriptPaths = preload("script_paths.gd")
-## PROPERTY_HINT_NO_NODEPATH, which marks a property the editor's rename skips. It is not bound for
-## scripts, and follows PROPERTY_HINT_ONESHOT in the engine's list.
+## PROPERTY_HINT_NO_NODEPATH, which marks a property the editor's rename skips. Not bound for
+## scripts.
 const HINT_NO_NODEPATH: int = PROPERTY_HINT_ONESHOT + 1
 
 ## Each path rewritten, as {scenePath, nodePath, property or animation and track, from, to}.
@@ -29,9 +25,9 @@ var retargeted: Array[Dictionary] = []
 var not_retargeted: Array[Dictionary] = []
 ## Each path naming a deleted node, or a node below one, which now names nothing.
 var still_naming: Array[Dictionary] = []
-## Each line of a script on a node naming a node that moved or went by the path it had, as
-## {scenePath, nodePath, script, line, from, to}, to absent for a deleted node. Code is left as it
-## was, as the editor's own rename leaves it.
+## Each line of a script on a node naming a node that moved or went by its old path, as {scenePath,
+## nodePath, script, line, from, to}, to absent for a delete. Code is left as it was, as the
+## editor's rename leaves it.
 var scripts_naming: Array[Dictionary] = []
 ## The script lines already named, so one shared by an instance and its scene is named once.
 var _lines: Dictionary = {}
@@ -39,9 +35,9 @@ var _lines: Dictionary = {}
 var _named_in: Dictionary = {}
 ## The files beside a scene holding a rewritten track, each to the resource saved there.
 var _homes: Dictionary = {}
-## Each track rewritten in an animation one of [member _homes] keeps, as [animation, track, the path
-## it had, its record, the file]. The editor shares such a resource with every scene using it, so a
-## rewrite that is not saved is put back.
+## Each track rewritten in an animation one of [member _homes] keeps, as [animation, track, old
+## path, record, file]. The editor shares such a resource with every scene using it, so an unsaved
+## rewrite is put back.
 var _outside: Array[Array] = []
 var _scene: GdhSceneFile = null
 ## Each unique name a node of this scene had that is unique only inside an instance now, to the
@@ -64,8 +60,8 @@ static func moved(given: String, moves: Dictionary) -> String:
 	return given
 
 
-## Carries [param moves], from the root of [param scene], into the paths it holds. Called after the
-## move and before the write. Answers how many paths it rewrote.
+## Carries [param moves], from the root of [param scene], into the paths it holds, after the move
+## and before the write. Answers how many it rewrote.
 func carry(scene: GdhSceneFile, moves: Dictionary) -> int:
 	if moves.is_empty() and _enclosed.is_empty():
 		return 0
@@ -114,15 +110,15 @@ func carry(scene: GdhSceneFile, moves: Dictionary) -> int:
 
 
 ## Carries into [param scene] a branch saved as a scene of its own and instanced in its place, as
-## [method carry] does: each %unique path through one of [param enclosed], a unique name to its
-## node's path from the root, is written as the plain path. Answers how many paths it rewrote.
+## [method carry] does: each %unique path through one of [param enclosed] is written as the plain
+## path. Answers how many it rewrote.
 func carry_enclosed(scene: GdhSceneFile, enclosed: Dictionary) -> int:
 	_enclosed = enclosed
 	return carry(scene, {})
 
 
-## Opens [param scene_path], carries [param moves] into it, and writes it when that rewrote a path.
-## Answers "" or why it was left as it was.
+## Opens [param scene_path], carries [param moves] into it, and writes it when a path changed.
+## Answers "" or why it was left.
 func carry_into(scene_path: String, moves: Dictionary) -> String:
 	var scene: GdhSceneFile = GdhSceneFile.new()
 	var refused: Dictionary = scene.open(scene_path, true)
@@ -139,9 +135,8 @@ func carry_into(scene_path: String, moves: Dictionary) -> String:
 	return why
 
 
-## Undoes what was carried into [param scene_path] where it outlives the scene's own nodes, in the
-## animations kept beside it, for a scene that was not written. With [param why], the paths
-## rewritten there move to notRetargeted with it.
+## Undoes what was carried into the animations kept beside [param scene_path], for a scene that was
+## not written. With [param why], the paths rewritten there move to notRetargeted.
 func put_back(scene_path: String, why: String = "") -> void:
 	var _undone: Array[Dictionary] = _put_back(
 		func(record: Dictionary) -> bool: return record["scenePath"] == scene_path
@@ -153,10 +148,9 @@ func put_back(scene_path: String, why: String = "") -> void:
 				not_retargeted.append(_left(record, why))
 
 
-## The fields an answer gives for what was carried, each only when it names any, once the files
-## beside the scenes holding rewritten tracks are saved. The tracks of a file that does not save are
-## put back and move to notRetargeted. A file behind a link of [param links_out] is not saved, and
-## its tracks are put back the same way.
+## The fields an answer gives for what was carried, once files holding rewritten tracks are saved.
+## Tracks of a file that does not save, or lies behind [param links_out], are put back and move to
+## notRetargeted.
 func answer(links_out: PackedStringArray) -> Dictionary:
 	# Putting a file's tracks back takes it out of _homes, so the walk is over a copy of the keys.
 	for file: String in _homes.keys():
@@ -182,7 +176,6 @@ func answer(links_out: PackedStringArray) -> Dictionary:
 	return fields
 
 
-## Saves the resource [member _homes] keeps for [param file], answering "" or why it failed.
 func _saved(file: String) -> String:
 	var resource: Resource = _homes[file]
 	var saving: Error = GdhSceneUids.save_keeping_uid(resource, file)
@@ -193,8 +186,8 @@ func _saved(file: String) -> String:
 	return ""
 
 
-## Names each line of the scripts on [param node], its own and those it extends, that names from
-## where the node was a node the move took, by the path that no longer reaches it.
+## Names each line of the scripts on [param node], its own and inherited, that names a node the move
+## took by the path that no longer reaches it.
 func _scripts(node: Node, was: String, now: String) -> void:
 	var script: Script = node.get_script()
 	while script is GDScript:
@@ -287,9 +280,8 @@ static func _names_nodes(property: Dictionary) -> bool:
 
 
 ## Carries the property [param name] of [param node], typed as nodes, from [param held], the paths
-## the file gives it. The nodes it holds moved with the move, so only what the file held is named.
-## Marking it asked lets the write save the new paths the pack gives. A node the move deleted is
-## cleared, as the editor's save clears it, since no path reaches it.
+## the file gives it. The nodes moved with the move, so only what the file held is named. A deleted
+## node is cleared, as the editor's save clears it.
 func _carry_nodes(
 	node: Node, name: String, held: Variant, was: String, now: String, entry: Dictionary
 ) -> void:
@@ -323,13 +315,9 @@ static func _unfreed(value: Variant) -> Variant:
 	return value
 
 
-## [param value], held by the node that was at [param was] and is at [param now], with each path in
-## it carried, as [whether any was, the value]. A resource built into the scene is changed in place.
-## [param entry] says where the value is held, for the record of each path. A path in a resource may
-## be relative to something other than its holder, as the editor allows. It is followed only when it
-## names a node from where its holder was, as one relative to the holder does. A value
-## [param elsewhere], a file other than the scene's, gives is named only when it names nothing since
-## the move, which its own file's pass could not see.
+## [param value], held by the node that was at [param was] and is now at [param now], with each path
+## carried, as [whether any was, the value]. A path in a resource may be relative to something other
+## than its holder, so it is followed only when it names a node from where the holder was.
 func _carried(
 	value: Variant, was: String, now: String, entry: Dictionary, elsewhere: String
 ) -> Array:
@@ -356,7 +344,6 @@ func _carried(
 	return [false, value]
 
 
-## [method _carried] for a NodePath [param path], recording what becomes of it.
 func _carried_path(
 	path: NodePath, was: String, now: String, entry: Dictionary, elsewhere: String
 ) -> Array:
@@ -470,7 +457,6 @@ func _after(path: NodePath, was: String, now: String) -> Array:
 	return [REWRITTEN, to]
 
 
-## Whether [param path], held by the node at [param now], names no node.
 func _names_nothing(path: NodePath, now: String) -> bool:
 	var holder: Node = _scene.root.get_node_or_null(now)
 	return (
@@ -479,8 +465,8 @@ func _names_nothing(path: NodePath, now: String) -> bool:
 
 
 ## The path to [param target] through the unique node that was at [param start], written through its
-## unique name as the path being carried was, or [param otherwise] when it is no longer unique. The
-## engine's own unique path is given only from a node with the same owner, so never from the root.
+## unique name, or [param otherwise] when no longer unique. The engine gives a unique path only from
+## a node with the same owner, so never from the root.
 func _unique_to(start: String, target: Node, otherwise: String) -> String:
 	var through: Node = _scene.root.get_node_or_null(moved(start, _moves))
 	if through == null or not through.unique_name_in_owner:
@@ -528,11 +514,9 @@ static func _walked(start: String, names: PackedStringArray) -> String:
 	return "." if parts.is_empty() else "/".join(parts)
 
 
-## Carries the moves into the tracks of the animations [param mixer], at [param now], plays, which
-## name nodes from its root node. That is read once the mixer's own root_node is carried, so it is
-## the node the tracks were written against. An AnimationTree playing an AnimationPlayer's
-## animations leaves them to the player. A track in a file nothing here writes is named only when it
-## names nothing since the move, as a value another file gives is.
+## Carries the moves into the tracks of the animations [param mixer] plays, which name nodes from
+## its root node, read once its root_node is carried. An AnimationTree leaves them to the player. A
+## track in a file nothing here writes is only named.
 func _tracks(mixer: AnimationMixer, now: String) -> void:
 	if mixer is AnimationTree:
 		var tree: AnimationTree = mixer
@@ -548,9 +532,8 @@ func _tracks(mixer: AnimationMixer, now: String) -> void:
 		for animation_name: StringName in library.get_animation_list():
 			var animation: Animation = library.get_animation(animation_name)
 			var home: Dictionary = _home_of(animation, library)
-			# Carried once, from the first scene playing it. One kept in a file of its own that this
-			# call rewrote is held in _homes, so a later scene loading that file is given this same
-			# copy.
+			# Carried once, from the first scene playing it: one kept in a file of its own is held
+			# in _homes, so a later scene loading that file gets the same copy.
 			if _seen.has(animation):
 				continue
 			_seen[animation] = true
@@ -562,9 +545,9 @@ func _tracks(mixer: AnimationMixer, now: String) -> void:
 			_carry_animation(animation, named, now, [root_was, root_now], home)
 
 
-## Carries the moves into each track of [param animation], named [param named] on the node at
-## [param now]. [param roots] holds the mixer's root node's path before and after the move, and
-## [param home] where the animation is kept ([method _home_of]).
+## Carries the moves into each track of [param animation], named [param named] on the node at [param
+## now]. [param roots] holds the mixer's root node path before and after, and [param home] where the
+## animation is kept.
 func _carry_animation(
 	animation: Animation, named: String, now: String, roots: Array[String], home: Dictionary
 ) -> void:
@@ -603,10 +586,8 @@ func _carry_animation(
 
 
 ## Where an edit to [param animation], played from [param library], is saved, as {file, home, why,
-## theirs}: file "" with the scene, or the file of its own it or its library is kept in, with home
-## the resource saved there, why when nothing written here would keep the edit, and theirs when that
-## is because it is kept in another scene or an imported file, whose tracks are written in its
-## terms.
+## theirs}: file "" with the scene, or its own file, home the resource saved there, why when nothing
+## here would keep the edit, theirs when it is kept in another scene or an imported file.
 func _home_of(animation: Animation, library: AnimationLibrary) -> Dictionary:
 	var file: String = animation.resource_path.get_slice("::", 0)
 	if file.is_empty() or file == _scene.path:

@@ -296,8 +296,7 @@ export async function testAnAnimationsKeysAndLengthAreWrittenWithNoEditor(): Pro
       ),
       'track.nodePath names rotation after its colon, and only a property track has a property.',
     );
-    // Only the keys a call writes are judged against the length: the key at 2 s was named again on
-    // every later call to the track, as though the one just written were past the end.
+    // Only the keys a call writes are judged against the length, not keys named again on later calls.
     const inside = await written(rotation([{ time: 0.1, value: 0.5 }]));
     assert.deepEqual(
       [get(inside, 'keys'), get(inside, 'pastLength')],
@@ -473,10 +472,8 @@ export async function testAnAnimationsKeysAndLengthAreWrittenWithNoEditor(): Pro
 }
 
 /**
- * An animation renamed and removed with no editor, in the player's own library and in one kept
- * apart, and a library made for an animation named into it. A library in its own file whose
- * animation carries a script that is not a tool is refused, since that file is saved without being
- * compared with its text.
+ * An animation renamed and removed with no editor, in the player's own library and in one kept apart, and a library made for an animation named into it.
+ * A library in its own file whose animation carries a script that is not a tool is refused, since that file is saved without being compared with its text.
  */
 export async function testAnAnimationIsRenamedAndRemovedWithNoEditor(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -710,8 +707,7 @@ export async function testAnAnimationNodeNotFoundIsToldWhereToLook(): Promise<vo
         `${op} at a player, where a tree was asked for`,
       );
     }
-    // Each load of a scene prints the engine's warnings about the file again, so a read that loaded
-    // it four times repeated a stale uid four times beneath its answer.
+    // Each load of a scene prints the engine's warnings about the file again, so a read must not load it repeatedly.
     const warned = await call({ op: 'read', scenePath: 'warned.tscn', playerNodePath: '.' });
     const warnedContent = asArray(get(warned, 'result', 'content'));
     assert.equal(
@@ -1158,8 +1154,7 @@ export async function testATrackAndItsKeysComeOutWithNoEditor(): Promise<void> {
       'moves/idle has no property track on Body:rotation. It has no tracks.',
     );
 
-    // One key out of a track, the others kept: a key moved in time took removing the whole track.
-    // Times read back as given, though the scene keeps them as 32-bit floats.
+    // One key out of a track, the others kept. Times read back as given, though the scene keeps them as 32-bit floats.
     const turnTrack = { type: 'property', nodePath: 'Body', property: 'rotation' };
     await written({
       op: 'add_track',
@@ -1369,8 +1364,7 @@ export async function testAStateMachineWrittenWithNoEditorRunsAsWritten(): Promi
     return;
   }
   await withAnAnimationProject(godotPath, {}, async ({ server, project, call, written, fileOf }) => {
-    // A machine written here is run, since the mode the engine reads is what decides whether it
-    // moves: written as the default enabled, it sat in Start with its condition true.
+    // A machine written here is run, since the mode the engine reads decides whether it moves.
     const machine = { scenePath: 'machine.tscn', animTreePath: 'Tree' };
     for (const stateName of ['Idle', 'Hop']) {
       await written({ ...machine, op: 'add_state', stateName, animationName: 'moves/idle' });

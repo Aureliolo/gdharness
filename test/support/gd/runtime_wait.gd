@@ -1,15 +1,13 @@
 extends SceneTree
 ## The commands that take time: a click that presses and releases a frame apart, and the waits for
-## frames and a property. The wait for a signal is runtime_signal.gd. They need the main loop
-## running, so the checks start on the first frame rather than in _init, and the fixture quits
-## when they are done.
+## frames and a property. The checks start on the first frame, and the fixture quits when they are
+## done.
 
 const Checked = preload("checked.gd")
 const GdhRead = preload("res://addons/gdharness_runtime/reading.gd")
 const Runtime = preload("res://addons/gdharness_runtime/runtime_autoload.gd")
-## How tall the room's camera sees, in metres. Against a 480 pixel viewport that is 48 pixels a
-## metre, which is what makes every figure in [method _check_the_room] exact rather than read back
-## off whatever the engine answered.
+## How tall the room's camera sees, in metres: 48 pixels a metre against a 480 pixel viewport,
+## which makes every figure in [method _check_the_room] exact.
 const ROOM_METRES: float = 10.0
 
 var failures: Array[String] = []
@@ -20,8 +18,8 @@ var presses: int = 0
 
 
 func _init() -> void:
-	# In the tree, because the commands ask it for the tree. Announced somewhere private, so the
-	# fixture does not look like a game to a server running on this machine.
+	# In the tree, because the commands ask it for the tree. Announced somewhere private, so a
+	# server on this machine does not mistake it for a game.
 	OS.set_environment(
 		"GDHARNESS_RUNTIME_DIR",
 		OS.get_temp_dir().path_join("gdharness-wait-%d" % OS.get_process_id())
@@ -55,8 +53,8 @@ func _fail(message: String) -> void:
 
 
 func _run() -> void:
-	# A headless script run's window is 64 by 64 and the GUI delivers nothing outside the window.
-	# The new size is only in force from the next frame.
+	# A headless script run's window is 64 by 64 and the GUI delivers nothing outside it. The new
+	# size is in force from the next frame.
 	root.size = Vector2i(640, 480)
 	await process_frame
 
@@ -68,7 +66,7 @@ func _run() -> void:
 	await _check_until()
 
 	node._cleanup()
-	# Not checked: the directory is gone either way by the time the fixture tears itself down.
+	# Not checked: the directory is gone either way at teardown.
 	var _removed: Error = DirAccess.remove_absolute(OS.get_environment("GDHARNESS_RUNTIME_DIR"))
 	if failures.is_empty():
 		print(JSON.stringify({ "ok": true }))
@@ -124,9 +122,8 @@ func _check_click() -> void:
 				% str(off_screen)
 			)
 		)
-	# This engine is headless and the fixture gave its root a size, so the refusal names that size,
-	# which the rect printed beside it agrees with. A window of the same size would not reach the
-	# control either, so it is not offered one, and 64 by 64 is not claimed.
+	# The root has a size here, so the refusal names it. A window of the same size would not reach
+	# the control either, so it is not offered one.
 	var said: String = str(off_screen.get("message", ""))
 	if not said.contains("This game has no window, and its viewport is 640 by 480"):
 		_fail("and names the viewport the game has: %s" % str(off_screen))
@@ -140,9 +137,8 @@ func _check_click() -> void:
 	if clicked.get("control_afterwards") != "in_tree":
 		_fail("a button that stays put should be reported in the tree: %s" % str(clicked))
 
-	# A button that acts on its own release the way a menu button does: the whole panel goes,
-	# and the button with it. The click has to answer rather than trip over the node it aimed
-	# at, and say what became of it.
+	# A button acting on its own release, as a menu button does: the whole panel goes with it. The
+	# click must answer and say what became of it.
 	var freed: Dictionary = await _click_a_button_that(
 		func(going: Button) -> void: going.get_parent().queue_free()
 	)
@@ -163,17 +159,9 @@ func _check_click() -> void:
 		)
 
 
-## Somebody standing in a 3D room, which is the other half of what a game puts on screen and had
-## no answer at all: a rect refused a Node3D, and a click took Controls only.
-##
-## Everything here is arithmetic rather than a picture, so it works in an engine with nothing
-## drawn. An orthographic camera is what makes the expected numbers exact: 480 pixels of viewport
-## over ten metres of camera is 48 pixels a metre, and the figures below are read off that rather
-## than off whatever the engine happened to answer.
-##
-## The body's origin is on the floor and its mesh is a metre above it, the way a character is
-## built, because that gap is the whole reason the aim is the middle of what a node draws rather
-## than the point it is standing on.
+## Somebody standing in a 3D room. Everything is arithmetic, so it works with nothing drawn: an
+## orthographic camera over ten metres at 480 pixels is 48 pixels a metre. The mesh sits a metre
+## above the body's origin, so the aim is the middle of what a node draws.
 func _check_the_room() -> void:
 	var eye: Camera3D = Camera3D.new()
 	eye.name = "Eye"
@@ -185,8 +173,8 @@ func _check_the_room() -> void:
 
 	var body: Node3D = Node3D.new()
 	body.name = "Body"
-	# Down and to the right of the middle, which is where the rest of this fixture's panels are
-	# not. A click that landed on one of those would be reported as swallowed and be right.
+	# Down and right of the middle, away from this fixture's other panels, which would swallow a
+	# click.
 	body.position = Vector3(2.5, -3.0, 0.0)
 	root.add_child(body)
 	var shape: MeshInstance3D = MeshInstance3D.new()
@@ -205,11 +193,9 @@ func _check_the_room() -> void:
 	await _check_a_room_in_a_subviewport()
 
 
-## A room drawn in a SubViewport, half the size of the container showing it and drawn at twice its
-## own size, the container set in from the window's corner. Ten metres over the SubViewport's 100
-## pixels is 10 pixels a metre, so the mesh a metre above a body at the middle is at (50, 40) in the
-## SubViewport and (100 + 2 * 50, 50 + 2 * 40) on the screen. The pointer the SubViewport reads is
-## the proof it arrived there, since nothing on its interface is over the room to say so.
+## A room in a SubViewport half the container's size, drawn at twice its own, the container set in
+## from the corner. 10 pixels a metre puts the mesh at (50, 40) in the SubViewport and (100 + 2 *
+## 50, 50 + 2 * 40) on screen. The pointer the SubViewport reads proves it arrived.
 func _check_a_room_in_a_subviewport() -> void:
 	var frame: SubViewportContainer = SubViewportContainer.new()
 	frame.name = "Frame"
@@ -273,7 +259,6 @@ func _check_a_room_in_a_subviewport() -> void:
 		)
 	frame.free()
 
-	# A dialog embedded in the game's window, so its controls are drawn offset by where it sits.
 	var dialog: Window = Window.new()
 	dialog.position = Vector2i(30, 40)
 	dialog.size = Vector2i(120, 80)
@@ -309,13 +294,12 @@ func _check_the_body_is_placed() -> void:
 		_fail("a 3D node should have a place on screen: %s" % str(placed))
 		return
 	var canvas: Dictionary = placed.get("canvas", {})
-	# The mesh's middle, a metre above the floor the body stands on, rather than the body's own
-	# origin: that would be 384 here, and a click there lands at its feet.
+	# The mesh's middle, a metre above the floor, not the body's origin (384 here), where a click
+	# lands at its feet.
 	if canvas.get("x") != 440.0 or canvas.get("y") != 336.0:
 		_fail("a 3D node is placed where its mesh is drawn: %s" % str(placed))
 	if placed.get("behind_camera") != false or placed.get("camera") != "/root/Eye":
 		_fail("and says which camera drew it and that it is in front of it: %s" % str(placed))
-	# A one-metre box seen at 48 pixels a metre, centred on the same point.
 	var covered: Dictionary = placed.get("covers", {})
 	var covers: Dictionary = covered.get("canvas", {})
 	var corner: Dictionary = covers.get("position", {})
@@ -334,14 +318,12 @@ func _check_the_body_can_be_clicked() -> void:
 	var at: Dictionary = clicked.get("position", {})
 	if at.get("x") != 440.0 or at.get("y") != 336.0:
 		_fail("and the click goes where the rect said it is: %s" % str(clicked))
-	# Nothing on the interface took it, so it reached the game's own input, which is as close to
-	# landing as anything outside the game can say.
+	# Nothing on the interface took it, so it reached the game's own input.
 	if clicked.get("landed") != true or clicked.get("hovered") != null:
 		_fail("and lands when no panel is over it: %s" % str(clicked))
 
 
-## A panel over the room, which is the failure worth naming: the press never reaches the floor and
-## the game looks like one that ignored it.
+## A panel over the room: the press never reaches the floor and the game looks like it ignored it.
 func _check_a_panel_over_the_room() -> void:
 	var over: Panel = Panel.new()
 	over.name = "Over"
@@ -373,13 +355,9 @@ func _check_a_body_behind_the_camera(body: Node3D) -> void:
 	body.position = Vector3(2.5, -3.0, 0.0)
 
 
-## An [OptionButton], which is what a language picker, a filter and every dropdown in a game is.
-##
-## Nothing could work one. A menu's items are drawn rather than built, so there is no node under
-## the pointer and no rectangle to ask for, and a whole click on the button in front of it opens
-## the menu on the press and closes it again on the release: measured in a real game, where the
-## popup came up and was gone by the time the answer came back. What was left was calling `select`
-## and emitting `item_selected` by hand, which sets a number and runs none of the engine's path.
+## An [OptionButton], such as any dropdown. A menu's items are drawn, not built, so there is no
+## node or rectangle to ask for, and a whole click opens the menu on the press and closes it on
+## the release. Emitting `item_selected` by hand runs none of the engine's path.
 func _check_a_menu() -> void:
 	var picker: OptionButton = OptionButton.new()
 	picker.name = "Picker"
@@ -407,8 +385,8 @@ func _check_a_menu() -> void:
 
 
 ## A settings screen rebuilt on item_selected frees the button and its menu inside the pick. The
-## answer is read before the press and says the button went. The fixture's run fails on the engine
-## error that reading a freed menu afterwards printed.
+## answer is read before the press, and the run fails on the engine error reading a freed menu
+## prints.
 func _check_a_pick_that_frees_the_menu() -> void:
 	var setting: OptionButton = OptionButton.new()
 	setting.name = "Setting"
@@ -445,9 +423,8 @@ func _check_a_pick_that_frees_the_menu() -> void:
 		_fail("and the pick took: %s" % str(rebuilt))
 
 
-## A titled separator heads the items under it and can carry the same words as one of them. It is
-## read as a heading, so a caller may ask for it by name: the item is what is chosen, the heading
-## asked for alone is refused as a heading, and a refusal lists it as one.
+## A titled separator heads the items under it and can carry the same words as one. The item is
+## what is chosen, and the heading asked for alone is refused as a heading.
 func _check_a_heading_is_not_a_choice() -> void:
 	var filter: OptionButton = OptionButton.new()
 	filter.name = "Filter"
@@ -497,8 +474,7 @@ func _check_choosing_by_what_it_says(chosen: Array[int]) -> void:
 		return
 	if took.get("index") != 1 or took.get("id") != 20:
 		_fail("and answer with which one it was: %s" % str(took))
-	# The button in front of the menu, because that is what the player is looking at and the one
-	# thing a press that did nothing would leave unchanged.
+	# The button in front of the menu is what a press that did nothing would leave unchanged.
 	if took.get("selected") != 1 or took.get("shows") != "Heard back":
 		_fail("and the button should be showing it: %s" % str(took))
 	if chosen != [1]:
@@ -513,8 +489,7 @@ func _check_choosing_by_where_it_is() -> void:
 		_fail("an option should be choosable by where it is in the list: %s" % str(took))
 
 
-## The three refusals worth having. A menu that answered "nothing happened" to all of them would
-## be one nobody could tell a typo from a greyed-out row in.
+## The three refusals worth having, so a typo is told from a greyed-out row.
 func _check_a_menu_says_no() -> void:
 	var greyed: Dictionary = await node._execute_command(
 		"choose", { "path": "/root/Picker", "text": "Problems" }
@@ -538,10 +513,9 @@ func _check_a_menu_says_no() -> void:
 		_fail("naming no item at all should say how to name one: %s" % str(unasked))
 
 
-## A menu in a game with translations holds keys and shows their translations. A caller reads the
-## translations off the screen and chooses by them, so they are what an item is chosen by, what the
-## answer and the refusals name, and what the button reads afterwards. No key contains its
-## translation, or matching a key by a contains would pass for matching the translation.
+## A menu in a game with translations holds keys and shows translations. Items are chosen by what
+## the player reads. No key contains its translation, or a contains match would pass for the
+## translation.
 func _check_a_translated_menu() -> void:
 	var words: Translation = Translation.new()
 	words.locale = TranslationServer.get_locale()
@@ -590,15 +564,9 @@ func _check_a_translated_menu() -> void:
 	TranslationServer.remove_translation(words)
 
 
-## The Yes on a confirmation dialog, which is what stands between a player and every destructive
-## thing a game offers.
-##
-## Two separate faults met here. A dialog builds its buttons as internal children, so nothing
-## walking `get_children()` could see them: a find over the screen for every Button came back
-## without the two the player is being asked to press. And a dialog is a [Window], drawn inside
-## its parent under `gui_embed_subwindows`, so a click pushed into its own viewport reached no
-## control at all. Between them the only way to answer a dialog was to emit `confirmed`, which
-## asks nothing and presses nothing.
+## The Yes on a confirmation dialog. Its buttons are internal children, which `get_children()`
+## cannot see, and the dialog is a [Window] drawn inside its parent under `gui_embed_subwindows`,
+## so a click into its own viewport reached no control. Emitting `confirmed` presses nothing.
 func _check_a_dialog() -> void:
 	var dialog: ConfirmationDialog = ConfirmationDialog.new()
 	dialog.name = "AreYouSure"
@@ -628,18 +596,13 @@ func _check_a_dialog() -> void:
 	dialog.free()
 
 
-## A button parked far below the fold of a ScrollContainer, which is where the ledger of a game
-## with more in it than fits keeps most of its buttons.
-##
-## Out of sight is not out of reach: what a person does here is scroll and then click, and a
-## refusal instead is what sends a caller to emit the button's own signal, which presses nothing
-## and reports success. The tall column is the whole of the fixture, because a ScrollContainer
-## only scrolls when what is in it does not fit.
+## A button far below the fold of a ScrollContainer. A person scrolls then clicks, and a refusal
+## sends a caller to emit the button's signal, which presses nothing. The tall column is the whole
+## fixture, since a ScrollContainer scrolls only when its content does not fit.
 func _check_below_the_fold() -> void:
 	var scroller: ScrollContainer = ScrollContainer.new()
 	scroller.name = "Ledger"
-	# Clear of the panel the rest of this fixture clicks, or the scroller would sit over its
-	# button and every click aimed at it would land on this instead.
+	# Clear of the panel the rest of this fixture clicks, or the scroller would take those clicks.
 	scroller.position = Vector2(350, 20)
 	scroller.size = Vector2(200, 120)
 	root.add_child(scroller)
@@ -672,8 +635,7 @@ func _check_below_the_fold() -> void:
 		_fail("a button below the fold should be pressed once, pressed %d times" % pressed.size())
 
 	# And the other way past the fold. A row scrolled off the top is still inside the viewport, so
-	# a click aimed at it went to whatever is drawn up there and reported that it had not landed.
-	# Found in a real game, where the button sat above the top of its container.
+	# a click went to whatever is drawn up there and reported not landed.
 	var first: Button = Button.new()
 	first.name = "Topmost"
 	first.custom_minimum_size = Vector2(180, 40)
@@ -696,8 +658,7 @@ func _check_below_the_fold() -> void:
 	if early.size() != 1:
 		_fail("a button above the fold should be pressed once, pressed %d times" % early.size())
 
-	# The control that was already on screen is the other half: nothing should scroll for it, or
-	# every click would be reported as having moved the view.
+	# The control already on screen: nothing should scroll for it.
 	var on_screen: Dictionary = await node._execute_command("click", { "path": "/root/Panel/Go" })
 	if on_screen.get("scrolled_into_view") != false:
 		_fail("a control already on screen should not report a scroll: %s" % str(on_screen))
@@ -705,8 +666,6 @@ func _check_below_the_fold() -> void:
 	scroller.free()
 
 
-## A fresh panel with one button whose press does `to_it`, clicked. The panel is cleared away
-## afterwards whatever the press did to it.
 func _click_a_button_that(to_it: Callable) -> Dictionary:
 	var panel: Panel = Panel.new()
 	panel.name = "Doomed"
@@ -742,9 +701,8 @@ func _check_frames() -> void:
 			)
 		)
 
-	# More than it can wait for is refused rather than brought inside the range: 900 frames asked
-	# for and 600 waited reads as 900 frames of the game having passed, and anything measured off
-	# that is out by the difference.
+	# More than it can wait for is refused, not clamped: 900 frames asked and 600 waited would
+	# read as 900 passed.
 	var too_many: Dictionary = await node._execute_command("wait_frames", { "frames": 900 })
 	if too_many.get("type") != "error" or not str(too_many.get("message", "")).contains("1 to 600"):
 		_fail(
@@ -785,8 +743,8 @@ func _check_until() -> void:
 	await _check_until_something_says_it()
 
 
-## Compared at the precision kept: h_offset set to -1.1 holds -1.10000002384186, and an exact wait
-## ran out on it. A value the property would have to cut is refused: 3.5 on an int became 3 and met.
+## Compared at the precision kept: h_offset set to -1.1 holds -1.10000002384186. A value the
+## property would cut is refused: 3.5 on an int became 3 and met.
 func _check_until_at_the_precision_kept() -> void:
 	var lens: Camera3D = Camera3D.new()
 	lens.name = "Lens"
@@ -847,15 +805,9 @@ func _check_until_at_the_precision_kept() -> void:
 	lines.queue_free()
 
 
-## A reference waited on until it is let go of, every way a game lets go: the property set to null,
-## and the object it points at freed now or at the end of the frame while the property still holds
-## it. All three meet, measured on 4.7.2, and are held here so they go on doing so.
-##
-## Then #772: a wait for null on an object property that already held null, with the value arriving
-## as the text "null", ran the whole timeout and answered met false with value null beside it,
-## because the value was fitted to what the property held, which was nothing typed. Fitted to what
-## the property is declared as, the text is null and meets at once, and a value no object property
-## can hold is refused before any waiting whether the property holds an object or null.
+## A reference waited on until let go: set to null, or freed now or at the end of the frame while
+## held. All three meet on 4.7.2. A wait for "null" on a property already holding null ran the
+## whole timeout, since fitted to the declared type the text is null and meets.
 func _check_until_a_reference_is_let_go() -> void:
 	var walking: GDScript = GDScript.new()
 	walking.source_code = "extends Node3D\n\nvar steps: int = 0\n"
@@ -915,8 +867,7 @@ func _check_until_a_reference_is_let_go() -> void:
 	)
 	if as_text.get("met") != true or GdhRead.as_int(as_text.get("frames"), -1) != 0:
 		_fail("the text null on a null object property meets at once: %s" % JSON.stringify(as_text))
-	# And on an untyped slot holding null, which declares no type to read against: set already read
-	# the text as null there, and the wait ran out on it.
+	# An untyped slot holding null declares no type to read against.
 	var untyped: Dictionary = await node._execute_command(
 		"wait_until",
 		{ "path": "/root/Holder", "property": "loose", "value": "null", "timeout_ms": 1000 }
@@ -937,8 +888,7 @@ func _check_until_a_reference_is_let_go() -> void:
 	if number.get("type") != "error" or not said.contains("declared to hold an object"):
 		_fail("a value no object property can hold is refused while it holds null: %s" % said)
 
-	# The positive beside the refusal: the same property takes a wait while it holds an object, and
-	# the text null is waited for rather than refused as a string.
+	# The positive beside the refusal: a wait while it holds an object, the text null waited for.
 	var standing: Node3D = Node3D.new()
 	standing.set_script(walker_script)
 	root.add_child(standing)
@@ -962,9 +912,8 @@ func _check_until_a_reference_is_let_go() -> void:
 	)
 
 
-## Waiting on a screen rather than on a node, which is the only way a panel that rebuilds its own
-## labels can be waited on at all: the engine names those `@Label@1163`, so a wait holding one is
-## holding a node that is freed on the next redraw, and that is what it answered.
+## Waiting on a screen, not a node: the engine names rebuilt labels `@Label@1163`, which a wait
+## would hold as a node freed on the next redraw.
 func _check_until_something_says_it() -> void:
 	var rebuilt: Label = Label.new()
 	rebuilt.text = "Day 1, week 1"
@@ -972,7 +921,6 @@ func _check_until_something_says_it() -> void:
 	var turning: Callable = func() -> void:
 		await process_frame
 		await process_frame
-		# Taken out and built again, the way a panel following a clock redraws itself.
 		rebuilt.get_parent().remove_child(rebuilt)
 		rebuilt.queue_free()
 		var fresh: Label = Label.new()
@@ -986,15 +934,13 @@ func _check_until_something_says_it() -> void:
 	if came.get("met") != true or came.get("says") != "day 2":
 		_fail("a wait should see words arrive on a panel, whatever the case: %s" % str(came))
 
-	# A glob, matched over the whole text as a find and a click match it, rather than as words with
-	# a star in them, which nothing on the screen says.
+	# A glob, matched over the whole text as a find and a click match it.
 	var globbed: Dictionary = await node._execute_command(
 		"wait_until", { "path": "/root/Panel", "says": "day 2*", "timeout_ms": 500 }
 	)
 	if globbed.get("met") != true:
 		_fail("a glob in says is matched as a find matches one: %s" % str(globbed))
 
-	# Alternatives: any one of them on screen meets the wait, a glob among them included.
 	var either: Dictionary = await node._execute_command(
 		"wait_until", { "path": "/root/Panel", "says": "*won*|day 2*|lost", "timeout_ms": 500 }
 	)
@@ -1008,7 +954,6 @@ func _check_until_something_says_it() -> void:
 	)
 	if literal_bar.get("met") != true:
 		_fail("a bar written as \\| is a bar in the words: %s" % str(literal_bar))
-	# And not a split: read as two alternatives this would be met by "left" on its own.
 	var not_split: Dictionary = await node._execute_command(
 		"wait_until", { "path": "/root/Panel", "says": "zz\\|left", "timeout_ms": 60 }
 	)
@@ -1047,10 +992,8 @@ func _check_until_something_says_it() -> void:
 	await _check_words_on_a_hidden_node_are_not_yet_shown()
 
 
-## A wait for words is a wait for them to be shown. A button that exists hidden through a whole
-## animation carries its words the whole time, and a wait that counted it answered met in two
-## milliseconds while the sweep was still going, so every wait on that screen fell back to
-## counting frames. Hidden nodes count only when asked for.
+## A wait for words waits for them to be shown. A hidden button carrying its words through an
+## animation met the wait early. Hidden nodes count only when asked for.
 func _check_words_on_a_hidden_node_are_not_yet_shown() -> void:
 	var keep_going: Button = Button.new()
 	keep_going.name = "KeepGoing"
@@ -1071,7 +1014,6 @@ func _check_words_on_a_hidden_node_are_not_yet_shown() -> void:
 	if asked_for.get("met") != true or asked_for.get("include_hidden") != true:
 		_fail("and count when hidden ones are asked for: %s" % str(asked_for))
 
-	# Shown a moment into the wait, which is the thing being waited for.
 	var showing: Callable = func() -> void:
 		await process_frame
 		await process_frame

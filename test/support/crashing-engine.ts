@@ -153,15 +153,8 @@ export async function crashingAfterTheRealEngine(): Promise<string> {
 let built: string | null = null;
 
 /**
- * A program standing in for the engine, started in place of it. The first start whose arguments
- * hold GDH_CRASH_WHEN prints the banner and exits with GDH_CRASH_STATUS, which defaults to
- * 0xC06D007F. Every start is noted in GDH_CRASH_MARKER's log. Any other start hands its arguments to
- * GDH_REAL_ENGINE where that is set, or prints the banner and ends, or with GDH_HOLD stays up. With
- * GDH_DENY_AFTER=n the start that is the n-th noted denies every later start of the program to its
- * user. With GDH_CRASH_AFTER_MS the crash comes that many milliseconds in, and with GDH_CHATTY it prints a line past the banner, and with GDH_SILENT it prints nothing.
- * With GDH_CRASH_AFTER_REAL and GDH_REAL_ENGINE the crashing start runs the real engine to its end
- * first, so its work and its doc cache are written, and then exits with the status.
- * `--version` is the real engine's answer, or a Godot version.
+ * A stand-in engine driven by GDH_* variables: GDH_CRASH_WHEN picks the start that crashes with
+ * GDH_CRASH_STATUS, GDH_CRASH_MARKER logs every start. The other GDH_* names are read in the code.
  */
 export async function crashingEngine(): Promise<string> {
   if (built !== null) {

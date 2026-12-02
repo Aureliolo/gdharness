@@ -1,15 +1,8 @@
 /**
  * `bun audit --prod`, retried when the advisory service did not answer.
  *
- * The audit asks registry.npmjs.org for advisories, so it fails in two quite different ways and
- * `bun audit` exits 1 for both: a dependency with a known vulnerability, and the service being
- * briefly unavailable. Those want opposite treatment, and the workflows ran the command bare, so a
- * 503 read as a failed audit and stopped a build.
- *
- * The one thing it must never do is pass because the service was unreachable. An audit that cannot
- * reach the advisories has not cleared anything, and reporting that as a clean run is the failure
- * mode worth avoiding above the inconvenience of a stopped build. So an outage is retried, and if
- * the answer never comes the run still fails and says which of the two it was.
+ * An outage must never pass as a clean audit: it is retried, and if no answer comes the run still
+ * fails and says which of the two it was.
  */
 
 import { spawnSyncHidden } from '../src/spawn.js';
@@ -19,14 +12,8 @@ const ATTEMPTS = 4;
 /**
  * Whether this failure is the service rather than the dependencies.
  *
- * Read off the transport rather than off the absence of findings, because a clean audit and an
- * unreachable one both name no advisory, so "printed nothing" cannot tell them apart.
- *
- * The status code is only read as one on a line that also says `error`, which is narrower than it
- * looks necessary and is not: a package at version 1.502.0 puts a bare `502` between two word
- * boundaries, so a status matched anywhere in the output reads a genuine advisory as an outage and
- * waits it out instead of failing the build. Getting that backwards is the cheap direction. Getting
- * the other one backwards ships a release having cleared nothing.
+ * A status code counts only on a line that also says `error`: a package at version 1.502.0 holds a
+ * bare `502`, and reading that as an outage would wait out a genuine advisory.
  */
 export function serviceDidNotAnswer(output: string): boolean {
   const status = /^.*\berror\b.*?[\s-]\b(?:408|429|5\d\d)\b.*$/im;

@@ -7,11 +7,9 @@ import { runHidden as run } from './spawn.js';
 import { WindowsAskFailure } from './windows-ask.js';
 
 /**
- * When each of [param pids] started, as milliseconds, for the ones the platform will say.
- *
- * One question for all of them, because a bench that fans out announces a game per worker, and on
- * Windows each question is a query of its own. A pid left out of the answer is one the platform
- * would not say about, which is not the same as one that has gone and is never read as it.
+ * When each of [param pids] started, as milliseconds, for the ones the platform will say. One
+ * question for all of them, since on Windows each is a query of its own. A pid left out is one the
+ * platform would not say about, never read as gone.
  */
 export async function startTimesOf(pids: readonly number[]): Promise<Map<number, number>> {
   const began = new Map<number, number>();
@@ -32,9 +30,9 @@ export async function startTimesOf(pids: readonly number[]): Promise<Map<number,
     if (process.platform === 'linux') {
       return await linuxStartTimes(pids);
     }
-    // Read whatever ps printed rather than its exit status: a pid among these that has gone makes
-    // ps exit non-zero after printing the rest, and the rest is the answer. In the C locale, since
-    // lstart is a date in words and the words are the ones Date.parse reads.
+    // Read whatever ps printed rather than its exit status: a pid that has gone makes ps exit
+    // non-zero after printing the rest. In the C locale, since lstart is a date in words Date.parse
+    // reads.
     const said = await printedBy('ps', ['-p', pids.join(','), '-o', 'pid=,lstart='], {
       ...process.env,
       LC_ALL: 'C',
@@ -53,18 +51,9 @@ export async function startTimesOf(pids: readonly number[]): Promise<Map<number,
 }
 
 /**
- * When each of [param pids] started, on Linux, as milliseconds, for the ones whose entry under /proc
- * can be read: the boot time the kernel gives in whole seconds, plus the start in ticks after it, as
- * psutil's create_time() reads it.
- *
- * Never late, and early by up to a second for the boot time's cut and a tick for the start's, as
- * [method linuxStartEarliest] answers. A CI runner dated one 1008 ms early. The same number in every
- * process that asks, since the boot time is the kernel's. `ps -o lstart` adds the same two and then
- * cuts the sum to the second,
- * up to two seconds early: on a CI runner the process a game restarted itself into was dated before
- * the run that made it had begun, past the second a comparison allows, and refused as older than the
- * run. A boot instant worked out as now less the uptime is finer, but each process works out its own
- * a few milliseconds apart, and a start one server noted and another compares has to be one number.
+ * When each of [param pids] started, from /proc: boot time in whole seconds plus the start in
+ * ticks, as psutil reads it. Never late, early by up to a second plus a tick ([method
+ * linuxStartEarliest]). `ps -o lstart` cuts again, up to two seconds early.
  */
 async function linuxStartTimes(pids: readonly number[]): Promise<Map<number, number>> {
   const began = new Map<number, number>();
@@ -85,8 +74,8 @@ async function linuxStartTimes(pids: readonly number[]): Promise<Map<number, num
     } catch {
       continue;
     }
-    // After the name, which is in brackets and can hold spaces and brackets of its own. The start is
-    // the twenty-second field, and the state after the name the third.
+    // After the name, which is in brackets and can hold spaces and brackets. The start is the
+    // twenty-second field, and the state after the name the third.
     const ticks = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19]);
     if (Number.isInteger(ticks) && ticks >= 0) {
       began.set(pid, booted + Math.round((ticks * 1000) / hertz));
@@ -97,7 +86,7 @@ async function linuxStartTimes(pids: readonly number[]): Promise<Map<number, num
 
 /**
  * The most [method linuxStartTimes] can date a start early, in milliseconds: just under a second
- * for the boot time, cut to the second, and just under a tick for the start, cut to the tick.
+ * for the boot time and just under a tick for the start.
  */
 export async function linuxStartEarliest(): Promise<number> {
   return 1000 + Math.ceil(1000 / ((await ticksPerSecond()) ?? 100));
@@ -105,7 +94,6 @@ export async function linuxStartEarliest(): Promise<number> {
 
 let ticksAnswered: number | undefined;
 
-/** The ticks a second /proc counts starts in, asked once it has been answered. */
 async function ticksPerSecond(): Promise<number | null> {
   if (ticksAnswered !== undefined) {
     return ticksAnswered;
@@ -122,7 +110,6 @@ async function ticksPerSecond(): Promise<number | null> {
   return null;
 }
 
-/** What [param command] printed to stdout, whatever it exited with. */
 function printedBy(command: string, args: readonly string[], env: NodeJS.ProcessEnv): Promise<string> {
   return run(command, args, { timeout: ASK_TIMEOUT_MS, env }).then(
     ({ stdout }) => stdout,
@@ -134,31 +121,23 @@ function printedBy(command: string, args: readonly string[], env: NodeJS.Process
 }
 
 /**
- * Long enough for the operating system to list every process on a machine that is busy. A stop
- * that asked for the children waits on this once, before the run is ended.
+ * Long enough for the operating system to list every process on a busy machine. A stop that asked
+ * for the children waits on this once.
  */
 const ASK_TIMEOUT_MS = 15_000;
 
-/** One process as the operating system lists it: whose child it is, and what it was started as. */
 interface ListedProcess {
   readonly parent: number;
-  /** The whole command line, or empty where the platform will not show it. */
   readonly command: string;
-  /** When it started, as milliseconds, where the platform lists that with the rest. */
   readonly startedAt?: number;
 }
 
-/** Every process the operating system lists right now, by pid. */
 export type ProcessTree = ReadonlyMap<number, ListedProcess>;
 
 /**
- * The whole process table, taken in one ask: parent links and command lines.
- *
- * Asked of the operating system rather than of the announcements, because being a game of the
- * project is what a stranger's bench also is, and being under this run's process is the property a
- * stranger's bench cannot have. One ask rather than one per process, because a bench with thirty
- * workers is thirty children and on Windows every ask is a query of its own. Undefined when the
- * platform will not say, which the caller reports rather than reads as an empty machine.
+ * The whole process table in one ask: parent links and command lines. Asked of the OS because being
+ * under this run's process is something a stranger's bench cannot have. One ask, since on Windows
+ * each is a query. Undefined when the platform will not say.
  */
 export async function processTree(): Promise<ProcessTree | undefined> {
   try {
@@ -176,7 +155,6 @@ export async function processTree(): Promise<ProcessTree | undefined> {
 
 let lastListingFailure: string | undefined;
 
-/** The clause for how a listing's process ended: killed at the budget, by a signal, with a code, or none of these. */
 function howTheListingEnded(failed: {
   readonly killed?: boolean;
   readonly signal?: string | null;
@@ -192,11 +170,8 @@ function howTheListingEnded(failed: {
 }
 
 /**
- * What stopped a listing, as one clause naming what was asked and how it failed: not answered in
- * time, the helper gone, refused, killed at the budget, ended by a signal, or exited with a code and
- * a line on stderr. The error's own message was "Command failed:" and the command, which a timeout
- * and a query the system refused both produce, so a failure on a busy machine could not be put down
- * to either.
+ * What stopped a listing, as one clause naming what was asked and how it failed. The error's own
+ * message is "Command failed:" and the command, which a timeout and a refusal both produce.
  */
 export function listingFailure(error: unknown): string {
   if (error instanceof WindowsAskFailure || error instanceof ProcessTableUnbuilt) {
@@ -219,18 +194,16 @@ export function listingFailure(error: unknown): string {
 }
 
 /**
- * Why the last [method processTree] came back empty, or undefined when it did not. Kept because an
- * answer of "the platform would not list its processes" with nothing behind it left a failure on a
- * loaded runner with no way to tell a timeout from a refusal.
+ * Why the last [method processTree] came back empty, or undefined when it did not. Kept so a
+ * failure on a loaded runner shows a timeout from a refusal.
  */
 export function whyTheProcessTreeFailed(): string | undefined {
   return lastListingFailure;
 }
 
 /**
- * [param printed] as `pid ppid command...` per line, into a tree, or as `pid ppid started
- * command...` when [param started] says the third column is when each process began. Lines that
- * are not that are skipped.
+ * [param printed] as `pid ppid command...` per line into a tree, or `pid ppid started command...`
+ * when [param started] says so. Other lines are skipped.
  */
 export function parseProcessTable(printed: string, started = false): ProcessTree {
   const tree = new Map<number, ListedProcess>();
@@ -261,21 +234,9 @@ export function parseProcessTable(printed: string, started = false): ProcessTree
 }
 
 /**
- * Whether [param child]'s link to [param parent] in [param tree] is to the process that started
- * it, rather than to a number that process left behind.
- *
- * Windows keeps a dead parent's number on its orphans, and hands the number out again: a bench
- * started on a runner that had just run a suite was listed with four children it never opened,
- * left there by whatever had held its number before, and a stop asked to end its workers named
- * them as processes it could not account for. A child cannot have started before its parent, so a
- * link to a parent that began later is to the number and not to the process. Only judged where
- * the listing says when each began. POSIX hands an orphan to init the moment its parent goes, so
- * its links are never stale and its listing carries no times.
- *
- * A parent that has gone is not listed, so its start is [param since] when the caller knows it: a
- * run's game is asked about after it ended, and without a start to hold them against, the orphans
- * of an earlier holder of its number were listed as the run's, which they had been refused as
- * while it lived.
+ * Whether [param child]'s link to [param parent] is to the process that started it. Windows keeps a
+ * dead parent's number on its orphans and reuses it, and a child cannot start before its parent.
+ * Judged only where start times are listed. A gone parent's start is [param since].
  */
 function linked(tree: ProcessTree, child: number, parent: number, since?: number): boolean {
   const from = tree.get(child);
@@ -290,12 +251,9 @@ function linked(tree: ProcessTree, child: number, parent: number, since?: number
 }
 
 /**
- * Whether [param listed] is the console host Windows starts for a console program given a console
- * with no window, which is how every process here is started. It is listed as that program's child,
- * but it is the program's console rather than anything the program started, and it ends with the
- * last process using it: a stop that named one as a child left running, or ended it, would be wrong
- * about what the run had started. Known by its path in the system directory rather than its name,
- * since anything can be called conhost.exe.
+ * Whether [param listed] is the console host Windows starts for a console program. It is the
+ * program's console, not something it started, and ends with the last user of it. Known by its
+ * system-directory path, since anything can be called conhost.exe.
  */
 function isConsoleHost(listed: ListedProcess): boolean {
   const executable = commandLineWords(listed.command)[0];
@@ -311,10 +269,6 @@ function isConsoleHost(listed: ListedProcess): boolean {
   );
 }
 
-/**
- * The processes whose parent is [param pid], as [param tree] has them, console hosts aside, with
- * [param since] as [method linked] takes it.
- */
 function childrenIn(tree: ProcessTree, pid: number, since?: number): number[] {
   const children: number[] = [];
   for (const [child, listed] of tree) {
@@ -326,14 +280,9 @@ function childrenIn(tree: ProcessTree, pid: number, since?: number): number[] {
 }
 
 /**
- * Every process under [param pid], to any depth, nearest first.
- *
- * A game that fans out with OS.create_process is its workers' parent, and only for as long as it
- * lives: ending it reparents them, to init on POSIX, so the tree has to be read while the parent
- * is still there. To any depth because the process a run holds is not always the game: a console
- * wrapper on Windows starts the engine as its child, and the engine's workers are the wrapper's
- * grandchildren. [param since] is when [param pid] began, for when it may have gone. Every process
- * below it was found listed, with its own start.
+ * Every process under [param pid], to any depth, nearest first. Ending a game reparents its
+ * workers, so read the tree while the parent is there. A Windows console wrapper starts the engine
+ * as its child. [param since] is when [param pid] began, for when it may have gone.
  */
 export function descendantsIn(tree: ProcessTree, pid: number, since?: number): number[] {
   const found: number[] = [];
@@ -357,8 +306,7 @@ export function descendantsIn(tree: ProcessTree, pid: number, since?: number): n
 
 /**
  * The processes between [param pid] and [param root] in [param tree], nearest first, [param root]
- * itself included when it is reached and neither end otherwise. A chain that leaves the tree or
- * loops ends where it does.
+ * included when reached. A chain that leaves the tree or loops ends where it does.
  */
 export function ancestorsIn(tree: ProcessTree, pid: number, root: number): number[] {
   const chain: number[] = [];
@@ -377,26 +325,21 @@ export function ancestorsIn(tree: ProcessTree, pid: number, root: number): numbe
   return chain;
 }
 
-/** What a command line says a process is: the executable it runs and the project it was pointed at. */
 export interface CommandLineRead {
-  /** The executable's own name, without its directory. Empty when the line is. */
   readonly executable: string;
-  /** What followed `--path`, or null when nothing did. */
   readonly projectPath: string | null;
-  /** Whether the line asks for the editor, which a game is never given. */
   readonly editor: boolean;
   /**
-   * The option that makes this run one job that quits, such as `--import`, or null when it has
-   * none. Such a run loads the editor and its plugins, plays nothing and is nobody's editor.
+   * The option that makes this run one job that quits, such as `--import`, or null. Such a run
+   * loads the editor and plugins, plays nothing and is nobody's editor.
    */
   readonly oneShot: string | null;
 }
 
 /**
- * The engine's options that make a run do one job and quit: import, export, write documentation,
- * run a script, convert, dump or validate an API, or load and quit. An editor plugin is handed none
- * of them (OS.get_cmdline_args() answered ["--editor"] under --import and under --quit-after alike,
- * measured on 4.7.2), so whether a run that connects is an editor is read here from its command line.
+ * The engine's options that make a run do one job and quit. An editor plugin is handed none of them
+ * (`OS.get_cmdline_args()` answered ["--editor"] under --import and --quit-after alike, measured on
+ * 4.7.2), so whether a connecting run is an editor is read from its command line.
  */
 const ONE_SHOT_OPTIONS: ReadonlySet<string> = new Set([
   '--import',
@@ -421,25 +364,19 @@ const ONE_SHOT_OPTIONS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Godot's Windows console build, by name: `X_console.exe` is a wrapper that starts `X.exe` beside
- * it as its child and forwards the console to it, so the wrapper is never the game.
+ * Godot's Windows console build: `X_console.exe` starts `X.exe` beside it as its child and forwards
+ * the console, so the wrapper is never the game.
  */
 export const CONSOLE_WRAPPER = /_console(\.exe)?$/i;
 
-/** The program [param executable] starts when it is a console wrapper, else [param executable] itself. */
 export function plainEngineOf(executable: string): string {
   return executable.replace(CONSOLE_WRAPPER, '$1');
 }
 
 /**
  * The editors of [param projectPath] in [param tree], read off their command lines: a Godot
- * executable given `--path` on the project and the editor flag, without an option that makes it
- * one job that quits, and not the console wrapper, which forwards to an editor listed beside it.
- *
- * Read from the process table because an editor that has not reached the bridge yet is known to
- * nothing else. A restart interrupted by a reconnect launched one and its server was ended before
- * it connected. The next server, seeing nothing connected and no restart owed, opened a second on
- * the same project and the same language server port.
+ * executable with `--path` and the editor flag, not one-shot, not the console wrapper. Read from
+ * the table because an editor not yet at the bridge is known to nothing else.
  */
 export function editorsOfProjectIn(tree: ProcessTree, projectPath: string): number[] {
   const found: number[] = [];
@@ -459,19 +396,12 @@ export function editorsOfProjectIn(tree: ProcessTree, projectPath: string): numb
   return found.toSorted((a, b) => a - b);
 }
 
-/** A word that is a scene, script or resource given to the engine, which ends a directory read off an unquoted line. */
 const RESOURCE_FILE = /\.(?:tscn|scn|gd|tres|res)$/i;
 
 /**
- * [param command] read the way the engine reads its own: the executable first, then `--path` and
- * the directory after it. Quoted where the platform quotes, which Windows does and `ps` does not,
- * so a directory with spaces in it is taken up to the next argument-shaped word rather than the
- * next space, and a quoted one as far as its closing quote.
- *
- * Only as far as the first `--` or `++`, because the engine passes everything after either to the
- * game and reads none of it: a game given `-e` there is not an editor, and one given `--path` is
- * not pointed anywhere. And with `%20` read as a space, which is how the editor writes a project path with
- * spaces in it onto the game it plays, and how the engine reads it back.
+ * [param command] read as the engine reads its own: executable, then `--path` and its directory,
+ * which runs to the next argument-shaped word where the platform does not quote (not Windows). Only
+ * up to `--` or `++`, which the engine passes to the game. `%20` is a space.
  */
 export function readCommandLine(command: string): CommandLineRead {
   const all = commandLineWords(command);
@@ -488,7 +418,6 @@ export function readCommandLine(command: string): CommandLineRead {
   };
 }
 
-/** The absolute directory the [param words] after `--path` name in [param command], or null for a relative one. */
 function pathAfter(words: readonly string[], command: string): string | null {
   const taken: string[] = [];
   for (const word of words) {
@@ -496,23 +425,21 @@ function pathAfter(words: readonly string[], command: string): string | null {
       break;
     }
     taken.push(word);
-    // A line with a quote is Windows's own, where the directory is the one word the quotes or
-    // the next space ended. Anywhere else the words are an unquoted list and a directory with
-    // spaces in it runs on to the next argument-shaped word.
+    // A line with a quote is Windows's own, where the directory ends at the quote or next space.
+    // Elsewhere an unquoted directory with spaces runs on to the next argument-shaped word.
     if (command.includes('"')) {
       break;
     }
   }
   const named = taken.join(' ').replaceAll('%20', ' ');
-  // A relative directory is relative to the folder the process was started in, which no command
-  // line holds, so it names no project that can be told from this process's own folder.
+  // A relative directory is relative to the process's start folder, which no command line holds.
   return /^(?:[\\/]|[A-Za-z]:[\\/])/.test(named) ? named : null;
 }
 
 /**
- * The option that makes process [param pid] one job that quits, null when its command line has
- * none, or undefined when the platform would not say or no such process is listed. Read when an
- * editor connects without a server's mark, to tell a gate's import from somebody's editor.
+ * The option that makes process [param pid] one job that quits, null when it has none, or undefined
+ * when the platform would not say. Read when an editor connects without a server's mark, to tell a
+ * gate's import from somebody's editor.
  */
 export async function oneShotOptionOf(pid: number): Promise<string | null | undefined> {
   const tree = await processTree();

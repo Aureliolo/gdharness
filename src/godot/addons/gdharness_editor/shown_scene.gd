@@ -1,29 +1,17 @@
 @tool
 extends RefCounted
-## A scene brought to the front of the editor for one call, confirmed there, given its frames and
-## left as found.
-##
-## The editor lays a scene out and runs its @tool scripts over the frames after it opens, so a save
-## or a picture taken in the frame of the open holds a scene not yet in its shape. A switch the
-## editor makes of its own, such as a restored session putting an earlier tab back when its first
-## scan ends, can also take the scene out of the front after the open. Both are why each step
-## waits, and why the scene is confirmed in front before it is used.
+## The editor lays a scene out and runs its @tool scripts over the frames after it opens, and can
+## switch tabs of its own, so each step waits and the scene is confirmed in front before it is used.
 
 const GdhSceneFile = preload("scene_file.gd")
-## Frames let pass after each step: the first lays the screen out, and the next run the redraws
-## and layouts the scene's @tool scripts queued as they entered the tree.
+## The first frame lays the screen out, the next run the redraws and layouts the @tool scripts
+## queued.
 const SETTLING_FRAMES: int = 3
-## How many times the scene is opened again when the editor does not keep it in front.
 const OPEN_ATTEMPTS: int = 3
 
-## What the one call showing a scene holds, built at first use.
 static var _held: GdhHeld = null
 
 
-## Brings [param scene_path] to the front for a call that [param label] names, and
-## answers a refusal, or "" once the scene is in front. The editor turns other calls away until
-## [method leave] runs. A scene the editor does not keep in front through [constant OPEN_ATTEMPTS]
-## opens is left again before the refusal.
 static func show(scene_path: String, label: String) -> String:
 	var held: GdhHeld = _hold()
 	held.label = label
@@ -49,8 +37,6 @@ static func show(scene_path: String, label: String) -> String:
 	return refusal
 
 
-## Lets [constant SETTLING_FRAMES] frames pass, then every frame while the editor scans, imports
-## or runs a task.
 static func settled() -> void:
 	var tree: SceneTree = Engine.get_main_loop() as SceneTree
 	for frame: int in SETTLING_FRAMES:
@@ -64,21 +50,16 @@ static func settled() -> void:
 		await tree.process_frame
 
 
-## Whether the scene in front of the editor is [param scene_path].
 static func in_front(scene_path: String) -> bool:
 	return _front_path() == scene_path
 
 
-## What the editor holds a scene in front for, or "" when it shows none.
 static func doing() -> String:
 	return _hold().label
 
 
-## Leaves the editor as [method show] found it, and answers whether it did. A scene [method show]
-## opened is opened again while the editor has switched away, at most [constant OPEN_ATTEMPTS]
-## times, and closed in the frame that confirms it in front, since a close of any other tab would
-## drop that tab's unsaved edits without a prompt. The tab that was in front comes back after.
-## False only when that scene is still open.
+## A scene [method show] opened is closed in the frame that confirms it in front, since closing any
+## other tab would drop its unsaved edits without a prompt.
 static func leave() -> bool:
 	var held: GdhHeld = _hold()
 	await settled()
@@ -99,9 +80,7 @@ static func leave() -> bool:
 	return not still_open
 
 
-## {} when [param scene_path] is open in the editor or loads as a scene, otherwise the refusal.
 ## The editor answers a scene that does not load with a dialog that stays up, so it is not asked.
-## [param for_writing] says whether the call writes: a read answers a gone file in a read's words.
 static func loads(scene_path: String, for_writing: bool) -> Dictionary:
 	if EditorInterface.get_open_scenes().has(scene_path):
 		return {}
@@ -135,13 +114,8 @@ static func _hold() -> GdhHeld:
 	return _held
 
 
-## What the call showing a scene holds.
 class GdhHeld:
-	## What the call is doing, or "" when none shows a scene.
 	var label: String = ""
-	## The scene shown.
 	var scene: String = ""
-	## The scene that was in front before.
 	var previous: String = ""
-	## Whether the scene was closed before it was shown.
 	var opened: bool = false

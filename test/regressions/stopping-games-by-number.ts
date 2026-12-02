@@ -41,13 +41,8 @@ import { slotCountForEngines } from '../support/slots.js';
 import { sweep } from '../support/sweep.js';
 
 /**
- * A stop that signalled nothing says so in the fields a caller reads, and so does a start.
- *
- * The stop refuses to signal a pid that no longer answers as the process the run was started as,
- * and said so only in a warning among the entries, beside `stopped: true`, an `endedPid` and a
- * note saying the process was ended. Reported by game-b: the game went on running after two
- * stops that both said it had been ended. A refusal needs a recycled pid to reach through a
- * server, which no fixture can arrange, so the verdict is rendered for every ending instead.
+ * A stop that signalled nothing says so in the fields a caller reads, and so does a start. A refusal
+ * needs a recycled pid, which no fixture can arrange, so the verdict is rendered for every ending.
  */
 export function testAStopThatSignalsNothingSaysSo(): void {
   const refused = stopVerdict({
@@ -181,11 +176,8 @@ export function testAStopThatSignalsNothingSaysSo(): void {
 }
 
 /**
- * A game given `-e` or `--editor` as its own argument is not an editor.
- *
- * The identity check refuses a process whose command line carries the editor flag, and read the
- * whole line, so a run started with `args: ["-e"]`, which the engine puts after `--` for the game,
- * could never be stopped: it read as the editor of its own project.
+ * A game given `-e` or `--editor` as its own argument is not an editor. The identity check reads the
+ * whole command line, where the engine puts the game's args after `--`.
  */
 export function testAGamesOwnArgumentsDoNotMakeItAnEditor(): void {
   const project = join(tmpdir(), 'identity-project');
@@ -259,10 +251,8 @@ export function testAGamesOwnArgumentsDoNotMakeItAnEditor(): void {
 
 /**
  * A game a stop is asked to end by its number is judged from its announcement and its command line.
- *
- * There is no record of how such a game was started, so the judgement is stricter than a run's:
- * the whole command line, this project's engine run with no editor flag, and a start no later than
- * the announcement allows. Every way it can fail is a way a number can belong to something else.
+ * With no record of its start the judgement is stricter than a run's, since the number may belong
+ * to something else.
  */
 export function testAnAnnouncedGameIsJudgedBeforeItIsEnded(): void {
   const project = join(tmpdir(), 'announced-project');
@@ -313,16 +303,8 @@ export function testAnAnnouncedGameIsJudgedBeforeItIsEnded(): void {
 }
 
 /**
- * Another project's run leaves ours stoppable, by the server that started it and by the next.
- *
- * When every run on the machine wrote one note, a run started for another project overwrote ours.
- * The server that started ours then checked the pid against that note, found another project's
- * run, and signalled nothing. A server started after a reconnect found no run of ours at all.
- * Reported by game-a and by game-b, whose sessions run side by side.
- *
- * The other project's run is written into its own note. Then one run of ours is stopped by a
- * server that never saw it start, and a second by the server that started it with its own note
- * gone, which leaves only what that server holds to say the pid is still the run.
+ * Another project's run leaves ours stoppable, by the server that started it and by the next. Runs
+ * once shared one note, so another project's run overwrote ours and the pid check signalled nothing.
  */
 export async function testAnotherProjectsRunLeavesOursStoppable(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -563,18 +545,8 @@ export async function testARunCanBeStartedOnAnotherEngine(): Promise<void> {
 }
 
 /**
- * A game of this project that no note names is ended by its number, and nothing else is.
- *
- * A server before a reconnect that left no note, which every server before per-project notes could
- * do by having its note overwritten, left a game the next server could see announced and could not
- * end: `editor_run stop` took no pid, and the refusal told the caller to end it by hand. Reported
- * by game-a, who ended it by asking it to quit through runtime_invoke, which a game
- * held at a breakpoint would not have answered.
- *
- * The run is started and its server killed, and the note is taken away, so the next server finds
- * the game only by its announcement. A stop without the number is refused and names it. A number
- * that is not a game of this project is refused and signals nothing, and so is one announced for
- * this project whose process is not its engine. The game's number ends it.
+ * A game of this project that no note names is ended by its number, and nothing else is. A stop
+ * without the number is refused naming it, as is a number that is not this project's engine.
  */
 export async function testAGameNoNoteNamesIsStoppedByItsNumber(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -737,12 +709,8 @@ export async function testAGameNoNoteNamesIsStoppedByItsNumber(): Promise<void> 
 
 /**
  * A server of one project, with no editor connected, reaches the games of another project a call
- * names. Such a call looked among the server's own project's games unless an editor of another
- * project was connected, so a stop by number refused a worktree's game that editor_status listed.
- *
- * A server of the game's project starts it and is killed, and its note is taken away. A server of
- * another project then names the game's project: a stop without a number names the number, a start
- * says the game was already running, and the number with the project ends it.
+ * names. A stop without a number names it, a start says the game was already running, and the number
+ * with the project ends it.
  */
 export async function testAStopByNumberReachesAnotherProjectsGameWithNoEditor(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -858,9 +826,8 @@ export async function testAStopByNumberReachesAnotherProjectsGameWithNoEditor():
 
 /**
  * A stop by the number of this project's own game that names another project says the number is
- * this project's game and the call names another one. The server holds no run at that point, and
- * the wording for a held run of another project told of a run it did not hold. Checked with no
- * editor, with an editor of this project and with one and no project of the server's own.
+ * this project's game and the call names another one. Checked with no editor, with an editor of
+ * this project and with one and no project of the server's own.
  */
 export async function testAStopByNumberNamingAnotherProjectSaysWhoseGameItIs(): Promise<void> {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-number-names-'));

@@ -38,8 +38,8 @@ func _open(scene_path: String, for_writing: bool) -> Array:
 	return [scene, scene.open(scene_path, for_writing)]
 
 
-## Whether each of [param names] reads the same off [param saved] as off [param node], answering
-## the first that does not, or "".
+## Whether each of [param names] reads the same off [param saved] as off [param node], answering the
+## first that does not, or "".
 func _kept(scene: GdhSceneFile, saved: Node, node: Node, names: Array) -> String:
 	var at: String = scene.path_of(node)
 	var copy: Node = saved.get_node_or_null(at)
@@ -50,8 +50,8 @@ func _kept(scene: GdhSceneFile, saved: Node, node: Node, names: Array) -> String
 		var loaded: Variant = _properties.read_at(copy, property)
 		var given: Variant = _properties.read_at(node, property)
 		if not scene.kept(saved, loaded, given) and not _same_turn(copy, node, property):
-			# The file holds it, and the copy's own script set it again as the copy loaded, as it
-			# will wherever the scene loads. An editor saves the same.
+			# The file holds it and the copy's own script set it again on load, as it will wherever
+			# the scene loads.
 			if scene.stores(at, property, given):
 				var on: Dictionary = scene.loads_as.get_or_add(at, {})
 				if GdhHeadlessCheck.untooled(copy.get_script()):
@@ -69,8 +69,8 @@ func _kept(scene: GdhSceneFile, saved: Node, node: Node, names: Array) -> String
 
 
 ## Whether [param property] turns 3D nodes [param copy] and [param node] the same way. A scene
-## stores a turn as a basis, which reads back as one of several angles for it: a half turn given as
-## pi on one axis can read back as -pi, or as pi on the other two.
+## stores a turn as a basis, which reads back as one of several angles: a half turn on one axis can
+## read back as -pi, or as pi on the other two.
 func _same_turn(copy: Node, node: Node, property: String) -> bool:
 	if not (copy is Node3D and node is Node3D):
 		return false
@@ -81,9 +81,8 @@ func _same_turn(copy: Node, node: Node, property: String) -> bool:
 	return loaded.basis.is_equal_approx(given.basis)
 
 
-## [param node]'s stored properties as a read answers them. A property holding a node is answered
-## as the path to it: the copy read here is never in the tree, and an object description named a
-## node that was freed when the call ended.
+## [param node]'s stored properties as a read answers them. A property holding a node is answered as
+## its path: the copy read here is never in the tree, and a description would name a freed node.
 func _properties_of(node: Node, include_defaults: bool, set_here: Dictionary) -> Dictionary:
 	var script: Script = node.get_script()
 	var scripted: Dictionary = {}
@@ -153,8 +152,8 @@ func _inherited(args: Dictionary) -> Dictionary:
 	)
 
 
-## The res:// path [param args] give under [param argument] for a new scene, given .tscn when it
-## has no extension, or "".
+## The res:// path [param args] give under [param argument] for a new scene, .tscn added when it has
+## no extension, or "".
 func _new_scene_path(args: Dictionary, argument: String = "scenePath") -> String:
 	var scene_path: String = GdhSceneFile.res_path(str(args.get(argument, "")))
 	if scene_path == "res://":
@@ -186,8 +185,8 @@ func _create_of_a_class(args: Dictionary) -> Dictionary:
 		return { "ok": false, "error": made["error"] }
 	root_node_type = str(made["type"])
 	script_path = str(made["script"])
-	# A class that is not a node went into a Node variable, which is a runtime error the caller
-	# heard about only as "Invalid tool result".
+	# A class that is not a node would go into a Node variable, a runtime error the caller sees only
+	# as "Invalid tool result".
 	if (
 		not ClassDB.class_exists(root_node_type)
 		or not ClassDB.is_parent_class(root_node_type, "Node")
@@ -243,8 +242,6 @@ func _create_of_a_class(args: Dictionary) -> Dictionary:
 	return answer
 
 
-## Puts the script at [param full_script_path] on the new scene's [param root]. Answers why it
-## cannot be, or "".
 static func _script_on_root(root: Node, full_script_path: String) -> String:
 	var found: Variant = GdhSceneFile.script_at(full_script_path)
 	if found is String:
@@ -318,9 +315,8 @@ func add_node(args: Dictionary) -> Dictionary:
 		return scene.refuse(barred)
 
 	# In the tree before its properties, so a property holding a node can find it by path. The
-	# script goes on once the node is in place, as an add and then a set of the script would put
-	# it. What the parent gives the node, such as a Container's layout mode, is then what the node
-	# held before its script, and only what the script's _init changed is put back.
+	# script goes on once the node is in place, as an add then a set would, so what the parent gives
+	# the node counts as held before the script.
 	var new_node: Node = GdhPlacing.made(packed, node_type)
 	new_node.name = node_name
 	parent.add_child(new_node)
@@ -360,8 +356,8 @@ func add_node(args: Dictionary) -> Dictionary:
 	return answer
 
 
-## [param node_type] as an engine class, or as a class_name script's base class with that script,
-## as {type, script}. {error} says why a named class is neither. An empty type stays as it is.
+## [param node_type] as an engine class, or as a class_name script's base class with that script, as
+## {type, script}. {error} says why a named class is neither. An empty type stays as it is.
 static func _resolved_class(node_type: String) -> Dictionary:
 	if node_type.is_empty() or ClassDB.class_exists(node_type):
 		return { "type": node_type, "script": null }
@@ -535,9 +531,9 @@ static func _connections_with(scene: GdhSceneFile, at: String) -> Array[Dictiona
 	return cut
 
 
-## The editor's Change Type: the node at nodePath is made again as nodeType. It keeps its name,
-## place, children, groups, the connections from and to it, the node values naming it and every
-## value it stores that the new type has.
+## The editor's Change Type: the node at nodePath is made again as nodeType, keeping its name,
+## place, children, groups, connections, the node values naming it and every stored value the new
+## type has.
 func change_node_type(args: Dictionary) -> Dictionary:
 	var scene_path: String = GdhSceneFile.res_path(str(args.get("scenePath", "")))
 	var node_path: String = str(args.get("nodePath", ""))
@@ -584,8 +580,8 @@ func change_node_type(args: Dictionary) -> Dictionary:
 	var unheld: Array[Dictionary] = scene.replace(was, now)
 	if class_script != null:
 		# Taken as asked once the values are carried, so a headless write keeps the script the file
-		# never held and still puts back what the script's own code changes from here. Only once
-		# the node stands in the scene, since asking reads its path there.
+		# never held and still puts back what the script's code changes. Only once the node stands
+		# in the scene, since asking reads its path there.
 		scene.asked(now, ["script"])
 	var written: Dictionary = scene.write(
 		func(saved: Node) -> String:
@@ -607,7 +603,6 @@ func change_node_type(args: Dictionary) -> Dictionary:
 	return answer
 
 
-## Sets [param key] in [param answer] to [param found] when it holds anything.
 static func _answer_if_any(answer: Dictionary, key: String, found: Array) -> void:
 	if not found.is_empty():
 		answer[key] = found
@@ -665,9 +660,8 @@ static func _type_fixed(scene: GdhSceneFile, node: Node) -> String:
 
 
 ## Gives [param now] what [param was] stores, as the editor's Change Type does: each value that is
-## not its class's default, the script first so its variables take theirs. [param class_script] is
-## the class_name script a type named, which [param now] takes instead of none. Answers the names
-## of the values [param now]'s type has no property for.
+## not its class's default, the script first so its variables take theirs. Answers the names of
+## values [param now]'s type has no property for.
 static func _carried_values(was: Node, now: Node, class_script: Script) -> Array[String]:
 	var plain: Object = ClassDB.instantiate(was.get_class())
 	if class_script != null:
@@ -694,9 +688,9 @@ static func _carried_values(was: Node, now: Node, class_script: Script) -> Array
 	return dropped
 
 
-## Moves each persistent connection from and to [param was] onto [param now], with its flags, binds
-## and unbinds. Answers each one [param now] cannot hold, a signal it lacks or a method it lacks, as
-## {sourceNodePath, signalName, targetNodePath, methodName}, which is left out.
+## Moves each persistent connection from and to [param was] onto [param now], with flags, binds and
+## unbinds. Answers each one [param now] cannot hold, as {sourceNodePath, signalName,
+## targetNodePath, methodName}, which is left out.
 static func _connections_carried(scene: GdhSceneFile, was: Node, now: Node) -> Array[Dictionary]:
 	var cut: Array[Dictionary] = []
 	var at: String = scene.path_of(was)
@@ -860,10 +854,8 @@ func _barred_copy_parent(
 	return GdhPlacing.unplaceable(target_parent, null, place)
 
 
-## Takes the unique name off each copy in [param copies] and answers those that had one, and marks
+## Takes the unique name off each copy in [param copies], answering those that had one, and marks
 ## each copy in [param made]. The original keeps its unique name, which a scene gives one node only.
-## The engine took it off the copy with a warning saying the name was claimed, and the answer did
-## not say so.
 static func _without_unique_names(copies: Dictionary, made: Dictionary) -> Array[Node]:
 	var plain: Array[Node] = []
 	for value: Variant in copies.values():
@@ -875,10 +867,9 @@ static func _without_unique_names(copies: Dictionary, made: Dictionary) -> Array
 	return plain
 
 
-## The connections the file held from [param at] or a node under it, as
-## {sourceNodePath, signalName, targetNodePath, methodName} with each end under [param at] moved
-## under [param copy_at]: those the copy gets. One an instance makes inside itself is the instanced
-## scene's, which the file does not hold.
+## The connections the file held from [param at] or a node under it, as {sourceNodePath, signalName,
+## targetNodePath, methodName} with each end under [param at] moved under [param copy_at]: those the
+## copy gets. One an instance makes inside itself is the instanced scene's.
 static func _connections_copied(
 	scene: GdhSceneFile, at: String, copy_at: String
 ) -> Array[Dictionary]:
@@ -933,7 +924,7 @@ func reparent_node(args: Dictionary) -> Dictionary:
 	)
 	var stored_before: Dictionary = GdhHeadlessCheck.stored(node)
 	# Unowned while it moves: a node taken out of the tree keeps its owner, and adding it under the
-	# new parent warned that the owner was not above it. Node.reparent warns the same way.
+	# new parent warns that the owner is not above it.
 	node.owner = null
 	old_parent.remove_child(node)
 	new_parent.add_child(node)
@@ -1001,8 +992,8 @@ func _barred_move(
 	var fixed: String = scene.fixed(node)
 	if not fixed.is_empty():
 		return fixed
-	# Removed first and then refused by add_child, the node and everything under it were saved as
-	# gone.
+	# A node under itself would be removed first and then refused by add_child, saving it and
+	# everything under it as gone.
 	if new_parent == node or node.is_ancestor_of(new_parent):
 		return "%s cannot go under %s, which is itself or inside it." % [paths[0], paths[1]]
 	var foreign: String = scene.foreign(new_parent)
@@ -1037,8 +1028,7 @@ static func _misplaced(saved: Node, old_path: String, new_path: String, index: i
 
 ## What a move of [param node] changed besides its parent, as {property: {was, now}}: the drawn
 ## properties in [param drawn_at] that read differently now, and each of [param placed] the move
-## changed that its placement does not already account for. [param stored_before] holds what the
-## node stored before it moved.
+## changed that its placement does not account for.
 func _changed_by_move(
 	node: Node, drawn_at: Dictionary, placed: Array[String], stored_before: Dictionary
 ) -> Dictionary:
@@ -1087,13 +1077,9 @@ func _note_sheared(
 	)
 
 
-## Saves the branch at nodePath as a scene of its own at newScenePath and puts an instance of that
-## scene where the branch was, as the editor's Save Branch as Scene does. The new file holds the
-## branch's nodes, values, resources, groups and the connections among them, with its root's
-## position reset as the editor resets it. The instance keeps the branch's name, place, position,
-## rotation and scale. The rest of the scene keeps what it named in the branch: the connections to
-## its nodes, the properties holding them and the %unique paths, which no longer reach a node
-## unique only in the new scene.
+## Saves the branch at nodePath as a scene of its own at newScenePath and instances it where the
+## branch was, as the editor's Save Branch as Scene does. %unique paths into the branch no longer
+## reach a node unique only in the new scene.
 func save_branch(args: Dictionary) -> Dictionary:
 	var scene_path: String = GdhSceneFile.res_path(str(args.get("scenePath", "")))
 	var node_path: String = str(args.get("nodePath", ""))
@@ -1189,8 +1175,6 @@ func save_branch(args: Dictionary) -> Dictionary:
 	return answer
 
 
-## Why a save_branch of the node at [param node_path] in the scene at [param scene_path] to
-## [param branch_path] cannot start, or "".
 static func _unbranchable(scene_path: String, node_path: String, branch_path: String) -> String:
 	if node_path.is_empty() or node_path == ".":
 		return "The root is the whole scene, which scene_create save_as copies to a new file."
@@ -1380,11 +1364,9 @@ static func _unmarked(value: Variant, instance: Node) -> Variant:
 	return value
 
 
-## Each node path and node the nodes [param inside] the branch at [param top] hold that reaches a
-## node outside it, answered under namesOutside as {nodePath, property, path, names} with nodePath
-## the holder's path in the new scene and names the node's path here. A path is kept, and names
-## that node only where the new scene is instanced as here. A node is cleared, with cleared: true,
-## since the new scene's file can only save it as a path within itself.
+## Each reference from a node [param inside] the branch at [param top] to a node outside it,
+## answered under namesOutside as {nodePath, property, path, names}. A path is kept, a node cleared
+## (cleared: true), since the new file can save only a path within itself.
 func _named_outside(
 	scene: GdhSceneFile, inside: Array[Node], top: Node, answer: Dictionary
 ) -> void:
@@ -1408,8 +1390,8 @@ func _named_outside(
 
 
 ## [param value], held by [param holder] in the branch at [param top], with each node outside the
-## branch in it cleared, each such node and each path reaching one recorded from [param record] in
-## [param named], as [whether a node was cleared, the value].
+## branch cleared, and each such node and path recorded from [param record] in [param named], as
+## [whether a node was cleared, the value].
 static func _outside_of(
 	value: Variant,
 	holder: Node,
@@ -1465,8 +1447,7 @@ static func _outside_of(
 
 ## The persistent connections between a node [param outside] the branch at [param top] and one
 ## [param inside] it, each taken off its source and answered as [source, signal, callable, flags,
-## the source's path from [param top] or "", the target's path from [param top] or ""]. The source
-## is given only when it is outside, since a node of the branch is freed with it.
+## source path from top or "", target path from top or ""].
 static func _crossing(outside: Array[Node], inside: Array[Node], top: Node) -> Array[Array]:
 	var crossing: Array[Array] = []
 	for from_inside: bool in [false, true]:
@@ -1496,10 +1477,9 @@ static func _crossing(outside: Array[Node], inside: Array[Node], top: Node) -> A
 	return crossing
 
 
-## Makes each of [param crossing], from [method _crossing], again between the node outside and the
-## node at its path below [param instance]. Answers each that the scene's file would not hold, as
-## {sourceNodePath, signalName, targetNodePath, methodName}: one from a node inside an instance is
-## saved only once the instance's children are editable.
+## Makes each of [param crossing] again between the node outside and the node below [param
+## instance]. Answers each the file would not hold, as {sourceNodePath, signalName, targetNodePath,
+## methodName}: one from inside an instance is saved only once its children are editable.
 func _rejoined(scene: GdhSceneFile, crossing: Array[Array], instance: Node) -> Array[Dictionary]:
 	var made: Array[Array] = []
 	for one: Array in crossing:
@@ -1552,9 +1532,8 @@ func _rejoined(scene: GdhSceneFile, crossing: Array[Array], instance: Node) -> A
 
 
 ## Each line of a script on a node [param inside] the branch at [param top] that names a node
-## outside it through a %unique node, which is not unique in the new scene at [param branch_path],
-## as scriptsNaming gives it with no to: {scenePath, nodePath, script, line, from}, nodePath the
-## node's path in the new scene.
+## outside it through a %unique node, which is not unique in the new scene, as scriptsNaming gives
+## it with no to.
 static func _scripts_naming_outside(
 	inside: Array[Node], top: Node, branch_path: String
 ) -> Array[Dictionary]:
@@ -1685,9 +1664,8 @@ func set_node_properties(args: Dictionary) -> Dictionary:
 	return answer
 
 
-## Whether a set gives nothing to do: no property, nothing to unset, neither of [param modes] (the
-## editable children and the placeholder mark) and none of [param groups] (those to add and those
-## to remove).
+## Whether a set gives nothing to do: no property, nothing to unset, neither of [param modes]
+## (editable children, placeholder mark) and none of [param groups] (to add and to remove).
 static func _sets_nothing(
 	properties: Dictionary, unsetting: Array[String], modes: Array, groups: Array
 ) -> bool:
@@ -1767,9 +1745,9 @@ func _instance_modes_conflict(
 	return ""
 
 
-## Sets [param editable] and [param placeholder] on [param node], each only when the call gave it.
-## What dropping its editable children dropped goes into [param dropped]. Answers why one cannot
-## be set, or "".
+## Sets [param editable] and [param placeholder] on [param node], each only when given. What
+## dropping its editable children dropped goes into [param dropped]. Answers why one cannot be set,
+## or "".
 func _apply_instance_modes(
 	scene: GdhSceneFile, node: Node, editable: Variant, placeholder: Variant, dropped: Dictionary
 ) -> String:
@@ -1833,9 +1811,9 @@ static func _note_shared(
 		answer["sharedWith"] = shared
 
 
-## The properties of [param node] that [param properties] set, without any path into one. It is
-## what the node declares, not what it answers to: a MeshInstance3D reads any name under
-## surface_material_override/0 as that slot, so a path into the slot's material read as the slot.
+## The properties of [param node] that [param properties] set, without any path into one. It is what
+## the node declares, not what it answers to: a MeshInstance3D reads any name under
+## surface_material_override/0 as that slot.
 static func _named_properties(node: Node, properties: Dictionary) -> Array[String]:
 	var declared_names: Dictionary = {}
 	for declared: Dictionary in node.get_property_list():
@@ -1893,9 +1871,8 @@ static func _note_instance_modes(
 
 
 ## Takes each of [param paths] on [param node] back to what it holds when no line of this file sets
-## it, or answers why not with nothing taken back. A value of the node's own goes back to what the
-## scene it comes from gives, or its default, and its path is put in [param followed]. Each path
-## goes into [param reverted] as the node reads it then. [param given] is what the call sets.
+## it, or answers why not with nothing taken back. A value of the node's own goes back to what its
+## source scene gives, or its default.
 func _unset_on(
 	scene: GdhSceneFile,
 	node: Node,
@@ -1945,8 +1922,8 @@ func _unset_on(
 	return ""
 
 
-## Puts under loadsAs in [param answer] each value given that the file holds and the script of the
-## node at [param at] changes as the scene loads, as it loads.
+## Puts under loadsAs in [param answer] each given value the file holds and the script of the node
+## at [param at] changes as the scene loads.
 static func _note_loads_as(answer: Dictionary, scene: GdhSceneFile, at: String) -> void:
 	var on: Dictionary = scene.loads_as.get(at, {})
 	if on.is_empty():
@@ -1979,10 +1956,9 @@ static func _note_put_back(answer: Dictionary, scene: GdhSceneFile, id: int, at:
 	GdhHeadlessCheck.move_script_set(answer, restored.keys(), at)
 
 
-## Notes under notStored each of [param named] the file saved from [param pack] does not set on the
-## node at [param at]: a set gave it the value the node has without it, so the packer leaves it out,
-## as the editor does, and it follows [param source], or its default, from then on. [param unsaved]
-## are those of them the node never stores by name.
+## Notes under notStored each of [param named] the saved file does not set on the node at [param
+## at]: the node already has the value, so the packer leaves it out, as the editor does, and it
+## follows [param source], or its default. [param unsaved] are those the node never stores by name.
 static func _note_left_out(
 	answer: Dictionary,
 	pack: PackedScene,
@@ -2041,9 +2017,8 @@ func get_node_properties(args: Dictionary) -> Dictionary:
 		return scene.refuse(scene.not_found("Node not found: " + node_path, node_path))
 
 	# Against the default the node would have in no scene: its script's for what the script
-	# declares, the class's for the rest. Compared with a bare instance of the class, every exported
-	# variable read as changed, and a value this scene sets back to the default was hidden, so the
-	# names this scene's file sets are always answered.
+	# declares, the class's for the rest. A bare instance of the class would read every exported
+	# variable as changed and hide a value this scene sets back to the default.
 	var set_here: Dictionary = scene.set_here(node)
 	var props: Dictionary = _properties_of(node, include_defaults, set_here)
 	var cells: Dictionary = GdhTilesetTools.cells_of(node)
@@ -2070,7 +2045,7 @@ func get_node_properties(args: Dictionary) -> Dictionary:
 	if GdhSceneFile.editor_serves():
 		answer["unsavedInEditor"] = GdhSceneFile.unsaved(scene_path)
 	answer.merge(cells)
-	# An empty answer read as a node with nothing on it, rather than one with nothing changed.
+	# An empty answer would read as a node with nothing on it, rather than one with nothing changed.
 	if props.is_empty() and not include_defaults:
 		answer["note"] = (
 			"Every property of this node is at its default, so none is listed. "
@@ -2079,11 +2054,9 @@ func get_node_properties(args: Dictionary) -> Dictionary:
 	return answer
 
 
-## Puts the position, rotation and scale of [param node] in [param answer] when it is a Node3D whose
-## transform they describe, as [param props] holds it. A Node3D stores only its transform, a
-## matrix, while a set takes the position, rotation and scale the inspector shows, so a node turned
-## 45 degrees down read back as nine numbers. A sheared one has no such three, and is left to its
-## transform.
+## Puts the position, rotation and scale of a Node3D in [param answer] when they describe its
+## transform. It stores only a matrix while a set takes the inspector's three, so a turned node
+## would read back as nine numbers. A sheared one is left to its transform.
 func _note_placement(answer: Dictionary, node: Node, props: Dictionary) -> void:
 	var placed: Node3D = node as Node3D
 	var rebuilt: Transform3D = Transform3D()
@@ -2091,8 +2064,8 @@ func _note_placement(answer: Dictionary, node: Node, props: Dictionary) -> void:
 		var turned: Basis = Basis.from_euler(placed.rotation, placed.rotation_order)
 		rebuilt = Transform3D(turned * Basis.from_scale(placed.scale), placed.position)
 	if placed != null and props.has("transform") and rebuilt.is_equal_approx(placed.transform):
-		# Rounded, since a node never scaled came back with a scale of 0.99999994 out of the matrix.
-		# The transform beside it is exact.
+		# Rounded, since a node never scaled comes back with a scale of 0.99999994 out of the
+		# matrix. The transform beside it is exact.
 		var step: Vector3 = Vector3.ONE * 0.00001
 		answer["placement"] = {
 			"position": _readable(node, placed.position.snapped(step)),
@@ -2101,10 +2074,9 @@ func _note_placement(answer: Dictionary, node: Node, props: Dictionary) -> void:
 		}
 
 
-## Notes in [param answer], and puts in [param props], a bus a player of [param node] names that
-## the project's layout does not have. A player's getter answers Master for one, while the file
-## keeps the name, so a player left on a renamed or removed bus read as one put on Master.
-## [param set_here] holds what the file sets, and [param at] is the node's path.
+## Notes in [param answer], and puts in [param props], a bus a player of [param node] names that the
+## project's layout does not have. A player's getter answers Master for one while the file keeps the
+## name.
 func _note_missing_bus(
 	answer: Dictionary, node: Node, props: Dictionary, set_here: Dictionary, at: String
 ) -> void:
@@ -2132,7 +2104,7 @@ func _note_missing_bus(
 
 
 ## The layers each mask of [param node] in [param props] holds, under the names the project gives
-## them. A mask reads as a number, and which layers it holds is what a caller reads it for.
+## them, since a mask reads as a number.
 static func _layers_of(node: Node, props: Dictionary) -> Dictionary:
 	var layers: Dictionary = {}
 	for declared: Dictionary in node.get_property_list():
@@ -2239,10 +2211,9 @@ static func _asked_of_the_editor(args: Dictionary) -> bool:
 	return GdhSceneFile.editor_serves() and str(args.get("from", "")) == "editor"
 
 
-## Saves the editor's own copy of [param scene_path] through the editor, which is what its Save
-## does. Loading the file and writing it back saved the disk version, and the reload after it
-## discarded every unsaved change in the editor. A closed scene is opened for the save and closed
-## after it. Each step gets its frames.
+## Saves the editor's own copy of [param scene_path] through the editor, as its Save does: loading
+## the file and writing it back would save the disk version and the reload after it discard unsaved
+## changes. A closed scene is opened for the save and closed after.
 func _save_open_scene(scene_path: String) -> Dictionary:
 	var was_open: bool = EditorInterface.get_open_scenes().has(scene_path)
 	var refusal: String = await GdhShownScene.show(scene_path, SAVING)

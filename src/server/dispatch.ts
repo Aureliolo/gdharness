@@ -1,5 +1,3 @@
-/** Sending each tool call to the job that answers it. */
-
 import type { ToolResponse } from '../answer-json.js';
 import { declaredClassLines } from '../class-cache.js';
 import { dictionary } from '../dictionary.js';
@@ -69,20 +67,19 @@ import { handleCreateScript, handleModifyScript, handleRenameSymbol } from './sc
 import { handleProjectSettingsWrite } from './settings-write.js';
 import { handleRunTests } from './test-run.js';
 
-/** [param fields] without the ones that are undefined, for parameters sent only when given. */
 function withDefined(fields: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
 }
 
-/** The language server request and the word for it that each script_info op uses. An op not listed is hover. */
+/**
+ * The language server request and the word for it that each script_info op uses. An op not listed
+ * is hover.
+ */
 const SCRIPT_INFO_CALLS = dictionary<readonly [request: string, label: string]>({
   symbols: ['lsp_get_symbols', 'Symbols'],
   completion: ['lsp_get_completions', 'Completion'],
 });
 
-/**
- * One tool call to the code that does it. `op` is empty for a tool that has none.
- */
 export async function dispatch(
   server: GodotServer,
   tool: string,
@@ -98,7 +95,6 @@ export async function dispatch(
   return await dispatchPasses(server, tool, op, args);
 }
 
-/** The calls that run the engine over a project as a whole, before the headless operations are tried. */
 async function dispatchPasses(
   server: GodotServer,
   tool: string,
@@ -128,7 +124,6 @@ async function dispatchPasses(
   return await dispatchHeadless(server, tool, op, args);
 }
 
-/** A call to an operation the engine runs headless, or on to the tools that have none. */
 async function dispatchHeadless(
   server: GodotServer,
   tool: string,
@@ -137,12 +132,9 @@ async function dispatchHeadless(
 ): Promise<ToolResponse> {
   const headless = HEADLESS_OPERATIONS[tool]?.[op];
   if (headless !== undefined) {
-    // Asked of the editor instead, when the caller said so. The two are not the same reading and
-    // that is the point of saying: disk is what the file holds and what a check running without
-    // anybody's window open can reproduce, the editor is what it has been told, unsaved changes
-    // and all. Refused rather than quietly answered from disk when there is no editor, because a
-    // caller who asked for the editor's answer and silently got the file's would have no way to
-    // know, which is the ambiguity the argument exists to remove.
+    // Asked of the editor when the caller said so: disk is what the file holds, the editor also has
+    // unsaved changes. Refused with no editor rather than answered from disk, which the caller
+    // could not tell apart from the editor's answer.
     const { from: asked, ...answerable } = args;
     if (asked === 'editor') {
       return await readHeadlessFromEditor(server, tool, op, answerable);
@@ -152,7 +144,6 @@ async function dispatchHeadless(
   return await dispatchTool(server, tool, op, args);
 }
 
-/** A headless operation asked of the editor with `from: "editor"`, refused where the editor cannot answer it. */
 async function readHeadlessFromEditor(
   server: GodotServer,
   tool: string,
@@ -178,7 +169,6 @@ async function readHeadlessFromEditor(
   return contained.ok ? await handleViaBridge(server, editorSide, contained.value) : contained.response;
 }
 
-/** A headless operation read from disk: a script written, the class cache rebuilt, or the engine run. */
 async function dispatchHeadlessOperation(
   server: GodotServer,
   tool: string,
@@ -217,7 +207,6 @@ async function dispatchHeadlessOperation(
     : answered;
 }
 
-/** The two ways a tool's call reaches the editor: the bridge as it is, or the editor with the engine as the fallback. */
 function editorCallers(
   server: GodotServer,
   tool: string,
@@ -247,7 +236,6 @@ function editorCallers(
   return { bridge, editorOrEngine, editorCall };
 }
 
-/** One tool call to the code that does it, for the project tools and for scene_create. */
 async function dispatchTool(
   server: GodotServer,
   tool: string,
@@ -283,7 +271,6 @@ async function dispatchTool(
   }
 }
 
-/** One tool call to the code that does it, for the scene tree, nodes and signals. */
 async function dispatchSceneTool(
   server: GodotServer,
   tool: string,
@@ -325,7 +312,6 @@ async function dispatchSceneTool(
   }
 }
 
-/** One tool call to the code that does it, for scene_animation and the script tools. */
 async function dispatchAnimationAndScriptTool(
   server: GodotServer,
   tool: string,
@@ -378,7 +364,6 @@ async function dispatchAnimationAndScriptTool(
   }
 }
 
-/** One tool call to the code that does it, for resource_edit. */
 async function dispatchResourceTool(
   server: GodotServer,
   tool: string,
@@ -415,7 +400,6 @@ async function dispatchResourceTool(
   }
 }
 
-/** One tool call to the code that does it, for the tools that launch, run and read the editor. */
 async function dispatchEditorTool(
   server: GodotServer,
   tool: string,
@@ -456,7 +440,6 @@ async function dispatchEditorTool(
   }
 }
 
-/** One tool call to the code that does it, for editor_capture and runtime_inspect. */
 async function dispatchCaptureAndInspectTool(
   server: GodotServer,
   tool: string,
@@ -472,7 +455,6 @@ async function dispatchCaptureAndInspectTool(
   }
 }
 
-/** One tool call to the code that does it, for runtime_inspect. */
 async function dispatchRuntimeInspectTool(
   server: GodotServer,
   tool: string,
@@ -524,7 +506,6 @@ async function dispatchRuntimeInspectTool(
   }
 }
 
-/** The runtime_inspect ops that read one node or the game's metrics. */
 async function inspectRuntimeMore(
   server: GodotServer,
   op: string,
@@ -583,7 +564,6 @@ async function inspectRuntimeMore(
   }
 }
 
-/** One tool call to the code that does it, for the runtime tools that act on the running game. */
 async function dispatchRuntimeTool(
   server: GodotServer,
   tool: string,
@@ -628,7 +608,6 @@ async function dispatchRuntimeTool(
   }
 }
 
-/** One tool call to the code that does it, for runtime_capture and the tools after it. */
 async function dispatchRuntimeCaptureTool(
   server: GodotServer,
   tool: string,
@@ -648,7 +627,6 @@ async function dispatchRuntimeCaptureTool(
   }
 }
 
-/** One tool call to the code that does it, for runtime_input and runtime_wait. */
 async function dispatchRuntimeInputTool(
   server: GodotServer,
   tool: string,
@@ -669,7 +647,6 @@ async function dispatchRuntimeInputTool(
   }
 }
 
-/** A click in the running game, on a node or on the control that says the words given. */
 async function clickInGame(server: GodotServer, op: string, args: OperationParams): Promise<ToolResponse> {
   if (readNonEmptyString(args, 'nodePath') === undefined && readNonEmptyString(args, 'says') === undefined) {
     return server.createErrorResponse(
@@ -695,7 +672,6 @@ async function clickInGame(server: GodotServer, op: string, args: OperationParam
   );
 }
 
-/** A runtime_input op that is not a click: choosing an item, or injecting a press, a stroke or a key. */
 async function chooseOrInjectInput(
   server: GodotServer,
   op: string,

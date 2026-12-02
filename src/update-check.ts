@@ -1,10 +1,6 @@
 /**
  * Whether a newer gdharness has been published, asked in the background and never in the way.
- *
- * The registry is the only thing this talks to and a version string is the only thing it reads
- * back. Nothing about the project, the machine or the session leaves here, and a check that
- * fails or hangs costs a tool call nothing: the answer it would have carried lands on whichever
- * call comes after it instead.
+ * Only the registry is contacted and only a version string is read. A check that fails or hangs costs a tool call nothing.
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -29,12 +25,8 @@ function packageUrl(root: string): string {
 }
 
 /**
- * Where to ask, which is npm unless whoever launched this server named somewhere else.
- *
- * Still https and still not built from anything a caller supplies: this is read from the
- * environment, which is the harness config its owner wrote, and a tool call cannot reach it. A
- * value that is not an https URL is ignored rather than refused, because a server that will not
- * start over a mistyped mirror is worse than one that asks npm.
+ * Where to ask: npm, unless the launching environment names another https URL, which a tool call cannot reach.
+ * A value that is not an https URL is ignored, since a server that will not start over a mistyped mirror is worse than one that asks npm.
  */
 export function registryFor(environment: Environment): string {
   const named = environment['GDHARNESS_REGISTRY'] ?? '';
@@ -52,18 +44,8 @@ export function registryFor(environment: Environment): string {
 const RELEASES = 'https://github.com/Aureliolo/gdharness/releases/tag';
 
 /**
- * How long an answer stands before it is worth asking again.
- *
- * Measured against how often this project actually publishes, which is several times in a day and
- * on one day fourteen times. A window of hours means the only automatic path by which a session
- * learns a release exists misses most of them: the cache is one file per user rather than per
- * session, so whichever process asked first decides what every server started afterwards believes,
- * and a reading taken 102 minutes ago naming 0.13.34 stood while 0.13.35 and 0.13.36 shipped under
- * it. A session on 0.13.34 was told nothing at all, since the answer in hand was not newer than the
- * version it was running.
- *
- * Ten minutes bounds that at six requests an hour for a user who is working, and none for one who
- * is not: a check is started by a tool call and by nothing else.
+ * How long an answer stands. Releases come several times a day and the cache is one file per user, so a long window left sessions on a stale answer.
+ * Ten minutes bounds requests at six an hour for a user who is working, and none for one who is not: only a tool call starts a check.
  */
 export const CACHE_MS = 10 * 60 * 1000;
 
@@ -221,13 +203,8 @@ async function fetchLatest(registry: string): Promise<string | null> {
 }
 
 /**
- * The check, as something a tool call can start and walk away from.
- *
- * One at a time: a call arriving while a check is in flight leaves it alone rather than starting
- * a second. A failure is never given up on, but it is retried on a window that doubles to an
- * hour, so a registry that is down is asked once an hour rather than on every tool call. There
- * is no timer behind any of it: the next tool call is what starts a check, so a session left
- * open overnight makes no requests until somebody uses it again.
+ * The check, as something a tool call can start and walk away from. One at a time, and a failure is retried on a window that doubles to an hour.
+ * There is no timer: an idle session makes no requests until somebody uses it again.
  */
 export class UpdateCheck {
   private latest: string | null = null;
@@ -242,10 +219,7 @@ export class UpdateCheck {
   private readonly ask: () => Promise<string | null>;
 
   /**
-   * [param ask] is the registry, taken as a parameter so that whether a check was started is
-   * something a caller can observe. Counting requests is the only way to tell a server that asked
-   * from one that read somebody else's answer and said nothing, and those two look identical from
-   * outside.
+   * [param ask] is the registry, a parameter so a caller can count requests and tell a server that asked from one that read another's answer.
    */
   constructor(
     current: string,
@@ -268,14 +242,7 @@ export class UpdateCheck {
 
   /**
    * Starts a check if the answer in hand has gone stale, and returns immediately.
-   *
-   * Called from a tool call, which is what makes this "only while the server is being used":
-   * a session left open overnight asks nothing until somebody calls a tool again.
-   *
-   * Once per process whatever the cache says, because the cache is shared between every server on
-   * the machine and a server starting is a reconnect, which is the moment somebody is most likely
-   * to be finding out whether they are current. Inheriting another process's reading and declining
-   * to ask is how a reconnect taken to pick up a release reports the version before it.
+   * Always once per process whatever the cache says, since a server starting is a reconnect, and inheriting another process's reading would report the version before the release.
    */
   refresh(now = Date.now()): void {
     // A retry window further ahead than the longest one is a clock that was set back.
@@ -306,12 +273,7 @@ export class UpdateCheck {
   }
 
   /**
-   * Whether the answer in hand is old enough to want asking again.
-   *
-   * One definition, because two methods read it and they must not be able to disagree. Deciding
-   * an answer is too old to use is what starts a fetch, and it is also what stops that answer
-   * being quoted meanwhile. Written out twice and inverted, one of them drifts and the notice
-   * goes back to naming a version the fetch beside it was started to replace.
+   * Whether the answer in hand is old enough to ask again. One definition, so starting a fetch and refusing to quote the answer cannot disagree.
    */
   private stale(now: number): boolean {
     // An answer dated ahead of now, from a clock that was set back or a file written under another
@@ -331,15 +293,8 @@ export class UpdateCheck {
     if (!this.enabled || latest === null || !isNewer(latest, this.current)) {
       return null;
     }
-    // Not an answer this has already judged too old to use. `refresh()` runs first on the same
-    // call and starts a fetch precisely because the window has passed, so naming the version here
-    // hands out something known stale together with an upgrade command for it. A server that had
-    // just restarted read a note left hours earlier by a previous process and told its first
-    // caller to install a version and a half behind. The call after that named the right one.
-    //
-    // Only while a fetch is actually in flight. A failed one backs off and leaves `checking`
-    // false, and then this reports what it has again, because offline and behind is still worth
-    // saying and silence would be permanent.
+    // Not an answer already judged too old: `refresh()` runs first and starts a fetch for exactly that case, so naming it would pair a stale version with an upgrade command.
+    // Only while a fetch is in flight. A failed one leaves `checking` false and this reports what it has again, since offline and behind is worth saying.
     if (this.checking && this.stale(now)) {
       return null;
     }

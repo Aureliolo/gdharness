@@ -113,10 +113,9 @@ export async function testAnInheritedSceneFindsItsBaseAsTheEngineDoes(): Promise
 }
 
 /**
- * A node renamed or moved in a scene, with no editor, is followed into the scenes that name it by
- * path. Godot finds a moved node's values by its unique_id, but editable children only by path, so
- * room.tscn saved after the rename would drop the light it keeps inside DeskB's lamp. unrelated.tscn
- * has the same shape of paths through a Top of its own and instances nothing that moved.
+ * A node renamed or moved in a scene is followed into the scenes naming it by path. Godot finds a moved
+ * node's values by unique_id but editable children only by path, so room.tscn saved after the rename
+ * would drop the light it keeps inside DeskB's lamp.
  */
 export async function testAMovedNodeIsFollowedIntoTheScenesNamingIt(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -412,11 +411,9 @@ export async function testAMovedNodeIsFollowedIntoTheScenesNamingIt(): Promise<v
 }
 
 /**
- * A scene naming the changed one by a path relative to its own folder is followed too, since the
- * engine loads such a path against that folder. den.tscn instances desk.tscn as `../desk.tscn` and
- * keeps its lamp editable. study.tscn inherits it as `../desk.tscn`. far.tscn names a desk.tscn of
- * its own folder, which is another scene. hall.tscn and annex.tscn name desk.tscn by its uid beside
- * a stale path, and the engine loads a known uid first.
+ * A scene naming the changed one by a path relative to its own folder is followed too: den.tscn and
+ * study.tscn use `../desk.tscn`, far.tscn names another desk.tscn, and hall.tscn and annex.tscn name
+ * it by uid beside a stale path, which the engine loads first.
  */
 export async function testASceneNamingItByARelativePathIsFollowed(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -1235,10 +1232,8 @@ export async function testAnEditAskedInAnotherCaseIsRefusedAndKeepsTheName(): Pr
 }
 
 /**
- * Runs [body] on a project holding desk.tscn and [files], told whether the file system there takes
- * a path in another case for the file, as NTFS and a default APFS volume do and Linux does not.
- * Where [apart] is given, the case skips unless the file system holds each of those names as its
- * own file.
+ * Runs [body] on a project holding desk.tscn and [files], told whether the file system takes a path in
+ * another case for the file. Where [apart] is given, the case skips unless each name is its own file.
  */
 async function withCaseFolding(
   label: string,
@@ -1272,12 +1267,9 @@ async function renameTopIn(at: LinkedProject, scene: string): Promise<unknown> {
 }
 
 /**
- * A scene naming desk.tscn as res://DESK.tscn, by an instance and by an inheritance, is followed
- * where the file system takes that for desk.tscn, and its entries are moved with a rename and a
- * reparent. Where the file system keeps the two apart, as Linux does, it is not followed. A scene
- * naming a file that is not there in another case (res://DESKS.tscn) is left as it was. A scene
- * naming desk.tscn by its uid beside a path in another case is followed on every file system, since
- * the engine loads a uid the project knows before the path written beside it.
+ * A scene naming desk.tscn as res://DESK.tscn is followed where the file system takes that for
+ * desk.tscn, and not where it keeps them apart. res://DESKS.tscn, a missing file, is left as it was.
+ * A uid beside a path in another case is followed everywhere, since the engine loads the uid first.
  */
 export async function testAScenePathInAnotherCaseIsFollowedWhereTheFileSystemJoinsIt(): Promise<void> {
   const heir =
@@ -1377,10 +1369,9 @@ export async function testASpellingGodotJoinsToAnotherFileFollowsTheFileTheDiskP
 }
 
 /**
- * A reference to a scene that is not there, in a folder that is or is not, costs the disk nothing
- * beyond the one answer that nothing exists, however many there are. A reference the disk joins to
- * a file that is there costs one question about its stored spelling, and answers the file's own.
- * The count is the number of paths the follower asked the disk the stored spelling of.
+ * A reference to a scene that is not there costs the disk one answer however many there are. A
+ * reference the disk joins to a file that is there costs one question about its stored spelling. The
+ * count is the number of paths the follower asked the stored spelling of.
  */
 export function testReferencesToMissingScenesAskTheDiskNothing(): void {
   const godotPath = resolveGodotPath();

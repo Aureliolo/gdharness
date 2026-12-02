@@ -11,10 +11,9 @@ const CI_PARTS = 10;
 const CI_BUDGET_SECONDS = 1200;
 
 /**
- * The regression parts CI runs on several machines cover every regression exactly once, and are
- * balanced to within the heaviest single regression. Dealt out every nth, the Windows leg's halves
- * ran 578 and about 370 seconds. A weight under a name no regression has any more would leave a
- * renamed slow test counted as quick, so every weighted name is checked against the list.
+ * The regression parts CI runs cover every regression exactly once, balanced to within the
+ * heaviest single one. Every weighted name is checked against the list, so a renamed slow test is
+ * not counted as quick.
  */
 export async function testRegressionPartsCoverEveryTestOnceAndBalance(): Promise<void> {
   const names = (await regressionCases()).map((test) => test.name);

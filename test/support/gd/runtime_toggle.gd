@@ -1,10 +1,7 @@
 extends SceneTree
-## A click on a toggle says the state either side of it. Reported from game-a: a pause switch
-## clicked three times answered clicked each time. A wait for the game to move on then ran out on a
-## game left paused. Each toggle here is checked beside a plain button, which answers no state, so
-## a check that wrote the field everywhere fails too.
-##
-## Everything sits in the 64 by 64 viewport a script run with no window has.
+## A click on a toggle says the state either side of it. Each toggle is checked beside a plain
+## button, which answers no state, so a check that wrote the field everywhere fails. Everything
+## sits in the 64 by 64 viewport a script run with no window has.
 
 const Checked = preload("checked.gd")
 const GdhInputCommands = preload("res://addons/gdharness_runtime/runtime_input.gd")
@@ -62,7 +59,6 @@ func _switch(named: String, at: Vector2) -> Button:
 	return made
 
 
-## Whether [param answer] landed and says the toggle went from [param before] to [param after].
 func _went(answer: Dictionary, before: Variant, after: Variant) -> bool:
 	var state: Dictionary = answer.get("pressed", {})
 	return (
@@ -87,8 +83,8 @@ func _check_a_switch_both_ways() -> void:
 	await process_frame
 
 
-## The game refuses the toggle and sets it back as it is pressed, so the click toggled nothing, and
-## the answer has to say so rather than leave it to the next wait.
+## The game refuses the toggle and sets it back as it is pressed, so the answer must say the click
+## toggled nothing.
 func _check_a_switch_the_game_puts_back() -> void:
 	var locked: Button = _switch("Locked", Vector2(2, 2))
 	var refuse: Callable = func(on: bool) -> void:
@@ -121,7 +117,6 @@ func _check_a_check_box_and_a_plain_button() -> void:
 	await process_frame
 
 
-## Toggled on, it takes itself away, so there is no state after the click to read.
 func _check_a_toggle_that_leaves() -> void:
 	var leaving: Button = _switch("Leaving", Vector2(2, 2))
 	var go: Callable = func(_on: bool) -> void: leaving.queue_free()

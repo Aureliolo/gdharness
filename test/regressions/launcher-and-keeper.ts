@@ -39,11 +39,7 @@ import { answeredWithin, delay, isAlive } from '../support/regression/waiting.js
 import { slotCountForEngines, suiteSlotCount, TEST_ENGINES_VARIABLE } from '../support/slots.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * What the launcher is sent and what it answers are read strictly: a spec comes back as it was
- * sent, a malformed one is refused whole, a variable is set or taken away by name, and the first
- * line a launcher prints is its answer.
- */
+/** What the launcher is sent and what it answers are read strictly: a malformed spec is refused whole, and the first line it prints is its answer. */
 export async function testALauncherSpecIsReadBackAsSentAndAnAnswerByItsFirstLine(): Promise<void> {
   const sent: SentSpec = {
     command: 'godot',
@@ -62,7 +58,6 @@ export async function testALauncherSpecIsReadBackAsSentAndAnAnswerByItsFirstLine
     desktop: 'desk',
     noActivate: true,
   };
-  // Only the stdin of a child is written to, so a pipe in its place will do.
   const pipe = new PassThrough();
   sendSpec({ stdin: pipe }, sent);
   const written = await pipedText(pipe);
@@ -143,12 +138,8 @@ export async function testALauncherSpecIsReadBackAsSentAndAnAnswerByItsFirstLine
 }
 
 /**
- * A keeper that cannot write its run's note goes on holding the run.
- *
- * The note is written after the game has started, so a keeper that ended over a failed write left
- * the game running with nothing holding it and gave the server no pid either: the launcher answered
- * that the keeper had ended before it said anything. The note's path is made a directory, which no
- * write can replace, and a stand-in is launched through the launcher and keeper the server uses.
+ * A keeper that cannot write its run's note goes on holding the run, since the note is written after
+ * the game starts. The note's path is made a directory, which no write can replace.
  */
 export async function testAKeeperHoldsARunWhoseNoteItCannotWrite(): Promise<void> {
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-unwritable-note-'));
@@ -194,11 +185,7 @@ export async function testAKeeperHoldsARunWhoseNoteItCannotWrite(): Promise<void
   }
 }
 
-/**
- * A run whose server has gone and which no other server took over is ended by its keeper, so its
- * engine slot is given back (#1705). A run whose server is still there is left alone, and the
- * limit is shortened for the test.
- */
+/** A run whose server has gone and which no other server took over is ended by its keeper, freeing its engine slot. */
 export async function testAKeeperEndsARunWhoseServerHasGone(): Promise<void> {
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-orphaned-run-'));
   const runtime = join(scratch, 'runtime');
@@ -255,7 +242,6 @@ export async function testAKeeperEndsARunWhoseServerHasGone(): Promise<void> {
   }
 }
 
-/** A server taking a run over writes its pid into the note, so the keeper counts the run as held. */
 export function testAServerTakingARunOverClaimsItsNote(): void {
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-claimed-run-'));
   const before = process.env['GDHARNESS_RUNTIME_DIR'];
@@ -288,7 +274,6 @@ export function testAServerTakingARunOverClaimsItsNote(): void {
   }
 }
 
-/** A run whose server went is ended only after the limit, and a server back in time keeps it. */
 export function testAnOrphanedRunIsEndedOnlyAfterTheLimit(): void {
   const gone = (): boolean => false;
   const first = orphanedSince(7, null, 1_000, gone);
@@ -304,13 +289,9 @@ export function testAnOrphanedRunIsEndedOnlyAfterTheLimit(): void {
 }
 
 /**
- * The command line a run on its own desktop is started with reads back as the arguments it was
- * given.
- *
- * CreateProcessW takes one string and the started program splits it again, so a project path with
- * a space, a quote in an argument or a trailing backslash each come out as something else unless
- * they were quoted the way the C runtime reads them. Read back by a real process rather than
- * compared with a string written here, since the rule is the runtime's and not this test's.
+ * The command line a run on its own desktop is started with reads back as the arguments given.
+ * CreateProcessW takes one string, so spaces, quotes and trailing backslashes need the C runtime's
+ * quoting. A real process reads it back, since the rule is the runtime's.
  */
 export function testAWindowsCommandLineReadsBackAsItsArguments(): void {
   const awkward = [
@@ -341,15 +322,9 @@ export function testAWindowsCommandLineReadsBackAsItsArguments(): void {
 }
 
 /**
- * A launch asked to start without activation is started with that show state, on the desktop in use.
- *
- * The visible editor is the user's, and opening or reopening it must not take the keyboard from
- * whatever they are typing in. A program's first ShowWindow takes the show state its start named,
- * whatever it asks for, so SW_SHOWNOACTIVATE in the start's own information is what keeps the
- * window from being activated as it appears. That is read back by the process launched, which asks
- * Windows for its own startup information: a probe compiled here, since Windows PowerShell started
- * detached runs nothing. The launch without it is the control, started by Node, which names a show
- * state of its own that is not this one.
+ * A launch asked to start without activation is started with SW_SHOWNOACTIVATE, so opening the
+ * visible editor does not take the keyboard. A compiled probe reads the startup information back,
+ * and a launch without it is the control.
  */
 export async function testALaunchWithoutActivationSaysSo(): Promise<void> {
   if (process.platform !== 'win32') {
@@ -379,9 +354,7 @@ export async function testALaunchWithoutActivationSaysSo(): Promise<void> {
         timeout: 90_000,
       });
       const launched: unknown = existsSync(answer) ? JSON.parse(readFileSync(answer, 'utf8')) : null;
-      // The pid rather than the absence of an error: a launcher that wrote no answer has no error
-      // either, and on the 1.1.49 run of main the control probe wrote nothing in thirty seconds
-      // with nothing here to say whether it had been started at all.
+      // The pid rather than the absence of an error: a launcher that wrote no answer has no error either.
       const pid = get(launched, 'pid');
       assert.ok(
         typeof pid === 'number',
@@ -390,8 +363,6 @@ export async function testALaunchWithoutActivationSaysSo(): Promise<void> {
       for (let waited = 0; waited < 30_000 && !existsSync(written); waited += 200) {
         await delay(200);
       }
-      // Said for the case that has happened: started, and nothing written, with whether the probe
-      // was still going or had ended without writing.
       return existsSync(written)
         ? readFileSync(written, 'utf8')
         : `nothing written in 30s by pid ${pid}, which ${alive(pid) ? 'is still running' : 'has ended'}`;
@@ -417,13 +388,7 @@ export async function testALaunchWithoutActivationSaysSo(): Promise<void> {
 
 /**
  * The desktop helper is compiled once, apart from any start, and a compile that died leaves nothing
- * holding the next one.
- *
- * It used to be compiled inside the first windowed start on a machine. On a loaded Windows CI runner
- * that compile ran past the start's sixty seconds, the keeper ended it half done, and the next start
- * compiled it again. Now the first server compiles it as it starts, and a start waits for that compile
- * under a budget of its own. A real Windows PowerShell does the compiling, into a directory of this
- * case's own, so the machine's own copy is neither used nor touched.
+ * holding the next one. A real Windows PowerShell compiles into a directory of the case's own.
  */
 export async function testTheDesktopHelperIsCompiledOnce(): Promise<void> {
   if (process.platform !== 'win32') {
@@ -431,7 +396,6 @@ export async function testTheDesktopHelperIsCompiledOnce(): Promise<void> {
     return;
   }
   const directory = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-helper-'));
-  // A cache folder of its own, empty, so the compile is done here and not taken from the user's.
   const cache = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-helper-cache-'));
   const inheritedCache = process.env['XDG_CACHE_HOME'];
   process.env['XDG_CACHE_HOME'] = cache;
@@ -439,8 +403,7 @@ export async function testTheDesktopHelperIsCompiledOnce(): Promise<void> {
     const assembly = helperAssembly(directory);
     const lock = `${assembly}.compiling`;
 
-    // Held by a process that is running: a server starting up goes on without it, and a start
-    // waits for it until its budget runs out.
+    // Held by a running process: a starting server goes on without it, and a start waits until its budget runs out.
     writeFileSync(lock, String(process.pid));
     assert.equal(await ensureHelperCompiled(directory, 5_000, false), null, 'a server starting goes on');
     assert.equal(existsSync(assembly), false, 'without compiling beside the one holding the lock');
@@ -450,11 +413,9 @@ export async function testTheDesktopHelperIsCompiledOnce(): Promise<void> {
       'a start waits for the compile it found under way, for its budget and no longer',
     );
 
-    // Held by a process that has gone, as a server ended mid-compile leaves it: taken at once.
     const ended = spawnSyncHidden(process.execPath, ['-e', ''], { encoding: 'utf8' }).pid;
     assert.ok(ended > 0 && !alive(ended), 'the case needs a pid that has gone');
     writeFileSync(lock, String(ended));
-    // Two at once, as a suite's servers start: one compiles and the other waits for its assembly.
     const startedAt = Date.now();
     const both = await Promise.all([
       ensureHelperCompiled(directory, 90_000),
@@ -481,11 +442,7 @@ export async function testTheDesktopHelperIsCompiledOnce(): Promise<void> {
   }
 }
 
-/**
- * A suite takes no more engine slots than the process that started it allows through the suite's
- * own variable, and the machine's slot count does not cap it. The slot count a run's engines take
- * is read by a fresh process from the variables this suite leaves, so it is asked there.
- */
+/** A suite's engine slots are capped by its own variable and not by the machine's slot count, read by a fresh process. */
 export function testTheSuiteTakesNoMoreEngineSlotsThanItsCallerAllows(): void {
   assert.equal(suiteSlotCount('2', 32), 2, 'a caller allowing 2 caps the suite below its own most');
   assert.equal(suiteSlotCount('1', 32), 1);
@@ -521,11 +478,7 @@ export function testTheSuiteTakesNoMoreEngineSlotsThanItsCallerAllows(): void {
   assert.equal(slotCountIn('1', '1'), 1);
 }
 
-/**
- * Two directories asking for one shipped helper compile it once between them. The cache is a
- * folder of this case's own. Each compile writes an assembly of its own bytes, so a second compile
- * would show as an assembly that differs from the cache's.
- */
+/** Two directories asking for one shipped helper compile it once between them, shown by the assemblies' bytes. */
 export async function testAHelperIsCompiledOnceForEveryDirectoryThatAsksForIt(): Promise<void> {
   if (process.platform !== 'win32') {
     console.log('compiled helper cache regression skipped (Windows only)');
@@ -553,8 +506,7 @@ export async function testAHelperIsCompiledOnceForEveryDirectoryThatAsksForIt():
     assert.deepEqual(readFileSync(helper.assembly(second)), compiled, 'from the cache, compiled once');
     assert.deepEqual(readdirSync(second), [basename(helper.assembly(second))], 'with nothing left beside it');
 
-    // A cached assembly that is not the one compiled there, or has no digest beside it, is never
-    // handed on: the directory compiles its own, and that one replaces the cache's.
+    // A cached assembly that is not the one compiled there, or has no digest, is never handed on.
     const digestFile = `${stored}.sha256`;
     for (const [damage, bad, undigested] of [
       ['junk', Buffer.from('not an assembly'), false],
@@ -581,7 +533,6 @@ export async function testAHelperIsCompiledOnceForEveryDirectoryThatAsksForIt():
       assert.deepEqual(readFileSync(helper.assembly(after)), own, `and is handed on after the ${damage} one`);
     }
 
-    // A helper built for one run is compiled where it is asked for, and the cache is left as it was.
     const held = readdirSync(store).toSorted();
     const run = directory('run');
     const perRun = new CompiledHelper('per-run helper', 'gdharness-per-run', `${source} // ${run}`);
@@ -589,7 +540,6 @@ export async function testAHelperIsCompiledOnceForEveryDirectoryThatAsksForIt():
     assert.ok(existsSync(perRun.assembly(run)), 'into the directory that asks');
     assert.deepEqual(readdirSync(store).toSorted(), held, 'and puts nothing into the cache');
 
-    // A cache that cannot be made leaves the compile in the directory asked for.
     const blocked = join(root, 'blocked');
     writeFileSync(blocked, 'a file where the cache folder would go');
     process.env['XDG_CACHE_HOME'] = blocked;
@@ -610,7 +560,6 @@ export async function testAHelperIsCompiledOnceForEveryDirectoryThatAsksForIt():
   }
 }
 
-/** Cleanup ends a process whose command line names a fixture directory, and only that one. */
 export async function testCleanupEndsTheProcessesNamingAFixtureDirectoryAndNoOthers(): Promise<void> {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-ends-'));
   const named = join(root, 'named');
@@ -641,11 +590,7 @@ export async function testCleanupEndsTheProcessesNamingAFixtureDirectoryAndNoOth
   }
 }
 
-/**
- * What [param lines] print when run by a fresh process whose temporary directory is
- * [param root]/[param temp], made if it is not there, and whose cache is [param root]/cache.
- * [param imports] name the modules each line may use, as `name: path under the repository`.
- */
+/** What [param lines] print in a fresh process with temp [param root]/temp and cache [param root]/cache, [param imports] naming the modules each may use. */
 function printedInAFreshTemp(
   root: string,
   temp: string,
@@ -671,7 +616,6 @@ function printedInAFreshTemp(
   return `${ran.stdout}${ran.stderr}`;
 }
 
-/** The process table's assembly in the cache of [param root], once a process there has asked for it. */
 function cachedProcessTable(root: string): string {
   const store = join(root, 'cache', 'gdharness', 'helpers');
   const table = readdirSync(store).find((name) => /^gdharness-processes-[\da-f]+\.dll$/.test(name));
@@ -689,7 +633,6 @@ const ASK_THE_TABLE = [
   "console.log(tree === undefined ? 'table failed: ' + whyTheProcessTreeFailed() : 'table answered: ' + String(tree.has(process.pid)));",
 ];
 
-/** A process table the cache holds that does not load leaves Windows answering a server with a new temporary directory. */
 export function testABadProcessTableInTheCacheStillAnswers(): void {
   if (process.platform !== 'win32') {
     console.log('cached process table regression skipped (Windows only)');
@@ -714,10 +657,7 @@ export function testABadProcessTableInTheCacheStillAnswers(): void {
   }
 }
 
-/**
- * Cleanup still ends the processes naming a fixture directory where the process table cannot be
- * read, and says once that it listed them another way.
- */
+/** Cleanup still ends the processes naming a fixture directory where the process table cannot be read, and says so once. */
 export async function testCleanupEndsAFixturesProcessesWhenTheTableCannotBeRead(): Promise<void> {
   if (process.platform !== 'win32') {
     console.log('unreadable process table cleanup regression skipped (Windows only)');
@@ -729,7 +669,6 @@ export async function testCleanupEndsAFixturesProcessesWhenTheTableCannotBeRead(
   const target = spawnHidden(process.execPath, idle, { stdio: 'ignore' });
   try {
     printedInAFreshTemp(root, 'filled', TABLE_IMPORTS, ASK_THE_TABLE);
-    // The same assembly name in the cleaning process's own temporary directory, which it loads from.
     mkdirSync(join(root, 'blind'));
     writeFileSync(join(root, 'blind', basename(cachedProcessTable(root))), 'not an assembly');
     assert.ok(

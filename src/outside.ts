@@ -1,16 +1,8 @@
 /**
- * Starting a process outside the server's process tree.
- *
- * The harness ends a server by killing its process tree, which walks parent pids, at every
- * reconnect and every session end. `detached` keeps a child out of the server's job object on
- * Windows and out of its process group elsewhere, but the server is still its parent, so the walk
- * reached the editor `editor_launch` opened and the game `editor_run start` spawned, both of which
- * are meant to outlive the server. Measured on Windows: a detached child died with a `taskkill /T`
- * of its parent, and the same child started through a process that had already exited did not.
- *
- * So the server starts `keeper.js` as a launcher, which starts the target (or, for a run, a keeper
- * that holds the game) and exits as soon as it has the pid: nothing the server started is left for
- * the walk to follow.
+ * Starting a process outside the server's process tree. The harness kills the server's tree by
+ * walking parent pids, and a `detached` child still has the server as parent (measured on Windows
+ * with `taskkill /T`). So the server starts `keeper.js`, which starts the target (for a run, a
+ * keeper holding the game) and exits once it has the pid.
  */
 
 import process from 'node:process';
@@ -19,7 +11,6 @@ import { fileURLToPath } from 'node:url';
 import { isRecord, isStringList } from './records.js';
 import { type ChildProcess, spawnHidden } from './spawn.js';
 
-/** What to start, and for a run, where its output goes and how its record reads. */
 interface OutsideSpec {
   readonly command: string;
   readonly args: readonly string[];
@@ -29,48 +20,39 @@ interface OutsideSpec {
     readonly transcript: string;
     readonly startedAt: number;
     readonly projectPath: string;
-    /** The project the server that started the run serves, where it names one. */
     readonly servedBy?: string;
-    /** The process of the server that started the run. */
     readonly serverPid?: number;
-    /** The folder the run's `user://` is moved to, where the start named one. */
     readonly savesIn?: string;
     /**
-     * Where the keeper writes the run's script profile, when the run is profiled: the keeper is the
-     * game's debugger then, since it outlives the server that started the run.
+     * Where the keeper writes the run's script profile. The keeper is the game's debugger then,
+     * since it outlives the server.
      */
     readonly profile?: string;
-    /**
-     * Whether the keeper switches the profiler on with native calls timed. Meaningful only with
-     * [member profile], and false when absent.
-     */
+    /** Whether the keeper times native calls. Meaningful only with [member profile]. */
     readonly engineCalls?: boolean;
     /**
-     * The breakpoints the game starts with, as `res://path:line`. The keeper is its debugger, for
-     * the same reason it is a profiled run's.
+     * The breakpoints the game starts with, as `res://path:line`. The keeper is its debugger, as
+     * for a profile.
      */
     readonly breakpoints?: readonly string[];
     /**
-     * False for a game that must not be given the debugger's flags: a release export, which
-     * refuses `--remote-debug` and quits ("compiled without debug. Aborting.").
+     * False for a game that must not be given the debugger's flags: a release export refuses
+     * `--remote-debug` and quits.
      */
     readonly debugged?: boolean;
     /**
-     * The engine slot the server took for the run, which the keeper takes over once the game has
-     * started and gives back when the run ends, since the run outlives the server.
+     * The engine slot the server took for the run. The keeper takes it over once the game has
+     * started and gives it back when the run ends.
      */
     readonly slot?: { readonly lock: string };
   };
   /** A Windows desktop to start it on, where its windows neither show nor take the focus. */
   readonly desktop?: string;
-  /**
-   * A file the desktop helper's output is appended to where there is no run: what the helper says
-   * of a game its process started, such as the box it ended, which nothing else carries.
-   */
+  /** A file the desktop helper's output is appended to where there is no run. */
   readonly output?: string;
   /**
-   * A file the keeper writes the process's exit status into once it has ended, as a whole number,
-   * where there is no run. A run's note carries its exit, and an editor has none.
+   * A file the keeper writes the process's exit status into, as a whole number, where there is no
+   * run.
    */
   readonly exitNote?: string;
   /** Windows: show its first window without activating it, so it takes nobody's keyboard. */
@@ -78,13 +60,9 @@ interface OutsideSpec {
 }
 
 /**
- * What crosses to the launcher and the keeper: the spec with its environment as the changes from
- * the server's own, null for a variable taken away.
- *
- * Only the changes, because each process down the line inherits the rest the ordinary way, and the
- * whole environment is the server's, API keys and harness tokens included. Over stdin rather than as
- * an argument, because a command line is readable by every process on the machine for as long as the
- * process lives, and the keeper lives as long as the run: the environment sat in one, whole.
+ * What crosses to the launcher and keeper: the spec with its environment as changes from the
+ * server's own (null removes a variable), since the whole environment holds API keys. Sent over
+ * stdin, because a command line is readable machine-wide and the keeper lives as long as the run.
  */
 export interface SentSpec {
   readonly command: string;
@@ -115,7 +93,6 @@ function changesFrom(env: OutsideSpec['env'], base: NodeJS.ProcessEnv): Record<s
   return changes;
 }
 
-/** [param changes] applied over [param base], which is what the started process is given. */
 export function withChanges(
   base: NodeJS.ProcessEnv,
   changes: Readonly<Record<string, string | null>>,
@@ -131,12 +108,10 @@ export function withChanges(
   return env;
 }
 
-/** Hands [param spec] to [param child] down its stdin, which is then closed. */
 export function sendSpec(child: Pick<ChildProcess, 'stdin'>, spec: SentSpec): void {
   child.stdin?.end(JSON.stringify(spec), 'utf8');
 }
 
-/** The spec handed down this process's stdin. */
 export async function receivedSpec(): Promise<SentSpec> {
   const received = await text(process.stdin);
   const spec = sentSpecOf(JSON.parse(received));
@@ -146,7 +121,6 @@ export async function receivedSpec(): Promise<SentSpec> {
   return spec;
 }
 
-/** [param value] as the environment changes a spec carries, or null when it is not that. */
 function envChangesOf(value: unknown): Record<string, string | null> | null {
   if (!isRecord(value)) {
     return null;
@@ -161,7 +135,6 @@ function envChangesOf(value: unknown): Record<string, string | null> | null {
   return changes;
 }
 
-/** [param value] as the run part of a spec, or null when it is not that. */
 function runOf(value: unknown): NonNullable<OutsideSpec['run']> | null {
   if (!isRecord(value)) {
     return null;
@@ -192,7 +165,6 @@ type OptionalRunFields = Pick<
   'servedBy' | 'serverPid' | 'savesIn' | 'profile' | 'engineCalls' | 'breakpoints' | 'debugged'
 >;
 
-/** Whether each field of a run part that may be absent is either absent or of its type. */
 function optionalRunFieldsAreTyped(
   value: Readonly<Record<string, unknown>>,
 ): value is Readonly<Record<string, unknown>> & OptionalRunFields {
@@ -208,7 +180,6 @@ function optionalRunFieldsAreTyped(
   );
 }
 
-/** The fields of a run part that may be absent, as [param value] gives them, or null when one is mistyped. */
 function optionalRunFieldsOf(value: Readonly<Record<string, unknown>>): OptionalRunFields | null {
   if (!optionalRunFieldsAreTyped(value)) {
     return null;
@@ -225,13 +196,11 @@ function optionalRunFieldsOf(value: Readonly<Record<string, unknown>>): Optional
   };
 }
 
-/** [param value] as the engine slot a run part hands over, or null when it is not that. */
 function slotOf(value: unknown): { readonly lock: string } | null {
   const { lock }: Record<string, unknown> = isRecord(value) ? value : {};
   return typeof lock === 'string' ? { lock } : null;
 }
 
-/** [param value] as a spec, or null when any part of it is not the shape [method sendSpec] writes. */
 function sentSpecOf(value: unknown): SentSpec | null {
   if (!isRecord(value)) {
     return null;
@@ -263,16 +232,11 @@ function sentSpecOf(value: unknown): SentSpec | null {
   };
 }
 
-/**
- * What the launcher handed back: the pid of what it started and, for a run a keeper holds, the
- * keeper's own, or why it could not start.
- */
 type Launched = { readonly pid: number; readonly keeperPid?: number } | { readonly error: string };
 
-/** Beside the bundle that imports this, which is where the build puts it. */
 export const KEEPER_SCRIPT = fileURLToPath(new URL('keeper.js', import.meta.url));
 
-/** The one line a launcher or a keeper hands back up: `pid N`, `pid N keeper M`, or `error` and why. */
+/** The one line a launcher or keeper hands back: `pid N`, `pid N keeper M`, or `error` and why. */
 export function readLaunched(printed: string): Launched {
   const line =
     printed
@@ -287,10 +251,9 @@ export function readLaunched(printed: string): Launched {
 }
 
 /**
- * Starts [param spec] outside the calling process's tree, and answers once it is running.
- *
- * [param runtime] is the interpreter the server runs under, which runs the keeper too, and
- * [param keeper] the script, for a caller that is not the bundle.
+ * Starts [param spec] outside the calling process's tree, and answers once it is running. [param
+ * runtime] runs the keeper too, and [param keeper] is the script for a caller that is not the
+ * bundle.
  */
 export async function launchOutsideTheTree(
   spec: OutsideSpec,

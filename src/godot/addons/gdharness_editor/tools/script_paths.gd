@@ -1,9 +1,8 @@
 @tool
 extends RefCounted
-## The node paths a GDScript names in its own source, from the node it is on: `$Path`, `%Unique`,
-## and a string handed to get_node, get_node_or_null or has_node called on itself. Read from the
-## tokens rather than the lines, so a `$` or a `%` inside a string or a comment names nothing, and
-## a `%` after an operand is the remainder of a division rather than a unique name.
+## The node paths a GDScript names in its own source: `$Path`, `%Unique`, and a string given to
+## get_node, get_node_or_null or has_node on itself. Read from tokens, so a `$` or `%` in a string
+## or comment names nothing, and a `%` after an operand is a division remainder.
 
 enum {
 	NAME,
@@ -143,9 +142,8 @@ static func _tokens(source: String) -> Array[Array]:
 	return tokens
 
 
-## The string whose opening quote is at [param at], as [what is between its quotes, where it ends].
-## A backslash keeps the character after it inside the string, raw or not, as the tokenizer reads
-## it.
+## The string whose opening quote is at [param at], as [between quotes, where it ends]. A backslash
+## keeps the next character inside the string, raw or not, as the tokenizer reads it.
 static func _string(source: String, at: int) -> Array:
 	var quote: String = source[at]
 	var closing: String = quote.repeat(3) if source.substr(at, 3) == quote.repeat(3) else quote

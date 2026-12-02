@@ -1,13 +1,7 @@
 /**
- * The JUnit XML a test runner writes, read into the cases and what happened to each.
- *
- * The reader is a small XML parser of its own rather than a dependency: the format here is one
- * element shape with attributes, text and CDATA, and a parser for that is shorter than the
- * supply chain it would replace. Anything it cannot read is a `MalformedReportError`, never a
- * partial report that looks like a run with fewer tests.
- *
- * A run that wrote no report at all is the same question's other answer, and `whyNoReport` reads
- * it off what the runner printed, because the exit code cannot say.
+ * The JUnit XML a test runner writes, read into the cases and what happened to each. The parser is a small one of its own,
+ * since the format is one element shape and a dependency costs more. Anything it cannot read is a `MalformedReportError`, never a
+ * partial report. `whyNoReport` reads from what the runner printed why none was written, since the exit code cannot say.
  */
 
 import { caseLineOf, suiteOpenedBy } from './game-log.js';
@@ -50,10 +44,7 @@ function decoded(text: string): string {
 
 const ATTRIBUTE = /\s*([^\s=/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/y;
 
-/**
- * Where the tag opening at `from` ends: the first `>` outside a quoted attribute value, since
- * a value may hold one. -1 when the text runs out first.
- */
+/** Where the tag opening at `from` ends: the first `>` outside a quoted attribute value, or -1 when the text runs out. */
 function tagEnd(source: string, from: number): number {
   let quote: string | null = null;
   for (let at = from + 1; at < source.length; at += 1) {
@@ -71,7 +62,6 @@ function tagEnd(source: string, from: number): number {
   return -1;
 }
 
-/** The position after the first [param terminator] at or past [param at], or a failure with [param problem]. */
 function positionPast(source: string, at: number, terminator: string, problem: string): number {
   const end = source.indexOf(terminator, at);
   if (end === -1) {
@@ -81,8 +71,8 @@ function positionPast(source: string, at: number, terminator: string, problem: s
 }
 
 /**
- * Reads the CDATA section, comment or declaration opening at `at`, adding CDATA to [param into]'s
- * text. Returns the position after it, or null when a tag opens there instead.
+ * Reads the CDATA section, comment or declaration opening at `at`, adding CDATA to [param into]'s text. Returns the
+ * position after it, or null when a tag opens there.
  */
 function skipNonElement(source: string, at: number, into: XmlElement): number | null {
   if (source.startsWith('<![CDATA[', at)) {
@@ -99,7 +89,6 @@ function skipNonElement(source: string, at: number, into: XmlElement): number | 
   return null;
 }
 
-/** The attributes in [param body] after its name, which is [param nameLength] characters long. */
 function attributesOf(body: string, tag: string, nameLength: number): Record<string, string> {
   // A sticky regex resets its own position to zero on a miss, so the position is kept here.
   const attributes: Record<string, string> = {};
@@ -117,7 +106,6 @@ function attributesOf(body: string, tag: string, nameLength: number): Record<str
   return attributes;
 }
 
-/** The element a start tag opens, given the text between `<` and `>`. */
 function elementOpenedBy(tag: string): XmlElement {
   const body = tag.endsWith('/') ? tag.slice(0, -1) : tag;
   const nameMatch = /^([^\s/>]+)/.exec(body);
@@ -128,7 +116,6 @@ function elementOpenedBy(tag: string): XmlElement {
   return { name: nameMatch[1], attributes, children: [], text: '' };
 }
 
-/** Checks that the end tag [param tag] closes the innermost open element, then closes it. */
 function closeElement(tag: string, open: XmlElement[]): void {
   const closing = tag.slice(1).trim();
   const element = open.at(-1) ?? { name: '' };
@@ -138,7 +125,6 @@ function closeElement(tag: string, open: XmlElement[]): void {
   open.pop();
 }
 
-/** The elements of a document, as a tree under one synthetic root. */
 function parseXml(source: string): XmlElement {
   const root: XmlElement = { name: '', attributes: {}, children: [], text: '' };
   const open: XmlElement[] = [root];
@@ -187,12 +173,9 @@ function parseXml(source: string): XmlElement {
 
 type CaseStatus = 'passed' | 'failed' | 'error' | 'skipped';
 
-/** One thing that went wrong in a case: a failed assertion, the error that ended it, or a skip. */
 interface CaseReport {
   readonly kind: 'failure' | 'error' | 'skipped';
-  /** The runner's one-line message, such as where the failing assertion is. */
   readonly message: string | null;
-  /** What the runner said in full: the expected and actual values, the stack. */
   readonly detail: string | null;
 }
 
@@ -201,10 +184,8 @@ interface TestCase {
   readonly name: string;
   readonly status: CaseStatus;
   readonly time: number;
-  /** The first of [member reports], which is the first thing that went wrong in the case. */
   readonly message: string | null;
   readonly detail: string | null;
-  /** Everything the case reported, in the order the case met it. */
   readonly reports: readonly CaseReport[];
 }
 
@@ -212,14 +193,10 @@ interface TestSuite {
   readonly name: string;
   readonly path: string | null;
   readonly tests: number;
-  /** What the suite said it held, which is more than `tests` when the run stopped inside it. */
   readonly discovered: number;
   readonly failures: number;
   readonly errors: number;
-  /**
-   * Failures and errors the suite counts that none of its cases carry: a `before()` or `after()`
-   * that failed, which gdUnit4 adds to the suite's own attributes and writes nowhere else.
-   */
+  /** Failures and errors none of its cases carry: a failed `before()` or `after()`, which gdUnit4 adds only to the suite's attributes. */
   readonly hookFailures: number;
   readonly hookErrors: number;
   readonly skipped: number;
@@ -231,7 +208,6 @@ export interface TestReport {
   readonly tests: number;
   readonly failures: number;
   readonly errors: number;
-  /** Summed over the suites, apart from the cases' own. */
   readonly hookFailures: number;
   readonly hookErrors: number;
   readonly skipped: number;
@@ -251,26 +227,19 @@ function count(attributes: Readonly<Record<string, string>>, name: string): numb
   return value;
 }
 
-/** Whether a reported case is [param test], or one row of it, which gdUnit4 names `test:N (values)`. */
 function isCaseOrRow(reported: string, test: string): boolean {
   return reported === test || (reported.startsWith(test) && /^\W/.test(reported.slice(test.length)));
 }
 
-/** An entry of a run's ignore list that named a case the run went on to run. */
 interface IgnoreNotApplied {
   readonly entry: string;
-  /** The case that ran, as `suite_name:test_name`, which is the form that leaves it out. */
   readonly ran: string;
 }
 
 /**
- * The entries of [param ignored] that named a case which ran all the same.
- *
- * gdUnit4 reads an entry with no colon as a suite name or a piece of a suite's path, and a case only
- * as `suite_name:test_name`, so a list of test function names left out nothing and said nothing: nine
- * of nine cases ran in a run asked to skip some of them. Which entries skipped something cannot be
- * read afterwards, since a skipped case is simply absent. A case that ran under a name an entry gave
- * can be, and that is the mistake made.
+ * The entries of [param ignored] that named a case which ran all the same. gdUnit4 reads an entry with no colon as a suite name or
+ * path piece and a case only as `suite_name:test_name`, so a list of function names left out nothing and said nothing. A skipped case
+ * is absent from the report, so it is read from the case that ran under a name an entry gave.
  */
 export function ignoredYetRan(report: TestReport, ignored: readonly string[]): IgnoreNotApplied[] {
   const found: IgnoreNotApplied[] = [];
@@ -290,16 +259,12 @@ export function ignoredYetRan(report: TestReport, ignored: readonly string[]): I
   return found;
 }
 
-/**
- * What the runner prints before each row of a parameterised case an ignore entry left out, kept in
- * step with IGNORED_ROW in listed.gd.
- */
+/** What the runner prints before each row of a parameterised case an ignore entry left out. Mirrors IGNORED_ROW in listed.gd. */
 const IGNORED_ROW_LINE = /^gdharness ignored (res:\/\/.+?\.gd > [^:\s]+:\d+)\s*$/;
 
 /**
- * One row of a parameterised case as an ignore entry names it, `suite_name:test_name:N` with N the
- * index gdUnit4 reports the row under, and anything gdUnit4 prints after the index allowed, so the
- * name a failure was reported under can be passed back as it came.
+ * One row of a parameterised case as an ignore entry names it, `suite_name:test_name:N`, anything gdUnit4 prints after the
+ * index allowed, so the name a failure was reported under can be passed back.
  */
 function rowNamed(entry: string): { suite: string; test: string; row: number } | null {
   const named = /^(.+?):([A-Za-z_]\w*):(\d+)(?:\s.*)?$/.exec(entry.replace('res://', ''));
@@ -325,10 +290,8 @@ function declaring(
 }
 
 /**
- * [param ignored] as the runner is given it. gdUnit4 reads `suite:case:row` as the case and leaves
- * out every row of it, so an entry naming one row is handed over as `res://suite.gd:case:row` for
- * each suite under the run's paths, [param declared], that declares the case, and as nothing when
- * none does.
+ * [param ignored] as the runner is given it. gdUnit4 reads `suite:case:row` as the case and leaves out every row, so an entry
+ * naming one row is handed over as `res://suite.gd:case:row` for each suite among [param declared] that declares the case, else nothing.
  */
 export function ignoredForTheRunner(ignored: readonly string[], declared: DeclaredSuites): string[] {
   return ignored.flatMap((entry) => {
@@ -339,18 +302,15 @@ export function ignoredForTheRunner(ignored: readonly string[], declared: Declar
   });
 }
 
-/** The rows the runner said it left out for an ignore entry, as `res://suite.gd > test_name:N`. */
 export function rowsIgnoredIn(printed: Iterable<string>): Set<string> {
   return foldedOver(new RowsIgnoredRead(), printed);
 }
 
-/** A reading of printed lines taken a line at a time, so a run's lines need not all be held at once. */
 interface LineFold<Result> {
   take(line: string): void;
   result(): Result;
 }
 
-/** What [param fold] makes of [param lines]. */
 function foldedOver<Result>(fold: LineFold<Result>, lines: Iterable<string>): Result {
   for (const line of lines) {
     fold.take(line);
@@ -358,7 +318,6 @@ function foldedOver<Result>(fold: LineFold<Result>, lines: Iterable<string>): Re
   return fold.result();
 }
 
-/** {@link rowsIgnoredIn}, a line at a time. */
 export class RowsIgnoredRead implements LineFold<Set<string>> {
   private readonly rows = new Set<string>();
 
@@ -375,12 +334,8 @@ export class RowsIgnoredRead implements LineFold<Set<string>> {
 }
 
 /**
- * What [param ignored] left out, read against the cases the suites under the run's paths declare,
- * [param declared], and the rows the runner said it left out, [param rowsIgnored]: each case an entry
- * names that the report does not hold, as `suite_name:test_name`, each row as
- * `suite_name:test_name:N`, and each entry naming no case or row there at all. A run that left a case
- * out was answered passed with nothing saying a case had not run, and an entry spelt wrong left out
- * nothing and said nothing.
+ * What [param ignored] left out, read against the declared cases and [param rowsIgnored]: each case or row an entry names
+ * that the report does not hold, and each entry naming none. Otherwise a run that left a case out answered passed with nothing saying so.
  */
 export function ignoredLeftOut(
   report: TestReport,
@@ -391,7 +346,6 @@ export function ignoredLeftOut(
   return leftOutNamed(ignoredLeftOutAt(report, ignored, declared, rowsIgnored));
 }
 
-/** [param read] answered as {@link ignoredLeftOut} does, each case by its suite's name. */
 export function leftOutNamed(read: ReturnType<typeof ignoredLeftOutAt>): {
   leftOut: string[];
   unmatched: string[];
@@ -399,11 +353,7 @@ export function leftOutNamed(read: ReturnType<typeof ignoredLeftOutAt>): {
   return { leftOut: [...new Set(read.leftOut.values())].toSorted(), unmatched: read.unmatched };
 }
 
-/**
- * {@link ignoredLeftOut} with each case or row keyed by its suite's path, as `res://dir/suite.gd:test_name`
- * and `res://dir/suite.gd:test_name:N`, so two suites of one file name stay apart. Each key maps to the
- * form {@link ignoredLeftOut} answers it as.
- */
+/** {@link ignoredLeftOut} with each case or row keyed by its suite's path, so two suites of one file name stay apart. */
 export function ignoredLeftOutAt(
   report: TestReport,
   ignored: readonly string[],
@@ -425,7 +375,6 @@ export function ignoredLeftOutAt(
   return { leftOut, unmatched };
 }
 
-/** Adds the rows the runner left out for one row entry to [param leftOut]. False when it left out none. */
 function addRowsLeftOut(
   leftOut: Map<string, string>,
   declared: DeclaredSuites,
@@ -444,7 +393,6 @@ function addRowsLeftOut(
   return rows.length > 0;
 }
 
-/** Adds the cases one suite or case entry names that the report lacks to [param leftOut]. False when it names no declared case. */
 function addCasesLeftOut(
   leftOut: Map<string, string>,
   report: TestReport,
@@ -468,22 +416,16 @@ function addCasesLeftOut(
 }
 
 /**
- * A frame of gdharness's own runner in a stack gdUnit4 wrote, with the line break before it. The
- * runner begins each case from a stage of its own, so that stage stands under every case's frames,
- * and gdUnit4 leaves out only its own. The runner is started by its full path, never a res:// one.
+ * A frame of gdharness's own runner in a stack gdUnit4 wrote, with the line break before it. The runner starts each case from a
+ * stage of its own, so it stands under every case's frames, and gdUnit4 leaves out only its own. Started by full path, never res://.
  */
 const RUNNER_FRAME =
   /\r?\n[ \t]*at '[^']*' in (?!res:\/\/)[^\n]*\/godot\/tests\/listed\.gd:\d+[ \t]*(?=\r?\n|$)/g;
 
 /**
- * A case with every report gdUnit4 wrote for it.
- *
- * gdUnit4 goes on past a failed assertion and writes one child per report, so a case can carry
- * several. Reading only the first dropped the rest: a case failing at two lines answered the first,
- * and one that failed assertions and then hit a runtime error answered the error alone, with no
- * failure counted, because gdUnit4 writes a case's error ahead of its failures. Measured on 4.7.2.
- * An error ends the case, so in the order the case met them its failures come first and the error
- * last, which is the order kept here. A case with an error is in error whatever failed before it.
+ * A case with every report gdUnit4 wrote for it. It goes on past a failed assertion and writes one child per report, ahead of
+ * which it writes a case's error (measured on 4.7.2). An error ends the case, so failures are kept first and the error last, and a case
+ * with an error is in error whatever failed before it.
  */
 function caseOf(suite: XmlElement, element: XmlElement): TestCase {
   const of = (kind: CaseReport['kind']): CaseReport[] =>
@@ -518,11 +460,8 @@ function caseOf(suite: XmlElement, element: XmlElement): TestCase {
 }
 
 /**
- * [param message] placed at the frame that raised the error, the first `at` line of [param detail].
- * gdUnit4 names an error by the suite's path and the raising frame's line, so an error inside a
- * script the case called was put on an unrelated line of the suite: a division by zero at line 11
- * of calc.gd, called from line 15 of calc_test.gd, read `ERROR: res://test/calc_test.gd:11`.
- * Measured with gdUnit4 6.2.2.
+ * [param message] placed at the frame that raised the error, the first `at` line of [param detail]. gdUnit4 names an error by the
+ * suite's path and the raising frame's line, so one inside a called script landed on an unrelated suite line (measured with gdUnit4 6.2.2).
  */
 function raisedAt(message: string | null, detail: string): string | null {
   if (message === null) {
@@ -536,12 +475,10 @@ function raisedAt(message: string | null, detail: string): string | null {
   return `ERROR: ${raised[1] ?? ''}:${raised[2] ?? ''}${message.slice(named[0].length)}`;
 }
 
-/** Whether [param entry] failed an assertion, which a case that then hit an error also did. */
 function failedAnAssertion(entry: TestCase): boolean {
   return entry.reports.some((report) => report.kind === 'failure');
 }
 
-/** Where a suite's script is, when the report says: gdUnit4 writes the directory as `package`. */
 function pathOf(suite: XmlElement): string | null {
   const directory = suite.attributes['package'];
   const name = suite.attributes['name'];
@@ -552,8 +489,8 @@ function pathOf(suite: XmlElement): string | null {
 }
 
 /**
- * Every `testsuite` under [param element], at any depth and in document order. A case outside a
- * suite is refused, since reading around it would answer a run with fewer tests than it held.
+ * Every `testsuite` under [param element], at any depth and in order. A case outside a suite is refused, since reading around it
+ * would answer a run with fewer tests than it held.
  */
 function suitesUnder(root: XmlElement): XmlElement[] {
   const found: XmlElement[] = [];
@@ -575,33 +512,24 @@ function suitesUnder(root: XmlElement): XmlElement[] {
 }
 
 export function parseJUnit(xml: string): TestReport {
-  // An XML parser folds every line end to a line feed, and a report that passed through Windows tools
-  // otherwise kept carriage returns inside the values the console is compared against.
+  // An XML parser folds every line end to a line feed, and a report through Windows tools kept carriage returns in values.
   const document = parseXml(xml.replace(/\r\n?/g, '\n'));
   if (!document.children.some((child) => child.name === 'testsuites' || child.name === 'testsuite')) {
     throw new MalformedReportError('No <testsuites> or <testsuite> in the report');
   }
   const suiteElements = suitesUnder(document);
-  // Sorted by where each suite is, because gdUnit4 runs and writes them in the order the directory
-  // lists them, which is the file system's: one project gave the same suites in one order on
-  // Windows and the other on Linux.
+  // Sorted by where each suite is, since gdUnit4 writes them in the file system's directory order, which differs between OSes.
   const where = (suite: TestSuite): string => suite.path ?? suite.name;
   const suites = suiteElements.map((suite): TestSuite => {
-    // Counted from the cases rather than read off the attributes, for the same reason the totals
-    // below are. A suite's `tests` attribute is what it discovered. When gdUnit4 stops at a failing
-    // case the cases after it are never written, so the attribute says nine while the body holds
-    // two. Reporting the attribute as the count made one answer contradict itself, with the totals
-    // saying two ran and the suite beside them saying nine tests and one failure, which reads as
-    // eight passing tests that do not exist.
+    // Counted from the cases, not the attributes: a suite's `tests` is what it discovered, and gdUnit4 stops writing cases at a
+    // failing one, so the attribute said nine beside a body of two and contradicted the totals.
     const cases = suite.children
       .filter((child) => child.name === 'testcase')
       .map((element) => caseOf(suite, element));
     const failures = cases.filter(failedAnAssertion).length;
     const errors = cases.filter((entry) => entry.status === 'error').length;
-    // What the suite's own counts are counts of: one per failed assertion, and gdUnit4 goes on past
-    // a failed assertion, so a case failing two writes two. Measured on 4.7.2: a suite of one case
-    // failing twice wrote failures="2", a failed before() beside a passing case failures="1", and
-    // both together failures="3". Taken against failed cases, the second assertion was a hook.
+    // What the suite's counts are counts of: one per failed assertion, as gdUnit4 goes on past one (measured on 4.7.2: one case
+    // failing twice wrote failures="2", a failed before() failures="1", both failures="3"). Against failed cases a second assertion was a hook.
     const written = (kind: string): number =>
       suite.children
         .filter((child) => child.name === 'testcase')
@@ -613,9 +541,7 @@ export function parseJUnit(xml: string): TestReport {
       discovered: count(suite.attributes, 'tests'),
       failures,
       errors,
-      // Measured with gdUnit4 on 4.7.2: a `before()` whose assertion failed left both cases passing
-      // and wrote `failures="1"` on the suite alone, so a count taken from the cases said nothing
-      // failed beside an exit code saying something had.
+      // Measured with gdUnit4 on 4.7.2: a failed `before()` left both cases passing and wrote `failures="1"` on the suite alone.
       hookFailures: Math.max(0, count(suite.attributes, 'failures') - written('failure')),
       hookErrors: Math.max(0, count(suite.attributes, 'errors') - written('error')),
       skipped: cases.filter((entry) => entry.status === 'skipped').length,
@@ -624,8 +550,7 @@ export function parseJUnit(xml: string): TestReport {
     };
   });
   suites.sort((a, b) => (where(a) < where(b) ? -1 : where(a) > where(b) ? 1 : 0));
-  // Counted from the cases rather than read off the top element: gdUnit4 leaves `errors` off
-  // <testsuites> and writes `time` there as zero.
+  // Counted from the cases, not the top element: gdUnit4 leaves `errors` off <testsuites> and writes `time` there as zero.
   const all = suites.flatMap((suite) => suite.cases);
   return {
     tests: all.length,
@@ -639,19 +564,15 @@ export function parseJUnit(xml: string): TestReport {
   };
 }
 
-/** A case the report holds as skipped, with the reason gdUnit4 wrote under it. */
 interface SkippedInReport {
-  /** The suite's script, or its name when the report names no folder. */
   readonly suite: string;
   readonly name: string;
   readonly reason: string;
 }
 
-// The reason gdUnit4 writes under the skip's heading, `  Reason: 'not today'`, which ends the entry.
-// It runs to the entry's last quote, as it can hold line breaks and quotes of its own.
+// The reason gdUnit4 writes under the skip's heading, `  Reason: 'not today'`. It runs to the last quote, as it can hold quotes and breaks.
 const REPORTED_REASON = /^\s*Reason: '([\s\S]*)'\s*$/m;
 
-/** Every case [param report] holds as skipped. */
 export function skippedInReport(report: TestReport): SkippedInReport[] {
   return report.suites.flatMap((suite) =>
     suite.cases
@@ -664,11 +585,8 @@ export function skippedInReport(report: TestReport): SkippedInReport[] {
   );
 }
 
-/** A hook's failure as the runner printed it, which is the only place its message is. */
 interface HookFailure {
-  /** The hook, `before` or `after`. */
   readonly hook: string;
-  /** The suite's script. */
   readonly path: string;
   readonly line: number;
   readonly message: string;
@@ -684,17 +602,13 @@ const REPORT_HEADING = /\bfinalize\(\)\s+Report:\s*$/;
 const REPORT_END = /^\s*Statistics:/;
 
 /**
- * Every hook failure [param printed] names, in the order printed.
- *
- * An assertion's message can run over several lines, as `assert_int`'s does (`Expecting:`, the
- * value, `but was`, the value), so a message is every line since the report's heading or the hook
- * before it: read from its last line alone, a hook expecting 4 that met 3 was reported as "3".
+ * Every hook failure [param printed] names, in order. An assertion's message can run over several lines, so a message is every line
+ * since the report's heading or the hook before it: from its last line alone a hook expecting 4 that met 3 read "3".
  */
 export function hookFailuresPrinted(printed: Iterable<string>): HookFailure[] {
   return foldedOver(new HookFailuresRead(), printed);
 }
 
-/** {@link hookFailuresPrinted}, a line at a time. */
 export class HookFailuresRead implements LineFold<HookFailure[]> {
   private readonly found: HookFailure[] = [];
   private above: string[] | null = null;
@@ -726,29 +640,19 @@ export class HookFailuresRead implements LineFold<HookFailure[]> {
   }
 }
 
-/** What gdUnit4 prints when it was pointed at something, and there was nothing there to run. */
 const NOTHING_RAN = /no test cases found/i;
-// To the end of the line, since a directory can have a space in its name: `(\S+)` answered
-// `res://my` for `res://my tests`.
+// To the end of the line, since a directory can have a space in its name: `(\S+)` answered `res://my` for `res://my tests`.
 const NO_SUCH_PATH = /given directory or file does not exists:\s*(.+?)\s*$/i;
 
 /**
- * Why a run wrote no report, as a verdict, or nothing when the printed output does not say.
- *
- * gdUnit4 exits 0 when it found nothing to run, so a path typo, a renamed suite directory and an
- * ignore list that excluded everything all arrive as a clean exit and read as `passed`. That is
- * the one verdict in this program where being wrong costs the most: an agent skimming a long
- * answer takes the word, and a tier that never ran looks like a tier that is green. The exit code
- * cannot tell those apart, and the runner's own two lines can.
- *
- * [param asked] is the path the run was pointed at, which the answer names because a run that
- * found nothing is nearly always a run that looked in the wrong place.
+ * Why a run wrote no report, as a verdict, or nothing when the output does not say. gdUnit4 exits 0 when it found nothing to run, so a
+ * path typo or an ignore list excluding everything reads as `passed`, and the exit code cannot tell them apart. [param asked] is the
+ * path the run was pointed at, named because such a run nearly always looked in the wrong place.
  */
 export function whyNoReport(printed: Iterable<string>, asked: string): string | null {
   return foldedOver(new NoReportRead(), printed)(asked);
 }
 
-/** {@link whyNoReport}, a line at a time, given the path asked for once the lines are read. */
 export class NoReportRead implements LineFold<(asked: string) => string | null> {
   private missing: string | null | undefined;
   private nothingRan = false;
@@ -774,10 +678,8 @@ export class NoReportRead implements LineFold<(asked: string) => string | null> 
   }
 }
 
-/** One error in a script gdUnit4 could not load while looking for suites. */
 export interface ScriptError {
   readonly path: string;
-  /** Null where the engine printed line 0, which it does for an error that belongs to no line. */
   readonly line: number | null;
   readonly message: string;
 }
@@ -785,32 +687,24 @@ export interface ScriptError {
 const DISCOVERY_FAILED = 'Script errors were detected during test discovery!';
 
 /**
- * The script errors gdUnit4 met while looking for suites, read off what it printed.
- *
- * One suite that does not load stops the whole run before its first case: gdUnit4 exits 105,
- * writes no report and runs none of the suites that did load. What it prints is the line above,
- * then each error as its message and an `at` line naming the script and line.
+ * The script errors gdUnit4 met while looking for suites, read off what it printed. One suite that does not load stops the whole
+ * run before its first case: exit 105 and no report. It prints a heading, then each error as its message and an `at` line.
  */
 export function scriptErrorsPrinted(printed: Iterable<string>): ScriptError[] {
   return discoveryListing(printed)?.errors ?? [];
 }
 
-/** Where gdUnit4 listed the scripts it could not load, and the errors read off the list. */
 export interface DiscoveryListing {
   readonly errors: ScriptError[];
   readonly from: number;
   readonly to: number;
 }
 
-/**
- * Where in [param printed] gdUnit4 listed the scripts it could not load, from its heading to the
- * last line of the list, with the errors read off it. Null when it listed none.
- */
+/** Where in [param printed] gdUnit4 listed the scripts it could not load, from its heading to the last line, with the errors. */
 export function discoveryListing(printed: Iterable<string>): DiscoveryListing | null {
   return foldedOver(new DiscoveryRead(), printed);
 }
 
-/** {@link discoveryListing}, a line at a time. */
 export class DiscoveryRead implements LineFold<DiscoveryListing | null> {
   private readonly found: ScriptError[] = [];
   private message: string | null = null;
@@ -819,7 +713,6 @@ export class DiscoveryRead implements LineFold<DiscoveryListing | null> {
   private to = -1;
   private done = false;
 
-  /** Whether the line last taken is part of the list. */
   get listed(): boolean {
     return this.from >= 0 && this.at - 1 < this.to;
   }
@@ -858,8 +751,7 @@ export class DiscoveryRead implements LineFold<DiscoveryListing | null> {
     if (this.from < 0) {
       return null;
     }
-    // gdUnit4 lists them in the order the filesystem hands it the directory, which Linux and
-    // Windows disagree about, so the same project named its broken scripts in two orders.
+    // gdUnit4 lists them in the file system's directory order, which differs between OSes, so the same project named them in two orders.
     const errors = this.found.toSorted((a, b) =>
       a.path < b.path ? -1 : a.path > b.path ? 1 : (a.line ?? 0) - (b.line ?? 0),
     );
@@ -867,10 +759,8 @@ export class DiscoveryRead implements LineFold<DiscoveryListing | null> {
   }
 }
 
-/** A report standing for every identical one in its case, with how many there were when several. */
 type FoldedReport = CaseReport & { readonly times?: number };
 
-/** A failed case as the answer names it: its first report, and its reports when it has several. */
 interface FailedCase {
   readonly suite: string;
   readonly name: string;
@@ -879,29 +769,19 @@ interface FailedCase {
   readonly path: string | null;
   readonly message: string | null;
   readonly detail: string | null;
-  /** Identical ones folded into the first, and at most {@link MOST_REPORTS_SHOWN} of the rest. */
   readonly reports?: readonly FoldedReport[];
-  /** How many reports the case made, when that is more than one. */
   readonly reportCount?: number;
-  /** How many different reports are not in [member reports], past the ones shown. */
   readonly reportsLeftOut?: number;
 }
 
 /**
- * The most different reports one failing case answers with.
- *
- * A case calling into a class that no longer compiled raised the same runtime error on every pass
- * of its loop: one case carried 2,062 reports, the same four errors about five hundred times each,
- * and a run of 125 such cases answered 18 MB on one line, which Claude Code refuses past 16 MB by
- * closing the connection, and the call and every later tool go with it. Folding takes such a case
- * to four. This bounds one whose reports all differ.
+ * The most different reports one failing case answers with. Folding takes a case that raised the same errors on every pass of a loop
+ * (one carried 2,062 reports, a run of 125 answered 18 MB, past the 16 MB Claude Code closes the connection at) to a few. This bounds a case whose reports all differ.
  */
 export const MOST_REPORTS_SHOWN = 20;
 
-/** The most characters of one report's detail an answer carries. The rest are counted. */
 export const LONGEST_DETAIL = 20_000;
 
-/** The first [param length] code units of [param text], without half of a surrogate pair at the end. */
 function wholeCharacters(text: string, length: number): string {
   const cut = text.slice(0, length);
   return cut.isWellFormed() ? cut : cut.slice(0, -1);
@@ -914,7 +794,6 @@ function shortened(detail: string | null): string | null {
   return `${wholeCharacters(detail, LONGEST_DETAIL)}\n[${detail.length - LONGEST_DETAIL} more characters left out]`;
 }
 
-/** [param reports] with identical ones folded into the first, which says how many there were. */
 function foldedReports(reports: readonly CaseReport[]): FoldedReport[] {
   const first = new Map<string, { report: CaseReport; times: number }>();
   for (const report of reports) {
@@ -932,7 +811,6 @@ function foldedReports(reports: readonly CaseReport[]): FoldedReport[] {
   });
 }
 
-/** Every case in [param report] that failed or hit an error, with its reports as gdUnit4 wrote them. */
 export function failedCases(report: TestReport): FailedCase[] {
   return report.suites.flatMap((suite) =>
     suite.cases
@@ -956,14 +834,9 @@ export function failedCases(report: TestReport): FailedCase[] {
 }
 
 /**
- * [param failed] held to about [param budget] characters of JSON: every case still named, with its
- * first message, and the detail and reports of the largest cases left out and counted. A run whose
- * every case fails on one broken class is the run whose answer matters most, and it is the one that
- * outgrew the client.
- *
- * The smallest cases are kept whole first, so one case printing thousands of different lines costs
- * its own detail rather than everyone's, and which cases keep theirs does not depend on the order
- * gdUnit4 ran the suites in, which differs between platforms.
+ * [param failed] held to about [param budget] characters of JSON: every case named with its first message, and the detail and reports of the
+ * largest cases left out and counted. The smallest are kept whole first, so one case printing thousands of lines costs its own detail, and
+ * which cases keep theirs does not depend on the order gdUnit4 ran the suites in, which differs between platforms.
  */
 export function failedWithin(
   failed: readonly FailedCase[],
@@ -995,23 +868,17 @@ export function failedWithin(
   return { failed: kept, briefed: failed.length - whole.size };
 }
 
-/** The orphans one case or a suite's hooks left, as the runner named them. */
 export interface OrphansLeft {
   readonly suite: string;
-  /**
-   * The case, as gdUnit4 names it on its verdict line, or the hook: `before` or `after`, and
-   * `before or after` in a suite whose cases never began, where the two cannot be told apart.
-   */
+  /** The case as gdUnit4 names it on its verdict line, or the hook: `before` or `after`, or `before or after` in a suite whose cases never began. */
   readonly during: string;
   readonly count: number;
-  /** Each node's class, its name and its script, as `Node "Sandbox" of res://sandbox.gd`. */
   readonly nodes: string;
 }
 
-// Printed by the runner in src/godot/tests/listed.gd, ORPHANS_LEFT there.
+// Mirrors ORPHANS_LEFT in src/godot/tests/listed.gd.
 const ORPHANS_LEFT = /^gdharness orphans: (res:\/\/.+?\.(?:gd|cs)) > (.+?) left (\d+): (.+?)\s*$/;
 
-/** The orphans [param line] names, when it is the runner's line naming them. */
 export function orphansLeftOn(line: string): OrphansLeft | null {
   const named = ORPHANS_LEFT.exec(line);
   if (named === null) {
@@ -1026,7 +893,6 @@ const HOOKS_LEFT = new Map([
   ['before or after', 'before() or after()'],
 ]);
 
-/** The sentences naming what [param left] left behind and what frees it. */
 export function orphansLeftSaid(left: OrphansLeft): string {
   const nodes = left.count === 1 ? '1 node' : `${String(left.count)} nodes`;
   const hook = HOOKS_LEFT.get(left.during);
@@ -1034,46 +900,31 @@ export function orphansLeftSaid(left: OrphansLeft): string {
   return `${where} left ${nodes} neither freed nor in the tree, which gdUnit4 counts as orphans: ${left.nodes}. Free each one, or make it with auto_free(), which frees it once the ${hook === undefined ? 'case' : 'suite'} is over.`;
 }
 
-/** One suite that finished with nodes neither freed nor in the tree, and how many. */
 interface SuiteOrphans {
-  /** The suite's script, as gdUnit4 names it on the line announcing the run. */
   readonly path: string;
   readonly orphans: number;
-  /** Each case or hook that left some, with the nodes, where the runner named them. */
   readonly left: readonly OrphansLeft[];
 }
 
-/** What a run left behind, counted per suite and in total. */
 interface OrphanReport {
   readonly total: number;
   readonly suites: readonly SuiteOrphans[];
 }
 
-// Hung on the bar before the count, since a count with nothing before it is tried from every digit
-// of a long number. It also keeps out a line the game prints itself, such as "took in 12 orphans".
+// Hung on the bar before the count, since a count with nothing before it is tried from every digit of a long number. It also keeps
+// out a line the game prints itself, such as "took in 12 orphans".
 const ORPHANS = /\|\s*(\d+)\s+orphans/;
 const OVERALL = 'Overall Summary';
 
 /**
- * The orphan nodes a run reported, read off what it printed.
- *
- * Read from the console because it is the only place they are. gdUnit4 counts orphans per suite
- * and decides the run's state from them: no errors and no failures, but nodes neither freed nor in the tree,
- * is the WARNING state, which is exit 101. Its JUnit writer does not carry any of that: an ORPHAN
- * report produces no element at all, and neither `testsuite` nor `testsuites` gets an attribute
- * for it, so a report parsed from the XML has every count at zero and nothing to explain the
- * verdict with. A project met exactly that: `warnings`, exit 101, `failures` 0, `failed` empty,
- * `engineWarnings` 0, and no way to find out but to change a suite and run the tier again.
- *
- * The two lines it does print are `Run Test Suite: <path>` when a suite starts and a statistics
- * line ending each one, with the totals repeated under `Overall Summary`. Matched loosely, on the
- * count and the word, because the runner writes them with colour and cursor moves around them.
+ * The orphan nodes a run reported, read off the console, the only place they are. gdUnit4 decides the WARNING state (exit 101) from
+ * them, but its JUnit writer carries no orphan element or attribute, so a parsed report has every count at zero. Matched loosely on the
+ * count and the word, since the runner writes colour and cursor moves around `Run Test Suite: <path>` and each statistics line.
  */
 export function orphansPrinted(printed: Iterable<string>): OrphanReport {
   return foldedOver(new OrphansRead(), printed);
 }
 
-/** {@link orphansPrinted}, a line at a time. */
 export class OrphansRead implements LineFold<OrphanReport> {
   private readonly suites: SuiteOrphans[] = [];
   private total: number | null = null;
@@ -1109,59 +960,48 @@ export class OrphansRead implements LineFold<OrphanReport> {
     if (this.running !== null && orphans > 0) {
       this.suites.push({ path: this.running, orphans, left: [] });
     }
-    // Whether it counted any or not: the suite's statistics line is the end of its block, and the
-    // next count belongs to whatever runs next rather than to this one.
+    // Whether it counted any or not: the statistics line ends the suite's block, and the next count belongs to what runs next.
     this.running = null;
   }
 
   result(): OrphanReport {
     const { suites, named } = this;
     return {
-      // Summed as a fallback, so a summary line this stops recognising costs the total and not the
-      // per-suite rows, which are the part worth having.
+      // Summed as a fallback, so a summary line this stops recognising costs the total and not the per-suite rows.
       total: this.total ?? suites.reduce((sum, suite) => sum + suite.orphans, 0),
       suites: suites.map((suite) => ({ ...suite, left: named.get(suite.path) ?? [] })),
     };
   }
 }
 
-/** One suite the run finished, as its statistics line counted it, and the cases that did not pass. */
 interface SuiteFinished {
   readonly path: string;
   readonly cases: number;
   readonly errors: number;
   readonly failures: number;
-  /** The names of its cases that failed or errored, as gdUnit4 printed them. */
   readonly failed: readonly string[];
 }
 
 // The lookbehind keeps a long number from being tried from each of its digits.
 const SUITE_COUNTS = /(?<!\d)(\d+)\s+test cases\s*\|\s*(\d+)\s+errors\s*\|\s*(\d+)\s+failures/;
 
-/** Whether [param line] is the statistics line gdUnit4 prints as a suite ends. */
 export function finishesASuite(line: string): boolean {
   return SUITE_COUNTS.test(line) && !line.includes(OVERALL);
 }
 
 /**
- * The suites a run has finished so far, and the one it is in, read off what it printed.
- *
- * The report is written once, at the end, so a run that is cut off has none, and what it finished
- * exists only on the console: a tier of 110 suites ended by the client's idle limit after thirty
- * minutes answered nothing of the suites that had run. Read as it goes as well, for the progress a
- * long run reports.
+ * The suites a run has finished so far, and the one it is in, read off what it printed. The report is written once at the end, so a run
+ * cut off (a tier of 110 suites ended by the client's idle limit) has none, and what it finished exists only on the console. Also read as it goes.
  */
 export function suitesPrinted(printed: Iterable<string>): SuitesPrinted {
   return foldedOver(new SuitesRead(), printed);
 }
 
-/** The suites a run finished, and the one it is in. */
 export interface SuitesPrinted {
   finished: SuiteFinished[];
   running: string | null;
 }
 
-/** {@link suitesPrinted}, a line at a time. */
 export class SuitesRead implements LineFold<SuitesPrinted> {
   private finished: SuiteFinished[] = [];
   private running: string | null = null;
@@ -1199,7 +1039,6 @@ export class SuitesRead implements LineFold<SuitesPrinted> {
     return { finished: [...this.finished], running: this.running };
   }
 
-  /** A reading that goes on from where this one is, leaving this one as it is. */
   copy(): SuitesRead {
     const copy = new SuitesRead();
     copy.finished = [...this.finished];
@@ -1209,7 +1048,6 @@ export class SuitesRead implements LineFold<SuitesPrinted> {
   }
 }
 
-/** The progress message for a run [param elapsedMs] in, from what [param printed] says so far. */
 export function testProgressMessage(printed: Iterable<string> | SuitesPrinted, elapsedMs: number): string {
   const { finished, running } = Symbol.iterator in printed ? suitesPrinted(printed) : printed;
   const failing = finished.filter((suite) => suite.errors + suite.failures > 0).length;

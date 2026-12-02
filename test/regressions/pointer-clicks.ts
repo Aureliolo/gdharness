@@ -15,15 +15,8 @@ import { ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
 /**
- * A click refused because the control does not process names what turned processing off, and what
- * is drawn over it.
- *
- * Reported from game-a as #995: "has its processing disabled" said neither, and the
- * game's menu was over the screen, which took a find, a full-screen read and a guess to learn. Three
- * buttons:
- * - one inheriting DISABLED from the screen it is in, under a panel drawn over it
- * - one set DISABLED itself with nothing over it
- * - one inheriting the root's pausable mode once the game is paused.
+ * A click refused because the control does not process names what turned processing off and what is
+ * drawn over it. Three buttons: DISABLED inherited under a panel, DISABLED itself, and paused via the root.
  */
 export async function testAClickThatDoesNotProcessSaysWhy(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -111,11 +104,8 @@ export async function testAClickThatDoesNotProcessSaysWhy(): Promise<void> {
 }
 
 /**
- * A double click arrives as one does from the system: a whole click, then a press marked
- * double_click and its release.
- *
- * Found by a probe: sent as the marked press alone, a double click pressed a button once, where a
- * player double-clicking it presses it twice, and nothing in the answer said how many presses went.
+ * A double click arrives as the system sends it: a whole click, then a press marked double_click and
+ * its release, so the button is pressed twice.
  */
 export async function testADoubleClickPressesTwice(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -138,8 +128,7 @@ export async function testADoubleClickPressesTwice(): Promise<void> {
         'run/main_scene="res://main.tscn"\n\n[autoload]\n\n' +
         'GdharnessRuntime="*res://addons/gdharness_runtime/runtime_autoload.gd"\n',
     );
-    // Every press the game is given, in order, as its double_click flag, and every time the button
-    // acted on one.
+    // Every press the game is given, in order, as its double_click flag, and every time the button acted.
     writeFileSync(
       join(project, 'main.gd'),
       'extends Control\n\nvar presses: Array[bool] = []\nvar pressed_times: int = 0\n\n\n' +
@@ -207,12 +196,8 @@ export async function testADoubleClickPressesTwice(): Promise<void> {
 }
 
 /**
- * A control in an embedded window with a content scale is placed and clicked where the window
- * draws it.
- *
- * Reported as #1219: a point was carried out of an embedded window by its position alone, so a
- * button in a window at content_scale_factor 4 was clicked at a quarter of where it is drawn, and
- * its rect in the window's pixels was its rect in the window's own canvas.
+ * A control in an embedded window with a content scale is placed and clicked where the window draws
+ * it, not at its position alone.
  */
 export async function testAClickReachesAControlInAScaledWindow(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -242,10 +227,8 @@ export async function testAClickReachesAControlInAScaledWindow(): Promise<void> 
         '\tfor button: Button in [$Scaled/Press, $Scaled/Inner/Deep, $Plain/Flat, $Box/View/Boxed/Held]:\n' +
         '\t\tbutton.pressed.connect(func() -> void: pressed[button.name] = pressed.get(button.name, 0) + 1)\n',
     );
-    // Scaled at 3 holds a button, and a window of its own at 2. An embedded window embeds none, even
-    // given gui_embed_subwindows (it reads false in the game), so Inner is embedded in the root
-    // beside Scaled rather than drawn in it, and a point carried out of it goes to the root without
-    // Scaled's scale. Plain at 1 is the shape that worked.
+    // Scaled at 3 holds a button, and a window of its own at 2. Inner is embedded in the root beside
+    // Scaled, since an embedded window embeds none, so its point goes to the root without Scaled's scale.
     writeFileSync(
       join(project, 'main.tscn'),
       '[gd_scene load_steps=2 format=3]\n\n[ext_resource type="Script" path="res://main.gd" id="1"]\n\n' +
@@ -283,8 +266,7 @@ export async function testAClickReachesAControlInAScaledWindow(): Promise<void> 
     });
     assert.equal(get(started.parsed, 'runtime', 'listening'), true, started.said);
 
-    // Where each window is, read off the game rather than off the scene: the engine moves an embedded
-    // window down until its title bar is inside what embeds it, so the scene's y 30 reads 36.
+    // Where each window is, read off the game: the engine moves an embedded window so its title bar fits.
     const at = async (nodePath: string): Promise<{ x: number; y: number }> => {
       const read = await call('runtime_inspect', { op: 'property', nodePath, property: 'position' });
       return { x: asNumber(get(read.parsed, 'value', 'x')), y: asNumber(get(read.parsed, 'value', 'y')) };
@@ -328,8 +310,7 @@ export async function testAClickReachesAControlInAScaledWindow(): Promise<void> 
       });
       assert.equal(get(counted.parsed, 'value', name), 1, `${nodePath} pressed once: ${counted.said}`);
     }
-    // Pressing Press brought Scaled to the top, over Deep's centre, though Scaled holds Inner in the
-    // tree: passed over as Deep's own window, it went unnamed, and the miss said only hovered null.
+    // Pressing Press brought Scaled to the top, though it holds Inner in the tree.
     const covered = await call('runtime_input', { op: 'click', nodePath: '/root/Main/Scaled/Inner/Deep' });
     assert.equal(get(covered.parsed, 'landed'), false, covered.said);
     assert.equal(
@@ -354,9 +335,6 @@ export async function testAClickReachesAControlInAScaledWindow(): Promise<void> 
 /**
  * A watch of a property records it every frame from before the call that changes it, with the game
  * time each reading was taken at.
- *
- * Found by a probe: a 0.3 second slide was over before a wait sent after the click began, so its
- * middle could be read only by slowing the game's clock.
  */
 export async function testAWatchRecordsAPropertyEveryFrame(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -379,9 +357,8 @@ export async function testAWatchRecordsAPropertyEveryFrame(): Promise<void> {
         'run/main_scene="res://main.tscn"\n\n[autoload]\n\n' +
         'GdharnessRuntime="*res://addons/gdharness_runtime/runtime_autoload.gd"\n',
     );
-    // clock is the process time the game has been given, which a watch's game_time has to match.
-    // Jolted, the clock runs at one and three times speed by turns, so no two frames in a row are
-    // given the same time: held to a steady rate they all are, and a game time a frame out matched.
+    // The clock is the process time the game has been given. Jolted, it runs at one and three times
+    // speed by turns, so a game time a frame out would not match.
     writeFileSync(
       join(project, 'main.gd'),
       'extends Control\n\nvar clock: float = 0.0\nvar jolting: bool = false\nvar found: Array[int] = []\n\n\n' +
@@ -447,9 +424,8 @@ export async function testAWatchRecordsAPropertyEveryFrame(): Promise<void> {
     const along = changesOf(slide.parsed).map((one) => asNumber(one.value));
     assert.equal(along[0], 980, `the reading at arming comes first: ${slide.said}`);
     assert.equal(along.at(-1), 700, slide.said);
-    // How many frames a second of sliding takes is the runner's: a loaded macOS one gave about ten.
-    // What holds on any is a reading on every frame from the first move to the last, each where a
-    // linear slide of 280 in a second puts it at that reading's game time.
+    // How many frames a second of sliding takes is the runner's. What holds on any is a reading on
+    // every frame from the first move to the last, each at its linear position for its game time.
     const moving = changesOf(slide.parsed).slice(1);
     assert.ok(
       moving.filter((one) => asNumber(one.value) > 700).length >= 3,
@@ -467,9 +443,8 @@ export async function testAWatchRecordsAPropertyEveryFrame(): Promise<void> {
       }
       const took = one.game_time - before.game_time;
       const rate = (asNumber(one.value) - asNumber(before.value)) / took;
-      // Game time is answered whole, so what is left is the position, held as a 32-bit float: one
-      // step of it between 512 and 1024 is 2^-14, which a frame a tenth of a millisecond long, as a
-      // macOS runner gave, turns into most of a pixel a second.
+      // Game time is answered whole, so what is left is the position, a 32-bit float: one step between
+      // 512 and 1024 is 2^-14, which a very short frame turns into most of a pixel a second.
       const most = 0.5 + 2 ** -14 / took;
       assert.ok(
         Math.abs(rate + 280) < most,
@@ -477,8 +452,7 @@ export async function testAWatchRecordsAPropertyEveryFrame(): Promise<void> {
       );
     }
     // The call that started the slide is noted beside the last reading before it ran, and the tween
-    // it made steps in that frame, so the first move is the very next reading. The watch, the wait
-    // and the collection are not calls on the game.
+    // steps in that frame, so the first move is the very next reading.
     assert.deepEqual(
       asArray(get(slide.parsed, 'calls')).map((one) => [
         get(one, 'call'),
@@ -499,8 +473,7 @@ export async function testAWatchRecordsAPropertyEveryFrame(): Promise<void> {
       new RegExp(`No property watch ${slid} is armed in this game: it was collected already`),
     );
 
-    // Each reading's game time is the time the game had been given by then: the clock it keeps
-    // itself, less what it read at arming.
+    // Each reading's game time is the clock the game keeps itself, less what it read at arming.
     await call('runtime_invoke', { op: 'set', nodePath: '/root/Main', property: 'jolting', value: true });
     const clocked = await watch('/root/Main', 'clock');
     await call('runtime_wait', { op: 'frames', frames: 20 });
@@ -516,7 +489,6 @@ export async function testAWatchRecordsAPropertyEveryFrame(): Promise<void> {
     const clockAnswer = await recorded(clocked);
     const clock = changesOf(clockAnswer.parsed);
     assert.ok(clock.length >= 20, JSON.stringify(clock));
-    // Both sets came after the twenty frames waited, one after the other, and Engine is a path too.
     const sets = asArray(get(clockAnswer.parsed, 'calls')).map((one) => ({
       call: get(one, 'call'),
       path: get(one, 'path'),
@@ -563,8 +535,7 @@ export async function testAWatchRecordsAPropertyEveryFrame(): Promise<void> {
       `a node that never moved has its reading at arming: ${freed.said}`,
     );
 
-    // A list the game adds to in place is a change, though it is the same list: held as the game's
-    // own, the reading kept would read the same as every later one.
+    // A list the game adds to in place is a change though it is the same list.
     const finds = await watch('/root/Main', 'found');
     await call('runtime_invoke', { op: 'call', nodePath: '/root/Main', method: 'find_one' });
     await call('runtime_invoke', { op: 'call', nodePath: '/root/Main', method: 'find_one' });
@@ -599,21 +570,8 @@ export async function testAWatchRecordsAPropertyEveryFrame(): Promise<void> {
 
 /**
  * A click in a native window the platform has not said the pointer entered presses what it lands on.
- *
- * Reported from Game C as #1122: with subwindow embedding off, Godot hovers a control in a native
- * window only after the platform's mouse-enter. An injected event never brings one, and a BaseButton
- * takes a press only while hovered. So a click on a button in a second native window answered
- * `landed: false, hovered: null` and pressed nothing.
- *
- * Windowed, which needs CI: the game's window goes to the right edge of the screen, away from where
- * any pointer rests, and opens a second native window beside it. Three buttons in the first, one
- * clicked by path, one by its position and one under a panel that stops the pointer, which the panel
- * takes, and one in the second. Headless as well, wherever this runs: the engine fakes the root's
- * mouse-enter there, since the headless platform puts its pointer at the origin, inside the window,
- * so the engine hovers by itself and nothing may be supplied or entered twice over it.
- *
- * The second window also holds a container showing a SubViewport that is its internal child, which
- * the supplied hover is carried into and taken out of.
+ * Godot hovers a control there only after a mouse-enter, which an injected event never brings. Windowed
+ * it needs CI. Headless the engine fakes the root's enter, so nothing may be supplied twice.
  */
 export async function testAClickInAWindowNothingEnteredPresses(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -743,7 +701,6 @@ export async function testAClickInAWindowNothingEnteredPresses(): Promise<void> 
       }
       assert.deepEqual(await read('pressed'), ['Yes'], `${how}: the click pressed it`);
 
-      // By position, as mouse_click sends it: the hover moves, so Yes is left and No entered.
       await call('runtime_input', { op: 'mouse_click', x: 48, y: 10 });
       assert.deepEqual(await read('pressed'), ['Yes', 'No'], `${how}: the click at its position pressed it`);
       assert.deepEqual(await read('entered'), ['Yes', 'No'], `${how}: each was entered once`);
@@ -809,12 +766,8 @@ export async function testAClickInAWindowNothingEnteredPresses(): Promise<void> 
 
 /**
  * A click that misses its control answers in full when what it pressed instead frees that control.
- *
- * Reported from a game whose room rebuilds its pointer spots, Buttons whose mouse_filter is ignore,
- * when a click changes the room: a click on a spot by nodePath answered `{}`, and the game's log held
- * "Invalid access to property or key 'mouse_filter' on a base object of type 'previously freed'",
- * because why_not_landed read the spot's filter after the press had freed it. A control under a
- * cover that frees both on the press is the same fault on the other branch, the cover's path.
+ * why_not_landed read the spot's mouse_filter after the press had freed it. A cover that frees both on
+ * the press is the same fault on the other branch.
  */
 export async function testAClickThatFreesWhatItMissedAnswers(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -950,12 +903,8 @@ export async function testAClickThatFreesWhatItMissedAnswers(): Promise<void> {
 }
 
 /**
- * A click, a mouse_click and a touch whose press frees the window it went to still answer.
- *
- * Reported from a game whose notice closes itself from its own button: the click answered {} and
- * the game logged a type error from the runtime addon, since the window was its viewport. A button
- * acting on the press frees its window before the release is sent. In a native window, which only
- * the windowed run has, that release goes into the freed window.
+ * A click, a mouse_click and a touch whose press frees the window it went to still answer. A button
+ * frees its window before the release is sent, and in a native window that release goes into it.
  */
 export async function testAClickThatClosesItsWindowAnswers(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -1147,18 +1096,8 @@ export async function testAClickThatClosesItsWindowAnswers(): Promise<void> {
 
 /**
  * A pointer call aims at a point in a named node's own space, and reaches it in a native window.
- *
- * Reported from a game with subwindow embedding off whose second window holds one Control that
- * draws its buttons and hit-tests them in _gui_input: mouse_click took only the game's window
- * pixels, which do not reach a native window, and click pressed the control's centre alone, so no
- * drawn button could be pressed or hovered. Each control here records the press and motion positions
- * it reads. The holder is moved and scaled, so the node's space and the window's pixels differ, and
- * one window is embedded, reached through the game's window, and named by its own pixels.
- *
- * Reported from a game whose reader is a CanvasLayer added as an internal child of a Node2D under a
- * scaled Control: mouse_click pressed the reader's button and answered press_went_to with the
- * layer-0 control under it, since the prediction walked children without the internal ones. The
- * layer's button here is its holder's internal child too, and so is the SubViewport the Box shows.
+ * The holder is moved and scaled so node space and window pixels differ. The press prediction must
+ * walk internal children too, such as a CanvasLayer added as one.
  */
 export async function testAPointerAimsInsideANamedNode(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -1278,7 +1217,6 @@ export async function testAPointerAimsInsideANamedNode(): Promise<void> {
         '[node name="Plain" type="Node" parent="."]\n\n' +
         '[node name="Holder" type="Control" parent="."]\noffset_left = 20.0\noffset_top = 10.0\noffset_right = 20.0\noffset_bottom = 10.0\nscale = Vector2(0.5, 0.5)\nmouse_filter = 2\n\n' +
         '[node name="Drawn" type="Control" parent="Holder"]\noffset_right = 600.0\noffset_bottom = 230.0\nscript = ExtResource("2")\n\n' +
-        // Over the top right of Drawn: its x 460 to 600 and y 0 to 100.
         '[node name="Cover" type="Control" parent="."]\noffset_left = 250.0\noffset_top = 10.0\noffset_right = 320.0\noffset_bottom = 60.0\n\n' +
         '[node name="Away" type="Button" parent="."]\noffset_left = -400.0\noffset_top = 20.0\noffset_right = -300.0\noffset_bottom = 60.0\ntext = "Away"\n\n' +
         '[node name="Lower" type="Button" parent="."]\noffset_left = 40.0\noffset_top = 270.0\noffset_right = 200.0\noffset_bottom = 330.0\ntext = "Lower"\nscript = ExtResource("2")\n\n' +
@@ -1371,8 +1309,7 @@ export async function testAPointerAimsInsideANamedNode(): Promise<void> {
       assert.deepEqual(afterDrag.presses.at(-1), [30, 180], `${how}: the drag pressed where it was named`);
       assert.deepEqual(afterDrag.motions.at(-1), [280, 190], `${how}: and moved to where it ends`);
 
-      // Aimed at Drawn where Cover is drawn over it, so the press goes to Cover: path alone named
-      // Drawn, and was read as Drawn pressed.
+      // Aimed at Drawn where Cover is drawn over it, so the press goes to Cover.
       const covered = await call('runtime_input', { op: 'mouse_click', nodePath: drawn, x: 500, y: 50 });
       const coveredShown = `${how}: ${JSON.stringify(covered)}`;
       assert.equal(get(covered, 'path'), drawn, coveredShown);
@@ -1426,8 +1363,7 @@ export async function testAPointerAimsInsideANamedNode(): Promise<void> {
       assert.match(offered ?? '', /The buttons on screen say [^.]*"Upper"/, `${how}: ${offered}`);
 
       if (headless) {
-        // A Window's own space is its pixels, which a content scale of 2 makes twice its canvas. This
-        // one is embedded, so the events go through the game's.
+        // A Window's own space is its pixels, which a content scale of 2 makes twice its canvas.
         const inPopup = await call('runtime_input', {
           op: 'mouse_click',
           nodePath: '/root/Main/Popup',

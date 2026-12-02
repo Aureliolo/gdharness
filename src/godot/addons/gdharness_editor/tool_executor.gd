@@ -1,8 +1,7 @@
 @tool
 extends Node
-## Routes each command the server sends to the tool module that answers it. The modules are
-## preloaded rather than looked up on disk at runtime, so a missing one fails to parse here
-## instead of leaving a command silently unanswered.
+## Preloaded rather than looked up at runtime, so a missing module fails to parse instead of leaving
+## a command silently unanswered.
 
 const GdhSceneFile = preload("scene_file.gd")
 const GdhShownScene = preload("shown_scene.gd")
@@ -112,7 +111,6 @@ func _init_tools() -> void:
 	add_child(_view_tools)
 
 	_tool_map = {
-		# Scene tools
 		"create_scene": [_scene_tools, "create_scene"],
 		"list_scene_nodes": [_scene_tools, "list_scene_nodes"],
 		"add_node": [_scene_tools, "add_node"],
@@ -139,7 +137,6 @@ func _init_tools() -> void:
 		"get_project_setting": [_settings_tools, "get_project_setting"],
 		"adopt_project_settings": [_settings_tools, "adopt_project_settings"],
 		"adopt_audio_bus_layout": [_settings_tools, "adopt_audio_bus_layout"],
-		# Resource tools
 		"create_resource": [_resource_tools, "create_resource"],
 		"modify_resource": [_resource_tools, "modify_resource"],
 		"read_resource": [_resource_tools, "read_resource"],
@@ -155,12 +152,10 @@ func _init_tools() -> void:
 		"editor_servers": [_play_tools, "editor_servers"],
 		"stop_playing": [_play_tools, "stop_playing"],
 		"playing_status": [_play_tools, "playing_status"],
-		# The script profiler on a game the editor plays
 		"profile_start": [_profile_tools, "profile_start"],
 		"profile_read": [_profile_tools, "profile_read"],
 		"error_breaks": [_profile_tools, "error_breaks"],
 		"capture_editor_view": [_view_tools, "capture_editor_view"],
-		# Animation tools
 		"read_animations": [_animation_tools, "read_animations"],
 		"read_animation_states": [_animation_tools, "read_animation_states"],
 		"create_animation": [_animation_tools, "create_animation"],
@@ -176,7 +171,6 @@ func _init_tools() -> void:
 	}
 
 
-## What the editor holds a scene in front for, or "".
 func showing() -> String:
 	return GdhShownScene.doing()
 

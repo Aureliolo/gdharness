@@ -41,21 +41,12 @@ import {
   sourceOfClass,
 } from './script-diagnostics.js';
 
-/**
- * Why the editor still answers from the script it compiled before a write, for [param problem], the
- * reason its reload failed. The reasons are written with and without a full stop of their own.
- */
+/** The reasons are written with and without a full stop of their own. */
 export function staleCopyNote(problem: string): string {
   return `The editor serving the project still holds the copy of the script it compiled before, since reloading it failed: ${problem.replace(/\.$/, '')}.`;
 }
 
-/**
- * script_edit create, and the class it declares put in the class list.
- *
- * The engine resolves a `class_name` from the list, not from the file, so a script written with
- * one is not a class to anything that starts next until the list is rebuilt. The answer said
- * `registered: true` on the strength of the argument alone, and nothing had written the list.
- */
+/** The engine resolves a `class_name` from the list, not the file, so the list is rebuilt before it counts as registered. */
 export async function handleCreateScript(server: GodotServer, args: OperationParams): Promise<ToolResponse> {
   const project = checkedProject(server, args);
   if (!project.ok) {
@@ -78,9 +69,7 @@ export async function handleCreateScript(server: GodotServer, args: OperationPar
   const rebuilt = await rebuildClassCache(server, project.value.path);
   const fullPath = readString(created.payload, 'full_path');
   const registered = (await cachedClassesAsync(project.value.path))?.get(declared) === fullPath;
-  // The engine that wrote the script compiled it against the list from before, which did not hold
-  // its class, so a script naming its own class (a static constructor returning one) read as one
-  // that does not parse.
+  // The engine that wrote the script compiled it against the list from before, so a script naming its own class would not parse.
   const parsesOnTheList =
     registered &&
     created.payload['parses'] === false &&
@@ -102,11 +91,8 @@ export async function handleCreateScript(server: GodotServer, args: OperationPar
   if (!server.godotBridge.isConnected()) {
     return answered;
   }
-  // The editor holding the project takes its class list in at a scan rather than from the file,
-  // so the class written here stayed a name it could not resolve until somebody called
-  // editor_rescan. Scanned here, as modify reloads the script there, unless this editor's scans
-  // write a list shorter than the file: a scan there loses classes, and the note says what loads them.
-  // An editor with another project open has no scan of this one to run.
+  // The editor takes its class list in at a scan, so the class stays unresolvable until one runs.
+  // Skipped when this editor's scans write a short list, which loses classes, or when another project is open.
   const scanned =
     answered.isError === true ||
     !editorHasOpen(server, project.value.path) ||
@@ -120,7 +106,6 @@ export async function handleCreateScript(server: GodotServer, args: OperationPar
   );
 }
 
-/** Whether the script at [param fullPath] compiles without a failure against the rebuilt class list. */
 async function parsesOnTheRebuiltList(
   server: GodotServer,
   projectPath: string,
@@ -133,7 +118,6 @@ async function parsesOnTheRebuiltList(
   return recompiled.ok && recompiled.payload.failed.length === 0;
 }
 
-/** Why the class [param declared] is not in the class list, when it is not [param registered]. */
 function registrationNoteOf(
   registered: boolean,
   declared: string,
@@ -149,7 +133,6 @@ function registrationNoteOf(
   };
 }
 
-/** [param answered] with what the editor's scan after it brought in, or why it did not. */
 function withEditorScan(server: GodotServer, answered: ToolResponse, scanned: ToolResponse): ToolResponse {
   const payload = asParams(JSON.parse(answered.content[0]?.text ?? '{}'));
   const scan = scanned.isError === true ? null : asParams(JSON.parse(scanned.content[0]?.text ?? '{}'));
@@ -169,12 +152,8 @@ function withEditorScan(server: GodotServer, answered: ToolResponse, scanned: To
 }
 
 /**
- * script_edit modify, and the editor serving the project given the script it now is.
- *
- * A headless engine writes the file, and an editor that had loaded the script keeps the copy it
- * compiled until something reloads it: Godot rereads a changed script when its window takes the
- * focus, which a hidden editor never does. scene_signal connect then answered methodFound false
- * for a method just added, while the game it played ran that method.
+ * script_edit modify, and the editor serving the project given the script it now is. A hidden
+ * editor keeps its compiled copy, since Godot rereads a script only when its window takes focus.
  */
 export async function handleModifyScript(server: GodotServer, args: OperationParams): Promise<ToolResponse> {
   const project = checkedProject(server, args);
@@ -219,11 +198,6 @@ export async function handleModifyScript(server: GodotServer, args: OperationPar
   });
 }
 
-/**
- * script_edit rename: a class or a member renamed wherever the engine uses it, every other
- * occurrence of the word answered rather than changed, and the editor or the class cache brought
- * up to the new name so nothing started next resolves the old one.
- */
 export async function handleRenameSymbol(server: GodotServer, given: OperationParams): Promise<ToolResponse> {
   const project = checkedProject(server, given);
   if (!project.ok) {
@@ -268,7 +242,6 @@ export async function handleRenameSymbol(server: GodotServer, given: OperationPa
   });
 }
 
-/** Works out a rename of a symbol that the checks have let through, and has it written. */
 async function renameInTheProject(
   server: GodotServer,
   args: OperationParams,
@@ -281,8 +254,7 @@ async function renameInTheProject(
   },
 ): Promise<ToolResponse> {
   const { projectPath, scriptAbsolute, newScriptAbsolute, symbol, newName } = rename;
-  // Held in an object rather than a variable, because it is set inside the calls below and read
-  // after them, which a narrowed `let` would type as never having been set.
+  // An object, since a narrowed `let` set inside the calls below would be typed as never set.
   const languageServer: { problem: string | null; initialized: boolean } = {
     problem: null,
     initialized: false,
@@ -296,7 +268,6 @@ async function renameInTheProject(
       }
       return await question(client);
     } catch (error) {
-      // A server that took the request in is there. The rename says what ran out instead.
       if (!(error instanceof LSPTimeout)) {
         languageServer.problem = normalizeLSPError(error, client.port);
       }
@@ -343,7 +314,6 @@ async function renameInTheProject(
   return await writeTheRename(server, args, rename, outcome, languageServer.problem);
 }
 
-/** Writes the rename [param outcome] worked out, or answers why it could not be, and settles the editor. */
 async function writeTheRename(
   server: GodotServer,
   args: OperationParams,
@@ -360,8 +330,6 @@ async function writeTheRename(
     return server.jsonTextResponse({ preview: true, ...outcome.report });
   }
 
-  // A script moved under an autoload is renamed in project.godot too, which an editor serving the
-  // project has to take up or it saves the old path back.
   const settingsBefore = editorHasOpen(server, projectPath) ? settingKeysOf(projectPath) : null;
   try {
     applyRewrites(outcome.rewrites);
@@ -382,7 +350,6 @@ async function writeTheRename(
   return await answerTheRename(server, outcome, editorSettled, projectPath, settingsBefore);
 }
 
-/** Writes the lines a rename left alone to a file and points the report at it, when there are too many to list. */
 function foldTheLeftAloneDetail(
   projectPath: string,
   symbol: string,
@@ -400,7 +367,6 @@ function foldTheLeftAloneDetail(
   };
 }
 
-/** The refusal for a rename that could not be worked out, naming the language server's problem when it had one. */
 function renameRefused(
   server: GodotServer,
   outcome: Extract<RenameOutcome, { ok: false }>,
@@ -419,7 +385,6 @@ function renameRefused(
   return server.createErrorResponse(`${outcome.reason}${said}`, outcome.advice ?? []);
 }
 
-/** The answer of a rename that was written, with the editor's settling and its settings folded in. */
 async function answerTheRename(
   server: GodotServer,
   outcome: Extract<RenameOutcome, { ok: true }>,
@@ -451,8 +416,7 @@ async function answerTheRename(
               : {}),
           },
         };
-  // ok answers for the whole rename, the compile included, so a false one beside a list of
-  // changed files has to say that the files were still written, or it reads as nothing done.
+  // ok covers the compile too, so a false one beside changed files must say the files were written.
   const leftChanged = noteOfASettling(
     settled,
     'The rename was written: every file under changed now reads as shown there and is left that way. ok is false for what came after the write, said under editor or compiled.',

@@ -7,35 +7,17 @@ import { alive } from './alive.js';
 import { errorMessage } from './errors.js';
 
 /**
- * Giving back a scratch directory, without letting that decide the call that made it.
- *
- * Every one of these is created, handed to an engine, read back, and removed in a `finally`. The
- * removal is the one step with nothing riding on it, and it is also the step most likely to fail:
- * Windows keeps a directory open while any process holds a handle inside it, and an engine that has
- * just been killed drops those on its own schedule, so a removal issued straight afterwards answers
- * EBUSY, and the handle was measured outlasting the engine's own process by a moment.
- *
- * So a removal that fails is tried again later rather than at once. `rmSync` takes `maxRetries` and
- * `retryDelay` for this, and neither runtime acts on them: Node 24 answered EPERM and Bun 1.4 EBUSY
- * within a millisecond of being given twenty retries a quarter of a second apart. Relied on, they left
- * a user data directory behind for every test run an engine was still letting go of, fourteen of them
- * from one downstream project's ordinary runs.
- *
- * A removal that fails anyway never throws. Thrown from a `finally` it becomes the answer: a test run
- * that finished, wrote its report and had it parsed is reported to the caller as an error about a
- * directory, with the report discarded on the way out, and the paths queued behind the failing line
- * are abandoned as well. The tidying is not worth a single one of those.
+ * Giving back a scratch directory must not decide the call that made it. A killed engine drops its
+ * Windows handles late, so an immediate removal answers EBUSY, and `rmSync` retries are ignored.
+ * Retries are timed here, and a failure never throws: from a `finally` it replaces the answer.
  */
 
 const SWEPT = { recursive: true, force: true } as const;
 
-/** When a failed removal is tried again, after the one before it: about half a minute in all. */
 const AGAIN_AFTER_MS = [250, 500, 1000, 2000, 4000, 8000, 16000] as const;
 
-/** Paths waiting to be tried again, so a second failure of one does not start a second schedule. */
 const waiting = new Set<string>();
 
-/** Paths every timed try has failed on, left for the one as the process exits. */
 const atExit = new Set<string>();
 
 export interface Surviving {
@@ -43,7 +25,6 @@ export interface Surviving {
   reason: string;
 }
 
-/** What a scratch directory is for, which is the first part of its name. */
 type ScratchKind =
   | 'answers'
   | 'desktop'
@@ -74,21 +55,16 @@ const KINDS: readonly ScratchKind[] = [
 ];
 
 /**
- * A new scratch directory in the system temporary directory, named for [param kind] and for this
- * process, which is what lets a later process tell one that was abandoned from one in use.
+ * Named for [param kind] and this process, so a later process can tell an abandoned one from one in
+ * use.
  */
 export function scratchDirectory(kind: ScratchKind): string {
   return mkdtempSync(join(tmpdir(), `gdharness-${kind}-${process.pid}-`));
 }
 
 /**
- * Removes the scratch directories whose process is gone, which every try before this one failed on.
- *
- * The tries a process makes end with it, and a server is ended by being killed, which runs nothing
- * on the way out, so a directory still held when it goes stays unless somebody else takes it.
- * Only a directory whose process is gone is touched, because the system temporary directory is
- * shared by every server on the machine and a live one's run is still using its own. A number the
- * system has handed to a new process keeps a directory a while longer, which costs nothing.
+ * Removes scratch directories whose process is gone and every earlier try failed on. A killed
+ * server runs nothing on exit. Live servers share the temp directory, so a live one is left alone.
  */
 export function sweepAbandonedScratch(directory = tmpdir()): void {
   let entries: string[];
@@ -111,12 +87,7 @@ export function sweepAbandonedScratch(directory = tmpdir()): void {
   }
 }
 
-/**
- * Attempts every path, independently, and answers the ones still there with why.
- *
- * Split from {@link discard} so that the independence can be asserted without arranging a locked
- * handle, which is the one part of this with no portable spelling.
- */
+/** Split from {@link discard} so the independence is testable without a locked handle. */
 export function discardWith(
   removePath: (path: string) => void,
   paths: readonly (string | null | undefined)[],
@@ -136,15 +107,13 @@ export function discardWith(
 }
 
 /**
- * Removes every path now, and answers the ones that would not go. Those are tried again on timers
- * that keep nothing alive, and once more as the process exits, so a handle an engine lets go of a
- * second later costs nothing.
+ * Removes every path now and answers those that would not go. They are retried on timers that keep
+ * nothing alive, and once at process exit.
  */
 export function discard(...paths: (string | null | undefined)[]): Surviving[] {
   return discardUsing(remove, paths);
 }
 
-/** [function discard] with the removal given, so the schedule can be driven by a removal that fails on demand. */
 export function discardUsing(
   removePath: (path: string) => void,
   paths: readonly (string | null | undefined)[],
@@ -157,9 +126,8 @@ export function discardUsing(
 }
 
 /**
- * Resolves once nothing is waiting to be tried again, or after [param withinMs], whichever is first.
- * For a caller about to report what was left behind, which is what is still there once the tries are
- * over, not what the first one found.
+ * Resolves once nothing awaits a retry, or after [param withinMs]. For a caller reporting what is
+ * left behind.
  */
 export async function untilDiscarded(withinMs: number): Promise<void> {
   const deadline = Date.now() + withinMs;

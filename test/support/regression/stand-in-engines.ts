@@ -6,7 +6,6 @@ import { tryOsLock } from '../../../src/os-lock.js';
 import { type spawnHidden, spawnSyncHidden } from '../../../src/spawn.js';
 import { delay } from './waiting.js';
 
-/** Whether [condition] comes true within [patienceMs], for a state that arrives over a socket. */
 export async function cameTrue(condition: () => boolean, patienceMs = 2000): Promise<boolean> {
   const deadline = Date.now() + patienceMs;
   while (!condition() && Date.now() < deadline) {
@@ -15,20 +14,6 @@ export async function cameTrue(condition: () => boolean, patienceMs = 2000): Pro
   return condition();
 }
 
-/**
- * A played game whose worker announces too is still the run's, and its errors are read.
- *
- * A played run's report is found by the game it is tied to, and the announcements tied it only
- * when one game of the project could be the run's. A worker the game starts that loads the runtime
- * inherits the editor's mark and announces it as well. Inside the start's wait the first
- * announcement in the directory's order was taken, which was the worker's as often as the game's.
- * After the wait there were two, nothing was tied, and the run answered with its errors unread.
- * The process tree tells them apart: the worker has the game between it and the editor. The
- * stand-in editor is this process, so a game it spawns is under it in the tree, and the game spawns
- * the worker. Two rounds, one announcing inside the start's wait and one after it, since the tie is
- * made in each.
- */
-/** Whether another holder has the lock at [param lock] now, which a try for it answers. */
 export function isHeld(lock: string): boolean {
   if (!existsSync(lock)) {
     return false;
@@ -38,7 +23,6 @@ export function isHeld(lock: string): boolean {
   return taken === null;
 }
 
-/** What [param child] has printed so far, and whether it has exited. */
 export function sayingOf(child: ReturnType<typeof spawnHidden>): {
   text: () => string;
   exited: Promise<number | null>;
@@ -57,7 +41,6 @@ export function sayingOf(child: ReturnType<typeof spawnHidden>): {
   return { text: () => said, exited };
 }
 
-/** Whether a process holds the OS lock on [param path]. */
 export function lockIsHeld(path: string): boolean {
   const taken = tryOsLock(path);
   taken?.release();
@@ -68,7 +51,7 @@ let memoryEngineBuilt: string | null = null;
 
 /**
  * A program a server accepts as an engine that holds memory on request (test/support/memory-engine.ts).
- * Compiled once per run into the OS temp folder.
+ * Compiled once per run.
  */
 export function memoryEngine(): string {
   if (memoryEngineBuilt !== null) {
@@ -93,7 +76,6 @@ export function memoryEngine(): string {
   return program;
 }
 
-/** A project project_test, editor_run start and editor_launch open accept with the memory engine. */
 export function memoryProject(): string {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-memory-project-'));
   const addons = join(project, 'addons');
@@ -127,7 +109,6 @@ export function memoryProject(): string {
   return project;
 }
 
-/** Waits up to [param ms] for [param done], reading it every 100 ms, and answers its last reading. */
 export async function untilTrue(done: () => boolean | Promise<boolean>, ms: number): Promise<boolean> {
   for (const until = Date.now() + ms; Date.now() < until; ) {
     if (await done()) {

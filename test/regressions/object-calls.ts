@@ -14,19 +14,8 @@ import type { ServerProcess } from '../support/server.js';
 
 /**
  * A method taking an object is handed the instance an argument's path names, not a copy and not
- * null.
- *
- * JSON carries no objects, so a parameter typed as one could only ever be given null, and a drive
- * had to reach a state through the buttons that one call would have made. The argument is a path
- * to what the game holds, read from the node the method is on or from a node an absolute path
- * names, and the check is identity: the game compares what it was handed with its own element by
- * `is_same`.
- *
- * The parameter is a script class, `Part`, because that is the reported shape and the one
- * `is_class` does not answer for. A `Wheel` extending it stands at the end of the list, so a
- * subclass has to be recognised through the script's inheritance. Each refusal is paired with the
- * game still holding what the last good call gave it, so a refusal is known not to have called
- * the method with something else.
+ * null, checked by identity. The parameter is the script class `Part`, which `is_class` does not
+ * answer for, so a `Wheel` subclass needs the script's inheritance. Each refusal keeps the last part.
  */
 export async function testACallTakesAnObjectByItsPath(): Promise<void> {
   const engine = resolveGodotPath();
@@ -136,11 +125,9 @@ export async function testACallTakesAnObjectByItsPath(): Promise<void> {
         join(project, 'plain.tres'),
         '[gd_resource type="StandardMaterial3D" format=3]\n\n[resource]\n',
       );
-      // A game run straight off the files knows a script class only once the project has been
-      // imported, which is what writes the list of global classes an editor would have. Run without
-      // blocking: the fake editor is on this process's event loop, and a synchronous import held it
-      // for as long as the import took. The time it took goes in the message, since a failure on a
-      // Linux runner took the two minutes the import is given and said nothing else.
+      // A game run straight off the files knows a script class only once the project is imported.
+      // Run without blocking, since a synchronous import held the fake editor's event loop. The time
+      // goes in the message so a slow runner's failure says more.
       const importing = Date.now();
       const imported = await new Promise<{ status: number | null; output: string }>((resolveRun) => {
         const run = spawnHidden(engine, ['--headless', '--path', project, '--import']);
@@ -254,8 +241,7 @@ async function assertAnObjectArgumentIsHandedOverByItsPath({
   invoke,
   wearing,
 }: ObjectCallRun): Promise<void> {
-  // A result a method declares as an enum is named as well: emit_signal answered 37 with nothing
-  // saying it is Error's "Method not found".
+  // A result a method declares as an enum is named, such as emit_signal's 37 as "Method not found".
   const namedResults = await resultsOfCallsThatReturnAnEnum(server);
   assert.deepEqual(
     namedResults,
@@ -363,7 +349,6 @@ async function assertAnObjectParameterRefusesWhatIsNotAPath({
   }
 }
 
-/** A node path written from the current scene is given the path from the root, and a constant is read through a path. */
 async function assertAPathFromTheCurrentSceneIsGivenTheRootsPath({ server }: ObjectCallRun): Promise<void> {
   // A node path written from the current scene, as the scene tools take one, is given the path
   // from the root that reaches it.
@@ -527,8 +512,7 @@ async function assertTheSameNamingOnAWrite({ server, invoke, wearing, set }: Obj
 
 /** A typed container is written with the plain one JSON carries, and a typed list is passed as an argument. */
 async function assertTypedContainersAreWrittenWithThePlainOne({ invoke, set }: ObjectCallRun): Promise<void> {
-  // A typed container written with the plain one JSON carries. The engine keeps what it held and
-  // says nothing, so this answered as a set whose old and new values were both [].
+  // A typed container written with the plain one JSON carries. The engine keeps what it held and says nothing.
   const listed = await set('done_at', [30, '12']);
   assert.ok(listed.written, `a list is fitted to Array[int]: ${listed.said}`);
   assert.deepEqual(
@@ -557,7 +541,7 @@ async function assertTypedContainersAreWrittenWithThePlainOne({ invoke, set }: O
     kept.said,
   );
 
-  // And a typed list as an argument, which raised inside the game when handed a plain one.
+  // And a typed list as an argument.
   const summed = await invoke('total', [[1, 2, '3']]);
   assert.equal(summed.result, 6, `an Array[int] argument is built from the list: ${summed.said}`);
   const pieces = await invoke('armour', [['items:0', '/root/Main:items:-1']]);
@@ -573,9 +557,8 @@ async function assertTypedContainersAreWrittenWithThePlainOne({ invoke, set }: O
 
 /** A call that outlasts the wait answers pending with an id, and its reply is collected by that id. */
 async function assertACallThatOutlastsTheWaitIsCollected({ server, invoke }: ObjectCallRun): Promise<void> {
-  // A call that outlasts the wait is not a failure. It runs on and does what it was asked, so the
-  // answer is pending with an id, and the reply is collected by that id once it comes. The
-  // counter is read too, because a call answered as failed was repeated and ran twice.
+  // A call that outlasts the wait is not a failure. It runs on, so the answer is pending with an id
+  // and the reply is collected by that id. The counter is read too, to show the call ran once.
   const before = asNumber(get(JSON.parse((await invoke('get', ['count'])).said), 'result'));
   const invokeWaiting = async (args: Record<string, unknown>): Promise<unknown> =>
     parseTextContent(
@@ -618,9 +601,8 @@ async function assertACallThatOutlastsTheWaitIsCollected({ server, invoke }: Obj
     'the call ran once',
   );
 
-  // A method that awaits hands its caller a function state at the first await, which was
-  // answered as the result. The answer is the value it returns once it ends, whether that comes
-  // inside the wait or is collected after it, and the frames go on drawing while it waits.
+  // A method that awaits hands its caller a function state at the first await. The answer is the
+  // value it returns once it ends, inside the wait or collected after it, and frames go on drawing.
   const awaited = await invokeWaiting({
     op: 'call',
     nodePath: '/root/Main',
@@ -680,9 +662,8 @@ async function assertACallThatOutlastsTheWaitIsCollected({ server, invoke }: Obj
     'an id this server never gave is refused',
   );
 
-  // What waits longer, for calls that take no timeoutMs: the note offered it to every call and
-  // runtime_wait frames refused it. The game is held past the standing wait so that a frames wait
-  // and an input both run out. Each is told what sets its own wait instead.
+  // What waits longer, for calls that take no timeoutMs. The game is held past the standing wait so
+  // that a frames wait and an input both run out. Each is told what sets its own wait instead.
   const holding = await invokeWaiting({
     op: 'call',
     nodePath: '/root/Main',
@@ -720,10 +701,8 @@ async function assertACallThatOutlastsTheWaitIsCollected({ server, invoke }: Obj
   assert.equal(get(released, 'result'), 'done after 12000', JSON.stringify(released));
 }
 
-/** Lists and maps are read and called through their names, and a wait on a list's size is met. */
 async function assertListsAndMapsAreReadAndCalledThroughTheirNames({ server }: ObjectCallRun): Promise<void> {
   // A list's size is a call on the list, and a wait for a board to fill is written against it.
-  // The step was read as an index, so the answer was "a list of 5, so there is no size() in it".
   const tool = async (
     name: string,
     args: Record<string, unknown>,
@@ -736,9 +715,8 @@ async function assertListsAndMapsAreReadAndCalledThroughTheirNames({ server }: O
   assert.equal(get((await read('items:size()')).parsed, 'value'), 5, (await read('items:size()')).said);
   assert.equal(get((await read('board:size()')).parsed, 'value'), 0, 'an empty list has a size too');
   assert.deepEqual(get((await read('by_name:keys()')).parsed, 'value'), ['head'], 'a map answers its keys');
-  // A map comes back in the order the game keeps it, which is the order its keys() and a loop
-  // over it give. Sorted on the way out of the game, a stock keyed base:water, base:sand and
-  // base:clay was read with clay first while its keys() put it third.
+  // A map comes back in the order the game keeps it, which is the order its keys() and a loop over
+  // it give, not a sorted one.
   const ledgerOrder = ['zeta', 'alpha', 'mid'];
   assert.deepEqual(Object.keys(asObject(get((await read('ledger')).parsed, 'value'))), ledgerOrder);
   assert.deepEqual(get((await read('ledger:keys()')).parsed, 'value'), ledgerOrder, 'as keys() lists it');
@@ -746,8 +724,7 @@ async function assertListsAndMapsAreReadAndCalledThroughTheirNames({ server }: O
   assert.match((await read('items:clear()')).said, /not one of the calls a path makes on one/);
   assert.equal(get((await read('items:size()')).parsed, 'value'), 5, 'and the refused call changed nothing');
 
-  // A packed list, which a game keeps names in as often as an Array, and which a path could not
-  // step into at all: "names:1" answered that names held no object to read 1 off.
+  // A packed list, which a game keeps names in as often as an Array, is stepped into by a path.
   assert.equal(get((await read('names:1')).parsed, 'value'), 'Bram', (await read('names:1')).said);
   assert.equal(get((await read('names:size()')).parsed, 'value'), 2, 'a packed list answers its size');
   assert.match((await read('names:9')).said, /names is a packed list of 2, so there is no 9 in it/);
@@ -829,8 +806,7 @@ async function assertListsAndMapsAreReadAndCalledThroughTheirNames({ server }: O
   assert.match(elementWise, /is called on the element, as in \/root\/Main:names:0:to_upper/, elementWise);
   assert.equal(get((await call('names:0:to_upper()', [])).parsed, 'result'), 'CASS', 'as that names it');
 
-  // Depth 0 is the node alone, the one depth that reads exactly one node's properties. It read
-  // as "not given" and walked the default three levels, which over a router was 4 MB.
+  // Depth 0 is the node alone, the one depth that reads exactly one node's properties.
   const tree = async (depth: unknown): Promise<{ parsed: unknown; said: string }> =>
     await tool('runtime_inspect', { op: 'tree', nodePath: '/root', depth, properties: ['name'] });
   const alone = await tree(0);
@@ -872,10 +848,9 @@ async function assertEightQueuedConnectionsAreAllWelcomed({
   held,
   invoke,
 }: ObjectCallRun): Promise<void> {
-  // The game takes every connection waiting each frame, not one, so a queue several servers
-  // filled empties at once. Eight are queued during a long frame, and on the first welcome a
-  // second long call goes down that connection: taking one a frame, the game gets through only
-  // the few frames before the call arrives, and the rest wait out the call.
+  // The game takes every waiting connection each frame, not one. Eight are queued during a long
+  // frame and a second long call goes down the first welcome, so one a frame would leave the rest
+  // waiting out the call.
   const recordPort = asNumber(
     get(JSON.parse(readFileSync(join(runtimeDir, `runtime-${held.game?.pid ?? 0}.json`), 'utf8')), 'port'),
     "the held game's runtime port",
@@ -901,7 +876,7 @@ async function assertEightQueuedConnectionsAreAllWelcomed({
 async function assertAFreedNodeIsNamedAndGone({ server }: ObjectCallRun): Promise<void> {
   const answered = anAnswerNotARefusal;
   const inspected = (nodePath: string): Promise<string> => inspectedNameAt(server, nodePath);
-  // Naming the result read the freed node's methods, which failed the answer into {}.
+  // Naming the result must not read the freed node's methods.
   const freed =
     textOf(
       await server.request(

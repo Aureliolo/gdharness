@@ -42,9 +42,8 @@ export function testSceneToolsVectorRegression(): void {
   const projectDir = mkdtempSync(join(tmpdir(), 'gdharness-scene-vectors-'));
   try {
     mkdirSync(join(projectDir, 'scenes'), { recursive: true });
-    // The whole addon rather than the tools file and a list of what it preloads. The list was
-    // written by hand, so a helper added beside the others is one the fixture does not copy, and
-    // what it fails on is a preload of a file that is not there rather than anything it tests.
+    // The whole addon, not a hand-kept preload list: a helper added beside the others would be
+    // missing and fail as a missing preload.
     cpSync('src/godot/addons/gdharness_editor', join(projectDir, 'addons', 'gdharness_editor'), {
       recursive: true,
     });
@@ -79,13 +78,11 @@ export function testSceneToolsVectorRegression(): void {
   }
 }
 
-/** create_tileset refuses a TileSet path that already exists, which its sources argument names. */
 export function testATileSetRefusesAResourcePathThatExists(): void {
   const sources = text(get(toolSpec('resource_edit')?.parameters['sources'], 'description'));
   assert.match(sources, /A resourcePath that already exists is refused\./);
 }
 
-/** An effect of the same class in the slot is kept with its settings, and only another class is replaced. */
 export function testAnEffectOfTheSameClassKeepsItsSettings(): void {
   assert.match(
     listedText('project_settings', 'effectIndex'),
@@ -94,13 +91,9 @@ export function testAnEffectOfTheSameClassKeepsItsSettings(): void {
 }
 
 /**
- * scene_tree and resource_edit read with no editor answer from the file through a headless engine,
- * as the editor would, and run none of the scene's node scripts.
- *
- * The scene is the shape a reading off the file alone gets wrong: an instance of an inherited scene
- * with a node of the base overridden and one added inside it at an index, and a control whose
- * anchors preset sets how it grows. A node script writing a file from _init shows whether the read
- * ran it, beside the read's own answer, which shows the read happened.
+ * No editor: reads answer from the file through a headless engine and run no node script. The scene
+ * is one a file-only read gets wrong: an inherited instance with an override and an indexed add, and a
+ * control whose anchors preset sets its growth. A script writing from _init shows whether it ran.
  */
 export async function testAReadWithNoEditorAnswersFromTheFile(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -247,8 +240,7 @@ export async function testAReadWithNoEditorAnswersFromTheFile(): Promise<void> {
     assert.equal(get(at(shown, 'Pet/Body'), 'properties', 'visible'), false, 'the inherited scene hides it');
     assert.equal(get(at(shown, 'Loud'), 'properties', 'speed'), 9, 'a script property the file sets');
     assert.equal(get(at(shown, '.'), 'properties', 'grow_horizontal'), 2, 'what the anchors preset set');
-    // A default is counted rather than listed: a Control carries about a hundred, and ten of them
-    // ran to fifty-seven thousand characters around the few values a menu scene set.
+    // A default is counted, not listed: a Control carries about a hundred.
     const tail = at(shown, 'Pet/Body/Tail');
     assert.equal(
       get(tail, 'properties', 'visible'),
@@ -271,8 +263,8 @@ export async function testAReadWithNoEditorAnswersFromTheFile(): Promise<void> {
       Object.keys(asObject(get(tail, 'properties'))).length + Number(get(tail, 'defaultsLeftOut')),
       'the count is what was left out',
     );
-    // Given alone, includeDefaults can mean only the properties with their defaults: read without
-    // them, it answered the bare tree. Beside includeProperties false, it is a contradiction.
+    // includeDefaults alone answers what it does with includeProperties. Beside includeProperties
+    // false it is a contradiction.
     assert.deepEqual(
       get(
         parseTextContent(await call('scene_tree', { scenePath: 'world.tscn', includeDefaults: true })),
@@ -337,14 +329,12 @@ export async function testAReadWithNoEditorAnswersFromTheFile(): Promise<void> {
   }
 }
 
-/** What the read-from-the-file case shares once the engine is up. */
 interface ReadFromTheFileFixture {
   call: (name: string, args: Record<string, unknown>) => Promise<JsonRpcMessage>;
   project: string;
   answerKeys: (answer: unknown) => string[];
 }
 
-/** A resource read from its file, a map kept in its order, and each read refusing the other's file. */
 async function resourcesReadWithNoEditorAndTheOtherKindRefused(
   fixture: ReadFromTheFileFixture,
 ): Promise<void> {
@@ -364,16 +354,14 @@ async function resourcesReadWithNoEditorAndTheOtherKindRefused(
     JSON.stringify(panel),
   );
 
-  // The engine's JSON writer sorts keys unless told not to, so a map came back in another order
-  // than the file and the game keep it in.
+  // The engine's JSON writer sorts keys unless told not to, which would reorder a map.
   const ledger = parseTextContent(
     await call('resource_edit', { op: 'read', resourcePath: 'res://ledger.tres' }),
   );
   const entries = get(asObject(get(ledger, 'properties')), 'entries');
   assert.deepEqual(Object.keys(asObject(entries)), ['zeta', 'alpha', 'mid'], JSON.stringify(ledger));
 
-  // Each read handed the other's file says which one reads it, where the scene read printed the
-  // loader's error and the resource read answered a scene's packed bundle as its properties.
+  // Each read handed the other's file must say which tool reads it.
   const notAScene = textOf(await call('scene_tree', { scenePath: 'res://panel.tres' })) ?? '';
   assert.match(
     notAScene,
@@ -401,7 +389,6 @@ async function resourcesReadWithNoEditorAndTheOtherKindRefused(
   assert.equal(readFileSync(join(project, 'world.tscn'), 'utf8'), world, 'the scene is left as it was');
 }
 
-/** Animations, state machines and resources kept inside a file, read from the file, and the refusals of a wrong path. */
 async function animationsAndKeptResourcesReadWithNoEditor(fixture: ReadFromTheFileFixture): Promise<void> {
   const { call, project, answerKeys } = fixture;
   // The player's own script would write init_ran.txt when made.
@@ -607,9 +594,8 @@ const twoNodeScene = (script: string): string =>
   '[node name="Page" type="Node2D"]\nscript = ExtResource("1_s")\n\n[node name="Facing" type="Node2D" parent="."]\n';
 
 /**
- * A write edits the scene as saved: a script that is not a tool never runs, so one that moves a
- * child in _ready leaves it where the file has it. And a save never holds fewer nodes than the
- * file did, bar those the call removed, which is refused with the file as it was.
+ * A write edits the scene as saved: a script that is not a tool never runs, and a save never holds
+ * fewer nodes than the file did, bar those the call removed, which is refused.
  */
 export async function testASceneIsEditedAsSavedWithNoEditor(): Promise<void> {
   await withASceneProject(
@@ -678,9 +664,8 @@ const addEye = {
 };
 
 /**
- * A script answering the instantiate never runs in an editor, so Facing is where the file has it
- * and a write under it lands there. The plain engine runs it and refuses, and an engine started as
- * the editor writes.
+ * A script answering the instantiate never runs in an editor, so Facing stays where the file has it.
+ * The plain engine runs it and refuses, and an engine started as the editor writes.
  */
 export async function testASceneMovedByANotifiedScriptIsWrittenAsFiledWithNoEditor(): Promise<void> {
   await withASceneProject(
@@ -723,10 +708,7 @@ export async function testASceneWithASetterIsWrittenAsFiledWithNoEditor(): Promi
   );
 }
 
-/**
- * A scene whose scripts change nothing as it loads is written by the plain engine alone, so the
- * try on an editor's engine is for the scenes above and no others.
- */
+/** A scene whose scripts change nothing as it loads is written by the plain engine alone. */
 export async function testASceneWhoseScriptsChangeNothingIsWrittenByOneEngine(): Promise<void> {
   await withASceneProject(
     'marking',
@@ -773,7 +755,6 @@ const dossierScene =
     .join('\n') +
   '\n[editable path="Ground"]\n';
 
-/** A write to a scene's root keeps the nodes the scene adds under an instance nested in an instance. */
 export async function testNodesAddedUnderANestedInstanceSurviveAWriteWithNoEditor(): Promise<void> {
   await withASceneProject(
     'under-instance',
@@ -832,10 +813,7 @@ const staleShaderScene =
   '[node name="Mesh" type="MeshInstance3D" parent="." unique_id=2]\nmaterial_override = SubResource("ShaderMaterial_a")\n\n' +
   '[node name="Other" type="Node3D" parent="." unique_id=4]\n';
 
-/**
- * A shader parameter its shader no longer declares is still in the file and on the material, so an
- * unset takes it off, and a set of it is still refused as a name the shader lacks.
- */
+/** A shader parameter its shader no longer declares stays in the file, so an unset removes it. */
 export async function testAStaleShaderParameterIsUnset(): Promise<void> {
   await withASceneProject(
     'stale shader parameter',
@@ -866,9 +844,8 @@ export async function testAStaleShaderParameterIsUnset(): Promise<void> {
 }
 
 /**
- * A write to another node leaves a shader parameter its shader no longer declares in the file, as
- * the file held it, since the engine saves only the parameters a shader declares. An unset of it
- * still takes it out, and a later write does not bring it back.
+ * A write to another node keeps a shader parameter its shader no longer declares, since the engine
+ * saves only declared ones. An unset still removes it and a later write does not bring it back.
  */
 export async function testAWriteKeepsAShaderParameterTheShaderLacks(): Promise<void> {
   await withASceneProject(
@@ -900,7 +877,6 @@ export async function testAWriteKeepsAShaderParameterTheShaderLacks(): Promise<v
   );
 }
 
-/** scene_node set, add, duplicate, get and scene_signal connect and list on a scene, with no editor. */
 export async function testASceneNodeIsWrittenAndReadWithNoEditor(): Promise<void> {
   await withASceneProject(
     'node write',
@@ -1056,10 +1032,7 @@ export async function testASceneNodeIsWrittenAndReadWithNoEditor(): Promise<void
   );
 }
 
-/**
- * A connection is written whether or not what the signal passes can reach the method, and the
- * answer says when it cannot.
- */
+/** A connection is written even when what the signal passes cannot reach the method, and the answer says so. */
 export async function testAConnectionIsWrittenAndJudgedAgainstItsMethodWithNoEditor(): Promise<void> {
   await withASceneProject(
     'connect judged against its method',
@@ -1233,10 +1206,7 @@ export async function testAConnectionIsWrittenAndJudgedAgainstItsMethodWithNoEdi
   );
 }
 
-/**
- * A connection carrying binds is found again by its ends, and keeps them: the engine's own
- * is_connected found it, so it was taken out and a bare one put in its place.
- */
+/** A connection with binds is found again by its ends and keeps them, where is_connected would miss it. */
 export async function testAReconnectKeepsBindsAndFlagsWithNoEditor(): Promise<void> {
   await withASceneProject(
     'reconnect',
@@ -1485,9 +1455,8 @@ export async function testAReconnectKeepsBindsAndFlagsWithNoEditor(): Promise<vo
 }
 
 /**
- * A connection an instanced scene makes on its own root sits on a node the scene holding it owns,
- * so the ends alone read it as editable there. Seen from an instance and from a scene inheriting
- * it, beside a connection the holding scene makes itself.
+ * A connection an instanced scene makes on its own root sits on a node the holding scene owns, so
+ * the ends alone read it as editable there, from an instance and from an inheriting scene.
  */
 export async function testAConnectionMadeByAnInstancedSceneIsNotEditableWhereItIsInstanced(): Promise<void> {
   await withASceneProject('instanced connection', {}, async ({ call, fileOf, project }) => {
@@ -1540,10 +1509,8 @@ export async function testAConnectionMadeByAnInstancedSceneIsNotEditableWhereItI
 }
 
 /**
- * The engine makes a connection that binds or unbinds arguments only to a method its target has,
- * so a connect aimed elsewhere is refused. One a file holds already is loaded without and dropped
- * by a save, so a write puts it back, at its nodes' paths after a rename, until a disconnect takes
- * it out or a connect replaces it.
+ * The engine makes a binding connection only to a method its target has. One a file holds already is
+ * dropped by a save, so a write puts it back until a disconnect or a connect replaces it.
  */
 export async function testAWriteKeepsConnectionsTheEngineCannotMakeWithNoEditor(): Promise<void> {
   await withASceneProject(

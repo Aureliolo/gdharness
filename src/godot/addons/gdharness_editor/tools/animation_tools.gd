@@ -1,7 +1,5 @@
 @tool
 extends Node
-## Animations and animation trees, edited in the open editor or, for a project no editor serves, by
-## a headless engine.
 
 const GdhAnimationReads = preload("../animation_reads.gd")
 const GdhHeadlessCheck = preload("../headless_check.gd")
@@ -24,12 +22,6 @@ func set_editor_plugin(plugin: EditorPlugin) -> void:
 	_editor_plugin = plugin
 
 
-# =============================================================================
-# Shared helpers
-# =============================================================================
-## [param scene_path] opened for writing, with the node at [param node_path] in it, which must be a
-## [param kind] the scene owns. Answers [scene, node, refusal]. The refusal is {} when both were
-## found.
 func _open_at(scene_path: String, node_path: String, kind: String) -> Array:
 	var scene: GdhSceneFile = GdhSceneFile.new()
 	var refused: Dictionary = scene.open(scene_path, true)
@@ -44,8 +36,6 @@ func _open_at(scene_path: String, node_path: String, kind: String) -> Array:
 	return [scene, node, {}]
 
 
-## [param scene_path] opened for reading, as [method _open_at] answers. A node an instanced scene
-## owns is read like any other, since nothing is written.
 func _read_at(scene_path: String, node_path: String, kind: String) -> Array:
 	var scene: GdhSceneFile = GdhSceneFile.new()
 	var refused: Dictionary = scene.open(scene_path, false)
@@ -57,8 +47,6 @@ func _read_at(scene_path: String, node_path: String, kind: String) -> Array:
 	return [scene, node, {}]
 
 
-## The refusal for [param node_path] in [param scene], where [param node] is what the scene has
-## there, null or not a [param kind], with where the scene's nodes of that kind are.
 func _not_of_kind(scene: GdhSceneFile, node: Node, node_path: String, kind: String) -> Dictionary:
 	var said: String = "%s not found at: %s" % [kind, node_path]
 	if node == null:
@@ -72,8 +60,6 @@ func _not_of_kind(scene: GdhSceneFile, node: Node, node_path: String, kind: Stri
 	return scene.refuse(GdhRead.not_of_kind(said, node_path, there, kind, held))
 
 
-## Writes [param scene] once [param check] passes, then the files of [param homes], answering
-## [param answer] or a refusal.
 func _finish(
 	scene: GdhSceneFile, check: Callable, homes: Dictionary, answer: Dictionary
 ) -> Dictionary:
@@ -110,8 +96,6 @@ func _finish(
 	return answer
 
 
-## Whether [param resource], or one it embeds, has a script that is not a tool, which a headless
-## engine ran as it loaded the file.
 func _scripted(resource: Resource) -> bool:
 	var script: Script = resource.get_script()
 	return (
@@ -138,14 +122,8 @@ func _parse_method_args(raw_args: Array) -> Array:
 	return parsed_args
 
 
-## The files an edit to each of [param held] has to be saved in beside the scene, as
-## [true, {file: resource}] or [false, why]. Each entry is [resource, what it is called].
-##
-## A resource that is part of the scene file is saved with it. One kept in a .tres of its own was
-## edited in memory while only the scene was saved, which refers to the file, so the edit was
-## answered as made and was gone. It is saved too. One inside some other file (an imported model,
-## the scene this one inherits from) is refused, since nothing written here would keep the edit.
-## One behind a link of [param links_out], which leads out of the project, is refused too.
+## A resource in the scene or in a .tres of its own is saved. One inside another file or behind a
+## link of [param links_out] is refused: nothing written would keep the edit.
 func _homes(scene: GdhSceneFile, held: Array, links_out: PackedStringArray) -> Array:
 	var homes: Dictionary = {}
 	for entry: Array in held:
@@ -178,10 +156,7 @@ func _homes(scene: GdhSceneFile, held: Array, links_out: PackedStringArray) -> A
 	return [true, homes]
 
 
-## The library a new animation called [param animation_name] goes in, as [library, why not, made]:
-## the default one, or the one named before a slash, as the player names them ("moves/walk"). One
-## the player lacks is made, built into the scene, and made says so. No other op makes a library,
-## so refusing one left "moves/walk" with no way to be written.
+## One the player lacks is made, since no other op makes a library.
 func _library_for(player: AnimationPlayer, animation_name: String) -> Array:
 	var library: String = ""
 	if animation_name.contains("/"):
@@ -198,14 +173,11 @@ func _library_for(player: AnimationPlayer, animation_name: String) -> Array:
 	return [made, "", true]
 
 
-## The library [param animation_name] is in on [param player].
 func _library_of(player: AnimationPlayer, animation_name: String) -> AnimationLibrary:
 	var library: String = animation_name.get_slice("/", 0) if animation_name.contains("/") else ""
 	return player.get_animation_library(StringName(library))
 
 
-## The state machine at [param state_machine_path] in [param anim_tree], with the files it is kept
-## in, as [machine, homes, why not].
 func _machine(
 	scene: GdhSceneFile,
 	anim_tree: AnimationTree,
@@ -223,7 +195,6 @@ func _machine(
 	return [sm, homes[1], ""]
 
 
-## The node [param track_path] animates, resolved as the player resolves it: from its root node.
 func _animated(player: AnimationPlayer, track_path: String) -> Node:
 	var from: Node = player.get_node_or_null(player.root_node)
 	if from == null:
@@ -231,11 +202,7 @@ func _animated(player: AnimationPlayer, track_path: String) -> Node:
 	return from.get_node_or_null(NodePath(track_path))
 
 
-# =============================================================================
-# read_animations, read_animation_states
-# =============================================================================
-## The animations of an AnimationPlayer, or one of them whole. A track comes back in the shape
-## add_track takes, so one read here can be written to another animation as it stands.
+## A track comes back in the shape add_track takes, so one read can be written to another animation.
 func read_animations(args: Dictionary) -> Dictionary:
 	var scene_path: String = GdhSceneFile.res_path(str(args.get("scenePath", "")))
 	var player_node_path: String = str(args.get("playerNodePath", "."))
@@ -251,7 +218,6 @@ func read_animations(args: Dictionary) -> Dictionary:
 	return _read_in(scene, GdhAnimationReads.animations(player, animation_name))
 
 
-## [param answer] read from [param scene], with whether the editor holds the scene unsaved.
 func _read_in(scene: GdhSceneFile, answer: Dictionary) -> Dictionary:
 	if not answer.get("ok", false):
 		return scene.refuse(str(answer.get("error", "")))
@@ -260,7 +226,6 @@ func _read_in(scene: GdhSceneFile, answer: Dictionary) -> Dictionary:
 	return answer
 
 
-## The states and transitions of a state machine in an AnimationTree.
 func read_animation_states(args: Dictionary) -> Dictionary:
 	var scene_path: String = GdhSceneFile.res_path(str(args.get("scenePath", "")))
 	var anim_tree_path: String = str(args.get("animTreePath", ""))
@@ -285,9 +250,6 @@ func read_animation_states(args: Dictionary) -> Dictionary:
 	)
 
 
-# =============================================================================
-# create_animation
-# =============================================================================
 func create_animation(args: Dictionary) -> Dictionary:
 	var scene_path: String = GdhSceneFile.res_path(str(args.get("scenePath", "")))
 	var player_node_path: String = str(args.get("playerNodePath", "."))
@@ -355,8 +317,6 @@ func create_animation(args: Dictionary) -> Dictionary:
 	return _finish(scene, check, files, answer)
 
 
-## Why create_animation refuses [param args] before opening the scene, or "". The scene path, the
-## name, the loop mode and the timing are checked in that order.
 static func _create_refusal(
 	args: Dictionary, scene_path: String, animation_name: String, loop_mode_name: String
 ) -> String:
@@ -373,8 +333,8 @@ static func _create_refusal(
 	return _timing_refusal(args)
 
 
-## Why [param animation_name] cannot name an animation, or "". The player refuses : , and [ in an
-## animation's or a library's name, and reads one slash as the end of the library's.
+## The player refuses : , and [ in an animation's or a library's name, and reads one slash as the
+## end of the library's.
 static func _name_refusal(animation_name: String) -> String:
 	if animation_name.count("/") > 1:
 		return (
@@ -393,9 +353,7 @@ static func _name_refusal(animation_name: String) -> String:
 	return ""
 
 
-## The keys of [param anim], called [param animation_name], that lie past its end, where they never
-## play, as a sentence naming each by its track's path and time, or "" when none does. The engine
-## keeps such a key, as the editor does, so a longer length plays it again.
+## The engine keeps such a key, as the editor does, so a longer length plays it again.
 static func _past_length(anim: Animation, animation_name: String) -> String:
 	var past: PackedStringArray = []
 	for track: int in anim.get_track_count():
@@ -408,8 +366,6 @@ static func _past_length(anim: Animation, animation_name: String) -> String:
 	return _past_sentence(anim, animation_name, past)
 
 
-## The pastLength sentence for [param past], keys of [param anim] each named by its track's path and
-## time, or "" for none.
 static func _past_sentence(
 	anim: Animation, animation_name: String, past: PackedStringArray
 ) -> String:
@@ -432,17 +388,12 @@ static func _past_sentence(
 	)
 
 
-## [param seconds] as a caller wrote it: a key at 2 reads 2, not 2.0.
 static func _seconds(seconds: float) -> String:
 	var rounded: float = snappedf(seconds, 0.0001)
 	return str(int(rounded)) if rounded == floorf(rounded) else str(rounded)
 
 
-# =============================================================================
-# set_animation, rename_animation, remove_animation
-# =============================================================================
-## Why the length or step in [param args] cannot be taken, or "". The engine raises a length below
-## a thousandth of a second to that without a word.
+## The engine raises a length below a thousandth of a second to that without a word.
 static func _timing_refusal(args: Dictionary) -> String:
 	if args.has("length"):
 		var length: Variant = args["length"]
@@ -464,8 +415,6 @@ static func _given(value: Variant) -> String:
 	return JSON.stringify(value)
 
 
-## [param scene_path] opened for writing with the player at [param player_node_path], which must
-## have [param animation_name], as [method _open_at] answers.
 func _animation_at(scene_path: String, player_node_path: String, animation_name: String) -> Array:
 	var opened: Array = _open_at(scene_path, player_node_path, "AnimationPlayer")
 	if opened[1] == null:
@@ -478,8 +427,6 @@ func _animation_at(scene_path: String, player_node_path: String, animation_name:
 	return [scene, null, scene.refuse(said)]
 
 
-## Changes the length, loop mode or step of an animation, naming any key a shorter length leaves
-## past the end.
 func set_animation(args: Dictionary) -> Dictionary:
 	var scene_path: String = GdhSceneFile.res_path(str(args.get("scenePath", "")))
 	var player_node_path: String = str(args.get("playerNodePath", "."))
@@ -546,7 +493,6 @@ func set_animation(args: Dictionary) -> Dictionary:
 	return _finish(scene, check, files, answer)
 
 
-## Which of the arguments rename_animation needs is missing, as the refusal says it, or "".
 static func _missing_rename_argument(
 	scene_path: String, animation_name: String, new_name: String
 ) -> String:
@@ -559,8 +505,6 @@ static func _missing_rename_argument(
 	return ""
 
 
-## Points every state of [param states] at [param new_full], and answers the path of each one that
-## followed, as [method GdhAnimationReads.states_playing] gives them.
 static func _follow_rename(states: Array, new_full: String) -> Array:
 	var followed: Array = []
 	for state: Array in states:
@@ -570,9 +514,6 @@ static func _follow_rename(states: Array, new_full: String) -> Array:
 	return followed
 
 
-## Why [param new_name], what rename_animation was given once its library's prefix is dropped,
-## cannot
-## name an animation in the library [param library_name], or "".
 static func _new_name_refusal(new_name: String, library_name: String) -> String:
 	if new_name.contains("/"):
 		return (
@@ -588,9 +529,7 @@ static func _new_name_refusal(new_name: String, library_name: String) -> String:
 	return ""
 
 
-## Renames an animation within its library, taking along the player's autoplay and every state of
-## the scene's trees that plays it, since a state naming an animation the player lacks plays nothing
-## and says so only in the editor's log.
+## A state naming an animation the player lacks plays nothing and says so only in the editor's log.
 func rename_animation(args: Dictionary) -> Dictionary:
 	var scene_path: String = GdhSceneFile.res_path(str(args.get("scenePath", "")))
 	var player_node_path: String = str(args.get("playerNodePath", "."))
@@ -654,8 +593,6 @@ func rename_animation(args: Dictionary) -> Dictionary:
 	return _finish(scene, check, files, answer)
 
 
-## Removes an animation, clearing the player's autoplay when it named it and naming the states of
-## the scene's trees left playing nothing.
 func remove_animation(args: Dictionary) -> Dictionary:
 	var scene_path: String = GdhSceneFile.res_path(str(args.get("scenePath", "")))
 	var player_node_path: String = str(args.get("playerNodePath", "."))

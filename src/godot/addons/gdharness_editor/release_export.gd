@@ -1,12 +1,9 @@
 @tool
 extends EditorExportPlugin
-## Leaves gdharness out of a release export: the runtime autoload's entry, its loader and the
-## addons, none of which does anything in a release build, so no player's build carries them. A
-## debug export keeps them, since the runtime serves a debug build.
+## Leaves gdharness out of a release export. A debug export keeps it, since the runtime serves a
+## debug build.
 
-## The loader the runtime autoload's entry names, as `gdharness setup` writes it.
 const LOADER: String = "res://gdharness/loader.gd"
-## The folders a release export leaves out: the loader's and the addons that never run there.
 const LEFT_OUT: Array[String] = [
 	"res://gdharness/",
 	"res://addons/gdharness_runtime/",
@@ -15,7 +12,6 @@ const LEFT_OUT: Array[String] = [
 	"res://addons/auto_reload/",
 ]
 
-## Each autoload entry taken out for the export, by setting name, with its value and its order.
 var _values: Dictionary[String, Variant] = {}
 var _orders: Dictionary[String, int] = {}
 var _release: bool = false

@@ -1,5 +1,3 @@
-/** Calls that go through the editor bridge, and reopening an idle editor for them. */
-
 import { setTimeout as delay } from 'node:timers/promises';
 import { alive } from '../alive.js';
 import type { ToolResponse } from '../answer-json.js';
@@ -33,31 +31,24 @@ import {
 } from './editor-connection.js';
 import { chosenEngine } from './project-checks.js';
 
-/** How long a call waits for the keeper to note the exit of an editor that has gone. */
 const EDITOR_EXIT_WAIT_MS = 3000;
 
 /**
- * How far past a call's deadline the note of an exit is waited for. The keeper writes it within
- * about 25 ms of the editor going, so one poll of the wait covers it.
+ * How far past a call's deadline an exit note is waited for: the keeper writes it within about 25
+ * ms.
  */
 const EDITOR_EXIT_GRACE_MS = 250;
 
-/** The time an editor opened again needs before the deadline, or the call answers with the status instead. */
 const FRESH_EDITOR_OPEN_MS = 2000;
 
-/** The moment the exit note of an editor is waited for until, bounded by a call's [param deadline]. */
 function exitNoteWaitEnd(deadline: number): number {
   const now = Date.now();
   return Math.min(now + EDITOR_EXIT_WAIT_MS, Math.max(deadline, now + EDITOR_EXIT_GRACE_MS));
 }
 
 /**
- * Why a call for the editor finds none, or null once one has connected.
- *
- * An editor this server opened is waited for while it runs. editor_launch open answers once the
- * process has started, and the editor dials in only after it has imported the project and loaded
- * its plugins, so a call sent straight after the open met no editor and was told to open one,
- * beside the editor already opening. The wait is the restart's, which waits for the same thing.
+ * Why a call finds no editor, or null once connected. An editor this server opened is waited for
+ * while it runs: it dials in only after importing and loading plugins.
  */
 export async function noEditorYet(
   server: GodotServer,
@@ -65,8 +56,8 @@ export async function noEditorYet(
   instead: readonly string[],
 ): Promise<ToolResponse | null> {
   const project = readNonEmptyString(args, 'projectPath') ?? server.ownProject;
-  // Opening an editor and enabling the plugin both assume the addon is there, and on a project
-  // that has never been set up neither can work: editor_launch refuses it for that reason.
+  // Opening an editor and enabling the plugin assume the addon is there, so a project never set up
+  // is refused.
   const missing = project === null ? null : editorAddonMissing(project);
   if (missing !== null) {
     return server.createErrorResponse(
@@ -81,7 +72,7 @@ export async function noEditorYet(
       [...instead, 'editor_launch open starts one on the project'],
     );
   }
-  // The reopen waited for the editor that quit to go, and one may have connected meanwhile.
+  // The reopen waited for the quitting editor to go, and one may have connected meanwhile.
   if (server.godotBridge.isConnected()) {
     return null;
   }
@@ -111,7 +102,6 @@ export async function noEditorYet(
   );
 }
 
-/** A sentence on how the editor this server opened went, with a space before it. Empty for none. */
 function howTheOpenedEditorWent(
   server: GodotServer,
   launched: { pid: number; projectPath: string } | null,
@@ -125,10 +115,6 @@ function howTheOpenedEditorWent(
   return ` The editor this server opened on ${launched.projectPath}, pid ${launched.pid}, ${went}: ${howTheEditorEnded(launched.projectPath, launched.pid)}.`;
 }
 
-/**
- * Waits for the editor this server opened to reach the bridge. Null once it has, else the refusal
- * saying whether it is still coming up or has gone.
- */
 async function waitForTheLaunchedEditor(
   server: GodotServer,
   first: { pid: number; projectPath: string },
@@ -179,12 +165,9 @@ async function waitForTheLaunchedEditor(
 }
 
 /**
- * The editor opened again whole, when the one a call was waiting for [param dead] died as it
- * started: a Windows exception status with nothing printed, or the banner alone for the status of
- * the engine's start race. Null when it died some other way or the wait is over. Opened in its
- * turn, as the idle reopen is, and only if this server's record still names the dead editor,
- * so two calls waiting on one death open one editor between them. The editor log, the log note
- * and the launched-editor record all come from the new open.
+ * The editor opened again whole when the one waited for [param dead] died as it started: a Windows
+ * exception status with nothing printed, or the banner alone. Only if the record still names the
+ * dead editor, so calls waiting on one death open one editor.
  */
 async function startedAfterAnEditorDied(
   server: GodotServer,
@@ -209,7 +192,6 @@ async function startedAfterAnEditorDied(
   ) {
     return null;
   }
-  // Too little time left for the wait and an open is the call's answer, with the status.
   const backoff = START_RETRY_MS * 2 ** (starts - 1);
   if (Date.now() + backoff + FRESH_EDITOR_OPEN_MS > deadline) {
     return null;
@@ -251,9 +233,8 @@ async function startedAfterAnEditorDied(
 }
 
 /**
- * Opens the hidden editor of [param projectPath] again, the way it was started, when it quit
- * after going unused and nothing of the project has connected since. One still quitting is waited
- * for first. Null when it was opened or there was none to open, else why it was not.
+ * Opens the hidden editor again, as it was started, when it quit unused and nothing has connected
+ * since. Null when opened or none to open.
  */
 async function reopenAfterIdle(server: GodotServer, projectPath: string): Promise<string | null> {
   const record = idleClosed(projectPath);
@@ -269,7 +250,6 @@ async function reopenAfterIdle(server: GodotServer, projectPath: string): Promis
   return await inTurnToOpen(projectPath, async () => await reopenTheIdleEditor(server, projectPath, record));
 }
 
-/** Opens the hidden editor again once its turn comes, unless something else has opened one meanwhile. */
 async function reopenTheIdleEditor(
   server: GodotServer,
   projectPath: string,
@@ -324,12 +304,9 @@ export async function handleViaBridge(
 }
 
 /**
- * [method handleViaBridge], except that a request the editor did not answer in time comes back
- * as the timeout, for a caller that goes on waiting for an editor busy rather than gone.
- *
- * [param askedAs] is the tool and op the caller called, "scene_animation connect_states", which
- * is what a refusal names: the command the editor runs is this server's own word for it, and a
- * caller told connect_animation_states failed went looking for a tool of that name.
+ * [method handleViaBridge], but a request the editor did not answer in time comes back as the
+ * timeout. [param askedAs] is the tool and op the caller named, which a refusal names: a caller
+ * told connect_animation_states failed went looking for that tool.
  */
 export async function askViaBridge(
   server: GodotServer,
@@ -345,11 +322,8 @@ export async function askViaBridge(
       return refused;
     }
   }
-  // A server serves one editor, and that editor answers about the project it has open whatever
-  // path the call names: it has no other project to look in. So a call naming a different one
-  // was answered about the editor's, under the caller's own project name, and nothing in the
-  // answer said which project it described. The bridge already turns away an editor from
-  // elsewhere. This is the same rule read from the other end.
+  // A server serves one editor, which answers about its own project whatever path the call names,
+  // so a call naming another project is refused: the bridge's rule from the other end.
   const open = server.godotBridge.getStatus().projectPath;
   const elsewhere = callNamesAnotherProject(server, args, open);
   if (elsewhere !== null) {
@@ -370,7 +344,6 @@ export async function askViaBridge(
   }
 }
 
-/** The refusal for a call that names a project other than the one the connected editor has open, or null. */
 function callNamesAnotherProject(
   server: GodotServer,
   args: OperationParams,
@@ -389,7 +362,6 @@ function callNamesAnotherProject(
   );
 }
 
-/** What a call to the editor answers when the bridge failed it with [param error] for a reason other than time or a close. */
 function bridgeErrorAnswer(
   server: GodotServer,
   error: unknown,
@@ -406,9 +378,8 @@ function bridgeErrorAnswer(
       ['editor_status says whether the editor is connected'],
     );
   }
-  // The bridge sends nothing to another release's addon, and this server's has every command, so
-  // one lacking a command did not load all of itself: a script of it that fails to compile in this
-  // engine leaves the commands it holds unregistered.
+  // The bridge sends nothing to another release's addon, so a missing command means a script of
+  // this one failed to compile in this engine and left its commands unregistered.
   if (message.includes(`Unknown tool: ${toolName}`)) {
     const log =
       open === undefined || open === ''

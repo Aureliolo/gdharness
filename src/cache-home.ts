@@ -3,11 +3,9 @@ import { isAbsolute, join } from 'node:path';
 import { envValue } from './launch.js';
 
 /**
- * gdharness's folder in the user's cache: `$XDG_CACHE_HOME`, then `%LOCALAPPDATA%` on Windows,
- * then `~/.cache`. The same order on every platform, so a machine that sets XDG_CACHE_HOME on
- * Windows too has one answer whichever tool works it out. An empty variable counts as unset, and so
- * does a relative one, since each process would otherwise keep a folder under its own working
- * directory.
+ * gdharness's folder in the user's cache: `$XDG_CACHE_HOME`, then `%LOCALAPPDATA%` on Windows, then
+ * `~/.cache`. The same order on every platform. An empty variable counts as unset, and so does a
+ * relative one, since each process would otherwise keep a folder under its own working directory.
  */
 export function cacheHome(
   env: Readonly<Record<string, string | undefined>> = process.env,
@@ -23,10 +21,9 @@ export function cacheHome(
 }
 
 /**
- * Where a pinned tool the scripts fetch is kept, in a folder named for it and its version. A
- * runner's own temporary folder on CI, which is thrown away with the runner. Anywhere else the
- * cache, since a temporary folder is swept: a pinned engine kept there vanished from under the
- * sessions pointing GODOT_PATH at it.
+ * Where a pinned tool the scripts fetch is kept, in a folder named for it and its version: the
+ * runner's temporary folder on CI, the cache elsewhere, since a swept temporary folder took a
+ * pinned engine from under the sessions pointing GODOT_PATH at it.
  */
 export function toolHome(
   name: string,

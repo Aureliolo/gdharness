@@ -108,7 +108,6 @@ interface MockRuntime {
   close(): Promise<void>;
 }
 
-/** What the mock runtime named [param name] answers to [param request]. */
 function mockRuntimeAnswer(name: string, request: Record<string, unknown>): unknown {
   const id = request['id'];
   const params = isRecord(request['params']) ? request['params'] : {};
@@ -335,8 +334,7 @@ async function main(): Promise<void> {
     },
   });
 
-  // The regressions' deadline for a call that starts an engine, as editor_classes does: a headless
-  // start on a machine at full load took longer than 15 seconds and failed a call that was fine.
+  // The regressions' deadline for a call that starts an engine, as editor_classes does: a headless start on a loaded machine can take over 15 seconds.
   const call = async (name: string, args: unknown): Promise<JsonRpcMessage> =>
     await server.request('tools/call', { name, arguments: args }, 120_000);
   const payload = async (name: string, args: unknown): Promise<unknown> => {
@@ -479,8 +477,7 @@ async function checksTheToolList(rig: BridgeRig): Promise<void> {
       `${text(get(tool, 'name'))} is closed`,
     );
   }
-  // An argument only some ops read says which, since the schema cannot: an op names only what it
-  // needs, and editor_launch close refused the projectPath its schema described as for every op.
+  // An argument only some ops read says which, since the schema cannot: an op names only what it needs.
   const described = (tool: string, argument: string) =>
     text(
       get(
@@ -567,11 +564,8 @@ async function checksClassIntrospection(rig: BridgeRig): Promise<void> {
     assert.equal(get(info, 'class_name'), 'Node2D');
     assert.ok(asArray(get(info, 'methods')).length > 0, 'editor_classes info returns methods');
 
-    // One member by name, wherever in the ancestry it is declared: the whole of Control ran to
-    // seventy thousand characters for a question about one property, and the answer to "does
-    // this engine have it" is the member and who declares it. A property Control declares, a
-    // method Node declares that Control inherits, an enum, and a name nothing declares, which is
-    // refused with the names that contain it.
+    // One member by name, wherever in the ancestry it is declared, not the whole class: a property Control declares, a method it inherits, an enum,
+    // and a name nothing declares, which is refused with the names that contain it.
     const own = await payload('editor_classes', {
       projectPath,
       op: 'info',
@@ -619,10 +613,8 @@ async function checksClassIntrospection(rig: BridgeRig): Promise<void> {
     assert.match(nothing, /declare no member named focus/, `a name nothing declares is refused: ${nothing}`);
     assert.match(nothing, /focus_mode/, `naming the members whose names contain it: ${nothing}`);
 
-    // A class a script declares, written a moment ago and in no class cache, is named as that
-    // script's: the engine knows the project's classes only from the cache, so the server hands
-    // the operation what the scripts declare on disk, and one this new was refused as declared
-    // nowhere. Its misspelling is offered it.
+    // A class a script declares, written a moment ago and in no class cache, is named as that script's: the engine knows the project's classes only from the cache,
+    // so the server hands the operation what the scripts declare on disk.
     writeFileSync(join(projectPath, 'fresh_unscanned.gd'), 'class_name FreshUnscanned\nextends Node\n');
     try {
       const fresh =
@@ -781,8 +773,7 @@ async function checksFindAndClick(rig: BridgeRig): Promise<void> {
     { path: '/root/Menu/Play', button: 'left', double: false },
     'click carries the path, the button and whether it is a double click',
   );
-  // A button given by number, which the schema takes, reaches the game as that number: read as a
-  // string alone it was dropped and the click went as the left button.
+  // A button given by number, which the schema takes, reaches the game as that number.
   const numbered = await payload('runtime_input', {
     op: 'click',
     nodePath: '/root/Menu/Play',
@@ -817,7 +808,7 @@ async function checksWaitsAndCapture(rig: BridgeRig): Promise<void> {
     { path: '/root/Player', signal: 'died', timeout_ms: 250 },
     'the wait carries its timeout to the game',
   );
-  // #1007: the comparison reaches the game under the name it reads, and only when one is given.
+  // The comparison reaches the game under the name it reads, and only when one is given.
   const ordered = await payload('runtime_wait', {
     op: 'until',
     nodePath: '/root/Main',
@@ -1040,10 +1031,8 @@ async function checksTheEditorBridge(rig: BridgeRig): Promise<void> {
   await once(dropping.listen(lspPort, '127.0.0.1'), 'listening');
   const godot = await connect(`ws://${BRIDGE_HOST}:${bridgePort}/godot`);
   try {
-    // The three ports with it. Godot keeps one language server, one debug adapter and one
-    // debugger per machine rather than per editor, so a second editor is moved off them and
-    // this is how a server learns where it went. Zero is an addon that could not find out,
-    // which is not a port and is not reported as one.
+    // The three ports with it. Godot keeps one language server, debug adapter and debugger per machine, so a second editor is moved off them and this is how a server learns where.
+    // Zero is an addon that could not find out, and is not reported as a port.
     godot.send(JSON.stringify(greeting(projectPath, { lsp_port: lspPort, dap_port: 6106, debug_port: 0 })));
     // Until the greeting lands the socket is connected and the editor has said nothing, and a
     // greeting without a server's mark then has its process's command line read, to tell an

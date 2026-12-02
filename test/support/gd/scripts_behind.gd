@@ -1,10 +1,7 @@
 extends SceneTree
 ## The editor addon's scripts_behind: a held copy compiled from a text the file no longer has is
-## named, and one held unchanged, one never loaded, and the first once reloaded are not.
-##
-## A rescan reloads a named class ahead of a script that fails against it, so a check answering
-## every script it is asked about would reload the project, and one answering none would leave the
-## failing script blamed on the classes it names.
+## named, and one held unchanged, never loaded, or reloaded is not. A rescan reloads a named class
+## ahead of a script failing against it, so answering all or none is wrong.
 
 const Checked = preload("checked.gd")
 const GdhClassTools = preload("res://addons/gdharness_editor/tools/class_tools.gd")
@@ -21,7 +18,6 @@ var failures: Array[String] = []
 func _initialize() -> void:
 	for path: String in [HELD, SAME, NEVER]:
 		_write(path, GOOD)
-	# Held for the length of the fixture, which is what keeps each in the cache the check reads.
 	var _held: GDScript = load(HELD)
 	var _same: GDScript = load(SAME)
 	_write(HELD, GOOD + "\n\nstatic func who_of() -> int:\n\treturn 0\n")
@@ -52,8 +48,8 @@ func _initialize() -> void:
 	quit(1)
 
 
-## Every path of a check is spelled from one listing of each directory it passes through. Listed per
-## path, a check of a project's 416 classes held an editor's main thread for close to a minute.
+## Every path is spelled from one listing of each directory it passes through. Listed per path, a
+## project's 416 classes held an editor's main thread for close to a minute.
 func _spelled_listing_each_directory_once() -> void:
 	Checked.done(
 		DirAccess.make_dir_absolute(ProjectSettings.globalize_path(CROWD)),

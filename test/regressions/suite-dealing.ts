@@ -53,10 +53,8 @@ import { writeTree } from '../support/regression/scene-trees.js';
 import { sweep } from '../support/sweep.js';
 
 /**
- * A suite's pass kept in one checkout is a pass in another of the same project on the same engine.
- * A game hands each checkout the shared install through a junction of its own, and the key named
- * the junction, so every cold checkout ran every suite again. A pin file named by its path did too:
- * a game keeps one in a cache outside its checkouts, which lie at different depths.
+ * A suite's pass kept in one checkout holds in another of the same project and engine, though a
+ * game's junction to the shared install and a pin file's depth differ between checkouts.
  */
 export function testSuitePassesKeyAlikeInEveryCheckout(): void {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-checkouts-'));
@@ -96,7 +94,7 @@ export function testSuitePassesKeyAlikeInEveryCheckout(): void {
       gate.slice(1, 2),
       'while a pin that differs keys apart',
     );
-    // A folder is keyed by the files in it, where it used to end the run.
+    // A folder is keyed by the files in it.
     const folder = join(checkouts[1] ?? '', 'tools');
     const [before] = reachedAlsoSaid([folder]);
     assert.ok(before?.includes('versions.json\n{"godot": "4.8"}'), `a folder is every file in it: ${before}`);
@@ -109,10 +107,7 @@ export function testSuitePassesKeyAlikeInEveryCheckout(): void {
 
 /**
  * A suite is found under any spelling of its path the file system accepts, and a folder under any
- * trailing slash. Folders kept out of a search are named with or without `res://`.
- *
- * Windows opens `Tests/A_Test.gd` for `tests/a_test.gd`, and the script map is keyed as the disk spells
- * it, so a suite asked for in another letter case read as holding no case.
+ * trailing slash. Windows opens `Tests/A_Test.gd` for `tests/a_test.gd` but the script map keeps disk case.
  */
 export function testASuiteIsFoundUnderAnySpellingOfItsPath(): void {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-spelled-'));
@@ -192,11 +187,8 @@ export function testASuiteIsFoundUnderAnySpellingOfItsPath(): void {
 }
 
 /**
- * A script extending an inner class of another script is a suite when that inner class is one.
- *
- * `extends Outer.InnerSuite` was read as `extends Outer`, so a suite built on an inner base suite was
- * called no suite, and a script extending an inner helper of a suite class was called a suite with
- * cases it does not run.
+ * A script extending an inner class of another script is a suite only when that inner class is one,
+ * so `extends Outer.InnerSuite` is not read as `extends Outer`.
  */
 export function testAnInnerClassBaseIsFollowedToTheInnerClass(): void {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-inner-base-'));
@@ -233,19 +225,6 @@ export function testAnInnerClassBaseIsFollowedToTheInnerClass(): void {
   }
 }
 
-/**
- * Suites are found from the scripts and dealt to engines by what their cases cost.
- *
- * A suite is a script whose chain of bases reaches gdUnit4's, by name, by path or relative path, and
- * which declares a case or inherits one. gdUnit4 itself finds cases through the script's method
- * list, which holds the inherited ones. A suite costing more than the split goes out case by case,
- * except one needing a window, since those all share the one windowed engine.
- */
-/**
- * A suite declaring GDHARNESS_ACCESSIBILITY, itself, through a base or through a class's constant,
- * is dealt to the windowed engine, which alone starts with the tree on. One that also says it runs
- * headless is refused, since the tree needs a window.
- */
 /**
  * A project_test run of a mixed set is cut into a windowed engine and a headless one after `ignore`
  * and `tests` are applied, keeps every refusal of a single run, says what an engine without a report
@@ -943,10 +922,9 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
     );
     const declared = new Map([big, edge, shown, small].map((s) => [s.path, s.cases]));
     const plans = dealt(units, declared, 4);
-    // About 37 s of units, the slowest 10 s, so four lanes. The windowed units alone in the first, then the
-    // rest slowest first to the lightest lane, a tie in cost going to the suite first by path. The
-    // windowed lane starts at its 4 s and the 5 s a following engine takes to start, so the other
-    // three stay lighter and nothing follows it.
+    // Four lanes: the windowed units alone in the first, the rest slowest first to the lightest lane.
+    // The windowed lane starts at its 4 s plus the 5 s a following engine takes to start, so nothing
+    // follows it.
     assert.deepEqual(
       plans.map((plan) => [
         plan.lane,

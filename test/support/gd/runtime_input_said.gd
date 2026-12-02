@@ -1,8 +1,7 @@
 extends SceneTree
 ## What the runtime's input answers say beyond what went in: the actions an event stands for, the
-## control under a mouse_click, why a click on a control that lets the pointer through did not
-## land, and the actions a refusal for an unknown one offers. Each answer is held against what the
-## engine did with the event: the action counted by a listener, the button pressed.
+## control under a mouse_click, why a click on a pass-through control did not land, and the
+## actions an unknown one offers. Each is held against what the engine did with the event.
 
 const GdhInputCommands = preload("res://addons/gdharness_runtime/runtime_input.gd")
 const GdhRead = preload("res://addons/gdharness_runtime/reading.gd")
@@ -25,7 +24,6 @@ func _everything() -> void:
 	var host: Node = Node.new()
 	root.add_child(host)
 	var input: GdhInputCommands = GdhInputCommands.new(host, GdhValues.new())
-	# Bound out of order, so a refusal listing them in the order the map holds them is told apart.
 	var left: InputEventMouseButton = InputEventMouseButton.new()
 	left.button_index = MOUSE_BUTTON_LEFT
 	_bind("shoot", left)
@@ -73,8 +71,6 @@ func _watching(action: String) -> Watcher:
 	return watcher
 
 
-## An action the input map lacks is refused with the project's nearest, or with all of the
-## project's own, and with the engine's ui_ ones only for a name that starts like one.
 func _check_refusals(input: GdhInputCommands) -> void:
 	var cases: Array[Array] = [
 		["leapp", "Action not found: leapp. The nearest is leap."],
@@ -100,7 +96,6 @@ func _check_refusals(input: GdhInputCommands) -> void:
 		_fail("an action the map has goes in: %s" % JSON.stringify(known))
 
 
-## A key names the actions it is bound to, as the game counted one of them, and an unbound key none.
 func _check_keys(input: GdhInputCommands) -> void:
 	var watcher: Watcher = _watching("leap")
 	var space: Dictionary = await input.inject_key({ "keycode": "Space" })
@@ -115,12 +110,9 @@ func _check_keys(input: GdhInputCommands) -> void:
 	watcher.queue_free()
 
 
-## An action presses a button whose Shortcut holds it, as the key bound to it does, and names it
-## under shortcut_pressed. A Viewport never hands an InputEventAction to a shortcut, so the press
-## read input_injected and the button stayed as it was. Like the key, it presses one button: the
-## last in the tree that takes it, then the next when that one is disabled, across buttons holding
-## the same Shortcut and buttons holding their own. A button whose Shortcut is the key itself is not
-## pressed by the action.
+## An action presses a button whose Shortcut holds it, as the bound key does, and names it under
+## shortcut_pressed, since a Viewport never hands an InputEventAction to a shortcut. The last such
+## button in the tree wins, then the next when disabled.
 func _check_shortcuts(input: GdhInputCommands) -> void:
 	var spare: Button = _counted("Spare")
 	spare.shortcut = Shortcut.new()
@@ -187,8 +179,6 @@ func _counted(words: String) -> Button:
 	return button
 
 
-## A mouse_click names the control under it and the actions its button is bound to, and a click on a
-## Label, which lets the pointer through to what is under it, says so beside landed false.
 func _check_clicks(input: GdhInputCommands) -> void:
 	var button: Button = Button.new()
 	button.position = Vector2(4, 4)
@@ -197,7 +187,6 @@ func _check_clicks(input: GdhInputCommands) -> void:
 	Checked.done(button.pressed.connect(func() -> void: presses[0] += 1), "counting presses")
 	root.add_child(button)
 	var panel: Panel = Panel.new()
-	# Inside the 64 by 64 viewport a game with no window has.
 	panel.position = Vector2(0, 30)
 	panel.size = Vector2(60, 30)
 	root.add_child(panel)
@@ -220,8 +209,7 @@ func _check_clicks(input: GdhInputCommands) -> void:
 	var nowhere: Dictionary = await input.inject_mouse_click({ "x": 62, "y": 2, "button": "right" })
 	if nowhere.get("hovered") != null or nowhere.get("actions") != []:
 		_fail("a right click on nothing: %s" % JSON.stringify(nowhere))
-	# A held press is read a frame on too, since Input hands it on then: read at once, it answered
-	# what was under the pointer before, here nothing.
+	# A held press is read a frame on, since Input hands it on then.
 	var held: Dictionary = await input.inject_mouse_click({ "x": 32, "y": 14, "pressed": true })
 	if held.get("hovered") != str(button.get_path()):
 		_fail("a held press on the button: %s" % JSON.stringify(held))
@@ -260,8 +248,8 @@ func _check_clicks(input: GdhInputCommands) -> void:
 	panel.queue_free()
 
 
-## Counts the presses of one action, which is what a game counting it sees. In _input, which sees an
-## event before the interface takes it, as Input.is_action_just_pressed does.
+## In _input, which sees an event before the interface takes it, as Input.is_action_just_pressed
+## does.
 class Watcher:
 	extends Node
 

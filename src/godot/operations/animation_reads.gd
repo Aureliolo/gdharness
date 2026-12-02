@@ -1,7 +1,6 @@
 extends RefCounted
-## Animations and state machines read off their nodes: by the editor's tools from the scene it
-## holds, and by a headless engine with none connected from a bare node of the class given what the
-## file stores, which runs no script of the scene's, so a read answers the same either way.
+## Animations and state machines read off a scene node or, headless, a bare node built from the
+## file, so a read answers the same either way.
 
 const GdhFileReads = preload("file_reads.gd")
 const GdhRead = preload("reading.gd")
@@ -23,8 +22,7 @@ const INTERPOLATION_NAMES: Dictionary[int, String] = {
 	Animation.INTERPOLATION_LINEAR_ANGLE: "linear_angle",
 	Animation.INTERPOLATION_CUBIC_ANGLE: "cubic_angle",
 }
-## The track types whose keys are blended between, so how they are and whether a looping animation
-## blends its last key into its first say how the track moves.
+## Track types whose keys blend, so loop wrap affects how the track moves.
 const INTERPOLATED_TYPES: Array[int] = [
 	Animation.TYPE_VALUE,
 	Animation.TYPE_POSITION_3D,
@@ -55,7 +53,6 @@ const ADVANCE_MODE_NAMES: Dictionary[int, String] = {
 }
 
 
-## [method animations] of the AnimationPlayer at [param player_path] in the file [param scene_path].
 static func scene_animations(
 	scene_path: String, player_path: String, animation_name: String
 ) -> Dictionary:
@@ -68,7 +65,6 @@ static func scene_animations(
 	return answer
 
 
-## [method states] of the AnimationTree at [param tree_path] in the file [param scene_path].
 static func scene_states(
 	scene_path: String, tree_path: String, state_machine_path: String
 ) -> Dictionary:
@@ -76,9 +72,8 @@ static func scene_states(
 	if made[0] == null:
 		return made[1]
 	var tree: AnimationTree = made[0]
-	# The player the tree plays from, read from the file the same way, since a bare tree has no
-	# siblings to find it among.
-	# A path above the root names no node the file has, and finds none, as the editor finds none.
+	# A bare tree has no siblings, so its player is read from the file. A path above the root finds
+	# none.
 	var player: AnimationPlayer = null
 	var player_path: String = ""
 	if not str(tree.anim_player).is_empty():
@@ -100,8 +95,7 @@ static func scene_states(
 	return answer
 
 
-## A node of the class the file gives the node at [param node_path], holding every property the
-## files set but its script, as [node, null] or [null, refusal]. The caller frees it.
+## Returns [node, null] or [null, refusal]. The caller frees the node.
 static func _bare(scene_path: String, node_path: String, kind: String) -> Array:
 	var read: Dictionary = GdhFileReads.scene_node_of_kind(scene_path, node_path, kind)
 	if not read.get("ok", false):
@@ -115,9 +109,7 @@ static func _bare(scene_path: String, node_path: String, kind: String) -> Array:
 	return [bare, null]
 
 
-## The animations of [param player] with their lengths, or [param animation_name] whole when it is
-## given. A track comes back in the shape add_track takes, so one read here can be written to
-## another animation as it stands.
+## A track comes back in the shape add_track takes, so a read can be written to another animation.
 static func animations(player: AnimationPlayer, animation_name: String) -> Dictionary:
 	if animation_name.is_empty():
 		var listed: Array[Dictionary] = []
@@ -142,8 +134,6 @@ static func animations(player: AnimationPlayer, animation_name: String) -> Dicti
 	return answer
 
 
-## Why [param player], called [param called], cannot be asked for [param animation_name], with the
-## animations it has.
 static func no_animation(player: AnimationPlayer, called: String, animation_name: String) -> String:
 	var names: PackedStringArray = player.get_animation_list()
 	return (
@@ -160,9 +150,7 @@ static func _summary(anim: Animation) -> Dictionary:
 	}
 
 
-## [param seconds], a key's time or an animation's length or step, as the shortest decimal holding
-## the same 32-bit float. An animation keeps all three as 32-bit floats, so a key put at 0.7 read
-## back as 0.699999988079071 and a step of 0.1 as 0.100000001490116.
+## An animation keeps times as 32-bit floats, so 0.7 would read back as 0.699999988079071.
 static func held_seconds(seconds: float) -> float:
 	var held: float = PackedFloat32Array([seconds])[0]
 	for places: int in range(0, 10):
@@ -172,7 +160,6 @@ static func held_seconds(seconds: float) -> float:
 	return held
 
 
-## Whether two times are one key's: the same 32-bit float, as a scene stores them.
 static func same_time(first: float, second: float) -> bool:
 	return PackedFloat32Array([first])[0] == PackedFloat32Array([second])[0]
 
@@ -209,8 +196,7 @@ static func _track(anim: Animation, track: int, values: GdhSerialisation) -> Dic
 			if eased != 1.0:
 				keyframe["transition"] = eased
 		keyframes.append(keyframe)
-	# One method across every key is the track's, as add_track takes it. Keys calling different
-	# methods, which the editor can make and add_track cannot, keep their own.
+	# Keys calling different methods, which add_track cannot make, keep their own.
 	if methods.size() == 1:
 		shaped["method"] = methods.keys()[0]
 		for keyframe: Dictionary in keyframes:
@@ -219,9 +205,7 @@ static func _track(anim: Animation, track: int, values: GdhSerialisation) -> Dic
 	return shaped
 
 
-## The state machine at a slash-separated path of nested state machine names in [param tree], or
-## null when any step of the path is not one. Every node in a tree of state machines is a state
-## machine itself, so the walk asks each step for the child by name and refuses anything else.
+## Every node in a tree of state machines is a state machine, so each step refuses anything else.
 static func state_machine(
 	tree: AnimationTree, state_machine_path: String
 ) -> AnimationNodeStateMachine:
@@ -237,8 +221,6 @@ static func state_machine(
 	return current
 
 
-## Why [method state_machine] found none at [param state_machine_path] in [param tree]: the step of
-## the path that failed, and what is there instead.
 static func no_machine(tree: AnimationTree, state_machine_path: String) -> String:
 	if tree == null or tree.tree_root == null:
 		return (
@@ -278,8 +260,6 @@ static func no_machine(tree: AnimationTree, state_machine_path: String) -> Strin
 	return "No state machine at " + state_machine_path
 
 
-## Why no state finds its animation when [param anim_player], an AnimationTree's path to its player,
-## reaches no AnimationPlayer: [param reached] is the node it reaches instead, null for none.
 static func no_player(anim_player: String, reached: Node) -> String:
 	var until: String = "so no state plays anything until scene_node set points anim_player at one."
 	if anim_player.is_empty():
@@ -292,9 +272,7 @@ static func no_player(anim_player: String, reached: Node) -> String:
 	)
 
 
-## Why a state playing [param animation_name] from [param player], at [param player_path] from the
-## scene root as playerNodePath takes it, plays nothing yet. anim_player is relative to the tree
-## ("../Anim"), which no argument takes.
+## anim_player is relative to the tree ("../Anim"), which no argument takes.
 static func missing_animation(
 	player: AnimationPlayer, player_path: String, animation_name: String
 ) -> String:
@@ -311,10 +289,8 @@ static func missing_animation(
 	return said + " The nearest it has %s." % GdhRead.are_named(close)
 
 
-## The states and transitions of the state machine at [param state_machine_path] in [param tree].
-## A state playing an animation says whether [param player], at [param player_path], has it, as
-## add_state answers: a state naming one it lacks plays nothing, and says so only in a log. With no
-## player, each says [param unplayed], what [method no_player] made of the tree's path.
+## A state naming an animation the player lacks plays nothing and says so only in a log, so each
+## state reports it.
 static func states(
 	tree: AnimationTree,
 	state_machine_path: String,
@@ -355,8 +331,8 @@ static func states(
 		var condition: String = str(transition.advance_condition)
 		if not condition.is_empty():
 			shaped["advanceCondition"] = condition
-		# A condition is checked only on an auto transition, and the default is enabled: a machine
-		# with its conditions set true stayed where it was, and nothing said why.
+		# A condition is checked only on an auto transition, so otherwise a machine would stay put
+		# silently.
 		if not condition.is_empty() and transition.advance_mode != transition.ADVANCE_MODE_AUTO:
 			shaped["conditionNote"] = (
 				(
@@ -378,9 +354,6 @@ static func states(
 	return { "ok": true, "states": listed, "transitions": transitions }
 
 
-## The states of the AnimationTrees under [param root] that play [param animation_name] from
-## [param player], as [[node, {animTreePath, state}]], a state named by the path of the nodes
-## leading to it.
 static func states_playing(root: Node, player: AnimationPlayer, animation_name: String) -> Array:
 	var found: Array = []
 	var trees: Array[Node] = root.find_children("*", "AnimationTree", true, false)

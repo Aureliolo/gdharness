@@ -3,10 +3,8 @@ import { errorCode } from './errors.js';
 import type { ChildProcess } from './spawn.js';
 
 /**
- * How [param child] ended, including an end that came before this was asked. Node tells an exit once,
- * to the listeners there at the time, so one added after it is never called: a keeper whose game
- * quit while its start was still reading the pid held the ended run for as long as the machine
- * stayed up.
+ * How [param child] ended, including an end that came before this was asked. Node tells an exit
+ * once, to the listeners there at the time, so a listener added after it is never called.
  */
 export function exitOf(child: ChildProcess): Promise<{ code: number | null; signal: NodeJS.Signals | null }> {
   if (child.exitCode !== null || child.signalCode !== null) {
@@ -19,11 +17,7 @@ export function exitOf(child: ChildProcess): Promise<{ code: number | null; sign
   });
 }
 
-/**
- * Whether a process is still running under [param pid].
- *
- * Undefined reads as gone, because a caller that has no process to name has nothing to wait for.
- */
+/** Whether a process is still running under [param pid]. Undefined reads as gone. */
 export function alive(pid: number | undefined | null): boolean {
   if (pid === undefined || pid === null) {
     return false;
@@ -33,9 +27,8 @@ export function alive(pid: number | undefined | null): boolean {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    // EPERM is a process that is there and is somebody else's, which is still there. Only ESRCH
-    // says there is nothing under that number, and reading the two the same way reports a run
-    // started by another user as one that has ended.
+    // EPERM is a process that is there and is somebody else's. Only ESRCH says nothing is under
+    // that number.
     return errorCode(error) === 'EPERM';
   }
 }

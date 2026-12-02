@@ -13,20 +13,9 @@ import { reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
 /**
- * A rescan that brings a class in reloads the scripts naming it.
- *
- * The scan updates what the editor knows about files, not what it has compiled from them, so a
- * script extending a new base class, compiled while the editor could not see the class, went on
- * reporting "Could not find base class" after the rescan answered clean. Measured downstream, where
- * reloading the one script by hand cleared it.
- *
- * The fixture editor cannot see the class until it scans. One script extends it and reloads, one
- * uses it as a type and refuses to reload, one declares it, one only carries a word like it, one
- * names it in a comment and in strings only, and a @tool script uses it. The reloads asked for are
- * exactly the two plain scripts using it in code, and the @tool one is named as left alone. A
- * comment naming a class once had the editor addon's own tool executor reloaded mid-call, and the
- * Linux editor died of it. A second scan brings nothing in and reloads nothing, so a server
- * reloading on every scan fails there.
+ * A rescan that brings a class in reloads the scripts naming it, since the scan updates what the
+ * editor knows about files and not what it compiled. The reloads asked for are exactly the plain
+ * scripts using it in code. A second scan brings nothing in and reloads nothing.
  */
 export async function testARescanReloadsWhatNamesAClassItBroughtIn(): Promise<void> {
   const port = await reservePort();
@@ -45,8 +34,8 @@ export async function testARescanReloadsWhatNamesAClassItBroughtIn(): Promise<vo
     // Godot's error and the readings of the copy it kept.
     writeFileSync(join(project, 'refuses.gd'), 'extends Node\n\nvar run: PlannedRun\n');
     writeFileSync(join(project, 'other.gd'), 'extends Node\n\nvar planned := 1\n');
-    // The name in prose and in text only, which is not a use: reloading on a comment is how the
-    // editor addon's own tool executor was reloaded mid-call and took a Linux editor down.
+    // The name in prose and in text only is not a use: reloading on a comment once reloaded the
+    // editor addon's own tool executor mid-call and took a Linux editor down.
     writeFileSync(
       join(project, 'note.gd'),
       'extends Node\n# PlannedRun is described here\nvar label := "PlannedRun"\nvar doc := """\nPlannedRun\n"""\n',
@@ -72,8 +61,7 @@ export async function testARescanReloadsWhatNamesAClassItBroughtIn(): Promise<vo
       socket.once('error', reject);
     });
 
-    // Blind to the new class until a scan, which is the state a class written while another engine
-    // imported it leaves the editor in. The scan brings it in and writes the cache from the list.
+    // Blind to the new class until a scan, as after a class written while another engine imported it.
     let holds: string[] = [];
     const reloadsAskedFor: string[] = [];
     socket.on('message', (raw: Buffer) => {
@@ -140,8 +128,8 @@ export async function testARescanReloadsWhatNamesAClassItBroughtIn(): Promise<vo
       ],
       said,
     );
-    // Answered as a call that ran, and still not a reload: the methods it carries are what the copy
-    // kept, and counting them as reloaded is the mistake this guards.
+    // Answered as a call that ran, and still not a reload: counting the methods it carries as
+    // reloaded is the mistake this guards.
     assert.equal(
       problemOf('res://refuses.gd'),
       'it did not compile: Godot answered error 43, Parse error. The editor holds none of what it is compiled against, PlannedRun (res://base.gd), behind its file, so no stale copy is what it fails on.',
@@ -193,9 +181,8 @@ export async function testARescanReloadsWhatNamesAClassItBroughtIn(): Promise<vo
       [['run_once'], ['MAX'], undefined],
       `the readings of the copy it kept, and nothing claimed as reloaded: ${JSON.stringify(asked)}`,
     );
-    // #775: a reload asked for by name that did not happen is not ok, whichever way it failed, and
-    // one that did happen still is. uses.gd is refused the way a script that is not there is: as a
-    // failed call with its reason.
+    // A reload asked for by name that did not happen is not ok, whichever way it failed. uses.gd is
+    // refused as a script that is not there is: a failed call with its reason.
     assert.equal(
       get(asked, 'ok'),
       false,
@@ -240,8 +227,7 @@ export async function testARescanReloadsWhatNamesAClassItBroughtIn(): Promise<vo
       ['res://planned_test.gd', 1],
       `a path in another case says which spelling was reloaded: ${JSON.stringify(recased)}`,
     );
-    // #947: a reload answers with what it changed, not with every member twice. A script's reload
-    // answered two lists of about six hundred constants around the one enum member it added.
+    // A reload answers with what it changed, not with every member twice.
     const grown = parseTextContent(
       await server.request('tools/call', {
         name: 'editor_rescan',
@@ -288,7 +274,7 @@ export async function testARescanReloadsWhatNamesAClassItBroughtIn(): Promise<vo
       [['run_once'], ['Effect.SPENDS', 'Effect.RESALE_GROWS', 'MAX'], ['Effect.RESALE_GROWS']],
       `and the whole lists when asked for, beside what changed: ${JSON.stringify(listed)}`,
     );
-    // #1343: several at once, as a refresh note names them, each answered as one script is.
+    // Several at once, as a refresh note names them, each answered as one script is.
     const several = parseTextContent(
       await server.request('tools/call', {
         name: 'editor_rescan',
@@ -320,7 +306,7 @@ export async function testARescanReloadsWhatNamesAClassItBroughtIn(): Promise<vo
       `one that failed fails the call, and nothing is answered beside the scan for a list: ${JSON.stringify(several)}`,
     );
     // The declaring script asked for without res://. Its file names only its own class, which is not
-    // one to reload first: spelled this way it passed for one, and the script was told to reload itself.
+    // one to reload first, so it must not be told to reload itself.
     const ownClass = parseTextContent(
       await server.request('tools/call', {
         name: 'editor_rescan',
@@ -394,9 +380,8 @@ interface BatchedRescan {
 
 /**
  * A rescan bringing 130 classes in, more than one reload request carries, with four scripts naming
- * the first. The fixture editor serves one request at a time, as the editor's main thread does,
- * and spends [param costMs] on each script a reload names. [param answerWaitMs] sets the server's
- * answer wait.
+ * the first. The fixture editor serves one request at a time and spends [param costMs] on each
+ * script a reload names. [param answerWaitMs] sets the server's answer wait.
  */
 async function aRescanBringingIn130Classes(costMs: number, answerWaitMs?: number): Promise<BatchedRescan> {
   const port = await reservePort();
@@ -494,8 +479,7 @@ async function aRescanBringingIn130Classes(costMs: number, answerWaitMs?: number
 
 /**
  * A rescan bringing in more classes than one reload request carries sends every declaring script
- * once, in order, before the scripts naming them. A build leaving out the last script of every
- * request passed every other rescan regression, since each has a single declaring script.
+ * once, in order, before the scripts naming them. Each other regression has one declaring script.
  */
 export async function testARescanReloadsEveryDeclaringScriptOnceInOrder(): Promise<void> {
   const { answer, said, requests, declaring, naming } = await aRescanBringingIn130Classes(0);
@@ -508,10 +492,8 @@ export async function testARescanReloadsEveryDeclaringScriptOnceInOrder(): Promi
 }
 
 /**
- * A list of reloads gets the answer wait of each script in it. Waited for as one, a list of 64
- * scripts at 40 ms each ran past a one-second wait: the server sent the next list while the editor
- * was still on the first, and the scripts naming the classes timed out behind them, answered as
- * not reloaded though every one compiled.
+ * A list of reloads gets the answer wait of each script in it. Waited for as one, 64 scripts at 40
+ * ms ran past a one-second wait and the later ones were answered as not reloaded though compiled.
  */
 export async function testAListOfSlowReloadsIsWaitedOut(): Promise<void> {
   const { answer, said, naming } = await aRescanBringingIn130Classes(40, 1000);
@@ -586,17 +568,8 @@ function reloadScriptReply(scriptPath: string, id: unknown): Record<string, unkn
 
 /**
  * A script that fails to compile against a class the editor holds behind its file has that class
- * reloaded first, and is tried again.
- *
- * Reported downstream: an addon update added a class, and gave another a constant and a static
- * method, both used by the loader. The rescan brought the new class in, and the loader would not
- * reload. The answer said the loader named the new classes and could not be reloaded, which sent
- * the caller after classes that were fine. The editor still held the changed class as it was before
- * the update. Reloading it and then the loader cleared it, four calls later.
- *
- * The fixture editor holds manifest.gd behind its file until it is reloaded, and fails the loader
- * while it does. A loader broken in itself is still refused, and its problem says no script it is
- * compiled against was held behind, so a pass that reloads nothing first and blames nothing fails.
+ * reloaded first, and is tried again. A loader broken in itself is still refused, and its problem
+ * says no script it is compiled against was held behind.
  */
 export async function testAScriptFailingOnAClassHeldBehindIsReloadedAfterIt(): Promise<void> {
   const port = await reservePort();
@@ -784,9 +757,7 @@ export async function testAScriptFailingOnAClassHeldBehindIsReloadedAfterIt(): P
     );
 
     // An editor that will not say what it holds behind is said to, rather than read as holding
-    // nothing: the refusal left the problem with no word on the scripts the loader is built on. The
-    // advice on order stays beside it, since reading the errors is then the one way to find such a
-    // class.
+    // nothing. The advice on order stays, since reading the errors is then the one way to find it.
     loaderBroken = true;
     behindRefused = true;
     reloadsAskedFor.length = 0;
@@ -807,17 +778,8 @@ export async function testAScriptFailingOnAClassHeldBehindIsReloadedAfterIt(): P
 
 /**
  * project_import refresh_classes says what its own engine could not know, and what the editor holds
- * behind its files.
- *
- * Reported downstream: the rebuild's engine loaded the old class list when it started and compiled
- * the autoloads against it after answering, so an autoload depending on a class the rebuild had just
- * added failed there, and the answer said that correct autoload did not compile and every run would
- * start without it until it was fixed. A fresh engine compiled it cleanly. The same answer said
- * nothing of a changed class the editor still held in its old shape.
- *
- * guard.gd uses the class the rebuild adds and broken.gd names nothing that exists, so the second
- * engine has to clear the one and keep the other: a note that drops every "did not compile" passes
- * the first and fails the second.
+ * behind its files. guard.gd uses the class the rebuild adds and broken.gd names nothing that
+ * exists, so the second engine must clear the one and keep the other.
  */
 export async function testARebuildSaysWhatItsOwnEngineCouldNotKnow(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -964,7 +926,7 @@ export async function testARebuildSaysWhatItsOwnEngineCouldNotKnow(): Promise<vo
       unasked.said,
     );
 
-    // #1343: two behind are one call, given as the list reloadScript takes.
+    // Two behind are one call, given as the list reloadScript takes.
     behindRefused = false;
     menuBehind = true;
     const twoBehind = await refresh();
@@ -981,23 +943,9 @@ export async function testARebuildSaysWhatItsOwnEngineCouldNotKnow(): Promise<vo
 }
 
 /**
- * A rescan the editor does not answer in time is a busy editor, and what its scan brings in is
- * reloaded by the next rescan.
- *
- * Reported downstream: a kit install put a new class into an addon folder of a project whose hidden
- * editor had been up for eight hours, and editor_rescan came back as an error, "timed out after
- * 30000ms", with a scan ending a moment after the call was sent. A hidden editor imports what a
- * scan finds on the thread that answers, so nothing answers until the import is over. The scripts
- * naming the class were never reloaded, since the rescan had given up, and by the next rescan the
- * editor held the class and nothing marked it as new: diagnostics read it undeclared until a
- * restart.
- *
- * The fixture editor imports what a scan finds by holding every request until the import is over,
- * and holds a list without the class until then. The first import outlasts the rescan, and the
- * second rescan has to reload the script naming the class although its own scan brought nothing
- * in. A third reloads nothing, so a server reloading on every scan fails there. A fourth is given
- * room for an import longer than the wait for any one answer, so its start and its first look at
- * the scan both go unanswered, and it has to finish the job itself.
+ * A rescan the editor does not answer in time is a busy editor, and the next rescan reloads what its
+ * scan brought in. The fixture holds every request until a scan's import is over. A third rescan
+ * reloads nothing, and a fourth is given room for an import longer than one wait.
  */
 export async function testARescanTheEditorDidNotAnswerIsFinishedByTheNext(): Promise<void> {
   const port = await reservePort();
@@ -1172,8 +1120,8 @@ export async function testARescanTheEditorDidNotAnswerIsFinishedByTheNext(): Pro
     );
     assert.deepEqual(reloadsAskedFor, [], 'nothing is reloaded while the scan is not known to be over');
 
-    // Asked again while that import is still going, so the question whether the editor is busy goes
-    // unanswered as well: an editor importing, to be waited out rather than scanned over.
+    // Asked again while that import is still going, so the busy check goes unanswered too: an
+    // editor importing is waited out, not scanned over.
     setTimeout(() => {
       finishImport(['SharedLicences']);
     }, 8_000);
@@ -1207,9 +1155,8 @@ export async function testARescanTheEditorDidNotAnswerIsFinishedByTheNext(): Pro
     );
     assert.equal(get(again.answer, 'broughtIn'), undefined, again.said);
 
-    // An import shorter than a wait given room for it, and longer than the wait for one answer:
-    // the start and the first look at the scan both go unanswered, and the rescan finishes the job
-    // itself once the editor is free.
+    // An import shorter than a wait given room for it, and longer than one answer's wait: the
+    // start and first look at the scan go unanswered, and the rescan finishes the job itself.
     mkdirSync(join(project, 'addons', 'kit', 'spots'), { recursive: true });
     writeFileSync(
       join(project, 'addons', 'kit', 'spots', 'spots.gd'),
@@ -1250,29 +1197,14 @@ export async function testARescanTheEditorDidNotAnswerIsFinishedByTheNext(): Pro
 }
 
 /**
- * A repair that could not run is not reported as one.
- *
- * The editor writes the class cache at the end of a scan from the list it is holding, not from the
- * files, so an editor blind to a class the cache holds writes a cache without it over the correct
- * one. Downstream, an editor that had been short of the file since it started lost six classes to
- * one rescan. The answer now rebuilds the cache from the files rather than telling the caller to,
- * and names what came back under `cacheRestored`.
- *
- * The rebuild is a headless engine, so it is a thing that can fail: no engine on the machine, a
- * project it will not open, a script that no longer declares the class. Claiming the repair anyway
- * would be the same fault this whole area keeps producing, an answer accurate enough to be believed
- * and not accurate enough to be right, and worse than the loss because a caller who reads
- * `cacheRestored` stops looking. This server has no engine, so the rebuild cannot run, and what is
- * asserted is that the loss is named, the repair is not claimed, and `ok` is false.
- *
- * A scan that loses nothing sits beside it, because a server that had stopped scanning at all would
- * satisfy the first half on its own.
+ * A repair that could not run is not reported as one. The editor writes the class cache from the
+ * list it holds, so a blind editor loses classes to a scan. This server has no engine, so the
+ * rebuild cannot run: the loss is named, the repair is not claimed, and `ok` is false.
  */
 export async function testARepairThatCouldNotRunIsNotReported(): Promise<void> {
   const port = await reservePort();
   const server = new ServerProcess({
-    // Named rather than left to the machine: with an engine on PATH the rebuild would run and the
-    // case would be asserting the opposite of what it says, on some machines only.
+    // Named rather than left to the machine: with an engine on PATH the rebuild would run.
     env: { GDHARNESS_BRIDGE_PORT: String(port), GODOT_PATH: join(tmpdir(), 'gdharness-no-such-godot') },
   });
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-shortening-'));
@@ -1302,9 +1234,7 @@ export async function testARepairThatCouldNotRunIsNotReported(): Promise<void> {
     // The editor is holding one of the two classes the cache holds, which is the state that costs
     // the other one. Told to hold both, the same editor is one a scan takes nothing from.
     let holds = ['Hero'];
-    // What the editor holds once it has scanned, when the scan changes it: the engine registers a
-    // script's class by removing whatever it held for that path first, so a renamed class_name is
-    // replaced rather than kept.
+    // What the editor holds once it has scanned: a renamed class_name replaces the old one.
     let holdsAfterScan: string[] | null = null;
     const declaredAt: Record<string, string> = { Page: 'res://squire.gd' };
     let stillScanning = false;
@@ -1315,15 +1245,13 @@ export async function testARepairThatCouldNotRunIsNotReported(): Promise<void> {
       }
       const tool = String(message['tool']);
       const args = isRecord(message['args']) ? message['args'] : {};
-      // The polls that follow a scan carry statusOnly and start nothing, so counting them would
-      // say a scan happened when what happened was a look at one. The scan itself writes the cache
-      // from the list this editor is holding, which is the whole of what the real one does to it.
+      // The polls after a scan carry statusOnly and start nothing, so they are not counted. The scan
+      // writes the cache from the list this editor holds, as the real one does.
       if (tool === 'rescan_filesystem' && args['statusOnly'] !== true) {
         scans += 1;
         holds = holdsAfterScan ?? holds;
-        // At the path the script is at, as the editor writes it: an entry at a path that is not on
-        // disk is a ghost the scan takes out, and a stand-in that spelt the path with a capital was
-        // one on the Linux leg alone.
+        // At the path the script is at: an entry at a path not on disk is a ghost the scan takes
+        // out, and a capitalised spelling failed on the Linux leg alone.
         const entries = holds.map(
           (name) =>
             `{\n"class": &"${name}",\n"path": "${declaredAt[name] ?? `res://${name.toLowerCase()}.gd`}"\n}`,
@@ -1363,9 +1291,8 @@ export async function testARepairThatCouldNotRunIsNotReported(): Promise<void> {
     assert.match(text(get(lost, 'note')), /editor_launch restart/, `saying what to do: ${said}`);
     assert.equal(scans, 1, `the scan itself did happen: ${said}`);
 
-    // An editor holding everything the cache holds writes the same list back, so there is nothing
-    // to lose and nothing to repair. Without this, a server that had stopped scanning would satisfy
-    // every assertion above.
+    // An editor holding everything the cache holds loses nothing, so a server that had stopped
+    // scanning would otherwise satisfy every assertion above.
     holds = ['Hero', 'Squire'];
     writeFileSync(
       cache,
@@ -1380,10 +1307,8 @@ export async function testARepairThatCouldNotRunIsNotReported(): Promise<void> {
     assert.equal(get(answer, 'cacheLost'), undefined, `with nothing lost: ${textOf(kept)}`);
     assert.equal(scans, 2, `and it was asked for again: ${textOf(kept)}`);
 
-    // A class the caller renamed on disk leaves the cache on the scan, which is the scan being
-    // right. It was read as a loss: the call failed, the note said every engine would report the
-    // class unknown, and the editor was marked as one whose scans lose classes, which turned the
-    // later remedies into restarts for the rest of its life.
+    // A class renamed on disk leaves the cache on the scan, which is right, so it is no loss and
+    // the editor is not marked as one whose scans lose classes.
     writeFileSync(join(project, 'squire.gd'), 'class_name Page\nextends Node\n');
     holdsAfterScan = ['Hero', 'Page'];
     const renamed = await server.request('tools/call', {
@@ -1397,9 +1322,7 @@ export async function testARepairThatCouldNotRunIsNotReported(): Promise<void> {
     assert.equal(get(afterRename, 'ok'), true, `and the scan is clean: ${textOf(renamed)}`);
     assert.equal(get(afterRename, 'note'), undefined, `with nothing to tell: ${textOf(renamed)}`);
 
-    // A scan still running when the budget ends has checked nothing afterwards, so it has brought
-    // nothing in. Every class the editor could not see before was named as brought in, which a
-    // caller reading that field alone takes for classes that now resolve.
+    // A scan still running when the budget ends brought nothing in, so nothing is named as brought in.
     holdsAfterScan = null;
     holds = ['Hero'];
     stillScanning = true;

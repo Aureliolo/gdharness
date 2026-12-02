@@ -1,7 +1,6 @@
 extends SceneTree
-## The editor addon's run arguments for a game a hidden editor plays: the flags go in front of what
-## the project gives, where a `--` cannot make them the game's own, and after a `%command%`, where
-## what comes before is the command that runs the engine.
+## The run arguments for a game a hidden editor plays: the flags go before the project's own,
+## where `--` cannot make them the game's, and after a `%command%`.
 
 const GdhPlayTools = preload("res://addons/gdharness_editor/tools/play_tools.gd")
 

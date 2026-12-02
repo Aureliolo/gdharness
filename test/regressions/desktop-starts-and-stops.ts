@@ -546,7 +546,6 @@ export async function testAStartAfterItsHelperDiedIsStillStopped(): Promise<void
   }
 }
 
-/** On the desktop in use a run whose helper died is stopped by the helper that took it over. */
 export async function testARunOnTheDesktopInUseIsStoppedAfterItsHelperDied(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -685,9 +684,7 @@ async function stoppingAProcessThatOnlySharesThePid(
 
 /**
  * A process under a dead helper's engine pid that began at another time than the helper said is
- * not the engine, so a stop leaves it running: through the stop file and through a kill, whether
- * a new helper takes the run over or none can. The stand-in plays such a process by being given a
- * start time that is not its own.
+ * not the engine, so a stop leaves it running, whether a new helper takes the run over or none can.
  */
 export async function testAProcessThatOnlySharesTheEnginesPidIsNeverEnded(): Promise<void> {
   if (process.platform !== 'win32') {

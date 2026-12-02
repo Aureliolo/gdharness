@@ -3,10 +3,9 @@ extends RefCounted
 const GdhFileWalk = preload("file_walk.gd")
 const GdhLog = preload("logger.gd")
 const GdhPatterns = preload("patterns.gd")
-## Where the engine keeps a file's UID, by what kind of file it is. Measured on 4.7.2: a script or
-## shader has a `.uid` file beside it, an imported file has it in its `.import`, and a text scene or
-## resource has it in its own header. `ResourceLoader.get_resource_uid` answers the first two in a
-## headless run and not the third, so each place is read here rather than asking it.
+## Where the engine keeps a file's UID, by kind. Measured on 4.7.2: a script or shader has a `.uid`
+## beside it, an imported file has it in its `.import`, a text scene or resource in its header.
+## `get_resource_uid` answers only the first two headless, so each place is read here.
 const SIDECAR_KINDS: Array[String] = ["gd", "gdshader", "gdshaderinc", "cs"]
 const TEXT_RESOURCE_KINDS: Array[String] = ["tscn", "tres", "escn"]
 
@@ -17,7 +16,6 @@ func _init(p_log: GdhLog) -> void:
 	_log = p_log
 
 
-# The UID the engine gave a file, read from wherever that kind of file keeps it.
 func get_uid(params: Dictionary) -> Dictionary:
 	var file_path: String = str(params.get("resource_path", ""))
 	if file_path.is_empty():
@@ -69,8 +67,8 @@ static func uid_of(file_path: String) -> Dictionary:
 	return {}
 
 
-# Why [param file_path] has no UID, and what gives it one, which depends on what kind of file it is:
-# refresh_uids writes a .uid for scripts and shaders only, and was named for every file.
+# Why [param file_path] has no UID, and what gives it one, by kind of file: refresh_uids writes a
+# .uid for scripts and shaders only.
 func _why_none(file_path: String) -> String:
 	var kind: String = file_path.get_extension().to_lower()
 	if kind in SIDECAR_KINDS:

@@ -1,15 +1,7 @@
 /**
- * The client side of the runtime addon's protocol: finding a running game, and asking it one
- * thing.
- *
- * A game announces itself by writing one file into a directory both sides derive the same way,
- * named by its process id and holding the port it chose. The port is ephemeral, so two games
- * can run at once and a headless operation never takes the port a game wanted. The server reads
- * the directory, drops entries whose process is gone, and connects to what is left.
- *
- * Every request carries an id and the reply echoes it, so a reply is matched rather than
- * assumed, and the three ways a request can fail are told apart: no game, a game that refused
- * the connection, and a game that accepted it and then said nothing.
+ * The client side of the runtime addon's protocol: finding a running game and asking it one thing. A game
+ * announces itself in a file named by its process id and holding its ephemeral port. Every request carries
+ * an id the reply echoes, so no game, a refused connection and a silent game are told apart.
  */
 
 import { existsSync, readdirSync, readFileSync, statSync, unlinkSync } from 'node:fs';
@@ -22,7 +14,7 @@ import { startTimesOf } from './process-children.js';
 import { runtimeDirectories } from './runtime-directories.js';
 import { asParams, readNumber, readParams, readString } from './tool-args.js';
 
-/** The protocol version the addon has to speak. Bumped whenever a reply or request changes. */
+/** Bumped whenever a reply or request changes. */
 export const RUNTIME_PROTOCOL = 3;
 
 const ANNOUNCEMENT_PATTERN = /^runtime-(\d+)\.json$/;
@@ -33,23 +25,12 @@ export interface RuntimeEndpoint {
   readonly address: string;
   readonly project: { readonly name: string; readonly path: string };
   readonly file: string;
-  /**
-   * The editor that played this game, when the game was played by one running the editor addon:
-   * the addon puts its process id into its environment and the game announces what it inherited.
-   * Absent for a game started any other way.
-   */
+  /** The editor that played this game: the addon puts its process id in the environment and the game announces what it inherited. */
   readonly editorPid?: number;
-  /** When the announcement was written, which is what `judgeAnnouncedGame` holds the process to. */
   readonly announcedAt?: number;
-  /**
-   * The directory the game's user:// is, as the engine resolved it: no tool reads a user:// path,
-   * since it is outside the project, so this is where a caller reads a game's saves and settings.
-   */
+  /** The engine's resolved user:// directory, where a caller reads a game's saves, since no tool reads outside the project. */
   readonly userDir?: string;
-  /**
-   * The runtime addon the game loaded, as its markers said when it started: empty strings when it
-   * could not read them, as for a copy gdharness did not install.
-   */
+  /** The addon's markers as it started: empty strings when unreadable, as for a copy gdharness did not install. */
   readonly addon: LoadedAddon;
 }
 
@@ -58,13 +39,9 @@ interface LoadedAddon {
   readonly digest: string;
 }
 
-/**
- * The file a game the editor plays writes the engine's error reports to, beside its announcement
- * and named the same way. Kept in step with `ERROR_REPORT_NAME` in the runtime autoload.
- */
+/** Beside the announcement and named the same way. Kept in step with `ERROR_REPORT_NAME` in the runtime autoload. */
 const ERROR_REPORT_PATTERN = /^runtime-(\d+)\.log$/;
 
-/** The error report of the game with [param pid], in whichever directory it announced in. */
 export function errorReportOf(
   pid: number,
   directories: readonly string[] = runtimeDirectories(),
@@ -79,14 +56,11 @@ export function errorReportOf(
 }
 
 /**
- * The line a game's runtime prints once it is listening, which is also where its report starts to
- * carry the game's prints as well as its errors: the prints before it reach the server only over
- * the debug adapter, and everything from it on is in the report in the engine's own order. An
- * addon older than that prints the line to the adapter alone and never writes it to the report.
+ * The line a game's runtime prints once listening. From it on the report carries the game's prints as
+ * well as errors, in the engine's order. An older addon prints it to the adapter alone.
  */
 export const CONSOLE_BOUNDARY = '[gdharness] runtime listening on ';
 
-/** Where in [param bytes] a line starting with the boundary begins, or -1. */
 export function consoleBoundaryAt(bytes: Buffer): number {
   const wanted = Buffer.from(CONSOLE_BOUNDARY);
   for (let at = bytes.indexOf(wanted); at !== -1; at = bytes.indexOf(wanted, at + 1)) {
@@ -98,20 +72,9 @@ export function consoleBoundaryAt(bytes: Buffer): number {
 }
 
 /**
- * How much of [param report] a server before this one already wrote into [param transcript], for a
- * run picked up after a reconnect, so the report is read on from there rather than put in twice.
- *
- * That server took the adapter's lines up to the boundary and the report's bytes from it on,
- * copied as they are, so the transcript ends with the report's bytes from the boundary on and
- * holds the boundary line once. Before the boundary the report holds only errors, taken as they
- * came, which that server had read by the time it reached the boundary. A transcript without the
- * boundary is one whose server never reached it, and has at most the errors before it.
- *
- * A report without the boundary is from a game not listening yet, which has written errors alone,
- * taken by that server at moments nothing recorded, so it is read again from the start: an error counted twice leaves
- * the verdict right, and one missed can make a failing run read clean. When the transcript's end
- * does not match the report from the boundary on, which copying bytes as they are does not
- * produce, only what the game writes from now on is taken, rather than the whole console twice.
+ * How much of [param report] an earlier server already wrote into [param transcript]. A report without
+ * the boundary is read again from the start, since an error counted twice leaves the verdict right. A
+ * mismatched end takes only what the game writes from now on.
  */
 export function reportAlreadyInTranscript(transcript: Buffer, report: Buffer): number {
   const boundary = consoleBoundaryAt(report);
@@ -127,23 +90,14 @@ export function reportAlreadyInTranscript(transcript: Buffer, report: Buffer): n
   return end <= report.length && report.subarray(boundary, end).equals(copied) ? end : report.length;
 }
 
-/**
- * How long a report outlives its game before the sweep takes it. Long enough for the server that
- * was reading the run to take the last of it after the game has gone, which is when the last
- * errors matter most, and short enough that a machine playing games all day does not keep them.
- */
+/** Long enough for the reader to take the last errors after the game has gone, short enough not to pile up. */
 const ERROR_REPORT_KEEP_MS = 60 * 60 * 1000;
 
-/**
- * What one announcement turned out to be: a game to talk to, a game speaking a protocol this
- * server does not, or nothing worth keeping.
- */
 type Announced =
   | { readonly kind: 'runtime'; readonly endpoint: RuntimeEndpoint }
   | { readonly kind: 'unspoken'; readonly unspoken: UnspokenRuntime }
   | { readonly kind: 'rubbish' };
 
-/** A game that is running and announcing, in a protocol this server was not built to speak. */
 export interface UnspokenRuntime {
   readonly pid: number;
   readonly protocol: number;
@@ -151,7 +105,6 @@ export interface UnspokenRuntime {
   readonly announcedAt?: number;
 }
 
-/** The fields of the announcement file, or null when it cannot be read as an object. */
 function announcedFields(file: string): Record<string, unknown> | null {
   try {
     return asParams(JSON.parse(readFileSync(file, 'utf8')));
@@ -160,12 +113,10 @@ function announcedFields(file: string): Record<string, unknown> | null {
   }
 }
 
-/** When the file was written, as the field an endpoint carries, and nothing when it cannot be told. */
 function announcedAtOf(file: string): { readonly announcedAt?: number } {
   try {
     return { announcedAt: statSync(file).mtimeMs };
   } catch {
-    // Taken by another reader since it was read, and then nothing is held to its time.
     return {};
   }
 }
@@ -195,13 +146,9 @@ function parseAnnouncement(file: string, pid: number): Announced {
     path: readString(project, 'path') ?? '',
   };
   const when = announcedAtOf(file);
-  // A protocol this server does not speak is a running game, not rubbish, and the difference
-  // decides whether its announcement survives. Deleting it takes the game away from the newer
-  // server that is about to replace this one as well: `setup.py` upgrades the addon on disk the
-  // moment a pin moves while the server a session already spawned stays as it was, so an upgrade
-  // that moves this number leaves the game ahead of the server until the reconnect. Only one that
-  // moves it, which is the minority of them. Kept and named instead, so the answer is which half is
-  // behind rather than that nobody is playing anything.
+  // A protocol this server does not speak is a running game, not rubbish: deleting it takes the game from the
+  // newer server about to replace this one, since `setup.py` upgrades the addon the moment a pin moves.
+  // Kept and named, so the answer says which half is behind.
   if (protocol !== RUNTIME_PROTOCOL) {
     return { kind: 'unspoken', unspoken: { pid, protocol: protocol ?? 0, project: named, ...when } };
   }
@@ -225,7 +172,6 @@ function parseAnnouncement(file: string, pid: number): Announced {
   };
 }
 
-/** The editor that started the game and the game's user folder, each only where the file names one. */
 function editorPidAndUserDirOf(
   fields: Record<string, unknown>,
 ): Pick<RuntimeEndpoint, 'editorPid' | 'userDir'> {
@@ -238,12 +184,8 @@ function editorPidAndUserDirOf(
 }
 
 /**
- * Where to connect to a game announced at [param address], which is the address it bound.
- *
- * A project may bind every interface, as `*`, `0.0.0.0` or `::`, and none of those is somewhere to
- * connect to: `*` is no host at all and Windows refuses `0.0.0.0`. Dialled as announced, a game that
- * was listening was answered "may still be starting", and waiting changed nothing. A game on every
- * interface is on loopback as well.
+ * A game may bind every interface (`*`, `0.0.0.0` or `::`), and none is somewhere to connect to: `*` is no
+ * host and Windows refuses `0.0.0.0`. A game on every interface is on loopback as well.
  */
 function dialAddress(address: string): string {
   if (address === '*' || address === '0.0.0.0') {
@@ -252,20 +194,14 @@ function dialAddress(address: string): string {
   return address === '::' ? '::1' : address;
 }
 
-/** What a sweep of the announcement directories found: games to talk to, and games too new. */
 interface RuntimesAnnounced {
   readonly running: RuntimeEndpoint[];
   readonly unspoken: UnspokenRuntime[];
 }
 
 /**
- * Every game announced anywhere one could have announced itself, whose process still exists.
- *
- * An announcement whose process is gone, or that cannot be read as one, is deleted on the way
- * past: a game that crashed never removed its own, and nothing else will. One whose protocol this
- * server does not speak is kept and reported, for the reason written on [parseAnnouncement]. The
- * same process id found in two directories is one game, since a game writes one file and only its
- * own.
+ * Announcements whose process is gone or unreadable are deleted on the way past, since a crashed game never
+ * removed its own. A protocol this server does not speak is kept and reported (see [parseAnnouncement]).
  */
 export function runtimesAnnounced(directories: readonly string[] = runtimeDirectories()): RuntimesAnnounced {
   const running = new Map<number, RuntimeEndpoint>();
@@ -286,44 +222,28 @@ export function runtimesAnnounced(directories: readonly string[] = runtimeDirect
   };
 }
 
-/** Only the games this server can talk to, for a caller with nothing to say about the rest. */
 export function discoverRuntimes(directories: readonly string[] = runtimeDirectories()): RuntimeEndpoint[] {
   return runtimesAnnounced(directories).running;
 }
 
-/** A game that announced itself and whose process was gone by the time anything looked. */
 interface WentAway {
   readonly pid: number;
   readonly project: string;
-  /** When the sweep noticed, which is an upper bound on when the game went rather than the moment. */
   readonly noticedAt: number;
 }
 
 /**
- * The games this server has watched go, newest first.
- *
- * Held in memory rather than on disk because the file is the thing being removed, and because what
- * it is for is the next sentence this server says: a refusal a minute later that can tell a game
- * that crashed from a project that never had the addon. A server that restarts has nothing to add
- * and says the ordinary thing, which is honest.
- *
- * Bounded both ways. Older than the window is not evidence about a call happening now, and a machine
- * running a fan-out would otherwise accumulate one of these per worker for as long as the process
- * lives.
+ * Held in memory, since the file is what is removed, so a later refusal can tell a crashed game from a
+ * project without the addon. Bounded by age and count: a fan-out would add one per worker.
  */
 const GONE_WINDOW_MS = 120_000;
 const GONE_KEPT = 32;
 const gone: WentAway[] = [];
 
 function wentAway(file: string, pid: number): void {
-  // Read before the file goes, because the project is what decides whose game this was and
-  // afterwards there is nowhere to get it.
-  //
-  // Nothing is kept for an announcement that cannot be read. "A game was here" without a project is
-  // a fact that can only be reported to somebody it may not belong to, and these directories are
-  // shared by every server on the machine: a crash in one project told to another is the right
-  // shape about the wrong game, which is the mistake that once had a suite ending somebody else's
-  // bench six times in fifty minutes.
+  // Read before the file goes, since the project decides whose game this was. Nothing is kept for an
+  // unreadable announcement: the directories are shared, so a crash told to another project's server
+  // ends somebody else's bench.
   let project: string;
   try {
     const fields = asParams(JSON.parse(readFileSync(file, 'utf8')));
@@ -338,13 +258,7 @@ function wentAway(file: string, pid: number): void {
   gone.length = Math.min(gone.length, GONE_KEPT);
 }
 
-/**
- * The games seen to go within the window, for the caller deciding what a refusal should say.
- *
- * Only this project's, and only when the caller says which project it is asking about. Without one
- * there is nothing to compare against, and answering anyway is how a shared directory turns into a
- * report about a stranger's game.
- */
+/** Only this project's, and only when the caller names one: otherwise a stranger's game is reported. */
 function announcedAndGone(projectPath?: string): WentAway[] {
   if (projectPath === undefined) {
     return [];
@@ -354,41 +268,24 @@ function announcedAndGone(projectPath?: string): WentAway[] {
 }
 
 /**
- * How long after an announcement was written a process may have started and still be the game
- * that wrote it.
- *
- * The game starts, boots, and writes the announcement in its first frames, so its start is before
- * the file's time by the boot and never after it. What this absorbs is the second the platforms
- * round a start time to and the granularity of a file time, and nothing else. A process that
- * began later than that is one that took the number after the game had gone, which is what a
- * shell did downstream: an announcement of a game ended an hour before read as a game "still
- * starting, or shutting down" for as long as the shell lived, because a number the operating
- * system has handed out again answers to a signal exactly as the game did.
+ * The game starts, boots and writes the announcement, so its start is before the file's time and never after.
+ * This absorbs the platforms' one-second rounding. A later process took the number after the game had gone,
+ * and answers to a signal as the game did.
  */
 export const STARTED_AFTER_ANNOUNCING_MS = 2_000;
 
 /**
- * How long a process confirmed as its announcement's game is believed before it is asked again.
- *
- * Confirmed once, the number is the game's until the game goes, and the sweep takes the file the
- * moment the number answers to nobody. A game that goes and has its number taken between two
- * sweeps is the gap this bounds: a stale yes lasts at most this long, and asking the operating
- * system is a query on Windows, so it is not asked on every look.
+ * Once confirmed, a number is the game's until the sweep finds it silent. A stale yes lasts at most this
+ * long, and asking is a query on Windows, so not every look.
  */
 export const CONFIRMED_FOR_MS = 60_000;
 
 /**
- * How old an announcement has to be before the process behind it is asked about at all.
- *
- * The question is a query on Windows, and the sweep that asks it is the one the start's wait runs
- * every fifty milliseconds while a game boots, so a game that has just announced is not worth it. A
- * number taken over inside a minute of the game announcing needs the game to have died and the
- * number to have come round again within that minute, and the sweep after the minute asks anyway,
- * so what this costs is a stale yes of at most a minute on a run that short.
+ * Below this age a process is not asked about: the query is slow on Windows and the start's wait sweeps
+ * every fifty milliseconds. The cost is a stale yes of at most a minute on a run that short.
  */
 export const JUDGED_AFTER_MS = 60_000;
 
-/** What was decided about the process behind one announcement, and when the file said it. */
 interface Verdict {
   readonly writtenAt: number;
   readonly judgedAt: number;
@@ -397,26 +294,16 @@ interface Verdict {
 
 const verdicts = new Map<string, Verdict>();
 
-/** The judgement being made now, if one is. See [method strangersAmong]. */
 let judging: Promise<void> | null = null;
 
-/** Resolves once the judgement being made, if any, has landed. */
 export async function untilJudged(): Promise<void> {
   await judging;
 }
 
 /**
- * Whether each announced process is the game that wrote its announcement, from when it started.
- *
- * Asked of the operating system once per file, and again once the confirmation has aged, in one
- * question for all of them. A platform that will not say leaves the announcement believed, which
- * is what it was before anything asked. [param startTimes] is the operating system's answer, an
- * argument so a case can supply the disagreement rather than wait to meet one.
- *
- * Answered from what has been decided so far, with the question asked in the background: on Windows
- * it is a query, and every discovery of the running games waited on it, the start between ending
- * one game and playing the next among them. An announcement not yet judged is believed until the
- * answer lands, as a fresh one already is; [method untilJudged] waits for it.
+ * A platform that will not say leaves it believed. [param startTimes] is an argument so a case can supply a
+ * disagreement. Answered from past verdicts, the question asked in the background since the Windows query
+ * is slow; [method untilJudged] waits for it.
  */
 export function strangersAmong(
   candidates: readonly { file: string; pid: number; writtenAt: number }[],
@@ -444,15 +331,14 @@ export function strangersAmong(
         }
       })
       .catch(() => {
-        // The platform would not say, which leaves each announcement believed and asked about again.
+        // The platform would not say: each announcement stays believed and is asked about again.
       })
       .finally(() => {
         judging = null;
       });
   }
-  // A verdict counts for the file as it was when judged. A file written again is a new announcement,
-  // and the old one's verdict on it, until the new one lands, would sweep a game that took its number
-  // back: the sweep deletes a stranger's announcement, and the game does not write it again.
+  // A verdict counts for the file as judged. A rewritten file is a new announcement, and the old verdict
+  // would sweep a game that took its number back, whose announcement is never written again.
   return new Set(
     candidates
       .filter((one) => {
@@ -469,7 +355,6 @@ interface ListedAnnouncement {
   running: boolean;
 }
 
-/** The announcement files of a directory, with the running ones also timed for judging. */
 function listAnnouncements(directory: string): {
   candidates: { file: string; pid: number; writtenAt: number }[];
   entries: ListedAnnouncement[];
@@ -503,11 +388,8 @@ function listAnnouncements(directory: string): {
 }
 
 function sweepDeparted(file: string, pid: number): void {
-  // A game that announced and whose process has since gone, remembered before the file naming
-  // it is removed. The sweep is what destroys the evidence: afterwards a refusal can only say
-  // nothing is running, which is the same sentence a project with no addon gets and a project
-  // nobody started gets. The one that matters is the game that was there and died, and it is
-  // the only one of the three the caller has to act on.
+  // Remembered before the file is removed: afterwards a refusal could only say nothing is running, the
+  // same sentence a project with no addon gets.
   wentAway(file, pid);
   try {
     unlinkSync(file);
@@ -517,10 +399,8 @@ function sweepDeparted(file: string, pid: number): void {
   verdicts.delete(file);
 }
 
-/** A verdict about a file this directory no longer holds goes with the file. */
 function forgetVanishedVerdicts(directory: string, entries: readonly ListedAnnouncement[]): void {
-  // A machine playing games all day does not keep one verdict per game it ever saw: a game that
-  // quits removes its own announcement, and that removal is not a sweep.
+  // A quitting game removes its own announcement, which is no sweep, so verdicts do not pile up per game.
   const held = new Set(entries.map((one) => one.file));
   const here = join(directory, '.');
   for (const file of verdicts.keys()) {
@@ -538,18 +418,15 @@ function announcedIn(directory: string): Announced[] {
   const { candidates, entries } = listAnnouncements(directory);
   const strangers = strangersAmong(candidates, Date.now());
   for (const { file, pid, running } of entries) {
-    // A number answering to a signal is not the game unless the process behind it is the one that
-    // wrote the file. One that is not is swept as a game that has gone, which is what it is.
+    // A number answering to a signal is not the game unless the process is the one that wrote the file.
     const departed = !running || strangers.has(file);
     const announced: Announced = departed ? { kind: 'rubbish' } : parseAnnouncement(file, pid);
     if (announced.kind !== 'rubbish') {
       found.push(announced);
       continue;
     }
-    // A file that will not parse under a live number is one being written: the game opens it
-    // empty and fills it in the same instant, and a look between the two reads nothing. The
-    // next look reads it whole, and a sweep here takes an announcement the game has made and
-    // will not make again, so its run is never found under any wait.
+    // A file that will not parse under a live number is being written: the game opens it empty and fills it in
+    // the same instant. A sweep here takes an announcement that will not be written again.
     if (departed) {
       sweepDeparted(file, pid);
     }
@@ -558,26 +435,13 @@ function announcedIn(directory: string): Announced[] {
   return found;
 }
 
-/**
- * The longest a stop waits for the game it ended to go before taking its announcement down. The
- * editor ends a game with a kill and the operating system reaps it inside a second. A process
- * still there after this is one the stop did not end, and its announcement stays with it.
- */
+/** The editor ends a game with a kill and the OS reaps it inside a second. A process still there is not one the stop ended. */
 const ENDED_WITHIN_MS = 3_000;
 
 /**
- * The announcement of the game [param pid] taken down by the server that ended it, once the
- * process has gone, wherever the game announced.
- *
- * The next sweep would take it the same way, and what this closes is the gap before that sweep.
- * A number the operating system hands out again inside the gap answers to a signal as the game
- * did, and the file then reads as a game "still starting, or shutting down" for as long as the
- * newcomer lives: a shell downstream held one for an hour after a stop, through two further runs
- * and a restart of the editor. The server that ended the game is the one place that knows both
- * the number and that ending it was meant, so it takes the file the moment the number falls
- * silent rather than leaving it for whatever looks next. Only once the process has gone, because
- * a stop the editor did not carry out is a game still running, and the sweep judges that one by
- * when it started.
+ * Taken down by the server that ended the game, once the process has gone: a number handed out again
+ * before the next sweep answers to a signal as the game did, and the file reads as a game "still starting".
+ * Only once the process has gone, since a stop the editor did not carry out is a game still running.
  */
 export async function announcementEnded(
   pid: number,
@@ -598,8 +462,7 @@ export async function announcementEnded(
     }
     await delay(Math.min(LOOK_EVERY_MS, left));
   }
-  // Remembered once however many directories held it: a game writes one file, and the refusal
-  // this feeds counts games rather than copies.
+  // Once however many directories held it: a game writes one file, and the refusal counts games.
   wentAway(first, pid);
   for (const file of files) {
     try {
@@ -611,11 +474,7 @@ export async function announcementEnded(
   }
 }
 
-/**
- * A report whose game is gone and that has sat for longer than the keep is removed. Not with the
- * announcement, which goes the moment the game does: the report is what the run's last errors are
- * read from, and the server reading the run may not look until after the game has gone.
- */
+/** Not removed with the announcement: the run's last errors are read from the report, perhaps after the game has gone. */
 function sweepErrorReport(path: string, pid: number): void {
   if (alive(pid)) {
     return;
@@ -625,40 +484,25 @@ function sweepErrorReport(path: string, pid: number): void {
       unlinkSync(path);
     }
   } catch {
-    // Taken by another reader first, or still held open, which the next sweep will get.
+    // Taken by another reader first, or still held open, which the next sweep gets.
   }
 }
 
-/** How often the wait below looks, and the longest it will wait at all. */
 const LOOK_EVERY_MS = 50;
 export const ANNOUNCE_BUDGET_MS = 5_000;
 
-/** How the wait below is bounded: how long, where to look, and when to stop early. */
 interface WaitingForRuntime {
   readonly budgetMs?: number;
   readonly directories?: readonly string[];
-  /** Answered on every look. True ends the wait: a game held at a breakpoint is not booting. */
   readonly giveUp?: () => boolean;
-  /**
-   * Whether a fresh announcement of the project is the game waited for. Everything is, unless
-   * this says otherwise: a game that names an editor other than the one that was asked to play
-   * is somebody else's, however fresh.
-   */
+  /** Everything is, unless this says otherwise: a game naming another editor than the one asked to play is somebody else's. */
   readonly accept?: (endpoint: RuntimeEndpoint) => boolean;
 }
 
 /**
- * The games from [projectPath] that had announced themselves by the look that first found one while
- * this waited, or none.
- *
- * Starting a game and being able to talk to it are two moments, and everything treated them as
- * one. The editor answers `play_scene` as soon as it has asked the engine to play. The engine
- * then boots, and the runtime binds a port and writes its announcement somewhere inside that. So
- * the call straight after a start was answered "No game with the runtime addon is running", about
- * a game that was starting, and the way through was to make the same call again a moment later.
- *
- * By process id rather than by counting, because the game that was just stopped can still be
- * dying with its announcement on disk: what this waits for is a game nobody had seen before.
+ * The editor answers `play_scene` once it has asked the engine to play, and the game announces later, so
+ * a call straight after a start would say no game runs. By process id, not by counting: the game just
+ * stopped can still be dying with its announcement on disk.
  */
 export async function announcedSince(
   projectPath: string,
@@ -668,12 +512,8 @@ export async function announcedSince(
   const directories = waiting.directories ?? runtimeDirectories();
   const until = Date.now() + Math.max(waiting.budgetMs ?? ANNOUNCE_BUDGET_MS, 0);
   for (;;) {
-    // Through links, because the engine announces the path it resolved and a caller names the
-    // one they typed: on macOS the temporary directory is a link into /private, and a project
-    // under it announced a path this compared unequal to, so its game was never found.
-    //
-    // Every one found in the look rather than the first: a game and a worker it started both
-    // announce, and the first in the directory's order was taken as the game whichever it was.
+    // Through links, since the engine announces the path it resolved (macOS temporary folders are links into
+    // /private). Every one found in the look: a game and a worker it started both announce.
     const fresh = discoverRuntimes(directories).filter(
       (endpoint) =>
         !before.has(endpoint.pid) &&
@@ -697,21 +537,13 @@ function describe(endpoint: RuntimeEndpoint): string {
   return `pid ${endpoint.pid} on ${endpoint.address}:${endpoint.port} (${endpoint.project.name || 'unnamed'} at ${endpoint.project.path})`;
 }
 
-/** The same, for a list whose project the sentence around it has already named. */
 function describeWithin(endpoint: RuntimeEndpoint): string {
   return `pid ${endpoint.pid} on ${endpoint.address}:${endpoint.port}`;
 }
 
-/**
- * The one project every one of [param endpoints] is running, when they are running one.
- *
- * Which argument can settle a choice depends on this and on nothing else, so it is asked before
- * the refusal is written rather than left to the reader to work out from a list.
- */
 function theOneProject(endpoints: readonly RuntimeEndpoint[]): string | undefined {
-  // An announcement carrying no project path is allowed through the parser as an empty one, and
-  // `resolve('')` is this server's working directory: two of those would agree on a path neither
-  // game has ever heard of and put it in the answer as the project both are running.
+  // An announcement with no project path parses as an empty one, and `resolve('')` is the working directory:
+  // two of those would agree on a path neither game has heard of.
   if (endpoints.some((endpoint) => endpoint.project.path === '')) {
     return undefined;
   }
@@ -721,12 +553,8 @@ function theOneProject(endpoints: readonly RuntimeEndpoint[]): string | undefine
 }
 
 /**
- * Several games, all of one project, and the argument that tells them apart.
- *
- * Said the same way whether the caller named the project or not, because the situation is the
- * same either way: naming it again narrows nothing. The project is in the sentence, so each game
- * carries only what differs, which for a bench of thirty-one workers is the difference between a
- * line and three kilobytes of the same path.
+ * Said the same way whether or not the caller named the project, since naming it again narrows nothing.
+ * The project is in the sentence, so each game carries only what differs.
  */
 function severalFrom(project: string, games: readonly RuntimeEndpoint[]): string {
   return (
@@ -737,16 +565,9 @@ function severalFrom(project: string, games: readonly RuntimeEndpoint[]): string
 }
 
 /**
- * Which half is behind, and what to do about it, for games announcing [param unspoken].
- *
- * One function because the sentence is said in two places, here and in the refusal `editor_run`
- * gives for a game of this server's project it cannot read, and a remedy written twice is a
- * remedy that ends up said two ways.
- *
- * Both halves at once is a real state rather than a tidy-up: an editor-played game from an older
- * addon outlives an upgrade that moves this number, while a game started after it is ahead of the
- * server. One remedy cannot serve both, and naming only one leaves the other game unmentioned in
- * the answer that is about it.
+ * One function for the two places the sentence is said, so the remedy is not said two ways. Both halves can
+ * be behind at once: an editor-played game from an older addon outlives an upgrade, while a later game is
+ * ahead. Naming only one leaves the other game unmentioned.
  */
 export function whichHalfIsBehind(unspoken: readonly UnspokenRuntime[]): string {
   const pids = (games: readonly UnspokenRuntime[]): string =>
@@ -765,12 +586,7 @@ export function whichHalfIsBehind(unspoken: readonly UnspokenRuntime[]): string 
   return `the addon is the older half: reinstall it and restart ${behind.length === 1 ? 'the game' : 'those games'}`;
 }
 
-/**
- * What to say when the only games running speak a protocol this server was not built for.
- *
- * Which half is behind, and what to do about it, because "no game is running" is the one answer
- * that is certainly false here and it sends the reader to start a second game.
- */
+/** "No game is running" is certainly false here and sends the reader to start a second game. */
 function tooNew(unspoken: readonly UnspokenRuntime[]): string {
   const named = unspoken
     .map(
@@ -779,20 +595,15 @@ function tooNew(unspoken: readonly UnspokenRuntime[]): string {
     )
     .join('; ');
   const count = unspoken.length === 1 ? 'A game is running' : `${unspoken.length} games are running`;
-  // Two games on either side of this server announce two different protocols, and calling that
-  // "a protocol" reads as one number the reader could go and look up.
+  // Two games on either side of this server announce two protocols, which "a protocol" would read as one.
   const spoken = new Set(unspoken.map((game) => game.protocol)).size === 1 ? 'a protocol' : 'protocols';
   return `${count}, in ${spoken} this server does not speak: ${named}. This server speaks ${RUNTIME_PROTOCOL}, so ${whichHalfIsBehind(unspoken)}.`;
 }
 
 /**
- * The one game to talk to. With a process id, that game. With a project path, the game running
- * that project. Without either, the only game running. Two games and nothing to tell them apart
- * is a question this cannot answer, and the answer names both so the caller can.
- *
- * The process id is for a project running several games at once, which a bench fanning out to
- * thirty-one workers does: "stop all but one" was the only advice, and it is not advice a bench
- * can take. `editor_status` lists every game under `runtimes` with the number to pass.
+ * With a process id, that game. With a project path, the game running that project. Without either, the
+ * only game. Two games and nothing to tell them apart is refused naming both. `editor_status` lists every
+ * game under `runtimes` with the number to pass.
  */
 export function chooseRuntime(
   endpoints: readonly RuntimeEndpoint[],
@@ -841,10 +652,8 @@ function chooseByPid(
       problem: `No running game has pid ${pid}. Running: ${endpoints.map(describe).join('; ')}. editor_status lists them under runtimes as they come and go.`,
     };
   }
-  // A pid nobody is running, with games announcing a protocol this server cannot read, is not
-  // "no game is running": that sentence is certainly false here and sends the reader to start a
-  // second game beside the ones already going. The pid is gone either way, and what to do about
-  // the games that are there is the same thing it is when no pid was named.
+  // A pid nobody runs, with games announcing an unreadable protocol, is not "no game is running": that sends
+  // the reader to start a second game. What to do about the games there is the same as with no pid named.
   if (unspoken.length > 0) {
     return { problem: `No game reachable from here has pid ${pid}. ${tooNew(unspoken)}` };
   }
@@ -854,10 +663,7 @@ function chooseByPid(
 }
 
 function nothingRunning(projectPath: string | undefined): RuntimeChoice {
-  // A game that was here and went is a different answer from one that never started, and the
-  // caller can only act on the first: the game crashed or was ended, and its output is worth
-  // reading. Without this both are the same sentence, which is what a downstream run hit on a
-  // game that announced on a port and died seconds later.
+  // A game that went differs from one that never started: the caller can read its output.
   const went = announcedAndGone(projectPath);
   const first = went[0];
   if (first === undefined) {
@@ -867,8 +673,7 @@ function nothingRunning(projectPath: string | undefined): RuntimeChoice {
     };
   }
   const ago = Math.max(1, Math.round((Date.now() - first.noticedAt) / 1000));
-  // The most recent is the one whose output is worth reading, and the rest are counted so that
-  // a game which has crashed three times this minute is not reported as one that crashed once.
+  // The most recent is the one worth reading, and the rest are counted so repeated crashes are not one.
   const others = went.length - 1;
   const earlier =
     others === 0 ? '' : ` ${others} earlier ${others === 1 ? 'one' : 'ones'} went the same way.`;
@@ -895,9 +700,8 @@ function chooseByProject(endpoints: readonly RuntimeEndpoint[], wanted: string):
 }
 
 function chooseAmongSeveral(endpoints: readonly RuntimeEndpoint[]): RuntimeChoice {
-  // A bench and its workers are several games and one project, and the refusal used to lead with
-  // `projectPath`, which lands on the refusal above rather than on a game: the one argument that
-  // works came second and behind a condition the reader had to check for themselves.
+  // A bench and its workers are several games of one project, so the argument that works leads, not
+  // `projectPath`, which lands on the refusal above.
   const shared = theOneProject(endpoints);
   if (shared !== undefined) {
     return { problem: severalFrom(shared, endpoints) };
@@ -913,34 +717,23 @@ type RuntimeReply =
       readonly ok: false;
       readonly reason: 'refused' | 'busy' | 'protocol' | 'error';
       readonly message: string;
-      /** For a request the wait ran out on: the id its answer is kept under when it comes. */
       readonly requestId?: number;
-      /** For a request the wait ran out on that is handed to a function rather than kept. */
       readonly stillWithTheGame?: true;
     };
 
 /**
- * What a request does once its wait runs out. `drop` stops listening. `keep` keeps the reply under
- * the request's id for `lateAnswer`. A function is called with the reply when it comes, or with the
- * failure once the late wait ends, for work that has to outlive the wait without being collected.
+ * `drop` stops listening. `keep` keeps the reply under the request's id for `lateAnswer`. A function is called
+ * with the reply or, once the late wait ends, the failure, for work that must outlive the wait.
  */
 type AfterTheWait = 'drop' | 'keep' | ((reply: RuntimeReply) => void);
 
 let nextRequestId = 1;
 
-/**
- * How long a request the wait ran out on is still listened for.
- *
- * Long enough for any call somebody would make in one go, a year of play in a single frame
- * included, and short enough that a game that never answers does not hold a socket for the rest of
- * the session.
- */
+/** Long enough for any call in one go, short enough that a game that never answers does not hold a socket. */
 const LATE_ANSWER_MS = 30 * 60_000;
 
-/** How many late answers are kept, the oldest going first. */
 const LATE_KEPT = 50;
 
-/** What became of a request the wait ran out on, kept under its id for `lateAnswer`. */
 type LateAnswer =
   | { readonly state: 'waiting'; readonly command: string; readonly sentAt: number }
   | {
@@ -966,34 +759,22 @@ function keepLate(id: number, answer: LateAnswer): void {
   }
 }
 
-/** What became of request [param id] after its wait ran out, or undefined for an id not kept. */
 export function lateAnswer(id: number): LateAnswer | undefined {
   return lateAnswers.get(id);
 }
 
 /**
- * How many connections from this server may wait for one game to take them.
- *
- * The engine queues eight connections a game has not taken and refuses the rest, and a game takes
- * them between frames, so fourteen calls sent together lost four to a refusal that read as a game
- * starting or stopping. Under eight, to leave the rest of the queue to other servers.
+ * The engine queues eight connections a game has not taken and refuses the rest, and a game takes them
+ * between frames. Under eight, to leave the rest to other servers.
  */
 const UNTAKEN_PER_GAME = 4;
 
-/**
- * How long after a refusal a connection is dialled again. Windows refuses at once while a game's
- * queue is full, where Linux and macOS leave the connection to be retried, and a game empties the
- * queue every frame.
- */
+/** Windows refuses at once while a game's queue is full, where Linux and macOS leave it to retry. */
 const REDIAL_MS = 50;
 
 /**
- * The answer for a request whose wait ended before it reached [param game]: after [param refusals]
- * refused dials, and with one still [param dialling], neither accepted nor refused, or with none
- * open because no place came free.
- *
- * Nothing listening and a full queue are refused alike on Windows, so the refusal names both.
- * Linux and macOS hold a dial to a full queue instead, which is the dial still open.
+ * Nothing listening and a full queue are refused alike on Windows, so the refusal names both. Linux and
+ * macOS hold a dial to a full queue, which is the dial still open.
  */
 export function notSent(
   game: string,
@@ -1022,17 +803,12 @@ export function notSent(
   };
 }
 
-/** Per game, by where it is dialled: the places held, and the requests waiting for one. */
 const untaken = new Map<string, { held: number; readonly waiting: (() => void)[] }>();
 
 function placeOf(endpoint: RuntimeEndpoint): string {
   return `${dialAddress(endpoint.address)}:${endpoint.port}`;
 }
 
-/**
- * Calls [param granted] once a connection to [param game] may be opened, with what gives the place
- * back. A request that has given up by then gives it straight back.
- */
 function waitForAPlace(game: string, granted: (giveBack: () => void) => void): void {
   const line = untaken.get(game) ?? { held: 0, waiting: [] };
   untaken.set(game, line);
@@ -1072,7 +848,6 @@ function unansweredMessage(game: string, command: string, timeoutMs: number, wel
     : `The game (${game}) did not answer '${command}' within ${timeoutMs}ms and had not taken the request: its frame has not ended since it was sent, which a long frame or a breakpoint does, and the request runs when it does.`;
 }
 
-/** The answer for a request whose wait ran out on a game that has it, and which stays listened for. */
 function stillRunningReply(kept: boolean, id: number, still: string): RuntimeReply {
   if (!kept) {
     return {
@@ -1098,7 +873,6 @@ function parseMessage(line: string): Record<string, unknown> | undefined {
   }
 }
 
-/** The failure for a first line that is not a welcome in the protocol this server speaks. */
 function protocolRefusal(
   message: Record<string, unknown>,
   game: string,
@@ -1114,7 +888,6 @@ function protocolRefusal(
   };
 }
 
-/** The reply a line carries for request [param id], or undefined for one that is somebody else's. */
 function replyTo(
   message: Record<string, unknown>,
   id: number,
@@ -1129,7 +902,6 @@ function replyTo(
   return { ok: true, payload: message, endpoint };
 }
 
-/** The failure for a socket error that is not a refusal to be dialled again. */
 function connectionFailure(
   error: NodeJS.ErrnoException,
   game: string,
@@ -1150,17 +922,9 @@ function connectionFailure(
 }
 
 /**
- * One request to one game, answered by the reply that carries its id.
- *
- * The first line a game sends is its welcome, which names the protocol it speaks, and a game
- * whose first line is anything else does not speak this one. After it, anything on the wire that
- * does not carry the id is somebody else's business and is skipped.
- *
- * A request the wait runs out on is not cancelled, and nothing could cancel it: the game has it,
- * and a call that takes longer than the wait goes on and does everything it was asked. The answer
- * used to call that a failure, a game "paused at a breakpoint or stuck in a long frame", and a
- * caller who believed it repeated calls that had already run. Unless [param afterTheWait] is
- * `drop`, the socket stays open after the wait, unreferenced, for the reply.
+ * The first line a game sends is its welcome naming its protocol. A request the wait runs out on is not
+ * cancelled: the game has it and does everything asked, so unless [param afterTheWait] is `drop` the
+ * socket stays open, unreferenced, for the reply.
  */
 export function runtimeRequest(
   endpoint: RuntimeEndpoint,
@@ -1221,8 +985,7 @@ export function runtimeRequest(
     };
     const timer = setTimeout(() => {
       if (socket === null || !connected) {
-        // A dial the system has neither accepted nor refused is abandoned rather than left to send
-        // the request later, so that "nothing ran" stays true.
+        // A dial neither accepted nor refused is abandoned, so "nothing ran" stays true.
         finish(notSent(describe(endpoint), command, timeoutMs, refusals, socket !== null));
         return;
       }
@@ -1235,7 +998,6 @@ export function runtimeRequest(
         });
         return;
       }
-      // Answered now, and still listened for: the reply is kept when it comes.
       done = true;
       late = true;
       if (afterTheWait === 'keep') {
@@ -1253,7 +1015,6 @@ export function runtimeRequest(
       settle(stillRunningReply(afterTheWait === 'keep', id, still));
     }, timeoutMs);
 
-    // True once the rest of the buffer is not to be read.
     const handleLine = (line: string): boolean => {
       const message = parseMessage(line);
       if (message === undefined) {
@@ -1287,8 +1048,7 @@ export function runtimeRequest(
       });
       opened.on('data', (chunk: string) => {
         buffered += chunk;
-        // Answered, and not listening on for a late reply: nothing more that arrives is read. Every
-        // change to either comes with an answer, after which this returns.
+        // Answered and not listening on: nothing more that arrives is read.
         if (done && !late) {
           return;
         }

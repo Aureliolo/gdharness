@@ -27,10 +27,9 @@ import { delay } from '../support/regression/waiting.js';
 import { sweep } from '../support/sweep.js';
 
 /**
- * A process started by an engine on a slot runs one engine on that slot, named in GODOT_ENGINE_HELD,
- * only while the slot's holder is the nearest process above it running another executable. A game
- * an editor plays inherits the editor's environment and runs the editor's executable, so it takes a
- * slot of its own.
+ * A process started by an engine on a slot runs one engine on that slot (GODOT_ENGINE_HELD) only while
+ * the slot's holder is the nearest process above it running another executable. A game an editor
+ * plays runs the editor's executable, so it takes a slot of its own.
  */
 const SHARE_UNIT = (suite: string, cost: number): Unit => ({
   suite: `res://${suite}.gd`,
@@ -268,7 +267,6 @@ export async function testNoEngineEndsWhileASuiteIsLeftToStart(): Promise<void> 
   }
 }
 
-/** An engine that finishes its share while shares remain runs the next in the same process. */
 export async function testAnEngineFinishingItsShareTakesTheNextInTheSameProcess(): Promise<void> {
   const units = Array.from({ length: 40 }, (_, at) => SHARE_UNIT(`s${String(at)}`, 30));
   const declared = new Map(units.map((unit) => [unit.suite, ['test_one']]));
@@ -528,7 +526,6 @@ function sharedEngineRun(
   return { said, status: ran.status, result: readRunResult(resultFile), cleanup };
 }
 
-/** With Godot, a run dealt shares over one slot starts one engine for three shares. */
 export function testARunDealtSharesOverOneSlotStartsOneEngineForThem(): void {
   const engines = commandTestEngines();
   if (engines === null) {
@@ -785,7 +782,6 @@ export function testAHungShareInAReusedEngineIsEndedByTheDeadlineOfItsOwn(): voi
   }
 }
 
-/** A run of one engine is dealt no shares: it starts its engine for its own part and reuses none. */
 export function testARunNotDealtInSharesStartsEveryEngineForItsOwnPart(): void {
   const engines = commandTestEngines();
   if (engines === null) {
@@ -896,10 +892,9 @@ export function testEachEnginesFolderNamesItsLaneAndPid(): void {
 }
 
 /**
- * With one slot for two lanes the engine that holds it is handed each further share while it runs,
- * and every share's folder names that engine's lane and pid. The kept times make each suite cost
- * 100 s, so every suite is a share of its own, and give each engine a tiny peak, so memory never
- * holds the run and turns the reuse off.
+ * With one slot for two lanes the holding engine is handed each further share while it runs, and
+ * every share's folder names its lane and pid. Kept times and a tiny peak per engine make every suite
+ * its own share and keep memory from turning the reuse off.
  */
 export function testEveryShareAnEngineIsHandedNamesItsLaneAndPid(): void {
   const godotPath = resolveGodotPath();

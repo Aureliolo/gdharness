@@ -3,13 +3,13 @@ extends "resource_tools.gd"
 ## TileSets and the cells of tile maps, beside the resource files the script it extends writes,
 ## whose helpers it shares.
 
-## How many cells a read of a tile map lists, enough for a level's worth and not a whole world's.
+## Enough for a level's worth and not a whole world's.
 const CELLS_SHOWN: int = 1000
 
 
-## A pair of whole numbers given as {"x": 1, "y": 2} or [1, 2], as [true, Vector2i] or
-## [false, why]. The server checks the arguments it is given but not what is inside them, and a
-## pair given the other way went into a typed local and failed as "Invalid tool result".
+## A pair of whole numbers given as {"x": 1, "y": 2} or [1, 2], answered [true, Vector2i] or [false,
+## why]. The server does not check inside arguments, and the other shape failed as "Invalid tool
+## result".
 func _xy(value: Variant, label: String) -> Array:
 	var x: Variant = null
 	var y: Variant = null
@@ -71,8 +71,7 @@ func create_tileset(args: Dictionary) -> Dictionary:
 		if not built[0]:
 			return { "ok": false, "error": built[1] }
 		var atlas: TileSetAtlasSource = built[1]
-		# The first source sets the tile set's own tile size, which is what a TileMapLayer draws
-		# cells at. Left at its default of 16 it did not match the atlas.
+		# The first source sets the tile set's tile size, which a TileMapLayer draws cells at.
 		if index == 0:
 			tileset.tile_size = atlas.texture_region_size
 		var added: int = tileset.add_source(atlas)
@@ -113,14 +112,9 @@ func create_tileset(args: Dictionary) -> Dictionary:
 	}
 
 
-## One atlas source from its description, with its tiles made, as [true, source, the grid cells left
-## without a tile for being wholly transparent, a sentence on the pixels no tile covers or ""] or
-## [false, why].
-##
-## Tiles are made in every cell of the grid that has a pixel that is not transparent, which is
-## what the editor offers to do when an atlas gets a texture. Without them the atlas held no tiles,
-## and every cell painted from it drew nothing. The cells passed over and the strip a tile size that
-## does not divide the picture leaves are said, since a count alone left a caller to work out which.
+## One atlas source from its description, as [true, source, transparent cells left without a tile, a
+## sentence on the pixels no tile covers or ""] or [false, why]. Makes a tile in every cell with a
+## non-transparent pixel, as the editor does for a new atlas texture.
 func _atlas(entry: Variant, index: int) -> Array:
 	if not entry is Dictionary:
 		return [false, "sources[%d] must be an object with texture and tileSize" % index]
@@ -172,8 +166,7 @@ func _texture_for(source: Dictionary, index: int) -> Array:
 	var texture_path: String = str(source.get("texture", ""))
 	if not texture_path.begins_with("res://") and not texture_path.begins_with("uid://"):
 		texture_path = _ensure_res_path(texture_path)
-	# Contained here as well as on the server: a relative path climbing out of the project became
-	# res://../../ and was loaded.
+	# Contained here as well as on the server: a relative path could climb out as res://../../.
 	if texture_path.split("/").has(".."):
 		return [null, "sources[%d].texture leaves the project: %s" % [index, texture_path]]
 	if not ResourceLoader.exists(texture_path):
@@ -212,8 +205,6 @@ func _texture_for(source: Dictionary, index: int) -> Array:
 	return [texture, "", texture_path]
 
 
-## Makes a tile in every cell of [param grid] on [param atlas] whose pixels in [param image] are not
-## all transparent, and answers the cells left without one.
 func _make_tiles(atlas: TileSetAtlasSource, image: Image, grid: Vector2i) -> Array:
 	var blank: Array = []
 	for y: int in grid.y:
@@ -268,8 +259,6 @@ func _blank(image: Image, region: Rect2i) -> bool:
 	return image.get_region(region).is_invisible()
 
 
-## The sources a tile set holds, as "source 0", "sources 0, 2" or "no sources", for saying what a
-## cell could have named instead.
 func _sources_of(tile_set: TileSet) -> String:
 	var ids: PackedStringArray = []
 	for index: int in tile_set.get_source_count():
@@ -340,14 +329,12 @@ func set_tilemap_cells(args: Dictionary) -> Dictionary:
 	var layered: TileMap = node as TileMap
 	var single: TileMapLayer = node as TileMapLayer
 
-	# set_cell stores a cell whatever it is given, and a cell naming no tile simply draws nothing,
-	# so the source, the tile and its alternative are checked here: the alternative is a call that
-	# reports placing tiles and a scene that shows none.
+	# set_cell stores a cell naming no tile, which draws nothing, so the source, tile and
+	# alternative are checked here.
 	var tile_set: TileSet = layered.tile_set if layered != null else single.tile_set
 
 	scene.asked(node, ["layer_%d/tile_data" % layer if layered != null else "tile_map_data"])
-	# Every cell is checked before any is placed, and every one refused is named: stopping at the
-	# first left a caller fixing one cell a call.
+	# Every cell is checked before any is placed, and every refused one is named.
 	var checking: Array = _checked_cells(placed, tile_set)
 	var refusals: PackedStringArray = checking[1]
 	if not refusals.is_empty():
@@ -359,8 +346,7 @@ func set_tilemap_cells(args: Dictionary) -> Dictionary:
 		if entry[0] == -1:
 			erased += 1
 	# An erased cell leaves the layer's data at its next update, which a layer outside the tree
-	# never has, so the pack wrote it as a cell naming no tile, where the editor's save leaves it
-	# out.
+	# never has, so the pack wrote a cell naming no tile where the editor's save leaves it out.
 	if layered != null:
 		layered.update_internals()
 	else:
@@ -488,7 +474,7 @@ func _cell(entry: Variant, index: int, tile_set: TileSet) -> Array:
 
 
 ## The atlas coordinates [param source] has tiles at, the first twelve and how many more, or that it
-## has none: a refusal naming the one missing sent a caller guessing which of the others exist.
+## has none.
 static func _tiles_of(source: TileSetSource) -> String:
 	var count: int = source.get_tiles_count()
 	if count == 0:
@@ -501,9 +487,7 @@ static func _tiles_of(source: TileSetSource) -> String:
 
 
 ## The cells a TileMapLayer or a TileMap holds, as {"cellCount", "cells"} in the form
-## set_tilemap_cells takes, or {} for any other node. The scene keeps them as packed bytes, which a
-## read answered with and nobody could read: a probe counted three cells by decoding the base64 by
-## hand. At most CELLS_SHOWN are listed, the count saying how many there are.
+## set_tilemap_cells takes, or {} for any other node. At most CELLS_SHOWN are listed.
 static func cells_of(node: Node) -> Dictionary:
 	var listed: Array[Dictionary] = []
 	var count: int = 0

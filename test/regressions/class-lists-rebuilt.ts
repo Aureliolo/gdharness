@@ -43,13 +43,8 @@ import { reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
 /**
- * An export is exported when this run wrote its file. The file an earlier export left read as this
- * one's, so an export that exited cleanly having written nothing was answered as exported.
- */
-/**
- * The note for an editor that kept the script it compiled before, whose reasons are written with
- * and without a full stop of their own: one with its own read as "...answered error 43.." in an
- * answer.
+ * The note for an editor that kept the script it compiled before is written with and without a
+ * full stop of its own reasons, and never ends in "..".
  */
 export function testAStaleCopyNoteEndsOnce(): void {
   assert.deepEqual(
@@ -61,7 +56,6 @@ export function testAStaleCopyNoteEndsOnce(): void {
   );
 }
 
-/** A class the engine could not resolve is named whatever letters its name holds. */
 export function testAnUnresolvedClassIsNamedWhateverLettersItHolds(): void {
   const said = (name: string): string => `Could not resolve class "${name}", because of a parser error.`;
   assert.equal(unresolvedClassIn(said('Pattern')), 'Pattern');
@@ -73,8 +67,7 @@ export function testAnUnresolvedClassIsNamedWhateverLettersItHolds(): void {
 
 /**
  * The engine's errors about a script as it was before a change are left out of the answer. The
- * script is loaded between two marks to learn whether it parsed, and what it prints between them is
- * about lines that have since moved.
+ * script is loaded between two marks, and what it prints between them is about moved lines.
  */
 export async function testTheErrorsOfAScriptBeforeAChangeAreLeftOutOfTheAnswer(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -161,9 +154,8 @@ export async function testARebuiltClassListAnswersAGoneScriptsClassAsRemoved(): 
 
 /**
  * Class names two scripts declare, each with its declarers in the editor's scan order: a folder's
- * subfolders before its own files, each by FileNoCaseComparator, so a leading `_` first, digits as
- * numbers and letter case ignored. A code point sort orders Cas, Fol, FolNat, Nat, TwIcon and Und
- * the other way. A Godot 4.7.2 editor's first scan of the project kept the second of each.
+ * subfolders before its own files, each by FileNoCaseComparator (a leading `_` first, digits as
+ * numbers, case ignored). A code point sort orders Cas, Fol, FolNat, Nat, TwIcon and Und the other way.
  */
 const TWICE_DECLARED_PAIRS: readonly (readonly [name: string, first: string, last: string])[] = [
   ['Cas', 'a.gd', 'B.gd'],
@@ -432,7 +424,6 @@ export async function testAClassMovedFromAGoneDeclarerIsAnsweredChanged(): Promi
   }
 }
 
-/** A class list of Alpha and Beta, with Beta at [param betaAt]. */
 function alphaBetaList(betaAt: string): string {
   return godotClassList([
     ['Alpha', 'RefCounted', 'res://a.gd'],
@@ -520,9 +511,8 @@ async function withAServerOn(
 const NODE2D_INHERITANCE = { op: 'inheritance', className: 'Node2D' } as const;
 
 /**
- * A call whose engine could not read the class list ran knowing no class_name, though the text of
- * the list names every class. The list is rebuilt after it, once, and the answer says so. The
- * engine's parse error of the list is reported once, from the engine's own start.
+ * A call whose engine could not read the class list ran knowing no class_name. The list is rebuilt
+ * after it, once, and the answer says so. The engine's parse error is reported once.
  */
 export async function testAnOperationOnAnUnreadableClassListRebuildsIt(): Promise<void> {
   const project = projectOverAClassList('gdharness-cut-mend-', cutClassList('res://b.gd'));
@@ -544,8 +534,8 @@ export async function testAnOperationOnAnUnreadableClassListRebuildsIt(): Promis
 }
 
 /**
- * script_diagnostics builds its answer from the fields of its engines' answers, and still says that
- * the errors of its first call come from a class list the engine could not read, which it rebuilt.
+ * script_diagnostics builds its answer from its engines' answers, and still says the errors of its
+ * first call come from a class list the engine could not read, which it rebuilt.
  */
 export async function testScriptDiagnosticsSaysItsErrorsCameFromAnUnreadableClassList(): Promise<void> {
   const project = projectOverAClassList('gdharness-cut-diag-', cutClassList('res://b.gd'));
@@ -608,9 +598,8 @@ export async function testAClassListNoRebuildCanWriteIsTriedOnce(): Promise<void
 
 /**
  * A class list the engine loads without a top-level `list` gives it no class either: a byte order
- * mark or a stray word joins the key's name, and a section header above it moves it out of the top
- * level. The engine skips every entry of a list written before 4.4, which lacks is_abstract and
- * is_tool. The rebuild answers every class it writes as added, and says the list could not be read.
+ * mark or stray word joins the key's name, and a section header moves it out of the top level.
+ * The rebuild answers every class it writes as added, and says the list could not be read.
  */
 export async function testARebuildOverAListLoadedWithoutItsKeyAnswersEveryClassAdded(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -769,22 +758,8 @@ export async function testTheRebuildsAnswerSaysHowToMendATwiceDeclaredClass(): P
 
 /**
  * The remedy the diagnostics offer for a class the editor has not loaded knows which editor it is.
- *
- * On a healthy editor `editor_rescan` loads the class, measured in the editor tier. An editor whose
- * scan writes a class cache shorter than the file holds a list behind the files and writes it
- * again on every scan, so the same rescan loads nothing there. Its own answer says not to rescan
- * again until a restart. Downstream, a new `class_name` went through both in order: the rescan
- * answered `cacheLost` and `cacheRestored` with that note, the diagnostics on a script using the
- * class still could not resolve it and their `staleAnalysis` sent the caller back to the rescan,
- * and only the restart cleared it. The two tools disagreed about one state and the caller read
- * both.
- *
- * The server that saw the scan lose classes is the one that knows, so it writes the editor's pid
- * into the project's class note: the same diagnostics say restart on that editor, from the server
- * that saw it and from the one that replaces that server at the next reconnect, and say rescan
- * again once a restarted editor, with a new pid, has dialled in. The cache is put back by hand
- * here where the rebuild would have put it, since this server has no engine. What is under test
- * is the sentence, which turns on the loss having been seen and not on how the cache came back.
+ * An editor whose scans write a short cache gets "restart", not `editor_rescan`, from this server and
+ * from the one replacing it, until an editor with a new pid dials in. The cache is put back by hand here.
  */
 export async function testTheDiagnosticsRemedyKnowsAnEditorThatWritesAShortList(): Promise<void> {
   await withFakeLanguageServer(
@@ -793,10 +768,9 @@ export async function testTheDiagnosticsRemedyKnowsAnEditorThatWritesAShortList(
       const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-short-list-'));
       const sockets: WebSocket[] = [];
       const servers: ServerProcess[] = [];
-      // Live processes standing in for the editor and for the editor once restarted. The server
-      // reads the command line of the pid an editor greets with, to tell a one-shot run from an
-      // editor, so a made-up pid is whatever process holds that number on the machine: one started
-      // with -s or --quit turns the editor away, and it never reaches the server.
+      // Live processes stand in for the editor and its restart. The server reads the command line of
+      // the greeting pid, so a made-up pid could be a process started with -s or --quit, which
+      // turns the editor away.
       const standIns: ChildProcess[] = [];
       const anEditorProcess = (): number => {
         const standIn = spawnHidden(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
@@ -979,17 +953,9 @@ export async function testTheDiagnosticsRemedyKnowsAnEditorThatWritesAShortList(
 }
 
 /**
- * A class whose script was gone when the editor wrote the cache is not the editor's loss.
- *
- * Issue #607, from a project that took a script away with `git stash` and put it back with `stash
- * pop` while the editor was open. The editor wrote the cache while the file was gone, which was
- * the right list at the time, and `refresh_classes` read the class going missing between two
- * rebuilds as an editor writing a short list: it said to restart, marked the editor as one whose
- * rescan loses classes, and so said the rescan would not reach it. A plain rescan did.
- *
- * The two are told apart by the script being newer than the cache the editor last wrote. The times
- * are set here rather than left to the clock, so the case does not depend on how finely a file
- * system records them. The case above keeps the other side: a script older than the short write.
+ * A class whose script was gone when the editor wrote the cache is not the editor's loss. They are
+ * told apart by the script being newer than the cache, with times set here, not left to the file
+ * system's precision. The case above keeps the other side.
  */
 export async function testAClassWhoseScriptCameBackIsNotTheEditorsLoss(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -1075,8 +1041,7 @@ export async function testAClassWhoseScriptCameBackIsNotTheEditorsLoss(): Promis
       said,
     );
     assert.doesNotMatch(text(get(second, 'note')), /editor_launch restart is what/, said);
-    // And the editor is not remembered as one that loses classes, which is what turned the remedy
-    // for what it cannot see into the restart.
+    // And the editor is not remembered as one that loses classes.
     const kept = readClassNote(project);
     assert.ok(kept !== null, `a note is there to say so: ${said}`);
     assert.equal(kept.shortListEditorPid, undefined, said);
@@ -1089,14 +1054,9 @@ export async function testAClassWhoseScriptCameBackIsNotTheEditorsLoss(): Promis
 }
 
 /**
- * A scan that shortened the class cache has it rebuilt from the files.
- *
- * The other half of the case above, and the one that needs a real engine, because the rebuild is a
- * headless engine reading the scripts. Here rather than in the editor tier because the editor tier
- * cannot ask for the loss: whether a running editor has taken a newly written file in before
- * anybody tells it to scan is not the same on every platform, so on one of them the scan keeps
- * everything and the repair never runs. A fixture editor holding a short list produces the loss on
- * every platform, every time, which is what a repair has to be asserted against.
+ * A scan that shortened the class cache has it rebuilt from the files. This needs a real engine,
+ * since the rebuild is a headless engine. Here and not in the editor tier, because whether a running
+ * editor takes a new file in before a scan differs by platform, so the loss could not be made.
  */
 export async function testAShortenedCacheIsRebuilt(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -1188,8 +1148,7 @@ export async function testAShortenedCacheIsRebuilt(): Promise<void> {
     assert.match(text(get(first, 'note')), /editor_rescan does, on its own/, JSON.stringify(first));
 
     // The editor saves, which writes the cache from the list it holds: no scan, no call here,
-    // just the file getting shorter between two rebuilds. Downstream this put the same six classes
-    // into classes.added on every test run of an afternoon, with nothing saying whose doing it was.
+    // just the file getting shorter between two rebuilds.
     writeFileSync(cache, heroOnly);
     const second = await refresh();
     assert.deepEqual(
@@ -1252,11 +1211,7 @@ export async function testAShortenedCacheIsRebuilt(): Promise<void> {
   }
 }
 
-/**
- * project_info's classes, with an addon's counted unless asked for. A model-driven probe on a game
- * carrying two large addons asked for them, got 686 classes in 88 thousand characters, which the
- * harness moved out of the conversation, and went back to searching the files. 19 were the game's.
- */
+/** project_info's classes, with an addon's counted unless asked for. */
 export async function testTheProjectsOwnClassesAreListedAndAnAddonsCounted(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {

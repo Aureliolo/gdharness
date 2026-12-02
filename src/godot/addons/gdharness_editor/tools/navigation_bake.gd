@@ -1,20 +1,13 @@
 @tool
 extends RefCounted
-## Bakes what a NavigationRegion2D or NavigationRegion3D in a scene file navigates by, as the
-## editor's Bake button does, and saves it where the region keeps it.
-##
-## The navigation servers read source geometry only off nodes inside the scene tree, which a scene
-## opened for a tool is not: measured on 4.7.2, parsing outside it fails with "The root node needs
-## to be inside the SceneTree." What goes into the tree is a copy made without scripts, so a
-## headless engine runs none of the game's code for it, and taken out again in the same call. Its
-## source group is renamed to one only the copy uses, since the editor's tree also holds the scene
-## being edited, whose nodes would otherwise be read with it.
+## Bakes a NavigationRegion2D or NavigationRegion3D in a scene file and saves it where the region
+## keeps it. Source geometry is read only off the scene tree, so a script-free copy is added for the
+## call, with its source group renamed so the edited scene is not read too.
 
 const GdhSceneFile = preload("../scene_file.gd")
 const GdhSceneUids = preload("../scene_uids.gd")
-## The constants NavigationPolygon.SourceGeometryMode and NavigationMesh.SourceGeometryMode give
-## each
-## mode, which share their values, and which a set of source_geometry_mode takes.
+## Both SourceGeometryMode enums share these values, and a set of source_geometry_mode takes the
+## constants.
 const SOURCE_MODES: Array[String] = [
 	"SOURCE_GEOMETRY_ROOT_NODE_CHILDREN",
 	"SOURCE_GEOMETRY_GROUPS_WITH_CHILDREN",
@@ -22,9 +15,8 @@ const SOURCE_MODES: Array[String] = [
 ]
 
 
-## Bakes the region [param region] of [param scene], answering what it now holds or why not. A
-## file of its own behind a link of [param links_out], which leads out of the project, is refused
-## before the bake.
+## Bakes [param region] of [param scene], answering what it now holds or why not. A region's own
+## file behind a link of [param links_out] that leads out of the project is refused first.
 static func bake(scene: GdhSceneFile, region: Node, links_out: PackedStringArray) -> Dictionary:
 	var at: String = scene.path_of(region)
 	var flat: bool = region is NavigationRegion2D
@@ -83,7 +75,7 @@ static func bake(scene: GdhSceneFile, region: Node, links_out: PackedStringArray
 	return answer
 
 
-## The refusal for [param region], which is no navigation region, with the regions [param scene]
+## The refusal for a [param region] that is no navigation region, naming the regions [param scene]
 ## has.
 static func _not_a_region(scene: GdhSceneFile, region: Node, at: String) -> Dictionary:
 	var regions: PackedStringArray = []
@@ -109,8 +101,8 @@ static func _not_a_region(scene: GdhSceneFile, region: Node, at: String) -> Dict
 	)
 
 
-## The refusal when [param held] at [param at] is built into [param file], a file other than the
-## scene that a bake here cannot save, or an empty answer.
+## The refusal when [param held] is built into [param file], a file other than the scene that a bake
+## cannot save.
 static func _foreign_file(
 	scene: GdhSceneFile, held: Resource, at: String, file: String, embedded: bool
 ) -> Dictionary:
@@ -130,8 +122,8 @@ static func _foreign_file(
 	)
 
 
-## The notes a bake of [param held] for [param region] adds to its answer, which gave
-## [param polygons] polygons and read geometry when [param parsed].
+## The notes a bake adds to its answer, from [param polygons] and whether geometry was [param
+## parsed].
 static func _bake_notes(
 	scene: GdhSceneFile, region: Node, held: Resource, polygons: int, parsed: bool
 ) -> Dictionary:
@@ -151,8 +143,6 @@ static func _bake_notes(
 	return notes
 
 
-## Saves [param held] to [param file], which holds it outside the scene, and answers [param answer]
-## with where it went, or why it could not.
 static func _save_to_file(
 	scene: GdhSceneFile, held: Resource, file: String, answer: Dictionary
 ) -> Dictionary:
@@ -166,8 +156,8 @@ static func _save_to_file(
 	return answer
 
 
-## Reads the source geometry for [param held] off a copy of the region at [param at] and bakes it
-## into [param held], answering whether the copy gave any geometry: in 2D, any obstacle.
+## Reads source geometry off a copy of the region and bakes it into [param held], answering whether
+## the copy gave any: in 2D, any obstacle.
 static func _parse_and_bake(scene: GdhSceneFile, at: String, held: Resource, flat: bool) -> bool:
 	var copy: Node = scene.root.duplicate(Node.DUPLICATE_GROUPS)
 	var reading: Resource = held.duplicate()
@@ -188,8 +178,8 @@ static func _parse_and_bake(scene: GdhSceneFile, at: String, held: Resource, fla
 		var outline: NavigationPolygon = reading
 		var geometry: NavigationMeshSourceGeometryData2D = NavigationMeshSourceGeometryData2D.new()
 		NavigationServer2D.parse_source_geometry_data(outline, geometry, region)
-		# has_data() counts only traversable outlines, so a bake carving every obstacle it read
-		# would still say it read nothing.
+		# has_data() counts only traversable outlines, so a bake carving every obstacle would still
+		# say it read nothing.
 		found = (
 			not geometry.get_obstruction_outlines().is_empty()
 			or not geometry.get_projected_obstructions().is_empty()
@@ -208,8 +198,8 @@ static func _parse_and_bake(scene: GdhSceneFile, at: String, held: Resource, fla
 	return found
 
 
-## Whether a bake of [param held] for [param region] reads the mesh of any node, which only a
-## NavigationMesh reading mesh instances does.
+## Whether a bake reads the mesh of any node, which only a NavigationMesh reading mesh instances
+## does.
 static func _reads_meshes(region: Node, held: Resource) -> bool:
 	var mesh: NavigationMesh = held
 	if mesh.geometry_parsed_geometry_type == NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS:
@@ -255,7 +245,6 @@ static func _vertex_count(held: Resource) -> int:
 	return mesh.vertices.size()
 
 
-## Why a bake of [param held] gave no polygons, from whether any source geometry was read.
 static func _why_empty(held: Resource, flat: bool, parsed: bool) -> String:
 	if flat:
 		var polygon: NavigationPolygon = held
@@ -305,9 +294,9 @@ static func _why_empty(held: Resource, flat: bool, parsed: bool) -> String:
 	)
 
 
-## Why a 2D bake of [param held] left the whole outline walkable: no obstacle was read, and which
-## nodes of [param scene] that give obstacles are under no region. A tile layer beside the region
-## rather than under it is the usual cause, and the bake alone does not show it.
+## Why a 2D bake left the whole outline walkable: no obstacle was read, and which obstacle-giving
+## nodes sit under no region. A tile layer beside the region rather than under it is the usual
+## cause.
 static func _nothing_read(scene: GdhSceneFile, held: Resource) -> String:
 	var polygon: NavigationPolygon = held
 	var said: String = (
@@ -348,7 +337,6 @@ static func _nothing_read(scene: GdhSceneFile, held: Resource) -> String:
 	)
 
 
-## Whether [param node] is under a 2D region, this one or another, whose obstacle it then is.
 static func _in_a_region(node: Node) -> bool:
 	var above: Node = node.get_parent()
 	while above != null:

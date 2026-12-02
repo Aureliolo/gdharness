@@ -21,13 +21,7 @@ import { ENGINE_CALL_TIMEOUT_MS } from './played-games.js';
 import { FAKE_EDITOR_PID, withAPlayingEditor } from './playing-editor.js';
 import { resolveGodotPath } from './scene-projects.js';
 
-/**
- * JSON.parse, with the answer in the failure when it is not JSON.
- *
- * A refusal is a sentence, so a fixture expecting an answer and getting one fails with
- * `SyntaxError: Unable to parse JSON string` and no sign of what the server said, which is a
- * fixture reporting that it cannot read rather than what it read.
- */
+/** JSON.parse, with the answer in the failure, since a refusal is a sentence and parsing it names nothing. */
 export function jsonOf(answer: string, what: string): unknown {
   try {
     return JSON.parse(answer);
@@ -98,16 +92,9 @@ interface AnotherProjectsEditorStage {
 }
 
 /**
- * A server whose editor has one project open, with a second project on disk and a real engine to
- * play it, so a start naming the second one can be watched.
- *
- * The editor answers what it is playing and takes a play or a stop as the real one does, and
- * records every tool it is sent. Its game is never a process: a case reads what it was asked
- * instead, unless [param options.announced] has a stand-in announce itself as the editor's game.
- * [param options.runtimeAddon] puts this release's runtime addon in the second project, so its game
- * announces. [param options.stoppedInTheEditor] has the editor's debug adapter tell each connection
- * it is stopped at a breakpoint, as it does when its own play hits one. Every game the fixture
- * started is ended with it.
+ * A server whose editor has one project open, with a second on disk and a real engine to play it.
+ * The editor records every tool it is sent and its game is never a process, unless
+ * [param options.announced] has a stand-in announce as the editor's game. Every game started ends with it.
  */
 export async function withAnEditorOfAnotherProject(
   options: {
@@ -143,8 +130,7 @@ export async function withAnEditorOfAnotherProject(
       : '';
   writeFileSync(
     join(other, 'project.godot'),
-    // Headless run arguments of its own, so an editor that had this project open would play a
-    // headless start itself rather than leave it to be spawned.
+    // Headless run arguments, so an editor with this project open plays a headless start itself.
     `; Engine configuration file.\nconfig_version=5\n\n[application]\nconfig/name="Beside"\nrun/main_scene="res://main.tscn"\n${registered}\n[editor]\n\nrun/main_run_args="--headless"\n`,
   );
   writeFileSync(join(other, 'main.tscn'), '[gd_scene format=3]\n\n[node name="Main" type="Node"]\n');

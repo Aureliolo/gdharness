@@ -141,14 +141,9 @@ function gdscriptArguments(source: string, open: number): string[] {
 }
 
 /**
- * Nothing in the package, its scripts or its tests starts a process except through `src/spawn.ts`,
- * whose every start passes `windowsHide`, or the prelude that does the same for a script a test
- * hands to Node. A process with no console gives every console program it starts a window of its
- * own on the desktop in use, and a gate run detached after a push put about twenty of them on the
- * screen of the person at the machine. Walked rather than listed, so a file added later is covered.
- * A stand-in started from a string counts, which is why the words are searched for and not the
- * imports. GDScript starts through Godot's own calls, which open no console unless asked to with
- * `open_console`, so the shipped scripts never ask.
+ * Nothing starts a process except through `src/spawn.ts`, whose starts pass `windowsHide`, or the
+ * prelude that does the same for a test's Node script. Without it a console program opens a window
+ * on the desktop in use. Walked, so a later file is covered. Stand-ins started from a string count.
  */
 export function testEveryProcessStartsThroughTheHiddenSpawn(): void {
   // Built from parts, because this file is one of the files walked.

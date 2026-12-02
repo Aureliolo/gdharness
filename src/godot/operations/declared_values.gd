@@ -1,10 +1,9 @@
 @tool
 extends RefCounted
-## What a property declares beyond its type: the values of its enum and the range it is exported
-## with, for taking a value by name and for saying when a value written lies outside them.
+## What a property declares beyond its type: its enum values and export range, for taking a value by
+## name and flagging a value outside them.
 
 const GdhRead = preload("reading.gd")
-## The section of layer_names in project.godot naming the layers of each layers hint.
 const LAYER_NAMES: Dictionary[int, String] = {
 	PROPERTY_HINT_LAYERS_2D_PHYSICS: "2d_physics",
 	PROPERTY_HINT_LAYERS_2D_RENDER: "2d_render",
@@ -14,12 +13,9 @@ const LAYER_NAMES: Dictionary[int, String] = {
 	PROPERTY_HINT_LAYERS_3D_NAVIGATION: "3d_navigation",
 	PROPERTY_HINT_LAYERS_AVOIDANCE: "avoidance",
 }
-## How many layers a mask holds, one bit each, whatever the editor names.
 const MASK_LAYERS: int = 32
 
 
-## The layers [param mask] holds under a layers [param hint], each with the name project.godot
-## gives it where it gives one.
 static func layers_in(hint: int, mask: int) -> Array[Dictionary]:
 	var layers: Array[Dictionary] = []
 	for layer: int in range(1, MASK_LAYERS + 1):
@@ -35,9 +31,8 @@ static func layers_in(hint: int, mask: int) -> Array[Dictionary]:
 	return layers
 
 
-## The values an enum hint names, by name, from its hint string: "SWORD:0,SHIELD:1" as a script
-## declares one, or "Add,Subtract" as an engine property does, each name then taking the number
-## after the one before it.
+## Takes "SWORD:0,SHIELD:1" or "Add,Subtract", where each bare name takes the number after the one
+## before.
 static func enum_values(hint_string: String) -> Dictionary:
 	var values: Dictionary = {}
 	var next: int = 0
@@ -50,9 +45,8 @@ static func enum_values(hint_string: String) -> Dictionary:
 	return values
 
 
-## The values of the enum [param declared] declares, by name, spelt as the script of [param target]
-## spells them when it declares that enum. The engine's hint capitalises each name, "SWORD" as
-## "Sword", and a refusal listing those named values the script never spells.
+## The engine's hint capitalises names ("Sword"), so the script's own spelling is used when it
+## declares the enum.
 static func enum_of(target: Object, declared: Dictionary) -> Dictionary:
 	var hinted: Dictionary = enum_values(str(declared.get("hint_string", "")))
 	var attached: Variant = target.get_script()
@@ -74,8 +68,6 @@ static func enum_of(target: Object, declared: Dictionary) -> Dictionary:
 	return hinted
 
 
-## The number [param word] names among [param choices], matched as written and then ignoring case,
-## or null when it names none.
 static func enum_named(choices: Dictionary, word: String) -> Variant:
 	var wanted: String = word.strip_edges()
 	if choices.has(wanted):
@@ -86,12 +78,8 @@ static func enum_named(choices: Dictionary, word: String) -> Variant:
 	return null
 
 
-## The values of the engine enum [param property] of [param target] holds, by the constants its
-## class declares them as: blend_mode's Add is BLEND_MODE_ADD in a script, and the hint gives only
-## the inspector's word. Empty for an enum a script declares.
-##
-## The enum is named by the setter's argument, as Node.ProcessMode, since the property list gives
-## an engine enum property no class of its own.
+## The hint gives only the inspector's word (Add), the script spells BLEND_MODE_ADD. The enum comes
+## from the setter's argument, as the property list gives an engine enum no class.
 static func engine_constants(target: Object, property: String) -> Dictionary:
 	var values: Dictionary = {}
 	var engine_class: String = target.get_class()
@@ -113,11 +101,8 @@ static func engine_constants(target: Object, property: String) -> Dictionary:
 	return values
 
 
-## The number [param word] names as a constant of the global enum the property [param declared] of
-## [param target] holds, such as VERTICAL_ALIGNMENT_BOTTOM, or null when it names none. ClassDB
-## lists no global enum and Expression reads no global constant, so a word spelt from the enum's
-## name and a value the hint gives is compiled, and taken only when the engine reads it as that
-## value: ORIENTATION_VERTICAL is spelt so and is not a constant, which is HORIZONTAL or VERTICAL.
+## ClassDB lists no global enum and Expression reads no global constant, so a spelt word is compiled
+## and taken only when it reads as the hint's value.
 static func _global_constant(target: Object, declared: Dictionary, word: String) -> Variant:
 	var engine_class: String = target.get_class()
 	var setter: String = str(
@@ -140,7 +125,7 @@ static func _global_constant(target: Object, declared: Dictionary, word: String)
 		)
 		if constant != wanted:
 			continue
-		# Typed, because a project that makes untyped declarations errors compiles this line too.
+		# Typed, as a project making untyped declarations errors compiles this line too.
 		var reader: GDScript = GDScript.new()
 		reader.source_code = "extends RefCounted\nconst READ: int = %s\n" % constant
 		if (reader.reload() == OK
@@ -149,13 +134,8 @@ static func _global_constant(target: Object, declared: Dictionary, word: String)
 	return null
 
 
-## [param word] as the number of the value the enum property [param declared] of [param target]
-## names by it, as [true, number], or [false, why] naming the values, with [param holder] naming the
-## target in the refusal. [false, ""] for a word that is a number, which converts as one.
-##
-## An enum is written by the name of a value as well as its number, since the name is what the
-## script and the inspector show and the number is only where the value happens to sit. Tried as the
-## script spells it, then as the hint does, then as the engine's constant.
+## Returns [true, number] or [false, why], [false, ""] for a numeric word. Tried as the script
+## spells it, then as the hint does, then as the engine's constant.
 static func enum_by_name(
 	target: Object, declared: Dictionary, word: String, holder: String
 ) -> Array:
@@ -197,8 +177,6 @@ static func enum_refusal(
 	return said + ". The nearest %s." % GdhRead.are_named(close)
 
 
-## Why [param word], given as argument [param index] of [param called] for the enum [param named],
-## names none of its [param choices].
 static func enum_argument_refusal(
 	called: String, index: int, named: String, word: String, choices: Dictionary
 ) -> String:
@@ -215,8 +193,7 @@ static func enum_argument_refusal(
 	return said + ". The nearest %s." % GdhRead.are_named(close)
 
 
-## Why [param value], given as argument [param index] for the enum [param named], is none of its
-## [param choices], or "" when it is one. The engine passes any number on.
+## The engine passes any number on.
 static func outside_enum_argument(
 	index: int, named: String, value: Variant, choices: Dictionary
 ) -> String:
@@ -228,9 +205,6 @@ static func outside_enum_argument(
 	)
 
 
-## The values of the enum the engine names [param qualified], by name: an engine class's, as
-## Node.ProcessMode, or a script's, as Named.Size for a class_name, res://main.gd.Mood for a script
-## without one, and either followed by inner classes. {} when it names nothing this can read.
 static func enum_declared_as(qualified: String) -> Dictionary:
 	var cut: int = qualified.rfind(".")
 	if cut <= 0:
@@ -252,8 +226,6 @@ static func enum_declared_as(qualified: String) -> Dictionary:
 	return values
 
 
-## The script [param owner] names: a class_name, a res:// path, or an inner class of either after a
-## dot, or null.
 static func _script_named_as(owner: String) -> Script:
 	var by_name: Script = script_class(owner)
 	if by_name != null:
@@ -273,9 +245,7 @@ static func _script_named_as(owner: String) -> Script:
 	return inner_script
 
 
-## Why [param value], shown as [param shown], lies outside what [param declared] allows, an export
-## range or an enum's values, or "" when it does not. A range marked or_greater or or_less is open
-## on that side.
+## A range marked or_greater or or_less is open on that side.
 static func outside(target: Object, declared: Dictionary, value: Variant, shown: String) -> String:
 	var hint: int = GdhRead.as_int(declared.get("hint", PROPERTY_HINT_NONE))
 	var hint_string: String = str(declared.get("hint_string", ""))
@@ -300,7 +270,6 @@ static func outside(target: Object, declared: Dictionary, value: Variant, shown:
 	return _outside_range(hint_string, property, value, shown)
 
 
-## Why the name [param value] is none of the names an enum hint lists, or "" when it is one.
 static func _outside_names(
 	hint_string: String, property: String, value: Variant, shown: String
 ) -> String:
@@ -316,7 +285,6 @@ static func _outside_names(
 	)
 
 
-## Why the path [param value] matches none of the filters of a file hint, or "" when it matches one.
 static func _outside_files(
 	hint_string: String, property: String, value: Variant, shown: String
 ) -> String:
@@ -338,7 +306,6 @@ static func _outside_files(
 	)
 
 
-## Why [param value] carries an alpha a no-alpha colour hint does not take, or "" when it has none.
 static func _outside_alpha(property: String, value: Variant) -> String:
 	var colour: Color = value
 	if is_equal_approx(colour.a, 1.0):
@@ -352,8 +319,6 @@ static func _outside_alpha(property: String, value: Variant) -> String:
 	)
 
 
-## Why the number [param value] is none of the values the enum of [param declared] holds, or ""
-## when it is one.
 static func _outside_values(
 	target: Object, declared: Dictionary, property: String, value: Variant
 ) -> String:
@@ -363,7 +328,6 @@ static func _outside_values(
 	return "%d is none of the values %s declares: %s." % [value, property, _listed(choices)]
 
 
-## Why the number [param value] sets a bit no flag of a flags hint has, or "" when it sets none.
 static func _outside_flags(hint_string: String, property: String, value: Variant) -> String:
 	var flags: Dictionary = flags_of(hint_string)
 	var known: int = 0
@@ -379,7 +343,6 @@ static func _outside_flags(hint_string: String, property: String, value: Variant
 	)
 
 
-## Why the number [param value] lies outside a range hint or off its step, or "" when it does not.
 static func _outside_range(
 	hint_string: String, property: String, value: Variant, shown: String
 ) -> String:
@@ -412,8 +375,7 @@ static func _outside_range(
 	)
 
 
-## The flags a flags hint names, each with its bit: "Fill:1,Expand:2" gives its values, and a name
-## with none takes the bit of its place, as @export_flags("A", "B") does.
+## A name with no number takes the bit of its place, as @export_flags("A", "B") does.
 static func flags_of(hint_string: String) -> Dictionary:
 	var flags: Dictionary = {}
 	var parts: PackedStringArray = hint_string.split(",", false)
@@ -433,17 +395,15 @@ static func _listed(choices: Dictionary) -> String:
 	return ", ".join(listed)
 
 
-## A range's end as the script wrote it: the engine's hint gives @export_range(0, 10) as 0.0 and
-## 10.0.
+## The engine's hint gives @export_range(0, 10) as 0.0 and 10.0, so the script's spelling is
+## restored.
 static func _bound(end: float) -> String:
 	return str(int(end)) if end == floorf(end) and absf(end) < 1e15 else str(end)
 
 
-## Puts back on [param built] what its script set as it was attached and was not among
-## [param wanted], to the defaults it declares, outside the editor. Attaching runs the script's
-## _init there, which the editor never runs for a script that is not a tool, so a resource_name
-## _init chose was saved as if asked for. A property whose default the engine cannot report is left
-## as made.
+## Attaching a script runs its _init, which the editor skips for a non-tool script, so what _init
+## set is put back to defaults.
+## A property whose default the engine cannot report is left as made.
 static func unmade(built: Resource, wanted: Dictionary) -> void:
 	var attached: Variant = built.get_script()
 	if Engine.is_editor_hint() or not attached is Script:
@@ -465,12 +425,8 @@ static func unmade(built: Resource, wanted: Dictionary) -> void:
 			built.set(name, declared)
 
 
-## The element types a typed Array or Dictionary property declares: [element] for an array,
-## [key, value] for a dictionary, [] when nothing is declared.
-##
-## Read from the declaration because the value cannot say: a script's exported `Array[int]` sits
-## behind a placeholder in the editor, and measured on 4.7.2 that placeholder stores [1.5, 2.0]
-## as given, which the game then fails to load into the typed array.
+## Read from the declaration because the value cannot say: on 4.7.2 the editor's placeholder for an
+## exported Array[int] stores [1.5, 2.0] as given, which the game then fails to load.
 static func elements_of(declared: Dictionary) -> Array:
 	var type: int = GdhRead.as_int(declared.get("type", TYPE_NIL), TYPE_NIL)
 	var hint: int = GdhRead.as_int(declared.get("hint", PROPERTY_HINT_NONE))
@@ -493,13 +449,11 @@ static func elements_of(declared: Dictionary) -> Array:
 	return []
 
 
-## The type at the front of one entry of a type-string hint, "2:" or "24/17:Texture2D".
 static func _type_in_hint(entry: String) -> int:
 	var number: String = entry.get_slice(":", 0).get_slice("/", 0)
 	return number.to_int() if number.is_valid_int() else TYPE_NIL
 
 
-## The Variant type [param name] names, or TYPE_OBJECT for a class.
 static func _type_named(name: String) -> int:
 	var named: String = name.get_slice(":", 0).strip_edges()
 	for type: int in TYPE_MAX:
@@ -508,9 +462,6 @@ static func _type_named(name: String) -> int:
 	return TYPE_OBJECT if not named.is_empty() else TYPE_NIL
 
 
-## The class the objects of a typed list or map hold, and whether they are nodes, as
-## [class, nodes], read from entry [param at] of [param declared]'s hint: "24/17:Item" in a type
-## string, "Item" in an array or dictionary type.
 static func object_kind(declared: Dictionary, at: int) -> Array:
 	var entry: String = str(declared.get("hint_string", "")).get_slice(";", at)
 	if GdhRead.as_int(declared.get("hint", PROPERTY_HINT_NONE)) != PROPERTY_HINT_TYPE_STRING:
@@ -519,8 +470,6 @@ static func object_kind(declared: Dictionary, at: int) -> Array:
 	return [entry.get_slice(":", 1), nodes]
 
 
-## The base class and script that type a list or map holding [param wanted], as [class, script],
-## or [] when nothing in the project or the engine is called that.
 static func object_typing(wanted: String) -> Array:
 	if ClassDB.class_exists(wanted):
 		return [StringName(wanted), null]
@@ -528,7 +477,6 @@ static func object_typing(wanted: String) -> Array:
 	return [] if script == null else [script.get_instance_base_type(), script]
 
 
-## The script declaring the class_name [param name], or null.
 static func script_class(name: String) -> Script:
 	for entry: Dictionary in ProjectSettings.get_global_class_list():
 		if str(entry.get("class", "")) == name:
@@ -536,7 +484,6 @@ static func script_class(name: String) -> Script:
 	return null
 
 
-## Whether [param value] is the class [param name] names, an engine class or a script's class_name.
 static func is_a(value: Object, name: String) -> bool:
 	if value.is_class(name):
 		return true
@@ -548,8 +495,6 @@ static func is_a(value: Object, name: String) -> bool:
 	return false
 
 
-## Whether writing [param name] on [param target] runs code of its script: the script itself, a
-## property it declares, or any property once it takes sets through [code]_set[/code].
 static func runs_script_code(target: Object, name: String) -> bool:
 	var script: Script = target.get_script()
 	if name == "script":
@@ -565,12 +510,8 @@ static func runs_script_code(target: Object, name: String) -> bool:
 	return false
 
 
-## Why [param property] of a [param holder], an [param engine_class], declared as [param declared],
-## holds [param held], as shown, after it was given [param given], the value and how it is shown. A
-## text property with a list of names holds only one of them, and its getter answers its default
-## for any other. A player's bus is one, though the engine fills its list only in the inspector, so
-## the buses are read from the AudioServer, which holds the project's layout; "the engine changed or
-## refused the value" left a caller to guess the bus did not exist.
+## A text property with a list of names holds only one of them. A player's bus list is filled only
+## in the inspector, so the buses are read from the AudioServer.
 static func not_held(
 	holder: String,
 	engine_class: String,
@@ -613,8 +554,7 @@ static func not_held(
 	var close: PackedStringArray = GdhRead.nearest(str(value), names)
 	var nearest: String = GdhRead.are_named(close) if not close.is_empty() else ""
 	if bus:
-		# Not "holds Master after it was set": the getter answers the first bus for any name the
-		# layout lacks, and nothing was kept.
+		# The getter answers the first bus for any name the layout lacks, and nothing was kept.
 		return (
 			(
 				"%s.bus takes the name of one of the project's audio buses, and %s is none of "
@@ -646,9 +586,8 @@ static func not_held(
 	)
 
 
-## The sentence naming the children of [param node] that have [param property], or "" when none
-## does. A property of a helper node set on the body it serves, as navigation_layers on the
-## CharacterBody2D rather than its NavigationAgent2D, was refused with the nearest physics layer.
+## A property of a helper node set on its body, as navigation_layers on a CharacterBody2D, is named
+## here.
 static func held_by_children(node: Node, property: String) -> String:
 	var root: Node = node.owner if node.owner != null else node
 	var holders: PackedStringArray = []
@@ -665,16 +604,13 @@ static func held_by_children(node: Node, property: String) -> String:
 	return " The nodes at %s and %s have it." % [", ".join(holders.slice(0, -1)), last]
 
 
-## A sentence for each node path in [param given], by property, that names no node from
-## [param node]. A path is written whatever it names, as the inspector writes one, since the node
-## may be added next. A joint whose node_a named nothing then joined nothing, and no answer said so.
+## A path is written whatever it names, as the inspector does, since the node may be added next.
 static func naming_nothing(node: Node, given: Dictionary) -> Dictionary:
 	var said: Dictionary = {}
 	for property: String in given:
 		if "/" in property or ":" in property:
 			continue
-		# What the node holds, since a path given as text is held as text until the engine stores
-		# it.
+		# A path given as text is held as text until the engine stores it.
 		var path: Variant = node.get(property)
 		if not path is NodePath:
 			continue
@@ -691,8 +627,7 @@ static func naming_nothing(node: Node, given: Dictionary) -> Dictionary:
 	return said
 
 
-## Why [param material] has no [param property]: a ShaderMaterial's parameters are its shader's
-## uniforms, so the shader is what lacks one, and "ShaderMaterial has no property" named the
+## A ShaderMaterial's parameters are its shader's uniforms, so the shader lacks it, not the
 ## material.
 static func no_uniform(material: ShaderMaterial, property: String) -> String:
 	var uniform: String = property.trim_prefix("shader_parameter/")
@@ -712,9 +647,7 @@ static func no_uniform(material: ShaderMaterial, property: String) -> String:
 	return GdhRead.offered(said, uniform, uniforms) + "."
 
 
-## Why [param material] has no [param property] when its shader declares a uniform of that name, or
-## empty when it declares none. The general refusal pointed at the class's property list, which
-## holds no shader parameter.
+## The class's property list holds no shader parameter.
 static func bare_uniform(material: ShaderMaterial, property: String) -> String:
 	if material.shader == null or "/" in property:
 		return ""

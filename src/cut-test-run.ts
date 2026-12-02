@@ -1,11 +1,7 @@
 /**
  * What a test run had finished when its client stopped waiting, kept in the project for the next
- * run there to hand back.
- *
- * A client ends a call it has waited on too long, and the engine goes with the call, since nobody
- * is left to read its answer. A tier of 110 suites cut off after thirty minutes lost every suite
- * it had run, and the only remedy was to run them all again. In the project rather than in this
- * process, because the client that cut the call may restart the server before it asks again.
+ * run to hand back. A cut call ends the engine, so finished suites would be lost. Kept in the project,
+ * not the process, since the client may restart the server first.
  */
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -22,7 +18,6 @@ interface FailingSuite {
 
 export interface CutTestRun {
   readonly cutAt: string;
-  /** The paths the run was given. */
   readonly paths: readonly string[];
   readonly suitesFinished?: readonly string[];
   readonly suitesFailing?: readonly FailingSuite[];
@@ -33,7 +28,6 @@ function keptAt(projectPath: string): string {
   return join(projectPath, '.godot', 'gdharness-reports', 'cut-run.json');
 }
 
-/** Keeps [param run] for the next test run in [param projectPath], over any kept before it. */
 export function keepCutTestRun(projectPath: string, run: CutTestRun): void {
   const path = keptAt(projectPath);
   try {
@@ -44,7 +38,6 @@ export function keepCutTestRun(projectPath: string, run: CutTestRun): void {
   }
 }
 
-/** {@link keepCutTestRun} for a caller on the event loop. */
 export async function keepCutTestRunAsync(projectPath: string, run: CutTestRun): Promise<void> {
   const path = keptAt(projectPath);
   try {
@@ -55,7 +48,6 @@ export async function keepCutTestRunAsync(projectPath: string, run: CutTestRun):
   }
 }
 
-/** The run kept in [param projectPath], removed as it is read, or null when there is none. */
 export function takeCutTestRun(projectPath: string): CutTestRun | null {
   const path = keptAt(projectPath);
   if (!existsSync(path)) {
@@ -102,7 +94,6 @@ function cutTestRunOf(kept: unknown): CutTestRun | null {
   };
 }
 
-/** The sentence an answer carries about [param run], which it holds under `previousRunCut`. */
 export function cutTestRunNote(run: CutTestRun): string {
   const finished = run.suitesFinished?.length ?? 0;
   const failing = run.suitesFailing?.length ?? 0;

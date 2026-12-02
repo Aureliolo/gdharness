@@ -1,15 +1,9 @@
 #!/usr/bin/env bun
 /**
- * Reads and makes the git refs a release is built on: whether a tag or a branch exists, and
- * creating one.
+ * Reads and makes the git refs a release is built on.
  *
- * Asked through the REST API with retries rather than through one `gh api` call whose failure is
- * read as "absent". A 503 during GitHub's incident on 2026-09-23 stopped a release being prepared
- * at the branch, and the same answer to the check for a taken tag reads as "free". Only a 404 is
- * absent. Anything else is asked again, and named if the last attempt fails too.
- *
- * Creating can be repeated: a ref that already exists at the commit asked for is the ref wanted,
- * so a run retried after its create reached GitHub and the answer did not come back still succeeds.
+ * Asked through the REST API with retries, since one failed `gh api` call read as "absent" lets a 503
+ * pass a taken tag as free. Only a 404 is absent. Creating a ref that already exists at the commit is fine.
  *
  * Usage:
  *   bun scripts/github-ref.ts state tags/v1.0.26            prints present or absent
@@ -23,7 +17,6 @@ export interface Answer {
   readonly body: unknown;
 }
 
-/** One request to the API, by path under the host. Throws when nothing came back. */
 export type Ask = (method: 'GET' | 'POST', path: string, body?: unknown) => Promise<Answer>;
 
 export type Pause = (ms: number) => Promise<void>;
@@ -31,10 +24,7 @@ export type Pause = (ms: number) => Promise<void>;
 const ATTEMPTS = 5;
 const FIRST_PAUSE_MS = 5_000;
 
-/**
- * [param ask] until it answers with something other than a server error or nothing, pausing a
- * little longer each time. What the last attempt got is thrown, so the log says why.
- */
+/** [param ask] until it answers with something other than a server error. The last failure is thrown. */
 async function answered(ask: () => Promise<Answer>, pause: Pause, doing: string): Promise<Answer> {
   let last = '';
   for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
@@ -65,7 +55,6 @@ function shaOf(body: unknown): string | null {
   return null;
 }
 
-/** Whether [param ref], such as "tags/v1.0.26", exists in [param repository]. */
 export async function refState(
   ask: Ask,
   repository: string,
@@ -86,10 +75,7 @@ export async function refState(
   throw new Error(`Reading ${ref} got HTTP ${answer.status}: ${JSON.stringify(answer.body)}`);
 }
 
-/**
- * Makes [param ref] point at [param sha], or finds it already does. A ref that exists at another
- * commit is refused, since moving it is not what was asked.
- */
+/** Makes [param ref] point at [param sha], or finds it already does. A ref at another commit is refused. */
 export async function createRef(
   ask: Ask,
   repository: string,

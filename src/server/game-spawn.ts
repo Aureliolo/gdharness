@@ -28,14 +28,9 @@ import { holdChildExit } from '../whole-exit.js';
 import { breakpointsForAGame } from './language-servers.js';
 import { noteTheLatestRun, servedBy } from './run-identity.js';
 
-/** How long past its exit a run's output is waited for when something else still holds its pipes. */
 const STREAMS_GRACE_MS = 2_000;
 
-/**
- * The engine started through the desktop helper, or null off Windows. On the hidden desktop when
- * [param onDesktop] names it, and otherwise on the desktop in use with a scratch folder of its own,
- * returned as `ownScratch` for the caller to remove.
- */
+/** Off Windows null. Without [param onDesktop] it runs on the desktop in use with a scratch folder, returned as `ownScratch` to remove. */
 function startedByHelper(
   godotPath: string,
   cmdArgs: string[],
@@ -77,16 +72,12 @@ function startedByHelper(
     );
     return { helped, ownScratch };
   } catch (error) {
-    // A helper that cannot be run throws here, before any exit is there to remove the folder after.
     discard(ownScratch);
     throw error;
   }
 }
 
-/**
- * A run for an engine whose helper the system would not run: ended before it began, with the reason
- * in its log and no process behind it, so the callers answer it as any start that failed.
- */
+/** Ended before it began, with the reason in its log, so callers answer it as any failed start. */
 function refusedStart(
   said: string,
 ): SpawnedGame & { readonly settled: Promise<void>; readonly stop: () => void } {
@@ -111,16 +102,11 @@ function refusedStart(
   };
 }
 
-/** How often the pid a helper writes for its engine is looked for. */
 const ENGINE_PID_WAIT_MS = 10;
 
 /**
- * The engine as a child process, with everything it prints read into a log as it comes.
- *
- * For the runs a caller is waiting on: a test tier, a boot check. These are held rather than
- * detached on purpose. The answer is the point of them, and an answer belongs to the call that
- * asked, so a server that goes away mid-run takes the only reader with it. Outliving it would
- * leave an engine nobody is reading and nobody will ever end.
+ * For runs a caller is waiting on. They are held rather than detached on purpose: the answer belongs to the call
+ * that asked, and an engine outliving its only reader would never be ended.
  */
 export async function spawnGame(
   server: GodotServer,
@@ -136,9 +122,8 @@ export async function spawnGame(
       throw new Error(`the engine could not be started: ${compiled}`);
     }
   }
-  // In one of the machine's engine slots, taken before the engine starts and given back once its
-  // log is whole, so the caller's own limit counts the engine's time and not the wait. [param
-  // project] is the project the run is of, which gives the slot its repository and priority.
+  // In one of the machine's engine slots, given back once the log is whole, so the caller's limit counts the
+  // engine's time and not the wait.
   const held = await slotForCall();
   try {
     const run = spawnHeld(
@@ -150,7 +135,6 @@ export async function spawnGame(
       log,
     );
     void run.settled.finally(held.release);
-    // The pid callers read is the engine's, which the helper writes down once it has started it.
     if (run.engineFiles !== undefined) {
       await engineKnown(run, run.engineFiles);
     }
@@ -164,7 +148,6 @@ export async function spawnGame(
   }
 }
 
-/** Waits until the helper has written the pid of [param run]'s engine, or has ended without. */
 async function engineKnown(run: SpawnedGame, files: HelperFiles): Promise<void> {
   while (run.exitCode === null && run.exitSignal === null) {
     const pid = helperPid(files.pid);
@@ -190,12 +173,10 @@ function spawnHeld(
 ): SpawnedGame & {
   readonly settled: Promise<void>;
   readonly stop: () => void;
-  /** The helper's files, for an engine it started on the desktop in use. */
   readonly engineFiles?: HelperFiles;
 } {
-  // Through the helper the child is the helper, and ending it would leave the engine running on a
-  // desktop nobody can see, so the helper is asked to end the engine instead. On Windows an
-  // engine on the desktop in use goes through the helper too, which puts it in its named job.
+  // Through the helper the child is the helper, so ending it would leave the engine running on a desktop
+  // nobody sees. The helper is asked to end the engine instead.
   const { helped, ownScratch } = startedByHelper(godotPath, cmdArgs, env, onDesktop);
   const exitFile = helped?.files.exit;
   const child =
@@ -213,8 +194,7 @@ function spawnHeld(
       helped.stop();
     }
   };
-  // The same reasoning at the other end of the call: a caller who cancelled is no longer the
-  // reader this run is held for, so it is ended with the call rather than at its own timeout.
+  // A caller who cancelled is no longer the reader this run is held for, so it ends with the call.
   const cancelled = callSignal();
   if (cancelled !== undefined) {
     const end = (): void => {
@@ -259,8 +239,7 @@ function spawnHeld(
     started.exitCode = exitFile === undefined ? whole(code) : helperExit(exitFile, whole(code));
     started.exitSignal = code === null ? signal : null;
     started.endedAt = Date.now();
-    // Read here, as the exit is seen: under Bun both streams close before it, and the folder the
-    // helper wrote its cause in is removed once they have. The exit code alone names nothing.
+    // Read as the exit is seen: under Bun both streams close before it, and the helper's folder is removed after.
     if (helped !== null && helperPid(helped.files.pid) === undefined) {
       const said = helperFailure(helped.files.error);
       if (said !== null) {
@@ -274,10 +253,8 @@ function spawnHeld(
     log.append('stderr', `${err.message}\n`);
     started.exitCode = -1;
   });
-  // The log is whole once both streams have closed, which Node does not promise by `exit`: the
-  // last lines can still be in the pipe, and they are the summary, the last case's failure, or
-  // the error a boot ended on. Two seconds past the exit at most, because a child the engine
-  // started and left running holds the pipe open for as long as it lives.
+  // The log is whole only once both streams close, which `exit` does not promise: the last lines are the
+  // summary or the boot error. Two seconds past the exit at most, since a child the engine left running holds the pipe.
   const settled = new Promise<void>((resolve) => {
     let open = 2;
     const done = (): void => {
@@ -312,7 +289,6 @@ function spawnHeld(
       discard(ownScratch);
     });
   }
-  // The same object the handlers above write the exit into, not a copy of it.
   return Object.assign(started, {
     settled,
     stop,
@@ -321,19 +297,9 @@ function spawnHeld(
 }
 
 /**
- * The engine as a process of its own, printing into a file this server reads rather than into
- * a pipe this server holds.
- *
- * For `editor_run start`, whose whole promise is a run that keeps going and keeps printing
- * while the caller does other things. The harness restarts this server whenever it likes, and
- * an ordinary child goes down with its parent: a bench forty minutes into a sweep was killed
- * twice in one session by a reconnect nobody asked for. Detaching is what makes the run the
- * operating system's rather than this process's.
- *
- * Its output goes to a file for that reason and one more. A pipe with no reader fills and then
- * blocks whatever is writing into it, so surviving the server down a pipe would only trade a
- * killed run for a wedged one. A file is read by offset whenever somebody asks, which is also
- * what leaves the bytes there for the next server to read.
+ * For `editor_run start`: the run keeps going and printing while the server is restarted, which kills an ordinary
+ * child. Output goes to a file, since a pipe with no reader fills and blocks the writer, and the file is read by
+ * offset by the next server.
  */
 export async function launchKeptGame(
   server: GodotServer,
@@ -347,23 +313,16 @@ export async function launchKeptGame(
   engineCalls: boolean,
   savesIn?: string,
 ): Promise<GodotProcess | { error: string }> {
-  // In one of the machine's engine slots, like every engine started for a call. The keeper takes
-  // the lock over once it has handed the game's pid back, and gives it back when the run ends,
-  // since the run outlives this server. So a started run leaves the lock to it, and one the keeper
-  // never took over names this server, which frees it by going.
+  // In an engine slot like every engine started for a call. The keeper takes the lock over once it has handed the
+  // pid back and frees it when the run ends. One the keeper never took over names this server, which frees it.
   const slot = await slotForCall();
-  // From the slot rather than the call, since the wait to announce is counted from here: counted
-  // from the call, a 24-minute wait for a slot spent the whole of it before the engine began.
+  // From the slot rather than the call, since the wait to announce is counted from here.
   const startedAt = Date.now();
   const transcript = openTranscript(startedAt);
-  // The keeper opens it again for the game. This server only ever reads it.
   closeSync(transcript.fd);
-  // Through a launcher and a keeper rather than as this server's child. The harness ends a server
-  // by killing its process tree at every reconnect, and a run spawned here went with it however
-  // detached it was. The keeper is the game's parent, writes its record and its exit, and is
-  // nobody's child here once the launcher has gone.
+  // Through a launcher and a keeper, since the harness kills this server's process tree at every reconnect,
+  // however detached. The keeper is the game's parent and writes its record and exit.
   const profile = profiled ? profilePath(transcript.path) : undefined;
-  // A profiled game is told so, and holds its start until the keeper's switch reaches it.
   const gameEnv = onTheSlot(
     profiled ? { ...(env ?? process.env), [PROFILE_FROM_START]: '1' } : (env ?? process.env),
     slot.lock,
@@ -420,7 +379,6 @@ export async function launchKeptGame(
   };
 }
 
-/** The profile fields of a kept run's launch record: none for a run that is not profiled. */
 function profileOfAKeptRun(
   profile: string | undefined,
   engineCalls: boolean,
@@ -431,29 +389,20 @@ function profileOfAKeptRun(
   };
 }
 
-/** The keeper the run note names for the game launched as [param pid], when it names one. */
 function keeperOfTheLaunch(
   projectPath: string,
   savesIn: string | undefined,
   startedAt: number,
   pid: number,
 ): string | undefined {
-  // Written by the keeper before it handed the pid back.
   const noted = readRunRecord(projectPath, undefined, savesIn);
-  // Or the note of a game that has already restarted itself, which names the keeper all the same.
   return noted?.startedAt === startedAt &&
     (noted.pid === pid || (noted.restartedFrom ?? []).some((one) => one.pid === pid))
     ? noted.keeper
     : undefined;
 }
 
-/**
- * Read whatever the run has printed since this was last asked.
- *
- * By offset rather than by watching, because the file is written by a process this server may
- * not have started and may not have been running when the lines were printed. Reading from
- * where it left off is the same act whether the run is this server's or one it has picked up.
- */
+/** By offset, since the file may be written by a process this server did not start, before it was running. */
 export function drainTranscript(game: GodotProcess): void {
   if (game.transcript === null) {
     return;
@@ -462,8 +411,7 @@ export function drainTranscript(game: GodotProcess): void {
   try {
     handle = openSync(game.transcript, 'r');
   } catch {
-    // A transcript that is not there yet, or has been swept: neither is worth failing a read
-    // of the log over, and both answer the same as a run that has printed nothing.
+    // A missing or swept transcript answers as a run that printed nothing.
     return;
   }
   try {

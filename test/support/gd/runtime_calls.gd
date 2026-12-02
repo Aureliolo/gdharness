@@ -1,8 +1,6 @@
 extends SceneTree
-## A step written as a call in a path is a read. A find with property "queue_free()" freed every
-## node it matched, and a wait on a method that advances the game called it once a frame and then
-## said the game had reached the state the wait drove it to. The engine marks its reading methods
-## const. A game's own methods are judged by what they declare they return.
+## A step written as a call in a path is a read. The engine marks its reading methods const, and a
+## game's own methods are judged by what they declare they return.
 
 const Checked = preload("checked.gd")
 const Runtime = preload("res://addons/gdharness_runtime/runtime_autoload.gd")
@@ -82,8 +80,7 @@ var game: Node
 
 
 func _init() -> void:
-	# Announced somewhere private, so the fixture does not look like a game to a server running
-	# on this machine.
+	# Announced somewhere private, so a server on this machine does not mistake it for a game.
 	OS.set_environment(
 		"GDHARNESS_RUNTIME_DIR",
 		OS.get_temp_dir().path_join("gdharness-calls-%d" % OS.get_process_id())
@@ -115,7 +112,6 @@ func _run() -> void:
 	await _check_each_returned_object_is_read()
 
 	node._cleanup()
-	# Not checked: the directory is gone either way by the time the fixture tears itself down.
 	var _removed: Error = DirAccess.remove_absolute(OS.get_environment("GDHARNESS_RUNTIME_DIR"))
 	if failures.is_empty():
 		print(JSON.stringify({ "ok": true }))
@@ -182,11 +178,9 @@ func _read(path: String, property: String) -> Dictionary:
 	return await node._execute_command("get_property", { "path": path, "property": property })
 
 
-## #896: an engine method that reads takes literal arguments in a path, so a control's theme is read
-## where it is drawn. A game's method is given none, since nothing marks one as only reading, and an
-## engine method the engine does not mark as reading is refused with arguments as without. Some
-## reads go unmarked too, get_tree_string() among them, so the refusal claims only the missing mark
-## and names the tool that calls the method anyway.
+## An engine method that reads takes literal arguments in a path. A game's method is given none,
+## since nothing marks it as reading. Some reads go unmarked (get_tree_string()), so the refusal
+## claims only the missing mark and names the tool that calls it anyway.
 func _check_reading_calls_take_literal_arguments() -> void:
 	var card: PanelContainer = PanelContainer.new()
 	card.name = "Card"
@@ -208,8 +202,6 @@ func _check_reading_calls_take_literal_arguments() -> void:
 	var spacing: Dictionary = await _read("/root/Column", 'get_theme_constant("separation")')
 	if spacing.get("type") != "property" or spacing.get("value") != 9:
 		_fail("a theme constant is read the same way: %s" % str(spacing))
-	# A colon inside a quoted argument is part of the argument, not a step: a node path with a
-	# property after it, which get_node resolves by its names alone.
 	var named: Dictionary = await _read("/root/Game", 'get_node("/root/Card:size"):name')
 	if named.get("type") != "property" or str(named.get("value")) != "Card":
 		_fail("a quoted argument holding a colon is one argument: %s" % str(named))
@@ -225,7 +217,6 @@ func _check_reading_calls_take_literal_arguments() -> void:
 
 	var refusals: Dictionary[String, String] = {
 		"charged(1)": "is the game's own",
-		# Its argument is optional, so only the rule about a game method given arguments refuses it.
 		"boosted(2)": "is the game's own",
 		'set("day", 5)': "is not one the engine marks as only reading",
 		'set_name("Renamed")': "is not one the engine marks as only reading",
@@ -258,8 +249,7 @@ func _check_reading_calls_take_literal_arguments() -> void:
 	await process_frame
 
 
-## #897: a call answering an object reads it in the same answer when asked, every variable its
-## script declares or the paths named, and says what it could not read rather than refusing.
+## A call answering an object reads it in the same answer, and says what it could not read.
 func _check_a_returned_object_is_read() -> void:
 	var whole: Dictionary = await node._execute_command(
 		"call_method",
@@ -301,8 +291,8 @@ func _check_a_returned_object_is_read() -> void:
 		_fail("arguments in the brackets of the method called are refused: %s" % str(bracketed))
 
 
-## #1231: a call answering a list or a dictionary of records reads each record in the same answer,
-## and the id beside a returned object is its instance id, whatever the record calls id.
+## A call answering a list or dictionary of records reads each record, and the id beside a
+## returned object is its instance id, whatever the record calls id.
 func _check_each_returned_object_is_read() -> void:
 	var listed: Dictionary = await node._execute_command(
 		"call_method", { "path": "/root/Game", "method": "records", "properties": ["id"] }
@@ -346,8 +336,7 @@ func _check_each_returned_object_is_read() -> void:
 				% str(keyed)
 			)
 		)
-	# A key 7 and a key "7" are one key once both are text, so a dictionary whose keys are not all
-	# text is read in the shape result gives it, as entries.
+	# Keys 7 and "7" are one key as text, so a dictionary with non-text keys is read as entries.
 	var mixed: Dictionary = await node._execute_command(
 		"call_method", { "path": "/root/Game", "method": "priced", "properties": ["worth", "nope"] }
 	)
@@ -382,7 +371,6 @@ func _check_each_returned_object_is_read() -> void:
 		_fail("a list holding no object says so: %s" % str(numbers))
 
 
-## The text of a whole number in an answer, which comes tagged once a double cannot hold it.
 static func _whole(answered: Variant) -> String:
 	if answered is Dictionary:
 		var tagged: Dictionary = answered

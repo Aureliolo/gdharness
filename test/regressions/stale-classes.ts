@@ -35,12 +35,8 @@ import { reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
 /**
- * Whether the engine's class list has fallen behind the scripts, read from files alone.
- *
- * Godot fixes its global class list when it starts, so a game launched after a `class_name` was
- * written dies at its first screen. editor_run asks this before every run and rebuilds the cache
- * when the answer is not empty, which is why it must cost no engine and must not answer "current"
- * for a cache recording the right name at the wrong path.
+ * Whether the engine's class list has fallen behind the scripts, read from files alone. It must
+ * cost no engine and must not answer "current" for a cache with the right name at the wrong path.
  */
 export function testStaleClassesAreReadFromDisk(): void {
   const sandbox = mkdtempSync(join(tmpdir(), 'gdharness-class-cache-'));
@@ -80,12 +76,8 @@ export function testStaleClassesAreReadFromDisk(): void {
 }
 
 /**
- * The staleness no file on disk records: the editor is the one that has fallen behind.
- *
- * A class declared in a script and listed in the cache passes every check above, and the editor
- * can still be unable to resolve it, because its scan skipped a file another engine had already
- * imported. So the reading that matters is against the list the editor is holding, and a project
- * where the disk is entirely correct has to come back with the class named rather than empty.
+ * The staleness no file records: the editor's own list has fallen behind. A project whose disk is
+ * entirely correct must come back with the class named, not empty.
  */
 export function testClassesAnEditorIsNotHolding(): void {
   const sandbox = mkdtempSync(join(tmpdir(), 'gdharness-editor-classes-'));
@@ -176,34 +168,8 @@ export function testClassesAnEditorIsNotHolding(): void {
 }
 
 /**
- * Everywhere that names the cure for an editor gone blind to a class names the cheap one first.
- *
- * The cure is `editor_rescan` on its own. A restart also works and costs somebody their window, so
- * both are named and the order matters.
- *
- * This check used to enforce the opposite, and that is the part worth keeping. It required all three
- * places to say "change the declaring script, then rescan", because that was what one downstream
- * report had measured. The report was retracted: its rescans had answered before the scan started,
- * which is a timing this tool no longer has. Meanwhile a fixture here asserted the rescan alone is
- * the cure and failed when the rescan was removed, on three platforms, and a second project
- * reproduced that against its own case in 203ms.
- *
- * So the suite held one answer while the suite held the other, and this check is why the wrong
- * sentence survived being corrected everywhere else: it defended it in three files. A test that
- * encodes a claim keeps the claim alive after the evidence for it is gone, which is worse than
- * having no test, because it takes a deliberate act to overrule.
- *
- * Then it missed a fourth place for a release, and the way it missed it is the second half of the
- * lesson. It gathered lines of source containing `editor_launch restart` and matched each line for
- * the claim. The skill's *Editing* paragraph said "Change the declaring script, or restart the
- * editor": not that phrase, so never gathered, and split across two source lines at "Change the",
- * so a line could not have held it anyway. A downstream session read it in the installed SKILL.md,
- * which is where every session reads it first. The check was reading ingredients, and the file a
- * caller receives is assembled from them in a shape no line of source has.
- *
- * So the skill and the tool reference are rendered here, whole, the way `setup` writes them, and
- * the claim is matched across whitespace rather than within a line. The source lines are still
- * read for the answers built at run time, which no rendering reaches without an editor.
+ * Everywhere that names the cure for an editor blind to a class names `editor_rescan` before a
+ * restart. The skill and tool reference are rendered whole and matched across whitespace.
  */
 export function testTheCureIsWrittenWhole(): void {
   const rescan = toolSpec('editor_rescan')?.description ?? '';
@@ -267,27 +233,8 @@ export function testTheCureIsWrittenWhole(): void {
 }
 
 /**
- * Every place that chooses a remedy for a class the editor cannot see leads with the scan, and every
- * place that describes what the scan does to the cache says it is rebuilt.
- *
- * `testTheCureIsWrittenWhole` holds one claim, that nothing sends a caller to edit correct source,
- * and the game-b session found two neighbours it cannot see by construction because each is a
- * different claim. The skill said the scan drops an unresolved class out of the cache and *the next
- * fresh engine, CI run or clone starts from the narrower one*, while the rescan description beside
- * it says the loss is named under `cacheLost`, the cache is rebuilt, and nothing inherits the short
- * file: the skill described the fault the tool fixes as the tool's behaviour, and a session reading
- * it would refuse a scan the reference says to make. And `script_diagnostics` ended by saying a
- * stale type *needs* `editor_launch restart` and a missing class *needs* `project_import
- * refresh_classes`, while the notes a caller receives lead with `editor_rescan` for both. The
- * description is what a session reads before any call, so it booted a headless engine beside a
- * running bench for the state the note was rewritten to keep it from.
- *
- * Held as claims rather than sentences. Which remedy is first is read off where each remedy's name
- * first appears, so a rewording that keeps the order passes and one that moves the restart or the
- * headless pass ahead of the scan fails, whatever words it uses. The rescan's own description is
- * left out of the ordering, since it names itself as "this call" rather than by its tool name, and
- * is held by its own sentence in the case above. The cache claim is held on the skill's *Editing*
- * section, as the field the answer carries and as an absence beside it.
+ * Every place that chooses a remedy for a class the editor cannot see leads with the scan, and says
+ * the cache is rebuilt. Which remedy is first is read off where each name first appears.
  */
 export function testEveryRemedyLeadsWithTheScan(): void {
   const remedies = ['editor_rescan', 'editor_launch restart', 'project_import refresh_classes'] as const;
@@ -351,16 +298,8 @@ export function testEveryRemedyLeadsWithTheScan(): void {
 }
 
 /**
- * The note a caller reads when the editor is reporting against an older copy names the call that
- * rebuilds it, and names the script to point it at.
- *
- * This is the answer that arrives at the moment the fault fires, and for three releases it offered a
- * scan that works one time in five, a dependency to go and touch, and a restart, while the call
- * built for exactly this went unmentioned. A remedy nothing reaches is not shipped.
- *
- * Held over the rendered note rather than over the source that builds it: the sentence is assembled
- * from parts, so no line of the file contains it and a check reading lines would report nothing
- * wrong about a note that said nothing at all.
+ * The note for an editor reporting against an older copy names the call that rebuilds it and the
+ * script to point it at. Held over the rendered note, since the sentence is assembled from parts.
  */
 export function testTheStaleNoteNamesTheCallThatRebuildsTheCopy(): void {
   const bell: Contradicted = {
@@ -376,12 +315,8 @@ export function testTheStaleNoteNamesTheCallThatRebuildsTheCopy(): void {
   assert.match(alone, /methodsAdded and constantsAdded/, 'and the reading that says the rebuild happened');
   assert.match(alone, /editor_launch restart/, 'with the restart kept as the one that always worked');
   assert.match(alone, /depend on no other global class/, 'and no lever invented where there is none');
-  // The reload is offered without being credited with the clearing, and the note now says why
-  // rather than hedging: testAMethodAddedToAnAnalysedTypeIsPickedUp in the editor tier takes both
-  // readings in one window and finds the analyser resolving a call to a newly added method while
-  // the built copy of that script has not got it. One stale and one current at the same moment is
-  // two objects. This assertion held "is not known to be what clears these" until that reading
-  // existed, and changing it took measuring the thing rather than rewording the sentence.
+  // The reload is offered without being credited with the clearing. The editor tier shows the
+  // analyser resolving a new method while the built copy lacks it, so they are two objects.
   assert.match(alone, /the analyser resolved a call to a newly added method/, 'the divergence is stated');
   assert.match(alone, /is not what clears these\. The scan is/, 'and the reload is not credited with it');
   assert.match(
@@ -389,10 +324,8 @@ export function testTheStaleNoteNamesTheCallThatRebuildsTheCopy(): void {
     /where this turns up/,
     'and the empty lever says why it is empty, since a leaf type is where the fault is easiest to make',
   );
-  // Every figure quoted is of the tool as it is now. One clearing in five attempts was taken
-  // against a version where the rescan answered before the scan had started, so it measures that
-  // timing rather than a scan, and beside the current readings it argued the opposite of what the
-  // current readings say. The project that took those five is the one that noticed.
+  // Every figure quoted is of the tool as it is now. An older timing answered the rescan before
+  // the scan had started, so its readings argued the opposite.
   assert.match(alone, /since the scan timing was fixed/, 'the readings are of the tool as it is now');
   assert.doesNotMatch(alone, /one of five/, 'and the count of the old timing is not quoted as the new');
   assert.doesNotMatch(alone, /measured here/, 'nor is anybody else’s reading claimed as this bench’s');
@@ -450,17 +383,8 @@ export function testTheStaleNoteNamesTheCallThatRebuildsTheCopy(): void {
 }
 
 /**
- * The note for a class the cache has not got says which remedy starts an engine.
- *
- * It named `project_import refresh_classes` alone, which is correct and is a headless engine pass.
- * A project running a bench or a fan-out may forbid a second engine against the same project, so in
- * the one situation where this fault is most likely the note pointed at the remedy that cannot be
- * used and said nothing about the one that can. Measured in a second project: `editor_rescan`
- * cleared it in 314ms with 31 workers still importing, and the fan-out finished unharmed.
- *
- * The scan is offered with its own limit rather than as the better answer, because a file another
- * engine has already imported reads as settled and the walk skips it. Availability and correctness
- * are different questions and the note now answers both.
+ * The note for a class the cache has not got says which remedy starts an engine. The scan is offered
+ * with its own limit, since a file another engine already imported reads as settled and is skipped.
  */
 export function testTheUncachedNoteSaysWhichRemedyStartsAnEngine(): void {
   const note = uncachedClassNote(['ProbeStale']);
@@ -479,17 +403,9 @@ export function testTheUncachedNoteSaysWhichRemedyStartsAnEngine(): void {
 }
 
 /**
- * A restart waits for the editor to say who it is, not merely to connect.
- *
- * The socket connects first and the addon's version, the editor's pid and its ports arrive a moment
- * later with `godot_ready`. Waiting only for the connection read that gap as the restart being
- * done: the answer came back with no version and no pid, `addonIsStale` compared undefined against
- * the shipped version and said true, and the note told the caller to restart a healthy editor
- * again. Reported downstream on a restart onto the current addon, and it cost them nothing only
- * because they call `editor_status` after a restart out of a habit an earlier issue gave them.
- *
- * Held here rather than in the editor tier because that tier cannot reach it: its editor is
- * headless, a headless editor refuses to restart, and the refusal is what that case asserts.
+ * A restart waits for the editor to say who it is, not merely to connect: the version, pid and ports
+ * arrive with `godot_ready` after the socket. Held here, since the editor tier's headless editor
+ * refuses to restart.
  */
 export function testARestartWaitsForTheEditorToSayWhoItIs(): void {
   const startedAt = Date.now() - 5_000;
@@ -520,11 +436,8 @@ export function testARestartWaitsForTheEditorToSayWhoItIs(): void {
 }
 
 /**
- * A version mismatch sends the reader at whichever half is actually behind.
- *
- * Both directions happen, and the second is the one that got told to do the wrong thing: upgrading
- * a project mid-session writes the new addon while the harness carries on spawning the server it
- * already started, so the editor holds the newer half and restarting it widens the gap.
+ * A version mismatch sends the reader at whichever half is behind. A mid-session upgrade leaves the
+ * editor on the newer half, where a restart widens the gap.
  */
 export function testTheStaleHalfIsNamedCorrectly(): void {
   const ours = 'a'.repeat(64);
@@ -562,15 +475,9 @@ export function testTheStaleHalfIsNamedCorrectly(): void {
 }
 
 /**
- * Whether an editor is stale is a question about the code it loaded, not the number on it.
- *
- * The version moves on every release and the editor addon mostly does not. Compared by version,
- * 1.0.12, which changed no addon file, called every editor stale on every answer and told it to
- * restart into the same code. The upgrade command said the same, and a downstream project was
- * told by gdharness to take a restart that its own release notes said it did not need.
- *
- * The digest is taken over both editor plugins and nothing else, because the runtime addon is
- * loaded by a game from disk each time it starts and is never the editor's to be behind on.
+ * Whether an editor is stale is a question about the code it loaded, not the version number, which
+ * moves on releases that change no addon file. The digest covers the two editor plugins only, since
+ * a game loads the runtime addon from disk on each start.
  */
 export function testStalenessIsTheEditorCodeNotTheVersion(): void {
   const same = 'a'.repeat(64);
@@ -626,11 +533,8 @@ export function testStalenessIsTheEditorCodeNotTheVersion(): void {
 
 /**
  * A server greeted by an editor on an older version and the shipped editor code calls it current.
- *
- * The other half of the case above, through the bridge: the digest has to arrive in the greeting,
- * be kept, and be compared against what this server's own bundle ships, which is a different copy
- * of the addons from the source tree the case above hashes. A second editor greeting with a
- * digest that is not the shipped one is the positive: the same server calls that one stale.
+ * The digest must arrive in the greeting and match this bundle's own copy of the addons. A greeting
+ * with another digest is the positive.
  */
 export async function testAnEditorOnTheShippedCodeIsNotCalledStale(): Promise<void> {
   const statusFor = async (addonDigest: string, onDisk?: string): Promise<unknown> => {
@@ -742,18 +646,9 @@ export async function testAnEditorOnTheShippedCodeIsNotCalledStale(): Promise<vo
 }
 
 /**
- * A diagnostic the file contradicts is read out of the message and checked, rather than passed on.
- *
- * Adding a method to an existing `class_name` leaves the language server handing dependents the
- * type it analysed at startup, so every caller is told the method is not present on the inferred
- * type while `script_info symbols` lists it from that same server at the same moment. Three files
- * reported it, against a method that compiles, and the answer said nothing to separate it from a
- * real finding. What makes that expensive is not the wrong answer: it is that getting past it means
- * deciding the tool is wrong, and that decision is cheaper the second time.
- *
- * Both halves are asserted because the reporting is only worth having if it is right in both
- * directions. Naming a genuine finding as contradicted is worse than silence, so the method that is
- * absent has to come back absent from the same reading that finds the one that is present.
+ * A diagnostic the file contradicts is read out of the message and checked, not passed on. Adding a
+ * method to a `class_name` leaves the language server on the type it analysed at startup. Both
+ * directions are asserted, since a genuine finding named as contradicted is worse than silence.
  */
 export function testADiagnosticTheFileContradictsIsNamed(): void {
   const present = missingMemberIn(
@@ -899,16 +794,7 @@ export function testADiagnosticTheFileContradictsIsNamed(): void {
 
 /**
  * An enum member or a constant the diagnostics deny and the file declares is named too, with the
- * reload as the remedy.
- *
- * Godot says `Cannot find member "X" in base "Class.Enum"` for these, which nothing read, so game-b
- * got a red diagnostic about an enum member against a declaring file that had it, with
- * no contradictedByTheFile and no staleAnalysis, and the one remedy that cleared it went unnamed.
- * The messages below are the engine's own wording, taken from a headless 4.7.2 editor asked about a
- * member and a constant that exist nowhere.
- *
- * Both directions again. A value that is only in a comment, only in another enum, or only named in
- * a body is not a declaration, and a base that is an inner class rather than an enum claims nothing.
+ * reload as the remedy. A value only in a comment or another enum is no declaration.
  */
 export function testAStaleEnumMemberIsNamed(): void {
   assert.deepEqual(
@@ -986,10 +872,8 @@ export function testAStaleEnumMemberIsNamed(): void {
     assert.equal(declaresMember(token, classMember(member)), false, `${member} is not declared on the class`);
   }
 
-  // The class is asked only for what it holds itself, and only at its own top level. Each of these is
-  // Godot 4.7.2's correct answer about a current file, so none may be called stale: a plain var and a
-  // signal read off the class, and a constant, a static function and enums declared only in an inner
-  // class, one sharing the name of a top-level enum whose values are different and one with no name.
+  // Godot 4.7.2 answers correctly about these current files, so none may be called stale: members
+  // read off the class, and constants, functions and enums declared only in an inner class.
   const peal = [
     'class_name Peal',
     'extends RefCounted',
@@ -1134,13 +1018,8 @@ export function testAStaleEnumMemberIsNamed(): void {
 
 /**
  * A static function the diagnostics deny and the file declares is named once, as called on the
- * class.
- *
- * On the default warnings Godot says only `Static function "nope()" not found in base "Peal"`, which
- * nothing read. A project met exactly that about `Parts.first()`. Where the unsafe method
- * access warning is raised to an error, the same call is also denied as a method of the inferred
- * type, and the two are one member rather than two entries with two remedies. Both wordings are the
- * engine's, taken from a headless 4.7.2 editor, and both orders are asserted since nothing fixes it.
+ * class. Where the unsafe method access warning is an error the same call is also denied as a method
+ * of the inferred type, and the two are one member. Both orders are asserted.
  */
 export function testAStaleStaticFunctionIsNamed(): void {
   const staticDenial = 'Static function "first()" not found in base "Parts".';
@@ -1229,16 +1108,9 @@ export function testAStaleStaticFunctionIsNamed(): void {
 }
 
 /**
- * A reload that did not compile says whether the copy the editor holds survived it, and what it
- * lost when it did not.
- *
- * game-b's reload of a script answered "error 43" and nothing else, and the next reload found
- * the held copy with one method of the eleven it had held for days, so nobody could tell whether the
- * failed reload had done it. The branches the editor tier cannot reach are rendered here: a copy
- * that changed, the file naming no class, an editor that gave no name for its error, a copy the
- * editor could not compile again from its old text, and an addon that does not say whether it did.
- * Only the copy compiled again is said to be as it was: a failed compile leaves it unusable while
- * its member lists read as before, so the lists alone cannot say so.
+ * A reload that did not compile says whether the held copy survived and what it lost. Renders the
+ * branches the editor tier cannot reach. Only a copy compiled again is said to be as it was, since a
+ * failed compile leaves it unusable while its member lists read as before.
  */
 export function testAFailedReloadSaysWhatItKept(): void {
   const reloaded: FailedReload = {
@@ -1305,17 +1177,9 @@ export function testAFailedReloadSaysWhatItKept(): void {
 }
 
 /**
- * What a stale type depends on, which is the lever rather than a detail.
- *
- * Measured against a real editor by the project that reproduces the fault: a held copy of a type is
- * refreshed when one of its own dependencies changes, and not when it changes itself. With a
- * dependent stuck on a new method through four rescans, adding a method to a third class the stale
- * type holds cleared it on the next rescan. So the useful thing to hand a caller is the list of
- * files worth touching, and nothing in the engine will say what they are.
- *
- * Read by name against the class list rather than by parsing GDScript. A name in a comment or a
- * string can match, which costs one wasted touch on a file that was already fine. Missing one costs
- * a restart, so the loose direction is the cheap one and is chosen deliberately.
+ * What a stale type depends on is the lever: a held copy is refreshed when one of its dependencies
+ * changes, not itself. Read by name against the class list, so a name in a comment can match. That
+ * costs one wasted touch, where a miss costs a restart.
  */
 export function testWhatAStaleTypeDependsOnIsNamed(): void {
   const known = new Map([
@@ -1356,31 +1220,17 @@ export function testWhatAStaleTypeDependsOnIsNamed(): void {
 }
 
 /**
- * A class the editor still holds after its script is gone, which is the dangerous direction.
- *
- * Deleting a script with a `class_name` and rebuilding rewrites the cache without it and reports it
- * `removed`, which is true of the file for exactly as long as the editor leaves it alone. The editor
- * has not noticed, writes its own list back over the cache, and the entry returns pointing at a
- * script that is gone: the next engine to walk `get_global_class_list()` dies on "File not found" in
- * a project nobody has touched since. That is a red suite on a change that could not have caused it.
- *
- * A rescan does not clear this one. It picks up a class that has appeared and does not drop one that
- * has gone, so the two directions of the same fault need different answers and only one was given.
- *
- * Both directions are asserted here because each is the other's control: a project where both are
- * empty would satisfy a one-sided test of whichever happened to be empty.
+ * A class the editor still holds after its script is gone. A rebuild reports it `removed`, then the
+ * editor writes its own list back and the entry returns, so the next engine dies on "File not found".
+ * A rescan does not drop it. Both directions are asserted, each the other's control.
  */
 export function testAClassTheEditorHoldsAfterItsScriptIsGoneIsNamed(): void {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-held-'));
   try {
     writeFileSync(join(project, 'kept.gd'), 'class_name Kept\nextends Node\n');
     writeFileSync(join(project, 'plain.gd'), 'extends Node\n');
-    // Annotations share the line with what they annotate. `@abstract class_name X` is one line in
-    // Godot 4.5 and later, and a scanner anchored on `class_name` alone reads it as no declaration
-    // at all: a project with gdUnit4 in it had 23 abstract classes reported as declared nowhere,
-    // with the answer telling the caller to restart the editor to drop them, and every one was on
-    // disk. The engine-side scanner strips annotations first, which is why the cache itself was
-    // never short of them and only the report was wrong.
+    // `@abstract class_name X` shares one line. A scanner anchored on `class_name` alone reads it as
+    // no declaration. The engine-side scanner strips annotations first.
     writeFileSync(join(project, 'assert.gd'), '@abstract class_name GdUnitAssert\nextends RefCounted\n');
     writeFileSync(join(project, 'stage.gd'), '@tool @abstract class_name IGdUnitExecutionStage\n');
     writeFileSync(join(project, 'iconed.gd'), '@icon("res://icon.svg") class_name Iconed\nextends Node\n');
@@ -1419,19 +1269,9 @@ export function testAClassTheEditorHoldsAfterItsScriptIsGoneIsNamed(): void {
 }
 
 /**
- * A class the editor cannot resolve is separated from one the cache has not got, because the
- * remedies differ.
- *
- * The same staleness reaches a caller in a second shape that mentions no inferred type at all: two
- * brand new `class_name`s came back as "Could not find base class" and "not declared in the current
- * scope", so the check that reads an inferred type out of a message finds nothing in them. Whether
- * the project declares the class is what makes those diagnostics wrong, and whether the class cache
- * lists it is what decides the answer: a launched game reads that cache, which is why the game ran
- * and resolved both classes while the editor's diagnostics denied they existed.
- *
- * Asserted as the two groups rather than one list, since telling a caller only "it is declared"
- * leaves them to work out which of `refresh_classes` and a restart they need, which is the ten
- * minutes this is meant to remove.
+ * A class the editor cannot resolve is separated from one the cache has not got, since the remedies
+ * differ. New classes come back as "Could not find base class" with no inferred type in the message.
+ * Asserted as two groups, so the caller need not work out which remedy they need.
  */
 export function testAClassTheEditorHasNotLoadedIsToldApartFromOneTheCacheLacks(): void {
   for (const message of [

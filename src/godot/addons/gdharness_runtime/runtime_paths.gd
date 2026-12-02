@@ -9,12 +9,9 @@ const GdhSerialisation = preload("serialisation.gd")
 const GdhValues = preload("runtime_values.gd")
 ## What the server is told raised the errors a read makes, as it is for a debugger call.
 const READ_MARK: String = "path read"
-## The calls a path makes on a list or a map: those that take no arguments and change nothing.
-##
-## Named rather than asked of the engine, because asking about a method a list does not have logs an
-## error into the game's output, and a typo in a path is not the game's error. The ones that change
-## what they are called on, such as clear(), sort() and pop_back(), are left out: a path is how a
-## read and a wait reach what they read, and a wait asks many times.
+## The calls a path makes on a list or a map: those that take no arguments and change nothing. Named
+## rather than asked of the engine, since asking about a method a list lacks logs an error into the
+## game's output. Mutators are left out, as a wait asks many times.
 const LIST_CALLS: Array[String] = [
 	"size",
 	"is_empty",
@@ -51,11 +48,11 @@ const MAP_CALLS: Array[String] = [
 	"get_typed_value_class_name",
 	"get_typed_value_script",
 ]
-## The calls a path makes on a packed list, which has fewer than a list: measured on 4.7.2, it has
-## no front(), back(), max(), min() or hash().
+## The calls a path makes on a packed list, which has fewer than a list: no front(), back(), max(),
+## min() or hash().
 const PACKED_CALLS: Array[String] = ["size", "is_empty", "duplicate"]
 ## What a packed list of bytes answers beside those, read as another list or as text. It has no
-## to_byte_array(), which every other packed list has.
+## to_byte_array().
 const BYTE_CALLS: Array[String] = [
 	"to_int32_array",
 	"to_int64_array",
@@ -65,10 +62,9 @@ const BYTE_CALLS: Array[String] = [
 	"get_string_from_utf32",
 	"hex_encode",
 ]
-## The methods a list, a map and a packed list have that change what they are called on, as the
-## engine's API marks them, and those that read it given arguments. A path makes neither, and a call
-## refused for one is pointed at a write or a whole read instead of at an element, since a method of
-## the list itself was the aim.
+## The methods a list, a map and a packed list have that change what they are called on, and those
+## that read it given arguments. A path makes neither, and a call refused for one points at a write
+## or a whole read.
 const LIST_CHANGES: Array[String] = [
 	"clear",
 	"assign",
@@ -139,8 +135,7 @@ const PACKED_CHANGES: Array[String] = [
 ]
 const PACKED_READS: Array[String] = ["get", "has", "slice", "bsearch", "find", "rfind", "count"]
 ## The calls a path makes on a string. A word that looks right and does not match is told apart by
-## its code points, "label:text:to_utf32_buffer():to_int32_array()", which show a non-breaking space
-## as 160 where the answer's JSON shows a space.
+## its code points, "label:text:to_utf32_buffer():to_int32_array()".
 const STRING_CALLS: Array[String] = [
 	"length",
 	"is_empty",
@@ -155,7 +150,6 @@ const STRING_CALLS: Array[String] = [
 	"to_utf8_buffer",
 	"to_utf32_buffer",
 ]
-## The packed lists, which a game keeps names and points in as often as it keeps them in an Array.
 const PACKED: Array[int] = [
 	TYPE_PACKED_BYTE_ARRAY,
 	TYPE_PACKED_INT32_ARRAY,
@@ -168,10 +162,9 @@ const PACKED: Array[int] = [
 	TYPE_PACKED_COLOR_ARRAY,
 	TYPE_PACKED_VECTOR4_ARRAY,
 ]
-## The calls a path makes on a vector, a colour, a rectangle or a transform, by its type: those that
-## take no arguments, as the engine has them on 4.7.2. Named for the reason the list calls are, and
-## none can change what it is called on, since such a value is a copy wherever it is read from. A
-## wait for something to come to rest reads "linear_velocity:length()".
+## The calls a path makes on a vector, a colour, a rectangle or a transform, by type: those that
+## take no arguments. Named for the reason the list calls are. None can change what it is called on,
+## since such a value is a copy wherever it is read from.
 const VALUE_CALLS: Dictionary = {
 	TYPE_VECTOR2:
 	[
@@ -272,45 +265,16 @@ const VALUE_CALLS: Dictionary = {
 	["abs", "is_finite", "get_center", "get_volume", "get_longest_axis", "get_shortest_axis"],
 	TYPE_PROJECTION: ["inverse", "determinant"],
 }
-## The calls an empty list has nothing to answer, which the engine reports as an error when asked.
+## Calls the engine reports as an error on an empty list.
 const NEEDS_AN_ELEMENT: Array[String] = ["front", "back", "pick_random"]
-## Said after every call a path refuses for doing something rather than reading.
 const READS_ONLY: String = (
 	", and a path, which a wait reads every frame, only calls methods that read"
 )
 
 
-## What [param reaching] names something on, which is the node itself until the name has a colon
-## in it, and the last name along that path.
-##
-## A game's state does not sit on nodes, it hangs off them: the speed of the clock is a property of
-## a [RefCounted] held by a [RefCounted] held by the root, and that is what an agent asks about.
-## What a game does hangs off them the same way, so the last name is a property to read, a property
-## to write or a method to call, and the walk to it is one walk.
-##
-## Colons, because that is the separator [method Object.get_indexed] already takes. Walked a step
-## at a time rather than handed to that method, which answers null for a path that goes wrong
-## halfway along and for one that ends on null.
-##
-## A step written as a call, "get_viewport()", calls a method of that name and walks into what it
-## returned. Some of what hangs off a node is only reachable by asking: which control holds the
-## focus is a question for the viewport a control is in, and the viewport is a method's answer
-## rather than a property. Spelled with the brackets so a reader sees a call where one happens, and
-## so a method can never shadow a property of the same name. A list or a map answers the calls that
-## read it, "board:size()" or "inbox:keys()", listed in [constant LIST_CALLS] and
-## [constant MAP_CALLS]. An engine method that reads takes literal arguments in the brackets,
-## "get_theme_stylebox(\"panel\"):content_margin_top", since what a control's theme gives it is only
-## reachable by naming what is asked for. See [method arguments_of].
-##
-## A step into a vector, a colour, a rectangle or a transform reads one of its components,
-## "size:x" or "global_transform:origin:y", by the names GDScript gives them. See
-## [method GdhSerialisation.components_of]. It answers the calls in [constant VALUE_CALLS] too,
-## "linear_velocity:length()".
-##
-## Answers with a `message` instead when a step along the way is not there or holds something that
-## is not an object, naming the step rather than the whole path: "/root/Main:_game has no property
-## clocks" is a typo found, and "no property _game:clocks:speed" is a puzzle. Answers `chain` as
-## well, each holder walked through and the step taken off it, for [method write_back].
+## Walks [param reaching] from [param node] a step at a time, split at colons, since get_indexed
+## answers null for a path that goes wrong halfway. A call step, "get_viewport()", walks into its
+## answer. Answers a `message` naming the step not there, else `chain` for [method write_back].
 static func walk_to(node: Object, node_path: String, reaching: String) -> Dictionary:
 	var parts: PackedStringArray = steps_of(reaching)
 	var holder: Variant = node
@@ -336,17 +300,9 @@ static func walk_to(node: Object, node_path: String, reaching: String) -> Dictio
 	return { "holder": holder, "name": parts[parts.size() - 1], "called": called, "chain": chain }
 
 
-## The object [param given] names for a method's argument, as `{"object": ...}`, or as
-## `{"message": ...}` saying why it names none.
-##
-## A colon path read from [param node], the node the call was made on, the way the method's own
-## path is: "_league:store:_items:-15". One beginning with a slash starts at the node it names
-## instead, "/root/Main/Hud" or "/root/Main:_game:run". A res:// or uid:// path names a resource
-## file, which is loaded the way the game loads one, so a resource the game already holds is handed
-## over as that instance. The records a read answers a node and a filed resource with carry such a
-## path and are taken as it. The record runtime_inspect answers any other object with is not
-## accepted, because its id is a 64-bit number and does not survive being sent as JSON: a rounded id
-## names another object or none, and the path names the one meant.
+## The object [param given] names for a method's argument, as {"object"} or {"message"}. A colon
+## path is read from [param node], a slash path from the node it names, and res:// or uid:// loads
+## the resource as the game does. An inspect record is refused: its 64-bit id does not survive JSON.
 static func object_at(root: Node, node: Node, node_path: String, given: Variant) -> Dictionary:
 	var named: Variant = given
 	if given is Dictionary:
@@ -395,9 +351,8 @@ static func object_at(root: Node, node: Node, node_path: String, given: Variant)
 	return { "object": value }
 
 
-## Why [param record], a dictionary given where an object goes, names none. A resource built into a
-## scene is read as its class beside its properties and has no path. The runtime builds no resource
-## from those, so the remedy is the file, not the path the other records are told to use.
+## Why [param record], given where an object goes, names none. A resource built into a scene has no
+## path, so the remedy is the file.
 static func _no_path_in(record: Dictionary) -> String:
 	if record.has("id"):
 		return (
@@ -429,8 +384,6 @@ static func _no_path_in(record: Dictionary) -> String:
 	)
 
 
-## The resource at [param path], a res:// or uid:// path, as `{"object": ...}`, or
-## `{"message": ...}` saying why there is none to hand over.
 static func _resource_at(path: String) -> Dictionary:
 	if path.contains("::"):
 		return {
@@ -441,8 +394,8 @@ static func _resource_at(path: String) -> Dictionary:
 			),
 		}
 	if not ResourceLoader.exists(path):
-		# An image or a sound nobody has imported is a file the engine has no loader for, and "No
-		# resource at" sent a caller looking for a file that was there.
+		# An unimported image or sound has no loader, and "No resource at" would send a caller
+		# looking for a file that is there.
 		if path.begins_with("res://") and FileAccess.file_exists(path):
 			return {
 				"message":
@@ -461,7 +414,6 @@ static func _resource_at(path: String) -> Dictionary:
 	return { "object": loaded }
 
 
-## The resource at [param path], refused when it is not the [param tag] a record naming it said.
 static func _resource_of_class(path: String, tag: String) -> Dictionary:
 	if not (path.begins_with("res://") or path.begins_with("uid://")):
 		return {
@@ -479,9 +431,8 @@ static func _resource_of_class(path: String, tag: String) -> Dictionary:
 	return found
 
 
-## Whether a step can be taken into [param value] at all: an object, a list, a map or a value with
-## components can be walked into, and a number or a string is where a path ends whether the caller
-## meant it to or not.
+## Whether a step can be taken into [param value]: an object, a list, a map or a value with
+## components. A number or a string is where a path ends.
 static func can_hold(value: Variant) -> bool:
 	return (
 		value is Object
@@ -493,12 +444,10 @@ static func can_hold(value: Variant) -> bool:
 	)
 
 
-## Whether [param value] is a string, which a path makes calls on and does not step into.
 static func textual(value: Variant) -> bool:
 	return typeof(value) in [TYPE_STRING, TYPE_STRING_NAME]
 
 
-## The calls a path makes on [param value], a packed list.
 static func packed_calls(value: Variant) -> Array[String]:
 	var calls: Array[String] = PACKED_CALLS.duplicate()
 	if typeof(value) == TYPE_PACKED_BYTE_ARRAY:
@@ -508,9 +457,9 @@ static func packed_calls(value: Variant) -> Array[String]:
 	return calls
 
 
-## "changes" when [param method] is one of [param holder]'s own that changes it, "reads" when it is
-## one that reads it given arguments, and "" otherwise. A packed list of bytes has more of both,
-## encode_ and bswap changing it and decode_ reading it, which are told by their names.
+## "changes" when [param method] is one of [param holder]'s own that changes it, "reads" when it
+## reads given arguments, "" otherwise. A packed list of bytes has more of both, told by name:
+## encode_ and bswap change, decode_ reads.
 static func container_method(holder: Variant, method: String) -> String:
 	var changes: Array[String] = MAP_CHANGES
 	var reads: Array[String] = MAP_READS
@@ -532,43 +481,31 @@ static func container_method(holder: Variant, method: String) -> String:
 	return ""
 
 
-## Whether [param value] is read by its components, a vector or a colour or a transform, and is a
-## copy wherever it is read from.
+## Whether [param value] is read by its components and is a copy wherever it is read from.
 static func composite(value: Variant) -> bool:
 	return not GdhSerialisation.components_of(value).is_empty()
 
 
-## The calls a path makes on [param value], a vector, a colour, a rectangle or a transform.
 static func value_calls(value: Variant) -> Array:
 	return VALUE_CALLS.get(typeof(value), [])
 
 
-## Whether [param value] is a packed list. Stepped into the way a list is, by index, and a write
-## into one reaches the game's own copy, since packed lists share their storage until one is
-## duplicated.
+## Whether [param value] is a packed list. Stepped into like a list, and a write reaches the game's
+## own copy, since packed lists share their storage until one is duplicated.
 static func packed(value: Variant) -> bool:
 	return typeof(value) in PACKED
 
 
-## What is wrong with reading [param named] off [param holder], or "" when nothing is.
-##
-## Public because a wait asks the same question before it starts waiting, and used to answer it by
-## waiting: a property nobody has spends the whole timeout and comes back "not met", which reads
-## exactly like a game that never reached the state. The read refuses a mistyped name in one call
-## and says so, and the two tools disagreeing about one typo is worth more than the duplication.
+## What is wrong with reading [param named] off [param holder], or "". Public because a wait asks
+## before it starts: a property nobody has spends the whole timeout and reads like a game that never
+## reached the state.
 static func nothing_under(holder: Variant, named: String, called: String) -> String:
 	return "" if can_read(holder, named, false) else nothing_there(holder, named, called)
 
 
-## Whether [param named] is something [param holder] has.
-##
-## Three kinds of holder, because the state a game keeps is not all properties of objects: a roster
-## is a list and an in-tray is a map, and a path that could not step into either stopped at the
-## first one. An index reads the way a property does, and a negative one counts from the end the
-## way GDScript's own does, so reading the last of something does not mean asking how many first.
-##
-## [param counting_children] says a child step past the last child is a step that is not there.
-## A wait passes false: the child it waits for may not have come yet.
+## Whether [param named] is something [param holder] has: a property, a list index or a map key. A
+## negative index counts from the end. [param counting_children] false lets a wait ask for a child
+## that may not have come yet.
 static func can_read(holder: Variant, named: String, counting_children: bool = true) -> bool:
 	var method: String = method_of(named)
 	var given: Dictionary = arguments_of(named) if not method.is_empty() else { "args": [] }
@@ -610,10 +547,9 @@ static func can_read(holder: Variant, named: String, counting_children: bool = t
 	return false
 
 
-## Why the child a step asks a node for is not there, or "" when it is or the step asks for none.
-##
-## Checked before the call, because the engine reports an error for an index past the children
-## and that error would land in the game's output. A negative index counts from the end.
+## Why the child a step asks a node for is not there, or "". Checked before the call, since the
+## engine reports an index past the children as an error in the game's output. A negative index
+## counts from the end.
 static func _child_gone(object: Object, method: String, args: Array) -> String:
 	if method != "get_child" or not object is Node or args.is_empty() or args.size() > 2:
 		return ""
@@ -630,20 +566,9 @@ static func _child_gone(object: Object, method: String, args: Array) -> String:
 	return "has %d %s" % [count, "child" if count == 1 else "children"]
 
 
-## The key of [param map] a step names, in a list of one, or an empty list when it names none.
-##
-## A step is text, and a map is keyed by whatever the game put in it: text, a StringName, or a
-## number, which a map of units by id is. Keyed by 3, "3" is not a key of it, measured on 4.7.2, so
-## a step that reads as a number is tried as one after the two spellings of text.
-##
-## A map typed by its key is asked only in that type. It checks every key it is asked about and
-## reports an engine error for one of another type, so a step into a map typed by an enum read the
-## right entry and left four errors in the game's log for each of the two walks, and the run was
-## counted as unclean for a read.
-##
-## A step written in double quotes is the key inside them, so a key holding a colon is one step:
-## Game D keys its stock by namespaced ids, "stock:\"base:water\"", and split at that colon the
-## step named a key "base" the map had never had.
+## The key of [param map] a step names, in a list of one, or empty. A step reading as a number is
+## tried as a number key too. A typed-key map is asked only in its own type, since another logs an
+## engine error. A double-quoted step is the key inside, so a key holding a colon is one step.
 static func _key_in(map: Dictionary, named: String) -> Array:
 	var word: String = key_written(named)
 	var spellings: Array = [word, StringName(word)]
@@ -660,8 +585,8 @@ static func _key_in(map: Dictionary, named: String) -> Array:
 	return []
 
 
-## The key a step names: the words inside the quotes of one written in double quotes, read as JSON
-## reads a string so a quote inside is written \", and the step itself otherwise.
+## The key a step names: the words inside the quotes of one in double quotes, read as JSON reads a
+## string, and the step itself otherwise.
 static func key_written(named: String) -> String:
 	if named.length() < 2 or not named.begins_with('"') or not named.ends_with('"'):
 		return named
@@ -672,8 +597,8 @@ static func key_written(named: String) -> String:
 	return text
 
 
-## [param key] written as a step that names it: in double quotes when it holds what a bare step
-## cannot, a colon a path splits at, a bracket that reads as a call, a quote, or nothing at all.
+## [param key] written as a step that names it: in double quotes when it holds a colon, a bracket
+## that reads as a call, a quote, or nothing at all.
 static func step_naming(key: Variant) -> String:
 	var text: String = str(key)
 	if not (key is String or key is StringName):
@@ -686,10 +611,8 @@ static func step_naming(key: Variant) -> String:
 	return text
 
 
-## [param reaching] split into its steps at each colon, except one inside a call's brackets or a
-## quoted argument or key: `get_node("/root/Main"):name` is two steps, and so is
-## `stock:"base:water"`. Split at every colon a quoted argument holding one became a step that
-## names nothing.
+## [param reaching] split at each colon, except one inside a call's brackets or a quoted argument or
+## key: `get_node("/root/Main"):name` is two steps, and so is `stock:"base:water"`.
 static func steps_of(reaching: String) -> PackedStringArray:
 	var steps: PackedStringArray = []
 	var step: String = ""
@@ -719,8 +642,6 @@ static func steps_of(reaching: String) -> PackedStringArray:
 	return steps
 
 
-## The method a step written as a call names, "get_viewport()" being get_viewport and
-## `get_theme_constant("separation")` get_theme_constant, or "" for a step that is a name.
 static func method_of(named: String) -> String:
 	if not named.ends_with(")"):
 		return ""
@@ -731,12 +652,9 @@ static func method_of(named: String) -> String:
 	return method if method.is_valid_ascii_identifier() else ""
 
 
-## The arguments a call step gives in its brackets, as {"args"}, or {"message"} saying why they are
-## not ones a path can give.
-##
-## Literals only: words in double quotes, numbers, true, false and null, read as JSON reads them, a
-## whole number as an int. A path names what is read, and an argument that was itself a path or an
-## object would make a read depend on other state in a way the step does not show.
+## The arguments a call step gives in its brackets, as {"args"} or {"message"} saying why not.
+## Literals only: an argument that was itself a path or an object would make a read depend on state
+## the step does not show.
 static func arguments_of(named: String) -> Dictionary:
 	var inside: String = (
 		named.substr(named.find("(") + 1, named.length() - named.find("(") - 2).strip_edges()
@@ -773,9 +691,8 @@ static func _not_literals(named: String) -> String:
 
 
 ## How many arguments [param method] on [param object] takes, as {"least", "most", "any_more"}, or
-## an empty map when there is no such method. Read off the method list rather than
-## [method Object.has_method], because a method given too few or too many raises inside the game
-## rather than answering.
+## empty. Read off the method list rather than has_method, since a method given too few or too many
+## arguments raises inside the game.
 static func _arity(object: Object, method: String) -> Dictionary:
 	for entry: Dictionary in GdhValues.methods_of(object):
 		if str(entry.get("name", "")) != method:
@@ -791,22 +708,9 @@ static func _arity(object: Object, method: String) -> Dictionary:
 	return {}
 
 
-## Why a path may not call [param method] on [param object], said about [param called_as], or ""
-## when it may.
-##
-## A path is read, and a wait reads it every frame, so a call in one has to be a read. The engine
-## marks its own reading methods const and `queue_free()`, `free()` and `set_name()` not, measured
-## on 4.7.2, though it leaves some reads unmarked as well, `Engine.get_frames_drawn()` and
-## `get_time_scale()` among them, so the refusal says the mark is missing, not that the method
-## changes anything, and points at runtime_invoke call, which calls it. A game's methods carry no
-## such mark, so one declared `-> void` is taken at its word, as doing something and answering
-## nothing, and one left untyped is trusted. Without this a find with property "queue_free()" freed
-## every node it matched, and a wait on "advance_day()" called it once a frame and then reported the
-## state it had driven the game to.
-##
-## Given [param given] arguments, a call is the engine's and marked as reading, or it is refused. A
-## game's method taking arguments is trusted on nothing at all: one answering a value can as well
-## change what it was asked about, and runtime_invoke call is how one is called on purpose.
+## Why a path may not call [param method] on [param object], or "". A wait reads every frame, so
+## a call must be a read. Where the engine lacks a const mark the refusal says so and points at
+## runtime_invoke call. A `-> void` method is refused.
 static func call_refused(
 	object: Object, method: String, called_as: String, given: int = 0
 ) -> String:
@@ -854,8 +758,8 @@ static func call_refused(
 
 
 ## [param said], a refusal for [param method], which [param object] lacks, with the methods it has
-## nearest the name, or else those its script declares. The engine's own run to hundreds on a node,
-## so they are offered only when one is near.
+## nearest the name, or else those its script declares. The engine's own run to hundreds, so they
+## are offered only when one is near.
 static func with_methods_offered(said: String, object: Object, method: String) -> String:
 	var own: Array[String] = []
 	var attached: Variant = object if object is Script else object.get_script()
@@ -863,13 +767,12 @@ static func with_methods_offered(said: String, object: Object, method: String) -
 		var script: Script = attached
 		for entry: Dictionary in script.get_script_method_list():
 			var name: String = str(entry.get("name", ""))
-			# A class called by its name runs only its static functions, so offering the rest leads
-			# to a refusal.
+			# A class called by its name runs only its static functions, so offering the rest
+			# leads to a refusal.
 			var flags: int = entry.get("flags", 0)
 			var callable: bool = not object is Script or flags & METHOD_FLAG_STATIC
-			# A property's setter and getter are named by the engine, @asked_setter, and offered
-			# they
-			# crowded out the script's own methods with names nobody means.
+			# A property's setter and getter are named by the engine, @asked_setter, and would
+			# crowd out the script's own methods.
 			if callable and not name.begins_with("@") and not name.is_empty() and not own.has(name):
 				own.append(name)
 	var every: Array[String] = own.duplicate()
@@ -887,8 +790,6 @@ static func with_methods_offered(said: String, object: Object, method: String) -
 	return "%s %s %s" % [GdhRead.ended(said), offered, ", ".join(PackedStringArray(own))]
 
 
-## The entry a script attached to [param object] declares for [param method], or an empty one when
-## the method is the engine's.
 static func _script_method(object: Object, method: String) -> Dictionary:
 	var attached: Variant = object.get_script()
 	if not attached is Script:
@@ -900,7 +801,6 @@ static func _script_method(object: Object, method: String) -> Dictionary:
 	return {}
 
 
-## The flags the engine declares [param method] with on [param object].
 static func _native_flags(object: Object, method: String) -> int:
 	for entry: Dictionary in GdhValues.methods_of(object):
 		if str(entry.get("name", "")) == method:
@@ -909,10 +809,9 @@ static func _native_flags(object: Object, method: String) -> int:
 	return 0
 
 
-## Put [param value] where [param named] points, and answer the holder written into. Only ever
-## called once [method can_read] agrees. Lists and maps are reference types, so writing into one
-## reaches the game's own copy. A vector or a transform is a copy, and the one answered is the
-## changed copy, for [method write_back] to put where it came from.
+## Puts [param value] where [param named] points and answers the holder written into, once [method
+## can_read] agrees. Lists and maps are references. A vector or a transform is a copy, so the
+## changed copy is answered for [method write_back].
 static func write(holder: Variant, named: String, value: Variant) -> Variant:
 	if holder is Array:
 		var items: Array = holder
@@ -924,8 +823,9 @@ static func write(holder: Variant, named: String, value: Variant) -> Variant:
 		return holder
 	if holder is Dictionary:
 		var map: Dictionary = holder
-		# Written back under the key it was found under, since a map keyed by StringName and one
-		# keyed by String both read the same way and a write to the wrong one adds a second entry.
+		# Written back under the key it was found under, since a map keyed by StringName and
+		# one keyed by String both read the same way and a write to the wrong one adds a
+		# second entry.
 		map[_key_in(map, named)[0]] = value
 		return holder
 	if composite(holder):
@@ -937,9 +837,9 @@ static func write(holder: Variant, named: String, value: Variant) -> Variant:
 	return holder
 
 
-## Why a write into [param chain]'s last holder, a copy, cannot reach the game, or "" when it can:
-## each copy is put back where it was read from on the way up, and a step that was a call answered
-## a copy the game does not keep anywhere. [param chain] is the one [method walk_to] answered.
+## Why a write into [param chain]'s last holder, a copy, cannot reach the game, or "": each copy is
+## put back on the way up, and a step that was a call answered a copy the game keeps nowhere. [param
+## chain] is [method walk_to]'s.
 static func unwritable_copy(chain: Array[Dictionary]) -> String:
 	for index: int in range(chain.size() - 1, -1, -1):
 		var link: Dictionary = chain[index]
@@ -957,9 +857,8 @@ static func unwritable_copy(chain: Array[Dictionary]) -> String:
 	return ""
 
 
-## Puts [param changed], the copy a write into a vector or a transform changed, back where
-## [param chain] read it from, and every copy it was read out of back where that came from, up to
-## the first holder keeping its own: an object, whose setter runs, a list or a map.
+## Puts [param changed], the copy a write changed, back where [param chain] read it from, and each
+## copy it came from, up to the first holder keeping its own: an object, a list or a map.
 static func write_back(chain: Array[Dictionary], changed: Variant) -> void:
 	var value: Variant = changed
 	for index: int in range(chain.size() - 1, -1, -1):
@@ -970,7 +869,6 @@ static func write_back(chain: Array[Dictionary], changed: Variant) -> void:
 			return
 
 
-## What [param holder] holds under [param named], or answers to it when [param named] is a call.
 ## Only ever called once [method can_read] agrees.
 static func read_under(holder: Variant, named: String) -> Variant:
 	if (
@@ -1010,8 +908,8 @@ static func read_under(holder: Variant, named: String) -> Variant:
 
 
 ## The answer of [param method] on [param object], with what the engine reported while it ran kept
-## for the request's answer and announced to the server, so a read's error is the read's and not
-## the game's. A child past the last one answers null without asking the engine.
+## for the answer and announced to the server, so a read's error is the read's and not the game's. A
+## child past the last one answers null without asking the engine.
 static func _called_reading(object: Object, method: String, args: Array) -> Variant:
 	if not _child_gone(object, method, args).is_empty():
 		return null
@@ -1022,7 +920,6 @@ static func _called_reading(object: Object, method: String, args: Array) -> Vari
 	return answer
 
 
-## Ends the listening of [param caught] and keeps and announces what it heard.
 static func _keep_reports(caught: GdhCallErrors) -> void:
 	OS.remove_logger(caught)
 	var reported: Array[String] = caught.errors()
@@ -1033,10 +930,8 @@ static func _keep_reports(caught: GdhCallErrors) -> void:
 		GdhCallErrors.note(text)
 
 
-## Where [param named] lands in a list of [param size], or -1 for a step that is not in it.
-##
-## -1 for "nowhere" is safe because every answer this gives is an index into a list that long, so a
-## real one is never negative by the time it is returned.
+## Where [param named] lands in a list of [param size], or -1 for a step not in it. -1 is safe as
+## nowhere, since every answer is an index into a list that long.
 static func _index_in(named: String, size: int) -> int:
 	if not named.is_valid_int():
 		return -1
@@ -1046,11 +941,9 @@ static func _index_in(named: String, size: int) -> int:
 	return index if index >= 0 and index < size else -1
 
 
-## Why a step could not be taken, said in the terms of what was actually there.
-##
-## "has no property 0" about a list is a true sentence that sends somebody looking for a property,
-## so a list says how long it is and a map says what it is keyed by. The step is named rather than
-## the whole path, because the step is the typo.
+## Why a step could not be taken, in terms of what was there: "has no property 0" about a list sends
+## somebody looking for a property, so a list says how long it is and a map what it is keyed by. The
+## step is named, not the whole path, since the step is the typo.
 static func nothing_there(holder: Variant, named: String, called_as: String) -> String:
 	var container_call: String = method_of(named)
 	var given: Dictionary = arguments_of(named) if not container_call.is_empty() else { "args": [] }
@@ -1104,8 +997,6 @@ static func nothing_there(holder: Variant, named: String, called_as: String) -> 
 	return _no_property(object, named, called_as)
 
 
-## Why the method step [param named] cannot be taken on [param object], said about [param
-## called_as].
 static func _method_step_refused(
 	object: Object, named: String, called_as: String, given_args: Array
 ) -> String:
@@ -1117,17 +1008,16 @@ static func _method_step_refused(
 	return "" if gone.is_empty() else "%s %s, so it has no %s" % [called_as, gone, named]
 
 
-## Why [param object] has no property [param named], with the method most likely meant.
 static func _no_property(object: Object, named: String, called_as: String) -> String:
-	# A method spelled as a property is the likeliest thing behind a name the object has no property
-	# for, and the caller is one pair of brackets away from what they meant.
+	# A method spelled as a property is the likeliest thing behind a name the object has no
+	# property for, and the caller is one pair of brackets away from it.
 	if object.has_method(named):
 		return (
 			"%s has no property %s. It has a method of that name, which a path calls as %s()"
 			% [called_as, named, named]
 		)
-	# Many values the engine works out, such as a RichTextLabel's content height, have a getter and
-	# no property, and the nearest property name points at something else.
+	# Many values the engine works out, such as a RichTextLabel's content height, have a getter
+	# and no property, and the nearest property name points at something else.
 	for getter: String in ["get_" + named, "is_" + named]:
 		if object.has_method(getter) and object.get_method_argument_count(getter) == 0:
 			return (
@@ -1137,7 +1027,6 @@ static func _no_property(object: Object, named: String, called_as: String) -> St
 	return GdhRead.near_property("%s has no property %s" % [called_as, named], object, named)
 
 
-## Why the map [param map] has no key [param named], with the keys it has.
 static func _no_key(map: Dictionary, named: String, called_as: String) -> String:
 	var keys: Array = map.keys()
 	# A key reading as the step and still not reached is one of a type a step cannot spell, and
@@ -1149,9 +1038,9 @@ static func _no_key(map: Dictionary, named: String, called_as: String) -> String
 				"%s has a key that reads %s, but it is %s, which a path step cannot name"
 				% [called_as, named, type_string(typeof(key))]
 			)
-	# Eight of them, because a map keyed by something unexpected is told by the first few and a
-	# map of two hundred would bury the sentence saying which key was missing. Each written as a
-	# step reaching it, so the list says how to name a key holding a colon.
+	# Eight, since the first few tell a map keyed by something unexpected and two hundred would
+	# bury the sentence. Each is written as a step reaching it, so the list shows how to name a
+	# key holding a colon.
 	var some: Array[String] = []
 	for key: Variant in keys.slice(0, 8):
 		some.append(step_naming(key))
@@ -1161,8 +1050,6 @@ static func _no_key(map: Dictionary, named: String, called_as: String) -> String
 	return "%s has no key %s. It is keyed by %s%s" % [called_as, named, ", ".join(some), rest]
 
 
-## Why the value [param holder], a vector, colour or another value of components, has nothing
-## named [param named], with the calls a path makes on it and its components.
 static func _nothing_in_value(
 	holder: Variant, named: String, called_as: String, container_call: String, given_count: int
 ) -> String:
@@ -1189,9 +1076,9 @@ static func _nothing_in_value(
 	)
 
 
-## Why [param method] is not a call a path makes on [param sort] ("a list" or "a map", or another
-## sort given its [param made]), naming the calls it does make, or that it makes this one with no
-## arguments when [param given] were.
+## Why [param method] is not a call a path makes on [param sort] ("a list", "a map" or another given
+## [param made]), naming the calls it does make, or that this one takes no arguments when [param
+## given] were.
 static func container_calls_refused(
 	called_as: String, sort: String, method: String, given: int = 0, made: Array[String] = []
 ) -> String:
@@ -1216,8 +1103,8 @@ static func container_calls_refused(
 	)
 
 
-## Whether [param holder] declares [param named]. Asked of the list rather than read, because a
-## property read back as null answers it wrongly.
+## Whether [param holder] declares [param named]. Asked of the list, since a property read back as
+## null answers wrongly.
 static func _has_property(holder: Object, named: String) -> bool:
 	for entry: Dictionary in holder.get_property_list():
 		if str(entry["name"]) == named:
@@ -1225,9 +1112,8 @@ static func _has_property(holder: Object, named: String) -> bool:
 	return false
 
 
-## The constant [param named] that [param holder]'s script or a script it extends declares, in a
-## list of one, or an empty list. A constant is no property, so the property list never names it,
-## and `get` answers null for one.
+## The constant [param named] that [param holder]'s script or one it extends declares, in a list of
+## one, or empty. A constant is no property, so `get` answers null for one.
 static func constant_of(holder: Variant, named: String) -> Array:
 	if not holder is Object:
 		return []
@@ -1244,7 +1130,6 @@ static func constant_of(holder: Variant, named: String) -> Array:
 	return []
 
 
-## Whether [param named] reaches a constant on [param holder] rather than a property.
 static func is_constant(holder: Variant, named: String) -> bool:
 	if not holder is Object:
 		return false

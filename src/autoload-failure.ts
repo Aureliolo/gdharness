@@ -1,13 +1,9 @@
 /**
  * An autoload that did not compile, read off a test run's log as it fills.
  *
- * The engine goes on after an autoload's script fails to compile, and so does gdUnit4: every suite
- * then runs with that autoload missing and every class that failed with it. A case calling into
- * one of those fails the same way on every pass, and a loop that waits for the call to succeed
- * prints the same script error until the run is killed. Game B's stepped suite printed one four
- * thousand times in thirty seconds and was called still running at its timeout. A run against
- * autoloads that did not compile answers nothing about the code, the way gdUnit4 itself runs no
- * suite when one fails to load.
+ * The engine and gdUnit4 go on after an autoload fails to compile, so every case calling into it
+ * fails the same way on every pass, and a loop waiting for the call to succeed prints the same
+ * script error until the run is killed. Such a run answers nothing about the code.
  */
 
 import { existsSync, readFileSync } from 'node:fs';
@@ -53,7 +49,6 @@ export function scriptsAutoloaded(projectPath: string): Map<string, string> {
   return scripts;
 }
 
-/** The autoload [param entry] says did not compile, by name and script, or null. */
 export function autoloadNotCompiled(
   entry: LogEntry,
   autoloaded: ReadonlyMap<string, string>,

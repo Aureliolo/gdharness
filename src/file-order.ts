@@ -1,8 +1,7 @@
 /**
- * The order Godot's editor gives a folder's names when it scans a project, `String.filenocasecmp_to`.
- * Leading underscores sort below every name but one starting with a dot. Then leading dots sort
- * first, a run of digits compares by its number, digits sort before other characters, and the rest
- * compare without case.
+ * Godot's editor order for a folder's names, `String.filenocasecmp_to`: leading underscores below all but
+ * dot-leading names, then leading dots, digit runs by number, digits before other characters, and the
+ * rest without case.
  */
 export function fileNoCaseCompare(a: string, b: string): number {
   const names = new Names(a, b);
@@ -25,7 +24,6 @@ function upper(point: number): number {
   return capital.length === 1 ? (capital[0]?.codePointAt(0) ?? point) : point;
 }
 
-/** Two names read side by side, each as code points ended by a 0 as the engine's strings are. */
 class Names {
   private readonly left: number[];
   private readonly right: number[];
@@ -45,7 +43,6 @@ class Names {
     return this.right[this.j] ?? END;
   }
 
-  /** The leading underscores, which sort below everything but a dot. */
   underscores(): number | null {
     while ((this.l === UNDERSCORE && this.r !== END) || (this.l !== END && this.r === UNDERSCORE)) {
       if (this.l !== UNDERSCORE) {

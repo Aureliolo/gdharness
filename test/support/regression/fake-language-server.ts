@@ -229,9 +229,8 @@ function answerFakeLanguageServerInitialize(
   message: JsonRpcMessage,
   { socket, send, serves, initializeAfterMs }: FakeLanguageServerConnection,
 ): void {
-  // Godot's own comparison, measured on 4.7.2: a root that is not its project's, as a string
-  // with the separators turned and the case folded, gets told to change to its project,
-  // ahead of the answer.
+  // Godot's own comparison: a root that is not its project's, with separators turned and case
+  // folded, gets told to change to its project, ahead of the answer.
   const root = String(get(message.params, 'rootPath')).replaceAll('\\', '/').toLowerCase();
   const own = serves?.();
   if (own !== undefined && root !== own.toLowerCase()) {
@@ -298,11 +297,8 @@ export function frameJsonRpc(message: unknown): Buffer {
 export type FramedPeerHandler = (message: Record<string, unknown>, socket: Socket) => void;
 
 /**
- * A peer speaking the Content-Length framing both the LSP and the DAP client read.
- *
- * The writing side is left to `onMessage`, which is handed the socket and decides what bytes
- * go back and how they are split across writes: a fixture for a framing bug has to control
- * chunk boundaries, not just message contents.
+ * A peer speaking the Content-Length framing both the LSP and the DAP client read. `onMessage`
+ * writes back and controls chunk boundaries, which a framing-bug fixture needs.
  */
 export async function withFramedPeer<T>(
   onMessage: FramedPeerHandler,

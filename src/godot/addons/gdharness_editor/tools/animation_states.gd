@@ -1,16 +1,9 @@
 @tool
 extends "animation_tools.gd"
-## The states and transitions of an AnimationTree's state machines, beside the players and tracks
-## the script it extends edits, whose helpers it shares.
 
-## How far right of the rightmost state a new one goes in the editor's graph, wider than a state's
-## box there.
 const STATE_SPACING: float = 200.0
 
 
-# =============================================================================
-# add_animation_state
-# =============================================================================
 func add_animation_state(args: Dictionary) -> Dictionary:
 	var state_name: String = str(args.get("stateName", ""))
 	var animation_name: String = str(args.get("animationName", ""))
@@ -50,13 +43,12 @@ func add_animation_state(args: Dictionary) -> Dictionary:
 		"ok": true,
 		"stateName": state_name,
 		"animationName": animation_name,
-		# False when the tree has no player to look the animation up in, or its player has none of
-		# that name.
+		# False when the tree has no player, or its player lacks the animation.
 		"animationFound": found,
 		"position": GdhSerialisation.new().serialize_value(position),
 	}
-	# Written all the same, as the editor writes one: a state machine is often laid out before its
-	# animations are made, and refusing it stopped a tree being built in that order.
+	# Written all the same, as the editor does: a state machine is often laid out before its
+	# animations exist.
 	if player == null:
 		answer["animationMissing"] = GdhAnimationReads.no_player(
 			str(anim_tree.anim_player), reached
@@ -69,17 +61,13 @@ func add_animation_state(args: Dictionary) -> Dictionary:
 	return _finish(scene, Callable(), files, answer)
 
 
-# =============================================================================
-# connect_animation_states
-# =============================================================================
 func connect_animation_states(args: Dictionary) -> Dictionary:
 	var from_state: String = str(args.get("fromState", ""))
 	var to_state: String = str(args.get("toState", ""))
 	var transition_type: String = str(args.get("transitionType", "immediate"))
 	var advance_condition: String = str(args.get("advanceCondition", ""))
-	# Auto where it is the only mode that does what was asked: a condition is checked only on an
-	# auto transition, and a machine leaves Start only through one. Written as the default enabled,
-	# both did nothing, and the machine sat in Start with its conditions true.
+	# Auto where it is the only mode that works: a condition is checked only on an auto transition,
+	# and a machine leaves Start only through one.
 	var auto: bool = not advance_condition.is_empty() or from_state == "Start"
 	var advance_mode: String = str(args.get("advanceMode", "auto" if auto else "enabled"))
 
@@ -151,17 +139,13 @@ func connect_animation_states(args: Dictionary) -> Dictionary:
 	return _finish(scene, Callable(), files, made)
 
 
-## Has the AnimationTree playing [param sm] list its parameters again. Adding or removing a
-## transition does not say the tree changed, so the save kept the parameters from before it: a
-## condition's parameter was written by the next call to change the machine, and a removed one's
-## stayed until then.
+## Adding or removing a transition does not say the tree changed, so the save kept the old
+## parameters.
 static func _tell_the_tree(sm: AnimationNodeStateMachine) -> void:
 	var _told: Error = sm.emit_signal(&"tree_changed")
 
 
-## Why [param sm] cannot take a transition from [param from_state] to [param to_state], or "".
-## Each is a condition add_transition fails on with only a line in the editor's log, and the
-## transition was answered as made.
+## Each is a case add_transition fails on with only a line in the editor's log.
 func _transition_problem(
 	sm: AnimationNodeStateMachine, from_state: String, to_state: String
 ) -> String:
@@ -179,8 +163,6 @@ func _transition_problem(
 	return ""
 
 
-## The refusal for [param state_name], which [param sm] has no state of: with the nearest names it
-## has, or else every state, since a machine has a handful.
 static func _no_state(sm: AnimationNodeStateMachine, state_name: String) -> String:
 	var said: String = "The state machine has no state named %s" % state_name
 	var states: PackedStringArray = []
@@ -192,8 +174,6 @@ static func _no_state(sm: AnimationNodeStateMachine, state_name: String) -> Stri
 	return "%s. Its states are %s." % [said, ", ".join(states)]
 
 
-## The state machine [param args] names, as [scene, machine, files, refusal, tree]: the machine is
-## null and the refusal says why when the scene, the tree or the machine is not there.
 func _machine_at(args: Dictionary) -> Array:
 	var scene_path: String = GdhSceneFile.res_path(str(args.get("scenePath", "")))
 	var anim_tree_path: String = str(args.get("animTreePath", ""))
@@ -217,12 +197,6 @@ func _machine_at(args: Dictionary) -> Array:
 	return [scene, machine[0], machine[1], {}, anim_tree]
 
 
-# =============================================================================
-# remove_animation_state, disconnect_animation_states
-# =============================================================================
-## Takes a state out of its state machine with every transition leaving or reaching it, which the
-## engine drops with the state, and names those under transitionsRemoved. Start and End are part of
-## every state machine.
 func remove_animation_state(args: Dictionary) -> Dictionary:
 	var state_name: String = str(args.get("stateName", ""))
 	if state_name.is_empty():
@@ -257,7 +231,6 @@ func remove_animation_state(args: Dictionary) -> Dictionary:
 	return _finish(scene, Callable(), files, answer)
 
 
-## Takes out the transition from one state to another.
 func disconnect_animation_states(args: Dictionary) -> Dictionary:
 	var from_state: String = str(args.get("fromState", ""))
 	var to_state: String = str(args.get("toState", ""))

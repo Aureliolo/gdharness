@@ -122,13 +122,9 @@ async function runReadingProbe(
 }
 
 /**
- * The reading helpers every refusal and every parameter read goes through. `nearest` names three
- * of the equally near in the order given, however many there are, and twelve at most. `offered`
- * with no names says so. A property that differs by case is offered as that. `missing_below`
- * quotes a name that would read as something else. The converters answer their fallback for text
- * that is no number and for numbers past 64 bits. A script's own signal with a leading underscore
- * is listed. `single` gives one digit for every one-digit decimal. `json_or_null` answers the data
- * and prints nothing for text that is no JSON.
+ * The reading helpers every refusal and parameter read goes through: `nearest` names up to twelve
+ * of the equally near, `offered` with no names says so, and the converters answer their fallback
+ * for non-numbers and numbers past 64 bits. `json_or_null` prints nothing for text that is no JSON.
  */
 export async function testTheReadingHelpersAnswerWhatTheyAreAsked(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -350,8 +346,7 @@ func _init() -> void:
 }
 
 /**
- * The file an operation answers in keeps a float as it was: a tiny one was written as zero, and a
- * huge or a fractional one lost digits.
+ * The file an operation answers in keeps a float as it was, whether tiny, huge or fractional.
  */
 export async function testTheAnswerFileKeepsAFloatAsItWas(): Promise<void> {
   const godotPath = resolveGodotPath();

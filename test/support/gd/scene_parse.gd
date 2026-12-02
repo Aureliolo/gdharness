@@ -1,9 +1,7 @@
 extends SceneTree
-## A property value can arrive in three shapes and the parser tries them in order: a dictionary
-## that names its own type, a dictionary shaped like the type the property declares, or a bare
-## array positional for a vector. The order matters and so do the gaps between them, because a
-## tag that names a type it cannot build has to fall through rather than answer with a wrong
-## value, and a tag that legitimately means nothing has to answer null rather than fall through.
+## A property value arrives as a dictionary naming its type, one shaped like the declared type, or
+## a bare array for a vector, tried in that order. A tag naming a type it cannot build must fall
+## through, and a tag that legitimately means nothing must answer null.
 
 const GdhPropertyValues = preload("res://addons/gdharness_editor/property_values.gd")
 
@@ -94,7 +92,6 @@ func _check_shaped(tools: GdhPropertyValues) -> void:
 	if tools.parse({ "path": "Root" }, TYPE_NODE_PATH) != NodePath("Root"):
 		_fail("untagged dictionary against a declared NodePath")
 
-	# With no declared type there is nothing to read it as, so it stays a dictionary.
 	var plain: Variant = tools.parse({ "x": 1, "y": 2 })
 	if not plain is Dictionary:
 		_fail("untagged dictionary with no declared type should stay a dictionary: %s" % str(plain))
@@ -108,12 +105,10 @@ func _check_positional(tools: GdhPropertyValues) -> void:
 	if tools.parse([4, 5], TYPE_VECTOR2I) != Vector2i(4, 5):
 		_fail("array against a declared Vector2i")
 
-	# Too short for the declared type, so it is a list rather than a vector.
 	var short: Variant = tools.parse([1], TYPE_VECTOR2)
 	if not short is Array:
 		_fail("a too-short array should stay an array: %s" % str(short))
 
-	# A list parses per item, so a tagged member inside it comes back built.
 	var nested: Variant = tools.parse([{ "_type": "Vector2", "x": 1, "y": 1 }])
 	var members: Array = []
 	if nested is Array:
@@ -130,8 +125,7 @@ func _check_gaps(tools: GdhPropertyValues) -> void:
 	if empty_resource != null:
 		_fail("a pathless Resource should parse to null, got %s" % str(empty_resource))
 
-	# A tag naming a type it has not got the keys to build falls through to the declared type,
-	# rather than answering with a Transform2D built out of defaults.
+	# A tag naming a type it lacks the keys for falls through to the declared type.
 	var incomplete: Variant = tools.parse({ "_type": "Transform2D", "x": 1, "y": 2 }, TYPE_VECTOR2)
 	if incomplete != Vector2(1, 2):
 		_fail(
@@ -141,12 +135,10 @@ func _check_gaps(tools: GdhPropertyValues) -> void:
 			)
 		)
 
-	# A tag nobody builds is left alone.
 	var unknown: Variant = tools.parse({ "_type": "Nonesuch", "x": 1 })
 	if not unknown is Dictionary:
 		_fail("an unknown tag should stay a dictionary: %s" % str(unknown))
 
-	# Scalars pass through untouched.
 	if tools.parse(7) != 7:
 		_fail("passthrough int")
 	if tools.parse("plain") != "plain":

@@ -1,7 +1,7 @@
 extends SceneTree
-## A property wait that compares by order or by difference rather than by equality (#1007): a day
-## counter on a fast clock stepped from 31 to 34 between two looks, so a wait for 32 ran out. Each
-## comparison is checked beside the wait that is not met, so a wait meeting everything fails too.
+## A property wait that compares by order or difference, not equality: a day counter on a fast
+## clock stepped from 31 to 34 between looks, so a wait for 32 ran out. Each comparison sits
+## beside a wait that is not met.
 
 const Checked = preload("checked.gd")
 const GdhRead = preload("res://addons/gdharness_runtime/reading.gd")
@@ -14,8 +14,7 @@ var camera: Camera3D
 
 
 func _init() -> void:
-	# Announced somewhere private, so the fixture does not look like a game to a server running
-	# here.
+	# Announced somewhere private, so a server on this machine does not mistake it for a game.
 	OS.set_environment(
 		"GDHARNESS_RUNTIME_DIR",
 		OS.get_temp_dir().path_join("gdharness-wait-order-%d" % OS.get_process_id())
@@ -56,12 +55,8 @@ func _run() -> void:
 
 
 ## A game's _physics_process goes on running while frames are waited for, by the time that passed.
-## Reported from a game whose simulation steps there, read three ticks over a 120-frame wait of two
-## seconds. Measured on its own copy afterwards, the wait let it step with the time, which is what
-## this holds. Counted in a node of the game's own rather than by the engine's counter, which goes
-## on counting steps for a paused tree that runs nobody's _physics_process. By time rather than
-## frames, because a headless run's frames are not paced. A step either way absorbs where the wait
-## began and ended inside one.
+## Counted in a node of the game's own, since the engine's counter keeps counting for a paused
+## tree. By time, since a headless run's frames are not paced.
 func _check_physics_steps_through_a_frame_wait() -> void:
 	var before: int = counter.physics_steps
 	var waited: Dictionary = await node._execute_command("wait_frames", { "frames": 120 })
@@ -87,8 +82,8 @@ func _wait(params: Dictionary) -> Dictionary:
 	return await node._execute_command("wait_until", asked)
 
 
-## The reported shape: 31, 34, 37, so 32 is never read. Equality runs out. At least 32 is met on the
-## first look past it.
+## 31, 34, 37: 32 is never read. Equality runs out, and at least 32 is met on the first look past
+## it.
 func _check_a_counter_that_steps_past() -> void:
 	counter.day = 31
 	counter.step = 3
@@ -119,8 +114,8 @@ func _check_a_counter_that_steps_past() -> void:
 		_fail("at least 5 is met at once at 5: %s" % JSON.stringify(level))
 
 
-## A 32-bit float given 0.3 holds 0.30000001192, which is above 0.3 in 64 bits. Level is read at
-## the precision the property keeps, as equality is, so at most 0.3 is met and more than 0.3 is not.
+## A 32-bit float given 0.3 holds 0.30000001192, above 0.3 in 64 bits. Level is read at the
+## precision the property keeps, as equality is.
 func _check_level_is_at_the_precision_kept() -> void:
 	camera.h_offset = 0.3
 	var at_most: Dictionary = await _wait(
@@ -135,7 +130,7 @@ func _check_level_is_at_the_precision_kept() -> void:
 		_fail("more than 0.3 is not met by a 32-bit float given 0.3: %s" % JSON.stringify(above))
 
 
-## Fitting 31.5 to a whole number truncates it to 31, which at least 31.5 would then meet at 31.
+## Fitting 31.5 to a whole number truncates it to 31, which at least 31.5 would then meet.
 func _check_a_fraction_is_a_threshold() -> void:
 	counter.step = 0
 	counter.day = 31
@@ -148,7 +143,6 @@ func _check_a_fraction_is_a_threshold() -> void:
 		_fail("and is met at 32, the value given as text too: %s" % JSON.stringify(over))
 
 
-## Different from the value: not met while it reads the same, met on the look after it changes.
 func _check_a_wait_for_a_difference() -> void:
 	counter.mood = "idle"
 	counter.turns_to_busy = -1
@@ -188,7 +182,6 @@ static func _as_int(value: Variant) -> int:
 	)
 
 
-## A counter stepping by [member step] every frame, as a day does under a fast clock.
 class Counter:
 	extends Node
 

@@ -1,16 +1,7 @@
 extends SceneTree
-## An announcement that does not answer is set aside, and the editor falls back to the port it
-## was configured with.
-##
-## A server killed outright leaves its file behind, so the project can name a bridge that is not
-## there. The first version of this asked `OS.is_process_running` about the pid in the file, which
-## is a Windows answer: on Unix it reports only on children of the caller, so it said no about
-## every server there is and printed an error each time it was asked. Found by CI, on the two
-## platforms this was not written on.
-##
-## What is left is the only test that works everywhere, which is to try it. The announced address
-## here accepts the connection and never completes the handshake, because that is a leftover that
-## takes the longest to find out about: a port nobody holds at all is refused sooner.
+## An announcement that does not answer is set aside, and the editor falls back to its configured
+## port. `OS.is_process_running` is a Windows answer only, since on Unix it reports on children of
+## the caller, so the test is to try the address, which here accepts and never handshakes.
 
 const GdhBridgeClient = preload("res://addons/gdharness_editor/bridge_client.gd")
 const ANNOUNCEMENT: String = "res://.godot/gdharness-bridge.json"
@@ -22,8 +13,7 @@ var failures: Array[String] = []
 var _client: GdhBridgeClient
 var _stuck: TCPServer = TCPServer.new()
 var _configured: TCPServer = TCPServer.new()
-## The sockets the stuck server accepted, held open so the client waits on a handshake rather than
-## seeing its connection dropped.
+## Held open so the client waits on a handshake rather than seeing its connection dropped.
 var _holding: Array[StreamPeerTCP] = []
 var _peer: WebSocketPeer = null
 var _arrived: bool = false
@@ -38,7 +28,7 @@ func _process(_delta: float) -> bool:
 	while _stuck.is_connection_available():
 		_holding.append(_stuck.take_connection())
 
-	# The client checks that the port answers before it dials, and that check never speaks.
+	# The client checks the port answers before it dials, and that check never speaks.
 	if _peer != null and _peer.get_ready_state() == WebSocketPeer.STATE_CLOSED:
 		_peer = null
 	if _peer == null and _configured.is_connection_available():
@@ -136,8 +126,7 @@ func _finish(code: int) -> void:
 	_configured.stop()
 	_holding.clear()
 	OS.unset_environment("GDHARNESS_BRIDGE_PORT")
-	# Not checked: the announcement is gone either way by the time this runs, and a fixture that
-	# tore itself down twice is not a failure to report.
+	# Not checked: the announcement is gone either way by now.
 	var _removed: Error = DirAccess.remove_absolute(ProjectSettings.globalize_path(ANNOUNCEMENT))
 	if not failures.is_empty():
 		printerr("\n".join(failures))

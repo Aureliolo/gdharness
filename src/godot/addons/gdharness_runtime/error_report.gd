@@ -1,17 +1,6 @@
 extends Logger
-## The console of a game the editor plays, errors and prints in the order the engine made them,
-## written to a file beside the announcement in the lines the engine itself prints.
-##
-## A game the editor plays prints to the editor's own stderr, which nobody reads: a `push_error`
-## raised in one reached neither `editor_output` nor the run's transcript, and the run was
-## answered clean while the game had just refused something out loud. The debug adapter relays
-## what the game prints and not what it reports, so the report is taken where it is made, in
-## the game, and left where the server already looks. The lines are the engine's own so the
-## server reads them the way it reads a run it started itself.
-##
-## Prints as well, once [method take_the_console] is called: the adapter's prints and this file's
-## errors are two streams, and read side by side a warning raised before a print was put after
-## it. One file written from inside the game has one order, the engine's.
+## The console of an editor-played game, errors and prints in engine order, written to a file. The
+## debug adapter relays prints but not reports, and nobody reads the editor's stderr.
 
 var _path: String
 var _file: FileAccess = null
@@ -26,8 +15,8 @@ func _init(path: String) -> void:
 	_path = path
 
 
-## Writes every print from here on as well as the errors, and prints [param boundary], which is
-## therefore the first print in the file and the last one the server takes from the adapter.
+## Writes every print from here on as well as the errors, so one file has one order. Prints
+## [param boundary] first, the last print the server takes from the adapter.
 func take_the_console(boundary: String) -> void:
 	_mutex.lock()
 	_console = true
@@ -35,7 +24,6 @@ func take_the_console(boundary: String) -> void:
 	print(boundary)
 
 
-## Lets go of the file, once the Logger has been removed and nothing more will be written.
 func close() -> void:
 	_mutex.lock()
 	if _file != null:
@@ -84,10 +72,9 @@ func _log_error(
 	_mutex.unlock()
 
 
-## Appends [param text] and flushes it, so the file is whole on disk after every entry: the last
-## thing a game reports is the one a caller most needs, and the game may be gone the moment after.
-## Held open rather than opened for each entry, because a game printing every frame would open the
-## file sixty times a second. Called with the mutex held.
+## Appends [param text] and flushes, so the file is whole on disk after every entry: a game may be
+## gone the moment after its last report. Held open, since a game printing every frame would open it
+## sixty times a second. Called with the mutex held.
 func _write(text: String) -> void:
 	if _writing:
 		return

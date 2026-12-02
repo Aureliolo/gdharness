@@ -40,7 +40,6 @@ import { runCallOf } from './run-facts.js';
 import { anotherProjectsRun, noRunToAnswer } from './run-identity.js';
 import { runStillGoing } from './run-polling.js';
 
-/** How many functions a profile answers with unless asked for another number. */
 const PROFILE_FUNCTIONS = 30;
 
 /** Registered rather than on disk: the addon's files can be there with nothing bringing it up. */
@@ -50,9 +49,8 @@ export function runtimeAddonRegistered(projectPath: string): boolean {
 }
 
 /**
- * What a start asked for `profile` says about it, or undefined for one that was not. Said on the
- * start because nothing else is until `editor_run profile` answers, and a caller could not tell an
- * armed profiler from an argument that had gone unread.
+ * Said on the start because nothing else is until `editor_run profile` answers, so a caller can
+ * tell an armed profiler from an argument that went unread.
  */
 export function profileOnStart(profiled: boolean, through: 'gdharness' | 'editor', runtimeAddon: boolean) {
   if (!profiled) {
@@ -70,29 +68,19 @@ export function profileOnStart(profiled: boolean, through: 'gdharness' | 'editor
   };
 }
 
-/** How long a profiler switched on for a played game is given to send its first frame. */
 const PROFILER_ON_MS = 3000;
 
-/** What a profile is read from, for the answer to say what it covers. */
 interface ProfileReading {
-  /** Who was the game's debugger: the process that keeps a run this server started, or the editor. */
   readonly through: 'gdharness' | 'editor';
   readonly running: boolean;
-  /** Null while the game has not connected to the profiler, or never did. */
   readonly totals: ProfileTotals | null;
   readonly coveredMs: number;
-  /**
-   * Whether the project has the runtime addon, which sends the totals as a game quits, or null when
-   * the project is no longer there to say.
-   */
+  /** Null when the project is no longer there to say. */
   readonly runtimeAddon: boolean | null;
-  /** The project's scripts by `res://` path, for placing a lambda in the function it is written in. */
   readonly sourceOf?: SourceOf;
-  /** The function whose callers were asked for, and the project's scripts to find them in. */
   readonly callersOf?: { readonly name: string; readonly scripts: () => Iterable<readonly [string, string]> };
 }
 
-/** The cap an editor addon's profile reports, none before a session has set one. */
 function playedCap(
   held: OperationParams,
 ): Pick<ProfileTotals, 'frameFunctions' | 'cappedFrames' | 'totalCapped'> {
@@ -107,28 +95,20 @@ function playedCap(
   };
 }
 
-/** What a profile answer reads from the run's project rather than from the profile. */
 type ProjectForProfile = Pick<ProfileReading, 'runtimeAddon' | 'sourceOf' | 'callersOf'>;
 
-/** Whether an editor_run profile asked to set the run's mark, and to count from it. */
 interface MarkAsk {
   readonly mark: boolean;
   readonly since: boolean;
 }
 
-/** What a callers answer for a property says its places are, which are not calls. */
 const PROPERTY_PLACES =
   "It is a property, so each place says whether it writes it (access write), which runs its set block, or reads it (access read), which runs its get block: withinCalls on a read says nothing of the set block, nor on a write of the get block unless the write is a compound one such as +=. Inside the property's own blocks its name is the value stored, which the engine reads and writes without running them, so those lines are not listed.";
 
-/** What a callers answer says about where its places come from. */
 const CALLERS_FOUND_BY_NAME =
   "Found by name in the project's scripts, since the engine's profiler counts calls and time per function and records nothing about who made them: a method of the same name on another class is listed too, unless one class was asked about and the engine would send the use to another class's own function of that name, read off the class it is written in, a class named before the dot or a class variable typed as one. A receiver named like a local anywhere in its script is kept. Each place carries the profile's numbers for the function it is written in.";
 
-/**
- * [param projectPath]'s scripts read off disk by `res://` path, null for one that is not a file
- * inside it: missing, built into a scene (the path names the scene, then the script after `::`), or
- * resolving outside the project, since the path is what the game sent.
- */
+/** Null for a path that is not a file inside the project: missing, inside a scene (`::`), or outside it. */
 export function projectSourceOf(projectPath: string): SourceOf {
   const read = new Map<string, string | null>();
   return (script) => {
@@ -149,11 +129,8 @@ export function projectSourceOf(projectPath: string): SourceOf {
 }
 
 /**
- * The answer to `editor_run profile`, from what the profile holds and what the run is doing.
- *
  * Every way of holding less than the whole run is said, because a short table reads as a run that
- * spent its time in those functions: one the game never connected to, one still going, one that
- * quit before its totals were sent.
+ * spent its time in those functions.
  */
 export function profileAnswer(reading: ProfileReading, limit: number): Record<string, unknown> {
   const { totals } = reading;
@@ -198,7 +175,6 @@ export function profileAnswer(reading: ProfileReading, limit: number): Record<st
 
 type ProfiledTable = ReturnType<typeof profiledFunctions>;
 
-/** The notes on how far the run is and what that does to the totals: still going, ended, or cut short. */
 function profileRunNotes(reading: ProfileReading, totals: ProfileTotals): string[] {
   const addonNote =
     reading.runtimeAddon === true
@@ -211,7 +187,6 @@ function profileRunNotes(reading: ProfileReading, totals: ProfileTotals): string
     dropped > 0
       ? ` The game's debugger queue dropped ${dropped === 1 ? 'one message' : `${dropped} messages`}, the engine reported, and those can be a frame or the totals: the queue holds as many as the project's network/limits/debugger/max_queued_messages, and raising it makes room.`
       : '';
-  // Said only of a run that has ended, whose totals will not come now.
   const totalsWithheld =
     dropped > 0
       ? droppedNote
@@ -221,7 +196,6 @@ function profileRunNotes(reading: ProfileReading, totals: ProfileTotals): string
   return profileRunStateNotes(reading, totals, { addonNote, totalsWithheld });
 }
 
-/** The note on the state the run was read in, given what to say when the engine's totals are missing. */
 function profileRunStateNotes(
   reading: ProfileReading,
   totals: ProfileTotals,
@@ -248,7 +222,6 @@ function profileRunStateNotes(
   return notes;
 }
 
-/** The note on a run that has ended without the engine's own totals: none arrived, or only frames. */
 function endedProfileNote(reading: ProfileReading, totals: ProfileTotals, totalsWithheld: string): string {
   if (totals.frames === 0) {
     return `The game connected and ended before a frame of the profile reached ${reading.through === 'editor' ? 'the editor' : 'this server'}: the engine sends its totals only when the profiler is switched off, and stops sending as it exits without emptying what it has queued.${totalsWithheld}`;
@@ -256,11 +229,9 @@ function endedProfileNote(reading: ProfileReading, totals: ProfileTotals, totals
   return `These are the ${totals.frames === 1 ? 'one frame' : `${totals.frames} frames`} that arrived, summed, without the engine's own totals, which it sends only when the profiler is switched off.${totalsWithheld} Not in them is any script time after the last frame sent: a frame still queued as the game exited, since the engine stops sending without emptying its queue, and what scripts did as it quit, such as in _exit_tree. That can be nothing: a scene that does its work in _ready and quits has all of it in its first frame.`;
 }
 
-/** The notes on frames the profile is missing: the start it missed and those that never arrived. */
 function profileFrameNotes(reading: ProfileReading, totals: ProfileTotals): string[] {
   const notes: string[] = [];
-  // The engine numbers a game's frames from 0, so a profile of a run started profiled whose first
-  // frame is numbered above that missed the start, which nothing else in it shows.
+  // The engine numbers frames from 0, so a first frame above that means the profile missed the start.
   const unprofiled = totals.firstFrame ?? 0;
   if (reading.through === 'gdharness' && unprofiled > 0) {
     notes.push(
@@ -280,7 +251,6 @@ function profileFrameNotes(reading: ProfileReading, totals: ProfileTotals): stri
   return notes;
 }
 
-/** The notes on what the profiler's own work does to the rows: super calls and per-call overhead. */
 function profileTableNotes(table: ProfiledTable): string[] {
   const notes: string[] = [];
   if (table.superCallers > 0) {
@@ -297,7 +267,6 @@ function profileTableNotes(table: ProfiledTable): string[] {
   return notes;
 }
 
-/** The notes on time the totals count twice or leave out: threads, the runtime addon, engine calls. */
 function profileTotalsNotes(reading: ProfileReading, totals: ProfileTotals, table: ProfiledTable): string[] {
   const notes: string[] = [];
   if (reading.coveredMs > 0 && table.scriptMs > reading.coveredMs) {
@@ -324,10 +293,6 @@ function profileTotalsNotes(reading: ProfileReading, totals: ProfileTotals, tabl
   return notes;
 }
 
-/**
- * Where the rows marked overheadMs are among those returned, since a limit that leaves some or all of
- * them out leaves the field the note speaks of out with them.
- */
 function overheadRowsReturned(table: ReturnType<typeof profiledFunctions>, one: boolean): string {
   const shown = table.functions.filter((row) => row.overheadMs !== undefined).length;
   const returned = table.functions.length;
@@ -347,10 +312,6 @@ function overheadRowsReturned(table: ReturnType<typeof profiledFunctions>, one: 
   return ` Their rows carry that share as overheadMs, and ${among}. limit ${table.overheadReach} returns them all.`;
 }
 
-/**
- * [param names] as a sentence, the first five and how many more: the functions a note counts are
- * named in it, since the rows a limit returns can leave every one of them out.
- */
 function namedFew(names: readonly string[]): string {
   const shown = names.slice(0, 5);
   const more = names.length - shown.length;
@@ -360,10 +321,6 @@ function namedFew(names: readonly string[]): string {
   return shown.length > 1 ? `${shown.slice(0, -1).join(', ')} and ${shown.at(-1) ?? ''}` : (shown[0] ?? '');
 }
 
-/**
- * What a profile leaves out because of how the engine sends it: the functions past the most a frame
- * may carry, and the ones whose name never arrived.
- */
 function cappedNotes(totals: ProfileTotals): string[] {
   const notes: string[] = [];
   const most = totals.frameFunctions;
@@ -380,7 +337,6 @@ function cappedNotes(totals: ProfileTotals): string[] {
   return notes;
 }
 
-/** The note on functions that arrived called but unnamed, none when every one has its name. */
 function unnamedFunctionNotes(totals: ProfileTotals): string[] {
   const unnamed = unnamedCalled(totals);
   if (unnamed === 0) {
@@ -391,18 +347,14 @@ function unnamedFunctionNotes(totals: ProfileTotals): string[] {
   ];
 }
 
-/** The notes on engine totals that carried the most functions the profiler asks for, [param most]. */
 function totalCappedNotes(totals: ProfileTotals, most: number, why: string): string[] {
   const notes: string[] = [];
-  // The engine sends its totals busiest first, measured on 4.7.2: of a hundred functions with
-  // rising work under a cap of 64, the busiest were kept. It lists every compiled function, called
-  // or not, so when the last one kept took no measurable time, nothing left out took any: no time
-  // is missing, only the calls of functions too quick for the clock, if any were made. game-b's
-  // totals reached 1536 with 324 functions counted and were read as having lost some of their time.
+  // The engine sends totals busiest first (measured on 4.7.2) and lists every compiled function, so when the
+  // last one kept took no measurable time, nothing left out took any: no time is missing, only the
+  // calls of functions too quick for the clock.
   const leastKept = Math.min(...Object.values(totals.functions).map((one) => one.totalSeconds));
-  // Counted, since functions that never ran tie with those too quick for the clock and the
-  // engine's order among them decides how many of each are kept: 2500 called once on macOS kept
-  // 1000 of them, on the same code where Windows and Linux kept more.
+  // Counted, since never-run functions tie with too-quick ones and the engine's order among them decides
+  // how many of each are kept. That differs by platform.
   const unrun = Object.values(totals.functions).filter((one) => one.calls === 0).length;
   notes.push(
     leastKept > 0
@@ -423,17 +375,12 @@ function totalCappedNotes(totals: ProfileTotals, most: number, why: string): str
   return notes;
 }
 
-/** How many functions with calls [param totals] holds whose name never arrived. */
 function unnamedCalled(totals: ProfileTotals): number {
   return Object.entries(totals.functions).filter(
     ([name, sum]) => name.startsWith(UNNAMED_PREFIX) && sum.calls > 0,
   ).length;
 }
 
-/**
- * Why the profile can hold no call of [param name] when places name it. withinCalls on those places
- * reads as though they ran, and it says only that the function a place is in did.
- */
 function uncountedCallee(totals: ProfileTotals, name: string): string {
   const others: string[] = [];
   const most = totals.frameFunctions;
@@ -464,7 +411,6 @@ function callersAnswer(totals: ProfileTotals, asked: NonNullable<ProfileReading[
       : CALLERS_FOUND_BY_NAME;
   return {
     of: asked.name,
-    // The function's own rows beside its callers, so the calls the places share out are in view.
     rows: found.target,
     sites: found.sites,
     omitted: found.omitted > 0 ? found.omitted : undefined,
@@ -478,12 +424,8 @@ function callersAnswer(totals: ProfileTotals, asked: NonNullable<ProfileReading[
 }
 
 /**
- * editor_run profile: where the run spends its time by GDScript function.
- *
- * A run this server started with profile: true has the keeper that holds it as its debugger, and
- * the keeper writes what it sums to a file the run's record names, so any server reads it. A run
- * the editor plays is profiled through the editor's own session, by the addon, which switches the
- * profiler on here when nothing has.
+ * A run this server started with profile: true is profiled by its keeper, which writes a file the
+ * run's record names. A run the editor plays is profiled by the addon through the editor's session.
  */
 export async function handleRunProfile(server: GodotServer, args: OperationParams): Promise<ToolResponse> {
   await pickUpWhatTheEditorIsPlaying(server, readNonEmptyString(args, 'projectPath'));
@@ -513,8 +455,7 @@ export async function handleRunProfile(server: GodotServer, args: OperationParam
   };
   const going = await runStillGoing(server, run);
   const projectPath = run.projectPath;
-  // The profile outlives the project it was taken in: a git worktree removed after its run leaves
-  // the run's note and profile behind, and reading the project then threw.
+  // The profile outlives its project: a removed worktree leaves the run's note and profile behind.
   const projectGone = projectPath !== null && !isGodotProject(projectPath);
   if (projectGone && callersName !== undefined) {
     return server.createErrorResponse(
@@ -555,7 +496,6 @@ export async function handleRunProfile(server: GodotServer, args: OperationParam
   );
 }
 
-/** Whether [param name] is a function's name, or `Class.name`, as `callersOf` takes it. */
 function isAFunctionName(name: string): boolean {
   return name
     .replace(/@([^.@]+)_(?:getter|setter)$/, '$1')
@@ -563,7 +503,6 @@ function isAFunctionName(name: string): boolean {
     .every(isIdentifier);
 }
 
-/** What the run's project contributes to a profile answer: nothing it can read when it is gone. */
 function projectForProfile(
   projectPath: string | null,
   projectGone: boolean,
@@ -617,10 +556,7 @@ async function profileOfThePlayedGame(
   );
 }
 
-/**
- * Switches the profiler on in the game the editor plays, for a game that was not profiled, and
- * answers that it began. A game that is over cannot be profiled from its start any more.
- */
+/** A game that is over cannot be profiled from its start any more. */
 async function switchTheEditorsProfilerOn(
   server: GodotServer,
   projectPath: string | null,
@@ -644,11 +580,9 @@ async function switchTheEditorsProfilerOn(
       ['Ask again in a moment, once the game is up'],
     );
   }
-  // Answered once the game's first frame of the profile has arrived rather than once the switch
-  // was sent: the editor sends it at its own frame rate and the game applies it at its next
-  // poll, so "from here on" said at once let the first calls after it go uncounted.
+  // Answered once the first profiled frame arrives, not once the switch is sent: the game applies it at
+  // its next poll, so answering at once let the first calls go uncounted.
   const on = await firstProfiledFrame(server);
-  // A mark here would be the profile's own start, which an answer without since already counts from.
   const unmarked =
     asked.mark || asked.since
       ? ' Nothing was marked, and nothing is counted from a mark: the profile begins now, so an answer without since covers the same span.'
@@ -664,7 +598,6 @@ async function switchTheEditorsProfilerOn(
   });
 }
 
-/** The totals the editor's profile answer [param held] holds, for a game it profiled. */
 function playedTotals(held: OperationParams): ProfileTotals {
   const functions = asParams(held['functions']);
   const complete = readBoolean(held, 'complete') === true;
@@ -697,11 +630,7 @@ function playedTotals(held: OperationParams): ProfileTotals {
   };
 }
 
-/**
- * The profile answer for [param reading], counted from the run's mark when [param asked] says
- * since, and with the mark set at these totals when it says mark. Since is read first, so one call
- * with both answers for the span just ended and starts the next.
- */
+/** Since is read first, so one call with both answers for the span just ended and starts the next. */
 async function profileReply(
   server: GodotServer,
   run: GodotProcess,
@@ -740,10 +669,6 @@ async function profileReply(
   });
 }
 
-/**
- * [param reading] counted from the run's mark, with the fields and the note lines that say so, or
- * the refusal when there is no mark or the profile holds less than it did at the mark.
- */
 function countedFromTheMark(
   server: GodotServer,
   run: GodotProcess,
@@ -790,10 +715,6 @@ function countedFromTheMark(
   };
 }
 
-/**
- * Sets the run's mark at the totals of [param reading] and returns the note line saying so, or
- * the refusal when there are no totals yet or the mark cannot be written.
- */
 async function setTheMark(
   server: GodotServer,
   run: GodotProcess,
@@ -823,7 +744,6 @@ async function setTheMark(
     : 'The mark is set at these totals: editor_run profile with since: "mark" answers only what is added after it.';
 }
 
-/** Whether a frame of the profile reached the editor within `PROFILER_ON_MS` of being asked. */
 async function firstProfiledFrame(server: GodotServer): Promise<boolean> {
   const deadline = Date.now() + PROFILER_ON_MS;
   while (Date.now() < deadline) {
@@ -835,7 +755,6 @@ async function firstProfiledFrame(server: GodotServer): Promise<boolean> {
   return false;
 }
 
-/** Whether the editor's profile holds a frame of the game now. */
 async function theProfileHasAFrame(server: GodotServer): Promise<boolean> {
   const read = await handleViaBridge(server, 'profile_read', {});
   if (read.isError === true) {

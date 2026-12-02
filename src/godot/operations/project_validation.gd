@@ -42,8 +42,8 @@ func validate_project(params: Dictionary) -> Dictionary:
 	found.checks.append("scripts")
 	var script_files: Array[String] = _files.find_files_with_extensions("res://", ["gd"])
 	_check_code(found, params)
-	# Every script, as health reads them: cut at the first hundred in walk order, the count sat
-	# beside a compile check of all 803 scripts of a game and read as how many were compiled.
+	# Every script, as health reads them, cut at the first hundred in walk order, so the count is
+	# not the number compiled.
 	var script_issues: Array[Dictionary] = _script_notes(script_files)
 	if script_issues.size() > 0:
 		found.warn(
@@ -123,9 +123,8 @@ func _check_imports(found: GdhFindings) -> void:
 		)
 
 
-## Whether any preset is there, and the one [param preset_name] asks about. The preset asked
-## about is looked for rather than only logged: validating "for" a preset that does not exist
-## answered valid, as though it had been checked.
+## Whether any preset is there, and the one [param preset_name] asks about, which is looked for
+## rather than only logged: a preset that does not exist must not validate.
 func _check_presets(found: GdhFindings, preset_name: String) -> void:
 	found.checks.append("export_presets")
 	if not FileAccess.file_exists("res://export_presets.cfg"):
@@ -192,7 +191,7 @@ func _check_identity(found: GdhFindings) -> void:
 ## What the scripts and scenes name that does not compile or is not there.
 func _check_code(found: GdhFindings, params: Dictionary) -> void:
 	# Compiled by the server and handed in, as for the health check: a script the engine refuses
-	# stops the export's game at the first scene using it, which the comment check never saw.
+	# stops the export's game at the first scene using it.
 	var compiled: Dictionary = params.get("compiled", {})
 	if compiled.has("checked"):
 		found.checks.append("compiles")

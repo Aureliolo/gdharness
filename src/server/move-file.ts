@@ -37,11 +37,8 @@ import { compileScripts, editorWritesAShortList, sourceOfClass } from './script-
 import { changedSettings, editorTakes } from './settings-write.js';
 
 /**
- * resource_edit move: a file with its .import and .uid, or a directory with everything in it, and
- * every path in the project naming one of them rewritten to name where it went. Made from the
- * files, so it needs no editor. An editor serving the project is then brought up to it the way its
- * own FileSystem dock brings itself up after a move, since it holds the old paths in its open
- * scenes, its cached resources and the project settings it would save back over the file.
+ * Made from the files, so it needs no editor. An editor serving the project is then brought up to it as its own
+ * FileSystem dock would be, since it holds the old paths in open scenes, cached resources and project settings.
  */
 export async function handleMoveFile(server: GodotServer, given: OperationParams): Promise<ToolResponse> {
   const project = checkedProject(server, given);
@@ -82,8 +79,7 @@ export async function handleMoveFile(server: GodotServer, given: OperationParams
   } catch (error) {
     return server.createErrorResponse(`Nothing was moved: ${errorMessage(error)}`);
   }
-  // With no editor, the import pass rebuilding the UID table writes the class cache as well, so a
-  // moved global class needs no rebuild of its own.
+  // With no editor, the import pass rebuilding the UID table writes the class cache too.
   const settled = served
     ? await settleMoveInEditor(server, projectPath, outcome, settingsBefore)
     : await settleRenameOnDisk(server, projectPath, [...outcome.scriptsInOrder], {
@@ -103,10 +99,7 @@ export async function handleMoveFile(server: GodotServer, given: OperationParams
   });
 }
 
-/**
- * The note of a settled write: what the settling said, and for a settling that is not ok first
- * [param writtenNote], so a false ok beside a list of changed files does not read as nothing done.
- */
+/** For a settling that is not ok, [param writtenNote] comes first, so a false ok beside changed files does not read as nothing done. */
 export function noteOfASettling(
   settled: { ok: boolean; report: Record<string, unknown> },
   writtenNote: string,
@@ -115,12 +108,7 @@ export function noteOfASettling(
   return settled.ok ? said : [writtenNote, ...(said === undefined ? [] : [said])].join(' ');
 }
 
-/**
- * After a move with the editor open, what its own FileSystem dock does after one: the cached
- * resources and the open scenes named for where they now are, the scenes rewritten on disk read
- * again, and the project settings the move rewrote taken from the file. Then the scan and the
- * script reloads a rename ends with.
- */
+/** What the editor's own FileSystem dock does after a move, then the scan and script reloads a rename ends with. */
 async function settleMoveInEditor(
   server: GodotServer,
   projectPath: string,
@@ -165,12 +153,7 @@ async function settleMoveInEditor(
   };
 }
 
-/**
- * The settings a write to project.godot changed, handed to the editor serving the project to
- * take from the file, as a project_settings write hands them. Left out, the editor goes on holding
- * the old values and writes them back over the file the next time it saves the project settings,
- * which for a moved main scene or autoload undoes the move in the file that starts the game.
- */
+/** Left out, the editor writes the old values back over the file on its next save, undoing a moved main scene or autoload. */
 export async function editorTakesSettingsWritten(
   server: GodotServer,
   projectPath: string,
@@ -205,12 +188,7 @@ export async function editorTakesSettingsWritten(
   };
 }
 
-/**
- * After a rename with the editor open: each changed file read again and a scan, so the editor
- * holds the new names, then every changed script reloaded, since the editor keeps what it
- * compiled from a file until that file is reloaded. A reload is also the compile check, under the
- * project's own settings.
- */
+/** The editor keeps what it compiled from a file until it is reloaded, so a reload is also the compile check. */
 export async function settleRenameInEditor(
   server: GodotServer,
   projectPath: string,
@@ -224,12 +202,11 @@ export async function settleRenameInEditor(
     updateFiles: [...gone, ...changed],
   });
   if (rescan.isError === true) {
-    // The refusal is plain text. The files are written whatever the editor did with them.
+    // The refusal is plain text. The files are written whatever the editor did.
     return rescanRefusedSettling(rescan.content[0]?.text ?? 'The editor gave no reason.');
   }
   const scanned = asParams(JSON.parse(rescan.content[0]?.text ?? '{}'));
-  // The scan reloads the scripts naming a class it brought in, in the order it finds them, so one
-  // it reloaded before the script it inherits from failed and is tried again here in order.
+  // The scan reloads scripts in the order it finds them, so one reloaded before its base failed and is retried in order.
   const reloadedByTheScan = new Set((readArray(scanned, 'dependentsReloaded') ?? []).map(String));
   const done = await reloadInEditor(
     server,
@@ -242,9 +219,8 @@ export async function settleRenameInEditor(
   const notReloaded = done.notReloaded;
   const reloaded = [...reloadedByTheScan, ...done.reloaded].toSorted();
 
-  // From the scan's own reading of the cache as well as from the editor's list: the list is read
-  // off the editor's file tree, which drops a moved script's class with the file, while the class
-  // registry behind it, which is what writes the cache and resolves names, can still hold it.
+  // From the scan's cache reading as well as the editor's list: the list drops a moved script's class with the file,
+  // while the class registry behind it can still hold it.
   const checked = oldClass === null ? null : await classesTheEditorCannotSee(server, { projectPath });
   const stillHeld = oldClass !== null && editorStillHolds(oldClass, checked?.stillHeld, scanned);
   const unseen = newClass !== null && checked?.unseen.some((one) => one.className === newClass) === true;
@@ -259,7 +235,6 @@ export async function settleRenameInEditor(
   return renameSettling({ scanned, done, notReloaded, reloaded, stillHeld, unseen, oldClass, notes });
 }
 
-/** The settling of a rename in the editor: whether it is whole, and what it reloaded and left to say. */
 function renameSettling(what: {
   scanned: OperationParams;
   done: { unsavedInEditor: string[] };
@@ -286,7 +261,6 @@ function renameSettling(what: {
   };
 }
 
-/** The scripts of [param scripts] with whether each is a @tool script, which is not reloaded from a call. */
 function namingScriptsOf(projectPath: string, scripts: readonly string[]): NamingScript[] {
   return scripts.map((script): NamingScript => {
     const source = sourceOfClass(projectPath, script);
@@ -294,17 +268,14 @@ function namingScriptsOf(projectPath: string, scripts: readonly string[]): Namin
   });
 }
 
-/** The note for the class [param oldClass] a rename removed that the editor still holds. */
 function stillHoldsNote(oldClass: string | null): string {
   return `The editor still holds ${oldClass} after the scan, so it resolves the old name until it is restarted with editor_launch restart, and writes it back into the class cache on every scan until then.`;
 }
 
-/** The note for the class [param newClass] a rename made that the editor does not hold. */
 function doesNotHoldNote(newClass: string | null): string {
   return `The editor does not hold ${newClass} after the scan, so every use of it reads as an unknown identifier there: editor_rescan on its own, or editor_launch restart.`;
 }
 
-/** Whether the editor still holds [param oldClass], by its own list or by what the scan found in the cache. */
 function editorStillHolds(
   oldClass: string,
   stillHeld: readonly string[] | undefined,
@@ -318,7 +289,6 @@ function editorStillHolds(
   );
 }
 
-/** The settling of a rename whose files the editor refused to scan, for the reason [param why]. */
 function rescanRefusedSettling(why: string): { ok: boolean; report: Record<string, unknown> } {
   return {
     ok: false,
@@ -329,12 +299,7 @@ function rescanRefusedSettling(why: string): { ok: boolean; report: Record<strin
   };
 }
 
-/**
- * After a move with no editor: the class cache rebuilt when a class moved or changed name, the
- * engine's UID table rebuilt when a script moved, since it names the old path and a scene
- * loading the script by its UID would look there, and then every changed script compiled in a
- * fresh engine.
- */
+/** The UID table is rebuilt when a script moved, since a scene loading it by UID would look at the old path. */
 export async function settleRenameOnDisk(
   server: GodotServer,
   projectPath: string,
@@ -343,8 +308,7 @@ export async function settleRenameOnDisk(
 ): Promise<{ ok: boolean; report: Record<string, unknown> }> {
   const report: Record<string, unknown> = {};
   let ok = true;
-  // The import pass below writes the cache too, so the rebuild after it compares against a cache
-  // already holding the rename and answers that nothing changed.
+  // The import pass writes the cache too, so a rebuild after it would compare against a cache holding the rename.
   const cacheBefore = asked.rebuildCache ? await cachedEntriesAsync(projectPath) : null;
   if (asked.moved) {
     ok &&= await rebuildTheUidTable(server, projectPath, report);
@@ -366,10 +330,6 @@ export async function settleRenameOnDisk(
   return { ok, report };
 }
 
-/**
- * Rebuilds the engine's UID table by an import pass and notes what it did in [param report].
- * Whether it was rebuilt.
- */
 async function rebuildTheUidTable(
   server: GodotServer,
   projectPath: string,
@@ -379,8 +339,7 @@ async function rebuildTheUidTable(
   if (engine.ok && engine.note !== null) {
     report['engineNote'] = engine.note;
   }
-  // The pass gives a uid file to every script that had none, anywhere in the project, and
-  // those are files in the caller's tree that nothing asked for by name.
+  // The pass gives a uid file to every script that had none, which are files nothing asked for by name.
   const sidecarsBefore = new Set(projectFiles(projectPath, ['.uid', '.import']));
   const imported = engine.ok ? await runImport(engine.value, projectPath) : null;
   if (imported?.extensionsListed !== undefined) {
@@ -405,12 +364,8 @@ async function rebuildTheUidTable(
 }
 
 /**
- * A rebuilt class cache, with what the editor holding the project still cannot resolve.
- *
- * Rebuilding the cache writes a file and nothing rereads it, so an editor that had gone blind
- * to a class is exactly as blind afterwards and the answer says `added: []`. That sentence is
- * true and reads as "nothing was wrong", which is how two projects were sent away from the one
- * call that could have told them. A refusal is left alone: it has its own thing to say.
+ * Rebuilding the cache writes a file nothing rereads, so a blind editor stays blind and `added: []` reads as
+ * "nothing was wrong". A refusal is left alone.
  */
 export async function alsoSayWhatTheEditorCannotSee(
   server: GodotServer,
@@ -430,8 +385,7 @@ export async function alsoSayWhatTheEditorCannotSee(
     return answered;
   }
   const payload = asParams(JSON.parse(first.text));
-  // What the rebuild itself said comes first: a class the editor wrote out since the last
-  // rebuild is the reason it cannot see it now.
+  // What the rebuild said comes first: a class the editor wrote out since is why it cannot see it.
   const notes = cannotSeeNotes(server, readString(payload, 'note'), projectPath, {
     unseen: checked.unseen,
     stillHeld,
@@ -448,7 +402,6 @@ export async function alsoSayWhatTheEditorCannotSee(
   });
 }
 
-/** The notes for what the editor cannot see, after [param said], which the rebuild itself gave, if it did. */
 function cannotSeeNotes(
   server: GodotServer,
   said: string | undefined,
@@ -467,15 +420,7 @@ function cannotSeeNotes(
   ];
 }
 
-/**
- * The classes the editor holds compiled from a text their file no longer has, or why that could
- * not be checked.
- *
- * A class whose file changed is no change to the list, so the rebuild answers it nowhere, and
- * the editor goes on compiling everything naming it against the copy it held before.
- * Asked only of an editor that answered for its classes: one that did not is said under
- * classesUnchecked, and would refuse this the same way.
- */
+/** A class whose file changed is no change to the list, so the editor keeps compiling users against its old copy. Only asked of an editor that answered for its classes. */
 async function classesTheEditorHoldsBehind(
   server: GodotServer,
   projectPath: string,
@@ -490,7 +435,6 @@ async function classesTheEditorHoldsBehind(
   };
 }
 
-/** The classes of [param listed] whose script the editor holds [param held] behind its file. */
 function classesHeldBehind(
   listed: ReadonlyMap<string, string> | null,
   held: { behind: string[]; unsaved: string[] } | { unchecked: string } | null,
@@ -503,24 +447,17 @@ function classesHeldBehind(
     .map(([className, scriptPath]) => ({ className, scriptPath }));
 }
 
-/**
- * The note for classes the editor does not resolve although the cache is right.
- *
- * The same fork as the diagnostics' remedy: on an editor whose scan writes a shorter list than
- * the file, the rescan is the call that loses classes rather than the one that loads.
- */
+/** On an editor whose scan writes a shorter list than the file, the rescan loses classes rather than loads them. */
 function stillNotResolvingNote(server: GodotServer, projectPath: string): string {
   return projectPath !== '' && editorWritesAShortList(server, projectPath)
     ? 'The cache on disk is right now, and the editor holding this project is still not resolving these: rewriting the file does not reach the list it already loaded. editor_rescan will not reach it either on this editor, whose last scan wrote the cache from a list shorter than the file and would again. editor_launch restart is what loads them.'
     : 'The cache on disk is right now, and the editor holding this project is still not resolving these: rewriting the file does not reach the list it already loaded. editor_rescan does, on its own and with no change to the declaring script. editor_launch restart also does, and costs more.';
 }
 
-/** The note for classes the editor holds that the project no longer declares. */
 function stillHeldNote(stillHeld: readonly string[]): string {
   return `The editor is still holding ${stillHeld.join(', ')}, which this project no longer declares, and it will write that list back over the cache this call just corrected. The entry returns pointing at a script that is gone, and the next engine to walk get_global_class_list() dies on "File not found". A rescan does not clear this one: it picks up a class that has appeared and does not drop one that has gone. editor_launch restart does.`;
 }
 
-/** The note for classes the editor holds compiled from a text their file no longer has. */
 function heldBehindNote(behind: readonly { className: string; scriptPath: string }[]): string {
   const one = behind.length === 1;
   const scripts = behind.map((entry) => entry.scriptPath);
@@ -528,14 +465,8 @@ function heldBehindNote(behind: readonly { className: string; scriptPath: string
 }
 
 /**
- * A refusal for a member rename the language server cannot see all of, or null.
- *
- * A member's uses are found through the language server, which types a value only by the classes
- * the editor holds, so a use through a value of a class the editor has not loaded is not one it
- * reports. Measured on 4.7.2: a script created moments before, then a second script with
- * `var counter: Counter` and `print(counter.value)`. Renaming `value` left that line as it was,
- * the rename answered ok and the file no longer compiled. After editor_rescan brought Counter
- * in, the same rename edited it. A class rename reads the files, so it is not held up.
+ * The language server types a value only by classes the editor holds, so a use through an unloaded class is not
+ * reported (measured on 4.7.2: the rename answered ok and the file no longer compiled). A class rename reads the files.
  */
 export async function classesAMemberRenameCannotType(
   server: GodotServer,
@@ -563,12 +494,10 @@ export async function classesAMemberRenameCannotType(
   );
 }
 
-/** Whether a call asks only for the plan of a change, which is answered without writing it. */
 export function asksForAPreview(args: OperationParams): boolean {
   return readBoolean(args, 'preview') === true;
 }
 
-/** Writes the lines a move left alone to a file and points the report at it, when there are too many to list. */
 function foldTheMoveDetail(projectPath: string, outcome: Extract<MoveOutcome, { ok: true }>): void {
   if (outcome.detail === null) {
     return;

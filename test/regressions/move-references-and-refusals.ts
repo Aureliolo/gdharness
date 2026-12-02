@@ -92,11 +92,9 @@ function referencesProject(): string {
 }
 
 /**
- * A move rewrites a path the engine reads and nothing else. A relative path is read against the
- * file holding it in `preload` and an `ext_resource` path, and from the root in `load` and
- * `ResourceLoader.load`, which stay as written when the root names nothing that moved. A label, a
- * resource name spelling the same relative word stay as written. A note, a text file, a data
- * file and any other code string follow the one file they name.
+ * A move rewrites only paths the engine reads: against the file in `preload` and `ext_resource`,
+ * from the root in `load` and `ResourceLoader.load`. Labels and resource names stay, while notes,
+ * text files, data files and other code strings follow the one file they name.
  */
 export function testAMoveRewritesOnlyReferences(): void {
   const project = referencesProject();
@@ -213,10 +211,9 @@ function kindsProject(files: Record<string, string>): string {
 }
 
 /**
- * Each kind of file has its own rule for what a path in it is read against, which the engine's own
- * source sets. `project.godot` and every code string go through `ResourceLoader`, so they read a
- * relative path from the root. A shader `#include` reads against the shader. A data file is read
- * from the root, quoted prose against the file holding it.
+ * Each kind of file reads a path against its own base, as the engine's source sets: `project.godot`
+ * and every code string from the root, a shader `#include` against the shader, a data file from
+ * the root, quoted prose against the file holding it.
  */
 export function testEachKindOfFileFollowsItsOwnBase(): void {
   const project = kindsProject({
@@ -277,7 +274,6 @@ export function testEachKindOfFileFollowsItsOwnBase(): void {
   }
 }
 
-/** A shader `#include` is read against the shader, in a `.gdshader` and in a `.gdshaderinc`. */
 export function testAShaderIncludeIsFollowedAgainstTheShader(): void {
   const project = kindsProject({
     'fx/a.gdshader': 'shader_type canvas_item;\n#include "../lib/common.gdshaderinc"\n',
@@ -410,10 +406,9 @@ export function testAConstantForAPreloadIsFollowedAgainstTheScript(): void {
 }
 
 /**
- * A code string that is not the argument of a load is read against its file, as a move always has,
- * whatever a file of that name at the root is. A script at the root that moves, a constant that
- * climbs out of its folder to the root file and a constant beside a root namesake all keep the
- * `preload` they feed loading.
+ * A code string that is not the argument of a load is read against its file, whatever a file of
+ * that name at the root is. A root script that moves, a constant climbing out to the root file and
+ * a constant beside a root namesake all keep the `preload` they feed loading.
  */
 export function testAPlainCodeStringIsReadAgainstItsFile(): void {
   const resource = '[gd_resource type="Resource" format=3]\n\n[resource]\n';
@@ -1292,7 +1287,6 @@ export function testAMoveRefusesToRewriteAFileThatIsNotUtf8(): void {
   }
 }
 
-/** A target whose name starts with two dots is inside the project, and is judged as any other name. */
 export function testAMoveTargetNamedWithTwoLeadingDotsIsInsideTheProject(): void {
   const project = moveProject();
   try {
@@ -1468,8 +1462,7 @@ function filesReported(report: Record<string, unknown>): string[] {
 
 /**
  * A script moved by a rename or a move takes along every path that names it, whichever path the
- * caller named it by: its real place, and each link to it. Named through one link, the move left
- * the scene and the preload naming another path pointing at nothing.
+ * caller named it by: its real place, and each link to it.
  */
 export async function testAMoveFollowsEveryPathItsFileIsReachedBy(): Promise<void> {
   const root = tmpDir();

@@ -11,18 +11,9 @@ import { ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
 /**
- * An annotation sharing the line with a declaration does not hide it, on any of the paths.
- *
- * `@abstract class_name X` is one line in Godot 4.5 and later, and `@tool` and `@icon("...")` sit
- * there too. Five readers here matched `class_name` at the start of a line and saw none of them.
- * The reported half cost a project 23 classes named as declared nowhere, with the answer telling
- * the caller to restart the editor to drop them. The half nobody had hit is worse and is why this
- * runs an engine: the insertion points that place a new `var` or `signal` found the header only
- * where some other line carried it, so a script whose whole header is the annotated declaration
- * took the new line above the `class_name`, where it does not parse.
- *
- * Driven through the engine rather than asserted against the parser, because what is being claimed
- * is that the file Godot is handed afterwards is one Godot accepts.
+ * An annotation sharing a line with a declaration does not hide it: `@abstract class_name X` is one
+ * line, and a new `var` or `signal` must not land above it. Driven through the engine, since the claim
+ * is that Godot accepts the resulting file.
  */
 export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -44,21 +35,14 @@ export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<v
       join(project, 'shape.gd'),
       '@abstract class_name Shape\nextends RefCounted\n\n\nfunc area() -> float:\n\treturn 0.0\n',
     );
-    // A script whose whole header is the annotated declaration. `shape.gd` cannot show where an
-    // insertion lands, because its `extends` line is found with or without the annotations off and
-    // fixes the insertion point at 2 either way. Here there is nothing else to find, so a reader
-    // that cannot see through `@abstract` puts the new line at 0, above the declaration.
+    // A script whose whole header is the annotated declaration. Nothing else fixes the insertion point
+    // here, so a reader that cannot see through `@abstract` puts the new line at 0, above it.
     writeFileSync(
       join(project, 'marker.gd'),
       '@abstract class_name Marker\n\n\nfunc mark() -> void:\n\tpass\n',
     );
-    // A use of the class, so the reverse walk has something to classify. The annotation shares the
-    // line with the `extends` here rather than with a declaration, which is the same fault one step
-    // on: unstripped it is not an `extends` line, so the use is labelled with the catch-all.
-    //
-    // The two comments name the class as well, and they are not uses. A project that documents
-    // itself names its collaborators in `##` links, so the better documented it is the further
-    // `total` drifts from the answer to "does anything still use this".
+    // A use of the class. The annotation shares the line with the `extends`, so unstripped it is not an
+    // `extends` line and the use gets the catch-all label. The two comments naming the class are not uses.
     writeFileSync(
       join(project, 'user.gd'),
       [
@@ -73,9 +57,7 @@ export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<v
         '',
       ].join('\n'),
     );
-    // For `after_ready`, which has to find one annotated function and stop at the next. Reading
-    // the raw line missed both ends: an annotated `_ready` was never found, so the answer went to
-    // the end of the file, and an annotated function after it was not the boundary it is.
+    // For `after_ready`, which has to find one annotated function and stop at the next.
     writeFileSync(
       join(project, 'place.gd'),
       [
@@ -104,12 +86,9 @@ export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<v
       join(project, 'by_path.gd'),
       '@tool extends "res://shape.gd"\n\n\nfunc use() -> void:\n\tpass\n',
     );
-    // The base on the declaration line, which GDScript also allows. `Node2D` rather than a
-    // `RefCounted` descendant, because `RefCounted` is what the reader falls back to when it finds
-    // no `extends` at all, and a fixture using it cannot tell a reading from a default.
-    // Every other thing an annotation can sit in front of, in one script. A declaration is only
-    // the shape that was reported: `@abstract func` and `@warning_ignore(...) func` are the same
-    // fault on the branch nobody named, and gdUnit4 alone declares 248 methods that way.
+    // The base on the declaration line, which GDScript allows. `Node2D` rather than a `RefCounted`
+    // descendant, since `RefCounted` is the fallback when no `extends` is found.
+    // Every other thing an annotation can sit in front of, such as `@abstract func`, in one script.
     writeFileSync(
       join(project, 'blade.gd'),
       [
@@ -225,8 +204,7 @@ export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<v
           get(each, 'is_onready'),
         ]),
         [
-          // The hint whole: splitting an annotation on whitespace cut this one at the space
-          // inside its parentheses and answered `range(0,`.
+          // The hint whole: splitting on whitespace would cut it at the space inside its parentheses.
           ['ratio', true, 'range(0, 10)', false],
           ['body', false, '', true],
         ],
@@ -243,8 +221,7 @@ export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<v
         `the class is abstract by its own annotation, and @tool is none: ${JSON.stringify(tooled)}`,
       );
 
-      // An annotation alone on its line was read as annotating nothing, so the declaration under it
-      // answered as a plain one: @export above a variable read is_export false.
+      // An annotation alone on its line annotates the declaration under it: @export above a variable is an export.
       const lined = await call('script_info', {
         projectPath: project,
         op: 'structure',
@@ -292,9 +269,7 @@ export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<v
         'Shape',
         `the reverse walk knows what the script declares: ${JSON.stringify(used)}`,
       );
-      // The whole tally rather than one entry of it: a use that goes to the catch-all is only
-      // wrong because it is not counted as the extends it is, and a count of the one kind cannot
-      // see where the missing one went.
+      // The whole tally, since a use sent to the catch-all is wrong only by not being counted as the extends it is.
       assert.deepEqual(
         get(used, 'summary', 'by_kind'),
         { extends: 2, doc: 1, comment: 1 },
@@ -338,14 +313,11 @@ export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<v
           { type: 'add_signal', name: 'marked' },
         ],
       });
-      // Read back rather than trusted. An answer that did not say `ok: false` is not an answer
-      // that wrote anything, which is how a first version of this case passed the call and then
-      // found the file untouched: the arguments were wrong and nothing said so loudly enough.
+      // Read back rather than trusted: an answer without `ok: false` is not proof that anything was written.
       assert.equal(get(written, 'success'), true, `both should be added: ${JSON.stringify(written)}`);
 
-      // Where they landed, which is the whole point: above the class_name is a file that does not
-      // parse, and the answer would say it wrote a variable either way. The signal has its own
-      // insertion point in the engine, with its own reading of the header.
+      // Where they landed: above the class_name is a file that does not parse, and the answer says it wrote
+      // either way. The signal has its own insertion point.
       const after = readFileSync(join(project, 'marker.gd'), 'utf8').split('\n');
       const declaration = after.findIndex((line) => line.includes('class_name Marker'));
       const variable = after.findIndex((line) => line.includes('sides'));
@@ -362,9 +334,8 @@ export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<v
       });
       assert.equal(get(placed, 'success'), true, `the function should be added: ${JSON.stringify(placed)}`);
 
-      // The script is loaded once as it was, to learn whether it parsed, and once as written. Only
-      // the second is about the file the answer describes: beside it, the first's errors named
-      // line 5 for a fault the added signal had moved to line 7.
+      // The script is loaded once as it was and once as written. Only the second describes the file the
+      // answer names, since the first's errors would name a line the added signal has moved.
       const moved = await call('script_edit', {
         projectPath: project,
         op: 'modify',
@@ -418,7 +389,6 @@ export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<v
       );
 
       // A class created is a class to whatever starts next, which reads the list and not the file.
-      // The answer said registered on the strength of the argument while nothing wrote the list.
       const created = await call('script_edit', {
         projectPath: project,
         op: 'create',
@@ -832,25 +802,9 @@ export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<v
 }
 
 /**
- * A structure read describes the script it read, in every shape a declaration comes in.
- *
- * One engine and one project for all of it, because the boot is the slow part and each of these is
- * a different reading of the same call. What it holds, in the order the assertions come: what a
- * script inherits when asked for it, which functions the engine actually calls, a rest parameter's
- * name, a parameter list that ends where the signature does rather than at the first comma or the
- * first line break, and a trailing comment that does not become part of a value.
- *
- * `includeInherited` was described in the schema and read by nothing: the op maps to
- * `get_script_info`, which took `script_path` and no other parameter, so the two answers were byte
- * for byte the same and a caller who set it believed they had the base's members. Found by reading
- * the surface against what answers it rather than by a call that went wrong, which is what a
- * parameter that fails silently leaves as the only way to find it.
- *
- * The lists are compared whole, with each member paired to the file it came from. A check that
- * looks for the inherited names it expects passes on an answer that also carries names from
- * somewhere else, and the name a leaf overrides is the case that separates a walk that tags its
- * findings from one that merely concatenates: `shared` is declared twice and must appear twice,
- * once as the leaf's own and once as the base's.
+ * A structure read describes the script it read, in every shape a declaration comes in, on one engine
+ * and project since the boot is slow. The lists are compared whole with each member paired to its
+ * file: `shared` is declared twice and must appear twice, as the leaf's and as the base's.
  */
 export async function testAStructureReadDescribesTheScriptItRead(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -924,9 +878,8 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
         '',
       ].join('\n'),
     );
-    // For `is_virtual`, which said "starts with an underscore" and so reported every private
-    // helper as something the engine calls. `_draw` is on `Node2D` rather than on `Node`, so a
-    // lookup that stopped at the wrong ancestor would find `_ready` and miss it.
+    // For `is_virtual`: `_draw` is on `Node2D` rather than `Node`, so a lookup stopping at the wrong
+    // ancestor would find `_ready` and miss it.
     writeFileSync(
       join(project, 'virtuals.gd'),
       [
@@ -981,8 +934,7 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
         '',
       ].join('\n'),
     );
-    // Commas that are not separators, and a bracket that is not the end of the signature. Each of
-    // these is ordinary Godot and each one used to add parameters the function does not have.
+    // Commas that are not separators, and a bracket that is not the end of the signature.
     writeFileSync(
       join(project, 'defaults.gd'),
       [
@@ -999,21 +951,18 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
         '\tprint(at, tint, name, by)',
         '',
         '',
-        // A body on the declaration's own line, with a bracket and a colon of its own. The
-        // trailing-comment version of this cannot separate the two fixes, because taking the
-        // comment off first leaves the last bracket on the line where it belongs.
+        // A body on the declaration's own line, with a bracket and a colon of its own, which a trailing-comment
+        // case cannot tell from the signature's.
         'func noted(a: int) -> void: print(a, ")")',
         '',
         '',
-        // A comma inside a typed collection, which is not a separator either. Reported from a game
-        // project where 13 single-line signatures carry one and the pinned gdUnit4 has a single
-        // instance, so the addon barely exercises this and an ordinary project has them everywhere.
+        // A comma inside a typed collection, which is not a separator either.
         'func from_dict(saved: Dictionary, roster: Dictionary[String, int]) -> bool:',
         '\treturn saved.size() + roster.size() > 0',
         '',
         '',
-        // Wrapped, which `gdformat` does to anything past the line length. Read one line at a time
-        // this answered with no parameters and no return type, both of them on lines it never saw.
+        // Wrapped, as `gdformat` does past the line length: read a line at a time it would miss the parameters
+        // and return type.
         'func spread(',
         '\tfirst: int,',
         '\tsecond: String = "x",',
@@ -1021,10 +970,8 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
         '\treturn first > 0 and second != ""',
         '',
         '',
-        // Every one of them at once: an annotation on the first line of a declaration that wraps,
-        // a comma inside a typed collection, and a rest parameter, in a signature whose return
-        // type is on the closing line. Each has a case of its own above and none of those carries
-        // a second, which is the gap a suite of single-feature cases leaves by construction.
+        // All at once: an annotation on a wrapped declaration's first line, a comma in a typed collection and a
+        // rest parameter, with the return type on the closing line. No case above combines them.
         '@abstract func later(',
         '\tonly: Dictionary[String, int],',
         '\t...rest: Array,',
@@ -1032,7 +979,7 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
         '',
       ].join('\n'),
     );
-    // A wrapped enum, the other half of the same fault: 23 of them in the pinned gdUnit4.
+    // A wrapped enum, the other half of the same fault.
     writeFileSync(
       join(project, 'wrapped.gd'),
       [
@@ -1043,10 +990,8 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
         '\tSLOW,',
         '}',
         '',
-        // The brace opens before the comment and closes on a later line, which is the only shape
-        // that separates the comment stripper from its neighbours: it counts no brackets, because
-        // a `#` starts a comment wherever it is. Give it the depth the others have and the comment
-        // lands inside the value.
+        // The brace opens before the comment and closes on a later line, which separates the comment stripper
+        // from its neighbours: it counts no brackets, since a `#` starts a comment anywhere.
         'var table := {  # keyed by name',
         '\t"a": 1,',
         '\t"b": 2,',
@@ -1078,9 +1023,8 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
         '',
       ].join('\n'),
     );
-    // A file mid-edit, which is the state an agent is most likely to ask about. Joining lines until
-    // the brackets balance made this worse before it was bounded to declarations: an unclosed
-    // `print(` in a body ran to the end of the file and took `after` with it.
+    // A file mid-edit, as an agent is likely to ask about. Joining lines until the brackets balance must
+    // stop at declarations: an unclosed `print(` in a body would swallow `after`.
     writeFileSync(
       join(project, 'broken.gd'),
       [
@@ -1111,8 +1055,7 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
       [
         'extends "sub_base.gd"',
         '',
-        // Closed on the line it opens on, then a declaration: toggling on any triple quote lost
-        // this one, the next, and inverted the rest of the file.
+        // Closed on the line it opens on, then a declaration: toggling on any triple quote would lose it.
         'const HELP: String = """Usage: one line"""',
         'const AFTER: int = 2',
         '',
@@ -1262,7 +1205,7 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
           ['_ready', true],
           // On `Node2D`, not on `Node`, so the whole chain to the native class has to be walked.
           ['_draw', true],
-          // Private by convention, which is what the old reading mistook for virtual.
+          // Private by convention, so not virtual.
           ['_compute_damage', false],
           ['visible_helper', false],
           ['collect', false],
@@ -1279,10 +1222,8 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
         `a rest parameter is named without its dots and says it is one: ${JSON.stringify(engineCalls)}`,
       );
 
-      // A comma inside a default value is the same character as the one between parameters, and
-      // splitting on every comma invented one parameter per comma it should not have seen. The
-      // whole table, because the fault adds entries rather than losing them: an assertion naming
-      // the three that should be there passes on an answer that also carries five that should not.
+      // A comma inside a default value is the same character as the one between parameters. The whole table,
+      // since the fault adds entries and a check naming the expected three passes with five extra.
       const bracketed = await call('script_info', {
         projectPath: project,
         op: 'structure',
@@ -1307,17 +1248,15 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
               ['by', 'Node', 'null'],
             ],
           ],
-          // The last bracket on this line belongs to the body, not to the signature, and the last
-          // colon does too: read to the end of the line this answered with a parameter typed
-          // `int) -> void`, a second one named `")"`, and no return type at all.
+          // The last bracket and colon on this line belong to the body, not the signature: read to the end of
+          // the line they would swallow `int) -> void`.
           ['noted', 'void', [['a', 'int', null]]],
           [
             'from_dict',
             'bool',
             [
               ['saved', 'Dictionary', null],
-              // The comma is inside the type's own brackets, so it separates nothing. Split on it,
-              // this answered with a third parameter named `int]` and a truncated second type.
+              // The comma is inside the type's own brackets, so it separates nothing.
               ['roster', 'Dictionary[String, int]', null],
             ],
           ],

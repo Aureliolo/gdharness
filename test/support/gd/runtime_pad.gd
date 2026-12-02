@@ -1,8 +1,7 @@
 extends SceneTree
 ## A controller button and a stick moved through the runtime, as the events a pad sends: a node
-## reading the pad in _unhandled_input sees an InputEventJoypadButton pressed and released and an
-## InputEventJoypadMotion, where an action sent instead reached it as an event it never reads. Each
-## refusal is checked beside the event that is sent, so a runtime refusing everything fails.
+## reading the pad in _unhandled_input sees InputEventJoypadButton and InputEventJoypadMotion, not
+## an action. Each refusal is checked beside the event that is sent.
 
 const Checked = preload("checked.gd")
 const Runtime = preload("res://addons/gdharness_runtime/runtime_autoload.gd")
@@ -13,8 +12,7 @@ var recorder: Recorder
 
 
 func _init() -> void:
-	# Announced somewhere private, so the fixture does not look like a game to a server running
-	# on this machine.
+	# Announced somewhere private, so a server on this machine does not mistake it for a game.
 	OS.set_environment(
 		"GDHARNESS_RUNTIME_DIR",
 		OS.get_temp_dir().path_join("gdharness-pad-%d" % OS.get_process_id())
@@ -38,7 +36,7 @@ func _run() -> void:
 	await _check_what_is_refused()
 
 	node._cleanup()
-	# Not checked: the directory is gone either way by the time the fixture tears itself down.
+	# Not checked: the directory is gone either way at teardown.
 	var _removed: Error = DirAccess.remove_absolute(OS.get_environment("GDHARNESS_RUNTIME_DIR"))
 	if failures.is_empty():
 		print(JSON.stringify({ "ok": true }))
@@ -48,8 +46,6 @@ func _run() -> void:
 	quit(1)
 
 
-## The issue's own check: dpad_down pressed and let go, then the right stick pushed all the way up,
-## and a held button on a second controller named by its number.
 func _check_the_events_sent() -> void:
 	recorder.seen.clear()
 	var pressed: Dictionary = await node._execute_command(
@@ -101,7 +97,6 @@ func _check_what_is_refused() -> void:
 		_fail("a motion with no value is refused: %s" % JSON.stringify(unplaced))
 
 
-## Records the controller events it is handed, as a game's pad layout reads them.
 class Recorder:
 	extends Node
 

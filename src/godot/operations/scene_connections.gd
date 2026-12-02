@@ -1,16 +1,7 @@
 extends RefCounted
-## The signal connections the project's scenes hold that cannot work: a method the node it calls
-## does not have, or one taking a number of arguments other than the connection passes, both of
-## which fail on every emission, or a signal the node it leaves does not have, which the engine
-## drops as the scene loads. Read from the text of each scene and script, so nothing is
-## loaded and no script runs: a scene loaded to be checked loads every texture and mesh it uses, and
-## a script loaded that does not compile prints its errors here as well as where the scripts check
-## names it.
-##
-## A node whose type or script the text does not settle (a built-in script, a C# one, a child of an
-## instance the scene does not list) is not judged, since nothing here could say it is wrong.
-## Nor are the arguments of a signal a script declares, since the engine does not hold an emission
-## to them.
+## Signal connections in the scenes that cannot work: a missing method, a wrong argument count or
+## a signal the node lacks. Read from text, never loaded, since a loaded scene loads its textures.
+## Nodes the text does not settle (built-in or C# script, child of an instance) are not judged.
 
 const GdhDependencies = preload("dependencies.gd")
 const GdhFileWalk = preload("file_walk.gd")
@@ -31,13 +22,11 @@ const SIGNAL_LINE: String = "^signal\\s+(\\w+)"
 const EXTENDS_LINE: String = "^(?:@\\w+\\s+)*(?:class_name\\s+\\w+\\s+)?extends\\s+([^\\s:#]+)"
 
 var _files: GdhFileWalk = GdhFileWalk.new()
-## What each script declares, by path: {class, methods, signals}, or {} when it cannot be read.
-## methods holds each method's arguments as [method _arguments_of] reads them.
+## What each script declares by path: {class, methods, signals}, or {} when unreadable.
 var _scripts: Dictionary = {}
-## What each scene's root is, by path: {class, script}, as a node instancing it is.
 var _roots: Dictionary = {}
-## The class each class_name names, read from the scripts rather than the class cache, which only a
-## scan rewrites.
+## The class each class_name names, read from scripts since the class cache only changes on a
+## scan.
 var _globals: Dictionary = {}
 
 
@@ -45,9 +34,8 @@ func _init(p_log: GdhLog) -> void:
 	_globals = GdhDependencies.new(p_log).classes_declared()
 
 
-## Every connection that cannot work, as {scene, from, signal, to, method, fault}, where fault is
-## "method", "signal" or "arguments". An "arguments" entry also holds passed, the count the
-## connection passes, and least and most, what the method takes, most -1 for no limit.
+## Every broken connection as {scene, from, signal, to, method, fault}, fault being "method",
+## "signal" or "arguments". "arguments" adds passed, least and most (most -1 for no limit).
 func broken() -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	var connection: RegEx = RegEx.create_from_string(CONNECTION)
@@ -104,7 +92,6 @@ func broken() -> Array[Dictionary]:
 	return found
 
 
-## One line for [param entry], one of [method broken].
 static func broken_line(entry: Dictionary) -> String:
 	var connected: String = (
 		"%s connects %s.%s to %s.%s"
@@ -134,8 +121,7 @@ static func broken_line(entry: Dictionary) -> String:
 	)
 
 
-## Each node [param content] declares, by its path from the root, as {class, script}, either of
-## which may be "" when the text does not say.
+## The nodes of [param content] by path as {class, script}, "" where the text does not say.
 func _nodes_of(content: String, scene: String) -> Dictionary:
 	var resources: Dictionary = {}
 	var expression: RegEx = RegEx.create_from_string(EXT_RESOURCE)
@@ -175,8 +161,7 @@ func _nodes_of(content: String, scene: String) -> Dictionary:
 		var scripted: RegExMatch = script_line.search(line)
 		if scripted != null and nodes.has(current):
 			var node: Dictionary = nodes[current]
-			# A built-in script lives in the scene, where this does not read it, so its node is one
-			# nothing here can judge, which a path that is no script file says.
+			# A built-in script lives in the scene and is not read, so its node cannot be judged.
 			var external: bool = scripted.get_string(1) == "Ext"
 			node["script"] = (
 				str(resources.get(scripted.get_string(2), "?")) if external else "built-in"
@@ -184,8 +169,8 @@ func _nodes_of(content: String, scene: String) -> Dictionary:
 	return nodes
 
 
-## What the root of the scene at [param path] is, as [method _nodes_of] gives a node, or a node that
-## says nothing when it cannot be read or instances [param from], which would never end.
+## The scene root as [method _nodes_of] gives a node, or an empty one when unreadable or when it
+## instances [param from].
 func _root_of(path: String, from: String) -> Dictionary:
 	if _roots.has(path):
 		return _roots[path]
@@ -202,8 +187,8 @@ func _root_of(path: String, from: String) -> Dictionary:
 	return _roots[path]
 
 
-## Whether the node at [param path] among [param nodes] surely has no [param member] among its
-## [param kind], "methods" or "signals": false whenever what it is cannot be read.
+## Whether the node surely has no [param member] among its [param kind]: false when it cannot be
+## read.
 func _lacks(nodes: Dictionary, path: String, member: String, kind: String) -> bool:
 	if not nodes.has(path):
 		return false
@@ -225,8 +210,8 @@ func _lacks(nodes: Dictionary, path: String, member: String, kind: String) -> bo
 	return not ClassDB.class_has_method(engine_class, member)
 
 
-## How many arguments the engine signal [param signal_name] of the node at [param path] sends, or -1
-## when the node cannot be read or a script declares the signal.
+## Arguments the engine signal sends, or -1 when the node is unreadable or a script declares the
+## signal.
 func _signal_arguments(nodes: Dictionary, path: String, signal_name: String) -> int:
 	var engine_class: String = _engine_class(nodes, path, signal_name, "signals")
 	if engine_class.is_empty():
@@ -238,8 +223,7 @@ func _signal_arguments(nodes: Dictionary, path: String, signal_name: String) -> 
 	return arguments.size()
 
 
-## What the method [param method] of the node at [param path] takes, as {least, most} with most -1
-## for no limit, or {} when the node or the method's arguments cannot be read.
+## {least, most} of the method, most -1 for no limit, or {} when unreadable.
 func _method_arguments(nodes: Dictionary, path: String, method: String) -> Dictionary:
 	if not nodes.has(path):
 		return {}
@@ -268,8 +252,8 @@ func _method_arguments(nodes: Dictionary, path: String, method: String) -> Dicti
 	return {}
 
 
-## The engine class to read [param member] of the node at [param path] from, or "" when the node
-## cannot be read or a script it carries declares [param member] among its [param kind].
+## The engine class to read [param member] from, or "" when the node is unreadable or a script
+## declares it.
 func _engine_class(nodes: Dictionary, path: String, member: String, kind: String) -> String:
 	if not nodes.has(path):
 		return ""
@@ -287,20 +271,17 @@ func _engine_class(nodes: Dictionary, path: String, member: String, kind: String
 	return engine_class if ClassDB.class_exists(engine_class) else ""
 
 
-## The flags the connection line [param line] is written with, 0 when it names none.
 static func _flags(line: String) -> int:
 	var matched: RegExMatch = RegEx.create_from_string(FLAGS).search(line)
 	return 0 if matched == null else matched.get_string(1).to_int()
 
 
-## How many of the signal's last arguments the connection line [param line] drops.
 static func _unbinds(line: String) -> int:
 	var matched: RegExMatch = RegEx.create_from_string(UNBINDS).search(line)
 	return 0 if matched == null else matched.get_string(1).to_int()
 
 
-## How many arguments the connection line [param line] binds, counted at the top level of its list,
-## so a bound Vector2(1, 2) or "a, b" is one.
+## Counted at the top level of the list, so a bound Vector2(1, 2) is one.
 static func _binds(line: String) -> int:
 	var matched: RegExMatch = RegEx.create_from_string(BINDS).search(line)
 	if matched == null:
@@ -308,8 +289,7 @@ static func _binds(line: String) -> int:
 	return _top_level_items(line.substr(matched.get_end())).size()
 
 
-## [param text] split at its commas outside brackets and strings, up to the bracket that closes a
-## list it starts inside, each part stripped, empty ones left out.
+## [param text] split at commas outside brackets and strings, up to the bracket closing its list.
 static func _top_level_items(text: String) -> Array[String]:
 	var items: Array[String] = []
 	var depth: int = 0
@@ -345,9 +325,8 @@ static func _append_item(items: Array[String], item: String) -> void:
 		items.append(stripped)
 
 
-## What the method whose name ends at [param from] in [param source] takes, as {least, most}, most
-## -1 after a rest parameter, read from its parameter list through every line it spans and past any
-## comment in it; {} when the list does not close.
+## {least, most} of the method named before [param from], most -1 after a rest parameter, {} when
+## the list does not close. Spans lines and skips comments.
 static func _arguments_of(source: String, from: int) -> Dictionary:
 	var opened: int = source.find("(", from)
 	if opened < 0 or not source.substr(from, opened - from).strip_edges().is_empty():
@@ -367,8 +346,7 @@ static func _arguments_of(source: String, from: int) -> Dictionary:
 	return { "least": least, "most": most }
 
 
-## The text of the parameter list opened at [param opened] in [param source], without its comments,
-## or null when the list does not close.
+## The parameter list opened at [param opened] without comments, or null when it does not close.
 static func _parameter_list(source: String, opened: int) -> Variant:
 	var listed: String = ""
 	var depth: int = 1
@@ -402,7 +380,6 @@ static func _parameter_list(source: String, opened: int) -> Variant:
 	return listed
 
 
-## Whether [param parameter] gives a default, by an = outside its brackets and strings.
 static func _has_default(parameter: String) -> bool:
 	var depth: int = 0
 	var quote: String = ""
@@ -421,9 +398,8 @@ static func _has_default(parameter: String) -> bool:
 	return false
 
 
-## What the script at [param path] declares with every script it extends, as {class, methods,
-## signals}, where class is the engine class at the bottom; {} for one this cannot read through.
-## [param seen] stops a loop of scripts extending each other.
+## What the script declares with every script it extends, as {class, methods, signals}, class
+## being the engine class at the bottom. [param seen] stops extends loops.
 func _script(path: String, seen: Dictionary) -> Dictionary:
 	if _scripts.has(path):
 		return _scripts[path]

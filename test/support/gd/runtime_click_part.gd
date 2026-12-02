@@ -1,10 +1,7 @@
 extends SceneTree
-## A click on a control only part of which is on screen. A button taller than the list showing it
-## has its centre out of sight at every scroll, and was refused as one nothing could click, while
-## a player presses the part they see. One placed where no scroll reaches is checked beside it,
-## so a click that presses everything fails too.
-##
-## Everything sits in the 64 by 64 viewport a script run with no window has.
+## A click on a control only part of which is on screen: a button taller than the list has its
+## centre out of sight at every scroll, yet a player presses the part they see. Everything sits in
+## the 64 by 64 viewport a script run with no window has.
 
 const Checked = preload("checked.gd")
 const GdhInputCommands = preload("res://addons/gdharness_runtime/runtime_input.gd")
@@ -72,7 +69,7 @@ func _check_a_control_taller_than_its_scroll() -> void:
 	var scroll: ScrollContainer = ScrollContainer.new()
 	scroll.name = "Tall"
 	# Below the viewport's top edge, so a centre scrolled out of the list is still inside the
-	# viewport, as it was in the game it was reported from.
+	# viewport.
 	scroll.position = Vector2(0, 20)
 	scroll.size = Vector2(30, 20)
 	root.add_child(scroll)
@@ -111,8 +108,6 @@ func _check_a_control_taller_than_its_scroll() -> void:
 	await process_frame
 
 
-## Inside a list with nothing to scroll: one button half below the part the list shows, pressed on
-## the half inside it, which the list's own cut decides, and one wholly below it, refused.
 func _check_a_list_with_nothing_to_scroll() -> void:
 	var fixed: ScrollContainer = ScrollContainer.new()
 	fixed.name = "Fixed"

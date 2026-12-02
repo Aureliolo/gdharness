@@ -11,7 +11,6 @@ func _init(p_log: GdhLog) -> void:
 	_log = p_log
 
 
-# List all plugins in the project with their status
 func list_plugins(_params: Dictionary) -> Dictionary:
 	_log.info("Listing plugins")
 
@@ -65,9 +64,8 @@ func list_plugins(_params: Dictionary) -> Dictionary:
 	return answer
 
 
-# Every folder under [param root] holding a plugin.cfg, at any depth, the way the editor's plugin
-# list finds them: a folder with one is a plugin and is not looked inside, and one without is
-# searched. Only the top level was read, so a plugin one folder down was never listed.
+# Every folder under [param root] holding a plugin.cfg, at any depth, as the editor's plugin list
+# finds them: a folder with one is a plugin and is not looked inside.
 func _plugin_folders(root: String) -> Array[String]:
 	var found: Array[String] = []
 	var dir: DirAccess = DirAccess.open(root)
@@ -84,7 +82,6 @@ func _plugin_folders(root: String) -> Array[String]:
 	return found
 
 
-# Enable a plugin
 func enable_plugin(params: Dictionary) -> Dictionary:
 	var plugin_name: String = str(params.get("plugin_name", ""))
 
@@ -122,9 +119,9 @@ func enable_plugin(params: Dictionary) -> Dictionary:
 	return answer
 
 
-# What the editor finds wrong with the plugin at [param plugin_cfg_path] when it loads it, the
-# checks EditorNode::set_addon_plugin_enabled makes, or "" when it would load. Written all the same,
-# since the script can be put right before the editor next starts.
+# What the editor finds wrong with the plugin at [param plugin_cfg_path] when it loads it, per
+# EditorNode::set_addon_plugin_enabled, or "". Written all the same, since the script can be put
+# right before the editor next starts.
 static func _why_not_loaded(plugin_cfg_path: String) -> String:
 	var config: ConfigFile = ConfigFile.new()
 	if config.load(plugin_cfg_path) != OK:
@@ -159,7 +156,6 @@ static func _why_not_loaded(plugin_cfg_path: String) -> String:
 	return ""
 
 
-# Disable a plugin
 func disable_plugin(params: Dictionary) -> Dictionary:
 	var plugin_name: String = str(params.get("plugin_name", ""))
 
@@ -190,11 +186,8 @@ func disable_plugin(params: Dictionary) -> Dictionary:
 
 
 # Every entry in [editor_plugins], as the plugin.cfg path the editor stores. Paths rather than
-# folder names, because the list is written back whole: reading names off a pattern for
-# `res://addons/<name>/plugin.cfg` dropped a plugin one folder down, and the next enable or disable
-# wrote the list without it, disabling a plugin nobody named. The editor stores the engine
-# expression PackedStringArray(...), which loads as that type. The String form is what an older
-# hand-edited file can carry.
+# folder names, since the list is written back whole and a name pattern would drop a plugin one
+# folder down. The editor stores PackedStringArray(...).
 func _enabled_paths() -> Array[String]:
 	var paths: Array[String] = []
 	var enabled_value: Variant = ProjectSettings.get_setting(
@@ -224,21 +217,16 @@ static func _names_of(paths: Array[String]) -> Array[String]:
 	return names
 
 
-# Written through ProjectSettings rather than a ConfigFile of project.godot: the engine saves
-# the file the way the editor does, header comment and all, where ConfigFile drops every
-# comment and reorders what it kept. A real PackedStringArray, because that is serialised as
-# the unquoted expression the editor reads, whereas the same text handed over as a String is
-# written quoted and loads as a String the editor does not recognise as a plugin list. An
-# empty list is the setting removed, which is what the editor writes for no plugins.
+# Written through ProjectSettings, not a ConfigFile of project.godot, which drops comments and
+# reorders. A real PackedStringArray, since a String is written quoted and the editor does not read
+# it as a plugin list. An empty list removes the setting, as the editor does.
 func _save_enabled_paths(paths: Array[String]) -> Error:
 	if paths.is_empty():
 		ProjectSettings.set_setting("editor_plugins/enabled", null)
 		return GdhProjectFile.save(["editor_plugins/enabled"])
 
-	# Kept in an Array[String] and converted here, because appending to a packed array answers with
-	# whether it worked and a project holding return_value_discarded at error level will not compile
-	# a script that drops that answer. The conversion is what matters: an Array[String] handed to
-	# set_setting is written as Array[String]([...]), which the editor does not read as a plugin
-	# list.
+	# Kept in an Array[String] and converted here: appending to a packed array answers a bool that
+	# `return_value_discarded` at error refuses discarded, and an Array[String] handed to
+	# set_setting is written as Array[String]([...]), which the editor does not read.
 	ProjectSettings.set_setting("editor_plugins/enabled", PackedStringArray(paths))
 	return GdhProjectFile.save(["editor_plugins/enabled"])

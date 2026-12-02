@@ -30,10 +30,6 @@ import { sweep } from '../support/sweep.js';
 /**
  * An evaluate in a project with a global class that does not parse names the class, and says the
  * held game's stack cannot be read until it next stops.
- *
- * Found by a probe session: the engine loads every global class for an evaluate, and the parse error
- * of the broken one was reported as the stack from then on. The next evaluate was refused for a
- * static function, and the errors the load printed made the run unclean.
  */
 export async function testAnEvaluateNamesAGlobalClassThatDoesNotParse(): Promise<void> {
   const engine = resolveGodotPath();
@@ -199,15 +195,8 @@ export async function testAnEvaluateNamesAGlobalClassThatDoesNotParse(): Promise
 
 /**
  * A call held at a breakpoint is said to be with the game, and an idle game pauses in its next frame.
- *
- * The runtime queued its welcome when it took a connection and wrote it after reading the request
- * that came with it, so a call that stopped on a breakpoint held the game with the welcome unsent,
- * and the pending answer said the game had not taken the request while its stack showed the call.
- * And a pause that lands between frames, where no script runs, let the game go with a step over,
- * which counts lines only at the depth it began from: outside any script that is none, so an idle
- * game ran on and the pause answered paused false. Found by probe 116 on a game whose only script
- * work is a short _process. The pause then stopped in the runtime addon's _process, which runs
- * first, and passed here on the function's name until a Windows runner caught one in note_frame.
+ * A pause between frames runs no script, so a step over there counts no lines. The pause stops in
+ * the runtime addon's _process, which runs first.
  */
 export async function testAGameHeldInACallHasTheCall(): Promise<void> {
   const engine = resolveGodotPath();
@@ -573,10 +562,8 @@ export async function testAGameHeldInACallHasTheCall(): Promise<void> {
       assert.equal(get(going.answer, 'continued'), true, going.said);
     }
 
-    // Line 7 is _process's last, so a step into from it runs into the next thing the game does,
-    // which is the runtime addon's _process at the top of the next frame, and goes on to line 7
-    // there. The engine names that stop Breakpoint either way, so the answer says the line holds
-    // one, and says nothing once it is removed.
+    // Line 7 is _process's last, so a step into runs on to the runtime addon's _process and back to
+    // line 7. The engine names that stop Breakpoint either way.
     await call('debug_breakpoint', { projectPath: project, op: 'set', scriptPath: 'main.gd', line: 7 });
     await call('debug_control', { op: 'pause' });
     for (const [step, onBreakpoint] of [
@@ -621,13 +608,8 @@ export async function testAGameHeldInACallHasTheCall(): Promise<void> {
 
 /**
  * A step out of a function the engine called stops at the next line of script, and an expression's
- * failure is not counted as the game's error.
- *
- * The engine's own step out stops at the first line run below the function's depth. _process
- * returns to depth 0 and every function after it is entered a level below that, so a step out of
- * one ran the game on for good. Two nodes share the script, so the next line is the same function
- * in another call. And the engine printed a mistyped evaluate's error as the game's, so the run
- * read as unclean. Found by probe 407.
+ * failure is not counted as the game's error. The engine's step out stops below the function's depth,
+ * and _process returns to depth 0. Two nodes share the script.
  */
 export async function testAStepOutOfWhatTheEngineCalledStops(): Promise<void> {
   const engine = resolveGodotPath();
@@ -778,14 +760,8 @@ export async function testAStepOutOfWhatTheEngineCalledStops(): Promise<void> {
 
 /**
  * A breakpoint on a script since deleted is taken off, by the server that set it and by its successor.
- *
- * The breakpoint was held under the script's real path and looked up for the remove under the path
- * resolved only when the whole of it existed, so once the script was gone the remove used the
- * spelling given. Wherever the project sits behind a link, the two differ: the remove answered
- * that nothing was held there while listing the breakpoint under held, on the macOS and Windows
- * engine legs, whose temporary directories are reached through `/var` and an 8.3 short name. The
- * project is reached through a link here so the case does not depend on where the machine keeps
- * its temporary files.
+ * The remove looked the path up in a spelling that differs behind a link, as on the macOS and Windows
+ * legs. The project is reached through a link so the case does not depend on the temp folder.
  */
 export async function testABreakpointOnADeletedScriptIsTakenOff(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-gone-breakpoint-'));
@@ -861,13 +837,8 @@ export async function testABreakpointOnADeletedScriptIsTakenOff(): Promise<void>
 }
 
 /**
- * A running game's enum property is set and waited for by name, and a value outside what the
- * property declares is written with a note saying so.
- *
- * The runtime fitted a value to the property's type alone, so "ANGRY" into an enum was refused as a
- * String that cannot become an int, with no word of the names, and 11 into a property exported with
- * a range of 0 to 10 answered as any other write while the game held a value its script never
- * expected. The headless and editor writes already took the names and said so. Found by probe 118.
+ * A running game's enum property is set and waited for by name, and a value outside what the property
+ * declares is written with a note saying so. The runtime once fitted a value to the type alone.
  */
 export async function testARunningGamesEnumIsSetByName(): Promise<void> {
   const engine = resolveGodotPath();

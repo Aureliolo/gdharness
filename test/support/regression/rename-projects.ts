@@ -4,8 +4,6 @@ import { dirname, join } from 'node:path';
 import type { RenameServices } from '../../../src/rename-symbol.js';
 import { asArray, asNumber, get, text } from '../json.js';
 
-/** A project for the rename fixtures: a class, a subclass overriding its method, and every place
- * a name can occur without being a use. */
 export const RENAME_FIXTURE: Readonly<Record<string, string>> = {
   'project.godot':
     'config_version=5\n\n[application]\n\nconfig/name="Rename"\n\n[autoload]\n\nSpeaker="*res://told.gd"\n',
@@ -132,7 +130,6 @@ export const RENAME_FIXTURE: Readonly<Record<string, string>> = {
   'notes.md': 'Told is renamed here; see res://told.gd.\n',
 };
 
-/** A copy of [RENAME_FIXTURE] in a directory of its own. */
 export function renameProject(): string {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-rename-'));
   for (const [file, content] of Object.entries(RENAME_FIXTURE)) {
@@ -141,7 +138,6 @@ export function renameProject(): string {
   return project;
 }
 
-/** Engine answers for a rename fixture: nothing taken, unless [param taken] says otherwise. */
 export function engineSaying(
   taken: Record<string, { as?: string[]; declaredBy?: string }> = {},
 ): RenameServices['namesTaken'] {
@@ -156,7 +152,6 @@ export function engineSaying(
     );
 }
 
-/** What a rename changed as `file:line`, and what it left alone as `file:line:kind`. */
 export function renameReadings(report: Record<string, unknown>): { changed: string[]; left: string[] } {
   const changed = asArray(get(report, 'changed')).flatMap((file) =>
     asArray(get(file, 'lines')).map((line) => `${text(get(file, 'file'))}:${asNumber(get(line, 'line'))}`),
@@ -184,7 +179,6 @@ export const NO_LANGUAGE_SERVER: Pick<RenameServices, 'references' | 'definition
   definitions: async () => await Promise.reject(new Error('a class rename asked the language server')),
 };
 
-/** A copy of [RENAME_FIXTURE] with [param extra] files written beside it. */
 export function renameProjectWith(extra: Readonly<Record<string, string>>): string {
   const project = renameProject();
   for (const [file, contents] of Object.entries(extra)) {

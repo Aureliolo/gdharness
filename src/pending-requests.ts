@@ -1,7 +1,7 @@
 /**
- * Requests sent to a peer and not yet settled, by the id each went out under. A request settles
- * once: on its answer, on a failure, at its deadline, or when its connection is dropped. A reply
- * for an id that is not waiting changes nothing, and the caller is told so.
+ * Requests sent to a peer and not yet settled, by id. A request settles once: on its answer, a
+ * failure, its deadline, or when its connection is dropped. A reply for an id not waiting changes
+ * nothing, and the caller is told.
  */
 
 interface Wait<Answer, Tag> {
@@ -16,8 +16,8 @@ export class PendingRequests<Id, Answer, Tag = undefined> {
   private readonly waits = new Map<Id, Wait<Answer, Tag>>();
 
   /**
-   * Holds a wait under [param id] for [param withinMs]. At the deadline the wait goes and rejects
-   * with what [param late] makes then. Two waits cannot share a reply, so an id already waiting throws.
+   * Holds a wait under [param id] for [param withinMs], then rejects with what [param late] makes.
+   * An id already waiting throws.
    */
   public wait(id: Id, withinMs: number, late: () => Error, tag?: Tag): Promise<Answer> {
     if (this.waits.has(id)) {
@@ -32,14 +32,12 @@ export class PendingRequests<Id, Answer, Tag = undefined> {
     });
   }
 
-  /** Settles the wait under [param id] with its answer, and says whether one was waiting. */
   public answer(id: Id, answer: Answer): boolean {
     const wait = this.take(id);
     wait?.resolve(answer);
     return wait !== undefined;
   }
 
-  /** Settles the wait under [param id] with [param error], and says whether one was waiting. */
   public fail(id: Id, error: Error): boolean {
     const wait = this.take(id);
     wait?.reject(error);
@@ -56,7 +54,6 @@ export class PendingRequests<Id, Answer, Tag = undefined> {
     }
   }
 
-  /** The tag of each wait, oldest first, undefined for a wait given none. */
   public waiting(): readonly (Tag | undefined)[] {
     return [...this.waits.values()].map((wait) => wait.tag);
   }
@@ -72,7 +69,6 @@ export class PendingRequests<Id, Answer, Tag = undefined> {
   }
 }
 
-/** A count that answers [param first], then one more with each call. */
 export function numbering(first = 1): () => number {
   let next = first;
   return () => next++;

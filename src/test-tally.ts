@@ -1,10 +1,7 @@
 /**
- * What a test run's piped streams said, read an entry at a time as its log lets each one go, so a run
- * of any length is judged without holding every line it printed.
- *
- * Each reading is the one the answer would take from the whole log, and each count is of every
- * entry. The lists an answer carries keep at most {@link DISTINCT_KEPT} distinct entries each, and
- * below that they are exact. Past it, `capped` names each list cut and how many entries it left out.
+ * What a test run's piped streams said, read an entry at a time so a run of any length is judged
+ * without holding every line. Lists keep at most {@link DISTINCT_KEPT} distinct entries, exact below
+ * that. Past it, `capped` names each list cut and how many entries it left out.
  */
 
 import { autoloadNotCompiled } from './autoload-failure.js';
@@ -25,37 +22,29 @@ import { owned } from './log-read.js';
 import { compileErrorsIn, type ListedMarks, listedMarks, listedUnder } from './script-origins.js';
 import { nestedError } from './suite-judge.js';
 
-/** The most distinct entries each list an answer carries holds before it is cut. */
 export const DISTINCT_KEPT = 4096;
 
-/** How many of the newest entries naming a phrase an answer echoes. */
 const ECHOED_MOST = 200;
 
-/** One script error a run printed over and over: its text, where it was raised, and how often. */
 export interface RepeatedError {
   readonly text: string;
   readonly where: string | null;
   readonly times: number;
 }
 
-/** A list an answer carries that was cut for its bound, and how many entries it left out. */
 export interface Capped {
   readonly list: string;
   readonly leftOut: number;
 }
 
 /**
- * The script error the last entry is, with how many entries before it were the same error raised
- * at the same place, read an entry at a time. A map of each kind holds at most [param most] texts,
- * the least recently printed let go first.
+ * The script error the last entry is, with how many earlier entries were the same error at the same
+ * place. Each map holds at most [param most] texts, the least recently printed let go first.
  */
 export class ScriptErrorRepeats {
   private last: { entry: LogEntry; byScript: boolean } | null = null;
-  /** The newest whole copy of each script error, by text. */
   private readonly whole = new Map<string, LogEntry>();
-  /** How many copies of each script error at each place, by text and place. */
   private readonly times = new Map<string, number>();
-  /** How many entries were let go for the bound: the copies counted, and the whole copies kept. */
   leftOut = 0;
   private readonly most: number;
 
@@ -75,7 +64,6 @@ export class ScriptErrorRepeats {
     this.newest(this.times, key, (this.times.get(key) ?? 0) + 1, (times) => times);
   }
 
-  /** The repeated error, or null when the last entry is no script error. */
   result(): RepeatedError | null {
     const last = this.last;
     if (last === null || !last.byScript) {
@@ -87,7 +75,6 @@ export class ScriptErrorRepeats {
     return { text: last.entry.text, where, times };
   }
 
-  /** Sets [param key] as the newest of [param map], letting the oldest go past the bound. */
   private newest<Value>(
     map: Map<string, Value>,
     key: string,
@@ -106,7 +93,6 @@ export class ScriptErrorRepeats {
   }
 }
 
-/** The newest entries naming a phrase, as `select` with that phrase and a limit answers. */
 class Echoed {
   private readonly entries: LogEntry[] = [];
   private matched = 0;
@@ -132,20 +118,17 @@ class Echoed {
   }
 }
 
-/** [param entry] in strings of its own. */
 function entryOwned(entry: LogEntry): LogEntry {
   return { ...entry, text: owned(entry.text), detail: entry.detail.map(owned) };
 }
 
 /**
- * The entries outside gdUnit4's list of the scripts it could not load, folded as the answer folds
- * them once it leaves out the script errors it lists. Which errors those are is known only once the
- * run is over, so each entry is held with what ties it to one, and two entries the answer shows alike
- * are held apart when those differ. The oldest {@link DISTINCT_KEPT} are held.
+ * The entries outside gdUnit4's list of unloadable scripts, folded as the answer folds them. Which
+ * errors that list covers is known only at the end, so each entry is held with what ties it to one.
+ * The oldest {@link DISTINCT_KEPT} are held.
  */
 class UnlistedEntries {
   private readonly held = new Map<string, { entry: LogEntry; marks: ListedMarks; times: number }>();
-  /** How many entries were not held for the bound. */
   leftOut = 0;
 
   take(shown: LogEntry, entry: LogEntry): void {
@@ -168,7 +151,6 @@ class UnlistedEntries {
     }
   }
 
-  /** The entries held, less those of [param errors], folded in the order each was first printed. */
   without(errors: readonly ScriptError[]): FoldedRepeats {
     const folded = new FoldedRepeats();
     for (const { entry, marks, times } of this.held.values()) {
@@ -180,28 +162,18 @@ class UnlistedEntries {
   }
 }
 
-/** What a test run's tally is told before the run starts. */
 export interface TallyAsked {
-  /** The scripts the project autoloads, by path. */
   readonly autoloaded: ReadonlyMap<string, string>;
-  /** Whether the engine runs verbose, which puts its ordinary lines among the entries an answer shows. */
   readonly verbose: boolean;
-  /** The phrase the caller asked to have echoed, if any. */
   readonly echo: string | undefined;
-  /** An entry as an answer shows it. */
   readonly shown: (entry: LogEntry) => LogEntry;
-  /** Whether [param entry] is a script error no case failed on. */
   readonly uncaught: (entry: LogEntry, byScript: boolean) => boolean;
 }
 
-/** Every reading of a test run's piped streams its answer takes. */
 export class TestRunTally {
-  /** The first autoload the run said did not compile. */
   notCompiled: { name: string; path: string } | null = null;
   readonly engine: FoldedRepeats;
-  /** Every entry, folded, the oldest distinct ones kept, for the answer of a run that wrote no report. */
   readonly printedFolded = new FoldedRepeats(DISTINCT_KEPT, 'oldest');
-  /** The same outside gdUnit4's list of the scripts it could not load, for that answer when it lists them. */
   private readonly unlisted = new UnlistedEntries();
   readonly uncaught = {
     count: 0,
@@ -223,7 +195,6 @@ export class TestRunTally {
   readonly held = new HeldAtExitRead();
   readonly echoed: Echoed | null;
   private previous: LogEntry | null = null;
-  /** How many entries each list not folded left out for its bound, by the list's name. */
   private readonly cut = new Map<string, number>();
   private readonly asked: TallyAsked;
 
@@ -233,7 +204,6 @@ export class TestRunTally {
     this.echoed = asked.echo === undefined ? null : new Echoed(asked.echo);
   }
 
-  /** Reads [param entry], one the log will not change again, and whether it was a script error. */
   take(entry: LogEntry, byScript: boolean): void {
     const { asked } = this;
     this.notCompiled ??= autoloadNotCompiled(entry, asked.autoloaded);
@@ -278,10 +248,6 @@ export class TestRunTally {
     uncaught.folded.take(shown);
   }
 
-  /**
-   * Adds [param text] to [param set] while it holds fewer than its most, else counts it left out of
-   * the list [param what] names, when the answer shows the set as one.
-   */
   private distinct(set: Set<string>, text: string, what: string | null): void {
     if (set.has(text)) {
       return;
@@ -293,7 +259,6 @@ export class TestRunTally {
     }
   }
 
-  /** Adds [param item] to [param list] while it holds fewer than its most, else counts it left out of [param what]. */
   private keep<Item>(list: Item[], item: Item, what: string): void {
     if (list.length < DISTINCT_KEPT) {
       list.push(item);
@@ -307,9 +272,8 @@ export class TestRunTally {
   }
 
   /**
-   * The first [param most] distinct entries the run printed, folded, less what the answer lists
-   * under [param errors]: gdUnit4's list of the scripts it could not load, each listed error, and
-   * the load failure that follows each.
+   * The first [param most] distinct entries, folded, less what the answer lists under [param errors]:
+   * gdUnit4's unloadable-scripts list, each listed error and the load failure after each.
    */
   entriesWithout(errors: readonly ScriptError[], most: number): FoldedEntry[] {
     const folded = errors.length === 0 ? this.printedFolded : this.unlisted.without(errors);
@@ -320,7 +284,6 @@ export class TestRunTally {
     return folded.result().slice(0, most);
   }
 
-  /** Each list cut for its bound, with how many entries it left out, in a stable order. */
   capped(): Capped[] {
     const folds: [{ readonly leftOut: number }, string][] = [
       [this.engine, 'engine entries'],
@@ -339,11 +302,7 @@ export class TestRunTally {
   }
 }
 
-/**
- * What a test run's progress reads off [param log] while it fills: the suites printed so far, and
- * whether one finished at or past position [param read]. [param tally] has read what the log let
- * go, and what it still holds is read on from there. The `read` returned is the next look's.
- */
+/** What a run's progress reads off [param log] while it fills. The `read` returned is the next look's. */
 export function progressRead(
   log: GameLog,
   tally: TestRunTally,

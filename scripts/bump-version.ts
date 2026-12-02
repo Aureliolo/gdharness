@@ -52,9 +52,7 @@ function replaceReleaseVersionReferences(content: string, nextVersion: string, p
         new RegExp(`(${packageName}-)${SEMVER_SOURCE}(\\.tgz(?:\\.sha256)?)`, 'g'),
         `$1${nextVersion}$2`,
       )
-      // The install line, which is the one a reader copies: `npx -y gdharness@0.3.1 setup`.
-      // Left out of here it stays on the last release forever, pinning every new project to a
-      // version older than the one the page it sits on describes.
+      // The install line a reader copies: left out, it would stay on the last release.
       .replace(new RegExp(`(${packageName}@)${SEMVER_SOURCE}`, 'g'), `$1${nextVersion}`)
   );
 }
@@ -83,10 +81,7 @@ function nextVersionFor(target: string, currentVersion: string): string {
   return target;
 }
 
-/**
- * The registry entry carries the npm version separately from the server's own, and a release
- * that moved one without the other would point the registry at a version nobody published.
- */
+/** The registry entry's npm version is kept apart from the server's own, and the two must move together. */
 function setRegistryPackageVersions(server: VersionedManifest, nextVersion: string): void {
   const packages: unknown = server['packages'];
   for (const entry of Array.isArray(packages) ? (packages as unknown[]) : []) {

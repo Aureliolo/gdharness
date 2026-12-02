@@ -128,10 +128,9 @@ export function testAnInnerClassIsCountedUnderItsNativeClass(): void {
 }
 
 /**
- * A stand-in game dialled into a new keeper, returned once the keeper has taken the connection. The
- * game's own `connect` comes as the handshake ends, which can be before the keeper's accept has run.
- * [param beforeDialling] asks the keeper whatever it is asked with no game yet. `taken` settles once
- * the keeper has taken the next message of that name, as an observer is told only after it has.
+ * A stand-in game dialled into a new keeper, returned once the keeper has taken the connection,
+ * which can come after the game's own `connect`. [param beforeDialling] asks the keeper with no
+ * game yet. `taken` settles once the keeper has taken the next message of that name.
  */
 async function aStandInGame(
   beforeDialling: (peer: GameDebugger) => Promise<void> = () => Promise.resolve(),
@@ -168,11 +167,9 @@ async function aStandInGame(
 }
 
 /**
- * Two snapshots asked for together each get their own, and a snapshot that takes several slices
- * comes back whole.
- *
- * The game answers every snapshot message with the id it was asked for, and nothing else tells two
- * apart. So the stand-in game answers the second request first, and slices them in turns.
+ * Two snapshots asked together each get their own, and a snapshot that takes several slices comes
+ * back whole. Only the id tells two apart, so the stand-in answers the second request first and
+ * slices them in turns.
  */
 export async function testObjectSnapshotsAskedTogetherGetTheirOwnAnswers(): Promise<void> {
   const big = standInSnapshot(5000, 'res://item.gd', 'ref_count');
@@ -261,19 +258,9 @@ export async function testEachSnapshotRefusalNamesItsOwnFix(): Promise<void> {
 }
 
 /**
- * Why a game gave no snapshot is told from what it answered, in the order it answers.
- * - A game that answers the inspection asked right after the request, then sends its next frame
- *   with no answer to the request, has an engine without the snapshot, since the engine drops a
- *   message for a capture it lacks. That is known at that frame.
- * - One whose main thread stops at a breakpoint after that answer is told to let it go on first,
- *   since a break inside a prepare reads the same.
- * - One that has sent no frame since it connected is refused at the answer, saying a snapshot
- *   still being prepared reads the same and naming the call that sends frames.
- * - One whose frames stop after that answer is refused at the end of the wait, saying so, and
- *   naming that call as what to try if the game turned its profiler off.
- * - A game that answers neither while its frames go on has no debug features at all.
- * - A game that sends nothing more was busy. The frames it had sent before it read the request,
- *   which arrive together as the request goes out, do not count as frames past it.
+ * Why a game gave no snapshot is told from its answers: an engine without the snapshot answers the
+ * inspection then sends a frame with no answer to the request. A break, a missing or stopped frame
+ * stream and a silent game each get their own refusal. Frames sent before the request was read do not count.
  */
 export async function testASnapshotTellsAnEngineWithoutItFromABusyGame(): Promise<void> {
   type Game = 'inspects' | 'breaks' | 'silent' | 'stops' | 'frames' | 'busy';
@@ -366,17 +353,9 @@ export async function testASnapshotTellsAnEngineWithoutItFromABusyGame(): Promis
 }
 
 /**
- * A running game can answer the inspection asked after a snapshot request while it still prepares
- * the snapshot: reading its objects runs their script, and every 2048 lines of script the engine
- * reads and answers the messages waiting. Its snapshot is taken all the same:
- * - also when it was asked while a continue was on its way, and the game left its break before
- *   reading the request;
- * - also after a hold of over three seconds, with no frame sent until the one the game sends as it
- *   goes on, just before it reads the request;
- * - also from a game whose frames come more than three seconds apart, which prepares for a while
- *   after its answer.
- * A main thread held at a breakpoint reads nothing during a prepare, so there an inspection
- * answered with no snapshot before it is refused at once, with no frame to wait for.
+ * A game still preparing a snapshot answers the inspection sent after the request, since the engine
+ * answers waiting messages every 2048 lines of script. The snapshot is taken all the same, after a
+ * continue in flight or a gap over three seconds. A main thread held at a breakpoint is refused at once.
  */
 export async function testASnapshotPreparedAfterItsInspectionIsTaken(): Promise<void> {
   const prepared = standInSnapshot(3, 'res://mob.gd', 'node_name');
@@ -967,14 +946,9 @@ export async function testTheStartASnapshotRefusalNamesIsSpawnedHere(): Promise<
 }
 
 /**
- * On a real engine, a hundred Resources kept by one call show as +100 of their class_name between
- * a snapshot before and one after, and the classes the call did not touch do not move. Objects of
- * inner classes, nested ones too, are counted under their native class with a note. A fresh game's counts keep
- * RefCounted and Node apart, thousands of objects come back whole over several slices, and a
- * snapshot of an earlier run is refused for a diff.
- *
- * The root's getter runs more than 2048 lines each time a snapshot reads it, so the engine answers
- * the inspection sent after every request while it still prepares that request's snapshot.
+ * A hundred Resources kept by one call show as +100 of their class_name in a diff and other classes
+ * do not move, and an earlier run's snapshot is refused. The root's getter runs over 2048 lines,
+ * so the engine answers the inspection while it still prepares.
  */
 export async function testObjectSnapshotsShowWhatAnActionKept(): Promise<void> {
   const engine = resolveGodotPath();

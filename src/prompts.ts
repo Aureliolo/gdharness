@@ -1,8 +1,6 @@
 /**
- * The workflows a client offers a person as prompts (slash commands in some), each written as the
- * tool calls it takes so that a test can hold every argument it names against the tool table: a
- * prompt telling an agent to pass an argument the tool refuses would start every use with a
- * refusal.
+ * The workflows offered as prompts, each written as the tool calls it takes, so a test can hold every
+ * argument it names against the tool table.
  */
 
 import {
@@ -13,16 +11,12 @@ import {
   ProtocolErrorCode,
 } from '@modelcontextprotocol/server';
 
-/** The low-level protocol server handlers are registered on, as McpServer exposes it. */
 export type ProtocolServer = McpServer['server'];
 
-/** One call a prompt asks for: the tool, its op, the arguments to pass, and what it is for. */
 interface PromptStep {
   readonly tool: string;
   readonly op?: string;
-  /** Prompt arguments passed through under the same name, when the person gave them. */
   readonly passes: readonly string[];
-  /** Arguments given a fixed value, written as JSON. */
   readonly fixed?: Readonly<Record<string, unknown>>;
   readonly why: string;
 }
@@ -123,7 +117,6 @@ export const PROMPT_SPECS: readonly PromptSpec[] = [
   },
 ];
 
-/** The prompts as `prompts/list` carries them. */
 function listedPrompts(): Prompt[] {
   return PROMPT_SPECS.map((spec) => ({
     name: spec.name,
@@ -133,10 +126,7 @@ function listedPrompts(): Prompt[] {
   }));
 }
 
-/**
- * [spec] with [given] filled in, as the one user message `prompts/get` answers with, or the reason
- * it cannot be: an argument it needs is missing, or one it does not take was given.
- */
+/** The one user message `prompts/get` answers with, or why it cannot: a missing or an unknown argument. */
 function renderedPrompt(
   spec: PromptSpec,
   given: Readonly<Record<string, string>>,

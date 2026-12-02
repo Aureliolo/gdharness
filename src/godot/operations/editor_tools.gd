@@ -1,15 +1,8 @@
 @tool
 extends RefCounted
-## The editor addon's scene and resource tools, run by a headless engine for a project no editor
-## serves.
-##
-## They are the editor's own scripts, loaded from beside these operations in the package, so a write
-## made here passes the same checks and answers in the same shape. What the engine does that an
-## editor does not, running every script, is put back in scene_file.gd and headless_check.gd.
-## A write the scene's own scripts changed as it was instanced is answered with
-## scriptsChangedAtInstance, and the server runs it once more on an engine started with --editor,
-## which leaves a script that is not a tool as a placeholder as an editor does. The tool scripts are
-## tools themselves because that engine instances nothing else.
+## The editor addon's scene and resource tools, run by a headless engine for a project with no
+## editor. What the engine does that an editor does not, running every script, is put back in
+## scene_file.gd and headless_check.gd.
 
 const GdhAnimationStates = preload("../addons/gdharness_editor/tools/animation_states.gd")
 const GdhAnimationTools = preload("../addons/gdharness_editor/tools/animation_tools.gd")
@@ -58,7 +51,6 @@ const ANIMATION_STATE_COMMANDS: Array[String] = [
 ]
 
 
-## Runs the tool [code]command[/code] names with [code]arguments[/code], answering what it answers.
 static func run(params: Dictionary) -> Dictionary:
 	var command: String = str(params.get("command", ""))
 	var given: Variant = params.get("arguments", {})
@@ -94,7 +86,6 @@ static func run(params: Dictionary) -> Dictionary:
 	}
 
 
-## [param answered] with what the call's saves and refusals leave to say.
 static func _with_notes(answered: Dictionary) -> Dictionary:
 	if GdhSceneFile.scripts_changed and not answered.get("ok", false):
 		answered["scriptsChangedAtInstance"] = true

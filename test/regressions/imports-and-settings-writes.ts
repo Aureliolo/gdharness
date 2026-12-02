@@ -40,15 +40,8 @@ import { sweep } from '../support/sweep.js';
 
 /**
  * An import pass that could not copy a GDExtension library runs a second time, and says so.
- *
- * #776: `refresh_uids` straight after an editor restart printed four GodotSteam errors and ran
- * without the extension, and the same call a minute later was clean. Measured on 4.7.2 with a
- * headless editor on a copy of that addon: the first import started beside the editor fails the
- * same way, whenever it is started, and the next one loads the extension, because the failed
- * attempt moves the editor's `~` copy of the library aside. It needs Windows and a real extension,
- * which no CI leg has, so the engine is stood in for with the measured output, and what is held is
- * the decision: a collision is read from those exact lines, the pass is run once more, the answer is
- * the second run's with the libraries named, and a pass without the lines runs once.
+ * The first import beside an editor fails that way and the next loads the extension. The engine is
+ * stood in for with measured output, since no CI leg has Windows and a real extension.
  */
 export async function testAnImportThatCouldNotCopyAnExtensionRunsAgain(): Promise<void> {
   const library =
@@ -78,9 +71,8 @@ export async function testAnImportThatCouldNotCopyAnExtensionRunsAgain(): Promis
   };
   const clean = anImportRun('');
 
-  // A resource the caller forces is armed before every pass: the first imported it without the
-  // extension, and it reads as up to date to the second otherwise. Read from the sidecar each pass
-  // meets, which the stand-in leaves as a failed import does, with `valid=false` in it.
+  // A forced resource is armed before every pass: the first imported it without the extension, and
+  // it reads as up to date to the second otherwise.
   const project = mkdtempSync(join(tmpdir(), 'gdharness-import-retry-'));
   const sidecar = join(project, 'good.png.import');
   const importedWithoutIt = (): void => {
@@ -123,14 +115,12 @@ export async function testAnImportThatCouldNotCopyAnExtensionRunsAgain(): Promis
     sweep(project);
   }
 
-  // The measured first pass also crashed on its way out, so a failed pass is run again as well.
   passes.length = 0;
   const afterACrash = await runImport('godot', 'project', {
     engine: stand([anImportRun(measured, 139), anImportRun('')]),
   });
   assert.deepEqual([passes.length, afterACrash.ok, afterACrash.librariesRetried], [2, true, [library]]);
 
-  // A second pass that could not copy it either is said to have run without it, not to have loaded it.
   passes.length = 0;
   const twice = await runImport('godot', 'project', {
     engine: stand([anImportRun(measured), anImportRun(measured)]),
@@ -160,12 +150,7 @@ export async function testAnImportThatCouldNotCopyAnExtensionRunsAgain(): Promis
   );
 }
 
-/**
- * Forcing a reimport does three things to one resource and touches nothing else: it takes the
- * failed-import line out of the sidecar, moves the sidecar's time on by two seconds and removes the
- * record of the import's hashes. Each is read back, with a second resource beside it as the closest
- * thing that must stay as it is.
- */
+/** Forcing a reimport clears the failed-import line, moves the sidecar's time on and drops the hashes, and touches nothing else. */
 export function testForcingAReimportTouchesOnlyThatResource(): void {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-force-import-'));
   try {
@@ -214,15 +199,8 @@ export function testForcingAReimportTouchesOnlyThatResource(): void {
 
 /**
  * An import or an export that crashed on its way out over a stale class reference cache runs again,
- * and says so.
- *
- * Godot keys `editor_doc_cache-<major>.<minor>.res` on the exact build, so a 4.7.1 and a 4.7.2 on one
- * machine each leave the other a stale cache, and an import or an export that meets one does its
- * work, writes a fresh cache and crashes as it exits. The headless write fixture's first import
- * failed that way three times in ten minutes while another session ran 4.7.1, reported under Bun as
- * exit code 5, the low byte of an access violation. And project_export answered that it had not
- * produced a pack it had written in full. The stale cache is made here by rewriting a real one's
- * key, in a cache directory the fixture owns.
+ * and says so. Godot keys the cache on the exact build, so two versions on one machine leave each
+ * other a stale one. The stale cache is made by rewriting a real one's key in a fixture-owned folder.
  */
 export async function testAnImportOrExportOverAStaleDocCacheRunsAgain(): Promise<void> {
   assertACrashOverAStaleDocCacheIsNamed();
@@ -231,7 +209,6 @@ export async function testAnImportOrExportOverAStaleDocCacheRunsAgain(): Promise
   await assertAnImportOverAStaleDocCacheRunsAgainOnARealEngine();
 }
 
-/** A run that rebuilt the doc cache and then crashed is named, and one that did not rebuild it, or was ended here, is not. */
 function assertACrashOverAStaleDocCacheIsNamed(): void {
   const ran = (
     exitCode: number | null,
@@ -270,7 +247,7 @@ function assertACrashOverAStaleDocCacheIsNamed(): void {
     ),
     `a cache written where there was none counts, and a signal is named: ${fromNone}`,
   );
-  // As an import crashes on macOS: the crash handler reports it and the engine exits 0.
+  // On macOS the crash handler reports it and the engine exits 0.
   const handled = 'handle_crash: Program crashed with signal 11';
   const exitedZero =
     docCacheCrash(ran(0, null, null, `${handled}\nEngine version: Godot\n`), before, rewritten, 'import') ??
@@ -283,7 +260,6 @@ function assertACrashOverAStaleDocCacheIsNamed(): void {
   );
 }
 
-/** The cache directory is the platform's folder, or beside a self-contained engine or its app bundle. */
 function assertTheEditorCacheDirectoryIsFoundWhereTheEngineLooks(): void {
   const home = join('home', 'someone');
   const sc = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-sc-'));
@@ -326,11 +302,10 @@ function assertTheEditorCacheDirectoryIsFoundWhereTheEngineLooks(): void {
   }
 }
 
-/** An import pass that failed over a stale doc cache is run again, and its note is carried to the answer. */
 async function assertAnImportThatCrashedOverAStaleDocCacheRunsAgain(): Promise<void> {
   const sc = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-sc-'));
   try {
-    // A self-contained engine keeps its doc cache beside itself, so the crash is made in a folder of its own.
+    // A self-contained engine keeps its doc cache beside itself.
     writeFileSync(join(sc, '._sc_'), '');
     const godot = join(sc, 'godot.exe');
     const cache = join(sc, 'editor_data', 'cache', 'editor_doc_cache-4.6.res');
@@ -382,12 +357,7 @@ async function assertAnImportThatCrashedOverAStaleDocCacheRunsAgain(): Promise<v
   }
 }
 
-/**
- * The server and a suite run import through one pass and hand it how the engine starts. Each road of
- * the pass is walked here with a stand-in start: the judge, the skip rule's text, the forced marks,
- * the Blender stop, the extension seed, the library retry through a suite's start, the three ends a
- * watched engine can have, the doc cache crash through a suite's start and an engine this server ended.
- */
+/** Each road of the shared import pass is walked with a stand-in engine start. */
 export async function testOneImportPassServesTheServerAndASuiteRun(): Promise<void> {
   const printedError = anImportRun('ERROR: Failed loading resource: res://a.png\n');
   const judged = judgeImport(printedError, null);
@@ -399,7 +369,6 @@ export async function testOneImportPassServesTheServerAndASuiteRun(): Promise<vo
 
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-one-pass-'));
   try {
-    // A resource changed since its import is named stale, and the suite's pass forces it.
     const project = join(root, 'stale');
     mkdirSync(project, { recursive: true });
     writeImported(project, 'picture.png', 'one');
@@ -423,7 +392,6 @@ export async function testOneImportPassServesTheServerAndASuiteRun(): Promise<vo
       'a stale import is marked for the pass before the engine starts',
     );
 
-    // The Blender stop, with the line at the severity the judge reads.
     const stopped = await runImport('godot', project, {
       engine: () => Promise.resolve(anImportRun('ERROR: Blender path is invalid or not set\n')),
     });
@@ -432,7 +400,6 @@ export async function testOneImportPassServesTheServerAndASuiteRun(): Promise<vo
       `the Blender stop is a failure: ${JSON.stringify(stopped)}`,
     );
 
-    // A fresh clone with an extension is listed before the engine starts, and a list there is left alone.
     const clone = join(root, 'clone');
     mkdirSync(join(clone, 'a'), { recursive: true });
     writeFileSync(join(clone, 'a', 'x.gdextension'), '');
@@ -462,7 +429,6 @@ export async function testOneImportPassServesTheServerAndASuiteRun(): Promise<vo
       );
     }
 
-    // The library retry marks before each pass.
     const marked = join(root, 'marked');
     mkdirSync(marked, { recursive: true });
     const second = join(marked, 'b.png.import');
@@ -485,7 +451,6 @@ export async function testOneImportPassServesTheServerAndASuiteRun(): Promise<vo
       'two passes, and a mark is written before each',
     );
 
-    // A suite's start: the same retry, with the engine's lines read from the run's log.
     const log = join(root, 'import.log');
     let starts = 0;
     const printing =
@@ -504,7 +469,6 @@ export async function testOneImportPassServesTheServerAndASuiteRun(): Promise<vo
       'a suite run beside an open editor retries the pass that could not copy a library',
     );
 
-    // The three ends a watched engine can have.
     const hushed = await importStartOf(
       () => Promise.resolve({ code: 0, signal: null, ended: 'the engine was silent for 60 s' }),
       log,
@@ -531,7 +495,6 @@ export async function testOneImportPassServesTheServerAndASuiteRun(): Promise<vo
       'a crash stays an exit code or a signal, for the doc cache check',
     );
 
-    // A crash over a stale doc cache, through a suite's start.
     const engineHome = join(root, 'engine');
     mkdirSync(engineHome, { recursive: true });
     writeFileSync(join(engineHome, '._sc_'), '');
@@ -552,7 +515,6 @@ export async function testOneImportPassServesTheServerAndASuiteRun(): Promise<vo
       'a suite pass that crashed over a stale doc cache runs again',
     );
 
-    // An engine this server ended is not started again.
     starts = 0;
     const killed = await runImport(join(engineHome, 'godot.exe'), marked, {
       engine: () => {
@@ -573,7 +535,6 @@ export async function testOneImportPassServesTheServerAndASuiteRun(): Promise<vo
   }
 }
 
-/** An engine run that printed [param printed] to stderr and ended as [param exitCode] and [param failure] say. */
 function anImportRun(printed: string, exitCode: number | null = 0, failure: string | null = null): EngineRun {
   const log = new GameLog();
   log.append('stderr', printed);
@@ -581,7 +542,6 @@ function anImportRun(printed: string, exitCode: number | null = 0, failure: stri
   return { log, exitCode, exitSignal: null, failure };
 }
 
-/** A real engine over a cache whose key was rewritten crashes on its way out, and the import and the export run again. */
 async function assertAnImportOverAStaleDocCacheRunsAgainOnARealEngine(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -594,8 +554,7 @@ async function assertAnImportOverAStaleDocCacheRunsAgainOnARealEngine(): Promise
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-doc-cache-'));
   const project = join(root, 'project');
   const owned = join(root, 'cache-home');
-  // Each platform's engine finds its cache folder through one variable, so the fixture's own
-  // folder takes the place of the user's.
+  // Each platform's engine finds its cache folder through one variable.
   const cacheEnv: Record<string, string> =
     process.platform === 'win32'
       ? { LOCALAPPDATA: owned }
@@ -684,8 +643,7 @@ async function assertAnImportOverAStaleDocCacheRunsAgainOnARealEngine(): Promise
     const importNote = text(get(imported, 'docCacheNote'));
     const shownImport = JSON.stringify(importedRaw);
     assert.deepEqual(get(imported, 'uidsCreated'), ['second.gd'], shownImport);
-    // Whether the engine crashes as it quits after rebuilding the cache is a race inside it, so
-    // either end is right: a crash is run again and says so, and a clean exit says nothing.
+    // Whether the engine crashes as it quits after rebuilding the cache is a race, so either end is right.
     assert.ok(
       importNote === ''
         ? get(imported, 'docCacheNote') === undefined
@@ -725,15 +683,13 @@ async function assertAnImportOverAStaleDocCacheRunsAgainOnARealEngine(): Promise
       `the export over a stale cache ran again with a note, or ran once cleanly: ${shownExport}`,
     );
     assert.ok(statSync(docCacheFile()).mtimeMs > staleAtExport, 'and the run left a fresh cache');
-    // Exported with templates and refused without them, the answer's run ends in 0 or 1.
     assert.ok([0, 1].includes(Number(get(verdict, 'exitCode'))), `the answer's exit code: ${shownExport}`);
     if (get(added, 'templates_installed') === true) {
       assert.equal(get(verdict, 'exported'), true, `and its export is made: ${shownExport}`);
     }
     await server.stop();
 
-    // The crash itself is forced, so the second run is covered whatever the engine's timing. The
-    // stand-in runs the real engine to its end, which rewrites the cache, and then reports a crash.
+    // The crash is forced so the second run is covered whatever the engine's timing.
     const standIn = await crashingAfterTheRealEngine();
     const crashed = async (
       when: string,
@@ -820,15 +776,7 @@ async function assertAnImportOverAStaleDocCacheRunsAgainOnARealEngine(): Promise
   }
 }
 
-/**
- * A process listing that failed says which way it failed.
- *
- * The record kept only the error's message, "Command failed:" and the command, which a listing
- * killed at its budget and one the system refused both produce. A suite failed on a loaded machine
- * with that and nothing else, and the cause could not be named from it. Real failures of each kind
- * are rendered here: a child killed at a short budget, one exiting with a code and a line on stderr,
- * and on Windows the helper that asks PowerShell running out of time and being refused.
- */
+/** A failed process listing says whether it timed out or was refused, not only "Command failed". */
 export async function testAListingFailureSaysWhichFailureItWas(): Promise<void> {
   const run = runHidden;
   const failureOf = async (args: string[], timeout: number): Promise<unknown> => {
@@ -869,13 +817,10 @@ export async function testAListingFailureSaysWhichFailureItWas(): Promise<void> 
       'PowerShell refused the question: not this one',
       `one PowerShell refuses says what it said: ${String(turnedDown)}`,
     );
-    // And the helper answers after both, the timed-out one having been ended and replaced.
     assert.equal((await askWindows('"still here"', 15_000)).trim(), 'still here');
 
-    // A budget is the question's own, counted from when it is sent. Behind a question that takes a
-    // second and a half, one given a second is still answered, and the slow one is not taken down
-    // by it: counted from when it was asked, the quick one ran out in the queue and ended the helper
-    // with the slow one in it.
+    // A budget is counted from when the question is sent: counted from when it was asked, a quick
+    // one behind a slow one ran out in the queue and ended the helper.
     const [slow, quick] = await Promise.allSettled([
       askWindows('Start-Sleep -Milliseconds 1500; "slow"', 15_000),
       askWindows('"quick"', 1_000),
@@ -889,24 +834,12 @@ export async function testAListingFailureSaysWhichFailureItWas(): Promise<void> 
 }
 
 /**
- * Refreshing UIDs makes the missing sidecar and writes no scene.
- *
- * The op must not load every scene and save it again. Outside the editor that round trip rebuilds the
- * header from what the engine could see, so `load_steps` went, and so did the scene's own `uid=`:
- * an op whose entire purpose is keeping UID references resolvable was deleting the UID that other
- * resources point at, in every scene in the project, on a call that named no scene at all. A project
- * with 47 scenes got a 31-file diff to revert. It also reported `scripts_resaved: 1` for a script
- * whose sidecar it had not made, because `ResourceSaver.save` on a script answers OK headlessly and
- * writes nothing, and the count was taken from the return rather than from the disk.
- *
- * Both halves are asserted together on purpose, and the scene is compared byte for byte rather than
- * by `load_steps` alone, because the uid line was the half nobody noticed. The made sidecar is the
- * positive that keeps the untouched scene meaningful: an op that had stopped running at all would
- * leave every scene alone just as well.
+ * Refreshing UIDs makes the missing sidecar and writes no scene. Rewriting scenes outside the editor
+ * dropped each scene's own `uid=`, so scenes are compared byte for byte, and the made sidecar proves
+ * the op ran. `ResourceSaver.save` on a script answers OK headlessly and writes nothing.
  */
 export async function testRefreshingUidsMakesTheSidecarAndWritesNoScene(): Promise<void> {
-  // The sentence for files the engine declined, rendered for each count, since the branch only
-  // runs when an engine refuses a file and no fixture here has one it refuses.
+  // Rendered for each count, since the branch only runs when an engine refuses a file.
   assert.match(uidsLeftNote(0), /^No scene was written: this reads the project and imports it/);
   assert.match(
     uidsLeftNote(1),
@@ -935,7 +868,6 @@ export async function testRefreshingUidsMakesTheSidecarAndWritesNoScene(): Promi
       '; Engine configuration file.\nconfig_version=5\n\n[application]\nconfig/name="Uids"\n',
     );
     writeFileSync(join(project, 'hero.gd'), 'extends Node2D\n\n\nfunc _ready() -> void:\n\tpass\n');
-    // A header carrying both of the things the resave used to throw away.
     const scene =
       '[gd_scene load_steps=2 format=3 uid="uid://b3gdharnessuids"]\n\n' +
       '[ext_resource type="Script" path="res://hero.gd" id="1_hero"]\n\n' +
@@ -943,8 +875,7 @@ export async function testRefreshingUidsMakesTheSidecarAndWritesNoScene(): Promi
       'script = ExtResource("1_hero")\n';
     writeFileSync(join(project, 'main.tscn'), scene);
 
-    // Nothing here has been imported, which is the state a script added since the last import is
-    // in: the engine has never walked it, so nothing has minted its sidecar.
+    // Nothing here has been imported, like a script added since the last import.
     mkdirSync(join(project, 'tests'), { recursive: true });
     writeFileSync(join(project, 'tests', 'late.gd'), 'extends Node\n\n\nfunc _ready() -> void:\n\tpass\n');
     const sidecar = join(project, 'tests', 'late.gd.uid');
@@ -1015,8 +946,7 @@ export async function testOptionsWrittenAreSaidWhenTheirReimportFails(): Promise
       );
       const said = String(textOf(set));
       assert.equal(get(set, 'result', 'isError'), true, said);
-      // The write happened whatever the reimport did, and the refusal alone read as the whole call
-      // failing, so a caller would set the options again or take them as not kept.
+      // The write happened whatever the reimport did, so the refusal alone must not read as a failed call.
       assert.match(
         said,
         /^compress\/mode was written to the import file, and the reimport that applies them failed, so the resource is still imported the old way[\s\S]*The editor answered reimport_files with an error: the disk is full/,
@@ -1032,10 +962,6 @@ export async function testOptionsWrittenAreSaidWhenTheirReimportFails(): Promise
   );
 }
 
-/**
- * The setting each project_settings write names, handed to the editor whether or not the file
- * changed: every op that writes a setting, and none for an op without the argument it needs.
- */
 export function testEachSettingsWriteNamesItsSetting(): void {
   assert.deepEqual(settingsNamedBy('set', { setting: 'threading/worker_pool/low_priority_thread_ratio' }), [
     'threading/worker_pool/low_priority_thread_ratio',
@@ -1057,13 +983,8 @@ export function testEachSettingsWriteNamesItsSetting(): void {
 }
 
 /**
- * A project_settings write under an open editor is handed to the editor to take from the file.
- *
- * Written to the file alone, the editor went on holding the old value, answered it when asked, and
- * would save it back over the new one, and the answer said nothing. What the editor is told is read
- * off the file either side of the write, so it is asked here with a write that changes a setting, a
- * write that changes nothing, a removal, a bus layout, and an editor that refuses. The fake editor
- * records what it was sent. The editor leg holds what a real one then answers.
+ * A project_settings write under an open editor is handed to the editor to take from the file, or it
+ * would keep and save back the old value. The fake editor records what it was sent.
  */
 export async function testASettingsWriteIsTakenUpByTheEditor(): Promise<void> {
   const engine = resolveGodotPath();
@@ -1089,16 +1010,14 @@ export async function testASettingsWriteIsTakenUpByTheEditor(): Promise<void> {
         );
       const named = 'application/config/description';
 
-      // The engine's first save of a project also writes the features it was saved with, which is a
-      // change to the file like any other, so the setting is looked for among what was taken.
+      // The engine's first save also writes the features, so the setting is looked for among what was taken.
       const set = await call({ op: 'set', setting: named, value: 'first' });
       const adopted = asArray(get(set, 'editorAdopted') ?? []);
       assert.ok(adopted.includes(named), JSON.stringify(set));
       assert.deepEqual(sent.splice(0), [{ tool: 'adopt_project_settings', args: { settings: adopted } }]);
 
-      // The file put back behind the editor, as a checkout does, and the value it already holds set
-      // again: the write changes nothing in the file, and the editor, still holding the later value,
-      // is told all the same, or its next save of the settings writes that value back.
+      // The file is put back as a checkout does and the value set again: nothing changes in the file, and
+      // the editor is told all the same.
       const holdingFirst = readFileSync(join(project, 'project.godot'), 'utf8');
       await call({ op: 'set', setting: named, value: 'second' });
       sent.splice(0);
@@ -1120,8 +1039,7 @@ export async function testASettingsWriteIsTakenUpByTheEditor(): Promise<void> {
       const added = await call({ op: 'add_autoload', name: 'Thing', path: 'res://thing.gd' });
       assert.deepEqual(asArray(get(added, 'editorAdopted') ?? []), ['autoload/Thing'], JSON.stringify(added));
       assert.deepEqual([get(added, 'action'), get(added, 'old_path')], ['added', undefined]);
-      // Added again under the same name, the entry is replaced as the editor's Add replaces it, and the
-      // script that no longer loads is named.
+      // Added again under the same name, the entry is replaced as the editor's Add does.
       writeFileSync(join(project, 'other_thing.gd'), 'extends Node\n');
       const replaced = await call({ op: 'add_autoload', name: 'Thing', path: 'res://other_thing.gd' });
       assert.deepEqual(
@@ -1129,8 +1047,7 @@ export async function testASettingsWriteIsTakenUpByTheEditor(): Promise<void> {
         ['updated', 'res://other_thing.gd', 'res://thing.gd'],
         JSON.stringify(replaced),
       );
-      // Only a scene or a script whose instances are nodes, as the editor's Autoload tab takes them:
-      // a RefCounted one saved, and every start of the game failed to instantiate it.
+      // Only a scene or a script whose instances are nodes, as the editor's Autoload tab takes them.
       const refusal = async (path: string): Promise<string> =>
         textOf(
           await server.request(
@@ -1154,7 +1071,6 @@ export async function testASettingsWriteIsTakenUpByTheEditor(): Promise<void> {
         /res:\/\/notes\.txt is a file Godot does not load, and an autoload is a scene or a script extending Node\. Nothing was written\./,
       );
       assert.equal(readFileSync(join(project, 'project.godot'), 'utf8'), holding, 'neither was written');
-      // A node through another script is a node.
       writeFileSync(join(project, 'mover.gd'), 'extends "res://thing.gd"\n');
       const inherited = await call({ op: 'add_autoload', name: 'Mover', path: 'res://mover.gd' });
       assert.equal(get(inherited, 'action'), 'added', JSON.stringify(inherited));
@@ -1168,7 +1084,6 @@ export async function testASettingsWriteIsTakenUpByTheEditor(): Promise<void> {
       );
       sent.splice(0);
 
-      // The answer is what the editor says it took, which is not always what it was sent.
       editor.passOver = [named];
       const partly = await call({ op: 'set', setting: named, value: 'passed over' });
       assert.ok(!asArray(get(partly, 'editorAdopted') ?? []).includes(named), JSON.stringify(partly));
@@ -1184,9 +1099,8 @@ export async function testASettingsWriteIsTakenUpByTheEditor(): Promise<void> {
         'a bus layout is reloaded rather than read as settings',
       );
 
-      // A rename rewrites the scenes naming the bus, and the editor reads them again, or saves the
-      // old bus back over them. One with unsaved edits is named instead. An imported .escn is
-      // rewritten but never sent, since the editor closes one it is told to reload.
+      // A rename rewrites the scenes naming the bus and the editor reloads them. One with unsaved edits
+      // is named instead. An imported .escn is never sent, since the editor closes one it reloads.
       writeFileSync(
         join(project, 'choir.tscn'),
         '[gd_scene format=3]\n\n[node name="Choir" type="AudioStreamPlayer"]\nbus = &"Voices"\n',
@@ -1265,7 +1179,6 @@ export async function testASettingsWriteIsTakenUpByTheEditor(): Promise<void> {
   );
 }
 
-/** The fake editor's answer to one tool call of the settings case, recording the ones it is sent. */
 function answerAsAnEditorTakingSettings(
   tool: string,
   args: Record<string, unknown>,
@@ -1285,8 +1198,6 @@ function answerAsAnEditorTakingSettings(
       return { ok: false, error: `Unknown tool: ${tool}` };
     }
   }
-  // What the addon answers: each name it could place in a section, which is every name with one,
-  // less any the case has it pass over.
   if (tool === 'adopt_project_settings') {
     return {
       ok: true,

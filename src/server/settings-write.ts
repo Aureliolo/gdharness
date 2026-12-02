@@ -13,7 +13,6 @@ import { editorHasOpen, settingKeysOf } from './editor-connection.js';
 import { runHeadless } from './headless-ops.js';
 import { checkedProject } from './project-checks.js';
 
-/** The project_settings ops that write the bus layout rather than project.godot. */
 const AUDIO_BUS_OPS: ReadonlySet<string> = new Set([
   'add_audio_bus',
   'remove_audio_bus',
@@ -23,12 +22,7 @@ const AUDIO_BUS_OPS: ReadonlySet<string> = new Set([
   'set_audio_bus_send',
 ]);
 
-/**
- * The scenes and resources giving a node the bus [from], rewritten to give it [to], with what was
- * rewritten and the scripts naming [from] in a string. A player names its bus by name and plays on
- * Master when the layout has none of that name, so one left on a renamed bus went quiet on its own
- * bus with nothing saying so. Scripts are only named, since a string in code can mean anything.
- */
+/** A player plays on Master when its bus name is gone, so one left on a renamed bus goes quiet. Scripts are only named. */
 function rewriteBusNamed(
   projectPath: string,
   from: string,
@@ -69,10 +63,6 @@ function rewriteBusNamed(
   };
 }
 
-/**
- * The settings whose value differs between two readings of project.godot, added and removed ones
- * included, or null when either reading failed and nobody can say.
- */
 export function changedSettings(
   before: ReadonlyMap<string, unknown> | null,
   after: ReadonlyMap<string, unknown> | null,
@@ -86,13 +76,7 @@ export function changedSettings(
     .toSorted();
 }
 
-/**
- * The settings a project_settings write names, whatever the file held before it.
- *
- * Handed to the editor beside what the write changed, because the file is not the only copy: put
- * back with a checkout after an earlier set, it already held the value written, nothing changed,
- * the editor was not told, and it kept the earlier value to write back on its next save.
- */
+/** Handed to the editor beside what changed, since a checkout may already hold the value and the editor would write its old one back. */
 export function settingsNamedBy(op: string, args: OperationParams): string[] {
   const text = (key: string): string => readString(args, key) ?? '';
   switch (op) {
@@ -115,7 +99,6 @@ export function settingsNamedBy(op: string, args: OperationParams): string[] {
   }
 }
 
-/** The note on scenes the editor holds with unsaved edits and so did not read again, none when there are none. */
 function unsavedScenesNote(unsavedScenes: readonly string[]): { note?: string } {
   if (unsavedScenes.length === 0) {
     return {};
@@ -126,7 +109,6 @@ function unsavedScenesNote(unsavedScenes: readonly string[]): { note?: string } 
   };
 }
 
-/** What a project_settings write is working on, passed from step to step. */
 interface SettingsWrite {
   readonly op: string;
   readonly args: OperationParams;
@@ -137,13 +119,8 @@ interface SettingsWrite {
 }
 
 /**
- * A project_settings write: to the file through a headless engine, as ever, and then taken up by
- * the editor when one serves the project.
- *
- * Written to the file alone, the editor went on holding the old values, answered them when asked,
- * and would write them back over the new ones the next time it saved the project settings. So the
- * settings the write changed, read off the file before and after, are handed to the editor to take
- * from the file. A bus layout, which the editor holds in its audio server, is reloaded there.
+ * A project_settings write: to the file through a headless engine, then taken up by the editor
+ * when one serves the project, which would otherwise write its old values back on its next save.
  */
 export async function handleProjectSettingsWrite(
   server: GodotServer,
@@ -177,7 +154,6 @@ export async function handleProjectSettingsWrite(
   return await settingsTakenByTheEditor(server, { op, args, projectPath, before, written, renamed });
 }
 
-/** The editor told to take up what a project_settings write changed, once the file holds it. */
 async function settingsTakenByTheEditor(server: GodotServer, write: SettingsWrite): Promise<ToolResponse> {
   const { op, written, renamed } = write;
   const answer = asParams(JSON.parse(written.content[0]?.text ?? '{}'));
@@ -186,7 +162,6 @@ async function settingsTakenByTheEditor(server: GodotServer, write: SettingsWrit
     if (renamed === null || renamed.changed.length === 0) {
       return server.jsonTextResponse({ ...answer, ...renamed?.report, ...adopted });
     }
-    // The scenes rewritten under the editor are read again there, or it saves the old bus back.
     const told: OperationParams = {};
     const changed = renamed.changed.filter(reloadableInTheEditor);
     const reread = await editorTakes(server, 'files_moved', { moved: [], changed }, told);
@@ -206,7 +181,6 @@ async function settingsTakenByTheEditor(server: GodotServer, write: SettingsWrit
   return await adoptChangedSettings(server, write, answer);
 }
 
-/** The settings a write changed, handed to the editor, and what it says it took. */
 async function adoptChangedSettings(
   server: GodotServer,
   write: SettingsWrite,
@@ -230,8 +204,7 @@ async function adoptChangedSettings(
   if (taken['editorNote'] !== undefined) {
     return server.jsonTextResponse({ ...answer, ...taken });
   }
-  // What the editor says it took, not the list it was sent: the answer echoed the list, and the
-  // addon passes over a name it cannot place in a section.
+  // What the editor says it took, since the addon passes over a name it cannot place in a section.
   const adopted = Array.isArray(adopting['adopted']) ? adopting['adopted'].map(String) : [];
   const passedOver = changed.filter((name) => !adopted.includes(name));
   return server.jsonTextResponse({
@@ -241,10 +214,6 @@ async function adoptChangedSettings(
   });
 }
 
-/**
- * The editor asked to take up what a write changed, and what to add to the answer about it. What
- * the editor answered is copied into [answered].
- */
 export async function editorTakes(
   server: GodotServer,
   command: string,

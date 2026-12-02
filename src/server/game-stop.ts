@@ -17,32 +17,17 @@ import { exited } from './run-facts.js';
 import { announcedPidOf, ourProject } from './run-identity.js';
 import { untilTheExitIsRecorded } from './run-polling.js';
 
-/**
- * How long a stop waits for what it signalled to be gone before it answers.
- *
- * Ten seconds covers a windowed engine closing its renderer on a loaded machine. The kill is
- * immediate on Windows and a SIGTERM elsewhere, which Godot answers by quitting.
- * GDHARNESS_STOP_WAIT_MS sets another.
- */
+/** Ten seconds covers a windowed engine closing its renderer on a loaded machine. GDHARNESS_STOP_WAIT_MS sets another. */
 export function stopWaitMs(): number {
   return waitFromEnv('GDHARNESS_STOP_WAIT_MS', 10_000);
 }
 
-/**
- * How long a keeper is given to answer a stop. It is already running and does no more than end what
- * it holds, so a keeper silent past this is one that is not going to answer, and the stop goes on
- * without it.
- */
+/** A keeper is already running and only ends what it holds, so one silent past this will not answer. */
 const KEEPER_ANSWER_MS = 15_000;
 
 /**
- * Whether every process in [param pids] is gone, waited for up to [param withinMs].
- *
- * A stop answered the moment the signal was sent, so it said a process was ended while the process
- * was still there: a caller removing the project straight afterwards found its directory still
- * held by the game, which on Windows cannot be removed. The pids are the game's own where it
- * announced one, since under the Windows console build the run's process is a wrapper that goes
- * before the engine does.
+ * Answering at once said a process was ended while it still held the game's directory, which Windows cannot remove.
+ * Under the Windows console build the run's process is a wrapper that goes first, so the announced pid is used.
  */
 export async function untilGone(pids: readonly number[], withinMs = stopWaitMs()): Promise<boolean> {
   const gone = (): boolean => pids.every((pid) => !alive(pid));
@@ -54,27 +39,17 @@ export async function untilGone(pids: readonly number[], withinMs = stopWaitMs()
 }
 
 /**
- * How long a game asked to close is given to take the close, and then to exit, before the stop ends
- * it. Its own close may save, and a windowed engine takes a while to put its renderer down. The
- * runtime answers in the frame it reads the request, so only a game held at a breakpoint or stuck in
- * a frame stays silent past it. A frame on a loaded machine can take several seconds while a game
- * starts, and three seconds ended such games mid-close. GDHARNESS_CLOSE_WAIT_MS sets another.
+ * A game's own close may save, and a windowed engine takes a while to put its renderer down. The runtime answers in
+ * the frame it reads the request, so only a game at a breakpoint stays silent. GDHARNESS_CLOSE_WAIT_MS sets another.
  */
 function closeWaitMs(): number {
   return waitFromEnv('GDHARNESS_CLOSE_WAIT_MS', 10_000);
 }
 
 /**
- * Asks the game announced as [param announced] to close the way a player's close does, and waits
- * for it and every process in [param alsoGoing] to exit. Null when they did, otherwise why the game
- * has to be ended another way, which nothing has done to it yet.
- *
- * Ended by its process, a game runs none of its own close. A game keeping a crash mark takes the
- * mark down only on a close, so every stopped run read as a crash on its next start, which then
- * turned the player's mods off.
- *
- * Only a runtime announced for [param projectPath]: a number is not an identity, and a close ends a
- * game as surely as a kill does, so one announced under the number for another project is left be.
+ * Null when they exited, otherwise why the game has to be ended another way. Ending by process runs no close,
+ * so a game keeping a crash mark read every stopped run as a crash. Only a runtime announced for
+ * [param projectPath]: a pid is not an identity and a close ends a game as a kill does.
  */
 export async function closeLikeAPlayer(
   announced: number,
@@ -102,23 +77,13 @@ export async function closeLikeAPlayer(
     : `it was asked to close and was still running ${closeWaitMs() / 1000} seconds later`;
 }
 
-/**
- * How a stop went. `gone` is a run that is gone. `lingering` was signalled and was still there when
- * the wait ran out. `refused` was not signalled, because its pid no longer answers as the process
- * the run was started as. `unreached` is a played run whose editor could not be asked to stop it.
- */
+/** `lingering` was still there when the wait ran out. `refused` was not signalled, as its pid no longer answers as the run. */
 export type Ending = 'gone' | 'lingering' | 'refused' | 'unreached';
 
-/**
- * How long a stop waits for a profiled game to send its totals: the runtime waits up to three
- * seconds for its debugger to confirm them, and the request is given that and room to answer.
- */
+/** The runtime waits up to three seconds for its debugger to confirm the totals. */
 const PROFILE_SEND_MS = 5000;
 
-/**
- * Whether the editor reports its play over within the stop's wait. An answer that does not come
- * is waited past rather than taken as either.
- */
+/** An answer that does not come is waited past rather than taken as either. */
 async function untilTheEditorStopsPlaying(server: GodotServer): Promise<boolean> {
   const deadline = Date.now() + stopWaitMs();
   for (;;) {
@@ -133,12 +98,8 @@ async function untilTheEditorStopsPlaying(server: GodotServer): Promise<boolean>
 }
 
 /**
- * Ends whatever is running, whichever way it was started, and says so on the run it ended.
- *
- * The run is kept rather than dropped, so what it printed and how it ended are still what
- * editor_output answers with. Dropped, the answer after a stop fell through to the notes on disk,
- * which are shared by every project on the machine: a played run stopped before it announced was
- * answered with another project's recorded run, refused as not this server's to answer for.
+ * The run is kept rather than dropped, so editor_output still answers from it. Dropped, the answer fell through
+ * to the notes on disk, which every project on the machine shares.
  */
 export async function endActiveGame(
   server: GodotServer,
@@ -148,24 +109,19 @@ export async function endActiveGame(
   graceful: boolean,
 ): Promise<Ending> {
   const project = running?.projectPath ?? ourProject(server);
-  // A run somebody has ended is not one the next server should offer to pick back up, and the
-  // note outlives this process unless it is taken away here. Only this run's place's, because
-  // the directories it is looked for in are shared with whatever else is running on this machine,
-  // and a run beside this one has a note of its own.
+  // A run somebody has ended is not one the next server should pick back up. Only this run's place's note, since the
+  // directories are shared and a run beside this one has its own.
   const clearTheRecord = (): void => {
     if (project !== null) {
       clearRunRecord(project, undefined, running?.savesIn);
     }
   };
-  // Except for a run a keeper holds, whose exit the keeper writes into the note as the game goes:
-  // cleared first, that exit had nowhere to land, and the stop answered with no code at all.
+  // Except a run a keeper holds, whose exit the keeper writes into the note: cleared first, the exit had nowhere to land.
   const aKeeperHoldsIt = running !== null && going && !running.throughEditor && running.pid !== null;
   if (!aKeeperHoldsIt) {
     clearTheRecord();
   }
-  // A run already over is left as it ended. Marked here, one that had quit on its own would be
-  // answered as ended by this server, and a second stop would put a run it did end through the
-  // pid check again and write over what the first stop recorded.
+  // A run already over is left as it ended, so a second stop does not overwrite what the first recorded.
   if (!running || !going) {
     return 'gone';
   }
@@ -196,10 +152,6 @@ export async function endActiveGame(
   return await endBySignalling(running, running.pid, clearTheRecord);
 }
 
-/**
- * Ends [param running] the way a player's close would, or null when it would not close and is
- * left to the other ways. A run that would not close has the reason set on it.
- */
 async function endByClosing(
   server: GodotServer,
   running: GodotProcess,
@@ -212,8 +164,7 @@ async function endByClosing(
   if (why === null && spawned) {
     await untilTheExitIsRecorded(running);
   }
-  // A game set to restart on exit restarts as it closes, and the run goes on in what it started,
-  // which is ended as a run that would not close is.
+  // A game set to restart on exit restarts as it closes, and is then ended as a run that would not close is.
   const restarted = why === null && spawned && !exited(running) && alive(running.pid);
   if (why === null && !restarted) {
     running.endedThrough = 'close';
@@ -232,7 +183,6 @@ async function endByClosing(
   return null;
 }
 
-/** Why [param running] would not close as a player's close asks it to, or null when it closed. */
 async function whyItWouldNotClose(
   running: GodotProcess,
   announced: number | undefined,
@@ -248,13 +198,7 @@ async function whyItWouldNotClose(
   );
 }
 
-/**
- * Tells the editor that the game of [param running] it plays is over, when the editor plays it.
- *
- * The editor holds its play as going until it notices the game has gone, and a play begun
- * before then replaced one it still held as playing: its count of plays did not move, and the
- * new play was given this one's console. Told here, the editor holds the play over at once.
- */
+/** The editor holds its play as going until it notices the game has gone, and a play begun before then took the old one's console. */
 async function tellTheEditorItsClosedGameIsOver(server: GodotServer, running: GodotProcess): Promise<void> {
   if (!running.throughEditor) {
     return;
@@ -265,15 +209,12 @@ async function tellTheEditorItsClosedGameIsOver(server: GodotServer, running: Go
   }
 }
 
-/** Ends a run the editor plays by asking the editor to stop it, and waits for the game to go. */
 async function endThroughTheEditor(
   server: GodotServer,
   running: GodotProcess,
   announced: number | undefined,
 ): Promise<Ending> {
-  // The editor's answer read rather than thrown away: a bridge that was down, or a stop that
-  // failed, was answered "stopped" about a game still playing, and the run then read as ended
-  // here for the rest of its life.
+  // The editor's answer is read, since a down bridge or failed stop was answered "stopped" about a game still playing.
   const asked = await handleViaBridge(server, 'stop_playing', {});
   if (asked.isError === true) {
     running.endedHere = null;
@@ -284,8 +225,7 @@ async function endThroughTheEditor(
     return 'unreached';
   }
   running.endedThrough = 'editor';
-  // A game that announced no process is judged over by the editor saying so. Waiting on an empty
-  // list of processes answered "gone" at once, whatever the editor was doing.
+  // A game that announced no process is judged over by the editor saying so, since an empty list answered "gone" at once.
   const stopped =
     announced === undefined ? await untilTheEditorStopsPlaying(server) : await untilGone([announced]);
   if (stopped) {
@@ -294,20 +234,13 @@ async function endThroughTheEditor(
   return stopped ? 'gone' : 'lingering';
 }
 
-/** Ends a spawned run by its pid, once the pid is proved to still be the run, and says what was done. */
 async function endBySignalling(
   running: GodotProcess,
   pid: number,
   clearTheRecord: () => void,
 ): Promise<Ending> {
-  // A spawned run, held by its keeper rather than by this server, so the number is all there is
-  // to end it with, whichever server started it. A number is not an identity, though. The operating system hands
-  // a pid out again as soon as it is free, so signalling on the strength of it is how a stop
-  // ends up killing whatever came after the run, which is not something that can be taken back.
-  //
-  // Checked against what this server holds of the run rather than against the note on disk: the
-  // run was started here or picked up from that note, so it holds the same engine, project and
-  // start, and the note can be gone or name a later run while this one is still going.
+  // A pid is not an identity: the operating system hands it out again as soon as it is free, so signalling on its
+  // strength can kill what came after the run. Checked against what this server holds of the run, since the note can be gone.
   const why = await whyThePidIsNotTheRun(running, pid);
   if (why !== null) {
     clearTheRecord();
@@ -319,11 +252,7 @@ async function endBySignalling(
     );
     return 'refused';
   }
-  // What was signalled, in the run's own log, with the command line the operating system gave for
-  // it. A kill by number is the one act here that cannot be taken back, and three runs elsewhere
-  // have died with nothing in them to read: a line naming the process this server ended, and what
-  // that process said it was, turns "it just stopped" into something somebody can check against
-  // the record it was made from.
+  // What was signalled goes in the run's log with its command line, since a kill by number cannot be taken back.
   const signalled = await runningAs(pid);
   const described =
     signalled === null || signalled.kind === 'none'
@@ -334,9 +263,7 @@ async function endBySignalling(
   if (gone) {
     await untilTheExitIsRecorded(running);
   }
-  // Ended by the signal sent here, which is what the run's ending is. Windows has no signal to
-  // send: the kill is TerminateProcess with exit code 1, and the keeper records the 1, which reads
-  // exactly like a game that exited with 1 of its own accord.
+  // Windows has no signal: the kill is TerminateProcess with exit code 1, which the keeper records as 1, like a game exiting with 1.
   if (landed && gone) {
     running.exitCode = null;
     running.exitSignal = 'SIGTERM';
@@ -346,9 +273,7 @@ async function endBySignalling(
     running.endedThrough = 'signal';
   }
   clearTheRecord();
-  // Written after the attempt rather than before it, so the line says what happened rather than
-  // what was about to. A note that announces an act it has not performed is wrong for every run
-  // that was already over by the time it was signalled, which is the ordinary way a run ends.
+  // Written after the attempt, since a note announcing an act not performed is wrong for a run already over.
   running.log.record(
     gone ? 'info' : 'warning',
     signalOutcomeText({ pid, described, declined, gone, landed }),
@@ -356,22 +281,17 @@ async function endBySignalling(
   return gone ? 'gone' : 'lingering';
 }
 
-/**
- * Signals [param pid] to end. [param landed] is whether the signal was delivered and [param
- * declined] why the operating system would not take it, when it was not that the process had gone.
- */
+/** [param declined] is why the operating system would not take the signal, when it was not that the process had gone. */
 function signalTheProcess(pid: number): { landed: boolean; declined: string | null } {
   try {
     process.kill(pid);
     return { landed: true, declined: null };
   } catch (error) {
-    // Every failure read as gone, so a refused signal was logged as a game already over.
     const code = errorCode(error);
     return { landed: false, declined: code === 'ESRCH' ? null : (code ?? errorMessage(error)) };
   }
 }
 
-/** The line the run's log gets for a signal sent to [param what.pid] and how it ended. */
 function signalOutcomeText(what: {
   pid: number;
   described: string;
@@ -391,10 +311,6 @@ function signalOutcomeText(what: {
     : `gdharness signalled pid ${pid} and it was already gone. The operating system had described it as ${described}.`;
 }
 
-/**
- * Why [param pid] is not to be trusted as [param running], or null when the process still answers
- * as the one the run was started as.
- */
 async function whyThePidIsNotTheRun(running: GodotProcess, pid: number): Promise<string | null> {
   const { startedBy, command, projectPath } = running;
   if (startedBy === undefined || command === undefined || projectPath === null) {
@@ -413,14 +329,8 @@ async function whyThePidIsNotTheRun(running: GodotProcess, pid: number): Promise
 }
 
 /**
- * Has a profiled run's game send its profiler's totals before a stop ends it.
- *
- * The engine sends them only when the profiler is switched off, and a game ended by its process,
- * which is how the keeper, a signal and the editor all end one, never has it switched off: every
- * stopped profile came back as the frames summed rather than the engine's own count. The runtime
- * switches it off and waits for the debugger to confirm, which runs none of the game's own code,
- * as quitting its tree would. A game that does not answer, as one held at a breakpoint does not,
- * or a runtime without the command, is stopped as before.
+ * The engine sends its totals only when the profiler is switched off, which ending by process never does, so a
+ * stopped profile came back as frames summed. A game that does not answer is stopped as before.
  */
 async function sendTheProfileFirst(
   server: GodotServer,
@@ -435,12 +345,10 @@ async function sendTheProfileFirst(
   if (endpoint === undefined) {
     return;
   }
-  // Answered once the debugger has confirmed the totals, and the keeper writes what it holds once
-  // more as the game exits, so nothing need be waited for here beyond the answer.
+  // The keeper writes what it holds once more as the game exits, so nothing more is waited for here.
   await runtimeRequest(endpoint, 'send_profile', {}, PROFILE_SEND_MS);
 }
 
-/** Whether the editor's session is profiling the game it plays and has not had its totals. */
 async function theEditorIsProfiling(server: GodotServer): Promise<boolean> {
   const read = await handleViaBridge(server, 'profile_read', {});
   if (read.isError === true) {
@@ -451,13 +359,8 @@ async function theEditorIsProfiling(server: GodotServer): Promise<boolean> {
 }
 
 /**
- * [param run] ended by the keeper holding it, or null when the keeper could not be asked, which
- * leaves the stop to proving the pid is still the run and signalling it.
- *
- * Asked first because the keeper needs no proof, and the proof is what failed: on Windows it is a
- * PowerShell query and `tasklist`, and a machine loaded by the game itself started neither in time.
- * The keeper is already running and ends the game through the handle it holds. Whatever answers,
- * the process itself is waited on, so an answer cannot make a running game read as ended.
+ * Asked first because the keeper needs no proof, and the proof (a PowerShell query and `tasklist` on Windows) failed on a loaded machine.
+ * The process itself is always waited on, so an answer cannot make a running game read as ended.
  */
 async function endThroughTheKeeper(
   server: GodotServer,
@@ -478,7 +381,6 @@ async function endThroughTheKeeper(
   if (gone) {
     await untilTheExitIsRecorded(run);
   }
-  // Followed into a process the game restarted itself into as it went, which the keeper ends too.
   if (gone && again && run.pid !== null && restartedAwayFrom(run, pid)) {
     run.log.record(
       'info',
@@ -495,12 +397,10 @@ async function endThroughTheKeeper(
   return gone ? 'gone' : 'lingering';
 }
 
-/** Whether [param run] went on in another process than [param pid], which its game restarted itself into. */
 function restartedAwayFrom(run: GodotProcess, pid: number): boolean {
   return run.pid !== null && run.pid !== pid && !exited(run) && alive(run.pid);
 }
 
-/** The line a run's log gets once the keeper holding [param pid] was asked to end it. */
 function keeperEndingText(pid: number, gone: boolean, signalled: boolean): string {
   if (!gone) {
     return `gdharness had the keeper holding pid ${pid} end it, and it was still running ${stopWaitMs() / 1000} seconds later.`;

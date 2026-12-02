@@ -53,10 +53,9 @@ try {
     writeFile(path.join(stagingRoot, 'package.json'), `${JSON.stringify(releasePackage, null, 2)}\n`, 'utf8'),
   ]);
 
-  // bun pm pack records whatever mode the staged file carries, so the bins are chmodded
-  // here rather than left to whatever cp produced. Windows cannot express a POSIX mode at
-  // all and would ship a world-writable executable without saying so, so the release is
-  // refused there instead: cut it where the modes are real.
+  // bun pm pack records the mode the staged file carries, so the bins are chmodded here. Windows
+  // cannot express a POSIX mode and would ship a world-writable executable, so the release is
+  // refused there.
   for (const executable of ['cli.js']) {
     const staged = path.join(stagingRoot, 'build', executable);
     await chmod(staged, 0o755);

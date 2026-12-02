@@ -12,14 +12,12 @@ import { isGodotProject, realAsFarAsItExists, relativeWithin } from './paths.js'
 /** Written into each addon gdharness installs, so it can be told from one the project wrote. */
 export const VERSION_MARKER = '.gdharness-version';
 
-/** A folder the walk left out, and why. */
 export interface LeftOut {
   /** Relative to what the call was asked about, with forward slashes. Empty for that folder itself. */
   readonly folder: string;
   readonly why: 'gdignore' | 'project' | 'gdharness' | 'link' | 'outside';
 }
 
-/** A file of a walked folder. */
 export interface WalkedFile {
   readonly name: string;
   /** The folder's real path with the name, or a file link's target. */
@@ -52,7 +50,6 @@ export interface WalkOptions {
 
 type Rule = 'gdignore' | 'project' | 'gdharness';
 
-/** What [param entry] of [param directory] is, a link taken as what it points at. */
 function kindOf(directory: string, entry: Dirent): 'directory' | 'file' | 'other' {
   if (entry.isDirectory()) {
     return 'directory';
@@ -80,7 +77,6 @@ function isFileAt(file: string): boolean {
   }
 }
 
-/** Why the scan leaves [param folder] out, or null. gdharness's addons count unless [param withOurs]. */
 function ruleOf(folder: string, withOurs: boolean): Rule | null {
   if (isFileAt(join(folder, '.gdignore'))) {
     return 'gdignore';
@@ -99,15 +95,11 @@ function dataFolderIsVisible(projectPath: string): boolean {
   return settings !== null && HIDDEN_DATA_OFF.test(settings.toString('utf8').replaceAll('\r', ''));
 }
 
-/**
- * The topmost folder on [param relativePath] below [param projectPath], the path itself included,
- * that the scan leaves out and names. Null for the project's own folder.
- */
+/** The topmost left-out folder on the path, itself included. Null for the project's own folder. */
 export function leftOutAt(projectPath: string, relativePath: string): LeftOut | null {
   return leftOutsOnPath(projectPath, relativePath)[0] ?? null;
 }
 
-/** Each folder on [param relativePath] that the scan leaves out and names, topmost first. */
 export function leftOutsOnPath(projectPath: string, relativePath: string): LeftOut[] {
   const steps = relativePath.split('/').filter((step) => step !== '');
   const visibleData = dataFolderIsVisible(projectPath);
@@ -129,7 +121,6 @@ export function leftOutsOnPath(projectPath: string, relativePath: string): LeftO
   return found;
 }
 
-/** What a walk carries from folder to folder. */
 interface Plan {
   readonly withOurs: boolean;
   readonly reversed: boolean;
@@ -157,7 +148,6 @@ interface Sub {
   readonly viaLink: boolean;
 }
 
-/** A folder of the walk, with the real paths of the folders above it and itself. */
 interface Here extends Sub {
   readonly chain: readonly string[];
 }
@@ -166,12 +156,10 @@ function spelledUnder(folder: string, name: string): string {
   return folder === '' ? name : `${folder}/${name}`;
 }
 
-/** Whether [param real] lies outside the project the walk is held inside. */
 function isOutside(plan: Plan, real: string): boolean {
   return plan.realInside !== null && relativeWithin(plan.realInside, real) === null;
 }
 
-/** One folder's entries sorted into the subfolders to enter and the files to list, leaving the rest out. */
 function sortedEntries(plan: Plan, here: Here, atRoot: boolean): { subs: Sub[]; files: RawFile[] } {
   const subs: Sub[] = [];
   const files: RawFile[] = [];
@@ -190,7 +178,6 @@ function sortedEntries(plan: Plan, here: Here, atRoot: boolean): { subs: Sub[]; 
   return { subs, files };
 }
 
-/** What the walk makes of [param entry]: a file to list, a folder to enter, or null after leaving it out. */
 function takeIn(
   plan: Plan,
   here: Here,
@@ -222,12 +209,10 @@ function takeIn(
     : { sub: { path, folder, real, viaLink } };
 }
 
-/** Whether the scan leaves the entry [param name] out without a word: a dot name or the project data folder. */
 function isUnnamedLeftOut(plan: Plan, name: string, atRoot: boolean): boolean {
   return name.startsWith('.') || (atRoot && plan.dataFolderIsVisible && name === 'godot');
 }
 
-/** Why the walk leaves the entry at [param at] out, or null when it takes it in. */
 function whyNotEntered(
   plan: Plan,
   here: Here,
@@ -245,10 +230,7 @@ function whyNotEntered(
   return ruleOf(at.path, plan.withOurs);
 }
 
-/**
- * The folders under [param here] in the scan's order: a folder's subfolders before its own files,
- * or all of it reversed. A link to a folder the walk is inside is left out.
- */
+/** A link to a folder the walk is inside is left out. */
 function* foldersOf(plan: Plan, here: Here, atRoot: boolean): Generator<RawFolder> {
   const { subs, files } = sortedEntries(plan, here, atRoot);
   const own: RawFolder = {
@@ -272,11 +254,7 @@ interface Standing {
   direct: boolean;
 }
 
-/**
- * Which path of the walk stands for each real file: its own, where the walk reaches that, else the
- * first path in the scan's order. Read from a walk of its own, since a link's folder can come
- * before the folder it leads to.
- */
+/** From a walk of its own, since a link's folder can come before the folder it leads to. */
 function standingOf(start: string, realStart: string, plan: Plan): Map<string, Standing> {
   const standing = new Map<string, Standing>();
   const scout: Plan = { ...plan, reversed: false, leftOut: [] };
@@ -298,9 +276,7 @@ function standingOf(start: string, realStart: string, plan: Plan): Map<string, S
 }
 
 /**
- * The folders of the project at [param start] as the engine scans them, below the start: a name with
- * a leading dot, the project data folder, a folder holding a `.gdignore` and one holding a
- * `project.godot` of its own are left out and named. The start is walked whatever it holds.
+ * The folders below the start as the engine scans them. The start itself is walked whatever it holds.
  */
 export function walkProject(start: string, options: WalkOptions = {}): ProjectWalk {
   const leftOut: LeftOut[] = [];

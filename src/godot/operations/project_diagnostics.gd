@@ -10,7 +10,6 @@ const GdhProjectConfig = preload("project_config.gd")
 const GdhRead = preload("reading.gd")
 const GdhSceneConnections = preload("scene_connections.gd")
 const GdhScriptCheck = preload("script_check.gd")
-## Every category the health check reads, in the order its answer lists them.
 const CATEGORIES: Array[String] = [
 	"structure", "resources", "scripts", "references", "scenes", "config",
 ]
@@ -23,7 +22,6 @@ func _init(p_log: GdhLog) -> void:
 	_log = p_log
 
 
-# Get comprehensive project health check with scoring
 func get_project_health(params: Dictionary) -> Dictionary:
 	_log.info("Performing project health check")
 
@@ -69,7 +67,6 @@ func _checked(category: String, params: Dictionary, recommendations: Array[Strin
 	return _config()
 
 
-## A check named [param check_name] holding [param details], passed when it holds none.
 static func _check(check_name: String, details: Array[String]) -> Dictionary:
 	return { "name": check_name, "passed": details.is_empty(), "details": details }
 
@@ -80,18 +77,14 @@ func _structure() -> Array:
 	if not FileAccess.file_exists("res://project.godot"):
 		details.append("Missing project.godot file")
 		cost += 30
-	# No layout is asked for. A project without res://scenes, res://scripts and res://assets
-	# failed this check and lost points, while Godot's own guidance is to keep a scene's files
-	# together by feature, so the check failed projects for following the engine's advice.
+	# No layout is asked for: Godot's own guidance is to keep a scene's files together by feature.
 	return [_check("Project Structure", details), cost]
 
 
 func _resources() -> Array:
 	var details: Array[String] = []
 	var cost: int = 0
-	# Every format the engine imports, the list the import status reads: five of them were
-	# checked here, so a project of glTF models, fonts and WebP textures had nothing to
-	# reimport.
+	# Every format the engine imports, the list the import status reads.
 	var resources: Array[String] = _files.find_files_with_extensions(
 		"res://", GdhImportPipeline.IMPORTABLE_EXTENSIONS
 	)
@@ -104,8 +97,7 @@ func _resources() -> Array:
 		details.append(GdhImportPipeline.never_imported_line(missing_imports))
 		cost += missing_imports.size()
 	var check: Dictionary = _check("Resources", details)
-	# What the check read: files the engine imports. A .tres is a resource and was counted
-	# under this name as none, beside a project holding one.
+	# What the check read: files the engine imports, which excludes a .tres.
 	check["importable_files"] = resources.size()
 	return [check, cost]
 
@@ -114,18 +106,16 @@ func _scripts(params: Dictionary, recommendations: Array[String]) -> Array:
 	var details: Array[String] = []
 	var cost: int = 0
 	var script_files: Array[String] = _files.find_files("res://", ".gd")
-	# Work noted for later, which no script fails on, so said rather than failed. A count of
-	# "empty functions" read off a script ending in `pass` went with it: a virtual left for an
-	# override to fill ends that way and is exactly right.
+	# Work noted for later is said rather than failed, as no script fails on it. No "empty
+	# functions" count is made: a virtual left for an override ends in `pass` and is right.
 	var todo_count: int = _noted_work_count(script_files)
 	if todo_count > 0:
 		recommendations.append(
 			"%d scripts outside addons/ have TODO or FIXME comments to look at" % todo_count
 		)
 
-	# Compiled by the server before this runs, since an engine stops at the first script that
-	# fails, and handed in. Without it the check read only comments and said "passed" beside
-	# scripts the engine refused.
+	# Compiled by the server before this runs and handed in, since an engine stops at the first
+	# script that fails. Without it the check reads only comments.
 	var compiled: Dictionary = params.get("compiled", {})
 	var failures: Array = compiled.get("failures", [])
 	for failure: Dictionary in failures:
@@ -170,7 +160,7 @@ func _references() -> Array:
 func _scenes() -> Array:
 	var details: Array[String] = []
 	var cost: int = 0
-	# Binary scenes too, which a project may save instead and which counted as none.
+	# Binary scenes too, which a project may save instead.
 	var scene_files: Array[String] = _files.find_files_with_extensions("res://", ["tscn", "scn"])
 	if scene_files.size() == 0:
 		details.append("No scene files found in project")
@@ -216,9 +206,7 @@ static func _grade(score: int) -> String:
 	return "F"
 
 
-## Every detail of [param checks] as an issue. Every detail costs points, so each is an issue:
-## `issues` was always empty beside them, and a category said passed next to the failure it had
-## just found.
+## Every detail of [param checks] as an issue. Every detail costs points, so each is an issue.
 static func _issues(checks: Dictionary) -> Array[Dictionary]:
 	var issues: Array[Dictionary] = []
 	for category: String in checks:

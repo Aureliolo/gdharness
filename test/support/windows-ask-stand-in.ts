@@ -1,16 +1,13 @@
 /**
- * Runs `src/windows-ask.ts` against stand-in helpers and prints what happened as one JSON line.
- *
- * The module asks Windows through `powershell.exe`, which a case must never start. Run as a script
- * under Bun, this replaces `src/spawn.ts` before the module loads, so every helper is an object
- * here, and it refuses to ask anything if the stand-in did not load.
+ * Runs `src/windows-ask.ts` against stand-in helpers and prints what happened as one JSON line. The module asks
+ * through `powershell.exe`, which a case must never start, so this replaces `src/spawn.ts` before it loads and
+ * refuses to ask if the stand-in did not load.
  */
 
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 
-/** The path a case runs under Bun. */
 export const WINDOWS_ASK_STAND_IN = fileURLToPath(import.meta.url);
 
 class StandIn extends EventEmitter {
@@ -41,7 +38,6 @@ class StandIn extends EventEmitter {
     // A stand-in holds nothing open.
   }
 
-  /** The id of the [param index]th question this helper was sent. */
   idOf(index: number): string {
     return (this.asked[index] ?? '').split(' ')[0] ?? '';
   }

@@ -1,8 +1,7 @@
 /**
  * Reads of what a walk over a project has just listed. Another process can remove an entry between
- * the listing and the read: on Windows an engine deletes the `~` copy of each library it loads,
- * and gdharness sweeps the copies it set aside. An entry gone by then reads as never listed, while
- * every other failure still throws.
+ * listing and read (on Windows an engine deletes the `~` copy of each library it loads). An entry
+ * gone by then reads as never listed, and every other failure still throws.
  */
 
 import {
@@ -17,7 +16,6 @@ import {
 } from 'node:fs';
 import { errorCode } from './errors.js';
 
-/** The entries of [param directory], or none when it has gone. */
 export function entriesOf(directory: string): Dirent[] {
   try {
     return readdirSync(directory, { withFileTypes: true });
@@ -29,23 +27,19 @@ export function entriesOf(directory: string): Dirent[] {
   }
 }
 
-/** The stat of [param file], or undefined when it has gone. */
 export function statOf(file: string): Stats | undefined {
   return statSync(file, { throwIfNoEntry: false });
 }
 
-/**
- * Whether [param error] says a file that is there cannot be opened now: another process holds it
- * shut (EBUSY), it is being deleted (EPERM), or reading it is denied (EACCES).
- */
+/** Whether [param error] says a file that is there cannot be opened now: EBUSY, EPERM or EACCES. */
 export function cannotOpen(error: unknown): boolean {
   const code = errorCode(error);
   return code === 'EBUSY' || code === 'EPERM' || code === 'EACCES';
 }
 
 /**
- * The bytes of [param file] and when it was modified, both read from one open of it, or null when
- * it has gone. An open file stays readable when another process removes it.
+ * The bytes of [param file] and its modified time from one open, or null when it has gone. An open
+ * file stays readable when removed.
  */
 export function contentOf(file: string): { bytes: Buffer; modified: number } | null {
   let descriptor: number;
@@ -64,7 +58,6 @@ export function contentOf(file: string): { bytes: Buffer; modified: number } | n
   }
 }
 
-/** The bytes of [param file], or null when it has gone. */
 export function bytesOf(file: string): Buffer | null {
   try {
     return readFileSync(file);

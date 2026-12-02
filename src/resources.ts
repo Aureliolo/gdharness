@@ -37,12 +37,7 @@ const RESOURCE_TEMPLATES = [
   },
 ];
 
-/**
- * How many `godot://` resources there are, counted rather than remembered.
- *
- * The README states this number about itself and nothing generates the README, so a resource
- * added or dropped would leave it quietly wrong.
- */
+/** Counted, since the README states this number and nothing generates it. */
 export const RESOURCE_COUNT = STATIC_RESOURCES.length + RESOURCE_TEMPLATES.length;
 
 type ParsedGodotUri =
@@ -61,15 +56,8 @@ function ensureProjectPath(getProjectPath: () => string | null): string {
 }
 
 /**
- * A URI pathname as a path inside the project.
- *
- * Only the shape of the thing is settled here, because where it lands is `resolveWithinProject`'s
- * question: a Windows client writes separators the other way round, and the pathname of
- * `godot://scene/scenes/main.tscn` arrives with the leading slash `URL` puts there.
- *
- * That slash is stripped here and nowhere else. This is the only place that knows the string came
- * out of a URL rather than off a caller's keyboard, and `resolveWithinProject` refuses anything
- * absolute so that it gives the same answer on every platform.
+ * Only the shape is settled here: a Windows client writes the other separators and `URL` puts a leading
+ * slash on the pathname. It is stripped only here, since `resolveWithinProject` refuses anything absolute.
  */
 function uriPathToProjectPath(inputPath: string): string {
   const normalized = inputPath.replace(/\\/g, '/').trim();
@@ -80,12 +68,7 @@ function uriPathToProjectPath(inputPath: string): string {
   return normalized.replace(/^\/+/, '');
 }
 
-/**
- * The file [param resourcePath] names in the project, as the filesystem resolves it.
- *
- * Through links, because a read follows them. `resolveWithinProject` has refused a link that
- * leads out of the project, so the real path answered here lies inside it.
- */
+/** Through links, since a read follows them. `resolveWithinProject` refused a link out, so the answer lies inside. */
 function resolveProjectFile(projectPath: string, resourcePath: string): string {
   const contained = resolveWithinProject(projectPath, resourcePath);
   if (!contained.ok) {
@@ -124,7 +107,6 @@ function parseGodotUri(uri: string): ParsedGodotUri {
   return { kind: host, resourcePath };
 }
 
-/** What each template reads, which is also what it offers to complete. */
 const EXTENSIONS: Readonly<Record<'scene' | 'script' | 'resource', readonly string[]>> = {
   scene: ['.tscn'],
   script: ['.gd'],
@@ -141,12 +123,7 @@ function ensureAllowedExtension(kind: 'scene' | 'script' | 'resource', filePath:
 /** The most values one completion answer may carry, which the protocol sets. */
 const COMPLETION_LIMIT = 100;
 
-/**
- * The project's files a template's `path` could be, for a client's picker: those whose path holds
- * what has been typed, whatever its case. Ones whose path starts with it come first, then ones whose
- * file name does, since `main` is usually a file somebody is naming rather than a directory, then
- * the rest.
- */
+/** Paths holding what was typed in any case, ranked: path start, then file name start, then the rest. */
 function completeResourcePath(
   uriTemplate: string,
   typed: string,
@@ -183,7 +160,6 @@ function isValueComplete(value: string): boolean {
   return depth <= 0 && !inString;
 }
 
-/** How deep [param value] is in brackets, and whether it ends inside a string. */
 function scanValue(value: string): { depth: number; inString: boolean } {
   let depth = 0;
   let inString = false;
@@ -217,20 +193,12 @@ function scanValue(value: string): { depth: number; inString: boolean } {
 
 type IniValue = string | number | boolean | null;
 
-/**
- * The section of the keys above a file's first header, named as Godot's ConfigFile names it, so a
- * `[root]` header opens a section of its own.
- */
+/** Named as Godot's ConfigFile names it, so a `[root]` header opens a section of its own. */
 const TOP_LEVEL = '';
 
 /**
- * Every `section/key` a project.godot names, for comparing one reading of it against another.
- *
- * Keys and not values, because what is being looked for is a line that has gone. Godot writes only
- * what differs from its own defaults, so a key a project names deliberately *at* its default value
- * is redundant to the editor and is dropped the next time the editor saves. A project names one
- * there to keep "set to this on purpose" and "not set" apart, and the engine then picks a level
- * nobody chose, with nothing anywhere saying the line went.
+ * Keys, not values, because a line that has gone is sought: Godot drops a key set at its default on
+ * the next save, and nothing says the line went.
  */
 export function settingKeys(content: string): Map<string, IniValue> {
   const named = new Map<string, IniValue>();
@@ -243,25 +211,14 @@ export function settingKeys(content: string): Map<string, IniValue> {
 }
 
 /**
- * What an editor saved away between two readings of project.godot, as the fields that say so.
- *
- * One home for the comparison and the sentence, because the same thing happens on a restart and on
- * an open and only the restart's answer said anything about it. Godot does the stripping either
- * way. The two calls differ in when they can notice, which is not a reason to differ in what they
- * say. Downstream this has fired on six openings of one project, five of which named the same key.
- *
- * With the value each key held, because naming the key alone leaves the caller to go and find what
- * it was set to in a file that no longer has the line.
+ * What an editor saved away between two readings, with each key's value, since the key alone leaves
+ * the caller hunting in a file that no longer has the line. One home for restart and open.
  */
 export function settingsDroppedReport(
   before: ReadonlyMap<string, unknown> | null,
   after: ReadonlyMap<string, unknown> | null,
 ): { settingsDropped?: { setting: string; was: unknown }[]; settingsNote?: string } {
-  // Three answers, not two: keys went, no keys went, and nobody could look. The third used to read
-  // as the second, because a file that could not be read arrived as a map naming nothing and a
-  // comparison against nothing finds nothing missing. That told a caller their settings had survived
-  // a save on the strength of a reading that never happened, and this report is the only thing that
-  // would ever have named what went.
+  // Three answers: keys went, none went, and nobody could look. An unreadable file must not read as none went.
   if (before === null || after === null) {
     return {
       settingsNote:
@@ -283,8 +240,7 @@ export function settingsDroppedReport(
 
 export function parseProjectGodot(content: string): Record<string, Record<string, IniValue>> {
   const result: Record<string, Record<string, IniValue>> = emptyRecord();
-  // Held rather than looked up again per key, so the section a value lands in is the one the
-  // header created and not whatever indexing the record a second time happens to return.
+  // Held, not looked up again per key, so the value lands in the section the header created.
   let section: Record<string, IniValue> = emptyRecord();
   result[TOP_LEVEL] = section;
 
@@ -317,7 +273,6 @@ export function parseProjectGodot(content: string): Record<string, Record<string
   return result;
 }
 
-/** The value starting as [param first] on line [param from], taken on across lines until it is whole. */
 function completeValue(
   lines: readonly string[],
   from: number,
@@ -331,7 +286,6 @@ function completeValue(
     const next = lines[index] ?? '';
     const carried = scanValue(rawValue).inString;
     rawValue += `\n${carried ? next : next.trimStart()}`;
-    // A line that ends outside a string has nothing after its last character worth keeping.
     if (!scanValue(rawValue).inString) {
       rawValue = rawValue.trimEnd();
     }
@@ -339,11 +293,7 @@ function completeValue(
   return { value: rawValue, last: index };
 }
 
-/**
- * A line's key and the text after its `=`, or null for a line with no `=`. Godot quotes a key
- * holding a space, `=`, `;`, `[`, `]`, a quote or a character outside ASCII, so a key opening with
- * a quote ends at its closing quote and not at the first `=` inside it.
- */
+/** Godot quotes a key holding a space, `=`, `;`, a bracket, a quote or non-ASCII, so a quoted key ends at its closing quote. */
 function splitKeyAndValue(line: string): { key: string; value: string } | null {
   if (line.startsWith('"')) {
     for (let at = 1; at < line.length; at += 1) {
@@ -385,7 +335,6 @@ function parseIniLikeValue(value: string): IniValue {
     return Number.isSafeInteger(parsed) ? parsed : value;
   }
 
-  // Godot writes a small or large float with an exponent, as 1e-05 or 1.5e+10.
   if (/^-?(?:\d*\.\d+(?:[eE][+-]?\d+)?|\d+[eE][+-]?\d+)$/.test(value)) {
     const parsed = Number.parseFloat(value);
     return Number.isFinite(parsed) ? parsed : value;
@@ -412,10 +361,8 @@ const STRING_ESCAPES: Readonly<Record<string, string>> = {
 };
 
 /**
- * The text of a double-quoted value between its quotes, with its escapes read as Godot's
- * VariantParser reads them. `\u` takes four hex digits and `\U` six, and any other escaped
- * character stands for itself. A malformed `\u`, which the engine refuses the whole file over, is
- * left as written, and so is a `\U` past the last code point, which no JavaScript string holds.
+ * Escapes as Godot's VariantParser reads them: \u takes four hex digits, \U six, any other stands for
+ * itself. A malformed \u or a \U past the last code point is left as written.
  */
 function godotStringText(inner: string): string {
   return inner.replace(/\\(u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{6}|[\s\S])/g, (whole, escaped: string) => {
@@ -456,9 +403,7 @@ function readResourceText(
 }
 
 export function setupResourceHandlers(server: ProtocolServer, getProjectPath: () => string | null): void {
-  // Registered on the low-level server rather than through McpServer's registerResource: the
-  // godot:// space is a handful of hand-rolled URI templates, not the static list the
-  // high-level helper builds.
+  // On the low-level server: the godot:// space is hand-rolled URI templates, not a static list.
   server.setRequestHandler('resources/list', () => ({
     resources: STATIC_RESOURCES,
   }));

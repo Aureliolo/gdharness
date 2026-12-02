@@ -17,18 +17,9 @@ import { fileNoCaseCompare } from './file-order.js';
 import { walkProject } from './project-walk.js';
 
 /**
- * A project's uid cache, `.godot/uid_cache.bin`, set right before an engine starts on it: an entry
- * naming a file that is gone is pointed at the file that declares its uid now, or dropped when none
- * does.
- *
- * An editor creates the project's autoloads from the cache before it scans a file, and a boot or a
- * suite's engine never scans at all. A file moved with its `.uid` therefore leaves every older cache
- * naming the old path, and an autoload named by its uid loads from a file that is gone. Dropping the
- * entry alone is not enough, because an engine that does not scan then knows no file for the uid.
- *
- * The format is Godot's `ResourceUID::save_to_cache`, little-endian: a u32 count, then for each entry
- * the id as 8 bytes, the path's length as a u32 and the path's UTF-8 bytes. New entries are appended
- * with the count rewritten, so one id can stand twice, and the engine keeps the later one.
+ * A project's uid cache, `.godot/uid_cache.bin`, set right before an engine starts: an entry naming a gone file is pointed at the file declaring its uid now, or dropped.
+ * An engine that does not scan knows no file for a dropped uid, so pointing it at the new file is needed. Format is `ResourceUID::save_to_cache`, little-endian:
+ * a u32 count, then per entry the id as 8 bytes, a u32 path length and the UTF-8 path. Appended entries can leave one id twice, and the engine keeps the later.
  */
 
 export type UidEntry = readonly [id: bigint, path: string];
@@ -86,9 +77,7 @@ export function encodedUidCache(entries: readonly UidEntry[]): Buffer {
 }
 
 /**
- * The id a `uid://` text names, as `ResourceUID::text_to_id` reads it: base 34, a letter for its
- * place from `a` and a digit for 25 more than its value, kept to 63 bits. Null for a text that is not
- * one.
+ * The id a `uid://` text names, as `ResourceUID::text_to_id` reads it: base 34 with letters from `a` and digits worth 25 more, kept to 63 bits. Null for a text that is not one.
  */
 function uidOfText(text: string): bigint | null {
   if (!text.startsWith(UID) || text.length === UID.length) {
@@ -177,12 +166,8 @@ function declared(path: string, name: string): readonly [text: string, owner: st
 }
 
 /**
- * The `res://` path of the file declaring each of [param wanted], as the engine's scan settles it:
- * a folder or file spelled with a leading dot, and a folder holding a `.gdignore` or a `project.godot`
- * of its own, are stepped over.
- * The scan takes a folder's subfolders first, then its files, each in `fileNoCaseCompare` order, and
- * of two files declaring one id the later wins. The walk goes in the reverse order and keeps the
- * first, so it ends once every id is found.
+ * The `res://` path of the file declaring each of [param wanted], as the engine's scan settles it: dot-named folders and files and folders holding a `.gdignore` or a `project.godot` are skipped.
+ * The later of two files declaring one id wins in the scan, so the walk goes in reverse and keeps the first, ending once every id is found.
  */
 function declaringFiles(projectPath: string, wanted: ReadonlySet<bigint> | null): Map<bigint, string> {
   const found = new Map<bigint, string>();
@@ -311,16 +296,8 @@ export function mendUidCache(projectPath: string): UidMend {
 type GoneClass = readonly [name: string, path: string];
 
 /**
- * Sets [param projectPath]'s class list, `.godot/global_script_class_cache.cfg`, right: an entry whose
- * path names a file that is gone is dropped, and the dropped ones are answered. A list copied from
- * another checkout names scripts this one lacks, and compiling every script together then fails on
- * `Could not find script for class`. An entry whose file is there is kept, even when the file now
- * declares another class, because the engine resolves the name to that file and loads it unharmed.
- *
- * The file is Godot's form, `list=[`, the entries joined by `, `, then `]`. A sound list is left byte
- * for byte. One naming a file gone in another form is left too, and the mend throws to say why, since
- * the start it precedes then fails as before. The new list is written beside the old and renamed
- * over it.
+ * Sets [param projectPath]'s class list, `.godot/global_script_class_cache.cfg`, right: an entry naming a gone file is dropped and answered, since compiling every script then fails on `Could not find script for class`. An entry whose file is there stays.
+ * The form is Godot's, `list=[`, entries joined by `, `, then `]`. A sound list is left byte for byte, and one naming a gone file in another form is left too, with the mend throwing to say why. The new list is written beside and renamed over.
  */
 export function mendClassList(projectPath: string): readonly GoneClass[] {
   const file = join(projectPath, CLASS_LIST);
@@ -357,9 +334,7 @@ export function mendClassList(projectPath: string): readonly GoneClass[] {
 }
 
 /**
- * The arguments of the program [param command] runs, past the wrappers an engine starts under on
- * Linux: `taskset -c <cores>` and `setpriv <options> --`, each of which runs the command after it.
- * Read as the engine's own, setpriv's `--` hid every engine's `--path`, so no Linux engine was mended.
+ * The arguments of the program [param command] runs, past the Linux wrappers `taskset -c <cores>` and `setpriv <options> --`, each of which runs the command after it.
  */
 export function programArgumentsOf(command: string, args: readonly string[]): readonly string[] {
   const name = basename(command);

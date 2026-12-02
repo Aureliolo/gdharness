@@ -36,16 +36,9 @@ import { leftInSlots } from '../support/slots.js';
 import { sweep } from '../support/sweep.js';
 
 /**
- * Below 4.8 the runner holds the project's scripts past the engine's shutdown walk, and a leak of a
- * run's own still fails it.
- *
- * Godot 4.7's walk over its scripts ends on freed memory when releasing one frees the next
- * (godot#117991), and reports everything it never reached as leaked at exit: a game's run of suites
- * that freed what it made ended with 1331 instances and 391 resources reported. The hold keeps every
- * script loaded from a file alive until the theme database goes, after the walk. What a test keeps
- * in a cycle holds what it reaches as well, a script resource included, so that is still reported:
- * the hold must not make a real leak pass. The runner's markers bracket the walk, and 4.8 and later
- * get neither the hold nor the markers, so nothing there is excused.
+ * Below 4.8 the runner holds scripts past the engine's shutdown walk (godot#117991), which would
+ * report everything unreached as leaked. A real leak, such as a cycle holding a script, still fails.
+ * 4.8 and later get neither the hold nor the markers.
  */
 export function testTheShutdownWalkIsHeldAndARealLeakStillFails(): void {
   const godotPath = resolveGodotPath();
@@ -163,9 +156,8 @@ export function testTheShutdownWalkIsHeldAndARealLeakStillFails(): void {
 }
 
 /**
- * A run's silence and deadline end an engine that is hung or never stops printing. Each can wait to
- * eight times its limit on a crowded machine, so these runs have a deadline of their own rather
- * than one shared with the rest of the test command's cases.
+ * Silence and deadline can each wait eight times their limit on a crowded machine, so these runs
+ * have a deadline of their own.
  */
 export function testATestRunsLimitsEndAHungOrChattyEngine(): void {
   const godotPath = resolveGodotPath();
@@ -280,9 +272,8 @@ export function testATestRunsLimitsEndAHungOrChattyEngine(): void {
 }
 
 /**
- * `--cores` holds what an engine is started as to the first processors: through the desktop helper
- * on Windows, which starts the process suspended and sets its affinity before it runs, and through
- * taskset on Linux. Each is read from a real process.
+ * `--cores` pins an engine to the first processors: through the desktop helper on Windows, taskset
+ * on Linux. Each is read from a real process.
  */
 export async function testAnEngineIsHeldToTheProcessorsAsked(): Promise<void> {
   assert.deepEqual(heldToCores(3, 'godot', ['--headless'], 'linux'), {
@@ -364,10 +355,9 @@ export async function testAnEngineIsHeldToTheProcessorsAsked(): Promise<void> {
 }
 
 /**
- * An engine `gdharness test` starts ends with the runner that started it, however the runner went.
- * A runner killed on Windows took the desktop helper with it, through the runner's own job, while
- * the engine broke away from that job and ran on with no parent, holding its slot and its run's
- * directory. On Linux it ran on, started detached. macOS has no signal for a parent gone.
+ * An engine `gdharness test` starts ends with its runner, however the runner went. Windows engines
+ * break away from the runner's job and Linux ones start detached, so neither dies with it.
+ * macOS has no signal for a parent gone.
  */
 export async function testAnEngineEndsWithTheRunnerThatStartedIt(): Promise<void> {
   assert.deepEqual(endingWithRunner('godot', ['--headless'], 'linux', '/usr/bin/setpriv'), {
@@ -439,13 +429,9 @@ export async function testAnEngineEndsWithTheRunnerThatStartedIt(): Promise<void
 }
 
 /**
- * An engine's log is read only up to a limit, and an engine printing past it is ended.
- *
- * A layout loop in a change under test made an engine print 2 GB. The server held the whole log in
- * one string as it watched, ran out of memory, and left the engine running, since the failure went
- * past the only code that could end it. So the reader is held to its head and tail on a small
- * limit, a stand-in printing without end is run to the real one, and a failure while the log is
- * read is made on purpose: each time the engine has to be gone afterwards.
+ * An engine's log is read only up to a limit, and an engine printing past it is ended. The reader
+ * keeps head and tail, so a stand-in printing without end and a failure while reading both leave
+ * the engine gone.
  */
 export async function testARunawayEngineLogIsCutAndEnded(): Promise<void> {
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-runaway-'));
@@ -636,11 +622,9 @@ export async function testARunawayEngineLogIsCutAndEnded(): Promise<void> {
 }
 
 /**
- * An engine that crashes is told by its whole exit code, run under Bun too. Bun hands a parent on
- * Windows only the low byte of a child's code, so two game engines that died on an access
- * violation at exit, 0xC0000005, were reported as exiting 5, "most likely a quit(5) in the
- * project's code". The helper writes the whole code beside the run, and a code it did not write,
- * or one whose low byte differs from the one told, leaves the told code standing.
+ * An engine that crashes is told by its whole exit code, under Bun too, which hands a Windows parent
+ * only the low byte (0xC0000005 reads as 5). The helper writes the whole code beside the run, and a
+ * code it did not write leaves the told code standing.
  */
 export async function testAnEngineCrashIsToldByItsWholeExitCode(): Promise<void> {
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-whole-exit-'));

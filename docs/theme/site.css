@@ -1,10 +1,8 @@
 /*
  * Slate and signal.
  *
- * One accent, and it means the same thing everywhere: this is live, or this is the thing you
- * came for. Slate carries everything else, so the green is never decoration. Archivo sets the
- * prose, IBM Plex Mono every name the engine knows, and nothing that is not a name is set in
- * mono, so a monospaced word on this site is always something you can type at the engine.
+ * One accent, and it means this is live or the thing you came for. Archivo sets the prose and IBM
+ * Plex Mono every name the engine knows, so a monospaced word is always something you can type.
  */
 
 :root {
@@ -30,12 +28,8 @@
 
   --gutter: clamp(20px, 4vw, 40px);
   /*
-   * One width, for everything, on every page: the header bar, the content under it, the front
-   * page's cards, the footer. There were five of these, and `ch` was one of them, which resolves
-   * against each element's own font size: a heading's rule, the table beside it and the paragraph
-   * under it all stopped in three different places on the same page, and the front page and the
-   * rest read as two different sites. Narrow enough that a line of prose filling it is still a
-   * line somebody can read, so nothing needs a second, narrower width of its own.
+   * One width for every page. Not `ch`, which resolves against each element's own font size and put
+   * rules, tables and paragraphs in different places. Narrow enough that a line of prose stays readable.
    */
   --frame: 880px;
 }
@@ -130,7 +124,6 @@ a:hover {
   text-decoration: none;
 }
 
-/* The signal, on the one element that stands for the project itself. */
 .wordmark::after {
   content: "";
   display: inline-block;
@@ -163,7 +156,6 @@ a:hover {
   font-weight: 500;
 }
 
-/* The two that leave the site, kept together and marked as leaving it. */
 .links .off {
   width: 1px;
   height: 15px;
@@ -301,29 +293,16 @@ code {
   border: 1px solid var(--rule-soft);
   border-radius: 3px;
   padding: 0.08em 0.34em;
-  /*
-   * Never broken across lines. A flag or a path split in the middle of a word reads as two
-   * different things, and in a narrow table cell every one of them was being split. A cell too
-   * narrow for its content is the table's problem to solve, not the word's.
-   */
+  /* Never broken across lines: a split flag or path reads as two things. */
   white-space: nowrap;
 }
 
-/*
- * A code block is a figure, with the caption the fence's info string carries. Browsers indent a
- * figure by 40px of their own, which put every block on the site one step to the right of the
- * prose above it.
- */
+/* A figure, which browsers indent by 40px of their own, so the reset keeps blocks level with the prose. */
 figure {
   margin: 0 0 18px;
 }
 
-/*
- * One label, wherever something small and quiet names the thing under it: a code block's caption,
- * a table's column, a card's kicker, a step on the front page. They were four near-identical
- * rules at three sizes and two families, which is the sort of difference a reader cannot name
- * but can see.
- */
+/* One label for anything small and quiet that names the thing under it. */
 figcaption,
 th,
 .card .kicker,
@@ -355,21 +334,13 @@ figure > pre {
 
 pre code {
   font-size: 13px;
-  /*
-   * Tight, because a diagram drawn out of characters only reads as one when the lines are close
-   * enough for its verticals to join up. At the 1.62 prose uses, a tree came apart into a column
-   * of loose pipes with daylight between them.
-   */
+  /* Tight, so the verticals of a character diagram join up. At the prose line height they come apart. */
   line-height: 1.4;
   background: none;
   border: 0;
   padding: 0;
   color: var(--body);
-  /*
-   * Wrapped, never scrolled. A block that slides sideways hides half of itself behind a gesture
-   * nobody makes, and on a phone every block would be one. The documents are written to fit the
-   * column instead, so this is the guard rather than the everyday behaviour.
-   */
+  /* Wrapped, never scrolled: a block that slides sideways hides half of itself behind a gesture nobody makes. */
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -408,13 +379,8 @@ th:last-child {
 /* ------------------------------------------------------------------ the flow */
 
 /*
- * One command in, three ways out, one thing at the end.
- *
- * Drawn in elements rather than in characters. As ASCII art in a code block it came apart twice:
- * the box-drawing glyphs are not in the mono face, so the browser found them in some other font
- * at some other width, and even once it was plain ASCII the verticals could not join across the
- * line height code is set at. Here the rules are elements, placed exactly, in the theme, and the
- * whole thing stacks into a column on a narrow screen instead of overflowing.
+ * One command in, three ways out, one thing at the end. Drawn in elements, not characters: the
+ * box-drawing glyphs are not in the mono face, and verticals cannot join across the code line height.
  */
 .flow {
   display: flex;
@@ -435,7 +401,6 @@ code.cmd {
   border-color: color-mix(in srgb, var(--signal) 45%, transparent);
 }
 
-/* The stem out of the command, and the one into the line at the end. */
 .flow .start::after,
 .flow .end::before {
   content: "";
@@ -452,7 +417,6 @@ code.cmd {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 14px;
-  /* The stem zone above and below, inside the box, so the bars have somewhere to sit. */
   padding: 24px 0;
 }
 
@@ -483,7 +447,6 @@ code.cmd {
   padding: 14px 16px;
 }
 
-/* Each lane's own stem, up to the first bar and down to the second. */
 .flow .lane::before,
 .flow .lane::after {
   content: "";
@@ -644,11 +607,7 @@ summary:hover {
   }
 }
 
-/*
- * The front page. A statement, the two ways in, and three cards that route you onward. Same
- * width as every other page, because it is the same site; what differs is that this one is
- * looked at rather than read, so it opens on a hero instead of a heading.
- */
+/* The front page is looked at rather than read, so it opens on a hero. Same width as every other page. */
 
 .home main {
   padding: 0 var(--gutter) 64px;
@@ -732,11 +691,7 @@ summary:hover {
   text-decoration: none;
 }
 
-/*
- * The escape rather than the character. A literal arrow here was mangled into a control byte by
- * a tool that wrote this file once already, and it rendered as a tofu box on the live site for
- * as long as nobody looked; an escape is plain ASCII and cannot be damaged that way.
- */
+/* The escape rather than the character: a literal arrow was once mangled into a control byte. */
 .card .go::after {
   content: " \2192";
 }
@@ -753,9 +708,8 @@ summary:hover {
 }
 
 /*
- * The install picker: radio inputs, sibling selectors, no script. The inputs sit before the chips
- * and the panels so that a :checked sibling selector can reach both, and are taken out of the flow
- * rather than hidden, because display:none takes them out of the keyboard order with it.
+ * The install picker: radio inputs and sibling selectors, no script. The inputs sit before the chips and
+ * panels so :checked reaches both, and are out of the flow, not display:none, to stay in the keyboard order.
  */
 
 .picker {
@@ -798,11 +752,7 @@ summary:hover {
   padding: 16px;
 }
 
-/*
- * The same code block as everywhere else, in the accent: this one is the command the reader came
- * for, which is what the accent is reserved for. Everything about its shape stays shared, so it
- * reads as the same object emphasised rather than as a second kind of code block.
- */
+/* The same code block in the accent: the command the reader came for. Its shape stays shared. */
 .picker .panel pre {
   margin: 0 0 10px;
 }

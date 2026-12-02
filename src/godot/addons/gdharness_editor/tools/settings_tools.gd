@@ -1,17 +1,8 @@
 @tool
 extends Node
-## Project settings read from the open editor, for a caller that asked for the editor's answer, and
-## taken up by it after a write to the file.
-##
-## The same question answered headless starts an engine, loads project.godot from disk and exits.
-## This answers from the ProjectSettings the editor already has, which costs nothing and is not the
-## same thing: an editor holds what it has been told, including changes nobody has saved yet. Which
-## of the two a caller wants is theirs to say, so the server only comes here when asked, and the
-## difference is the reason the argument exists rather than an inconvenience to paper over.
-##
-## Every answer is built by the same reads the headless answer uses, because the two are one
-## question asked of two places: a value spelled differently here would read as the editor and the
-## file disagreeing about something they agree about.
+## Project settings read from the open editor's ProjectSettings, which include unsaved changes,
+## where the headless answer loads project.godot from disk. Both use the same reads, so values are
+## spelled alike.
 
 const GdhSerialisation = preload("../serialisation.gd")
 const GdhSettingReads = preload("../setting_reads.gd")
@@ -37,12 +28,9 @@ func get_project_setting(args: Dictionary) -> Dictionary:
 	return result
 
 
-## Takes the named settings from project.godot as it is on disk, after something else wrote it.
-##
-## The editor loads the file once, at startup. Written from outside, it goes on holding the old
-## values, answers them when asked, and writes them back over the new ones the next time it saves
-## the project settings. A setting gone from the file goes back to its default, or goes altogether
-## when the engine declares none, as an autoload does once it is removed.
+## Takes the named settings from project.godot as on disk, after something else wrote it. The editor
+## loads the file once, so it would answer the old values and write them back over the new ones on
+## its next save.
 func adopt_project_settings(args: Dictionary) -> Dictionary:
 	var file: ConfigFile = ConfigFile.new()
 	var loaded: Error = file.load("res://project.godot")

@@ -1,12 +1,7 @@
 extends SceneTree
-## The runtime's input injection, driven the way the socket drives it and asserted on what the
-## engine does with the event rather than on what the command echoes back.
-##
-## All of it on a host inside the tree, like the autoload the game runs. A press and the release
-## after it are a frame apart, and a character goes wherever the focus is, so a module built on a
-## bare node has no tree to wait on and no viewport to deliver into. `_initialize` looks like the
-## place for the rest and is not: the root is not inside the tree yet there, measured rather than
-## assumed.
+## The runtime's input injection, driven as the socket drives it and asserted on what the engine
+## does with the event. All on a host inside the tree, since a press and release are a frame
+## apart, and `_initialize` is too early: the root is not inside the tree there.
 
 const GdhInputCommands = preload("res://addons/gdharness_runtime/runtime_input.gd")
 const GdhTyping = preload("res://addons/gdharness_runtime/runtime_typing.gd")
@@ -25,14 +20,11 @@ func _process(_delta: float) -> bool:
 	if _begun:
 		return false
 	_begun = true
-	# Through a Callable, because this frame's `_process` cannot wait on a coroutine and still
-	# answer whether the tree should carry on.
+	# Through a Callable, because this frame's `_process` cannot wait on a coroutine.
 	_everything.call_deferred()
 	return false
 
 
-## Every check, in order, and the verdict. A coroutine rather than a frame counter: it waits where
-## it needs a frame and says so there, which is the whole reason the counter existed.
 func _everything() -> void:
 	var host: Node = Node.new()
 	root.add_child(host)
@@ -66,8 +58,8 @@ func _fail(message: String) -> void:
 	failures.append(message)
 
 
-## An action bound the way a rebinding screen stores one: by physical key, or by label, with
-## no keycode at all. A real keyboard event carries all three and matches either.
+## An action bound the way a rebinding screen stores one: by physical key or label, with no
+## keycode. A real keyboard event carries all three and matches either.
 func _bind(action: String, physical: Key, label: Key) -> void:
 	InputMap.add_action(action)
 	var event: InputEventKey = InputEventKey.new()
@@ -82,7 +74,6 @@ func _pressed(action: String) -> bool:
 
 
 func _check_keys(input: GdhInputCommands) -> void:
-	# A string keycode is a key label, and the label is what names the key.
 	var by_string: Dictionary = await input.inject_key({ "keycode": "A" })
 	if by_string.get("type", "") != "input_injected":
 		_fail("string keycode: %s" % JSON.stringify(by_string))
@@ -128,8 +119,7 @@ func _check_keys(input: GdhInputCommands) -> void:
 	if _pressed("fixture_physical"):
 		_fail("releasing the key should release the action")
 
-	# And the shape a caller gets by saying nothing: the key goes down and comes back up, so the
-	# action it is bound to is not left held for the rest of the session.
+	# The default: key down then up, so the bound action is not left held for the session.
 	var whole: Dictionary = await input.inject_key({ "keycode": "C" })
 	if not GdhRead.as_bool(whole.get("whole", false)):
 		_fail("a key with no `pressed` should be the whole press: %s" % JSON.stringify(whole))
@@ -175,15 +165,13 @@ func _check_mouse(input: GdhInputCommands) -> void:
 	if GdhMouse.button_of(2) != MOUSE_BUTTON_RIGHT:
 		_fail("a numeric button is taken as it is")
 
-	# A spelling nobody recognises used to come back as the left button, so a right click asked for
-	# by the wrong word went left and said it went left.
+	# An unrecognised spelling used to come back as the left button.
 	var unknown: Dictionary = await input.inject_mouse_click(
 		{ "x": 1, "y": 1, "button": "scroll_up" }
 	)
 	if unknown.get("type", "") != "error":
 		_fail("a button name that is not one should be refused: %s" % JSON.stringify(unknown))
-	# And a number that is not a button: 0 is MOUSE_BUTTON_NONE, which no event carries, and past
-	# the two extra buttons there is nothing to press.
+	# 0 is MOUSE_BUTTON_NONE, which no event carries, and nothing is past the two extra buttons.
 	for number: int in [0, 10, -3]:
 		var none: Dictionary = await input.inject_mouse_click({ "x": 1, "y": 1, "button": number })
 		if none.get("type", "") != "error":
@@ -195,15 +183,9 @@ func _check_mouse(input: GdhInputCommands) -> void:
 			)
 
 
-## A wheel step is a press and a release together, the way a mouse sends one.
-##
-## A lone wheel press over a control leaves the viewport's mouse focus on that control with the
-## wheel's bit in its mask, and every click after it is handed to that control rather than to the
-## one under the pointer: a project scrolled a slider with wheel_down and then clicked Back twice,
-## landed true, and nothing happened, until it sent a release for the wheel by hand. Asserted on
-## what the two controls were handed rather than on the echo, since a lone press echoes exactly
-## like a whole step. The click on the second control is the positive: with the wheel released,
-## the viewport looks under the pointer again.
+## A wheel step is a press and a release together, as a mouse sends one. A lone wheel press leaves
+## the viewport's mouse focus on that control, so later clicks go to it. Asserted on what the two
+## controls were handed, since a lone press echoes like a whole step.
 func _check_a_wheel_step(input: GdhInputCommands) -> void:
 	var taker: Counter = Counter.new()
 	taker.position = Vector2(0, 0)
@@ -251,10 +233,8 @@ func _check_a_wheel_step(input: GdhInputCommands) -> void:
 	other.queue_free()
 
 
-## A mouse_click with no `pressed` is the whole click, which is what a control acting on the release
-## needs: a Button presses on it by default, and a rich label opens a link on it. The press alone
-## answered input_injected and pressed neither. The held press and its release are the positive
-## that the halves still come apart when asked for.
+## A mouse_click with no `pressed` is the whole click, which a control acting on release needs.
+## The held press and its release show the halves still come apart when asked for.
 func _check_a_whole_click(input: GdhInputCommands) -> void:
 	var button: Button = _small_button(root, "Go", Vector2(4, 4))
 	var link: RichTextLabel = RichTextLabel.new()
@@ -305,16 +285,13 @@ func _check_a_whole_click(input: GdhInputCommands) -> void:
 	link.queue_free()
 
 
-## What a field ends up holding, which is the only thing that says a key typed anything. Every
-## other assertion here reads the event back, and an event can carry a keycode, a physical
-## keycode and a label and still put no character anywhere: LineEdit inserts `unicode` and
-## consults nothing else, so for a year every injected key pressed actions and typed nothing.
+## What a field ends up holding is the only thing that says a key typed anything. LineEdit inserts
+## `unicode` and consults nothing else, so an event with keycode and label can still type nothing.
 func _check_typing(input: GdhTyping) -> void:
 	var field: LineEdit = LineEdit.new()
 	root.add_child(field)
 	field.grab_focus()
-	# The keys the constructor injected are still queued in Input and would land in this field
-	# the moment anything flushes them, so they are spent before anything here is asserted.
+	# The keys the constructor injected are still queued in Input, so they are spent first.
 	Input.flush_buffered_events()
 	field.clear()
 	_field = field
@@ -324,21 +301,17 @@ func _check_typing(input: GdhTyping) -> void:
 		_fail("typing should report what it typed: %s" % JSON.stringify(typed))
 	if field.text != "Ash & Marek, 12!":
 		_fail("a field should hold what was typed into it: %s" % field.text)
-	# Where it went, which is the one thing a caller cannot see from their side of the socket.
 	if str(typed.get("into", "")) != str(field.get_path()):
 		_fail("typing should say what it landed in: %s" % JSON.stringify(typed))
 
-	# What the field holds afterwards, read off the field rather than echoed back from the request.
-	# Without it the answer to a field that took the text somewhere unhelpful looks exactly like the
-	# answer to one that took it: a spin box reading 2.1 typed "0.3" at reported four characters in
-	# and parsed itself straight back to 2.1.
+	# Read off the field, not echoed from the request: a spin box reading 2.1 typed "0.3" and
+	# parsed itself back to 2.1.
 	if str(typed.get("holds", "")) != "Ash & Marek, 12!":
 		_fail("typing should say what the field holds: %s" % JSON.stringify(typed))
 	if GdhRead.as_bool(typed.get("replaced", true), true):
 		_fail("and should not claim to have replaced anything: %s" % JSON.stringify(typed))
 
-	# Filling a field in, which is what a caller means nearly every time and could not be asked
-	# for: typing lands at the caret, so whatever the field already said stayed where it was.
+	# Typing lands at the caret, so whatever the field already said stayed.
 	var over: Dictionary = input.inject_text({ "text": "8", "replace": true })
 	if field.text != "8":
 		_fail("replace should write over what the field said: %s" % field.text)
@@ -353,9 +326,7 @@ func _check_typing(input: GdhTyping) -> void:
 	_check_emptying_and_a_secret_field(input, field)
 
 
-## Emptying a field, which is filling one in with nothing and the one shape of it that types no
-## characters. Refused as a missing argument, the only way left was a select-all nobody can send
-## honestly and a key event of the caller's own.
+## Emptying a field types no characters. Refused as a missing argument.
 func _check_emptying_and_a_secret_field(input: GdhTyping, field: LineEdit) -> void:
 	var cleared: Dictionary = input.inject_text({ "text": "", "replace": true })
 	if field.text != "":
@@ -367,8 +338,7 @@ func _check_emptying_and_a_secret_field(input: GdhTyping, field: LineEdit) -> vo
 	if empty.get("type", "") != "error":
 		_fail("typing nothing over nothing should still be refused: %s" % JSON.stringify(empty))
 
-	# A password field answers with its mask, which still counts the characters, and never with
-	# the password: here one the field held before anything was typed, which the caller never sent.
+	# A password field answers with its mask, never the password.
 	field.secret = true
 	field.text = "hunter"
 	field.caret_column = field.text.length()
@@ -382,7 +352,6 @@ func _check_emptying_and_a_secret_field(input: GdhTyping, field: LineEdit) -> vo
 	field.secret = false
 
 
-## The key op types too, which is the half that was missing rather than the whole command.
 func _type_with_keys(input: GdhInputCommands) -> void:
 	_field.clear()
 	var lower: Dictionary = await input.inject_key({ "keycode": "K" })
@@ -396,15 +365,13 @@ func _type_with_keys(input: GdhInputCommands) -> void:
 		)
 
 
-## And what the two of them left, plus the submission, which comes last for a reason a player
-## meets as well: a LineEdit stops editing when it is submitted, so anything typed after an Enter
-## lands nowhere however the focus reads.
+## The submission comes last: a LineEdit stops editing when submitted, so later typing lands
+## nowhere.
 func _check_what_the_keys_typed() -> void:
 	if _field.text != "kK":
 		_fail("a key should carry the character it prints, shifted or not: %s" % _field.text)
 
-	# Enter is a key rather than a character, so the field takes it as submission and keeps its
-	# text rather than gaining a line break.
+	# Enter is a key, so the field takes it as submission and gains no line break.
 	var submitted: Array[String] = []
 	Checked.done(
 		_field.text_submitted.connect(func(said: String) -> void: submitted.append(said)) as Error,
@@ -420,9 +387,8 @@ func _check_what_the_keys_typed() -> void:
 	if _field.text != "kK":
 		_fail("and should leave the text alone: %s" % _field.text)
 
-	# And the state that leaves behind, which this fixture has had to work around since it was
-	# written: the field keeps the focus and stops being edited, so the next thing typed reaches
-	# nothing at all. It is refused with what to do about it rather than counted as typed.
+	# The field keeps the focus and stops being edited, so the next typing reaches nothing. It is
+	# refused with what to do about it.
 	var shut: Dictionary = _typing.inject_text({ "text": "more" })
 	if shut.get("type", "") != "error":
 		_fail("typing into a field that is not being edited is refused: %s" % JSON.stringify(shut))
@@ -446,10 +412,8 @@ func _check_actions(input: GdhInputCommands) -> void:
 	if _pressed("fixture_physical"):
 		_fail("an injected release should read as released")
 
-	# What a caller gets by saying nothing, and the reason it is the default: an action left down
-	# is a press that never ends, and answering a dialog with `ui_accept` took two calls to do at
-	# all. Counted rather than sampled: a press that was never sent would leave the action
-	# released as surely as a press that was let go of.
+	# The default leaves no action held, since a press that never ends is a stuck input. Counted,
+	# not sampled, so a press never sent fails.
 	var watcher: Watcher = Watcher.new()
 	watcher.action = "fixture_physical"
 	root.add_child(watcher)
@@ -472,11 +436,8 @@ func _check_actions(input: GdhInputCommands) -> void:
 
 ## How a dialog is answered, which is not by the action that looks like it.
 ##
-## Godot's own [AcceptDialog] reads the Escape key itself and never asks the [InputMap], so
-## `ui_cancel` goes in, is a perfectly good action, and leaves the question standing. Found
-## driving a game: the answer said the action had landed and the dialog was still on screen.
-## Written down here because the tool cannot say it: an action nobody listened for looks exactly
-## like one somebody did.
+## Godot's [AcceptDialog] reads the Escape key itself and never asks the [InputMap], so
+## `ui_cancel` lands and leaves the question standing.
 func _check_a_dialog(input: GdhInputCommands) -> void:
 	var asking: AcceptDialog = AcceptDialog.new()
 	root.add_child(asking)
@@ -495,8 +456,6 @@ func _check_a_dialog(input: GdhInputCommands) -> void:
 	asking.queue_free()
 
 
-## A button placed inside the 64 by 64 viewport a headless script run has, its words clipped so the
-## text does not widen it past the edge, counting its presses under the meta `presses`.
 func _small_button(parent: Node, words: String, at: Vector2) -> Button:
 	var button: Button = Button.new()
 	button.text = words
@@ -515,9 +474,6 @@ func _presses(button: Button) -> int:
 	return GdhRead.as_int(button.get_meta("presses"), 0)
 
 
-## A click that names its control by the words on it, found and pressed in the same frame: one
-## match, several refused with an index for each and picked by index, narrowed by path, words on a
-## label pressing the button holding it, a glob, and words only a hidden control says.
 func _check_a_click_by_words(input: GdhInputCommands) -> void:
 	var screen: Control = Control.new()
 	screen.size = Vector2(64, 64)
@@ -613,13 +569,9 @@ func _check_a_click_by_words(input: GdhInputCommands) -> void:
 	await root.get_tree().process_frame
 
 
-## Several controls saying a word, ranked the way a person picks the one to press: a button over
-## text, the whole of what a control says over a part of it, and nothing covered by a screen drawn
-## over it.
-## A click on a dropdown near the bottom of the screen, whose menu has no room below it and opens
-## over it, under the pointer. A player's click opens the menu and leaves it open with nothing
-## chosen. The release of a click held for one frame landed on the item the menu opened under the
-## pointer and chose it.
+## Several controls saying a word, ranked as a person picks one: a button over text, the whole of
+## what a control says over a part, and nothing covered. A dropdown click near the bottom must
+## leave its menu open, since the release used to choose the item under the pointer.
 func _check_a_click_opening_a_menu_over_itself(input: GdhInputCommands) -> void:
 	var dropdown: OptionButton = OptionButton.new()
 	dropdown.position = Vector2(2, 30)
@@ -656,9 +608,7 @@ func _check_a_click_opening_a_menu_over_itself(input: GdhInputCommands) -> void:
 	if not menu.visible:
 		_fail("and leaves the menu open, as a player's click does: %s" % JSON.stringify(opened))
 
-	# A motion over the second item, in the lower quarter of a menu of two, is the pointer over it:
-	# the menu is an embedded window, so the root viewport has to hand the motion on, and the item
-	# under it is the one the menu draws hovered and holds as focused.
+	# The menu is an embedded window, so the root viewport has to hand the motion on.
 	var over_second: Vector2 = Vector2(menu.position) + Vector2(menu.size) * Vector2(0.5, 0.75)
 	var moved: Dictionary = await input.inject_mouse_motion(
 		{ "x": over_second.x, "y": over_second.y }
@@ -679,8 +629,6 @@ func _check_a_click_opening_a_menu_over_itself(input: GdhInputCommands) -> void:
 	dropdown.queue_free()
 	await root.get_tree().process_frame
 
-	# The same dropdown inside a SubViewport shown through a container, which is a viewport of its
-	# own and not the game's window.
 	var frame: SubViewportContainer = SubViewportContainer.new()
 	frame.stretch = true
 	frame.size = Vector2(64, 64)
@@ -714,9 +662,8 @@ func _check_a_click_opening_a_menu_over_itself(input: GdhInputCommands) -> void:
 	frame.queue_free()
 	await root.get_tree().process_frame
 
-	# Shrunk: the SubViewport is half the container's size and drawn at twice its own, so a point in
-	# it lands at twice its coordinates on the screen. Placed where the point read at its own
-	# coordinates misses it.
+	# Shrunk: the SubViewport is half the container's size and drawn at twice its own, so the
+	# point reads at twice its coordinates on screen.
 	var halved: SubViewportContainer = SubViewportContainer.new()
 	halved.stretch = true
 	halved.stretch_shrink = 2
@@ -741,9 +688,8 @@ func _check_a_click_opening_a_menu_over_itself(input: GdhInputCommands) -> void:
 
 
 func _check_a_click_by_words_ranked(input: GdhInputCommands) -> void:
-	# Placed by centre, and a button in the default theme grows to about 31 pixels tall whatever
-	# size it is given: the page covers the top 48 rows, so the shop's two buttons have their
-	# centres under it and the button saying more has its centre below it.
+	# A button in the default theme grows to about 31 pixels tall whatever size it is given, so
+	# the centres sit under or below the page as stated.
 	var shop: Control = Control.new()
 	shop.size = Vector2(64, 64)
 	root.add_child(shop)
@@ -757,8 +703,6 @@ func _check_a_click_by_words_ranked(input: GdhInputCommands) -> void:
 	var page_back: Button = _small_button(page, "Back", Vector2(34, 16))
 	var _told: Label = _small_label(page, "is back off a round", Vector2(2, 16))
 	var partly: Button = _small_button(root, "Back to shop", Vector2(2, 34))
-	# Drawn over the page's button and the one below it, and neither covers anything: a label lets
-	# the pointer through, and the panel reaches past the strip it is clipped to.
 	var caption: Label = _small_label(root, "Title", Vector2(34, 26))
 	var strip: Control = Control.new()
 	strip.clip_contents = true
@@ -824,8 +768,6 @@ func _check_a_click_by_words_ranked(input: GdhInputCommands) -> void:
 	await _check_a_click_on_a_card_or_a_moved_cover(input)
 
 
-## Cards: a title over a description. The card whose title is exactly the words is the exact match,
-## over the one whose title only starts with them.
 func _check_a_click_on_a_card_or_a_moved_cover(input: GdhInputCommands) -> void:
 	var glow: Button = _small_button(root, "GLOW\nglows 3", Vector2(2, 2))
 	var shade: Button = _small_button(root, "GLOWSHADE\ntwo words", Vector2(34, 2))
@@ -842,9 +784,7 @@ func _check_a_click_on_a_card_or_a_moved_cover(input: GdhInputCommands) -> void:
 	shade.queue_free()
 	await root.get_tree().process_frame
 
-	# A cover away from the origin and scaled, so it covers the button only where it is drawn: its
-	# own rectangle at the origin misses the button's centre, and so does the same rectangle placed
-	# but not scaled.
+	# A cover away from the origin and scaled covers the button only where it is drawn.
 	var aside: Button = _small_button(root, "Aside", Vector2(34, 2))
 	var side: Panel = Panel.new()
 	side.position = Vector2(32, 0)
@@ -871,8 +811,8 @@ func _check_a_click_on_a_card_or_a_moved_cover(input: GdhInputCommands) -> void:
 	await _check_a_click_scrolled_into_view_or_covered(input)
 
 
-## A button scrolled out of its container sits, for now, under whatever is drawn below the
-## container, and the click scrolls it into view before pressing, so it is not covered.
+## A button scrolled out of its container sits under what is drawn below it, and the click scrolls
+## it into view before pressing, so it is not covered.
 func _check_a_click_scrolled_into_view_or_covered(input: GdhInputCommands) -> void:
 	var scroll: ScrollContainer = ScrollContainer.new()
 	scroll.size = Vector2(64, 32)
@@ -897,10 +837,8 @@ func _check_a_click_scrolled_into_view_or_covered(input: GdhInputCommands) -> vo
 			)
 		)
 
-	# The same container under a page drawn over all of it: the button in view is covered, and so is
-	# the one below the fold, since wherever the click scrolls it to is under the page too. Judged
-	# where it sat, below the container and so clipped away, it was not covered at all, and the
-	# click scrolled it up under the page and pressed there.
+	# The same container under a page drawn over all of it: the button in view is covered, and so
+	# is the one below the fold, since the scroll brings it under the page too.
 	var near: Button = _small_button(column, "Far", Vector2.ZERO)
 	column.move_child(near, 0)
 	var over_all: Panel = Panel.new()
@@ -931,10 +869,8 @@ func _check_a_click_scrolled_into_view_or_covered(input: GdhInputCommands) -> vo
 	footer.queue_free()
 	await root.get_tree().process_frame
 
-	# Above the view, with a list scrolled to its end: what sits at the top edge now comes later in
-	# the list, so it is drawn over the place the button will be scrolled to, and moves away when it
-	# is. One button alone, one in a card that clips what it holds, and then a lid over the whole
-	# container, which the scroll does not move and which covers both.
+	# Above the view, with a list scrolled to its end: what sits at the top edge is drawn over the
+	# place the button will be scrolled to, and moves away when it is.
 	var tray: ScrollContainer = ScrollContainer.new()
 	tray.size = Vector2(64, 32)
 	root.add_child(tray)
@@ -985,8 +921,6 @@ func _check_a_click_scrolled_into_view_or_covered(input: GdhInputCommands) -> vo
 	lid.queue_free()
 	await root.get_tree().process_frame
 
-	# A higher canvas layer is drawn over the game, and takes the pointer first, wherever it is in
-	# the tree.
 	var overlay: CanvasLayer = CanvasLayer.new()
 	overlay.layer = 5
 	root.add_child(overlay)
@@ -1007,7 +941,6 @@ func _check_a_click_scrolled_into_view_or_covered(input: GdhInputCommands) -> vo
 	below.queue_free()
 	await root.get_tree().process_frame
 
-	# A window embedded in the game is drawn over all of it and takes the pointer first.
 	var behind: Button = _small_button(root, "Behind", Vector2(2, 2))
 	var dialog: Window = Window.new()
 	dialog.position = Vector2i(0, 0)
@@ -1056,8 +989,6 @@ func _check_a_click_scrolled_into_view_or_covered(input: GdhInputCommands) -> vo
 	await root.get_tree().process_frame
 
 
-## A label inside the 64 by 64 viewport a headless script run has, clipped to the size of a small
-## button.
 func _small_label(parent: Node, words: String, at: Vector2) -> Label:
 	var label: Label = Label.new()
 	label.text = words
@@ -1068,8 +999,6 @@ func _small_label(parent: Node, words: String, at: Vector2) -> Label:
 	return label
 
 
-## Counts both halves of a press, which is the only way to see one that is over by the time the
-## call answering it returns.
 class Watcher:
 	extends Node
 
@@ -1088,8 +1017,6 @@ class Watcher:
 			ups += 1
 
 
-## Counts the button events a control is handed, by button and by half, which is what says where
-## the viewport delivered a click rather than where the command said it sent one.
 class Counter:
 	extends Control
 

@@ -1,9 +1,7 @@
 /**
  * One engine run to its end, with what it printed read as it arrives.
- *
- * Streamed rather than collected by execFile, because execFile kills a process that prints past
- * its buffer and reports that as the process failing: a healthy import pass on a large project, or
- * a boot that warns once per resource, was ended by Node and answered as an engine fault.
+ * Streamed rather than collected by execFile, which kills a process that prints past its buffer
+ * and reports that as the process failing.
  */
 
 import { join } from 'node:path';
@@ -40,24 +38,19 @@ import { windowsStatusOf } from './suite-judge.js';
 import { holdChildExit } from './whole-exit.js';
 
 export interface EngineRun {
-  /** Both streams, finished. */
   readonly log: GameLog;
   readonly exitCode: number | null;
   readonly exitSignal: string | null;
-  /** Why this server ended the run or could not start it, when it did either. */
   readonly failure: string | null;
-  /** How many starts before this one crashed before printing past the banner: see {@link crashedAtStart}. */
   readonly crashedStarts?: number;
 }
 
 export { CONSOLE_CLOSED, ENGINE_STARTS };
 
 /**
- * Whether [param run] is an engine that died as it started: ended by a Windows exception status
- * before it printed a line, or, for the status of the race, after its banner alone. A loaded machine
- * makes Godot do that now and then (0xC06D007F), and a headless call failed on it with "no output at
- * all". The engine's other threads run on while Windows reports the crash, so the banner can get out
- * first. The engine never reached the project, so starting it again repeats nothing.
+ * True for an engine that died as it started: a Windows exception status before any line, or after its banner alone
+ * (the engine's other threads can get the banner out first). It never reached the project, so a second
+ * start repeats nothing.
  */
 export function crashedAtStart(run: EngineRun): boolean {
   return (
@@ -65,11 +58,7 @@ export function crashedAtStart(run: EngineRun): boolean {
   );
 }
 
-/**
- * Whether the engine behind [param game], a run a caller waits on that this server did not end, died
- * as it started: within {@link START_WINDOW_MS} of its start, since its output is no proof of how
- * far a run that lasted got.
- */
+/** Within {@link START_WINDOW_MS} of its start only, since output is no proof of how far a longer run got. */
 export function diedAtStartOf(game: SpawnedGame): boolean {
   return (
     game.exitSignal === null &&
@@ -78,10 +67,7 @@ export function diedAtStartOf(game: SpawnedGame): boolean {
   );
 }
 
-/**
- * The lines [param log] holds. It keeps a line with its severity word cut off, so one that was not
- * info gets it back, and a line that cannot be the banner stays one that is not.
- */
+/** It keeps a line with its severity word cut off, so one that was not info gets it back. */
 function linesOfLog(log: GameLog): string[] {
   return log
     .everything()
@@ -91,11 +77,7 @@ function linesOfLog(log: GameLog): string[] {
     ]);
 }
 
-/**
- * [param start] run until it gives a run that did not crash as it started, by [param crashed], or
- * {@link ENGINE_STARTS} times. [param sleep] waits between starts. A cancelled call is not started
- * again.
- */
+/** A cancelled call is not started again. */
 export async function startedUntilItRuns<Ran extends { readonly crashedStarts?: number }>(
   start: () => Promise<Ran>,
   signal: AbortSignal | undefined,
@@ -114,35 +96,23 @@ export async function startedUntilItRuns<Ran extends { readonly crashedStarts?: 
   }
 }
 
-/** How long an engine may run, and the words for it. [param sample] reads the machine, for a test. */
 interface RunOptions {
   readonly timeout?: { readonly ms: number; readonly said: string };
   readonly sample?: () => Promise<Sample>;
-  /**
-   * Windows only: start the engine on the hidden desktop, from [code]directory[/code], with the
-   * helper's files in [code]scratch[/code]. An engine that draws opens a window, which there
-   * neither shows nor takes the keyboard.
-   */
+  /** Windows only: starts the engine on the hidden desktop, where a window neither shows nor takes the keyboard. */
   readonly desktop?: { readonly directory: string; readonly scratch: string };
-  /** The project the engine runs for, which gives its slot a repository, and high priority where the list names it. */
   readonly project?: string;
-  /** Takes no engine slot and waits for none, for a short step every other call waits behind. */
   readonly slotless?: boolean;
 }
 
-/** How often the pid a helper writes for its engine is looked for. */
 const ENGINE_PID_WAIT_MS = 10;
 
-/** How often an engine with a timeout is measured against it. */
 const MEASURE_MS = 1000;
 
 /**
- * Runs the engine in one of the machine's engine slots, waiting for one first, so an engine this
- * process starts counts against the same budget as every gate on the machine. The timeout starts
- * once the engine does, and counts the engine's own processor time while other work crowds the
- * machine, up to eight times the timeout on the clock. A gate's add_autoload at below
- * normal priority, on a machine 94% busy, was ended at ten minutes while it worked. An engine that
- * crashes as it starts is started again on the same slot.
+ * Runs the engine in an engine slot, so it counts against the same budget as every gate on the machine.
+ * The timeout starts with the engine and counts its own processor time while other work crowds the machine,
+ * up to eight times the timeout on the clock. A start that crashes is repeated on the same slot.
  */
 export async function runEngine(
   executable: string,
@@ -180,14 +150,10 @@ export async function runEngine(
   }
 }
 
-/**
- * An engine started directly, or through the helper that gives it a desktop of its own, in which
- * case its helper's files are named. A crashed run's exit code is read from the exit file alone.
- */
+/** A crashed run's exit code is read from the exit file alone. */
 interface Launch {
   readonly child: ChildProcess;
   readonly files: HelperFiles | null;
-  /** The folder this start made for the helper's files, to be removed once they are read. */
   readonly scratch: string | null;
 }
 
@@ -206,8 +172,7 @@ function launchOf(
   if (desktop === undefined && process.platform !== 'win32') {
     return { child: spawnHidden(executable, args, options), files: null, scratch: null };
   }
-  // On Windows every engine starts through the helper, which puts it in its named job. Without a
-  // desktop named it stays on the one in use.
+  // On Windows every engine starts through the helper, which puts it in its named job.
   const scratch = desktop?.scratch ?? scratchDirectory('desktop');
   let started: ReturnType<typeof spawnOnDesktop>;
   try {
@@ -237,14 +202,12 @@ function launchOf(
   };
 }
 
-/** What the run's handlers share while it lasts. */
 interface RunState {
   pid: number | undefined;
   failure: string | null;
   closed: boolean;
 }
 
-/** Ends the run once its engine has used more than [param timeout] allows. */
 async function killPastTimeout(
   child: { kill(): boolean },
   timeout: { readonly ms: number; readonly said: string },
@@ -253,8 +216,7 @@ async function killPastTimeout(
   noticeEngine: () => void,
   engineNoticed: Promise<void>,
 ): Promise<void> {
-  // The engine's own time is counted from the reading that has its pid, so the start through the
-  // helper is not counted against it by the clock.
+  // Counted from the reading that has the engine's pid, so the start through the helper is not charged to it.
   await engineNoticed;
   const spent = new Spent(nowSeconds(), await sample(), state.pid);
   while (!state.closed) {
@@ -271,11 +233,7 @@ async function killPastTimeout(
   }
 }
 
-/**
- * What the desktop helper says of the run's end, which the engine's own exit does not: it could not
- * start the engine, or it ended the engine on a box nobody can press. Null for an engine started
- * without the helper.
- */
+/** Null for an engine started without the helper. */
 function desktopFailure(files: HelperFiles | null, log: GameLog, desktop: boolean): string | null {
   if (files === null) {
     return null;
@@ -292,10 +250,7 @@ function desktopFailure(files: HelperFiles | null, log: GameLog, desktop: boolea
   return ended;
 }
 
-/**
- * The engine's exit code from [param told], the code the process reported. A helper that could not
- * start the engine exits with a code of its own, which is no engine's.
- */
+/** A helper that could not start the engine exits with a code of its own, which is no engine's. */
 function engineExitCode(files: HelperFiles | null, told: number | null): number | null {
   if (files === null) {
     return told;
@@ -304,9 +259,8 @@ function engineExitCode(files: HelperFiles | null, told: number | null): number 
 }
 
 /**
- * Settles on `close` rather than `exit`: the streams can still hold the run's last lines when
- * `exit` fires, and those are the lines a verdict is read from. Node emits `close` after a failed
- * start and after an abort as well, so it is the one place every run ends.
+ * Settles on `close` rather than `exit`, since the streams can still hold the last lines a verdict reads.
+ * Node emits `close` after a failed start and an abort too.
  */
 function runStarted(
   executable: string,
@@ -329,7 +283,6 @@ function runStarted(
     }
     const { child, files, scratch } = launched;
     const whole = holdChildExit(child);
-    // The engine itself, which on the hidden desktop the helper starts and writes down.
     const engineAt = (): number | undefined => (files === null ? child.pid : helperPid(files.pid));
     child.stdout?.on('data', (chunk: Buffer) => {
       log.append('stdout', chunk);
@@ -353,8 +306,7 @@ function runStarted(
     if (state.pid !== undefined) {
       found(state.pid);
     }
-    // Through the helper the engine's pid is written a moment after the start, and the lock and the
-    // timeout both need it.
+    // Through the helper the engine's pid is written a moment after the start.
     const noticed = (async (): Promise<void> => {
       while (state.pid === undefined && !state.closed) {
         await delay(ENGINE_PID_WAIT_MS);
@@ -379,7 +331,7 @@ function runStarted(
       const started = child.pid !== undefined;
       const told = started ? whole(code) : null;
       state.failure ??= desktopFailure(files, log, options.desktop !== undefined);
-      // Read before the helper's files are discarded, since they say whether it started the engine.
+      // Read before the helper's files are discarded.
       const exitCode = engineExitCode(files, told);
       discard(scratch);
       resolve({
@@ -392,11 +344,7 @@ function runStarted(
   });
 }
 
-/**
- * [param code] for a sentence: `exit code 3`, or `exit code 0xC0000005, an access violation, so it
- * crashed`. A runtime that keeps only the low byte, as Bun does, turns an access violation into a
- * plain 5.
- */
+/** A runtime that keeps only the low byte, as Bun does, turns an access violation into a plain 5. */
 export function exitCodeText(code: number | null): string {
   if (code === null) {
     return 'exit code unknown';
@@ -407,9 +355,6 @@ export function exitCodeText(code: number | null): string {
   return `exit code 0x${code.toString(16).toUpperCase()}, ${windowsStatusOf(code)?.meaning ?? 'a Windows error status'}`;
 }
 
-/**
- * How [param run] ended, for a sentence: `exit code 3`, `ended by SIGTERM`, or this server's reason.
- */
 export function howItEnded(
   run: Pick<EngineRun, 'exitCode' | 'exitSignal' | 'failure' | 'crashedStarts'> & {
     readonly log?: GameLog;
@@ -426,8 +371,7 @@ export function howItEnded(
   if (crashed === 0) {
     return code;
   }
-  // The earlier starts died as they started, by the rule that started them again. The last one is
-  // read from its own output, since it can have run and printed.
+  // The last start is read from its own output, since it can have run and printed.
   const lines = run.log === undefined ? null : linesOfLog(run.log);
   if (lines === null || !diedAsItStarted(run.exitCode, lines)) {
     const earlier = crashed === 1 ? 'start' : `${String(crashed)} starts`;

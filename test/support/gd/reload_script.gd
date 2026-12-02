@@ -1,11 +1,7 @@
 extends SceneTree
 ## The editor addon's reload_script on a script held by a live instance: a reload that does not
-## compile leaves the copy usable, and says so, and a path spelled in another case reloads the copy
-## held under the spelling on disk. A list is reloaded in order, each answered as it is alone.
-##
-## A failed compile leaves a script unusable while its member lists read as before: an instance it
-## already made loses its methods. So what is checked is the instance, not the lists, before and
-## after the refused reload, beside a reload that compiles so a copy that never reloads fails too.
+## compile leaves the copy usable and says so, and a path in another case reloads the copy on
+## disk. The instance is checked, not the member lists, which read as before a failed compile.
 
 const Checked = preload("checked.gd")
 const GdhClassTools = preload("res://addons/gdharness_editor/tools/class_tools.gd")
@@ -37,8 +33,8 @@ func _initialize() -> void:
 				% JSON.stringify(refused)
 			)
 		)
-	# Asked of the script before the instance is called, because has_method still answers yes on a
-	# copy the failed compile broke, and the call is then an error that stops this fixture.
+	# Asked of the script first, because has_method still says yes on a copy the failed compile
+	# broke.
 	if not script.can_instantiate():
 		_fail("and the copy is usable, which a failed compile leaves it not")
 	elif held.call("ring") != 1:
@@ -70,7 +66,6 @@ func _initialize() -> void:
 
 	held.free()
 	tools.free()
-	# Not checked: gone either way by the time the fixture tears itself down.
 	var _removed: Error = DirAccess.remove_absolute(ProjectSettings.globalize_path(TOWER))
 	if failures.is_empty():
 		print(JSON.stringify({ "ok": true }))

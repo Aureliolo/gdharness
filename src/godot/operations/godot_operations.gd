@@ -1,18 +1,9 @@
 #!/usr/bin/env -S godot --headless --script
 extends SceneTree
 
-# The command line the server runs is
-# `godot --headless --path <project> --script <this> <operation> @file:<params.json> <answer.json>`,
-# and the one JSON object written to the answer file is the answer. Everything an operation does
-# lives in a sibling module. This file is the command table and the wire format.
-#
-# A file rather than a line on stdout, because the project's autoloads run after `_init` and print
-# into the same stream: an autoload printing a dictionary in `_process` was the last JSON line out
-# and was taken as the answer. Nothing the project prints can reach the file.
-#
-# Each module is preloaded by a path relative to this script rather than a res:// one, because
-# the operations directory ships inside the server package and is handed to the engine as an
-# absolute path outside the project. A res:// path would only resolve in the test fixture.
+# `godot --headless --path <project> --script <this> <operation> @file:<params.json> <answer.json>`
+# The JSON object in the answer file is the answer, as autoloads print into stdout after `_init`.
+# Modules are preloaded relative to this script, which sits outside the project.
 
 const GdhAnimationReads = preload("animation_reads.gd")
 const GdhAudioBuses = preload("audio_buses.gd")
@@ -37,18 +28,16 @@ const GdhScriptCheck = preload("script_check.gd")
 ## Printed once the answer is written, after which the engine runs the project's autoloads. Kept in
 ## step with `ANSWERED` in src/headless.ts.
 const ANSWERED: String = "[gdharness] answered"
-## Printed in `_init` by an operation that runs once the project's autoloads are in the tree, and
-## when it begins there. Kept in step with `WAITING` and `BEGUN` in src/headless.ts, which files
-## what the autoloads print in between as theirs rather than the operation's.
+## Printed in `_init` by an operation that runs once the autoloads are in the tree, and when it
+## begins there. Kept in step with `WAITING` and `BEGUN` in src/headless.ts.
 const WAITING: String = "[gdharness] waiting for the autoloads"
 const BEGUN: String = "[gdharness] begun"
 ## Printed before an operation when the engine started knowing fewer classes than the class list
 ## file names. Kept in step with `UNREADABLE_CLASS_LIST` in src/headless.ts.
 const UNREADABLE_CLASS_LIST: String = "[gdharness] the class list could not be read"
-## The operations that compile the project's scripts. The engine knows an autoload's name only once
-## the autoload is in the tree, which is after `_init`, so a script naming one compiled here failed
-## with "Identifier not found" while the game and the editor ran it. A scene tool, and a read of a
-## scene or a resource, loads the scripts of the file it opens.
+## The operations that compile the project's scripts. An autoload's name is known only once it is in
+## the tree, after `_init`, so a script naming one fails here with "Identifier not found". A scene
+## tool, and a read of a scene or resource, loads the file's scripts.
 const AFTER_THE_AUTOLOADS: Array[String] = [
 	"check_scripts",
 	"check_warnings",
@@ -93,10 +82,9 @@ func _init() -> void:
 	if not read is Dictionary:
 		quit(1)
 		return
-	# Through a typed local rather than straight into the call. The check above proves the type to
-	# a reader and not to the analyser, so the call handed a Variant to a Dictionary parameter, and
-	# a project holding unsafe_call_argument at error level then refused to compile this script at
-	# all. It is compiled under the target project's warning levels, not under this package's.
+	# Through a typed local, since the check above proves the type to a reader and not the analyser:
+	# a Variant handed to a Dictionary parameter fails to compile under a project's
+	# unsafe_call_argument as error.
 	var params: Dictionary = read
 
 	_log.info("Executing operation: " + operation)
@@ -123,7 +111,6 @@ func _answer_after_the_autoloads(
 	_answer(operation, params, answer_path)
 
 
-## Runs [param operation] and writes its answer to [param answer_path], then quits.
 func _answer(operation: String, params: Dictionary, answer_path: String) -> void:
 	# Said before the operation, which may fail for want of a class, and which the rebuild answers
 	# itself, with what it made of the list.
@@ -146,8 +133,8 @@ func _answer(operation: String, params: Dictionary, answer_path: String) -> void
 		)
 		quit(1)
 		return
-	# Keys in the order they were put in, which for a map read is the order the resource keeps.
-	# Full precision, since the default spelling stops at 14 decimals and writes 1e-37 as 0.0.
+	# Keys keep insertion order, which for a map read is the resource's order. Full precision, as
+	# the default spelling rounds tiny values to 0.0.
 	var written: bool = answer.store_string(JSON.stringify(payload, "", false, true))
 	answer.close()
 	if not written:
@@ -343,10 +330,9 @@ func _run(operation: String, params: Dictionary) -> Dictionary:
 	return payload
 
 
-## A scene or resource tool of the editor addon, run as editor_tools.gd runs it. Loaded for this op
-## alone, because the tools bring the editor addon's scene and resource scripts with them: preloaded
-## here, every op compiled them, and an operations directory without the addons beside it lost every
-## op rather than this one.
+## A scene or resource tool of the editor addon. Loaded for this op alone, since the tools bring the
+## addon's scripts with them: preloaded here, an operations directory without the addons beside it
+## would lose every op.
 func _editor_tool(params: Dictionary) -> Dictionary:
 	var own: Script = get_script()
 	var path: String = own.resource_path.get_base_dir().path_join("editor_tools.gd")

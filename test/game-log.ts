@@ -66,7 +66,6 @@ function testChunksAndLineEndingsDoNotMatter(): void {
     ],
   );
 
-  // A last line with no newline is held until the stream ends, then counted.
   const trailing = new GameLog();
   trailing.append('stdout', 'printed without a newline');
   assert.equal(trailing.all.length, 0);
@@ -106,14 +105,12 @@ function testSelectionAnswersByEntry(): void {
   const nothingNew = log.select({ severity: 'info', sinceLastCall: true, limit: 10 });
   assert.deepEqual(nothingNew.entries, [], 'and the read that did offer them moves its own mark');
 
-  // The detail is searched as well as the headline.
   const byDetail = log.select({ severity: 'info', sinceLastCall: false, contains: 'x.gd', limit: 10 });
   assert.deepEqual(
     byDetail.entries.map((entry) => entry.text),
     ['bad'],
   );
 
-  // The newest are kept and the count of what was left out is answered.
   const tail = log.select({ severity: 'info', sinceLastCall: false, limit: 2 });
   assert.deepEqual(
     tail.entries.map((entry) => entry.text),
@@ -122,22 +119,13 @@ function testSelectionAnswersByEntry(): void {
   assert.equal(tail.omitted, 3);
 }
 
-/**
- * A read consumes what it reported and nothing else.
- *
- * `sinceLastCall` used to be measured from one mark that every call walked to the end, so a filter
- * decided what a later call could see. A session polling for errors while a bench ran, and then
- * asking what the run had printed, was answered with nothing: the polls had walked the mark over
- * hundreds of lines none of them reported. Empty is the answer a caller reaches for that read to
- * find a parked run, and it could not tell a silent run from output it had never been shown.
- */
+/** A read consumes what it reported and nothing else, so a filtered poll never hides entries from a later call that asks for them. */
 function testAFilteredReadDoesNotConsumeWhatItDidNotReport(): void {
   const log = new GameLog();
   log.append('stdout', 'one\n');
   log.append('stderr', 'ERROR: bad\n');
   log.append('stdout', 'two\n');
 
-  // A search, which answers about the whole run rather than about a window.
   const found = log.select({ severity: 'info', sinceLastCall: false, contains: 'bad', limit: 10 });
   assert.deepEqual(
     found.entries.map((entry) => entry.text),
@@ -150,7 +138,6 @@ function testAFilteredReadDoesNotConsumeWhatItDidNotReport(): void {
     'and costs the caller nothing: a search moves no mark at all',
   );
 
-  // The mark for a floor does move, or nothing here would be a window.
   log.append('stdout', 'three\n');
   log.append('stderr', 'ERROR: worse\n');
   assert.deepEqual(
@@ -171,12 +158,8 @@ function testAFilteredReadDoesNotConsumeWhatItDidNotReport(): void {
 }
 
 /**
- * A crash is an error, with its report as its detail.
- *
- * Nothing in the crash handler's report is indented, so it was read as a column of info lines: a
- * run that ended on a segfault counted no errors and read as clean. The Windows report here is what
- * Godot 4.7.2 printed for `OS.crash`, cut to three native frames. The Linux and macOS handler opens
- * with `handle_crash` instead and prints the rest the same way.
+ * A crash is an error, with its report as its detail. The crash handler's report is unindented, so it must not read as info lines.
+ * The Windows text is what Godot 4.7.2 printed for `OS.crash`, cut to three native frames.
  */
 function testACrashIsAnErrorWithItsReport(): void {
   const windows = new GameLog();
@@ -277,9 +260,8 @@ function testACrashIsAnErrorWithItsReport(): void {
 }
 
 /**
- * An entry answers with the project script and line it points at. A push_error's at: line is the
- * engine's own push_error, and the call that raised it is the first frame of the backtrace, above
- * the frames of whatever called the game: the lines are as a headless 4.7.2 game printed them.
+ * An entry answers with the project script and line it points at. A push_error's call is the first backtrace frame,
+ * above the frames of whatever called the game, as a headless 4.7.2 game printed them.
  */
 function testAnEntrySaysTheScriptItPointsAt(): void {
   const log = new GameLog();
@@ -377,7 +359,6 @@ function testAScriptErrorDoesNotTakeTheCasesAfterIt(): void {
   );
 }
 
-/** The lines of a long run on both streams: prints, errors with their detail, and loose message lines. */
 function aLongRunPrinted(rounds: number): { stream: 'stdout' | 'stderr'; text: string }[] {
   const printed: { stream: 'stdout' | 'stderr'; text: string }[] = [];
   for (let at = 0; at < rounds; at += 1) {
@@ -402,15 +383,12 @@ function aLongRunPrinted(rounds: number): { stream: 'stdout' | 'stderr'; text: s
       });
     }
     if (at % 4 === 0) {
-      // Unindented lines after a headline, which an `at:` line later makes its message.
       printed.push({
         stream: 'stderr',
         text: `ERROR: first part ${String(at)}\nsecond part ${String(at)}\n   at: thing (core/thing.cpp:2)\n`,
       });
     }
     if (at % 50 === 0) {
-      // A message running over more unindented lines than the log holds, and a headline whose `at:`
-      // line comes after more prints on the other stream than that.
       printed.push(
         {
           stream: 'stderr',
@@ -433,7 +411,6 @@ function aLongRunPrinted(rounds: number): { stream: 'stdout' | 'stderr'; text: s
   return printed;
 }
 
-/** [param text] in pieces of [param size] characters. */
 function piecesOfText(text: string, size: number): string[] {
   const pieces: string[] = [];
   for (let at = 0; at < text.length; at += size) {
@@ -497,7 +474,6 @@ interface Printed {
   readonly text: string;
 }
 
-/** [param count] plain lines on [param stream], each its own entry. */
 function filler(stream: Printed['stream'], name: string, count: number): Printed {
   return {
     stream,
@@ -506,10 +482,8 @@ function filler(stream: Printed['stream'], name: string, count: number): Printed
 }
 
 /**
- * Past entries handed over, a log kept to a bound still places each line as the log holding every
- * entry does: a call's mark claims the error its detail names, a headline takes the loose lines that
- * turn out to be its message, also when lines taken out before them moved them, and a crash report
- * printed beside other output reaches the reader with all of it.
+ * Past entries handed over, a bounded log places each line as the full log does: a mark claims the error its detail names,
+ * a headline takes its loose lines, and a crash report printed beside other output arrives whole.
  */
 function testALogKeptToABoundPlacesLinesAfterEntriesAreHandedOver(): void {
   const printed: Printed[] = [

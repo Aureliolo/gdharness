@@ -4,10 +4,7 @@ extends RefCounted
 const GdhRead = preload("reading.gd")
 const GdhLog = preload("logger.gd")
 const PRESETS_FILE: String = "res://export_presets.cfg"
-## Where the editor names the one preset of each platform it runs on a device.
 const RUNNABLE_SECTION: String = "runnable_presets"
-## The platforms the editor's exporter offers, by the name a preset gives its platform, each with
-## how the names of its files in the export templates directory begin.
 const PLATFORMS: Dictionary[String, String] = {
 	"Windows Desktop": "windows_",
 	"Linux": "linux_",
@@ -16,8 +13,7 @@ const PLATFORMS: Dictionary[String, String] = {
 	"iOS": "ios",
 	"Web": "web_",
 }
-## Each platform's exporter, which only an editor can make: the options a preset of it takes are
-## its.
+## Only an editor can make an exporter, and a preset's options are its.
 const EXPORTERS: Dictionary[String, String] = {
 	"Windows Desktop": "EditorExportPlatformWindows",
 	"Linux": "EditorExportPlatformLinuxBSD",
@@ -26,17 +22,14 @@ const EXPORTERS: Dictionary[String, String] = {
 	"iOS": "EditorExportPlatformIOS",
 	"Web": "EditorExportPlatformWeb",
 }
-## What export_filter takes, as the Export dialog's Resources tab names them: everything, the scenes
-## listed under export_files and what they use, the resources listed, or everything but those
-## listed.
 const FILTERS: Array[String] = ["all_resources", "scenes", "resources", "exclude"]
-## Where the editor keeps a preset's secret options, such as a signing password, out of
-## export_presets.cfg, which a project commits.
+## Secret options such as a signing password stay out of export_presets.cfg, which a project
+## commits.
 const CREDENTIALS_FILE: String = "res://.godot/export_credentials.cfg"
-## Options of every platform that a preset lists only with the Export dialog's Advanced Options on,
-## a switch no script can reach.
+## A preset lists these only with the Export dialog's Advanced Options on, a switch no script can
+## reach.
 const TEMPLATE_OPTIONS: Array[String] = ["custom_template/debug", "custom_template/release"]
-## The types of option a value is written for. An option of another type is left to the editor.
+## An option of another type is left to the editor.
 const WRITABLE: Array[int] = [
 	TYPE_BOOL, TYPE_INT, TYPE_FLOAT, TYPE_STRING, TYPE_PACKED_STRING_ARRAY,
 ]
@@ -48,7 +41,6 @@ func _init(p_log: GdhLog) -> void:
 	_log = p_log
 
 
-## The names of the project's export presets, in the order export_presets.cfg holds them.
 static func names() -> Array[String]:
 	var named: Array[String] = []
 	var config: ConfigFile = ConfigFile.new()
@@ -95,8 +87,7 @@ func list_export_presets(params: Dictionary) -> Dictionary:
 		}
 		if config.has_section_key(section, "custom_features"):
 			preset["custom_features"] = config.get_value(section, "custom_features", "")
-		# Left out for a platform this file names and the exporter does not know, which has no
-		# templates to look for.
+		# Left out for a platform the exporter does not know, which has no templates.
 		if platform in PLATFORMS:
 			preset["templates_installed"] = _installed(templates, platform)
 		presets.append(preset)
@@ -134,8 +125,8 @@ func list_export_presets(params: Dictionary) -> Dictionary:
 	return answer
 
 
-## Whether the preset in [param section] is the one its platform runs. The editor names that preset
-## in a section of its own, and kept a key in the preset's section only in files saved before that.
+## The editor names the runnable preset in a section of its own, and used a key in the preset's
+## section before that.
 static func _runnable(config: ConfigFile, section: String) -> bool:
 	var platform: String = str(config.get_value(section, "platform", ""))
 	if config.has_section_key(RUNNABLE_SECTION, platform):
@@ -146,10 +137,8 @@ static func _runnable(config: ConfigFile, section: String) -> bool:
 	return GdhRead.as_bool(config.get_value(section, "runnable", false))
 
 
-## The name of the preset [param platform] runs, or "" when it has none: the one its section names,
-## or in a file saved before that section, the last preset of the platform keeping the key, which is
-## the one the editor ends up running. Read from the section alone, a file of that age had no
-## runnable preset, so a preset added for its platform took the place of the one it had.
+## In a file saved before that section, the last preset of the platform keeping the key is the one
+## the editor runs.
 static func _runnable_name(config: ConfigFile, platform: String) -> String:
 	if config.has_section_key(RUNNABLE_SECTION, platform):
 		return str(config.get_value(RUNNABLE_SECTION, platform))
@@ -166,11 +155,8 @@ static func _runnable_name(config: ConfigFile, platform: String) -> String:
 	return named
 
 
-## Adds an export preset to export_presets.cfg, written with the keys the editor's Project > Export
-## writes for a new one, and every option in [code]known_options[/code] (what
-## [method export_options] answers for the platform) at its default. The editor also writes the
-## options a new preset hides until another option shows them. Its exporter fills those, and any
-## option the file leaves out, with their defaults when it loads the file.
+## The editor's exporter fills the options a new preset hides, and any the file leaves out, with
+## defaults at load.
 func add_export_preset(params: Dictionary) -> Dictionary:
 	var preset_name: String = str(params.get("preset", "")).strip_edges()
 	var platform: String = str(params.get("platform", ""))
@@ -245,8 +231,6 @@ func add_export_preset(params: Dictionary) -> Dictionary:
 	return answer
 
 
-## The index a preset named [param preset_name] is added at in [param config], or why it is refused:
-## a preset of that name is there already.
 static func _free_index(config: ConfigFile, preset_name: String) -> Variant:
 	var index: int = 0
 	while config.has_section("preset." + str(index)):
@@ -267,7 +251,6 @@ static func _free_index(config: ConfigFile, preset_name: String) -> Variant:
 	return index
 
 
-## Writes each option [param known] describes at its default into a new preset's [param section].
 static func _write_defaults(config: ConfigFile, section: String, known: Variant) -> void:
 	# A secret's default stays out of the file, as the editor keeps secrets in CREDENTIALS_FILE.
 	if known is Array:
@@ -280,15 +263,13 @@ static func _write_defaults(config: ConfigFile, section: String, known: Variant)
 						str(described.get("name", "")),
 						str_to_var(str(described.get("defaultText", "null")))
 					)
-	# A section with nothing in it is not written, and the editor's loader reports a missing options
-	# section as an error. These two are options of every platform, empty in a new preset.
+	# The editor's loader reports a missing options section as an error, so these two are written
+	# empty.
 	for name: String in TEMPLATE_OPTIONS:
 		if not config.has_section_key(section + ".options", name):
 			config.set_value(section + ".options", name, "")
 
 
-## Where the editor of this engine keeps its export templates: beside the executable for a
-## self-contained one, otherwise in the user's data directory, as the editor's own paths have it.
 static func _templates_dir() -> String:
 	var version: Dictionary = Engine.get_version_info()
 	var named: String = (
@@ -301,8 +282,7 @@ static func _templates_dir() -> String:
 		named += ".mono"
 	var beside: String = OS.get_executable_path().get_base_dir()
 	var contained: bool = _marks_self_contained(beside)
-	# A macOS bundle is read-only, so its editor looks for the marker beside the bundle too, and
-	# keeps its data there whichever of the two places had it.
+	# A macOS bundle is read-only, so the marker is looked for beside the bundle too.
 	if (
 		OS.has_feature("macos")
 		and beside.ends_with("MacOS")
@@ -318,11 +298,9 @@ static func _templates_dir() -> String:
 	return OS.get_data_dir().path_join(home).path_join("export_templates").path_join(named)
 
 
-## Whether [param templates] holds any of [param platform]'s templates. The directory is one per
-## engine version and holds whichever platforms were installed into it, so its being there says
-## nothing about this platform.
+## The directory is per engine version, so its being there says nothing about this platform.
 static func _installed(templates: String, platform: String) -> bool:
-	# Opened rather than checked and then listed, so a folder removed in between prints nothing.
+	# Opened rather than checked then listed, so a folder removed in between prints nothing.
 	var at: DirAccess = DirAccess.open(templates)
 	if at == null:
 		return false
@@ -339,12 +317,9 @@ static func _marks_self_contained(directory: String) -> bool:
 	)
 
 
-## The options a preset of [param params]'s platform lists: the name, the type, the hint and hint
-## string of one that is an enum or a list, the default (also as Godot text, which keeps its type),
-## and whether the editor keeps it as a secret. An exporter lists an option only while the preset's
-## other options make it visible, as codesign/identity shows once codesign/enable is on, so the
-## options the preset [code]preset[/code] holds in [code]presets_file[/code] are applied first, then
-## those [code]asked[/code] gives, until nothing more comes into view.
+## An exporter lists an option only while the preset's other options make it visible, so the held
+## options and
+## [code]asked[/code] are applied until nothing more comes into view.
 func export_options(params: Dictionary) -> Dictionary:
 	var platform: String = str(params.get("platform", ""))
 	if platform not in EXPORTERS:
@@ -392,8 +367,6 @@ func export_options(params: Dictionary) -> Dictionary:
 	}
 
 
-## Sets on [param state] the options the preset named [param preset_name] holds in
-## [param presets_file], when there is such a file and preset.
 static func _apply_held_options(state: Object, presets_file: String, preset_name: String) -> void:
 	var config: ConfigFile = ConfigFile.new()
 	if presets_file.is_empty() or config.load(presets_file) != OK:
@@ -409,8 +382,7 @@ static func _apply_held_options(state: Object, presets_file: String, preset_name
 		index += 1
 
 
-## Every option in [param asked] the preset would not list, by what would list it, including one an
-## earlier round listed and a later one hid, as turning codesign/enable off in the same call hides
+## Includes an option an earlier round listed and a later one hid, as codesign/enable off hides
 ## codesign/identity.
 static func _hidden_asked(state: Object, asked: Dictionary, listed: Dictionary) -> Dictionary:
 	var hidden: Dictionary = {}
@@ -423,8 +395,6 @@ static func _hidden_asked(state: Object, asked: Dictionary, listed: Dictionary) 
 	return hidden
 
 
-## Which one change to a listed true-or-false or enum option of [param state] would list
-## [param name], as "codesign/enable is true", or an empty string when none would.
 static func _shown_by(state: Object, name: String, listed: Dictionary) -> String:
 	for option: Dictionary in listed.values():
 		var other: String = option["name"]
@@ -458,8 +428,6 @@ static func _lists(state: Object, name: String) -> bool:
 	return false
 
 
-## Each option [param state] lists, by name, described with the default [param fresh] holds, and
-## the options every platform has behind Advanced Options.
 static func _options_shown(state: Object, fresh: Object) -> Dictionary:
 	var listed: Dictionary = {}
 	for property: Dictionary in state.get_property_list():
@@ -494,11 +462,7 @@ static func _options_shown(state: Object, fresh: Object) -> Dictionary:
 	return listed
 
 
-## Changes what [param params] gives of a preset in export_presets.cfg: its export path, its
-## resource filter and the files it names, its include and exclude filters, its custom features and
-## its platform's options, each option checked against [code]known_options[/code], the list
-## [method export_options] answers for the preset's platform. Nothing is written when any of it is
-## refused.
+## Nothing is written when any of it is refused.
 func set_export_preset(params: Dictionary) -> Dictionary:
 	var loaded: Variant = _preset_named(str(params.get("preset", "")).strip_edges())
 	if loaded is String:
@@ -559,8 +523,8 @@ func set_export_preset(params: Dictionary) -> Dictionary:
 	if saving != OK:
 		return _log.failure("Failed to save export_presets.cfg: " + error_string(saving))
 	answer["saved"] = true
-	# Written as given, since the file can come after the preset names it. Said, since an export can
-	# fail on it until it does. A secret's path is a secret too, so only its option is named.
+	# Written as given, since the file can come after the preset names it. A secret's path is one
+	# too, so only its option is named.
 	if not missing.is_empty():
 		answer["missing_files"] = missing
 	if not missing_secrets.is_empty():
@@ -573,8 +537,6 @@ func set_export_preset(params: Dictionary) -> Dictionary:
 	return answer
 
 
-## The preset's own fields [param params] changes in [param section] of [param config], or why one
-## is refused.
 static func _top_fields(params: Dictionary, config: ConfigFile, section: String) -> Variant:
 	var top: Dictionary = {}
 	if params.has("output_path"):
@@ -610,8 +572,6 @@ static func _top_fields(params: Dictionary, config: ConfigFile, section: String)
 	return top
 
 
-## The platform options [param params] asks to write, checked against [param known], or why one is
-## refused.
 static func _asked_options(params: Dictionary, platform: String, known: Variant) -> Variant:
 	var options: Variant = params.get("options", {})
 	if not options is Dictionary:
@@ -623,8 +583,6 @@ static func _asked_options(params: Dictionary, platform: String, known: Variant)
 	return _options_for(platform, asked, known, hidden)
 
 
-## Writes [param top] into [param section] of [param config], noting each key as changed or
-## unchanged.
 static func _write_top(
 	config: ConfigFile,
 	section: String,
@@ -643,7 +601,6 @@ static func _write_top(
 		config.set_value(section, key, top[key])
 
 
-## Each option [param known] describes, by its name.
 static func _described(known: Variant) -> Dictionary:
 	var described: Dictionary = {}
 	if known is Array:
@@ -654,9 +611,7 @@ static func _described(known: Variant) -> Dictionary:
 	return described
 
 
-## Writes [param values] into the preset's options, a secret one into the credentials file, noting
-## each as changed or unchanged. [param files] is the presets file and the credentials file. Answers
-## the secrets written, the files named that do not exist, and the secrets naming one.
+## Answers the secrets written, the files named that do not exist, and the secrets naming one.
 static func _write_options(
 	files: Array[ConfigFile],
 	section: String,
@@ -729,8 +684,6 @@ static func _and_joined(items: Array[String]) -> String:
 	return ", ".join(items.slice(0, items.size() - 1)) + " and " + items[items.size() - 1]
 
 
-## Removes a preset from export_presets.cfg, numbering those after it down by one as the editor
-## saves them, and gives its platform's runnable mark to the first other preset of that platform.
 func remove_export_preset(params: Dictionary) -> Dictionary:
 	var preset_name: String = str(params.get("preset", "")).strip_edges()
 	var loaded: Variant = _preset_named(preset_name)
@@ -747,7 +700,7 @@ func remove_export_preset(params: Dictionary) -> Dictionary:
 		last += 1
 	_renumber(config, index, last)
 	var answer: Dictionary = { "removed": preset_name, "platform": platform, "file": PRESETS_FILE }
-	# The secrets are kept by the same numbers, so left alone they would pass to the next preset.
+	# Secrets are kept by the same numbers, so left alone they would pass to the next preset.
 	var credentials: ConfigFile = ConfigFile.new()
 	if FileAccess.file_exists(CREDENTIALS_FILE) and credentials.load(CREDENTIALS_FILE) == OK:
 		_renumber(credentials, index, last)
@@ -759,7 +712,7 @@ func remove_export_preset(params: Dictionary) -> Dictionary:
 		if config.has_section_key(RUNNABLE_SECTION, platform):
 			config.set_value(RUNNABLE_SECTION, platform, null)
 		# A file saved before the section can mark another preset of the platform too, which the
-		# editor then runs.
+		# editor runs.
 		var kept: String = _runnable_name(config, platform)
 		answer["runnableNow"] = kept
 		if kept.is_empty():
@@ -779,8 +732,6 @@ func remove_export_preset(params: Dictionary) -> Dictionary:
 	return answer
 
 
-## [param config] with preset [param index] taken out and those after it, up to [param last],
-## numbered down by one.
 static func _renumber(config: ConfigFile, index: int, last: int) -> void:
 	for at: int in range(index, last + 1):
 		for part: String in ["", ".options"]:
@@ -793,8 +744,6 @@ static func _renumber(config: ConfigFile, index: int, last: int) -> void:
 					config.set_value(into, key, config.get_value(from, key))
 
 
-## export_presets.cfg loaded, with the section and index of the preset called [param preset_name],
-## or why there is none.
 static func _preset_named(preset_name: String) -> Variant:
 	if preset_name.is_empty():
 		return "preset is required: the name of the preset in export_presets.cfg"
@@ -815,7 +764,6 @@ static func _preset_named(preset_name: String) -> Variant:
 	return { "config": config, "section": "preset." + str(index), "index": index }
 
 
-## The files a preset exporting by [param filter] lists, from [param given], or why they are not.
 static func _files_for(filter: String, given: Variant) -> Variant:
 	if filter == "all_resources":
 		return (
@@ -853,9 +801,7 @@ static func _files_for(filter: String, given: Variant) -> Variant:
 	return listed
 
 
-## The values [param asked] gives [param platform]'s options, each fitted to the option's type in
-## [param known], or why one is refused. [param hidden] says, for an option the preset has and does
-## not list as it would stand, what would list it.
+## [param hidden] says what would list an option the preset has and does not list.
 static func _options_for(
 	platform: String, asked: Dictionary, known: Variant, hidden: Dictionary
 ) -> Variant:
@@ -901,13 +847,10 @@ static func _is_refusal(fitted: Variant) -> bool:
 	return held.has("refused")
 
 
-## Whether [param before] already is [param now], in its type too, so a write of it changes nothing.
 static func _same(before: Variant, now: Variant) -> bool:
 	return typeof(before) == typeof(now) and before == now
 
 
-## The file [param value] names for [param option] that is not there, or an empty string: a res://
-## path, or a path on the machine for an option taking one, such as a custom template.
 static func _missing_path(value: Variant, option: Dictionary) -> String:
 	if not value is String or str(value).is_empty():
 		return ""
@@ -923,9 +866,7 @@ static func _missing_path(value: Variant, option: Dictionary) -> String:
 	return path
 
 
-## Each file the preset [param preset_name] names that is not there, as the option or list naming
-## it and the path: an option's res:// path or custom template, or a file export_files lists. A
-## secret's path is left out, as every answer leaves out a secret's value.
+## A secret's path is left out, as every answer leaves out a secret's value.
 static func missing_named(preset_name: String) -> Array[String]:
 	var missing: Array[String] = []
 	var loaded: Variant = _preset_named(preset_name)
@@ -960,8 +901,6 @@ static func missing_named(preset_name: String) -> Array[String]:
 	return missing
 
 
-## [param value] as option [param name], described by [param option], holds it, or {refused} saying
-## why it cannot.
 static func _fitted(name: String, value: Variant, option: Dictionary) -> Variant:
 	var type: int = GdhRead.as_int(option.get("type", TYPE_NIL))
 	var hint: int = GdhRead.as_int(option.get("hint", PROPERTY_HINT_NONE))
@@ -1006,8 +945,7 @@ static func _fitted(name: String, value: Variant, option: Dictionary) -> Variant
 	return PackedStringArray(items)
 
 
-## [param value] as JSON, a whole number without the ".0" every JSON number arrives with, since the
-## caller who sent 1 was told of a 1.0.
+## A whole number without the ".0" every JSON number arrives with.
 static func _shown_of(value: Variant) -> String:
 	if value is float:
 		var number: float = value
@@ -1016,8 +954,6 @@ static func _shown_of(value: Variant) -> String:
 	return JSON.stringify(value)
 
 
-## The number of the enum choice [param value] names by its name or its number, among
-## [param choices] as an enum's hint string lists them, or {refused} naming the choices.
 static func _fitted_choice(
 	name: String, value: Variant, choices: PackedStringArray, shown: String
 ) -> Variant:

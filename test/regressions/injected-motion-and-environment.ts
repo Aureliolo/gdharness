@@ -17,26 +17,9 @@ import { resolveGodotPath } from '../support/regression/scene-projects.js';
 import { sweep } from '../support/sweep.js';
 
 /**
- * An injected mouse motion carries the distance from where the last injected event put the pointer.
- *
- * A control that drags reads the event's `relative` rather than its position, and every motion
- * sent through the bridge said it had moved by nothing, so a grip under a bridge drag stood still
- * through the whole drag. The distance from where the bridge last put the pointer is what a real
- * move would carry, and the first motion has nowhere to have come from. A relative the caller
- * gives is kept. Read off a script in the game that records what the events said, since the
- * answer's own `relative` only says what was sent.
- *
- * Windowed wherever the host has a display, because the reading that is wrong is only wrong
- * there: the root viewport answers its mouse position from the operating system's pointer, which
- * an injected event never moves, so a bridge that took its last position from the viewport
- * answered the distance from wherever the user's mouse sat, another monitor included, off by
- * thousands on a played game while a headless run, with no pointer to read, measured it right. A
- * host with no display runs it headless and holds the arithmetic alone.
- *
- * The other thing a drag reads is which buttons are down as the pointer moves, and a motion
- * between a held click and its release carried none, so a drag written as "moved with the left
- * button down" never began. The mask is what Input holds, which the injected click sets. The
- * click's own events carry it too, the pressed button in on the press and out on the release.
+ * An injected mouse motion carries the distance from the last injected pointer position (none for
+ * the first, and a given relative is kept), plus the buttons held. Windowed where a display exists,
+ * since the root viewport reads the OS pointer, which an injected event never moves.
  */
 export async function testAnInjectedMotionCarriesHowFarThePointerMoved(): Promise<void> {
   const engine = resolveGodotPath();
@@ -47,8 +30,7 @@ export async function testAnInjectedMotionCarriesHowFarThePointerMoved(): Promis
     console.log('injected motion regression skipped (Godot not found)');
     return;
   }
-  // Windows plays a windowed run on the server's hidden desktop, so only a desktop elsewhere needs
-  // the leave to open a window.
+  // Windows plays a windowed run on the server's hidden desktop, so only other desktops need the leave.
   const windowRefused = process.platform === 'win32' ? null : windowedRunRefused();
   const headless = windowRefused !== null;
   console.log(`injected motion regression runs ${headless ? `headless: ${windowRefused}` : 'windowed'}`);
@@ -59,10 +41,8 @@ export async function testAnInjectedMotionCarriesHowFarThePointerMoved(): Promis
           ? { ok: true, playing: false, scenePath: '', debugPort: adapter }
           : { ok: true },
     async ({ server, project, runtimeDir }) => {
-      // Every motion, with where it landed: a windowed run on a desk has a real pointer, and a
-      // motion of its own from that pointer arriving after an injected one is what a reading of
-      // "the last motion" was measuring once. Each reading below is of the last motion at the
-      // point the injection named, which no pointer resting in a new window lands on.
+      // Every motion, with where it landed: a real pointer on a desk adds motions of its own, so each
+      // reading is of the last motion at the point the injection named.
       writeFileSync(
         join(project, 'main.gd'),
         'extends Node\n\nvar last_button_mask: int = 0\nvar motions: Array[Dictionary] = []\n\n\n' +
@@ -90,8 +70,7 @@ export async function testAnInjectedMotionCarriesHowFarThePointerMoved(): Promis
               projectPath: project,
               op: 'start',
               headless,
-              // The compatibility renderer where there is a window, for the reason the opened
-              // menu fixture asks for it: the window is what this needs, not the pipelines.
+              // The compatibility renderer: the window is what this needs, not the pipelines.
               ...(headless ? {} : { args: ['--rendering-method', 'gl_compatibility'] }),
               runtimeWaitMs: headless ? 60_000 : WINDOWED_BOOT_MS,
             },
@@ -102,8 +81,7 @@ export async function testAnInjectedMotionCarriesHowFarThePointerMoved(): Promis
       try {
         assert.equal(get(started, 'runtime', 'listening'), true, JSON.stringify(started));
         console.log(`injected motion: the engine announced after ${Date.now() - began}ms`);
-        // The addon writes its announcement whole under a name no server reads and moves it into
-        // place, so a look never meets it empty: the announcement is there and the stage is not.
+        // The addon writes its announcement whole under another name and moves it into place, so a look never meets it empty.
         const announcedAs = `runtime-${asNumber(get(started, 'runtime', 'pid'), 'pid')}.json`;
         const listed = readdirSync(runtimeDir);
         assert.ok(listed.includes(announcedAs), `the game announced under its number: ${listed.join(', ')}`);
@@ -120,16 +98,13 @@ export async function testAnInjectedMotionCarriesHowFarThePointerMoved(): Promis
           plainFloats(
             get(await call('runtime_inspect', { op: 'property', nodePath: '/root/Main', property }), 'value'),
           );
-        // The last motion the game saw at a point, which is the injected one: named by position
-        // rather than taken as the latest, since a real pointer resting inside a new window is a
-        // motion of its own on a desk and on the Windows runner, and it lands nowhere named here.
+        // Named by position rather than taken as the latest, since a real pointer resting in a new window is a motion too.
         const motionAt = async (x: number, y: number): Promise<{ relative: unknown[]; mask: unknown }> => {
           const seen = asArray(await read('motions'));
           const last = seen.findLast((motion) => get(motion, 'x') === x && get(motion, 'y') === y);
           assert.ok(last !== undefined, `a motion reached the game at ${x},${y}: ${JSON.stringify(seen)}`);
           return { relative: [get(last, 'rx'), get(last, 'ry')], mask: get(last, 'mask') };
         };
-        // The first motion has nowhere to have come from, wherever the real pointer sits.
         const first = await call('runtime_input', { op: 'mouse_motion', x: 10, y: 10 });
         assert.deepEqual(
           get(first, 'relative'),
@@ -143,15 +118,12 @@ export async function testAnInjectedMotionCarriesHowFarThePointerMoved(): Promis
           `the motion says how far the pointer moved: ${JSON.stringify(moved)}`,
         );
         await call('runtime_wait', { op: 'frames', frames: 2 });
-        // Both injected motions reached the game at the points they were sent to, and the second
-        // carried the distance the answer said.
         await motionAt(10, 10);
         assert.deepEqual(
           (await motionAt(40, 30)).relative,
           [30, 20],
           'and the game read the same distance off the event',
         );
-        // A relative the caller gives is what the event carries, whatever the position says.
         const told = await call('runtime_input', {
           op: 'mouse_motion',
           x: 40,
@@ -162,18 +134,13 @@ export async function testAnInjectedMotionCarriesHowFarThePointerMoved(): Promis
         assert.deepEqual(get(told, 'relative'), [5, -5], JSON.stringify(told));
         await call('runtime_wait', { op: 'frames', frames: 2 });
         assert.deepEqual((await motionAt(40, 30)).relative, [5, -5], 'a given relative is kept');
-        // One axis given says the motion on it, and nothing on the other, rather than nothing at
-        // all: the pair fallback answers zero for a missing pair, which would swallow the axis.
+        // One axis given says the motion on it and nothing on the other: the pair fallback would swallow it.
         const oneAxis = await call('runtime_input', { op: 'mouse_motion', x: 40, y: 30, relativeX: 7 });
         assert.deepEqual(get(oneAxis, 'relative'), [7, 0], JSON.stringify(oneAxis));
-        // A motion while a button is held carries that button, as a real drag's does: a drag
-        // written as "moved with the left button down" reads the mask and not the click before.
         await call('runtime_wait', { op: 'frames', frames: 2 });
         assert.equal((await motionAt(40, 30)).mask, 0, 'no button held, none carried');
-        // Sent as fast as a caller can, with no wait between: an answer that came back before
-        // the event was delivered would let the next event read the state from before it. The
-        // press lands somewhere the pointer was not, since a press puts the pointer where it
-        // pressed and the drag after it measures from there.
+        // Sent with no wait between: an answer back before delivery would let the next event read older state.
+        // The press lands where the pointer was not, since a drag measures from the press.
         await call('runtime_input', { op: 'mouse_click', x: 50, y: 40, pressed: true });
         const dragged = await call('runtime_input', { op: 'mouse_motion', x: 60, y: 30 });
         assert.deepEqual(
@@ -207,23 +174,9 @@ export async function testAnInjectedMotionCarriesHowFarThePointerMoved(): Promis
 }
 
 /**
- * A run asked for an environment of its own gets one, and is started here to have it.
- *
- * Godot takes no flag for the user data directory, so `user://` can only be moved by the
- * environment, and the editor plays a game as a child of itself with the environment it was
- * started with. Downstream that left the one engine a session can watch, the windowed one, as the
- * only engine it could not isolate: playing to watch the game wrote into the player's saves,
- * because opening another save writes the one being left and a fresh one autosaves as it plays.
- *
- * The editor here is connected and the project's own run arguments say it plays headless, so this
- * start would be played by the editor, which in this fixture is a stub that never really plays.
- * Asking for an environment is what makes the server start the game itself. So the answer saying
- * `through: gdharness` and a real runtime announcing are the same assertion twice over: nothing
- * announces on the editor's path here at all.
- *
- * What the game reads back is the measurement. The saves are checked against `savesStayPut`, the
- * same function the answer's note reads, so an engine that starts honouring the variables on
- * macOS fails here and the change that makes it pass is the change that stops the note.
+ * A run asked for an environment of its own is started by the server to have it, since Godot takes
+ * no flag for `user://` and the editor passes on its own environment. The stub editor never plays,
+ * so the answer's `through: gdharness` is not proof: the game's own reading and `savesStayPut` are.
  */
 export async function testARunCanBeGivenItsOwnEnvironment(): Promise<void> {
   const engine = resolveGodotPath();
@@ -243,16 +196,14 @@ export async function testARunCanBeGivenItsOwnEnvironment(): Promise<void> {
             ? { ok: true, playing: false, scenePath: '', debugPort: adapter }
             : { ok: true },
       async ({ server, project }) => {
-        // The editor plays this project headless, so a headless start would be its to play and
-        // the environment is the only reason the server takes it instead.
+        // The editor plays this project headless, so the environment is the only reason the server starts it.
         const settings = join(project, 'project.godot');
         writeFileSync(
           settings,
           `${readFileSync(settings, 'utf8')}\n[editor]\n\nrun/main_run_args="--headless"\n`,
         );
-        // The game says what it read twice over: as properties, for the start that a runtime can
-        // be asked about, and as a warning, which is what a boot probe's answer carries. Nothing
-        // a boot prints reaches the check's entries, since those are warnings and above.
+        // The game says what it read as properties for a start and as a warning for a boot probe, since
+        // a boot's prints do not reach the check's entries.
         writeFileSync(
           join(project, 'main.gd'),
           'extends Node\n\nvar saves: String = ""\nvar carried: String = ""\n\n\n' +
@@ -316,9 +267,7 @@ export async function testARunCanBeGivenItsOwnEnvironment(): Promise<void> {
               `and nothing claims otherwise: ${JSON.stringify(started)}`,
             );
           }
-          // Where the game's user:// is, as its own engine says, both where it is started and where
-          // the running games are listed, since no tool reads a user:// path and a caller checking a
-          // save it wrote has to read it there.
+          // Where the game's user:// is, as its engine says: no tool reads a user:// path, so a caller must read it there.
           assert.equal(get(started, 'runtime', 'userDir'), printed, JSON.stringify(started));
           const listed = asArray(get(await call('editor_status', {}), 'game', 'runtimes')).find(
             (one) => get(one, 'pid') === get(started, 'runtime', 'pid'),
@@ -344,9 +293,8 @@ export async function testARunCanBeGivenItsOwnEnvironment(): Promise<void> {
           );
         }
 
-        // The two a caller can get wrong, refused rather than trimmed: a variable of this
-        // server's own would send the game's announcement where nothing looks, and a relative
-        // directory names a place only this server's own working directory can find.
+        // Refused rather than trimmed: a variable of this server's would misdirect the announcement and a
+        // relative directory names a place only this server's working directory finds.
         const refused = async (args: Record<string, unknown>): Promise<string> => {
           const response = await server.request(
             'tools/call',
@@ -376,10 +324,7 @@ export async function testARunCanBeGivenItsOwnEnvironment(): Promise<void> {
           'and a relative directory for user:// is refused',
         );
 
-        // The boot probe takes the same two and spawns its own engine, so it is the branch a
-        // start's reproduction never reaches: a caller checking whether a project comes up at all
-        // is the one most likely to want it kept away from the saves, since a boot that fails
-        // half way through is exactly what leaves files behind.
+        // The boot probe spawns its own engine, which a start's reproduction never reaches.
         const booted = await call('editor_run', {
           projectPath: project,
           op: 'check',
@@ -392,9 +337,7 @@ export async function testARunCanBeGivenItsOwnEnvironment(): Promise<void> {
           true,
           `the check boots with an environment: ${JSON.stringify(booted)}`,
         );
-        // What the booted game itself read, off its own warning, rather than the note this server
-        // writes from what it was asked for: that note reads the same whether or not the
-        // environment ever reached the engine.
+        // What the booted game read, since the note this server writes reads the same whether or not the environment arrived.
         const warned =
           asArray(get(booted, 'entries'))
             .map((entry) => text(get(entry, 'text')))
@@ -424,27 +367,9 @@ export async function testARunCanBeGivenItsOwnEnvironment(): Promise<void> {
 }
 
 /**
- * A key sent to the game does not choose from a menu a click has opened. `choose` does.
- *
- * An OptionButton's menu opens as a window of its own, and an injected key is delivered to the
- * game's main window, so it never reaches the menu: the item under the pointer stays where it
- * was, and Enter, which presses the button that owns the menu, closes it without choosing. The
- * key op's description sends a caller to choose for this, and this is what holds the description
- * to what the engine does. A windowed run played through the fake editor, the shape downstream
- * has: a headless engine has no windows and a click there opens nothing, and a host with no
- * display cannot run one and says so. The compatibility renderer, since the window is what this
- * needs and Forward+ on the macOS runner's paravirtual device spends the first twenty seconds
- * compiling pipelines. The scene counts what the button and its menu did and logs their focus
- * and visibility events by frame, which is what separated a menu the click never opened from
- * one that opened and shut on its own. Every assertion about the menu carries that account.
- *
- * It needs the foreground of whatever machine it runs on, which a CI runner gives and a
- * developer's does not: focus belongs to the desktop rather than to this game, so a window
- * opening beside it takes it away. Measured here on 2026-09-22, where an editor for another
- * project started at 17:02:39 and this failed at the focus wait between 17:03 and 17:11 with
- * `window focus_exited` in the log. The failure it produces then is about the machine and not
- * about the input path, which is why the assertion below says so rather than leaving the next
- * reader to debug the click.
+ * A key sent to the game does not choose from a menu a click has opened. `choose` does. An
+ * OptionButton's menu is a window of its own and an injected key goes to the main window. It needs
+ * the desktop's foreground, so a focus loss fails with a message about the machine, not the input path.
  */
 export async function testAKeyDoesNotChooseFromAnOpenedMenu(): Promise<void> {
   const engine = resolveGodotPath();
@@ -466,10 +391,8 @@ export async function testAKeyDoesNotChooseFromAnOpenedMenu(): Promise<void> {
     ({ adapter, project, runtimeDir }) =>
       (tool) => {
         if (tool === 'play_scene') {
-          // The compatibility renderer, since the window is what this needs and not the
-          // renderer: Forward+ on a macOS runner's paravirtual Metal device spent twenty
-          // seconds compiling its pipelines before the scene ran, with nothing said but the
-          // device's name. What the engine says is kept for the next time it does not announce.
+          // The compatibility renderer: Forward+ on the macOS runner's paravirtual device spends twenty
+          // seconds compiling pipelines, and the engine's output is kept for when it does not announce.
           held.game = spawnShown(engine, ['--path', project, '--rendering-method', 'gl_compatibility'], {
             stdio: ['ignore', 'pipe', 'pipe'],
             env: {
@@ -501,9 +424,7 @@ export async function testAKeyDoesNotChooseFromAnOpenedMenu(): Promise<void> {
         return { ok: true };
       },
     async ({ server, project, start }) => {
-      // The scene counts what the button and its menu did, so a menu that reads as closed can
-      // be told apart from a click that never pressed the button and from a menu that opened
-      // and shut again on its own.
+      // The scene counts what the button and its menu did, to tell a menu that never opened from one that shut again.
       writeFileSync(
         join(project, 'main.gd'),
         'extends Control\n\nvar presses: int = 0\nvar openings: int = 0\nvar closings: int = 0\n' +
@@ -545,7 +466,6 @@ export async function testAKeyDoesNotChooseFromAnOpenedMenu(): Promise<void> {
         true,
         `${JSON.stringify(started.answer)}\nthe engine said:\n${said.join('')}`,
       );
-      // Printed so the wait above can be sized to what a windowed boot takes on each leg.
       console.log(`opened menu: the windowed engine announced after ${started.waitedMs}ms`);
       const call = async (name: string, args: Record<string, unknown>): Promise<unknown> =>
         parseTextContent(
@@ -571,16 +491,8 @@ export async function testAKeyDoesNotChooseFromAnOpenedMenu(): Promise<void> {
         return `${counted.join(', ')}, window focused ${JSON.stringify(get(focused, 'result'))}, noted: ${noted}`;
       };
 
-      // The window has to be the focused one before the menu is opened, and to have been so
-      // for a while. The macOS runner focuses it a frame or two after the game announces, and
-      // an embedded popup closes when its window's focus moves: a menu opened on the frame
-      // before that focus arrived was read as closed, with the log showing focus_entered on the
-      // window, focus_exited on the menu and popup_hide on the same frame. Held for thirty
-      // frames rather than read once, because the runner's focus also flickers: a window read as
-      // focused lost it on frame 3 and got it back on frame 7, and the menu opened on frame 6
-      // was closed by the return. A player's window is focused long before they click, so this
-      // is the fixture catching up with that, not the click. Through the wait, which walks the
-      // call again every frame.
+      // The window must have been focused for thirty frames before the menu opens: the macOS runner's
+      // focus arrives late and flickers, and an embedded popup closes when its window's focus moves.
       const settled = await call('runtime_wait', {
         op: 'until',
         nodePath: '/root/Main',
@@ -607,7 +519,6 @@ export async function testAKeyDoesNotChooseFromAnOpenedMenu(): Promise<void> {
         true,
         `the click opened the menu: ${await account()}, click ${JSON.stringify(clicked)}`,
       );
-      // Printed on a pass too, so a leg where it fails has a working leg's reading beside it.
       console.log(`opened menu: after the click, ${await account()}`);
 
       await call('runtime_input', { op: 'key', keycode: 'Down' });

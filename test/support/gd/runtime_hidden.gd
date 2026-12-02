@@ -1,11 +1,6 @@
 extends SceneTree
-## Refusals for a control or a 3D node that is not visible, or whose pointer a card above it has
-## turned off, which name what hides it or turned it off. The node's own visible reads true when
-## only an ancestor is hidden, so a refusal saying only "is not visible" left a caller nothing to
-## unhide. Reported from game-a: a tab inside a hidden screen while the game's menu was open.
-## Each refusal is checked beside the call that works once nothing hides the node, so a check
-## refusing everything fails too.
-##
+## Refusals for a control or 3D node that is not visible, or whose pointer an overlay turned off,
+## naming what hides it, since the node's own visible reads true when only an ancestor is hidden.
 ## Everything sits in the 64 by 64 viewport a script run with no window has.
 
 const Checked = preload("checked.gd")
@@ -72,7 +67,6 @@ func _control(named: String, parent: Node) -> Control:
 	return made
 
 
-## A small flat button, so several fit in the viewport a game with no window has.
 func _button(named: String, at: Vector2, parent: Node) -> Button:
 	var made: Button = Button.new()
 	made.name = named
@@ -91,9 +85,6 @@ func _says(answer: Dictionary, words: String) -> bool:
 	return answer.get("type") == "error" and str(answer.get("message", "")).contains(words)
 
 
-## The screen and the menu shown beside it, then two and four shown beside it, both hidden nodes
-## when the screen's parent is hidden too, the tab alone when it is its own flag, and a hidden
-## control above a plain Node left out, since by the engine's rule it hides nothing below that Node.
 func _check_a_tab_under_a_hidden_screen() -> void:
 	var main: Control = _control("Main", root)
 	var screen: Control = _control("Screen", main)
@@ -141,8 +132,6 @@ func _check_a_tab_under_a_hidden_screen() -> void:
 	if not _says(both, "(/root/Main/Screen is hidden, and /root/Main is hidden too)"):
 		_fail("both hidden nodes are named, nearest first: %s" % JSON.stringify(both))
 
-	# The bar hidden inside the hidden screen: what is shown beside the bar is hidden with it, and
-	# the menu is what stands beside the screen.
 	var bar: Control = root.get_node("Main/Screen/Bar")
 	bar.visible = false
 	var nested: Dictionary = await input.click({ "path": TAB })
@@ -183,11 +172,9 @@ func _check_a_tab_under_a_hidden_screen() -> void:
 	await process_frame
 
 
-## The shape game-a reported on 1.2.1: the outer screen stays visible and a screen inside it is
-## hidden, while a menu beside it is drawn where the tab was. Named by what is drawn at the tab's
-## place, the topmost there. That is the menu's button over the menu, and not the outer screen,
-## which covers the place by holding the tab. The menu comes before the outer screen in the tree,
-## so the outer screen is drawn above it and only its holding the tab keeps it from being named.
+## A visible outer screen with a hidden screen inside it, and a menu beside it drawn where the tab
+## was. The topmost thing there is named: the menu's button. The menu comes first in the tree, so
+## only the outer screen's holding the tab keeps it from being named.
 func _check_a_screen_drawn_over_a_hidden_one() -> void:
 	var shown: Control = _control("Shown", root)
 	shown.size = Vector2(64, 64)
@@ -214,7 +201,6 @@ func _check_a_screen_drawn_over_a_hidden_one() -> void:
 				% JSON.stringify(covered)
 			)
 		)
-	# A dialog open over the place is above everything in the viewport holding it.
 	var dialog: Window = Window.new()
 	dialog.name = "Dialog"
 	dialog.position = Vector2i(0, 0)
@@ -237,8 +223,6 @@ func _check_a_screen_drawn_over_a_hidden_one() -> void:
 	await process_frame
 
 
-## A button straight on a hidden canvas layer, which is what hides it, with the control shown
-## beside the layer named as well.
 func _check_a_button_on_a_hidden_layer() -> void:
 	var _beside: Control = _control("Beside", root)
 	var layer: CanvasLayer = CanvasLayer.new()
@@ -264,14 +248,12 @@ func _check_a_button_on_a_hidden_layer() -> void:
 	await process_frame
 
 
-## Words only a hidden control says, with buttons on screen: the refusal offers the ones a player
-## could press instead, and not one that is disabled or has something drawn over it. A click for
-## words nothing on screen said named nothing, though Play, Options and Quit were all there.
+## Words only a hidden control says: the refusal offers the on-screen ones a player could press,
+## not a disabled or covered one.
 func _check_buttons_offered_for_words_nobody_shows() -> void:
 	var panel: Control = _control("Panel", root)
 	panel.visible = false
 	_button("Back", Vector2(2, 2), panel).text = "Back"
-	# One a quarter of the viewport, its words clipped so they do not widen it over the next.
 	var corners: Array[Vector2] = [Vector2(0, 0), Vector2(32, 0), Vector2(0, 32), Vector2(32, 32)]
 	var named: Array[String] = ["Play", "Quit", "Later", "Buried"]
 	for at: int in named.size():
@@ -290,10 +272,8 @@ func _check_buttons_offered_for_words_nobody_shows() -> void:
 		_fail(
 			"words only a hidden control says offer what is on screen: %s" % JSON.stringify(refused)
 		)
-	# The control saying the words is not the node hidden, so both are named.
 	if not _says(refused, "1 hidden control says it, /root/Panel/Back (/root/Panel is hidden"):
 		_fail("and name the hidden one with what hides it: %s" % JSON.stringify(refused))
-	# A click that lands says whether the button heard it: Quit takes only the right button.
 	var play: Dictionary = await input.click({ "says": "Play" })
 	if play.get("landed") != true or play.get("pressed_signal") != true or _presses("Play") != 1:
 		_fail("a button that heard the click says so: %s" % JSON.stringify(play))
@@ -312,7 +292,6 @@ func _check_buttons_offered_for_words_nobody_shows() -> void:
 	await process_frame
 
 
-## A dropdown whose menu cannot be opened because the panel holding it is hidden.
 func _check_a_dropdown_under_a_hidden_panel() -> void:
 	var panel: Control = _control("Panel", root)
 	var option: OptionButton = OptionButton.new()
@@ -337,7 +316,6 @@ func _check_a_dropdown_under_a_hidden_panel() -> void:
 	await process_frame
 
 
-## A 3D node in a hidden world, the world named, beside the same node clicked once it is shown.
 func _check_a_node_in_a_hidden_world() -> void:
 	var world: Node3D = Node3D.new()
 	world.name = "World"
@@ -365,12 +343,9 @@ func _check_a_node_in_a_hidden_world() -> void:
 	await process_frame
 
 
-## A card on its way out turns the pointer off for itself and everything in it, through
-## mouse_behavior_recursive, leaving its button enabled and its mouse_filter as it was. By words,
-## the next card's button saying the same is the one meant rather than a tie. By path, the leaving
-## one is refused with the node that turned it off, where it answered landed false. Alone, it is
-## refused by words too. Turned back on, the same button is pressed, so the refusal is the
-## setting's.
+## A card on its way out turns the pointer off for itself and its children through
+## mouse_behavior_recursive. By words the next card's button is meant, not a tie. By path the
+## leaving one is refused with the node that turned it off, and pressed once turned back on.
 func _check_a_card_that_turned_the_pointer_off() -> void:
 	var leaving: Panel = Panel.new()
 	leaving.name = "Leaving"

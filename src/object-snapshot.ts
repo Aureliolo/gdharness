@@ -1,12 +1,8 @@
 /**
- * Object counts by class, read from the engine's own object snapshot, and the snapshots kept here.
- *
- * Read from `modules/objectdb_profiler` at 4.7.2. An engine built with debug features, an editor or
- * a debug export template, registers the `snapshot` capture in every game it runs. Asked to prepare
- * one, the game serialises every object it holds, deflates the lot and answers its size, then sends
- * the bytes in the slices asked for. Inflated, they are one Array: a header Dictionary, then four
- * entries for each object. Those are its id, its engine class, its properties and a Dictionary the
- * collector adds, holding ref_count for a RefCounted and node_name for a Node.
+ * Object counts by class from the engine's object snapshot (`modules/objectdb_profiler`, 4.7.2),
+ * and the snapshots kept here. The game sends its deflated objects in slices. Inflated: a header
+ * Dictionary, then four entries per object: id, class, properties and a collector Dictionary
+ * (ref_count or node_name).
  */
 
 import { inflateSync } from 'node:zlib';
@@ -15,43 +11,37 @@ import { decodeVariant, type GodotValue } from './godot-variant.js';
 import { isRecord } from './records.js';
 
 /**
- * How many bytes each slice asks for. The game queues at most 8 MiB to send, so a slice stays well
- * under it, and a small one costs only a frame more per slice.
+ * How many bytes each slice asks for. The game queues at most 8 MiB to send, and a small slice
+ * costs only a frame more.
  */
 export const SNAPSHOT_SLICE_BYTES = 64 << 10;
 
 /**
- * The start that gives a game this server holds the debugger of, in every project. The editor
- * plays a headless or silent start itself where the project's run arguments make its games
- * headless, and its debugger is then the editor's.
+ * The start that gives a game this server holds the debugger of. The editor plays a headless or
+ * silent start itself where the project's run arguments make its games headless, and its debugger
+ * is then the editor's.
  */
 export const SPAWNING_START =
   'editor_run start with headless: true and any of args, engineArgs, env or savesIn. The editor cannot hand a game any of them, so this server starts it and holds its debugger, which takes the snapshot';
 
-/** What kind of object a class's instances are, from what the collector adds to each. */
 type ObjectKind = 'RefCounted' | 'Node' | 'Object';
 
-/** How many objects of one engine class with one script the game held. */
 interface CountedClass {
   readonly engineClass: string;
-  /** The script's path, or null for an object with none or with one that has no file. */
   readonly script: string | null;
   readonly kind: ObjectKind;
   readonly count: number;
 }
 
-/** A snapshot as the game's keeper reads it, with no project to name its scripts from. */
 export interface SnapshotCounts {
   readonly classes: readonly CountedClass[];
   /**
    * How many objects have a script with no file, such as an inner class's. The game names that
    * script by an id alone, so they are counted under their engine class, as the editor's ObjectDB
-   * Profiler counts them.
+   * Profiler does.
    */
   readonly unnamed: number;
-  /** How many deflated bytes the game sent it in. */
   readonly bytes: number;
-  /** The engine's own reading of the memory it had in use, in bytes, when the header has one. */
   readonly memoryBytes?: number;
 }
 
@@ -73,7 +63,6 @@ function hasKey(entries: Entries, key: string): boolean {
   return entries.some(([name]) => name === key);
 }
 
-/** An object reference's id, in full. */
 function idOf(value: GodotValue | undefined): string | null {
   if (value === null || value === undefined || typeof value !== 'object' || isList(value)) {
     return null;
@@ -83,8 +72,8 @@ function idOf(value: GodotValue | undefined): string | null {
 }
 
 /**
- * The path of the script a property list names, or null. A script with a file is sent as its path.
- * One without, such as an inner class's, is sent as an object id, which names nothing on its own.
+ * The path of the script a property list names, or null. A script without a file, such as an inner
+ * class's, is sent as an object id, which names nothing on its own.
  */
 function scriptOf(properties: GodotValue | undefined): { path: string | null; unnamed: boolean } {
   for (const property of isList(properties) ? properties : []) {
@@ -107,7 +96,6 @@ function kindOf(extra: Entries): ObjectKind {
   return hasKey(extra, 'node_name') ? 'Node' : 'Object';
 }
 
-/** Every object [param compressed] holds, counted by engine class and script. */
 export function countSnapshot(compressed: Uint8Array): SnapshotCounts {
   const all = decodeVariant(inflateSync(compressed));
   if (!isList(all) || entriesOf(all[0]) === null || (all.length - 1) % 4 !== 0) {
@@ -142,7 +130,6 @@ export function countSnapshot(compressed: Uint8Array): SnapshotCounts {
   };
 }
 
-/** Whether [param value], as it crossed the keeper's channel, is the counts of a snapshot. */
 export function isSnapshotCounts(value: unknown): value is SnapshotCounts {
   return (
     isRecord(value) &&
@@ -152,12 +139,10 @@ export function isSnapshotCounts(value: unknown): value is SnapshotCounts {
   );
 }
 
-/** One class as an answer names it: by its class_name, its script's path, or its engine class. */
 interface NamedClass {
   readonly class: string;
   readonly kind: ObjectKind;
   readonly count: number;
-  /** The engine class under a script, when the name is the script's. */
   readonly engineClass?: string;
 }
 
@@ -167,7 +152,6 @@ interface Totals {
   readonly nodes: number;
 }
 
-/** A snapshot kept here, named by its id, with the run it was taken in. */
 export interface KeptSnapshot {
   readonly id: string;
   /** Which run it came from: the address of that run's keeper, which no other run has. */
@@ -176,21 +160,18 @@ export interface KeptSnapshot {
   readonly takenAt: string;
   readonly classes: readonly NamedClass[];
   readonly totals: Totals;
-  /** How many objects are counted under their engine class for a script with no file. */
   readonly unnamed: number;
   readonly bytes: number;
   readonly memoryBytes?: number;
 }
 
-/** The note of an answer holding objects whose script has no file, as [param counted] counts them. */
 function unnamedNote(counted: string): string {
   return `${counted} a script with no file, such as an inner class's, which the game names only by an id, so they are counted under their native class.`;
 }
 
 /**
  * [param counts] by the names a caller knows its classes by. The engine names a scripted object by
- * its engine class alone, so the script's class_name, read from the project, is what tells one
- * custom Resource from another.
+ * its engine class alone, so the script's class_name tells one custom Resource from another.
  */
 function namedClasses(counts: SnapshotCounts, projectPath: string): NamedClass[] {
   const names = new Map<string, string>();
@@ -219,7 +200,6 @@ function totalsOf(classes: readonly NamedClass[]): Totals {
   return { objects: sum(), refCounted: sum('RefCounted'), nodes: sum('Node') };
 }
 
-/** Why a diff of two kept snapshots cannot be answered, with what to do. */
 export interface DiffRefusal {
   readonly refused: string;
   readonly solutions: readonly string[];
@@ -227,7 +207,6 @@ export interface DiffRefusal {
 
 const TAKE_ONE = 'debug_objects snapshot takes a snapshot of the running game and names its id';
 
-/** The snapshots taken while this server runs, by id. */
 export class SnapshotStore {
   private readonly kept = new Map<string, KeptSnapshot>();
   private taken = 0;
@@ -250,7 +229,6 @@ export class SnapshotStore {
     return snapshot;
   }
 
-  /** The kept snapshot [param id] names, or why there is none for a diff. */
   find(id: string): KeptSnapshot | DiffRefusal {
     const found = this.kept.get(id);
     if (found !== undefined) {
@@ -268,7 +246,6 @@ export class SnapshotStore {
   }
 }
 
-/** Why [param before] and [param after] cannot be compared, or null when they can. */
 export function mismatchedRuns(before: KeptSnapshot, after: KeptSnapshot): DiffRefusal | null {
   if (before.run === after.run) {
     return null;
@@ -281,7 +258,6 @@ export function mismatchedRuns(before: KeptSnapshot, after: KeptSnapshot): DiffR
   };
 }
 
-/** A kept snapshot as its answer. */
 export function snapshotAnswer(snapshot: KeptSnapshot): Record<string, unknown> {
   return {
     snapshot: snapshot.id,
@@ -299,7 +275,6 @@ export function snapshotAnswer(snapshot: KeptSnapshot): Record<string, unknown> 
   };
 }
 
-/** Each class whose count moved from [param before] to [param after], biggest move first. */
 export function diffAnswer(before: KeptSnapshot, after: KeptSnapshot): Record<string, unknown> {
   const was = new Map(before.classes.map((one) => [one.class, one]));
   const now = new Map(after.classes.map((one) => [one.class, one]));

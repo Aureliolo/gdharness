@@ -1,10 +1,7 @@
 /**
- * What the CLI does to a project: puts the shipped addons in it, turns the editor ones on,
- * turns the runtime autoload on or off, and reads back whether all of that holds.
- *
- * Every write that lands in project.godot goes through the engine's own operations, so the
- * file is written the way the editor writes it. The addon copy is a plain copy, whole and
- * fresh each time, so an upgrade never leaves a file of the old version behind.
+ * What the CLI does to a project: puts the shipped addons in it, turns the editor ones on, turns
+ * the runtime autoload on or off, and reads back whether all of that holds. Writes to project.godot
+ * go through the engine's own operations. The addon copy is whole each time, so no old file stays.
  */
 
 import { createHash } from 'node:crypto';
@@ -33,77 +30,47 @@ import { spawnSyncHidden } from './spawn.js';
 import { readString } from './tool-args.js';
 import { uidTargets } from './uid-cache.js';
 
-/** The addons the package ships, by directory name under addons/. */
 export const ADDONS = ['gdharness_editor', 'gdharness_runtime', 'auto_reload', 'gdharness_tests'] as const;
 
-/** The addons that are editor plugins and are enabled by setup. */
 export const EDITOR_PLUGINS = ['gdharness_editor', 'auto_reload'] as const;
 
-/** The runtime addon's own script, which is an autoload and nothing else, never a plugin. */
 export const RUNTIME_SCRIPT = 'addons/gdharness_runtime/runtime_autoload.gd';
 
 /**
- * The runtime's autoload entry, which names the loader gdharness ships rather than the addon.
- *
- * `addons/` is often not committed and exports leave it out, so an entry naming the addon's script
- * boots a fresh clone and every exported build with a missing script. Every project that met this
- * wrote a loader of its own, and the copies drifted apart. The loader is written outside `addons/`
- * so it is committed with the entry naming it, and it brings the runtime up only in a debug build
- * that has the addon.
+ * The runtime's autoload names the loader gdharness ships, not the addon. `addons/` is often
+ * uncommitted and left out of exports, so an entry naming its script boots with a missing script.
+ * The loader lives outside `addons/` and starts the runtime only in a debug build that has it.
  */
 export const RUNTIME_AUTOLOAD = {
   name: 'GdharnessRuntime',
   path: 'gdharness/loader.gd',
 } as const;
 
-/**
- * The setting that makes the runtime serve a `godot -s` script run, which it does not by default.
- *
- * Named here because the skill has to say it. The skill said a script run does not answer, full
- * stop, which is the default rather than the rule, and a downstream project had copied it into its
- * own documentation as unconditional: it is the half a consumer builds a guard on. Held against the
- * addon's own constant by a case, so a rename there cannot leave this sentence naming a setting
- * nothing reads.
- */
+/** Makes the runtime serve a `godot -s` script run, which it does not by default. Held against the addon's constant by a case. */
 export const SCRIPT_RUNS_SETTING = 'gdharness/runtime/serve_script_runs';
 
-/**
- * The setting listing the `res://` folders of scenes that are not the game, such as a bench, whose
- * runs the runtime does not serve. Named here for the skill, and held against the addon's constant
- * as the one above is.
- */
+/** The `res://` folders of non-game scenes, such as a bench, whose runs the runtime does not serve. Held against the addon's constant. */
 export const QUIET_SCENES_SETTING = 'gdharness/runtime/quiet_scenes_under';
 
 /**
- * Where the runtime listens, which is the one setting with a security answer.
- *
- * The command set is unauthenticated, and Godot's `listen()` defaults to every interface rather
- * than to loopback, so the addon names this rather than leaving it. It was read by the addon and
- * written down nowhere a caller looks, which is the same gap as the script-run sentence one step
- * further along: a caller who never learns a setting exists cannot get it wrong, until they do.
+ * Where the runtime listens. The command set is unauthenticated and Godot's `listen()` defaults to
+ * every interface, not loopback, so the addon names this setting.
  */
 export const BIND_ADDRESS_SETTING = 'gdharness/runtime/bind_address';
 
-/** The port the runtime binds, 0 meaning the operating system picks and the game announces it. */
 export const PORT_SETTING = 'gdharness/runtime/port';
 
 /**
- * Written beside the version marker in the editor addon, a digest of the code an editor loads, and
- * in the runtime addon, a digest of the code a game loads.
- *
- * The version changes on every release and the addons' code mostly does not, so a version
- * comparison called an editor stale after every upgrade and sent it to a restart that changed
- * nothing. The digest is taken from the shipped copy at install time rather than from the project,
- * because the editor writes `.uid` and import files into the addons and those are not the code.
+ * A digest of the code an editor or a game loads, written beside the version marker. The version
+ * changes every release and the code mostly does not. Taken from the shipped copy, since the editor
+ * writes `.uid` and import files into the addons.
  */
 const DIGEST_MARKER = '.gdharness-digest';
 
 const RUNTIME_ADDON = 'gdharness_runtime';
 
-/** The script of the tests addon that a bench under `gdharness spread` asks for its outcomes. */
 export const SHARE_SCRIPT = 'addons/gdharness_tests/share.gd';
 
-/** The file that says an addon of the package is all there: an editor plugin's plugin.cfg, else its script. */
 function addonMarking(name: string): string {
   if (name === RUNTIME_ADDON) {
     return 'runtime_autoload.gd';
@@ -111,12 +78,10 @@ function addonMarking(name: string): string {
   return name === 'gdharness_tests' ? 'share.gd' : 'plugin.cfg';
 }
 
-/** The digest of the editor plugins in `from`, which is what an open editor has loaded of ours. */
 function editorAddonDigest(from: string = shippedAddonsDirectory()): string {
   return addonsDigest(EDITOR_PLUGINS, from);
 }
 
-/** The digest of the runtime addon in `from`, which is what a game has loaded of ours. */
 function runtimeAddonDigest(from: string = shippedAddonsDirectory()): string {
   return addonsDigest([RUNTIME_ADDON], from);
 }
@@ -148,34 +113,23 @@ function addonsDigest(names: readonly string[], from: string): string {
 let shippedDigest: string | undefined;
 let shippedRuntime: string | undefined;
 
-/**
- * The digest of the editor plugins this package ships, taken once. A package whose addons cannot
- * be read is a broken install, and the error says so where it is met.
- */
+/** Taken once. Unreadable addons are a broken install, and the error says so. */
 export function shippedEditorDigest(): string {
   shippedDigest ??= editorAddonDigest();
   return shippedDigest;
 }
 
-/** The same for the runtime addon. */
 export function shippedRuntimeDigest(): string {
   shippedRuntime ??= runtimeAddonDigest();
   return shippedRuntime;
 }
 
-/**
- * The digest the installed editor addon was written with, or null for a copy gdharness did not
- * install, which carries no marker.
- */
+/** Null for a copy gdharness did not install, which carries no marker. */
 export function installedEditorDigest(projectPath: string): string | null {
   return digestMarker(projectPath, ADDONS[0]);
 }
 
-/**
- * What an upgrade tells the user to do about the editor: [param sameCode] when the editor addons
- * came out as the code they were, and [param editors] the pids of the project's running editors,
- * or null when the process table could not be read.
- */
+/** `sameCode` is whether the editor addons came out as the code they were. `editors` is null when the process table could not be read. */
 export function editorUpgradeNote(sameCode: boolean, editors: readonly number[] | null): string {
   if (sameCode) {
     return (
@@ -204,7 +158,6 @@ export function editorUpgradeNote(sameCode: boolean, editors: readonly number[] 
   );
 }
 
-/** The digest the installed runtime addon was written with, or null for a copy without one. */
 export function installedRuntimeDigest(projectPath: string): string | null {
   return digestMarker(projectPath, RUNTIME_ADDON);
 }
@@ -218,26 +171,19 @@ function digestMarker(projectPath: string, addon: string): string | null {
   return said === '' ? null : said;
 }
 
-/** Where the shipped addons are, beside this module in the build and in the source tree alike. */
 export function shippedAddonsDirectory(): string {
   return join(dirname(fileURLToPath(import.meta.url)), 'godot', 'addons');
 }
 
-/** The operations script, laid out the same way. */
 export function shippedOperationsScript(): string {
   return join(dirname(fileURLToPath(import.meta.url)), 'godot', 'operations', 'godot_operations.gd');
 }
 
-/** The loader the runtime's autoload entry names, laid out the same way. */
 export function shippedLoader(): string {
   return join(dirname(fileURLToPath(import.meta.url)), 'godot', 'loader', 'loader.gd');
 }
 
-/**
- * Whether the project's copy of the loader is the one this gdharness ships. Line endings are left
- * out of the comparison, because git on Windows checks a file out with CRLF and that copy is still
- * the same script.
- */
+/** Line endings are ignored, since git on Windows checks a file out with CRLF. */
 export function loaderState(projectPath: string): 'current' | 'differs' | 'missing' {
   const copy = join(projectPath, ...RUNTIME_AUTOLOAD.path.split('/'));
   if (!existsSync(copy)) {
@@ -248,10 +194,8 @@ export function loaderState(projectPath: string): 'current' | 'differs' | 'missi
 }
 
 /**
- * The shipped loader written into [param projectPath], with its `.uid` where the project has none.
- * Without one, the project's first scan writes a `.uid` for a file nobody there wrote. A `.uid`
- * already there is kept, because the project's uid cache and its scenes name the loader by it.
- * Answers whether anything changed.
+ * Writes the loader with its `.uid` where the project has none, so a scan does not write one for a
+ * file nobody there wrote. An existing `.uid` is kept, since scenes name the loader by it.
  */
 export function writeLoader(projectPath: string): boolean {
   const copy = join(projectPath, ...RUNTIME_AUTOLOAD.path.split('/'));
@@ -268,7 +212,6 @@ export function writeLoader(projectPath: string): boolean {
   return changed;
 }
 
-/** The project's copy of the loader taken out, and its folder with it when nothing else is there. */
 export function removeLoader(projectPath: string): boolean {
   const copy = join(projectPath, ...RUNTIME_AUTOLOAD.path.split('/'));
   if (!existsSync(copy)) {
@@ -283,15 +226,12 @@ export function removeLoader(projectPath: string): boolean {
   return true;
 }
 
-/** The gdUnit4 runner over a file of suites, laid out the same way, which project_test and `test` start. */
 export function shippedListedRunner(): string {
   return join(dirname(fileURLToPath(import.meta.url)), 'godot', 'tests', 'listed.gd');
 }
 
-/** The gdUnit4 class the shipped runner extends, which gdUnit4 has had since 6.0. */
 const GDUNIT4_CI_RUNNER = 'addons/gdUnit4/src/core/runners/GdUnitTestCIRunner.gd';
 
-/** Why the gdUnit4 in [param projectPath] cannot run the shipped runner, or null when it can. */
 export function gdUnit4Unusable(projectPath: string): { missing: boolean; reason: string } | null {
   const marker = 'addons/gdUnit4/plugin.cfg';
   if (!existsSync(join(projectPath, ...marker.split('/')))) {
@@ -312,7 +252,6 @@ interface InstalledAddon {
   readonly replaced: boolean;
 }
 
-/** Whether [param path] is anything, a link to a folder that is gone included, which `existsSync` follows. */
 function somethingAt(path: string): boolean {
   try {
     lstatSync(path);
@@ -325,14 +264,10 @@ function somethingAt(path: string): boolean {
 /** Where an install keeps the addons it replaces until it has finished, a folder Godot does not scan. */
 const PREVIOUS_FOLDER = '.gdharness-previous';
 
-/** Where a whole install moves what it replaced, to be removed. Nothing in it is ever restored. */
+/** What a whole install replaced, to be removed. Nothing in it is restored. */
 const REPLACED_FOLDER = '.gdharness-replaced';
 
-/**
- * Each addon copied whole into the project's addons/, over whatever was there. An install that
- * fails leaves the project as it found it: an editor addon with its markers beside a runtime addon
- * that never arrived is called current by one reader and refused by another.
- */
+/** An install that fails leaves the project as it found it, since half an install is current to one reader and refused by another. */
 export function installAddons(
   projectPath: string,
   from: string = shippedAddonsDirectory(),
@@ -348,7 +283,6 @@ export function installAddons(
     }
   }
   const installed: InstalledAddon[] = [];
-  // The addons whose folder this install has taken over, which a failure puts back.
   const taken: { readonly name: string; readonly kept: boolean }[] = [];
   try {
     for (const name of ADDONS) {
@@ -385,11 +319,7 @@ export function installAddons(
   return installed;
 }
 
-/**
- * Puts back the addons an install that was killed had set aside in [param previous], over whatever
- * it had copied in their place, so the next install starts from the project as it was and a failure
- * of that one leaves it so. What a whole install replaced is only removed.
- */
+/** Puts back what a killed install set aside, so the next one starts from the project as it was. */
 function restoreInterrupted(addons: string, previous: string): void {
   rmSync(join(addons, REPLACED_FOLDER), { recursive: true, force: true });
   if (!somethingAt(previous)) {
@@ -402,7 +332,6 @@ function restoreInterrupted(addons: string, previous: string): void {
   rmSync(previous, { recursive: true, force: true });
 }
 
-/** Removes each addon a failed install took over and puts back the one it replaced, from [param previous]. */
 function putBack(
   addons: string,
   previous: string,
@@ -417,19 +346,13 @@ function putBack(
 }
 
 /**
- * What the addons installed in this project say they are, or null when none of them say.
- *
- * The third version in play, and the one nothing was reading. `addonIsStale` compares what an
- * editor loaded at startup against this server, which catches an editor nobody has restarted. It
- * cannot catch the other way round: somebody runs `upgrade` while this server is running, the
- * project moves on, and the server goes on answering as the version it was started as with
- * nothing anywhere saying so.
+ * What the installed addons say they are, or null when none do. `addonIsStale` catches an editor
+ * nobody restarted. This catches `upgrade` run while this server was running.
  */
 export function installedAddonVersion(projectPath: string): string | null {
   return versionMarker(projectPath, ADDONS[0]);
 }
 
-/** What the installed runtime addon says it is, or null when it does not say. */
 export function installedRuntimeVersion(projectPath: string): string | null {
   return versionMarker(projectPath, RUNTIME_ADDON);
 }
@@ -443,11 +366,7 @@ function versionMarker(projectPath: string, addon: string): string | null {
   return said === '' ? null : said;
 }
 
-/**
- * Each addon taken back out, naming the ones that were there to remove, and `addons/` with them
- * when that leaves it empty: setup makes the directory in a project that had none, and an uninstall
- * that left it behind left the project a directory it did not have before.
- */
+/** Also removes `addons/` when that leaves it empty, since setup creates it where there was none. */
 export function removeAddons(projectPath: string): readonly string[] {
   const removed: string[] = [];
   for (const name of ADDONS) {
@@ -465,7 +384,6 @@ export function removeAddons(projectPath: string): readonly string[] {
   return removed;
 }
 
-/** The plugins turned off in project.godot, through the engine, the way they were turned on. */
 export async function disablePlugins(
   engine: HeadlessEngine,
   projectPath: string,
@@ -478,7 +396,6 @@ export async function disablePlugins(
   return outcomes;
 }
 
-/** The plugins turned on in project.godot, through the engine. */
 export async function enablePlugins(
   engine: HeadlessEngine,
   projectPath: string,
@@ -492,25 +409,15 @@ export async function enablePlugins(
 }
 
 /**
- * Whether an autoload entry is one gdharness wrote, and so one it may rewrite: none, the shipped
- * loader, or the addon's own script, which an earlier gdharness wrote and which boots a build
- * without `addons/` with a missing script.
- *
- * An entry naming a script of the project's own is left alone. Repointing it once took away a
- * loader the project wrote, and nothing failed: the loader was still on disk and still correct,
- * every gate went on passing because they exercise the script rather than ask what `project.godot`
- * registers, and the change was visible only in a diff, found in `git status` after twelve green
- * gates.
+ * Whether an entry is one gdharness may rewrite: none, the shipped loader, or the addon's own
+ * script, which boots a build without `addons/` with a missing script. An entry naming the
+ * project's own script is left alone. Gates exercise the script, so repointing it passes them.
  */
 export function autoloadIsOurs(named: string | null): boolean {
   return named === null || named === `res://${RUNTIME_AUTOLOAD.path}` || named === `res://${RUNTIME_SCRIPT}`;
 }
 
-/**
- * The runtime autoload registered, with the shipped loader written for it to name, or removed with
- * the loader, through the engine. Not a global name: nothing reaches the loader by name, and the
- * runtime it brings up is its child.
- */
+/** Not a global name: nothing reaches the loader by name, and the runtime it starts is its child. */
 export async function setRuntime(
   engine: HeadlessEngine,
   projectPath: string,
@@ -540,7 +447,6 @@ export async function setRuntime(
 interface AddonState {
   readonly name: string;
   readonly installed: boolean;
-  /** The version the copy came from, or null when no marker was written with it. */
   readonly version: string | null;
   readonly current: boolean;
 }
@@ -550,58 +456,29 @@ export interface ProjectReport {
   readonly addons: readonly AddonState[];
   readonly pluginsEnabled: readonly string[];
   readonly runtimeAutoload: boolean;
-  /**
-   * What the runtime autoload entry names, or null when nothing registers it.
-   *
-   * The path and not just the fact, because a project is free to register the runtime through a
-   * script of its own and the difference is invisible from a boolean.
-   */
+  /** The path and not just the fact, since a project may register the runtime through a script of its own. */
   readonly runtimeAutoloadPath: string | null;
   /**
-   * An autoload that looks like this project bringing the runtime up itself, under a name of its
-   * own, or null when there is none.
-   *
-   * `runtimeAutoloadPath` only sees an entry called `GdharnessRuntime`. A project is free to call
-   * it anything, and one calls it `GdharnessLoader`, so on its project every check for "is the
-   * runtime registered" answered no and registering would have added a second entry beside the
-   * first: the addon's own script, coming up unguarded, next to the guard. Recognised by the path
-   * rather than the name, because the name is the part a project chooses freely.
+   * An autoload that brings the runtime up under a name of the project's own, or null. Recognised
+   * by path, since the name is free. Without it, registering would add a second entry beside it.
    */
   readonly runtimeLoaderAutoload: {
     readonly name: string;
     readonly path: string;
-    /**
-     * Whether the file the entry names is on disk. A loader recognised by its filename can be
-     * recognised without the file, and a project whose loader has gone boots with a missing script
-     * while `project.godot` still says the runtime comes up through it.
-     */
+    /** A loader recognised by filename needs no file, and a gone one boots with a missing script. */
     readonly exists: boolean;
   } | null;
-  /** class_name declarations on disk that the class cache does not list, or lists elsewhere. */
   readonly staleClasses: readonly string[];
   readonly classCacheExists: boolean;
-  /**
-   * Autoloads naming a file that is here and that git ignores, so a clone has it only once the
-   * project's own install step has run. Said rather than counted a problem: the rule is the project
-   * deciding that, where a file nobody added is one somebody forgot.
-   */
+  /** Files git ignores that autoloads name. Said, not failed: the project's install step may provide them. */
   readonly ignoredAutoloads: readonly { readonly name: string; readonly path: string }[];
   readonly problems: readonly string[];
 }
 
 /**
- * The autoload a project uses to bring the runtime up itself, or null when there is none.
- *
- * Read out of the script rather than guessed from its name. The first version of this matched a
- * path with gdharness in it, which is a guess about what people call their files: it happened to
- * catch `scripts/gdharness_loader.gd` and would have missed `boot/harness.gd` entirely. What
- * actually identifies a loader is that it names the addon's own script, so that is what is looked
- * for, in the file the entry points at.
- *
- * The name in the entry proves nothing either way, since a project chooses it freely, and the
- * filename is kept only as a second chance for a loader whose reference is built from pieces
- * rather than written out. A miss here is not silent: the runtime either answers or it does not,
- * and doctor now reports which entry brings it up rather than whether ours exists.
+ * The autoload a project uses to bring the runtime up itself, or null. Identified by naming the
+ * addon's own script in the file the entry points at, not by path or entry name, which projects
+ * choose freely. The filename is only a second chance for a reference built from pieces.
  */
 function loaderAmong(
   projectPath: string,
@@ -612,8 +489,7 @@ function loaderAmong(
     if (entry === RUNTIME_AUTOLOAD.name) {
       continue;
     }
-    // Under any other name these are still ours: a second entry beside them would bring the runtime
-    // up twice, and the script of an uninstalled addon is a missing script the entry still names.
+    // Ours under any name: a second entry would bring the runtime up twice, and an uninstalled script is a missing one.
     if (path === RUNTIME_AUTOLOAD.path || path === RUNTIME_SCRIPT) {
       return { name: entry, path, exists: existsSync(join(projectPath, path)) };
     }
@@ -621,14 +497,12 @@ function loaderAmong(
     try {
       source = readFileSync(join(projectPath, path), 'utf8');
     } catch {
-      // A script the entry names and the project does not have. Only the filename can identify it
-      // from here, and the answer carries that the file is gone so that doctor can say so.
+      // The file is gone, so only the filename identifies it. The answer says so for doctor.
     }
     if (source?.includes(RUNTIME_SCRIPT)) {
       return { name: entry, path, exists: true };
     }
-    // The filename guess is for a file that is gone. A file that is there and does not name the
-    // runtime script is the project's own, whatever it is called.
+    // The filename guess is for a gone file. A file that does not name the runtime script is the project's own.
     byName ??=
       source === null && path.toLowerCase().includes('gdharness')
         ? { name: entry, path, exists: false }
@@ -637,10 +511,7 @@ function loaderAmong(
   return byName;
 }
 
-/**
- * Every autoload in project.godot, as the project-relative path each one names. An entry naming a
- * `uid://` is resolved through [param projectPath], and left out when no file there declares it.
- */
+/** An entry naming a `uid://` is resolved through the project and left out when no file declares it. */
 export function autoloadPaths(
   settings: Record<string, Record<string, unknown>>,
   projectPath: string,
@@ -656,7 +527,7 @@ function readAutoloads(
 ): { paths: Map<string, string>; unresolved: Map<string, string> } {
   const said = new Map<string, string>();
   for (const [name, value] of Object.entries(settings['autoload'] ?? {})) {
-    // A leading star is the enabled marker the editor writes, not part of the path.
+    // A leading star is the editor's enabled marker.
     if (typeof value === 'string') {
       said.set(name, value.replace(/^\*/, ''));
     }
@@ -679,24 +550,14 @@ function readAutoloads(
 }
 
 /**
- * Which of [param wanted] are in git's index, or null where git could not say.
- *
- * The index is the question, because the question is whether a clone gets the file. Whether a rule
- * ignores it answers neither half: a path nobody ever added is as absent from a clone as one
- * .gitignore matches, and a path a rule matches that somebody added with -f is there. That first
- * half is the window every project sits in between the addon being installed and somebody
- * committing it, which is the window worth catching.
- *
- * Null rather than an empty set where there is no git on the machine and where this is no
- * repository, so that a missing answer reads as a missing answer rather than as every autoload
- * being lost. Run from the project root, which is the answer a worktree and a submodule both want.
+ * Which of `wanted` are in git's index, which is what a clone gets, or null where git could not
+ * say. Null rather than empty, so it does not read as every autoload lost. Run from the project root.
  */
 function trackedByGit(projectPath: string, wanted: readonly string[]): Set<string> | null {
   if (wanted.length === 0) {
     return new Set();
   }
-  // -z, because git quotes a path with a space or a non-ASCII character in it otherwise and the
-  // quoted spelling matches nothing we asked about.
+  // -z, since git otherwise quotes a path with a space or non-ASCII character and the quoted form matches nothing.
   const asked = spawnSyncHidden('git', ['ls-files', '-z', '--', ...wanted], {
     cwd: projectPath,
     encoding: 'utf8',
@@ -708,11 +569,8 @@ function trackedByGit(projectPath: string, wanted: readonly string[]): Set<strin
 }
 
 /**
- * Which of [param wanted] git ignores and does not track, none where git could not say.
- *
- * Kept apart from a file nobody added: a rule ignoring it is somebody deciding the repository does
- * not carry it, as a project does for an addon its own install step puts in place before setup
- * runs. Failing setup on that failed every fresh clone of such a project.
+ * Which of `wanted` git ignores and does not track, none where git could not say. A rule ignoring
+ * a file is the project deciding the repository does not carry it, so it must not fail setup.
  */
 function ignoredByGit(projectPath: string, wanted: readonly string[]): Set<string> {
   if (wanted.length === 0) {
@@ -730,7 +588,6 @@ function ignoredByGit(projectPath: string, wanted: readonly string[]): Set<strin
   return new Set(asked.stdout.split('\0').filter(Boolean));
 }
 
-/** The enabled editor plugins, read out of project.godot's PackedStringArray of plugin.cfg paths. */
 function enabledPlugins(settings: Record<string, Record<string, unknown>>): string[] {
   const raw = settings['editor_plugins']?.['enabled'];
   if (typeof raw !== 'string') {
@@ -741,12 +598,7 @@ function enabledPlugins(settings: Record<string, Record<string, unknown>>): stri
     .filter(Boolean);
 }
 
-/**
- * The version marked on the first gdharness addon installed in [param projectPath], null for one
- * with no marker, or undefined when none is installed or the project has gone. Read for a git
- * worktree just listed, which can be removed as the upgrade runs: reading its whole project failed
- * an upgrade that had finished its own.
- */
+/** Null for no marker, undefined when none is installed or the project has gone. A worktree just listed can vanish mid-upgrade. */
 export function worktreeAddonVersion(projectPath: string): string | null | undefined {
   for (const name of ADDONS) {
     const directory = join(projectPath, 'addons', name);
@@ -763,11 +615,7 @@ export function worktreeAddonVersion(projectPath: string): string | null | undef
   return undefined;
 }
 
-/**
- * Whether the addon installed in the project is the code this server ships. The editor plugins and
- * the runtime have their digest marked at install and are held to it, as the server holds the editor
- * and a game, so that doctor and the server answer alike. The tests addon has only its version.
- */
+/** Editor plugins and the runtime are held to their install digest, as the server holds them. The tests addon has only its version. */
 function addonIsCurrent(projectPath: string, name: string, version: string | null): boolean {
   if (name === ADDONS[0] || name === ADDONS[2]) {
     return installedEditorDigest(projectPath) === shippedEditorDigest();
@@ -778,7 +626,6 @@ function addonIsCurrent(projectPath: string, name: string, version: string | nul
   return version === SERVER_VERSION;
 }
 
-/** What holds and what does not, read from the project directory alone. */
 export function inspectProject(projectPath: string): ProjectReport {
   const problems: string[] = [];
   const addons = ADDONS.map((name): AddonState => {
@@ -788,8 +635,7 @@ export function inspectProject(projectPath: string): ProjectReport {
     }
     return state;
   });
-  // One line for every addon missing, because a project without gdharness lacks all four at once
-  // and four lines with one remedy read as four faults.
+  // One line for all missing addons, since four lines with one remedy read as four faults.
   const missing = addons.filter((addon) => !addon.installed).map((addon) => addon.name);
   if (missing.length === 1) {
     problems.unshift(`addons/${missing.join('')} is not installed. Run gdharness setup`);
@@ -815,11 +661,7 @@ export function inspectProject(projectPath: string): ProjectReport {
     problems.push(autoloadProblem);
   }
   const { runtimeLoaderAutoload, ignoredAutoloads } = checkAutoloads(projectPath, settings, addons, problems);
-  // Whether the runtime is brought up at all, which is the question the name asks. It used to mean
-  // "is there an entry called GdharnessRuntime", so a project bringing it up through a loader was
-  // told its runtime was not registered while the runtime was answering queries. A false answer of
-  // exactly the shape this project keeps finding: well formed, confident, and about something
-  // other than what the reader takes it for.
+  // Whether the runtime is brought up at all, by entry or loader, not whether an entry has one name.
   const runtimeAutoload = runtimeAutoloadPath !== null || runtimeLoaderAutoload !== null;
 
   const cached = cachedClasses(projectPath);
@@ -861,21 +703,19 @@ function staleAddonProblem(name: string, version: string | null): string {
     : `addons/${name} is ${version ?? 'of an unknown version'}, this gdharness is ${SERVER_VERSION}. Run gdharness setup`;
 }
 
-/** Where the project's runtime autoload points, with a uid resolved to its path, or null for none. */
 function registeredRuntimePath(
   projectPath: string,
   settings: Record<string, Record<string, unknown>>,
 ): string | null {
   const autoload = settings['autoload'];
   const registered = autoload === undefined ? undefined : readString(autoload, RUNTIME_AUTOLOAD.name);
-  // The star is the enabled marker the editor writes, not part of the path.
+  // The star is the editor's enabled marker.
   const registeredText = typeof registered === 'string' ? registered.replace(/^\*/, '') : null;
   return registeredText === null
     ? null
     : (uidTargets(projectPath, [registeredText]).get(registeredText) ?? registeredText);
 }
 
-/** What is wrong with the runtime autoload at [param runtimeAutoloadPath], or null when nothing is. */
 function runtimeAutoloadProblem(projectPath: string, runtimeAutoloadPath: string | null): string | null {
   if (runtimeAutoloadPath === `res://${RUNTIME_SCRIPT}`) {
     return `the ${RUNTIME_AUTOLOAD.name} autoload names the addon's own script, which a clone or an export without addons/ boots as a missing script. Run gdharness setup to point it at res://${RUNTIME_AUTOLOAD.path}, the loader it writes`;
@@ -886,7 +726,6 @@ function runtimeAutoloadProblem(projectPath: string, runtimeAutoloadPath: string
   return null;
 }
 
-/** Adds to [param problems] what the project's autoloads get wrong, and answers the loader and the ignored ones. */
 function checkAutoloads(
   projectPath: string,
   settings: Record<string, Record<string, unknown>>,
@@ -896,12 +735,8 @@ function checkAutoloads(
   runtimeLoaderAutoload: ReturnType<typeof loaderAmong>;
   ignoredAutoloads: { name: string; path: string }[];
 } {
-  // project.godot is committed and what it names may not be. A project that installs a file an
-  // autoload names rather than committing it, the way it treats gdUnit4, carries a line pointing at
-  // a file the next clone will not have: the game boots with a missing script and nothing in the
-  // repository says why. Found on two projects, and nothing said so at the moment it was created. A
-  // file git ignores is said and not failed: a project ignoring it has an install step that puts it
-  // there, and setup runs in fresh clones.
+  // project.godot is committed and what it names may not be. A file git ignores is said and not
+  // failed, since a project ignoring it has an install step that puts it there.
   const { paths: named, unresolved } = readAutoloads(settings, projectPath);
   for (const [name, uid] of unresolved) {
     problems.push(
@@ -916,11 +751,8 @@ function checkAutoloads(
   const addonMissing = (path: string): boolean =>
     addons.some((addon) => !addon.installed && path.startsWith(`addons/${addon.name}/`));
   for (const [name, path] of named) {
-    // A file that is not here at all is the fault this whole section is about, already happened
-    // rather than waiting for a clone. Said for every entry, because a loader the project wrote is
-    // as absent from a fresh checkout as our addon is, and the entry naming it is the one line
-    // nothing else here reads. Our own addon's is the exception, since the line above has already
-    // said the addon is not installed and a second sentence about the same absence is noise.
+    // A file not here at all is already the fault, for every entry. Our own addon is the exception,
+    // since the line above already says the addon is not installed.
     if (!existsSync(join(projectPath, path))) {
       if (!addonMissing(path)) {
         problems.push(

@@ -5,31 +5,23 @@ import './godot-home.js';
 import './slots.js';
 
 /**
- * A fixture's temporary directories, removed the way the server removes its own.
- *
- * The removal itself is `discard`, so the fixtures exercise the production sweep rather than a
- * second copy of it that could drift. What is added here is the part only a test run wants: the
- * paths that survived are collected across the whole run and named at the end, because a suite that
- * leaks quietly leaks for months. This one had, on six separate days, and the run that leaked a pair
- * of directories had swept the first of them before failing on the second.
+ * A fixture's temporary directories, removed as the server removes its own, through `discard`. Survivors are
+ * collected across the run and named at the end, since a suite that leaks quietly leaks for months.
  */
 
 let survived: (Surviving & { during: string | null })[] = [];
 
-/** How long the report waits on removals still being tried, which is every try there is. */
 const UNSWEPT_WAIT_MS = 35_000;
 
 /**
- * Every path swept, whether or not it went, by fixture: an engine still running names its project
- * on its command line after the directory is gone, which on Linux and macOS it is at once, since
- * neither refuses to remove a directory a process has open.
+ * Every path swept, by fixture, whether or not it went: an engine still running names its project on its
+ * command line after the directory is gone, which on Linux and macOS is at once.
  */
 const swept: { path: string; during: string | null }[] = [];
 
 /**
- * The fixture whose directories are being swept, named beside anything it leaves. A path under the
- * system temporary directory says which helper made it and not which case, and leftovers found
- * after a whole run could not be traced to the fixture that left them.
+ * The fixture whose directories are being swept, named beside anything it leaves, since a temp path says which
+ * helper made it and not which case.
  */
 let during: string | null = null;
 
@@ -37,14 +29,13 @@ export function sweepingFor(fixture: string | null): void {
   during = fixture;
 }
 
-/** The fixture running now, or null between fixtures. */
 export function fixtureNow(): string | null {
   return during;
 }
 
 /**
- * Paths [param fixture] ran engines under and never swept, for `endEnginesLeft` to look under too.
- * Nothing is removed: a project a fixture names can be one the repository holds.
+ * Paths [param fixture] ran engines under and never swept, for `endEnginesLeft`. Nothing is removed: a named
+ * project can be one the repository holds.
  */
 export function lookUnder(fixture: string, paths: readonly string[]): void {
   for (const path of paths) {
@@ -61,19 +52,13 @@ export function sweep(...paths: (string | null | undefined)[]): void {
   survived.push(...discard(...paths).map((left) => ({ ...left, during })));
 }
 
-/** Whether [param fixture] left a directory behind, which on Windows is what a running engine does. */
 export function leftBehindBy(fixture: string): boolean {
   return survived.some((left) => left.during === fixture);
 }
 
 /**
- * Ends every engine still running under a directory [param fixture] swept, or under any directory
- * swept at all when no fixture is named, and sweeps again what those engines were holding.
- *
- * A server hands a game it starts to a keeper outside its own process tree, so the game survives
- * the server by design, and a fixture that failed before its own stop left one running: a headless
- * game held at a frame cap took a core for as long as the machine was up, and the directory it held
- * was the only sign, reported as left behind with nothing said about why.
+ * Ends every engine running under a directory [param fixture] swept (any, with no fixture) and sweeps again.
+ * A server hands its game to a keeper outside its process tree, so a game survives a fixture that failed before its stop.
  */
 export async function endEnginesLeft(fixture?: string): Promise<(EndedEngine & { during: string | null })[]> {
   const mine = swept.filter((entry) => fixture === undefined || entry.during === fixture);
@@ -88,12 +73,8 @@ export async function endEnginesLeft(fixture?: string): Promise<(EndedEngine & {
 }
 
 /**
- * Names what is still there once the removals tried again have had their chance, and answers
- * whether anything is.
- *
- * Worth a line but not a failed run: these sit in the system temporary directory, the operating
- * system clears them eventually, and failing the suite over one would make a green run depend on how
- * promptly Windows let go of a handle.
+ * Names what is still there after the retries and answers whether anything is. Not a failed run: these sit in the
+ * system temp, which the OS clears, and failing would tie a green run to when Windows lets go of a handle.
  */
 export async function reportUnswept(): Promise<boolean> {
   await untilDiscarded(UNSWEPT_WAIT_MS);

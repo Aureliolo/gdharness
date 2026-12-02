@@ -29,17 +29,9 @@ import { delay } from '../support/regression/waiting.js';
 import { sweep } from '../support/sweep.js';
 
 /**
- * An argument whose description opens by naming the ops that read it declares them.
- *
- * Without the declaration every op takes it, and the ones that do not read it answer as though
- * they had: script_edit create was given the additions only modify reads and answered success
- * over a bare template.
- */
-/**
- * The pipeline cache one run's engine leaves in its user:// is handed to the next run of the same
- * project on the same engine build, where the engine kept it, so a drawing suite does not rebuild
- * every pipeline cold. A run that built fewer pipelines leaves the kept cache alone, and another
- * engine build is handed none.
+ * The pipeline cache one run leaves in its user:// is handed to the next run of the same project on
+ * the same engine build, so a drawing suite does not rebuild it cold. A run that built fewer
+ * pipelines leaves the kept cache alone.
  */
 export async function testAPipelineCacheIsCarriedToTheNextRun(): Promise<void> {
   const scratch = mkdtempSync(join(tmpdir(), 'gdharness-pipelines-'));
@@ -269,7 +261,6 @@ export async function testAVulkanPipelineCacheFileIsKeptAndSeededByteForByte(): 
   }
 }
 
-/** A run with no `vulkan` folder keeps and seeds the shader cache alone, and makes no such folder. */
 export async function testARunWithNoVulkanFolderKeepsTheShaderCacheAlone(): Promise<void> {
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-vulkan-'));
   try {
@@ -873,10 +864,8 @@ function cacheEngine(what: string): { godot: string; gdunit: string } | null {
 }
 
 /**
- * Where a probe suite looks for and leaves its stand-in cache: under the folder the run was told its
- * user data lives in, as the engine lays it out on Windows and Linux. macOS reads its saves from
- * the real user folder whatever the environment says, so the suite names the told folder itself and
- * the case runs the same on all three.
+ * Where a probe suite leaves its stand-in cache: under the folder the run was told its user data
+ * lives in. macOS ignores the environment for saves, so the suite names that folder itself.
  */
 const CACHE_PROBE_FOLDER = [
   '\tvar folder: String = OS.get_environment("APPDATA") + "/Godot/app_userdata/CacheProbe/shader_cache"',
@@ -945,7 +934,6 @@ function cacheRig(
   return { root, project, home, env: { XDG_CACHE_HOME: home }, godot };
 }
 
-/** What the project's kept cache records, or null where none is kept. */
 function keptCache(rig: CacheRig): { engine: unknown; bytes: unknown; marker: string | null } | null {
   const kept = join(rig.home, 'gdharness', 'pipeline-caches');
   const folders = existsSync(kept) ? readdirSync(kept).filter((name) => /^[0-9a-f]{16}$/.test(name)) : [];
@@ -1212,7 +1200,6 @@ export async function testASeedNeverTakesPartOfACacheBeingSwapped(): Promise<voi
   }
 }
 
-/** Two project_test runs at once on one project each start with their own copy of the kept cache. */
 export async function testProjectTestRunsAtOnceEachSeedFromTheKeptCache(): Promise<void> {
   const engine = cacheEngine('project_test cache concurrent regression');
   if (engine === null) {

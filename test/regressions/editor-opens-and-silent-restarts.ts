@@ -87,10 +87,8 @@ function editorCommand(
 }
 
 /**
- * Two opens of one project's editor at once make one editor, whether from `editor_launch open` or
- * from `gdharness editor open`. Each takes the project's turn and looks for a running editor inside
- * it, so the one waiting finds the editor the other started. The turn is held here while a stand-in
- * editor starts, as the first open's launch would.
+ * Two opens of one project's editor at once make one editor. Each takes the project's turn and
+ * looks for a running editor inside it. The turn is held while a stand-in editor starts.
  */
 export async function testOpensOfOneEditorTakeTurns(): Promise<void> {
   const { project, engine, hold } = aProjectToOpen('gdharness-open-turn-');
@@ -346,18 +344,9 @@ export async function testAHeldEditorQuitsOnARequestNewerThanItself(): Promise<v
 }
 
 /**
- * An editor this server opens makes no sound unless the call asks for it, and one it starts again
- * comes back hidden and silent as it was started unless the call says otherwise.
- *
- * A session's run once played a game's music on the owner's machine, and an editor plays sound of
- * its own: a tool script, a preview, a scene running in the viewport. A restart taken from the call
- * alone brought an editor opened hidden back as a window on the desktop of somebody working, so the
- * editor being restarted carries on its command line what it was started with, and one whose
- * command line cannot be read, because its process has gone, is refused before it is asked to go.
- * The engine is a stand-in that
- * exits at once, since what is checked is what the editor was started with, which the answer
- * carries. A visible stand-in on Windows starts through the helper on the desktop in use, so those
- * cases run on Windows only where windows may open.
+ * An editor this server opens makes no sound unless the call asks, and a restart comes back hidden
+ * and silent as started. One whose command line cannot be read is refused. A visible stand-in on
+ * Windows starts through the helper on the desktop in use, so those cases need windows allowed.
  */
 export async function testAnEditorThisServerStartsIsSilentUnlessAsked(): Promise<void> {
   const visibleHere =
@@ -734,16 +723,8 @@ function assertWhatASilentEditorWasStartedWith(
 /**
  * A restart another server began and could not finish is said, and settled by an editor arriving.
  *
- * A restart of an editor this server opened is a quit, a wait and a launch, and the server can be
- * ended between the first and the last: a caller restarts the editor to take an upgrade while the
- * user reconnects the harness for the same upgrade. The quit lands, the launch never runs, and the
- * successor is a young server with nothing connected, so it answered `mayYetConnect: true` from its
- * own age. A process listing showed nothing for the project at all. Reported downstream with the
- * pids.
- *
- * Both readings are taken from the same shape of server, seconds old, differing only in whether the
- * note is there: without it the young server's `true` is the right answer and is asserted as such,
- * so the `false` below is the note and not the window having closed.
+ * The quit landed and the launch never ran, so the young successor answered `mayYetConnect: true`
+ * from its age. Both readings come from a server of the same age, differing only in the note.
  */
 export async function testARestartLeftHalfDoneIsSaid(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-half-restart-'));
@@ -918,12 +899,8 @@ export async function testARestartLeftHalfDoneIsSaid(): Promise<void> {
       'and the note is taken down, not just unreported',
     );
 
-    // The contrast, from a server just as young with no note to read: its `true` is the window,
-    // and is the right answer there. Started here and not beside the first server, because a server
-    // announces itself in the project as its process starts, initialised or not, and the one it
-    // replaces stops at its next successor check, ten seconds on. Every call to the first server
-    // has to be over before this one exists: spawned beside it, a slow runner reached the first
-    // server's tenth second partway through the calls above.
+    // The contrast from a server just as young with no note. It starts here because a server announces
+    // itself as it starts, and the one it replaces stops at its next successor check ten seconds on.
     uninformed = new ServerProcess({ env: { GDHARNESS_PROJECT: project } });
     await uninformed.initialize('regression-test');
     const plain = parseTextContent(
@@ -944,24 +921,9 @@ export async function testARestartLeftHalfDoneIsSaid(): Promise<void> {
 }
 
 /**
- * A server whose project has a newer server stands down instead of sitting there holding a port.
- *
- * A stdio server's life is its stdin and there is a handler for the end of it, which never
- * arrives: a harness that reconnects spawns the replacement and leaves this one running as its
- * child, still holding the pipe open. Six were found alive on one machine, one for every version a
- * project had moved through in a day, the oldest nine hours old. None of them was reachable,
- * because the editor follows the announcement, but the first one started held the default bridge
- * port and every later one had moved off it, so the oldest and most out of date server on the
- * machine was the one an editor with nothing announced fell back to. An editor belonging to an
- * entirely different project was found attached to one.
- *
- * Both halves matter. The predecessor goes, and the announcement it leaves behind is the live
- * server's rather than a file it took down on its way out.
- *
- * And the replacement ends on the port both were configured with. It waits for the predecessor to
- * let go. Taking a free one while the predecessor still held it left the configured port empty for
- * the session on every other reconnect, and a pinned port read as ignored.
- * A port of the fixture's own, since the default is whatever server this machine has on it.
+ * A server whose project has a newer server stands down instead of holding a port. The replacement
+ * waits for the predecessor to let go and ends on the configured port. The port is the fixture's
+ * own, since the default is shared.
  */
 export async function testASupersededServerStandsDown(): Promise<void> {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-superseded-'));
@@ -1023,10 +985,8 @@ export async function testASupersededServerStandsDown(): Promise<void> {
 }
 
 /**
- * #941: a server that turns away another project's editor stays up, through a real socket. Both
- * paths are long enough that the reason naming them overran a close frame, and ws threw from inside
- * the message handler: two servers of this suite died that way when a real editor of another
- * project dialled the default port they had taken.
+ * A server that turns away another project's editor stays up, through a real socket. The reason
+ * naming both paths overran a close frame, and ws threw from inside the message handler.
  */
 export async function testATurnedAwayEditorLeavesTheServerUp(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), `gdharness-turned-away-${'mine'.repeat(20)}-`));
@@ -1070,9 +1030,8 @@ export async function testATurnedAwayEditorLeavesTheServerUp(): Promise<void> {
 }
 
 /**
- * #941: a test server whose fixture names no bridge port is kept off the default. Two such servers
- * took 6505 while a real editor of another project was dialling its own server there. The editor
- * reached them instead, and the real server that came next found the port held.
+ * A test server whose fixture names no bridge port is kept off the default, so it cannot take a
+ * real editor's port and leave the real server finding it held.
  */
 export async function testATestServerTakesNoRealEditorsPort(): Promise<void> {
   const server = new ServerProcess();
@@ -1115,16 +1074,8 @@ export async function testATestServerTakesNoRealEditorsPort(): Promise<void> {
 }
 
 /**
- * #940: a bridge on no port says so. Its status gave the configured port while it listened on none, and
- * a status read in the moment between a held port refusing a handover and a free one taking it said
- * no handover and the held port, which a macOS run of the case below caught once in 1.1.51's CI:
- * "it moved off the held port" with port the held one and no listeningSince. Asked of the bridge
- * itself, in each state it passes through, because a server's status lands in that moment only by
- * chance.
- */
-/**
  * A bridge stops within a few seconds while a socket that upgraded never answers its close, as an
- * editor busy importing does. ws waits thirty seconds for the close frame on its own.
+ * editor busy importing does. ws waits thirty seconds for the close frame.
  */
 export async function testABridgeStopsPromptlyWithASilentEditor(): Promise<void> {
   const bridge = createBridge(0, 1000, '127.0.0.1');

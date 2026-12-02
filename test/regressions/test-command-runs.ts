@@ -421,10 +421,8 @@ export function testAScriptEditedDuringTheImportIsFollowedAsTheEngineLoadedIt():
 }
 
 /**
- * A case's time is its own: a suite whose script holds the engine 300 ms as it compiles and whose
- * before() holds it 400 ms more still has its first case timed at what the case took. The result
- * puts the compile under the engine's start and the before() under the suite, and so does the line
- * the run prints.
+ * A case's time is its own: compile time goes under the engine's start and before() under the
+ * suite, in the result and in the printed line.
  */
 export function testATestRunTimesStartAndSetUpApartFromItsCases(): void {
   const engines = commandTestEngines();
@@ -580,9 +578,8 @@ export function testARunOfSomeCasesKeepsNoPassForTheSuite(): void {
 }
 
 /**
- * A result file holds the run that wrote it and no other. A run refused before any engine started
- * left the result of the run before, which a gate read as a pass, and a result that could not be
- * written was dropped while the run exited 0.
+ * A result file holds the run that wrote it and no other. A refused run replaces the earlier result,
+ * and a result that cannot be written fails the run.
  */
 export function testAResultFileHoldsTheRunThatWroteIt(): void {
   const engines = commandTestEngines();
@@ -800,7 +797,7 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
       'and the suites each was handed',
     );
 
-    /** A benchmark suite reports by printing, the engine named is held to its version, and an autoload that cannot start ends the run. */
+    /** A benchmark suite reports by printing, the engine is held to its version, and a broken autoload ends the run. */
     const aBenchmarkSuiteTheEngineVersionAndAnAutoloadThatCannotStart = (): ReturnType<typeof test> => {
       // A benchmark written as a suite reports by printing, which a passing run otherwise throws away.
       writeTree(project, {
@@ -1012,12 +1009,9 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
     const theWindowedRuns = (): void => {
       const windowed = windowedRunRefused();
       if (windowed === null) {
-        // gdUnit4 minimises the window as its runner starts and after every suite, and a minimised
-        // window draws nothing, so a suite rendering in it waited for a frame that never came. The
-        // second suite meets the window as the first one's end left it. The macOS runner's screen is
-        // small enough that the default window fills its usable part, which Godot reads as maximised
-        // even once minimised, so there a run's first suite meets the window gdUnit4's start left
-        // minimised under that reading.
+        // gdUnit4 minimises the window at its start and after every suite, and a minimised window draws
+        // nothing, so the second suite meets the window as the first left it. On the small macOS runner
+        // Godot reads the default window as maximised even once minimised.
         const drawing = (name: string): string =>
           [
             'extends GdUnitTestSuite',

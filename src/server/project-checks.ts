@@ -18,12 +18,8 @@ import {
 import { PATH_SOLUTIONS, writtenFileRefusal } from './refusals.js';
 
 /**
- * Why a run cannot write the movie [param engineArgs] asks for, or null when it asks for none or may.
- *
- * Movie Maker reads every frame back from the renderer, and a headless run has none: Godot 4.7.2 asked
- * for one headless crashed on its first frame, in the dummy renderer's texture lookup. A `.png` path
- * is a sequence, written as the path's name with eight digits for each frame and a `.wav` beside it,
- * so those are what must not already be there. An `.avi` is the one file.
+ * Movie Maker reads every frame back from the renderer and a headless run has none: Godot 4.7.2 crashed on
+ * the first frame. A `.png` path is a sequence with a `.wav` beside it, so those must not already exist.
  */
 export function movieRefusal(
   engineArgs: readonly string[],
@@ -52,11 +48,7 @@ export function movieRefusal(
   });
 }
 
-/**
- * What to tell a caller who named a resource built into [file] where a file goes. Moving it into
- * a file of its own or a path to the project would both leave it where it was, so the way offered
- * is through what holds it, which takes a path through a property into the resource it holds.
- */
+/** The way offered is through what holds the resource, since moving it would leave it where it was. */
 function keptSolutions(file: string): string[] {
   return /\.t?scn$/.test(file)
     ? [
@@ -67,25 +59,16 @@ function keptSolutions(file: string): string[] {
       ];
 }
 
-/** The arguments naming where a file goes rather than one the project holds. */
 const DESTINATION_ARGUMENTS: ReadonlySet<string> = new Set(['newPath', 'newScriptPath']);
 
-/**
- * What to tell a caller whose [key] lands outside the project. Pointing projectPath elsewhere
- * cannot help, since the file being moved or copied is in this project.
- */
+/** Pointing projectPath elsewhere cannot help, since the file moved or copied is in this project. */
 function destinationSolutions(key: string): string[] {
   return [
     `Give ${key} inside the project, relative to it, such as "scenes/main.tscn" or "res://scenes/main.tscn". The file goes only where the project is, so copy it elsewhere by hand afterwards`,
   ];
 }
 
-/**
- * The arguments that name a file inside the project, on every tool that has them. Each is
- * judged before the engine or the editor sees it and handed over as the `res://` path the
- * project knows it by: both read `../outside.tscn` as a file to open and an absolute path as a
- * project file, so the boundary belongs on this side.
- */
+/** Each is judged before the engine or editor sees it: both read `../outside.tscn` as a file to open. */
 const PROJECT_FILE_ARGUMENTS = [
   'scenePath',
   'instancePath',
@@ -100,13 +83,8 @@ const PROJECT_FILE_ARGUMENTS = [
 ];
 
 /**
- * The first resource path in [value] that walks out of the project, at any depth, if there is one.
- *
- * At any depth because a Resource tag inside a dictionary, a list or a keyframe reaches the
- * engine's loader as much as a bare path does. Only a res:// or uid:// path is judged: a node path
- * climbs with `..` as a matter of course ("../Player" is a sibling), and was refused as leaving the
- * project. Anything else given to a property holding a Resource is refused by the addon, which
- * knows which properties those are.
+ * Searched at any depth, since a Resource tag inside a dictionary, list or keyframe reaches the loader too.
+ * Only res:// and uid:// paths are judged: a node path such as "../Player" climbs with `..` legitimately.
  */
 function escapingPropertyValue(value: unknown): string | undefined {
   if (typeof value === 'string') {
@@ -128,24 +106,18 @@ function escapingPropertyValue(value: unknown): string | undefined {
 
 export type Checked<T> = { ok: true; value: T } | { ok: false; response: ToolResponse };
 
-/** The engine a call runs, and what the answer says of it when it is not this server's. */
 export type EngineChoice =
   | { ok: true; value: string; version: string; note: string | null }
   | { ok: false; response: ToolResponse };
 
-/** What a run was asked to carry: where its saves go, and any variables of its own. */
 export interface RunEnvironment {
   readonly savesIn?: string;
   readonly env?: Readonly<Record<string, string>>;
 }
 
 /**
- * The engine for [param projectPath], or the refusal to send when there is none.
- *
- * A project other than this server's own runs the engine its own harness config names, when that
- * names one. A record that is no engine is refused. A second checkout of a game, pinned to an older engine, ran its suites on
- * this server's newer one and printed errors only the newer engine has, with nothing naming it.
- * The note names the engine whenever it is not this server's.
+ * A project other than this server's own runs the engine its harness config names. A record that is no
+ * engine is refused. The note names the engine whenever it is not this server's.
  */
 export async function chosenEngine(server: GodotServer, projectPath?: string): Promise<EngineChoice> {
   const located = await server.locator.find();
@@ -174,7 +146,6 @@ export async function chosenEngine(server: GodotServer, projectPath?: string): P
   return { ok: true, value: located.path, version: located.version, note: null };
 }
 
-/** The engine a run names with godot in place of this server's, judged like any other. */
 export async function otherEngine(server: GodotServer, path: string): Promise<EngineChoice> {
   if (!isAbsolute(path)) {
     return {
@@ -195,7 +166,6 @@ export async function otherEngine(server: GodotServer, path: string): Promise<En
   };
 }
 
-/** The project the call names, checked to be one. */
 export function checkedProject(
   server: GodotServer,
   args: OperationParams,
@@ -217,10 +187,6 @@ export function checkedProject(
   return { ok: true, value: { path, file } };
 }
 
-/**
- * The engine's own flags a run is to be handed, or the refusal saying why these cannot be. The
- * schema has already refused a list holding anything but strings.
- */
 export function engineArguments(
   server: GodotServer,
   args: OperationParams,
@@ -239,13 +205,8 @@ export function engineArguments(
 }
 
 /**
- * The environment a run was asked for: a directory for its `user://`, variables of its own, or
- * neither, which is this server's own environment unchanged.
- *
- * Refused rather than trimmed, in both directions a caller can get it wrong. A relative
- * `savesIn` is a directory relative to wherever this server happens to have been started, which
- * is not a place the caller can point at afterwards. A `GDHARNESS_` variable is this server's
- * contract with the addon, and a run given its own would announce itself where nothing looks.
+ * Refused rather than trimmed. A relative `savesIn` depends on where this server was started, and a
+ * `GDHARNESS_` variable is this server's contract with the addon.
  */
 export function runEnvironment(server: GodotServer, args: OperationParams): Checked<RunEnvironment> {
   const savesIn = readNonEmptyString(args, 'savesIn');
@@ -296,10 +257,6 @@ export function runEnvironment(server: GodotServer, args: OperationParams): Chec
   return { ok: true, value: { ...(savesIn === undefined ? {} : { savesIn }), env } };
 }
 
-/**
- * Every file argument judged against the project and rewritten as its `res://` path, and a
- * plugin name judged as the directory under addons/ it names.
- */
 export function containProjectFiles(server: GodotServer, args: OperationParams): Checked<OperationParams> {
   const projectPath = readString(args, 'projectPath');
   if (!projectPath) {
@@ -327,18 +284,15 @@ export function containProjectFiles(server: GodotServer, args: OperationParams):
   return containNestedFiles(server, args, projectPath, contained);
 }
 
-/** The file paths a call carries one level down, in its properties and tile set sources, and its plugin name. */
 function containNestedFiles(
   server: GodotServer,
   args: OperationParams,
   projectPath: string,
   contained: OperationParams,
 ): Checked<OperationParams> {
-  // A property whose type is a Resource takes the path of one, so `properties` carries file
-  // paths that no argument name announces. Only the engine knows which of them are paths, so
-  // what is judged here is the one thing a path can do that a caption cannot: leave the
-  // project. The engine refuses anything that is not a res:// or uid:// path once it knows the
-  // type, and the two together keep `properties` inside the same boundary as scenePath.
+  // A Resource-typed property takes a path, so `properties` carries paths no argument name announces. Only
+  // the engine knows which are paths, so what is judged here is leaving the project. The engine refuses the
+  // rest.
   const escaping = escapingPropertyValue([args['properties'], args['track']]);
   if (escaping !== undefined) {
     return {
@@ -349,8 +303,7 @@ function containNestedFiles(
       ),
     };
   }
-  // The textures a tile set is built from are project files like any argument above, one level
-  // down, where no argument name announces them: `../../x.png` became `res://../../x.png`.
+  // Tile set textures are project files one level down, where no argument name announces them.
   const sources = args['sources'];
   if (Array.isArray(sources)) {
     const listed: readonly unknown[] = sources;
@@ -373,7 +326,6 @@ function containNestedFiles(
   return containPluginName(server, args, projectPath, contained);
 }
 
-/** The plugin name of a call, judged as the directory under addons/ it names. */
 function containPluginName(
   server: GodotServer,
   args: OperationParams,

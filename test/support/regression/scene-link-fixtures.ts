@@ -9,11 +9,9 @@ import { reservePort, ServerProcess } from '../server.js';
 import { resolveGodotPath } from './scene-projects.js';
 import { LINKED_DESK, writeTree } from './scene-trees.js';
 
-/** The reason the follower gives a link out of the project, in place of the scenes behind it. */
 export const LINK_OUT_LEFT =
   'a link that leads out of the project, so no scene reached only through it was read or changed';
 
-/** A scene with its root named [root] keeping a value on desk.tscn's Top/Lamp, named by [deskPath]. */
 export function deskKin(root: string, deskPath = 'res://desk.tscn'): string {
   return (
     `[gd_scene format=3]\n\n[ext_resource type="PackedScene" path="${deskPath}" id="1_desk"]\n\n` +
@@ -22,23 +20,22 @@ export function deskKin(root: string, deskPath = 'res://desk.tscn'): string {
   );
 }
 
-/** What a link-out case works on: the project as the server is given it, its own folder, and outside. */
 export interface LinkedProject {
   project: string;
   real: string;
   outside: string;
   call: (name: string, args: Record<string, unknown>) => Promise<unknown>;
-  /** The text of the answer, which a refusal is, where `call` reads the JSON of one that is not. */
+  /**
+   * The text of the answer, which a refusal is, where `call` reads the JSON of one that is not.
+   */
   say: (name: string, args: Record<string, unknown>) => Promise<string>;
   fileOf: (file: string) => string;
 }
 
 /**
- * Runs [body] on a project holding desk.tscn and [files], beside `outside`, a folder holding
- * [outsideFiles] that no project holds. [link] makes the links once the project is imported, given
- * the project's own folder and outside, and answers false when the platform refuses one, which
- * skips the case. With [through] the server is given the project by a junction to it, and with
- * [spelt] by the path it answers for the project's own folder.
+ * Runs [param body] on a project holding desk.tscn and [param files], beside `outside` holding [param outsideFiles].
+ * [param link] makes the links after import and answers false when the platform refuses one, which skips the case.
+ * [param through] gives the server a junction to the project, [param spelt] the path it answers for it.
  */
 export async function withLinksOut(
   label: string,
@@ -122,7 +119,6 @@ export async function withLinksOut(
   }
 }
 
-/** The links an answer's notFollowed names as links out, sorted, each checked for its reason. */
 export function linksLeft(answer: unknown): string[] {
   const rows = asArray(get(answer, 'notFollowed') ?? []).filter(
     (row) => get(row, 'reason') === LINK_OUT_LEFT,
@@ -130,7 +126,6 @@ export function linksLeft(answer: unknown): string[] {
   return rows.map((row) => String(get(row, 'scenePath'))).toSorted();
 }
 
-/** The rename of desk.tscn's Top to Surface every link-out case follows. */
 export async function renameTheTop(at: LinkedProject): Promise<unknown> {
   return await at.call('scene_node', {
     op: 'set',
@@ -140,12 +135,10 @@ export async function renameTheTop(at: LinkedProject): Promise<unknown> {
   });
 }
 
-/** The parent desk.tscn's Lamp has in the scene file [scene], or undefined when it has none. */
 export function lampParent(scene: string): string | undefined {
   return /name="Lamp" parent="([^"]+)"/.exec(scene)?.[1];
 }
 
-/** The scenes [answer] names as followed, sorted. */
 export function followedOf(answer: unknown): string[] {
   return asArray(get(answer, 'followed') ?? [])
     .map(String)

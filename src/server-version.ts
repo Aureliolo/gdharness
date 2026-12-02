@@ -2,53 +2,38 @@ import { currentRunner, runLine } from './runner.js';
 import { isNewer } from './update-check.js';
 import { getLocalVersion } from './version.js';
 
-/** Debug lines on stderr, and headless engines run with `--debug-godot`. */
 export const DEBUG_MODE: boolean = process.env['GDHARNESS_DEBUG'] === '1';
 
 export const SERVER_VERSION = getLocalVersion();
 
 /**
- * Whether an addon is running code other than what this server ships.
- *
- * By digest, because the version moves on every release and the addons' code mostly does not:
- * compared by version, an upgrade that left the addon alone called every editor stale and sent it
- * to a restart that loaded the same code.
+ * Whether an addon runs code other than what this server ships. By digest, since the version moves
+ * on every release and the addon code mostly does not.
  */
 export function staleAddon(addonDigest: string, shippedDigest: string): boolean {
   return addonDigest !== shippedDigest;
 }
 
 /**
- * Why an editor running this server's addon code reports another version, or undefined when the
- * versions match or the editor reports none. Asked only of an editor that is not stale.
- *
- * An upgrade that leaves the editor addons alone leaves an open editor reporting the version it
- * loaded at startup, which is right: it is running that code, and that code is this version's. The
- * answer then showed an older addonVersion beside addonIsStale false, and a session read the gap as
- * something to fix and restarted its editor for nothing.
+ * Why an editor running this server's addon code reports another version, or undefined. Asked only
+ * of an editor that is not stale: it still reports the version it loaded, which is right.
  */
 export function sameCodeNote(addonVersion: string, serverVersion: string): string | undefined {
   if (addonVersion === '' || addonVersion === serverVersion) {
     return undefined;
   }
   const same = `The editor loaded the ${addonVersion} addons, which are the same code this ${serverVersion} server ships, so nothing needs restarting`;
-  // Which version moves next depends on which half is behind. An editor opened after a project's
-  // pin moved and before the harness reconnected holds the newer addon, and keeps it across a
-  // restart: it is this server that is behind.
+  // Which version moves next depends on which half is behind: an editor opened after the project's
+  // pin moved holds the newer addon and keeps it across a restart, so this server is behind.
   return isNewer(addonVersion, serverVersion)
     ? `${same}. This server is the older of the two, which a reconnect in your harness settles once the project pins ${addonVersion}.`
     : `${same}. addonVersion is the version the editor loaded when it started.`;
 }
 
 /**
- * Why the editor is not asked anything, and what to do about it, when it and this server run
- * different addon code. Undefined when they agree.
- *
- * Which half is behind decides the answer, and getting it wrong sends the reader the wrong way.
- * An upgrade writes the new addon under a running editor, so the editor is the old half and a
- * restart picks the new one up. But an upgrade also leaves the harness spawning the server it
- * already started, so a project upgraded mid-session has the *newer* addon on disk and restarting
- * the editor widens the gap: what that one wants is the MCP server reconnected.
+ * Why the editor is not asked anything, and what to do, when it and this server run different addon
+ * code. Undefined when they agree. Which half is behind decides the advice: a restart fixes an old
+ * editor, but a newer addon on disk under an old server needs the MCP server reconnected.
  */
 export function addonMismatch(
   addonVersion: string,
@@ -62,15 +47,12 @@ export function addonMismatch(
     return undefined;
   }
   const reported = addonVersion;
-  // What a restart would load, which is the project's addons on disk, not this server's. A server
-  // newer than the addons it finds, as a checkout gets when a teammate moves the pin in a committed
-  // config and not the addons, was told to restart the editor, which loaded the same old code, and
-  // the restart's own answer said to restart again.
+  // What a restart would load is the project's addons on disk, not this server's, so a server newer
+  // than the addons it finds is not told to restart the editor.
   const restartAdvice =
     onDisk !== undefined && onDisk !== shippedDigest
       ? `The project's own addons are not this server's either, so a restart would load the same code again: run  ${runLine(currentRunner(), serverVersion, 'upgrade')}  in a shell in the project directory, which installs the ${serverVersion} addons, and editor_launch restart then picks them up.`
       : 'Restart it with editor_launch restart to pick this one up.';
-  // An editor no server opened restarts itself with a window, so one with none is refused without it.
   const restart = openedElsewhere
     ? `${restartAdvice} No server opened this editor, so that restart is refused while it has no window: pass hidden: false to accept one.`
     : restartAdvice;
@@ -86,20 +68,14 @@ export function addonMismatch(
   return `${both} ${restart}`;
 }
 
-/** A game that reports its runtime addon and could not read the markers that say what it is. */
 export function runtimeAddonUnknown(addon: { readonly version: string; readonly digest: string }): boolean {
   return addon.version === '' && addon.digest === '';
 }
 
 /**
- * Why a game is not asked anything, and what to do about it, when it runs a runtime addon other
- * than this server's. Undefined when it runs this server's or cannot say what it runs.
- *
- * The same question as `addonMismatch` asks of the editor, for the addon inside a game. A second
- * checkout of a project, a git worktree, carried a runtime addon three releases behind its server
- * and nothing said so: every runtime answer came from the old code, and the protocol, which is
- * all that was compared, had not moved. [param onDisk] is the digest the game's own project holds,
- * which is what the game loads the next time it starts.
+ * Why a game is not asked anything, and what to do, when it runs a runtime addon other than this
+ * server's. Undefined when it runs this server's or cannot say. [param onDisk] is the digest the
+ * game's own project holds, which it loads next start.
  */
 export function runtimeMismatch(
   pid: number,

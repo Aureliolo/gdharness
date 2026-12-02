@@ -1,16 +1,7 @@
 /**
- * The agent harnesses gdharness can wire itself into, and how each one spells a stdio server.
- *
- * There are hundreds of harnesses and one thing they agree on, which is that a server is a
- * command to spawn. The disagreement is only ever the file, the key and the shape, so this is a
- * table rather than an integration per harness.
- *
- * Every path here was read from that harness's own documentation. A guessed path is worse than no
- * row: it fails silently, in a file the reader then has to find themselves.
- *
- * JSON, TOML and YAML are all written rather than printed, because a block to paste is a step that
- * gets skipped or pasted into the wrong file. Each shape here was read from that harness's own
- * documentation too: a guessed shape writes a file that silently does nothing.
+ * The agent harnesses gdharness can wire itself into, and how each spells a stdio server.
+ * A table rather than an integration per harness. Every path and shape was read from the harness's own
+ * documentation, since a guessed one fails silently. JSON, TOML and YAML are all written, never printed.
  */
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -33,10 +24,8 @@ import { isRecord } from './records.js';
 import { gitCheckoutOf, gitTopOf } from './repository.js';
 import { currentRunner, type Runner, spawnFor } from './runner.js';
 
-/** What gdharness is called wherever it is registered. */
 export const SERVER_KEY = 'gdharness';
 
-/** The command a harness spawns, which is the same everywhere and is the point of publishing. */
 export interface Launch {
   readonly command: string;
   readonly args: readonly string[];
@@ -44,9 +33,8 @@ export interface Launch {
 }
 
 /**
- * The version is pinned rather than left as `latest` because the server and the addons it
- * installed into the project have to be the same version: `editor_status` reports a mismatch as
- * `addonIsStale`, and `latest` is how a project silently acquires one.
+ * Pinned, not `latest`: the server and the installed addons must match, and `editor_status` reports a
+ * mismatch as `addonIsStale`.
  */
 export function launchFor(
   version: string,
@@ -55,10 +43,8 @@ export function launchFor(
   runner: Runner = currentRunner(),
 ): Launch {
   const spawn = spawnFor(runner, version);
-  // The project as well, because a server that knows which one it serves can announce its editor
-  // bridge inside it, and an editor can then find that bridge wherever it landed. Without it the
-  // port is a number every project wants and one of them gets: two open at once and the second
-  // editor has no bridge at all.
+  // The project too, so the server can announce its editor bridge inside it. Without it two open projects
+  // race for one port and the second editor gets no bridge.
   return {
     command: spawn.command,
     args: spawn.args,
@@ -67,14 +53,11 @@ export function launchFor(
 }
 
 /**
- * The shape of one server entry.
- *
- * `plain` is what most of them took from Claude Desktop. `typed` is the same with the transport
- * named, which VS Code and Factory both document. opencode disagrees about every key.
+ * The shape of one server entry. `plain` is what most took from Claude Desktop, `typed` names the transport
+ * (VS Code and Factory), and opencode differs in every key.
  */
 export type Shape = 'plain' | 'typed' | 'opencode';
 
-/** A home-scoped path that is not in the same place on every platform. */
 interface PlatformPaths {
   readonly win32: HomePath;
   readonly darwin: HomePath;
@@ -85,74 +68,42 @@ interface PlatformPaths {
 type HomePath = string | { readonly appData: string };
 
 export interface Harness {
-  /** The flag that selects it, and what `setup` prints. */
   readonly id: string;
   readonly name: string;
-  /**
-   * Where the entry goes. Project wherever the harness has a project file: gdharness is
-   * per-project, since it carries that project's Godot path and installed its addons.
-   */
+  /** Project wherever the harness has a project file, since gdharness carries that project's Godot path. */
   readonly scope: 'project' | 'home';
-  /** Relative to the project, or to the home directory. */
   readonly file: string | PlatformPaths;
-  /** The top-level key the servers hang off. */
   readonly container: string;
   readonly shape: Shape;
   /**
-   * A directory under home that says this harness is on the machine, for a project-scoped one
-   * that this project has not used yet. Read only: nothing is ever written here. Set only where
-   * the harness documents the path, because a wrong marker offers somebody a harness they do not
-   * have.
+   * A home directory showing the harness is installed, for a project-scoped one not yet used here. Read only,
+   * and set only where documented, since a wrong marker offers a harness nobody has.
    */
   readonly home?: string;
-  /**
-   * The harness's own directory beside its config, for one whose config file sits at the root of
-   * the project or of the home directory and therefore has no parent of its own to look for.
-   */
+  /** The harness's own directory, for one whose config sits at the project or home root with no parent to look for. */
   readonly marker?: string;
-  /**
-   * Where this harness looks for skills, when the shared `.agents/skills` is not the whole story.
-   * Absent means it reads the shared directory and only that, which is true of most of them and is
-   * the reason there is one skill rather than one per harness.
-   */
+  /** Where it looks for skills when the shared `.agents/skills` is not all. Absent means the shared one only. */
   readonly skills?: {
-    /** Its own directory, relative to the project. */
     readonly dir: string;
     /** Whether it reads the shared directory as well. False means its own is the only one. */
     readonly shared: boolean;
   };
-  /** For a harness whose config is TOML: the block to write, and how to find an older one. */
   readonly toml?: TomlEntry;
-  /** For a harness whose config is YAML: the key path our entry sits at, and the entry. */
   readonly yaml?: {
     readonly path: readonly string[];
     readonly entry: (launch: Launch) => Record<string, unknown>;
   };
-  /**
-   * What the reader still has to do themselves, for a harness that will not take our word for it.
-   * Named rather than glossed over: a trust prompt nobody mentions is an install that looks done
-   * and answers nothing.
-   */
+  /** What the reader must still do themselves, such as a trust prompt, which would otherwise look done and answer nothing. */
   readonly manual?: string;
-  /**
-   * What to put in the file by hand, for a harness whose file is documented but whose shape is
-   * not. Shown rather than guessed at: writing an invented key produces a config that parses,
-   * loads, and does nothing.
-   */
+  /** What to put in the file by hand, when the file is documented but its shape is not. A guessed key parses and does nothing. */
   readonly snippet?: (launch: Launch) => string;
 }
 
-/** A TOML array of strings, which is the one value shape every one of these files needs. */
 function tomlArray(values: readonly string[]): string {
   return `[${values.map((value) => `"${value}"`).join(', ')}]`;
 }
 
-/**
- * The environment as an inline table rather than its own `[x.env]` header.
- *
- * Both are valid TOML and mean the same thing. Inline keeps our entry one contiguous block, which
- * is what lets it be found and replaced without touching the tables around it.
- */
+/** Inline, not a `[x.env]` header, so our entry stays one contiguous block that can be replaced without touching others. */
 function tomlEnv(launch: Launch): string {
   const pairs = Object.entries(launch.env).map(([name, value]) => `${name} = "${value}"`);
   return `env = { ${pairs.join(', ')} }`;
@@ -162,7 +113,6 @@ function jsonSnippet(launch: Launch, container: string, shape: Shape): string {
   return JSON.stringify({ [container]: { [SERVER_KEY]: entryFor(shape, launch) } }, null, 2);
 }
 
-/** Everything that shows up on a config path we can name exactly. */
 export const HARNESSES: readonly Harness[] = [
   // Four harnesses read this one file, so writing it once serves all of them.
   {
@@ -449,7 +399,7 @@ export const HARNESSES: readonly Harness[] = [
     },
   },
   {
-    // Cline keeps rules, skills, hooks and agents per project but not servers: cline/cline#2418.
+    // Cline keeps rules, skills, hooks and agents per project but not servers.
     id: 'cline',
     name: 'Cline',
     scope: 'home',
@@ -582,7 +532,6 @@ export const HARNESSES: readonly Harness[] = [
   // documented well enough to write or to print, and a guess would fail in a file nobody can find.
 ];
 
-/** Roaming application data, which is where Windows keeps what other platforms put under home. */
 function appDataRoot(): string {
   return process.env['APPDATA'] ?? join(homedir(), 'AppData', 'Roaming');
 }
@@ -591,7 +540,6 @@ function homePath(path: HomePath): string {
   return typeof path === 'string' ? join(homedir(), path) : join(appDataRoot(), path.appData);
 }
 
-/** The harness's file for this platform, relative to wherever its scope puts it. */
 function fileFor(harness: Harness, platform: NodeJS.Platform = process.platform): string | HomePath {
   if (typeof harness.file === 'string') {
     return harness.file;
@@ -603,7 +551,6 @@ function fileFor(harness: Harness, platform: NodeJS.Platform = process.platform)
       : harness.file.linux;
 }
 
-/** Where a harness's config actually is, for a given project. */
 export function configPath(harness: Harness, projectPath: string): string {
   const file = fileFor(harness);
   if (harness.scope !== 'project') {
@@ -615,7 +562,6 @@ export function configPath(harness: Harness, projectPath: string): string {
   return join(projectPath, file);
 }
 
-/** The path as it should be read by a person, which for a home-scoped harness is not absolute. */
 export function displayPath(harness: Harness, platform: NodeJS.Platform = process.platform): string {
   const file = fileFor(harness, platform);
   if (typeof file !== 'string') {
@@ -628,14 +574,8 @@ export function displayPath(harness: Harness, platform: NodeJS.Platform = proces
 const OURS: ReadonlySet<string> = new Set(['GODOT_PATH', 'GDHARNESS_PROJECT']);
 
 /**
- * The environment for the entry: whatever was already there, with the two the install owns over it.
- *
- * This block was rebuilt from nothing on every write, so an upgrade dropped anything a person had
- * put in it. The three that matter are `GDHARNESS_BRIDGE_PORT`, `GDHARNESS_LSP_PORT` and
- * `GDHARNESS_DAP_PORT`, and they are the worst ones to lose: nobody sets them until they already
- * have a port conflict, so the config that loses them is the one that needed them, and it loses
- * them to an upgrade that reported success. Reported from a project holding all three, where the
- * next editor would have come back on the defaults and collided with the project they avoided.
+ * The entry's environment: what was there, with the two variables the install owns written over it. Keeping the
+ * rest matters most for the port variables, which nobody sets until they have a conflict.
  */
 function environmentFor(launch: Launch, held: unknown): Record<string, string> {
   const kept: Record<string, string> = {};
@@ -650,12 +590,8 @@ function environmentFor(launch: Launch, held: unknown): Record<string, string> {
 }
 
 /**
- * The server entry, in the shape the harness reads it in, built onto [param held] where there is
- * one already.
- *
- * What the install decides is written over: the command and the arguments carry the version, which
- * is the whole of what an upgrade is for. Everything else on the entry stays where it was, for the
- * same reason [method merged] leaves the rest of the file alone.
+ * The server entry in the harness's shape, built onto [param held]. The command and arguments carry the version
+ * and are written over. Everything else stays, as in [method merged].
  */
 export function entryFor(shape: Shape, launch: Launch, held?: unknown): Record<string, unknown> {
   const before: Record<string, unknown> = isRecord(held) ? { ...held } : {};
@@ -668,8 +604,7 @@ export function entryFor(shape: Shape, launch: Launch, held?: unknown): Record<s
       enabled: true,
     };
   }
-  // A reader that sees the transport named is never left guessing which one was meant, and both
-  // harnesses using this shape document it.
+  // Naming the transport leaves no guessing, and both harnesses on this shape document it.
   return {
     ...before,
     ...(shape === 'typed' ? { type: 'stdio' } : {}),
@@ -679,12 +614,7 @@ export function entryFor(shape: Shape, launch: Launch, held?: unknown): Record<s
   };
 }
 
-/**
- * The harness's config with gdharness in it, built from whatever was already there.
- *
- * Anything the file already held is kept, including other servers and any key this does not know
- * about: a harness config is the user's file that gdharness is a guest in.
- */
+/** The harness's config with gdharness in it. Anything already there stays, other servers and unknown keys included. */
 function merged(existing: unknown, harness: Harness, launch: Launch): Record<string, unknown> {
   const root: Record<string, unknown> = isRecord(existing) ? { ...existing } : {};
   const held = root[harness.container];
@@ -694,40 +624,29 @@ function merged(existing: unknown, harness: Harness, launch: Launch): Record<str
   return root;
 }
 
-/** What a harness is by its flag, or nothing if no such harness is known. */
 export function harnessById(id: string): Harness | undefined {
   return HARNESSES.find((harness) => harness.id === id);
 }
 
 /**
- * The harnesses already set up inside this project, which are the only ones written without being
- * asked. Everything they write is a file in the project directory, so installing gdharness into
- * one project changes nothing outside it.
- *
- * A harness's own directory counts as much as its config file, because one that has been opened
- * once has a directory and may not have a config until something writes one.
+ * The harnesses already set up inside this project, the only ones written unasked, since everything they write
+ * is in the project directory. Their own directory counts too, since one opened once may have no config yet.
  */
 export function detect(projectPath: string): readonly Harness[] {
   return HARNESSES.filter((harness) => harness.scope === 'project' && present(harness, projectPath));
 }
 
 /**
- * The machine-wide harnesses on this computer, which are named and never written to unasked.
- *
- * These are the ones with no project-level config at all, so wiring them up means writing outside
- * the project, and that is the reader's call rather than a side effect of installing one project.
+ * The machine-wide harnesses on this computer, named and never written to unasked, since wiring them means writing
+ * outside the project.
  */
 export function detectGlobal(projectPath: string): readonly Harness[] {
   return HARNESSES.filter((harness) => harness.scope === 'home' && present(harness, projectPath));
 }
 
 /**
- * Whether this harness is set up where its config would go.
- *
- * The config file counts, and so does the harness's own directory, because one that has been
- * opened has a directory before anything writes a server into it. The directory only counts when
- * it belongs to the harness: for a config that sits at the project root, the parent is the project
- * itself, and taking that as evidence would find every harness in every project.
+ * Whether the harness is set up where its config would go: the config file, or its own directory, which exists
+ * before any server is written. A project-root config's parent is the project itself, which is no evidence.
  */
 function present(harness: Harness, projectPath: string): boolean {
   const path = configPath(harness, projectPath);
@@ -742,7 +661,6 @@ function present(harness: Harness, projectPath: string): boolean {
   return harness.marker !== undefined && existsSync(join(root, harness.marker));
 }
 
-/** Why a harness is worth asking about. */
 type Reason =
   /** Already configured in this project, so writing it is finishing what is there. */
   | 'configured'
@@ -757,11 +675,8 @@ export interface Candidate {
 }
 
 /**
- * Every harness worth offering, and why.
- *
- * Detection by project config alone misses the case somebody actually has: the harness is
- * installed, this project is new, and there is nothing to find yet. Its home directory answers
- * that, and is only ever read.
+ * Every harness worth offering, and why. Config alone misses the installed harness in a new project, so its home
+ * directory is read too.
  */
 export function candidates(projectPath: string): readonly Candidate[] {
   const found: Candidate[] = [];
@@ -781,7 +696,6 @@ export function candidates(projectPath: string): readonly Candidate[] {
   return found;
 }
 
-/** One file, and every harness that reads it. */
 export interface Group {
   readonly path: string;
   readonly harnesses: readonly Harness[];
@@ -789,12 +703,7 @@ export interface Group {
   readonly writer: Harness;
 }
 
-/**
- * The harnesses collapsed to one entry per file they share.
- *
- * Four harnesses read `.mcp.json`, so writing it once and naming all four is both less work and a
- * truer report than writing the same bytes four times.
- */
+/** The harnesses collapsed to one entry per file they share, so `.mcp.json` is written once and reported for all. */
 export function groupByFile(harnesses: readonly Harness[], projectPath: string): readonly Group[] {
   const groups = new Map<string, { path: string; harnesses: Harness[]; writer: Harness }>();
   for (const harness of harnesses) {
@@ -814,8 +723,8 @@ export interface Removed {
   readonly harness: Harness;
   readonly path: string;
   /**
-   * `removed` took our entry out, `deleted` took the file with it because nothing else was in it,
-   * `absent` found nothing of ours, and `manual` is a file we cannot edit and must describe.
+   * `removed` took our entry out, `deleted` took the file too since nothing else was in it, `absent` found nothing,
+   * `manual` is a file we cannot edit.
    */
   readonly action: 'removed' | 'deleted' | 'absent' | 'manual';
   /** For `manual`, the command that removes it, when the harness documents one. */
@@ -823,11 +732,8 @@ export interface Removed {
 }
 
 /**
- * Whether this harness already has a gdharness entry, whatever version it pins.
- *
- * What an upgrade goes by: a config with our entry in it is one we wrote and may rewrite, and a
- * config without one is a harness the reader never asked us to touch. A file we can only print a
- * snippet for cannot be read back either, so it answers false and is named instead.
+ * Whether the harness already has a gdharness entry, whatever version it pins: what an upgrade goes by. A file we
+ * can only print a snippet for cannot be read back, so it answers false.
  */
 export function registered(harness: Harness, projectPath: string): boolean {
   const path = configPath(harness, projectPath);
@@ -855,20 +761,9 @@ export function registered(harness: Harness, projectPath: string): boolean {
 }
 
 /**
- * The engine path this project's own configuration already records, or null for none.
- *
- * gdharness writes `GODOT_PATH` into every entry it makes, because a harness spawns the server
- * with no environment of its own. So a project that has been set up carries a record of where its
- * engine is, and for one whose engine is vendored under the project root and deliberately kept off
- * PATH, that record is the only one there is. Asking somebody to re-supply a value the command is
- * about to copy through unchanged is asking them to retype what it is holding.
- *
- * Project-scoped configs only. A machine-wide one may have been written for somebody else's
- * project, and an engine path taken from there is another project's engine.
- *
- * The entry has to be readable as JSON, which is what gdharness reads back everywhere else here.
- * A TOML or YAML config is written and never re-read, so a project with only one of those falls
- * through to the ordinary search rather than being guessed at.
+ * The engine path the project's own configuration already records, or null. A vendored engine kept off PATH is
+ * recorded nowhere else. Project-scoped JSON configs only: a machine-wide one may be another project's, and
+ * TOML and YAML are never re-read.
  */
 export function recordedEnginePath(projectPath: string): string | null {
   for (const harness of HARNESSES) {
@@ -876,8 +771,7 @@ export function recordedEnginePath(projectPath: string): string | null {
       continue;
     }
     const named = reach(entryEnvironment(harness, projectPath), 'GODOT_PATH');
-    // Relative to the project, where the harness starts the server that reads it. An absolute one
-    // as written, for the same reason as GODOT_PATH itself.
+    // Relative to the project, where the harness starts the server. An absolute one as written, as for GODOT_PATH.
     const path =
       typeof named !== 'string' || named === ''
         ? null
@@ -892,14 +786,8 @@ export function recordedEnginePath(projectPath: string): string | null {
 }
 
 /**
- * The same project in the main checkout, when [param projectPath] is in a linked git worktree, or
- * null.
- *
- * A worktree is a second checkout of one repository, and its untracked files are its own: an
- * engine vendored under the main checkout's root, and the config naming it, are not there. An
- * upgrade in one refused for want of an engine while the main checkout's config named the pinned
- * one. The worktree's `.git` is a file pointing at its entry under the main repository's `.git`,
- * and that entry's `commondir` points at the main `.git` itself.
+ * The main checkout of [param projectPath] when it is in a linked git worktree, or null. A worktree's untracked
+ * files are its own, so a vendored engine is not there. Its `.git` file points at an entry whose `commondir` is the main `.git`.
  */
 export function mainCheckoutOf(projectPath: string): string | null {
   const found = gitCheckoutOf(projectPath);
@@ -916,13 +804,9 @@ export function mainCheckoutOf(projectPath: string): string | null {
 }
 
 /**
- * The same project in every linked git worktree of the main checkout [param projectPath] is in,
- * the other way round from [method mainCheckoutOf]: none when it is not in a main checkout.
- *
- * Each worktree's untracked addons are its own, so an upgrade of the main checkout never reaches
- * them: game-b's worktree stayed on 1.1.32 while the main checkout was on 1.2.4, with nothing
- * saying so. Git lists each linked worktree under the main `.git`'s `worktrees`, with a `gitdir`
- * naming the worktree's own `.git` file, absolute or relative to that entry.
+ * Every linked git worktree of the main checkout [param projectPath] is in, or none. Each worktree's untracked addons
+ * are its own, so an upgrade of the main checkout never reaches them. Git lists them under `worktrees`, each with a
+ * `gitdir` naming its `.git` file, absolute or relative to that entry.
  */
 export function worktreeCheckoutsOf(projectPath: string): string[] {
   const top = gitTopOf(projectPath);
@@ -946,10 +830,7 @@ export function worktreeCheckoutsOf(projectPath: string): string[] {
   });
 }
 
-/**
- * The environment block of our entry in [param harness]'s config, or undefined when there is no
- * entry or it cannot be read back: a TOML or YAML config is written and never re-read here.
- */
+/** The environment block of our entry, or undefined when there is none or it cannot be read back. */
 function entryEnvironment(harness: Harness, projectPath: string): unknown {
   if (harness.toml || harness.yaml || harness.snippet) {
     return undefined;
@@ -969,29 +850,19 @@ function entryEnvironment(harness: Harness, projectPath: string): unknown {
 }
 
 /**
- * The project our entry in [param harness]'s config serves, or null when it names none or cannot
- * be read back.
- *
- * Asked of a machine-wide config before it is rewritten for [param projectPath]: the entry there
- * serves every project the harness opens, and one written for another project and rewritten for
- * this one sends that project's sessions to a server serving this one.
+ * The project our entry serves, or null. Asked of a machine-wide config before rewriting it, since an entry written
+ * for another project would send that project's sessions to a server serving this one.
  */
 export function servedProject(harness: Harness, projectPath: string): string | null {
   const named = reach(entryEnvironment(harness, projectPath), 'GDHARNESS_PROJECT');
   return typeof named === 'string' && named !== '' ? named : null;
 }
 
-/** One key of a value that may be anything at all, which is what a config file is until read. */
 function reach(held: unknown, key: string): unknown {
   return isRecord(held) ? held[key] : undefined;
 }
 
-/**
- * gdharness taken back out of one harness's configuration.
- *
- * Only our own key is touched. A file that held other servers keeps them and stays. One that held
- * nothing but gdharness is removed, because a file we created and then emptied is litter.
- */
+/** Takes gdharness out of one harness's config. Only our key is touched, and a file left empty is removed. */
 export function disconnect(harness: Harness, projectPath: string): Removed {
   const path = configPath(harness, projectPath);
   if (!existsSync(path)) {
@@ -1053,47 +924,23 @@ export interface Written {
   readonly command?: readonly string[];
   readonly snippet?: string;
   /**
-   * What launched gdharness before this write, when the write moved it. Absent when it did not.
-   *
-   * An install always writes the command and the arguments, because they carry the version and
-   * that is what an upgrade is. So it also replaces one somebody set by hand, and "updated
-   * .mcp.json" says nothing about that: the failure it hides is a session going on running a
-   * different server from the one somebody chose, under a success message.
+   * What launched gdharness before this write, when the write moved it. An install overwrites a command set by hand,
+   * so the success message would hide a session running a different server than chosen.
    */
   readonly wasLaunchedBy?: string;
 }
 
-/** What an upgrade managed to do to the harness configs it found. */
 interface Repinned {
-  /** The launch lines it replaced, one per config that held something else. */
   readonly moved: readonly string[];
-  /** How many configs it wrote, whether or not the line inside them changed. */
   readonly written: number;
   /** How many harnesses were handed back a command or a snippet, because this cannot write them. */
   readonly byHand: number;
 }
 
 /**
- * The second thing an upgrade cannot do for you, said off what the config actually held.
- *
- * Off [param repinned].moved, the launch lines this install replaced, rather than off the addon
- * version that was there before, and that is the whole of what was wrong with it. The two agree only
- * while a gdharness install is the thing that wrote the config: a command somebody set by hand, a
- * local build most of all, makes the addon version a number about the addons and not about the
- * server the harness spawned. Reported from a project running gdharness out of a working tree, where
- * the note named a version that appeared nowhere in its config.
- *
- * Nothing moved means there is nothing it can honestly name, so it says less rather than guessing:
- * what a harness is running is whichever server it spawned when the session started, and no process
- * can see into another one. The instruction is the same either way, which is exactly why a wrong
- * number here could have sat for good.
- *
- * An empty `moved` is three states and not one, and only the middle one has a config in it that
- * names this version: a config was rewritten and already held this exact line, or nothing was
- * written because the harnesses found here print a command instead, or nothing here names gdharness
- * at all. Telling the last two that their config already named this version contradicts the lines
- * printed above it and sends a caller to reconnect something that would come back on the same
- * server, since there is no config for the reconnect to read.
+ * The note after an upgrade, said off [param repinned].moved, the launch lines this install replaced, not off the
+ * previous addon version: a hand-set command makes that version say nothing about the spawned server. An empty
+ * `moved` is three states (already this line, only commands printed, no config here), so it says less than it could.
  */
 export function harnessNote(
   repinned: Repinned,
@@ -1106,9 +953,8 @@ export function harnessNote(
     repinned.byHand === 0
       ? ''
       : `\n     ${repinned.byHand === 1 ? 'One harness above was' : `${repinned.byHand} harnesses above were`} handed a command to run instead. Run it too.`;
-  // What is running is read from the server's own announcement for the project, when a live one has
-  // made one. The config's previous line is what the harness would spawn next, not what it spawned:
-  // after two upgrades without a reconnect it named a version that had never run (#622).
+  // Read from the server's own announcement when a live one exists: the config's previous line is what would spawn
+  // next, not what ran.
   const serving =
     running === null
       ? '     No gdharness server is announcing itself for this project, so which one your harness\n' +
@@ -1150,7 +996,6 @@ export function harnessNote(
   );
 }
 
-/** How a held entry says gdharness is launched, or nothing when it does not say. */
 function launchedBy(entry: unknown): string | undefined {
   if (!isRecord(entry)) {
     return undefined;
@@ -1163,12 +1008,7 @@ function launchedBy(entry: unknown): string | undefined {
   return said.length === 0 ? undefined : said.join(' ');
 }
 
-/**
- * gdharness put into one harness's configuration.
- *
- * A malformed config is left alone rather than replaced: the file belongs to the harness, and
- * discarding it because it did not parse would be the worst possible reading of "install".
- */
+/** gdharness put into one harness's config. A malformed config is left alone, since the file belongs to the harness. */
 export function connect(harness: Harness, projectPath: string, launch: Launch): Written {
   const path = configPath(harness, projectPath);
   if (harness.snippet !== undefined) {
@@ -1208,19 +1048,13 @@ export function connect(harness: Harness, projectPath: string, launch: Launch): 
   return was === undefined || was === now ? written : { ...written, wasLaunchedBy: was };
 }
 
-/** One file written, and the one line that says whether it was new. */
 function put(harness: Harness, path: string, contents: string, already: boolean): Written {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, contents, 'utf8');
   return { harness, path, action: already ? 'replaced' : 'written' };
 }
 
-/**
- * One entry taken out of a file that is not JSON.
- *
- * Unchanged means there was nothing of ours in it. Emptied means the file held only our entry, and
- * a file we created and then emptied is litter.
- */
+/** One entry taken out of a non-JSON file. Emptied means the file held only our entry. */
 function taken(harness: Harness, path: string, held: string, stripped: string): Removed {
   if (stripped === held) {
     return { harness, path, action: 'absent' };

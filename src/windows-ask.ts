@@ -3,27 +3,13 @@ import process from 'node:process';
 import { type ChildProcessWithoutNullStreams, spawnHidden } from './spawn.js';
 
 /**
- * One PowerShell for every question this process asks Windows about processes.
- *
- * Windows keeps parent links, start times and command lines out of reach of anything but a query,
- * and the query is PowerShell's. Asked in a PowerShell of its own each time, every question paid
- * for the interpreter starting: about 800 ms on an idle machine, and on one with every core taken
- * past the fifteen seconds a listing is given, so a stop asked to end a bench's workers ended none
- * of them while the bench was loading the machine. Inside a PowerShell already running, the whole
- * listing took about 150 ms on that same machine.
- *
- * The helper reads one question per line and answers each on one line, and it ends when its input
- * does: a server killed without warning closes the pipe on its way out, and the helper goes with it.
- * The runtime ends it as well, since both runtimes put a child that is not detached in a job object
- * that ends with the parent. Nothing about it keeps this process alive except a question waiting
- * for its answer.
+ * One PowerShell for every question this process asks Windows about processes. A PowerShell per question cost about 800 ms idle, and past the listing's fifteen seconds under full load.
+ * The helper reads one question per line, answers each on one line, and ends when its input does, so a killed server takes it along.
+ * Nothing about it keeps this process alive except a question waiting for its answer.
  */
 
-// UTF-8 out, because Windows PowerShell writes a pipe in the console's code page: a command line
-// with a character outside ASCII arrived read as UTF-8 with that character replaced, `Müller` as
-// `M�ller`, and no comparison against the project path or the engine path could match it. Measured
-// on this machine, where a process carries a 0x81 in its command line. The questions go in as
-// base64 of UTF-8 and the answers come out the same way, so a line break in either is not a frame.
+// UTF-8 out, because Windows PowerShell writes a pipe in the console's code page, which garbles a non-ASCII command line so no path comparison matches it.
+// Questions and answers go as base64 of UTF-8, so a line break in either is not a frame.
 const SCRIPT = [
   '[Console]::OutputEncoding = [Text.Encoding]::UTF8',
   '$in = [Console]::In',
@@ -77,10 +63,7 @@ let helperSpawnedAt = 0;
 let helperAnswered = false;
 let next = 1;
 /**
- * The question out now, and the ones waiting behind it. One at a time, because PowerShell answers
- * one at a time and a budget has to measure the question rather than the queue: timed from when it
- * was asked, a reading given six seconds behind a listing that took ten would run out while it
- * waited, and ending the helper for it would take the listing with it.
+ * The question out now, and the ones waiting behind it. One at a time, because PowerShell answers one at a time and a budget has to measure the question rather than the queue.
  */
 let out: Asked | null = null;
 const queued: Question[] = [];
@@ -127,10 +110,8 @@ function running(): ChildProcessWithoutNullStreams {
       '-EncodedCommand',
       Buffer.from(SCRIPT, 'utf16le').toString('base64'),
     ],
-    // In the temporary directory rather than the server's, which is usually somebody's project.
-    // Windows PowerShell saves its module cache under the profile's local application data, and
-    // when that folder does not resolve it saves it relative to where it runs: a server given a
-    // fresh USERPROFILE left a Microsoft directory in the directory it was started in.
+    // In the temporary directory rather than the server's, which is usually somebody's project: Windows PowerShell saves its module cache relative to where it runs
+    // when the profile's local application data does not resolve.
     { cwd: tmpdir() },
   );
   // Per helper: the unfinished end of an ended helper's answer must not join the next one's line.

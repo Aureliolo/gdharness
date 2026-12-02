@@ -1,6 +1,5 @@
 extends SceneTree
-## The global classes this engine process knows, which it read from the class cache at startup
-## and from nothing else: the way to tell whether a rebuilt cache is one the engine accepts.
+## The global classes this engine process read from the class cache at startup and nothing else.
 
 
 func _init() -> void:

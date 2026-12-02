@@ -1,11 +1,7 @@
 /**
- * A file written whole or not at all, for the notes one process writes while others read them.
- *
- * Written in place, a note is empty between the truncate and the write, and a reader landing there
- * reads no note: measured on Windows, about one read in twelve that overlapped a rewrite failed to
- * parse. A server reading no run note can take a running game for none and start a second beside
- * it. So the text goes to a file of its own and is renamed over the note, which a reader sees as one
- * step.
+ * A file written whole or not at all, for notes one process writes while others read them.
+ * Written in place, a note is empty between truncate and write, and a reader landing there reads no note and may start a second game beside a running one.
+ * So the text goes to a file of its own and is renamed over the note, which a reader sees as one step.
  */
 
 import { readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -66,12 +62,8 @@ const HELD_FILE_RETRY_MS = 10;
 const HELD_BY_A_READER = new Set(['EPERM', 'EACCES', 'EBUSY']);
 
 /**
- * The text of [param path], waiting out a moment in which another process holds it shut, or null
- * when there is no such file.
- *
- * The editor rewrites the class cache at the end of every scan, and on Windows an open landing on
- * that write is refused with EBUSY: a script_edit read the cache as the editor's scan of the edit
- * wrote it, and the call ended in a crash report.
+ * The text of [param path], waiting out a moment in which another process holds it shut, or null when there is no such file.
+ * The editor rewrites the class cache at the end of every scan, and on Windows an open landing on that write is refused with EBUSY.
  */
 export function readWhole(path: string): string | null {
   return waitedOutSync(() => readAttempt(path));
@@ -89,10 +81,8 @@ export async function readWholeAsync(path: string): Promise<string | null> {
 type Attempt<T> = { readonly done: T } | { readonly held: () => T };
 
 /**
- * Tries [param attempt] until it answers or [constant HELD_FILE_MS] has passed, sleeping the thread
- * between tries. For a caller that has to answer at once: a process exit, a synchronous API. The
- * wait is counted from [param began], which a caller that finished other calls first sets to its
- * own start, so those calls and its own share one wait.
+ * Tries [param attempt] until it answers or [constant HELD_FILE_MS] has passed, sleeping the thread between tries, for a caller that must answer at once.
+ * [param began] lets a caller that finished other calls first share one wait with them.
  */
 function waitedOutSync<T>(attempt: () => Attempt<T>, began = Date.now()): T {
   const until = began + HELD_FILE_MS;
@@ -150,13 +140,8 @@ function readAttempt(path: string): Attempt<string | null> {
 }
 
 /**
- * Writes [param text] to [param path] whole, and answers whether it did. A write that did not leaves
- * the file as it was.
- *
- * Windows refuses to rename over a file another process has open, and every note here is opened by
- * whichever server asks about it, so a refusal is waited out for a moment. What still fails is
- * answered rather than thrown, because some writers cannot afford a throw: the keeper is one, where
- * a throw ends it and the run it holds goes on with nobody holding it.
+ * Writes [param text] to [param path] whole, and answers whether it did. A write that did not leaves the file as it was.
+ * Windows refuses to rename over a file another process has open, so a refusal is waited out. A failure is answered rather than thrown, because a throw would end the keeper.
  */
 export function writeWhole(path: string, text: string): boolean {
   const began = Date.now();
@@ -174,12 +159,8 @@ export function writeWholeAsync(path: string, text: string): Promise<boolean> {
 }
 
 /**
- * Replaces [param path] with what [param change] makes of its text, read once the call's turn has
- * come, and answers whether it did. Null from [param change] leaves the file as it is, and so does
- * a read that a reader holding the file shut refuses for the whole wait.
- *
- * For a caller that writes from what the note holds. Read ahead of its turn, the text misses what a
- * call still waiting on a reader goes on to write, and the write puts the older note back.
+ * Replaces [param path] with what [param change] makes of its text, read once the call's turn has come. Null from [param change] leaves the file as it is.
+ * Read ahead of its turn, the text would miss what a waiting call goes on to write, and the write would put the older note back.
  */
 export function changeWholeAsync(
   path: string,
@@ -225,12 +206,8 @@ export function notesInTurn(): number {
 }
 
 /**
- * Runs the call that begins with [param first] once every call made on [param path] before it has
- * its answer, and answers what it does: tried on a timer until it answers or its wait is spent, as
- * it would be alone.
- *
- * A write that waited on a reader beside a later call on the note landed after that call when the
- * reader let go. A note cleared meanwhile came back, and a lock given back was made again.
+ * Runs the call that begins with [param first] once every call made on [param path] before it has its answer, tried on a timer until it answers or its wait is spent.
+ * Without the order, a write that waited on a reader could land after a later call, bringing back a cleared note or a given-back lock.
  */
 function inTurnOn<T>(path: string, first: () => Step<T>): Promise<T> {
   return new Promise<T>((answer, refuse) => {
@@ -248,10 +225,8 @@ function inTurnOn<T>(path: string, first: () => Step<T>): Promise<T> {
 }
 
 /**
- * The key the calls waiting on [param path] are held under, however the first of them spelled it, or
- * undefined when none is waiting. Two spellings of one file are judged as two spellings of one
- * project are: a breakpoint written under the path a caller typed is cleared under the one the
- * editor reports.
+ * The key the calls waiting on [param path] are held under, however the first of them spelled it, or undefined when none is waiting.
+ * Two spellings of one file are judged as two spellings of one project are.
  */
 function waitingKeyOf(path: string): string | undefined {
   if (turns.has(path)) {
@@ -379,10 +354,7 @@ function renameAttempt(partial: string, path: string): Attempt<boolean> {
 
 /**
  * Removes [param path], waiting out a reader that holds it open, and answers whether it is gone.
- *
- * Python opens a file without delete sharing, and Windows will not remove a file opened so: the
- * games' tools read the slot locks and the wait marks every half second, and a lock left behind by
- * a removal that landed on such a read names a live holder and keeps its slot for the whole run.
+ * Python opens a file without delete sharing and Windows will not remove one so opened, and a lock left by a failed removal keeps its slot for the whole run.
  */
 export function removeWhole(path: string): boolean {
   const began = Date.now();

@@ -19,21 +19,13 @@ import { checkedProject, containProjectFiles } from './project-checks.js';
 import { PATH_SOLUTIONS } from './refusals.js';
 import { rebuildClassCache } from './reload.js';
 
-/**
- * The argument naming the class each editor tool makes, which may be a class_name a project script
- * declares.
- */
 const TYPE_ARGUMENTS: Readonly<Record<string, string>> = {
   add_node: 'nodeType',
   create_resource: 'resourceType',
   create_scene: 'rootNodeType',
 };
 
-/**
- * The editor commands that follow a node into the scenes naming it, or save a file the scene keeps
- * beside it, which are handed the project's links out as `linksOut`. The addon cannot tell a link
- * from a folder, and writes nothing behind one.
- */
+/** Handed the project's links out as `linksOut`, since the addon cannot tell a link from a folder and writes nothing behind one. */
 const LINKS_OUT_COMMANDS: ReadonlySet<string> = new Set([
   'delete_node',
   'reparent_node',
@@ -45,14 +37,9 @@ const LINKS_OUT_COMMANDS: ReadonlySet<string> = new Set([
     .map(([command]) => command),
 ]);
 
-/** The arguments of a writing call that name a file it writes, apart from the ones it only reads. */
 const WRITTEN_FILE_ARGUMENTS: readonly string[] = ['scenePath', 'resourcePath', 'newPath', 'newScenePath'];
 
-/**
- * The arguments of [param command] that name a file it writes, none for a call that [param effect]
- * says only reads. A save to a `newPath` only reads the scene it copies, so that one is judged by
- * `newPath` alone.
- */
+/** A save to a `newPath` only reads the scene it copies, so that one is judged by `newPath` alone. */
 function writtenFilesOf(
   command: string,
   args: OperationParams,
@@ -67,16 +54,9 @@ function writtenFilesOf(
 }
 
 /**
- * scene_tree and resource_edit read, which only read a file: through the editor serving the
- * project when there is one, so the answer says whether it holds unsaved changes, and otherwise by
- * a headless engine running the editor's own read on the file.
- *
- * An editor this server opened is waited for first, since one importing the project as it starts
- * is no engine to boot a second beside. One that never connects leaves the file to read all the
- * same.
- *
- * A file inside the project is handed to the engine in the disk's spelling, and one behind a link
- * out as the caller wrote it, so it is read where the link leads.
+ * scene_tree and resource_edit read: through the editor when one serves the project, so the answer
+ * says whether it holds unsaved changes, else by a headless engine. An editor this server opened is
+ * waited for first. A file behind a link out is handed over as the caller wrote it.
  */
 export async function readFromFile(
   server: GodotServer,
@@ -101,8 +81,6 @@ export async function readFromFile(
   if (!where.ok) {
     return server.createErrorResponse(where.reason);
   }
-  // The engine opens a file inside the project by the spelling the disk holds, and what lies behind
-  // a link out has no place in the project, so it is handed over as written.
   const file = resourcePathOf(projectPath, where.absolutePath) ?? `res://${where.relativePath}`;
   const outcome = await headlessOperation(server, operation, paramsFor(file), projectPath);
   if (!outcome.ok) {
@@ -117,17 +95,9 @@ export async function readFromFile(
 }
 
 /**
- * A scene or resource tool: through the editor when one serves the project, and otherwise the
- * editor addon's own tool run by a headless engine, which answers in the same shape. The engine
- * runs every script, as the editor does not, so the tools put back what scripts change there
- * (see headless_check.gd) and refuse what they cannot put back.
- *
- * An editor of the project that is running and has not reached this server holds its own copy of
- * any scene it has open, and a save there would put back what the engine wrote, so a write is
- * refused until that editor connects.
- *
- * A write to a file that leads out of the project through a link is refused before either is
- * asked, since the call describes what is written.
+ * A scene or resource tool: through the editor when one serves the project, else the addon's tool
+ * run by a headless engine, which puts back what scripts change (see headless_check.gd). A write
+ * is refused while a running editor has not reached this server, and behind a link out.
  */
 export async function viaEditorOrEngine(
   server: GodotServer,
@@ -185,11 +155,6 @@ export async function viaEditorOrEngine(
   return target?.ok === true ? await inTurnFor(projectPath, target.absolutePath, run) : await run();
 }
 
-/**
- * The refusal of a write to a file that leads out of the project through a link, or null. Each of
- * [param names] that [param args] gives is judged by where its file really is, and the first
- * refused is answered. A file that is not there yet is judged by the folder it would land in.
- */
 export function writtenOutThroughALink(
   server: GodotServer,
   projectPath: string,
@@ -209,7 +174,6 @@ export function writtenOutThroughALink(
   return null;
 }
 
-/** An editor tool asked of the editor serving the project, with the note a class missing from the cache calls for. */
 async function editorToolThroughTheEditor(
   server: GodotServer,
   projectPath: string,
@@ -218,19 +182,13 @@ async function editorToolThroughTheEditor(
 ): Promise<ToolResponse> {
   const { command, askedAs, effect, typeName } = asking;
   const answered = await handleViaBridge(server, command, args, askedAs);
-  // The editor's class list is the one its last scan wrote to the cache, so the cache lacking a
-  // class a script declares is why the editor called it no class at all.
   if (answered.isError === true && declaredButUncached(projectPath, typeName) !== null) {
     answered.content.push({ type: 'text', text: uncachedClassNote([typeName]) });
   }
   return server.byTheEditor(answered, effect);
 }
 
-/**
- * A scene saved as the editor holds it, which only an editor can do: its @tool scripts and layout
- * are in the file only when the editor made them. Never handed to a headless engine, whose save
- * would be the file's, so with no editor the call is refused and says what opens one.
- */
+/** Only an editor saves a scene as it holds it, so with none the call is refused and says what opens one. */
 export async function saveFromTheEditor(server: GodotServer, args: OperationParams): Promise<ToolResponse> {
   const { op: _op, ...asks } = args;
   const contained = containProjectFiles(server, asks);
@@ -270,7 +228,6 @@ export async function saveFromTheEditor(server: GodotServer, args: OperationPara
   );
 }
 
-/** An editor tool run by a headless engine, after the class cache holds the class [param typeName] declares. */
 async function runEditorToolHeadless(
   server: GodotServer,
   projectPath: string,
@@ -278,8 +235,7 @@ async function runEditorToolHeadless(
   effect: 'reads' | 'writes',
   typeName: string,
 ): Promise<ToolResponse> {
-  // A headless engine reads the class cache as it starts, so a class a script declares and the
-  // cache lacks is put in it first, the way editor_run start does before a game.
+  // A headless engine reads the class cache as it starts, so an uncached declared class is put in first.
   const declaring = declaredButUncached(projectPath, typeName);
   if (declaring !== null) {
     const rebuilt = await rebuildClassCache(server, projectPath);
@@ -294,7 +250,6 @@ async function runEditorToolHeadless(
   return headlessAnswer(server, outcome, effect, typeName, declaring);
 }
 
-/** The refusal of a write while an editor of the project is running and has not reached this server, or null. */
 async function writeRefusedForAnArrivingEditor(
   server: GodotServer,
   projectPath: string,
@@ -314,10 +269,7 @@ async function writeRefusedForAnArrivingEditor(
   );
 }
 
-/**
- * A headless refusal advising editor_launch, with what editor_launch would refuse on first. Told
- * only to open the editor, a caller met a launch refused for the addon and no word of it before.
- */
+/** Told only to open the editor, a caller met a launch refused for the addon with no word of it. */
 function withLaunchBlocker(response: ToolResponse, projectPath: string): ToolResponse {
   const advised = response.content.some(
     (part) => part.type === 'text' && part.text.includes('editor_launch'),
@@ -334,7 +286,6 @@ function withLaunchBlocker(response: ToolResponse, projectPath: string): ToolRes
   return response;
 }
 
-/** What a headless engine's run of an editor tool answers, with how it was read or written. */
 function headlessAnswer(
   server: GodotServer,
   outcome: Extract<HeadlessOutcome, { ok: true }>,

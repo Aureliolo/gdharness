@@ -3,29 +3,16 @@ import { basename, dirname, isAbsolute, join } from 'node:path';
 import { walkProject } from './project-walk.js';
 import { readWhole, readWholeAsync } from './whole-file.js';
 
-/** What freeing a project's library copies did, for the debug log. */
 interface FreedCopies {
-  /** The copies an engine still had mapped, renamed aside so the next engine can make its own. */
+  /** Renamed aside so the next engine can make its own copy. */
   readonly setAside: readonly string[];
-  /** Copies and leftovers no engine held any more, deleted. */
   readonly swept: readonly string[];
 }
 
 /**
- * Clears the way for an engine running as the editor to load the project's GDExtension libraries.
- *
- * On Windows such an engine (the editor, an import, an export) loads each reloadable library from
- * a copy beside it named `~` and the library's name, deleting any copy already there first, and
- * the name is the same in every process. A copy another engine has mapped can be neither deleted
- * nor written over, so the second engine printed "Error copying library" and ran without the
- * extension: every export straight after an editor restart failed, and every import beside an
- * open editor loaded nothing until it was run again. Windows does let a mapped file be renamed,
- * and the engine holding it runs on from the new name, so the copy is moved aside rather than
- * deleted. Leftovers named after the copy (copies set aside earlier, and the `~RF….TMP` files a
- * failed copy leaves) are deleted once nothing holds them. One still held is left for a later
- * run.
- *
- * Elsewhere a mapped file can be replaced, so nothing collides and nothing is done.
+ * Frees the `~` library copy an editor-mode engine (editor, import, export) loads on Windows. A
+ * copy another engine has mapped cannot be deleted or overwritten but can be renamed, so it is
+ * moved aside, and leftovers are deleted once nothing holds them. Elsewhere nothing is done.
  */
 export function freeLibraryCopies(
   projectPath: string,
@@ -34,7 +21,6 @@ export function freeLibraryCopies(
   return platform === 'win32' ? freeCopiesOf(windowsLibraries(projectPath)) : { setAside: [], swept: [] };
 }
 
-/** {@link freeLibraryCopies} for a caller on the event loop, whose reads of a held manifest wait on a timer. */
 export async function freeLibraryCopiesAsync(
   projectPath: string,
   platform: NodeJS.Platform = process.platform,
@@ -59,7 +45,6 @@ function freeCopiesOf(libraries: readonly string[]): FreedCopies {
   return { setAside, swept };
 }
 
-/** Moves the copy [param copy] in [param folder] aside and answers where, or null when there is none to move. */
 function setAsideCopy(folder: string, copy: string): string | null {
   if (!existsSync(join(folder, copy))) {
     return null;
@@ -69,13 +54,11 @@ function setAsideCopy(folder: string, copy: string): string | null {
     renameSync(join(folder, copy), aside);
     return aside;
   } catch {
-    // Not checked further: the engine says "Error copying library" if it still cannot copy,
-    // and the answer reads that.
+    // Not checked further: the engine says "Error copying library" if it still cannot copy.
     return null;
   }
 }
 
-/** Deletes what is named after [param copy] in [param folder] and answers the paths it deleted. */
 function sweepLeftovers(folder: string, copy: string): string[] {
   const swept: string[] = [];
   let names: string[];
@@ -85,7 +68,6 @@ function sweepLeftovers(folder: string, copy: string): string[] {
     return swept;
   }
   for (const name of names) {
-    // The copy set aside a moment ago included: an engine that has let it go since is done with it.
     if (name.length > copy.length && name.toLowerCase().startsWith(copy.toLowerCase())) {
       try {
         unlinkSync(join(folder, name));
@@ -99,11 +81,9 @@ function sweepLeftovers(folder: string, copy: string): string[] {
 }
 
 /**
- * Whether [param name], in a folder holding [param siblings], is a file an engine on Windows makes
- * for itself beside a library it loads. Those are the copy, `~` and the library's name, and the
- * copy's symbols, `~`, the library's base name, `_`, a number and `.pdb`. A copy set aside here or
- * left by a failed copy is named after the copy with more after it. They come and go with every
- * engine start and are none of the project's files.
+ * Whether [param name] is a file a Windows engine makes beside a library it loads: the `~` copy,
+ * its symbols (`~`, base name, `_`, a number, `.pdb`), or a copy named after the copy with more
+ * after it. They come and go with every engine start and are none of the project's files.
  */
 export function isLibraryCopy(name: string, siblings: Iterable<string>): boolean {
   if (!name.startsWith('~')) {
@@ -127,15 +107,9 @@ export function isLibraryCopy(name: string, siblings: Iterable<string>): boolean
 }
 
 /**
- * Writes `.godot/extension_list.cfg` for a project that has none, naming every `.gdextension`
- * manifest in it, and answers the `res://` paths written, or null when the list was there already.
- *
- * The engine loads the extensions that list names as it starts, and the list is written by the
- * scan of an editor-mode run, after that. On a fresh clone the first import therefore ran with no
- * extension loaded, so every script
- * using a class an extension adds failed to compile in it, and the class cache it wrote left
- * those scripts out. Walked past names starting with a dot and folders holding a `.gdignore`, as
- * the editor's scan walks.
+ * Writes `.godot/extension_list.cfg` for a project without one, naming every `.gdextension`
+ * manifest, and answers the `res://` paths written. Without it a fresh clone's first import runs
+ * with no extension and its classes fail to compile. Dot names and `.gdignore` folders are skipped.
  */
 export function seedExtensionList(projectPath: string): string[] | null {
   const list = join(projectPath, '.godot', 'extension_list.cfg');
@@ -152,9 +126,8 @@ export function seedExtensionList(projectPath: string): string[] | null {
 }
 
 /**
- * The `res://` paths of every `.gdextension` manifest in the project when it has no
- * `.godot/extension_list.cfg`, sorted, or none when it has one: the engine loads only what the list
- * names, so without it none of them.
+ * The `res://` paths of every `.gdextension` manifest when there is no `.godot/extension_list.cfg`,
+ * sorted. The engine loads only what the list names.
  */
 export function unlistedExtensions(projectPath: string): string[] {
   if (existsSync(join(projectPath, '.godot', 'extension_list.cfg'))) {
@@ -173,8 +146,8 @@ export function unlistedExtensions(projectPath: string): string[] {
 }
 
 /**
- * Every Windows library the project's extensions name, as absolute paths, read off the manifests
- * `.godot/extension_list.cfg` lists. A project no editor has opened has no list and no copies.
+ * Every Windows library the extensions name, as absolute paths. A project no editor has opened has
+ * no list and no copies.
  */
 function windowsLibraries(projectPath: string): string[] {
   const libraries = new Set<string>();
@@ -196,7 +169,6 @@ function listPath(projectPath: string): string {
   return join(projectPath, '.godot', 'extension_list.cfg');
 }
 
-/** The manifests of the extension list's text, as absolute paths, or none when there is no list. */
 function manifestsListed(projectPath: string, listed: string | null): string[] {
   const manifests: string[] = [];
   for (const line of listed?.split(/\r?\n/) ?? []) {
@@ -222,7 +194,6 @@ function addLibraries(
   }
 }
 
-/** The Windows libraries the `[libraries]` section of the manifest at [param manifest] names, in order. */
 function manifestLibraries(projectPath: string, manifest: string, text: string): string[] {
   const libraries: string[] = [];
   let inLibraries = false;

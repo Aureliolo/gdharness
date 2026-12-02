@@ -1,15 +1,8 @@
 /**
- * The editor's class reference cache, and the crash a stale one causes as an import or an export
- * exits. Also the project's script reference cache, whose absence crashes a hidden editor.
- *
- * Godot keeps the class reference in `editor_doc_cache-<major>.<minor>.res` in the editor's cache
- * directory, keyed on the exact build, so 4.7.1 and 4.7.2 share the file and each finds the other's
- * stale. An editor-mode run that finds it stale rebuilds it, and one that quits as soon as its work
- * is done, as an import or an export does, crashes on the way out: the thread that read the cache
- * hands the rebuild to the main thread as a deferred call, the editor frees the reference as it is
- * torn down, and the deferred call runs after that. Measured on 4.7.2: thirty imports of thirty
- * against a stale cache ended with an access violation, each having done its work and written a
- * fresh cache first, so the next run is clean. A missing cache is rebuilt at once and never crashes.
+ * The editor's class reference cache (keyed on the exact build, so 4.7.1 and 4.7.2 share it) and the
+ * project's script reference cache. An editor-mode run that finds the class cache stale rebuilds it, and one
+ * that quits at once, as an import or export does, crashes when the deferred rebuild runs after teardown. A
+ * missing cache is rebuilt at once and never crashes.
  */
 
 import { createHash } from 'node:crypto';
@@ -34,9 +27,8 @@ import { discard, scratchDirectory } from './scratch.js';
 const CACHE_FILE = /^editor_doc_cache-\d+\.\d+\.res$/;
 
 /**
- * Where the engine at [param godotPath] keeps its editor cache, as `EditorPaths` works it out: the
- * `editor_data/cache` folder beside an executable marked self-contained by a `_sc_` or `._sc_` file
- * (on macOS, beside the app bundle), and the platform's cache folder otherwise.
+ * Where the engine at [param godotPath] keeps its editor cache, as `EditorPaths` works it out:
+ * `editor_data/cache` beside a self-contained executable (a `_sc_` file), else the platform's folder.
  */
 export function editorCacheDirectory(
   godotPath: string,
@@ -57,7 +49,6 @@ export function editorCacheDirectory(
   return platformCacheDirectory(platform, env, home);
 }
 
-/** The platform's own cache folder for Godot, where no self-contained marker moves it. */
 function platformCacheDirectory(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, home: string): string {
   if (platform === 'win32') {
     return join(
@@ -72,12 +63,10 @@ function platformCacheDirectory(platform: NodeJS.Platform, env: NodeJS.ProcessEn
   return join(xdg !== undefined && isAbsolute(xdg) ? xdg : join(home, '.cache'), 'godot');
 }
 
-/** The cache of the project's own script reference, which an editor reads as it starts. */
 export function scriptDocCachePath(projectPath: string): string {
   return join(projectPath, '.godot', 'editor', 'editor_script_doc_cache.res');
 }
 
-/** Saves an empty script reference cache at the path given after `--`. */
 const EMPTY_SCRIPT_DOCS = [
   'extends SceneTree',
   '',
@@ -91,16 +80,9 @@ const EMPTY_SCRIPT_DOCS = [
 ].join('\n');
 
 /**
- * Puts an empty script reference cache in [param projectPath] for an editor about to start hidden,
- * unless the project has one. Answers null, or why it could not.
- *
- * An editor that finds no cache builds the reference on a thread, which walks the editor's file
- * list and loads every script in it. A scan ending meanwhile frees that list, and the walk crashed
- * the editor (4.7.2's `EditorHelp::_reload_scripts_documentation`, the same on master). The editor
- * deletes the cache once it has read it and writes it again only as it quits cleanly, so every
- * editor ended otherwise left the next one to walk. A hidden editor shows no reference, so it reads
- * an empty one and walks nothing. The empty cache is made once per engine, by that engine, in
- * [param kept], since the file's format is the engine's own.
+ * Puts an empty script reference cache in [param projectPath] unless it has one. Answers null, or why not.
+ * Without one, a hidden editor walks every script on a thread and crashes if a scan frees the file list meanwhile.
+ * A hidden editor shows no reference, so an empty one is enough. It is made once per engine, in [param kept].
  */
 export async function placeEmptyScriptDocs(
   godotPath: string,
@@ -122,25 +104,24 @@ export async function placeEmptyScriptDocs(
     .digest('hex')
     .slice(0, 16);
   const made = join(kept, `${digest}.res`);
-  // A kept file of no bytes is what a save cut short leaves, and is made again.
+  // A kept file of no bytes is a save cut short.
   if (!existsSync(made) || statSync(made).size === 0) {
     const scratch = scratchDirectory('script-docs');
     try {
       writeFileSync(join(scratch, 'project.godot'), 'config_version=5\n');
       writeFileSync(join(scratch, 'empty.gd'), EMPTY_SCRIPT_DOCS);
       mkdirSync(kept, { recursive: true });
-      // Beside it and moved into place, since another server can be making the same one.
+      // Another server can be making the same file, so it is moved into place.
       const partial = `${made.slice(0, -4)}.${String(process.pid)}.res`;
       const ran = await runEngine(
         godotPath,
         ['--headless', '--path', scratch, '-s', 'res://empty.gd', '--', partial],
         {
           timeout: { ms: 120_000, said: 'it ran for two minutes' },
-          // The engine runs on the scratch folder, for the project whose editor needs the cache.
           project: projectPath,
         },
       );
-      // An engine that ends mid-save leaves a partial file, which must not become the kept cache.
+      // A mid-save exit leaves a partial file that must not become the kept cache.
       if (ran.exitCode !== 0 || !existsSync(partial) || statSync(partial).size === 0) {
         rmSync(partial, { force: true });
         return `the engine did not save an empty script reference cache (${howItEnded(ran)})`;
@@ -155,7 +136,6 @@ export async function placeEmptyScriptDocs(
   return null;
 }
 
-/** When each class reference cache in [param directory] was last written, by path. */
 export function docCachesWritten(directory: string): ReadonlyMap<string, number> {
   const written = new Map<string, number>();
   let names: string[];
@@ -168,18 +148,15 @@ export function docCachesWritten(directory: string): ReadonlyMap<string, number>
     try {
       written.set(join(directory, name), statSync(join(directory, name)).mtimeMs);
     } catch {
-      // Gone between the listing and the read, which another engine replacing it can do.
+      // Gone between the listing and the read.
     }
   }
   return written;
 }
 
 /**
- * What a caller is told when [param ran], an import or an export, did not exit cleanly, or exited 0
- * after its crash handler reported a crash, as one on macOS does, and a class reference cache was
- * written while it ran, going by [param before] and [param after] from
- * {@link docCachesWritten}. It is null for any other run. [param what] names the run, `import` or
- * `export`, and the caller runs it again when this is not null.
+ * Null unless [param ran] crashed (or exited 0 after a crash report, as on macOS) and a class cache was
+ * written between [param before] and [param after]. The caller runs again when it is not null.
  */
 export function docCacheCrash(
   ran: Pick<EngineRun, 'exitCode' | 'exitSignal' | 'failure' | 'log'>,
@@ -191,8 +168,8 @@ export function docCacheCrash(
   if ((ran.exitCode === 0 && ran.exitSignal === null && report === undefined) || ran.failure !== null) {
     return null;
   }
-  // The folder is shared by every engine on the machine, so a cache another version wrote meanwhile
-  // says nothing about this crash. The run's own banner names the version when it printed one.
+  // The cache folder is shared by every engine, so another version's write says nothing about this crash.
+  // The run's banner names the version when it printed one.
   const banner = ran.log.everything().find((entry) => /^Godot Engine v\d+\.\d+/.test(entry.text));
   const own = /^Godot Engine v(\d+\.\d+)/.exec(banner?.text ?? '')?.[1];
   const rewritten = [...after].find(

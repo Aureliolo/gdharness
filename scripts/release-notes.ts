@@ -1,42 +1,21 @@
 /**
  * The changelog half of a release's notes, split by whether an entry reaches the reader's machine.
  *
- * GitHub's `--generate-notes` writes one flat list of pull request titles, and a title describes
- * the change rather than its blast radius. "A live foreign run is not ended" is a test in this
- * repository; "A transcript answers what was printed" is the server behaving differently. Both
- * read the same in that list, and two projects downstream of this one decided which release to
- * take by reading it. Both picked wrong, in the same direction, on the same day: they upgraded for
- * a fixture that changes nothing they install, while the release that actually answered their
- * problem sat unread one number below.
- *
- * So the split is computed from the files each pull request touched rather than from its title, a
- * label somebody remembers to add, or a naming habit. A release note is otherwise a claim about a
- * release rather than a reading of one.
- *
- * This replaces `--generate-notes`, and with it `.github/release.yml`, whose one job was dropping
- * the version-bump pull request. That exclusion lives in `IS_THE_RELEASE_ITSELF` below. Two things
- * that file knew are worth keeping: the configuration used to be read from the release's target
- * commit rather than from the default branch, so regenerating an old tag's notes to check a change
- * tested the old file and produced a null result that reads like a verdict. Dependency updates
- * stay in, because this is distributed as a bundle and a raised dependency changes what somebody
- * installs.
+ * The split is computed from the files each pull request touched, not from a title or label.
+ * Dependency updates stay in. The version-bump pull request is dropped through `IS_THE_RELEASE_ITSELF`.
  */
 
 import { isRecord } from '../src/records.js';
 import { isNewer } from '../src/update-check.js';
 
-/** A tag as the version inside it, since the ordering is over versions and the tags carry a v. */
 function version(tag: string): string {
   return tag.startsWith('v') ? tag.slice(1) : tag;
 }
 
 /** Everything `package.json`'s `files` ships, plus what decides how the bundle is built. */
 const SHIPPED = [
-  // Compiled into `build/`, which is the package. The Godot addons live under it too.
   'src/',
-  // Dependencies, engines, `bin`: all of it is what `npx gdharness` resolves and runs.
   'package.json',
-  // Shipped inside the tarball and the whole of the npm landing page.
   'README.md',
   'LICENSE',
   // Not shipped itself, but it is what assembles the thing that is.
@@ -46,12 +25,7 @@ const SHIPPED = [
 /** The label `release-prepare.yml` puts on the pull request that only raises the version. */
 const IS_THE_RELEASE_ITSELF = 'release';
 
-/**
- * Whether a change reaches somebody who installs this, given every file it touched.
- *
- * One shipped file is enough. A pull request that fixes a tool and adds the fixture for it is a
- * change you install, and listing it anywhere else would be the same misreading in reverse.
- */
+/** Whether a change reaches somebody who installs this. One shipped file is enough. */
 export function shipsToUsers(files: readonly string[]): boolean {
   return files.some((file) =>
     SHIPPED.some((shipped) => (shipped.endsWith('/') ? file.startsWith(shipped) : file === shipped)),
@@ -65,7 +39,6 @@ interface Entry {
   readonly ships: boolean;
 }
 
-/** The two lists, as the markdown that goes under the release's own preamble. */
 export function renderNotes(entries: readonly Entry[], repository: string, from: string, to: string): string {
   const lines = ["## What's Changed", ''];
   const sections: readonly [string, boolean][] = [
@@ -89,7 +62,6 @@ export function renderNotes(entries: readonly Entry[], repository: string, from:
   return `${lines.join('\n')}\n`;
 }
 
-/** Every pull request squashed onto this range, in the order they landed. */
 export function pullRequestNumbers(subjects: readonly string[]): readonly number[] {
   const seen = new Set<number>();
   for (const subject of subjects) {
@@ -103,11 +75,8 @@ export function pullRequestNumbers(subjects: readonly string[]): readonly number
 
 /**
  * The commit in `history` whose subject is `subject`, newest first, so a release's own commit can
- * be found again on a history that was rewritten under it.
- *
- * The history from the fork on was rewritten after 1.3.6, and GitHub never moves the tag of an
- * immutable release, so the tags up to that one point into a history no later tag descends from.
- * Comparing across the two lists every commit since the fork. The rewrite kept every subject.
+ * be found on a history rewritten under it. The tags up to 1.3.6 point into a history no later tag
+ * descends from, and the rewrite kept every subject.
  */
 export function counterpart(
   subject: string,
@@ -154,7 +123,6 @@ function list(value: unknown, what: string): unknown[] {
   return value;
 }
 
-/** The subject and body of each commit in [param listed], a list of commits as GitHub writes them. */
 function messagesOf(listed: unknown, what: string): string[] {
   return list(listed, what).map((entry) => text(field(entry, 'commit', what), 'message', what));
 }
@@ -166,15 +134,9 @@ async function main(): Promise<void> {
     throw new Error('Usage: bun scripts/release-notes.ts <tag>, with GITHUB_REPOSITORY set.');
   }
 
-  // The releases list rather than the tags list, because tags come back in an order that is not
-  // the order they were cut.
-  //
-  // The newest release *below this tag*, rather than simply the newest that is not it. At release
-  // time those are the same thing, since this tag has no release yet, so the difference only shows
-  // when the script is pointed at a tag already published: it then compares against something
-  // newer, the range comes back empty, and the notes say a release changed nothing. Which is how
-  // this was found. A generator that is only correct when run at exactly one moment is one nobody
-  // can check afterwards, and checking it afterwards is the whole point of deriving it from diffs.
+  // The releases list, since tags come back out of order. Take the newest release below this tag, not
+  // the newest that is not it: for an already published tag the latter compares against something
+  // newer, and the notes say nothing changed.
   const releases = list(await gh(`repos/${repository}/releases?per_page=30`), 'the releases');
   const previous = releases
     .map((release) => text(release, 'tag_name', 'a release'))

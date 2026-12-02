@@ -132,10 +132,9 @@ export function testABreakpointNoteWithBackslashesCannotLeaveTheProject(): void 
 }
 
 /**
- * A hidden PowerShell opening [param path] for [param access] while sharing [param sharing], reads and
- * writes but no removal by default, as a tool that locks the file itself does, on Windows. Settles once it holds the file. It
- * closes it after [param forMs], and else at [method letGo] or after 30 s, so a run killed before its
- * `finally` leaves no process holding a file for good.
+ * A hidden PowerShell holding [param path] open for [param access] while sharing [param sharing],
+ * as a tool that locks the file itself does, on Windows. Settles once it holds the file. It closes
+ * after [param forMs], at [method letGo] or after 30 s, so a killed run leaves no holder.
  */
 async function heldOpenByAReader(
   path: string,
@@ -183,11 +182,9 @@ async function heldOpenByAReader(
 const HELD_FILE_WIDEST_GAP_MS = 700;
 
 /**
- * Holds the note that [param noteIn] places in a scratch project shut for 3 s from a hidden child
- * that shares nothing, calls [param call] with the project and the note, and asserts the process
- * keeps ticking while the call waits its second: the widest gap stays under
- * {@link HELD_FILE_WIDEST_GAP_MS}. A call that [param refuses] must throw once the second is spent.
- * Windows alone.
+ * Holds the note [param noteIn] places in a scratch project shut for 3 s from a hidden child and
+ * calls [param call], asserting the process keeps ticking within {@link HELD_FILE_WIDEST_GAP_MS}.
+ * A call that [param refuses] must throw once the second is spent. Windows alone.
  */
 async function aNoteHeldShutLeavesTheLoopRunning(
   what: string,
@@ -228,14 +225,12 @@ async function aNoteHeldShutLeavesTheLoopRunning(
   }
 }
 
-/** The boot note a reader holds shut is waited on without stopping the process. */
 export async function testABootNoteHeldShutIsWaitedOnWithoutStoppingTheProcess(): Promise<void> {
   await aNoteHeldShutLeavesTheLoopRunning('a boot note', bootNotePath, async (project) => {
     await readBootNoteAsync(project, MAIN_SCENE);
   });
 }
 
-/** The class cache a reader holds shut is waited on without stopping the process. */
 export async function testAClassCacheHeldShutIsWaitedOnWithoutStoppingTheProcess(): Promise<void> {
   await aNoteHeldShutLeavesTheLoopRunning(
     'the class cache',
@@ -246,21 +241,18 @@ export async function testAClassCacheHeldShutIsWaitedOnWithoutStoppingTheProcess
   );
 }
 
-/** The bridge announcement a reader holds shut is waited on without stopping the process. */
 export async function testABridgeAnnouncementHeldShutIsWaitedOnWithoutStoppingTheProcess(): Promise<void> {
   await aNoteHeldShutLeavesTheLoopRunning('the bridge announcement', announcementPath, async (project) => {
     await announceBridge(project, { host: '127.0.0.1', port: 6000, version: '1.0.0' });
   });
 }
 
-/** The class note a reader holds shut is waited on without stopping the process. */
 export async function testAClassNoteHeldShutIsWaitedOnWithoutStoppingTheProcess(): Promise<void> {
   await aNoteHeldShutLeavesTheLoopRunning('the class note', classNotePath, async (project) => {
     await updateClassNote(project, () => ({ rebuiltWith: [] }));
   });
 }
 
-/** The restart note a reader holds shut is waited on without stopping the process. */
 export async function testARestartNoteHeldShutIsWaitedOnWithoutStoppingTheProcess(): Promise<void> {
   await aNoteHeldShutLeavesTheLoopRunning('the restart note', restartNotePath, async (project) => {
     await noteRestartBegun({
@@ -273,7 +265,6 @@ export async function testARestartNoteHeldShutIsWaitedOnWithoutStoppingTheProces
   });
 }
 
-/** The breakpoint note a reader holds shut is waited on without stopping the process. */
 export async function testABreakpointNoteHeldShutIsWaitedOnWithoutStoppingTheProcess(): Promise<void> {
   await aNoteHeldShutLeavesTheLoopRunning('the breakpoint note', breakpointNotePath, async (project) => {
     await writeBreakpointNoteAsync(project, [{ scriptPath: join(project, 'a.gd'), lines: [1] }]);
@@ -302,7 +293,6 @@ async function withAHeldNote(
   }
 }
 
-/** A breakpoint cleared while an earlier write of the note waits stays cleared. */
 export async function testABreakpointClearedWhileAnEarlierWriteWaitsStaysCleared(): Promise<void> {
   if (process.platform !== 'win32') {
     console.log('held breakpoint note regression ran on Windows alone: elsewhere no rename is refused');
@@ -621,7 +611,6 @@ export async function testASyncWriteBehindThreeWaitingWritesBlocksForOneWaitInAl
   }
 }
 
-/** The cut run a reader holds shut is waited on without stopping the process. */
 export async function testACutRunHeldShutIsWaitedOnWithoutStoppingTheProcess(): Promise<void> {
   await aNoteHeldShutLeavesTheLoopRunning(
     'the cut run',
@@ -632,7 +621,6 @@ export async function testACutRunHeldShutIsWaitedOnWithoutStoppingTheProcess(): 
   );
 }
 
-/** The profile mark a reader holds shut is waited on without stopping the process. */
 export async function testAProfileMarkHeldShutIsWaitedOnWithoutStoppingTheProcess(): Promise<void> {
   await aNoteHeldShutLeavesTheLoopRunning(
     'the profile mark',
@@ -656,7 +644,6 @@ export async function testAProfileMarkHeldShutIsWaitedOnWithoutStoppingTheProces
   );
 }
 
-/** The extension list a reader holds shut is waited on without stopping the process. */
 export async function testAnExtensionListHeldShutIsWaitedOnWithoutStoppingTheProcess(): Promise<void> {
   await aNoteHeldShutLeavesTheLoopRunning(
     'the extension list',
@@ -667,7 +654,6 @@ export async function testAnExtensionListHeldShutIsWaitedOnWithoutStoppingThePro
   );
 }
 
-/** A suite file a reader holds shut is waited on without stopping the process. */
 export async function testASuiteRecordHeldShutIsWaitedOnWithoutStoppingTheProcess(): Promise<void> {
   await aNoteHeldShutLeavesTheLoopRunning(
     'a suite record',

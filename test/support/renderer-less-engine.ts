@@ -3,10 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSyncHidden } from '../../src/spawn.js';
 
-/** The variable naming the engine the stand-in hands every start that needs no window to. */
 export const REAL_ENGINE_VARIABLE = 'GDHARNESS_REAL_ENGINE';
 
-/** The title and lines Godot 4.7.2 gives a machine whose drivers make no renderer. */
+/** What Godot prints when its drivers make no renderer. */
 const NO_RENDERER_TITLE = 'Unable to initialize video driver';
 const NO_RENDERER_LINES = [
   'WARNING: Your video card drivers seem not to support the required OpenGL 3.3 version, switching to ANGLE.',
@@ -14,7 +13,6 @@ const NO_RENDERER_LINES = [
   'ERROR: Failed to create ANGLE OpenGL window.',
 ];
 
-/** The arguments of a start that needs no window, which the stand-in hands to the real engine. */
 const NEEDS_NO_WINDOW = ['--headless', '--version', '--import', '--quit', '--check-only'];
 
 const SOURCE = `import { dlopen, FFIType, ptr } from 'bun:ffi';
@@ -39,10 +37,9 @@ user32.symbols.MessageBoxW(null, wide('Your video card drivers seem not to suppo
 let built: string | null = null;
 
 /**
- * A Windows program standing in for Godot on a machine whose GPU is lost. A start that needs no
- * window goes to the engine named by `GDHARNESS_REAL_ENGINE`, so an import and a version read work.
- * A windowed start prints what Godot prints when it cannot create a renderer, and opens the box it
- * opens then, which waits for a press nobody can give on the hidden desktop.
+ * A Windows program standing in for Godot on a machine whose GPU is lost. A start needing no window goes to
+ * the engine named by `GDHARNESS_REAL_ENGINE`. A windowed start prints Godot's no-renderer lines and opens
+ * the box it opens then, which waits for a press nobody can give.
  */
 export function rendererLessEngine(): string {
   if (built !== null && existsSync(built)) {

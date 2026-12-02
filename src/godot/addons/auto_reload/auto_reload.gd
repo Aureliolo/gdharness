@@ -1,33 +1,29 @@
 @tool
 extends EditorPlugin
-## Reloads the open scene and the scripts it carries when they change on disk, without the
-## editor's confirmation popup. Every edit made through gdharness lands on disk, and an editor
-## that keeps showing the old file is how a change reads as one that never happened. The
-## files are polled once a second. The editor's own watcher only fires on window focus.
+## Reloads the open scene and its scripts when they change on disk, without the editor's popup.
+## Every edit gdharness makes lands on disk, and the editor's own watcher only fires on window
+## focus. The files are polled once a second.
 
 const GdhShownScene = preload("../gdharness_editor/shown_scene.gd")
 const CHECK_INTERVAL_SECONDS: float = 1.0
-## How long after a file's modification time its contents are compared as well. The time is in
-## whole seconds, so a second write inside the second of the first leaves it as it was and changes
-## only the contents. Past that second any write moves the time.
+## The time is in whole seconds, so a second write inside the same second changes only the contents.
+## Contents are compared within this window.
 const SAME_SECOND_SECONDS: int = 5
 
 var _timer: Timer
-## What was last seen of each watched file, by path.
 var _watched_files: Dictionary = {}
 
 
 func _enter_tree() -> void:
 	_timer = Timer.new()
 	_timer.wait_time = CHECK_INTERVAL_SECONDS
-	# int rather than Error: Signal.connect answers with a plain int, where Object.connect answers
-	# with the enum, and a project holding int_as_enum_without_cast at error level refuses the
-	# assignment that conflates them.
+	# int rather than Error: Signal.connect answers a plain int, and a project with
+	# int_as_enum_without_cast at error level refuses the Error assignment.
 	var watching: int = _timer.timeout.connect(_check_for_changes)
 	if watching != OK:
 		push_error("gdharness: could not start watching for changes on disk")
-	# A scene's files are watched from the moment it opens: found at the next poll instead, a file
-	# written in between was first seen already changed, and its change was never reloaded.
+	# Watched from the moment a scene opens: found at the next poll, a file written in between
+	# was first seen already changed and never reloaded.
 	var opening: int = scene_changed.connect(_on_scene_changed)
 	if opening != OK:
 		push_error("gdharness: could not start watching the scenes the editor opens")
@@ -85,8 +81,8 @@ func _md5_of(path: String) -> String:
 
 
 func _check_for_changes() -> void:
-	# A call holds a scene in front over several frames, and a reload between them would change it
-	# under the call. The next poll sees the change.
+	# A call holds a scene in front over several frames, and a reload between them would change
+	# it under the call.
 	if not GdhShownScene.doing().is_empty():
 		return
 	_update_watched_files()
@@ -96,8 +92,8 @@ func _check_for_changes() -> void:
 	var scripts_to_reload: Array[String] = []
 	for path: String in _watched_files.keys():
 		var last: GdhSeen = _watched_files[path]
-		# A file gone is a move or a delete, with nothing to read again. Read as a change, a scene
-		# moved away mid-move was reloaded from the path it had left, which closed its tab.
+		# A file gone is a move or a delete, with nothing to read. Reloading from the old path
+		# would close the tab.
 		if not FileAccess.file_exists(ProjectSettings.globalize_path(path)):
 			var _dropped: bool = _watched_files.erase(path)
 			continue
@@ -131,10 +127,8 @@ func _reload_scene(path: String) -> void:
 	var edited_scene: Node = EditorInterface.get_edited_scene_root()
 	if not edited_scene or edited_scene.scene_file_path != path:
 		return
-	# A reload from the file drops the edits the editor holds, without a prompt. gdharness refuses
-	# to write over them, so what is seen here is a write by somebody else or one the editor's tab
-	# has already taken in, made just before an edit inside the same poll, and neither is worth the
-	# edit.
+	# A reload drops the edits the editor holds, without a prompt. gdharness refuses to write
+	# over them, so what is seen here is somebody else's write, not worth the edit.
 	if EditorInterface.get_unsaved_scenes().has(path):
 		push_warning(
 			(
@@ -150,11 +144,8 @@ func _reload_scene(path: String) -> void:
 	EditorInterface.reload_scene_from_path(path)
 
 
-## What was last seen of a watched file.
 class GdhSeen:
-	## Its modification time, in whole seconds.
 	var time: int
-	## The MD5 of its contents.
 	var md5: String
 
 	func _init(seen_time: int, seen_md5: String) -> void:

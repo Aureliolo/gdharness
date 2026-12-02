@@ -1,7 +1,6 @@
 extends SceneTree
-## The runtime addon carries its own copy of the value serialisers, separate from the ones in
-## the operations script and with a different key order, and the same round trip is asserted
-## against it.
+## The runtime addon carries its own copy of the value serialisers, with a different key order,
+## and the same round trip is asserted against it.
 
 const GdhValues = preload("res://addons/gdharness_runtime/runtime_values.gd")
 
@@ -87,8 +86,7 @@ func _check_containers(values: GdhValues) -> void:
 
 
 func _check_objects(values: GdhValues) -> void:
-	# A Resource is also an Object, so the Resource branch has to be reached first or the path
-	# is dropped and the caller gets a bare class name back.
+	# A Resource is also an Object, so the Resource branch must come first or the path is dropped.
 	var resource: Resource = Resource.new()
 	resource.resource_path = "res://thing.tres"
 	var serialised: Dictionary = values.serialize(resource)
@@ -100,11 +98,9 @@ func _check_objects(values: GdhValues) -> void:
 	if _tag_of(values.serialize(RefCounted.new())) != "Object":
 		_fail("Object tag: %s" % JSON.stringify(values.serialize(RefCounted.new())))
 
-	# A method typed as a class that answers nothing hands back a Variant of type OBJECT with
-	# nothing behind it, which is not the plain null below and does not take its branch. Asked for
-	# its class it raises a script error, and the request being serialised then gets no reply at
-	# all while an editor playing the game stops it dead on the error. Through callv because that
-	# is the call the tool makes.
+	# A method typed as a class that answers nothing returns a Variant of type OBJECT with nothing
+	# behind it, not the plain null below. Asking its class raises a script error, and the request
+	# gets no reply. Through callv, as the tool calls it.
 	var holder: Node = Node.new()
 	var nothing: Variant = holder.callv("find_child", ["nonesuch", true, false])
 	if values.serialize(nothing) != null:
@@ -136,17 +132,16 @@ func _check_plain(values: GdhValues) -> void:
 
 
 func _check_fitted(values: GdhValues) -> void:
-	# Arguments arrive over the wire as strings and have to be fitted to the parameter the
-	# object itself declares, or callv refuses a number that was written as "2.0".
+	# Arguments arrive as strings and are fitted to the parameter the object declares, or callv
+	# refuses a number written as "2.0".
 	if values.fitted("2.0", TYPE_FLOAT) != 2.0:
 		_fail("_as_type string to float: %s" % str(values.fitted("2.0", TYPE_FLOAT)))
 	if values.fitted("7", TYPE_INT) != 7:
 		_fail("_as_type string to int: %s" % str(values.fitted("7", TYPE_INT)))
 	if values.fitted("true", TYPE_BOOL) != true:
 		_fail("_as_type string to bool: %s" % str(values.fitted("true", TYPE_BOOL)))
-	# A word where a number is wanted comes back as the word, for the caller to refuse, and without
-	# the engine error a loud parse prints into the game's log: the harness fails any fixture whose
-	# output holds one, which is what holds the quiet half.
+	# A word where a number is wanted comes back as the word, without the engine error a loud
+	# parse prints: the harness fails any fixture whose output holds one.
 	if values.fitted("five", TYPE_INT) != "five":
 		_fail(
 			(

@@ -61,7 +61,6 @@ async function endedWith(asked: Promise<unknown>): Promise<unknown> {
   return assert.fail('the call was answered');
 }
 
-/** A bridge with a greeted fake editor on it. */
 function bridgeWithAnEditor(): { bridge: GodotBridge; socket: FakeSocket } {
   const bridge = createBridge(0, 20_000, '127.0.0.1');
   const socket = new FakeSocket('editor');
@@ -923,10 +922,9 @@ function endAsALanguageServer(
 }
 
 /**
- * Runs [param work] with a language server that answers initialize and nothing else until the
- * client ends the connection. It then closes its half, or first publishes two errors for each
- * script opened and answers each request heard, or stays open and silent. Godot answers what it
- * read before it notices that the peer has gone, so a busy one answers as it closes.
+ * Runs [param work] with a language server that answers initialize and nothing else until the client ends the connection.
+ * It then closes, or publishes two errors per opened script and answers each request heard, or stays silent.
+ * Godot answers what it read before it notices the peer has gone.
  */
 async function withALanguageServerThatEnds<T>(
   atItsEnd: LanguageServerEnd,
@@ -989,10 +987,8 @@ function probeRunFailure(error: unknown, bareStartMs: number): string {
 }
 
 /**
- * A connection to a language server that nobody answers is given up after three seconds, not left
- * to the operating system's own wait of 21 seconds on Windows or about two minutes on Linux. The
- * address is one reserved for documentation, which nothing on a network answers. A network that
- * refuses it at once ends sooner, which is also not a wait on the system.
+ * A connection to a language server that nobody answers is given up after three seconds, not left to the OS's wait of 21 seconds on Windows
+ * or about two minutes on Linux. The address is one reserved for documentation.
  */
 export async function testALanguageServerConnectNobodyAnswersIsGivenUp(): Promise<void> {
   const client = new GodotLSPClient(6005, '192.0.2.1');
@@ -1079,11 +1075,9 @@ export async function testALanguageServerRequestLetGoEndsAsItsServerDoes(): Prom
 }
 
 /**
- * What a script_diagnostics call waiting on an editor's language server says once the editor
- * leaves the bridge and the server lets go of that language server, which then [param atItsEnd].
- * With [param moves], another editor serves its language server on a new port, and a second
- * script_diagnostics both lets go and is answered there as [param again]. Without, script_info on
- * a missing script lets go. It dials no default port, where another editor on this machine may listen.
+ * What a script_diagnostics call waiting on an editor's language server says once the editor leaves the bridge and the server lets go, which then [param atItsEnd].
+ * With [param moves], another editor serves on a new port and a second call is answered there as [param again].
+ * Without, script_info on a missing script lets go and dials no default port, where another editor may listen.
  */
 async function aCallInFlightWhenItsEditorGoes(
   atItsEnd: LanguageServerEnd,
@@ -1184,7 +1178,6 @@ export async function testACallInFlightOverAPortMoveEndsAsTheOldServerDoes(): Pr
   }
 }
 
-/** A call waiting on the language server when its editor leaves the bridge ends as that server does. */
 export async function testACallInFlightWhenTheEditorLeavesEndsAsItsServerDoes(): Promise<void> {
   for (const [end, expected] of CALLS_IN_FLIGHT_END) {
     const { said, port } = await aCallInFlightWhenItsEditorGoes(end, false);

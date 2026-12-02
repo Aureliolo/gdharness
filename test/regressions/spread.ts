@@ -69,13 +69,6 @@ export function testSpreadRefusesAnEmptyValueAndASceneThatIsNoFile(): void {
   }
 }
 
-/**
- * A spread run says how each engine ended and how far each worker has got.
- *
- * An engine that ended by a signal has no exit code and is a fault, as is one that exits non-zero
- * or that gdharness ended itself. A worker with no log, or none that printed progress, has played no
- * arm yet, and one that did is named by its last progress line.
- */
 export function testASpreadRunNamesHowEachEngineEndedAndHowFarEachWorkerIs(): void {
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-spread-ended-'));
   try {
@@ -115,11 +108,8 @@ export function testASpreadRunNamesHowEachEngineEndedAndHowFarEachWorkerIs(): vo
 }
 
 /**
- * `gdharness spread` against the same bench played on its own: the same table to the last digit,
- * floats included, from three workers and a gathering engine, none of which announces itself as
- * the game. Then each way a fan-out can half work, each refused before or after the gathering with
- * the fault named: a worker that played no arm, one that went another way through the arms, one
- * that printed an error, a gathering run that skipped an arm, and an outcome that is an object.
+ * `gdharness spread` against the same bench played alone: the same table to the last digit, then
+ * each way a fan-out can half work, refused with the fault named.
  */
 export async function testASpreadBenchGathersTheTableItPlaysAlone(): Promise<void> {
   // The share each worker plays and the faults read from what they say they played, without an engine.

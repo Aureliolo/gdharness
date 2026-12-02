@@ -12,10 +12,8 @@ import { ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
 /**
- * An element of a packed list, and a value of a typed map, is refused with how its type is sent and
- * the field its type has not, as a single value is. A Gradient colour carrying a z was told only that
- * it was a Dictionary and not a Color, beside an item 0 with the same keys but that one, which was
- * taken.
+ * An element of a packed list or a value of a typed map is refused with how its type is sent and
+ * the field its type has not, as a single value is.
  */
 export async function testAnElementIsToldWhatItsTypeTakes(): Promise<void> {
   const engine = resolveGodotPath();
@@ -109,9 +107,8 @@ export async function testAnElementIsToldWhatItsTypeTakes(): Promise<void> {
 }
 
 /**
- * A write names what else the engine changed. A setter keeps other properties in step with the one
- * it is given: a Gradient given a third colour gave that point an offset of 0, and the answer named
- * only the colours, so the caller learnt of the offset by reading the file.
+ * A write names what else the engine changed. A setter keeps other properties in step: a Gradient
+ * given a third colour gives that point an offset of 0, and the answer must name it.
  */
 export async function testAWriteSaysWhatElseItChanged(): Promise<void> {
   const engine = resolveGodotPath();
@@ -126,8 +123,7 @@ export async function testAWriteSaysWhatElseItChanged(): Promise<void> {
   const runtimeDir = mkdtempSync(join(tmpdir(), 'gdharness-side-effects-rt-'));
   writeFileSync(join(project, 'project.godot'), 'config_version=5\n\n[application]\n\nconfig/name="Side"\n');
   writeFileSync(join(project, 'main.tscn'), '[gd_scene format=3]\n\n[node name="Main" type="Node2D"]\n');
-  // A setter that adds to a list it holds rather than replacing it, so the list read before the write
-  // is the list read after it unless it was copied.
+  // A setter that adds to a list it holds, so the list read before is the list read after unless copied.
   writeFileSync(
     join(project, 'tally.gd'),
     '@tool\nextends Resource\n\n@export var seen: Array[int] = []\n@export var marks: Array = []\n' +
@@ -213,7 +209,6 @@ export async function testAWriteSaysWhatElseItChanged(): Promise<void> {
       ['anchor_bottom', 'anchor_right', 'grow_horizontal', 'grow_vertical', 'offset_bottom', 'offset_right'],
       `a preset sets the anchors, offsets and growth: ${JSON.stringify(filled)}`,
     );
-    // A scene's root out of a tree keeps the Position mode it was made with, which ignores a preset.
     writeFileSync(
       join(project, 'card.tscn'),
       '[gd_scene format=3]\n\n[node name="Card" type="PanelContainer"]\n',
@@ -260,9 +255,8 @@ export async function testAWriteSaysWhatElseItChanged(): Promise<void> {
       );
     }
 
-    // A centred menu as a hand would write it (probe 183): anchors_preset gives it both grow
-    // directions as it loads, so a save names them on a node the call never touched, and a root
-    // Control written with no layout is saved with the one the engine gives it.
+    // A centred menu as a hand would write it: anchors_preset gives it grow directions as it loads, so a
+    // save names them on a node the call never touched.
     writeFileSync(
       join(project, 'menu.tscn'),
       '[gd_scene format=3]\n\n[node name="Main" type="Control"]\n\n' +
@@ -306,8 +300,7 @@ export async function testAWriteSaysWhatElseItChanged(): Promise<void> {
       `once the file says them, a save names nothing else: ${JSON.stringify(second)}`,
     );
 
-    // A set on the menu itself: the grow directions are gained on the node the call names, and the
-    // set did not move them, so they are under alsoSaved rather than alsoChanged.
+    // The set did not move the grow directions, so they are under alsoSaved rather than alsoChanged.
     writeFileSync(
       join(project, 'menu_set.tscn'),
       '[gd_scene format=3]\n\n[node name="Main" type="Control"]\nlayout_mode = 3\nanchors_preset = 0\n\n' +
@@ -333,7 +326,6 @@ export async function testAWriteSaysWhatElseItChanged(): Promise<void> {
       `the lines the named node gained are said: ${JSON.stringify(named)}`,
     );
 
-    // A player's libraries as one dictionary, which the engine saves as one line per library.
     writeFileSync(
       join(project, 'moves.tscn'),
       '[gd_scene format=3]\n\n[sub_resource type="Animation" id="Walk"]\nresource_name = "walk"\n\n' +
@@ -359,7 +351,6 @@ export async function testAWriteSaysWhatElseItChanged(): Promise<void> {
       `the same libraries written another way are not named as lost: ${JSON.stringify(beside)}`,
     );
 
-    // A node inside an editable instance that the file keeps no entry for gains one as it is saved.
     writeFileSync(
       join(project, 'panel.tscn'),
       '[gd_scene format=3]\n\n[node name="Panel" type="Control"]\n\n[node name="Press" type="Button" parent="."]\n',
@@ -384,7 +375,6 @@ export async function testAWriteSaysWhatElseItChanged(): Promise<void> {
       `the entry it gained is said: ${JSON.stringify(inside)}`,
     );
 
-    // A path into a surface's material, whose slot name holds a slash itself.
     writeFileSync(
       join(project, 'crate3d.tscn'),
       '[gd_scene format=3]\n\n[sub_resource type="BoxMesh" id="Box"]\n\n' +
@@ -412,24 +402,9 @@ export async function testAWriteSaysWhatElseItChanged(): Promise<void> {
 }
 
 /**
- * A write reads what the property declares. A probe of a project resource found the declaration
- * unread four ways: an enum refused its value's name as text that could not become an int, 1 and 2
- * for an Array[String] were saved as "1.0" and "2.0" and answered as written, 12 went past
- * @export_range(0, 10) without a word, and a picture never imported was "No resource at" a path
- * that held one.
- */
-/**
- * What stops a resource write with no editor is named for what it is (probe 158):
- * - a setter of a script that is not a tool, which runs here and not in an editor
- * - two properties the engine keeps in step
- * - a resource given its own file
- * - a shader that does not compile.
- *
- * And a resource built into
- * a file reads by its script's class, a create names the script it attached, and the engine's report
- * of a script it never frees is not put down to the autoloads. A value the file keeps that the
- * script changes as the file loads is written and answered under loadsAs (probe 396), and one left
- * out at its default under notStored.
+ * What stops a resource write with no editor is named: a setter of a script that is not a tool,
+ * two properties the engine keeps in step, a resource given its own file, a shader that fails.
+ * A value the load changes is answered under loadsAs, and one left at its default under notStored.
  */
 export async function testAResourceWriteWithNoEditorSaysWhatStoppedIt(): Promise<void> {
   const engine = resolveGodotPath();
@@ -466,7 +441,6 @@ export async function testAResourceWriteWithNoEditorSaysWhatStoppedIt(): Promise
     'class_name Bag\nextends Resource\n\n@export var counts: Dictionary[StringName, int] = {}\n' +
       '@export var tags: Array[StringName] = []\n@export var spots: Dictionary[NodePath, int] = {}\n',
   );
-  // Saved after marks, level's setter adds to marks as the file loads.
   writeFileSync(
     join(project, 'rolls.gd'),
     'class_name Rolls\nextends Resource\n\n@export var marks: Array = [3, 3.0]\n' +
@@ -487,8 +461,8 @@ export async function testAResourceWriteWithNoEditorSaysWhatStoppedIt(): Promise
     assert.ok(answer !== null, `${JSON.stringify(args)}: ${textOf(response) ?? JSON.stringify(response)}`);
     return answer;
   };
-  // The refusal itself, without the engine's messages after it: every engine that loads item.gd
-  // reports at exit the script it never frees.
+  // The refusal itself, without the engine's messages: every engine that loads item.gd reports at exit
+  // the script it never frees.
   let lastRefusal = '';
   const refused = async (args: Record<string, unknown>): Promise<string> => {
     const response = await request(args);
@@ -503,7 +477,6 @@ export async function testAResourceWriteWithNoEditorSaysWhatStoppedIt(): Promise
       arguments: { projectPath: project, op: 'refresh_classes' },
     });
 
-    // The setter clamps -5 to 0 here, where an editor runs no script that is not a tool and saves -5.
     const clamped = await refused({
       op: 'create',
       resourcePath: 'res://sword.tres',
@@ -515,7 +488,6 @@ export async function testAResourceWriteWithNoEditorSaysWhatStoppedIt(): Promise
       /^Item\.stock was given -5 and holds 0 after it was set: the engine changed or refused the value, so nothing was written\. res:\/\/item\.gd is not a tool script, so its setter ran in the headless engine writing this as it runs in the game\. An editor runs none and would have saved the value given\. Open the project's editor \(editor_launch with hidden: true\) and ask again/,
       clamped,
     );
-    // editor_launch refuses a project without the editor addon, so the advice says that comes first.
     assert.ok(
       lastRefusal.includes(
         `editor_launch opens no editor here yet: the gdharness editor addon is not installed in ${project}. No gdharness tool installs the addon: run  `,
@@ -540,7 +512,6 @@ export async function testAResourceWriteWithNoEditorSaysWhatStoppedIt(): Promise
       [get(made, 'resourceType'), get(made, 'scriptClass')],
       `a read of the file names the class the create named: ${JSON.stringify(madeRead)}`,
     );
-    // Godot never frees item.gd, which exports a list of its own class, and says so at exit.
     assert.match(
       text(get(made, 'engine_messages_after_answer_note')),
       / Godot never frees a script exporting an array or dictionary typed with its own class once a run has loaded it, and reports it as leaked at exit: res:\/\/item\.gd \(Item\.parts\) does, so a run loading it ends with this report whatever else it frees\./,
@@ -558,8 +529,8 @@ export async function testAResourceWriteWithNoEditorSaysWhatStoppedIt(): Promise
       ['Resource', 'res://item.gd', 'Item'],
       `given by its script, the class is named too: ${JSON.stringify(plain)}`,
     );
-    // JSON has no StringName or NodePath, so text stands for them. Left as text, the keys kept a
-    // map untyped, and the engine refused the whole map.
+    // JSON has no StringName or NodePath, so text stands for them. Left as text, the keys kept a map
+    // untyped.
     const bag = await answered({
       op: 'create',
       resourcePath: 'res://bag.tres',
@@ -608,8 +579,7 @@ export async function testAResourceWriteWithNoEditorSaysWhatStoppedIt(): Promise
       readFileSync(join(project, 'bag.tres'), 'utf8').includes('&"shield": 2'),
       'the refused write left the file as the last write saved it',
     );
-    // What stats.gd's setter and _init set is put back before the save, so neither a write's answer
-    // nor a read gives it as something the file holds.
+    // stats.gd's setter and _init values are put back before the save, so they read as not held by the file.
     const setNote =
       "res://grunt.tres's script is not a tool, so it ran in the headless engine that wrote the file, and set label as it did. The file does not hold it, as a save from the editor, where the script does not run, would not. The script sets it again when it runs in the game.";
     for (const args of [
@@ -635,7 +605,6 @@ export async function testAResourceWriteWithNoEditorSaysWhatStoppedIt(): Promise
       `a read gives what the file sets: ${JSON.stringify(grunt)}`,
     );
 
-    // A value given at its default is left out of the file, and the answer says so.
     const float = (value: number): unknown => ({ _type: 'float', value });
     const rolled = await answered({
       op: 'create',
@@ -650,7 +619,6 @@ export async function testAResourceWriteWithNoEditorSaysWhatStoppedIt(): Promise
     );
     assert.doesNotMatch(readFileSync(join(project, 'rolls.tres'), 'utf8'), /marks/);
     await answered({ op: 'modify', resourcePath: 'res://rolls.tres', properties: { level: 4 } });
-    // The file keeps marks as given, and level's setter, run after it, adds to it as the file loads.
     const loadsAs = await answered({
       op: 'modify',
       resourcePath: 'res://rolls.tres',
@@ -672,7 +640,6 @@ export async function testAResourceWriteWithNoEditorSaysWhatStoppedIt(): Promise
       JSON.stringify(loadsAs),
     );
     assert.match(readFileSync(join(project, 'rolls.tres'), 'utf8'), /^marks = \[5, 5\.0\]$/m);
-    // At its default, marks is left out, and the setter still adds to it as the file loads.
     const both = await answered({
       op: 'modify',
       resourcePath: 'res://rolls.tres',
@@ -709,7 +676,6 @@ export async function testAResourceWriteWithNoEditorSaysWhatStoppedIt(): Promise
       `a resource with no script names none, and the engine reports nothing held: ${JSON.stringify(physics)}`,
     );
 
-    // A file cannot hold itself: Godot saves the reference as null.
     const before = readFileSync(join(project, 'sword.tres'), 'utf8');
     assert.equal(
       await refused({
@@ -736,8 +702,7 @@ export async function testAResourceWriteWithNoEditorSaysWhatStoppedIt(): Promise
       'No resource at res://nowhere.tres. op=create makes one there.',
     );
 
-    // A Gradient keeps one offset for each colour, so two offsets given after three colours cut the
-    // colours back to two, and the refusal names the property that did it.
+    // A Gradient keeps one offset for each colour, so two offsets after three colours cut the colours.
     const stepped = await refused({
       op: 'create',
       resourcePath: 'res://ramp.tres',
@@ -771,7 +736,6 @@ export async function testAResourceWriteWithNoEditorSaysWhatStoppedIt(): Promise
     });
     assert.deepEqual(get(agreeing, 'properties', 'offsets'), [0, 0.5, 1], JSON.stringify(agreeing));
 
-    // A resource built into a file reads by the class its script declares, the _type a write takes.
     await answered({
       op: 'create',
       resourcePath: 'res://shop.tres',
@@ -792,10 +756,8 @@ export async function testAResourceWriteWithNoEditorSaysWhatStoppedIt(): Promise
       'and the read form writes back',
     );
 
-    // A list of new built-in resources replacing the file's. Every headless engine hands out the ids
-    // of one sequence, so the third new item is saved under the id the file had kept for the first
-    // old one. Read as the same resource, it was taken for that one changed by its script and given
-    // the old title back.
+    // Every headless engine hands out ids from one sequence, so the third new item is saved under the id
+    // the file kept for the first old one, and must not be read as that one changed.
     const titled = (...titles: string[]): Record<string, unknown> => ({
       items: titles.map((title) => ({ _type: 'Item', title })),
     });
@@ -818,7 +780,6 @@ export async function testAResourceWriteWithNoEditorSaysWhatStoppedIt(): Promise
       ['a', 'B', 'c'],
       readFileSync(join(project, 'stall.tres'), 'utf8'),
     );
-    // A scene is settled the same way after its save.
     writeFileSync(join(project, 'holder.gd'), 'extends Node\n\n@export var items: Array[Item] = []\n');
     writeFileSync(
       join(project, 'stall.tscn'),
@@ -846,8 +807,6 @@ export async function testAResourceWriteWithNoEditorSaysWhatStoppedIt(): Promise
       readFileSync(join(project, 'stall.tscn'), 'utf8'),
     );
 
-    // One element of a list of built-in resources, by its index after a slash, in a resource and in a
-    // scene, the others left as they were.
     const third = await answered({
       op: 'modify',
       resourcePath: 'res://stall.tres',
@@ -895,8 +854,6 @@ export async function testAResourceWriteWithNoEditorSaysWhatStoppedIt(): Promise
       await stallRefusal({ 'items/1': 'D' }),
       /items\/1 is an element of Shop\.items, which a path does not replace alone: give items a whole list, or write a property of the element, as items\/1\/<property>\./,
     );
-    // A default given to an element's property, by its path or inside the whole list, is left out of
-    // the element's section and named.
     const cleared = await answered({
       op: 'modify',
       resourcePath: 'res://stall.tres',
@@ -925,7 +882,6 @@ export async function testAResourceWriteWithNoEditorSaysWhatStoppedIt(): Promise
       /Shop\.items holds Item, and item 0 of the list given is 5\.(?!\d)/,
       'a whole number given is quoted as it was sent',
     );
-    // An element kept in a file of its own is written there.
     await answered({
       op: 'modify',
       resourcePath: 'res://stall.tres',
@@ -964,7 +920,6 @@ export async function testAResourceWriteWithNoEditorSaysWhatStoppedIt(): Promise
       [true, undefined],
       JSON.stringify(empty),
     );
-    // A shader edited by hand has no create to answer for it, so its read says the same.
     const reread = await answered({ op: 'read', resourcePath: 'res://broken.gdshader' });
     assert.deepEqual(
       [get(reread, 'resourceType'), get(reread, 'compiles'), get(reread, 'compileErrors')],
@@ -986,7 +941,7 @@ export async function testAResourceWriteWithNoEditorSaysWhatStoppedIt(): Promise
 
 /**
  * A headless server for a project holding [param files], handed to [param body] with a way to read
- * a resource and a way to write a file under the project. Skips where there is no engine.
+ * a resource and to write a file under the project. Skips where there is no engine.
  */
 async function withAShaderProject(
   files: Record<string, string>,
@@ -1036,7 +991,6 @@ async function withAShaderProject(
   }
 }
 
-/** What a read of the shader says of its compile, as `[compiles, messages]`. */
 function compileOf(answer: unknown): [unknown, unknown[]] {
   return [
     get(answer, 'compiles'),
@@ -1044,7 +998,6 @@ function compileOf(answer: unknown): [unknown, unknown[]] {
   ];
 }
 
-/** An include that is not there is answered as the engine answers it. */
 export async function testAShaderReadWithAMissingIncludeSaysWhatTheEngineSays(): Promise<void> {
   await withAShaderProject(
     {
@@ -1059,7 +1012,6 @@ export async function testAShaderReadWithAMissingIncludeSaysWhatTheEngineSays():
   );
 }
 
-/** A shader with no include reads as it did: its own errors, and a clean compile. */
 export async function testAShaderReadWithNoIncludeIsUnchanged(): Promise<void> {
   await withAShaderProject(
     {
@@ -1073,10 +1025,7 @@ export async function testAShaderReadWithNoIncludeIsUnchanged(): Promise<void> {
   );
 }
 
-/**
- * With no editor, text that is no shader does not read as compiling, and a translation is stored
- * with the messages it was given.
- */
+/** With no editor, text that is no shader does not read as compiling. */
 export async function testAShaderWithNoTypeAndATranslationWithNoEditor(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -1107,8 +1056,7 @@ export async function testAShaderWithNoTypeAndATranslationWithNoEditor(): Promis
   };
   try {
     await server.initialize('regression-test');
-    // A headless engine compiles nothing without a shader type, and text that is no shader at all
-    // read as compiling. Comments may come before the type, as the compiler allows.
+    // A headless engine compiles nothing without a shader type. Comments may come before the type.
     const untyped = await answered({
       op: 'create_shader',
       resourcePath: 'res://strings.gdshader',
@@ -1141,8 +1089,8 @@ export async function testAShaderWithNoTypeAndATranslationWithNoEditor(): Promis
       JSON.stringify(commented),
     );
 
-    // The engine keeps each message under a context and its plural forms, so a translation's
-    // messages read back in another shape than they were given and were refused as changed.
+    // The engine keeps each message under a context and plural forms, so a translation reads back in
+    // another shape than it was given.
     const translated = await answered({
       op: 'create',
       resourcePath: 'res://strings.de.res',
@@ -1230,9 +1178,8 @@ export async function testAWriteReadsWhatThePropertyDeclares(): Promise<void> {
     );
     assert.equal(get(made, 'resourcePath'), 'res://sword.tres', JSON.stringify(made));
 
-    // A text property that lists its names holds only one of them, and a player's bus lists the
-    // project's buses: any other name reads back as Master, which was refused as a value the engine
-    // "changed or refused", with nothing to say the bus did not exist.
+    // A player's bus lists the project's buses, and any other name reads back as Master, so a refusal
+    // is needed to say the bus does not exist.
     const speaker = async (bus: string): Promise<JsonRpcMessage> =>
       await request('scene_node', {
         op: 'add',
@@ -1258,8 +1205,6 @@ export async function testAWriteReadsWhatThePropertyDeclares(): Promise<void> {
       textOf(await speaker('Drums')) ?? '',
       /and "Drums" is none of them, so it would play on Master\. The buses are Master, Music\. project_info/,
     );
-    // A script that does not compile is attached as nothing, and was refused as a value the engine
-    // changed.
     const speakerFile = readFileSync(join(project, 'speaker.tscn'), 'utf8');
     const broken = await request('scene_node', {
       op: 'add',
@@ -1276,9 +1221,6 @@ export async function testAWriteReadsWhatThePropertyDeclares(): Promise<void> {
     );
     assert.equal(readFileSync(join(project, 'speaker.tscn'), 'utf8'), speakerFile, 'and nothing was written');
 
-    // A property the resource lacks is refused with the ones it has nearest it, alone, beside
-    // another, and as the start of a path. When none is near, it is refused with its script's own,
-    // since the engine's run to dozens.
     const rarity = 'ItemData has no property rarety. The nearest it has is rarity.';
     assert.equal(await refused({ rarety: 1 }), rarity);
     assert.equal(
@@ -1309,12 +1251,10 @@ export async function testAWriteReadsWhatThePropertyDeclares(): Promise<void> {
       await axis({ 'position:z': 1 }),
       'Node2D.position is a Vector2, so it has no z. It has x, y.',
     );
-    // With no script and nothing near, the refusal alone left nothing to try.
     assert.equal(
       await axis({ zzz: 1 }),
       'Node2D has no property zzz. editor_classes info with className Node2D and includeInherited true lists the ones it has.',
     );
-    // A property the class lacks and a class under it declares is a node of the wrong class.
     const plain = async (properties: Record<string, unknown>): Promise<string> =>
       textOf(
         await request('scene_node', {
@@ -1339,10 +1279,8 @@ export async function testAWriteReadsWhatThePropertyDeclares(): Promise<void> {
       'Node2D.position is a Vector2, so it has no z. It has x, y. None of the 2 properties given was written.',
     );
 
-    // A list the engine numbers, such as an OptionButton's items, has no property by its name, only
-    // a count and each entry's fields under a prefix, so the refusal names those. They are read from
-    // a fresh one when the node has no entries yet, and from the node once it has. Following it
-    // writes them.
+    // A list the engine numbers, such as an OptionButton's items, has no property by its name, so the
+    // refusal names the count and prefixed fields, from a fresh node when it has no entries.
     const choice = async (op: 'add' | 'set', properties: Record<string, unknown>): Promise<JsonRpcMessage> =>
       await request('scene_node', {
         op,
@@ -1388,7 +1326,6 @@ export async function testAWriteReadsWhatThePropertyDeclares(): Promise<void> {
   }
 }
 
-/** What the declared values case shares once the engine is up. */
 interface DeclaredValuesFixture {
   request: (name: string, args: Record<string, unknown>) => Promise<JsonRpcMessage>;
   modify: (properties: Record<string, unknown>) => Promise<JsonRpcMessage>;
@@ -1398,10 +1335,8 @@ interface DeclaredValuesFixture {
   project: string;
 }
 
-/** An enum by the name of a value or its number, text refused for a number, and values past a range. */
 async function declaredEnumsNumbersAndRanges(fixture: DeclaredValuesFixture): Promise<void> {
   const { written, refused, file } = fixture;
-  // An enum by the name of a value, as written and in another case, and by its number.
   const potion = await written({ kind: 'POTION' });
   assert.deepEqual(
     get(potion, 'properties'),
@@ -1428,7 +1363,6 @@ async function declaredEnumsNumbersAndRanges(fixture: DeclaredValuesFixture): Pr
   );
   assert.match(file(), /^kind = 7$/m, 'a number outside the enum is still written as given');
 
-  // A number for text is refused rather than saved as the text of a double.
   const listed = await refused({ tags: [1, 2] });
   assert.match(
     listed,
@@ -1444,7 +1378,6 @@ async function declaredEnumsNumbersAndRanges(fixture: DeclaredValuesFixture): Pr
   await written({ tags: ['1', '2'] });
   assert.match(file(), /^tags = Array\[String\]\(\["1", "2"\]\)$/m, file());
 
-  // A refusal of one of several says the others were not written either, and they were not.
   const together = await refused({ title: 'Sword', kind: 'AXE' });
   assert.match(together, / None of the 2 properties given was written\.$/m, together);
   assert.doesNotMatch(file(), /^title = /m, file());
@@ -1454,7 +1387,6 @@ async function declaredEnumsNumbersAndRanges(fixture: DeclaredValuesFixture): Pr
     'one property refused alone says nothing of others',
   );
 
-  // Past a range closed on that side is named. Past one open on it, or inside it, is not.
   const ranged = await written({ rarity: 12, level: 40 });
   assert.deepEqual(
     get(ranged, 'outsideDeclared'),
@@ -1466,8 +1398,6 @@ async function declaredEnumsNumbersAndRanges(fixture: DeclaredValuesFixture): Pr
   );
   assert.match(file(), /^rarity = 12$/m, file());
   assert.equal(get(await written({ rarity: 4 }), 'outsideDeclared'), undefined);
-  // The inspector also rounds to a range's step, offers only the files a filter takes, and shows
-  // no alpha for a colour declared without one.
   const besides = await written({
     reach: 0.3,
     art_path: 'res://sound.wav',
@@ -1494,11 +1424,8 @@ async function declaredEnumsNumbersAndRanges(fixture: DeclaredValuesFixture): Pr
   );
 }
 
-/** A picture never imported is told apart from one that is not there, and a shader's parameters are its uniforms. */
 async function declaredPicturesAndShaderParameters(fixture: DeclaredValuesFixture): Promise<void> {
   const { request, written, refused, file, project } = fixture;
-  // A picture that is there and never imported is told apart from one that is not there, and the
-  // remedy given makes the write go through.
   const raw = await refused({ icon: 'res://icon.svg' });
   assert.match(
     raw,
@@ -1520,8 +1447,6 @@ async function declaredPicturesAndShaderParameters(fixture: DeclaredValuesFixtur
     JSON.stringify(read),
   );
 
-  // A ShaderMaterial's parameters are its shader's uniforms, so a name the shader does not
-  // declare is the shader's lack, and the refusal had said the material had no such property.
   writeFileSync(
     join(project, 'glow.gdshader'),
     'shader_type canvas_item;\n\nuniform float glow_power : hint_range(0.0, 2.0) = 1.0;\nuniform vec4 tint : source_color;\n',
@@ -1558,8 +1483,8 @@ async function declaredPicturesAndShaderParameters(fixture: DeclaredValuesFixtur
   assert.ok(parseTextContent(lit) !== null, textOf(lit) ?? JSON.stringify(lit));
   assert.match(readFileSync(join(project, 'glow.tres'), 'utf8'), /^shader_parameter\/glow_power = 1\.5$/m);
   assert.equal(get(parseTextContent(lit), 'alsoSaved'), undefined, textOf(lit) ?? '');
-  // The engine loads only the uniforms the shader declares, so a renamed one's value is in the
-  // file and nowhere else, and the next save drops it.
+  // The engine loads only the uniforms the shader declares, so a renamed one's value would be dropped
+  // on the next save.
   writeFileSync(
     join(project, 'glow.gdshader'),
     'shader_type canvas_item;\n\nuniform float glow_strength : hint_range(0.0, 2.0) = 1.0;\nuniform vec4 tint : source_color;\n',
@@ -1568,13 +1493,10 @@ async function declaredPicturesAndShaderParameters(fixture: DeclaredValuesFixtur
     await request('resource_edit', { op: 'read', resourcePath: 'res://glow.tres' }),
   );
   assert.deepEqual(get(stale, 'notLoaded'), ['shader_parameter/glow_power'], JSON.stringify(stale));
-  // A uniform's bare name was refused as a property the class lacks, with the class's list to
-  // read, which holds no shader parameter.
   assert.equal(
     textOf(await material('res://glow.tres', { tint: { _type: 'Color', r: 1, g: 0, b: 0, a: 1 } })),
     'ShaderMaterial has no property tint. Its shader declares the uniform tint, which shader_parameter/tint sets.',
   );
-  // A string's later lines are not lines the file sets, though one can read like one.
   writeFileSync(
     join(project, 'note.tres'),
     '[gd_resource type="Resource" format=3]\n\n[resource]\nresource_name = "first \\"\nhidden = 1"\n',
@@ -1601,12 +1523,10 @@ async function declaredPicturesAndShaderParameters(fixture: DeclaredValuesFixtur
   );
 }
 
-/** A resource built into a file is a new object each time the file loads. */
 async function declaredResourcesBuiltIntoAFile(fixture: DeclaredValuesFixture): Promise<unknown> {
   const { request, written, file, project } = fixture;
-  // A resource built into a file is a new object each time the file loads, and the check that a
-  // save kept what was set compared objects, so every one written into a resource file was
-  // refused as a property the file does not keep.
+  // Objects built into a file are new each load, so the check that a save kept the value must not
+  // compare objects.
   const point = { _type: 'Vector2', x: 0.5, y: 20 };
   await written({ growth: { _type: 'Curve', max_value: 50, point_count: 1, 'point_0/position': point } });
   assert.match(file(), /^growth = SubResource\("[^"]+"\)$/m);
@@ -1614,7 +1534,6 @@ async function declaredResourcesBuiltIntoAFile(fixture: DeclaredValuesFixture): 
   const grown = parseTextContent(
     await request('resource_edit', { op: 'read', resourcePath: 'res://sword.tres' }),
   );
-  // In the inspector's names, which the write took, rather than the _limits and _data it stores.
   const growth = {
     _type: 'Curve',
     max_value: 50,
@@ -1646,7 +1565,6 @@ async function declaredResourcesBuiltIntoAFile(fixture: DeclaredValuesFixture): 
     [0, 100],
     `includeDefaults reaches into the Curve the file builds in: ${JSON.stringify(withDefaults)}`,
   );
-  // So is a Curve read as a file of its own.
   writeFileSync(
     join(project, 'ease.tres'),
     '[gd_resource type="Curve" format=3]\n\n[resource]\n_data = [Vector2(0, 0), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]\npoint_count = 2\n',
@@ -1668,8 +1586,6 @@ async function declaredResourcesBuiltIntoAFile(fixture: DeclaredValuesFixture): 
     'a Curve file reads in the names a write takes',
   );
   rmSync(join(project, 'ease.tres'));
-  // What else a write changed is answered in those names too, and a point added changes only the
-  // list the file stores them in.
   writeFileSync(
     join(project, 'ramp.tres'),
     '[gd_resource type="Curve" format=3]\n\n[resource]\n_data = [Vector2(0, 0), 0.0, 0.0, 0, 0, Vector2(0.5, 1), 0.0, 0.0, 0, 0]\npoint_count = 2\n',
@@ -1692,9 +1608,7 @@ async function declaredResourcesBuiltIntoAFile(fixture: DeclaredValuesFixture): 
   );
   rmSync(join(project, 'ramp.tres'));
   // Comparing built-in resources by what they hold meets one that holds itself, and has to end.
-  // The check after the save compares the one set with the one the file loads, two objects that
-  // each hold themselves, which only a script can make: this one's setter links the ring to
-  // itself.
+  // Only a script can make one: this one's setter links the ring to itself.
   writeFileSync(join(project, 'link.gd'), 'extends Resource\n\n@export var next: Resource\n');
   writeFileSync(
     join(project, 'ring.gd'),
@@ -1721,23 +1635,19 @@ async function declaredResourcesBuiltIntoAFile(fixture: DeclaredValuesFixture): 
   return grown;
 }
 
-/** Only a file resource with a script that declares a class names one, and an engine enum is written by its class's constant. */
 async function declaredClassNamesOnNodesAndResources(
   fixture: DeclaredValuesFixture,
   grown: unknown,
 ): Promise<{ scenePath: string; nodePath: string; op: string }> {
   const { request, project } = fixture;
-  // Only a file resource with a script that declares a class names one. ItemData is below.
   assert.deepEqual(get(grown, 'properties', 'icon'), {
     path: 'res://icon.svg',
     class: 'CompressedTexture2D',
     _type: 'Resource',
   });
 
-  // A refused value on a node whose script declares a class_name says only what was wrong with
-  // the value. The check for a script that does not compile compiled a copy of it, and a copy of
-  // a script with a class_name hides the global class the original declares, so every such
-  // script was said not to compile.
+  // A copy of a script with a class_name hides the original's global class, so the compile check
+  // must not say such scripts fail to compile.
   writeFileSync(
     join(project, 'player.gd'),
     'class_name Player\nextends CharacterBody2D\n\n@export var speed: float = 120.0\n@export var item: Resource\n' +
@@ -1766,7 +1676,6 @@ async function declaredClassNamesOnNodesAndResources(
   assert.ok(parseTextContent(fast) !== null, textOf(fast) ?? JSON.stringify(fast));
   assert.match(readFileSync(join(project, 'hero.tscn'), 'utf8'), /^speed = 300\.0$/m);
 
-  // An engine enum is written in scripts by its class's constant, which the hint does not give.
   const floating = await request('scene_node', {
     ...hero,
     properties: { motion_mode: 'MOTION_MODE_FLOATING' },
@@ -1779,7 +1688,6 @@ async function declaredClassNamesOnNodesAndResources(
   });
   assert.ok(parseTextContent(glowing) !== null, textOf(glowing) ?? JSON.stringify(glowing));
   assert.match(readFileSync(join(project, 'hero.tscn'), 'utf8'), /^blend_mode = 1$/m);
-  // A global enum's constants belong to no class, and VERTICAL_ALIGNMENT_BOTTOM was refused.
   const bottom = await request('scene_node', {
     scenePath: 'res://hero.tscn',
     op: 'add',
@@ -1789,8 +1697,8 @@ async function declaredClassNamesOnNodesAndResources(
   });
   assert.ok(parseTextContent(bottom) !== null, textOf(bottom) ?? JSON.stringify(bottom));
   assert.match(readFileSync(join(project, 'hero.tscn'), 'utf8'), /^vertical_alignment = 2$/m);
-  // In a project that makes untyped declarations errors, as strict games do, the line compiled to
-  // read the constant has to pass them too: HORIZONTAL_ALIGNMENT_CENTER was refused there.
+  // A project that makes untyped declarations errors, as strict games do, must still compile the line
+  // that reads the constant.
   const unstrict = readFileSync(join(project, 'project.godot'), 'utf8');
   writeFileSync(
     join(project, 'project.godot'),
@@ -1822,7 +1730,6 @@ async function declaredClassNamesOnNodesAndResources(
     textOf(await request('scene_node', { ...hero, properties: { motion_mode: 'MOTION_MODE_FLYING' } })),
     "Player.motion_mode is an enum, and MOTION_MODE_FLYING is none of its values: send Grounded (0), Floating (1) by name, by number or by the engine's constant, such as MOTION_MODE_GROUNDED. The nearest are MOTION_MODE_FLOATING, MOTION_MODE_GROUNDED.",
   );
-  // A file resource says the class its script declares, which its own class, Resource, does not.
   const held = parseTextContent(
     await request('scene_node', { ...hero, properties: { item: 'res://sword.tres' } }),
   );
@@ -1836,15 +1743,11 @@ async function declaredClassNamesOnNodesAndResources(
   return hero;
 }
 
-/** A typed list or map of a script's class, and a list of nodes, on a node of a loaded scene. */
 async function declaredTypedListsOnNodesOfALoadedScene(
   fixture: DeclaredValuesFixture,
   hero: { scenePath: string; nodePath: string; op: string },
 ): Promise<void> {
   const { request, project } = fixture;
-  // A typed list or map of a script's class, and a list of nodes, on a node of a loaded scene,
-  // which holds an untyped list as empty. Each item may be a path, and a built one may name its
-  // script's class as its _type.
   const packed = await request('scene_node', {
     ...hero,
     properties: {
@@ -1898,16 +1801,11 @@ async function declaredTypedListsOnNodesOfALoadedScene(
   );
 }
 
-/** A bus renamed takes its sends and the scenes naming it along, and a send goes only to a bus before it. */
 async function declaredBusesRenamedAndResent(fixture: DeclaredValuesFixture): Promise<void> {
   const { request, project } = fixture;
-  // A bus renamed takes its sends and the scenes naming it along, and a script naming it in a
-  // string is named. A player left on a bus the layout lacks says so instead of reading as Master.
   const settings = async (args: Record<string, unknown>): Promise<JsonRpcMessage> =>
     await request('project_settings', args);
   writeFileSync(join(project, 'jukebox.gd'), 'extends Node\n\nconst BUS := "Music"\n');
-  // Written by hand on a checkout with Windows line ends, with the bus as a plain string, both of
-  // which a scene loads as it would the engine's own spelling.
   writeFileSync(
     join(project, 'crlf.tscn'),
     '[gd_scene format=3]\r\n\r\n[node name="Hand" type="AudioStreamPlayer"]\r\nbus = "Music"\r\n',
@@ -1977,7 +1875,6 @@ async function declaredBusesRenamedAndResent(fixture: DeclaredValuesFixture): Pr
     JSON.stringify(lost),
   );
 
-  // A send goes only to a bus before it.
   const send = async (busIndex: number, sendTo: string): Promise<JsonRpcMessage> =>
     await settings({ op: 'set_audio_bus_send', busIndex, sendTo });
   for (const [busIndex, sendTo, said] of [
@@ -2000,10 +1897,8 @@ async function declaredBusesRenamedAndResent(fixture: DeclaredValuesFixture): Pr
 
 /**
  * A project setting takes a value the way a property write does.
- *
- * Settings were built from the value alone, so a vector written as its fields without a tag was a
- * dictionary to them and refused, while scene_node set took it, and a colour given as its html code
- * was refused by both. A value carrying a field its type has not is refused here too, by name.
+ * A vector written as its fields without a tag, or a colour as its html code, is accepted. A value
+ * carrying a field its type has not is refused by name.
  */
 export async function testASettingTakesWhatAPropertyTakes(): Promise<void> {
   const engine = resolveGodotPath();
@@ -2074,17 +1969,9 @@ export async function testASettingTakesWhatAPropertyTakes(): Promise<void> {
 }
 
 /**
- * A settings write changes the line of the setting it names and no other, and a setting the engine
- * does not declare takes a packed array by its tag.
- *
- * The engine's save leaves out every key at its default, so a project holding
- * `unsafe_call_argument=0` on purpose lost the line to a write of another key. And with no declared
- * type to fit a tagged PackedStringArray to, the tag was written into the file as a dictionary.
- */
-/**
- * The server's half of the nearest-file offer words it as the engine's does. A misspelt extension has
- * no file of its own extension to be near, so a file of the same name beside it comes first, unless
- * the refusal is about that file.
+ * The nearest-file offer words as the engine does. A misspelt extension has no file of its own
+ * extension to be near, so a file of the same name beside it comes first unless the refusal is
+ * about that file.
  */
 export function testAMisspeltExtensionIsOfferedTheFileOfThatName(): void {
   const scripts = ['res://ai/brain.gd', 'res://ai/brawn.gd'];
@@ -2106,8 +1993,8 @@ export function testAMisspeltExtensionIsOfferedTheFileOfThatName(): void {
 }
 
 /**
- * The names a refusal offers are three of the closest, and every further one that only adds to the
- * word, as the engine's `GdhRead.nearest` keeps them.
+ * A refusal offers three of the closest names and every further one that only adds to the word,
+ * as the engine's `GdhRead.nearest` keeps them.
  */
 export function testTheNearestNamesKeepEveryOneThatOnlyAddsToTheWord(): void {
   const corners = [
@@ -2134,7 +2021,6 @@ export function testTheNearestNamesKeepEveryOneThatOnlyAddsToTheWord(): void {
   );
   assert.deepEqual(nearestNames('a', ['a', 'ab']), ['a'], 'a one-letter word matches only itself');
   assert.deepEqual(nearestNames('menu', []), [], 'no names offer none');
-  // The picks the engine's GdhRead.nearest is held to, so both halves offer the same names.
   const attacks = Array.from({ length: 300 }, (_, at) => `attack_${String(at).padStart(3, '0')}`);
   assert.deepEqual(nearestNames('attack', attacks), attacks.slice(0, 12), 'at most twelve are offered');
   const ties = 'abcdefghijklmnopqrstuvwyz'.split('').map((letter) => `${letter}ab`);
@@ -2163,19 +2049,18 @@ export async function testASettingsWriteKeepsEveryOtherLine(): Promise<void> {
   }
   const project = mkdtempSync(join(tmpdir(), 'gdharness-setting-lines-'));
   const runtimeDir = mkdtempSync(join(tmpdir(), 'gdharness-setting-lines-rt-'));
-  // The last line is not a default, so the engine keeps the section and leaves out only the others.
-  // The [rendering] section holds only a default, so the engine leaves the whole of it out.
+  // The last line is not a default, so the engine keeps the section. [rendering] holds only a default
+  // and is left out whole.
   const warning =
     'gdscript/warnings/unsafe_call_argument=0\ngdscript/warnings/unused_variable=1\n' +
     'gdscript/warnings/untyped_declaration=1\n';
   const filter = 'textures/canvas_textures/default_texture_filter=1\n';
-  // The engine writes a dictionary with its keys sorted, and gdUnit4 runs session hooks in the order
-  // listed, so these two are listed the other way round.
+  // The engine writes a dictionary with its keys sorted and gdUnit4 runs hooks in the order listed, so
+  // these two are listed the other way round.
   const hooks =
     'hooks/session_hooks={\n"res://tests/headless_hook.gd": true,\n"res://addons/kit/warm_hook.gd": true\n}\n';
-  // What an override file lays over the project is what the engine holds and saves. A game keeps a
-  // player's window there, in user://. One under res:// is laid over the same way and stays in the
-  // fixture's directory.
+  // An override file lays over the project what the engine holds and saves, as a game keeps a
+  // player's window in user://. One under res:// is laid over the same way.
   const override = 'config/project_settings_override="res://player.cfg"\n';
   writeFileSync(join(project, 'player.cfg'), '[display]\n\nwindow/size/mode=3\n');
   writeFileSync(
@@ -2229,7 +2114,6 @@ export async function testASettingsWriteKeepsEveryOtherLine(): Promise<void> {
       `as that packed array: ${file()}`,
     );
 
-    // A setting the file does not hold yet, as one it holds has a type to be refused by.
     const before = file();
     const unfit = await settings({
       op: 'set',
@@ -2249,7 +2133,6 @@ export async function testASettingsWriteKeepsEveryOtherLine(): Promise<void> {
     );
     assert.equal(file(), before, 'and neither touches the file');
 
-    // The file holds the default, so the setting is not new to it, whatever its value.
     const warned = 'debug/gdscript/warnings/unsafe_call_argument';
     const raised = await settings({ op: 'set', setting: warned, value: 1 });
     assert.equal(get(raised.answer, 'was_new'), false, `a setting the file holds is not new: ${raised.said}`);

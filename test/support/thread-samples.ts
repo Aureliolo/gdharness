@@ -17,17 +17,9 @@ interface Sample {
 }
 
 /**
- * What a process's main thread was doing, sampled from /proc on Linux, for a case that fails on
- * an engine that stopped answering and was answering again before anything could ask it why.
- *
- * A thread computing has its user or system time growing. One blocked names the kernel function it
- * waits in (do_wait is a wait for a child, futex_wait a lock). Major faults climbing are its memory
- * paged back in. A gap between two samples wider than the interval is this process not getting
- * the processor either.
- *
- * On Windows it samples the thread's call stack instead (stack-samples.ts), and the account ends
- * with every thread's stack as it stands when the account is asked for, which for a stall still
- * going on is the stall itself. Elsewhere it samples nothing and accounts for nothing.
+ * What a process's main thread was doing, sampled from /proc on Linux, for a case that fails on an engine that stopped
+ * answering. Growing user or system time is computing, a kernel function name is a wait, climbing major faults are paging.
+ * On Windows it samples call stacks (stack-samples.ts) and ends with every thread's stack. Elsewhere it samples nothing.
  */
 export function sampleThread(pid: number | undefined): {
   account: () => Promise<string>;
@@ -71,7 +63,6 @@ export const NO_STACKS = 'no stacks:';
 
 /** How many frames of each sample the account shows, which reaches from a wait up past the save. */
 const STACK_DEPTH = 40;
-/** How long the account waits for the sampler to walk every thread. */
 const ALL_THREADS_MS = 10_000;
 
 function sampleWindowsThread(pid: number): {
@@ -128,7 +119,6 @@ function read(pid: number, at: number): Sample | null {
   }
 }
 
-/** How [param sample] differs from [param before], and whether the thread did nothing new between them. */
 function changeSince(
   before: Sample | undefined,
   sample: Sample,
@@ -149,8 +139,7 @@ function changeSince(
 }
 
 /**
- * One line per change, in clock ticks since the sample before: a run of samples in which the
- * thread sat in the same state, in the same call, using nothing, is folded into its first.
+ * One line per change, in clock ticks since the sample before: a run in the same state and call using nothing folds into its first.
  */
 function describe(samples: Sample[]): string {
   const lines: string[] = [];

@@ -26,26 +26,12 @@ export function windowedRunRefused(): string | null {
 export const ENGINE_CALL_TIMEOUT_MS = 120_000;
 
 /**
- * How long a windowed engine is given to announce on a runner with a display.
- *
- * The first windowed boot in a run is the slow one, and the runner decides how slow: on the macOS
- * leg the second windowed boot of one run announced in 9750ms and the first had not announced in
- * 60000ms, with the game still running when the wait gave up, twice in one evening. The
- * compatibility renderer is already asked for. What the second boot has that the first has not is
- * the shader cache the first one filled, since every project these fixtures play is named the
- * same and so shares a user:// directory, and compiling the engine's built-in shaders on a runner
- * with no GPU is the cost that lands on whichever fixture plays first. Not this project's to
- * shorten. Measured rather than guessed: each fixture prints what its boot took, so this can be
- * read against what the legs actually do.
+ * How long a windowed engine is given to announce on a runner with a display. The first windowed
+ * boot compiles built-in shaders on a runner with no GPU, and the fixtures share a user:// directory.
  */
 export const WINDOWED_BOOT_MS = 150_000;
 
-/**
- * Ends the run a windowed case started, and holds what the stop answered.
- *
- * A stop that did not end the game left it running past the case, and the runner could say only
- * that an engine was left behind: what the stop had answered, which says why, was thrown away.
- */
+/** Ends the run a windowed case started, and holds what the stop answered so a leftover engine says why. */
 export async function stopItsRun(server: ServerProcess): Promise<void> {
   const answered = await server.request(
     'tools/call',
@@ -67,10 +53,8 @@ export async function stopItsRun(server: ServerProcess): Promise<void> {
   if (stopped === true) {
     return;
   }
-  // How long the game outlived the stop, and what the stop logged doing it, since the one time this
-  // failed on a runner the answer was all there was and it did not say which of the two it was: a
-  // signal that never landed, or an engine slow to die. For a refusal, whether the process it
-  // refused was still there, which is what tells a game that had ended from one nothing could name.
+  // Records how long the game outlived the stop, and whether a refused process was still there,
+  // so a failure says a signal never landed rather than an engine slow to die.
   let outlived = 'no process was named';
   if (typeof notSignalled === 'number') {
     outlived = `pid ${notSignalled}, not signalled, was ${alive(notSignalled) ? 'still running' : 'gone'} when the stop answered`;

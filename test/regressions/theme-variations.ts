@@ -44,7 +44,6 @@ async function propertiesOf(scenes: SceneWriteProject, resourcePath = 'res://the
 /** A refusal's own text, without the engine's messages that follow it. */
 const ownRefusal = (answer: string): string => answer.split(/\s*\{\s*"engine_messages/)[0] ?? answer;
 
-/** The refusal of an empty base for [property] on [holder], which then holds [held], naming [steps]. */
 const emptyBaseRefusal = (holder: string, property: string, held: string, steps: string): string =>
   `${holder}.${property} was given "" and holds ${held} after it was set: the engine takes no empty base. ${steps}Nothing was written.`;
 

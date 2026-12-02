@@ -48,12 +48,7 @@ import { ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
 /**
- * What an exiting game sent last is read before its keeper finishes with it.
- *
- * The process exit is told before the socket's last reads, and a profile finished on the exit
- * alone was summed from twenty frames of a thirty-frame scene. The keeper waits for the connection
- * to close, which comes after everything the game sent.
- */
+ /** What an exiting game sent last is read before its keeper finishes: the keeper waits for the connection to close, which comes after everything sent. */
 export async function testAnExitedGamesLastMessagesAreRead(): Promise<void> {
   const seen: string[] = [];
   let accepted: () => void = () => undefined;
@@ -77,14 +72,12 @@ export async function testAnExitedGamesLastMessagesAreRead(): Promise<void> {
   );
   try {
     const game = createConnection({ host: '127.0.0.1', port: peer.port });
-    // Accepted on the debugger's side, which the game's side can learn of first: a game that exits
-    // that early is one that never connected, and the drain rightly settles for it at once.
+    // Accepted on the debugger's side, which the game's side can learn of first: a game that exits that early never connected.
     await taken;
     for (let frame = 0; frame < 50; frame += 1) {
       game.write(framedCommand('servers:profile_frame', [frame]));
     }
     game.end();
-    // Asked straight after the game hung up, as the keeper asks when it is told the game exited.
     await peer.drained(5000);
     assert.equal(
       seen.filter((name) => name === 'servers:profile_frame').length,
@@ -120,8 +113,7 @@ export function testAKeptGamesStackAndValuesRead(): void {
     }),
     '{"hp": 3, "name": "Ada"}',
   );
-  // Text inside a container is quoted as the engine prints it, so the key "4" is not the key 4, and
-  // a whole float keeps its .0. On its own a value is its text.
+  // Text inside a container is quoted as the engine prints it, so the key "4" is not the key 4.
   assert.equal(
     shownValue({
       kind: 'dictionary',
@@ -151,25 +143,15 @@ export function testAKeptGamesStackAndValuesRead(): void {
 }
 
 /**
- * A pause answers with the game's own script, and a step from where no script runs stops at the
- * next line.
- *
- * The runtime addon is an autoload whose _process runs first in every frame, and the engine takes a
- * pause every 2048 lines of script wherever they fall, so an idle game paused in gdharness's code.
- * A Windows runner caught one in the addon's note_frame. The case wanting _process passed otherwise
- * only because the addon's frame is called that too. And a game held where no script runs, as one
- * is when it takes a pause asked for long before, ran on for good after a step over or out, which
- * count lines only at the depth they start from.
+ * A pause answers with the game's own script, and a step from where no script runs stops at the next
+ * line. The runtime addon's _process runs first every frame and the engine pauses every 2048 lines.
  */
 export async function testAPauseAnswersWithTheGamesOwnScript(): Promise<void> {
   const addon = 'res://addons/gdharness_runtime/runtime_autoload.gd';
   const moved: string[] = [];
-  // The stacks the stand-in game stops at, one for each break or step, the last kept once they run
-  // out. And the stack it holds now, [0] where no script runs.
   let stops: SentValue[][] = [];
   let now: SentValue[] = [0];
-  // The addon's last line in a frame, found by its text: a continue with a breakpoint there stops on
-  // it, unless the frame stops short of it on one of these first.
+  // The addon's last line in a frame, found by its text: a continue with a breakpoint there stops on it.
   const frameEnd =
     readFileSync('src/godot/addons/gdharness_runtime/runtime_autoload.gd', 'utf8')
       .split('\n')
@@ -221,7 +203,6 @@ export async function testAPauseAnswersWithTheGamesOwnScript(): Promise<void> {
     const top = (answer: unknown): string =>
       `${text(get(answer, 'stack', 0, 'script'))}:${String(get(answer, 'stack', 0, 'line'))}`;
 
-    // Caught in the addon partway through its frame, let go to the end of it, then stepped once.
     stops = [
       [6, addon, 677, 'note_frame', addon, 364, '_process'],
       [3, 'res://main.gd', 7, '_process'],
@@ -240,7 +221,6 @@ export async function testAPauseAnswersWithTheGamesOwnScript(): Promise<void> {
     assert.equal(get(paused, 'note'), undefined, JSON.stringify(paused));
     await peer.ask({ op: 'resume', how: 'continue' });
 
-    // Caught at the frame end itself, which is outside _process: a step is all it takes.
     moved.length = 0;
     stops = [
       [3, addon, frameEnd, '_notification'],
@@ -250,7 +230,6 @@ export async function testAPauseAnswersWithTheGamesOwnScript(): Promise<void> {
     assert.deepEqual(moved, ['break', 'step'], 'stepped from the frame end');
     await peer.ask({ op: 'resume', how: 'continue' });
 
-    // A breakpoint in what the frame runs stops it short of the end, and that is where it is held.
     moved.length = 0;
     stops = [[3, addon, 362, '_process']];
     short = [[6, 'res://main.gd', 11, 'add', addon, 380, '_process']];
@@ -264,7 +243,6 @@ export async function testAPauseAnswersWithTheGamesOwnScript(): Promise<void> {
     assert.equal(get(held, 'note'), undefined, JSON.stringify(held));
     await peer.ask({ op: 'resume', how: 'continue' });
 
-    // A caller's own breakpoint on that line is left where it is.
     assert.equal(
       get(await peer.ask({ op: 'breakpoint', script: addon, line: frameEnd, set: true }), 'sent'),
       true,
@@ -279,8 +257,6 @@ export async function testAPauseAnswersWithTheGamesOwnScript(): Promise<void> {
     await peer.ask({ op: 'breakpoint', script: addon, line: frameEnd, set: false });
     await peer.ask({ op: 'resume', how: 'continue' });
 
-    // A game with no script of its own each frame is taken through a few of the addon's frames: the
-    // break and every step from the frame end land at the start of the next.
     moved.length = 0;
     stops = Array.from({ length: 6 }, () => [3, addon, 362, '_process']);
     const idle = await peer.ask({ op: 'pause' });
@@ -298,7 +274,6 @@ export async function testAPauseAnswersWithTheGamesOwnScript(): Promise<void> {
     );
     await peer.ask({ op: 'resume', how: 'continue' });
 
-    // Held where no script runs, by a pause the game took on its own time: a step over goes in.
     moved.length = 0;
     now = [0];
     game.write(framedCommand('debug_enter', [true, '', false]));
@@ -313,15 +288,12 @@ export async function testAPauseAnswersWithTheGamesOwnScript(): Promise<void> {
     const over = await peer.ask({ op: 'resume', how: 'next' });
     assert.deepEqual(moved, ['step'], 'a step over from nowhere is sent as a step in');
     assert.equal(top(over), 'res://main.gd:7', JSON.stringify(over));
-    // From a line, a step over is a step over.
     stops = [[3, 'res://main.gd', 8, '_process']];
     const again = await peer.ask({ op: 'resume', how: 'next' });
     assert.deepEqual(moved, ['step', 'next'], 'held on a line, a step over is sent as asked');
     assert.equal(top(again), 'res://main.gd:8', JSON.stringify(again));
 
-    // A step off a function's last line goes on into the addon's next frame, and through as many
-    // frames as the game takes to run a line of its own, as a timer a second away does: five frames
-    // in, a step was answered with the addon's stack.
+    // A step off a function's last line goes on through as many addon frames as the game takes to run a line of its own.
     stops = [
       ...Array.from({ length: 8 }, () => [3, addon, 362, '_process']),
       [3, 'res://main.gd', 23, '_on_customer'],
@@ -329,7 +301,6 @@ export async function testAPauseAnswersWithTheGamesOwnScript(): Promise<void> {
     const onward = await peer.ask({ op: 'resume', how: 'next' });
     assert.equal(top(onward), 'res://main.gd:23', JSON.stringify(onward));
     assert.equal(get(onward, 'note'), undefined, JSON.stringify(onward));
-    // A game that runs none of its own script is held in the addon once the step's wait is spent.
     stops = [[3, addon, 362, '_process']];
     const spent = await peer.ask({ op: 'resume', how: 'next' });
     assert.deepEqual([get(spent, 'stepped'), get(spent, 'heldAgain')], [true, true], JSON.stringify(spent));
@@ -349,23 +320,18 @@ export async function testAPauseAnswersWithTheGamesOwnScript(): Promise<void> {
   }
 }
 
-/** One message the game's debugger peer sends, as the stand-in game reads it. */
 type GameMessage = Extract<DebuggerMessage, { readonly message: string }>;
 
-/** What the stand-in game of the pause case holds, and the stack changes it makes when it is told to move. */
 interface PausedGameView {
   readonly moved: string[];
   readonly armed: Set<string>;
   readonly addon: string;
   readonly frameEnd: number;
-  /** Takes the next stop, or keeps the stack it holds, and answers the stack it holds. */
   readonly stepToTheNextStop: () => readonly SentValue[];
   readonly currentStack: () => readonly SentValue[];
-  /** Stops at the addon's frame end unless the frame stops short of it first. */
   readonly stopAtTheFrameEnd: () => readonly SentValue[];
 }
 
-/** Answers one message from the debugger peer as a game paused in its own script would. */
 function answerAsAPausedGame(received: GameMessage, game: Socket, view: PausedGameView): void {
   const { moved, armed, addon, frameEnd } = view;
   if (['break', 'step', 'next', 'out'].includes(received.message)) {
@@ -395,12 +361,8 @@ function answerAsAPausedGame(received: GameMessage, game: Socket, view: PausedGa
   }
 }
 
-/**
- * A keeper hands a question to its game's debugger and answers with what it said. One without a
- * debugger says so, and an answer that is not one is quoted rather than taken as one.
- */
+/** A keeper without a debugger says so, and an answer that is not one is quoted rather than taken as one. */
 export async function testTheKeeperAnswersItsDebuggersQuestions(): Promise<void> {
-  // A keeper with a debugger hands it the question and sends back what it answers, whole.
   const asked: unknown[] = [];
   const debugged = await listenForTheServer(
     () => 'gone',
@@ -422,7 +384,6 @@ export async function testTheKeeperAnswersItsDebuggersQuestions(): Promise<void>
   } finally {
     debugged.close();
   }
-  // One whose run has no debugger says so, rather than leaving the question unanswered.
   const without = await listenForTheServer(() => 'gone', null);
   assert.ok(without !== null, 'the keeper listens');
   try {
@@ -453,13 +414,9 @@ export async function testTheKeeperAnswersItsDebuggersQuestions(): Promise<void>
   }
 }
 
-/**
- * A request is checked field by field against the table both the type and the wire check read: every
- * op keeps its fields and only those, a field of another type or a missing one refuses it, and the
- * keeper's listener and sender use the same check.
- */
+/** A request is checked field by field against the one table that the type, the keeper's listener and its sender all read. */
 export async function testADebugRequestIsCheckedAgainstItsTable(): Promise<void> {
-  // `how` takes the four values of the table, not any string, so the widened request is no request.
+  // `how` takes the table's four values, not any string.
   const narrowed: { op: 'resume'; how: string } extends DebugRequest ? false : true = true;
   assert.equal(narrowed, true);
   const valid: Readonly<Record<string, unknown>> = {
@@ -532,7 +489,6 @@ export async function testADebugRequestIsCheckedAgainstItsTable(): Promise<void>
   }
 }
 
-/** What the listener at [param address] says to [param pieces] written one after another, to the connection's end. */
 async function saidToPieces(address: string, pieces: readonly string[]): Promise<string> {
   return await new Promise<string>((answer, reject) => {
     let said = '';
@@ -562,17 +518,8 @@ async function saidToPieces(address: string, pieces: readonly string[]): Promise
 }
 
 /**
- * The keeper's listener answers the first line of a connection and nothing after it, whatever
- * arrives and however it is cut.
- *
- * A line in two pieces is waited for, two lines at once are answered once, and a line that is not a
- * stop, or is a debugger request that cannot be read, is refused with why rather than ending the
- * keeper. The listener is the real one, and a stop that throws what has no text is still answered.
- */
-/**
- * Two servers that ask one keeper to end its game are told once that it was signalled: the second is
- * answered that it had gone, and the game is signalled once. A stop that threw is no answer, so the
- * stop after it still ends the game.
+ * Two servers asking one keeper to end its game are told once that it was signalled, and the game is
+ * signalled once. A stop that threw is no answer, so the next stop still ends the game.
  */
 export async function testTwoStopsOfOneKeeperSignalItsGameOnce(): Promise<void> {
   let signals = 0;
@@ -667,7 +614,6 @@ export async function testTheKeepersListenerAnswersTheFirstLineOnly(): Promise<v
   }
 
   const symbolic = await listenForTheServer(() => {
-    // An object with no `toString`, which `String` cannot turn into text.
     throw Object.create(null);
   }, null);
   assert.ok(symbolic !== null, 'a second keeper listens');
@@ -687,10 +633,7 @@ export async function testTheKeepersListenerAnswersTheFirstLineOnly(): Promise<v
   }
 }
 
-/**
- * A process the real launcher starts with no run to keep, which is the keeper's launcher exiting
- * once the pid is known, runs on after the launcher has gone and is still in its named job.
- */
+/** A process the real launcher starts with no run to keep runs on after the launcher has gone, in its named job. */
 export async function testAProcessTheLauncherStartsOutlivesItAndKeepsItsJob(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -733,13 +676,7 @@ export async function testAProcessTheLauncherStartsOutlivesItAndKeepsItsJob(): P
   }
 }
 
-/**
- * The launcher says why a run could not be started, in one line, whichever step failed.
- *
- * A command that does not exist fails the keeper's start, and a transcript in a folder that is not
- * there ends the keeper before it says anything. Each is read back from the real launcher and
- * keeper, run as the server runs them.
- */
+/** The launcher says why a run could not be started, in one line, whichever step failed. */
 export function testTheLauncherSaysWhyARunDidNotStart(): void {
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-launch-failures-'));
   try {
@@ -791,13 +728,8 @@ export function testTheLauncherSaysWhyARunDidNotStart(): void {
 }
 
 /**
- * A keeper answers a stop with what it did, and a keeper that cannot be reached says why.
- *
- * The stop asks the keeper before it asks the operating system anything, so what comes back decides
- * whether the proof that failed on a loaded Windows runner is needed at all. Each answer is taken
- * from a listener that did that thing, and the two ways of not being reached are real: an address
- * nothing listens on, and a peer that takes the question and says nothing. Outside Windows the
- * socket sits in a directory only this user can enter, since the runs directory can be shared.
+ * A keeper answers a stop with what it did, and a keeper that cannot be reached says why: an address
+ * nothing listens on, or a peer that stays silent. Off Windows the socket's directory is private.
  */
 export async function testTheKeeperAnswersAStop(): Promise<void> {
   for (const answer of ['signalled', 'gone'] as const) {
@@ -820,8 +752,7 @@ export async function testTheKeeperAnswersAStop(): Promise<void> {
     const closed = await askTheKeeperToStop(listening.address, 5_000);
     assert.ok(typeof closed !== 'string', `a keeper that has gone is not reached: ${JSON.stringify(closed)}`);
   }
-  // A stop that throws is answered with why, which the server reads as a keeper it could not reach
-  // and ends the run by its pid. Thrown from inside the listener, it ended the keeper instead.
+  // A stop that throws is answered with why, which the server reads as a keeper it could not reach.
   let tries = 0;
   const failing = await listenForTheServer(() => {
     tries += 1;
@@ -862,11 +793,8 @@ export async function testTheKeeperAnswersAStop(): Promise<void> {
 }
 
 /**
- * The fixtures' record of the processes they met follows a number to the process now under it, and
- * calls one met without a start unsaid rather than gone. Windows hands a freed number out again
- * within seconds, and testAStopGoesThroughTheKeeper read a game it had started as not running while
- * it ran, which a number kept at an earlier game's start answers. This process stands in for every
- * holder, so the number is alive, and each case says what the platform answers when asked.
+ * The fixtures' record of processes follows a number to the process now under it, since Windows hands
+ * a freed number out again within seconds. A process met without a start is called unsaid, not gone.
  */
 export async function testAMetNumberIsTheProcessUnderItNow(): Promise<void> {
   const pid = process.pid;
@@ -904,15 +832,8 @@ export async function testAMetNumberIsTheProcessUnderItNow(): Promise<void> {
 
 /**
  * A stop ends a run through the keeper holding it, whichever server asks, and does without it when
- * the keeper does not answer.
- *
- * A stop on the Windows engine leg refused its own game three times in a day: proving the pid was
- * still the run took a PowerShell query and `tasklist`, and the windowed game rendering in software
- * left the machine too loaded to start either in time. The keeper started the game and holds it, so
- * it ends it with no proof needed. The first run is stopped by a replacement server, which knows the
- * keeper only from the note. The second has its note pointed at a keeper that is not there, and the
- * stop still ends it the old way. On Windows a third runs windowed on the server's own desktop,
- * which is the start that goes through the helper and the one that failed.
+ * the keeper does not answer. This avoids the pid proof, which needs PowerShell and `tasklist` and
+ * failed on a loaded Windows runner.
  */
 export async function testAStopGoesThroughTheKeeper(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -957,8 +878,7 @@ export async function testAStopGoesThroughTheKeeper(): Promise<void> {
     );
   const stop = async (server: ServerProcess, game: number, logged: string): Promise<void> => {
     const asked = Date.now();
-    // Not asked to close first: the game has the runtime addon, and a close would end it before the
-    // keeper or the signal were reached.
+    // Not asked to close first: a close would end the game before the keeper or the signal were reached.
     const answered = await server.request(
       'tools/call',
       { name: 'editor_run', arguments: { op: 'stop', graceful: false } },
@@ -969,7 +889,6 @@ export async function testAStopGoesThroughTheKeeper(): Promise<void> {
       true,
       `the stop ends pid ${game}: ${textOf(answered)}`,
     );
-    // Said in the answer too, which is where a caller checking the stop looks.
     assert.equal(
       get(parseTextContent(answered), 'endedThrough'),
       logged.includes('through the keeper') ? 'keeper' : 'signal',
@@ -978,7 +897,6 @@ export async function testAStopGoesThroughTheKeeper(): Promise<void> {
     const read = await server.request('tools/call', { name: 'editor_output', arguments: {} });
     const output = textOf(read) ?? '';
     assert.ok(output.includes(logged), `the run says how it was ended, ${logged}: ${output}`);
-    // And when, from the keeper's note or the stop seen landing, whichever way it was ended.
     const ended = Date.parse(String(get(parseTextContent(read), 'endedAt')));
     assert.ok(ended >= asked && ended <= Date.now(), `the run says when the stop ended it: ${output}`);
     assert.equal(await games.gone(game, 10_000), true, `pid ${game} should be gone`);
@@ -987,7 +905,6 @@ export async function testAStopGoesThroughTheKeeper(): Promise<void> {
     const pid = server.child.pid;
     assert.ok(pid !== undefined, 'the server should have a pid');
     await killTheTree(pid);
-    // Until it has gone, so whatever it was writing is written before the note is rewritten here.
     for (let waited = 0; waited < 10_000 && isAlive(pid); waited += 50) {
       await delay(50);
     }
@@ -1013,7 +930,6 @@ export async function testAStopGoesThroughTheKeeper(): Promise<void> {
     const first = await serve();
     assert.equal(get(await status(first), 'game', 'run'), null, 'a status with no run names none');
     const kept = await start(first, true);
-    // Written down as the run this project's servers started last, which is what a successor adopts.
     assert.deepEqual(
       [readLatestRun(project, runtime)?.pid, resolve(readLatestRun(project, runtime)?.projectPath ?? '')],
       [kept, resolve(project)],
@@ -1023,7 +939,6 @@ export async function testAStopGoesThroughTheKeeper(): Promise<void> {
     await replace(first);
     assert.ok(isAlive(kept), `the run outlives its server: pid ${kept}`);
     const second = await serve();
-    // The status names the run it calls active, and says this server did not start it.
     const adopted = get(await status(second), 'game', 'run');
     assert.equal(get(adopted, 'pid'), kept, `the status names the adopted run: ${JSON.stringify(adopted)}`);
     assert.equal(get(adopted, 'adopted'), true, `and says it was adopted: ${JSON.stringify(adopted)}`);
@@ -1048,9 +963,7 @@ export async function testAStopGoesThroughTheKeeper(): Promise<void> {
       `gdharness ended pid ${unanswered}, which the operating system described as`,
     );
 
-    // A start that ends the run before it says how, as a stop does.
     const earlier = await start(third, true);
-    // A run this server started is named without the mark an adopted one carries.
     const own = get(await status(third), 'game', 'run');
     assert.equal(get(own, 'pid'), earlier, `the status names the run it started: ${JSON.stringify(own)}`);
     assert.equal(get(own, 'adopted'), undefined, `and does not call it adopted: ${JSON.stringify(own)}`);
@@ -1080,8 +993,7 @@ export async function testAStopGoesThroughTheKeeper(): Promise<void> {
     await games.meet(replacement);
     await stop(third, replacement, `gdharness ended pid ${replacement} through the keeper holding it.`);
 
-    // A keeper answering that the game has gone while it runs: the stop waits on the process, so the
-    // answer cannot make a running game read as ended.
+    // A keeper answering that the game has gone while it runs must not make a running game read as ended.
     const misled = await start(third, true);
     await replace(third);
     const liar = await listenForTheServer(() => 'gone', null);
@@ -1092,7 +1004,6 @@ export async function testAStopGoesThroughTheKeeper(): Promise<void> {
         JSON.stringify({ ...note(), keeper: liar.address }),
         'utf8',
       );
-      // A short stop wait: the game is meant to outlive it, so all of it is waited out.
       const fourth = await serve({ GDHARNESS_STOP_WAIT_MS: '2000' });
       const answered = parseTextContent(
         await fourth.request(
@@ -1129,19 +1040,8 @@ export async function testAStopGoesThroughTheKeeper(): Promise<void> {
 
 /**
  * A stop asks the game to close the way a player's close does, and ends it otherwise only when the
- * close does not.
- *
- * Reported from game-a as #1121: a stop ended the process, so a game keeping a crash mark until its
- * close never took the mark down. Its next start then reported a crash that had not happened. The
- * game here notes the close request and leaving the tree as files, in
- * a directory of each run's own. One closes, which is the stop the issue asked for. One turns off
- * auto_accept_quit and stays, so the stop sits out the close wait, ends it and says why. One is
- * stopped with graceful: false and sees no close at all. And a start ending the run before it closes
- * that run too.
- *
- * One is stopped during a frame held for four seconds, as a game loading on a loaded machine holds
- * one. Reported from game-b: the runtime answered the close only after its three seconds, so the stop
- * ended the game mid-close and its crash mark stayed. It is given the close wait to answer.
+ * close does not. A game holding a crash mark until its close must get the chance to clear it, even
+ * when a frame holds it for seconds.
  */
 export async function testAStopAsksTheGameToCloseFirst(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -1191,9 +1091,7 @@ export async function testAStopAsksTheGameToCloseFirst(): Promise<void> {
       `the game should announce: ${JSON.stringify(started)}`,
     );
     await games.meet(asNumber(get(started, 'runtime', 'pid')));
-    // The runtime is an autoload, in the tree before the main scene, so it can announce before the
-    // scene's _ready has run. A stop that kills at once then met a game that had not reached it,
-    // and its notes read [] on a loaded Windows runner. Each step is about a game that is running.
+    // The runtime is an autoload that can announce before the scene's _ready, so a kill at once may meet a game that had not reached it.
     const ready = join(notes, name, 'ready');
     for (const deadline = Date.now() + ENGINE_CALL_TIMEOUT_MS; !existsSync(ready); ) {
       assert.ok(
@@ -1281,7 +1179,6 @@ export async function testAStopAsksTheGameToCloseFirst(): Promise<void> {
     assert.deepEqual(noted('closes'), ['close_request', 'exit_tree', 'ready'], 'its own close ran');
     assert.equal(isAlive(asNumber(get(closing, 'runtime', 'pid'))), false, 'and it has gone');
 
-    // A game that does not quit on a close is given the wait and then ended, as a stop always did.
     const staying = await start('stays', { env: { KEEP_OPEN: '1' } });
     const kept = await call({ op: 'stop' });
     const keptShown = JSON.stringify(kept);
@@ -1301,7 +1198,6 @@ export async function testAStopAsksTheGameToCloseFirst(): Promise<void> {
     assert.deepEqual(noted('stays'), ['close_request', 'ready'], 'the close reached it and it stayed');
     assert.equal(isAlive(asNumber(get(staying, 'runtime', 'pid'))), false, 'and it has gone');
 
-    // Stopped while a frame holds it: the close is answered once the frame ends, and runs.
     const busy = await start('busy', { env: { BUSY: '1' } });
     await until('busy', 'busy');
     const waited = await call({ op: 'stop' });
@@ -1311,7 +1207,6 @@ export async function testAStopAsksTheGameToCloseFirst(): Promise<void> {
     assert.deepEqual(noted('busy'), ['busy', 'close_request', 'exit_tree', 'ready'], 'its own close ran');
     assert.equal(isAlive(asNumber(get(busy, 'runtime', 'pid'))), false, 'and it has gone');
 
-    // Asked not to: no close reaches the game.
     await start('killed');
     const killed = await call({ op: 'stop', graceful: false });
     const killedShown = JSON.stringify(killed);
@@ -1325,8 +1220,7 @@ export async function testAStopAsksTheGameToCloseFirst(): Promise<void> {
     );
     assert.deepEqual(noted('killed'), ['ready'], 'no close reached it');
 
-    // A runtime announced under the game's number for another project is not asked: a close ends a
-    // game as surely as a kill, and the number alone does not say whose game it is.
+    // A runtime announced under the game's number for another project is not asked: a close ends a game as surely as a kill.
     const disowned = asNumber(get(await start('disowned'), 'runtime', 'pid'));
     const announcement = readdirSync(runtime, { recursive: true, encoding: 'utf8' })
       .map((name) => join(runtime, name))
@@ -1355,7 +1249,6 @@ export async function testAStopAsksTheGameToCloseFirst(): Promise<void> {
     );
     assert.deepEqual(noted('disowned'), ['ready'], 'no close reached it');
 
-    // A start that ends the run before it closes that run the same way.
     await start('replaced');
     const replacing = await start('replacing');
     assert.equal(
@@ -1375,15 +1268,7 @@ export async function testAStopAsksTheGameToCloseFirst(): Promise<void> {
   }
 }
 
-/**
- * A headless run that quits on its own still has its output read back.
- *
- * That is the ordinary shape of a headless run, not an edge case: a bench, a report, a one-shot
- * tool scene all print an answer and call quit. editor_run dropped its reference to the process
- * the moment it exited, so the log went with it and editor_output answered "No game is running"
- * about a run that had just finished printing. Everything needed was already there: spawnGame
- * keeps the log and records exitCode, and editor_output reports `running: false` off it.
- */
+/** A headless run that quits on its own, like a bench or a one-shot tool scene, still has its output read back. */
 export async function testAFinishedRunCanStillBeRead(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -1420,7 +1305,6 @@ export async function testAFinishedRunCanStillBeRead(): Promise<void> {
         );
         assert.equal(get(started, 'started'), true, JSON.stringify(started));
 
-        // It quits itself, so there is nothing to stop and nothing to wait on but the exit.
         let output: unknown = null;
         for (let attempt = 0; attempt < 100; attempt += 1) {
           await delay(200);
@@ -1447,7 +1331,6 @@ export async function testAFinishedRunCanStillBeRead(): Promise<void> {
           printed.some((line) => line.includes('the answer is 42')),
           `what it printed before quitting survives:\n${JSON.stringify(output, null, 2)}`,
         );
-        // A line printed again and again comes back once, counted, as a per-frame print would.
         assert.deepEqual(
           asArray(get(output, 'entries'))
             .filter((entry) => text(get(entry, 'text')) === 'once per frame')
@@ -1456,8 +1339,6 @@ export async function testAFinishedRunCanStillBeRead(): Promise<void> {
           `repeated lines fold:\n${JSON.stringify(output, null, 2)}`,
         );
 
-        // And a readable log is not a debug session. The refusal names which of the two states it
-        // is in, because "nothing ran" and "it finished" are answered by different things.
         const refused = await call('debug_state', { op: 'stack' });
         assert.match(
           refused,
@@ -1466,28 +1347,17 @@ export async function testAFinishedRunCanStillBeRead(): Promise<void> {
         );
         assert.match(refused, /editor_output still reads what it printed/, refused);
 
-        // editor_status agrees it is not active, so "is something running" stays a real question.
         const status: unknown = JSON.parse(await call('editor_status', {}, ENGINE_CALL_TIMEOUT_MS));
         assert.equal(get(status, 'game', 'processActive'), false, JSON.stringify(status));
 
-        // And who ended it, which is the question a bench that stopped mid-measurement asks. This
-        // one quit on its own, and the answer says so rather than leaving the two silences to be
-        // told apart by guesswork: a run gdharness ended looks exactly like one that died.
         assert.equal(get(output, 'endedBy'), null, `nothing ended it: ${JSON.stringify(output)}`);
-        // A clean exit is not one of the two silences, so the note says that rather than leaving
-        // the question open: this scene printed its answer and quit, which is what exit code 0
-        // means and what reading it as an incident got wrong on every finish.
         assert.match(
           text(get(output, 'note')),
           /quit on its own, cleanly: exit code 0/,
           `and the note says so: ${JSON.stringify(output)}`,
         );
 
-        // The start names the file it is writing, so a watch can be armed off the start. Learning
-        // it from a second call is where a name gets reconstructed from the clock instead, and a
-        // tail on a path that does not exist reports nothing, which reads exactly like a run that
-        // has not printed yet. Both calls naming the same file is the part that matters: two
-        // answers about where the output is would be the same guess wearing a different hat.
+        // The start names the file it is writing, and both calls name the same one: a tail on a guessed path reads as a run that has not printed.
         const named = text(get(started, 'transcript'));
         assert.equal(named, text(get(output, 'transcript')), JSON.stringify(started));
         assert.ok(
@@ -1495,9 +1365,7 @@ export async function testAFinishedRunCanStillBeRead(): Promise<void> {
           `and the file it named holds what the run printed: ${named}`,
         );
 
-        // A stop after it quit ends nothing, and the run is still answered as the one that quit on
-        // its own. The stop keeps the run it was asked about, so marking it on the way through
-        // would have this server claim an exit it had nothing to do with.
+        // A stop after it quit ends nothing, and marking it would claim an exit this server had no part in.
         const late: unknown = JSON.parse(await call('editor_run', { op: 'stop' }, ENGINE_CALL_TIMEOUT_MS));
         assert.equal(get(late, 'exitedBeforeStop'), true, JSON.stringify(late));
         const afterStop: unknown = JSON.parse(
@@ -1517,18 +1385,13 @@ export async function testAFinishedRunCanStillBeRead(): Promise<void> {
   }
 }
 
-/**
- * The sweep before a run keeps the logs of the most recent runs that ended without passing. It
- * removed all of them, so running the one suite that had crashed an engine, to reproduce it, took
- * the log that explained the crash.
- */
+/** The sweep before a run keeps the logs of the most recent runs that ended without passing. */
 export async function testAFailedRunsLogsOutlastTheNextRun(): Promise<void> {
   const runs = mkdtempSync(join(tmpdir(), 'gdharness-kept-runs-'));
   try {
     const ended = spawnSyncHidden(process.execPath, ['-e', '0']).pid;
     assert.ok(ended > 0, `a process that has ended: ${String(ended)}`);
     const endedRuns = Array.from({ length: KEPT_RUN_DIRECTORIES + 2 }, (_, at) => `${1000 + at}-${ended}`);
-    // The oldest by start time, which is not the order the directory lists them in.
     const live = `999-${String(process.pid)}`;
     for (const entry of [...endedRuns, live, 'stray']) {
       mkdirSync(join(runs, entry, 'engine-0'), { recursive: true });
@@ -1546,8 +1409,7 @@ export async function testAFailedRunsLogsOutlastTheNextRun(): Promise<void> {
       'with their logs',
     );
 
-    // An engine that outlived its run, in a directory the sweep removes. Windows refuses to remove a
-    // directory a process runs in, which ended the next gdharness test on EBUSY.
+    // Windows refuses to remove a directory a process runs in.
     const outlived = `1-${String(ended)}`;
     mkdirSync(join(runs, outlived, 'engine-0'), { recursive: true });
     writeFileSync(join(runs, outlived, 'engine-0', 'engine.log'), outlived);
@@ -1579,20 +1441,9 @@ export async function testAFailedRunsLogsOutlastTheNextRun(): Promise<void> {
 }
 
 /**
- * A run of a scene under a folder the project lists as quiet neither serves nor announces, and nor
- * do the engines it starts. A run started to be profiled from its start does.
- *
- * Reported from game-b as #1197: a bench is handed to the engine as a scene, the way a screen is,
- * so the runtime announced it as the game for the twenty minutes it ran, and each worker engine it
- * started as another, all under the project's own path. Each game refused it in its own loader. The
- * issue's four checks, on a real headless engine:
- * - the bench is quiet, given as a `res://` path or as an absolute one
- * - a profiled bench is served, and the worker it starts is not, since it inherits the bench's
- *   environment
- * - a screen is served
- * - with the setting absent the bench is served.
- *
- * Every quiet run is paired with its scene saying it ran.
+ * A run of a scene under a folder the project lists as quiet neither serves nor announces, nor do
+ * the engines it starts. A run started to be profiled from its start does. Quiet runs are paired
+ * with their scene saying it ran.
  */
 export async function testAQuietSceneIsNotServed(): Promise<void> {
   const engine = resolveGodotPath();

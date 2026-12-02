@@ -204,12 +204,8 @@ export function testAReportIsReadWholeOrRefusedAndRowsAreKnown(): void {
 }
 
 /**
- * A test run's engine entries are folded and its script errors are known apart from other errors.
- *
- * A recursion without end printed one `Stack underflow` entry per frame it unwound, two hundred
- * identical entries in one answer, before the `Stack overflow` that explained them. And the verdict
- * rests on which headline an error carried: `push_error` and the engine's own checks both print
- * `ERROR`, and only `SCRIPT ERROR` says the code under test faulted.
+ * A test run's engine entries are folded, so a recursion's repeated `Stack underflow` shows once. Script
+ * errors are told from other errors: only `SCRIPT ERROR` says the code under test faulted.
  */
 export function testEngineEntriesFoldAndScriptErrorsAreKnown(): void {
   const log = new GameLog();
@@ -281,7 +277,7 @@ export function testEngineEntriesFoldAndScriptErrorsAreKnown(): void {
     '[1016] depth (res://overflow_test.gd:5)',
   ]);
 
-  // Functions calling one another repeat a cycle of frames: the shape of game-b's overflow, an
+  // Functions calling one another repeat a cycle of frames: an
   // eight-function cycle after the frames it started from, ending part-way round, then its caller.
   const cycle = [
     'step_one',
@@ -450,12 +446,9 @@ export function testEngineEntriesFoldAndScriptErrorsAreKnown(): void {
 }
 
 /**
- * A test run in a project with neither tests nor gdUnit4 says both, and so does one whose gdUnit4
- * predates 6.0, with the upgrade where the other has the install.
- *
- * Found by driving the tools through a model: the answer named the missing folder alone, so writing
- * tests there would have met a second refusal for the runner. The case with gdUnit4 installed and
- * the folder missing, which must not name the runner, is held by the engine-backed test run case.
+ * A test run in a project with neither tests nor gdUnit4 says both, and one whose gdUnit4 predates 6.0
+ * gets the upgrade where the other gets the install. The installed-but-no-folder case is held by the
+ * engine-backed test run case.
  */
 export async function testATestRunWithNothingToRunNamesTheRunnerToo(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-no-runner-'));
@@ -522,10 +515,9 @@ export async function testATestRunWithNothingToRunNamesTheRunnerToo(): Promise<v
 }
 
 /**
- * With GDHARNESS_SUITE_FILES_ONLY set, project_test refuses a directory, the default included, and
- * runs a named suite file or case. The refusal names the suite files under the directory, scripts
- * with no case left out. With no gdUnit4 installed, a run that gets past the refusal meets the
- * runner's instead, which is also what a directory meets with the variable unset.
+ * With GDHARNESS_SUITE_FILES_ONLY set, project_test refuses a directory, the default included, naming
+ * its suite files, and runs a named suite file or case. Without gdUnit4 a run past the refusal meets
+ * the runner's refusal instead.
  */
 export async function testASuiteFilesOnlyServerRefusesADirectory(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-files-only-'));
@@ -611,11 +603,8 @@ export function testNotRunIsPutDownToFailFastOnlyWhenSet(): void {
 }
 
 /**
- * A run gdUnit4 exits 100 for is named for what its report counts. gdUnit4 gives the one code to a
- * failed assertion and to a case a script error ended, and a run of only the second was called one
- * of failures beside failures 0. A failed before() or after() is named apart from the cases, since
- * the counts beside the verdict leave it out and a suite whose only fault was its before() was
- * called one of failures beside failures 0 too. No report reads as before.
+ * A run gdUnit4 exits 100 for is named for what its report counts, since the one code covers failed
+ * assertions and script-error cases. A failed before() or after() is named apart from the cases.
  */
 export function testAFailedRunIsNamedForWhatFailed(): void {
   const counts = (failures: number, errors: number, hookFailures = 0, hookErrors = 0) => ({
@@ -649,14 +638,9 @@ export function testAFailedRunIsNamedForWhatFailed(): void {
 }
 
 /**
- * A test run the timeout ends is called hung only when it had stopped printing.
- *
- * Hung sends a reader looking for a deadlock in the last suite named, and a run printing a passing
- * case every few milliseconds up to the kill came back as hung: sixty cases reported PASSED in the
- * entries of an answer that said it had stopped. The rule is rendered at both sides of its line
- * first, then held against real runs: a suite that prints steadily past the limit, one that goes
- * quiet in its first case, and one repeating a script error in a loop, which had printed up to the
- * kill and was told to wait longer.
+ * A test run the timeout ends is called hung only when it had stopped printing. The rule is rendered
+ * at both sides of its line, then held against steady printing, going quiet, and a script error
+ * repeated in a loop.
  */
 export async function testATestRunCutShortIsNamedForWhatItWasDoing(): Promise<void> {
   const running = timedOutVerdict(25_000, 40);
@@ -785,8 +769,7 @@ export async function testATestRunCutShortIsNamedForWhatItWasDoing(): Promise<vo
         '',
       ].join('\n'),
     );
-    // A case waiting in a loop for a call that fails on every pass, which is what game-b's stepped
-    // suite did against a class that had not compiled.
+    // A case waiting in a loop for a call that fails on every pass.
     mkdirSync(join(projectDir, 'quick'));
     writeFileSync(
       join(projectDir, 'quick', 'quick_test.gd'),
@@ -937,14 +920,9 @@ export async function testATestRunCutShortIsNamedForWhatItWasDoing(): Promise<vo
 }
 
 /**
- * A test run whose autoload did not compile is stopped and named for the script that did not.
- *
- * Reported from game-b as #1153: a parse error in a class an autoload depends on left every
- * suite running without it, a case looping on a call into it printed the same script error for
- * the whole timeout, and the answer said the run was still running and wanted a longer timeoutMs.
- * The suite here passes steadily for twenty seconds, longer than the limit, so an answer without
- * timedOut is one the stop gave. The autoload is a scene, whose script is read off it, and the
- * notes no run reaches are rendered first.
+ * A test run whose autoload did not compile is stopped and named for the script that did not. The
+ * suite passes steadily past the limit, so an answer without timedOut is the stop's. The autoload is
+ * a scene, whose script is read off it.
  */
 export async function testATestRunWhoseAutoloadDidNotCompileStops(): Promise<void> {
   const errors = foldedScriptErrors([

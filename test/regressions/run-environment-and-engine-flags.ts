@@ -34,11 +34,8 @@ import { sweep } from '../support/sweep.js';
 
 /**
  * A test run writes its saves nowhere near the ones somebody keeps.
- *
- * Godot resolves `user://` from the environment, so a suite that saves a game writes into the same
- * folder as the copy of that game being played. Found by using this server on a project whose own
- * gate had been overriding these two variables for months to keep its test tier out of the saves
- * directory, which is a workaround every project would otherwise have to find for itself.
+ * Godot resolves `user://` from the environment, so a suite that saves would otherwise write into
+ * the folder of the copy of that game being played.
  */
 export function testATestRunKeepsOutOfThePlayersSaves(): void {
   const home = join(tmpdir(), 'gdharness-tests-fixture');
@@ -57,13 +54,8 @@ export function testATestRunKeepsOutOfThePlayersSaves(): void {
 
 /**
  * The environment a run is given, in each shape a caller can ask for.
- *
- * A run can be asked for a `user://` of its own, for variables of its own, or for both, and the
- * runtime directory is set after all of it. That last part is the one worth holding: the addon
- * derives where it announces from `OS.get_temp_dir()` where `XDG_RUNTIME_DIR` is unset, which on
- * Windows reads `TMP` and `TEMP`, so a run given a temporary directory of its own, which is an
- * ordinary thing to want, would announce where this server never looks and its start would say no
- * runtime came up about a game that is running.
+ * The runtime directory is set after all of it: the addon derives where it announces from
+ * `OS.get_temp_dir()` when `XDG_RUNTIME_DIR` is unset, which on Windows reads `TMP` and `TEMP`.
  */
 export function testARunsEnvironmentIsBuiltInOrder(): void {
   const theirs = { APPDATA: 'C:/Users/somebody/AppData/Roaming', TEMP: 'C:/Temp', TERM: 'dumb' };
@@ -96,9 +88,7 @@ export function testARunsEnvironmentIsBuiltInOrder(): void {
   );
 
   // The runtime directory is set last, so it is this server's whatever else was asked for. The
-  // tool refuses a caller naming it, so nothing reaching this function through `editor_run` can
-  // carry one. The guarantee is the function's own, and a second caller asking for an
-  // environment would otherwise inherit an ordering that has never been read.
+  // guarantee is the function's own, since `editor_run` refuses a caller naming it.
   const named = environmentFor(
     { env: { GDHARNESS_RUNTIME_DIR: 'D:/elsewhere' }, runtimeDirectory: runtime },
     theirs,
@@ -111,8 +101,8 @@ export function testARunsEnvironmentIsBuiltInOrder(): void {
 }
 
 /**
- * Windows compares variable names without case and an object does not, so a name given in another
- * case has to replace the server's own rather than reach the child beside it.
+ * Windows compares variable names without case and an object does not, so a name in another case
+ * must replace the server's own rather than reach the child beside it.
  */
 export function testAVariableInAnotherCaseReplacesTheServersOwn(): void {
   const theirs = { APPDATA: 'C:/Users/somebody/AppData/Roaming', TEMP: 'C:/Temp', Path: 'C:/Windows' };
@@ -164,21 +154,8 @@ export function testAVariableInAnotherCaseReplacesTheServersOwn(): void {
 
 /**
  * The engine, handed that environment, puts `user://` where it was told to.
- *
- * The fixture above checks the variables are set and says nothing about whether the engine reads
- * them, and the comment on `userDataIn` said macOS reads neither, so that a tier there writes into
- * the player's saves with nothing telling the caller. That is a claim about the engine made from
- * memory of its source, and the engine tier runs on all three platforms, so it is asked instead:
- * a script prints `OS.get_user_data_dir()` under the moved environment and the answer has to sit
- * under the directory it was moved to.
- *
- * It was first held for every platform, because the platform on which the comment was wrong either
- * way was the reading this existed to take. macOS answered `/Users/runner/Library/Application
- * Support/Godot/app_userdata/...` on Godot 4.7.2 with the variable set, so the comment was right and
- * the memory of the engine's source that was going to correct it was wrong. Now the expectation is
- * read off `savesStayPut`, which is the same function the test answer's note reads, so an engine
- * that starts honouring the variable fails here and the change that makes it pass is the change
- * that stops the note.
+ * A script prints `OS.get_user_data_dir()` under the moved environment, which must sit under the
+ * directory it was moved to. The expectation is read off `savesStayPut`, which the answer's note also reads.
  */
 export function testTheEngineWritesItsSavesWhereItWasTold(): void {
   const godotPath = resolveGodotPath();
@@ -212,9 +189,8 @@ export function testTheEngineWritesItsSavesWhereItWasTold(): void {
     );
     const printed = /USER_DATA_DIR=(.+)/.exec(run.stdout)?.[1]?.trim();
     assert.ok(printed, `the probe should print where user:// is:\n${run.stdout}\n${run.stderr}`);
-    // Compared as spellings rather than resolved, because the engine may not have created the
-    // directory yet. `home` is already the real path, and separators and case are the two things
-    // Windows spells differently from what it was handed.
+    // Compared as spellings rather than resolved, since the engine may not have created the directory.
+    // Separators and case are what Windows spells differently.
     const spelled = (path: string): string => path.replaceAll('\\', '/').toLowerCase();
     const moved = spelled(printed).startsWith(spelled(home));
     if (savesStayPut()) {
@@ -234,10 +210,8 @@ export function testTheEngineWritesItsSavesWhereItWasTold(): void {
       );
     }
 
-    // A directory that is not there yet, which is what a caller naming one for a single run has:
-    // `savesIn` says the engine makes it, and a caller who had to make it first would find that
-    // out by having their first run write into the player's saves instead. Several levels deep,
-    // since the engine adds Godot/app_userdata/<project> under whatever it is given anyway.
+    // A directory that is not there yet, as a caller naming one for a single run has, several levels deep
+    // since the engine adds Godot/app_userdata/<project> under it.
     const never = join(home, 'never', 'made');
     assert.equal(existsSync(never), false, 'the fixture starts with the directory genuinely absent');
     writeFileSync(
@@ -326,8 +300,8 @@ export function testAHiddenWindowStartsWithVsyncOff(): void {
 
 /**
  * The engine's argument list is not visible from any response, so it is asserted directly.
- * No -d in either branch: the local debugger it turns on breaks into a `debug>` prompt on the
- * first script error and, with no stdin to read a command from, loops on that prompt forever.
+ * No -d in either branch: the local debugger it turns on loops on a `debug>` prompt after the first
+ * script error when there is no stdin.
  */
 export function testRunArgumentsLeaveTheLocalDebuggerOff(): void {
   assert.deepEqual(runArguments({ projectPath: '/p', headless: true, scene: null }), [
@@ -337,14 +311,9 @@ export function testRunArgumentsLeaveTheLocalDebuggerOff(): void {
   ]);
   assert.deepEqual(runArguments({ projectPath: '/p', headless: false, scene: null }), ['--path', '/p']);
 
-  // editor_launch spawns detached with its output dropped, so the only thing that can be
-  // asserted about it is the argv, and the only thing that can go wrong quietly is the argv.
-  // The two ports are named on it because Godot keeps one language server and one debug adapter
-  // per machine rather than per editor, and the second editor open otherwise binds neither. The
-  // log file is the only way anything reads what an editor prints, since its console reaches no
-  // plugin: an editor spawned without it is one whose startup nobody can see.
-  // A visible editor by default, which is the user's. Headless only when asked to be hidden. Silent
-  // by default, which a headless one is already.
+  // editor_launch spawns detached with its output dropped, so only the argv can be asserted.
+  // The two ports are named because Godot keeps one language server and debug adapter per machine.
+  // The log file is the only way to read what an editor prints. Visible by default, headless when hidden.
   const opened = [
     '--path',
     '/p',
@@ -367,7 +336,6 @@ export function testRunArgumentsLeaveTheLocalDebuggerOff(): void {
     editorArguments('/p', { lsp: 6005, dap: 6006 }, '/p/.godot/gdharness-editor.log', true, true, 'linux'),
     ['-e', '--headless', ...opened],
   );
-  // On Windows a hidden editor is a window on the hidden desktop, which draws its views.
   assert.deepEqual(
     editorArguments('/p', { lsp: 6005, dap: 6006 }, '/p/.godot/gdharness-editor.log', true, false, 'win32'),
     [
@@ -405,7 +373,6 @@ export function testRunArgumentsLeaveTheLocalDebuggerOff(): void {
     ],
     'and a restart reads it back as hidden, and as held by the process it quits with',
   );
-  // The process an editor quits with goes after `--` as well, where the engine reads nothing.
   assert.deepEqual(
     editorArguments(
       '/p',
@@ -430,14 +397,13 @@ export function testRunArgumentsLeaveTheLocalDebuggerOff(): void {
     ).slice(-3),
     ['--', '--gdharness-hidden', '--gdharness-until=4242'],
   );
-  // The scene as a res:// path and last: the engine reads it positionally, so text beginning
-  // with a dash would otherwise be another option to it.
+  // The scene as a res:// path and last: the engine reads it positionally, so text starting with a
+  // dash would otherwise be another option.
   assert.deepEqual(runArguments({ projectPath: '/p', headless: false, scene: 'scenes/-odd.tscn' }), [
     '--path',
     '/p',
     'res://scenes/-odd.tscn',
   ]);
-  // A boot check quits on its own, and the option goes before the scene for the same reason.
   assert.deepEqual(runArguments({ projectPath: '/p', headless: true, scene: 'a.tscn', quitAfter: 3 }), [
     '--headless',
     '--path',
@@ -446,22 +412,19 @@ export function testRunArgumentsLeaveTheLocalDebuggerOff(): void {
     '3',
     'res://a.tscn',
   ]);
-  // The game's own arguments go behind a bare `--`, which is where the engine stops reading them
-  // as its own and OS.get_cmdline_user_args() starts. Without the separator every one of them is
-  // an option the engine has never heard of, and the game is handed nothing.
+  // The game's own arguments go behind a bare `--`, where the engine stops reading them and
+  // OS.get_cmdline_user_args() starts.
   assert.deepEqual(
     runArguments({ projectPath: '/p', headless: true, scene: null, userArgs: ['--screen=shop'] }),
     ['--headless', '--path', '/p', '--', '--screen=shop'],
   );
-  // And no separator at all when there are none: a bare `--` is itself something a game can see,
-  // so a run nobody gave arguments to should look exactly like one from before there were any.
+  // No separator when there are none: a bare `--` is visible to a game.
   assert.deepEqual(runArguments({ projectPath: '/p', headless: false, scene: null, userArgs: [] }), [
     '--path',
     '/p',
   ]);
   // A silent windowed run names the Dummy audio driver among the engine's own options, before the
-  // scene and the separator, where the engine reads it rather than handing it to the game. A
-  // headless run is silent already and names nothing more.
+  // scene and the separator. A headless run is silent already.
   assert.deepEqual(
     runArguments({ projectPath: '/p', headless: false, scene: 'a.tscn', userArgs: ['--x'], silent: true }),
     ['--path', '/p', '--audio-driver', 'Dummy', 'res://a.tscn', '--', '--x'],
@@ -471,8 +434,7 @@ export function testRunArgumentsLeaveTheLocalDebuggerOff(): void {
     '--path',
     '/p',
   ]);
-  // The engine's own flags go where it reads them: before the scene, which it reads positionally,
-  // and before the separator, after which it reads nothing.
+  // The engine's own flags go before the scene and before the separator, after which it reads nothing.
   assert.deepEqual(
     runArguments({
       projectPath: '/p',
@@ -499,11 +461,9 @@ export function testRunArgumentsLeaveTheLocalDebuggerOff(): void {
 }
 
 /**
- * The engine flags a run may be handed are a list, because the engine's command line also runs
- * scripts (`--script`), opens other projects (`--path`, `-e`) and writes files (`--export-release`,
- * `--log-file`), and a caller is handed exactly what this lets through. The flags this server sets
- * itself are refused by the argument that sets them, and a value goes as the next entry and is
- * checked there, since an unchecked one is another argument the engine reads.
+ * The engine flags a run may be handed are a list, because the command line also runs scripts,
+ * opens other projects and writes files. A value goes as the next entry and is checked there, since
+ * an unchecked one is another argument the engine reads.
  */
 export function testEngineFlagsAreAListNotAPassage(): void {
   assert.deepEqual(engineFlags([]), { ok: true });
@@ -543,7 +503,6 @@ export function testEngineFlagsAreAListNotAPassage(): void {
       `${JSON.stringify(unsafe)} names what is taken`,
     );
   }
-  // A name every object answers to is not on the list for having been inherited.
   for (const inherited of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
     assert.match(refused([inherited]), /is not one of the engine flags/, inherited);
   }
@@ -553,8 +512,7 @@ export function testEngineFlagsAreAListNotAPassage(): void {
     /--audio-driver is set by this tool's own argument, silent/,
   );
   assert.match(refused(['--quit-after', '5']), /--quit-after is set by this tool's own argument, frames/);
-  // The value is the next entry, and is checked: a flag left at the end has none, and a value that
-  // is another flag would be read by the engine as one.
+  // A flag left at the end has no value, and a value that is another flag would be read as one.
   assert.match(
     refused(['--fixed-fps']),
     /--fixed-fps takes a number as the next entry, and nothing followed it/,
@@ -569,16 +527,14 @@ export function testEngineFlagsAreAListNotAPassage(): void {
     /--resolution takes a size such as 1280x720.*"1280" is not one/,
   );
   assert.match(refused(['--resolution', '1280x720', '--resolution']), /nothing followed it/);
-  // Movie Maker's file is a value of its own kind: present, and not another flag. Where it may be
-  // written is the server's to judge, with the project in hand (movieRefusal).
+  // Movie Maker's file is a value of its own kind. Where it may be written is the server's to judge
+  // (movieRefusal).
   assert.deepEqual(engineFlags(['--write-movie', 'D:/out/trailer.avi', '--fixed-fps', '60']), { ok: true });
   assert.match(
     refused(['--write-movie']),
     /--write-movie takes a file path as the next entry, and nothing followed it/,
   );
   assert.match(refused(['--write-movie', '--verbose']), /"--verbose" is not one/);
-  // The renderer is chosen by name, so a scene can be measured on another driver, and a value that
-  // is not one the engine draws with is refused naming those it takes.
   assert.deepEqual(engineFlags(['--rendering-driver', 'vulkan', '--rendering-method', 'mobile']), {
     ok: true,
   });
@@ -595,15 +551,13 @@ export function testEngineFlagsAreAListNotAPassage(): void {
     /--rendering-method takes a rendering method: forward_plus, mobile or gl_compatibility.* "forward" is not one/,
   );
   assert.match(refused(['--rendering-method']), /nothing followed it/);
-  // Whether the engine builds the tree a screen reader reads, by the engine's own three names.
   assert.deepEqual(engineFlags(['--accessibility', 'always']), { ok: true });
   assert.match(
     refused(['--accessibility', 'on']),
     /--accessibility takes an accessibility mode: auto, always or disabled.* "on" is not one/,
   );
 
-  // A game's own arguments are not refused for holding a flag of the same name, since the game may
-  // read one itself, and the ones the engine would have read are picked out to be said.
+  // A game's own arguments are not refused for holding an engine flag, since the game may read it.
   assert.deepEqual(engineFlagsAmongGameArgs(['--level=2', '--verbose', '--headless', 'toString']), [
     '--verbose',
     '--headless',
@@ -611,12 +565,7 @@ export function testEngineFlagsAreAListNotAPassage(): void {
   assert.deepEqual(engineFlagsAmongGameArgs(['--level=2']), []);
 }
 
-/**
- * What this server starts is silent unless the call asks for sound.
- *
- * A session's test run played a game's music on the owner's machine. Sound is for the call that
- * asks for it with `silent: false`, and nothing else turns it on.
- */
+/** Sound comes only from `silent: false`, and nothing else turns it on. */
 export function testWhatThisServerStartsIsSilentUnlessAsked(): void {
   assert.equal(resolveSilent(undefined), true, 'not asked');
   assert.equal(resolveSilent(true), true, 'asked for silence');
@@ -666,9 +615,8 @@ export function testHeadlessFollowsTheDisplay(): void {
 
 /**
  * Parameters cross from the server into the engine through a temp file and a case conversion,
- * and neither is visible from a response that reads "updated". So a tagged value is written
- * into project.godot and read back off disk, and the depth limit is checked by what the walk
- * returns: `depth` has to arrive as the `max_depth` the operation reads, or the walk ignores it.
+ * invisible from a response that reads "updated". So a tagged value is read back off disk, and
+ * `depth` must arrive as the `max_depth` the walk reads.
  */
 export async function testParametersReachTheEngine(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -745,9 +693,7 @@ export async function testParametersReachTheEngine(): Promise<void> {
         const deep = await namesAt(3);
         assert.ok(deep.includes('res://chain/leaf.gd'), `depth 3 reaches leaf: ${deep.join(', ')}`);
 
-        // Detail levels, while the project still has something to complain about: summary names
-        // the finding, full says what to do about it, and the two have to differ or the argument
-        // is decoration.
+        // Detail levels must differ, or the argument is decoration.
         const complaint = async (detail: string): Promise<unknown> =>
           JSON.parse(
             await call(
@@ -764,16 +710,14 @@ export async function testParametersReachTheEngine(): Promise<void> {
         assert.equal(get(summarised, 'suggestion'), undefined, 'summary should stop at the finding');
         assert.match(text(get(full, 'suggestion')), /Main Scene/, 'and full should say what to do');
 
-        // Export presets, which this project has none of: the answer is that there are none,
-        // rather than an empty list that reads the same as a project with no presets configured.
+        // Export presets, which this project has none of: the answer says none rather than an empty list.
         const presets: unknown = JSON.parse(
           await call('project_export', { projectPath: projectDir, op: 'list' }, ENGINE_CALL_TIMEOUT_MS),
         );
         assert.equal(get(presets, 'presets_file_exists'), false, JSON.stringify(presets));
         assert.match(text(get(presets, 'note')), /No export_presets\.cfg/);
 
-        // The boot check. With no main scene the engine would block on a modal box rather than
-        // exit, so that is refused before anything is spawned.
+        // With no main scene the engine would block on a modal box rather than exit, so it is refused first.
         const noScene = await call(
           'editor_run',
           { projectPath: projectDir, op: 'check' },
@@ -781,8 +725,8 @@ export async function testParametersReachTheEngine(): Promise<void> {
         );
         assert.match(noScene, /no main scene/, `a project with nothing to run is refused: ${noScene}`);
 
-        // Then a project that comes up clean, then the same project with an autoload that cannot
-        // parse, which is the one kind of break a green test tier never sees.
+        // Then a clean project, then one with an autoload that cannot parse, the one break a green test
+        // tier never sees.
         writeFileSync(
           join(projectDir, 'main.tscn'),
           '[gd_scene format=3]\n\n[node name="Main" type="Node"]\n',
@@ -801,9 +745,8 @@ export async function testParametersReachTheEngine(): Promise<void> {
         assert.equal(get(clean, 'errors'), 0);
         assert.equal(get(clean, 'hung'), false);
 
-        // The audio bus layout lives in a file the engine loads at startup, and each of these
-        // is a separate engine process: the name and the volume have to survive between them.
-        // The name once did not, because the operation read a spelling the server never sent.
+        // The bus layout lives in a file loaded at startup and each call is a separate engine process, so
+        // the name and the volume have to survive between them.
         const bus: unknown = JSON.parse(
           await call(
             'project_settings',
@@ -821,7 +764,6 @@ export async function testParametersReachTheEngine(): Promise<void> {
           ),
         );
         assert.equal(get(quieter, 'bus', 'name'), 'Music', JSON.stringify(quieter));
-        // The strip's toggles, each set only when given, so the volume stays where it was.
         const muted: unknown = JSON.parse(
           await call(
             'project_settings',
@@ -919,12 +861,7 @@ export async function testParametersReachTheEngine(): Promise<void> {
 
 /**
  * Which autoload entries this tool may rewrite: the shipped loader, and the addon's own script that
- * earlier versions wrote.
- *
- * Covered without an engine as well as through the CLI, because the engine-backed test is skipped
- * on any machine without Godot. Nothing else in a project can see the difference: a project's own
- * loader stays on disk and correct, and a suite that exercises the script rather than reading
- * project.godot passes either way.
+ * earlier versions wrote. Covered without an engine, since the engine-backed test skips without Godot.
  */
 export function testOnlyOurOwnAutoloadIsRewritten(): void {
   assert.equal(autoloadIsOurs('res://gdharness/loader.gd'), true, 'the loader gdharness writes');
@@ -948,15 +885,8 @@ export function testOnlyOurOwnAutoloadIsRewritten(): void {
 
 /**
  * A silent windowed run is started by this server with the Dummy audio driver, and the answer says
- * why it did not go through the editor.
- *
- * A windowed run is kept off the desktop somebody is using, and its sound came out of the machine's
- * speakers all the same, and a session's test run once played a game's music on the owner's machine.
- * Silence is an engine flag, and the editor takes none for a game it plays, so a silent run is
- * spawned the way a run with arguments is, which the answer says rather than leave to be found. By
- * default, asked for, and sound asked for with silent: false, each against a connected editor that
- * would otherwise play it in a window. And an editor whose project plays its games headless, which
- * are silent already and so are played through it.
+ * why it did not go through the editor. The editor takes no engine flag for a game it plays, so a
+ * silent run is spawned. An editor whose project plays games headless plays them, silent already.
  */
 export async function testASilentRunIsStartedHereAndSaysWhy(): Promise<void> {
   const cases = [
@@ -967,8 +897,8 @@ export async function testASilentRunIsStartedHereAndSaysWhy(): Promise<void> {
   ];
   for (const one of cases) {
     let plays = 0;
-    // Ended by a stop, as a real editor's play is: a stand-in still playing after stop_playing is
-    // an editor that did not take the stop, and the stop at the end of each case waits that out.
+    // Ended by a stop, as a real editor's play is: a stand-in still playing after stop_playing did not
+    // take the stop.
     let playing = false;
     await withAPlayingEditor(
       ({ adapter }) =>
@@ -1031,13 +961,8 @@ export async function testASilentRunIsStartedHereAndSaysWhy(): Promise<void> {
 }
 
 /**
- * A headless run of a project whose editor plays its games with a window is started by this
- * server, and the answer says why and what lets the editor play it (probe 159).
- *
- * The editor plays a game headless only with --headless in the project's run arguments, so a
- * headless start against a connected editor was started here and said nothing of it: a caller who
- * had opened an editor to debug through it read the debug tools' answers as the editor's. Against
- * a project whose editor plays headless, the same start goes through the editor.
+ * A headless run of a project whose editor plays its games with a window is started by this server,
+ * and the answer says why and what lets the editor play it: --headless in the run arguments.
  */
 export async function testAHeadlessRunTheEditorWouldShowIsStartedHere(): Promise<void> {
   for (const one of [
@@ -1106,9 +1031,8 @@ export async function testAHeadlessRunTheEditorWouldShowIsStartedHere(): Promise
 }
 
 /**
- * What a headless start given --fixed-fps is told, held to the engine: given it, a headless game's
- * game time runs far ahead of the clock, --max-fps beside it does not hold it back, and without it
- * the game keeps to the clock. Should the engine change, this fails and the note goes.
+ * What a headless start given --fixed-fps is told, held to the engine: game time runs far ahead of
+ * the clock, --max-fps does not hold it back, and without it the game keeps to the clock.
  */
 export function testAHeadlessGameGivenAFixedRateRacesTheClock(): void {
   const godotPath = resolveGodotPath();
@@ -1126,11 +1050,9 @@ export function testAHeadlessGameGivenAFixedRateRacesTheClock(): void {
         '; Engine configuration file.\nconfig_version=5\n\n[application]\nconfig/name="Fixed rate"\nrun/main_scene="res://main.tscn"\n',
       'main.tscn':
         '[gd_scene format=3]\n\n[ext_resource type="Script" path="res://main.gd" id="1"]\n\n[node name="Main" type="Node"]\nscript = ExtResource("1")\n',
-      // The engine gives a frame no more delta than its physics steps allow, eight at 60 a second,
-      // and drops the rest: a frame stalled for 300ms left 0.86s of game time in a second, and a
-      // loaded macOS runner read 0.86 here. So the game counts what each frame ran past that cap,
-      // and keeping to the clock is game time and that together. Only past the cap: counting what
-      // a frame ran past its own delta would pass a game whose time fell behind on short frames.
+      // The engine gives a frame no more delta than eight physics steps at 60 a second, and drops the rest,
+      // so the game counts what each frame ran past that cap. Only past the cap: counting past its own
+      // delta would pass a game whose time fell behind on short frames.
       'main.gd': [
         'extends Node',
         '',
@@ -1187,11 +1109,8 @@ export function testAHeadlessGameGivenAFixedRateRacesTheClock(): void {
 
 /**
  * A run given engine flags is started by this server, with the flags where the engine reads them,
- * and a flag outside the list is refused before anything is asked of the editor.
- *
- * The editor fixes a played game's command line when it opens the project, so a play through it
- * would drop the flags as quietly as `args` once dropped them behind the separator. A game's own
- * arguments holding an engine flag are run as asked, and the answer says the engine did not read it.
+ * and a flag outside the list is refused before the editor is asked. The editor fixes a played game's
+ * command line when it opens the project, so a play through it would drop them.
  */
 export async function testARunGivenEngineFlagsIsStartedHere(): Promise<void> {
   let plays = 0;
@@ -1220,7 +1139,6 @@ export async function testARunGivenEngineFlagsIsStartedHere(): Promise<void> {
         return { answer, said: JSON.stringify(answer) };
       };
 
-      // Engine flags alone, since a game argument beside them would route the run by itself.
       const flagged = await run({ engineArgs: ['--verbose', '--fixed-fps', '30'] });
       assert.equal(get(flagged.answer, 'through'), 'gdharness', `started here: ${flagged.said}`);
       const argv = asArray(get(flagged.answer, 'arguments')).map(text);
@@ -1235,7 +1153,6 @@ export async function testARunGivenEngineFlagsIsStartedHere(): Promise<void> {
         flagged.said,
       );
       assert.equal(get(flagged.answer, 'argsNote'), undefined, `nothing misplaced to say: ${flagged.said}`);
-      // A window's refresh holds its frames, so only a headless start is told its game time races.
       assert.equal(
         get(flagged.answer, 'framesNote'),
         undefined,
@@ -1274,7 +1191,7 @@ export async function testARunGivenEngineFlagsIsStartedHere(): Promise<void> {
       );
 
       // A movie goes to a windowed run with its file on the command line, and is refused headless,
-      // where the engine crashes writing one, before anything is started.
+      // where the engine crashes writing one.
       const movies = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-movie-run-'));
       try {
         const trailer = join(movies, 'trailer.avi');
@@ -1321,7 +1238,6 @@ export async function testARunGivenEngineFlagsIsStartedHere(): Promise<void> {
         /takes engineArgs as array, not a string/,
         malformed.said,
       );
-      // Another engine is the server's own stand-in here, and the editor still plays only on its own.
       const onAnother = await run({ godot: standInEngine() });
       assert.equal(get(onAnother.answer, 'through'), 'gdharness', onAnother.said);
       assert.match(
@@ -1337,21 +1253,8 @@ export async function testARunGivenEngineFlagsIsStartedHere(): Promise<void> {
 
 /**
  * A run that crashes the engine is an error, from a check and from a started run alike.
- *
- * Issue #1059: a scene whose _ready segfaulted Godot answered `booted: false` with no entries from
- * check, and `clean: true` with the crash report as info lines from wait and editor_output, so a
- * caller judging the run by `clean` read a crash as a good run. `OS.crash` is the engine's own way
- * to reach its crash handler, called from a function so the GDScript backtrace has two frames.
- *
- * `OS.crash` prints an `ERROR` line of its own before the handler runs, which a segfault does not,
- * so here that line alone keeps `errors` above zero and `clean` false: with the crash read as info
- * again, both still held. What only the crash handling makes true is the crash entry being an error
- * with its backtrace, which is what fails when it is broken. test/game-log.ts holds the count for a
- * report with no line before it.
- *
- * The prints before the crash are what explains it, and a check's run is kept nowhere editor_output
- * reads, so the check answers them itself. A model-driven probe was told `printedLinesNotShown: 3`
- * and then "No game is running" by editor_output, with no way to read the three.
+ * `OS.crash` prints an `ERROR` line first, which a segfault does not, so the assertion rests on the
+ * crash entry being an error with its backtrace. A check's prints are answered by the check itself.
  */
 export async function testACrashedRunIsNeverClean(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -1397,8 +1300,7 @@ export async function testACrashedRunIsNeverClean(): Promise<void> {
         const checkCrash = theCrash(checked);
         assert.equal(get(checkCrash, 'severity'), 'error', `the crash is an entry, as an error: ${said}`);
         assert.ok(backtraced(checkCrash), `with its GDScript backtrace: ${said}`);
-        // A check's run is kept nowhere else, so its prints are read here or not at all: the newest
-        // fifty distinct ones, the repeat folded, and the rest counted.
+        // A check's run is kept nowhere else: the newest fifty distinct prints, repeats folded, the rest counted.
         const printed = asArray(get(checked, 'printed')).map((entry) => [
           text(get(entry, 'text')),
           get(entry, 'times'),
@@ -1413,8 +1315,8 @@ export async function testACrashedRunIsNeverClean(): Promise<void> {
           ],
           said,
         );
-        // The newest are kept: the crash handler's own lines come after the game's, so the cut falls
-        // a little past line 10 rather than at a number this case could fix.
+        // The newest are kept: the crash handler's lines come after the game's, so the cut falls a little
+        // past line 10.
         const firstShown = text(printed[0]?.[0]);
         assert.match(firstShown, /^line 1\d$/, said);
         const afterTheCheck = await call('editor_output', {});
@@ -1436,13 +1338,12 @@ export async function testACrashedRunIsNeverClean(): Promise<void> {
           await call('editor_run', { op: 'wait', timeoutMs: 60_000 }, ENGINE_CALL_TIMEOUT_MS),
         );
         const read = JSON.stringify(waited);
-        // Ended, or still held by the system reporting the crash, which the wait says rather than
-        // sitting out its budget. Windows Error Reporting once held one for over a minute.
+        // Ended, or held by the system reporting the crash, which the wait says rather than sitting out its
+        // budget. Windows Error Reporting can hold one for over a minute.
         const heldAfterTheCrash = text(get(waited, 'note')).includes(
           'because the game crashed and printed its crash report',
         );
         if (get(waited, 'running') !== false && !heldAfterTheCrash) {
-          // Naming what is attached to the engine tells the platform holding it from gdharness.
           const pid = asNumber(get(waited, 'pid'));
           const tree = await processTree();
           const attached =
@@ -1468,8 +1369,7 @@ export async function testACrashedRunIsNeverClean(): Promise<void> {
           theCrash(output) !== undefined,
           `editor_output names the crash as an error: ${JSON.stringify(output)}`,
         );
-        // The started run prints what the check's did, so what comes before the first line the
-        // check showed is what it counted as left out.
+        // The started run prints what the check's did, so what precedes the first line shown is what was left out.
         const lines = asArray(
           get(JSON.parse(await call('editor_output', { severity: 'info', limit: 500 })), 'entries'),
         ).filter((entry) => get(entry, 'severity') === 'info');
@@ -1492,9 +1392,8 @@ export async function testACrashedRunIsNeverClean(): Promise<void> {
 }
 
 /**
- * A metadata key adds the entry when there is none, and null takes it off, on a node or a resource,
- * as the inspector's Add Metadata and delete button do. The answer names what was taken off. A null
- * for an entry that is not there, or a name no entry can have, is refused with nothing written.
+ * A metadata key adds the entry when there is none, and null takes it off, on a node or a resource.
+ * A null for an entry that is not there, or a name no entry can have, is refused with nothing written.
  */
 export async function testANullTakesAMetadataEntryOff(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -1579,8 +1478,7 @@ export async function testANullTakesAMetadataEntryOff(): Promise<void> {
     assert.match(file('widget.tscn'), /metadata\/at = Vector2\(1, 2\)\n/, file('widget.tscn'));
     const read = await answered('scene_node', { op: 'get', scenePath: 'widget.tscn', nodePath: '.' });
     assert.equal(get(read, 'properties', 'metadata/count'), 2, JSON.stringify(read));
-    // A tag says the type of a new entry, which has none to fit to: an int tag holding a number
-    // saved a dictionary holding the tag (probe 401).
+    // A tag says the type of a new entry, which has none to fit to.
     const tagged = await answered('scene_node', {
       op: 'set',
       scenePath: 'widget.tscn',
@@ -1597,7 +1495,6 @@ export async function testANullTakesAMetadataEntryOff(): Promise<void> {
     );
     assert.match(file('widget.tscn'), /metadata\/whole = 6\n/, file('widget.tscn'));
     assert.match(file('widget.tscn'), /metadata\/ratio = 2\.0\n/, file('widget.tscn'));
-    // Untagged, the same field is no int: {"value": 7} meant for some other shape is not 7.
     const shaped = await call('scene_node', {
       op: 'set',
       scenePath: 'widget.tscn',
@@ -1653,8 +1550,7 @@ export async function testANullTakesAMetadataEntryOff(): Promise<void> {
 
 /**
  * A whole number inside a list or map that declares no type keeps whether it is an int or a float
- * through a read and a write. The read answers a whole float there tagged, so a bare whole number is
- * an int, and the answer written back saves what was read. Typed lists answer bare numbers.
+ * through a read and a write. The read tags a whole float, so a bare whole number is an int.
  */
 export async function testAWholeNumberInAnUntypedDictionaryKeepsItsType(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -1717,7 +1613,6 @@ export async function testAWholeNumberInAnUntypedDictionaryKeepsItsType(): Promi
     );
     assert.deepEqual(get(read, 'properties', 'counts'), [1, 2], JSON.stringify(read));
     assert.deepEqual(get(read, 'properties', 'ratios'), [1, 2.5], JSON.stringify(read));
-    // A list property itself, not one inside a map, read item by item for the node paths it holds.
     const marks = get(read, 'properties', 'marks');
     assert.deepEqual(
       marks,
@@ -1745,9 +1640,8 @@ export async function testAWholeNumberInAnUntypedDictionaryKeepsItsType(): Promi
     const bare = (/^copy = \{\n([^}]*)\}\n/m.exec(file())?.[1] ?? '').split(/,?\n/).filter(Boolean);
     assert.deepEqual(bare.toSorted(), ['"half": 0.5', '"list": [4, 4.0]', '"n": 3'], file());
 
-    // A property that declares no type keeps the float it holds, which a read answers as a bare 7,
-    // so a bare whole number written to it is a float. One holding nothing takes it as the int
-    // GDScript reads the literal as.
+    // A property that declares no type keeps the float it holds, so a bare whole number written to it is
+    // a float. One holding nothing takes it as the int GDScript reads the literal as.
     assert.equal(get(read, 'properties', 'loose'), 7, JSON.stringify(read));
     await answered('scene_node', {
       op: 'set',
@@ -1769,8 +1663,7 @@ export async function testAWholeNumberInAnUntypedDictionaryKeepsItsType(): Promi
 
 /**
  * project_settings set writes a typed Dictionary or Array setting back with its type, since a
- * script reading it into a typed variable fails on an untyped one. A member that does not fit the
- * type is refused, naming it, with nothing written.
+ * script reading it into a typed variable fails on an untyped one.
  */
 export async function testATypedSettingKeepsItsType(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -1838,11 +1731,9 @@ export async function testATypedSettingKeepsItsType(): Promise<void> {
 }
 
 /**
- * An instance is marked Load as Placeholder by scene_node add and set, as the editor's toggle marks
- * it: the file holds `instance_placeholder`, the reads say so, and a game gets an
- * InstancePlaceholder there that names the scene. Unmarked, it is an ordinary instance again. A
- * write to a scene holding a placeholder keeps it. A placeholder without an instance, or on a node
- * that is no instance this scene places, is refused.
+ * An instance is marked Load as Placeholder by scene_node add and set, as the editor's toggle does.
+ * Unmarked, it is an ordinary instance again. A placeholder without an instance, or on a node that
+ * is no instance this scene places, is refused.
  */
 export async function testAnInstanceIsMarkedAsAPlaceholder(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -1948,7 +1839,6 @@ export async function testAnInstanceIsMarkedAsAPlaceholder(): Promise<void> {
       /\[node name="World" parent="\."(?: unique_id=\d+)? instance_placeholder="res:\/\/world\.tscn"\]/,
       mainFile(),
     );
-    // The id an inheriting scene finds the node by stays through every write after.
     const worldId = (): string | undefined =>
       /\[node name="World" parent="\." unique_id=(\d+)/.exec(mainFile())?.[1];
     const firstId = worldId();
@@ -1983,7 +1873,6 @@ export async function testAnInstanceIsMarkedAsAPlaceholder(): Promise<void> {
     assert.equal(get(marked, 'placeholder'), true, JSON.stringify(marked));
     assert.match(mainFile(), /instance_placeholder="res:\/\/world\.tscn"/, mainFile());
 
-    // A placeholder loads without its children, so the two settings are only ever exchanged.
     const placeholderOnly = mainFile();
     assert.match(
       await refusal({ op: 'set', nodePath: 'World', editableChildren: true }),
@@ -2020,9 +1909,8 @@ export async function testAnInstanceIsMarkedAsAPlaceholder(): Promise<void> {
     await node({ op: 'set', nodePath: 'Plain', properties: { editor_description: 'beside' } });
     assert.equal(worldId(), firstId, mainFile());
 
-    // A write that never names the placeholder keeps it, with its values, its id and its connections
-    // both ways, below the root and deeper. An engine with no editor opens it as an InstancePlaceholder, which packed back as a node
-    // of that class.
+    // A write that never names the placeholder keeps it, with its values, id and connections. An engine
+    // with no editor opens it as an InstancePlaceholder, which packed back as a node of that class.
     await node({
       op: 'set',
       scenePath: 'held.tscn',
@@ -2043,7 +1931,6 @@ export async function testAnInstanceIsMarkedAsAPlaceholder(): Promise<void> {
 
     const before = mainFile();
     for (const nodePath of ['Plain', '.']) {
-      // The whole answer is the refusal, with nothing the engine printed while reaching it.
       assert.equal(
         await refusal({ op: 'set', nodePath, placeholder: true }),
         `placeholder is a setting of an instance this scene places, and ${nodePath} is not one.`,
