@@ -125,11 +125,8 @@ for (const requiredFile of [
   assert.ok(packedFiles.has(requiredFile), `release archive should include ${requiredFile}`);
 }
 
-// Every addon script, read off the source tree rather than listed here. An addon is installed as
-// a directory and its scripts preload each other by name, so one left out of the archive is a
-// parse error in the editor of whoever installed it, and a list written here would be the same
-// list going stale: it is the file added beside the others that goes missing, and that is exactly
-// the one no hand-written list has in it.
+// Every addon script, read off the source tree rather than listed here: a hand-written list goes stale on exactly
+// the file added beside the others, and one left out of the archive is a parse error in the installer's editor.
 const addonScripts: string[] = [];
 const walkAddons = async (directory: string): Promise<void> => {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
@@ -170,12 +167,8 @@ assert.deepEqual(
   'the packed operations directory should be exactly the modules listed here',
 );
 
-// Godot 4.4 gives every script a UID and keeps it in a `.uid` beside the file. A shipped
-// addon without one is re-identified by every editor that opens it, which prints a warning
-// per script, gets wiped by the next install, and makes two clones of the same repository
-// disagree about files neither of them wrote. The loader is written into the project beside
-// them. The operations scripts are exempt: they run from outside the project, so nothing scans
-// them.
+// Godot 4.4 keeps each script's UID in a `.uid` beside it. A shipped addon without one is re-identified by every
+// editor that opens it, with a warning per script. The operations scripts are exempt: nothing scans them.
 const packedAddonScripts = archiveEntries.filter(
   (entry) =>
     (entry.startsWith('package/build/godot/addons/') || entry.startsWith('package/build/godot/loader/')) &&
@@ -204,9 +197,8 @@ try {
 
   const packedRoot = path.join(extractionRoot, 'package');
 
-  // Bun reads a file carrying its `// @bun` pragma as Latin-1, so every character past ASCII in one
-  // arrives as two or three. An entry file whose shebang named bun gave cli.js that pragma, and
-  // under bunx the server answered every `…` in a repeated shape as `â€¦`.
+  // Bun reads a file carrying its `// @bun` pragma as Latin-1, so every character past ASCII arrives as two or three.
+  // A shebang naming bun gave cli.js that pragma.
   const bundles = (await readdir(path.join(packedRoot, 'build'), { recursive: true })).filter((entry) =>
     entry.endsWith('.js'),
   );
@@ -228,10 +220,8 @@ try {
   }
 
   const packedPackage: unknown = JSON.parse(await readFile(path.join(packedRoot, 'package.json'), 'utf8'));
-  // The marker the MCP registry reads out of the published package to decide this repository owns
-  // the name it publishes under. pack-release.ts rebuilds package.json field by field, so one
-  // dropped there is dropped from npm, and the only thing that would notice is a release job
-  // failing after the release is already out.
+  // The marker the MCP registry reads out of the published package. pack-release.ts rebuilds package.json field by
+  // field, so a dropped one is dropped from npm unnoticed.
   assert.equal(
     get(packedPackage, 'mcpName'),
     pkg.mcpName,
@@ -277,10 +267,8 @@ try {
     'packed scripts should use Bun, not npm or npx commands',
   );
 
-  // The shebang is what a package runner hands the file to, so it decides whether the documented
-  // line runs at all. It said bun, and `npx -y gdharness@X --version` answered "bun: No such file
-  // or directory" on every machine without Bun: published green, installed broken, on every
-  // release until the job that types the line out on three platforms was added.
+  // The shebang is what a package runner hands the file to, so it decides whether the documented line runs at all:
+  // `bun` fails on every machine without Bun.
   const cliPath = path.join(packedRoot, 'build', 'cli.js');
   for (const executable of ['cli.js']) {
     const bundle = await readFile(path.join(packedRoot, 'build', executable), 'utf8');

@@ -110,8 +110,7 @@ function testEntitiesAndShapes(): void {
 }
 
 /**
- * Suites come back in the order of their paths, whatever order gdUnit4 wrote them in, which is the
- * order the file system listed them: the same project's answer differed between Linux and Windows.
+ * Suites come back in path order, not the file system's order, which differs between Linux and Windows.
  * A suite the report gives no directory for sorts by its name.
  */
 function testSuitesComeInTheOrderOfTheirPaths(): void {
@@ -140,8 +139,8 @@ function testMalformedReportsAreRefused(): void {
 }
 
 function testARunThatFoundNothingIsNotAPass(): void {
-  // The failure this exists for: gdUnit4 exits 0 when it found nothing to run, so every verdict
-  // taken off the exit code alone called a tier that never ran a green one.
+  // gdUnit4 exits 0 when it found nothing to run, so a verdict taken off the exit code
+  // alone would call a tier that never ran green.
   assert.equal(whyNoReport(NOTHING_THERE, 'res://test'), 'nothing at res://test');
   assert.equal(
     whyNoReport(['No test cases found, abort test run!'], 'res://tests'),
@@ -153,7 +152,7 @@ function testARunThatFoundNothingIsNotAPass(): void {
     'nothing at res://test',
     'the path the runner named beats the one it was asked for',
   );
-  // A directory with a space in its name is named whole: the path was read up to the first space.
+  // A directory with a space in its name is named whole.
   assert.equal(
     whyNoReport(
       ['Given directory or file does not exists: res://my tests', 'No test cases found, abort test run!'],
@@ -164,8 +163,8 @@ function testARunThatFoundNothingIsNotAPass(): void {
 }
 
 /**
- * A before() that failed, as gdUnit4 wrote it on 4.7.2: the suite counts the failure, neither case
- * carries it, and the console names it under the suite's finalize().
+ * A before() that failed, as gdUnit4 wrote it on 4.7.2: the suite counts the failure, neither case does,
+ * and the console names it under the suite's finalize().
  */
 function testAFailedHookIsCountedAndNamed(): void {
   const report = parseJUnit(`<?xml version="1.0" encoding="UTF-8" ?>
@@ -222,13 +221,9 @@ function testAFailedHookIsCountedAndNamed(): void {
 }
 
 /**
- * A case failing more than one assertion is not a hook failing (#800).
- *
- * gdUnit4 goes on past a failed assertion and counts each on the suite, so a suite of one case
- * failing twice wrote failures="2", and the hook count, taken as the suite's failures less its
- * failed cases, called the second assertion a failed before(). The report below is the one gdUnit4
- * wrote on 4.7.2 for three suites: that one, the same beside a failed before(), and a failed
- * before() alone.
+ * A case failing more than one assertion is not a hook failing: gdUnit4 counts each on the suite,
+ * so the hook count (suite failures less failed cases) must not call the second a failed before().
+ * Reports as gdUnit4 wrote them on 4.7.2 for three suites.
  */
 function testASecondFailedAssertionIsNotAHook(): void {
   const report = parseJUnit(`<?xml version="1.0" encoding="UTF-8" ?>
@@ -263,27 +258,8 @@ function testASecondFailedAssertionIsNotAHook(): void {
 }
 
 /**
- * Every report a case carries (#1000), from the reports gdUnit4 v6.2.1 wrote on 4.7.2 for the
- * suites below. It writes a case's error ahead of its failures, and only the first child was read,
- * so a case that failed an assertion and then hit a runtime error answered the error alone with no
- * failure counted, and a case failing twice lost its second.
- *
- *     func test_fails_then_errors() -> void:
- *         assert_int(1).is_equal(2)
- *         var empty: Dictionary[String, int] = {}
- *         print(empty["missing"])
- *     func test_fails_twice() -> void:
- *         assert_int(1).is_equal(2)
- *         assert_int(3).is_equal(4)
- *     func test_errors_then_fails() -> void:
- *         var empty: Dictionary[String, int] = {}
- *         print(empty["missing"])
- *         assert_int(1).is_equal(2)
- */
-/**
- * The frames of gdharness's own runner, which stands under every case it starts, are left out of a
- * report, wherever the runner was installed. A project's own script of the same name, and another
- * script started by its full path, are kept.
+ * Frames of gdharness's own runner, which stands under every case, are left out wherever it was installed.
+ * A project's own script of the same name, and another started by its full path, are kept.
  */
 function testTheRunnersOwnFramesAreLeftOut(): void {
   const frames = [
@@ -391,7 +367,7 @@ ${error('test_errors_then_fails', 'late_test', 6)}
   );
   assert.equal(failed[0]?.path, 'res://tests/late_test.gd');
 
-  // A case with one report answers as it always did, without a list of one.
+  // A case with one report answers without a list of one.
   const single = failedCases(parseJUnit(GDUNIT_REPORT));
   assert.deepEqual(
     single.map((entry) => [entry.name, entry.status, entry.message, 'reports' in entry]),
@@ -414,10 +390,8 @@ ${error('test_errors_then_fails', 'late_test', 6)}
 }
 
 /**
- * A case raising the same errors on every pass of a loop answers each once, with how many times,
- * and a case whose reports all differ, or whose detail runs on, is bounded all the same. A run of
- * 125 cases calling into a class that had stopped compiling answered 18 MB on one line, one case
- * carrying 2,062 reports, and Claude Code closed the connection on it.
+ * A case raising the same errors on every pass of a loop answers each once, with a count.
+ * A case whose reports all differ, or whose detail runs on, is bounded too: an unbounded answer closed the client.
  */
 function testARunawayCaseIsFoldedAndBounded(): void {
   const error = (line: number, detail: string): string =>
@@ -519,9 +493,7 @@ function testARunThatSaidNothingOfTheSortIsLeftAlone(): void {
 }
 
 /**
- * The scripts gdUnit4 could not load, read off the lines it printed on 4.7.2 with v6.2.1 for a
- * directory holding a suite with an undeclared identifier, one extending a class that does not
- * exist, one with two faults and a suite that loads.
+ * The scripts gdUnit4 could not load, read off lines v6.2.1 printed on 4.7.2 for a directory of failing suites and one that loads.
  */
 function testScriptErrorsAreReadOffTheConsole(): void {
   const printed = [
@@ -580,8 +552,7 @@ function testScriptErrorsAreReadOffTheConsole(): void {
     scriptErrorsPrinted(printed),
     'the same scripts read in the same order whichever order the platform listed them in',
   );
-  // A script that failed for a dependency's sake carries no line of its own, and the engine
-  // prints its line as 0. game-b's tier had four of them.
+  // A script that failed for a dependency's sake carries no line of its own, and the engine prints its line as 0.
   assert.deepEqual(
     scriptErrorsPrinted([
       'Script errors were detected during test discovery!',
@@ -601,16 +572,8 @@ function testScriptErrorsAreReadOffTheConsole(): void {
 
 /**
  * The orphan counts, which are in the console and nowhere else.
- *
- * gdUnit4 decides a run's state on orphan nodes and writes none of it into its JUnit report: an
- * ORPHAN report produces no element, and no suite attribute carries the count. A tier that passed
- * every case and left nodes behind came back as `warnings`, exit 101, with `failures` 0, `failed`
- * empty and `engineEntries` empty, so the word in the verdict was the entire answer and finding
- * out what it meant cost a guess and another run of a tier that takes minutes.
- *
- * The lines below are the shapes the runner prints: the suite is announced on its own line, its
- * statistics end its block on one line with the state written after them, and the run's totals
- * come back under `Overall Summary`.
+ * gdUnit4 writes none of them into its JUnit report, so a tier that left nodes behind showed only the word `warnings`.
+ * The lines are the shapes the runner prints: the suite announced, its statistics ending its block, the totals under `Overall Summary`.
  */
 function testOrphansAreReadOffTheConsole(): void {
   const printed = [
@@ -676,8 +639,7 @@ function testOrphansAreReadOffTheConsole(): void {
     { total: 0, suites: [] },
   );
 
-  // The totals are not a suite's. A summary line arriving with a suite still open would otherwise
-  // be counted twice: once against that suite and once as the total.
+  // The totals are not a suite's: a summary line with a suite still open would otherwise be counted twice.
   const onlyTotals = orphansPrinted([
     'Run Test Suite: res://test/ticket_test.gd',
     'Overall Summary: 5 test cases | 0 errors | 0 failures | 0 flaky | 0 skipped | 4 orphans |',
@@ -697,8 +659,7 @@ function testOrphansAreReadOffTheConsole(): void {
 
 /**
  * A failing string's value put back from the console, which keeps the diff marks the report drops.
- * The console lines are gdUnit4's own, as the runner printed them on 4.7.2, ended both ways: a pipe
- * on Windows carries CRLF, which the report has none of.
+ * Lines as gdUnit4 4.7.2 printed them, ended both ways: a pipe on Windows carries CRLF.
  */
 function testFinishedSuitesAreReadOffTheConsole(): void {
   const printed = [
@@ -764,9 +725,8 @@ testWhatGdUnitWrites();
 testASuiteWithASpaceInItsPathKeepsItsOrphans();
 testAFailedHookIsCountedAndNamed();
 /**
- * The ignore entries that named a case which ran, on the forms the real run does not reach: a case
- * named with its suite, a suite named by a piece of its path, a res:// prefix, and an entry naming
- * no case at all, which is not something this can tell went unused and is left out.
+ * The ignore entries that named a case which ran, on forms the real run does not reach: a case named with its suite,
+ * a suite named by part of its path, a res:// prefix. An entry naming no case at all cannot be told unused and is left out.
  */
 function testAnIgnoreThatLeftOutNothingIsNamed(): void {
   const report = parseJUnit(
@@ -808,10 +768,9 @@ function testAnIgnoreThatLeftOutNothingIsNamed(): void {
     { entry: 'test_sum', ran: 'inn_test:test_sum' },
   ]);
 
-  // What the list did leave out, read against what the suites declare: a case named with its suite
-  // or by its suite's path, once however many entries name it, every case of a suite named alone,
-  // and neither a case that ran, under its parameters or in a suite the report gives no path for,
-  // nor an entry naming nothing there.
+  // What the list left out, read against what the suites declare: a case named with its suite or by its suite's path,
+  // once however many entries name it, and every case of a suite named alone. Not a case that ran, under its
+  // parameters or in a suite with no path, and not an entry naming nothing there.
   assert.deepEqual(
     ignoredLeftOut(
       report,
@@ -875,12 +834,7 @@ function testAnIgnoreThatLeftOutNothingIsNamed(): void {
 }
 
 /**
- * The report gdUnit4 writes for a case whose call into another script raised, from calc_test.gd:
- *
- *     func test_div_by_zero() -> void:
- *         assert_int(Calc.new().div(1, 0)).is_equal(0)
- *
- * with Calc.div dividing by zero on line 11 of calc.gd, and beside it a case raising in the suite.
+ * The report gdUnit4 writes for a case whose call into another script raised, with Calc.div dividing by zero on line 11, and beside it a case raising in the suite.
  */
 function testAnErrorIsPlacedWhereItWasRaised(): void {
   const report = parseJUnit(`<?xml version="1.0" encoding="UTF-8" ?>
@@ -917,7 +871,6 @@ Godot Runtime Error !
   );
 }
 
-/** [param whole] in pieces of [param size] bytes. */
 function testEverySkipTheReportHoldsIsListedWithItsReason(): void {
   const skipped = (name: string, line: number, reason: string): string =>
     `\t\t<testcase name="${name}" classname="x" time="0.000">\n\t\t\t<skipped message="SKIPPED: res://test/x.gd:${String(line)}">\n<![CDATA[\nThis test is skipped!\n  Reason: '${reason}'\n]]>\n\t\t\t</skipped>\n\t\t</testcase>\n`;
@@ -955,10 +908,8 @@ ${skipped('test_a', 6, 'Skipped from the entire test suite')}\t</testsuite>
 }
 
 /**
- * How a report spells the failure {@link aSuiteFailingOn} prints: the merge of both sides, a
- * character of each after [param value].
+ * How a report spells the failure {@link aSuiteFailingOn} prints: the merge of both sides, a character of each after [param value].
  */
-/** A report of [param suites], each a script under test/ with its cases as gdUnit4 writes them. */
 function reportOf(
   suites: readonly {
     readonly name: string;
@@ -995,8 +946,7 @@ const NOTHING_HANDED = { errors: {}, warnings: {} } satisfies Expected;
 const ENDED_WELL = { code: 0, signal: null, ended: null };
 
 /**
- * Every case's outcome, the suite's verdict and the totals are the report's, whatever the console
- * printed beside them. The console here says the failing case passed and prints no line for the rest.
+ * The report's outcomes, verdict and totals win over the console. Here the console says the failing case passed and prints no line for the rest.
  */
 function testTheReportAloneSaysWhatEachCaseDid(): void {
   const report = reportOf([
@@ -1123,7 +1073,6 @@ function testARunWithNoReportSaysSoAndNamesWhereItStopped(): void {
   assert.ok(judged.faults.includes(`${A_TEST} never finished`), judged.faults.join(' | '));
 }
 
-/** A hook that failed makes its suite FAILED with every case passing, as the report counts it. */
 function testAFailedHookFailsItsSuiteWithEveryCasePassing(): void {
   const report = reportOf([{ name: 'a_test', hookFailures: 1, cases: [['test_ok', 'passed']] }]);
   const printed = readRun(`Run Test Suite: ${A_TEST}`, [report]);

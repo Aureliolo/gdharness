@@ -65,11 +65,7 @@ assert.match(pkg.description, /godot/i, 'package description should say what the
 
 /**
  * The numbers the README states about itself, against the tables they are about.
- *
- * Nothing generates the README, so a count in it is a number somebody typed once. The same prose
- * in the docs said eight harnesses had no project-level config when it was eleven, and that nine
- * read the shared skills directory when it was thirty-two of thirty-five. Both had been true, and
- * both had been wrong for twenty-four harnesses.
+ * Nothing generates the README, so a count in it is typed once and drifts.
  */
 const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
 const claimed = (pattern: RegExp, what: string): number => {
@@ -97,10 +93,8 @@ assert.equal(
   HARNESSES.length,
   'the README harness count should match the harness table',
 );
-// The row above these says what a reader has to install before any of it works, and it is the one
-// claim on that table nothing was holding: the counts are checked against what the server answers,
-// while the versions were prose agreeing with `engines` by memory. A minimum raised in package.json
-// and not here leaves the table telling somebody the runtime they have is enough.
+// The row above says what a reader must install first, and nothing held it: a minimum raised in package.json and not here
+// would tell somebody their runtime is enough.
 assert.equal(
   `>=${claimed(/Node (\d+) or newer/, 'the Node version it needs')}.0.0`,
   pkg.engines.node,
@@ -112,15 +106,8 @@ assert.equal(
   'the README Bun version should be the one package.json names',
 );
 /**
- * The same, for the counts the documentation writes out in words.
- *
- * The README's are checked above because they are the ones somebody reads first, and these are the
- * rest of the numbers in this repository that a file on disk can settle. A word is as typed-once as
- * a digit: `three addons` was written when there were three and says nothing when there is a fourth.
- *
- * Only the counts something here can compute. A count of the bullets under it, or of anything
- * outside this repository, has nothing to hold it to and is better written as its list than guarded
- * by a check that has to be told the answer.
+ * The same, for the counts the documentation writes out in words, such as `three addons`.
+ * Only counts something here can compute: a count of anything else is better written as its list.
  */
 const WRITTEN_COUNTS: readonly [string, RegExp, number][] = [
   [
@@ -133,10 +120,8 @@ const WRITTEN_COUNTS: readonly [string, RegExp, number][] = [
     /read by all but (\w+) harnesses/,
     HARNESSES.filter((harness) => harness.skills !== undefined && !harness.skills.shared).length,
   ],
-  // The same number again, one line below, about the copy those harnesses read instead. Two
-  // sentences saying one count is the arrangement where a change corrects the held one and leaves
-  // the other stating what used to be true, which is worse than an unheld number on its own: the
-  // file now disagrees with itself and the check is satisfied.
+  // The same number again, one line below, for the copy those harnesses read instead: two sentences on one count let
+  // a change correct one and leave the other stale, with the check satisfied.
   [
     'docs/architecture.md',
     /a copy for each of the (\w+) that do not/,
@@ -154,9 +139,8 @@ for (const [file, pattern, actual] of WRITTEN_COUNTS) {
     `${file} states a count the repository no longer has`,
   );
 }
-// Every count of the addons written in words, wherever it is: the one sentence held above said four
-// while the skill, the agent's install page and the site said three, and a project that ignored and
-// export-filtered the addons by name took the skill's word and shipped the fourth.
+// Every count of the addons written in words, wherever it is: the held sentence said four while the skill,
+// the install page and the site said three.
 const addonCount = readdirSync(new URL('../src/godot/addons', import.meta.url)).length;
 const addonCounts = [
   'README.md',

@@ -29,14 +29,11 @@ async function main(): Promise<void> {
   }
 
   const failed: string[] = [];
-  // A regression that hangs fails by name rather than taking the leg's whole budget with it: a job
-  // its own limit ends uploads no log, so nothing says which test it was. Five minutes is room for a
-  // loaded runner, and a regression that comes near it on a CI leg is split.
-  // The variable shortens it to check the deadline.
+  // A regression that hangs fails by name: a job ended by its own limit uploads no log. Five minutes is room for a
+  // loaded runner, and a regression near it is split. The variable shortens it to check the deadline.
   const deadlineMs = Number(process.env['GDHARNESS_REGRESSION_DEADLINE_MS'] ?? 5 * 60_000);
-  // The time the whole run has, which CI sets below the job's limit. A deadline alone did not keep
-  // inside it: a part takes about twelve minutes of a twenty-minute job, so a test hanging for its
-  // full deadline and the tests after it ran into the limit, and the job ended with no log again.
+  // The time the whole run has, which CI sets below the job's limit: a hung test's full deadline plus the tests
+  // after it would run into the limit and leave no log.
   const budget = process.env['GDHARNESS_REGRESSION_BUDGET_MS'];
   const budgetMs = budget === undefined ? Number.POSITIVE_INFINITY : Number(budget);
   if (!(budgetMs > 0)) {
@@ -94,10 +91,8 @@ async function failTheTestsThatLeftTimers(failed: string[]): Promise<void> {
   }
 }
 
-/** One test of the list, as the runner takes it. */
 type RegressionCase = () => void | Promise<void>;
 
-/** What the runner keeps while it goes down the list. */
 interface RegressionRun {
   failed: string[];
   ranPast: string[];
@@ -123,9 +118,7 @@ function regressionsNamedOnTheCommandLine(): RegressionCase[] | null {
 
 /** The tests of the part GDHARNESS_REGRESSION_SHARD names, or null after refusing it. */
 function regressionsOfThisPart(named: RegressionCase[]): RegressionCase[] | null {
-  // One part of the list, for CI to run the parts on several machines at once: run one after
-  // another, the engine leg took fifteen minutes of a 23-minute run, nearly all of it waiting on
-  // Godot processes. Split by measured weight, so the parts finish together.
+  // One part of the list, for CI to run the parts on several machines at once. Split by measured weight, so the parts finish together.
   const shard = process.env['GDHARNESS_REGRESSION_SHARD'];
   const part = shard === undefined ? null : /^(\d+)\/(\d+)$/.exec(shard);
   if (shard !== undefined && (part === null || Number(part[1]) < 1 || Number(part[1]) > Number(part[2]))) {
@@ -151,10 +144,8 @@ function regressionsOfThisPart(named: RegressionCase[]): RegressionCase[] | null
 }
 
 /**
- * Fails each fixture that left an engine running, passed or not: it takes a core from every fixture
- * after it, and a frame rate case run beside one read the machine rather than the code. Looked for
- * at once after a failure or a directory left behind, since those are how it shows, and once more
- * over the whole run, since on Linux and macOS a held directory is removed all the same.
+ * Fails each fixture that left an engine running, since it takes a core from every fixture after it and skews frame rate cases.
+ * Looked for at once after a failure or a directory left behind, and once over the whole run, since Linux and macOS remove a held directory anyway.
  */
 function recordEnginesLeftRunning(
   engines: { pid: number; under: string; during: string | null }[],
@@ -169,7 +160,6 @@ function recordEnginesLeftRunning(
   }
 }
 
-/** What a rejection reads as in the log. */
 function saidOfAFailure(error: unknown): string | undefined {
   // A thrown event is not an Error and prints as "[object ErrorEvent]", so its message is added.
   return error instanceof Error
