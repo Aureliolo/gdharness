@@ -29,11 +29,9 @@ import { delay } from '../support/regression/waiting.js';
 import { reservePort, ServerProcess } from '../support/server.js';
 
 /**
- * The scripts of the headless write cases are not tool scripts, and the engine runs every script
- * as it loads a file, where the editor runs only tool scripts. So busy.gd's _init (modulate) and
- * the setter of its size (scale), and stats.gd's _init (resource_name) and the setter of its
- * max_hp (hp), would each be saved by a write that never asked for them. Each write is read back
- * from the file, line by line.
+ * Headless write cases use scripts that are not tool scripts, yet the engine runs every script as it
+ * loads, so _init and setters would save values the write never asked for. Each write is read
+ * back from the file, line by line.
  */
 const writeProjectFile =
   'config_version=5\n\n[application]\n\nconfig/name="Write"\n\n[autoload]\n\nScore="*res://score.gd"\n';
@@ -215,9 +213,8 @@ export async function testANodeIsAddedByClassNameWithNoEditor(): Promise<void> {
 }
 
 /**
- * Writes made one on another, each loading the file the write before it saved. The other cases
- * start from files written by hand, so this is the one where a save meets a headless engine's own
- * output: the uid, the root's script and each earlier write stay, and what _init sets stays out.
+ * Writes made one on another, each loading the file the one before saved: the uid, the root's script
+ * and each earlier write stay, and what _init sets stays out.
  */
 export async function testAWriteOnASceneAWriteSavedKeepsWhatItHeldWithNoEditor(): Promise<void> {
   await withASceneProject(
@@ -304,7 +301,7 @@ export async function testASceneCreateThatCannotBeDoneIsRefusedWithNoEditor(): P
       );
       assert.equal(readFileSync(join(project, 'hero.tscn'), 'utf8'), heroKept, 'the scene is left as it was');
       // Offered from the classes the editor's Create Node dialog lists, which holds none of the
-      // editor's own nodes: Resource was offered EditorResourcePreview and EditorResourcePicker.
+      // editor's own nodes.
       const resourceRoot =
         textOf(
           await call('scene_create', { op: 'create', scenePath: 'resource.tscn', rootNodeType: 'Resource' }),
@@ -329,7 +326,7 @@ export async function testASceneCreateThatCannotBeDoneIsRefusedWithNoEditor(): P
       );
       assert.equal(asArray(get(scriptless, 'result', 'content')).length, 1, JSON.stringify(scriptless));
       // A resource given an extension the engine cannot save it as is told the ones it can, before
-      // anything is written: an Image at a .png path failed with no more than "File unrecognized".
+      // anything is written.
       const picture =
         textOf(
           await call('resource_edit', { op: 'create', resourcePath: 'picture.png', resourceType: 'Image' }),
@@ -1327,10 +1324,6 @@ export function testAWriteRefusesAFileChangedSinceItWasRead(): void {
   assert.ok(!after.includes('position = Vector2(7, 8)'), `and ours is not written:\n${after}`);
 }
 
-/**
- * A scene something holds in the cache is brought up to date after the unique ids the file keeps
- * are written back, so the cached copy holds the ids the file does.
- */
 export function testTheCachedSceneHoldsTheUniqueIdsTheFileKeeps(): void {
   const result = runASceneProbe(
     'cache after kept ids',
@@ -1380,12 +1373,9 @@ export function testTheCachedSceneHoldsTheUniqueIdsTheFileKeeps(): void {
 }
 
 /**
- * A headless write leaves out what an editor's save leaves out: a property a script that is not a
- * tool initialises through a function, which the file does not set.
- *
- * The engine reports no default for it, so a headless pack writes what the initializer gave. That
- * read as a change the scene's scripts had made, and every scene holding such a node was refused,
- * as was a root made with such a script or given one. The editor runs a stand-in for the script holding no value for it, and writes no line.
+ * A headless write leaves out what an editor's save leaves out: a property a non-tool script
+ * initialises through a function. The engine reports no default for it, so a headless pack would
+ * write it as a change the scripts made. The editor's stand-in for the script holds no value for it.
  */
 export async function testAHeadlessWriteLeavesOutWhatAnEditorWould(): Promise<void> {
   const godotPath = process.env['GODOT_PATH'];
@@ -1574,19 +1564,9 @@ export async function testAHeadlessWriteLeavesOutWhatAnEditorWould(): Promise<vo
 }
 
 /**
- * scene_node's groups, copies, moves and deletes with no editor, through the server and a real
- * engine. A group the instanced coin.tscn puts its root in is read on every instance and can be
- * taken out only there. One this scene adds is saved in its file and read back from it. A copy goes
- * right after the original, as the editor's Duplicate puts it.
- *
- * A move keeps the node where it is drawn, worked out through a scaled parent, a Control keeping
- * only its position, a parent that is no CanvasItem and so places nothing, top-level nodes left
- * alone, and in 3D. The file keeps the move on a node whose script is not a tool, without what that
- * script did as it loaded. A set and an add answer that under setByScript rather than alsoChanged.
- * keepGlobalTransform false leaves the transform as it was.
- * A set through a resource built into the
- * scene names the other places holding it. A delete names the nodes of this scene that went with it,
- * and not those inside its instances.
+ * scene_node's groups, copies, moves and deletes with no editor, through the server and a real engine.
+ * A move keeps the node where it is drawn, and the file keeps it on a node whose script is not a tool
+ * without what that script did as it loaded. A set and an add answer that under setByScript.
  */
 export async function testANodeKeepsItsGroupsAndItsPlace(): Promise<void> {
   const godotPath = resolveGodotPath();

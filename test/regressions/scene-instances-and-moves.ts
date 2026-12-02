@@ -63,9 +63,8 @@ export async function testAnInheritedSceneIsMadeWithNoEditor(): Promise<void> {
     );
     const bigger = fileOf('parts/bigger_crate.tscn');
     const bigUid = /uid="(uid:\/\/[a-y0-8]+)"/.exec(fileOf('parts/big_crate.tscn'))?.[1] ?? 'no header uid';
-    // The engine start before this write set the cache right, which gave big_crate.tscn, made since
-    // the import, an entry. Naming it by path now happens only for a file made and referred to
-    // inside one engine run, which no tool call does.
+    // A scene made since the import gets a uid-cache entry from the engine start. Naming it by path
+    // happens only for a file made and referred to inside one engine run, which no tool call does.
     assert.ok(
       bigger.includes(`[ext_resource type="PackedScene" uid="${bigUid}" path="res://parts/big_crate.tscn"`),
       `big_crate.tscn is named by its own uid: ${bigger}`,
@@ -563,9 +562,8 @@ export async function testASceneNodeUnsetDropsTheStoredLine(): Promise<void> {
 }
 
 /**
- * A set that renames its node still reads the file where it holds the node. The rename ran first,
- * and the lines and groups were then looked up under the new name, which the file does not hold
- * yet, so an unset or a removed group beside a rename was refused.
+ * A set that renames its node still reads the file where it holds the node, so an unset or a removed
+ * group beside a rename is not refused.
  */
 export async function testASetThatRenamesItsNodeReadsTheFileUnderTheOldName(): Promise<void> {
   const files = {
@@ -942,20 +940,8 @@ export async function testEditableChildrenAreOpenedAndClosedWithNoEditor(): Prom
 }
 
 /**
- * The node paths a scene holds after one of its nodes is renamed, moved or deleted with no editor:
- * NodePath values in properties, in arrays, dictionaries and a resource built into the scene, under a
- * unique name, and the tracks of animations built into the scene or kept in a library of their own.
- * They are carried as the editor's rename carries them, into the scenes instancing this one too,
- * whether or not those scenes had anything else to rewrite. A track kept in another scene's file is
- * named and left. A delete names what is left pointing at nothing. Each scene is then loaded by an
- * engine, which lists every path that names no node.
- */
-/**
  * A delete drops what a scene instancing this one kept for the node or below it: values, a node it
  * added, a connection and an editable mark. The engine skips each with a warning on every load.
- *
- * Found by a probe: a value an outer scene set on a button inside a deleted container stayed, and
- * the outer scene printed three warnings each time it loaded. What it keeps beside the node stays.
  */
 export async function testADeleteDropsWhatOtherScenesKeptBelowIt(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -1452,9 +1438,8 @@ export async function testAMovedNodeKeepsThePathsNamingIt(): Promise<void> {
 
 /**
  * A script's export typed as a node holds the node itself, and the pack writes the path to it as it
- * saves, so a rename hands the file a path the tool never set. A model-driven probe renamed a node
- * a menu script exported as a Control, and the write was refused as a change made by the script.
- * Deleting the node it held logged errors from a freed instance.
+ * saves, so a rename hands the file a path the tool never set. Deleting the node it held logged errors
+ * from a freed instance.
  */
 export async function testAPropertyHoldingANodeFollowsIt(): Promise<void> {
   const godotPath = resolveGodotPath();

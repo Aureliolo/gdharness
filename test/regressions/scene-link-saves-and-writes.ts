@@ -60,7 +60,6 @@ import { type ToolCall, withStdioServer } from '../support/regression/stdio-serv
 import { reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
-/** One value track of an animation on [path]. */
 function linkedTrack(path: string): string {
   return (
     'tracks/0/type = "value"\ntracks/0/imported = false\ntracks/0/enabled = true\n' +
@@ -182,7 +181,6 @@ export async function testAProjectReachedThroughAJunctionNamesItsLinkOut(): Prom
   );
 }
 
-/** The sentence the addon gives a file behind [link]. */
 function behindTheLink(file: string, link: string): string {
   return `${file} leads out of the project through the link ${link}, and only what is inside the project is written here.`;
 }
@@ -703,7 +701,6 @@ export async function testASceneReachedByTwoPathsThroughALinkBackInIsFollowedOnc
   );
 }
 
-/** The reasons of the notFollowed rows of [answer] for [scenePath]. */
 function reasonsFor(answer: unknown, scenePath: string): string[] {
   return asArray(get(answer, 'notFollowed') ?? [])
     .filter((row) => get(row, 'scenePath') === scenePath)
@@ -1257,7 +1254,6 @@ function holdingOf(folder: string): string {
   );
 }
 
-/** Each op that writes a scene or a resource, with the arguments it needs, naming [scene] or [resource]. */
 function writingCallsBehindTheLink(scene: string, resource: string): [string, Record<string, unknown>][] {
   const calls: [string, Record<string, unknown>][] = [];
   for (const [tool, ops] of Object.entries(EDITOR_CALLS)) {
