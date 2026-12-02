@@ -2,12 +2,35 @@
 
 import { setTimeout as delay } from 'node:timers/promises';
 import { alive } from '../alive.js';
+import type { ToolResponse } from '../answer-json.js';
 import { announceBridge, announcementPath, readAnnouncement } from '../bridge-announce.js';
 import { errorMessage } from '../errors.js';
 import { usesTheEditor } from '../idle-close.js';
 import { waitFromEnv } from '../launch.js';
 import type { GodotServer } from '../server.js';
 import { SERVER_VERSION } from '../server-version.js';
+
+/** The state of this job on one server, made the first time it is asked for. */
+class HandoverState {
+  bridgeRetry: NodeJS.Timeout | null = null;
+  successorWatch: NodeJS.Timeout | null = null;
+  replacedAnswer: ToolResponse | null = null;
+  /** [member editorCallsTaken] when the editor was last told calls are being made. */
+  callsToldOf = 0;
+  /** The predecessor that was still holding the configured port when the wait for it ran out. */
+  notHandedOverBy: number | null = null;
+}
+
+const handoverStateStates = new WeakMap<GodotServer, HandoverState>();
+
+export function handoverState(server: GodotServer): HandoverState {
+  let state = handoverStateStates.get(server);
+  if (state === undefined) {
+    state = new HandoverState();
+    handoverStateStates.set(server, state);
+  }
+  return state;
+}
 
 /**
  * How often the editor is told calls are being made, so a hidden one does not quit as unused while
@@ -110,7 +133,7 @@ export async function takeOverFromAPredecessor(server: GodotServer): Promise<voi
       await delay(HANDOVER_POLL_MS);
     }
   }
-  server.notHandedOverBy = taken ? null : announced.pid;
+  handoverState(server).notHandedOverBy = taken ? null : announced.pid;
 }
 
 /**
@@ -126,13 +149,15 @@ export async function takeOverFromAPredecessor(server: GodotServer): Promise<voi
  * open on its own.
  */
 export function keepTryingTheBridge(server: GodotServer): void {
-  if (server.bridgeRetry !== null || server.shutdownInitiated) {
+  const state = handoverState(server);
+  if (state.bridgeRetry !== null || server.shutdownInitiated) {
     return;
   }
-  server.bridgeRetry = setInterval(() => {
+  const retry = setInterval(() => {
     void tryTheBridgeAgain(server);
   }, BRIDGE_RETRY_MS);
-  server.bridgeRetry.unref();
+  retry.unref();
+  state.bridgeRetry = retry;
 }
 
 async function tryTheBridgeAgain(server: GodotServer): Promise<void> {
@@ -175,9 +200,10 @@ export async function announceTheBridge(server: GodotServer): Promise<void> {
 }
 
 export function stopTryingTheBridge(server: GodotServer): void {
-  if (server.bridgeRetry !== null) {
-    clearInterval(server.bridgeRetry);
-    server.bridgeRetry = null;
+  const state = handoverState(server);
+  if (state.bridgeRetry !== null) {
+    clearInterval(state.bridgeRetry);
+    state.bridgeRetry = null;
   }
 }
 
@@ -189,10 +215,10 @@ export function stopTryingTheBridge(server: GodotServer): void {
 export function tellTheEditorItIsInUse(server: GodotServer): void {
   const tell = setInterval(() => {
     const inUse = [...server.inFlight.values()].some((call) => usesTheEditor(call.tool));
-    if (server.editorCallsTaken === server.callsToldOf && !inUse) {
+    if (server.editorCallsTaken === handoverState(server).callsToldOf && !inUse) {
       return;
     }
-    server.callsToldOf = server.editorCallsTaken;
+    handoverState(server).callsToldOf = server.editorCallsTaken;
     server.godotBridge.noteActivity();
   }, activityMs());
   tell.unref();
@@ -217,7 +243,7 @@ export function tellTheEditorItIsInUse(server: GodotServer): void {
  * replacement which died without withdrawing does not take the last server with it.
  */
 function watchForASuccessor(server: GodotServer): void {
-  if (server.ownProject === null || server.successorWatch !== null) {
+  if (server.ownProject === null || handoverState(server).successorWatch !== null) {
     return;
   }
   const watch = setInterval(() => {
@@ -228,7 +254,7 @@ function watchForASuccessor(server: GodotServer): void {
   }, SUCCESSOR_CHECK_MS);
   // Never a reason on its own for the process to stay up.
   watch.unref();
-  server.successorWatch = watch;
+  handoverState(server).successorWatch = watch;
 }
 
 /** The live server that has taken this project's announcement, or null while it is still ours. */
@@ -250,15 +276,16 @@ function supersededBy(server: GodotServer): number | null {
  * `STAND_DOWN_MS`, since each caller waits on this pipe until it is answered. Then it exits.
  */
 async function standDown(server: GodotServer, successor: number): Promise<void> {
-  if (server.replacedAnswer !== null) {
+  if (handoverState(server).replacedAnswer !== null) {
     return;
   }
   console.error(
     `[SERVER] pid ${successor} now serves ${server.ownProject}, so this server is finished and is stopping.`,
   );
   server.noteTheEnd('superseded', { successor });
-  server.replacedAnswer = server.createErrorResponse(replacedSaid(successor));
-  server.replaced.resolve(server.replacedAnswer);
+  const answer = server.createErrorResponse(replacedSaid(successor));
+  handoverState(server).replacedAnswer = answer;
+  server.replaced.resolve(answer);
   stopWatchingForASuccessor(server);
   stopTryingTheBridge(server);
   try {
@@ -271,8 +298,9 @@ async function standDown(server: GodotServer, successor: number): Promise<void> 
 }
 
 export function stopWatchingForASuccessor(server: GodotServer): void {
-  if (server.successorWatch !== null) {
-    clearInterval(server.successorWatch);
-    server.successorWatch = null;
+  const state = handoverState(server);
+  if (state.successorWatch !== null) {
+    clearInterval(state.successorWatch);
+    state.successorWatch = null;
   }
 }

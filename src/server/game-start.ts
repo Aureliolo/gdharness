@@ -64,7 +64,7 @@ import {
   theRunsAmong,
   tie,
 } from './game-adopt.js';
-import { everyRuntimeOfOurs, isOfPlace, isTheProcessOf, ourProject } from './game-pick.js';
+import { checkState, everyRuntimeOfOurs, isOfPlace, isTheProcessOf, ourProject } from './game-pick.js';
 import { drainTranscript, launchKeptGame, spawnGame } from './game-spawn.js';
 import { type Ending, endActiveGame, stopWaitMs } from './game-stop.js';
 import {
@@ -1547,7 +1547,7 @@ async function checkBoot(
   const ordinary = boot.log.all.filter((entry) => entry.severity === 'info');
   const printed = floor === 'warning' ? foldedRepeats(ordinary).slice(-MOST_PRINTED_LINES) : [];
   const shown = printed.reduce((sum, entry) => sum + (entry.times ?? 1), 0);
-  server.lastCheckAt = Date.now();
+  checkState(server).lastCheckAt = Date.now();
   return server.jsonTextResponse({
     booted: !hung && boot.exitCode === 0 && errors === 0,
     hung,

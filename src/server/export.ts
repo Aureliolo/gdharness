@@ -22,6 +22,23 @@ import { checkedProject, chosenEngine, type EngineChoice } from './project-check
 import { foldedEntriesAnswer } from './run-output.js';
 import { editorHasOpen } from './settings-write.js';
 
+/** The state of this job on one server, made the first time it is asked for. */
+class ExportState {
+  /** The options of each platform's presets, by engine and platform, read once in an editor. */
+  readonly exportOptionsRead = new Map<string, ExportOptions>();
+}
+
+const exportStateStates = new WeakMap<GodotServer, ExportState>();
+
+function exportState(server: GodotServer): ExportState {
+  let state = exportStateStates.get(server);
+  if (state === undefined) {
+    state = new ExportState();
+    exportStateStates.set(server, state);
+  }
+  return state;
+}
+
 /**
  * The name and platform of each preset in the project's export_presets.cfg, in the file's order, or
  * null when it has none.
@@ -128,7 +145,7 @@ export function bakingRenderer(projectPath: string, preset: string): string | nu
  * The options a preset of one platform lists, as the engine's exporter describes them, and for an
  * option asked for that the preset has but would not list, what would list it.
  */
-export interface ExportOptions {
+interface ExportOptions {
   readonly options: unknown[];
   readonly hidden: unknown;
 }
@@ -535,7 +552,7 @@ async function exportOptions(
     return engine.response.content.map((block) => block.text).join(' ');
   }
   const key = `${engine.value}\n${platform}`;
-  const kept = standing === undefined ? server.exportOptionsRead.get(key) : undefined;
+  const kept = standing === undefined ? exportState(server).exportOptionsRead.get(key) : undefined;
   if (kept !== undefined) {
     return kept;
   }
@@ -557,7 +574,7 @@ async function exportOptions(
     }
     const read: ExportOptions = { options, hidden: outcome.ok ? outcome.payload['hidden'] : undefined };
     if (standing === undefined) {
-      server.exportOptionsRead.set(key, read);
+      exportState(server).exportOptionsRead.set(key, read);
     }
     return read;
   } finally {

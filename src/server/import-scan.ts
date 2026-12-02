@@ -13,6 +13,25 @@ import type { Checked } from './project-checks.js';
 import { reimport } from './reimport.js';
 import { editorHasOpen } from './settings-write.js';
 
+/** The state of this job on one server, made the first time it is asked for. */
+class ClassCacheState {
+  /** By project, the stale classes the last class cache rebuild left out, one per line. */
+  readonly unlistedClasses = new Map<string, string>();
+  /** By project, the class cache rebuild in progress, which a call arriving meanwhile waits on. */
+  readonly classRebuilds = new Map<string, Promise<ClassRebuild>>();
+}
+
+const classCacheStateStates = new WeakMap<GodotServer, ClassCacheState>();
+
+function classCacheState(server: GodotServer): ClassCacheState {
+  let state = classCacheStateStates.get(server);
+  if (state === undefined) {
+    state = new ClassCacheState();
+    classCacheStateStates.set(server, state);
+  }
+  return state;
+}
+
 /**
  * How long to wait for the editor's own class-cache write after it reports a scan finished.
  *
@@ -205,7 +224,7 @@ export async function rebuildStaleClasses(
 ): Promise<ClassRebuild> {
   // Calls sent together each find the same classes missing. Unshared, each starts its own rebuild
   // engine, waits for a slot of its own and writes the same cache file.
-  const running = server.classRebuilds.get(projectPath);
+  const running = classCacheState(server).classRebuilds.get(projectPath);
   if (running !== undefined) {
     const joined = await running;
     if (!joined.ok) {
@@ -215,9 +234,9 @@ export async function rebuildStaleClasses(
     return after.ok ? { ok: true, listed: [...joined.listed, ...after.listed] } : after;
   }
   const rebuild = rebuildStaleClassesNow(server, projectPath, unreadable).finally(() => {
-    server.classRebuilds.delete(projectPath);
+    classCacheState(server).classRebuilds.delete(projectPath);
   });
-  server.classRebuilds.set(projectPath, rebuild);
+  classCacheState(server).classRebuilds.set(projectPath, rebuild);
   return await rebuild;
 }
 
@@ -227,7 +246,10 @@ async function rebuildStaleClassesNow(
   unreadable: boolean,
 ): Promise<ClassRebuild> {
   const stale = staleClassNames(projectPath);
-  if (!unreadable && (stale.length === 0 || stale.join('\n') === server.unlistedClasses.get(projectPath))) {
+  if (
+    !unreadable &&
+    (stale.length === 0 || stale.join('\n') === classCacheState(server).unlistedClasses.get(projectPath))
+  ) {
     return { ok: true, listed: [] };
   }
   const outcome = await headlessOperation(server, REFRESH_CLASS_CACHE, {}, projectPath);
@@ -236,9 +258,9 @@ async function rebuildStaleClassesNow(
   }
   const left = staleClassNames(projectPath);
   if (left.length === 0) {
-    server.unlistedClasses.delete(projectPath);
+    classCacheState(server).unlistedClasses.delete(projectPath);
   } else {
-    server.unlistedClasses.set(projectPath, left.join('\n'));
+    classCacheState(server).unlistedClasses.set(projectPath, left.join('\n'));
   }
   return { ok: true, listed: stale.filter((name) => !left.includes(name)) };
 }

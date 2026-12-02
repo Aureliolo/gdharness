@@ -29,6 +29,25 @@ import { classesTheEditorCannotSee } from './move-file.js';
 import { projectSpelling } from './refusals.js';
 import { exited } from './run-facts.js';
 
+/** The state of this job on one server, made the first time it is asked for. */
+class AdapterState {
+  /** The adapter connection and editor the owner check last passed for. See [adapterBelongsElsewhere]. */
+  adapterPassed: { connection: object; editorPid: number } | null = null;
+  /** Which client has taken on which project's breakpoint note. See [dapHoldingBreakpointsOf]. */
+  breakpointsSeededOn: { readonly client: GodotDAPClient; readonly project: string } | null = null;
+}
+
+const adapterStateStates = new WeakMap<GodotServer, AdapterState>();
+
+function adapterState(server: GodotServer): AdapterState {
+  let state = adapterStateStates.get(server);
+  if (state === undefined) {
+    state = new AdapterState();
+    adapterStateStates.set(server, state);
+  }
+  return state;
+}
+
 export async function handleLSP(server: GodotServer, toolName: string, args: unknown): Promise<ToolResponse> {
   return await handleLSPTool(await lsp(server), toolName, args);
 }
@@ -193,8 +212,8 @@ export async function adapterBelongsElsewhere(server: GodotServer): Promise<stri
   const connection = server.dapClient?.connection() ?? null;
   if (
     connection !== null &&
-    server.adapterPassed?.connection === connection &&
-    server.adapterPassed.editorPid === ours
+    adapterState(server).adapterPassed?.connection === connection &&
+    adapterState(server).adapterPassed?.editorPid === ours
   ) {
     return null;
   }
@@ -205,7 +224,7 @@ export async function adapterBelongsElsewhere(server: GodotServer): Promise<stri
     `Asked who holds debug adapter port ${port} in ${Date.now() - askedAt}ms: ${holder ?? 'not said'}`,
   );
   if (holder === null || holder === ours) {
-    server.adapterPassed = connection === null ? null : { connection, editorPid: ours };
+    adapterState(server).adapterPassed = connection === null ? null : { connection, editorPid: ours };
     return null;
   }
   return `The debug adapter on port ${port} belongs to process ${holder}, and the editor on this server's bridge is process ${ours}. Godot gives every editor the same debug adapter port by default, so the one this editor names in its settings is not necessarily the one it holds. Playing the game now would put another editor's console and another project's debugger under this project's name.`;
@@ -252,9 +271,10 @@ export function dap(server: GodotServer): GodotDAPClient {
     // Into the note of the project whose set the client holds, which after a call naming
     // another project is not the editor's.
     client.setBreakpointsSink((held) => {
+      const seeded = adapterState(server).breakpointsSeededOn;
       const project =
-        server.breakpointsSeededOn?.client === client
-          ? server.breakpointsSeededOn.project
+        seeded?.client === client
+          ? seeded.project
           : (server.godotBridge.getStatus().projectPath ?? server.ownProject);
       if (project !== null) {
         writeBreakpointNote(project, held);
@@ -288,14 +308,15 @@ export function dap(server: GodotServer): GodotDAPClient {
 export function dapHoldingBreakpointsOf(server: GodotServer, projectPath: string): GodotDAPClient {
   const client = dap(server);
   const project = realAsFarAsItExists(projectPath);
-  if (server.breakpointsSeededOn?.client !== client || server.breakpointsSeededOn.project !== project) {
+  const seeded = adapterState(server).breakpointsSeededOn;
+  if (seeded?.client !== client || seeded.project !== project) {
     for (const { scriptPath, lines } of client.breakpointsHeld()) {
       for (const line of lines) {
         client.forgetBreakpoint(scriptPath, line);
       }
     }
     client.holdBreakpoints(readBreakpointNote(projectPath));
-    server.breakpointsSeededOn = { client, project };
+    adapterState(server).breakpointsSeededOn = { client, project };
   }
   return client;
 }

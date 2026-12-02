@@ -31,11 +31,9 @@ import { type GodotBridge, getDefaultBridge } from './godot-bridge.js';
 import { GodotLocator } from './godot-path.js';
 import type { GodotProcess } from './godot-process.js';
 import { idleSettled, usesTheEditor } from './idle-close.js';
-import { DefectsSeen } from './issues.js';
 import { EDITOR_PID_VARIABLE, envValue } from './launch.js';
 import { type CallInFlight, callsInFlight, writeLifecycle } from './lifecycle-log.js';
 import type { GodotLSPClient } from './lsp_client.js';
-import { SnapshotStore } from './object-snapshot.js';
 import { isGodotProject } from './paths.js';
 import { oneShotOptionOf } from './process-children.js';
 import { ensureProcessTable } from './process-table.js';
@@ -46,23 +44,21 @@ import { runningAs } from './run-record.js';
 import { sweepAbandonedScratch } from './scratch.js';
 import { answeredWithNotes, toldAnswer } from './server/answers.js';
 import { settleTheLaunchReading } from './server/editor-launch.js';
-import type { ExportOptions } from './server/export.js';
 import { ourProject } from './server/game-pick.js';
 import {
   announceTheBridge,
+  handoverState,
   keepTryingTheBridge,
   stopTryingTheBridge,
   stopWatchingForASuccessor,
   takeOverFromAPredecessor,
   tellTheEditorItIsInUse,
 } from './server/handover.js';
-import type { ClassRebuild } from './server/import-scan.js';
-import type { CallOnAGame } from './server/runtime-calls.js';
 import { heartbeatMs } from './server/test-run.js';
 import { validateArguments } from './server/validation.js';
 import { serverInstructions } from './server-instructions.js';
 import { DEBUG_MODE, SERVER_VERSION } from './server-version.js';
-import { shippedListedRunner, shippedOperationsScript } from './setup.js';
+import { shippedOperationsScript } from './setup.js';
 import { asParams, type OperationParams } from './tool-args.js';
 import { buildToolDefinitions, type MCPToolDefinition, TOOL_SPECS, toolSpec } from './tool-definitions.js';
 import { UpdateCheck } from './update-check.js';
@@ -89,24 +85,6 @@ export class GodotServer {
   private stdio: StdioServerHandle | null = null;
   readonly locator = new GodotLocator();
   readonly operationsScript = shippedOperationsScript();
-  /** The options of each platform's presets, by engine and platform, read once in an editor. */
-  readonly exportOptionsRead = new Map<string, ExportOptions>();
-  /** By project, the stale classes the last class cache rebuild left out, one per line. */
-  readonly unlistedClasses = new Map<string, string>();
-  /** By project, the class cache rebuild in progress, which a call arriving meanwhile waits on. */
-  readonly classRebuilds = new Map<string, Promise<ClassRebuild>>();
-  /**
-   * By project, the rebuild of a class list the engine could not read that failed, with the list
-   * file's size and time when it did. It is tried again once the file changes.
-   */
-  readonly failedListRebuilds = new Map<string, { file: string; failure: string }>();
-  /** The pending calls answered while the kept game was held, whose timing counts the hold. */
-  readonly heldWhilePending = new Set<number>();
-  /** The object snapshots taken while this server runs, by the id each answer named. */
-  readonly objectSnapshots = new SnapshotStore();
-  // The game hands the errors an evaluate raises to whatever call it is held inside.
-  readonly evaluatedWhilePending = new Set<number>();
-  readonly listedRunner = shippedListedRunner();
   readonly godotBridge: GodotBridge;
   private readonly tools: MCPToolDefinition[] = buildToolDefinitions();
   /**
@@ -115,28 +93,15 @@ export class GodotServer {
    * printed and how it ended can still be read. Read through [pickRun] and [currentRun].
    */
   readonly runs: GodotProcess[] = [];
-  // When this server last answered an editor_run check, whose run is kept nowhere afterwards.
-  lastCheckAt: number | null = null;
   readonly updates = new UpdateCheck(SERVER_VERSION);
-  noticedUpdate = false;
-  callsSinceNotice = 0;
-  callsSinceFeedback = 0;
-  readonly defectsSeen = new DefectsSeen();
   lspClient: GodotLSPClient | null = null;
   dapClient: GodotDAPClient | null = null;
-  /** The adapter connection and editor the owner check last passed for. See [adapterBelongsElsewhere]. */
-  adapterPassed: { connection: object; editorPid: number } | null = null;
-  /** Which client has taken on which project's breakpoint note. See [dapHoldingBreakpointsOf]. */
-  breakpointsSeededOn: { readonly client: GodotDAPClient; readonly project: string } | null = null;
   bridgeStartupError: string | null = null;
-  bridgeRetry: NodeJS.Timeout | null = null;
-  successorWatch: NodeJS.Timeout | null = null;
   /**
    * The answer of every call once a newer server of this project has replaced this one: settled
    * then, so the calls still running are answered with it too.
    */
   readonly replaced = Promise.withResolvers<ToolResponse>();
-  replacedAnswer: ToolResponse | null = null;
   consoleWatch: NodeJS.Timeout | null = null;
   private lastProjectPath: string | null = null;
   shutdownInitiated = false;
@@ -158,19 +123,6 @@ export class GodotServer {
     /** How it was started, so a start that died as it started can be made again the same way. */
     readonly start: EditorStart;
   } | null = null;
-
-  /**
-   * What project.godot held when this server opened an editor on it, until that editor arrives.
-   *
-   * The restart reports what the editor saved away in its own answer, because it waits for the
-   * editor to come back. An open cannot: it returns when the process exists and the save happens
-   * during the import, minutes later. So the reading is kept here and `editor_status` makes it once
-   * there is an editor to have done the saving, after which there is nothing left to compare.
-   */
-  launchedFrom: { projectPath: string; before: Map<string, unknown> | null } | null = null;
-
-  /** What the launched editor's import saved away, compared as it greeted and not yet reported. */
-  launchedDropped: OperationParams | null = null;
 
   /**
    * The editor this server closed on request, until another connects or is opened.
@@ -197,15 +149,9 @@ export class GodotServer {
 
   /** The calls being answered, by a number of their own, which the lifecycle log's ended line names. */
   readonly inFlight = new Map<number, CallInFlight>();
-  /** The runtime calls being answered, each with the game it went to. */
-  readonly callsOnGames = new Set<CallOnAGame>();
   private callsTaken = 0;
   /** The calls taken that use the editor or its game. */
   editorCallsTaken = 0;
-  /** [member editorCallsTaken] when the editor was last told calls are being made. */
-  callsToldOf = 0;
-  /** Where answers too large to send are written, made the first time one is. */
-  answersDirectory: string | undefined;
   /** The client the lifecycle log last named, so a line is written only when it changes. */
   private clientNoted: string | null = null;
   /** The command line of the process that started this one, once asked, for the ended line. */
@@ -222,8 +168,6 @@ export class GodotServer {
   announcedAt: string | null = null;
   /** The predecessor this server is waiting on for the configured bridge port, while it waits. */
   handingOverFrom: number | null = null;
-  /** The predecessor that was still holding the configured port when the wait for it ran out. */
-  notHandedOverBy: number | null = null;
 
   constructor() {
     this.ownProject = envValue('GDHARNESS_PROJECT') ?? null;
@@ -583,8 +527,9 @@ export class GodotServer {
     });
     protocol.setRequestHandler('tools/call', async (request, ctx) => {
       this.logDebug(`Handling tool request: ${request.params.name}`);
-      if (this.replacedAnswer !== null) {
-        return this.replacedAnswer;
+      const replacedAnswer = handoverState(this).replacedAnswer;
+      if (replacedAnswer !== null) {
+        return replacedAnswer;
       }
       this.noteTheClient(clientOf(ctx.mcpReq.envelope));
       const spec = toolSpec(request.params.name);
