@@ -2,12 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/**
- * Read the installed version out of package.json.
- *
- * Two candidates because the bundle runs both from source (src/) and from the packed
- * release (build/), and package.json sits one level up in one case and two in the other.
- */
+/** package.json sits one level above src/ and two above build/, so both candidates are tried. */
 export function getLocalVersion(): string {
   const currentDirectory = dirname(fileURLToPath(import.meta.url));
   const packageCandidates = [

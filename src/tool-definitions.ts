@@ -1,17 +1,8 @@
 /**
- * The tool surface: a few dozen tools, each shaped like a task rather than an engine call.
- *
- * A tool that does several related things takes an `op`. Which arguments each op needs is
- * written once, in `operations`, and read twice: rendered into the description the client
- * sees, and enforced before dispatch, so the two cannot drift. Every schema refuses arguments
- * it does not name, an unknown op is refused with the valid set spelled out, and so is a value
- * outside the set its parameter lists, because a silent default is how a wrong call reads as a
- * working one.
- *
- * Every client carries the whole list on every call, so the text is short: what a tool and each op
- * does, and what a first correct call needs. What a caller learns from a refusal is said by the
- * refusal, and what the answer's fields mean is in `answer`, which the reference carries and the
- * list does not. `test/regressions/tools.ts` holds the size of the list.
+ * The tool surface: a few dozen tools, each shaped like a task, with an `op` where one tool does several things.
+ * Each op's arguments are written once, in `operations`, rendered into the description and enforced before dispatch.
+ * Every schema refuses what it does not name, because a silent default reads a wrong call as a working one.
+ * `test/regressions/tools.ts` holds the size of the tool list.
  */
 
 import type { JSONValue, Tool, ToolAnnotations } from '@modelcontextprotocol/server';
@@ -24,32 +15,14 @@ export type MCPToolDefinition = Tool;
 type JsonSchema = Readonly<Record<string, JSONValue>>;
 
 /**
- * A parameter's schema, and which ops read it.
- *
- * `ops` is what makes an argument belong to some of a tool's ops rather than all of them. A tool
- * refuses an argument nothing names. Without this it took one named for a different op and threw
- * it away, which is the same fault wearing the tool's own vocabulary: `runtime_inspect text` was
- * given a limit for a year and answered with every line on the screen.
- *
- * Absent means every op takes it, which is the honest answer for a tool that hands its arguments
- * on wholesale and for one whose parameters are all shared.
- *
- * `blank` says an empty string is a value here rather than an argument somebody forgot. It belongs
- * to the few parameters that carry content instead of naming something: clearing a field and
- * writing "" to a property are both things a caller means, and a required argument that is blank
- * is otherwise refused as missing. A name left blank stays a caller who meant to fill it in.
+ * A parameter's schema. `ops` names the ops that read it, so a tool refuses an argument meant for another op. Absent means every op takes it.
+ * `blank` makes an empty string a value (clearing a field, writing "") rather than a missing argument.
  */
 type Parameter = JsonSchema & { readonly ops?: readonly string[]; readonly blank?: boolean };
 
 /**
- * What a call does to the project, the editor, the game or the machine.
- *
- * `read` changes nothing. `additive` adds or starts something and overwrites and removes nothing
- * itself: a new node, a new animation that refuses a name in use, a game run, a click (what the
- * game then does with it is the game's). `destructive` can overwrite, remove or end something that
- * was there before. Where an op can do either, it is
- * destructive: a client asks before a destructive call, and asking once too often costs a click
- * where asking once too rarely costs somebody's work.
+ * What a call does: `read` changes nothing, `additive` adds or starts without overwriting or removing, `destructive` can overwrite, remove or end something.
+ * An op that can do either is destructive, because asking once too often costs a click and once too rarely costs work.
  */
 type Effect = 'read' | 'additive' | 'destructive';
 
@@ -122,12 +95,7 @@ export function effectsOf(spec: ToolSpec): Effect[] {
 }
 
 /**
- * The extra sections `project_info` can be asked for.
- *
- * Here rather than beside the table that fetches them because the schema and the table are in
- * different files and both have to hold the same list: written twice, a section added to one and
- * not the other is either offered and refused or fetchable and undiscoverable. The server's table
- * is keyed by this, so the compiler is what keeps them level.
+ * The extra sections `project_info` can be asked for. Kept here because the schema and the server's table, keyed by this, must hold one list.
  */
 const PROJECT_INFO_SECTIONS = [
   'autoloads',
@@ -154,20 +122,8 @@ export function argumentsOf(spec: ToolSpec, op: string): string[] {
 }
 
 /**
- * The calls that take no `projectPath`, read off the schemas rather than remembered: a tool that
- * declares none, and an op of a tool whose `projectPath` belongs to other ops.
- *
- * Both the skill and the tool reference open by saying which calls need one, and both said it in
- * prose that named the `runtime_*` and `debug_*` families and nothing else. `editor_status` takes no
- * arguments at all and `editor_output` takes its own, and an argument a tool does not declare is
- * refused rather than ignored, so a session following that sentence failed on what is often its
- * first call. Generated here so the sentence cannot go on being true of a surface that moved.
- *
- * By op and not by tool, since a call is an op. Read by tool the list named four tools and stood
- * beside per-op lines that refused what it promised: `editor_run stop` and `wait` and
- * `editor_launch restart` take none, on a tool that takes one for its other ops, and a session
- * following the sentence was refused twice in an hour with "stop takes: andChildren". Each such op
- * is named with its tool, the way a call is written.
+ * The calls that take no `projectPath`, read off the schemas. By op and not by tool, since a call is an op:
+ * an op of a tool whose `projectPath` belongs to other ops counts, and is named with its tool.
  */
 export function callsWithoutProjectPath(): string[] {
   const calls: string[] = [];
@@ -187,16 +143,7 @@ export function callsWithoutProjectPath(): string[] {
 
 /**
  * The opening clause both renderings share, built once so they cannot say it differently.
- *
- * They already did: one escaped every backtick in the generated names and the other did not, and the
- * case holding both of them compared the names, which is what the markup sits between. Two callers
- * building the same sentence is the arrangement that allows it.
- *
- * The count decides the grammar, including at none, which nothing produces today and which a tool
- * gaining a `projectPath` would: "except , which take none" is what the list-joining version says
- * there, and it would ship in the skill every agent reads. The list is an argument so a case can
- * read those branches out of this function rather than out of a copy of it, since a copy is wrong
- * in the same way as the original or in a different one, and neither tells you anything.
+ * The list is an argument so a case can read the none, one and many branches out of this function rather than a copy.
  */
 export function projectPathSentence(without: readonly string[] = callsWithoutProjectPath()): string {
   const rule = "Every call takes `projectPath`, the project folder's absolute path";
@@ -208,15 +155,8 @@ export function projectPathSentence(without: readonly string[] = callsWithoutPro
 }
 
 /**
- * Which game answers a `runtime_*` or `debug_*` call that names neither `projectPath` nor `pid`.
- *
- * Built once and rendered into the skill and the tool reference, because it was written in each
- * of those separately and each said a different amount of it: the reference said those tools "pick
- * between running games" and stopped, and `projectPath` said "not needed with one game", which says
- * nothing about two. A session with another project's game listed beside its own read both and
- * could not tell what was answering it. What decides is in `chooseRuntime` and in `ownGameAmong`
- * above it, so the sentence is one and the order is theirs. The server instructions carry
- * `THE_GAME_PICKED_IN_SHORT` once, since the tool list is paid for on every call.
+ * Which game answers a `runtime_*` or `debug_*` call that names neither `projectPath` nor `pid`, rendered into the skill and the reference.
+ * What decides is in `chooseRuntime`. The server instructions carry `THE_GAME_PICKED_IN_SHORT` once.
  */
 export function theGamePicked(): string {
   return (
@@ -3215,12 +3155,7 @@ function servedDescription(spec: ToolSpec): string {
 }
 
 /**
- * The sentence a parameter's served description ends with when only some of its tool's ops read it,
- * or '' when every op does.
- *
- * An op's line in the tool description names only what that op needs, so an optional argument read
- * by one op reached a client described as if every op took it. A session passed projectPath to
- * editor_launch close, which the schema it was sent gave no reason to doubt, and was refused.
+ * The sentence a parameter's served description ends with when only some of its tool's ops read it, or '' when every op does.
  */
 function onlyForOps(spec: ToolSpec, ops: readonly string[] | undefined): string {
   if (ops === undefined || Object.keys(spec.operations ?? {}).every((op) => ops.includes(op))) {
@@ -3277,12 +3212,8 @@ export function buildToolDefinitions(): MCPToolDefinition[] {
 }
 
 /**
- * The hints a client decides from whether to ask before a call, for the most a call can do.
- *
- * Hints are per tool and ops are not, so a tool with one destructive op is destructive for every
- * call to it. Every tool works on the project, its editor, its game and this machine, never on
- * anything outside, which is what `openWorldHint` asks. Idempotence is left unclaimed: the spec
- * reads its absence as "not idempotent", the safe answer, and few of these would be anything else.
+ * The hints a client decides from whether to ask before a call, for the most a call can do. Hints are per tool, so one destructive op
+ * makes the tool destructive. Every tool stays on the project, editor, game and machine, so `openWorldHint` is false. Idempotence is left unclaimed.
  */
 function annotationsOf(spec: ToolSpec): ToolAnnotations {
   const effects = effectsOf(spec);

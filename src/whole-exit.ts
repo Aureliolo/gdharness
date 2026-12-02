@@ -1,12 +1,7 @@
 /**
- * Reading a child's exit code whole.
- *
- * Bun on Windows hands a parent only the low byte of a child's exit code, so an engine that died
- * on an access violation, 0xC0000005, read as an exit of 5 and was named a quit(5) in the game's
- * code. Under Bun on Windows a handle to the child is opened as it starts, and its code is read
- * from that handle as it ends. The runtime holds its own handle until it has told the exit, so the
- * pid still names the child when this one is opened. Node tells the code whole, so there the code
- * told stands, as it does wherever the handle could not be opened.
+ * Reading a child's exit code whole. Bun on Windows hands a parent only the low byte of a child's exit code, so an access violation, 0xC0000005, read as 5.
+ * Under Bun on Windows a handle opened as the child starts gives the whole code. The runtime holds its own handle until it has told the exit, so the pid still names the child.
+ * Node tells the code whole, so there the code told stands, as it does where the handle could not be opened.
  */
 
 import type { Pointer } from 'bun:ffi';
