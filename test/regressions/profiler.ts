@@ -43,15 +43,8 @@ import { sweep } from '../support/sweep.js';
 
 /**
  * A game started to be profiled from its start holds its start until the profiler is on.
- *
- * The debugger switches the profiler on with a message the game reads only on a poll, every 2048
- * lines of script, so the main scene's _ready could run before it: a game played on a macOS runner
- * counted 25 calls of a function called 26 times, the first from _ready. Here the debugger is a
- * stand-in that sends the switch a second and a half after the game connects, which no _ready
- * waits for. Three runs:
- * - told it is to be profiled from its start, the game counts the one call its _ready makes
- * - not told, the same run misses it, which shows the switch arrived after _ready
- * - told, with a debugger that never sends the switch, it carries on after its wait and says so.
+ * The stand-in debugger sends the switch 1.5 s after connect, past any _ready. Runs: told, not
+ * told (the switch came after _ready), and told with no switch (the game says so and carries on).
  */
 export async function testAProfileFromTheStartWaitsForTheProfiler(): Promise<void> {
   const engine = resolveGodotPath();
@@ -113,10 +106,8 @@ export async function testAProfileFromTheStartWaitsForTheProfiler(): Promise<voi
       '[gd_scene load_steps=2 format=3]\n\n[ext_resource type="Script" path="res://loud.gd" id="1"]\n\n' +
         '[node name="Loud" type="Node"]\nscript = ExtResource("1")\n',
     );
-    // One run under a stand-in debugger that sends the switch [param switchAfterMs] after the game
-    // connects, or never when null, and reads nothing for [param behindMs] after it connects: the
-    // calls of marker it counted, whether the totals came, whether the game had gone before the
-    // debugger read again, and what the game printed.
+    // One run under a stand-in debugger that sends the switch [param switchAfterMs] after connect,
+    // or never when null, and reads nothing for [param behindMs].
     const run = async (
       fromTheStart: boolean,
       switchAfterMs: number | null,
@@ -186,9 +177,8 @@ export async function testAProfileFromTheStartWaitsForTheProfiler(): Promise<voi
       `a debugger that fell behind is waited for and still gets the totals:\n${behind.said}`,
     );
     assert.doesNotMatch(behind.said, /did not confirm/, behind.said);
-    // And the game waited for that debugger to read everything before it switched the profiler off,
-    // so the totals and the names they bring went into an empty queue: without it the queue still held
-    // the first frame's names, and the engine dropped the totals in one run of four here.
+    // The game waited for the debugger to read everything before switching the profiler off. Without
+    // that the totals went into an empty queue and the engine dropped them.
     assert.deepEqual(
       behind.asked,
       ['gdharness:profile_sent', 'servers:profile_total', 'gdharness:profile_sent'],
@@ -214,11 +204,6 @@ export async function testAProfileFromTheStartWaitsForTheProfiler(): Promise<voi
   }
 }
 
-/**
- * Answers one game connection as a stand-in debugger: it sends the profiler switch after
- * [param options.switchAfterMs] unless null, reads nothing for [param options.behindMs], continues
- * at a break, confirms the totals and feeds what arrives to the aggregate.
- */
 function serveAStandInDebugger(
   socket: Socket,
   options: {
@@ -269,7 +254,6 @@ function serveAStandInDebugger(
   });
 }
 
-/** Plays [param options.scene] headless against the debugger on [param options.port] and answers what it printed. */
 async function playUnderADebugger(options: {
   engine: string;
   project: string;
@@ -315,7 +299,6 @@ async function playUnderADebugger(options: {
   return said;
 }
 
-/** A process that opens [param path], says so, and keeps it open for [param ms]. */
 async function aReaderHolding(path: string, ms: number): Promise<ChildProcess> {
   const holder = spawnHidden(
     process.execPath,
@@ -338,13 +321,8 @@ async function aReaderHolding(path: string, ms: number): Promise<ChildProcess> {
 
 /**
  * A profile file is written over while another process has it open, and a write that cannot be
- * made is answered rather than thrown.
- *
- * The keeper writes the file and the server reads it each time a profile is asked for, and Windows
- * refuses a rename over a file another process has open. The refusal was thrown in the keeper, which
- * ended it: the Windows leg then polled a running game for a minute and was told every time that it
- * had not connected. A holder process stands in for the server's read, held for less than the wait
- * and then for longer. Elsewhere the rename goes through while held, and the same answers say so.
+ * made is answered rather than thrown. Windows refuses a rename over an open file, so a holder
+ * process stands in for the server's read, held for less than the wait and then for longer.
  */
 export async function testAProfileIsWrittenPastAReader(): Promise<void> {
   const holding = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-profile-held-'));
@@ -403,11 +381,8 @@ export async function testAProfileIsWrittenPastAReader(): Promise<void> {
 
 /**
  * A profiled run's keeper never sleeps for a held profile file while its game runs.
- *
- * On Windows every line a kept game prints waits for its keeper to read it. A keeper that waited
- * out a reader of the profile with its thread asleep held the game for up to a second a write. The
- * thread's longest gap between two turns shows such a sleep. The totals a reader held off still
- * reach the file, and the ones standing as the game exits are written before the keeper goes.
+ * On Windows each line a kept game prints waits for its keeper, so a sleeping keeper stalls the
+ * game. The thread's longest gap between two turns shows such a sleep.
  */
 export async function testAProfiledRunsKeeperNeverSleepsForAHeldProfile(): Promise<void> {
   const holding = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-profile-writer-'));
@@ -466,11 +441,8 @@ export async function testAProfiledRunsKeeperNeverSleepsForAHeldProfile(): Promi
 
 /**
  * A profiled game goes on printing while a reader holds its profile file.
- *
- * On Windows every line a kept game prints waits for its keeper to read it, so a keeper asleep for
- * the held file stalls the game for as long as it sleeps. The game prints its clock every 10 ms in
- * lines long enough to fill the pipe at once, and the longest gap between two lines shows a stall.
- * Elsewhere the write goes through while the file is held, and the same gap stays short.
+ * On Windows a keeper asleep for the held file stalls the game's prints. The longest gap between
+ * two printed lines shows a stall.
  */
 export async function testAProfiledGameIsNotHeldByAReaderOfItsProfile(): Promise<void> {
   const engine = resolveGodotPath();
@@ -571,17 +543,8 @@ export async function testAProfiledGameIsNotHeldByAReaderOfItsProfile(): Promise
 
 /**
  * A run note is never read half-written while it is rewritten.
- *
- * Every server of a project reads its run note, and the keeper rewrites it as the run ends. Written
- * in place, the note is empty between the truncate and the write: measured on Windows, about one
- * read in twelve that overlapped a rewrite failed to parse, and a reader takes a note it cannot read
- * for no note, so a start could take a running game for none and start a second beside it. A reader
- * in another process parses the note in a loop while it is rewritten, and every read must parse.
- *
- * Rewritten under Node, from the source bundled for it, because that is what writes the note in use
- * and the runtime is what decides it: a note Node rewrote in place tore about one read in fourteen,
- * and the same rewrite from Bun tore none, so a writer running in this suite's own process could not
- * fail.
+ * A reader takes an unreadable note for no note and could start a second game beside the first.
+ * Rewritten under Node from the bundle: Node truncates at open and Bun does not, so Bun never tears.
  */
 export async function testARunNoteIsNeverReadHalfWritten(): Promise<void> {
   const runtimeDir = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-whole-note-'));
@@ -622,8 +585,7 @@ export async function testARunNoteIsNeverReadHalfWritten(): Promise<void> {
         'console.log(rewrites);\n',
     );
     const stop = join(runtimeDir, 'stop');
-    // When each part ended, said with the answer: on a Windows runner the case once took 46 seconds
-    // and nothing said which part held it.
+    // When each part ended, said with the answer, so a slow run says which part held it.
     const began = Date.now();
     const phases: string[] = [];
     const mark = (phase: string): void => {
@@ -645,8 +607,8 @@ export async function testARunNoteIsNeverReadHalfWritten(): Promise<void> {
       },
     );
     let rewrites = '';
-    // The reader starts once every note is being rewritten rather than beside the start of Node,
-    // which on a Windows runner took longer than the whole read: the reader saw one note.
+    // The reader starts once every note is being rewritten, since starting beside Node took longer
+    // than the whole read.
     const rewriting = new Promise<void>((started, failed) => {
       rewriter.stdout.on('data', (chunk: Buffer) => {
         rewrites += chunk.toString();
@@ -663,12 +625,9 @@ export async function testARunNoteIsNeverReadHalfWritten(): Promise<void> {
     });
     await rewriting;
     mark('rewriting');
-    // The reader counts the versions it parsed, which is what says its reads overlapped rewrites. The
-    // writer's own count does not: a write waits out a reader holding the note on Windows, so the
-    // reader slows the writer, and a runner that made 90 rounds failed a floor on rounds while every
-    // one of its reads parsed. It reads for two seconds and then on until it has met ten versions,
-    // because the rate is the runner's: one took 25 seconds over the first round and made one more
-    // in the two seconds the reader was given, every read parsing.
+    // The reader counts the versions it parsed, since the writer's count falls when a reader holds
+    // the note on Windows. It reads two seconds and then until it has met ten versions, because the
+    // rate is the runner's.
     const reader = spawnHidden(
       process.execPath,
       [
@@ -720,12 +679,8 @@ export async function testARunNoteIsNeverReadHalfWritten(): Promise<void> {
 
 /**
  * Suites handed to editor_run start play in the tests addon's scene, where the profiler sees them.
- *
- * A suite run by gdharness test or project_test is a `-s` script, which the profiler never attaches
- * to, so a game wanting its suites' cost by function kept a bench scene and a runner of its own.
- * Asserted on what only a played, profiled run has: the suite's own functions in the profile, with
- * their calls. One suite steps a callable a frame through GdhBench, which stops on the step's false.
- * The refusals are asserted on a project without the scene, and with arguments suites cannot take.
+ * A `-s` script is never profiled. Asserted on the suite's functions and calls in the profile, and
+ * the refusals on a project without the scene and on arguments suites cannot take.
  */
 export async function testSuitesPlayInASceneTheProfilerSees(): Promise<void> {
   const engine = resolveGodotPath();
@@ -873,9 +828,8 @@ export async function testSuitesPlayInASceneTheProfilerSees(): Promise<void> {
         `the suite's own function, called once by its case: ${shown}`,
       );
       assert.equal(get(row('HeavyTest.step'), 'calls'), 4, `stepped once a frame, four times: ${shown}`);
-      // The directory's suites compiled as one script first, as gdharness test compiles them, so
-      // gdUnit4's scan finds each compiled. Each compiled alone, its loads took 274 ms here against
-      // 0.14 ms after a compile together of 46.
+      // The directory's suites compile as one script first, as gdharness test does: compiled alone
+      // each load took 274 ms against 0.14 ms together.
       const together = row('compiled_together');
       const loads = row('GdUnitTestSuiteScanner.load_with_disabled_warnings');
       assert.equal(get(together, 'calls'), 1, shown);
@@ -895,16 +849,8 @@ export async function testSuitesPlayInASceneTheProfilerSees(): Promise<void> {
 
 /**
  * A run started with profile: true answers which GDScript functions took its time.
- *
- * The keeper is the game's debugger and sums the engine's own script profiler. Four runs, because
- * each holds a different amount of the truth:
- * - a scene that does its work in _ready and quits, with the runtime addon, which switches the
- *   profiler off as the game leaves so the engine sends its totals. It must come back complete
- *   with exact call counts.
- * - the same scene with no runtime addon, whose one frame the engine drops at exit. It must say so
- *   rather than answer an empty table as a run that ran nothing.
- * - a scene that runs thirty frames with no addon, which is the frames summed and must say so
- * - a run started without profile, which is refused.
+ * With the runtime addon the answer is complete with exact counts. Without it the dropped frame
+ * is said, and thirty frames are summed and said. Without profile the run is refused.
  */
 export async function testAProfiledRunNamesWhereItsTimeWent(): Promise<void> {
   const engine = resolveGodotPath();
@@ -948,7 +894,6 @@ function profiledSettings(addon: boolean): string {
   );
 }
 
-/** Writes the scenes and scripts the profiled-run checks play, with the runtime addon enabled. */
 function writeTheProfiledProject(project: string): void {
   const settings = profiledSettings;
   const scene = (name: string, script: string): void => {
@@ -1117,10 +1062,9 @@ function writeTheProfiledProject(project: string): void {
     ].join('\n'),
   );
   scene('kept', 'kept.gd');
-  // Eight tasks across the worker threads while the main thread waits on them, then quits. High
-  // priority, because the pool gives low-priority tasks threading/worker_pool/low_priority_thread_ratio
-  // of its threads, 0.3 by default: one thread on a four-core runner, which ran the eight in turn and
-  // summed to no more than the wait. Long enough that the fan-out outlasts the start before it.
+  // Eight tasks across the worker threads while the main thread waits, then quits. High priority,
+  // since threading/worker_pool/low_priority_thread_ratio (0.3) gives low-priority tasks one thread
+  // on a four-core runner, which ran the eight in turn.
   writeFileSync(
     join(project, 'harness', 'fanned.gd'),
     [
@@ -1153,7 +1097,6 @@ function writeTheProfiledProject(project: string): void {
   scene('fanned', 'fanned.gd');
 }
 
-/** What the profiled-run checks share: the server, the project and the answer of the last start. */
 interface ProfiledRuns {
   server: ServerProcess;
   project: string;
@@ -1162,7 +1105,6 @@ interface ProfiledRuns {
   profiledRun: (sceneName: string, profile: boolean, asked?: Record<string, unknown>) => Promise<unknown>;
 }
 
-/** The calls of [param server] for profiled runs of [param project]. */
 function profiledRunsOn(server: ServerProcess, project: string): ProfiledRuns {
   const call = async (args: Record<string, unknown>): Promise<string> =>
     textOf(
@@ -1193,7 +1135,6 @@ function profiledRunsOn(server: ServerProcess, project: string): ProfiledRuns {
   return runs;
 }
 
-/** The scene that works in _ready, with the runtime addon, comes back complete with exact calls. */
 async function checksTheWholeProfile(runs: ProfiledRuns): Promise<void> {
   const { server, profiledRun } = runs;
   // A folder beside the project, reached through a link, whose script calls the function asked for.
@@ -1319,7 +1260,6 @@ async function checksTheWholeProfile(runs: ProfiledRuns): Promise<void> {
   assert.match(String(get(whole, 'callers', 'note')), /^Found by name in the project's scripts/, wholeShown);
 }
 
-/** A frame with more functions than the debugger queue holds names for is capped and says so. */
 async function checksTheBurstProfile({ profiledRun }: ProfiledRuns): Promise<void> {
   // Every function counted is named, and the answer says the totals stopped at the most a frame
   // may carry: without the cap 2500 functions came back with hundreds of them as bare numbers.
@@ -1361,7 +1301,6 @@ async function checksTheBurstProfile({ profiledRun }: ProfiledRuns): Promise<voi
   );
 }
 
-/** A run started without profile is refused, and one without the runtime addon admits what it lacks. */
 async function checksProfilesWithoutTheEnginesTotals(runs: ProfiledRuns): Promise<void> {
   const { project, profiledRun } = runs;
   const unprofiled = await profiledRun('once', false);
@@ -1399,7 +1338,6 @@ async function checksProfilesWithoutTheEnginesTotals(runs: ProfiledRuns): Promis
   }
 }
 
-/** A scene with no runtime addon sums the frames that arrive, and counts each once. */
 async function checksSummedFrames({ profiledRun }: ProfiledRuns): Promise<void> {
   const summed = await profiledRun('frames', true);
   const summedShown = JSON.stringify(summed);
@@ -1409,10 +1347,8 @@ async function checksSummedFrames({ profiledRun }: ProfiledRuns): Promise<void> 
     /frames that arrived, summed, without the engine's own totals/,
     summedShown,
   );
-  // Which of the scene's 30 frames arrive is the engine's timing: nothing holds the start for the
-  // profiler without the runtime addon, and the queue is not emptied at the exit. Measured here
-  // as all 30, and on a loaded Linux runner as 12. What holds either way is that the frames that
-  // came are counted once each, in an unbroken run of the game's own numbers, and that frames
+  // Which of the 30 frames arrive is the engine's timing: all 30 here, 12 on a loaded Linux runner.
+  // What holds is that the frames that came are counted once each, in an unbroken run, and frames
   // missed at the start are said.
   const frames = asNumber(get(summed, 'frames'));
   const firstFrame = asNumber(get(summed, 'firstFrame'));
@@ -1430,7 +1366,6 @@ async function checksSummedFrames({ profiledRun }: ProfiledRuns): Promise<void> 
   }
 }
 
-/** The runtime leaving mid-run does not end the profile, and threads' time is summed and said. */
 async function checksShedAndFannedProfiles({ project, profiledRun }: ProfiledRuns): Promise<void> {
   // The runtime leaving mid-run is not the game quitting: the profiler stays on and the frames
   // after it are counted, rather than the engine's totals arriving then and nothing after them.
@@ -1466,7 +1401,6 @@ async function checksShedAndFannedProfiles({ project, profiledRun }: ProfiledRun
   );
 }
 
-/** A stopped run keeps its profile, complete with the engine's totals. */
 async function checksAStoppedRunsProfile({ project, call }: ProfiledRuns): Promise<void> {
   // Stopped rather than quitting: the stop takes the run's note away, and the profile is still
   // the run's. Read from the note, it was refused as a run started without profile: true.
@@ -1499,8 +1433,7 @@ async function checksAStoppedRunsProfile({ project, call }: ProfiledRuns): Promi
   const afterRead = JSON.parse(after) as unknown;
   assert.equal(get(afterRead, 'running'), false, after);
   // The stop has the runtime send the engine's totals before it ends the game, which ended by
-  // its process would otherwise take them with it. Reported from game-a: every
-  // stopped profile came back complete false.
+  // its process would otherwise take them with it.
   assert.equal(get(afterRead, 'complete'), true, `the engine's own totals: ${after}`);
   const afterRows = asArray(get(afterRead, 'functions'));
   assert.ok(
@@ -1538,16 +1471,8 @@ async function checksAStoppedRunsProfile({ project, call }: ProfiledRuns): Promi
 
 /**
  * A call through an engine method leaves the caller's self time and is given apart, as engineMs.
- *
- * `outer` reaches `inner` through `callv` on a typed variable, the shape of a dispatch table. The
- * engine takes such a call out of the caller's self time only when it profiles native calls, and
- * lists each engine method the script called as a row of its own whose time holds the script it
- * reached. Read as a script function, that row counts `inner` a second time.
- *
- * Three runs: one that quits, read from the engine's totals, and one read while it plays, from the
- * frames summed. Only the frames carry every engine method's row, since GDScript clears them at
- * each frame's end and its totals hold those since the last frame alone. The third reaches outer
- * through callv in turn, and the engine files both calls under outer.
+ * The engine lists each method the script called as a row holding the script it reached, so read
+ * as a script function it counts `inner` twice. Only the frames summed carry those rows.
  */
 export async function testACallThroughAnEngineMethodLeavesTheCallersSelfTime(): Promise<void> {
   const engine = resolveGodotPath();
@@ -1778,15 +1703,8 @@ export async function testACallThroughAnEngineMethodLeavesTheCallersSelfTime(): 
 
 /**
  * A profiled run times no native calls unless the start asks for them with engineCalls.
- *
- * With the engine timing them, a dynamic call to free() has the engine read the freed object's
- * class afterwards, which crashes a game on Linux and macOS. Windows survives that read, so the
- * scene that frees objects through an untyped call guards the default and does not reproduce the
- * crash.
- *
- * - engineCalls without profile is refused, naming profile: true.
- * - a default profiled run carries no engineMs on any row, and its note names engineCalls.
- * - a profiled run whose script frees objects through an untyped call ends cleanly.
+ * With them timed, a dynamic free() crashes a game on Linux and macOS but not on Windows, so the
+ * scene freeing through an untyped call guards the default there and does not reproduce it.
  */
 export async function testAProfiledRunTimesNoNativeCallsUnlessAsked(): Promise<void> {
   const engine = resolveGodotPath();
@@ -1916,13 +1834,8 @@ export async function testAProfiledRunTimesNoNativeCallsUnlessAsked(): Promise<v
 
 /**
  * A profile since a mark answers for one action apart from the boot.
- *
- * #1147: profiling a press in a running game summed everything from the game's start, so the
- * boot's hundreds of milliseconds sat in the same rows as a press's few, and game-b read callersOf
- * before and after each action and subtracted by hand, one function per call. This is the check the
- * issue gives: a scene that runs boot() once in _ready and press() when invoked, marked after the
- * boot, then pressed three times. The mark is read again by a second server, since the harness can
- * replace a server between the mark and the read.
+ * The scene runs boot() in _ready and press() when invoked, marked after the boot, then pressed
+ * three times. A second server reads the mark, since the harness can replace one between them.
  */
 export async function testAProfileSinceAMarkAnswersForOneAction(): Promise<void> {
   const now: ProfileTotals = {

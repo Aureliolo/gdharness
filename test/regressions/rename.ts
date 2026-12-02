@@ -41,10 +41,9 @@ import { reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
 /**
- * The tokenizer's view of a script, which decides for every occurrence of a name whether a rename
- * may change it. Each region kind is held by an input where reading it as another kind would
- * change the answer: a `#` inside a string, a `##` after code, a prefixed string, a node path, and
- * a `%` that takes a remainder rather than naming a node.
+ * The tokenizer's view of a script decides whether a rename may change each occurrence of a name.
+ * Each region kind has an input where reading it as another kind would change the answer: a `#`
+ * in a string, a `##` after code, a prefixed string, a node path, and a `%` remainder.
  */
 export function testAScriptIsReadTheWayItsTokenizerReadsIt(): void {
   const kindAt = (source: string, needle: string): string => {
@@ -171,7 +170,6 @@ export function testAScriptIsReadTheWayItsTokenizerReadsIt(): void {
   );
 }
 
-/** The 1-based line of the first line of [param file] in the fixture holding [param needle]. */
 function fixtureLine(file: string, needle: string, nth = 0): number {
   const lines = (RENAME_FIXTURE[file] ?? '').split('\n');
   const found = lines
@@ -182,11 +180,7 @@ function fixtureLine(file: string, needle: string, nth = 0): number {
   return line;
 }
 
-/**
- * A long line is quoted around the name, under changed and under leftAlone. Reported from a member
- * rename in a game that keeps a file of one JSON record a line. Three records naming the word came
- * back whole under leftAlone, the longest eight thousand characters.
- */
+/** A long line is quoted around the name, under changed and under leftAlone, not whole. */
 export async function testALongLineIsQuotedAroundTheName(): Promise<void> {
   const project = renameProject();
   try {
@@ -229,7 +223,7 @@ export async function testALongLineIsQuotedAroundTheName(): Promise<void> {
       [`${`var held: Phrasing = null; var pad := "${padding}`.slice(0, 240)}...`],
       JSON.stringify(changed),
     );
-    // A short line is quoted whole, as it always was.
+    // A short line is quoted whole.
     assert.ok(
       asArray(get(outcome.report, 'changed')).some((one) =>
         asArray(get(one, 'lines')).some((line) => get(line, 'text') === 'class_name Phrasing'),
@@ -265,9 +259,8 @@ export async function testALongLineIsQuotedAroundTheName(): Promise<void> {
 
 /**
  * A class rename changes every use the engine makes of the name and nothing else, and names each
- * place it left alone. Every way the word occurs without being a use is in the fixture: prose in a
- * doc comment and a comment, a string, a node path, a member after a dot, a script declaring a
- * variable of the same name, a node named like the class, and a file that is not code.
+ * place it left alone. The fixture holds every way the word occurs without being a use: prose, a
+ * string, a node path, a member after a dot, a same-named variable or node, and a non-code file.
  */
 export async function testARenamedClassChangesItsUsesAndLeavesItsWords(): Promise<void> {
   const project = renameProject();
@@ -692,11 +685,9 @@ export async function testANameOnEveryObjectIsReadOnlyFromTheEnginesAnswer(): Pr
 }
 
 /**
- * Language server answers for the rename fixture, shaped as Godot 4.7.2 gave them when measured:
- * - the references of the method's own declaration include the override's declaration and its
- *   call to super, and miss the override's own uses, which only an ask at one of them returns
- * - a word in a comment or a string is resolved by name
- * - a call on a value of unknown type is answered with every declaration of the name.
+ * Language server answers for the rename fixture, as Godot 4.7.2 gave them: a declaration's
+ * references include the override and its super call but not the override's uses, a word in a
+ * comment or string resolves by name, and an unknown-type call gets every declaration of the name.
  */
 function fakeLanguageServer(project: string): Pick<RenameServices, 'references' | 'definitions'> {
   const at = (
@@ -784,9 +775,8 @@ export async function testAMemberRenameFollowsWhatTheLanguageServerResolves(): P
     );
     assert.deepEqual(get(say.report, 'overridesRenamed'), ['res://loud.gd']);
     // One walk of the project, at the declaration, and a definition at each other use in code that
-    // could be the member: the override's bare call and the call on a value of unknown type. The
-    // other class's method is bare in a file where nothing inherits the member, and is not asked
-    // about. Settling each with its own references cost a walk per symbol, one per common local.
+    // could be the member. The other class's method is bare in a file where nothing inherits the
+    // member and is not asked about: settling each with its own references cost a walk per symbol.
     assert.equal(get(say.report, 'languageServer', 'references', 'asked'), 1, JSON.stringify(say.report));
     assert.equal(get(say.report, 'languageServer', 'definitions', 'asked'), 2);
     assert.equal(typeof get(say.report, 'languageServer', 'references', 'ms'), 'number');
@@ -936,11 +926,8 @@ export async function testADocLinkWrappedAcrossLinesIsRenamedWhole(): Promise<vo
 
 /**
  * A member named like a common local is not asked about where it cannot be the member, and what is
- * certainly another symbol is given by file and line rather than quoted. A bare name in a file where
- * nothing inherits the member is that class's own. A call the language server resolves to one other
- * declaration is that declaration's. A call on a value of unknown type may still be the member, and
- * stays quoted. Downstream, a member named `found` was asked about 1176 times for three uses and
- * answered in 309 kilobytes.
+ * certainly another symbol is given by file and line rather than quoted. A call on a value of
+ * unknown type may still be the member and stays quoted.
  */
 export async function testAMemberNamedLikeALocalIsNotAskedAboutWhereItCannotBe(): Promise<void> {
   const caller = [
@@ -1017,8 +1004,7 @@ export async function testAMemberNamedLikeALocalIsNotAskedAboutWhereItCannotBe()
 
 /**
  * A language server that took the references request and did not answer in time is said to have
- * done that, with the limit, and is not answered as a missing editor: the advice for one sent a
- * caller to open an editor that was open.
+ * done that, with the limit, and is not answered as a missing editor, whose advice is to open one.
  */
 export async function testARenameThatOutrunsTheLanguageServerSaysWhichRequest(): Promise<void> {
   const project = renameProject();
@@ -1144,8 +1130,7 @@ export async function testAStringThatIsTheNameWholeIsListedFirst(): Promise<void
 
 /**
  * A rename leaving more grouped lines than an answer can carry answers with the quoted entries and
- * the counts, and hands every grouped line, with its text, to a file. A member named `found`
- * left 1886 such lines and answered past what the caller's client shows inline.
+ * the counts, and hands every grouped line, with its text, to a file.
  */
 export async function testALargeRenameAnswerPutsItsGroupedLinesInAFile(): Promise<void> {
   const many = LEFT_ALONE_ANSWER_LINES + 1;
@@ -1203,10 +1188,7 @@ export async function testALargeRenameAnswerPutsItsGroupedLinesInAFile(): Promis
   }
 }
 
-/**
- * An answer keeps a list of numbers on one line and everything else as it was, and reads back as
- * the same value: one number to an indented line was over half of an 81,855-character answer.
- */
+/** An answer keeps a list of numbers on one line and everything else as it was, and reads back as the same value. */
 export function testAnAnswerKeepsNumberListsOnOneLine(): void {
   const value = {
     lines: [1, 22, 333],
@@ -1388,9 +1370,8 @@ export async function testARenameWritesEveryFileOrNone(): Promise<void> {
 
 /**
  * A rename with no editor, through the server and a real engine: the class renamed and its script
- * moved with the UID it had, the class cache naming the new class at the new path and not the old
- * one, every changed script compiling in a fresh engine, and the engine's own names refused. A
- * member rename has no language server to ask and says so rather than guessing from the text.
+ * moved with its UID, the class cache at the new path, every changed script compiling in a fresh
+ * engine, and the engine's own names refused. A member rename says it has no language server.
  */
 export async function testARenameWithNoEditorLeavesTheCacheAndTheScriptsRight(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -1446,8 +1427,7 @@ export async function testARenameWithNoEditorLeavesTheCacheAndTheScriptsRight():
     const uid = readFileSync(join(project, 'told.gd.uid'), 'utf8');
     await server.initialize('rename-engine');
 
-    // Its own name and a new path is a move of the script alone, which the file move makes. The
-    // refusal said only that there was nothing to rename, and the caller had no way to move it.
+    // Its own name and a new path is a move of the script alone, which the file move makes.
     for (const [moving, said] of [
       [{}, 'Told is already called Told, so there is nothing to rename.'],
       [
@@ -1574,10 +1554,9 @@ export async function testARenameWithNoEditorLeavesTheCacheAndTheScriptsRight():
     );
     assert.match(readFileSync(join(project, 'loud.gd'), 'utf8'), /say\(2\)/, 'and nothing was written');
 
-    // A language server that takes the connection and never answers: one that is there and busy,
-    // which is not one that is missing, and is told apart from it.
-    // Accepts and says nothing, as an editor deep in a long request does. Its sockets are destroyed
-    // before it closes, since a close waits for every connection and the client keeps its own.
+    // Accepts and says nothing, as an editor deep in a long request does: busy, not missing, and
+    // told apart. Its sockets are destroyed before it closes, since a close waits for every
+    // connection and the client keeps its own.
     const held = new Set<Socket>();
     const silent = createServer((socket) => {
       held.add(socket);

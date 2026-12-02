@@ -70,11 +70,9 @@ import { withStdioServer } from '../support/regression/stdio-server.js';
 import { sweep } from '../support/sweep.js';
 
 /**
- * Section names and keys come out of project.godot, which is a file the project supplies. On
- * an ordinary object `result['constructor']` is the Object function and `result['__proto__']`
- * is Object.prototype, so a parser that indexes its result with those names writes the file's
- * keys onto one of them: every object in the process gains a property, and the section the
- * caller asked for is a function that JSON.stringify drops on the floor.
+ * Section names and keys come out of project.godot, a file the project supplies. A parser indexing
+ * its result with `constructor` or `__proto__` writes the keys onto Object, and the section asked
+ * for becomes a function that JSON.stringify drops.
  */
 export function testProjectGodotResistsPrototypeKeys(): void {
   const parsed = parseProjectGodot(
@@ -148,14 +146,6 @@ export function testProjectGodotResistsPrototypeKeys(): void {
   );
 }
 
-/**
- * An argument meant for another op is refused too.
- *
- * The third way past the same door. The tool takes the word, so the tool-level check waves it
- * through, and then the op reads nothing of the sort and answers as though it had: `limit` on a
- * screen read was named in the schema, sent by every caller who wanted the top of a panel, and
- * thrown away, so two hundred lines came back with truncated saying false.
- */
 /** A folder named project.godot is no project, and every entry point refuses it as one. */
 export async function testAFolderNamedProjectGodotIsNoProject(): Promise<void> {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-folder-project-'));
@@ -305,7 +295,6 @@ export function testProjectGodotKeepsIndentInsideMultilineStrings(): void {
   assert.equal(get(crlf, 'a', 'after'), 3);
 }
 
-/** A key Godot quoted reads without its quotes, and a quoted `=` does not end it. */
 export function testProjectGodotReadsQuotedKeys(): void {
   const parsed = parseProjectGodot(
     [
@@ -391,12 +380,8 @@ export function testTwoFilesWhoseIdsCollideAsPlainNumbersAreNotOne(): void {
 }
 
 /**
- * A path read as a location inside the project has to land inside it.
- *
- * The guard this replaces was `path.includes('..')`, which is neither necessary nor sufficient:
- * it refused ordinary names such as `archive..old.gd`, and it had nothing to say about the
- * spellings that carry no dots at all. Those are platform-shaped, so the hostile set is too: a
- * drive letter and a UNC share are absolute on Windows and ordinary filenames on Linux.
+ * A path read as a location inside the project has to land inside it. The hostile spellings are
+ * platform-shaped: a drive letter and a UNC share are absolute on Windows and filenames on Linux.
  */
 export function testProjectPathsAreContained(): void {
   const onWindows = process.platform === 'win32';
@@ -485,7 +470,6 @@ function assertAnAbsolutePathIsOfferedTheEndOfItsOwn(root: string, onWindows: bo
   }
 }
 
-/** A path beside the project, or to a file that is there, is refused with the reason that fits it. */
 function assertPathsBesideTheProjectAreRefused(): void {
   // Beside the project, with its folder given through a link: a macOS temporary directory is given
   // under /var and holds a project whose real path is under /private/var.
@@ -655,12 +639,8 @@ export function testAFileInsideTheProjectIsContainedWhateverWayItsFolderIsSpelle
 }
 
 /**
- * The same, through the tools, because the check is only worth anything where it is called.
- *
- * Every argument below is documented as a path inside the project and is read as one: the
- * operations script prefixes `res://` and opens it, the export path is a destination the engine
- * writes. Several of these were not checked at all, and the rest were checked by a substring
- * test that an absolute path walks straight past.
+ * The same, through the tools, because the check is only worth anything where it is called. The
+ * operations script prefixes `res://` and the export path is a destination the engine writes.
  */
 export async function testToolsRefusePathsOutsideTheProject(): Promise<void> {
   const sandbox = mkdtempSync(join(tmpdir(), 'gdharness-containment-'));
@@ -745,10 +725,9 @@ export async function testToolsRefusePathsOutsideTheProject(): Promise<void> {
           'project_export should refuse an absolute destination outside the project',
         );
 
-        // The accepting half. These reach the engine, which is not Godot here, so each answer is
-        // that run failing, named after the operation that was asked for. Naming it is the point:
-        // an answer that merely fails to be the containment refusal is also what a crash, a
-        // timeout or an unrelated refusal looks like.
+        // The accepting half reaches the engine, which is not Godot here, so each answer is that run
+        // failing, named after the operation asked for. Any other refusal would look the same as a
+        // crash or a timeout.
         const accepted: [string, Record<string, unknown>, RegExp][] = [
           ['script_edit', { op: 'create', scriptPath: 'scripts/player.gd' }, /create_script failed \(exit/],
           ['project_import', { op: 'uid', resourcePath: 'inside.gd' }, /get_uid failed \(exit/],
@@ -767,12 +746,9 @@ export async function testToolsRefusePathsOutsideTheProject(): Promise<void> {
           );
         }
 
-        // And the export made the directory it was told to write into. Godot's command-line
-        // exporter does not, where its own export dialog does, and what it says about a missing one
-        // is "The given export path doesn't exist", which reads as a wrong path in the preset. Two
-        // projects lost their first export to that message. Asserted here rather than in a suite of
-        // its own because the directory is made before the engine is asked, so it happens whether
-        // the engine is Godot or, as here, something that is not going to export anything.
+        // The export makes the directory it was told to write into. Godot's command-line exporter
+        // does not, and says "The given export path doesn't exist", which reads as a wrong preset
+        // path. The directory is made before the engine is asked, so a stand-in engine shows it.
         assert.ok(
           existsSync(join(projectPath, 'builds')),
           'project_export should create the directory its outputPath names',
@@ -807,12 +783,8 @@ export async function testToolsRefusePathsOutsideTheProject(): Promise<void> {
 
 /**
  * A debug tool with nothing to debug refuses, rather than answering with an empty stack.
- *
- * An empty array was the answer to three different situations: no game, a game this server
- * spawned and no debugger behind it, and a game running freely. None of them is a stack, and
- * a caller cannot tell which one it got, which is the shape of a check that agrees with
- * everything. The console is the exception: the adapter buffers it, and that buffer outlives
- * the game it came from.
+ * An empty array answered no game, a game with no debugger and a free-running game alike. The
+ * console is the exception: its buffer outlives the game.
  */
 export async function testDebugToolsRefuseWithoutASession(): Promise<void> {
   await withStdioServer(async (call) => {
@@ -832,8 +804,7 @@ export async function testDebugToolsRefuseWithoutASession(): Promise<void> {
       );
     }
 
-    // The buffer answers with itself, empty, rather than with a refusal. Asserted as the buffer
-    // it is: "does not say no game is running" is true of every other refusal there is.
+    // The buffer answers with itself, empty, rather than with a refusal.
     assert.match(
       await call('debug_state', { op: 'output' }),
       /"lines": 0[\s\S]*"output": \[\]/,
@@ -844,15 +815,8 @@ export async function testDebugToolsRefuseWithoutASession(): Promise<void> {
 
 /**
  * The two walks over a project directory answer about the same set of files.
- *
- * `project_info` counted what it found and `project_search` searched somewhere else: one skipped
- * every directory spelled with a dot and the other skipped four of them by name, so a vendored
- * engine under `.tools/` was absent from the counts and searched anyway. Neither honoured a
- * `.gdignore`, which the class cache and the engine-side walks both do, so a project with one was
- * answered about three different ways depending on which question was asked.
- *
- * The match that should be found is asserted beside the two that should not, because a search
- * that had stopped reading files at all satisfies the absences perfectly.
+ * `project_info` and `project_search` must skip the same directories and honour `.gdignore`. The
+ * match to find is asserted beside the two to skip, since a search that read nothing passes them.
  */
 export function testTheProjectWalksAgreeAboutWhatIsInIt(): void {
   const sandbox = mkdtempSync(join(tmpdir(), 'gdharness-walks-'));
@@ -960,10 +924,8 @@ export function testTheProjectWalksAgreeAboutWhatIsInIt(): void {
       'an installed addon is not one of the ignored copies a rename mentions either',
     );
 
-    // What the structure counts as scenes and assets, which was text scenes and a short list of
-    // images, fonts and sound: a project saving binary scenes had none, and its models were other.
-    // The .import and .uid files the engine writes beside a file are not files of their own, and
-    // counted as other, a project of a hundred imported images had a hundred others.
+    // What the structure counts as scenes and assets: binary scenes, models and video count. The
+    // .import and .uid files the engine writes beside a file are not files of their own.
     for (const file of [
       'level.tscn',
       'baked.scn',
@@ -989,12 +951,8 @@ export function testTheProjectWalksAgreeAboutWhatIsInIt(): void {
 
 /**
  * A search with no fileTypes reads every text file, and says what it found as it found it.
- *
- * Found in review, four ways a search said less than was there. The default was a list of eight
- * extensions described as every text file, so project.godot and C# were never read and an autoload
- * registered only in project.godot came back used nowhere. A lookahead matched the empty string,
- * which was read as no match. `$` met only the end of a CRLF line's `\r`. And a search whose matches
- * came to the limit exactly was called truncated.
+ * Guards the default list that skipped project.godot and C#, a lookahead matching the empty
+ * string, `$` missing a CRLF line's end, and a match count at the limit called truncated.
  */
 export function testASearchReadsWhatItSaysItReads(): void {
   const sandbox = mkdtempSync(join(tmpdir(), 'gdharness-search-'));
@@ -1190,9 +1148,8 @@ export function testASearchReadsWhatItSaysItReads(): void {
 }
 
 /**
- * A project path spelled with a trailing separator, in the other slash or with a `..` in it names
- * the same res:// files, a file named like an extension is no file of that kind, and a search
- * needs something to look for.
+ * A project path spelled with a trailing separator, the other slash or a `..` names the same
+ * res:// files, a file named like an extension is no file of that kind, and a search needs a query.
  */
 export function testASearchNamesFilesWhateverWayTheProjectPathIsSpelled(): void {
   const sandbox = mkdtempSync(join(tmpdir(), 'gdharness-spelled-'));
@@ -1259,11 +1216,7 @@ export function testASearchNamesFilesWhateverWayTheProjectPathIsSpelled(): void 
 
 /**
  * No project named means the one you are standing in, and only if it is one.
- *
- * `doctor` is the command to prove it with: it reads the project directory and starts no engine,
- * so this holds on a machine with no Godot on it. The refusal matters as much as the default,
- * because a command that acts on the working directory has to be sure what the working directory
- * is before it acts.
+ * `doctor` proves it: it starts no engine, so this holds with no Godot on the machine.
  */
 export function testProjectDefaultsToTheWorkingDirectory(): void {
   const sandbox = mkdtempSync(join(tmpdir(), 'gdharness-cwd-'));
@@ -1290,18 +1243,15 @@ export function testProjectDefaultsToTheWorkingDirectory(): void {
       `doctor with no argument should report on the directory it ran in: ${here.output}`,
     );
 
-    // A flag where the path used to be. With the directory optional this is the natural thing to
-    // type, and it is what the install guide tells people to run. Taken positionally, `--json`
-    // was resolved as a directory and the command refused itself.
+    // A flag in place of the path, which is the natural thing to type and what the install guide runs.
     const flagged = spawnSyncHidden(
       process.execPath,
       [join(process.cwd(), 'build', 'cli.js'), 'doctor', '--json'],
       { encoding: 'utf8', cwd: project, timeout: 60000, env: withHome(process.env, join(sandbox, 'home')) },
     );
-    // Parsing at all is half the assertion: a flag taken as the path refuses with a sentence.
-    // The directory it settled on is compared by name rather than in full, because the spelling
-    // of a temporary directory is the platform's business: macOS resolves /var/folders to
-    // /private/var/folders, and a Windows runner reports Temp under an 8.3 short name.
+    // Parsing at all is half the assertion: a flag taken as the path refuses with a sentence. The
+    // directory is compared by name, because the platform spells a temporary directory its own way:
+    // macOS resolves /var/folders to /private/var/folders and Windows reports Temp as an 8.3 name.
     const report: unknown = JSON.parse(flagged.stdout);
     assert.equal(
       basename(text(get(report, 'projectPath'))),
@@ -1313,11 +1263,9 @@ export function testProjectDefaultsToTheWorkingDirectory(): void {
       'and the report is about that project, not an empty answer',
     );
 
-    // A flag nobody recognises stops the command before it starts. `setup --curser` once installed
-    // the addons, enabled the plugins, registered the autoload and rebuilt the class list. It
-    // refused the option only afterwards, and the project was left half configured.
-    // The refusal names the two commands that list flags between them. It used to send every
-    // reader to `gdharness harnesses`, which lists no `--no-skill`, `--yes` or `--json`.
+    // A flag nobody recognises stops the command before it starts, not after the addons are
+    // installed. The refusal names the two commands that list flags between them, since
+    // `gdharness harnesses` lists no `--no-skill`, `--yes` or `--json`.
     const run = (line: readonly string[]) =>
       spawnSyncHidden(process.execPath, [join(process.cwd(), 'build', 'cli.js'), ...line], {
         encoding: 'utf8',
@@ -1349,8 +1297,7 @@ export function testProjectDefaultsToTheWorkingDirectory(): void {
         `${typo.join(' ')} should have written nothing before refusing`,
       );
     }
-    // Asking a command for its help prints the help. It was refused as an unknown option, sending
-    // its reader to the help they had just asked for.
+    // Asking a command for its help prints the help rather than refusing an unknown option.
     for (const asked of [
       ['doctor', '--help'],
       ['setup', '-h'],
@@ -1388,25 +1335,13 @@ export function testProjectDefaultsToTheWorkingDirectory(): void {
 
 /**
  * An autoload naming a file the repository does not carry.
- *
- * project.godot is committed and what it names may not be. `setup` registers the runtime addon by
- * its path under addons/, and a project that installs its addons rather than committing them, the
- * way it treats gdUnit4, is then one line away from a clone that boots with a missing script.
- * Nothing said so at the moment it was created, on either of the two projects it happened to.
- *
- * Three states, because the question is what a clone gets: a file a rule ignores, a file nobody
- * ever added, and a file a rule ignores that somebody added anyway. Only the middle one is a fault.
- * It is every project between installing an addon and committing it. A rule ignoring a file is the
- * project deciding the repository does not carry it, with an install step putting it there before
- * setup runs, so it is said and not failed: failing it failed every fresh clone of such a project,
- * since setup ends on this report.
- *
- * Engine-free, like the doctor cases: this is git and project.godot and nothing else.
+ * Three states: ignored, never added, and ignored but added anyway. Only never added is a fault,
+ * since an ignored file is the project's install step to supply, so it is said not failed.
  */
 export function testAnAutoloadGitWillNotCarry(): void {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-ignored-'));
-  // A git hook in a linked worktree exports these, and git then reads them before the working
-  // directory: `git init` here set `core.bare` on the repository the suite was run from.
+  // A git hook in a linked worktree exports these, and git reads them before the working
+  // directory: `git init` would set `core.bare` on the repository the suite was run from.
   const env = { ...process.env };
   delete env['GIT_DIR'];
   delete env['GIT_WORK_TREE'];
@@ -1476,10 +1411,9 @@ export function testAnAutoloadGitWillNotCarry(): void {
     assert.match(forced[0] ?? '', /NeverAdded/);
     assert.deepEqual(ignoredOf(project), [], 'a file in the index is not one git ignores');
 
-    // Outside a repository there is no answer, and a missing answer is not a clean bill: doctor
-    // says nothing rather than reporting every autoload as lost. Every file the entries name is
-    // put on disk first, because a file that is not there is reported whether or not there is a
-    // repository, and this case is about git having no answer rather than about absent files.
+    // Outside a repository there is no answer, and doctor says nothing rather than reporting every
+    // autoload as lost. Every named file is put on disk first, since an absent file is reported
+    // with or without a repository.
     const elsewhere = mkdtempSync(join(tmpdir(), 'gdharness-nogit-'));
     try {
       const outside = spawnSyncHidden('git', ['rev-parse', '--git-dir'], {
@@ -1507,17 +1441,8 @@ export function testAnAutoloadGitWillNotCarry(): void {
 
 /**
  * An autoload naming a file that is not there is reported, and the loader line says so too.
- *
- * The section of doctor about autoloads exists because a clone boots with a missing script, and it
- * was silent about the project in front of it doing exactly that. A loader recognised by its
- * filename is recognised whether or not the file is on disk, so a project whose loader had gone
- * read `runtime autoload: registered through res://tools/gdharness_loader.gd`, with no problem
- * line and exit 0, while the comment beside the swallowed read error said doctor reported it
- * elsewhere. Nothing did.
- *
- * Our own addon's script is the one exception, because the addon line has already said the addon
- * is not installed and a second sentence about the same absence is noise. Asserted as an absence
- * beside the positives, so it cannot pass by the whole check having gone quiet.
+ * A loader is recognised by its filename whether or not the file exists. Our own addon's script is
+ * the exception, since the addon line covers it: asserted as an absence beside the positives.
  */
 export function testAnAutoloadNamingAFileThatIsNotThere(): void {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-gone-'));
@@ -1597,10 +1522,7 @@ export function testAnAutoloadNamingAFileThatIsNotThere(): void {
   }
 }
 
-/**
- * A throwaway project holding [param projectGodot] and [param files], inspected and swept. The
- * class cache is written so that its absence is not among the problems.
- */
+/** Writes the class cache so that its absence is not among the problems. */
 function inspectedFrom(projectGodot: string, files: Record<string, string> = {}): ProjectReport {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-inspect-'));
   try {
@@ -1619,9 +1541,8 @@ function inspectedFrom(projectGodot: string, files: Record<string, string> = {})
 
 /**
  * Whether the runtime counts as registered is read from the autoloads by what each one names, in
- * every shape project.godot takes: no section, the entry, a commented one, a name holding the word,
- * Windows line ends, and the section last. An entry under another name that names the addon's
- * script or the shipped loader is ours, and a file that merely has gdharness in its name is not.
+ * every shape project.godot takes. An entry naming the addon's script or the shipped loader is
+ * ours, and a file with gdharness merely in its name is not.
  */
 export function testTheRuntimeAutoloadIsFoundByWhatItNames(): void {
   const head = 'config_version=5\n\n';
@@ -1715,8 +1636,7 @@ export function testAnAutoloadNamedByUidIsResolvedOrReported(): void {
 
 /**
  * The note beside a "No loader found" for a file the engine imports, which the engine's words
- * leave reading as a file that is not there: a scene using an image never imported came back
- * calling the image a non-existent resource while it sat on disk.
+ * leave reading as a file that is not there.
  */
 export function testANeverImportedFileIsSaidToBeOne(): void {
   const entry = (line: string): LogEntry => ({

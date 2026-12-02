@@ -22,13 +22,9 @@ import { reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
 /**
- * What a project's settings name, and what its layers are called, with no editor. A CSV of
- * translations and a GLSL shader were refused a reimport as files no importer built into the
- * engine takes, though the engine's own import pass imports both. A .blend file was given the same
- * reason, when the engine imports it through Blender and, with no Blender set, stops its whole pass
- * at it and exits 0. A setting naming a file that does not exist was written without a word, and
- * validation passed the project while the engine complained of the file on every boot. A layer mask
- * read as a bare number, and one given a layer past 32 was refused with only "holds 0".
+ * What a project's settings name, and what its layers are called, with no editor. A .blend file
+ * with no Blender set stops the engine's whole import pass and exits 0. A setting naming a missing
+ * file passes validation while the engine complains of it on every boot.
  */
 export async function testAProjectsFilesAndLayersAreNamedWithNoEditor(): Promise<void> {
   const engine = resolveGodotPath();
@@ -146,7 +142,6 @@ export async function testAProjectsFilesAndLayersAreNamedWithNoEditor(): Promise
   }
 }
 
-/** What the project files and layers case shares once the engine is up. */
 interface ProjectFilesFixture {
   call: (name: string, args: Record<string, unknown>) => Promise<JsonRpcMessage>;
   setting: (name: string, value: unknown) => Promise<JsonRpcMessage>;
@@ -226,7 +221,6 @@ async function aBlendFileStopsTheImportPassUntilItIsLeftOut(fixture: ProjectFile
   );
 }
 
-/** A layer mask read with the names the project gives its layers, and one given a layer past 32. */
 async function layerMasksReadWithTheProjectsLayerNames(fixture: ProjectFilesFixture): Promise<void> {
   const { call, setting, project } = fixture;
   await setting('layer_names/2d_physics/layer_1', 'World');
@@ -253,12 +247,9 @@ async function layerMasksReadWithTheProjectsLayerNames(fixture: ProjectFilesFixt
 }
 
 /**
- * A 3D level read back as it was written, with no editor. The faults this holds:
- * - a light turned 45 degrees down read back as its transform alone
- * - a joint given a node that is not there was saved without a word
- * - a resource built into the scene, given to resource_edit modify, was offered remedies for a
- *   path outside the project
- * - a bake read from meshes passed on the engine's warning unexplained.
+ * A 3D level read back as it was written, with no editor. Guards a tilted light read back as its
+ * transform alone, a joint given a missing node, remedies offered for a built-in resource, and a
+ * bake's unexplained engine warning.
  */
 export async function testA3DLevelIsReadAsItIsWritten(): Promise<void> {
   const engine = resolveGodotPath();
@@ -421,12 +412,8 @@ export async function testA3DLevelIsReadAsItIsWritten(): Promise<void> {
 
 /**
  * A navigation region baked with no editor, and the points it is given read as numbers, through
- * the server and a real engine. The faults this holds:
- * - a point whose field held a word was written as 0, in a vector and in a list of them
- * - the outlines of a NavigationPolygon, a list holding lists, were refused whatever they held
- * - a property of a NavigationAgent2D set on the body it serves was answered with the nearest
- *   physics layer
- * - a region could be baked only by the editor's Bake button.
+ * the server and a real engine. Guards words written as 0, polygon outlines refused, a
+ * NavigationAgent2D property answered as a physics layer, and a bake that needed the editor.
  */
 export async function testANavigationRegionIsBakedWithNoEditor(): Promise<void> {
   const engine = resolveGodotPath();
@@ -570,8 +557,7 @@ export async function testANavigationRegionIsBakedWithNoEditor(): Promise<void> 
       textOf(await set('Pair', { navigation_layers: 3 })),
       'CharacterBody2D has no property navigation_layers. The nearest it has is collision_layer. The nodes at Pair/Agent (a NavigationAgent2D) and Pair/Link (a NavigationLink2D) have it.',
     );
-    // The engine refuses the value and says so, once: written again to a node as the first write
-    // left it, it was refused again and said so twice.
+    // The engine refuses the value and says so once, even written again as the first write left it.
     const none = textOf(await set('Sparks', { amount: 0 })) ?? '';
     assert.ok(
       none.startsWith(
@@ -596,7 +582,6 @@ export async function testANavigationRegionIsBakedWithNoEditor(): Promise<void> 
   }
 }
 
-/** What the navigation bake cases share once the engine is up. */
 interface NavigationBakeFixture {
   set: (nodePath: string, properties: Record<string, unknown>) => Promise<JsonRpcMessage>;
   bake: (scenePath: string, nodePath: string) => Promise<JsonRpcMessage>;
@@ -756,13 +741,6 @@ async function bakeOfAnEmptyRegionAndOfAnInheritedOne(fixture: NavigationBakeFix
   );
 }
 
-/**
- * A theme and a tile set with no editor, through the server and a real engine:
- * - a font size Godot would read back as the theme's default is refused
- * - a theme type that is no class is set as the variation it is and said to be one
- * - an image written since the import is named as not yet imported, with the call that imports
- *   it, which this then makes and follows.
- */
 /**
  * scene_node save_branch with no editor: the branch, painted cells and all, becomes a scene of its
  * own, and the scene it came from instances that scene in its place and keeps what it named there.
@@ -1301,7 +1279,6 @@ export async function testAThemeAndATilesetWithNoEditor(): Promise<void> {
   }
 }
 
-/** What the theme and tile set cases share once the engine is up. */
 interface ThemeEngineFixture {
   call: (name: string, args: Record<string, unknown>) => Promise<JsonRpcMessage>;
   fileOf: (file: string) => string;
@@ -1376,8 +1353,7 @@ async function themeEngineTileSets(fixture: ThemeEngineFixture): Promise<unknown
   });
   await call('resource_edit', { ...set, properties: { 'sources/0/1:0/0/custom_data_0': 5 } });
   assert.match(fileOf('set.tres'), /^custom_data_layer_0\/type = 2$/m, fileOf('set.tres'));
-  // The atlas source read by its own path keeps what its tiles hold on the TileSet's layers, which
-  // went with the TileSet once the read let go of it.
+  // The atlas source read by its own path keeps what its tiles hold on the TileSet's layers.
   const atlasId = /\[sub_resource type="TileSetAtlasSource" id="([^"]+)"\]/.exec(fileOf('set.tres'))?.[1];
   const atlasRead = parseTextContent(
     await call('resource_edit', { op: 'read', resourcePath: `res://set.tres::${atlasId}` }),
@@ -1397,8 +1373,7 @@ async function themeEngineTileSets(fixture: ThemeEngineFixture): Promise<unknown
   });
   assert.equal(get(parseTextContent(terrains), 'resourcePath'), 'res://set.tres', textOf(terrains) ?? '');
   assert.match(fileOf('set.tres'), /^terrain_set_0\/terrain_0\/name = "Grass"$/m, fileOf('set.tres'));
-  // A tile's properties are named with the colon of its atlas coordinates, which is no component
-  // path, so this was refused as "TileSetAtlasSource has no property 0".
+  // A tile's properties are named with the colon of its atlas coordinates, which is no component path.
   const peering =
     textOf(
       await call('resource_edit', {
@@ -1699,10 +1674,8 @@ async function themeEngineTilemapCells(fixture: ThemeEngineFixture): Promise<voi
 }
 
 /**
- * resource_edit move with no editor, through the server and a real engine: a preview writes
- * nothing, and the move of a directory holding a global class leaves the class cache naming it at
- * its new path and every changed script compiling in a fresh engine. Needs no editor, which the
- * other resource_edit ops do.
+ * resource_edit move with no editor: a preview writes nothing, and moving a directory holding a
+ * global class leaves the class cache at its new path with every changed script compiling.
  */
 export async function testAMoveWithNoEditorLeavesTheProjectLoading(): Promise<void> {
   const godotPath = resolveGodotPath();
