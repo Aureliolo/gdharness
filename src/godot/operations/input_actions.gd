@@ -5,17 +5,13 @@ const GdhLog = preload("logger.gd")
 const GdhProjectFile = preload("project_file.gd")
 const GdhPatterns = preload("patterns.gd")
 const GdhFileWalk = preload("file_walk.gd")
-## The calls that read an input action by name, Input's and an event's, up to the opening bracket.
 const READS_AN_ACTION: String = (
 	"\\b(?:is_action(?:_just)?_(?:pressed|released)|is_action|get_action(?:_raw)?_strength"
 	+ "|action_press|action_release|get_axis|get_vector)\\("
 )
-## InputMap's call that makes an action at run time, which a script then reads as its own.
 const ADDS_AN_ACTION: String = "\\badd_action\\("
-## An argument that is a name written in the call and nothing else, a String or a StringName.
 const NAME_ARGUMENT: String = "^&?(?:\"([^\"\\\\]*)\"|'([^'\\\\]*)')$"
-## The device an event matches every device with, InputMap's ALL_DEVICES, which GDScript is not
-## given.
+## InputMap's ALL_DEVICES, which GDScript is not given.
 const ALL_DEVICES: int = -1
 const MOUSE_NAMES: String = (
 	"1 left, 2 right, 3 middle, 4 and 5 the wheel up and down, 6 and 7 the wheel left and right,"
@@ -24,11 +20,9 @@ const MOUSE_NAMES: String = (
 const AXIS_NAMES: String = (
 	"0 and 1 the left stick across and down, 2 and 3 the right stick," + " 4 and 5 the triggers"
 )
-## The modifiers a chord such as Ctrl+A is written with, by the key event field each is.
 const MODIFIERS: Dictionary[String, String] = {
 	"ctrl": "ctrl", "control": "ctrl", "alt": "alt", "shift": "shift",
 }
-# The key names a caller may write, and what the engine calls them.
 const KEY_NAMES: Dictionary = {
 	"A": KEY_A,
 	"B": KEY_B,
@@ -129,10 +123,8 @@ func _init(p_log: GdhLog) -> void:
 
 
 ## The input actions the project's scripts read by a name written in the call that neither the
-## project nor the engine defines, each as {action, read_at} with the script and line of every read.
-## Godot answers such a read with false and an error on every frame, so the input never works and
-## nothing fails until the game runs. A name a script builds is not judged, and one a script adds
-## with InputMap.add_action is its own to define.
+## project nor the engine defines, each as {action, read_at}. Godot answers such a read with false
+## and an error every frame. A name a script builds is not judged.
 func undefined_in_scripts() -> Array[Dictionary]:
 	var read: Dictionary = {}
 	var added: Dictionary = {}
@@ -163,7 +155,6 @@ func undefined_in_scripts() -> Array[Dictionary]:
 	return undefined
 
 
-## One line for [param entry], one of [method undefined_in_scripts].
 static func undefined_line(entry: Dictionary) -> String:
 	var listed: Array = entry.get("read_at", [])
 	var at: PackedStringArray = PackedStringArray(listed)
@@ -173,8 +164,6 @@ static func undefined_line(entry: Dictionary) -> String:
 	)
 
 
-## The arguments of the call whose bracket opens before [param from] in [param code] that are each a
-## name written in the call, to its closing bracket or the end of the line.
 static func _names_given(code: String, from: int) -> Array[String]:
 	var names: Array[String] = []
 	var depth: int = 0
@@ -202,8 +191,6 @@ static func _names_given(code: String, from: int) -> Array[String]:
 	return names
 
 
-## Whether [param at] in [param code] is inside a string literal, where a call is text rather than
-## one.
 static func _in_a_string(code: String, at: int) -> bool:
 	var quote: String = ""
 	for index: int in range(at):
@@ -223,11 +210,9 @@ static func _take_name(argument: String, names: Array[String]) -> void:
 		names.append(named.get_string(1) if single.is_empty() else single)
 
 
-## Why [param action_name] is no name the engine's Input Map takes, or "" when it is one.
-##
-## The editor's Input Map refuses these, since project.godot keys an action by its name and the
-## characters below are its own syntax there. A name holding one is written escaped and reads back
-## as a name nobody typed.
+## Why action_name is no name the engine's Input Map takes, or "". project.godot keys an action by
+## its name, and the characters refused are its own syntax: written escaped, the name reads back as
+## one nobody typed.
 static func _name_refusal(action_name: String) -> String:
 	for index: int in action_name.length():
 		var code: int = action_name.unicode_at(index)
@@ -243,9 +228,8 @@ static func _name_refusal(action_name: String) -> String:
 	return ""
 
 
-## The configuration of each of [param events], or why one is refused. One bad event fails the
-## whole action: an action written with the events that happened to parse is a binding the caller
-## did not ask for, reported as the one they did.
+## The configuration of each of [param events], or why one is refused. One bad event fails the whole
+## action, since the events that happened to parse would be a binding the caller did not ask for.
 func _events_config(events: Array) -> Variant:
 	var events_config: Array[Dictionary] = []
 	for event: Variant in events:
@@ -260,7 +244,6 @@ func _events_config(events: Array) -> Variant:
 	return events_config
 
 
-# Add an input action to the InputMap
 func add_input_action(params: Dictionary) -> Dictionary:
 	var action_name: String = str(params.get("action_name", ""))
 	var events: Array = params.get("events", [])
@@ -270,8 +253,7 @@ func add_input_action(params: Dictionary) -> Dictionary:
 	)
 	var old: Dictionary = held if held is Dictionary else {}
 	var old_deadzone: float = GdhRead.as_float(old.get("deadzone", 0.5), 0.5)
-	# A rebind that names no deadzone keeps the one the action has, which a caller adding a key did
-	# not mean to change.
+	# A rebind that names no deadzone keeps the action's own.
 	var deadzone: float = GdhRead.as_float(params.get("deadzone", old_deadzone), old_deadzone)
 
 	_log.info("Adding input action: " + action_name)
@@ -293,7 +275,6 @@ func add_input_action(params: Dictionary) -> Dictionary:
 	if action.is_empty():
 		return {}
 
-	# Read from the events as built, so an event answers in the same shape wherever it is listed.
 	var built_events: Array[Dictionary] = []
 	var made: Array = action.get("events", [])
 	for event: Variant in made:
@@ -308,8 +289,8 @@ func add_input_action(params: Dictionary) -> Dictionary:
 		"was_new": not ProjectSettings.has_setting(setting),
 		"saved": true,
 	}
-	# An action that exists is rebound, which is how one of the engine's ui_ actions is changed, so
-	# what it held is answered rather than lost without a word.
+	# An action that exists is rebound, which is how an engine ui_ action is changed, so what it
+	# held is answered.
 	if not answer["was_new"]:
 		var old_events: Array[Dictionary] = []
 		var listed: Variant = old.get("events", [])
@@ -322,8 +303,8 @@ func add_input_action(params: Dictionary) -> Dictionary:
 		answer["old_events"] = old_events
 		answer["old_deadzone"] = old_deadzone
 
-	# Through ProjectSettings so the file is saved the way the editor saves it, header and
-	# every other line kept. A ConfigFile of project.godot drops the comments on the way out.
+	# Through ProjectSettings so the file is saved as the editor saves it: a ConfigFile of
+	# project.godot drops the comments.
 	ProjectSettings.set_setting(setting, action)
 	var err: Error = GdhProjectFile.save([setting])
 	if err != OK:
@@ -332,8 +313,6 @@ func add_input_action(params: Dictionary) -> Dictionary:
 	return answer
 
 
-## [param event] in the form add_input_action answers its events with, and as the engine names it
-## under text, which also covers a kind of event that form has no fields for.
 static func _shaped(event: InputEvent) -> Dictionary:
 	var shaped: Dictionary = { "class_name": event.get_class(), "text": event.as_text() }
 	if event.device != ALL_DEVICES:
@@ -360,9 +339,8 @@ static func _shaped(event: InputEvent) -> Dictionary:
 	return shaped
 
 
-## The input actions project.godot holds, each with its deadzone and events in the form
-## add_input_action answers with. An engine ui_ action is listed only when the project rebinds it,
-## as engineAction, since the engine's own eighty are there in every project.
+## The input actions project.godot holds, each with its deadzone and events as add_input_action
+## answers. An engine ui_ action is listed, as engineAction, only when the project rebinds it.
 func list_input_actions(_params: Dictionary) -> Dictionary:
 	var actions: Array[Dictionary] = []
 	for info: Dictionary in ProjectSettings.get_property_list():
@@ -396,7 +374,6 @@ func list_input_actions(_params: Dictionary) -> Dictionary:
 	return { "actions": actions, "count": actions.size() }
 
 
-# Remove an input action the project defines, which add_input_action had no way back from.
 func remove_input_action(params: Dictionary) -> Dictionary:
 	var action_name: String = str(params.get("action_name", ""))
 	if action_name.is_empty():
@@ -404,12 +381,11 @@ func remove_input_action(params: Dictionary) -> Dictionary:
 	var setting: String = "input/" + action_name
 	if not ProjectSettings.has_setting(setting):
 		return _log.failure("This project has no input action named " + action_name)
-	# The engine registers its own ui_ actions with a default, so clearing one from project.godot
-	# puts the engine's binding back rather than removing the action.
+	# The engine registers its own ui_ actions with a default, so clearing one puts the engine's
+	# binding back rather than removing it.
 	var engine_binding: Variant = ProjectSettings.property_get_revert(setting)
 	if engine_binding != null:
-		# At the engine's binding the file holds no line for it, and the refusal for a rebound one
-		# spoke of a binding the project had never changed.
+		# At the engine's binding the file holds no line for it.
 		if ProjectSettings.get_setting(setting) == engine_binding:
 			return (
 				_log
@@ -444,15 +420,12 @@ func remove_input_action(params: Dictionary) -> Dictionary:
 	return { "action_name": action_name, "removed": true, "saved": true }
 
 
-# The value project.godot stores for one input action.
-#
-# It has to be a Dictionary holding real InputEvent objects. The engine writes those as the
-# unquoted expression it parses back into an action. Hand it the same thing as assembled
-# text and it writes a quoted, escaped string, which loads as a String and leaves InputMap
-# with no action at all while add_input_action still reports the events it was given.
+# project.godot needs a Dictionary of real InputEvent objects, which the engine writes as the
+# unquoted expression it parses back. Assembled text is written as a quoted string, which loads as a
+# String and leaves InputMap with no action.
 func build_input_action(deadzone: float, events: Array) -> Dictionary:
-	# Untyped on purpose: the editor writes this list untyped, and a typed one would be
-	# serialised with an Array[InputEvent] prefix the editor's own project.godot never carries.
+	# Untyped on purpose: a typed list is serialised with an Array[InputEvent] prefix the editor
+	# never writes.
 	var built: Array = []
 
 	for event: Dictionary in events:
@@ -489,18 +462,17 @@ func build_input_action(deadzone: float, events: Array) -> Dictionary:
 
 			_:
 				return _log.failure("Unknown input event class: " + evt_class)
-		# Every device, as the editor's Input Map binds an event: a new event names one device, and
-		# an action bound to it ignored a second joypad.
+		# Every device, as the editor's Input Map binds an event: a new event names one device,
+		# which would ignore a second joypad.
 		var bound: InputEvent = built.back()
 		bound.device = ALL_DEVICES
 
 	return { "deadzone": deadzone, "events": built }
 
 
-# The keycode for a key name as the tool spells it, or KEY_NONE for a name the table lacks.
-## The refusal for [param key_name], which names no key: the names nearest it, then every name
-## taken, since a name the caller has to guess at is the same guess again. The event [param fields]
-## describe, as [method build_input_action] takes it, or why it is no event.
+## The refusal for [param key_name], which names no key: the names nearest it, then every name,
+## since a name the caller must guess is the same guess again. The event [param fields] describe, or
+## why it is no event.
 func _event_config(fields: Dictionary) -> Variant:
 	var event_type: String = str(fields.get("type", ""))
 	match event_type:
@@ -537,9 +509,8 @@ func _event_config(fields: Dictionary) -> Variant:
 			var axis: Variant = _whole_in(fields, "axis", 0, JOY_AXIS_MAX - 1, AXIS_NAMES)
 			if axis is String:
 				return "A joypad_motion event " + str(axis)
-			# The direction is half the binding: left on a stick and right on it are two actions,
-			# and the editor binds only a whole push one way, so a guessed direction or part of one
-			# is a binding nobody asked for.
+			# The direction is half the binding: left and right on a stick are two actions, and the
+			# editor binds only a whole push one way.
 			var direction: Variant = fields.get("axisValue")
 			var numeric: bool = direction is int or direction is float
 			if not numeric or absf(GdhRead.as_float(direction)) != 1.0:
@@ -560,9 +531,8 @@ func _event_config(fields: Dictionary) -> Variant:
 
 
 ## The whole number [param fields] holds under [param key], from [param least] to [param most], or
-## the rest of a refusal saying what it takes and what [param named] each number is. A field left
-## out was given a default, a left click for a mouse event and axis 0 for a stick, and written as
-## bound.
+## the rest of a refusal saying what it takes. A field left out got a default, a left click or axis
+## 0, and is written as bound.
 static func _whole_in(
 	fields: Dictionary, key: String, least: int, most: int, named: String
 ) -> Variant:
@@ -577,7 +547,6 @@ static func _whole_in(
 	)
 
 
-## [param held] as the caller wrote it: JSON has one kind of number, so 10 arrives as 10.0.
 static func _shown(held: Variant) -> String:
 	if held == null:
 		return "none"
@@ -616,8 +585,8 @@ static func _unknown_key(key_name: String) -> String:
 
 
 ## How [param key_name], a key with modifiers such as Ctrl+A, is bound: the key alone, each modifier
-## a field of the event. "" when a part is no modifier or the last is no key. The nearest name to
-## Ctrl+A is Ctrl, which a refusal offering it as a key sent a caller to bind.
+## a field of the event. "" when a part is no modifier or the last is no key. Ctrl alone is a key
+## name, so a refusal must not offer it.
 func _chord_fix(key_name: String) -> String:
 	if "+" not in key_name:
 		return ""
@@ -638,11 +607,9 @@ func _chord_fix(key_name: String) -> String:
 	)
 
 
-## The key [param key_name] names, by the names above or as the engine spells keys in its Input
-## Map, or KEY_NONE. The engine's own defaults bind keys the names above leave out, such as Menu
-## for ui_menu. A name with a modifier in it is not one key, and modifiers are fields of their own.
-## The engine drops each part before a + that it does not read as a modifier, so Meta+A and A+B
-## were bound as A and B: a key is taken only when the engine spells it back as given.
+## The key [param key_name] names, by the names above or as the engine spells keys in its Input Map,
+## or KEY_NONE. A name with a modifier in it is not one key. The engine drops each part before a +
+## it does not read as a modifier, so a key is taken only when the engine spells it back as given.
 func _keycode_value(key_name: String) -> int:
 	var wanted: String = key_name.to_lower()
 	for name: String in KEY_NAMES:

@@ -19,15 +19,9 @@ static func declared_on(target: Object, property: String) -> Dictionary:
 	return {}
 
 
-## Where [param key] is written: as [holder, name, through], the object holding the property, its
-## name there, and the resources passed on the way. A key that is none of [param target]'s own may
-## start with the name of one holding a resource built into it, then a slash and a key of that
-## resource: "sources/0/0:0/0/probability" is the probability of tile 0:0 in the atlas source a
-## TileSet keeps as sources/0. A colon path cannot reach it, since the tile's own name holds colons.
-## A list of resources is stepped into by an element's index: "lines/1/text" is the text of the
-## second resource in lines. A resource kept in a file of its own is not reached, nor, given the
-## file [param home] that [param target] is saved in, one built into another file, since writing it
-## here would leave that file as it was.
+## Where [param key] is written, as [holder, name, through]: the object holding the property, its
+## name there, and the resources passed on the way. A key steps through a built-in resource or a
+## list index ("lines/1/text"), never a resource in a file other than [param home].
 static func holder_of(target: Object, key: String, home: String = "") -> Array:
 	var through: Array[Resource] = []
 	var holder: Object = target
@@ -53,8 +47,7 @@ static func holder_of(target: Object, key: String, home: String = "") -> Array:
 
 
 ## The resource the part of [param name] before the slash at [param at] reaches on [param target],
-## as [resource, where the rest of [param name] starts], or [null, -1]: the one held under that key,
-## or the element of the list held there that the step after the slash indexes.
+## as [resource, where the rest of the name starts], or [null, -1].
 static func _stepped(target: Object, name: String, at: int) -> Array:
 	var head: String = name.left(at)
 	var held: Resource = held_at(target, head)
@@ -84,8 +77,8 @@ static func unlisted(target: Object, name: String) -> String:
 		if listed is Array:
 			var items: Array = listed
 			return _unlisted_in(items, "%s.%s" % [class_called(target), head], name, at)
-		# A path names properties and list elements, never a dictionary's entries, and the nearest
-		# name a refusal would offer is the dictionary itself, which read as a misspelling.
+		# A path names properties and list elements, never a dictionary's entries, so the dictionary
+		# itself is not offered as the nearest name.
 		if listed is Dictionary:
 			return (
 				(
@@ -172,14 +165,9 @@ static func held_at(target: Object, property: String) -> Resource:
 	return held if held is Resource else null
 
 
-## Makes the element of a list [param name] names on [param target] when it is the next one, as the
-## inspector's Add Element does, and answers "" (also when [param name] is in no list), or why not,
-## [param called] being what [param target] is called. The engine lists an element's properties
-## only once the element exists, so a TileSet with no physics layer had no
-## physics_layer_0/collision_layer to write. A list the engine declares as an array grows through
-## the method named after its elements, add_physics_layer for physics_layer_, given the indices of
-## the lists around it. A list counted by a property, as a tile's polygons are by polygons_count,
-## grows by raising the count.
+## Makes the element of a list [param name] names on [param target] when it is the next one, as Add
+## Element does, and answers "" or why not. The engine lists an element's properties only once it
+## exists. An array grows through the method named after its elements, a counted list by its count.
 static func grow(target: Object, name: String, called: String) -> String:
 	var steps: PackedStringArray = name.split("/")
 	for depth: int in steps.size() - 1:
@@ -234,10 +222,9 @@ static func grow(target: Object, name: String, called: String) -> String:
 	return ""
 
 
-## Makes the entry [param name] numbers on the resource [param target] by setting it, as loading
-## its file does, and answers "" (also when the engine makes nothing), or why not. AudioBusLayout
-## lists bus/1/name only once bus 1 exists, and makes it when bus/1/name is set. The set is tried
-## on a copy first, since setting bus/3/name on a layout with one bus also makes buses 1 and 2.
+## Makes the entry [param name] numbers on the resource [param target] by setting it, as loading its
+## file does, and answers "" or why not. AudioBusLayout lists bus/1/name only once bus 1 exists. The
+## set is tried on a copy first, since setting bus/3/name also makes buses 1 and 2.
 static func made_by_setting(target: Object, name: String) -> String:
 	var steps: PackedStringArray = name.split("/")
 	var numbered: Array[int] = []
@@ -304,9 +291,8 @@ static func _elements(target: Object, prefix: String) -> int:
 	return count
 
 
-## What [param target] is called in a refusal: the class_name its script declares, or else its
-## engine class. A resource made as a project class is a Resource to the engine, and "Resource.kind"
-## named a property no Resource has.
+## What [param target] is called in a refusal: the class_name its script declares, else its engine
+## class, since a project-class resource is a Resource to the engine.
 static func class_called(target: Object) -> String:
 	var attached: Variant = target.get_script()
 	if attached is Script:
@@ -317,10 +303,8 @@ static func class_called(target: Object) -> String:
 
 
 ## The refusal for [param name], which [param target] does not declare, when it runs through a
-## resource saved in a file other than [param home], the one [param target] is saved in, or "". The
-## write belongs in that file, since this one would be saved and that one left as it was: through a
-## TileMapLayer's tile_set kept in a file of its own, or through the mesh of an instance's editable
-## child, which is built into the scene the instance comes from.
+## resource saved in a file other than [param home], or "". The write belongs in that file, since
+## this one would be saved and that one left as it was.
 static func held_elsewhere(target: Object, name: String, home: String) -> String:
 	var at: int = name.find("/")
 	while at > 0:

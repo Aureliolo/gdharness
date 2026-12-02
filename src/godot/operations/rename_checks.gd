@@ -1,10 +1,9 @@
 extends RefCounted
 
 
-# What each of the names asked about already is to the engine, and which class in the native
-# chain from the base asked about declares it. A file cannot answer either: the native classes, the
-# built-in types and the singletons are compiled into the engine, and a rename onto one of them is
-# a script that no longer compiles, or one that quietly overrides an engine method.
+# What each of the names asked about already is to the engine, and which native class from the base
+# declares it. A file cannot answer either: native classes, built-in types and singletons are
+# compiled into the engine, and a rename onto one quietly overrides or breaks it.
 func names_taken(params: Dictionary) -> Dictionary:
 	var names: Array = params.get("names", [])
 	var base: String = str(params.get("base", ""))
@@ -31,9 +30,8 @@ func names_taken(params: Dictionary) -> Dictionary:
 
 
 # The native class from [param base] upwards that declares [param name] as a method, property,
-# signal, constant or enum, or empty when none does. Methods are read off the method list rather
-# than asked with class_has_method, which answers false for a virtual such as Node._ready: those
-# are the names a script most often overrides and the engine calls by name.
+# signal, constant or enum, or empty. Methods are read off the method list, as class_has_method
+# answers false for a virtual such as Node._ready.
 func _declared_in_chain(base: String, name: String) -> String:
 	var current: String = base
 	while not current.is_empty() and ClassDB.class_exists(current):

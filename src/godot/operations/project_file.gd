@@ -1,25 +1,14 @@
 extends RefCounted
-## project.godot written through the engine's own save, in the order the file already held.
-##
-## The engine writes each section's keys in the order it registered them, and an engine running a
-## script registers them in another order than the editor does, so a one-setting change moved lines
-## nobody touched across several sections and a commit of it read as a rewrite. The save is still
-## the engine's, for what only it gets right: the header and the text of each value the call
-## changed. The order is taken from the file as it was, and so is every line of a key the call did
-## not change, because the engine writes its settings as it holds them rather than as the file had
-## them. It leaves out each key at its default, so a project holding `unsafe_call_argument=0` on
-## purpose lost the line to a change of another key. It writes a dictionary with its keys sorted, so
-## gdUnit4's session hooks, which run in the order listed, changed order. And it writes what a
-## `project_settings_override` file laid over the project, so a player's window mode in the user
-## directory became the game's default.
+## project.godot written through the engine's own save, in the order the file already held. A
+## script's engine registers keys in another order than the editor, drops keys at their default and
+## writes `project_settings_override` values. So order and unchanged keys come from the file.
 
 const PATH: String = "res://project.godot"
 
 
 ## Saves the project's settings, keeping the sections and keys already in the file where they were.
-## A key or a section new to the file goes where the engine put it relative to its neighbours. Only
-## the settings in [param changed] may leave the file, as the engine leaves out one set back to its
-## default or erased.
+## A key or section new to the file goes where the engine put it. Only the settings in [param
+## changed] may leave the file.
 static func save(changed: PackedStringArray) -> Error:
 	var before: String = FileAccess.get_file_as_string(PATH)
 	var err: Error = ProjectSettings.save()
@@ -38,11 +27,9 @@ static func save(changed: PackedStringArray) -> Error:
 	return OK
 
 
-## [param before] with the lines of the settings in [param changed] as [param written] has them: one
-## the engine wrote goes in its place, or where the engine put it relative to its neighbours when it
-## is new, and one the engine left out leaves the file. Every other line is [param before]'s, in its
-## place, and a key the engine wrote that the file did not hold and the call did not change stays
-## out. The header is [param written]'s.
+## [param before] with the lines of the settings in [param changed] as [param written] has them, one
+## the engine left out removed. Every other line is [param before]'s, and a key the engine wrote
+## that the file did not hold and the call did not change stays out.
 static func in_order_of(before: String, written: String, changed: PackedStringArray) -> String:
 	var old: Dictionary = _parsed(before)
 	var fresh: Dictionary = _parsed(written)
@@ -62,9 +49,9 @@ static func in_order_of(before: String, written: String, changed: PackedStringAr
 		old_keys[name] = keys
 		_keep_unwritten(merged, section, changed)
 
-	# The blank lines closing a section belong to its place in the file rather than to the section,
-	# so the last one keeps the ending the engine gave the file wherever it moved from. A section
-	# put back sits between two others, which the engine parts with a blank line.
+	# The blank lines closing a section belong to its place in the file, so the last one keeps the
+	# ending the engine gave the file. A section put back sits between two others, which the engine
+	# parts with a blank line.
 	var names: Array[String] = _merged(old_names, merged.names)
 	while tails.size() < names.size():
 		# Not checked: a position inside the array cannot be refused.
@@ -86,7 +73,6 @@ static func in_order_of(before: String, written: String, changed: PackedStringAr
 	return text
 
 
-## Each section's lines by key, by the section's name.
 static func _texts_of(sections: Array[Dictionary]) -> Dictionary[String, Dictionary]:
 	var by_section: Dictionary[String, Dictionary] = {}
 	for section: Dictionary in sections:

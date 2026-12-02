@@ -72,7 +72,6 @@ func _init(p_log: GdhLog) -> void:
 	_log = p_log
 
 
-# Get a project setting value, or every setting under a prefix.
 func get_project_setting(params: Dictionary) -> Dictionary:
 	var prefix: String = str(params.get("prefix", ""))
 	if not prefix.is_empty():
@@ -88,7 +87,6 @@ func get_project_setting(params: Dictionary) -> Dictionary:
 	return GdhSettingReads.one(setting_path, _values)
 
 
-# Set a project setting value
 func set_project_setting(params: Dictionary) -> Dictionary:
 	var setting_path: String = str(params.get("setting", ""))
 	if setting_path.is_empty():
@@ -107,9 +105,8 @@ func set_project_setting(params: Dictionary) -> Dictionary:
 			ProjectSettings.get_setting(setting_path) if laid.is_empty() else laid["project"]
 		)
 	# A setting the engine registers is there with its default whether or not project.godot sets it,
-	# so has_setting alone called the description of a project that had never set one an old value.
-	# Whether it is new is the file's to say: one at its default has a line only where the project
-	# wrote it out on purpose.
+	# so has_setting cannot say it is new: one at its default has a line only where the project
+	# wrote it on purpose.
 	var default_value: Variant = ProjectSettings.property_get_revert(setting_path)
 	var was_default: bool = had_value and default_value != null and old_value == default_value
 	var in_file: bool = GdhProjectFile.sets(setting_path)
@@ -119,7 +116,7 @@ func set_project_setting(params: Dictionary) -> Dictionary:
 	if fitted[0] and not had_value and wanted == TYPE_NIL:
 		fitted[1] = _whole_if_whole(fitted[1])
 	# A typed list or map is written back with its type, since a script reading the setting into a
-	# typed variable fails on an untyped one: gdUnit4's session hooks failed every test run.
+	# typed variable fails on an untyped one.
 	if fitted[0] and had_value:
 		fitted = _typed_like(old_value, fitted[1], setting_path)
 	if not fitted[0]:
@@ -136,9 +133,8 @@ func set_project_setting(params: Dictionary) -> Dictionary:
 	}
 	if not laid.is_empty():
 		_note_laid_over(answer, laid)
-	# The same value in the same type is no change, and the file is left alone: a save rewrites it
-	# whole. The type is compared as well, so an int setting the file holds as 50.0 is still put
-	# right.
+	# The same value in the same type is no change, and the file is left alone, as a save rewrites
+	# it whole. The type is compared too, so an int setting held as 50.0 is put right.
 	if had_value and typeof(old_value) == typeof(final_value) and old_value == final_value:
 		answer["saved"] = false
 		answer["unchanged"] = true
@@ -166,9 +162,8 @@ func set_project_setting(params: Dictionary) -> Dictionary:
 ## [code][true, value][/code] with [param value] fitted to the type [param wanted], or
 ## [code][false, refusal][/code] for a value the setting cannot hold as given.
 func _fitted_value(setting_path: String, value: Variant, wanted: int) -> Array:
-	# A value of fields or a colour's html code is fitted as a property write fits it, so a value
-	# one of them takes the other takes too. A number is left to the check below, which refuses one
-	# the setting would cut where fitting it would cut it.
+	# A value of fields or a colour's html code is fitted as a property write fits it. A number is
+	# left to the check below, which refuses what the setting would cut.
 	var final_value: Variant = _values.deserialize_value(value)
 	if final_value is Dictionary or (wanted == TYPE_COLOR and final_value is String):
 		final_value = _values.fitted(value, wanted)
@@ -184,7 +179,7 @@ func _fitted_value(setting_path: String, value: Variant, wanted: int) -> Array:
 			return [false, _cannot_hold(setting_path, wanted, final_value)]
 		final_value = type_convert(final_value, wanted)
 	# A tag that could not be built is still the dictionary it arrived as, and a setting nothing
-	# declares took it as one: the file was given the tag key by key, beside an answer of success.
+	# declares would take it as one.
 	if final_value is Dictionary:
 		var held: Dictionary = final_value
 		if held.has("_type"):
@@ -202,9 +197,8 @@ func _enum_named(setting_path: String, named: String) -> Array:
 	return GdhDeclared.enum_by_name(ProjectSettings, declared, named, "ProjectSettings")
 
 
-## [param value] as an int when it is a whole float. JSON carries every number as a float and a
-## new setting has no declared type to fit one to, so a whole number was saved as 800.0 beside an
-## answer saying 800.
+## [param value] as an int when it is a whole float: JSON carries every number as a float and a new
+## setting has no declared type to fit one to.
 static func _whole_if_whole(value: Variant) -> Variant:
 	if not value is float:
 		return value
@@ -382,9 +376,8 @@ static func _translations_made_by(missing: Array[String]) -> Array[String]:
 	return sources
 
 
-# Takes a setting's line out of project.godot, so the engine's default holds again, or nothing at
-# all for one the engine does not declare: the way back from a set, which writes a misspelt name as
-# given.
+# Takes a setting's line out of project.godot, so the engine's default holds again, or nothing for
+# one the engine does not declare: the way back from a set, which writes a misspelt name as given.
 func unset_project_setting(params: Dictionary) -> Dictionary:
 	var setting_path: String = str(params.get("setting", ""))
 	if setting_path.is_empty():
@@ -457,18 +450,9 @@ static func _settings_near(setting_path: String) -> PackedStringArray:
 	return GdhRead.nearest(setting_path, names)
 
 
-# The type a setting wants, or TYPE_NIL where the engine names none and there is nothing to go on.
-#
-# JSON carries one number type, so every number arrives as a float and an int setting was written
-# to project.godot as "50.0". Every reader casts it back, so the tool, the editor and the running
-# game all answer 50 afterwards and only the committed file says otherwise, where it reads as
-# something having gone wrong.
-#
-# The engine's own property list is what is asked, rather than the value that is there: a setting
-# already written as "50.0" reads back as a float, so the value on hand agrees with the mistake and
-# no project that has made it once could be set right again. The property list still says int.
-# A setting the engine does not declare has only its current value to go on, and a new one has
-# neither, which is the caller's type to choose.
+# The type a setting wants, or TYPE_NIL where the engine names none. Asked of the engine's property
+# list, not the value held: JSON numbers arrive as floats, so a setting once written as "50.0" would
+# read back as a float and never be set right.
 func _wanted_type(setting_path: String, current: Variant) -> int:
 	var info: Dictionary = _declared(setting_path)
 	if info.is_empty():
@@ -485,10 +469,8 @@ static func _declared(setting_path: String) -> Dictionary:
 	return {}
 
 
-# What separates a narrowing from a guess: 50.0 through int and out again is 50.0, so it was an int
-# all along, while 50.5 comes back as 50.0 and "loud" comes back as "0". Those are a caller meaning
-# something the setting cannot hold, and are refused rather than written as whatever the cast
-# happened to produce.
+# What separates a narrowing from a guess: 50.0 through int and back is 50.0, so it was an int,
+# while 50.5 and "loud" change. Those are refused rather than written as whatever the cast produced.
 func _converts_faithfully(value: Variant, to: int) -> bool:
 	return type_convert(type_convert(value, to), typeof(value)) == value
 
@@ -573,9 +555,9 @@ static func _shown(value: Variant) -> Variant:
 	return str(value) if value is Object else value
 
 
-# Why [param value] cannot be written to a setting declared as [param wanted], in the words the
-# editor's property writes use for the same two cases. One sentence for both read "without losing
-# something" about a word given for a number, where nothing would be lost: it cannot become one.
+# Why [param value] cannot be written to a setting declared as [param wanted], in the editor's
+# property-write wording for the same two cases. A word given for a number is not a loss: it cannot
+# become one.
 static func _cannot_hold(setting_path: String, wanted: int, value: Variant) -> String:
 	var numbers: Array[int] = [TYPE_INT, TYPE_FLOAT]
 	var declared: String = "%s is declared as %s" % [setting_path, type_string(wanted)]
@@ -612,7 +594,6 @@ static func _unbuilt(setting_path: String, tagged: Dictionary) -> String:
 	return refused + " One is written as {%s}." % ", ".join(parts)
 
 
-# Add an autoload singleton
 func add_autoload(params: Dictionary) -> Dictionary:
 	var name: String = str(params.get("name", ""))
 	var path: String = str(params.get("path", ""))
@@ -654,9 +635,8 @@ func add_autoload(params: Dictionary) -> Dictionary:
 	var setting: String = "autoload/" + name
 	var was_updated: bool = ProjectSettings.has_setting(setting)
 
-	# An asterisk in front of the path makes the autoload's name a global variable, the editor's
-	# "Global Variable" column. Without it the node still comes up under the root. Only the name
-	# stops resolving.
+	# An asterisk in front of the path makes the autoload's name a global variable. Without it the
+	# node still comes up under the root.
 	var entry: String = ("*" if global else "") + path
 	if was_updated and str(ProjectSettings.get_setting(setting)) == entry:
 		return {
@@ -667,8 +647,8 @@ func add_autoload(params: Dictionary) -> Dictionary:
 			"action": "unchanged",
 			"saved": false,
 		}
-	# The editor's Add replaces an entry of the same name too. Said here, since the replaced script
-	# is no longer loaded and nothing else in the answer names it.
+	# The editor's Add replaces an entry of the same name too. Said in the answer, since the
+	# replaced script is no longer loaded.
 	var held: String = str(ProjectSettings.get_setting(setting)) if was_updated else ""
 	ProjectSettings.set_setting(setting, entry)
 	var err: Error = GdhProjectFile.save([setting])
@@ -688,11 +668,9 @@ func add_autoload(params: Dictionary) -> Dictionary:
 	return answer
 
 
-## Why the file at [param path] cannot be an autoload, or empty when it can, as the editor's
-## Autoload
-## tab judges it: a scene, or a script whose instances are nodes. Written anyway, a script extending
-## RefCounted saved fine and every start of the game then failed to instantiate it. A script that
-## does not compile is let through, since it may be one being written, and its errors are its own.
+## Why the file at [param path] cannot be an autoload, or empty: a scene, or a script whose
+## instances are nodes. A script extending RefCounted saves fine and fails to instantiate at every
+## start. A script that does not compile is let through, as it may be one being written.
 static func _not_an_autoload(path: String) -> String:
 	var refused: String = "%s is %s, and an autoload is a scene or a script extending Node"
 	if not ResourceLoader.exists(path):
@@ -720,10 +698,9 @@ static func _not_an_autoload(path: String) -> String:
 	)
 
 
-## Why [param name] cannot name an autoload, or empty when it can. The editor's Autoload tab refuses
-## the same names, and a global constant's too, which no script can list: an autoload named after
-## an engine class or a built-in type takes that name in every script, so an autoload called Input
-## made every Input.is_action_pressed call the autoload.
+## Why [param name] cannot name an autoload, or empty. The editor's Autoload tab refuses the same
+## names and a global constant's too: an autoload named after an engine class or built-in type takes
+## that name in every script.
 static func _autoload_name_refusal(name: String) -> String:
 	var reason: String = ""
 	var declaring: String = str(GdhGdscriptAuthoring.declared_classes().get(name, ""))
@@ -753,7 +730,6 @@ static func _autoload_name_refusal(name: String) -> String:
 	)
 
 
-# Remove an autoload singleton
 func remove_autoload(params: Dictionary) -> Dictionary:
 	var name: String = str(params.get("name", ""))
 
@@ -774,7 +750,6 @@ func remove_autoload(params: Dictionary) -> Dictionary:
 	}
 
 
-# List all autoload singletons
 func list_autoloads(_params: Dictionary) -> Dictionary:
 	_log.info("Listing autoloads")
 
@@ -801,7 +776,6 @@ func list_autoloads(_params: Dictionary) -> Dictionary:
 	return { "autoloads": autoloads, "count": autoloads.size() }
 
 
-# Set the main scene
 func set_main_scene(params: Dictionary) -> Dictionary:
 	var scene_path: String = str(params.get("scene_path", ""))
 
@@ -817,8 +791,8 @@ func set_main_scene(params: Dictionary) -> Dictionary:
 			)
 		)
 
-	# The engine starts the game by instancing the main scene, so a script or any other resource set
-	# there was saved and answered as set, and the game then would not start.
+	# The engine starts the game by instancing the main scene, so a script or other resource there
+	# would stop it starting.
 	if not ResourceLoader.exists(scene_path, "PackedScene"):
 		var loaded: Resource = ResourceLoader.load(scene_path, "", ResourceLoader.CACHE_MODE_IGNORE)
 		var kind: String = loaded.get_class() if loaded != null else ""

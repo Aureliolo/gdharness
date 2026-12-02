@@ -1,15 +1,11 @@
 extends RefCounted
 
-# Everything printed is diagnostics. The answer goes to a file. The server reads `[ERROR]` lines as
-# the operation's own errors, and the prefixes let a human read the rest without parsing it.
-#
-# Every module preloads this as `GdhLog`. `Logger` is a native class from Godot 4.5 on, and a
-# constant of that name is a parse error rather than a shadowing warning.
+# Everything printed is diagnostics, as the answer goes to a file. The server reads `[ERROR]` lines
+# as the operation's own errors. Modules preload this as `GdhLog`, since a constant named `Logger`
+# is a parse error from Godot 4.5.
 
-## Printed around engine output an operation provokes to answer a question of its own, such as
-## whether a script parsed before a change, which src/headless.ts leaves out of the answer: its
-## errors are about a file the answer does not describe. Kept in step with `ASIDE` and `RESUMED`
-## there.
+## Printed around engine output an operation provokes for a question of its own, which
+## src/headless.ts leaves out of the answer. Kept in step with `ASIDE` and `RESUMED` there.
 const ASIDE: String = "[gdharness] aside"
 const RESUMED: String = "[gdharness] resumed"
 
@@ -33,8 +29,8 @@ func error(message: String) -> void:
 	printerr("[ERROR] " + message)
 
 
-# The empty result an operation hands back when it cannot answer. Every payload an operation
-# builds has at least one key, so emptiness is unambiguous and the reason is already on stderr.
+# The empty result an operation hands back when it cannot answer. Every payload has at least one
+# key, so emptiness is unambiguous.
 func failure(message: String) -> Dictionary:
 	error(message)
 	return {}

@@ -1,26 +1,8 @@
 extends RefCounted
 
-# A value out of a dictionary that came from JSON, as the type the caller wants.
-#
-# This file is the one beside the operations, and the build copies it into each addon,
-# because an addon is installed as a directory and cannot preload out of one. The runtime addon's
-# copy ships inside exported games and the editor addon's does not, which is the other reason
-# neither of them reaches into the other.
-#
-# `int(value)`, `float(value)` and `bool(value)` take a Variant, and a project holding
-# `unsafe_call_argument` at error level will not compile a script that hands one over. These
-# scripts are compiled under the target project's warning levels rather than under this package's,
-# because `--path` makes that project the loaded one and the file's living in the npm cache
-# changes nothing: one project turning that warning on lost every headless operation at once.
-#
-# The conversion itself is the same. What changes is that the type is established first, on a
-# typed local, and the conversion happens from that. Here rather than at each of the thirty-one
-# places that read a parameter, because thirty-one is how many chances there are to write the old
-# form again, and the error does not appear until somebody sets the warning.
-#
-# `fallback` answers a value that is there and is null, which is a caller sending JSON null where a
-# number was expected. Absent keys never reach here: the callers pass their own default to
-# `Dictionary.get`, so what arrives is that default.
+# A value out of JSON, as the type the caller wants. `int(value)` and the like take a Variant, which
+# a project holding `unsafe_call_argument` at error will not compile, so the type is first
+# established on a typed local. `fallback` answers a JSON null.
 
 ## How many of a node's children a refusal for a path missing below it names.
 const NAMED_CHILDREN: int = 12
@@ -147,12 +129,9 @@ static func as_bool(value: Variant, fallback: bool = false) -> bool:
 	return fallback
 
 
-## [param text] read as JSON, or null when it does not parse, without printing anything.
-##
-## [method JSON.parse_string] prints an engine error for text that does not parse, and that error
-## lands in the log of whatever is running it. A caller sending the word "five" where a number was
-## wanted was refused properly, and the game's own log then held an error it never made, so its
-## verdict read `clean: false`. Text that is not JSON is an answer here, not a fault.
+## [param text] read as JSON, or null when it does not parse, without printing anything. [method
+## JSON.parse_string] prints an engine error into the log of whatever runs it, so a refusal would
+## leave the game's own log reading `clean: false`.
 static func json_or_null(text: String) -> Variant:
 	var json: JSON = JSON.new()
 	if json.parse(text) != OK:
@@ -162,9 +141,7 @@ static func json_or_null(text: String) -> Variant:
 
 ## [param said], the refusal for [param node_path] found nowhere in a scene whose root is called
 ## [param root_name], with how paths are read when the path starts with that name and the root has
-## no child called that. Paths go from the root, so its own name there names a child of it, and a
-## caller who read the root as Main in a tree wrote Main/Body and was told only that nothing is
-## there.
+## no child called that. Paths go from the root, so its own name there names a child of it.
 static func from_the_root(said: String, node_path: String, root_name: String) -> String:
 	var first: String = node_path.get_slice("/", 0)
 	if first != root_name:
@@ -176,10 +153,9 @@ static func from_the_root(said: String, node_path: String, root_name: String) ->
 	return "%s%s %s." % [said, "" if said.ends_with(".") else ".", how]
 
 
-## [param said], the refusal for a path a scene does not have, with where the path leaves it: the
-## last node of the path it has, [param reached] from the root, called [param root_name], when that
-## is empty, the name below it that is missing, and [param children], the names that node has, as
-## after a node was moved or renamed. Names up to [constant NAMED_CHILDREN] of them.
+## [param said], the refusal for a path a scene does not have, with where it leaves the scene: the
+## last node it has, [param reached] from the root, called [param root_name] when empty, the missing
+## name below it, and [param children], that node's names, up to [constant NAMED_CHILDREN].
 static func missing_below(
 	said: String,
 	root_name: String,
@@ -228,9 +204,8 @@ static func ended(said: String) -> String:
 
 
 ## [param said], the refusal for a [param kind] the scene does not have at [param node_path], with
-## what is there when the scene has a node there, [param found] its class, and [param holders], the
-## paths of the nodes in the scene that are one, so the caller has the path to pass. Names up to
-## [constant NAMED_CHILDREN] of them.
+## what is there when a node is, [param found] its class, and [param holders], the paths of the
+## nodes that are one. Names up to [constant NAMED_CHILDREN] of them.
 static func not_of_kind(
 	said: String, node_path: String, found: String, kind: String, holders: PackedStringArray
 ) -> String:
@@ -260,9 +235,8 @@ static func not_of_kind(
 
 
 ## Up to three of [param names] closest to [param word], closest first, ignoring case: the names a
-## refusal offers for one that is not there, as a typo usually is one of them. Names that add to the
-## word come beyond the three, up to [constant NAMED_CHILDREN] in all. Names equally near keep the
-## order given, so the pick does not depend on how many names there are.
+## refusal offers for one not there. Names that add to the word come beyond the three, up to
+## [constant NAMED_CHILDREN] in all. Equally near names keep the given order.
 static func nearest(word: String, names: PackedStringArray) -> PackedStringArray:
 	var wanted: String = word.to_lower()
 	var close: Array[String] = []
@@ -282,8 +256,8 @@ static func nearest(word: String, names: PackedStringArray) -> PackedStringArray
 			b: int,
 		) -> bool: return scores[a] > scores[b] or (scores[a] == scores[b] and a < b)
 	)
-	# Every name that only adds to the word stays, since cutting at three named three corners of
-	# corner_radius and left out the fourth as if it were not there.
+	# Every name that only adds to the word stays, since cutting at three would leave out the fourth
+	# corner of corner_radius.
 	var named: PackedStringArray = []
 	for at: int in order:
 		if (
@@ -318,10 +292,8 @@ static func offered(said: String, word: String, names: Array) -> String:
 
 
 ## [param said], the refusal for [param property], which [param target] does not declare, with the
-## names it declares nearest it when any are, as a misspelt one is usually one of them, or else the
-## variables its script declares. The engine's own are not listed when none is near, since an object
-## has a hundred, while a script's are the few a caller most likely meant. An object with no script
-## is told where they are listed instead, since the refusal alone left nothing to try.
+## names it declares nearest it when any are, or else the variables its script declares: an object
+## has a hundred engine ones, and a script's are the few a caller likely meant.
 static func near_property(said: String, target: Object, property: String) -> String:
 	var headings: int = PROPERTY_USAGE_CATEGORY | PROPERTY_USAGE_GROUP | PROPERTY_USAGE_SUBGROUP
 	var names: Array[String] = []
@@ -337,8 +309,7 @@ static func near_property(said: String, target: Object, property: String) -> Str
 		if usage & PROPERTY_USAGE_SCRIPT_VARIABLE and not usage & headings:
 			scripted.append(str(declared.get("name", "")))
 	# A name that differs only by case is the likelier meaning, and the engine classes below the
-	# node
-	# that declare the lower-case one are not.
+	# node that declare the lower-case one are not.
 	var wanted: String = property.to_lower()
 	for name: String in names:
 		if name != property and name.to_lower() == wanted:
@@ -366,9 +337,8 @@ static func near_property(said: String, target: Object, property: String) -> Str
 
 
 ## Which engine classes inheriting [param type] declare [param property], or empty when none does.
-## A modulate on a plain Node was refused with the script's names, when the property was right and
-## the class was not. Only the highest declaring classes are named, since every class under one has
-## it too, and the editor's own classes are left out, as no scene or resource holds one.
+## Only the highest declaring classes are named, since every class under one has it too, and the
+## editor's own classes are left out, as no scene or resource holds one.
 static func _declared_below(type: String, property: String) -> String:
 	var declaring: Array[String] = []
 	for inheriting: String in ClassDB.get_inheriters_from_class(type):
@@ -409,8 +379,7 @@ static func _declared_below(type: String, property: String) -> String:
 
 ## How [param target] keeps the list [param property] names, when that is the label of one of the
 ## engine's numbered lists, such as an OptionButton's Items. Empty when it is not. The engine has no
-## property by that name, only a count and each entry's fields under a numbered prefix, so "items"
-## was refused with nothing near it to offer.
+## property by that name, only a count and numbered fields.
 static func _list_called(target: Object, count: Dictionary, property: String) -> String:
 	var parts: PackedStringArray = str(count.get("class_name", "")).split(",")
 	if parts.size() != 2 or _bare(parts[0]) != _bare(property):
@@ -449,12 +418,9 @@ static func _bare(word: String) -> String:
 	return word.to_lower().replace("_", "").replace(" ", "")
 
 
-## The signals [param object] has that a caller can connect, its own class's first: its script's,
-## as declared, then the engine's from the class down to Object. The engine lists its own from
-## Object down, which puts a Button's pressed after thirty a Control has, and its script's ahead of
-## those, so reversing the whole list put a game's own two signals after twenty-four of the
-## engine's. The engine's names starting with an underscore are its own and left out, a script's
-## not.
+## The signals [param object] has that a caller can connect, its script's first as declared, then
+## the engine's from the class down to Object, which the engine lists from Object down. The engine's
+## names starting with an underscore are left out, a script's not.
 static func signals_of(object: Object) -> Array:
 	var declared: Array = []
 	var script: Script = object.get_script()
@@ -477,11 +443,8 @@ static func with_article(word: String) -> String:
 
 
 ## [param value], which the engine holds as a 32-bit float, as the shortest decimal that is still
-## that float. JSON carries a double, and the double a 32-bit 0.2 widens to is 0.200000002980232:
-## the same number, but not the one written or the one the file shows, so a caller comparing what it
-## set against what it read saw them differ. The shorter one, sent back, stores the same 32 bits. A
-## plain float is left alone by the serialiser, since nothing says whether the engine holds it in
-## 32 bits or 64.
+## that float. A 32-bit 0.2 widens to the double 0.200000002980232, which would read as different
+## from what was set. A plain float is left alone, as nothing says whether it is 32 bits or 64.
 static func single(value: float) -> float:
 	if not is_finite(value) or value == 0.0:
 		return value
@@ -533,8 +496,7 @@ static func _ten_to(power: int) -> PackedFloat64Array:
 
 
 ## [param a] times [param b] as {product, error}, exactly: Dekker's product, which splits each
-## factor
-## in halves whose products are exact.
+## factor in halves whose products are exact.
 static func _product(a: float, b: float) -> PackedFloat64Array:
 	var product: float = a * b
 	var split_a: float = 134_217_729.0 * a
