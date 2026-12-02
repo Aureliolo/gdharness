@@ -1346,19 +1346,15 @@ export async function untilStoppedEngineGone(run: Pick<SpawnedGame, 'process' | 
 }
 
 /**
- * How long a game asked to close is given to exit before the stop ends it. Its own close may save,
- * and a windowed engine takes a while to put its renderer down. GDHARNESS_CLOSE_WAIT_MS sets
- * another.
+ * How long a game asked to close is given to take the close, and then to exit, before the stop ends
+ * it. Its own close may save, and a windowed engine takes a while to put its renderer down. The
+ * runtime answers in the frame it reads the request, so only a game held at a breakpoint or stuck in
+ * a frame stays silent past it. A frame on a loaded machine can take several seconds while a game
+ * starts, and three seconds ended such games mid-close. GDHARNESS_CLOSE_WAIT_MS sets another.
  */
 function closeWaitMs(): number {
   return waitFromEnv('GDHARNESS_CLOSE_WAIT_MS', 10_000);
 }
-
-/**
- * How long a game is given to take a close. The runtime answers in the frame it reads the request,
- * so a game silent past this is held at a breakpoint or stuck in a frame, and is ended instead.
- */
-const CLOSE_ASK_MS = 3000;
 
 /**
  * Asks the game announced as [param announced] to close the way a player's close does, and waits
@@ -1384,11 +1380,11 @@ async function closeLikeAPlayer(
   if (projectPath !== null && !isSameDirectory(endpoint.project.path, projectPath)) {
     return `the runtime announced under pid ${announced} is a game of ${endpoint.project.path}, not of this run's project`;
   }
-  const asked = await runtimeRequest(endpoint, 'close_game', {}, CLOSE_ASK_MS);
+  const asked = await runtimeRequest(endpoint, 'close_game', {}, closeWaitMs());
   if (!asked.ok) {
     return asked.reason === 'error'
       ? `its runtime refused the close (${asked.message})`
-      : `its runtime did not answer the close within ${CLOSE_ASK_MS / 1000} seconds, as a game held at a breakpoint or stuck in a frame does not`;
+      : `its runtime did not answer the close within ${closeWaitMs() / 1000} seconds, as a game held at a breakpoint or stuck in a frame does not`;
   }
   if (await untilGone([announced, ...alsoGoing], closeWaitMs())) {
     return null;
