@@ -1,5 +1,3 @@
-/** The debug tools: breakpoints, object snapshots and debugger sessions on a kept game. */
-
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { ProtocolError, ProtocolErrorCode } from '@modelcontextprotocol/server';
@@ -51,13 +49,10 @@ import { runStillGoing } from './run-polling.js';
 import { holdOf } from './runtime-calls.js';
 import { missingScript } from './script-diagnostics.js';
 
-/** Object snapshots taken on a kept game. */
 export class DebugState {
-  /** The object snapshots taken while this server runs, by the id each answer named. */
   readonly objectSnapshots = new SnapshotStore();
 }
 
-/** A debug_control or debug_state call as the question it puts to a kept game's debugger. */
 function keptGameRequest(tool: string, op: string, args: OperationParams): DebugRequest {
   if (tool === 'debug_state') {
     if (op === 'output') {
@@ -90,15 +85,12 @@ function keptGameRequest(tool: string, op: string, args: OperationParams): Debug
   }
 }
 
-/** How long a snapshot is given: the game's own wait to serialise, then its slices. */
 const SNAPSHOT_ASK_MS = 120_000;
 
 /**
- * The refusal for a breakpoint on [param line] of the script at [param absolutePath] when nothing
- * can stop there, or null: a line past the script's end, one holding no code, or one `neverStopsOn`
- * reads as never marked. Lines are counted as an editor counts them, without one for the newline
- * that ends the last. Neither the adapter nor a game refuses such a line: a breakpoint on a func
- * line was answered verified and never stopped anything.
+ * The refusal for a breakpoint on a line nothing stops on, or null: past the script's end, without
+ * code, or one `neverStopsOn` reads as never marked. Neither the adapter nor a game refuses such a
+ * line: a breakpoint on a func line was verified and never stopped.
  */
 function lineNothingStopsOn(absolutePath: string, relativePath: string, line: number): string | null {
   const text = readFileSync(absolutePath, 'utf8');
@@ -134,7 +126,6 @@ function lineNothingStopsOn(absolutePath: string, relativePath: string, line: nu
   return `${at} ${why}${after}.`;
 }
 
-/** Which debug adapter call each debug_state op is. */
 const DEBUG_STATE_CALLS: Readonly<Record<string, string>> = dictionary({
   stack: 'dap_get_stack_trace',
   output: 'dap_get_output',
@@ -142,7 +133,6 @@ const DEBUG_STATE_CALLS: Readonly<Record<string, string>> = dictionary({
   evaluate: 'dap_evaluate',
 });
 
-/** What setting or removing one breakpoint is working on, passed from step to step. */
 interface BreakpointCall {
   readonly op: string;
   readonly args: OperationParams;
@@ -151,11 +141,9 @@ interface BreakpointCall {
   readonly located: { readonly relativePath: string; readonly absolutePath: string };
   readonly scriptPath: string;
   readonly line: number;
-  /** Said where the script lies behind a link out of the project and so was not read. */
   readonly lineNotChecked?: string;
 }
 
-/** What a breakpoint answer says of the game this server started: not told, not taken, or taken. */
 function runningGameSaid(
   told: NonNullable<Awaited<ReturnType<typeof askTheKeepersDebugger>>>,
   op: string,
@@ -172,7 +160,6 @@ function runningGameSaid(
     : `Told to the running game (pid ${pid}), which this server started, and taken by it: it no longer stops on that line.`;
 }
 
-/** One tool call to the code that does it, for the debug tools. */
 export async function dispatchDebugTool(
   server: GodotServer,
   tool: string,
@@ -192,14 +179,13 @@ export async function dispatchDebugTool(
   }
 }
 
-/** The breakpoints of the debug adapter and of a game this server started, listed, set or removed. */
 async function handleDebugBreakpoint(
   server: GodotServer,
   op: string,
   args: OperationParams,
 ): Promise<ToolResponse> {
-  // The adapter names the file the way this machine spells it, not the way the project
-  // does, so the projectPath every other tool takes is what turns `res://main.gd` into one.
+  // The adapter names the file as this machine spells it, so projectPath turns `res://main.gd` into
+  // one.
   const project = checkedProject(server, args);
   if (!project.ok) {
     return project.response;
@@ -220,7 +206,6 @@ async function handleDebugBreakpoint(
   return await setOrRemoveBreakpoint(server, op, args, project);
 }
 
-/** A breakpoint set on one line of a script, or taken off it. */
 async function setOrRemoveBreakpoint(
   server: GodotServer,
   op: string,
@@ -233,9 +218,9 @@ async function setOrRemoveBreakpoint(
   if (!located.ok) {
     return server.createErrorResponse(located.reason, PATH_SOLUTIONS);
   }
-  // The project's real root, because the adapter refuses a path that does not start with the
-  // project as it holds it, and on macOS /var/folders is /private/var/folders. The tail follows
-  // no link, as the engine loads it, in its folders' case, since a game matches the exact path.
+  // The project's real root: the adapter refuses a path not starting with it as held, and on macOS
+  // /var/folders is /private/var/folders. The tail follows no link, in its folders' case, since a
+  // game matches the exact path.
   const session = dapHoldingBreakpointsOf(server, project.value.path);
   const root = realAsFarAsItExists(project.value.path);
   const scriptPath = join(root, listedSpelling(root, located.relativePath));
@@ -243,9 +228,8 @@ async function setOrRemoveBreakpoint(
   if (line === undefined) {
     return server.createErrorResponse('line is required: the one-based line to stop on.');
   }
-  // Neither the adapter nor a game refuses a line nothing stops on, and a breakpoint held there
-  // is kept in the project's set and never stops anything. Removing one is left alone, so a
-  // breakpoint on a script since deleted or shortened can still be taken off.
+  // Neither the adapter nor a game refuses such a line, and a held breakpoint never stops. Removal
+  // is left alone so one on a deleted or shortened script can come off.
   const checked = op === 'set' ? checkedSetLine(server, project.value.path, given, located, line) : {};
   if ('refusal' in checked) {
     return checked.refusal;
@@ -254,9 +238,8 @@ async function setOrRemoveBreakpoint(
 }
 
 /**
- * What a set on [param line] of the script [param given] answers before it is taken: the refusal
- * of a missing script or a line nothing stops on, or the note that the line went unchecked for a
- * script behind a link out of the project, which is not read.
+ * What a set answers before it is taken: the refusal of a missing script or a dead line, or the
+ * note that a script behind a link out of the project went unchecked.
  */
 function checkedSetLine(
   server: GodotServer,
@@ -292,15 +275,13 @@ function checkedSetLine(
 }
 
 /**
- * Whether the connected editor is the one to ask about [param projectPath]'s breakpoints. An
- * editor with another project open refuses a path outside its own, so a breakpoint of this
- * project is held here as with no editor.
+ * Whether the connected editor is the one to ask about [param projectPath]'s breakpoints. One with
+ * another project open refuses outside paths, so they are held here.
  */
 function editorHasProject(server: GodotServer, projectPath: string): boolean {
   return server.godotBridge.isConnected() && !editorHasAnotherThan(server, projectPath);
 }
 
-/** A breakpoint handed to the editor's adapter when it has the project open, and otherwise held here. */
 async function applyBreakpoint(server: GodotServer, call: BreakpointCall): Promise<ToolResponse> {
   const { op, args, session, located, scriptPath, line } = call;
   const editor = editorHasProject(server, call.project.value.path);
@@ -330,14 +311,12 @@ async function applyBreakpoint(server: GodotServer, call: BreakpointCall): Promi
   return await breakpointResponse(server, call, editor, answer);
 }
 
-/** Why a breakpoint is held here and not given to an editor, as the start of a sentence. */
 function noEditorForBreakpoints(server: GodotServer): string {
   return server.godotBridge.isConnected()
     ? `The connected editor has another project open (${server.godotBridge.getStatus().projectPath ?? ''})`
     : 'No editor is connected';
 }
 
-/** What a set or removed breakpoint answers: the adapter's answer, every breakpoint held and what a running game was told. */
 async function breakpointResponse(
   server: GodotServer,
   call: BreakpointCall,
@@ -398,7 +377,6 @@ async function breakpointResponse(
   });
 }
 
-/** A snapshot of the running game's objects, or the classes that changed between two kept ones. */
 async function handleDebugObjects(
   server: GodotServer,
   op: string,
@@ -430,7 +408,6 @@ async function handleDebugObjects(
   return server.jsonTextResponse(diffAnswer(before, after));
 }
 
-/** A snapshot of the game this server started, kept, or the refusal saying what it needs. */
 async function takeObjectSnapshot(
   server: GodotServer,
   args: OperationParams,
@@ -468,7 +445,6 @@ async function takeObjectSnapshot(
   return server.debug.objectSnapshots.keep(kept.keeper, kept.pid, answered, kept.projectPath ?? '');
 }
 
-/** Why no snapshot can be taken now: no game, one that has ended, or one the editor plays. */
 function noSnapshotToTake(server: GodotServer, game: GodotProcess | null): ToolResponse {
   const start = SPAWNING_START;
   if (game?.throughEditor === true && !exited(game)) {
@@ -488,7 +464,6 @@ function noSnapshotToTake(server: GodotServer, game: GodotProcess | null): ToolR
   );
 }
 
-/** The debug controls and the debug state, answered by the game's keeper or by the editor's adapter. */
 async function handleDebugSession(
   server: GodotServer,
   tool: string,
@@ -515,7 +490,6 @@ async function handleDebugSession(
   return await debugWithoutAKeptGame(server, tool, op, args, picked.run);
 }
 
-/** A debug call when no game this server started is running: its console, or the editor's adapter. */
 async function debugWithoutAKeptGame(
   server: GodotServer,
   tool: string,
@@ -557,7 +531,6 @@ async function debugWithoutAKeptGame(
   return await debugAnAdapterSession(server, tool, op, args, played);
 }
 
-/** A debug call to the editor's adapter, once a game is held stopped for it. */
 async function debugAnAdapterSession(
   server: GodotServer,
   tool: string,
@@ -578,17 +551,9 @@ async function debugAnAdapterSession(
 }
 
 /**
- * The game the editor's debugger is holding, stopped, or the refusal saying which part is
- * missing.
- *
- * Every one of these used to answer with an empty stack, and an empty stack reads the same
- * whether nothing is running, the game this server spawned has no debugger behind it, or the
- * game is running freely and was never going to have a frame to show.
- *
- * [param intent] separates reading the game from moving it, for the one state where they part:
- * a game held at a stop this session was not told about. Its stack cannot be read from here,
- * and letting it go or stepping it is exactly what can be done, and what the next stop this
- * session is told about comes from.
+ * The game the editor's debugger is holding stopped, or the refusal naming what is missing: an
+ * empty stack reads the same whether nothing runs, no debugger is behind the game or it runs
+ * freely. [param intent] separates reading from moving a game held at an untold stop.
  */
 async function debuggedGame(
   server: GodotServer,
@@ -622,16 +587,13 @@ async function debuggedGame(
   return await debuggedGameStillGoing(server, game, intent);
 }
 
-/** The game of a run still going, held for the debugger when it is one the editor plays. */
 async function debuggedGameStillGoing(
   server: GodotServer,
   game: GodotProcess,
   intent: 'read' | 'move',
 ): Promise<Checked<GodotProcess>> {
-  // A run the editor plays keeps `exitCode` null for as long as the record lasts, so the refusal
-  // above never fires for one that has ended. The editor is asked instead: attaching to the
-  // adapter of a game that has gone answered "the editor is playing the game but its debug
-  // adapter did not answer", which is two things wrong about one game that was simply over.
+  // A run the editor plays keeps `exitCode` null as long as the record lasts, so the editor is
+  // asked: attaching to the adapter of an ended game answered two contradictory errors.
   const going = await runStillGoing(server, game);
   if (!going) {
     return {
@@ -677,7 +639,6 @@ async function debuggedGameStillGoing(
   return await debuggedGameIfStopped(server, game, going, intent);
 }
 
-/** The game when the adapter has it stopped, and otherwise what is known of why it cannot be read. */
 async function debuggedGameIfStopped(
   server: GodotServer,
   game: GodotProcess,

@@ -1,5 +1,3 @@
-/** The error report an editor-played game writes, and the transcript of its console. */
-
 import { appendFileSync, closeSync, fstatSync, openSync, readFileSync, readSync } from 'node:fs';
 import { errorMessage } from '../errors.js';
 import type { GodotProcess } from '../godot-process.js';
@@ -13,34 +11,15 @@ import type { GodotServer } from '../server.js';
 import { announcedPidNamedBy, announcedPidOf, playedRun } from './run-identity.js';
 
 /**
- * How long the report's boundary line waits for the adapter to deliver its copy before the report
- * becomes the console anyway. The editor relays a game's prints once a frame, so the copy arrives
- * within a frame or two. What this absorbs is an editor under load. A print the adapter delivers
- * later than this from before the line is dropped, and nothing after the line is lost either way.
+ * How long the boundary line waits for the adapter's copy before the report becomes the console
+ * anyway. The editor relays prints once a frame, so this absorbs a loaded editor.
  */
 const BOUNDARY_WAIT_MS = 2000;
 
 /**
- * Moves what the game has reported into the run, for a run the editor plays.
- *
- * The game the editor plays prints to the editor's own stderr, and the debug adapter relays
- * what the game prints and not what it reports: a `push_error` raised in one reached neither
- * `editor_output` nor the transcript, and the run was answered clean while the game had just
- * refused something out loud. The runtime addon takes the report where it is made, with a
- * Logger in the game, and writes it beside the announcement in the lines the engine itself
- * prints, so they are read here the way a run this server started is read from its transcript:
- * into the transcript when the run has one, which the transcript read then picks up, and
- * straight into the log when it has none. By offset, since the file is the game's and grows
- * while nobody is reading.
- *
- * From the runtime's boundary line on the report carries the prints as well, and becomes the
- * run's one source. See `consoleFromReport`. The switch waits for the adapter to deliver that
- * line, [param heard] when it has just done so, because the prints before it arrive only over
- * the adapter and must be written first. A run with no adapter to wait for switches when the
- * line is in the report: one picked up after a reconnect, whose boundary went by before this
- * server, and one whose adapter has gone. So does one whose adapter is connected and has not
- * delivered the line in `BOUNDARY_WAIT_MS`: waiting on it for good would hold back every error
- * after the line for as long as the adapter relays nothing.
+ * Moves the game's reports into the run. The adapter relays prints, not reports like `push_error`,
+ * which the runtime addon writes to a report. From the boundary line the report is the one source:
+ * once the adapter delivered it ([param heard]), is gone, or times out.
  */
 export function drainErrorReport(server: GodotServer, game: GodotProcess, heard?: string): void {
   const report = reportToDrain(server, game, heard);
@@ -69,10 +48,7 @@ export function drainErrorReport(server: GodotServer, game: GodotProcess, heard?
   }
 }
 
-/**
- * The report file of [param game] to read, found and remembered on the run when it was not yet.
- * Undefined when the game has none to read.
- */
+/** The report file of [param game], found and remembered on the run. Undefined when it has none. */
 function reportToDrain(server: GodotServer, game: GodotProcess, heard?: string): string | undefined {
   if (game.errorReport === null) {
     return undefined;
@@ -99,7 +75,7 @@ function reportToDrain(server: GodotServer, game: GodotProcess, heard?: string):
 
 /**
  * What the open report [param handle] holds past the run's offset, which it moves on. Null when
- * nothing new was written, and empty when what is new waits behind the boundary line.
+ * nothing is new, empty when it waits behind the boundary line.
  */
 function takeNewReportBytes(
   server: GodotServer,
@@ -120,8 +96,8 @@ function takeNewReportBytes(
 }
 
 /**
- * [param reported] cut at the runtime's boundary line while the adapter has yet to deliver it,
- * or whole once the run's console comes from the report.
+ * [param reported] cut at the boundary line while the adapter has yet to deliver it, or whole once
+ * the report is the console.
  */
 function holdBackAtTheBoundary(
   server: GodotServer,
@@ -150,8 +126,8 @@ function holdBackAtTheBoundary(
 }
 
 /**
- * Where to start reading [param report] for [param game]: the start, unless the run was picked
- * up with the transcript of the server before this one, which already holds part of it.
+ * Where to start reading [param report]: the start, unless the run was picked up with the previous
+ * server's transcript, which already holds part.
  */
 function reportTakenBefore(server: GodotServer, game: GodotProcess, report: string): number {
   if (game.pickedUpPlaying !== true || game.transcript === null) {
@@ -166,10 +142,8 @@ function reportTakenBefore(server: GodotServer, game: GodotProcess, report: stri
 }
 
 /**
- * Appends one console line to the editor-played run's own file, if there is one to write to.
- *
- * Failures are swallowed rather than raised: this runs on a socket event with no caller to
- * answer, and the buffer still has the line for whoever polls next.
+ * Appends one console line to the editor-played run's file. Failures are swallowed: this runs on a
+ * socket event with no caller, and the buffer still has the line.
  */
 export function writeToTranscript(server: GodotServer, line: string): void {
   const run = playedRun(server);

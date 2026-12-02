@@ -1,5 +1,3 @@
-/** Opening, restarting and closing the editor. */
-
 import { alive } from '../alive.js';
 import type { ToolResponse } from '../answer-json.js';
 import { DEFAULT_DAP_PORT } from '../dap_client.js';
@@ -27,34 +25,23 @@ import {
 import { editorServersOnceStarted, rebindTheDebugAdapter } from './editor-status.js';
 import { checkedProject, chosenEngine } from './project-checks.js';
 
-/** What the editor this server opened was started from and dropped. */
 export class LaunchState {
   /**
-   * What project.godot held when this server opened an editor on it, until that editor arrives.
-   *
-   * The restart reports what the editor saved away in its own answer, because it waits for the
-   * editor to come back. An open cannot: it returns when the process exists and the save happens
-   * during the import, minutes later. So the reading is kept here and `editor_status` makes it once
-   * there is an editor to have done the saving, after which there is nothing left to compare.
+   * What project.godot held when this server opened an editor, until that editor arrives. An open
+   * returns before the import's save, so `editor_status` compares once the editor is there.
    */
   launchedFrom: { projectPath: string; before: Map<string, unknown> | null } | null = null;
-  /** What the launched editor's import saved away, compared as it greeted and not yet reported. */
   launchedDropped: OperationParams | null = null;
 }
 
 /**
- * How long a restart waits for a connected editor's greeting. It follows the socket by a frame, so
- * seconds cover an editor that is busy. One still silent after that is stuck, and the caller is
- * told rather than held. GDHARNESS_GREETING_WAIT_MS sets another.
+ * How long a restart waits for a connected editor's greeting: seconds cover a busy one, a silent
+ * one is stuck. GDHARNESS_GREETING_WAIT_MS sets another.
  */
 export function greetingWaitMs(): number {
   return waitFromEnv('GDHARNESS_GREETING_WAIT_MS', 10_000);
 }
 
-/**
- * The scenes an editor said it saved on its way out, from its answer to being asked to go, under
- * [param as].
- */
 function savedScenesOf(asked: ToolResponse, as = 'savedScenes'): OperationParams {
   const saved = readStringArray(asParams(JSON.parse(asked.content[0]?.text ?? '{}')), 'saved');
   return saved === undefined ? {} : { [as]: saved };
@@ -66,12 +53,9 @@ const HIDDEN_WITH_SOUND = 'A hidden editor plays no sound, so silent: false is r
 const HIDDEN_WITH_SOUND_FIX = 'Pass hidden: false to hear the editor, or leave silent out';
 
 /**
- * editor_launch restart: the editor restarts itself, and this waits to see it come back.
- *
- * Installing over a running editor leaves it serving the code it read at startup, so an
- * upgrade is not in effect until somebody restarts it, and the only sign is a tool behaving
- * like the old version. The answer is the version that reconnected rather than the one that
- * was asked for: what matters is which addon the editor is holding now.
+ * editor_launch restart: the editor restarts itself and this waits for it to come back. Installing
+ * over a running editor leaves it on old code, so the answer is the version that reconnected, not
+ * the one asked for.
  */
 export async function handleRestartEditor(server: GodotServer, args: OperationParams): Promise<ToolResponse> {
   const before = server.godotBridge.getStatus();
@@ -82,10 +66,9 @@ export async function handleRestartEditor(server: GodotServer, args: OperationPa
     ]);
   }
   if (!before.connected) {
-    // Who opened it decides which way it is restarted, and that arrives with the greeting: read
-    // before it, an editor a server opened was taken for one opened by hand and asked to restart
-    // itself, which brings it back without its ports. The call has already waited for the
-    // greeting on its way in, so one still silent is refused rather than restarted on a guess.
+    // Who opened it decides how it is restarted, and that arrives with the greeting: read before
+    // it, an editor a server opened was restarted by itself and came back without its ports. A
+    // silent one is refused.
     return server.createErrorResponse(
       `An editor has opened the bridge and has not said who it is within ${greetingWaitMs() / 1000}s, so whether this server or the editor itself restarts it cannot be told.`,
       ['editor_status says when it has, under greeting while it has not', 'Then ask for the restart again'],
@@ -102,14 +85,8 @@ export async function handleRestartEditor(server: GodotServer, args: OperationPa
 
 /**
  * The refusal for a restart of an editor this server did not open that would not come back as it
- * is, or null when the restart may go ahead.
- *
- * Such an editor restarts itself, and Godot starts the new one with a few forwarded arguments
- * only: neither `--headless` nor anything after `--` is among them. So an editor with no window
- * comes back with one on the desktop of somebody working. Not taken over and started here
- * instead, because whoever opened it chose the engine and the arguments and this server knows
- * neither. Whether it has a window is what the editor said in its greeting, the same reading
- * editor_status reports. Asked for a window with `hidden: false`, the restart goes ahead.
+ * is, or null. Godot restarts it with a few forwarded arguments only, so a windowless editor would
+ * come back with a window. Asked with `hidden: false`, the restart goes ahead.
  */
 function refuseARestartThatWouldShowAWindow(
   server: GodotServer,
@@ -153,23 +130,15 @@ function refuseARestartThatWouldShowAWindow(
   return null;
 }
 
-/** A restart once an editor is connected: how it was started is read first, and a restart that cannot say is refused. */
 async function restartWithTheStartItHad(
   server: GodotServer,
   args: OperationParams,
   before: ReturnType<GodotBridge['getStatus']>,
   mine: boolean,
 ): Promise<ToolResponse> {
-  // What project.godot says before the editor is asked to go, because saving it on the way out
-  // is not a copy: Godot writes only what differs from its own defaults, so a key named on
-  // purpose at its default value is redundant to the editor and is dropped. A project that pins
-  // one there is doing it to keep "off by decision" and "absent" apart, and losing it silently
-  // hands the choice back to the engine. Measured downstream: one restart took
-  // `gdscript/warnings/return_value_discarded=0` out and changed nothing else.
-  // As the editor being replaced was started, unless the call says otherwise. Taken from the call
-  // alone, a restart with no arguments put a window on the desktop of somebody working, in place
-  // of an editor opened hidden. Read before the quit, so an editor whose start cannot be read is
-  // refused while it is still running rather than replaced on a guess.
+  // Read before the editor is asked to go: Godot drops a key saved at its default, which a project
+  // may pin to tell "off by decision" from "absent". Started as the replaced editor was unless the
+  // call says otherwise, so no window appears on a working desktop. An unreadable start is refused.
   let hidden = args['hidden'] === true;
   let silent = resolveSilent(args['silent']);
   // Read whatever the call says, since the process the editor saves and quits at is on its
@@ -186,10 +155,6 @@ async function restartWithTheStartItHad(
   return await restartUnlessSilentIsRefused(server, args, before, { mine, hidden, silent, until });
 }
 
-/**
- * How the running editor was started, read off its command line, with what the call says taking
- * precedence, or the refusal when it cannot be read and the call does not say.
- */
 async function howTheEditorWasStarted(
   server: GodotServer,
   args: OperationParams,
@@ -216,7 +181,6 @@ async function howTheEditorWasStarted(
   };
 }
 
-/** The restart, refused when a hidden editor was asked to keep its sound. */
 async function restartUnlessSilentIsRefused(
   server: GodotServer,
   args: OperationParams,
@@ -234,7 +198,6 @@ async function restartUnlessSilentIsRefused(
   return await restartAndWait(server, before, plan);
 }
 
-/** The editor asked to restart and waited for until a newer connection is up. */
 async function restartAndWait(
   server: GodotServer,
   before: ReturnType<GodotBridge['getStatus']>,
@@ -254,9 +217,8 @@ async function restartAndWait(
     return asked;
   }
 
-  // A connection newer than the one that was there, rather than one that is merely up: the
-  // editor that answered is on its way out, and an editor that ignored the request looks
-  // exactly like one that came straight back.
+  // A connection newer than the one that was there: the editor that answered is on its way out, and
+  // one that ignored the request looks like one that came straight back.
   const startedAt = before.connectedAt?.getTime() ?? 0;
   const began = Date.now();
   const back = await waitForBridge(
@@ -278,7 +240,6 @@ async function restartAndWait(
   return await restartAnswer(server, before, { mine, hidden, asked, settingsBefore, began });
 }
 
-/** What a restart that came back answers: the editor now connected, what it saved and what it dropped. */
 async function restartAnswer(
   server: GodotServer,
   before: ReturnType<GodotBridge['getStatus']>,
@@ -297,11 +258,8 @@ async function restartAnswer(
   );
   const now = server.godotBridge.getStatus();
   const after = settingKeysOf(before.projectPath);
-  // With the value each one had, because naming the key alone leaves the caller to go and find
-  // what it was set to in a file that no longer has the line. Downstream this has fired on three
-  // consecutive restarts of the same project, so it is not a curiosity to read once: it is the
-  // only thing keeping that setting alive, and what it is worth depends on how few steps there
-  // are between reading it and putting the value back.
+  // With the value each one had, so the caller need not find it in a file that no longer has the
+  // line: this alone keeps that setting alive.
   return server.jsonTextResponse({
     restarted: true,
     // One opened by hand restarts itself, which only an editor with a window can do.
@@ -322,11 +280,9 @@ async function restartAnswer(
 }
 
 /**
- * editor_launch close: the connected editor saved and quit, and gone before this answers.
- *
- * A hidden editor has no window to close, so without this the only way to end one was to find its
- * process and kill it, which loses what it had not saved. Waited for, the way a restart waits, so
- * an editor still asking about something on its way out is not answered as closed.
+ * editor_launch close: the connected editor saved and quit, and gone before this answers. A hidden
+ * editor has no window to close. Waited for as a restart waits, so one still asking something on
+ * the way out is not answered as closed.
  */
 export async function handleCloseEditor(server: GodotServer): Promise<ToolResponse> {
   const before = server.godotBridge.getStatus();
@@ -389,12 +345,9 @@ export async function handleCloseEditor(server: GodotServer): Promise<ToolRespon
 }
 
 /**
- * editor_launch close for the editor this server opened, before it has connected.
- *
- * There is nothing to ask it and nothing of this server's in it to save, since every change this
- * server makes in an editor goes through the bridge it has not reached. Told there was nothing to
- * close, a caller left a hidden editor running with no window to close and no server admitting to
- * it.
+ * editor_launch close for an editor this server opened before it connected. There is nothing to ask
+ * it or save, since every change goes through the bridge it has not reached. Told nothing to close,
+ * a caller left a hidden editor running.
  */
 async function stopTheLaunchedEditor(
   server: GodotServer,
@@ -435,15 +388,9 @@ async function stopTheLaunchedEditor(
 }
 
 /**
- * The comparison for an editor this server opened, made as that editor greets.
- *
- * At the greeting rather than at the next status call. The editor saves project.godot during its
- * import, before it loads the addon that greets, so what it dropped is gone by then, and a key
- * removed afterwards is somebody else's doing: a project_settings write, `gdharness runtime off`,
- * a person. Compared at the next status call, however much later, every one of those was credited
- * to the import, and the note told the caller to put back a setting removed on purpose. Only the
- * editor this server launched: another arriving first saved nothing this reading knows about.
- * Cleared either way, since a reading kept past its answer is compared against later edits.
+ * The comparison for an editor this server opened, made as it greets: it saves project.godot during
+ * import, before the addon loads, so a key removed later is somebody else's doing. Only the
+ * launched editor is compared, and the reading is cleared either way.
  */
 export function settleTheLaunchReading(server: GodotServer): void {
   const watched = server.launch.launchedFrom;
@@ -459,17 +406,9 @@ export function settleTheLaunchReading(server: GodotServer): void {
 }
 
 /**
- * The settings an editor saved away, as the fields that report them.
- *
- * One home for the comparison and the sentence, because the same thing happens on an `open` and
- * the answer there said nothing at all about it. Godot does the stripping either way. The two
- * calls differ only in when they can notice, so they should not differ in what they say.
- *
- * With the value each one held, because naming the key alone leaves the caller to go and find
- * what it was set to in a file that no longer has the line. Downstream this has fired on six
- * launches of the same project, so it is not a curiosity to read once: it is the only thing
- * keeping that setting alive, and what it is worth depends on how few steps there are between
- * reading it and putting the value back.
+ * The settings an editor saved away, as the fields that report them, with the value each held so
+ * the caller can put it back. One home for the comparison and the sentence, since open and restart
+ * differ only in when they can notice.
  */
 function whatTheEditorDropped(
   before: Map<string, unknown> | null,
@@ -479,19 +418,9 @@ function whatTheEditorDropped(
 }
 
 /**
- * Restarts an editor this server opened, by asking it to go and then starting it again.
- *
- * Godot's own restart cannot do it. The engine consumes the arguments an editor was started with
- * and hands none of them back, so an editor that restarts itself comes up without the ports it
- * was moved to. That used to be answered by writing those ports into Godot's editor settings, and
- * there is one of those for every editor of an engine version on the machine: a port chosen for
- * one project became the number every other project's editor came up on, so an editor opened by
- * hand for something else inherited it and collided with the editor it was moved away from.
- * Nothing is written anywhere now, because whatever wrote the arguments writes them again.
- *
- * The same ports rather than fresh ones, so that everything already pointed at this editor still
- * is. They are this editor's own and nothing else can be holding them once it has gone, which is
- * what the wait below is for.
+ * Restarts an editor this server opened by asking it to go and starting it again. Godot's own
+ * restart drops the ports the editor was moved to, and storing them in the shared editor settings
+ * leaked one project's port to every other editor. The same ports are reused.
  */
 async function startItAgain(
   server: GodotServer,
@@ -508,10 +437,8 @@ async function startItAgain(
     dap: editorServes(server, 'dapPort', 'GDHARNESS_DAP_PORT', DEFAULT_DAP_PORT),
   };
 
-  // Written before the quit is sent, because the gap between the two acts is where this server
-  // can be ended: a caller restarts the editor to take an upgrade, and the user reconnects the
-  // harness for the same upgrade in the same minute. The successor then finds nothing connected
-  // and no reason to think anything is owed, unless it is told.
+  // Written before the quit is sent: a server can end in the gap, and its successor otherwise finds
+  // nothing connected and no reason to think anything is owed.
   await noteRestartBegun({
     projectPath,
     editorPid: editorPid ?? null,
@@ -524,17 +451,9 @@ async function startItAgain(
     restartSettled(projectPath);
     return asked;
   }
-  // Waited for rather than assumed. The editor saves on its way out, so it is not gone the moment
-  // it answers, and starting the replacement while it still holds its ports is how the new one
-  // comes up on neither of them.
-  //
-  // The number rather than the handle, which is the opposite of what `mayYetConnect` asks and is
-  // deliberate. Both readings are unsound under pid reuse and they fail in opposite directions:
-  // the number says an editor that has gone is still going, and waits out the timeout before
-  // opening a replacement that then works, while a handle belonging to an earlier editor of ours
-  // says gone about the editor actually on the bridge, and opens the replacement while that one
-  // still holds the ports, which is the thing this wait exists to prevent. A deadline covers the
-  // first and nothing covers the second.
+  // Waited for: the editor saves on its way out, and a replacement started while it holds its ports
+  // comes up on neither. By pid number, not handle, unlike `mayYetConnect`: both fail under pid
+  // reuse, but the number only waits out the timeout, a stale handle opens the replacement early.
   const gone = await waitForBridge(() => !alive(editorPid), Date.now() + editorRestartTimeoutMs());
   if (!gone) {
     // Not launched past the deadline: the replacement would come up on ports the old editor still
@@ -569,10 +488,9 @@ async function startItAgain(
 }
 
 /**
- * editor_launch: the editor as its own process, started through a launcher so it is nobody's
- * child here, with its output dropped. A pipe nobody reads fills up and blocks the editor at the
- * first 64KB it prints, and the editor is meant to outlive this server, which the harness ends by
- * killing its process tree.
+ * editor_launch: the editor as its own process, started through a launcher so it is nobody's child
+ * here, its output dropped: an unread pipe blocks the editor at 64KB, and the editor outlives this
+ * server, which the harness ends by killing its process tree.
  */
 export async function handleLaunchEditor(server: GodotServer, args: OperationParams): Promise<ToolResponse> {
   const project = checkedProject(server, args);
@@ -591,7 +509,6 @@ export async function handleLaunchEditor(server: GodotServer, args: OperationPar
   return await inTurnToOpen(project.value.path, () => launchInTurn(server, args, project.value));
 }
 
-/** The refusal to open an editor while one of the project's has not reached this server yet, or null. */
 async function anEditorStillArriving(server: GodotServer, projectPath: string): Promise<ToolResponse | null> {
   const arriving = await editorsNotYetConnected(server, projectPath);
   if (arriving === undefined || arriving.length === 0) {
@@ -609,7 +526,6 @@ async function anEditorStillArriving(server: GodotServer, projectPath: string): 
   );
 }
 
-/** editor_launch open once no other open of the project's editor is under way. */
 async function launchInTurn(
   server: GodotServer,
   args: OperationParams,
@@ -629,11 +545,9 @@ async function launchInTurn(
   }
   server.logDebug(`Launching Godot editor for project: ${project.path}`);
   const ports = await portsForAnEditor();
-  // Read before the editor is started, for the same reason the restart reads it: opening a
-  // project imports it and saves project.godot, and Godot drops a key that is at its own default.
-  // A restart can say so in its own answer because it waits for the editor to come back. This
-  // returns as soon as the process exists, minutes before the save, so what it can do is
-  // remember and let editor_status say it once the editor is actually there.
+  // Read before the editor starts: opening imports the project and saves project.godot, dropping a
+  // key at its default. This returns before the save, so it remembers and editor_status says it
+  // once the editor is there.
   if (args['hidden'] === true && args['silent'] === false) {
     return server.createErrorResponse(HIDDEN_WITH_SOUND, [HIDDEN_WITH_SOUND_FIX]);
   }

@@ -1,8 +1,6 @@
 /**
- * What a client puts in front of its agent when it connects, for an agent that has never read the
- * gdharness skill: the handful of habits that decide whether a session goes well, and what every
- * tool of a family would otherwise repeat in its description. Short, because it costs every
- * session that reads it.
+ * What a client shows its agent on connecting: the few habits that decide whether a session goes
+ * well, and what every tool of a family would repeat. Short, because every session pays for it.
  */
 
 import { projectPathSentence, THE_GAME_PICKED_IN_SHORT } from './tool-definitions.js';

@@ -1,5 +1,3 @@
-/** The wrapping every answer gets on the way out: size limits, update and feedback notices, call notes. */
-
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ProtocolError } from '@modelcontextprotocol/server';
@@ -18,46 +16,36 @@ import { isNewer } from '../update-check.js';
 import { dispatch } from './dispatch.js';
 import { configDisagreement, projectHasMovedOn } from './notes.js';
 
-/** Notice counters and the folder for answers too large to send. */
 export class AnswerState {
   noticedUpdate = false;
   callsSinceNotice = 0;
   callsSinceFeedback = 0;
   readonly defectsSeen = new DefectsSeen();
-  /** Where answers too large to send are written, made the first time one is. */
   answersDirectory: string | undefined;
 }
 
 /**
- * How many answers pass between one update notice and the next.
- *
- * A session long enough to run through this many tool calls is one where the first notice has
- * scrolled well out of anybody's reading, and a session shorter than it gets exactly one.
+ * Answers between update notices: long enough that the first has scrolled out of reading, so a long
+ * session is told again.
  */
 const UPDATE_NOTICE_EVERY = 500;
 
 /**
- * How many answers pass between one invitation to report a gap and the next.
- *
- * Only whoever is driving the harness can notice that a tool which should exist does not, and
- * they will not think to say so unasked. Often enough that a long session is asked more than
- * once, rare enough that it is never the reason an answer got longer.
+ * Answers between invitations to report a gap: often enough that a long session is asked twice,
+ * rare enough never to lengthen an answer.
  */
 const FEEDBACK_NOTICE_EVERY = 250;
 
 /**
- * The most bytes one answer is sent with. A larger one is written to a file and answered with where.
- *
- * Claude Code closes the connection on a message past 16 MB, and the call and every later tool go
- * with it until the server is reconnected by hand. The answer's text is escaped again inside the
- * JSON-RPC message, which can come near to doubling it, so this sits well inside.
+ * The most bytes one answer is sent with, larger ones go to a file. Claude Code closes the
+ * connection on a message past 16 MB, and escaping inside JSON-RPC can nearly double the text, so
+ * this sits well inside.
  */
 const ANSWER_BUDGET = 4_000_000;
 
 /**
- * The answer to a failure nothing models: the report to send. The engine's version is whatever
- * [param locator] learned earlier, because asking on the failure path would start a subprocess at
- * the worst possible moment.
+ * The answer to a failure nothing models. The engine version is what [param locator] learned
+ * earlier: asking here would start a subprocess at the worst moment.
  */
 export function unmodelledAnswer(
   where: string,
@@ -76,7 +64,6 @@ export function unmodelledAnswer(
   };
 }
 
-/** The answer [param answered] of a call to [param tool] with what the call has to tell beside it. */
 export function toldAnswer(
   server: GodotServer,
   tool: string,
@@ -85,8 +72,8 @@ export function toldAnswer(
   slotWaits: SlotWaits,
 ): ToolResponse {
   const answer = withCallNotes(answered, notes);
-  // A test run whose class rebuild took a minute could not be told from a slow rebuild, since
-  // every step's time holds its wait for a slot and the wait was said only as progress.
+  // Step times include the wait for a slot, so a minute-long class rebuild could not be told from a
+  // slow one without saying the wait as progress.
   const waited =
     slotWaits.said === undefined || slotWaits.ms < 1000
       ? answer
@@ -97,10 +84,8 @@ export function toldAnswer(
 }
 
 /**
- * [param answer] as it is when it fits in {@link ANSWER_BUDGET}, and otherwise written whole to
- * files and answered with where they are, beside whatever of its top level is small enough to
- * read. A tool bounds its own answer where it knows how. This is for the shape nobody bounded,
- * which otherwise loses the call and the connection together.
+ * [param answer] when it fits in {@link ANSWER_BUDGET}, else written whole to files and answered
+ * with where, beside what of its top level is small. For shapes no tool bounded itself.
  */
 function withinTheClientsLimit(server: GodotServer, tool: string, answer: ToolResponse): ToolResponse {
   const sizeOf = (item: ToolResponse['content'][number]): number =>
@@ -170,16 +155,9 @@ function withinTheClientsLimit(server: GodotServer, tool: string, answer: ToolRe
 }
 
 /**
- * The dispatch, and what a throw out of it answers with.
- *
- * Nearly every failure a tool anticipates is returned rather than thrown, and the few that are
- * thrown say so by their type, so anything else arriving here is a state the code does not
- * model. That is worth saying plainly: an exception message handed straight to an agent reads
- * as something it did wrong, and it will spend three turns rephrasing a call that was right the
- * first time. A {@link Refusal} is the caller's answer, returned as a refusal like any other: a
- * throw out of the request handler reached the caller as a JSON-RPC internal error, where a
- * tool's own refusals do not belong. A `ProtocolError` goes as itself, since the protocol has its
- * own place for "no such tool".
+ * The dispatch, and what a throw out of it answers with. Anticipated failures are returned or
+ * thrown by type, so anything else is a state the code does not model, and an exception message
+ * handed to an agent reads as its own mistake. A {@link Refusal} returns as one.
  */
 export async function answeredWithNotes(
   server: GodotServer,
@@ -204,12 +182,8 @@ export async function answeredWithNotes(
 }
 
 /**
- * Adds the "there is a newer one" block to an answer, at most once a session and then rarely.
- *
- * On every answer it would stop being read by the third call, and on one answer only it would
- * be missed by a session that started before the check came back. So: the first answer after
- * an update is known, and then one in every {@link UPDATE_NOTICE_EVERY} after that, for a
- * session long enough to have forgotten.
+ * Adds the newer-version block to an answer: first once an update is known, then one in every
+ * {@link UPDATE_NOTICE_EVERY}, so it is read and not repeated.
  */
 function withUpdateNotice(server: GodotServer, answer: ToolResponse): ToolResponse {
   server.answers.callsSinceNotice += 1;
@@ -217,12 +191,11 @@ function withUpdateNotice(server: GodotServer, answer: ToolResponse): ToolRespon
     return answer;
   }
 
-  // Before the one about npm, because this one is certain and about this project rather than
-  // about the world, and because it is the state where the rest of the answer may be wrong.
+  // Before the npm notice: this one is certain, about this project, and means the rest of the
+  // answer may be wrong.
   const moved = projectHasMovedOn(server);
-  // The other direction has another remedy. A server newer than the addons it finds is the one a
-  // checkout spawns when a pin in a committed config moved and the addons did not, and it was told
-  // to reconnect, which spawned the same version and brought the notice straight back.
+  // A server newer than the addons it finds, as a checkout gets when the pin moved and the addons
+  // did not, is not told to reconnect: that spawns the same version and the notice returns.
   if (moved !== null && !isNewer(moved, SERVER_VERSION)) {
     server.answers.noticedUpdate = true;
     server.answers.callsSinceNotice = 0;
@@ -255,9 +228,8 @@ function withUpdateNotice(server: GodotServer, answer: ToolResponse): ToolRespon
     });
   }
 
-  // Also before the one about npm, and for the same reason: a config naming a version this
-  // server is not is a fact about this project, and it is the reason an upgrade somebody
-  // believes they took has not arrived. It says nothing at all while the two agree.
+  // Also before the npm one: a config naming a version this server is not explains why an upgrade
+  // has not arrived.
   const disagreement = configDisagreement(server);
   if (disagreement !== null) {
     server.answers.noticedUpdate = true;
@@ -294,7 +266,6 @@ function withUpdateNotice(server: GodotServer, answer: ToolResponse): ToolRespon
   });
 }
 
-/** One more block on the end of an answer, which is how both notices reach the agent. */
 function saying(answer: ToolResponse, block: Record<string, unknown>): ToolResponse {
   return {
     ...answer,
@@ -302,20 +273,14 @@ function saying(answer: ToolResponse, block: Record<string, unknown>): ToolRespo
   };
 }
 
-/** [param answer] with what the code below its call noted for it in [param notes]. */
 function withCallNotes(answer: ToolResponse, notes: CallNotes): ToolResponse {
   const said = callNotesSaid(notes);
   return Object.keys(said).length === 0 ? answer : saying(answer, said);
 }
 
 /**
- * Asks, now and then, for the thing that is missing.
- *
- * A gap in the tool surface is invisible from in here: the server answers what it was asked and
- * never hears about the call somebody wanted to make and could not. The one party that does
- * know is whatever just worked around it, and it will not volunteer that unprompted. So it is
- * asked, rarely enough to never be the reason an answer got longer, and told to put it to the
- * user rather than file anything itself.
+ * Asks now and then for a missing tool, which is invisible from inside the server. Rare enough
+ * never to lengthen an answer, and put to the user rather than filed.
  */
 function withFeedbackNotice(server: GodotServer, answer: ToolResponse): ToolResponse {
   server.answers.callsSinceFeedback += 1;

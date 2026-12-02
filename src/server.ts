@@ -1,21 +1,8 @@
 /**
- * The MCP server: one tool call in, one answer out.
- *
- * Every tool is answered by one of four things. A headless operation runs the engine on the
- * project with the operations script and answers with its JSON. The editor addon answers over
- * the bridge, and a running game over the runtime socket. A few are answered here, by reading the
- * project directory or driving a game process. Which is which is decided in
- * `dispatch`, and the arguments have been checked against the tool's spec before it is reached.
- *
- * The modules under `server/` sit in layers, and a module imports only from layers below its own.
- * Jobs may import one another, in one direction. The lint rules for import cycles fail on a ring.
- * From the bottom:
- * facts and wording that import no job (`run-facts`, `refusals`, `validation`, `notes`,
- * `handover`, `game-boot`, `project-checks`), then the plumbing the jobs share (reaching the
- * editor, telling which game is ours, waiting on a scan or a run, spawning and stopping games),
- * then one module per job or family of jobs, then `dispatch`, then `answers`, then this file.
- * When two jobs need the same piece, it moves down into the plumbing or is passed in as a
- * function.
+ * The MCP server: one tool call in, one answer out, as `dispatch` decides. Modules under `server/`
+ * import only from layers below their own, bottom to top: facts that import no job, shared
+ * plumbing, one module per job, `dispatch`, `answers`, this file. Two jobs needing one piece move
+ * it down or take it as a function.
  */
 
 import { existsSync } from 'node:fs';
@@ -80,14 +67,11 @@ import { asParams, type OperationParams } from './tool-args.js';
 import { buildToolDefinitions, type MCPToolDefinition, TOOL_SPECS, toolSpec } from './tool-definitions.js';
 import { UpdateCheck } from './update-check.js';
 
-/** How long a server runs before the lifecycle log asks which process started it. */
 const PARENT_ASKED_AFTER_MS = 5_000;
 
-/** Tool arguments as the client sent them, copied onto an object with no prototype. */
 function ownArguments(params: unknown): OperationParams {
-  // The keys are the `arguments` member of a tools/call, straight off the wire. JSON.parse
-  // makes `__proto__` an own enumerable property, and a write of it to an ordinary object would
-  // re-parent that object onto caller-supplied data rather than store a key.
+  // `arguments` is straight off the wire: JSON.parse makes `__proto__` an own property, and writing
+  // it to an ordinary object would re-parent that object.
   const result: OperationParams = emptyRecord();
   const source = asParams(params);
   for (const key of Object.keys(source)) {
@@ -99,28 +83,16 @@ function ownArguments(params: unknown): OperationParams {
 const STATIC_LIST_HINT = { ttlMs: 5 * 60_000, cacheScope: 'private' } as const;
 
 export class GodotServer {
-  // State of one job each, which that job's module defines.
-  /** Notice counters and the folder for answers too large to send. */
   readonly answers = new AnswerState();
-  /** The export options read once per engine and platform. */
   readonly exports = new ExportState();
-  /** Class cache rebuilds in progress and their failures. */
   readonly classCache = new ClassCacheState();
-  /** List rebuilds that failed, retried once the list changes. */
   readonly headless = new HeadlessState();
-  /** Calls waiting on a game, and the ones answered while it was held. */
   readonly runtimeCalls = new RuntimeCallState();
-  /** Object snapshots taken on a kept game. */
   readonly debug = new DebugState();
-  /** The runner that lists the suites of a project. */
   readonly testRuns = new TestRunState();
-  /** Which debug adapter connection and breakpoint note were checked. */
   readonly adapter = new AdapterState();
-  /** Retry and watch timers, and the answer once a newer server replaced this one. */
   readonly handover = new HandoverState();
-  /** What the editor this server opened was started from and dropped. */
   readonly launch = new LaunchState();
-  /** When the last editor_run check answered. */
   readonly checks = new CheckState();
 
   private stdio: StdioServerHandle | null = null;
@@ -129,9 +101,8 @@ export class GodotServer {
   readonly godotBridge: GodotBridge;
   private readonly tools: MCPToolDefinition[] = buildToolDefinitions();
   /**
-   * Every run this server holds, in start order, and the only place they are listed. A run that has
-   * ended stays until a start of its place replaces it or newer ended runs push it out, so what it
-   * printed and how it ended can still be read. Read through [pickRun] and [currentRun].
+   * Every run this server holds, in start order, the only place they are listed. An ended run stays
+   * until replaced or pushed out, so its output can still be read.
    */
   readonly runs: GodotProcess[] = [];
   readonly updates = new UpdateCheck(SERVER_VERSION);
@@ -139,48 +110,37 @@ export class GodotServer {
   dapClient: GodotDAPClient | null = null;
   bridgeStartupError: string | null = null;
   /**
-   * The answer of every call once a newer server of this project has replaced this one: settled
-   * then, so the calls still running are answered with it too.
+   * The answer of every call once a newer server of this project has replaced this one, so calls
+   * still running get it too.
    */
   readonly replaced = Promise.withResolvers<ToolResponse>();
   consoleWatch: NodeJS.Timeout | null = null;
   private lastProjectPath: string | null = null;
   shutdownInitiated = false;
   /**
-   * The editor this server started that has not dialled in yet, by pid, or null.
-   *
-   * An editor imports a project before it loads a plugin, and on a large one that is minutes. While
-   * this process is alive and nothing has connected, the honest answer to "is an editor coming" is
-   * yes, whatever the bridge's own grace window says: the window is measured from the port being
-   * taken, which is the right reference for an editor that was already running and has to notice,
-   * and no reference at all for one started afterwards.
+   * The editor this server started that has not dialled in yet, by pid, or null. An editor imports
+   * a project before loading a plugin, which takes minutes, so "is an editor coming" is yes while
+   * this process lives: the bridge's grace window runs from the port being taken.
    */
   launchedEditor: {
     readonly pid: number;
     readonly startedAt: number | null;
     readonly projectPath: string;
-    /** What it was started with, which a restart answers with as an open does. */
     readonly arguments: readonly string[];
-    /** How it was started, so a start that died as it started can be made again the same way. */
     readonly start: EditorStart;
   } | null = null;
 
   /**
-   * The editor this server closed on request, until another connects or is opened.
-   *
-   * Positive evidence that nothing is coming, which the bridge's grace window does not have: a close
-   * in a server's first half-minute was followed by mayYetConnect true, so a caller would have waited
-   * for the editor it had just closed.
+   * The editor this server closed on request. Positive evidence that nothing is coming, which the
+   * bridge's grace window lacks.
    */
   closedHere: { readonly editorPid: number; readonly at: string } | null = null;
   /**
-   * Every editor that has greeted this server, by pid. The editor this server launched stays its
-   * launched editor after it connects, so one that connected and then went is told apart from one
-   * that never connected only by this.
+   * Every editor that has greeted this server, by pid, which tells one that connected and went from
+   * one that never connected.
    */
   readonly greetedEditors = new Set<number>();
 
-  /** A number for a call to [param tool], noting whether it uses the editor. */
   private takeCall(tool: string): number {
     if (usesTheEditor(tool)) {
       this.editorCallsTaken++;
@@ -188,26 +148,19 @@ export class GodotServer {
     return this.callsTaken++;
   }
 
-  /** The calls being answered, by a number of their own, which the lifecycle log's ended line names. */
   readonly inFlight = new Map<number, CallInFlight>();
   private callsTaken = 0;
-  /** The calls taken that use the editor or its game. */
   editorCallsTaken = 0;
-  /** The client the lifecycle log last named, so a line is written only when it changes. */
   private clientNoted: string | null = null;
-  /** The command line of the process that started this one, once asked, for the ended line. */
   private parentCommand: string | null = null;
   private endNoted = false;
 
   /**
-   * The project this server was set up for, from the config `setup` wrote, or null.
-   *
-   * Null for a config written by hand or a bare `npx gdharness`: without it there is nowhere to
-   * announce a bridge, so the port stays the whole contract and the server holds out for it.
+   * The project this server was set up for by `setup`, or null for a hand-written config or bare
+   * `npx gdharness`: with no announcement the port is the whole contract.
    */
   readonly ownProject: string | null;
   announcedAt: string | null = null;
-  /** The predecessor this server is waiting on for the configured bridge port, while it waits. */
   handingOverFrom: number | null = null;
 
   constructor() {
@@ -229,7 +182,6 @@ export class GodotServer {
     this.setupShutdownHandlers();
   }
 
-  /** Debug lines go to stderr, since stdout is the JSON-RPC stream. */
   logDebug(message: string): void {
     if (DEBUG_MODE) {
       console.error(`[DEBUG] ${message}`);
@@ -253,9 +205,8 @@ export class GodotServer {
   }
 
   /**
-   * An answer the editor gave, saying so under readBy or writtenBy as a headless one does. A caller
-   * told the headless engine by a field and the editor by its absence could not tell the editor from
-   * an answer that left the field out.
+   * An answer the editor gave, saying so under readBy or writtenBy as a headless one does, so the
+   * editor is not told from a missing field.
    */
   byTheEditor(answered: ToolResponse, effect: 'reads' | 'writes'): ToolResponse {
     const [first, ...rest] = answered.content;
@@ -278,8 +229,6 @@ export class GodotServer {
   async run(): Promise<void> {
     this.noteTheStart();
 
-    // A 2025 initialize is answered with the unsupported-protocol-version error naming 2026-07-28,
-    // and the connection stays open for a modern opening.
     this.stdio = serveStdio(() => this.protocol(), {
       legacy: 'reject',
       onerror: (error) => {
@@ -291,8 +240,8 @@ export class GodotServer {
     });
     console.error('gdharness running on stdio');
     tellTheEditorItIsInUse(this);
-    // Looked for beside the first requests, not before them: an engine's first --version on a
-    // loaded machine held server/discover past the client's thirty seconds.
+    // Looked for beside the first requests, not before: on a loaded machine the first --version
+    // held server/discover past the client's thirty seconds.
     void this.locator.find().then((located) => {
       console.error(
         located.ok
@@ -301,25 +250,21 @@ export class GodotServer {
       );
     });
     sweepAbandonedScratch();
-    // The helper a windowed run starts through and the process table, compiled now rather than
-    // inside the first windowed start or listing, which on a slow machine took longer than either
-    // is given. Once per machine and version. A server finding another already compiling goes on
-    // without waiting.
+    // The windowed-run helper and the process table are compiled now, not in the first windowed
+    // start, which on a slow machine took longer than allowed. A server finding another compiling
+    // goes on.
     if (process.platform === 'win32') {
       void ensureHelperCompiled(undefined, undefined, false);
       void ensureProcessTable(false);
     }
 
-    // A bridge that cannot bind must not take the stdio server down with it: the tools that
-    // need no editor still work, and editor_status says what happened.
     try {
       try {
         await takeOverFromAPredecessor(this);
         await this.godotBridge.start();
       } finally {
-        // Cleared once the bridge is on a port, not when the wait ends: a held port refusing and a
-        // free one taking it is the last step of the handover, and a status read between the two
-        // said no handover and no port.
+        // Cleared once the bridge is on a port, not when the wait ends: a status read between a
+        // held port refusing and a free one taking it said no handover and no port.
         this.handingOverFrom = null;
       }
       this.bridgeStartupError = null;
@@ -346,16 +291,12 @@ export class GodotServer {
     }
     withdrawBridge(this.announcedAt);
     this.announcedAt = null;
-    // The run is left running. It is spawned detached and its output goes to a file precisely so
-    // that this server going away is not the end of it: the harness restarts this process on its
-    // own schedule, and killing the game here would be this server doing by hand exactly what
-    // detaching was for. A game the editor plays is the editor's to end and was never killed
-    // here anyway. The note on disk is what the next server picks it back up by, and
-    // `editor_run stop` is what ends it.
+    // The run is left running: it is spawned detached with its output in a file so this server
+    // going away does not end it. The note on disk is how the next server picks it up, and
+    // `editor_run stop` ends it.
     this.runs.length = 0;
-    // Each of these is allowed to fail without stopping the rest of the shutdown, but a
-    // failure has to leave a trace: a stop that did not release the language server port is
-    // indistinguishable from one that did until the next run cannot bind.
+    // Each may fail without stopping the shutdown, but must leave a trace: an unreleased language
+    // server port is otherwise invisible until the next run cannot bind.
     if (this.lspClient) {
       try {
         await this.lspClient.disconnect();
@@ -366,9 +307,8 @@ export class GodotServer {
     }
     if (this.dapClient) {
       try {
-        // Abandoned rather than disconnected. Godot stops the game it is playing when this session
-        // sends the protocol's disconnect, `terminateDebuggee: false` and all, so saying goodbye
-        // here ended an editor-played run on every reconnect a harness performed.
+        // Abandoned rather than disconnected: Godot stops the game it is playing when the session
+        // sends the protocol's disconnect, even with `terminateDebuggee: false`.
         await this.dapClient.abandon();
       } catch (error) {
         this.logDebug(`DAP client did not let go cleanly: ${errorMessage(error)}`);
@@ -384,10 +324,8 @@ export class GodotServer {
   }
 
   /**
-   * The lifecycle log's started line, and the replaced line when a live server of the same project
-   * holds its announcement. The parent's command line follows on a line of its own a few seconds
-   * in: reading it costs a question to the platform, and a server started and ended within
-   * seconds, as a test suite starts hundreds, then costs none.
+   * The lifecycle log's started line. The parent's command line follows later on its own line,
+   * since reading it costs a platform question that short-lived servers then skip.
    */
   private noteTheStart(): void {
     const cwd = process.cwd();
@@ -417,7 +355,6 @@ export class GodotServer {
     ask.unref();
   }
 
-  /** The lifecycle log's ended line, written once, by whichever way out is taken first. */
   noteTheEnd(cause: string, more: Record<string, unknown> = {}): void {
     if (this.endNoted) {
       return;
@@ -433,7 +370,6 @@ export class GodotServer {
     });
   }
 
-  /** The lifecycle log's client line, when a request names a client other than the last named. */
   private noteTheClient(client: { readonly name: string; readonly version: string } | undefined): void {
     if (client === undefined) {
       return;
@@ -451,7 +387,7 @@ export class GodotServer {
       void this.handleShutdown(source, exitCode);
     };
     // Written down before the process goes, which Node's own report of an uncaught error does not
-    // do anywhere the next session can read. Then the same end Node gives it.
+    // do anywhere the next session can read.
     process.on('uncaughtException', (error: unknown, origin: string) => {
       this.noteTheEnd(origin === 'unhandledRejection' ? 'unhandledRejection' : 'uncaughtException', {
         error: error instanceof Error ? (error.stack ?? error.message) : String(error),
@@ -500,34 +436,26 @@ export class GodotServer {
       return;
     }
     this.shutdownInitiated = true;
-    // Nothing left to do here. 'exit' runs synchronously and the process is gone the moment this
-    // returns, so killing the game was the only thing that could still happen. It no longer
-    // should, for the reason cleanup() gives. The bridge's close is a promise that would never
-    // settle, and the sockets go with the process anyway.
+    // Nothing left to do: 'exit' runs synchronously, the bridge's close promise would never settle,
+    // and the game is deliberately not killed (see cleanup()).
     this.runs.length = 0;
   }
 
   /**
-   * A protocol object answering for this server, built afresh each time the stdio entry asks.
-   *
-   * It holds no state of its own: everything a call reads or changes lives on this server, which
-   * outlives every protocol object made for it.
+   * A protocol object answering for this server, built afresh per stdio entry. It holds no state:
+   * everything lives on this server, which outlives it.
    */
   private protocol(): McpServer {
-    // Handlers go on the low-level server McpServer wraps rather than through registerTool: the
-    // schemas are authored as data in tool-definitions.ts and validated against the same data
-    // before dispatch. The capabilities are declared there too, because McpServer handed a tools
-    // capability installs handlers of its own and tells clients the list can change, which this one
-    // never does.
+    // Handlers go on the low-level server McpServer wraps, not registerTool: schemas are authored
+    // as data and validated against it, and McpServer with a tools capability installs its own
+    // handlers and says the list can change.
     const mcp = new McpServer(
       { name: 'gdharness', version: SERVER_VERSION },
       {
         instructions: serverInstructions(),
-        // What a 2026 client may keep without asking again. The lists and the discovery answer are
-        // fixed for the life of a server, and a client keys what it keeps by the server's name and
-        // version, so an upgrade is never answered from an older list. Five minutes rather than the
-        // life of the server, because a build of the same version can add a tool. A resource read is
-        // a project file and stays uncached.
+        // What a 2026 client may cache. A client keys it by server name and version, and five
+        // minutes covers a same-version build adding a tool. Resource reads are project files and
+        // stay uncached.
         cacheHints: {
           'server/discover': STATIC_LIST_HINT,
           'tools/list': STATIC_LIST_HINT,
@@ -540,9 +468,8 @@ export class GodotServer {
     protocol.registerCapabilities({ tools: {}, resources: {}, completions: {}, prompts: {} });
     this.setupToolHandlers(protocol);
     setupPromptHandlers(protocol);
-    // The project this server serves first, so a call naming another project's game does not move
-    // what the resources read. The last project named stands in only for a server that can name
-    // none.
+    // The first project this server serves, so a call naming another project's game does not move
+    // what the resources read.
     setupResourceHandlers(protocol, () => ourProject(this) ?? this.lastProjectPath);
     protocol.onerror = (error) => {
       console.error('[MCP Error]', error);
@@ -551,7 +478,6 @@ export class GodotServer {
   }
 
   private setupToolHandlers(protocol: ProtocolServer): void {
-    // From the envelope every request carries, which the SDK lifts out of _meta under its own keys.
     const clientOf = (envelope: object | undefined): { name: string; version: string } | undefined => {
       const client = isRecord(envelope) ? envelope['io.modelcontextprotocol/clientInfo'] : undefined;
       if (isRecord(client)) {
@@ -586,18 +512,17 @@ export class GodotServer {
       if (!checked.ok) {
         return checked.response;
       }
-      // Only a project, since it becomes the root the godot:// resources are read under: any
-      // directory named here, the root of a drive included, was taken as one.
+      // Only a project becomes the root the godot:// resources are read under: any directory, a
+      // drive root included, was accepted.
       const project = args['projectPath'];
       if (typeof project === 'string' && isGodotProject(project)) {
         this.lastProjectPath = project;
       }
-      // Started here and not waited for: whatever it learns lands on a later call, and a
-      // registry that never answers costs this one nothing.
+      // Not waited for: what it learns lands on a later call, and a registry that never answers
+      // costs this one nothing.
       this.updates.refresh();
-      // Only to a client that sent a token, which is how it says it wants to hear: a long call
-      // that says nothing is cut off by a client's idle limit, a test tier past thirty minutes
-      // included, and every finished suite went with it.
+      // Only to a client that sent a token: a long call that says nothing is cut off by a client's
+      // idle limit, such as a test tier past thirty minutes.
       const token = ctx.mcpReq._meta?.progressToken;
       const progress: CallProgress | undefined =
         token === undefined
@@ -640,9 +565,8 @@ export class GodotServer {
 }
 
 export async function runGodotServer(): Promise<void> {
-  // A server is never an editor, so this variable in its environment is another editor's: one whose
-  // terminal started the harness. Everything this server starts would inherit it, a game then
-  // announcing itself as that editor's and an editor reading itself as started by it.
+  // A server is never an editor, so this variable is another editor's, from the terminal that
+  // started the harness. Children would inherit it and claim to be that editor's.
   delete process.env[EDITOR_PID_VARIABLE];
   const server = new GodotServer();
   await server.run();

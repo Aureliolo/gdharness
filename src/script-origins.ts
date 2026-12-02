@@ -1,13 +1,8 @@
 /**
- * The script whose parse error the others could not get past, which gdUnit4 never names.
- *
- * A parse error in a `class_name` script reaches a test run as every script using that class
- * failing with `Could not resolve class "Pattern", because of a parser error.`, and the script
- * declaring the class is in none of it: the run stops at discovery before loading it on its own,
- * so the engine prints no line naming it. One missing colon in `core/pattern.gd` answered with
- * twenty-nine scripts, every one of them fine, and the reader had to map the class to its file by
- * hand. That mapping is made here from the sources, and the declaring script is then put to the
- * engine's own check to find its line.
+ * The script whose parse error the others could not get past, which gdUnit4 never names. A parse
+ * error in a `class_name` script stops discovery, so only its dependents fail and none names it.
+ * The class is mapped to its file from the sources, and that script is put to the engine's own
+ * check.
  */
 import { join } from 'node:path';
 import { howItEnded, runEngine } from './engine-run.js';
@@ -15,47 +10,29 @@ import type { LogEntry } from './game-log.js';
 import { discoveryListing, type ScriptError } from './junit.js';
 import { discard, scratchDirectory } from './scratch.js';
 
-// GDScript accepts any letter in an identifier, so a class named outside ASCII is named here too.
 const UNRESOLVED = /Could not resolve class "([\p{L}_][\p{L}\p{N}_]*)", because of a parser error/u;
 
-/** An error the engine's check found in a script declaring a class others could not resolve. */
 export interface ScriptOrigin extends ScriptError {
-  /** The class it declares, which the scripts that failed through it name. */
   readonly declares: string;
 }
 
-/** A script declaring a class others could not resolve, in which the engine's check found nothing. */
 export interface UnconfirmedOrigin {
   readonly path: string;
   readonly declares: string;
-  /** Why nothing was found, as the end of a sentence. */
   readonly why: string;
 }
 
-/** The class [param message] says could not be resolved because of a parser error in it, or null. */
 export function unresolvedClassIn(message: string): string | null {
   return UNRESOLVED.exec(message)?.[1] ?? null;
 }
 
-/** What one script holds by the engine's own check of it: its errors, or why it could not say. */
 export type CheckScript = (path: string) => Promise<{ errors: ScriptError[]; failure: string | null }>;
 
-/**
- * The longest chain of classes followed back. Each step is one engine start of a second or two,
- * and a chain is a class failing because of another class failing: a project nests a handful at
- * most, so a longer one is a cycle the visited set has not caught or a project worth stopping on.
- */
 const MOST_CHECKED = 8;
 
 /**
- * The scripts declaring a class [param errors] could not resolve: under `origins` each error the
- * engine's check found in one, in the order they were reached, and under `unconfirmed` those it
- * found nothing in, or could not finish. A script already among [param errors] is
- * named there with its own error and is not checked again. One declaring a class that could not
- * itself be resolved is followed to the script declaring that one, which is the one to open.
- *
- * A class [param declared] does not hold is left unnamed rather than guessed: a script that declares
- * it in a way the sources do not show is beyond what can be said without the engine's own cache.
+ * The longest chain of classes followed back. Each step is an engine start, so a longer one is a
+ * cycle or not worth following.
  */
 export async function originsOf(
   errors: readonly ScriptError[],
@@ -94,7 +71,11 @@ function whyNothingFound(failure: string | null): string {
     : `the engine's check of it did not finish (${failure})`;
 }
 
-/** Adds the class [param error] says could not be resolved, which is the next one to follow. */
+/**
+ * The scripts declaring a class [param errors] could not resolve: `origins` holds each error the
+ * engine's check found in one, `unconfirmed` those it found nothing in. A script already among
+ * [param errors] is not checked again. A class [param declared] does not hold is left unnamed.
+ */
 function queueDeeperClass(error: ScriptError, waiting: string[]): void {
   const deeper = unresolvedClassIn(error.message);
   if (deeper !== null) {
@@ -104,17 +85,16 @@ function queueDeeperClass(error: ScriptError, waiting: string[]): void {
 
 const RELOADED_AT = /GDScript::reload \((res:\/\/.+):(\d+)\)$/;
 
-// "Parse error" for a script with an error of its own, "Compilation failed" for one that failed
-// because a script it depends on did.
 const NOT_COMPILED =
   /^Failed to load script "(res:\/\/[^"]+)" with error "(?:Parse error|Compilation failed)"/;
 
-/** The script [param entry] says the engine could not load because it did not compile, or undefined. */
+/**
+ * The script [param entry] says the engine could not load because it did not compile, or undefined.
+ */
 export function notCompiledIn(entry: LogEntry): string | undefined {
   return NOT_COMPILED.exec(entry.text)?.[1];
 }
 
-/** Every error in [param entries] the engine raised compiling a script, with where it was. */
 export function compileErrorsIn(entries: readonly LogEntry[]): ScriptError[] {
   return entries.flatMap((entry) => {
     const at = entry.severity === 'error' ? reloadedAt(entry) : null;
@@ -122,7 +102,6 @@ export function compileErrorsIn(entries: readonly LogEntry[]): ScriptError[] {
   });
 }
 
-/** Where an engine error says a script failed to compile, read off the `at` line under it. */
 function reloadedAt(entry: LogEntry): { path: string; line: number | null } | null {
   for (const line of entry.detail) {
     const at = RELOADED_AT.exec(line.trim());
@@ -133,11 +112,6 @@ function reloadedAt(entry: LogEntry): { path: string; line: number | null } | nu
   return null;
 }
 
-/**
- * The engine's own check of the script at [param path], which parses it and the scripts it uses
- * without running anything. Away from the project's own log, which the engine rotates when it starts
- * and a running game may still be writing to.
- */
 export function checkWithEngine(godotPath: string, projectPath: string): CheckScript {
   return async (path) => {
     const logDir = scratchDirectory('tests');
@@ -170,11 +144,8 @@ export function checkWithEngine(godotPath: string, projectPath: string): CheckSc
 }
 
 /**
- * [param entries] without what the answer already says under `scriptErrors`: gdUnit4's list of the
- * scripts it could not load, each listed error as the engine printed it with its backtrace, and the
- * load failure that follows each. A parse error in a core script took nineteen dependents down
- * with it, and their entries alone ran the answer past fifteen kilobytes after the head had already
- * folded them into one list.
+ * The engine's own check of the script at [param path]. Away from the project log, which a running
+ * game may still write.
  */
 export function withoutListed(entries: readonly LogEntry[], errors: readonly ScriptError[]): LogEntry[] {
   if (errors.length === 0) {
@@ -188,16 +159,16 @@ export function withoutListed(entries: readonly LogEntry[], errors: readonly Scr
   );
 }
 
-/** What of an entry says it is a listed script error, or the load failure that follows one. */
+/**
+ * [param entries] without what the answer already says under `scriptErrors`, which would otherwise
+ * run it past fifteen kilobytes.
+ */
 export interface ListedMarks {
   readonly text: string;
-  /** Where the entry says a script failed to compile, or null. */
   readonly reloaded: { readonly path: string; readonly line: number | null } | null;
-  /** The script the entry says failed to load, or null. */
   readonly failedToLoad: string | null;
 }
 
-/** What of [param entry] {@link listedUnder} reads. */
 export function listedMarks(entry: LogEntry): ListedMarks {
   return {
     text: entry.text,
@@ -207,7 +178,6 @@ export function listedMarks(entry: LogEntry): ListedMarks {
   };
 }
 
-/** Whether the entry [param marks] were read off is one of [param errors], or the failure to load one's script. */
 export function listedUnder(marks: ListedMarks, errors: readonly ScriptError[]): boolean {
   const { text, reloaded, failedToLoad } = marks;
   return (

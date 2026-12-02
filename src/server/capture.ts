@@ -1,5 +1,3 @@
-/** Editor captures. */
-
 import { constants, copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import type { ToolResponse } from '../answer-json.js';
@@ -20,11 +18,9 @@ import { handleViaBridge } from './bridge-calls.js';
 import { writtenFileRefusal } from './refusals.js';
 
 /**
- * The picture a capture answers with: the JPEG the game wrote beside the PNG when it is the smaller,
- * and the PNG otherwise. Every picture an answer carries stays in the caller's session for as long
- * as the session lasts, and a week of PNG captures held hundreds of megabytes in one downstream
- * session. Only the JPEG at the name beside the PNG is read, as only the PNG the server named is,
- * so a game cannot point the reader at a file of its own choosing.
+ * The picture a capture answers with: the JPEG beside the PNG when smaller, else the PNG. Pictures
+ * stay in the caller's session and PNG captures held hundreds of megabytes. Only the file at that
+ * name is read, so a game cannot point the reader elsewhere.
  */
 function pictureToSend(
   pngPath: string,
@@ -50,13 +46,9 @@ function kilobytes(bytes: number): string {
 }
 
 /**
- * Why a capture may not be saved at [param outputPath], or null when it may.
- *
- * Issue #614: a screen judged during an unattended session could only be described, because the
- * picture came back inline and nowhere else. Saving it means this server writes a file where the
- * caller says, so the place is held tightly: an absolute path, a PNG, in a directory that exists,
- * outside every project in [param projects] so a capture never becomes a file the game or its
- * export picks up, and never over a file that is already there.
+ * Why a capture may not be saved at [param outputPath], or null. This server writes where the
+ * caller says, so the path must be an absolute PNG in an existing directory outside every project
+ * in [param projects], and never over an existing file.
  */
 export function captureDestinationRefusal(outputPath: string, projects: readonly string[]): string | null {
   return writtenFileRefusal(outputPath, {
@@ -69,11 +61,9 @@ export function captureDestinationRefusal(outputPath: string, projects: readonly
 }
 
 /**
- * Whether the editor is scanning or importing on its own right now. False when it cannot be
- * asked, an addon without the question included: the rescan that follows declines for itself
- * when the editor is busy, so not knowing here costs a retry rather than a second import. True
- * when it took the question in and did not answer in time, which is an editor importing on the
- * thread that answers, not an idle one.
+ * Whether the editor is scanning or importing now. False when it cannot be asked, since the rescan
+ * then declines for itself. True when it did not answer in time: it is importing on the answering
+ * thread.
  */
 export async function editorIsScanningOrImporting(server: GodotServer): Promise<boolean> {
   if (!server.godotBridge.isConnected()) {
@@ -88,14 +78,8 @@ export async function editorIsScanningOrImporting(server: GodotServer): Promise<
 }
 
 /**
- * editor_rescan: the scan started, then waited for. The waiting is here rather than in the
- * addon because the editor-side tool executor takes a Dictionary back and not a coroutine,
- * so the addon can only start the scan and report whether one is running. A caller that has
- * just written a script needs the scan to have landed before the new class_name resolves.
- */
-/**
- * editor_capture: the editor's 2D or 3D view of a scene, saved by the editor at a path this server
- * names, so an editor cannot point the reader at a file of its own choosing.
+ * The editor's 2D or 3D view of a scene, saved at a path this server names so an editor cannot
+ * point the reader at a file of its own choosing.
  */
 export async function handleEditorCapture(server: GodotServer, args: OperationParams): Promise<ToolResponse> {
   const projectPath = readNonEmptyString(args, 'projectPath') ?? '';
@@ -145,7 +129,6 @@ export async function handleEditorCapture(server: GodotServer, args: OperationPa
   }
 }
 
-/** The refusal for an editor's capture answer that is not a screenshot at [param picture], or null. */
 function captureAnswerRefused(
   server: GodotServer,
   payload: OperationParams,
@@ -163,7 +146,6 @@ function captureAnswerRefused(
   return null;
 }
 
-/** The sentence that says what a capture shows and how big it is, ending on [param said]. */
 function captureSentence(payload: OperationParams, said: string): string {
   const view = readString(payload, 'view') === '3d' ? '3D' : '2D';
   const drawnAt = payload['drawnAt'];
@@ -177,7 +159,6 @@ function captureSentence(payload: OperationParams, said: string): string {
   return `The editor's ${view} view of ${readString(payload, 'scenePath') ?? 'the scene'}: ${String(readNumber(payload, 'width') ?? 0)}x${String(readNumber(payload, 'height') ?? 0)} png${scaled}${unsaved}${said}`;
 }
 
-/** Why a capture may not go where it is asked, before anything is captured, or null. */
 export function captureTargetRefused(
   server: GodotServer,
   saveTo: string | null,
@@ -203,7 +184,6 @@ export function captureTargetRefused(
   return refusal === null ? null : server.createErrorResponse(refusal);
 }
 
-/** A taken capture saved and sent as asked: the end of the answer's text and its picture blocks. */
 export function captureSavedAndSent(
   server: GodotServer,
   picture: string,
