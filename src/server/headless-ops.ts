@@ -17,24 +17,13 @@ import {
 } from './import-scan.js';
 import { checkedProject, chosenEngine, containProjectFiles } from './project-checks.js';
 
-/** The state of this job on one server, made the first time it is asked for. */
-class HeadlessState {
+/** List rebuilds that failed, retried once the list changes. */
+export class HeadlessState {
   /**
    * By project, the rebuild of a class list the engine could not read that failed, with the list
    * file's size and time when it did. It is tried again once the file changes.
    */
   readonly failedListRebuilds = new Map<string, { file: string; failure: string }>();
-}
-
-const headlessStateStates = new WeakMap<GodotServer, HeadlessState>();
-
-function headlessState(server: GodotServer): HeadlessState {
-  let state = headlessStateStates.get(server);
-  if (state === undefined) {
-    state = new HeadlessState();
-    headlessStateStates.set(server, state);
-  }
-  return state;
 }
 
 /**
@@ -171,17 +160,17 @@ async function rebuildAnUnreadableClassList(
     const stat = statOf(listFile);
     return stat === undefined ? 'none' : `${stat.size} ${stat.mtimeMs}`;
   };
-  const failed = headlessState(server).failedListRebuilds.get(projectPath);
+  const failed = server.headless.failedListRebuilds.get(projectPath);
   if (failed !== undefined && failed.file === fileState()) {
     return failed.failure;
   }
   const mended = await rebuildStaleClasses(server, projectPath, true);
   if (mended.ok) {
-    headlessState(server).failedListRebuilds.delete(projectPath);
+    server.headless.failedListRebuilds.delete(projectPath);
     return undefined;
   }
   const failure = mended.outcome.ok ? 'the rebuild gave no reason' : mended.outcome.message;
-  headlessState(server).failedListRebuilds.set(projectPath, { file: fileState(), failure });
+  server.headless.failedListRebuilds.set(projectPath, { file: fileState(), failure });
   return failure;
 }
 

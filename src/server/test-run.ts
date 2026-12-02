@@ -82,20 +82,9 @@ import { rebuildClassCache } from './reload.js';
 import { type SpawnedTest, type TestRan, testJudged, withoutPassedLog } from './test-answer.js';
 import { describeValue } from './validation.js';
 
-/** The state of this job on one server, made the first time it is asked for. */
-class TestRunState {
+/** The runner that lists the suites of a project. */
+export class TestRunState {
   readonly listedRunner = shippedListedRunner();
-}
-
-const testRunStateStates = new WeakMap<GodotServer, TestRunState>();
-
-function testRunState(server: GodotServer): TestRunState {
-  let state = testRunStateStates.get(server);
-  if (state === undefined) {
-    state = new TestRunState();
-    testRunStateStates.set(server, state);
-  }
-  return state;
 }
 
 /** How many suite files a refused directory run names, so a project of hundreds stays one line. */
@@ -1118,7 +1107,7 @@ async function testPrepared(server: GodotServer, plan: TestScanned): Promise<Too
     '--log-file',
     engineLog,
     '-s',
-    testRunState(server).listedRunner,
+    server.testRuns.listedRunner,
     ...(windowed ? [] : ['--ignoreHeadlessMode']),
     ...(readBoolean(args, 'failFast') === true ? [] : ['-c']),
     '-rd',

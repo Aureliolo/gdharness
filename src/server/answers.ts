@@ -20,25 +20,14 @@ import type { OperationParams } from '../tool-args.js';
 import { isNewer } from '../update-check.js';
 import { dispatch } from './dispatch.js';
 
-/** The state of this job on one server, made the first time it is asked for. */
-class AnswerState {
+/** Notice counters and the folder for answers too large to send. */
+export class AnswerState {
   noticedUpdate = false;
   callsSinceNotice = 0;
   callsSinceFeedback = 0;
   readonly defectsSeen = new DefectsSeen();
   /** Where answers too large to send are written, made the first time one is. */
   answersDirectory: string | undefined;
-}
-
-const answerStateStates = new WeakMap<GodotServer, AnswerState>();
-
-function answerState(server: GodotServer): AnswerState {
-  let state = answerStateStates.get(server);
-  if (state === undefined) {
-    state = new AnswerState();
-    answerStateStates.set(server, state);
-  }
-  return state;
 }
 
 /**
@@ -133,7 +122,7 @@ function withinTheClientsLimit(server: GodotServer, tool: string, answer: ToolRe
   if (bytes <= ANSWER_BUDGET) {
     return answer;
   }
-  const state = answerState(server);
+  const state = server.answers;
   state.answersDirectory ??= scratchDirectory('answers');
   const directory = state.answersDirectory;
   const stem = `${tool}-${Date.now()}`;
@@ -222,7 +211,7 @@ export async function answeredWithNotes(
     }
     const where = op === '' ? tool : `${tool} op=${op}`;
     console.error(`[SERVER] Unmodelled failure in ${where}:`, error);
-    const seenBefore = answerState(server).defectsSeen.before(where, errorMessage(error));
+    const seenBefore = server.answers.defectsSeen.before(where, errorMessage(error));
     return unmodelledAnswer(where, error, seenBefore, server.locator);
   }
 }
@@ -236,8 +225,8 @@ export async function answeredWithNotes(
  * session long enough to have forgotten.
  */
 function withUpdateNotice(server: GodotServer, answer: ToolResponse): ToolResponse {
-  answerState(server).callsSinceNotice += 1;
-  if (answerState(server).callsSinceNotice < UPDATE_NOTICE_EVERY && answerState(server).noticedUpdate) {
+  server.answers.callsSinceNotice += 1;
+  if (server.answers.callsSinceNotice < UPDATE_NOTICE_EVERY && server.answers.noticedUpdate) {
     return answer;
   }
 
@@ -248,8 +237,8 @@ function withUpdateNotice(server: GodotServer, answer: ToolResponse): ToolRespon
   // checkout spawns when a pin in a committed config moved and the addons did not, and it was told
   // to reconnect, which spawned the same version and brought the notice straight back.
   if (moved !== null && !isNewer(moved, SERVER_VERSION)) {
-    answerState(server).noticedUpdate = true;
-    answerState(server).callsSinceNotice = 0;
+    server.answers.noticedUpdate = true;
+    server.answers.callsSinceNotice = 0;
     return saying(answer, {
       project_addons_behind_this_server: {
         server_is: SERVER_VERSION,
@@ -265,8 +254,8 @@ function withUpdateNotice(server: GodotServer, answer: ToolResponse): ToolRespon
     });
   }
   if (moved !== null) {
-    answerState(server).noticedUpdate = true;
-    answerState(server).callsSinceNotice = 0;
+    server.answers.noticedUpdate = true;
+    server.answers.callsSinceNotice = 0;
     return saying(answer, {
       project_upgraded_under_this_server: {
         server_is: SERVER_VERSION,
@@ -284,8 +273,8 @@ function withUpdateNotice(server: GodotServer, answer: ToolResponse): ToolRespon
   // believes they took has not arrived. It says nothing at all while the two agree.
   const disagreement = configDisagreement(server);
   if (disagreement !== null) {
-    answerState(server).noticedUpdate = true;
-    answerState(server).callsSinceNotice = 0;
+    server.answers.noticedUpdate = true;
+    server.answers.callsSinceNotice = 0;
     return saying(answer, {
       config_names_another_version: {
         server_is: SERVER_VERSION,
@@ -302,8 +291,8 @@ function withUpdateNotice(server: GodotServer, answer: ToolResponse): ToolRespon
   if (notice === null) {
     return answer;
   }
-  answerState(server).noticedUpdate = true;
-  answerState(server).callsSinceNotice = 0;
+  server.answers.noticedUpdate = true;
+  server.answers.callsSinceNotice = 0;
   return saying(answer, {
     update_available: {
       ...notice,
@@ -375,11 +364,11 @@ export function configDisagreement(server: GodotServer): string | null {
  * user rather than file anything itself.
  */
 function withFeedbackNotice(server: GodotServer, answer: ToolResponse): ToolResponse {
-  answerState(server).callsSinceFeedback += 1;
-  if (answerState(server).callsSinceFeedback < FEEDBACK_NOTICE_EVERY) {
+  server.answers.callsSinceFeedback += 1;
+  if (server.answers.callsSinceFeedback < FEEDBACK_NOTICE_EVERY) {
     return answer;
   }
-  answerState(server).callsSinceFeedback = 0;
+  server.answers.callsSinceFeedback = 0;
   return {
     ...answer,
     content: [...answer.content, { type: 'text', text: feedbackNotice(FEEDBACK_NOTICE_EVERY) }],

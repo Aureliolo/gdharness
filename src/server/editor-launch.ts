@@ -37,8 +37,8 @@ import {
 import { launchedEditorIsUp } from './language-servers.js';
 import { checkedProject, chosenEngine } from './project-checks.js';
 
-/** The state of this job on one server, made the first time it is asked for. */
-class LaunchState {
+/** What the editor this server opened was started from and dropped. */
+export class LaunchState {
   /**
    * What project.godot held when this server opened an editor on it, until that editor arrives.
    *
@@ -50,17 +50,6 @@ class LaunchState {
   launchedFrom: { projectPath: string; before: Map<string, unknown> | null } | null = null;
   /** What the launched editor's import saved away, compared as it greeted and not yet reported. */
   launchedDropped: OperationParams | null = null;
-}
-
-const launchStateStates = new WeakMap<GodotServer, LaunchState>();
-
-export function launchState(server: GodotServer): LaunchState {
-  let state = launchStateStates.get(server);
-  if (state === undefined) {
-    state = new LaunchState();
-    launchStateStates.set(server, state);
-  }
-  return state;
 }
 
 /**
@@ -444,7 +433,7 @@ async function stopTheLaunchedEditor(
   }
   server.closedHere = { editorPid: launched.pid, at: new Date().toISOString() };
   server.launchedEditor = null;
-  launchState(server).launchedFrom = null;
+  server.launch.launchedFrom = null;
   return server.jsonTextResponse({
     closed: true,
     editorPid: launched.pid,
@@ -467,25 +456,22 @@ async function stopTheLaunchedEditor(
  * Cleared either way, since a reading kept past its answer is compared against later edits.
  */
 export function settleTheLaunchReading(server: GodotServer): void {
-  const watched = launchState(server).launchedFrom;
+  const watched = server.launch.launchedFrom;
   const status = server.godotBridge.getStatus();
   if (watched === null || !status.connected) {
     return;
   }
-  launchState(server).launchedFrom = null;
+  server.launch.launchedFrom = null;
   if (status.editorPid === undefined || status.editorPid !== server.launchedEditor?.pid) {
     return;
   }
-  launchState(server).launchedDropped = whatTheEditorDropped(
-    watched.before,
-    settingKeysOf(watched.projectPath),
-  );
+  server.launch.launchedDropped = whatTheEditorDropped(watched.before, settingKeysOf(watched.projectPath));
 }
 
 /** The comparison made as the launched editor greeted, answered once. */
 export function whatTheLaunchedEditorDropped(server: GodotServer): OperationParams {
-  const dropped = launchState(server).launchedDropped ?? {};
-  launchState(server).launchedDropped = null;
+  const dropped = server.launch.launchedDropped ?? {};
+  server.launch.launchedDropped = null;
   return dropped;
 }
 
@@ -694,7 +680,7 @@ async function launchInTurn(
     return server.createErrorResponse(`Could not start the editor: ${opened.error}`);
   }
   restartSettled(project.path);
-  launchState(server).launchedFrom = { projectPath: project.path, before };
+  server.launch.launchedFrom = { projectPath: project.path, before };
   return server.jsonTextResponse({
     launched: true,
     pid: opened.pid,

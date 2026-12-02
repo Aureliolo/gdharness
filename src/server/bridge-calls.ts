@@ -26,7 +26,6 @@ import {
   anEditorThatCannotConnect,
   editorOnTheBridge,
   editorsNotYetConnected,
-  launchState,
   openAnEditor,
   waitForBridge,
 } from './editor-launch.js';
@@ -301,7 +300,7 @@ async function reopenTheIdleEditor(
     return opened.error;
   }
   idleSettled(projectPath);
-  launchState(server).launchedFrom = { projectPath, before: settingKeysOf(projectPath) };
+  server.launch.launchedFrom = { projectPath, before: settingKeysOf(projectPath) };
   return null;
 }
 

@@ -22,21 +22,10 @@ import { checkedProject, chosenEngine, type EngineChoice } from './project-check
 import { foldedEntriesAnswer } from './run-output.js';
 import { editorHasOpen } from './settings-write.js';
 
-/** The state of this job on one server, made the first time it is asked for. */
-class ExportState {
+/** The export options read once per engine and platform. */
+export class ExportState {
   /** The options of each platform's presets, by engine and platform, read once in an editor. */
   readonly exportOptionsRead = new Map<string, ExportOptions>();
-}
-
-const exportStateStates = new WeakMap<GodotServer, ExportState>();
-
-function exportState(server: GodotServer): ExportState {
-  let state = exportStateStates.get(server);
-  if (state === undefined) {
-    state = new ExportState();
-    exportStateStates.set(server, state);
-  }
-  return state;
 }
 
 /**
@@ -552,7 +541,7 @@ async function exportOptions(
     return engine.response.content.map((block) => block.text).join(' ');
   }
   const key = `${engine.value}\n${platform}`;
-  const kept = standing === undefined ? exportState(server).exportOptionsRead.get(key) : undefined;
+  const kept = standing === undefined ? server.exports.exportOptionsRead.get(key) : undefined;
   if (kept !== undefined) {
     return kept;
   }
@@ -574,7 +563,7 @@ async function exportOptions(
     }
     const read: ExportOptions = { options, hidden: outcome.ok ? outcome.payload['hidden'] : undefined };
     if (standing === undefined) {
-      exportState(server).exportOptionsRead.set(key, read);
+      server.exports.exportOptionsRead.set(key, read);
     }
     return read;
   } finally {

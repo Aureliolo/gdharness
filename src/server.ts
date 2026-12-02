@@ -42,19 +42,25 @@ import { isRecord } from './records.js';
 import { setupResourceHandlers } from './resources.js';
 import { runningAs } from './run-record.js';
 import { sweepAbandonedScratch } from './scratch.js';
-import { answeredWithNotes, toldAnswer } from './server/answers.js';
-import { settleTheLaunchReading } from './server/editor-launch.js';
-import { ourProject } from './server/game-pick.js';
+import { AnswerState, answeredWithNotes, toldAnswer } from './server/answers.js';
+import { DebugState } from './server/debug-tools.js';
+import { LaunchState, settleTheLaunchReading } from './server/editor-launch.js';
+import { ExportState } from './server/export.js';
+import { CheckState, ourProject } from './server/game-pick.js';
 import {
   announceTheBridge,
-  handoverState,
+  HandoverState,
   keepTryingTheBridge,
   stopTryingTheBridge,
   stopWatchingForASuccessor,
   takeOverFromAPredecessor,
   tellTheEditorItIsInUse,
 } from './server/handover.js';
-import { heartbeatMs } from './server/test-run.js';
+import { HeadlessState } from './server/headless-ops.js';
+import { ClassCacheState } from './server/import-scan.js';
+import { AdapterState } from './server/language-servers.js';
+import { RuntimeCallState } from './server/runtime-calls.js';
+import { heartbeatMs, TestRunState } from './server/test-run.js';
 import { validateArguments } from './server/validation.js';
 import { serverInstructions } from './server-instructions.js';
 import { DEBUG_MODE, SERVER_VERSION } from './server-version.js';
@@ -82,6 +88,30 @@ function ownArguments(params: unknown): OperationParams {
 const STATIC_LIST_HINT = { ttlMs: 5 * 60_000, cacheScope: 'private' } as const;
 
 export class GodotServer {
+  // State of one job each, which that job's module defines.
+  /** Notice counters and the folder for answers too large to send. */
+  readonly answers = new AnswerState();
+  /** The export options read once per engine and platform. */
+  readonly exports = new ExportState();
+  /** Class cache rebuilds in progress and their failures. */
+  readonly classCache = new ClassCacheState();
+  /** List rebuilds that failed, retried once the list changes. */
+  readonly headless = new HeadlessState();
+  /** Calls waiting on a game, and the ones answered while it was held. */
+  readonly runtimeCalls = new RuntimeCallState();
+  /** Object snapshots taken on a kept game. */
+  readonly debug = new DebugState();
+  /** The runner that lists the suites of a project. */
+  readonly testRuns = new TestRunState();
+  /** Which debug adapter connection and breakpoint note were checked. */
+  readonly adapter = new AdapterState();
+  /** Retry and watch timers, and the answer once a newer server replaced this one. */
+  readonly handover = new HandoverState();
+  /** What the editor this server opened was started from and dropped. */
+  readonly launch = new LaunchState();
+  /** When the last editor_run check answered. */
+  readonly checks = new CheckState();
+
   private stdio: StdioServerHandle | null = null;
   readonly locator = new GodotLocator();
   readonly operationsScript = shippedOperationsScript();
@@ -527,7 +557,7 @@ export class GodotServer {
     });
     protocol.setRequestHandler('tools/call', async (request, ctx) => {
       this.logDebug(`Handling tool request: ${request.params.name}`);
-      const replacedAnswer = handoverState(this).replacedAnswer;
+      const replacedAnswer = this.handover.replacedAnswer;
       if (replacedAnswer !== null) {
         return replacedAnswer;
       }

@@ -47,24 +47,13 @@ import { type Checked, checkedProject } from './project-checks.js';
 import { PATH_SOLUTIONS, projectSpelling } from './refusals.js';
 import { exited, howItExited, runCallOf } from './run-facts.js';
 import { runStillGoing } from './run-wait.js';
-import { holdOf, runtimeCallState } from './runtime-calls.js';
+import { holdOf } from './runtime-calls.js';
 import { missingScript } from './script-diagnostics.js';
 
-/** The state of this job on one server, made the first time it is asked for. */
-class DebugState {
+/** Object snapshots taken on a kept game. */
+export class DebugState {
   /** The object snapshots taken while this server runs, by the id each answer named. */
   readonly objectSnapshots = new SnapshotStore();
-}
-
-const debugStateStates = new WeakMap<GodotServer, DebugState>();
-
-function debugState(server: GodotServer): DebugState {
-  let state = debugStateStates.get(server);
-  if (state === undefined) {
-    state = new DebugState();
-    debugStateStates.set(server, state);
-  }
-  return state;
 }
 
 /** A debug_control or debug_state call as the question it puts to a kept game's debugger. */
@@ -426,7 +415,7 @@ async function handleDebugObjects(
     const taken = await takeObjectSnapshot(server, args);
     return 'refusal' in taken ? taken.refusal : server.jsonTextResponse(snapshotAnswer(taken));
   }
-  const before = debugState(server).objectSnapshots.find(readString(args, 'before') ?? '');
+  const before = server.debug.objectSnapshots.find(readString(args, 'before') ?? '');
   if ('refused' in before) {
     return server.createErrorResponse(before.refused, [...before.solutions]);
   }
@@ -434,7 +423,7 @@ async function handleDebugObjects(
   const after =
     afterId === undefined
       ? await takeObjectSnapshot(server, args)
-      : debugState(server).objectSnapshots.find(afterId);
+      : server.debug.objectSnapshots.find(afterId);
   if ('refusal' in after) {
     return after.refusal;
   }
@@ -483,7 +472,7 @@ async function takeObjectSnapshot(
       ),
     };
   }
-  return debugState(server).objectSnapshots.keep(kept.keeper, kept.pid, answered, kept.projectPath ?? '');
+  return server.debug.objectSnapshots.keep(kept.keeper, kept.pid, answered, kept.projectPath ?? '');
 }
 
 /** Why no snapshot can be taken now: no game, one that has ended, or one the editor plays. */
@@ -514,9 +503,9 @@ async function handleDebugSession(
   args: OperationParams,
 ): Promise<ToolResponse> {
   if (op === 'evaluate') {
-    for (const requestId of runtimeCallState(server).heldWhilePending) {
+    for (const requestId of server.runtimeCalls.heldWhilePending) {
       if (lateAnswer(requestId)?.state === 'waiting') {
-        runtimeCallState(server).evaluatedWhilePending.add(requestId);
+        server.runtimeCalls.evaluatedWhilePending.add(requestId);
       }
     }
   }

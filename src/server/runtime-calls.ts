@@ -53,25 +53,14 @@ import { keptRun } from './language-servers.js';
 import { stillRunning } from './run-facts.js';
 import { runStillGoing } from './run-wait.js';
 
-/** The state of this job on one server, made the first time it is asked for. */
-class RuntimeCallState {
+/** Calls waiting on a game, and the ones answered while it was held. */
+export class RuntimeCallState {
   /** The pending calls answered while the kept game was held, whose timing counts the hold. */
   readonly heldWhilePending = new Set<number>();
   // The game hands the errors an evaluate raises to whatever call it is held inside.
   readonly evaluatedWhilePending = new Set<number>();
   /** The runtime calls being answered, each with the game it went to. */
   readonly callsOnGames = new Set<CallOnAGame>();
-}
-
-const runtimeCallStateStates = new WeakMap<GodotServer, RuntimeCallState>();
-
-export function runtimeCallState(server: GodotServer): RuntimeCallState {
-  let state = runtimeCallStateStates.get(server);
-  if (state === undefined) {
-    state = new RuntimeCallState();
-    runtimeCallStateStates.set(server, state);
-  }
-  return state;
 }
 
 /**
@@ -695,7 +684,7 @@ async function askTheGame(
       ranWith: [...onGame.alongside],
     });
   } finally {
-    runtimeCallState(server).callsOnGames.delete(onGame);
+    server.runtimeCalls.callsOnGames.delete(onGame);
     if (!savedLater) {
       discard(screenshotDir);
     }
@@ -723,13 +712,13 @@ function refusedBeforeAsking(
 /** A call now running on the game with this pid, noted beside every call already running on it. */
 function startedCallOnAGame(server: GodotServer, pid: number, what: string): CallOnAGame {
   const onGame: CallOnAGame = { pid, what, alongside: new Set() };
-  for (const other of runtimeCallState(server).callsOnGames) {
+  for (const other of server.runtimeCalls.callsOnGames) {
     if (other.pid === onGame.pid) {
       other.alongside.add(onGame.what);
       onGame.alongside.add(other.what);
     }
   }
-  runtimeCallState(server).callsOnGames.add(onGame);
+  server.runtimeCalls.callsOnGames.add(onGame);
   return onGame;
 }
 
@@ -750,7 +739,7 @@ async function pendingAnswer(
   // The call itself can be what reached the breakpoint, which no check before it could see.
   const heldSince = await keptHoldOn(server, endpoint);
   if (heldSince !== null && requestId !== undefined) {
-    runtimeCallState(server).heldWhilePending.add(requestId);
+    server.runtimeCalls.heldWhilePending.add(requestId);
   }
   return server.jsonTextResponse({
     pending: true,
@@ -851,10 +840,10 @@ export function handleLateAnswer(server: GodotServer, args: OperationParams): To
   // The game times a call from its start to its end, and a breakpoint the call reached held the
   // game in between, so a call of three lines read as fourteen seconds.
   const held =
-    runtimeCallState(server).heldWhilePending.delete(requestId) && payload['elapsed_usec'] !== undefined;
+    server.runtimeCalls.heldWhilePending.delete(requestId) && payload['elapsed_usec'] !== undefined;
   // The game leaves errors out of an answer that raised none.
   const evaluated =
-    runtimeCallState(server).evaluatedWhilePending.delete(requestId) && payload['errors'] !== undefined;
+    server.runtimeCalls.evaluatedWhilePending.delete(requestId) && payload['errors'] !== undefined;
   return server.jsonTextResponse({
     ...payload,
     requestId,

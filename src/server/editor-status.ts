@@ -35,7 +35,7 @@ import { noEditorYet } from './bridge-calls.js';
 import { editorsNotYetConnected, whatTheLaunchedEditorDropped } from './editor-launch.js';
 import { announcedPidOf, pickUpWhatTheEditorIsPlaying } from './game-adopt.js';
 import { currentRun } from './game-pick.js';
-import { BRIDGE_RETRY_MS, HANDOVER_MS, handoverState } from './handover.js';
+import { BRIDGE_RETRY_MS, HANDOVER_MS } from './handover.js';
 import { breakpointsAtRisk, launchedEditorIsUp } from './language-servers.js';
 import { playOf, type RestartNamed, restartsOf, stillRunning } from './run-facts.js';
 import { runStillGoing } from './run-wait.js';
@@ -319,9 +319,9 @@ function editorStatusLaunch(server: GodotServer, context: EditorStatusContext) {
       status.portWanted === undefined
         ? undefined
         : `Port ${status.portWanted}, the one this server was configured with, was held ${
-            handoverState(server).notHandedOverBy === null
+            server.handover.notHandedOverBy === null
               ? 'by another process'
-              : `by pid ${handoverState(server).notHandedOverBy}, the gdharness server this one replaced, which had not let go of it ${HANDOVER_MS / 1000} seconds after being told it was replaced`
+              : `by pid ${server.handover.notHandedOverBy}, the gdharness server this one replaced, which had not let go of it ${HANDOVER_MS / 1000} seconds after being told it was replaced`
           } when the bridge started, so it took ${status.port} and announced that where the editor looks for it${server.announcedAt === null ? '' : `, ${server.announcedAt}`}. The editor finds it there. The next server started takes ${status.portWanted} again if it is free.`,
     // Waiting for the server this one replaces to let go of the configured port, which it does
     // within seconds of seeing this one announced. Said so a bridge not yet listening reads as a
@@ -351,7 +351,7 @@ function editorStatusBridge(server: GodotServer, context: EditorStatusContext) {
         ? "Another editor started this one: Godot's own restart, or the project manager opening a project. None of the arguments a server gave the editor before it reached this one, so it serves the ports its editor settings name (and none at all while another editor holds those, when the script and debug tools reach that editor instead), its console is not captured, and it restarts itself. Close it and use editor_launch open to have an editor this server started."
         : undefined,
     ...breakpointsAtRisk(server),
-    retryingBridge: handoverState(server).bridgeRetry === null ? undefined : true,
+    retryingBridge: server.handover.bridgeRetry === null ? undefined : true,
     // Where the editor was told to look, when this server knows which project to tell. Worth
     // reporting because it is the difference between an editor that cannot find this server
     // and one that has not been restarted: both look like an editor that is not there.

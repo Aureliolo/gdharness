@@ -18,21 +18,10 @@ import { adoptRecordedRuns, announcedPidOf } from './game-adopt.js';
 import { anotherProjectThanOurs, editorHasAnotherThan } from './game-start.js';
 import { type RunCall, type RunPick, stillRunning } from './run-facts.js';
 
-/** The state of this job on one server, made the first time it is asked for. */
-class CheckState {
+/** When the last editor_run check answered. */
+export class CheckState {
   // When this server last answered an editor_run check, whose run is kept nowhere afterwards.
   lastCheckAt: number | null = null;
-}
-
-const checkStateStates = new WeakMap<GodotServer, CheckState>();
-
-export function checkState(server: GodotServer): CheckState {
-  let state = checkStateStates.get(server);
-  if (state === undefined) {
-    state = new CheckState();
-    checkStateStates.set(server, state);
-  }
-  return state;
 }
 
 /**
@@ -116,7 +105,7 @@ export function nothingOfOursIsRunning(server: GodotServer, aboutProject?: strin
   if (record === null) {
     // A caller looks here for a check's lines, and "No game is running" alone sent it looking for a
     // run that never existed.
-    const checkedAt = checkState(server).lastCheckAt;
+    const checkedAt = server.checks.lastCheckAt;
     const checked =
       checkedAt === null
         ? ''
