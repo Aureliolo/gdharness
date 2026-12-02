@@ -85,10 +85,9 @@ import { ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
 /**
- * Doctor calls an addon current by the same rule the server holds an editor and a game to: the
- * code it was installed with. A version marker left behind by an upgrade that changed no addon code
- * is no fault, and a missing digest marker, as a failed install leaves, is one. An empty version
- * marker reads as no marker in every reader.
+ * Doctor calls an addon current by the code it was installed with, as the server does for an editor
+ * and a game. A stale version marker after an upgrade that changed no addon code is no fault, and a
+ * missing digest marker is. An empty version marker reads as no marker.
  */
 export function testDoctorJudgesAddonsByTheirCodeAndNotTheirVersionMarker(): void {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-current-'));
@@ -283,15 +282,8 @@ export function testAnUninstallRemovesALinkWhoseFolderIsGone(): void {
 }
 
 /**
- * Which changelog section a change is listed under, by the files it touched.
- *
- * The split exists because a pull request title says what changed and not how far it reaches. Two
- * projects downstream read one flat list of titles on the same day and both took a release for a
- * fixture that changes nothing they install, while the one that answered their problem sat
- * unmentioned a number below.
- *
- * Asserted in both directions in one place, because the failure that matters is a shipped change
- * filed as repository-only: that is the one nobody upgrades for. The reverse is noise.
+ * Which changelog section a change is listed under, by the files it touched. Asserted in both
+ * directions, because a shipped change filed as repository-only is the one nobody upgrades for.
  */
 export function testChangelogReach(): void {
   const installed: string[][] = [
@@ -322,18 +314,17 @@ export function testChangelogReach(): void {
     assert.equal(shipsToUsers(files), false, `${files.join(', ')} stays in the repository`);
   }
 
-  // The version-bump pull request is not something a release carries, it is the release, and it
-  // touches two shipped files. It is dropped by its label before reach is ever asked.
+  // The version-bump pull request is the release itself and touches two shipped files, so it is
+  // dropped by its label before reach is asked.
   assert.equal(shipsToUsers(['package.json', 'server.json']), true);
 
-  // Every squash subject carries its number, and a range that landed nothing lists nothing rather
-  // than throwing, which is what an empty compare answers with.
+  // Every squash subject carries its number, and a range that landed nothing lists nothing.
   assert.deepEqual(pullRequestNumbers(['A thing that happened (#274)', 'Another (#275)']), [274, 275]);
   assert.deepEqual(pullRequestNumbers(['Body lines mention (#99) but the subject does not\n\n(#98)']), []);
   assert.deepEqual(pullRequestNumbers([]), []);
 
-  // A release tag left on the history from before the rewrite is found again by its subject, the
-  // newest match when a subject repeats, and never by a line of some other commit's body.
+  // A release tag left from before the history rewrite is found by its subject, the newest match
+  // when a subject repeats, and never by a line of another commit's body.
   const history = [
     { sha: 'c3', message: 'Fix a thing (#1200)' },
     { sha: 'c2', message: 'Release v1.3.6 (#1195)\n\nThe body.' },
@@ -346,10 +337,8 @@ export function testChangelogReach(): void {
 }
 
 /**
- * The ordering an update notice is decided by.
- *
- * Getting this wrong in either direction is bad in its own way: too eager and every session is
- * told to install something it already has, too shy and a release goes unmentioned forever.
+ * The ordering an update notice is decided by: too eager tells a session to install what it has,
+ * too shy leaves a release unmentioned forever.
  */
 export function testVersionOrdering(): void {
   const newer: [string, string][] = [
@@ -375,15 +364,9 @@ export function testVersionOrdering(): void {
 }
 
 /**
- * The lifecycle log says when each server started and ended, why it ended, and which one replaced
- * which, and editor_status names where it is.
- *
- * Asked for from game-b, where the client twice restarted a healthy server mid-call and nothing
- * could say why: a client closing its end, a signal, a crash and a reconnect all looked the same.
- * Each way out is taken here and its line read. A kill on Windows is TerminateProcess, which no
- * handler sees, so the signal is taken where there is one to take. There a missing ended line is
- * itself the answer. The ended line's calls in flight and the cap on the file are rendered
- * directly, since no fixture holds a call open across a server's end or writes a megabyte of lines.
+ * The lifecycle log says when each server started and ended, why, and which one replaced which, and
+ * editor_status names where it is. Each way out is taken. A Windows kill is TerminateProcess, which no
+ * handler sees, so a missing ended line is the answer there. Calls in flight and the cap are rendered directly.
  */
 export async function testTheLifecycleLogSaysHowAServerEnded(): Promise<void> {
   const runtime = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-lifecycle-'));
@@ -546,19 +529,9 @@ export async function testTheLifecycleLogSaysHowAServerEnded(): Promise<void> {
 }
 
 /**
- * A version the checker has already judged too old to use is not handed to the caller.
- *
- * The cache outlives the process that wrote it, so a restarted server starts holding an answer
- * obtained hours earlier. On its first tool call `refresh()` runs, sees the window has passed and
- * starts a fetch, and `notice()` used to answer with the stale version anyway, upgrade command and
- * release-notes link included. A project on a machine where four releases went out in a day was
- * told by a freshly started server to install a version and a half behind, and the call after that
- * named the right one.
- *
- * Asserted without the network in either direction: `refresh()` sets `checking` before it awaits
- * anything, so both readings below are taken in the same tick and do not depend on the registry
- * answering, or existing. The registry stands in as a request that never settles, which holds the
- * checker in the one state this is about for as long as the assertions take.
+ * A version the checker has already judged too old to use is not handed to the caller. The cache
+ * outlives the process. `refresh()` sets `checking` before it awaits, so both readings are taken in
+ * one tick against a registry that never settles.
  */
 export function testAStaleUpdateAnswerIsNotHandedOut(): void {
   const home = mkdtempSync(join(tmpdir(), 'gdharness-stale-notice-'));
@@ -571,8 +544,8 @@ export function testAStaleUpdateAnswerIsNotHandedOut(): void {
   const seed = (checkedAt: number): void => {
     writeFileSync(cacheFile(environment), JSON.stringify({ checkedAt, latest: '99.9.9' }), 'utf8');
   };
-  // The window itself rather than a second copy of it, so that shortening one does not leave this
-  // fixture seeding a timestamp on the other side of a boundary it no longer describes.
+  // The window itself, not a second copy, so shortening one does not leave this seeding a
+  // timestamp on the wrong side of the boundary.
   const window = CACHE_MS;
   const pending = (): Promise<string | null> =>
     new Promise<string | null>(() => {
@@ -581,7 +554,7 @@ export function testAStaleUpdateAnswerIsNotHandedOut(): void {
 
   try {
     // The witness first: an answer inside the window is reported, so the silence below is this
-    // guard and not the notice having stopped working altogether.
+    // guard and not the notice having stopped working.
     seed(Date.now());
     const fresh = new UpdateCheck('0.1.0', environment, pending);
     fresh.refresh();
@@ -602,19 +575,9 @@ export function testAStaleUpdateAnswerIsNotHandedOut(): void {
 }
 
 /**
- * A server that has just started asks the registry, whatever answer the machine already holds.
- *
- * The cache is one file per user, not per session, so whichever process asked first decides what
- * every server started afterwards believes for the rest of the window. Measured on this machine
- * while the window was four hours: the file named 0.13.34, taken 102 minutes earlier, and 0.13.35
- * and 0.13.36 shipped under it. A session running 0.13.34 was told nothing, because the answer in
- * hand was not newer than the version it was running, and a reconnect, which is the one moment
- * somebody is deliberately finding out whether they are current, started a server that read the
- * same file and asked nobody.
- *
- * The registry is counted rather than reached. Whether a check was started is the whole of what
- * this is about, and a server that asked and one that quoted somebody else's answer are the same
- * object from outside.
+ * A server that has just started asks the registry, whatever answer the machine already holds, since
+ * the cache is one file per user. The registry is counted, as an asking server and one quoting
+ * another's answer look the same from outside.
  */
 export async function testAFreshServerAsksRatherThanInheritingAnAnswer(): Promise<void> {
   const home = mkdtempSync(join(tmpdir(), 'gdharness-fresh-ask-'));
@@ -658,12 +621,9 @@ export async function testAFreshServerAsksRatherThanInheritingAnAnswer(): Promis
 }
 
 /**
- * The window an answer stands for is short enough that a release is worth publishing at all.
- *
- * This is the only automatic path by which a running session learns a newer gdharness exists, and
- * the project publishes several times in a day. Every hour on this number is an hour in which a
- * downstream session goes on working against a version that has been superseded, having been told
- * nothing, and the fix is already on npm. Raising it means saying so here in the same change.
+ * The window an answer stands for is short enough that a release is worth publishing at all: it is
+ * the only automatic path by which a running session learns of a newer gdharness. Raising it means
+ * saying so here in the same change.
  */
 export function testTheUpdateWindowTracksHowOftenThisShips(): void {
   assert.ok(
@@ -676,12 +636,8 @@ export function testTheUpdateWindowTracksHowOftenThisShips(): void {
 }
 
 /**
- * The registry is npm, or somewhere else over https, and never anything but those.
- *
- * Naming a mirror is the operator's own file rather than anything a tool call can reach, but the
- * value still arrives as a string and the property worth keeping is that this module talks over
- * https or not at all. A mistyped one falls back rather than stopping the server, because refusing
- * to start over a misspelt mirror is worse than asking npm.
+ * The registry is npm, or somewhere else over https, and never anything but those. A mistyped
+ * mirror falls back rather than stopping the server, since refusing to start is worse than npm.
  */
 export function testTheRegistryIsHttpsOrNpm(): void {
   const npm = 'https://registry.npmjs.org/gdharness/latest';
@@ -866,19 +822,9 @@ export async function testARegistryThatIsDownIsAskedOnADoublingWindow(): Promise
 }
 
 /**
- * The update notice reaches the agent, once, and says what to do about it.
- *
- * Driven off a seeded cache rather than the registry: the point is the answer a tool carries, and
- * a fixture that needs the network to make that assertion is one that fails on a train. The server
- * is pointed at a port nothing listens on, because a server that has just started asks whatever the
- * cache holds, and npm answering first would replace the seeded version with the real one and leave
- * nothing to report. So this also holds for a check that failed: an answer already in hand is still
- * worth saying, and offline and behind is the state where it is worth saying most.
- *
- * The dead port on its own proves nothing about whether the variable was read, since npm being slow
- * looks the same from here. That is why this failed on one platform of three and passed on the
- * other two. What the variable maps to is asserted in `testTheRegistryIsHttpsOrNpm`, and that the
- * environment reaches a spawned server's checker at all is what the off-switch fixture below shows.
+ * The update notice reaches the agent, once, and says what to do about it. Driven off a seeded cache
+ * with the server pointed at a dead port, so npm cannot replace the seeded version. What the variable
+ * maps to is asserted in `testTheRegistryIsHttpsOrNpm`.
  */
 export async function testUpdateNoticeRidesOnAnAnswer(): Promise<void> {
   const home = mkdtempSync(join(tmpdir(), 'gdharness-update-home-'));
@@ -911,9 +857,8 @@ export async function testUpdateNoticeRidesOnAnAnswer(): Promise<void> {
         'and the command that takes it, spelled for this runtime',
       );
       assert.doesNotMatch(first, /upgrade <project>/, 'without a placeholder path to fill in');
-      // Agreement first, in either form the user gives it: a project whose own instructions say to
-      // upgrade on every release was told to wait for a yes anyway, setting the notice against
-      // the user it was written for.
+      // Agreement first, in either form the user gives it, so the notice does not set itself against
+      // a project whose instructions say to upgrade on every release.
       const block = asArray(get(carrying, 'result', 'content'))
         .map((one) => String(get(one, 'text')))
         .find((one) => one.includes('"update_available"'));
@@ -921,18 +866,16 @@ export async function testUpdateNoticeRidesOnAnAnswer(): Promise<void> {
       assert.match(String(told), /only with their agreement: a yes now, or a standing instruction of theirs/);
       assert.match(String(told), /Without either, offer it and wait/);
 
-      // A notice is a block of its own, so the answer it rides on has to still read as the
-      // answer. Anything that takes the blocks as one document gets two JSON documents end to
-      // end and reads a tool that answered perfectly well as one that answered nothing.
+      // A notice is a block of its own, so the answer it rides on must still read as the answer:
+      // taking the blocks as one document would give two JSON documents.
       const answer = parseTextContent(carrying);
       assert.ok(
         isRecord(answer) && isRecord(answer['editor']) && isRecord(answer['godot']),
         `the answer under the notice should still be readable: ${first}`,
       );
 
-      // The second answer is read as an answer before it is read for the absence of the notice.
-      // "Does not mention update_available" is true of a crash and of a refusal, so on its own it
-      // would pass against a server that had stopped answering editor_status at all.
+      // The second answer is read as an answer first: "does not mention update_available" is also
+      // true of a crash or a refusal.
       const again = await request('tools/call', { name: 'editor_status', arguments: {} });
       const second = textOf(again) ?? '';
       const payload = parseTextContent(again);
@@ -948,11 +891,8 @@ export async function testUpdateNoticeRidesOnAnAnswer(): Promise<void> {
 }
 
 /**
- * The check can be turned off, and off means no cache is even read.
- *
- * It is one request to one host and nothing about the project goes with it, but a dev machine
- * that is not supposed to talk to the internet is a real thing, and a switch that only silences
- * the message would not be one.
+ * The check can be turned off, and off means no cache is even read, since a machine not meant to
+ * talk to the internet needs more than a silenced message.
  */
 export async function testUpdateCheckHasAnOffSwitch(): Promise<void> {
   const home = mkdtempSync(join(tmpdir(), 'gdharness-update-off-'));
@@ -969,8 +909,7 @@ export async function testUpdateCheckHasAnOffSwitch(): Promise<void> {
       'utf8',
     );
     await withStdioServer(async (_call, request) => {
-      // Read as an answer first. A server that refused editor_status outright would carry no
-      // notice either, and this fixture is about a switch, not about the tool going quiet.
+      // Read as an answer first: a refused editor_status would carry no notice either.
       const answered = await request('tools/call', { name: 'editor_status', arguments: {} });
       const said = textOf(answered) ?? '';
       const payload = parseTextContent(answered);
@@ -990,15 +929,9 @@ export async function testUpdateCheckHasAnOffSwitch(): Promise<void> {
 }
 
 /**
- * Nothing the skill writes escapes a backtick.
- *
- * A generated name went into `SKILL.md` as `\`debug_control\``, rendering the backslashes rather
- * than a code span, while the same generated sentence in `references/tools.md` was clean. The cause
- * is that a `${}` substitution is ordinary JavaScript and owes the template around it no escaping,
- * so a nested template that escapes as if it did emits the backslash it meant to hide.
- *
- * Held over every file rather than that one line, and as an absence with nothing in it to list, so
- * a substitution added later is covered without anybody remembering this.
+ * Nothing the skill writes escapes a backtick. A `${}` substitution is plain JavaScript and owes the
+ * template around it no escaping, so a nested template that escapes anyway emits the backslash.
+ * Held over every file, as an absence, so a substitution added later is covered.
  */
 export function testTheSkillWritesNoEscapedBackticks(): void {
   const written = skillFiles('0.0.0');
@@ -1006,9 +939,8 @@ export function testTheSkillWritesNoEscapedBackticks(): void {
   for (const [name, contents] of written) {
     const offending = contents.split('\n').filter((line) => line.includes('\\`'));
     assert.deepEqual(offending, [], `${name} renders backslashes where it means code spans`);
-    // The positive half, on the line that broke rather than as a count: a pair of files with no
-    // backticks in them at all satisfies the absence above exactly as well as a pair that renders
-    // every one of them, and a count over the whole reference moves whenever a tool does.
+    // The positive half, on the line that broke: files with no backticks at all satisfy the absence
+    // above too, and a count over the whole reference moves whenever a tool does.
     const sentence = contents.split('\n').find((line) => line.includes('Every call takes'));
     assert.ok(sentence, `${name} should carry the generated sentence`);
     assert.match(sentence, /`projectPath`/, `${name} should render its code spans as code spans`);
@@ -1016,18 +948,9 @@ export function testTheSkillWritesNoEscapedBackticks(): void {
 }
 
 /**
- * An audit that could not reach the advisories is not an audit that passed.
- *
- * `bun audit` exits 1 for two unrelated things: a dependency with a known vulnerability, and
- * registry.npmjs.org not answering. The workflows ran it bare, so a 503 read as a failed audit and
- * stopped a build, on the same afternoon a different third-party outage stopped a release. Retrying
- * the outage is the fix, and it is the retry that has to be got right rather than the command:
- * classify a real finding as an outage and the build retries three times and then fails, which is
- * merely slow, but classify an outage as clean and a release ships having cleared nothing.
- *
- * So both directions are asserted with the real output of each, and the finding is the one that
- * matters. Matching on the transport rather than on "printed no advisories" is what keeps them
- * apart: a clean audit and an unreachable one both name no advisory.
+ * An audit that could not reach the advisories is not an audit that passed. `bun audit` exits 1 both
+ * for a vulnerability and for the registry not answering, so the transport is matched, not "printed
+ * no advisories". Calling an outage clean would ship a release that cleared nothing.
  */
 export function testAnAuditThatCouldNotAskIsNotAnAuditThatPassed(): void {
   assert.equal(
@@ -1044,10 +967,9 @@ export function testAnAuditThatCouldNotAskIsNotAnAuditThatPassed(): void {
     assert.equal(serviceDidNotAnswer(transport), true, `${transport} is the service, not the tree`);
   }
 
-  // A real finding, which must never be retried and never be taken for an outage. The version is
-  // the trap, and it caught this classifier rather than being invented for the fixture: a package
-  // at 1.502.0 puts a bare 502 between two word boundaries, so a status code matched anywhere in
-  // the output reads a genuine advisory as an outage and waits it out instead of failing.
+  // A real finding must never be retried or taken for an outage. The version is the trap: a package
+  // at 1.502.0 puts a bare 502 between word boundaries, so a status code matched anywhere would
+  // read an advisory as an outage.
   const finding = [
     'bun audit v1.4.2 (744846f84)',
     '',
@@ -1197,16 +1119,10 @@ export function testAnUnreadableWorktreeGitFileListsNoWorktrees(): void {
 }
 
 /**
- * One budget of engines for the whole machine, which every engine gdharness starts waits on.
- *
- * Each game's gate once took four slots of its own checkout's, so a machine running three gates and
- * a session's tools ran twelve engines and every gate ran past its wall clock. The slots are now one
- * directory and one count for the machine, worked out the same way by every tool that starts an
- * engine, and the server's own engines take them too: a headless operation through `runEngine` and a
- * boot check through the engine it holds. Both are held behind a slot this process took, and must
- * still be waiting when it is given back.
+ * One budget of engines for the whole machine, which every engine gdharness starts waits on: a
+ * headless operation through `runEngine` and a boot check through the engine it holds. Both are held
+ * behind a slot this process took, and must still be waiting when it is given back.
  */
-// A pinned engine kept in the temporary folder was swept from under every session exporting it.
 export function testPinnedToolsInstallOutsideTheTemporaryFolder(): void {
   const cache = join(sep, 'cache');
   const local = join(sep, 'local');
@@ -1432,14 +1348,9 @@ export function testAConfigPinNamesOnlyGdharnessWhateverTheEditorWroteTheFileAs(
 }
 
 /**
- * `gdharness lsp` finds the language server from what each editor of the project recorded.
- *
- * An editor gdharness opened beside another project's serves on a port of its own, which Godot
- * records nowhere, so the bridge reads the file the addon writes for each editor process. A record
- * outlives a crash and a pid is handed out again, so a record counts only while the process under
- * its pid started before it was written. A gate's `--import` loads the addon too and is nobody's
- * editor. A left record is deleted only when its pid is provably not its writer: one the platform
- * would not say about may be a live editor.
+ * `gdharness lsp` finds the language server from what each editor of the project recorded. A record
+ * counts only while the process under its pid started before it was written, and is deleted only when
+ * its pid is provably not its writer. A gate's `--import` loads the addon and is nobody's editor.
  */
 export function testTheLspCommandFindsTheEditorsPort(): void {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-lsp-records-'));
@@ -1561,16 +1472,9 @@ export function testTheLspCommandFindsTheEditorsPort(): void {
 }
 
 /**
- * A project whose engine is only in its own configuration is still upgradable.
- *
- * A project that vendors Godot under its own root, verified and kept off PATH deliberately, has
- * nowhere for the usual search to look: `.mcp.json`'s `env.GODOT_PATH` is the whole record of
- * where the engine is, and gdharness is what wrote it there. `upgrade` read that file, quoted it
- * back in its own output, refused for want of the value in it, and on the next attempt copied that
- * value through to the new config untouched.
- *
- * Driven with the variable unset, because the fault is only reachable when the search fails: with
- * `GODOT_PATH` in the environment every path here passes whether or not the config is ever read.
+ * A project whose engine is only in its own configuration is still upgradable: `env.GODOT_PATH` in
+ * `.mcp.json` is then the whole record, and upgrade must read it and carry it through. Driven with the
+ * variable unset, since otherwise every path passes whether or not the config is read.
  */
 export function testAnUpgradeReadsTheEngineOutOfTheConfigItRewrites(): void {
   const godotPath = resolveGodotPath();
@@ -1628,7 +1532,7 @@ export function testAnUpgradeReadsTheEngineOutOfTheConfigItRewrites(): void {
     assert.ok(existsSync(digestMarker), 'setup should have written the digest it is removed from here');
     rmSync(digestMarker);
     // And a copy with no version marker, which a checkout that drops dot-files leaves, is still an
-    // install to upgrade. It was told gdharness was not installed.
+    // install to upgrade.
     for (const addon of ['gdharness_editor', 'gdharness_runtime', 'auto_reload']) {
       const marker = join(projectDir, 'addons', addon, '.gdharness-version');
       assert.ok(existsSync(marker), `setup should have written the marker removed here for ${addon}`);
@@ -1639,7 +1543,7 @@ export function testAnUpgradeReadsTheEngineOutOfTheConfigItRewrites(): void {
 
     // Two git worktrees of the project, which an upgrade here does not reach: one with addons
     // releases behind, named with the command that upgrades it, and one already on this version,
-    // not named. Reported from game-b, whose worktree sat on 1.1.32 behind a main checkout on 1.2.4.
+    // not named.
     const worktrees = mkdtempSync(join(tmpdir(), 'gdharness-vendored-worktrees-'));
     const behind = join(worktrees, 'behind');
     const level = join(worktrees, 'level');
@@ -1698,8 +1602,7 @@ export function testAnUpgradeReadsTheEngineOutOfTheConfigItRewrites(): void {
     );
 
     // A machine-wide config may have been written for another project, so its engine is not this
-    // project's to borrow: with the entry gone from the project's own file there is nothing left
-    // to read, and the refusal is the right answer again.
+    // project's to borrow: with the entry gone from the project's own file the refusal stands.
     rmSync(mcp);
     const refused = cli('classes', projectDir);
     assert.notEqual(
@@ -1715,8 +1618,7 @@ export function testAnUpgradeReadsTheEngineOutOfTheConfigItRewrites(): void {
 
 /**
  * Taking the addons out removes `addons/` only when that leaves it empty, and only when something
- * of gdharness was there to take: a project's own addon keeps the directory, and an empty one that
- * gdharness never filled is not its to remove.
+ * of gdharness was there: a project's own addon keeps the directory.
  */
 export function testUninstallLeavesAddonsItDidNotMake(): void {
   const projectDir = mkdtempSync(join(tmpdir(), 'gdharness-uninstall-'));
@@ -1745,13 +1647,8 @@ export function testUninstallLeavesAddonsItDidNotMake(): void {
 
 /**
  * The shipped loader brings the runtime up in a game that has the addon, before the main scene's
- * `_ready`, and does nothing at all in one that does not.
- *
- * Before is the point of adding the runtime as the loader's child rather than deferring it to the
- * root, which every project's own loader did: a deferred add runs only once the main scene's
- * `_ready` has returned, so a scene doing its work there could not be reached while it did. The
- * main scene here says what it finds, and the runtime's own line says it served. Without the addon
- * the game prints no error and announces nothing, which is what a clone without `addons/` meets.
+ * `_ready`, and does nothing in one that does not. The runtime is the loader's child rather than
+ * deferred to the root, which would run only after the main scene's `_ready` returned.
  */
 export function testTheShippedLoaderBringsTheRuntimeUpFirst(): void {
   const godotPath = resolveGodotPath();
@@ -1881,9 +1778,8 @@ export function testTheShippedLoaderBringsTheRuntimeUpFirst(): void {
 }
 
 /**
- * The CLI against a real engine: setup puts the addons in and turns the editor ones on,
- * runtime on and off registers and removes the autoload, and doctor says so, then says what
- * is wrong once something is.
+ * The CLI against a real engine: setup puts the addons in and turns the editor ones on, runtime on
+ * and off registers and removes the autoload, and doctor says what is wrong once something is.
  */
 export function testCommandLineSetup(): void {
   const godotPath = resolveGodotPath();
@@ -2022,20 +1918,16 @@ export function testCommandLineSetup(): void {
       sweep(bare);
     }
 
-    // An upgrade puts the same things back in the same places. It once wrote the skill into every
-    // directory any harness could read it from, rather than the ones an install chose, so running
-    // it created two directories that setup had deliberately not created. Nothing new appears.
+    // An upgrade puts the same things back in the same places, and creates no directory that setup
+    // deliberately did not create.
     const skillDirs = (): string[] =>
       ['.agents', '.claude', '.github', '.cursor', '.kiro', '.cline', '.opencode']
         .map((dir) => join(projectDir, dir, 'skills', 'gdharness'))
         .filter((path) => existsSync(path))
         .toSorted();
-    // A project that brings the runtime up its own way keeps doing so across an upgrade.
-    //
-    // Repointing a project's own loader takes away whatever that file refuses, and does it to the
-    // file written to keep it. Nothing fails: the loader is still on disk and correct, and no gate
-    // asks what project.godot registers, so one project found it in git status after twelve green
-    // ones. It had been told about five other replacements and not this.
+    // A project that brings the runtime up its own way keeps doing so across an upgrade. Repointing
+    // its own loader would remove whatever that file refuses, and no gate asks what project.godot
+    // registers, so nothing else would fail.
     const guard = join(projectDir, 'boot');
     mkdirSync(guard, { recursive: true });
     writeFileSync(
@@ -2051,9 +1943,8 @@ export function testCommandLineSetup(): void {
       ),
     );
 
-    // A machine-wide config whose entry serves another project, beside a server of somebody else's.
-    // An upgrade here re-pointed it at this project, and an uninstall removed it while printing
-    // that it had been left alone.
+    // A machine-wide config whose entry serves another project, beside a server of somebody else's:
+    // an upgrade must not re-point it at this project, and an uninstall must not remove it.
     const windsurf = join(projectDir, '.home', '.codeium', 'windsurf', 'mcp_config.json');
     const elsewhere = join(projectDir, '.home', 'another-project');
     mkdirSync(dirname(windsurf), { recursive: true });
@@ -2102,7 +1993,7 @@ export function testCommandLineSetup(): void {
     assert.deepEqual(get(repointed, 'mcpServers', 'other'), { command: 'theirs' });
     const pointedAt = readFileSync(windsurf, 'utf8');
     // Setup and upgrade from one build install the same editor code, so there is nothing to
-    // restart the editor for, and saying there was sent a project to a restart that changed nothing.
+    // restart the editor for.
     assert.match(
       upgraded.stdout,
       /Nothing for the editor: this upgrade left the editor addons the same code/,
@@ -2119,10 +2010,9 @@ export function testCommandLineSetup(): void {
       /boot\/gdharness_loader\.gd/,
       'and names it, since being specific about five replacements and silent about this one is what cost a project a day',
     );
-    // The same guard reached through a name instead of a path. A project is free to call its
-    // loader anything, and one calls it GdharnessLoader, so every check for "is the runtime
-    // registered" answers no: registering would put the addon's own script in the tree beside the
-    // guard rather than behind it. Found by the path, since the name is the part a project chooses.
+    // The same guard reached through a name instead of a path. A project may call its loader
+    // anything, so it is found by the path: registering would put the addon's own script beside the
+    // guard rather than behind it.
     writeFileSync(
       project,
       readFileSync(project, 'utf8').replace(
@@ -2144,9 +2034,8 @@ export function testCommandLineSetup(): void {
       `and it says how to use the shipped loader instead: ${underAnotherName.stdout}`,
     );
 
-    // And the doctor says the runtime is brought up, and names the file that does it. Asking only
-    // whether an entry under our own name existed answered "not registered" about a runtime that
-    // was binding a port and serving queries.
+    // And the doctor says the runtime is brought up, and names the file that does it, rather than
+    // "not registered" for a runtime that is serving queries.
     const seen = cli('doctor', projectDir);
     assert.match(
       seen.stdout,
@@ -2154,11 +2043,9 @@ export function testCommandLineSetup(): void {
       `doctor names the entry that brings it up: ${seen.stdout}`,
     );
 
-    // Turning it off when the project brings the runtime up its own way. There is nothing of ours
-    // registered, and the engine refuses to remove an autoload that is not there, so this used to
-    // fail with "Autoload not found: GdharnessRuntime": a command that could not succeed, about an
-    // entry the project never had, run by somebody getting ready to ship. It succeeds and says
-    // what is actually there, because the loader is the project's line and not this tool's.
+    // Turning it off when the project brings the runtime up its own way: nothing of ours is
+    // registered, and the engine refuses to remove an absent autoload, so it must still succeed and
+    // say what is there.
     const off = cli('runtime', 'off', projectDir);
     assert.equal(off.status, 0, `runtime off:\n${off.stdout}${off.stderr}`);
     assert.match(off.stdout, /nothing to remove/, off.stdout);
@@ -2176,9 +2063,8 @@ export function testCommandLineSetup(): void {
       ),
     );
 
-    // A wrapper that is not on disk is still not rewritten, because a file can be absent for a
-    // moment and a rewritten line is gone for good. But it is said, since an entry naming nothing
-    // boots the project with a missing script and "left as it is" alone would read as approval.
+    // A wrapper that is not on disk is not rewritten, since a file can be absent for a moment, but
+    // it is said, since an entry naming nothing boots the project with a missing script.
     rmSync(join(guard, 'gdharness_loader.gd'));
     const orphaned = cli('runtime', 'on', projectDir);
     assert.equal(orphaned.status, 0, `runtime on:\n${orphaned.stdout}${orphaned.stderr}`);
@@ -2279,19 +2165,15 @@ export function testCommandLineSetup(): void {
       'their server survives ours',
     );
 
-    // Twice. The engine refuses to remove an autoload that is not registered and to disable a
-    // plugin that is not enabled, so a second uninstall failed where the first had succeeded, and
-    // one on a project that never had gdharness failed outright while reporting removals it had
-    // not made.
+    // Twice: the engine refuses to remove an absent autoload or disable a disabled plugin, so a
+    // second uninstall, or one on a project that never had gdharness, must not fail or claim removals.
     const again = cli('uninstall', projectDir);
     assert.equal(again.status, 0, `a second uninstall:\n${again.stdout}${again.stderr}`);
     assert.match(again.stdout, /Nothing of gdharness was in this project/, 'and says so plainly');
     assert.doesNotMatch(again.stdout, /autoload removed/, 'rather than reporting work it did not do');
 
-    // A project that brings the runtime up through a loader of its own, under its own name, and
-    // has no entry of ours. Uninstall read any loader as ours and asked the engine to remove
-    // GdharnessRuntime, which was not there, so it failed at that line on every run and never
-    // reached the addons.
+    // A project that brings the runtime up through a loader of its own, under its own name, with no
+    // entry of ours: uninstall must not read the loader as ours and ask to remove GdharnessRuntime.
     const reinstalled = cli('setup', projectDir);
     assert.equal(
       reinstalled.status,
@@ -2339,11 +2221,8 @@ export function testCommandLineSetup(): void {
 }
 
 /**
- * Whether a program answers `--version`, which both runners do.
- *
- * A Windows `.cmd` is a script rather than an image, so CreateProcess refuses it and it has to go
- * through the command interpreter. Its path holds a space on every GitHub runner, so the line is
- * quoted and handed over verbatim rather than left to be re-split.
+ * Whether a program answers `--version`, which both runners do. A Windows `.cmd` is a script, so it
+ * goes through the command interpreter, quoted and verbatim since its path holds a space on CI.
  */
 function answersVersion(command: string): SpawnSyncReturns<string> {
   const options = { encoding: 'utf8' as const, timeout: 60000 };
@@ -2361,15 +2240,9 @@ function answersVersion(command: string): SpawnSyncReturns<string> {
 }
 
 /**
- * What setup wrote into a harness config is a program the operating system can start.
- *
- * Everything else about an install can be right while this one thing is wrong, and then setup
- * reports success and the harness silently starts nothing: it spawns what the config names, the
- * way the system does, through PATH. `bunx` went in as a bare name and a Bun installed under a
- * project ships no `bunx` beside its `bun`, so the entry named a program that was not there.
- *
- * The unit test covers which spelling each runner gets. This covers the only claim that matters
- * to somebody who ran the documented line: the thing in their config starts.
+ * What setup wrote into a harness config is a program the operating system can start. A harness
+ * spawns what the config names through PATH, and a Bun installed under a project ships no `bunx`
+ * beside its `bun`. The unit test covers the spelling each runner gets, and this covers that it starts.
  */
 export function testTheWrittenConfigNamesAProgramThatStarts(): void {
   const godotPath = resolveGodotPath();
@@ -2426,16 +2299,9 @@ export function testTheWrittenConfigNamesAProgramThatStarts(): void {
 }
 
 /**
- * An argument this server has never heard of is refused with the op's own list and the version.
- *
- * "This tool has no such argument" and "the server you are talking to does not have it yet" are the
- * same sentence, and a server left running through an upgrade says the second while sounding like
- * the first. A caller who asked for an argument a newer gdharness has could not tell whether they
- * had misspelled it, invented it, or were talking to a server from before it existed, and the
- * answer only arrived when a later call happened to mention the version.
- *
- * The list is the op's, not the tool's: a caller who wrote `get` is asking what `get` takes, and
- * being handed every argument the other ten ops accept between them answers a question nobody put.
+ * An argument this server has never heard of is refused with the op's own list and the version, so
+ * a caller can tell a misspelling from a server older than the argument. The list is the op's, not
+ * the tool's: a caller who wrote `get` is asking what `get` takes.
  */
 export async function testAnUnknownArgumentSaysWhichServerSaysSo(): Promise<void> {
   const server = new ServerProcess();
@@ -2453,15 +2319,12 @@ export async function testAnUnknownArgumentSaysWhichServerSaysSo(): Promise<void
       new RegExp(SERVER_VERSION.replaceAll('.', '\\.')),
       `and which server says so: ${said}`,
     );
-    // The list is what this op actually accepts, which is what makes it worth printing: an
-    // argument declaring no ops is read by all of them, so a long list here is the schema being
-    // loose rather than the refusal being careless. `prefix` is on it because `get` takes it, and
-    // `frames` is not because it belongs to a different tool entirely.
+    // The list is what this op accepts. An argument declaring no ops is read by all of them, so a
+    // long list is a loose schema. `prefix` is on it because `get` takes it, `frames` is not.
     assert.match(said, /prefix/, `the list is what the op takes: ${said}`);
     assert.doesNotMatch(said, /frames/, `and nothing from another tool: ${said}`);
 
-    // Each argument with what it takes. game-b guessed `suites` for a list of suite files and was
-    // told `path`, not that path takes that list, and found the form only in its own transcript.
+    // Each argument with what it takes, so a caller told `path` learns that path takes a list.
     const guessed =
       textOf(
         await server.request('tools/call', {
@@ -2515,8 +2378,7 @@ export async function testAnUnknownArgumentSaysWhichServerSaysSo(): Promise<void
 
 /**
  * An upgrade tells the user to restart an editor only when one of the project is running, and
- * names it. Told to restart "the open editor" with none open, the reader looks for one that is not
- * there.
+ * names it, rather than sending the reader to look for one that is not there.
  */
 export function testAnUpgradeRestartsOnlyAnEditorThatIsOpen(): void {
   assert.match(

@@ -17,21 +17,9 @@ import { endGame } from '../support/regression/playing-editor.js';
 import { sweep } from '../support/sweep.js';
 
 /**
- * A cleanup that cannot finish still finishes everything else, and still lets the call speak.
- *
- * The server makes a scratch directory per headless operation, export and test run, hands it to an
- * engine, reads it back and removes it in a `finally`. On Windows that removal genuinely fails: the
- * engine keeps a handle on the directory after it is killed and lets go on its own schedule, so the
- * remove answers EBUSY. Thrown from a `finally`, that errno becomes the answer, so a test run that
- * finished and had its report parsed is returned to the caller as an error about a directory, with
- * the report dropped on the way out. It also abandons every path queued behind it, which is how the
- * run that swept its reports directory leaked the user data directory on the next line. The fixtures
- * in this file share the same sweep and had leaked on six separate days before anyone looked.
- *
- * Asserted with a remove that refuses rather than a locked handle, which has no portable spelling:
- * the part under test is that one refusal decides nothing about the paths either side of it. Hence
- * the attempted list, and not merely the absence of a throw. A sweep that quietly skipped everything
- * would satisfy "did not throw" perfectly, and would be exactly the wrong fix.
+ * A cleanup that cannot finish still finishes everything else, and still lets the call speak. On
+ * Windows removing a scratch directory fails with EBUSY while a killed engine holds a handle. A remove
+ * that refuses stands in for that, and the attempted list shows nothing was skipped.
  */
 export function testACleanupThatCannotFinishStillFinishes(): void {
   const attempted: string[] = [];
@@ -63,17 +51,9 @@ export function testACleanupThatCannotFinishStillFinishes(): void {
 }
 
 /**
- * A scratch directory something is still holding goes once it is let go of.
- *
- * The removal counted on `rmSync` retrying, and neither runtime does: given twenty retries a quarter
- * of a second apart, both refused within a millisecond. Every test run an engine was still letting go
- * of left its user data directory behind, fourteen of them from one downstream project's ordinary runs
- * and thirty-nine from the fixture for a run cut short.
- *
- * Held for real, the way an engine holds one on each platform. On Windows it is a process with a
- * file open and shared with nobody, which is how Godot opens its log. Elsewhere an open file does
- * not stop a removal, so the parent is made read-only instead. The first attempt has to be
- * refused, or the case has shown nothing about what comes after it.
+ * A scratch directory something is still holding goes once it is let go of, since neither runtime's
+ * `rmSync` retries. Held for real: on Windows by a process with a file open and shared with nobody,
+ * elsewhere by a read-only parent. The first attempt must be refused, or the case shows nothing.
  */
 export async function testAHeldScratchDirectoryGoesOnceLetGo(): Promise<void> {
   if (process.platform !== 'win32' && process.getuid?.() === 0) {
@@ -131,16 +111,9 @@ export async function testAHeldScratchDirectoryGoesOnceLetGo(): Promise<void> {
 }
 
 /**
- * The class cache is read once a moment in which another process holds it shut has passed.
- *
- * The editor rewrites the cache at the end of every scan, and on the Windows editor leg a
- * script_edit read it during that write, was refused with EBUSY, and ended in a crash report. Held
- * for real, as the scratch directory case holds a file: on Windows a process with it open and
- * shared with nobody, elsewhere its permissions taken away and given back by another process,
- * since this read blocks the thread a timer of its own would need. A plain read during the hold has
- * to be refused, or the case has shown nothing about the wait. The holder lets go once a file it
- * looks for every 10 ms appears, written just before the read: a hold of 400 ms on its own timer
- * ran past the read's whole second on a loaded Windows runner.
+ * The class cache is read once a moment in which another process holds it shut has passed, as the
+ * editor rewrites it every scan. Held for real, as above, and a plain read during the hold must be
+ * refused. The holder lets go on a polled file, not a timer, which ran long on a loaded Windows runner.
  */
 export async function testAClassCacheHeldShutIsReadOnceLetGo(): Promise<void> {
   if (process.platform !== 'win32' && process.getuid?.() === 0) {
@@ -165,7 +138,7 @@ export async function testAClassCacheHeldShutIsReadOnceLetGo(): Promise<void> {
               '-NoProfile',
               '-Command',
               // .NET calls rather than cmdlets: a cmdlet's first use loads its module, which took 200 ms
-              // here and past the reader's one second on a CI runner, after the let-go.
+              // and ran past the reader's one second on a CI runner.
               `$f = [System.IO.File]::Open('${cache}', 'Open', 'Read', 'None'); $until = [DateTime]::UtcNow.AddSeconds(30); [Console]::Out.WriteLine('holding'); while (-not [System.IO.File]::Exists('${letGo}') -and [DateTime]::UtcNow -lt $until) { [System.Threading.Thread]::Sleep(10) }; $f.Close()`,
             ],
             { stdio: ['ignore', 'pipe', 'ignore'] },
@@ -197,13 +170,9 @@ export async function testAClassCacheHeldShutIsReadOnceLetGo(): Promise<void> {
 }
 
 /**
- * A scratch directory whose process is gone is swept by the next server, and nothing else is.
- *
- * Every try a process makes ends with it, and servers are ended by being killed, so a directory held
- * past them stayed for good. The temporary directory is shared with every other server on the
- * machine, so the sweep is checked against the closest things that are not abandoned: a directory
- * of a process that is still running, one of a kind the server does not make, one named before
- * directories carried their process, and the helper's cached library beside them.
+ * A scratch directory whose process is gone is swept by the next server, and nothing else is: not
+ * a running process's, not a kind the server does not make, not one named before directories
+ * carried their process, and not the helper's cached library beside them.
  */
 export async function testAnAbandonedScratchDirectoryIsSweptAndNothingElse(): Promise<void> {
   const parent = mkdtempSync(join(tmpdir(), 'gdharness-abandoned-scratch-'));
@@ -248,9 +217,7 @@ export async function testAnAbandonedScratchDirectoryIsSweptAndNothingElse(): Pr
 
 /**
  * What the keeper makes for a run is swept once the keeper is gone, like every other scratch folder.
- *
- * A keeper is ended by being killed as often as by finishing, and its exit notes, stop file folder and
- * socket folder were named without a process, so no sweep could tell them from a live one's.
+ * Its names carry a process, so no sweep mistakes them for a live one's.
  */
 export async function testAKeepersScratchFoldersAreSweptWhenItIsGone(): Promise<void> {
   const parent = mkdtempSync(join(tmpdir(), 'gdharness-abandoned-keeper-'));
