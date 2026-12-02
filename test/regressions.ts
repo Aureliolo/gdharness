@@ -118135,7 +118135,7 @@ function testWindowedSuitesAreDealtOverWindowedEngines(): void {
   );
   assert.equal(windowedEnginesFor('linux'), 1, 'Linux has one display for every window');
   assert.equal(windowedEnginesFor('darwin'), 1, 'and so does macOS');
-  assert.equal(windowedEnginesFor('win32'), 1, 'and Windows, whose windowed engines share one GPU');
+  assert.equal(windowedEnginesFor('win32'), 3, 'Windows gives each its own desktop, and three share one GPU');
 
   const shares = new Shares(all, declaredOf(all), 3, Number.POSITIVE_INFINITY);
   const drawn = [shares.next(0), shares.next(1), shares.next(2)];

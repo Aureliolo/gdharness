@@ -747,7 +747,7 @@ function median(values: readonly number[]): number | undefined {
  * [param splitPast] seconds and has more than one case, and a parameterised case costing more than
  * that row by row, once a run has printed its rows. A single case of 110 to 400 s otherwise set
  * the length of a whole run, however many engines it had. A suite needing a window stays whole,
- * since all of those go to the one windowed engine anyway, and so does one declaring
+ * since those go to the few windowed engines anyway, and so does one declaring
  * GDHARNESS_TOGETHER, whose cases share work each engine would do again.
  */
 export function unitsOf(
@@ -1101,14 +1101,14 @@ export class Shares {
 }
 
 /**
- * How many windowed engines may run at once on [param platform]: one everywhere. Elsewhere than
- * Windows they share the one display, where two windows contend for the focus. On Windows each would
- * have a hidden desktop of its own, but they share the one GPU: twelve windowed engines at once, one
- * a slot, left a game's GPU copies unfinished after 10 s, and one engine running all the windowed
- * suites has never done so. A larger number needs a run measured at it.
+ * How many windowed engines may run at once on [param platform]. Elsewhere than Windows one, since
+ * every window shares the one display, where two windows contend for the focus. On Windows each has
+ * a hidden desktop of its own, but they share the one GPU. Three ran a game's 75 pixel-reading suites
+ * in 15 minutes against 36 on one, and failed nothing one engine passed. Twelve at once, one a slot,
+ * left a game's GPU copies unfinished after 10 s.
  */
-export function windowedEnginesFor(_platform: NodeJS.Platform = process.platform): number {
-  return 1;
+export function windowedEnginesFor(platform: NodeJS.Platform = process.platform): number {
+  return platform === 'win32' ? 3 : 1;
 }
 
 /** How many slots [param plans] take at once: one a lane. */
