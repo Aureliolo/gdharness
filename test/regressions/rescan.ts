@@ -31,15 +31,9 @@ import { reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
 /**
- * A tool the editor turns away because it is busy is asked for again until the editor takes it.
- * The wait runs from the last time the editor moved on, up to ten times the wait, and the caller is
- * told what the editor was doing when it gives up. A hidden editor registering forty new classes
- * took over thirty seconds, stepping all the while, and calls were refused at thirty.
- *
- * A save during a scan updates the file list the scan's thread is writing out, so the addon turns
- * away every call that could save until the scan is over. The fixture editor turns calls away as
- * told, which a real one does only for as long as a scan lasts. The move is the vehicle because it
- * reports what the editor answered, and the busy answer is the same for every tool.
+ * A tool the editor turns away as busy is asked again until it takes it.
+ * The wait runs from the editor's last sign of progress, up to ten times the wait. The move is the
+ * vehicle because it reports what the editor answered, and the busy answer is the same for every tool.
  */
 export async function testAToolWaitsOutTheEditorsScan(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-move-busy-'));
@@ -61,13 +55,11 @@ export async function testAToolWaitsOutTheEditorsScan(): Promise<void> {
     },
   });
   let busyFor = 0;
-  // Busy until then however many times it is asked, with a mark that moves on each time when moving.
   let busyUntil = 0;
   let moving = false;
   let step = 0;
   const told: string[] = [];
   let editor: WebSocket | null = null;
-  /** The editor's answer to files_moved, or null after it sent the busy answer itself. */
   const answerFilesMoved = (socket: WebSocket, id: unknown): Record<string, unknown> | null => {
     const busy = busyFor > 0 || Date.now() < busyUntil;
     told.push(busy ? 'busy' : 'done');
@@ -158,7 +150,6 @@ export async function testAToolWaitsOutTheEditorsScan(): Promise<void> {
     assert.deepEqual(get(waited, 'editor', 'reloadedScenes'), ['res://stage.tscn'], JSON.stringify(waited));
     assert.equal(get(waited, 'ok'), true, JSON.stringify(waited));
 
-    // A task that keeps stepping for twice the wait is waited for.
     told.length = 0;
     busyFor = 0;
     moving = true;
@@ -191,7 +182,6 @@ export async function testAToolWaitsOutTheEditorsScan(): Promise<void> {
       'the move itself is made whatever the editor says',
     );
 
-    // One that keeps stepping is waited for ten times the wait and no longer.
     told.length = 0;
     moving = true;
     const ceiling = Date.now();
@@ -215,10 +205,7 @@ export async function testAToolWaitsOutTheEditorsScan(): Promise<void> {
 
 /**
  * An answer too large for the client is written to a file and answered with where.
- *
- * Claude Code closes the connection on a message past 16 MB, which loses the call and every later
- * tool until the server is reconnected by hand. project_test answered 18 MB on one line. Whatever a
- * tool does not bound itself is bounded here. An editor answering five megabytes stands in for it.
+ * Claude Code closes the connection on a message past 16 MB, which loses every later tool.
  */
 export async function testAnAnswerTooLargeToSendIsWrittenToAFile(): Promise<void> {
   const port = await reservePort();
@@ -270,7 +257,6 @@ export async function testAnAnswerTooLargeToSendIsWrittenToAFile(): Promise<void
         name: 'scene_node',
         arguments: { op: 'get', projectPath: open, scenePath: 'res://main.tscn', nodePath },
       });
-    // Beside it, an answer of ordinary size goes as it is, so the case below is about the size.
     const ordinary = parseTextContent(await call('Ordinary'));
     assert.deepEqual(
       [get(ordinary, 'small'), get(ordinary, 'large'), get(ordinary, 'answerTooLarge')],
@@ -301,20 +287,13 @@ export async function testAnAnswerTooLargeToSendIsWrittenToAFile(): Promise<void
 }
 
 /**
- * The editor answers for the project it has open, and a call naming another one is told so.
- *
- * An editor has one project open and no way to look in a second, so it answers about its own
- * whatever path the call names. A server with no project of its own takes whichever editor reaches
- * it, which is every server configured by port alone, and from then on a call naming another
- * project was served from the open one: the caller read their own project's name back in an answer
- * describing somebody else's scenes. The bridge already turns away an editor from elsewhere on the
- * way in. This is the same rule read from the caller's end.
+ * The editor answers for its own project, and a call naming another one is told so.
+ * An editor has one project open and answers about it whatever path the call names, so a caller
+ * would read their own project back in an answer meant for another.
  */
 export async function testTheEditorAnswersOnlyForItsOwnProject(): Promise<void> {
   const port = await reservePort();
   const server = new ServerProcess({ env: { GDHARNESS_BRIDGE_PORT: String(port) } });
-  // A project on disk, as the editor's own always is: a tool for it checks the project before it
-  // asks the editor, and an editor cannot have open a folder holding no project.godot.
   const open = mkdtempSync(join(tmpdir(), 'gdharness-editor-has-this-'));
   writeFileSync(join(open, 'project.godot'), 'config_version=5\n');
   const elsewhere = mkdtempSync(join(tmpdir(), 'gdharness-editor-has-not-'));
@@ -353,21 +332,18 @@ export async function testTheEditorAnswersOnlyForItsOwnProject(): Promise<void> 
       await delay(100);
       const status = await server.request('tools/call', { name: 'editor_status', arguments: {} });
       // Connected as well as named: a process that greets without a server's mark is looked up
-      // before it is taken as the editor, and until then nothing is refused on its account.
+      // before it is taken as the editor.
       knows =
         text(get(parseTextContent(status), 'editor', 'projectPath')) === open &&
         get(parseTextContent(status), 'editor', 'connected') === true;
     }
     assert.ok(knows, 'the fixture editor should have told the server its project, or this proves nothing');
 
-    // A call only an editor answers: scene_tree and scene_node read the other project's file without
-    // one, and a scene write goes through a headless engine there.
     const other = await server.request('tools/call', {
       name: 'project_settings',
       arguments: { op: 'get', projectPath: elsewhere, setting: 'application/config/name', from: 'editor' },
     });
     const refused = textOf(other) ?? JSON.stringify(other);
-    // By its process id too: a headless engine run that holds the bridge has no window to look for.
     assert.ok(
       refused.includes(`the editor on this bridge (pid ${FAKE_EDITOR_PID}) has`),
       `the refusal names the open project and what holds it: ${refused}`,
@@ -379,9 +355,7 @@ export async function testTheEditorAnswersOnlyForItsOwnProject(): Promise<void> 
       'and the editor was never asked about a project it cannot see',
     );
 
-    // Beside it, the project the editor does have: the same call reaches the editor and comes back
-    // with the editor's own answer. Without this the fixture is satisfied by a bridge that refuses
-    // everything, which is what a broken one does.
+    // Without this the fixture is satisfied by a bridge that refuses everything.
     const its = await server.request('tools/call', {
       name: 'scene_node',
       arguments: { op: 'get', projectPath: open, scenePath: 'res://main.tscn', nodePath: '.' },
@@ -406,14 +380,8 @@ export async function testTheEditorAnswersOnlyForItsOwnProject(): Promise<void> 
 
 /**
  * A config naming a version this server is not is said, rather than left to be worked out.
- *
- * Four versions surround a project and three of them were reported: the addon installed in it, the
- * server answering, and the newest on npm. The fourth is the one the project's own `.mcp.json`
- * names, which is what the client fetches the next time it spawns a server, and nothing looked at
- * it. A downstream project moved a pin it kept elsewhere, ran its reconnect twice, and got the old
- * server both times. Two sessions went into working out which side was lying, and neither was.
- *
- * Silent while the two agree, because a notice that is always there is a notice nobody reads.
+ * The version in the project's `.mcp.json` is what the client fetches at the next spawn.
+ * Silent while the two agree, so the notice is always worth reading.
  */
 export async function testAConfigNamingAnotherVersionIsSaid(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-pinned-'));
@@ -433,8 +401,7 @@ export async function testAConfigNamingAnotherVersionIsSaid(): Promise<void> {
     try {
       await stale.initialize('regression-test');
       const asked = await stale.request('tools/call', { name: 'editor_status', arguments: {} });
-      // In the status itself, for a caller who went looking, and in the notice, for one who did
-      // not: the whole point is that nobody thought to ask, so being asked cannot be the condition.
+      // Reported in the status and in the notice, because the caller who needs it did not ask.
       const reported = text(get(parseTextContent(asked), 'editor', 'configIs'));
       assert.match(
         reported,
@@ -453,8 +420,7 @@ export async function testAConfigNamingAnotherVersionIsSaid(): Promise<void> {
       await stale.stop();
     }
 
-    // The pairing: a config naming this very server says nothing at all. Without it the fixture is
-    // satisfied by a server that reports a disagreement whatever the file holds.
+    // A config naming this very server says nothing, so a server that always reports fails.
     named(SERVER_VERSION);
     const agreed = new ServerProcess({ env: { GDHARNESS_PROJECT: project } });
     try {
@@ -481,12 +447,8 @@ export async function testAConfigNamingAnotherVersionIsSaid(): Promise<void> {
 }
 
 /**
- * A value outside the set its schema lists is refused rather than quietly replaced by the default.
- *
- * It is the quietest of the argument faults: the name is right and the type is right, so every
- * check before this one passes it, and then the code reads a word it does not know and takes the
- * default. `direction: "reversed"` answered with what the resource depends on, which is the
- * opposite question, and the answer said `"direction": ""` in a field nobody reads.
+ * A value outside the set its schema lists is refused rather than replaced by the default.
+ * Name and type pass every earlier check, so the code would read an unknown word as the default.
  */
 export async function testAnUnlistedValueIsRefusedRatherThanDefaulted(): Promise<void> {
   const server = new ServerProcess();
@@ -500,8 +462,6 @@ export async function testAnUnlistedValueIsRefusedRatherThanDefaulted(): Promise
     assert.match(refused, /direction as one of forward, reverse/, `the refusal lists the set: ${refused}`);
     assert.match(refused, /not "reversed"/, `and quotes what arrived: ${refused}`);
 
-    // The spelling the schema does list is not refused at all: it reaches the project and stops
-    // where every call with a project that is not there stops.
     const spelled = await server.request('tools/call', {
       name: 'project_dependencies',
       arguments: { projectPath: '/p', resourcePath: 'res://a.tscn', direction: 'reverse' },
@@ -509,9 +469,6 @@ export async function testAnUnlistedValueIsRefusedRatherThanDefaulted(): Promise
     const reached = textOf(spelled) ?? JSON.stringify(spelled);
     assert.match(reached, /Not a Godot project: \/p/, `a listed value is not refused: ${reached}`);
 
-    // A set listed on the elements of a list is checked per element and named by where it sits. One
-    // good section beside one typo is the call that would otherwise answer with the good one and
-    // never mention that the other was thrown away.
     const sections = await server.request('tools/call', {
       name: 'project_info',
       arguments: { projectPath: '/p', include: ['plugins', 'plugin'] },
@@ -520,7 +477,6 @@ export async function testAnUnlistedValueIsRefusedRatherThanDefaulted(): Promise
     assert.match(named, /include\[1\] as one of/, `the stray element is named by position: ${named}`);
     assert.doesNotMatch(named, /include\[0\]/, `and the good one is not: ${named}`);
 
-    // A set of one is a single value, and "one of mark" read as a list cut short.
     const single = await server.request('tools/call', {
       name: 'editor_run',
       arguments: { op: 'profile', since: 'later' },
@@ -537,19 +493,9 @@ export async function testAnUnlistedValueIsRefusedRatherThanDefaulted(): Promise
 }
 
 /**
- * A scan that has been asked for and has not started is not a scan that has finished.
- *
- * `EditorFileSystem.scan()` queues rather than runs, so for the first frames after asking, both
- * flags the engine offers are false and a poll reads the scan as over. Downstream: a rescan of a
- * 376-class project answered `ok: true` 296ms in, and the editor then wrote its own stale class
- * list over the cache that had just been corrected. The loss surfaced an hour later in a separate
- * engine as an unknown identifier in a file nobody had touched. Measured here for comparison, a
- * headless editor of 400 scripts takes 1619ms and says so honestly, which is why the fault needs
- * an editor slow enough to be answering something else and cannot be reproduced by waiting.
- *
- * So the editor says `pending` and this is the half that reads it. A fixture editor holds the scan
- * un-started for three polls with every flag the engine has reading false, which is exactly the
- * state that used to answer "finished".
+ * A scan asked for and not yet started is not a finished scan.
+ * `EditorFileSystem.scan()` queues, so for the first frames both engine flags read false. The editor
+ * says `pending` and this reads it. A fixture holds the scan un-started for three polls.
  */
 export async function testAScanThatHasNotStartedIsNotFinished(): Promise<void> {
   const port = await reservePort();
@@ -578,8 +524,6 @@ export async function testAScanThatHasNotStartedIsNotFinished(): Promise<void> {
       if (tool === 'rescan_filesystem') {
         polls += 1;
       }
-      // Three polls of "asked for, not started", then finished. Every flag the engine itself
-      // offers reads false throughout, which is what made this indistinguishable from over.
       const result =
         tool === 'rescan_filesystem'
           ? { ok: true, scanning: false, importing: false, pending: polls <= 4 }
@@ -616,14 +560,8 @@ export async function testAScanThatHasNotStartedIsNotFinished(): Promise<void> {
 }
 
 /**
- * A rescan waits out the editor's own scan or import rather than starting a second one over it.
- *
- * Downstream, 194 files were written and the editor had begun importing them when editor_rescan
- * asked for a scan: the editor logged "Task 'reimport' already exists" and two conditions from its
- * progress dialog, and the answer said nothing of the import in progress. The fixture editor
- * imports for a while and declines a scan asked for meanwhile, as the addon now does. Three
- * rescans: one with the editor already importing, one where it begins between the server's look
- * and its request, and one with it idle.
+ * A rescan waits out the editor's own scan or import rather than starting a second one.
+ * The fixture editor imports for a while and declines a scan asked for meanwhile, as the addon does.
  */
 export async function testARescanWaitsOutTheEditorsImport(): Promise<void> {
   const port = await reservePort();
@@ -645,7 +583,6 @@ export async function testARescanWaitsOutTheEditorsImport(): Promise<void> {
     let busyUntil = 0;
     let beginsOnTheNextAsk = false;
     const scans = { started: 0, askedWhileBusy: 0 };
-    /** The answer to a scan asked for: refused while the editor imports, started otherwise. */
     const answerAScanAsked = (): Record<string, unknown> => {
       if (beginsOnTheNextAsk) {
         beginsOnTheNextAsk = false;
@@ -728,14 +665,9 @@ export async function testARescanWaitsOutTheEditorsImport(): Promise<void> {
 }
 
 /**
- * A rescan answers once the editor has settled, not on the first moment it looks idle.
- *
- * Downstream, after 698 files were rewritten, a rescan answered finished in 1.5s while the one
- * changed file was still on its old import, and the editor's own scan of it began straight after.
- * What a scan finds is imported after the scan stops reporting itself. The fixture editor scans,
- * goes quiet for a moment, then imports what it found. The rescan has to wait out the import. The
- * first ask is declined with every flag false, as the addon says when the editor's previous
- * scan is still to be joined and `scan()` did nothing.
+ * A rescan answers once the editor has settled, not the first moment it looks idle.
+ * What a scan finds is imported after the scan stops reporting itself. The first ask is declined
+ * with every flag false, as the addon does while the previous scan is still to be joined.
  */
 export async function testARescanWaitsForTheEditorToSettle(): Promise<void> {
   const port = await reservePort();
@@ -755,8 +687,6 @@ export async function testARescanWaitsForTheEditorToSettle(): Promise<void> {
     });
 
     let asks = 0;
-    // When the scan the rescan asked for started: scanning for 300ms from then, quiet for 200ms,
-    // then importing what it found until 1100ms.
     const scan: { startedAt: number | null } = { startedAt: null };
     const IMPORT_ENDS_MS = 1100;
     const state = (): { scanning: boolean; importing: boolean } => {
@@ -815,13 +745,9 @@ export async function testARescanWaitsForTheEditorToSettle(): Promise<void> {
 }
 
 /**
- * A rescan answers once the scan it asked for has completed, which the editor's flags do not say.
- *
- * A threaded scan stops reporting itself when its thread finishes, and what it found is imported
- * when the thread is joined, a frame or more later and longer in an editor in the background.
- * Downstream, after 211 glTF scenes changed, a rescan answered in 1.9s and the editor then showed
- * importing, with every scene still on its old hash. The fixture editor scans, then shows idle
- * flags for longer than the settle window, then imports, and only then counts the scan completed.
+ * A rescan answers once the scan it asked for has completed, which the flags do not say.
+ * A threaded scan stops reporting when its thread finishes, and what it found is imported at the
+ * join, a frame or more later. The fixture shows idle flags past the settle window, then imports.
  */
 export async function testARescanWaitsForItsScanToComplete(): Promise<void> {
   const port = await reservePort();
@@ -840,7 +766,6 @@ export async function testARescanWaitsForItsScanToComplete(): Promise<void> {
       socket.once('error', reject);
     });
 
-    // Scanning for 300ms, idle flags until 1200ms, importing until 1600ms, completed from then.
     const COMPLETED_MS = 1600;
     const scan: { startedAt: number | null } = { startedAt: null };
     const state = (): { scanning: boolean; importing: boolean; scansCompleted: number } => {
@@ -896,14 +821,8 @@ export async function testARescanWaitsForItsScanToComplete(): Promise<void> {
 
 /**
  * An idle editor slow to say so is not a scan, and the scan a rescan starts is looked at.
- *
- * Seen on CI: a check the server had already given up on held an idle editor's main thread for close
- * to a minute, and the rescan behind it waited thirty seconds for scan_status to come back idle. That
- * was its whole budget, so the scan it then started, over in under a second, was never looked at,
- * and the answer said the editor was still scanning. The fixture editor first answers its first
- * scan_status, idle, after longer than the whole wait, and scans for a moment once asked, which
- * needs the slow answer kept off the budget. Then it answers the start of the scan after the wait
- * has run out, with the scan already over, which needs the scan looked at once however late it is.
+ * A slow first scan_status must stay off the wait budget, and the scan started after the budget
+ * has run out must still be looked at once, however late.
  */
 export async function testARescanCountsNoSlowAnswerAsScanning(): Promise<void> {
   const port = await reservePort();
@@ -924,8 +843,7 @@ export async function testARescanCountsNoSlowAnswerAsScanning(): Promise<void> {
 
     const WAIT_MS = 2000;
     const SLOW_MS = 2400;
-    // Which answer is slow, armed for one rescan at a time: editor_status asks scan_status too, while
-    // the fixture waits for the editor to be known.
+    // Armed for one rescan at a time: editor_status asks scan_status too.
     let slow: 'scan_status' | 'start' | null = null;
     let scanningMs = 0;
     let completed = 5;
@@ -937,7 +855,6 @@ export async function testARescanCountsNoSlowAnswerAsScanning(): Promise<void> {
       }
       return { scanning: scan !== null, importing: false, scansCompleted: completed };
     };
-    /** The answer to one call and how long the editor holds it back. */
     const answerAfterADelay = (
       tool: string,
       args: Record<string, unknown>,
@@ -1034,19 +951,8 @@ export async function testARescanCountsNoSlowAnswerAsScanning(): Promise<void> {
 
 /**
  * A game is not started against a class cache the editor is about to rewrite.
- *
- * Downstream, a formatter rewrote a few scripts, the editor scanned them, and a start a few seconds
- * later booted a game that resolved no global class: 95 "Could not find type" errors, a grey window,
- * and a cache that read whole straight afterwards. Measured on 4.7.2, the editor writes the cache a
- * frame after it stops reporting the scan, so the dangerous moment is both the scan and the frame
- * after it.
- *
- * A fixture editor on the project reports a scan for a while, then says it finished just now, and
- * writes a marked cache well after that, where the editor's own write would land. The game reads
- * the cache as it boots and says whether the mark is there, so what is asserted is the thing that
- * failed downstream: the game read the cache the scan wrote, not the one before it. Then the same
- * editor long idle, which must not hold a start at all, and one that never finishes, which starts
- * with a note rather than waiting for ever.
+ * The editor writes the cache a frame after it stops reporting the scan, so both the scan and the
+ * frame after it are dangerous. The game reports whether it read the cache the scan wrote.
  */
 export async function testAStartWaitsOutTheEditorsScan(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -1058,8 +964,6 @@ export async function testAStartWaitsOutTheEditorsScan(): Promise<void> {
     return;
   }
   const port = await reservePort();
-  // Twice the longest scan a finite case below runs, about three seconds when every scan question is
-  // answered late, so the endless case is the only one that waits it out.
   const scanWait = 6_000;
   const server = new ServerProcess({
     env: {
@@ -1091,13 +995,9 @@ export async function testAStartWaitsOutTheEditorsScan(): Promise<void> {
         '[node name="Main" type="Node"]\nscript = ExtResource("1")\n',
     );
     mkdirSync(join(project, '.godot'), { recursive: true });
-    // The cache from before any scan here, dated a minute back: rewriting it just before a check
-    // would make it newer than the scan the check is told about, which is the editor's own write
-    // and not the file it replaces.
-    // The editor saves the cache to a file beside it and renames that over it, so the server never
-    // reads one half written. Bun's writeFileSync writes over the old text and cuts it to length
-    // after: a server reading in between, just after the file's time moved, read the new start and
-    // the old classes behind it, so a class the write dropped read as still held.
+    // The cache from before any scan, dated a minute back, so it is older than the scan told of.
+    // The editor writes to a file beside it and renames over it, so a server never reads a half
+    // write. Bun's writeFileSync cuts to length after writing and would show one.
     const editorSaves = (content: string): void => {
       assert.ok(writeWhole(cache, content), 'the fixture editor should have written the class cache');
     };
@@ -1117,20 +1017,12 @@ export async function testAStartWaitsOutTheEditorsScan(): Promise<void> {
       socket.once('error', reject);
     });
 
-    // What the fixture editor says about its scan, set by each case below, and how long it takes to
-    // say it: an answer read the moment it is written, a moment after it was asked for.
     let scanning: () => boolean = () => false;
     let finishedAt = Date.now() - 60_000;
     let answersAfterMs = 0;
-    // When the server first asked about the scan in the call under way, which is on its own clock
-    // rather than this one's: a request takes a while to reach it, a loaded machine a while longer.
     const scanAsked: { first: number | null } = { first: null };
-    // A scan lasting this long from that first question, or null for one set on this clock. The end
-    // of a scan and the editor's write after it are both placed from the question: with the end
-    // placed from here before the request went, the write landed later than the end by as long as
-    // the request took to arrive, and once that passed half a second the write fell outside the
-    // two seconds the server waits for one after a scan. The server stopped at that deadline, 2505ms
-    // in on a loaded runner, and compared against the cache the editor was about to replace.
+    // A scan lasting this long from the first question, or null for one set on this clock. The end
+    // and the editor's write are placed from the question, so a slow request does not shift them.
     let scanLastsMs: number | null = null;
     const scanFor = (ms: number): void => {
       scanAsked.first = null;
@@ -1177,10 +1069,7 @@ export async function testAStartWaitsOutTheEditorsScan(): Promise<void> {
     }
     assert.ok(knows, 'the fixture editor should have reached the server, or this proves nothing');
 
-    // The editor's write, [param afterMs] after the server's first question about the scan in the
-    // call made next. Timed from here instead, a request slow to arrive had the server wait correctly
-    // up to the write and still report less than the step asked for: 1336ms against 1400, twice in a
-    // day on a loaded machine.
+    // Timed from the server's first question, not from here, so a slow request does not shorten the wait.
     const editorWritesAfter = (afterMs: number, content: string): Promise<void> => {
       scanAsked.first = null;
       return (async (): Promise<void> => {
@@ -1203,8 +1092,8 @@ export async function testAStartWaitsOutTheEditorsScan(): Promise<void> {
       return { answer: parseTextContent(response), said: textOf(response) ?? '' };
     };
 
-    // A scan for a second, then over, and the cache written a second and a half after that: later
-    // than a headless game takes to reach _ready, so a start that did not wait reads the old file.
+    // The write lands later than a headless game takes to reach _ready, so a start that did not wait
+    // reads the old file.
     scanFor(1_000);
     const writing = editorWritesAfter(2_500, WRITTEN_AFTER_THE_SCAN);
     const waited = await check();
@@ -1225,8 +1114,7 @@ export async function testAStartWaitsOutTheEditorsScan(): Promise<void> {
       `a scan that finished needs no note: ${waited.said}`,
     );
 
-    // A scan that ended a moment before the start was asked for, so the start never sees it
-    // running, with the write still to come. Only the time since it finished says to wait.
+    // The scan ended before the start was asked for, so only the time since it finished says to wait.
     cacheBeforeTheScan();
     scanning = () => false;
     finishedAt = Date.now() - 200;
@@ -1241,7 +1129,6 @@ export async function testAStartWaitsOutTheEditorsScan(): Promise<void> {
       `a scan that has just finished is waited for too, write and all: ${unseen.said}`,
     );
 
-    // Long idle: the cache written well after the last scan, so nothing to wait for.
     scanning = () => false;
     finishedAt = Date.now() - 60_000;
     const idle = await check();
@@ -1252,9 +1139,7 @@ export async function testAStartWaitsOutTheEditorsScan(): Promise<void> {
       `and an editor that is not scanning holds nothing up: ${idle.said}`,
     );
 
-    // A class cache rebuilt during a scan, which the editor's own write would land over a moment
-    // later with whatever list it holds. The rebuild waits for that write and goes after
-    // it, so the file left behind is the rebuild's.
+    // The editor's write lands over a rebuild made during a scan, so the rebuild waits and goes after it.
     cacheBeforeTheScan();
     scanFor(1_000);
     const editorWrites = editorWritesAfter(2_500, WRITTEN_AFTER_THE_SCAN);
@@ -1275,7 +1160,6 @@ export async function testAStartWaitsOutTheEditorsScan(): Promise<void> {
       `and say it waited: ${textOf(rebuilt)}`,
     );
 
-    // Any other engine started on the project, which resolves the same classes as it boots.
     cacheBeforeTheScan();
     scanFor(1_000);
     const listWrite = editorWritesAfter(1_500, WRITTEN_AFTER_THE_SCAN);
@@ -1291,9 +1175,7 @@ export async function testAStartWaitsOutTheEditorsScan(): Promise<void> {
       `a headless operation waits for the scan and its write as well: ${textOf(listed)}`,
     );
 
-    // A class the last rebuild listed and the editor's write leaves out. The rebuild compares the
-    // cache with what it wrote last time to say the editor dropped something, and that reading has
-    // to be of the cache the editor wrote, so it is taken after the wait rather than before it.
+    // The rebuild compares the cache with its own last write, so it reads the cache after the wait.
     const keeper = join(project, 'keeper.gd');
     writeFileSync(keeper, 'class_name Keeper\nextends Node\n');
     const twoMinutesAgo = new Date(Date.now() - 120_000);
@@ -1306,11 +1188,8 @@ export async function testAStartWaitsOutTheEditorsScan(): Promise<void> {
       { name: 'project_import', arguments: { projectPath: project, op: 'refresh_classes' } },
       ENGINE_CALL_TIMEOUT_MS,
     );
-    // With the editor slow to answer, as a loaded machine makes it: a second and a half for each
-    // question. The end of the scan was placed from when the question went, so a second and a half
-    // too early, and the cache the rebuild above had just written landed after that estimate and
-    // passed for the editor's write. The loss below was then compared against the file the editor
-    // was about to replace, and went unreported.
+    // A slow editor, a second and a half per question: the end of the scan was placed from when the
+    // question went, so the rebuild's own write passed for the editor's and the loss went unreported.
     scanFor(1_000);
     answersAfterMs = 1_500;
     const dropping = editorWritesAfter(2_500, EMPTY);
@@ -1335,7 +1214,6 @@ export async function testAStartWaitsOutTheEditorsScan(): Promise<void> {
       ENGINE_CALL_TIMEOUT_MS,
     );
 
-    // The import pass, an engine of its own that writes the class cache as well.
     cacheBeforeTheScan();
     const importScanEnds = Date.now() + 1_000;
     scanning = () => Date.now() < importScanEnds;
@@ -1353,8 +1231,7 @@ export async function testAStartWaitsOutTheEditorsScan(): Promise<void> {
       `the import pass waits for the scan and its write: ${textOf(imported)}`,
     );
 
-    // A gdUnit4 run, whose engine starts on the cache its class rebuild left, and whose answer is
-    // built apart from the rebuild's, so the wait has to be carried across.
+    // A gdUnit4 run builds its answer apart from the rebuild's, so the wait is carried across.
     const gdunit = process.env['GDUNIT4_PATH'];
     if (gdunit && existsSync(join(gdunit, 'bin', 'GdUnitCmdTool.gd'))) {
       cpSync(gdunit, join(project, 'addons', 'gdUnit4'), { recursive: true });
@@ -1393,8 +1270,8 @@ export async function testAStartWaitsOutTheEditorsScan(): Promise<void> {
       console.log('the test run case of the scan regression skipped (GDUNIT4_PATH not set)');
     }
 
-    // A scan that does not end: started anyway, and said. A headless operation waits beside the
-    // game, in the same wait, because its note names another engine and another log.
+    // A scan that does not end is started anyway, and said. A headless operation waits beside the
+    // game in the same wait, because its note names another engine and log.
     cacheBeforeTheScan();
     scanning = () => true;
     const [endless, operation] = await Promise.all([
@@ -1431,21 +1308,9 @@ export async function testAStartWaitsOutTheEditorsScan(): Promise<void> {
 }
 
 /**
- * A rescan asked for the moment an opening editor reaches the bridge finds nothing missing.
- *
- * Downstream, a rescan right after editor_launch open on a project of six hundred classes answered
- * ok false, named every class as brought in, reloaded nearly every script, and sent the caller to
- * restart the editor for fifteen @tool scripts, while the editor's own log held no error. The
- * reading of what the editor holds was taken before the rescan waited out the editor's first scan,
- * and an editor still scanning has not read its files in yet. Reproduced here with fifteen hundred
- * chained classes and the editor's file system cache deleted, which keeps that first scan going
- * after the addon has connected. At three hundred classes with the cache in place the scan was
- * over first and nothing showed.
- *
- * Whether the scan is still going when the rescan arrives is a race between the scan and the
- * addon connecting, and a fast Windows runner finished fifteen hundred first. A project that
- * loses the race has not reached the state this is about, so a bigger one is made and asked again.
- * A broken rescan still fails on whichever attempt reaches it.
+ * A rescan asked the moment an opening editor reaches the bridge finds nothing missing.
+ * The editor's contents must be read after the first scan. The scan races the addon connecting,
+ * so a bigger project is made and asked again when the race is lost.
  */
 export async function testARescanAsTheEditorOpensFindsNothingMissing(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -1483,7 +1348,6 @@ export async function testARescanAsTheEditorOpensFindsNothingMissing(): Promise<
   );
 }
 
-/** One editor opening on [param count] chained classes, and the rescan asked as it connects. */
 async function rescanAsTheEditorOpens(godotPath: string, count: number): Promise<unknown> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-cold-rescan-'));
   const home = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-cold-rescan-home-'));
@@ -1500,7 +1364,6 @@ async function rescanAsTheEditorOpens(godotPath: string, count: number): Promise
       `class_name C${index}\nextends ${index === 0 ? 'RefCounted' : `C${index - 1}`}\n`,
     );
   }
-  // A @tool script naming one of them, which is what the restart advice was given for.
   writeFileSync(join(project, 'tooled.gd'), '@tool\nextends Node\n\nvar held: C1 = null\n');
   const own = { APPDATA: home, LOCALAPPDATA: home, XDG_CONFIG_HOME: home, XDG_DATA_HOME: home };
   const bridgePort = await reservePort();
