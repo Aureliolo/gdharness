@@ -1,11 +1,7 @@
 /**
- * Runs a command and ends it, with everything it started, once it has had its minutes. Exits 124 on
- * the limit, as `timeout` does, and with the command's own code otherwise.
- *
- * A step the runner ends at its own limit keeps no log on Windows, so CI ends the run a little
- * before, from outside the run's event loop. This is a program of the repository rather than a
- * shell's `timeout`, so the step keeps the shell the rest of the job uses: a Git Bash step starts
- * its programs from the msys runtime, where the tests of unreadable and held files failed.
+ * Runs a command and ends it, with everything it started, after its minutes. Exits 124 on the limit,
+ * as `timeout` does. CI ends the run first, since a step the runner ends keeps no log on Windows. Not
+ * a shell's `timeout`, which under Git Bash starts programs from the msys runtime and fails the tests.
  */
 import { spawnHidden, spawnSyncHidden } from '../src/spawn.js';
 
@@ -23,7 +19,6 @@ const child = spawnHidden(command, args, {
 });
 let limited = false;
 
-/** Ends [param child] and everything below it. */
 function endTree(): void {
   if (child.pid === undefined) {
     return;

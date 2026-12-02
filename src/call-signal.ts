@@ -1,25 +1,15 @@
 /**
- * The abort signal of the tool call being answered, and its way of saying it is still going, for
- * the code that starts an engine on its behalf.
+ * The abort signal of the tool call being answered, for the code that starts an engine on its behalf.
  *
- * A client that stops waiting for a call sends a cancellation, and the SDK turns it into this
- * signal. Nothing read it, so an engine a call had started for itself ran on to its own timeout
- * after nobody was left to read its answer: a test tier cancelled from the client kept its engine
- * for the remaining ten minutes. Held here rather than passed down, because the places that start
- * an engine are several calls below the handler and none of the calls between them has any other
- * use for it.
+ * A cancelled call aborts it, so an engine does not run on to its own timeout. Held here rather than
+ * passed down, since engines start several calls below the handler.
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 
-/** Tells the client how far a call has got, as a message, with a number that only goes up. */
 export type CallProgress = (progress: number, message: string) => void;
 
-/**
- * How long a call has waited for engine slots in all, and what its answer says of that wait, from
- * who held the slots when it first waited: what it was told while waiting went only to a client
- * that asked for progress.
- */
+/** How long a call has waited for engine slots in all, and what its answer says of it, since progress reaches only a client that asked. */
 export interface SlotWaits {
   ms: number;
   said: ((waitedMs: number) => string) | undefined;
@@ -27,19 +17,17 @@ export interface SlotWaits {
 
 /**
  * What the code below a call found that its answer says whichever tool answers, such as a class
- * list the engine could not read. A tool that builds its answer from an operation's fields drops a
- * note put on that operation's payload.
+ * list the engine could not read. A note put on an operation's payload is dropped by a tool that
+ * builds its answer from the operation's fields.
  */
 export interface CallNotes {
   readonly classList: Set<string>;
 }
 
-/** Notes with nothing in them, for a call that has found nothing yet. */
 export function newCallNotes(): CallNotes {
   return { classList: new Set() };
 }
 
-/** The members a call's answer carries for what its code found: none where it found nothing. */
 export function callNotesSaid(notes: CallNotes): Record<string, string> {
   return notes.classList.size === 0 ? {} : { classListNote: [...notes.classList].join(' ') };
 }
@@ -53,26 +41,21 @@ interface Call {
 
 const current = new AsyncLocalStorage<Call>();
 
-/** The message a call of [param tool] and [param op] is sent [param elapsedMs] in. */
 export function stillGoingSaid(tool: string, op: string | null, elapsedMs: number): string {
   const seconds = Math.floor(elapsedMs / 1000);
   const took = seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
   return `${op === null || op === '' ? tool : `${tool} ${op}`} is still going, ${took} in.`;
 }
 
-/** What a call says, and how often, when it has said nothing else for that long. */
 interface StillGoing {
   readonly everyMs: number;
   readonly said: (elapsedMs: number) => string;
 }
 
 /**
- * Runs [param answer] with [param signal] as the call's own, and [param progress] as the way it
- * reports, which is there only when the client asked for progress with a token. Such a call is
- * also sent [param still] whenever it has said nothing for its interval: only the calls that
- * reported for themselves were heard during a long wait, so a game watched for forty-five minutes
- * was cut off at thirty while it was still running. Every wait for an engine slot during the call
- * is added to [param slotWaits], and every note for its answer to [param notes].
+ * Runs [param answer] with [param signal] as the call's own. [param progress] exists only when the
+ * client sent a progress token, and a call silent for its interval is sent [param still], since a long
+ * silence got cut off. Slot waits go to [param slotWaits] and notes to [param notes].
  */
 export async function withCallSignal<T>(
   signal: AbortSignal | undefined,
@@ -130,22 +113,18 @@ function risingOnly(progress: CallProgress): CallProgress {
   };
 }
 
-/** The signal of the call being answered, or undefined outside one. */
 export function callSignal(): AbortSignal | undefined {
   return current.getStore()?.signal;
 }
 
-/** How the call being answered reports progress, or undefined when its client asked for none. */
 export function callProgress(): CallProgress | undefined {
   return current.getStore()?.progress;
 }
 
-/** Where the call being answered adds up its waits for engine slots, or undefined. */
 export function callSlotWaits(): SlotWaits | undefined {
   return current.getStore()?.slotWaits;
 }
 
-/** Where the call being answered keeps the notes its answer says, or undefined outside one. */
 export function callNotes(): CallNotes | undefined {
   return current.getStore()?.notes;
 }

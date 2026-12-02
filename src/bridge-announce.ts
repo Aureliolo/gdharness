@@ -6,16 +6,10 @@ import { isRecord } from './records.js';
 import { writeWholeAsync } from './whole-file.js';
 
 /**
- * Where this server says its editor bridge is, so an editor can find it without anybody having
- * agreed on a port beforehand.
+ * Where this server says its editor bridge is, so an editor can find it without an agreed port.
  *
- * Inside the project rather than under a temporary directory, and that is the whole point. The
- * two sides do not share an environment: this server is started by the harness and the editor by
- * whoever opened it, so a path derived from TMP is a path the two of them spell differently.
- * That cost a session once already, on the runtime's own announcement, and the fallback list it
- * grew is not something to write twice in two languages. The project is the one fact both sides
- * hold, and `.godot` is the directory Godot already keeps its own cache in: gitignored
- * everywhere, and not somewhere an install of ours replaces wholesale.
+ * Inside the project, not under TMP, which the harness and the editor's starter spell differently.
+ * `.godot` is gitignored everywhere and not replaced wholesale by an install of ours.
  */
 export function announcementPath(projectPath: string): string {
   return join(projectPath, '.godot', 'gdharness-bridge.json');
@@ -34,12 +28,7 @@ export interface BridgeAnnouncement {
 /** Raised with the file, so a reader that stops understanding it can say so rather than guess. */
 export const BRIDGE_ANNOUNCE_PROTOCOL = 1;
 
-/**
- * What the announcement for [param projectPath] says, or null when there is not one to read.
- *
- * Null for a file that is missing, unreadable or not the shape this writes, because all three mean
- * the same thing to a caller: nothing here says where a bridge is.
- */
+/** What the announcement says, or null when it is missing, unreadable or the wrong shape. */
 export function readAnnouncement(path: string): BridgeAnnouncement | null {
   try {
     const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'));
@@ -63,7 +52,6 @@ export function readAnnouncement(path: string): BridgeAnnouncement | null {
   }
 }
 
-/** A server announcing itself for a project: which version, and which process. */
 export interface AnnouncedServer {
   readonly version: string;
   readonly pid: number;
@@ -71,12 +59,8 @@ export interface AnnouncedServer {
 
 /**
  * The server [param announcement] describes, when the process under its pid could have written it.
- *
- * [param startedAt] is when the process holding that pid started, or undefined when it is gone or
- * the platform will not say. A pid is handed out again once its holder has gone, so a live process
- * under it is not enough: the one that wrote the announcement started before writing it, which a
- * process that took the number afterwards cannot have done. A second of slack, since some
- * platforms give the start to the second and the announcement carries milliseconds.
+ * [param startedAt] is that process's start, or undefined when gone or unknown. A pid is reused, so
+ * it must predate the announcement, with a second of slack for platforms that report whole seconds.
  */
 export function serverBehind(
   announcement: BridgeAnnouncement,
@@ -93,10 +77,8 @@ export function serverBehind(
 }
 
 /**
- * The server serving [param projectPath] right now, as its own announcement says, or null when no
- * live server has announced itself there. What `upgrade` names as the one a harness is running,
- * rather than the version its config held before, which is only the running one if a reconnect
- * happened in between.
+ * The server serving [param projectPath] right now, as its own announcement says, or null. `upgrade`
+ * names it as the running one, since the version in a harness's config is that only after a reconnect.
  */
 export async function serverServing(projectPath: string): Promise<AnnouncedServer | null> {
   const announcement = readAnnouncement(announcementPath(projectPath));
@@ -106,17 +88,11 @@ export async function serverServing(projectPath: string): Promise<AnnouncedServe
   return serverBehind(announcement, (await startTimesOf([announcement.pid])).get(announcement.pid));
 }
 
-/** Whether the announcement at [param path] is the one this process wrote. */
 function announcementIsOurs(path: string): boolean {
   return readAnnouncement(path)?.pid === process.pid;
 }
 
-/**
- * Writes where this bridge is, and answers the path, or null with a reason on standard error.
- *
- * A failure here is not fatal: without an announcement the editor falls back to the port it was
- * configured with.
- */
+/** Writes where this bridge is. A failure is not fatal: the editor falls back to its configured port. */
 export async function announceBridge(
   projectPath: string,
   bridge: { host: string; port: number; version: string },
@@ -144,11 +120,8 @@ export async function announceBridge(
 }
 
 /**
- * Takes the announcement down. A file left behind names a process the editor will find gone.
- *
- * Only while it is still this process's own. A server that has been replaced still holds the path
- * it once announced at, and the file there now is the replacement's: removing it on the way out
- * would take the live bridge's address with it and leave the editor with nothing to find.
+ * Takes the announcement down, only while it is still this process's own: a replaced server's path
+ * now holds the replacement's file, and removing it would take the live bridge's address with it.
  */
 export function withdrawBridge(path: string | null): void {
   if (path === null || !announcementIsOurs(path)) {

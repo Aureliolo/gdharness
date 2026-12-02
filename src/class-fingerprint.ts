@@ -6,10 +6,8 @@ import { join } from 'node:path';
 const SCRIPT_EXTENSIONS = ['.gd', '.cs'];
 
 /**
- * A digest of what the class rebuild reads: every script under the project outside `.godot`, and
- * `project.godot`, each by relative path, size and modification time. One stat per file and no
- * reads. A wider set than the engine reads only costs a rebuild, so it judges neither `.gdignore`
- * nor what a script declares.
+ * A digest of what the class rebuild reads: every script outside `.godot` and `project.godot`, by
+ * path, size and mtime, with no reads. A wider set than the engine reads only costs a rebuild.
  */
 export async function scriptsFingerprint(projectPath: string): Promise<string> {
   const lines: string[] = [];

@@ -1,11 +1,8 @@
 /**
  * C# compiled by the Windows PowerShell every Windows machine has, for the few Windows calls Node
- * cannot make and the package ships no native code for. The compiled assembly is kept under a name
- * taken from its source, so a changed source compiles anew. A helper the package ships is compiled
- * once per user and source, into the user's cache, and each directory that asks for it gets a copy.
- * A compile costs about 0.7 s of processor time, which a process given a temporary directory of its
- * own would otherwise pay again. Any other helper, and a shipped one whose cache cannot be used, is
- * compiled in the directory that asks.
+ * cannot make. The assembly is named from its source hash. A shipped helper is compiled once per user
+ * and source into the user's cache and copied to each asking directory, since a compile costs about
+ * 0.7 s of processor time. Any other helper, or an unusable cache, compiles in the asking directory.
  */
 
 import { createHash } from 'node:crypto';
@@ -30,16 +27,14 @@ import { cacheHome } from './cache-home.js';
 import { errorCode, errorMessage } from './errors.js';
 import { spawnHidden } from './spawn.js';
 
-/** The folder of the user's cache that holds each source's compiled assembly. */
 const HELPER_STORE = 'helpers';
 
 /**
- * The end of the name of the file beside a cached assembly that holds the assembly's SHA-256. A
- * cached assembly whose bytes do not match it, or that has none, is not used.
+ * The end of the name of the file beside a cached assembly that holds its SHA-256. An assembly
+ * whose bytes do not match it, or that has none, is not used.
  */
 const DIGEST_SUFFIX = '.sha256';
 
-/** How a helper is compiled. */
 export interface HelperKind {
   /** Compiled as a console program, run as itself, rather than a library a Windows PowerShell loads. */
   readonly program?: boolean;
@@ -66,7 +61,6 @@ function writeWhole(path: string, bytes: Buffer | string): void {
   }
 }
 
-/** The cached assembly at [param path], read once, or undefined unless its bytes match its digest. */
 function wholeAssembly(path: string): Buffer | undefined {
   try {
     const bytes = readFileSync(path);
@@ -97,7 +91,6 @@ function replaceStored(stored: string, compiled: string): void {
  */
 export const HELPER_COMPILE_MS = 180_000;
 
-/** Takes the compile lock at [param lock], or says who has it or why it cannot be taken. */
 function claimLock(lock: string): 'mine' | 'taken' | { refused: string } {
   try {
     const held = openSync(lock, 'wx');
@@ -130,7 +123,6 @@ function removedDeadLock(lock: string, budgetMs: number): boolean {
   return false;
 }
 
-/** One C# source compiled on demand, and where its assembly is kept. */
 export class CompiledHelper {
   private readonly named: string;
   private readonly file: string;
@@ -149,21 +141,14 @@ export class CompiledHelper {
     this.digest = sha256(source).slice(0, 16);
   }
 
-  /** Where the compiled assembly is kept, named after its source, so a changed source compiles anew. */
   assembly(directory = tmpdir()): string {
     return join(directory, `${this.file}-${this.digest}.${this.program ? 'exe' : 'dll'}`);
   }
 
   /**
-   * Puts the assembly into [param directory] unless it is there, from the user's cache or by
-   * compiling, and answers null once it is, or why it is not. One process does so at a time: the
-   * rest wait for its assembly, or with [param wait] false go on without it, which is what a server
-   * starting up does.
-   *
-   * Apart from whatever needs it, because the desktop helper used to be compiled inside the first
-   * start. The first start on a fresh Windows CI runner compiled for longer than the start was
-   * given, the keeper ended the helper with the compile half done, and the next start paid for it
-   * again: 35 seconds to a game's announcement where the start after it took five.
+   * Puts the assembly into [param directory] unless it is there, and answers null once it is, or why
+   * not. One process at a time: the rest wait, or with [param wait] false go on without it. Kept apart
+   * from whatever needs it, since a compile inside a first start overran it on a fresh Windows CI runner.
    */
   async ensure(directory = tmpdir(), budgetMs = HELPER_COMPILE_MS, wait = true): Promise<string | null> {
     if (!isAbsolute(directory)) {
@@ -199,11 +184,9 @@ export class CompiledHelper {
   }
 
   /**
-   * Puts the assembly at [param assembly]. A cached helper gets a copy of the one the user's cache
-   * keeps for this source, compiled there first if it is not. A copy, so a program run from
-   * [param directory] is its own file. Where the cache cannot be used, or holds an assembly whose
-   * bytes are not the ones compiled there, the assembly is compiled in [param directory], and a bad
-   * one in the cache is replaced with it.
+   * Puts the assembly at [param assembly], as a copy of the user's cache entry (compiled there first
+   * if absent) so a program run from [param directory] is its own file. If the cache is unusable or
+   * holds different bytes, it compiles in [param directory] and replaces a bad cache entry.
    */
   private async compile(directory: string, assembly: string, budgetMs: number): Promise<string | null> {
     const until = Date.now() + budgetMs;

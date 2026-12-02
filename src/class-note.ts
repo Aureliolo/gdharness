@@ -4,40 +4,29 @@ import { asParams, readArray, readNumber, readString } from './tool-args.js';
 import { changeWholeAsync } from './whole-file.js';
 
 /**
- * What a server learned about a project's class cache and the editor writing it, kept in the
- * project so the next server on it starts knowing.
- *
- * Facts about an editor that outlives the server. What the last rebuild left in the cache is what
- * tells a class the files gained from one the editor wrote out, and the editor whose scan or save
- * wrote a shorter list than the file is the one a rescan cannot teach. The server that measured
- * either is replaced at every reconnect, which is exactly when a stale editor has been up for
- * hours. Held in memory alone, every replacement offered that editor the rescan again until it saw
- * the loss for itself.
+ * What a server learned about a project's class cache and its editor, kept in the project so the
+ * next server starts knowing. The editor outlives the server, which is replaced at every reconnect.
  */
 interface ClassNote {
-  /** The classes the cache held after the last rebuild a server ran. */
   readonly rebuiltWith: readonly string[];
   /**
-   * What the last rebuild read and wrote, as digests of the project's scripts and of the cache
-   * file, so the next rebuild over the same files and the same cache can be skipped.
+   * What the last rebuild read and wrote, as digests of the scripts and of the cache file, so a
+   * repeat rebuild can be skipped.
    */
   readonly rebuiltFrom?: RebuiltFrom;
   /**
-   * The editor whose last scan or save wrote the cache shorter than the file, by pid, or null
-   * for one that never said its pid. Absent when no loss has been seen on this project.
+   * The editor whose last scan or save wrote the cache shorter than the file, by pid, or null for
+   * one that never said its pid. Absent when no loss has been seen.
    */
   readonly shortListEditorPid?: number | null;
   /**
    * The classes an editor could not see before a scan whose end no server saw, by that editor's
-   * pid. The scan may have brought them in after the rescan stopped waiting, and the scripts naming
-   * them stay compiled as the editor compiled them without them until each is reloaded. The next
-   * rescan of the same editor does that, which it otherwise would not, since by then the editor
-   * sees the classes and nothing marks them as new.
+   * pid. Scripts naming them stay compiled without them until reloaded, which the next rescan of
+   * that editor does, since by then nothing marks the classes as new.
    */
   readonly unseenBeforeAnUnfinishedScan?: UnfinishedScan;
 }
 
-/** The digests a rebuild left behind. */
 interface RebuiltFrom {
   readonly scripts: string;
   readonly cache: string;
@@ -49,12 +38,10 @@ interface UnfinishedScan {
   readonly classes: readonly string[];
 }
 
-/** Beside the other notes, in the project's own `.godot`. */
 export function classNotePath(projectPath: string): string {
   return join(projectPath, '.godot', 'gdharness-classes.json');
 }
 
-/** The note as written, or null for a file that is missing, unreadable or not this shape. */
 export function readClassNote(projectPath: string): ClassNote | null {
   try {
     return classNoteIn(readFileSync(classNotePath(projectPath), 'utf8'));
@@ -63,7 +50,6 @@ export function readClassNote(projectPath: string): ClassNote | null {
   }
 }
 
-/** The note [param text] holds, or null for no text or one that is not this shape. */
 function classNoteIn(text: string | null): ClassNote | null {
   try {
     const fields = asParams(JSON.parse(text ?? ''));
@@ -107,22 +93,16 @@ function unfinishedScanIn(value: unknown): UnfinishedScan | null {
 }
 
 /**
- * Replaces the note of [param projectPath] with what [param change] makes of the note as it is when
- * the update's turn comes, or leaves it when that is null. Updates of one project run one after the
- * other: each reads the note after the one before it has written, since a write that waits on a
- * reader leaves the next to read the note as it was and write over the change.
- *
- * Written whole, since the next server reads it while this one may be writing. A project that
- * cannot be written into is forgotten again, and a note that cannot be read leaves the call as it
- * is, without a throw.
+ * Replaces the note of [param projectPath] with what [param change] makes of it, or leaves it when
+ * that is null. Updates of one project run in turn so none overwrites another's change. Written whole,
+ * since the next server may read it mid-write. A note that cannot be read or written does not throw.
  */
 export async function updateClassNote(
   projectPath: string,
   change: (note: ClassNote | null) => ClassNote | null,
 ): Promise<void> {
   const path = classNotePath(projectPath);
-  // The next server learns it afresh when the write does not land, which is what it did before
-  // there was a note.
+  // The next server learns it afresh when the write does not land.
   try {
     await changeWholeAsync(path, (text) => {
       const changed = change(classNoteIn(text));

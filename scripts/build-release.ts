@@ -15,10 +15,8 @@ async function buildBundledEntrypoint(sourceName: string, outputName: string): P
     entrypoints: [path.join(sourceRoot, sourceName)],
     outdir: buildRoot,
     naming: outputName,
-    // Node, because `npx gdharness` is how every harness spawns a server and npx is Node. The
-    // bundle runs under both: the embedded `ws` serves the editor socket on Node and on Bun,
-    // which test/node-runtime.ts holds to, since an earlier Bun could not and the workaround for
-    // that was targeting Bun and shipping something npx could not start.
+    // Node, because `npx gdharness` is how every harness spawns a server. test/node-runtime.ts holds
+    // the bundle to running under Node as well as Bun.
     target: 'node',
     format: 'esm',
     packages: 'bundle',
@@ -51,8 +49,8 @@ await rm(buildRoot, { recursive: true, force: true });
 await mkdir(buildRoot, { recursive: true });
 
 await buildBundledEntrypoint('cli.ts', 'cli.js');
-// Its own bundle beside cli.js, which starts it with Node: the launcher and keeper that leave
-// what the server starts outside the server's process tree.
+// Its own bundle, which cli.js starts with Node, so what the server starts lives outside the
+// server's process tree.
 await buildBundledEntrypoint('keeper.ts', 'keeper.js');
 
 for (const sourcePath of await collectTypeScriptEntries(sourceRoot)) {
@@ -95,17 +93,12 @@ await cp(path.join(addonPackage, 'LICENSE'), path.join(buildRoot, PREBUILDS_FOLD
 syncSharedGdscript(path.join(sourceRoot, 'godot'));
 await cp(path.join(sourceRoot, 'godot'), path.join(buildRoot, 'godot'), { recursive: true });
 
-// node, though the bundles are built by Bun and neither of them touches a Bun-only API. The
-// shebang is what a package runner hands the file to, and `npx -y gdharness@X`, which is the
-// line on every page of the documentation, is Node: naming bun there asked a Node machine for a
-// runtime it has no reason to own, and the line answered "bun: No such file or directory". The
-// other direction costs nothing, measured rather than assumed: bunx runs a node-shebang bin
-// under Bun's own runtime on a machine with no Node on it at all.
+// node, not bun: `npx -y gdharness@X` runs on machines that may have no Bun, and bunx runs a
+// node-shebang bin under Bun anyway.
 const SHEBANG = '#!/usr/bin/env node\n';
 
-// Replaced rather than prepended. The bundler carries the entry file's own shebang into the
-// bundle, so a prepend leaves two, and the second one wins nothing and reads as a mistake. What
-// the published file starts with is a packaging decision either way, not the source's.
+// Replaced rather than prepended: the bundler carries the entry's own shebang over, so a prepend
+// leaves two.
 for (const executable of ['cli.js']) {
   const executablePath = path.join(buildRoot, executable);
   const contents = await readFile(executablePath, 'utf8');

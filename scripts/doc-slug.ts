@@ -8,7 +8,6 @@ const ENTITIES: Readonly<Record<string, string>> = {
   apos: "'",
 };
 
-/** The text a reader sees in [param html], one heading's rendered inline markup. */
 function textOf(html: string): string {
   // Until none is left, since removing one tag can join the pieces of another: <<b>i>.
   let bare = html;
@@ -32,16 +31,13 @@ function textOf(html: string): string {
 }
 
 /**
- * The ids the headings of one page get, which follow GitHub's rule so a link that works in GitHub's
- * rendering and in markdownlint works on the site too: the rendered text lowercased, every character
- * but a letter, mark, number, underscore, space or hyphen dropped, each space made a hyphen, and
- * `-1`, `-2` added to a heading whose id an earlier heading took.
+ * The ids the headings of one page get, following GitHub's rule so a link that works there and in
+ * markdownlint works on the site. A repeat gets `-1`, `-2` added.
  */
 export class HeadingIds {
   private readonly taken = new Set<string>();
   private readonly repeats = new Map<string, number>();
 
-  /** The id of the next heading, whose rendered inline markup is [param html]. */
   next(html: string): string {
     const base = textOf(html)
       .toLowerCase()
@@ -59,7 +55,6 @@ export class HeadingIds {
   }
 }
 
-/** The ids the headings of [param markdown] get, in order. */
 export function headingIdsOf(markdown: string): string[] {
   const ids = new HeadingIds();
   return marked

@@ -1,13 +1,9 @@
 /**
  * What the engine knows about the project's `class_name` declarations, against what is on disk.
  *
- * Godot fixes its list of global classes when it starts and refreshes it only on a filesystem
- * scan, and the editor writes the list it is holding back over
- * `.godot/global_script_class_cache.cfg`. A game launched in between cannot resolve a class
- * written since, and dies at its first screen on "Could not find type":
- * https://github.com/godotengine/godot/issues/42786.
- *
- * Read from files, never from an engine, because this is asked before every run.
+ * Godot fixes its global class list at start and the editor writes it back over
+ * `.godot/global_script_class_cache.cfg`, so a game launched in between dies on "Could not find type":
+ * https://github.com/godotengine/godot/issues/42786. Read from files, since it is asked before every run.
  */
 
 import { existsSync, statSync } from 'node:fs';
@@ -19,24 +15,16 @@ import { isRecord } from './records.js';
 import { readWhole, readWholeAsync } from './whole-file.js';
 
 /**
- * What a `class_name` line looks like, including the annotations that may share it.
- *
- * `@abstract class_name X` is one line in Godot 4.5 and later, and `@tool` and `@icon("...")` sit
- * there too. Anchoring on `class_name` alone read every one of those as not a declaration: a
- * project with gdUnit4 in it had 23 abstract classes reported as declared nowhere, and the answer
- * told the caller to restart the editor to drop them. They were all on disk.
- *
- * The same shape as the engine-side scanner in `operations/class_cache.gd`, which strips
- * annotations before looking, and which is why the cache itself was never short of them: the
- * reading that writes the file was right and the reading that reports on it was not.
+ * What a `class_name` line looks like, including the annotations that may share it: `@abstract
+ * class_name X` is one line in Godot 4.5 and later, and `@tool` and `@icon("...")` sit there too.
+ * The same shape as the engine-side scanner in `operations/class_cache.gd`.
  */
 const DECLARATION = /^(?:@[a-z_]+(?:\([^)\n]*\))?\s+)*class_name\s+([A-Za-z_][A-Za-z0-9_]*)/m;
 
 /**
- * A `@tool` annotation, alone on its line or among the annotations sharing one, the way
- * [DECLARATION] reads them: `@icon("res://i.svg") @tool class_name Foo` is a tool script. Read at
- * the start of the line alone, that one would pass for an ordinary script and be reloaded from
- * inside a call, which is what the test exists to prevent.
+ * A `@tool` annotation, alone on its line or among the annotations sharing one, as [DECLARATION]
+ * reads them. Read at the line start alone, `@icon("res://i.svg") @tool class_name Foo` would pass
+ * for an ordinary script and be reloaded from inside a call.
  */
 const TOOL = /^[ \t]*(?:@[a-z_]+(?:\([^)\n]*\))?[ \t]+)*@tool\b/m;
 
@@ -46,12 +34,8 @@ export function isToolScript(source: string): boolean {
 }
 
 /**
- * Every `class_name` declared under the project, to the scripts declaring it in the engine's scan
- * order. More than one is a project error the engine reports in every script but the one it keeps.
- *
- * A directory holding a `.gdignore` is stepped over, because the engine steps over it: nothing
- * inside is imported and no declaration in there is ever a global class. Counting them makes a
- * correct project look like one whose editor has gone blind, every time it is asked.
+ * Every `class_name` declared under the project, to its scripts in the engine's scan order. A
+ * directory holding a `.gdignore` is stepped over, as the engine does.
  */
 export function classDeclarers(projectPath: string): Map<string, string[]> {
   const declarers = new Map<string, string[]>();
@@ -76,9 +60,8 @@ export function declaredClasses(projectPath: string): Map<string, string> {
 interface DeclaredClass {
   readonly path: string;
   /**
-   * The class it extends: a project class, an engine class, or as written when it names neither,
-   * such as an inner class. A base script with no class_name is passed through to what that script
-   * extends, since only a named class can stand in an inheritance line.
+   * The class it extends: a project class, an engine class, or as written when it names neither. A
+   * base script with no class_name is passed through to what that script extends.
    */
   readonly extends: string;
   readonly abstract: boolean;
@@ -88,8 +71,7 @@ const ABSTRACT_HEADER = /^((?:@[\p{L}_][\p{L}\p{N}_]*(?:\([^)]*\))?\s+)*)(?:clas
 
 /**
  * Every class_name declared under the project, as [method declaredClasses] finds them, with what
- * each extends and whether it is abstract, read from the scripts for the reason the names are: the
- * class cache lags them.
+ * each extends and whether it is abstract, read from the scripts because the class cache lags them.
  */
 export function declaredClassLines(projectPath: string): Map<string, DeclaredClass> {
   const sources = new Map<string, string>();
@@ -138,16 +120,13 @@ export function declaredClassLines(projectPath: string): Map<string, DeclaredCla
   return lines;
 }
 
-/** The `class_name` [param source] declares, or null. */
 export function declaredClassOf(source: string): string | null {
   return DECLARATION.exec(source)?.[1] ?? null;
 }
 
 /**
- * Every script under the project the engine would import, handed to [param each] as its `res://`
- * path and its source. A directory holding a `.gdignore` or a `project.godot` of its own is stepped
- * over, as the engine steps over it. Every path the engine scans, behind a link too.
- * [method scriptsInside] is the list for a reader of the project.
+ * Every script the engine would import, handed to [param each] as its `res://` path and source. A
+ * directory with a `.gdignore` or its own `project.godot` is skipped, links are followed.
  */
 export function eachScript(projectPath: string, each: (script: string, source: string) => void): void {
   for (const folder of walkProject(projectPath, { withOurs: true }).folders) {
@@ -192,17 +171,10 @@ export interface NamingScript {
 }
 
 /**
- * The project's scripts whose code names any of [param classes], other than the ones declaring
- * them, in order of path.
+ * The project's scripts whose code names any of [param classes], other than their declarers, by path.
  *
- * What an editor compiled from one of these while it could not resolve the class stays compiled
- * that way after a scan brings the class in: the scan updates what the editor knows about files,
- * not what it has already built from them. A script extending a new base class went on reporting
- * "Could not find base class" after a rescan had picked the class up, until it was reloaded.
- *
- * Code only, with comments and strings taken out, because what is found here gets reloaded: a
- * comment in the editor addon's tool executor that began with the word "Settings" had that script
- * reloaded while it was running the call, and the editor died of it on Linux.
+ * Code only, comments and strings taken out, because what is found gets reloaded: a comment with the
+ * word "Settings" once got the editor addon's tool executor reloaded mid-call and killed the editor.
  */
 export function scriptsNaming(projectPath: string, classes: readonly string[]): NamingScript[] {
   const named = new Map(classes.map((name) => [name, '']));
@@ -221,11 +193,9 @@ export function scriptsNaming(projectPath: string, classes: readonly string[]): 
 }
 
 /**
- * The project's scripts declaring any of [param classes], in order of path: what a script naming
- * one is compiled against, so they are reloaded before it. Godot keeps a parse of each script for
- * others to resolve its class through, and a script declaring a renamed class still answered with
- * the old name from that parse, so a script naming the new one failed on "Could not find class" in
- * it until the declaring script was reloaded.
+ * The project's scripts declaring any of [param classes], in order of path, which are reloaded
+ * before a script naming one. Godot keeps a parse of each script for others to resolve its class
+ * through, and a renamed class stays on its old name there until the declaring script is reloaded.
  */
 export function scriptsDeclaring(projectPath: string, classes: readonly string[]): NamingScript[] {
   const named = new Set(classes);
@@ -239,12 +209,10 @@ export function scriptsDeclaring(projectPath: string, classes: readonly string[]
   return declaring.toSorted((a, b) => a.script.localeCompare(b.script));
 }
 
-/** The classes the cache lists, with the path each is recorded at, or null when there is none. */
 export function cachedClasses(projectPath: string): Map<string, string> | null {
   return classesIn(readWhole(classCachePath(projectPath)));
 }
 
-/** {@link cachedClasses} for a caller on the event loop. */
 export async function cachedClassesAsync(projectPath: string): Promise<Map<string, string> | null> {
   return classesIn(await readWholeAsync(classCachePath(projectPath)));
 }
@@ -272,7 +240,6 @@ export function cachedEntries(projectPath: string): Map<string, string> | null {
   return entriesIn(readWhole(classCachePath(projectPath)));
 }
 
-/** {@link cachedEntries} for a caller on the event loop. */
 export async function cachedEntriesAsync(projectPath: string): Promise<Map<string, string> | null> {
   return entriesIn(await readWholeAsync(classCachePath(projectPath)));
 }
@@ -310,15 +277,14 @@ export function cacheChangesBetween(
   return { added, removed, changed };
 }
 
-/** The folder under res://addons that [param path] is inside, or undefined for the project's own. */
 function addonOf(path: string): string | undefined {
   return /^res:\/\/addons\/([^/]+)\//.exec(path)?.[1];
 }
 
 /**
  * [param paths] with those inside an addon counted per addon rather than named, for the same reason
- * as its classes: the first run after gdUnit4 is copied in imports its pictures and gives every one of
- * its two hundred scripts a uid, and naming them buried the few lines the run had to say.
+ * as its classes: the first run after gdUnit4 is copied in gives its two hundred scripts a uid, and
+ * naming them buried the few lines the run had to say.
  */
 export function withAddonPathsCounted(paths: readonly string[]): {
   own: string[];
@@ -339,9 +305,8 @@ export function withAddonPathsCounted(paths: readonly string[]): {
 
 /**
  * project_info's [param classes], each {name, path}, with those an addon declares counted per addon
- * under `inAddons` unless the addon is in [param listed]. A game carrying two large addons answered
- * 686 classes in 88 thousand characters, which a harness moves out of the conversation, and 19 of
- * them were the game's own.
+ * under `inAddons` unless the addon is in [param listed]. Two large addons made the answer large
+ * enough for a harness to move it out of the conversation.
  */
 export function classesWithAddonsCounted(
   classes: readonly unknown[],
@@ -362,14 +327,9 @@ export function classesWithAddonsCounted(
 }
 
 /**
- * [param rebuilt], a class cache rebuild's answer, with the classes an addon declares counted per
- * addon under `addedInAddons` and `changedInAddons` rather than named, and the project's own named
- * as before. [param listed] is the rebuilt cache, which says where each class is declared.
- *
- * For an answer whose subject is something else. A test run rebuilds the cache first so a suite
- * written a moment ago is found, and on the first run after gdUnit4 was copied in, the rebuild
- * named every one of its two hundred classes: the few lines a clean tier answers in came back
- * behind nine kilobytes of names nobody asked about.
+ * [param rebuilt], a cache rebuild's answer, with addon classes counted per addon rather than named
+ * and the project's own named. [param listed] is the rebuilt cache. Naming two hundred addon classes
+ * buried the few lines a clean tier answers in.
  */
 export function withAddonClassesCounted(
   rebuilt: Readonly<Record<string, unknown>>,
@@ -400,11 +360,9 @@ export function withAddonClassesCounted(
 }
 
 /**
- * A member a diagnostic says is missing, and the global class it says is missing it.
- *
- * `method` and `property` are looked for on an instance of the type, `member` and `static method`
- * on the class itself, as in `Token.MAX` and `Token.make()`, and `enum member` in one of its enums,
- * as in `Token.Kind.ZZ_PROBE`, where `enum` names the enum.
+ * A member a diagnostic says is missing, and the global class missing it. `method` and `property` are
+ * looked for on an instance, `member` and `static method` on the class, and `enum member` in the
+ * enum `enum` names.
  */
 export interface MissingMember {
   readonly member: string;
@@ -415,18 +373,8 @@ export interface MissingMember {
 
 /**
  * The member and type a diagnostic says is missing, or null for any other diagnostic.
- *
- * Three shapes. "is not present on the inferred type" is about the analysed copy the language server
- * is holding rather than the file. "Cannot find member ... in base" is what Godot says of a name
- * looked up on a class, or on an enum of one, and "Static function ... not found in base" of a
- * function called on the class, measured on 4.7.2 as `Cannot find member "NEVER" in base
- * "Peal.Kind".`, `Cannot find member "NOWHERE" in base "Peal".` and `Static function "nope()" not
- * found in base "Peal".`. All three can be checked against the file without re-analysing anything,
- * which is what makes them worth reading out of the text.
- *
- * Only a class's own base is read, and one enum under it: Godot names an inner class's enum
- * `Peal::Inner.Kind`, and what is declared under an inner class is not looked for, so nothing past
- * those two parts could be checked.
+ * Shapes: "is not present on the inferred type", "Cannot find member ... in base" and "Static function
+ * ... not found in base". Godot names an inner class's enum `Peal::Inner.Kind`, which is not read.
  */
 export function missingMemberIn(message: string): MissingMember | null {
   const inferred =
@@ -460,14 +408,9 @@ export function missingMemberIn(message: string): MissingMember | null {
 export const EXTERNAL_MEMBER = 'Could not resolve external class member "';
 
 /**
- * The member an "external class member" diagnostic says is missing, and the class it was looked up
- * on, read from [param line], the diagnosed script's line the diagnostic is on.
- *
- * Godot names only the member: `Could not resolve external class member "LIMIT".` So the class is
- * the identifier before `.LIMIT` on that line, taken only when it is one of [param classes]. game-b
- * met 332 of these across 270 scripts, all stale and none of them checked, because no type could be
- * read from the message alone. A member reached through anything else,
- * such as a constant holding a preloaded script, is left unread rather than guessed.
+ * The member an "external class member" diagnostic says is missing, and its class, read from
+ * [param line]. Godot names only the member, so the class is the identifier before `.LIMIT`, taken
+ * only when in [param classes]. Any other route, such as a preloaded constant, is left unread.
  */
 export function externalMemberIn(
   message: string,
@@ -511,13 +454,9 @@ function baseScriptOf(
 }
 
 /**
- * Whether [param source] declares [param missing] itself.
- *
- * Only its own declarations, never a base class: {@link contradictedDiagnostics} walks the bases.
- * A member nothing in the chain declares says nothing either way: the diagnostic might be stale, or
- * the caller might be right. This exists to turn a diagnostic into a contradiction, and a
- * contradiction needs the member found rather than not found, so the conservative answer is the
- * only useful one.
+ * Whether [param source] declares [param missing] itself. Only its own declarations, never a base:
+ * {@link contradictedDiagnostics} walks the bases. A member nothing declares says nothing either
+ * way, and a contradiction needs the member found, so the conservative answer is the useful one.
  */
 export function declaresMember(source: string, missing: MissingMember): boolean {
   const name = missing.member.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -536,10 +475,9 @@ export function declaresMember(source: string, missing: MissingMember): boolean 
   if (missing.kind === 'enum member') {
     return enumValues(source, missing.enum ?? '').includes(missing.member);
   }
-  // What the class itself answers by name: a static variable or function, a constant, an enum or
-  // inner class by its own name, and the values of an enum with no name, which land on the class. A
-  // plain variable or a signal is not among them. Godot denies `Peal.speed` for `var speed`, and is
-  // right to. An instance answers all of those and its variables, signals and functions besides.
+  // What the class itself answers by name: a static variable or function, a constant, an enum or inner
+  // class, and the values of an unnamed enum. A plain variable or signal is not among them, and Godot
+  // rightly denies `Peal.speed` for `var speed`. An instance answers all of those and more.
   const kinds =
     missing.kind === 'property'
       ? String.raw`(?:static\s+)?(?:var|func)|const|enum|class|signal`
@@ -548,10 +486,9 @@ export function declaresMember(source: string, missing: MissingMember): boolean 
 }
 
 /**
- * The values of every enum at the top of [param source] called [param named], or of every one with
- * no name when it is null. Read from the braces, a line comment at a time, so a value on its own line
- * with a comment after it counts and a word inside the comment does not. An enum inside an inner
- * class is the inner class's, and is not read.
+ * The values of every enum at the top of [param source] called [param named], or every unnamed one
+ * when null. Read from the braces a line at a time so a word in a trailing comment does not count.
+ * An inner class's enums are not read.
  */
 function enumValues(source: string, named: string | null): string[] {
   const opening =
@@ -577,15 +514,8 @@ function enumValues(source: string, named: string | null): string[] {
 /**
  * The type name a diagnostic says it cannot resolve, or null for any other diagnostic.
  *
- * A separate shape from the member one and worth its own reading, because a caller sees it for the
- * same underlying reason and there is nothing in the text to connect them: a class the editor has
- * not loaded is reported as a base class it cannot find, or as an identifier that is not declared,
- * neither of which mentions an inferred type.
- *
- * "Not declared in the current scope" is the loose one, since it is also what an ordinary typo
- * produces. It is safe to read here only because nothing is claimed from the message alone: a global
- * `class_name` is in scope everywhere, so the name matching one declared on disk is what makes the
- * diagnostic wrong, whatever else the identifier might have been.
+ * "Not declared in the current scope" is loose, since a typo produces it too. That is safe because
+ * nothing is claimed from the message alone: only a name declared on disk makes it wrong.
  */
 export function unknownTypeIn(message: string): string | null {
   const found =
@@ -606,12 +536,8 @@ interface UnloadedType {
 /**
  * The types a diagnostic could not resolve that the project declares anyway.
  *
- * Which of the two lists has it is the whole of the answer, because they have different remedies and
- * a caller told only "it is declared" has to work out which. The class cache is what a launched game
- * reads: a class listed there and unresolved by the editor is the editor's loaded list being behind,
- * which only a restart clears. A class declared on disk and missing from the cache is the cache
- * being behind, which `refresh_classes` rewrites. That difference is visible from two file reads and
- * is invisible from the diagnostic.
+ * Which list has the class decides the remedy. Cached but unresolved by the editor: the editor is
+ * behind, and only a restart clears it. On disk but not cached: `refresh_classes` rewrites the cache.
  */
 export function unloadedTypes(
   messages: readonly string[],
@@ -633,11 +559,9 @@ export function unloadedTypes(
 }
 
 /**
- * For each script's engine errors in [param messagesPer], the classes [param projectPath] declares
- * that the errors could not resolve and the class cache does not list. A class the cache lists and
- * an engine still could not resolve is some other fault, such as its own script failing, which the
- * errors beside it already say. The declarations are read only when an error could name a class,
- * since a project that compiles is the usual answer and the walk reads every script in it.
+ * For each script's engine errors in [param messagesPer], the classes the project declares that the
+ * errors could not resolve and the cache does not list. Declarations are read only when an error
+ * could name a class, since the walk reads every script.
  */
 export function uncachedFor(
   projectPath: string,
@@ -654,10 +578,9 @@ export function uncachedFor(
 }
 
 /**
- * The script of [param projectPath] declaring the class [param name] when the class cache does not
- * list it, or null. An engine knows a class_name only from that cache, so until it is rebuilt a
- * create naming the class is refused as naming no class at all. The scripts are read only when the
- * cache lacks the name, since an engine class or a cached one is the usual answer.
+ * The script declaring the class [param name] when the cache does not list it, or null. An engine
+ * knows a class_name only from the cache, so until it is rebuilt a create naming it is refused. Read
+ * only when the cache lacks the name.
  */
 export function declaredButUncached(projectPath: string, name: string): string | null {
   if (name === '' || cachedClasses(projectPath)?.has(name) === true) {
@@ -667,16 +590,8 @@ export function declaredButUncached(projectPath: string, name: string): string |
 }
 
 /**
- * The global classes a script names, which are the types its own analysed copy is built from.
- *
- * What this is for: the editor's held copy of a type is refreshed when one of the things it depends
- * on changes, and not when it changes itself. So a caller looking at a stale type needs to know what
- * that type depends on, and the answer is in the file rather than anywhere the engine will say.
- *
- * Read by name against the class list rather than by parsing GDScript, because a name that is a
- * declared global class is the only kind worth reporting and everything else in the file is noise.
- * A word inside a string or a comment can match, which costs a caller one wasted touch on a file
- * that was already fine. Missing one costs them a restart.
+ * The global classes a script names, which its analysed copy is built from, matched by name and not
+ * parsed. A word in a string can match and costs one touch, while missing one costs a restart.
  */
 export function classesNamedIn(source: string, known: ReadonlyMap<string, string>): string[] {
   const named = new Set<string>();
@@ -698,12 +613,8 @@ const UNKNOWN_CLASS = [
 
 /**
  * The classes [param messages] call unknown that [param after] lists and [param before] did not,
- * in order of name: classes an engine started with the list [param before] could not have known.
- *
- * A rebuild of the class list runs in an engine that loaded the old list when it started, and the
- * autoloads it starts after answering are compiled against that one. A class the rebuild added is
- * unknown to them, and the answer told a caller their correct autoload did not compile and had to
- * be fixed. A list that was not there at all knew no class.
+ * by name. A rebuild runs in an engine holding the old list, so its autoloads are compiled against it.
+ * A missing list knew no class.
  */
 export function classesStartedWithout(
   messages: readonly { readonly text: string }[],
@@ -728,22 +639,9 @@ export interface Contradicted extends MissingMember {
 }
 
 /**
- * The diagnostics among [param messages] that the files contradict.
- *
- * Takes the class list and a reader rather than a project path so that the whole decision is one
- * function with no filesystem of its own: what it does with a message, a cache that does not list
- * the type, and a file that will not open are otherwise only reachable through a running editor.
- *
- * A type the cache does not list is passed over rather than searched for. The cache is what the
- * editor itself resolved the name against, so a name missing from it is a different fault with its
- * own answer already, and guessing at the file here would put this one on top of it.
- *
- * One entry per member however many diagnostics deny it. A static function called on the class is
- * denied twice where the unsafe method access warning is raised to an error, once as a static
- * function and once as a method of the inferred type. The static reading decides for that call
- * whether or not the file bears it out: it says the call was made on the class, so a file declaring
- * the function without `static` has the call wrong, and the method reading, which a plain `func`
- * satisfies, must not claim it.
+ * The diagnostics among [param messages] that the files contradict, with no filesystem of its own.
+ * A type the cache does not list is passed over. One entry per member: a static function called on
+ * the class is denied twice, and the static reading decides so a plain `func` cannot satisfy it.
  */
 export function contradictedDiagnostics(
   messages: readonly string[],
@@ -775,9 +673,8 @@ export function contradictedDiagnostics(
     if (found.has(key) || (missing.kind === 'method' && calledOnTheClass.has(key))) {
       continue;
     }
-    // Up the chain of project scripts, because a member is the type's whether its own file declares
-    // it or a base does: `Store extends PriceList` has `item_sells` from price_list.gd, and the 270 scripts
-    // denying such members were exactly as stale as the four whose member sat in the named file.
+    // Up the chain of project scripts, because a member is the type's whether its own file or a
+    // base declares it: `Store extends PriceList` has `item_sells` from price_list.gd.
     const seen = new Set<string>();
     let at = classes.get(missing.type);
     while (at !== undefined && !seen.has(at)) {
@@ -797,53 +694,9 @@ export function contradictedDiagnostics(
 }
 
 /**
- * What to tell a caller whose diagnostics the files contradict.
- *
- * A function rather than a sentence built where it is returned, because the note is the whole of
- * what a caller does next and the only way to hold it otherwise is to read the server's source and
- * match on it. That check passes on any sentence containing the words it looks for.
- *
- * It leads with the scan because that is what has cleared this, in two projects. Neither of them is
- * this one: the diagnostic has never gone stale in this project's own bench, so every figure here is
- * somebody else's reading and is attributed rather than claimed. That is for methods and
- * properties. An enum member or a constant is answered the other way round, in {@link classRemedy}.
- *
- * The count that used to sit here, one clearing in five attempts, is gone because it measured a
- * different tool. Those five were taken against a version where the rescan answered before the scan
- * had started, so the figure is about that timing and not about a scan, and quoted beside the
- * current one it read as evidence that the scan is unreliable. The project that took them is the one
- * that spotted it. A number that arrives inside a correction is the one least likely to get checked
- * again, and four things were wrong in drafts of this sentence: the count, the attribution, what the
- * milliseconds timed, and which version the count was of.
- *
- * The milliseconds are the scan's own `waitedMs`, which is how long the call took to return and not
- * a time to clear: the diagnostic was re-read in a separate call each time, and nobody timed the
- * gap. Written as the scan returning rather than the fault clearing, because a reader takes a
- * duration beside a cure as the duration of the cure.
- *
- * The
- * reload is named after it rather than ahead of it, because they fix different things. Measured in
- * one window on one editor: the analyser resolved a call to a newly added method, reading clean,
- * and the next call found the editor's built copy of that same script without the method in it. One
- * stale and one current at the same moment is two objects, so the reload cannot be what clears a
- * diagnostic and a caller reading one must not be told it is reading the other.
- *
- * That pairing is the whole of the evidence and it had to be taken as one reading. Before, the
- * clean diagnostic came from after the reload and the stale copy from before it, which is two
- * moments reported as a divergence, and the sentence claiming it was shipped for three releases.
- *
- * The no-lever branch says why it is empty rather than only that it is. A type that depends on
- * nothing is where this fault is easiest to produce, because an edit anywhere near a type that
- * depends on something cures it before anyone notices, so the fallback is missing in exactly the
- * case that reaches it. Measured from outside: a first attempt to reproduce this read clean because
- * a dependency of the declaring script had been edited in the same window, and moving the
- * declaration to a type that depends on nothing staled it immediately.
- *
- * Every plural here counts what it is about rather than how many diagnostics arrived. Two members
- * missing from one class is two entries and one stale type and one script to reload, and saying
- * "some types" to somebody looking at one is the same wrongness as the diagnostic they are already
- * holding. An empty list has nothing to say and says nothing, rather than a confident sentence with
- * no scripts in it.
+ * What to tell a caller whose diagnostics the files contradict. It leads with the scan, which has
+ * cleared this elsewhere, so the figures are attributed, and `waitedMs` is its return time. Enum
+ * members and constants run the other way, in {@link classRemedy}.
  */
 export function staleAnalysisNote(
   contradicted: readonly Contradicted[],
@@ -852,8 +705,8 @@ export function staleAnalysisNote(
   if (contradicted.length === 0) {
     return '';
   }
-  // Counted by type rather than by diagnostic. Two members missing from one class is two entries
-  // here and one stale type, which is the shape the second project reproduced first.
+  // Counted by type rather than by diagnostic: two members missing from one class is two entries
+  // and one stale type.
   const types = new Set(contradicted.map((one) => one.type));
   const onInstances = contradicted.filter((one) => one.kind === 'method' || one.kind === 'property');
   const onTheClass = contradicted.filter(
@@ -871,12 +724,10 @@ export function staleAnalysisNote(
     .join(' ');
 }
 
-/** How a contradicted entry is written in Godot's own terms: `Bell.toll`, `Token.Kind.ZZ_PROBE`. */
 function written(one: Contradicted): string {
   return [one.type, ...(one.enum === undefined ? [] : [one.enum]), one.member].join('.');
 }
 
-/** The scripts [param entries] are declared in, each once and in order. */
 function declaringScripts(entries: readonly Contradicted[]): string[] {
   return [...new Set(entries.map((one) => one.declaredIn))].toSorted();
 }
@@ -925,14 +776,9 @@ function instanceRemedy(
 }
 
 /**
- * The remedy for what the diagnostics deny on the class itself, enum members, constants and static
- * functions, which runs the other way: the reload first. The one measurement is game-b's, of enum
- * members of global classes, twice on 1.1.14 and once on 1.1.19: the one plain rescan tried left the
- * diagnostic standing, and a reload of the declaring script cleared it at once each time. It has not
- * reproduced in this project's editor tier, where a member added
- * to the enum of a type the editor holds resolved with nothing asked, so the reading is attributed
- * rather than claimed. A constant or a static function on the class is looked up on the class the
- * same way and has not been measured, and the sentence says which one was.
+ * The remedy for what the diagnostics deny on the class itself (enum members, constants, static
+ * functions): the reload first. A downstream project measured it on enum members only, so the
+ * reading is attributed and the sentence says which kind was unmeasured.
  */
 function classRemedy(entries: readonly Contradicted[]): string {
   if (entries.length === 0) {
@@ -959,10 +805,9 @@ export interface NotReloaded {
 }
 
 /**
- * What a caller is told about the scripts naming a class the scan brought in that were not
- * reloaded, each with the remedy that fits it. One that was tried and refused is tried again with
- * `reloadScript`. A `@tool` script is not, because `reloadScript` refuses one for the same reason
- * the rescan left it alone, so sending the caller there would only earn the refusal.
+ * What a caller is told about scripts naming a class the scan brought in that were not reloaded, with
+ * the remedy for each. A refused one is retried with `reloadScript`. A `@tool` script is not,
+ * since `reloadScript` refuses it for the same reason the rescan did.
  */
 export function notReloadedNote(broughtIn: readonly string[], notReloaded: readonly NotReloaded[]): string {
   const tried = notReloaded.filter((one) => one.tool !== true).map((one) => one.scriptPath);
@@ -995,15 +840,15 @@ export interface FailedReload {
   /** The project's global classes the script's file names, other than its own. */
   readonly names: readonly string[];
   /**
-   * Whether the editor compiled the copy again from the text it held before, which is what makes it
-   * usable again.
+   * Whether the editor compiled the copy again from the text it held before, which makes it usable
+   * again.
    */
   readonly restored: boolean;
   /** Godot's own name for why that compile failed too, when it did. */
   readonly restoredAs: string;
   /**
    * What the editor said of the scripts this one is compiled against being held behind their files,
-   * once that was asked, in place of the advice to find such a class by reading the errors.
+   * in place of the advice to find such a class by reading the errors.
    */
   readonly builtOn?: string;
   /** Set when the editor would not say, which leaves the advice as the one way to find such a class. */
@@ -1020,11 +865,9 @@ export interface ReloadedFirst {
 }
 
 /**
- * What a reload changed in the copy the editor holds, from its member lists before and after, with
- * how many it holds afterwards. A reload is asked whether it brought the copy up to the file, which
- * is the difference. The count is there because a reload that compiled nothing and answered OK is
- * the failure worth catching, and it shows as a copy holding no methods. Enum values come as
- * `Kind.SHORT` among the constants, since a copy holds an enum member as a constant.
+ * What a reload changed in the editor's copy, from its member lists before and after, with the count
+ * afterwards. The count catches a reload that compiled nothing and answered OK. Enum values come as
+ * `Kind.SHORT` among the constants.
  */
 export function reloadDifference(reloaded: {
   readonly methods?: readonly string[];
@@ -1054,20 +897,9 @@ export function reloadDifference(reloaded: {
 }
 
 /**
- * What to tell a caller whose reload did not compile.
- *
- * game-b met one on a script whose held copy had, straight after, one method of the eleven it had
- * held for days, and could not tell whether the failed reload had done that. So the note reads the
- * copy's members before and after, and names what went.
- *
- * The members are not the whole of it. A failed reload leaves the copy unusable while its member
- * lists read as before, measured on 4.7.2: the editor can make no instance of it, and one it already
- * made has lost its methods. The addon compiles the text the copy was built from again, which puts
- * it back, and says whether that worked. The note says the copy is as it was only when it did.
- *
- * The advice on order is game-b's: the script failed while a class it names was behind in the
- * editor, and reloading that class first and then the script cleared it. Named by the classes the
- * file names, since only the caller can read the errors and see which of them the diagnostics deny.
+ * What a failed reload leaves, measured on 4.7.2: the copy is unusable while its member lists read
+ * as before. The addon compiles the copy's source again, and the note says it is as it was only when
+ * that worked. Reloading a class the script names first cleared it.
  */
 export function failedReloadNote(failed: FailedReload): string {
   const missing = (before: readonly string[], after: readonly string[]): string[] =>
@@ -1108,20 +940,9 @@ export function failedReloadNote(failed: FailedReload): string {
 }
 
 /**
- * What to tell a caller whose diagnostics name a class the cache has not got.
- *
- * Separate from the contradicted note because it is a different fault with a different remedy, and
- * one of the two remedies starts an engine. That is the half this said nothing about, and it is the
- * half that decides whether a caller can use it at all: `project_import refresh_classes` is a short
- * headless engine pass, and a project running a bench or a fan-out may forbid a second engine
- * against the same project entirely. Measured in a second project: `editor_rescan` cleared this in
- * 314ms with a 31-worker fan-out still importing, starting nothing, and the fan-out finished
- * unharmed.
- *
- * The scan is offered first and with its own limit rather than as the better remedy. A file another
- * engine has already imported reads as settled, so the editor's walk does not look inside it and the
- * declaration stays out of the list however many times it scans. That is the case the reading above
- * did not hit, and the one `refresh_classes` is for.
+ * What to tell a caller whose diagnostics name a class the cache has not got. The scan goes first
+ * since it starts no engine, and `refresh_classes` may be forbidden beside a bench. A file another
+ * engine already imported is skipped by the scan, which is what `refresh_classes` is for.
  */
 export function uncachedClassNote(types: readonly string[]): string {
   if (types.length === 0) {
@@ -1142,12 +963,7 @@ export function uncachedClassNote(types: readonly string[]): string {
 
 /**
  * The same state met by a headless engine compiling the scripts, where no editor is open to scan.
- *
- * Without it the error read as a fault in the script: `Could not find type "Item"` against a script
- * using a class the project declares, in a project whose `.godot` had never been written, and the
- * caller was told nothing that pointed at the cache. The engine resolves a class only from that
- * file, so the remedy is the one that rewrites it, and the editor rescan offered beside an editor
- * has nothing to ask here.
+ * The engine resolves a class only from the cache file, so the remedy is the one that rewrites it.
  */
 export function uncachedForTheEngineNote(projectPath: string, types: readonly UnloadedType[]): string {
   if (types.length === 0) {
@@ -1155,8 +971,8 @@ export function uncachedForTheEngineNote(projectPath: string, types: readonly Un
   }
   const one = types.length === 1;
   const named = types.map((type) => `${type.type} (${type.declaredIn})`).join(', ');
-  // A project never opened has no cache at all, and "missing from" a file that is not there sent
-  // a caller looking for a stale one.
+  // A project never opened has no cache at all, and saying a class is missing from a file that is
+  // not there sends a caller looking for a stale one.
   const cacheExists = existsSync(join(projectPath, '.godot', 'global_script_class_cache.cfg'));
   const state = cacheExists
     ? `missing from .godot/global_script_class_cache.cfg, which is where the engine that compiled these scripts resolves a class name from, so the error is the cache being behind the files rather than the script.`
@@ -1170,12 +986,9 @@ export function uncachedForTheEngineNote(projectPath: string, types: readonly Un
 }
 
 /**
- * When the cache was last written, or null when there is none.
- *
- * The editor rewrites the file at the end of a scan, from the list it is holding rather than from
- * the file, and that write lands after the scan reports itself finished. So "has it been written
- * since I looked" is the only way to know whether the answer about to be given is about the file
- * that will still be there a moment later.
+ * When the cache was last written, or null when there is none. The editor writes the file after the
+ * scan reports itself finished, so comparing times tells whether the answer about to be given still
+ * describes the file.
  */
 export function cacheWrittenAt(projectPath: string): number | null {
   const cache = join(projectPath, '.godot', 'global_script_class_cache.cfg');
@@ -1187,13 +1000,9 @@ export function cacheWrittenAt(projectPath: string): number | null {
 }
 
 /**
- * Which of [param names] are declared by a script written after [param since].
- *
- * A class the cache lost is the editor's doing only if its file was there when the editor wrote
- * the cache. A file taken away and put back (a stash, a checkout, a move) is written fresh, so it
- * is newer than a cache the editor wrote while it was gone: that editor listed what was on disk,
- * and a rescan picks the class up as it does any class that has appeared. Read as a short list,
- * it sent a caller to a restart the rescan made unnecessary.
+ * Which of [param names] are declared by a script written after [param since]. A file taken away
+ * and put back (a stash, a checkout, a move) is newer than a cache the editor wrote while it was
+ * gone, and a rescan picks that class up, so no restart is needed.
  */
 export function declaredSince(
   projectPath: string,
@@ -1215,13 +1024,9 @@ export function declaredSince(
 }
 
 /**
- * The classes a cache records at a path that is not on disk, by name.
- *
- * The one invariant a cache can be held to without asking anybody: every entry names a file. An
- * entry that does not is a script that was renamed or deleted while an editor went on holding its
- * class, written back by that editor's next scan, and the next engine to read it fails on
- * `Could not parse global class "Pace" from "res://ui/pace.gd"` in whichever correct script shares
- * the bare name.
+ * The classes a cache records at a path that is not on disk, by name. Every entry must name a file.
+ * A stale editor still holding a renamed script's class causes it, and the next engine fails on
+ * `Could not parse global class`.
  */
 export function cachedAtMissingPaths(cached: Map<string, string>, projectPath: string): string[] {
   return [...cached]
@@ -1233,11 +1038,8 @@ export function cachedAtMissingPaths(cached: Map<string, string>, projectPath: s
 }
 
 /**
- * The declarations a given cache records at none of their scripts, or does not record at all.
- *
- * A name more than one script declares is current at any of them, since the rebuild keeps the
- * cache's pick while it still declares the name. So is a script in another language the cache
- * names, which the rebuild carries while it is there.
+ * The declarations a given cache records at none of their scripts, or not at all. A name declared by
+ * several scripts is current at any of them, as is a carried script of another language.
  */
 export function staleAgainst(cached: Map<string, string>, projectPath: string): string[] {
   const languages = cachedLanguages(projectPath);
@@ -1254,10 +1056,9 @@ export function staleAgainst(cached: Map<string, string>, projectPath: string): 
 }
 
 /**
- * Whether the class list rebuild carries an entry of [param language] at [param path]: another
- * language's, while its file is there, and a C# one only at a `.cs` file. The extension of a
- * language a GDExtension adds is not known, so its entry is taken at any file, as the rebuild
- * takes it.
+ * Whether the rebuild carries an entry of [param language] at [param path]: another language's while
+ * its file is there, a C# one only at a `.cs` file. A GDExtension language's extension is unknown, so
+ * its entry is taken at any file, as the rebuild does.
  */
 function isCarried(path: string, language: string, projectPath: string): boolean {
   if (language === 'GDScript' || (language === 'C#' && !path.endsWith('.cs'))) {
@@ -1266,7 +1067,6 @@ function isCarried(path: string, language: string, projectPath: string): boolean
   return path.startsWith('res://') && existsSync(join(projectPath, path.slice('res://'.length)));
 }
 
-/** The language each class the cache lists is in, as its entry writes it. */
 function cachedLanguages(projectPath: string): Map<string, string> {
   return new Map(
     [...(cachedEntries(projectPath) ?? [])].map(([name, entry]) => [
@@ -1276,7 +1076,6 @@ function cachedLanguages(projectPath: string): Map<string, string> {
   );
 }
 
-/** The declarations on disk the engine's cache does not know about. */
 export function staleClassNames(projectPath: string): string[] {
   const cached = cachedClasses(projectPath);
   return cached === null ? [...declaredClasses(projectPath).keys()] : staleAgainst(cached, projectPath);
@@ -1289,19 +1088,9 @@ export interface UnseenClass {
 }
 
 /**
- * The classes a running editor is still holding that the project no longer declares.
- *
- * The other direction from {@link unseenByEditor} and the more damaging one. Deleting a script with
- * a `class_name` and running the rebuild rewrites the cache without it and reports it `removed`,
- * which is true of the file for as long as the editor leaves it alone. The editor has not noticed
- * and writes its own list back over the cache, so the entry returns pointing at a script that is
- * gone, and the next engine to walk `get_global_class_list()` dies on "File not found" in a project
- * nobody has touched since. A rescan does not help: it picks up a class that has appeared and does
- * not drop one that has gone.
- *
- * Named from the editor's list against the declarations rather than against the cache, because the
- * cache is the file the editor is about to overwrite and is the one thing here that cannot be
- * trusted to say what happens next.
+ * The classes a running editor still holds that the project no longer declares, the other direction
+ * from {@link unseenByEditor}. The editor writes its list back over the rebuilt cache, so the entry
+ * returns and the next engine dies on "File not found". A rescan does not drop a gone class.
  */
 export function heldButGone(projectPath: string, editorHolds: readonly string[]): string[] {
   const declared = declaredClasses(projectPath);
@@ -1309,28 +1098,20 @@ export function heldButGone(projectPath: string, editorHolds: readonly string[])
 }
 
 /**
- * The classes on disk a running editor cannot resolve, whatever the cache says.
- *
- * Every other check here compares one file on disk with another, so the state that costs people
- * a day passes all of them: the class is declared, the cache lists it, and the editor's own list
- * does not have it because its change-detecting scan walked past a file another engine had
- * already imported. The editor is the only thing that can report this, so it is asked.
+ * The classes on disk a running editor cannot resolve, whatever the cache says. Every other check
+ * compares files with files, so a class its scan skipped because another engine had imported the file
+ * passes them all. Only the editor can say, so it is asked.
  */
 export function unseenByEditor(projectPath: string, editorHolds: readonly string[]): UnseenClass[] {
   const held = new Set(editorHolds);
-  // The declarations rather than the cache, because a class the cache has lost is one the editor
-  // is most likely to have lost too, and reading the cache first is what kept those out of this
-  // answer: the one file that is wrong decided what could be reported as wrong.
+  // The declarations rather than the cache: a class the cache lost is one the editor probably lost
+  // too, and reading the cache first kept those out of this answer.
   return (
     [...declaredClasses(projectPath)]
       .filter(([name]) => !held.has(name))
       .map(([className, path]) => ({ className, path }))
-      // Sorted, as `heldButGone` beside it already is and for the same reason: this is a list a
-      // caller reads in an answer, and the order it came out of a directory walk is the order the
-      // filenames happened to be in. Renaming a file would otherwise reorder a note that is about
-      // classes and says nothing about files.
-      // The same comparison `heldButGone` uses rather than a locale-aware one, so two lists of class
-      // names in the same answer cannot be ordered by two different rules.
+      // Sorted as `heldButGone` is, with the same comparison rather than a locale-aware one: the
+      // order of a directory walk would otherwise reorder a note whenever a file is renamed.
       .toSorted((one, other) =>
         one.className < other.className ? -1 : one.className > other.className ? 1 : 0,
       )

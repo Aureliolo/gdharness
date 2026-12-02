@@ -1,13 +1,8 @@
 /**
- * Installs the pinned gdstyle, which lints and formats the GDScript that ships, and says where it
- * landed.
+ * Installs the pinned gdstyle, which lints and formats the shipped GDScript, and says where it landed.
  *
- * A binary fetched from GitHub, so it is pinned as the engine is: one release, one digest of each
- * platform's archive, and a hard failure on anything else. It installs where `gdstylePath` looks,
- * and on CI puts that directory on PATH too.
- *
- * Renovate raises the version and cannot compute the digests, so a raise fails here until each is
- * rewritten to what the failure prints: nothing installs on the strength of a tag alone.
+ * Pinned as the engine is: one release, one digest per platform archive, a hard failure on anything
+ * else. Renovate cannot compute the digests, so a raise fails until each is rewritten.
  */
 
 import { createHash } from 'node:crypto';
@@ -40,13 +35,11 @@ const ASSETS: Record<string, { asset: string; digest: string }> = {
   },
 };
 
-/** Where the pinned gdstyle is installed on this machine. */
 export function gdstylePath(): string {
   const root = toolHome(`gdstyle-${GDSTYLE_VERSION}`);
   return join(root, process.platform === 'win32' ? 'gdstyle.exe' : 'gdstyle');
 }
 
-/** The one regular file named [name] in a tar archive, which is how each release packs its binary. */
 function fromTar(archive: Buffer, name: string): Buffer {
   for (let at = 0; at + 512 <= archive.length; ) {
     const header = archive.subarray(at, at + 512);

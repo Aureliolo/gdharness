@@ -1,30 +1,22 @@
 /**
  * Writing gdharness into a config that is not JSON, without damaging the rest of it.
  *
- * The reason this exists rather than printing a block for somebody to paste: a paste step is a
- * step that gets skipped, mistyped, or pasted into the wrong file. The reason it is careful: these
- * are the reader's files, and the comments in them are theirs.
- *
- * YAML goes through a parser that round-trips comments, because a hand-rolled line editor corrupts
- * flow mappings and anchors. TOML needs no parser to write: tables are position-independent, so an
- * entry can be replaced or appended with every other byte of the file left exactly as it was. A
- * small scanner reads only enough of TOML to tell headers from the lines of a multi-line value.
+ * YAML goes through a comment-preserving parser, since a line editor corrupts flow mappings and
+ * anchors. TOML needs none to write, as tables are position-independent. A small scanner tells
+ * headers from the lines of a multi-line value.
  */
 
 import { type Document, isScalar, parseDocument } from 'yaml';
 import { Refusal } from './errors.js';
 
 /**
- * A TOML entry: how to find ours, and what to write.
- *
- * Everything but the block is static, so removing an entry needs no launch to describe one.
+ * A TOML entry: how to find ours, and what to write. Everything but the block is static, so
+ * removing an entry needs no launch.
  */
 export interface TomlEntry {
-  /** The header line that owns our entry, `[table]` or `[[array]]`. */
   readonly header: string;
   /** For an array of tables, the key line that says an entry is ours rather than somebody's. */
   readonly identity?: string;
-  /** The whole block, header included. */
   readonly block: (launch: TomlLaunch) => string;
   /** A table the harness needs before it reads servers at all, added once if it is missing. */
   readonly enable?: { readonly header: string; readonly line: string };
@@ -44,13 +36,10 @@ interface Header {
 
 interface LineInfo {
   readonly header?: Header;
-  /** The table the line belongs to, as the path of the last header above it. */
   readonly table: readonly string[];
-  /** For a `key = value` line, the dotted key. */
   readonly key?: readonly string[];
   /** The line continues a multi-line string or a bracketed value from an earlier line. */
   readonly inValue: boolean;
-  /** The line without its comment, trimmed. */
   readonly code: string;
 }
 
@@ -82,7 +71,6 @@ function closeOfMulti(text: string, from: number, delimiter: string): number {
   return -1;
 }
 
-/** Walks value text, noting what carries over to the next line, and answers the text before a comment. */
 function scanValue(text: string, state: ScanState): string {
   let index = 0;
   while (index < text.length) {
@@ -117,7 +105,6 @@ function countBracket(char: string, state: ScanState): void {
   }
 }
 
-/** Where scanning goes on after the quote at [param index]: past a whole string, or into a multi-line one. */
 function afterOpeningQuote(text: string, index: number, state: ScanState): number {
   const triple = (text[index] ?? '').repeat(3);
   if (text.startsWith(triple, index)) {
@@ -127,7 +114,6 @@ function afterOpeningQuote(text: string, index: number, state: ScanState): numbe
   return endOfQuoted(text, index);
 }
 
-/** Reads a dotted key from `start`, answering its parts and where it ended. */
 function readKeyPath(text: string, start: number): { path: string[]; end: number } {
   const path: string[] = [];
   let index = start;
@@ -204,11 +190,9 @@ interface Range {
 }
 
 /**
- * Where our entry already is in the file, as half-open line ranges.
- *
- * A block runs from its header to the line before the next header that is not a sub-table of it.
- * The blank lines and comments just above that next header are left out, because they are the
- * reader's notes on their own table.
+ * Where our entry already is in the file, as half-open line ranges. A block runs from its header to
+ * the line before the next header that is not a sub-table of it, leaving out the blank lines and
+ * comments above that header, which are the reader's notes on their own table.
  */
 function findBlocks(infos: readonly LineInfo[], entry: TomlEntry): Range[] {
   const wanted = headerOf(entry.header);
@@ -234,7 +218,6 @@ function findBlocks(infos: readonly LineInfo[], entry: TomlEntry): Range[] {
   return found;
 }
 
-/** The line of the next header from [param scan] that is not a sub-table of [param wanted], or the end. */
 function endOfTable(infos: readonly LineInfo[], scan: number, wanted: Header): number {
   let end = scan;
   while (end < infos.length) {
@@ -250,7 +233,6 @@ function endOfTable(infos: readonly LineInfo[], scan: number, wanted: Header): n
   return end;
 }
 
-/** [param end] moved up past the blank lines that are not part of a value, but never above [param from]. */
 function withoutTrailingBlanks(infos: readonly LineInfo[], from: number, end: number): number {
   let to = end;
   while (to > from + 1 && infos[to - 1]?.code === '' && infos[to - 1]?.inValue === false) {
@@ -286,8 +268,7 @@ function linesOf(text: Text): string[] {
 
 /**
  * Our entry written as dotted keys or an inline table, which a header block cannot replace.
- *
- * Appending a table beside either leaves a file that does not parse, so the callers refuse.
+ * Appending a table beside either leaves a file that does not parse, so callers refuse.
  */
 function holdsOtherForm(infos: readonly LineInfo[], entry: TomlEntry): boolean {
   const wanted = headerOf(entry.header);
@@ -309,13 +290,11 @@ function refuseOtherForm(entry: TomlEntry, action: string): Refusal {
   );
 }
 
-/** Whether the file already holds our entry as a header block. */
 export function tomlHas(existing: string, entry: TomlEntry): boolean {
   const lines = linesOf(splitText(existing));
   return findBlocks(scanToml(lines), entry).length > 0;
 }
 
-/** The TOML file with our entry in it, in place of an older one of ours if there is one. */
 export function writeToml(existing: string, entry: TomlEntry, launch: TomlLaunch): string {
   const text = splitText(existing);
   const lines = linesOf(text);
@@ -331,7 +310,6 @@ export function writeToml(existing: string, entry: TomlEntry, launch: TomlLaunch
   return joinText(text, next);
 }
 
-/** [param lines] with the first of [param found] replaced by [param block] and the others dropped, or [param block] appended. */
 function withBlock(lines: readonly string[], found: readonly Range[], block: readonly string[]): string[] {
   if (found.length === 0) {
     return [...lines, ...(lines.length > 0 ? [''] : []), ...block];
@@ -346,7 +324,6 @@ function withBlock(lines: readonly string[], found: readonly Range[], block: rea
   return next;
 }
 
-/** Puts the table the harness needs into [param next] when [param enable] names one that is missing. */
 function addEnableTable(next: string[], enable: TomlEntry['enable']): void {
   const enableHeader = enable === undefined ? undefined : headerOf(enable.header);
   if (
@@ -368,7 +345,6 @@ function addEnableTable(next: string[], enable: TomlEntry['enable']): void {
   }
 }
 
-/** The TOML file without our entry, and without the blank line it left behind. */
 export function removeToml(existing: string, entry: TomlEntry): string {
   const text = splitText(existing);
   const lines = linesOf(text);
@@ -407,11 +383,9 @@ function refuseBrokenYaml(document: Document, action: string): void {
 }
 
 /**
- * The YAML file with our entry at the given key path.
- *
- * `parseDocument` keeps the comments, so a reader's notes about their own servers survive us
- * editing the file. Blank-line layout is normalised by the document API, which is the one thing
- * this loses and the reason the alternative was ever considered.
+ * The YAML file with our entry at the given key path. `parseDocument` keeps the comments, so a
+ * reader's notes survive. The document API normalises blank-line layout, which is the one thing
+ * lost.
  */
 export function writeYaml(existing: string, path: readonly string[], entry: unknown): string {
   const text = splitText(existing);
@@ -438,7 +412,6 @@ export function writeYaml(existing: string, path: readonly string[], entry: unkn
   return `${text.bom}${String(document).replace(/\n/g, text.eol)}`;
 }
 
-/** Whether a YAML file already holds something at this key path. */
 export function parsedYamlHas(existing: string, path: readonly string[]): boolean {
   const { body } = splitText(existing);
   if (body.trim() === '') {
@@ -448,7 +421,6 @@ export function parsedYamlHas(existing: string, path: readonly string[]): boolea
   return document.errors.length === 0 && document.hasIn([...path]);
 }
 
-/** The YAML file without our entry, and without an empty container left holding nothing. */
 export function removeYaml(existing: string, path: readonly string[]): string {
   const text = splitText(existing);
   const document = parseDocument(text.body);

@@ -1,13 +1,9 @@
 #!/usr/bin/env bun
 /**
- * The public site: markdown in, HTML out, one template and one stylesheet, both ours.
+ * The public site: markdown in, HTML out, with one template and one stylesheet.
  *
- * Hand-rolled rather than a site framework because the site is small, the repository is
- * TypeScript, and a look of our own is the point: a generator we own is less to carry than a
- * theme we would spend the same effort overriding.
- *
- * The tool reference is rendered from the tool definitions themselves, so it cannot drift from
- * what the server answers, and it is never committed.
+ * The tool reference is rendered from the tool definitions, so it cannot drift from what the
+ * server answers, and it is never committed.
  */
 
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -25,19 +21,11 @@ const DOCS = 'docs';
 const THEME = join(DOCS, 'theme');
 const OUT = 'site';
 
-/** Counted rather than written down, so a tool added or dropped cannot leave the prose stale. */
 const TOOL_COUNT = String(TOOL_SPECS.length);
 
-/**
- * Every harness gdharness can write itself into, as a markdown table.
- *
- * From the same table `gdharness setup` reads, so the page cannot list a harness the command
- * does not know or miss one it does.
- */
 function renderHarnesses(): string {
-  // Three columns, and scope is the heading above each table rather than a fourth. A column whose
-  // every cell reads the same is a column that costs width and says nothing, and with six of them
-  // the flags and the paths were breaking across lines in the middle of a word.
+  // Scope is the heading above each table: a column of identical cells costs width, and the flags
+  // and paths broke mid-word.
   const table = (scope: Harness['scope']): string[] => [
     '| Harness | Flag | Config |',
     '| --- | --- | --- |',
@@ -60,7 +48,6 @@ function renderHarnesses(): string {
   ].join('\n');
 }
 
-/** How setup decides what to write: one command in, three ways out, one thing at the end. */
 const FLOW = [
   {
     when: 'Harnesses named by flag',
@@ -77,13 +64,8 @@ const FLOW = [
 ] as const;
 
 /**
- * The one diagram on the site, drawn in elements rather than in characters.
- *
- * It was ASCII art in a code block, which is how a flow chart is usually written down and is not
- * how one should be published: the box-drawing glyphs are not in the mono face, so the browser
- * fetched them from whatever font had them and the verticals landed off their columns, and even
- * once that was ASCII the lines could not join up at any line height a browser reads code at.
- * Boxes and rules are elements the stylesheet can place exactly, in the theme, at any width.
+ * The one diagram on the site, drawn in elements rather than characters: box-drawing glyphs are
+ * not in the mono face, so the browser's fallback font misaligns them.
  */
 function renderFlow(): string {
   const lanes = FLOW.map((step) =>
@@ -103,7 +85,6 @@ function renderFlow(): string {
   ].join('\n');
 }
 
-/** The same three ways out, for the twin an agent reads, where a diagram is nothing. */
 function renderFlowText(): string {
   return [
     '| When you run `gdharness setup` | What it writes |',
@@ -114,33 +95,16 @@ function renderFlowText(): string {
   ].join('\n');
 }
 
-/**
- * The same command under both runners, one line each.
- *
- * Either works, so showing one and mentioning the other in prose leaves half the readers doing a
- * translation in their head.
- */
 function bothRunners(rest: string): string {
   return [runLine('npx', SERVER_VERSION, rest), runLine('bunx', SERVER_VERSION, rest)].join('\n');
 }
 
-/**
- * Every harness, by name.
- *
- * All of them rather than a chosen few, and alphabetical rather than in table order: any shorter
- * list is somebody's judgement about whose harness matters, and the table's own order puts the
- * four that share `.mcp.json` first, which would read as a ranking it is not.
- */
+/** Alphabetical, not in table order: that puts the four sharing `.mcp.json` first, as a ranking. */
 function pickable(): readonly Harness[] {
   return [...HARNESSES].toSorted((left, right) => left.name.localeCompare(right.name, 'en'));
 }
 
-/**
- * The install picker: choose a harness, read the one command and the one file it writes.
- *
- * Radio inputs and sibling selectors, so it works with no JavaScript at all, and generated from
- * the harness table so a panel cannot describe a harness `setup` does not know.
- */
+/** The install picker. Radio inputs and sibling selectors, so it works with no JavaScript. */
 function renderPicker(): string {
   const chosen = pickable();
 
@@ -169,8 +133,6 @@ function renderPicker(): string {
     ].join('');
   });
 
-  // Last, and deliberately at the same level as the rest: the reader whose harness is not here is
-  // not out of luck, because the thing being installed is an ordinary MCP server.
   inputs.push('<input type="radio" name="harness" id="pick-other" />');
   chips.push('<label for="pick-other">Something else</label>');
   panels.push(
@@ -182,8 +144,6 @@ function renderPicker(): string {
     ].join(''),
   );
 
-  // The rules tying each input to its chip and its panel are generated with them, so a harness
-  // added to the table cannot outrun a hand-maintained stylesheet.
   const rules = [...chosen.map((harness) => harness.id), 'other'].flatMap((id) => [
     `#pick-${id}:checked ~ .panels .panel-${id}{display:block}`,
     `#pick-${id}:checked ~ .chips label[for="pick-${id}"]{color:var(--signal-ink);background:var(--signal);border-color:var(--signal)}`,
@@ -200,7 +160,6 @@ function renderPicker(): string {
   ].join('\n');
 }
 
-/** The same choice as plain markdown, for the twin an agent reads. */
 function renderPickerText(): string {
   const rows = pickable().map(
     (harness) => `| ${harness.name} | \`--${harness.id}\` | \`${displayPath(harness, 'linux')}\` |`,
@@ -222,33 +181,15 @@ function renderPickerText(): string {
   ].join('\n');
 }
 
-/**
- * Whether this harness reads the shared skills directory, or needs its own copy.
- *
- * A harness that names no directory of its own reads the shared one, which is the common case and
- * the reason the convention exists.
- */
 function readsSharedSkills(harness: Harness): boolean {
   return harness.skills === undefined || harness.skills.shared;
 }
 
-/**
- * A count of the table, for prose that would otherwise state one and be wrong later.
- *
- * Both numbers this replaced were written when there were eleven harnesses and never raised:
- * "eight have no project-level config" when it was eleven, and "nine read the shared skills
- * directory" when it was thirty-two of thirty-five.
- */
 function counted(fits: (harness: Harness) => boolean): number {
   return HARNESSES.filter(fits).length;
 }
 
-/**
- * The placeholders every page carries, so a command on the page is one the reader can run.
- *
- * The markdown twin gets the same facts without the markup: a reader who asked for markdown is
- * usually an agent, and a picker made of radio inputs is nothing to it.
- */
+/** The markdown twin gets the same facts without markup, for the agent that reads it. */
 function filled(text: string, markup = true): string {
   return text
     .replaceAll('{{version}}', SERVER_VERSION)
@@ -263,7 +204,6 @@ function filled(text: string, markup = true): string {
     .replaceAll('{{flow}}', markup ? renderFlow() : renderFlowText());
 }
 
-/** The three things gdharness is made of, and where each one is documented. */
 const PARTS = [
   {
     kicker: 'Inside Godot',
@@ -288,12 +228,6 @@ const PARTS = [
   },
 ];
 
-/**
- * The front page: a statement, the two ways in, and three cards that route you onward.
- *
- * Built here rather than from markdown because a hero and a row of cards are not prose, and
- * writing them as raw HTML inside a markdown file would be the worst of both.
- */
 function renderHome(): string {
   const paste = [
     'Install gdharness here by following https://aureliolo.github.io/gdharness/agent.md,',
@@ -329,7 +263,6 @@ function renderHome(): string {
   ].join('\n');
 }
 
-/** The same page as markdown, which is what an agent is pointed at. */
 function renderHomeText(): string {
   return [
     '# gdharness',
@@ -386,23 +319,16 @@ function renderHomeText(): string {
   ].join('\n');
 }
 
-/** Where the site lives, for the canonical links and llms.txt. */
 const SITE_URL = 'https://aureliolo.github.io/gdharness';
 
 interface Page {
   /** The markdown file under docs/, or nothing for a page this script writes itself. */
   readonly source?: string;
-  /** Where the rendered page lands, which is also its link. */
   readonly path: string;
-  /** The same page as plain markdown, which is what an agent is pointed at. */
   readonly text: string;
-  /** In the browser tab, and in the navigation unless `nav` says otherwise. */
   readonly title: string;
-  /** What the navigation calls it, where the title would read oddly in a row of links. */
   readonly nav?: string;
-  /** One line for llms.txt, which is the index an agent reads first. */
   readonly summary: string;
-  /** The front page is not a page of documentation and is not laid out like one. */
   readonly home?: boolean;
   readonly render?: () => string;
   readonly renderText?: () => string;
@@ -413,8 +339,7 @@ const PAGES: readonly Page[] = [
     path: 'index.html',
     text: 'index.md',
     title: 'gdharness',
-    // The wordmark beside it already says gdharness, and the same word twice in a row of links
-    // reads as a mistake rather than as a destination.
+    // The wordmark already says gdharness, so the same word twice in the links reads as a mistake.
     nav: 'Overview',
     summary: 'What gdharness is, what it is made of, and the rules it is built to.',
     home: true,
@@ -459,18 +384,13 @@ const PAGES: readonly Page[] = [
   },
 ];
 
-/**
- * The one page written for an agent rather than for a reader, and the only one with no rendered
- * twin: it is published as markdown, listed in llms.txt, and left out of the navigation, because
- * a person who lands on it has been sent the wrong link.
- */
+/** The page written for an agent: markdown only, listed in llms.txt and out of the navigation. */
 const AGENT_GUIDE = {
   source: 'agent.md',
   text: 'agent.md',
   summary: 'Do this to install gdharness into a project. Terse, imperative, for an agent.',
 } as const;
 
-/** The ids taken by the headings of the page being rendered, new for each page. */
 let pageIds = new HeadingIds();
 
 marked.use({
@@ -492,12 +412,7 @@ marked.use({
   },
 });
 
-/**
- * The little colour a block of JSON or shell needs to be read at a glance.
- *
- * Hand-rolled and deliberately small: three tokens, no library, no theme to keep up with. Anything
- * it does not recognise comes out as plain text, which is the right failure for a highlighter.
- */
+/** A small highlighter: anything it does not recognise comes out as plain text. */
 function coloured(code: string, language: string): string {
   const text = escaped(code);
   if (language === 'json' || language === 'jsonc') {
@@ -516,7 +431,6 @@ function coloured(code: string, language: string): string {
   return text;
 }
 
-/** Anything that ends up in HTML and did not come from the markdown renderer. */
 function escaped(text: string): string {
   return text
     .replaceAll('&', '&amp;')
@@ -525,7 +439,6 @@ function escaped(text: string): string {
     .replaceAll('"', '&quot;');
 }
 
-/** One call and the answer it comes back with, which is what the whole reference is a list of. */
 const EXAMPLE_CALL = `project_settings {
   "projectPath": "/home/you/game",
   "op": "set",
@@ -542,11 +455,9 @@ const EXAMPLE_CALL = `project_settings {
 }
 `;
 
-/** The tool reference, from the definitions the server answers with. */
 function renderTools(): string {
   const parts: string[] = [
-    // Every other page opens with its own name, because the markdown behind it starts with one.
-    // This page is built rather than parsed, so it has to say so itself.
+    // The other pages open with the name from their markdown. This one is built, so it says its own.
     '<h1>Tools</h1>\n',
     `<p class="lede">${TOOL_SPECS.length} tools, named <code>domain_verb</code>. A tool that does several `,
     'related things takes an <code>op</code>. An unknown op or argument is refused with the valid set ',
@@ -573,7 +484,6 @@ function renderTools(): string {
     if (tool.description !== '') {
       parts.push(`<p>${escaped(tool.description)}</p>\n`);
     }
-    // The answer is read after the call, so it comes after what the call takes.
     parts.push(renderOperations(tool), renderArguments(tool));
     const answer = tool.answer.split('\n\n').filter((paragraph) => paragraph !== '');
     if (answer.length > 0) {
@@ -592,7 +502,6 @@ function renderTools(): string {
 
 type ToolSpec = (typeof TOOL_SPECS)[number];
 
-/** The table of a tool's ops, or the line naming what a tool without ops needs, or nothing. */
 function renderOperations(tool: ToolSpec): string {
   const operations = Object.entries(tool.operations ?? {});
   if (operations.length === 0) {
@@ -619,7 +528,6 @@ function renderOperations(tool: ToolSpec): string {
   ].join('');
 }
 
-/** A tool's arguments other than `projectPath`, or nothing for a tool with none. */
 function renderArguments(tool: ToolSpec): string {
   const parameters = Object.entries(tool.parameters).filter(([name]) => name !== 'projectPath');
   if (parameters.length === 0) {
@@ -638,12 +546,6 @@ function renderArguments(tool: ToolSpec): string {
   );
 }
 
-/**
- * The one navigation, on every page and listing every page including the front one.
- *
- * It is the page list, so a page outside it is one nothing links to, and there is nowhere for a
- * second copy to drift out of step with the first.
- */
 function renderTopLinks(current: string): string {
   return PAGES.map((page) => {
     const here = page.path === current ? ' class="on" aria-current="page"' : '';
@@ -651,12 +553,6 @@ function renderTopLinks(current: string): string {
   }).join('\n          ');
 }
 
-/**
- * The index an agent reads before it reads anything else.
- *
- * Every link goes to the markdown rather than to the rendered page, and the first one is the guide
- * written for an agent rather than for a reader.
- */
 function renderLlmsTxt(): string {
   const lines = [
     '# gdharness',
@@ -690,14 +586,10 @@ function renderLlmsTxt(): string {
 }
 
 function build(): void {
-  // One template for every page, the front one included. It had a second copy of its own for a
-  // while, and the copy went on linking to a page that had been deleted: the same chrome written
-  // twice is the same chrome wrong once. What the front page needs instead is a class on the
-  // body, which its own block in the stylesheet hangs off.
+  // One template for every page, the front one included. The front page differs by a body class.
   const template = readFileSync(join(THEME, 'page.html'), 'utf8');
 
-  // A markdown file nobody listed is a page with no way to reach it, which is worse than one
-  // that does not exist: it publishes and nothing links to it.
+  // A markdown file nobody listed would publish with nothing linking to it.
   const listed = new Set(
     [...PAGES.map((page) => page.source), AGENT_GUIDE.source].filter((source) => source !== undefined),
   );
@@ -711,7 +603,6 @@ function build(): void {
   rmSync(OUT, { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });
 
-  /** The markdown of one page, filled in, which is what the text twin holds. */
   const textOf = (page: { source?: string; renderText?: () => string }): string =>
     filled(
       page.renderText !== undefined ? page.renderText() : readFileSync(join(DOCS, page.source ?? ''), 'utf8'),
@@ -719,17 +610,13 @@ function build(): void {
     );
 
   for (const page of PAGES) {
-    // Substituted before parsing, not after, so that a generated table arrives as markdown and
-    // is rendered as a table rather than dropped into the page as its own source.
+    // Substituted before parsing, so a generated table is rendered as a table.
     pageIds = new HeadingIds();
     const rendered =
       page.render !== undefined
         ? page.render()
         : marked.parse(filled(readFileSync(join(DOCS, page.source ?? ''), 'utf8')), { async: false });
-    // A table is the one thing here that cannot be made to fit a phone, so it gets to scroll
-    // inside its own box rather than taking the page sideways with it. The opening paragraph
-    // is the lede, which is a presentation decision and so belongs here rather than as markup
-    // inside the markdown.
+    // A table cannot fit a phone, so it scrolls inside its own box. The opening paragraph is the lede.
     const content = rendered
       .replaceAll('<table>', '<div class="scroll"><table>')
       .replaceAll('</table>', '</table></div>')
@@ -746,13 +633,10 @@ function build(): void {
     writeFileSync(join(OUT, page.text), textOf(page), 'utf8');
   }
 
-  // The guide written for an agent: markdown only, and in no navigation. A person who lands on it
-  // was sent the wrong link.
   writeFileSync(join(OUT, AGENT_GUIDE.text), textOf(AGENT_GUIDE), 'utf8');
 
   cpSync(join(THEME, 'site.css'), join(OUT, 'site.css'));
   writeFileSync(join(OUT, 'llms.txt'), renderLlmsTxt(), 'utf8');
-  // The whole of it in one fetch, for a reader that would rather not make eight.
   writeFileSync(
     join(OUT, 'llms-full.txt'),
     [textOf(AGENT_GUIDE), ...PAGES.map(textOf)].join('\n\n---\n\n'),
@@ -767,42 +651,24 @@ function build(): void {
 }
 
 /**
- * How wide a line of code may be before it stops fitting the one column.
- *
- * A block that does not fit either slides sideways, hiding half of itself behind a gesture
- * nobody makes, or wraps and loses the alignment it was drawn with. Both are the document's
- * fault rather than the stylesheet's, so the build says which line is too long and the document
- * is written to fit.
+ * How wide a line of code may be before it stops fitting the one column. The build names a line
+ * that is too long, so the document is written to fit.
  */
 const CODE_COLUMNS = 84;
 
-/**
- * Every code block, as the text it was written as, collected while the pages render.
- *
- * Kept here rather than read back out of the HTML: by then the highlighter has wrapped each token
- * in markup and escaped the text, and measuring that means stripping tags and decoding entities,
- * which is indistinguishable from a sanitiser that does not work. The source is the thing being
- * measured anyway.
- */
+/** Every code block as written, collected while pages render: the HTML has them wrapped and escaped. */
 const codeBlocks: string[] = [];
 
-/**
- * A block of code, escaped for the page and measured on the way through.
- *
- * Every code block goes through this or through the markdown renderer, so one built by hand in
- * this file is as answerable for fitting the column as one written in a document.
- */
+/** Every code block goes through this or the markdown renderer, so every one is measured. */
 function codeText(text: string): string {
   codeBlocks.push(text);
   return escaped(text);
 }
 
-/** Every id a page offers, which is what a `#fragment` pointed at it has to find. */
 function anchorsIn(html: string): Set<string> {
   return new Set([...html.matchAll(/\sid="([^"]*)"/g)].map((match) => match[1] ?? ''));
 }
 
-/** Every link a file makes, whether it is written as HTML, as markdown, or bare in angles. */
 function linksIn(text: string): string[] {
   const patterns = [
     /href="([^"]*)"/g,
@@ -813,12 +679,8 @@ function linksIn(text: string): string[] {
 }
 
 /**
- * Box drawing and block elements, which look like the obvious way to draw a diagram and are not.
- *
- * IBM Plex Mono has no glyphs in these blocks, so the browser draws them from whatever other font
- * it can find, at that font's advance width. The verticals then sit off the columns they were
- * aligned to and the horizontals come apart, which is what every one of these diagrams did on the
- * live site. ASCII draws the same picture out of characters the face actually has.
+ * Box drawing and block elements. IBM Plex Mono has no glyphs in these blocks, so the browser draws
+ * them from another font and the columns come apart. ASCII uses characters the face has.
  */
 function drawingCharactersIn(text: string): string[] {
   const found = new Set<string>();
@@ -832,13 +694,7 @@ function drawingCharactersIn(text: string): string[] {
   return [...found];
 }
 
-/**
- * Text that is not tab, newline or carriage return but is still below a space.
- *
- * Compared by code point rather than matched by a character class: writing that class means
- * putting escapes in a regular expression, and an escape in this file is what an edit can turn
- * into a raw control byte.
- */
+/** Compared by code point: an escape in this file is what an edit can turn into a raw control byte. */
 function controlCharactersIn(text: string): number[] {
   const found: number[] = [];
   for (let index = 0; index < text.length; index += 1) {
@@ -850,14 +706,7 @@ function controlCharactersIn(text: string): number[] {
   return found;
 }
 
-/**
- * What the build refuses to publish.
- *
- * Both of these shipped once. A page was deleted while the front page's hand-written link row
- * went on pointing at it, and a CSS escape was mangled into a control byte that rendered as an
- * empty box on every card. Neither is something a person notices by reading the source, and both
- * are one pass over the output to catch.
- */
+/** What the build refuses to publish: dead links and stray control bytes, which reading the source misses. */
 function checkOutput(): void {
   const names = readdirSync(OUT);
   const published = new Set(names);
@@ -887,7 +736,6 @@ function checkOutput(): void {
   }
 }
 
-/** What is wrong with a code [param line], one entry per fault. */
 function codeLineProblems(line: string): string[] {
   const wrong: string[] = [];
   if (line.length > CODE_COLUMNS) {
@@ -902,7 +750,6 @@ function codeLineProblems(line: string): string[] {
   return wrong;
 }
 
-/** What is wrong with the [param link] in the page [param name], or null when it resolves. */
 function linkProblem(
   name: string,
   link: string,

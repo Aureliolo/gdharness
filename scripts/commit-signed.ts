@@ -2,10 +2,8 @@
 /**
  * Commits the given files to a branch through GitHub's GraphQL API.
  *
- * main requires signed commits, and a commit made with git on a runner is not signed: there is
- * no key there to sign it with, and putting one there would mean a signing key living in CI.
- * createCommitOnBranch is the way out, because GitHub signs what it commits on your behalf, so
- * the ruleset stays strict and nothing has to be excepted from it.
+ * main requires signed commits and a runner has no key. createCommitOnBranch has GitHub sign the
+ * commit, so no signing key lives in CI.
  *
  * Usage: bun scripts/commit-signed.ts <branch> <message> <file>...
  */
