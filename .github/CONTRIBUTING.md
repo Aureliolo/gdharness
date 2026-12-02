@@ -140,7 +140,9 @@ bun run watch              # TypeScript watch mode
 `bun test/regressions.ts` runs every regression whether or not an earlier one failed and names the
 failures at the end. That makes a disarm readable. Break the line a fixture guards and the run says
 which fixtures noticed. Arguments select tests by name, loosely matched, for working on one:
-`bun test/regressions.ts debugtools`.
+`bun test/regressions.ts debugtools`. The cases sit in `test/regressions/`, one file for each area,
+and `test/regressions/registry.ts` lists them in the order they run. A case is listed there or it
+never runs, and `testEveryFixtureIsCalled` fails when one is not.
 
 Install the engine locally and the fixtures that need it stop skipping: `bun scripts/install-godot.ts`
 and `bun scripts/install-gdunit4.ts` each print a path to export as `GODOT_PATH` and `GDUNIT4_PATH`.
@@ -204,6 +206,5 @@ to `docs/` has to be listed in the generator, which stops one publishing with no
 
 - British English in prose.
 - No em-dashes, and no en dash or double hyphen standing in for one.
-- No chatbot openers or closers and no marketing words in what ships. A regression reads every file
-  for these, and its list (`HABIT_PHRASES` in `test/regressions.ts`) is the one to add to.
+- No chatbot openers or closers and no marketing words in what ships.
 - Comments explain why, never what.

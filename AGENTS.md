@@ -83,6 +83,11 @@ the headless engine operations. Both are GDScript. `test/` holds the suites, wit
 `.claude/rules/tests.md` holds how to write, disarm and check a case. It loads with any file under
 `test/`.
 
+The regressions sit in `test/regressions/`, one file for each area, with the fixtures several areas
+share in `test/support/regression/`. `test/regressions/registry.ts` lists every case in the order it
+runs, and `test/regressions.ts` is the runner. A case missing from the list never runs, and
+`testEveryFixtureIsCalled` fails on it. Name a helper anything but `test…`.
+
 ### Running suites
 
 - Do not edit or build while a suite runs. A build mid-run hands later fixtures a half-written file,
