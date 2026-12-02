@@ -73,7 +73,6 @@ export async function testTurnsRunInOrderAFailureBlocksNoneAndASettledKeyIsForgo
   }
 }
 
-/** The step's limit ends a command that will not end, and passes the exit code of one that does. */
 export function testTheLimitedRunEndsACommandThatWillNotEndAndKeepsTheCodeOfOneThatDoes(): void {
   const limited = (minutes: string, script: string) =>
     spawnSyncHidden(process.execPath, ['scripts/run-limited.ts', minutes, process.execPath, '-e', script], {
@@ -89,7 +88,6 @@ export function testTheLimitedRunEndsACommandThatWillNotEndAndKeepsTheCodeOfOneT
   assert.equal(limited('1', '0').status, 0);
 }
 
-/** A timer a test leaves running is named at the end of the run, with the test that set it. */
 export async function testATimerATestLeavesRunningIsNamedWithTheTestThatSetIt(): Promise<void> {
   const mine = 'testATimerATestLeavesRunningIsNamedWithTheTestThatSetIt';
   const left = setTimeout(() => undefined, 60_001);
@@ -121,9 +119,8 @@ export async function testATimerATestLeavesRunningIsNamedWithTheTestThatSetIt():
 }
 
 /**
- * A disconnected language client leaves no timer. The close waits at most a second for the socket
- * to end, and a socket that ends at once must take that wait with it, since a ref'd timer left
- * pending holds the run, and a run that is busy elsewhere reports it as the test's.
+ * A disconnected language client leaves no timer. A socket that ends at once must take the close's
+ * one-second wait with it, since a ref'd timer holds the run and a busy run blames the test.
  */
 export async function testADisconnectedLanguageClientLeavesNoTimer(): Promise<void> {
   const mine = 'testADisconnectedLanguageClientLeavesNoTimer';
@@ -143,8 +140,8 @@ export async function testADisconnectedLanguageClientLeavesNoTimer(): Promise<vo
 }
 
 /**
- * An abandoned debug client leaves no timer. The close waits at most half a second for the socket
- * to end, and a socket that ends at once must take that wait with it.
+ * An abandoned debug client leaves no timer. A socket that ends at once must take the close's
+ * half-second wait with it.
  */
 export async function testAnAbandonedDebugClientLeavesNoTimer(): Promise<void> {
   const mine = 'testAnAbandonedDebugClientLeavesNoTimer';
@@ -172,7 +169,6 @@ export async function testAnAbandonedDebugClientLeavesNoTimer(): Promise<void> {
   });
 }
 
-/** A process a test leaves running is listed at the end of the run, dated to the test that started it. */
 export async function testAProcessATestLeavesRunningIsListedWithTheTestThatStartedIt(): Promise<void> {
   const mine = 'testAProcessATestLeavesRunningIsListedWithTheTestThatStartedIt';
   const child = spawnHidden(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
@@ -189,10 +185,8 @@ export async function testAProcessATestLeavesRunningIsListedWithTheTestThatStart
 }
 
 /**
- * A test that starts the process's shared desktop helper and does not end it leaves nothing open
- * at the end of its run, because the runner ends the helper after each test. The run is a real one
- * of testAnEngineRunSaysHowItEnded, which starts engines in the runner's own process and never
- * retires the helper itself.
+ * A test that starts the shared desktop helper and does not end it leaves nothing open, because the
+ * runner ends the helper after each test. The run is a real one, which never retires the helper.
  */
 export async function testATestThatLeavesTheDesktopHelperRunningLeavesItNoLongerThanItsOwnRun(): Promise<void> {
   if (process.platform !== 'win32') {

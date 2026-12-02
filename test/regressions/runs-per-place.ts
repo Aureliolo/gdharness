@@ -21,7 +21,6 @@ import { sweep } from '../support/sweep.js';
 
 /** What `withRunsBeside` hands a case: a served project, two worktrees of it and the calls to start games in them. */
 interface RunsBesideStage {
-  /** The project the server serves. */
   readonly served: string;
   /** Two more folders of the same repository, each a project of its own. */
   readonly trees: readonly [string, string];
@@ -64,9 +63,8 @@ function projectOfARepository(parent: string, name: string): string {
 }
 
 /**
- * A server that serves one project, with two more folders of its repository to start games in and
- * a real engine to run them. Every game started through the fixture is ended with it. The slot
- * count comes from [param options.slots] when given, and from the machine otherwise.
+ * A server that serves one project, with two more folders of its repository to start games in.
+ * Every game started through the fixture is ended with it. [param options.slots] sets the slot count.
  */
 async function withRunsBeside(
   options: { slots?: number },
@@ -209,7 +207,6 @@ export async function testOneProjectStartedWithTwoSavesFoldersGoesBeside(): Prom
   });
 }
 
-/** A start of a place a run holds ends that run only, and names it. */
 export async function testAStartOfTheSamePlaceEndsOnlyThatRun(): Promise<void> {
   // Slots for three games at a time, the most this case holds, whatever the machine has.
   await withRunsBeside({ slots: 4 }, async ({ trees, start, call, savesFolder }) => {
@@ -325,7 +322,6 @@ export async function testARestartedServerFindsEveryRunStillGoing(): Promise<voi
   });
 }
 
-/** A run that ends by itself leaves the note and the output of the run beside it alone. */
 export async function testARunEndingByItselfLeavesTheOtherRunAlone(): Promise<void> {
   await withRunsBeside({}, async ({ trees, start, call, runtimeDir }) => {
     const staying = asNumber(get(await start(trees[0], { runtimeWaitMs: 0 }), 'pid'), 'the staying run');
@@ -449,7 +445,6 @@ export async function testAStartOfAWorktreeAsksTheEditorOfAnotherCheckoutNothing
   );
 }
 
-/** A start through the editor ends only the editor's own game, and the run beside it goes on. */
 export async function testAStartThroughTheEditorEndsOnlyTheEditorsOwnGame(): Promise<void> {
   await withAnEditorOfAnotherProject({}, async ({ editor, editorProject, startOther, call }) => {
     const beside = asNumber(get(await startOther(), 'pid'), 'the run beside');

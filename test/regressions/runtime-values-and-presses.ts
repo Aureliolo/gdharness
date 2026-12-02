@@ -10,16 +10,8 @@ import { delay } from '../support/regression/waiting.js';
 
 /**
  * An RID a call answers with is an argument the next call takes, and a whole number past 2^53 goes
- * both ways exactly.
- *
- * Issue #1140: runtime_invoke answered get_viewport_rid as {"_type": "RID", "id": ...} and refused
- * that same form as an argument, so RenderingServer's render timing, which takes a viewport's RID,
- * could not be called at all. JSON numbers are doubles on both sides, so a RefCounted's instance id,
- * which has its top bit set, came back as a neighbouring id, and a 64-bit seed sent as a number
- * would be stored as a neighbour of the one sent.
- *
- * Issue #1609: a parameter that declares no type took a bare 125 as 125.0, so a setter comparing it
- * with the int it held refused it. It takes the int GDScript reads the literal as.
+ * both ways exactly, since JSON numbers are doubles. A parameter that declares no type takes a bare
+ * 125 as the int GDScript reads the literal as.
  */
 export async function testAnRidAndAWholeNumberPast2To53GoBothWays(): Promise<void> {
   const engine = resolveGodotPath();
@@ -155,19 +147,9 @@ export async function testAnRidAndAWholeNumberPast2To53GoBothWays(): Promise<voi
 }
 
 /**
- * A wait for words leaves the game it watches its speed.
- *
- * It looked through every node on the screen every frame, and asked each for its property list to
- * learn whether it had text. On a screen of 3,500 nodes the game fell from 60 frames a second to 11.
- * Its own clock slowed with it, and a wait for a date timed out. Measured here as the frame rate
- * during a words wait against the rate during a property wait over the same time, in one game.
- *
- * Twenty thousand nodes rather than the reported 3,500, because two things keep the rate and each
- * needs a scene that shows it. Reading text cheaply makes a look on 3,500 nodes cost well under a
- * frame, so looking every frame kept the rate and pacing went untested. At this size a cheap look
- * still costs a real share of a frame, and only pacing keeps the rate. Pacing alone would keep the
- * rate over the expensive reading too, by looking once in the whole wait, which the count of looks
- * shows.
+ * A wait for words leaves the game it watches its speed: the frame rate during a words wait is held
+ * against a property wait over the same time. Twenty thousand nodes, so that looking every frame
+ * loses the rate, and the count of looks shows that pacing alone is not enough.
  */
 export async function testAWordsWaitLeavesTheGameItsSpeed(): Promise<void> {
   const engine = resolveGodotPath();
@@ -219,29 +201,21 @@ export async function testAWordsWaitLeavesTheGameItsSpeed(): Promise<void> {
         runtimeWaitMs: 30_000,
       });
       assert.equal(get(started, 'runtime', 'listening'), true, JSON.stringify(started));
-      // Rates are taken from the frames and time each wait counted. The game's own frame counter
-      // read either side of the call also counts the frames of the calls reading it, which hid a
-      // wait running at a third of the rate behind a figure near the unwatched one.
+      // Rates are taken from the frames and time each wait counted, since the game's own frame counter
+      // also counts the frames of the calls reading it.
       const waitOn = (nodePath: string, args: Record<string, unknown>): Promise<unknown> =>
         call('runtime_wait', { op: 'until', nodePath, timeoutMs: 2_000, ...args });
 
-      // What a look costs, over part of the scene the size of the report's. A look that asks
-      // every node for its property list costs over a second here, and pacing then leaves one look
-      // in the wait besides the last. Read cheaply, a look costs milliseconds, or 46 to 61 on the
-      // macOS runner. There a wait of two seconds fitted four looks, so the count says how fast the
-      // runner is as much as how the look reads.
+      // What a look costs, over part of the scene. A look costs milliseconds read cheaply and over a
+      // second asking every node for its properties, so the count says how fast the runner is as well.
       const small = await waitOn('/root/Main/Small', { says: 'words nobody says' });
       assert.ok(
         asNumber(get(small, 'looking_ms')) / asNumber(get(small, 'looks')) < 200,
         `a look at 3,500 nodes for words costs a fraction of a second: ${JSON.stringify(small)}`,
       );
 
-      // Three waits of each kind taken in turn and added up. On the macOS runner the game's rate
-      // drifts by up to a third between two windows with nothing changed: a scene nobody watched ran
-      // at 64, 59, 65 and 43 frames a second in four windows in a row. One wait of each compared
-      // that drift as often as the watching, and fell below half twice (41.9 against 84, 36.5
-      // against 73.5) while timing every frame showed the frames between looks keeping the pace of
-      // the waits beside them.
+      // Three waits of each kind taken in turn and added up, since on the macOS runner the game's rate
+      // drifts by up to a third between two windows with nothing changed.
       const unwatched: unknown[] = [];
       const watched: unknown[] = [];
       for (let round = 0; round < 3; round += 1) {
@@ -277,9 +251,8 @@ export async function testAWordsWaitLeavesTheGameItsSpeed(): Promise<void> {
         `the game runs at ${watchedRate} frames a second while words are waited for, against ${unwatchedRate} while a property is; the looks took ${looking}ms of the ${elapsed}, and the frames between them ran at ${between} a second: ${JSON.stringify({ watched, unwatched })}`,
       );
 
-      // Words that arrive after the last paced look and before the time runs out are still found:
-      // on the whole scene the looks are about half a second apart, so a wait of 300ms with the day
-      // turned 100ms into it meets only through the look taken as the time runs out.
+      // Words that arrive after the last paced look and before the time runs out are still found, by
+      // the look taken as the time runs out. The paced looks are about half a second apart here.
       const [late] = await Promise.all([
         call('runtime_wait', { op: 'until', nodePath: '/root/Main', says: 'Day 17', timeoutMs: 300 }),
         delay(100).then(() =>
@@ -292,8 +265,7 @@ export async function testAWordsWaitLeavesTheGameItsSpeed(): Promise<void> {
         `words that came between looks are found: ${JSON.stringify(late)}`,
       );
       // A wait whose first look outlasts its time still lets the game run a whole frame before the
-      // last look. On a loaded runner a look over the whole scene outlasted the 300ms above, the last
-      // look followed in the same frame, and the day turned during the first one went unread.
+      // last look, so a day turned during the first look is read.
       const outlasted = await call('runtime_wait', {
         op: 'until',
         nodePath: '/root/Main',
@@ -314,10 +286,8 @@ export async function testAWordsWaitLeavesTheGameItsSpeed(): Promise<void> {
       });
       assert.equal(get(turned, 'met'), true, JSON.stringify(turned));
 
-      // A look over the whole scene costs tens of milliseconds, and the paced looks read it a slice
-      // to a frame, so none of them holds a frame the way the last look of the wait above did, which
-      // is read whole. Read whole, every paced look held a frame that long, and a game logging its
-      // own frame times saw a long frame every few dozen that came and went with the wait.
+      // A look over the whole scene costs tens of milliseconds, and the paced looks read a slice a
+      // frame, so none holds a frame the way the whole last look does.
       const [season] = await Promise.all([
         call('runtime_wait', { op: 'until', nodePath: '/root/Main', says: 'Week 3', timeoutMs: 10_000 }),
         delay(500).then(() =>
@@ -337,13 +307,9 @@ export async function testAWordsWaitLeavesTheGameItsSpeed(): Promise<void> {
 }
 
 /**
- * frame_time is the frame as it passed, not the engine's once-a-second worst process step.
- *
- * It was Performance.TIME_PROCESS, which the engine sets once a second to the slowest process step of
- * that second: downstream a game whose frames took 16.8ms read 0.0478, and one taking 46ms read
- * 0.0546. Here one frame in twenty is held 30ms, so the slowest step is near 30ms while the mean frame
- * is a small part of it, and the mean is checked against the rate a frames wait measured over the same
- * stretch of the game.
+ * frame_time is the frame as it passed, not the engine's once-a-second worst process step. One
+ * frame in twenty is held 30ms, so the slowest step is near 30ms while the mean is checked against
+ * the rate a frames wait measured over the same stretch.
  */
 export async function testTheFrameTimeIsTheFrame(): Promise<void> {
   const engine = resolveGodotPath();
@@ -361,9 +327,8 @@ export async function testTheFrameTimeIsTheFrame(): Promise<void> {
           ? { ok: true, playing: false, scenePath: '', debugPort: adapter }
           : { ok: true },
     async ({ server, project }) => {
-      // The held step has to stand clear of an ordinary frame, which is about 7 ms headless but took
-      // 24 ms on a loaded macOS runner, where a 30 ms hold left the mean within half of the slowest
-      // step. Held 120 ms, the slowest step is twice the mean while ordinary frames stay under 50 ms.
+      // The held step has to stand clear of an ordinary frame, which took 24 ms on a loaded macOS
+      // runner. Held 120 ms, the slowest step is twice the mean while ordinary frames stay under 50 ms.
       writeFileSync(
         join(project, 'main.gd'),
         'extends Node\n\nvar frames: int = 0\n\n\nfunc _process(_delta: float) -> void:\n' +
@@ -428,14 +393,8 @@ export async function testTheFrameTimeIsTheFrame(): Promise<void> {
 
 /**
  * A property path steps into a vector's components, and the other values read by theirs, to read,
- * to wait on and to write one axis.
- *
- * Reported downstream: game-d pushed a stick until the pad pointer had travelled far enough,
- * and a wait on `at:x >= 880` was refused, "holds no object to read x off", so the pointer ran past
- * its mark while the next call was on its way; `size:x` on a Control was refused the same way. A
- * component of a value is a copy, so a write into one is put back where it was read from: a
- * setter counts that it ran, a transform's origin is a copy inside a copy, and what a call
- * returned is kept nowhere and is refused.
+ * to wait on and to write one axis. A component is a copy, so a write into one is put back where it
+ * was read from, and what a call returned is kept nowhere and is refused.
  */
 export async function testAPathStepsIntoAVectorsComponents(): Promise<void> {
   const engine = resolveGodotPath();
@@ -645,8 +604,7 @@ export async function testAPathStepsIntoAVectorsComponents(): Promise<void> {
       });
       assert.match(intoACall, /area\(\) is what a call answered, a copy the game keeps nowhere/, intoACall);
 
-      // A number arrives as a float, and converting one truncates, so a value a whole number or a
-      // truth would have to cut is refused: 2.5 into an int was stored as 2 and answered as written.
+      // A number arrives as a float, so a value a whole number or a truth would have to cut is refused.
       // An untyped slot keeps it as sent, and a number that fits is written.
       const set = async (nodePath: string, property: string, given: unknown): Promise<string> =>
         await call('runtime_invoke', { op: 'set', nodePath, property, value: given });
@@ -730,12 +688,9 @@ export async function testAPathStepsIntoAVectorsComponents(): Promise<void> {
 }
 
 /**
- * A press held for a number of frames is held for exactly that many, counted by the game.
- *
- * game-d acted for as long as the button was held. A press, a 60-frame wait and a release sent as
- * three calls held it for nearly three seconds, the time between the calls included. The game here
- * counts the process frames between seeing each press and seeing its release, a mouse button and a
- * key, the way a held action measures one.
+ * A press held for a number of frames is held for exactly that many, counted by the game. A press, a
+ * wait and a release sent as three calls must not hold for the time between the calls. The game
+ * counts process frames between each press and its release, a mouse button and a key.
  */
 export async function testAPressIsHeldForTheFramesAsked(): Promise<void> {
   const engine = resolveGodotPath();
@@ -906,12 +861,9 @@ export async function testAPressIsHeldForTheFramesAsked(): Promise<void> {
         /^holdFrames holds an axis away from 0 and then lets it go, so value cannot be 0\.$/,
         centred,
       );
-      // Each hold says how long it lasted by the clock and in physics ticks: thirty held in a
-      // headless game, which runs them as fast as it can, moved a body for twelve ticks. The ticks
-      // are held to the ones the game itself ran while the input was down, not to the clock: the
-      // engine runs at most eight a process frame and drops the rest, so a loaded runner held a key
-      // for 0.8 seconds and the game ran 39 ticks, not 48. One either way for the frame the press and
-      // the release land in, since the hold counts from the call and the game from the event.
+      // Each hold says how long it lasted by the clock and in physics ticks. The ticks are held to the
+      // ones the game ran while the input was down, not to the clock, since the engine runs at most
+      // eight a process frame. One either way is allowed for the frame the press and release land in.
       for (const [answer, frames, named] of [
         [clicked, 30, 'mouse'],
         [keyed, 12, 'key'],
@@ -1000,9 +952,8 @@ export async function testAPressIsHeldForTheFramesAsked(): Promise<void> {
 }
 
 /**
- * A whole press is held until a physics tick has run with it down. A headless game with no frame
- * cap runs process frames of a few milliseconds, so a press of one frame ended before
- * _physics_process saw it, and a game polling is_action_pressed there never moved.
+ * A whole press is held until a physics tick has run with it down. A headless game with no frame cap
+ * runs process frames of a few milliseconds, so a one-frame press ended before _physics_process saw it.
  */
 export async function testAWholePressIsSeenByAPhysicsTick(): Promise<void> {
   const engine = resolveGodotPath();
@@ -1074,12 +1025,7 @@ export async function testAWholePressIsSeenByAPhysicsTick(): Promise<void> {
 
 /**
  * An engine singleton is called, written and read the way a node is, and one that acts on the
- * machine is refused.
- *
- * Asked for to read the engine's own render timings, which live on RenderingServer rather than on
- * any node: runtime_invoke answered "Node not found: RenderingServer", and the way left was an
- * autoload added to the game to print them. OS is the closest thing that must not pass: a singleton
- * like the others, which runs programs.
+ * machine is refused. OS is the closest that must not pass, since it runs programs.
  */
 export async function testAnEngineSingletonIsReachedAndOSIsNot(): Promise<void> {
   const engine = resolveGodotPath();
@@ -1131,9 +1077,8 @@ export async function testAnEngineSingletonIsReachedAndOSIsNot(): Promise<void> 
       const waited = await call('runtime_wait', { op: 'seconds', seconds: 0.5 });
       assert.match(waited, /^\{/, `the game waits seconds: ${waited}`);
       const halfASecond = JSON.parse(waited) as unknown;
-      // A timer counts whole frame steps, and its first includes the part of its frame before it
-      // was made. On a loaded macOS runner that part ran past 50 ms, so half a second of game time
-      // ended after 448 ms of the clock. A wait that never waited answers within one frame.
+      // A timer counts whole frame steps, and its first includes the part of its frame before it was
+      // made, which ran past 50 ms on a loaded runner. A wait that never waited answers within one frame.
       assert.ok(
         Number(get(halfASecond, 'elapsed_ms')) >= 250 &&
           Number(get(halfASecond, 'process_frames')) > 0 &&
@@ -1248,11 +1193,9 @@ export async function testAnEngineSingletonIsReachedAndOSIsNot(): Promise<void> 
 }
 
 /**
- * A headless run asked for its accessibility tree is told everything the read needs at once.
- *
- * It was told only to start with headless: false, so a caller started a windowed run and was then
- * refused again for the --accessibility flag. Rendered both ways: a project at the default Auto
- * is told about the flag too, and one at Always Active is told about the window alone.
+ * A headless run asked for its accessibility tree is told everything the read needs at once, both
+ * headless: false and the --accessibility flag. A project at Auto is told about the flag too, and
+ * one at Always Active about the window alone.
  */
 export async function testAHeadlessAccessibilityReadNamesWhatItNeeds(): Promise<void> {
   const engine = resolveGodotPath();
@@ -1327,13 +1270,9 @@ export async function testAHeadlessAccessibilityReadNamesWhatItNeeds(): Promise<
 }
 
 /**
- * physics_steps_per_second is the steps the engine took, not the rate the project asks for.
- *
- * Downstream a game drew sixty frames a second while its physics stepped a tenth as often, and fps,
- * frame_time and physics_time all read as a healthy game. Here the game is held to one step a frame
- * with frames of over 50ms, so it takes about a third of the sixty steps it asks for. Then it is
- * let go at 30 frames a second, where it takes two steps a frame, so the reading is above the
- * frame rate and cannot be the frames counted under another name.
+ * physics_steps_per_second is the steps the engine took, not the rate the project asks for. The game
+ * is held to one step a frame with frames over 50ms, then let go at 30 frames a second, so the
+ * reading is above the frame rate and cannot be the frames counted under another name.
  */
 export async function testThePhysicsRateIsTheStepsTaken(): Promise<void> {
   const engine = resolveGodotPath();
@@ -1417,11 +1356,8 @@ export async function testThePhysicsRateIsTheStepsTaken(): Promise<void> {
 }
 
 /**
- * A play through a debug adapter another process holds is refused, every time it is asked.
- *
- * The owner of the adapter's port is asked once per connection, and a pass is what is remembered.
- * A refusal must not be: the editor here says it is a process that does not hold the port, so each
- * start has to ask and refuse again, name both processes, and never have the editor play.
+ * A play through a debug adapter another process holds is refused, every time it is asked. Only a
+ * pass is remembered, so each start must ask again, name both processes, and never have the editor play.
  */
 export async function testAPlayThroughAnotherProcesssAdapterIsRefusedEachTime(): Promise<void> {
   const other = process.ppid;

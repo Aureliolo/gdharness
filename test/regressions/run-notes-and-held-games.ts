@@ -61,23 +61,9 @@ import { listenOnAReservedPort, reservePort, ServerProcess } from '../support/se
 import { sweep } from '../support/sweep.js';
 
 /**
- * A stop asked to end what the game started ends the children that are games of the project, and
- * only those.
- *
- * A bench fans out to workers with OS.create_process, and a stop ended the bench and left the
- * workers grinding, as its note said. The session that hit it ended them by pid from a process
- * listing on the scene name, by hand, every time. Being under the run's process is the property a
- * stranger's bench cannot have, and being a game of the project, announced as one or the
- * project's engine run on it, is what says a child is a game at all: both are required before a
- * number is signalled, so a child that is neither is left and named. The listing is taken before
- * the run is ended, since ending it reparents the children on POSIX and the question has no
- * answer afterwards.
- *
- * The bench is a process of this fixture's that starts two children of its own, one announced as a
- * game and one not, and the editor stage ties the run to it. The positive is the other child still
- * there after the stop: a stop that ended every child would pass the first assertion as well. The
- * announced one goes as the run is ended, before the stop's own signal, and is named as ended all
- * the same.
+ * A stop ends the children of the run that are games of the project, and only those: a child must
+ * be under the run's process and announced as a game, or the project's engine run. The listing is
+ * taken before the run ends, since that reparents the children on POSIX.
  */
 export async function testAStopCanEndWhatTheGameStarted(): Promise<void> {
   const held: { bench: ChildProcess | null } = { bench: null };
@@ -113,14 +99,9 @@ export async function testAStopCanEndWhatTheGameStarted(): Promise<void> {
             return { ok: true, playing: true, scenePath: 'res://main.tscn', debugPort: adapter };
           }
           if (tool === 'stop_playing') {
-            // The worker goes as the run is ended, before the stop's own signal reaches it, as a
-            // worker sharing its parent's job on Windows does, or one that exits as its slice
-            // ends. Listed while the bench lived and gone when signalled, it is still one the
-            // caller asked to be ended and is, so it is named as ended rather than dropped. The
-            // bench itself is left to the fixture's end: on Windows a Node child dies with its
-            // parent, and the other child has to be there afterwards to be reported as left.
-            // Only once there is a worker: the start ends what this editor claims to be playing
-            // before it plays, and a signal to pid 0 is a signal to this process's own group.
+            // The worker goes as the run is ended, before the stop's own signal reaches it, so it is named
+            // as ended rather than dropped. The bench is left to the fixture's end. Only once there is a
+            // worker, since a signal to pid 0 is a signal to this process's own group.
             if (worker > 0) {
               await endTheWorkerWithTheStop(met, worker);
             }
@@ -167,9 +148,8 @@ export async function testAStopCanEndWhatTheGameStarted(): Promise<void> {
         );
         assert.ok(await met.gone(worker, 5_000), 'the worker is gone');
         assert.equal(await met.runs(other), true, 'and the other child is still there');
-        // The bench itself outlived the stop, so its announcement is not the stop's to take: a
-        // file taken while its process runs hides a game, and the sweep judges this one by when
-        // it started.
+        // The bench outlived the stop, so its announcement is not the stop's to take: the sweep judges
+        // it by when it started.
         assert.ok(alive(benchPid), 'the bench is still there');
         assert.ok(
           existsSync(join(runtimeDir, `runtime-${benchPid}.json`)),
@@ -254,19 +234,9 @@ async function endTheWorkerWithTheStop(met: MetProcesses, worker: number): Promi
 }
 
 /**
- * A stop takes the announcement of the game it ended down with it.
- *
- * The sweep would take it the next time anything looked, and the gap before that look is where
- * the number came round downstream: the stop was the last call of a session, a shell started
- * afterwards took the number, and every later look found a process behind the file and reported
- * a game still starting. The server that ended the game knows the number and that ending it was
- * meant, so the file goes as the process does, and a status read straight after the stop has
- * nothing to misread.
- *
- * The fake editor's game is a process of this fixture's, announced inside the start's wait and
- * killed when the editor is asked to stop. The file is read the moment the stop answers, before
- * anything else could sweep it. The positive is the announcement being there for the stop to
- * take, and the stop naming the process it ended.
+ * A stop takes the announcement of the game it ended down with it, so a status read straight after
+ * the stop cannot find a process number a later shell took and report a game still starting. The
+ * file is read the moment the stop answers, before anything else could sweep it.
  */
 export async function testAStopTakesTheEndedGamesAnnouncementDown(): Promise<void> {
   const held: { game: ChildProcess | null } = { game: null };
@@ -333,14 +303,9 @@ export async function testAStopTakesTheEndedGamesAnnouncementDown(): Promise<voi
 }
 
 /**
- * A GODOT_PATH naming the Windows console build starts the engine beside it, so the run holds the
- * engine's own process and a stop ends the game it plays.
- *
- * The console build is a wrapper whose child is the engine. Held as the run, it would put the
- * game's announcement under a number the run does not hold, and a stop by the run's number would
- * leave that file to the sweep.
- *
- * Only where that build is, beside the engine the tier was given.
+ * A GODOT_PATH naming the Windows console build starts the engine beside it. The console build is a
+ * wrapper whose child is the engine, so a stop by the run's number would leave the announcement to
+ * the sweep. Only where that build is, beside the engine the tier was given.
  */
 export async function testAConsoleWrapperRunsAsTheEngineBesideIt(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -411,33 +376,17 @@ export async function testAConsoleWrapperRunsAsTheEngineBesideIt(): Promise<void
 }
 
 /**
- * The run the editor is playing is the run that gets answered for, not the last one on disk.
- *
- * A reconnect leaves a server with no memory of anything. The note on disk is written by runs this
- * server spawns, so an editor-played run leaves none, and what was picked up instead was the last
- * spawned run of the same project. Downstream, a session started one bench through the editor, the
- * server was replaced, and `editor_output` handed back forty rows of a different bench: its scene,
- * its pid, its transcript, `through` flipped from `editor` to `gdharness`, and every number in it
- * well-formed. Their run was alive throughout, thirty workers at a core each. A bench's output is a
- * table somebody attributes to the change they just made, so another run's rows read as your own
- * are a confident wrong measurement with nothing in the payload to argue with.
- *
- * So the editor is asked before the note is read: it is on the bridge and it is holding the run.
- * What is asserted is the whole of the fault, that no field of the other run appears, and beside it
- * that the answer is about the right one and says its log does not start at the beginning.
+ * The run the editor is playing is the run that gets answered for, not the last one spawned on disk,
+ * after a reconnect. The editor is asked before the note is read. No field of the other run may
+ * appear, and the answer says its log does not start at the beginning.
  */
 export async function testTheEditorsRunIsTheOneAnsweredFor(): Promise<void> {
   await pickUpAPlayedRun({ play: 3, editorPid: 4242 }, { play: 3, editorPid: 4242 });
 }
 
 /**
- * A note from an earlier play is not read as this one's.
- *
- * The note naming a played run's transcript stays on disk after the play, and it was opened on the
- * editor saying it was playing, which does not say which play: a later play picked up after a
- * reconnect was given the earlier play's console and start time, with the new lines appended to
- * the same file. The editor numbers its plays, and a note about another play, or from another
- * editor, is left alone.
+ * A note from an earlier play is not read as this one's. The editor numbers its plays, and a note
+ * about another play, or from another editor, is left alone.
  */
 export async function testANoteFromAnEarlierPlayIsNotThisOnes(): Promise<void> {
   await pickUpAPlayedRun({ play: 3, editorPid: 4242 }, { play: 4, editorPid: 4242 });
@@ -466,20 +415,16 @@ async function pickUpAPlayedRun(
   let editor: WebSocket | null = null;
   try {
     writeFileSync(join(project, 'project.godot'), 'config_version=5\n');
-    // The note the other run left: same project, so it passes every test of whose it is, which is
-    // what made it the one adopted. Its own pid and its own transcript, with output in it.
+    // The note the other run left: same project, so it passes every test of whose it is. Its own pid
+    // and transcript.
     const transcript = join(runtimeDir, 'other-run.log');
     writeFileSync(transcript, 'game-b long bench\nrow 1 of the wrong table\n');
-    // What the editor-played run had printed before the server was replaced, in the file the
-    // server that started it was writing. Recovering this is the difference between explaining
-    // the loss and not losing it.
+    // What the editor-played run printed before the server was replaced, in the file the old server wrote.
     const played = join(runtimeDir, 'runs', 'run-1.log');
     mkdirSync(join(runtimeDir, 'runs'), { recursive: true });
     writeFileSync(played, 'game-b second bench\n31 of 31 workers started\n');
 
-    // Written where the server under test will look for it, which is the whole point of the case:
-    // a note somewhere else is a note nothing adopts, and the disarm then shows "no game running"
-    // rather than the other run's table.
+    // Written where the server under test will look, since a note elsewhere is one nothing adopts.
     const had = process.env['GDHARNESS_RUNTIME_DIR'];
     process.env['GDHARNESS_RUNTIME_DIR'] = runtimeDir;
     try {
@@ -534,11 +479,8 @@ async function pickUpAPlayedRun(
           : { ok: true };
       socket.send(JSON.stringify({ type: 'tool_result', id: message['id'], success: true, result }));
     });
-    // A port of its own rather than the default. Godot's default debug adapter port is one every
-    // editor on the machine would take, so a case that leaves it unnamed connects to whichever
-    // editor happens to be open and reads its console as this run's: this fixture passed on a
-    // machine with a leftover editor and failed on one without, which is the wrong way round for
-    // a case about a console that is not arriving.
+    // A port of its own, since Godot's default debug adapter port is taken by whichever editor is open
+    // and would make the case pass or fail by the machine's leftover editors.
     socket.send(JSON.stringify(greeting(project, { dap_port: adapter })));
 
     let knows = false;
@@ -566,18 +508,13 @@ async function pickUpAPlayedRun(
       return;
     }
     assert.equal(get(answer, 'transcript'), played, `the transcript is its own, not the other's: ${said}`);
-    // And the run it is about is the one whose output comes back: an editor-played run writes a
-    // transcript of its own, so a reconnect reads back what it printed rather than starting the
-    // log again from where the new server arrived.
+    // And the run it is about is the one whose output comes back, read from its own transcript.
     assert.match(text(get(answer, 'note')), /already playing this when this server reached it/, said);
     assert.match(said, /31 of 31 workers started/, `its own earlier output is read back: ${said}`);
     assert.match(text(get(answer, 'note')), /read back from its transcript/, said);
 
-    // The console of an editor-played run arrives over the debug adapter and nothing else, and
-    // there is no adapter on the port this fixture editor names. That is the other half of the
-    // same report: a run printing steadily was answered `clean: true`, `omitted: 0`, no entries,
-    // for minutes at a time, which is what a quiet run looks like too. An unreachable console is
-    // said rather than counted as silence.
+    // The console of an editor-played run arrives over the debug adapter alone, and none listens on
+    // this port. An unreachable console is said rather than counted as silence.
     assert.equal(get(answer, 'consoleLost'), true, `the console is named as not arriving: ${said}`);
     assert.equal(get(answer, 'clean'), undefined, `so there is no verdict to read off it: ${said}`);
     assert.match(text(get(answer, 'note')), /hole in it/, `and the log is said to have a gap: ${said}`);
@@ -591,25 +528,8 @@ async function pickUpAPlayedRun(
 
 /**
  * A status call meeting a held game says held and does not wait the runtime timeout to say it,
- * and a picked-up run whose game has quit is over rather than held or running.
- *
- * `editor_status` pings every announced game, and a game held at a breakpoint accepts the
- * connection and never answers, so the first call an agent makes waited the whole runtime timeout,
- * ten seconds by default, on each held game before listing it as unreachable with "may be paused
- * at a breakpoint", while the session reporting on that run could have said so. Now the ping waits
- * as long as the hold check does, and the run's `heldAt` is answered here as it is by editor_output.
- *
- * The second half is the run after its game has gone. A run picked up after a reconnect had no
- * process number of any kind, so `running` stayed true for as long as the record lasted, and a
- * session that had never learned the hold went to the announcement for it, found the announcement
- * swept with the process, and answered that the run could not be told from held, about a run whose
- * exit the same answer reported. The pick-up ties the run to the one game announced for its project,
- * and a run that is over is held nowhere before anybody is asked.
- *
- * The game is a socket that accepts and says nothing, the process behind its announcement is a
- * child this fixture can end, and the adapter answers a late session a thread and no frames, which
- * is what a real one answers a replacement. The runtime timeout is set long so that the wait this
- * is about is unmistakable from the wait it replaced.
+ * and a picked-up run whose game has quit is over rather than held or running. The game is a
+ * socket that accepts and says nothing, and the runtime timeout is long so the wait shows.
  */
 export async function testAStatusCallIsNotHeldByAHeldGame(): Promise<void> {
   await withAHeldGame({ toldOnConnect: null }, async ({ server, game, gamePid, project }) => {
@@ -635,8 +555,7 @@ export async function testAStatusCallIsNotHeldByAHeldGame(): Promise<void> {
       `a held game does not cost the status call the runtime timeout: ${took}ms with the timeout at 30000`,
     );
 
-    // A pid nobody is running is refused with what is, before anything is sent: the number reaches
-    // the chooser through the tool, which is the half a unit fixture on the chooser cannot hold.
+    // A pid nobody is running is refused with what is, before anything is sent, through the tool.
     const nobody = await server.request(
       'tools/call',
       {
@@ -674,8 +593,7 @@ export async function testAStatusCallIsNotHeldByAHeldGame(): Promise<void> {
     assert.equal(get(over, 'heldAt'), null, `and held nowhere: ${ended}`);
     assert.equal(get(over, 'heldUnknown'), undefined, `with nothing left open about it: ${ended}`);
 
-    // A stop of a run that is over says nothing was ended: a picked-up run has no exit code for
-    // anybody to have collected, and the answer used to read as a game ended by this call.
+    // A stop of a run that is over says nothing was ended, since a picked-up run has no exit code.
     const stop = parseTextContent(
       await server.request('tools/call', { name: 'editor_run', arguments: { op: 'stop' } }, 60_000),
     );
@@ -693,18 +611,9 @@ export async function testAStatusCallIsNotHeldByAHeldGame(): Promise<void> {
 }
 
 /**
- * A runtime call to a game the session knows is held is refused at once, with why and what lets
- * it go, rather than waited out and guessed about.
- *
- * A held game accepts the connection and answers nothing, so every runtime tool waited the whole
- * runtime timeout on it and then said it may be paused at a breakpoint, when the session had been
- * told the moment the game stopped and had the engine's own words for why. Held here with the
- * adapter telling the server's connection of the stop as it opens, the way a real one tells the
- * server that played the scene. The editor tier holds the same refusal against a real engine.
- *
- * Knowledge and not a default: the status fixture above is the same stage without the event, and
- * there a runtime call goes to the game, since a session that has not been told has no business
- * refusing on its behalf.
+ * A runtime call to a game the session knows is held is refused at once, with why and what lets it
+ * go, rather than waited out. Held through the adapter telling the server of the stop as it opens.
+ * A session that has not been told has no business refusing, so a call goes to the game without it.
  */
 export async function testARuntimeCallToAHeldGameIsRefusedAtOnce(): Promise<void> {
   const stopped = frameJsonRpc({
@@ -721,10 +630,8 @@ export async function testARuntimeCallToAHeldGameIsRefusedAtOnce(): Promise<void
   await withAHeldGame(
     { toldOnConnect: stopped },
     async ({ server, gamePid, project, connectionsToTheGame }) => {
-      // Picked up during the greeting, which tied the run to its announcement and handed the session
-      // to it, so this status call is one the session already knows the answer to: the game is
-      // listed as held with the reason, and its socket is not connected to for a ping it cannot
-      // answer.
+      // Picked up during the greeting, so the session already knows this game is held: it is listed as
+      // held with the reason, and its socket is not connected to for a ping it cannot answer.
       const beforeStatus = connectionsToTheGame();
       const status = parseTextContent(
         await server.request('tools/call', { name: 'editor_status', arguments: {} }, 60_000),
@@ -785,7 +692,6 @@ export async function testARuntimeCallToAHeldGameIsRefusedAtOnce(): Promise<void
   );
 }
 
-/** What the held-game stage hands a fixture. */
 interface HeldGameStage {
   readonly server: ServerProcess;
   readonly game: ChildProcess;
@@ -796,13 +702,9 @@ interface HeldGameStage {
 }
 
 /**
- * A server with a fake editor playing a game that is held: the game is a socket that accepts and
- * says nothing, the process behind its announcement is a child the fixture can end, and the
- * adapter answers a late session a thread and no frames, which is what a real one answers a
- * replacement. `toldOnConnect` is what the adapter writes to each connection as it opens, for a
- * fixture whose server has to have been told of a stop the way the server that played the scene
- * is. The runtime timeout is set long so that a wait this stage is about is unmistakable from the
- * wait it replaced. The body runs once the editor has been greeted.
+ * A server with a fake editor playing a game that is held: a socket that accepts and says nothing.
+ * `toldOnConnect` is what the adapter writes to each connection as it opens. The runtime timeout is
+ * long so that a wait stands out. The body runs once the editor has been greeted.
  */
 async function withAHeldGame(
   options: { toldOnConnect: Buffer | null },
@@ -918,13 +820,8 @@ async function withAHeldGame(
 
 /**
  * Each project keeps its own run note, so one project's runs cannot take another project's away.
- *
- * The runs directory is every project's on the machine, and there was one note in it: after
- * game-a started a game, game-b started a dozen benches, each writing the note,
- * so when game-a's server was replaced its successor found no run of its own and
- * refused to end its game as somebody else's. Two projects' notes are written here in turn, and
- * each is read, ended and cleared without touching the other, and a transcript either note names
- * outlives the sweep of old ones.
+ * Two projects' notes are written in turn, and each is read, ended and cleared without touching the
+ * other. A transcript either note names outlives the sweep of old ones.
  */
 export function testTwoRunsStartedInOneMillisecondKeepTheirOwnFiles(): void {
   const runtimeDir = mkdtempSync(join(tmpdir(), 'gdharness-same-start-'));
@@ -1031,15 +928,9 @@ export function testRunNotesAreKeptPerProject(): void {
 }
 
 /**
- * A keeper writes into its own run's note and into no later run's.
- *
- * The keeper rewrote its note as it listened, as the game exited and as it restarted, whatever the
- * project's note held by then, so a run started after it was ended on paper by the run before. A
- * keeper holds a sleeping process while a later run's note is written, and the process is ended: the
- * later note must read whole afterwards. The same is asked of the guarded write directly, where a
- * restart changes the pid and a missing note is written. A keeper whose game restarts itself after the
- * later note is written covers the listening, restart and ending writes of one that follows a
- * successor, and needs the engine.
+ * A keeper writes into its own run's note and into no later run's. A keeper holds a sleeping process
+ * while a later run's note is written, and the later note must read whole after the process ends.
+ * A keeper whose game restarts after the later note is written needs the engine.
  */
 export async function testAKeeperLeavesALaterRunsNoteAlone(): Promise<void> {
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-later-note-'));
@@ -1221,11 +1112,8 @@ export async function testAKeeperLeavesALaterRunsNoteAlone(): Promise<void> {
 }
 
 /**
- * An ending goes into the note of the run that ended, which is told by its transcript.
- *
- * A pid comes round again, and two servers can start runs of one project in one millisecond, so
- * neither the pid nor the start tells two runs apart. Only the transcript, opened for one run alone,
- * does.
+ * An ending goes into the note of the run that ended, which is told by its transcript, since a pid
+ * comes round again and two runs can start in one millisecond.
  */
 export function testAnEndingGoesToItsOwnRunAlone(): void {
   const runtime = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-own-ending-'));
@@ -1294,12 +1182,9 @@ export function testAnEndingGoesToItsOwnRunAlone(): void {
 }
 
 /**
- * The exit a server reads is its own run's, and the restart it follows is too.
- *
- * Run A's note names a live process. Run B then takes the note over with the same pid and an exit
- * code, which is B's. A server asked about A must not answer B's code. And a run whose keeper wrote
- * a restart is followed only where the note names A's transcript: a note of another run with the same
- * start that names A's pid among its restarts is not a restart of A.
+ * The exit a server reads is its own run's, and the restart it follows is too. A server asked about
+ * A must not answer B's code from a note B took over, and a note of another run with the same start
+ * that names A's pid among its restarts is not a restart of A.
  */
 export async function testAnotherRunsExitIsNotThisRuns(): Promise<void> {
   const ended: SpawnSyncReturns<string> = spawnSyncHidden(process.execPath, ['-e', ''], { encoding: 'utf8' });
@@ -1409,11 +1294,8 @@ export async function testAnotherRunsExitIsNotThisRuns(): Promise<void> {
 }
 
 /**
- * A server waiting for its run's exit does not wait on a later run's keeper or search.
- *
- * Run B takes the note over with the pid of run A, and says it is still looking for a successor or
- * names a keeper that is alive. Both extend the wait for an exit to as long as a search takes, and
- * run A's wait would take them for its own.
+ * A server waiting for its run's exit does not wait on a later run's keeper or search, which would
+ * extend the wait to as long as a search takes.
  */
 export async function testALaterRunsKeeperIsNotWaitedFor(): Promise<void> {
   const ended: SpawnSyncReturns<string> = spawnSyncHidden(process.execPath, ['-e', ''], { encoding: 'utf8' });
@@ -1472,10 +1354,8 @@ export async function testALaterRunsKeeperIsNotWaitedFor(): Promise<void> {
 }
 
 /**
- * A sweep keeps the files a note names however the note and the listing spell the folder.
- *
- * The note's paths and the folder's entries were compared as text, so a runtime folder spelt in
- * another case (Windows) or reached through a link kept nothing a note named.
+ * A sweep keeps the files a note names however the note and the listing spell the folder, in
+ * another case (Windows) or through a link.
  */
 export function testASweepKeepsWhatANoteNamesUnderAnySpelling(): void {
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-sweep-spelling-'));
@@ -1548,17 +1428,9 @@ export function testASweepKeepsWhatANoteNamesUnderAnySpelling(): void {
 }
 
 /**
- * What a run ended with outlives the server that watched it end.
- *
- * A run is spawned detached so a reconnect cannot take it, and the next server reads the note on
- * disk rather than the process. The exit was seen, though: the server that started it is the
- * child's parent until it goes, and it learned the code and kept it in memory alone. So a bench
- * that had finished cleanly under a server the harness then replaced came back reported as one
- * whose exit code "was never collected", which is true of the reading and false of the run.
- *
- * A later run of the same project replaces the note, so the half that matters as much is the one
- * where the transcript is not the note's: writing an ending into it would end the later run on
- * paper. That is the half where the note is a later run's.
+ * What a run ended with outlives the server that watched it end. A run is spawned detached, and the
+ * next server reads the note rather than the process. A later run's note must not take the ending,
+ * since writing it there would end the later run on paper.
  */
 export function testAnExitCodeOutlivesTheServerThatSawIt(): void {
   const runtimeDir = mkdtempSync(join(tmpdir(), 'gdharness-ending-'));
