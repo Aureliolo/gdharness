@@ -142,7 +142,7 @@ func _check_serialize_plain() -> void:
 
 
 ## Keys that are not text, through JSON and back. A 32-bit float is read back as its short
-## decimal; a plain float is left alone, since shortening a 64-bit one would change it.
+## decimal. A plain float is left alone, since shortening a 64-bit one would change it.
 func _check_single_floats() -> void:
 	var colour: Variant = values.serialize_value(Color(0.2, 0.4, 0.6, 1))
 	if JSON.stringify(colour) != '{"_type":"Color","a":1.0,"b":0.6,"g":0.4,"r":0.2}':

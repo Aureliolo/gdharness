@@ -19,7 +19,7 @@ interface Sample {
 /**
  * What a process's main thread was doing, sampled from /proc on Linux, for a case that fails on an engine that stopped
  * answering. Growing user or system time is computing, a kernel function name is a wait, climbing major faults are paging.
- * On Windows it samples call stacks (stack-samples.ts) and ends with every thread's stack; elsewhere it samples nothing.
+ * On Windows it samples call stacks (stack-samples.ts) and ends with every thread's stack. Elsewhere it samples nothing.
  */
 export function sampleThread(pid: number | undefined): {
   account: () => Promise<string>;

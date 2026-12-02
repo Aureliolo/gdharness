@@ -1,7 +1,7 @@
 /**
  * Renaming a class or member across a project: which occurrences are uses of the thing renamed, which are only
- * the same word, and the writes that change the first kind. A class is renamed from the files. A member
- * is renamed from the occurrences the language server resolves to it, which the server hands in.
+ * the same word, and the writes that change the first kind. A class rename reads the files. A member
+ * rename reads the occurrences the language server resolves to it, which the server hands in.
  * Everything not changed is answered as a mention.
  */
 
@@ -344,7 +344,7 @@ function docBlockAt(text: string, offset: number): { joined: string; from: numbe
   return { joined, from };
 }
 
-/** Read across the lines of its comment, since a link wraps where the prose does and half a link was renamed otherwise. */
+/** Read across the lines of its comment, since a link wraps where the prose does, and a rename would otherwise rewrite half a link. */
 function docLinkAt(text: string, offset: number): DocLink | null {
   const block = docBlockAt(text, offset);
   const at = block?.from.indexOf(offset) ?? -1;

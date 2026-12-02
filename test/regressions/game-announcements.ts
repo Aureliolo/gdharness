@@ -333,7 +333,7 @@ export function testAGameThatAnnouncedAndWentIsSaidSo(): void {
 /**
  * An announcement whose number has come round again is not a running game: a game's process began
  * before its file was written. The operating system's answer is handed in, and the rest is held too:
- * rounded seconds, a silent platform, fresh files unasked, confirmations aging, verdicts kept per file.
+ * rounded seconds, a silent platform, fresh files unasked, confirmations ageing, verdicts kept per file.
  */
 export async function testAnAnnouncementIsItsOwnProcess(): Promise<void> {
   const now = Date.now();
