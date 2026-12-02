@@ -1,118 +1,84 @@
 extends SceneTree
-## gdUnit4's command-line runner over the suites a file lists, in the file's order. One `-a` a suite
-## outgrows the command line once a game has a few hundred suites (Windows stops at 32767
-## characters), so the suites come from the file named after `--` with [constant LISTED], and the
-## cases to leave out from the one named with [constant SKIPPING]. Every other argument is gdUnit4's
-## own, as `GdUnitCmdTool.gd` takes them.
-##
-## Started from outside the project, `-s` with this file's absolute path, so it declares no class of
-## its own and reaches gdUnit4 through the project's global classes. Besides the file of suites it
-## finds each case by its id in a dictionary ([GdhIndexedSession]), can turn off the reports the
-## caller does not read ([constant REPORTS_OFF]), writes the errors and warnings each suite declares
-## it prints ([constant EXPECTED_OUT]) and what the run loads ([constant REACHED_OUT]), and in an
-## engine of its own compiles every script together ([constant COMPILE_ONLY]).
+## gdUnit4's command-line runner over the suites a file lists, in the file's order. One `-a` per
+## suite outgrows the command line (Windows stops at 32767 characters), so suites come from the
+## file after `--` with [constant LISTED] and skipped cases from [constant SKIPPING]'s.
 
 const LISTED: String = "--suites-in"
 const SKIPPING: String = "--skipping-in"
-## The file of the parameterised cases dealt by their rows, one a line and tab-separated:
-## `res://suite.gd:test_case`, then `only` and the rows this engine runs, or `besides` and the rows
-## it leaves to the others, for the engine that takes every row dealt nowhere else. Apart from
-## [constant SKIPPING], since gdUnit4 reads `suite:case:row` there as the case and leaves out every
-## row of it.
+## The parameterised cases dealt by rows, one a line, tab-separated: `res://suite.gd:test_case`,
+## then `only` and the rows this engine runs, or `besides` and the rows left to others. Apart from
+## [constant SKIPPING], where gdUnit4 reads `suite:case:row` as the whole case.
 const ROWS: String = "--rows-in"
-## Printed before each row an engine leaves out, as `res://suite.gd > test_case:row`, -1 for a case
-## that is not parameterised. gdUnit4 prints nothing for a case it skips, and the caller needs every
-## row an engine found to tell one that no engine ran.
+## Printed before each row an engine leaves out, as `res://suite.gd > test_case:row` (-1 when not
+## parameterised), since gdUnit4 prints nothing for a skipped case.
 const LEFT_OUT: String = "gdharness left out"
-## Printed before each row an entry of [constant SKIPPING] leaves out, as
-## `res://suite.gd > test_case:row`, so the caller can tell an entry naming a row that does not
-## exist.
+## Printed before each row a [constant SKIPPING] entry leaves out, so the caller can tell an entry
+## naming a row that does not exist.
 const IGNORED_ROW: String = "gdharness ignored"
-## Printed after a case or a suite's hooks that gdUnit4 says left orphan nodes, as
-## `res://suite.gd > test_case left 2: Node "Sandbox" of res://sandbox.gd, Timer "Timer"`, with
-## `after` for the suite's hooks. gdUnit4 names them only where a case calls
-## collect_orphan_node_details(), and otherwise counts them.
+## Printed after a case or suite hook gdUnit4 says left orphan nodes, as `res://suite.gd >
+## test_case left 2: Node "Sandbox" of res://sandbox.gd`, with `after` for suite hooks. gdUnit4
+## names them only where a case calls collect_orphan_node_details().
 const ORPHANS_LEFT: String = "gdharness orphans:"
-## How many orphans one line names before it counts the rest.
 const ORPHANS_NAMED: int = 8
-## The flags turning off a report, with the gdUnit4 hook that writes it. A gate reads what a run
-## prints, and each report finds every case it hears of in the session to write them all out as the
-## run ends. project_test and gdharness test read the JUnit one, for the skip reasons it holds, and
-## turn off only the HTML one.
+## The flags turning off a report, with the gdUnit4 hook that writes it. project_test and
+## gdharness test read the JUnit one for its skip reasons and turn off only the HTML one.
 const REPORTS_OFF: Dictionary[String, String] = {
 	"--html-report-off": "res://addons/gdUnit4/src/core/hooks/GdUnitHtmlReporterTestSessionHook.gd",
 	"--junit-report-off": "res://addons/gdUnit4/src/core/hooks/GdUnitXMLReporterTestSessionHook.gd",
 }
-## The file to write what every suite declares it prints into, as JSON: each key of
-## [constant EXPECTED] holding the declarations keyed by suite path and then case name.
+## The file to write what every suite declares it prints into, as JSON keyed by [constant
+## EXPECTED].
 const EXPECTED_OUT: String = "--expected-out"
-## The constants a suite declares what it prints on purpose in, case name to the exact texts: its
-## engine errors, and its engine warnings.
+## The constants a suite declares its intended engine errors and warnings in, case name to exact
+## texts.
 const EXPECTED: Dictionary[String, String] = {
 	"errors": "GDHARNESS_EXPECTED_ERRORS",
 	"warnings": "GDHARNESS_EXPECTED_WARNINGS",
 }
-## Compiles the engine's own suites together ([method compiled_together]) before gdUnit4 loads them,
-## so they share one reading of what they reach, and no class of the game they do not: what the
-## engine holds is then what its suites reach, which is what [constant REACHED_OUT] records.
+## Compiles the engine's own suites together ([method compiled_together]) before gdUnit4 loads
+## them, so they share one reading and no class of the game they do not reach.
 const TOGETHER: String = "--compile-together"
-## The file to write what the run loads into, a line as each suite ends ([GdhReached]).
 const REACHED_OUT: String = "--reached-out"
-## Compiles the suites together beside every class of the game ([method compiled_together]), prints
-## [constant COMPILED] and quits, running no suite: a run's check of every script, made in an engine
-## of its own so the engines running its suites load only what their suites do. `gdharness test`
-## asks for it, since it wants every script that does not compile named. project_test does not: its
-## answer is about the scripts its run reached, and the compile names every broken script of the
-## game, then once more as the one script it made.
+## Compiles the suites together beside every class of the game, prints [constant COMPILED] and
+## quits without running a suite, in an engine of its own. `gdharness test` asks for it to name
+## every script that does not compile. project_test does not.
 const COMPILE_ONLY: String = "--compile-only"
 const COMPILED: String = "gdharness compiled every script together"
-## Printed with what a run spends outside its cases, which gdUnit4's own case times leave out:
-## `gdharness timing: started 2310 ms, compiled together 450 ms` as gdUnit4 opens its session, the
-## engine's time since it began, of which [constant TOGETHER] took the second figure, and
-## `gdharness timing: res://a_test.gd loaded 120 ms, before 340 ms` as a suite's first case begins.
-## A suite loads from the end of the suite before it, or from the session's opening, until gdUnit4
-## reports it begun, and its `before()` runs from there to its first case.
+## Printed with what a run spends outside its cases: `gdharness timing: started 2310 ms, compiled
+## together 450 ms` as the session opens, and `gdharness timing: res://a_test.gd loaded 120 ms,
+## before 340 ms` as a suite's first case begins.
 const TIMING: String = "gdharness timing:"
 ## Asks for the accessibility tree before the first suite, for an engine started with
-## `--accessibility always` ([GdhTreeAsk]).
+## `--accessibility always`.
 const ASK_FOR_THE_TREE: String = "--ask-for-the-tree"
-## The tool name gdUnit4 reads its options after.
 const TOOL: String = "GdUnitCmdTool.gd"
-## Ends the runner's own arguments: everything after it is gdUnit4's options, for a run with no
-## script path on its command line to find them after.
+## Ends the runner's own arguments: everything after is gdUnit4's, for a run with no script path
+## to find them after.
 const GDUNIT: String = "--gdh-gdunit"
-## How long a windowless engine sleeps after each frame. The engine's own default is the
-## low-processor pause, 6.8 ms measured, which a run of suites awaiting frames spends thousands of
-## times. Zero makes a frame's delta round to nothing, and a tween then never moves.
+## How long a windowless engine sleeps after each frame. The engine's default low-processor pause
+## is 6.8 ms, which a run awaiting frames spends thousands of times. Zero rounds a frame's delta
+## to nothing, so a tween never moves.
 const FRAME_SLEEP_USEC: int = 1000
-## The same on Windows, where a delay of a few milliseconds or less spins its processor instead of
-## sleeping: one engine used 73 to 97 percent of a core at 1000 and 2000, and 133 to 226 ms a second
-## at 4000 and 5000.
-## Measured at 6000: 71 ms a second waiting on a thread, 22 idle, and 300 frames in 1.8 s.
+## The same on Windows, where a delay of a few milliseconds or less spins the processor instead of
+## sleeping: one engine used 73 to 97 percent of a core at 1000 and 2000, and far less at 6000.
 const WINDOWS_FRAME_SLEEP_USEC: int = 6000
-## What the engine's shutdown prints as it clears the newest script and the oldest, on an engine
-## whose walk [GdhShutdownWalk] guards. Kept in step with the server's engine-leaks.ts, which reads
-## a run printing the first and not the second as a walk that stopped part way.
+## What the engine's shutdown prints as it clears the newest script and the oldest, where
+## [GdhShutdownWalk] guards. Mirrors the server's engine-leaks.ts, which reads the first without
+## the second as a stopped walk.
 const WALK_BEGAN: String = "gdharness: the engine's shutdown began clearing scripts"
 const WALK_ENDED: String = "gdharness: the engine's shutdown cleared every script"
-## The meta of the theme database holding the scripts [method GdhShutdownWalk.hold] keeps.
 const WALK_HOLD: StringName = &"gdharness_scripts_held_past_the_shutdown_walk"
-## The folder an engine that takes more than one share looks in for the next. As each share ends
-## the engine prints [constant SHARE_ENDED], `<number> exit <code>`, and waits for
-## `next-<number>.txt` there: the arguments that follow `--` for the next share, one a line, or
-## [constant NO_MORE_SHARES] to exit with the code of the share that ended. The caller cuts the log
-## at those lines.
+## The folder an engine taking more than one share looks in. After each share it prints [constant
+## SHARE_ENDED] and waits for `next-<number>.txt`: the next share's arguments after `--`, one a
+## line, or [constant NO_MORE_SHARES] to exit with the ended share's code.
 const SHARES_IN: String = "--shares-in"
 const SHARE_ENDED: String = "gdharness share ended"
 const NO_MORE_SHARES: String = "stop"
-## How often the engine looks for the file of the next share.
 const SHARE_POLL_SECONDS: float = 0.02
-## How long the engine keeps trying to read a next-share file that exists but will not open. On
-## Windows a scanner or indexer can hold a new file with no sharing for a moment.
+## How long to keep trying a next-share file that will not open: on Windows a scanner can hold a
+## new file.
 const SHARE_READ_RETRY_SECONDS: float = 2.0
-## Printed in place of the start time by a share that runs in an engine already started.
 const REUSED: String = "gdharness timing: reused engine, compiled together"
-## What a reused engine prints for each suite of a share in which it found no case.
 const FOUND_NOTHING: String = "gdharness reused engine found no cases in"
 
 var _runner: GdhRunner = null
@@ -121,9 +87,8 @@ var _shares_in: String = ""
 var _shares_ended: int = 0
 
 
-## Here rather than in [method _initialize]: Godot loads the script given with `-s` and makes its
-## instance before it loads the autoloads, so a load an autoload makes as it is made is recorded
-## too.
+## Here, not in [method _initialize]: Godot makes the `-s` script's instance before the autoloads
+## load, so a load an autoload makes as it is made is recorded too.
 func _init() -> void:
 	var into: String = argument_after(OS.get_cmdline_user_args(), REACHED_OUT)
 	if not into.is_empty():
@@ -152,8 +117,8 @@ func _initialize() -> void:
 	root.add_child(_runner)
 
 
-## Adds the runner once the tree has been asked for, so a suite's first case runs with it built. The
-## engine answers the question between frames, so it is looked at frame by frame.
+## Adds the runner once the tree has been asked for. The engine answers between frames, so it is
+## checked per frame.
 func _add_once_answered() -> void:
 	if not _asking.over():
 		return
@@ -162,9 +127,8 @@ func _add_once_answered() -> void:
 	root.add_child(_runner)
 
 
-## Called by the runner as its share ends, in an engine started with [constant SHARES_IN]. Says so
-## in the log, waits for the caller to hand over the next share, and runs it with a runner of its
-## own in this engine, or exits with the code of the share that ended.
+## Called by the runner as its share ends, in an engine started with [constant SHARES_IN]. Waits
+## for the next share and runs it with a new runner, or exits with the ended share's code.
 func share_ended(code: int) -> void:
 	GdhReached.stop()
 	print("%s %d exit %d" % [SHARE_ENDED, _shares_ended, code])
@@ -180,7 +144,7 @@ func share_ended(code: int) -> void:
 		retried += SHARE_POLL_SECONDS
 		wanted = FileAccess.get_file_as_string(next_file)
 		unread = FileAccess.get_open_error()
-	# An engine that cannot read the file cannot read the stop that would follow either.
+	# An engine that cannot read the file cannot read the stop that follows either.
 	if wanted.is_empty():
 		push_error(
 			(
@@ -197,7 +161,6 @@ func share_ended(code: int) -> void:
 	var args: PackedStringArray = wanted.split("\n", false)
 	var walk: Array[GDScript] = _runner.walk_scripts
 	_runner.queue_free()
-	# The old runner frees itself, and the engine's record of it, before the next is made.
 	await process_frame
 	await process_frame
 	var into: String = argument_after(args, REACHED_OUT)
@@ -212,9 +175,8 @@ func share_ended(code: int) -> void:
 	root.add_child(_runner)
 
 
-## As gdUnit4's own `GdUnitCmdTool.gd` ends, which names in a verbose run the nodes left orphaned.
-## The runner is not queued for deletion here, as gdUnit4's does: the tree has freed root and the
-## runner with it before this is called, and queueing a freed node writes into freed memory.
+## As gdUnit4's own `GdUnitCmdTool.gd` ends. The runner is not queued for deletion, since the tree
+## has freed it already and queueing a freed node writes into freed memory.
 func _finalize() -> void:
 	GdhReached.stop()
 	if OS.is_stdout_verbose():
@@ -222,8 +184,6 @@ func _finalize() -> void:
 		Window.print_orphan_nodes()
 
 
-## Compiles the suites [param given] lists together and quits, holding the scripts past the
-## engine's shutdown walk as a run of suites does ([GdhShutdownWalk]).
 func compile_only(given: PackedStringArray) -> void:
 	var oldest: Array[GDScript] = []
 	if GdhShutdownWalk.guarded():
@@ -242,23 +202,21 @@ func compile_only(given: PackedStringArray) -> void:
 	quit()
 
 
-## How long an engine on [param os_name] sleeps after each frame. A cap on the frame rate, from
-## `--max-fps` or the project's `application/run/max_fps`, sets the frame time itself, so the
-## sleep stays at [constant FRAME_SLEEP_USEC] under one.
+## How long an engine on [param os_name] sleeps per frame. A frame-rate cap sets the frame time
+## itself, so the sleep stays at [constant FRAME_SLEEP_USEC] under one.
 static func frame_sleep_usec(os_name: String, max_fps: int) -> int:
 	if os_name == "Windows" and max_fps <= 0:
 		return WINDOWS_FRAME_SLEEP_USEC
 	return FRAME_SLEEP_USEC
 
 
-## The runner over the suites [param given] lists, to be added to the tree, which starts it. Shared
-## by this script and the suites scene of the tests addon, which loads this file from where the
-## server ships it and calls this, since the addon itself names no gdUnit4 class.
+## The runner over the suites [param given] lists. Shared by this script and the tests addon's
+## suites scene, which calls it since the addon names no gdUnit4 class.
 static func started(
 	given: PackedStringArray, walk: Array[GDScript] = []
 ) -> GdhRunner:
-	# First, so the marker is older than every script the run loads. An engine's later shares keep
-	# the marker the first made.
+	# First, so the marker is older than every script the run loads. Later shares keep the first's
+	# marker.
 	var oldest: Array[GDScript] = walk
 	if oldest.is_empty() and GdhShutdownWalk.guarded():
 		oldest = GdhShutdownWalk.marker(WALK_ENDED)
@@ -289,8 +247,8 @@ static func started(
 		runner.given = given.slice(at + 1)
 	if asked.has(TOGETHER):
 		var compiling: int = Time.get_ticks_usec()
-		# Walked here, since editor_run hands the runner directories, and a directory left to
-		# gdUnit4's scan compiled each of its scripts on its own.
+		# Walked here, since editor_run hands over directories and gdUnit4's scan would compile
+		# each script alone.
 		runner.together = compiled_together(scripts_in(suites), [])
 		runner.compiled_usec = Time.get_ticks_usec() - compiling
 	var expected_out: String = argument_after(asked, EXPECTED_OUT)
@@ -305,15 +263,13 @@ static func started(
 		else:
 			runner.skip_test_suite(entry)
 	runner.row_shares = row_shares_of(listed(asked, ROWS))
-	# Added to the list itself rather than through `register`, which saves every hook it holds into
-	# `project.godot`.
+	# Added to the list itself, since `register` saves every hook into `project.godot`.
 	hooks.enigne_hooks.append(GdhSessionCheck.new(runner))
 	return runner
 
 
-## Turns off the hooks among [param hooks] whose scripts [param unread] names, answering the scripts
-## of those it turned off. Through the mark gdUnit4's own `is_enabled` reads, rather than its
-## `enable_hook`, which writes the setting into `project.godot`: a run changes nothing in the tree.
+## Turns off the hooks of [param hooks] whose scripts [param unread] names, answering those it
+## turned off. Uses the mark `is_enabled` reads, since `enable_hook` writes `project.godot`.
 static func unread_off(
 	hooks: GdUnitTestSessionHookService, unread: PackedStringArray
 ) -> PackedStringArray:
@@ -326,15 +282,9 @@ static func unread_off(
 	return off
 
 
-## [param suites] compiled inside one script, answered for the caller to hold so gdUnit4's own loads
-## find them compiled. The engine keeps what it read of a class only while the compile that asked
-## for it runs (`GDScriptCache`), so a suite compiled on its own reads again every class it reaches
-## a member of, some seventy milliseconds a suite. As the preloads of one script, after the
-## [param classes] it names first, held from that script's compile, they share one reading of each:
-## two hundred suites compiled in a third of the time they took one at a time. The names are public,
-## since a private one unread is a warning and every warning an error, and each a variable, since a
-## class is no constant expression. A suite that does not compile fails here and again when gdUnit4
-## loads it, which reports it as it would have.
+## [param suites] compiled inside one script, held so gdUnit4's loads find them compiled. The
+## engine keeps what it read of a class only while the compile that asked runs, so one script's
+## preloads share one reading (two hundred suites in a third of the time).
 static func compiled_together(suites: PackedStringArray, classes: PackedStringArray) -> GDScript:
 	var lines: PackedStringArray = ["extends RefCounted"]
 	var at: int = 0
@@ -353,10 +303,9 @@ static func compiled_together(suites: PackedStringArray, classes: PackedStringAr
 	return together
 
 
-## The classes [constant COMPILE_ONLY] compiles before the suites: the game's own GDScript classes,
-## none of an addon's or a suite's, then gdUnit4's suite. Only GDScript shares the engine's reading,
-## and a sandboxed mod's SafeGDScript class would load the sandbox's compiler, some 290 MB and up to
-## 2.5 s, for nothing.
+## The classes [constant COMPILE_ONLY] compiles first: the game's own GDScript classes, not an
+## addon's or a suite's, then gdUnit4's suite. Other languages share no reading, and a sandboxed
+## mod's class loads a 290 MB compiler.
 static func held_classes(
 	classes: Array[Dictionary] = ProjectSettings.get_global_class_list()
 ) -> PackedStringArray:
@@ -370,8 +319,8 @@ static func held_classes(
 	return held
 
 
-## What the file after [param flag] in [param args] names, one a line in order, or none when no file
-## is named: gdUnit4 then says it found nothing, which a gate refuses.
+## The file after [param flag] in [param args], one entry a line, or none when no file is named,
+## which gdUnit4 reports as finding nothing and a gate refuses.
 static func listed(args: PackedStringArray, flag: String) -> PackedStringArray:
 	var path: String = argument_after(args, flag)
 	if path.is_empty():
@@ -384,9 +333,8 @@ static func listed(args: PackedStringArray, flag: String) -> PackedStringArray:
 
 
 ## Whether [param entry] of a [constant SKIPPING] file names one case of one suite file, as
-## `res://suite.gd:test_case`, rather than a suite or a case by gdUnit4's looser names, which go to
-## gdUnit4 as they are.
-## Whether [param entry] names one row of a parameterised case, as `res://suite.gd:test_case:row`.
+## `res://suite.gd:test_case`, rather than gdUnit4's looser names, which pass through. A row adds
+## `:N`.
 static func is_one_row(entry: String) -> bool:
 	var at: int = entry.rfind(":")
 	var row: String = entry.substr(at + 1)
@@ -408,7 +356,6 @@ static func is_one_case(entry: String) -> bool:
 	)
 
 
-## The row shares [param lines] of a [constant ROWS] file give, by case.
 static func row_shares_of(lines: PackedStringArray) -> Dictionary[String, GdhRowShare]:
 	var shares: Dictionary[String, GdhRowShare] = {}
 	for line: String in lines:
@@ -424,7 +371,6 @@ static func row_shares_of(lines: PackedStringArray) -> Dictionary[String, GdhRow
 	return shares
 
 
-## The argument after [param flag] in [param args], or "" when there is none.
 static func argument_after(args: PackedStringArray, flag: String) -> String:
 	var at: int = args.find(flag)
 	if at < 0 or at + 1 >= args.size():
@@ -432,12 +378,9 @@ static func argument_after(args: PackedStringArray, flag: String) -> String:
 	return args[at + 1]
 
 
-## What each of [param suites] declares in [param constant], by suite path and then case name, read
-## off the compiled suite's constants so a declaration is whatever the engine made of it. A
-## directory listed is walked for its scripts, as gdUnit4 walks it for suites. Only a script whose
-## source names the constant is loaded: gdUnit4 stops on a suite that does not load only when its
-## own load is the one that fails, so a broken suite loaded here first let the rest of its directory
-## run.
+## What each of [param suites] declares in [param constant], by suite path then case, read off the
+## compiled constants. Only a script whose source names the constant is loaded, since gdUnit4
+## stops on a suite that fails to load only when its own load fails.
 static func expected_by_suite(suites: PackedStringArray, constant: String) -> Dictionary:
 	var expected: Dictionary = {}
 	for path: String in scripts_in(suites):
@@ -453,7 +396,6 @@ static func expected_by_suite(suites: PackedStringArray, constant: String) -> Di
 	return expected
 
 
-## The scripts [param paths] names: each script, and every script under each directory.
 static func scripts_in(paths: PackedStringArray) -> PackedStringArray:
 	var found: PackedStringArray = []
 	var pending: PackedStringArray = []
@@ -465,9 +407,8 @@ static func scripts_in(paths: PackedStringArray) -> PackedStringArray:
 	while not pending.is_empty():
 		var directory: String = pending[pending.size() - 1]
 		pending.remove_at(pending.size() - 1)
-		# Another engine of the same run can make and remove a folder while a walk is under way.
-		# DirAccess.get_files_at prints an engine error for one that vanished, which a gate counts
-		# against the run, and DirAccess.open answers null for it quietly.
+		# Another engine of the same run can remove a folder mid-walk. get_files_at prints an
+		# engine error for it, which a gate counts, and DirAccess.open answers null quietly.
 		var at: DirAccess = DirAccess.open(directory)
 		if at == null:
 			continue
@@ -493,64 +434,49 @@ static func write_expected(path: String, suites: PackedStringArray) -> void:
 	file.close()
 
 
-## gdUnit4's runner reading its options after this script's path rather than after its own tool's,
-## which it looks for by name and otherwise finds none of them, printing its help.
+## Makes gdUnit4's runner read its options after this script's path, not after its own tool's
+## name.
 class GdhRunner:
 	extends GdUnitTestCIRunner
 
 	var own_path: String = ""
-	## gdUnit4's options when they were given after [constant GDUNIT] rather than read from the
-	## engine's command line, as the suites scene gives them: a played scene has no script path to
-	## find them after.
+	## gdUnit4's options when given after [constant GDUNIT], as the suites scene gives them: a
+	## played scene has no script path to find them after.
 	var given: PackedStringArray = []
-	## The suites compiled by [method compiled_together], held for as long as the run goes on.
 	var together: GDScript = null
-	## The cases dealt by their rows, by `res://suite.gd:test_case`.
 	var row_shares: Dictionary[String, GdhRowShare] = {}
-	## The cases to leave out, by `res://suite.gd:test_case` of the suite running them. gdUnit4's
-	## own list is matched against the script declaring a case, which for a case a suite inherits is
-	## its base, so an inherited case left out under its suite ran in every engine the suite was
-	## dealt to, and a case of `res://tests/a_test.gd` was also left out of
-	## `res://more/tests/a_test.gd`.
+	## The cases to leave out, by `res://suite.gd:test_case` of the running suite. gdUnit4's own
+	## list matches the script declaring a case, which for an inherited case is its base.
 	var left_out: Dictionary[String, bool] = {}
-	## The rows of parameterised cases to leave out, by `res://suite.gd:test_case:row`.
 	var left_out_rows: Dictionary[String, bool] = {}
 	## The cases gdUnit4 said it finished, which [GdhSessionCheck] holds the session's lookups
 	## against.
 	var cases_ended: int = 0
-	## The marker of the shutdown walk's oldest end, made as the run starts.
 	var walk_scripts: Array[GDScript] = []
-	## The orphan nodes as the running case and the running suite began, and those already named in
-	## the suite, so each line names only what its own case or hooks left.
+	## The orphans as the running case and suite began, and those already named, so a line names
+	## only its own.
 	var orphans_at_case: Dictionary[int, bool] = {}
 	var orphans_at_suite: Dictionary[int, bool] = {}
 	var orphans_named: Dictionary[int, bool] = {}
-	## The orphans new as the suite's first case began, which its before() made, and whether a case
-	## has begun: gdUnit4 counts both hooks' orphans at the suite's end.
+	## The orphans new as the suite's first case began (its before() made them), and whether a
+	## case has begun.
 	var orphans_from_before: Dictionary[int, bool] = {}
 	var case_began: bool = false
-	## The suite running, which a case's own event does not carry.
 	var suite_running: String = ""
-	## Whether gdUnit4 has minimised the window, or is about to, and it is not back yet: it does as
-	## its runner starts, and after every suite.
+	## Whether gdUnit4 has minimised the window, or is about to, and it is not back yet.
 	var minimise_pending: bool = true
-	## How long [constant TOGETHER] took, in microseconds.
 	var compiled_usec: int = 0
-	## When the running suite's load began, and when gdUnit4 reported it begun, in the engine's
-	## microseconds ([constant TIMING]).
 	var suite_load_began: int = 0
 	var suite_began: int = 0
-	## Called with the exit code as the share ends, instead of the engine exiting, in an engine that
-	## takes more shares ([constant SHARES_IN]).
+	## Called with the exit code as the share ends, instead of exiting, in an engine taking more
+	## shares.
 	var on_share_end: Callable = Callable()
-	## Whether this share runs in an engine that started for an earlier one.
 	var reused: bool = false
-	## Whether the engine exits with this runner, which holds the scripts past the shutdown walk.
 	var exits_the_engine: bool = false
 
-	## As the run ends, the marker of the walk's newest end, and every script held past the walk, on
-	## an engine whose walk can stop part way ([GdhShutdownWalk]). A share an engine goes on from
-	## leaves that to the one that exits.
+	## As the run ends, the marker of the walk's newest end and every script held past the walk,
+	## where the walk can stop part way. A share an engine goes on from leaves that to the one
+	## that exits.
 	func _notification(what: int) -> void:
 		if what != NOTIFICATION_EXIT_TREE or not GdhShutdownWalk.guarded():
 			return
@@ -571,8 +497,7 @@ class GdhRunner:
 			var suite_stage: GdUnitTestSuiteExecutionStage = _executor._executeStage
 			suite_stage._stage_test = GdhFreshFrame.new(suite_stage._stage_test)
 
-	## As gdUnit4's runner ends, except that an engine taking more shares ends the share and hands
-	## the exit to its caller, which says whether another follows.
+	## As gdUnit4's runner ends, except an engine taking more shares hands the exit to its caller.
 	func quit(code: int) -> void:
 		if not on_share_end.is_valid():
 			await super(code)
@@ -593,11 +518,9 @@ class GdhRunner:
 			return options
 		return options_of(OS.get_cmdline_args(), own_path)
 
-	## gdUnit4's own discovery, with each case filed under the suite it was found in before it is
-	## asked whether to leave the case out. gdUnit4 files a case under the script declaring it,
-	## which for a case a suite inherits is its base: its reports added such a case to no suite, so
-	## project_test counted none of them, and a parameterised one ran as a suite of the base's own,
-	## outside the suite inheriting it and its hooks, and was judged a case that suite never ran.
+	## gdUnit4's discovery, with each case filed under the suite it was found in before the
+	## leave-out check. gdUnit4 files an inherited case under its base, so project_test counted
+	## none of them and a parameterised one ran outside the inheriting suite and its hooks.
 	func discover_tests() -> Array[GdUnitTestCase]:
 		var added: Signal = GdUnitSignals.instance().gdunit_test_discover_added
 		_test_cases = _runner_config.test_cases()
@@ -614,7 +537,7 @@ class GdhRunner:
 						_test_cases.append(test)
 						added.emit(test)
 				GdUnitTestDiscoverer.discover_tests(script, found)
-		# Named, since the share runs again in a fresh engine and what the earlier one left is lost.
+		# Named, since the share reruns in a fresh engine and what the earlier one left is lost.
 		if reused and _test_cases.is_empty():
 			for path: String in _included_tests:
 				print(
@@ -625,8 +548,6 @@ class GdhRunner:
 				)
 		return _test_cases
 
-	## [param test] as a case of the suite at [param suite], under which gdUnit4 groups, reports and
-	## leaves out its cases.
 	static func filed_under(test: GdUnitTestCase, suite: String) -> void:
 		if test.suite_resource_path == suite and test.source_file == suite:
 			return
@@ -635,8 +556,7 @@ class GdhRunner:
 		test.suite_name = suite.get_file().get_basename()
 		test._build_fully_qualified_name(suite)
 
-	## gdUnit4 asks this of every case it finds, a parameterised case once a row, each row carrying
-	## its index.
+	## Asked of every case, a parameterised case once a row, each row carrying its index.
 	func is_skipped(test: GdUnitTestCase) -> bool:
 		if left_out.has("%s:%s" % [test.suite_resource_path, test.test_name]) or super(test):
 			return true
@@ -664,9 +584,8 @@ class GdhRunner:
 		)
 		return true
 
-	## The session gdUnit4 has just made, swapped for a [GdhIndexedSession] of the same cases as it
-	## is announced: everything that reads the session, the hooks, the cases and the console
-	## printing every case, is handed it after this.
+	## Swaps the session gdUnit4 just made for a [GdhIndexedSession] of the same cases as it is
+	## announced, before the hooks, cases and console read it.
 	func _on_gdunit_event(event: GdUnitEvent) -> void:
 		var now: int = Time.get_ticks_usec()
 		match event.type():
@@ -706,13 +625,11 @@ class GdhRunner:
 			GdUnitEvent.TESTCASE_AFTER:
 				cases_ended += 1
 		super(event)
-		# gdUnit4 minimises the window once the suite's end is reported.
 		if event.type() == GdUnitEvent.TESTSUITE_AFTER:
 			suite_load_began = Time.get_ticks_usec()
 			minimise_pending = true
 			if GdhReached.current != null:
 				GdhReached.current.ended(event.resource_path())
-		# After gdUnit4's own report of the case, so the line falls under it.
 		if event.orphan_nodes() == 0:
 			return
 		if event.type() == GdUnitEvent.TESTCASE_AFTER:
@@ -729,12 +646,9 @@ class GdhRunner:
 				"after", left.filter(func(id: int) -> bool: return not orphans_from_before.has(id))
 			)
 
-	## The window back from minimised, which gdUnit4 makes it as its runner starts and after every
-	## suite, and where Godot draws nothing: a suite given a window to render in waited for a
-	## frame_post_draw that never came. Called as a suite begins, ahead of its before(), and every
-	## frame after, since on macOS the minimise is an animation that reads as windowed until it
-	## ends, and a window not yet minimised cannot be put back. Only once for each minimise of
-	## gdUnit4's, so a suite minimising the window itself keeps it minimised.
+	## Restores the window from minimised, which gdUnit4 does as its runner starts and after every
+	## suite, and where Godot draws nothing. Called every frame from a suite's start, since on
+	## macOS minimising is an animation. Once per gdUnit4 minimise.
 	func drawn_window() -> void:
 		if not minimise_pending or DisplayServer.get_name() == "headless":
 			return
@@ -742,12 +656,9 @@ class GdhRunner:
 			return
 		var mode: DisplayServer.WindowMode = DisplayServer.window_get_mode()
 		if mode == DisplayServer.WINDOW_MODE_MAXIMIZED and not DisplayServer.window_can_draw():
-			# On macOS Godot reads a window whose frame fills the usable screen as maximised before
-			# asking whether it is minimised, and changing the mode from that reading unzooms it, so
-			# a minimised window that size, as a small screen makes the default one, stayed
-			# minimised. A point off it reads as what it is, and goes back once restored. Godot
-			# divides pixels by the scale into whole points, so a pixel moves nothing on a scaled
-			# screen.
+			# On macOS a window filling the usable screen reads as maximised before minimised, so
+			# changing mode unzooms it and a minimised one stayed so. A point off reads as what it
+			# is. Pixels divide by the scale into whole points.
 			var at: Vector2i = DisplayServer.window_get_position()
 			DisplayServer.window_set_position(
 				at + Vector2i(ceili(DisplayServer.screen_get_max_scale()), 0)
@@ -762,8 +673,6 @@ class GdhRunner:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 			minimise_pending = false
 
-	## Prints the running suite's load and its `before()`, which ended as its first case began at
-	## [param first_case] ([constant TIMING]).
 	func say_set_up(first_case: int) -> void:
 		print(
 			(
@@ -780,9 +689,8 @@ class GdhRunner:
 	static func milliseconds(usec: int) -> int:
 		return roundi(usec / 1000.0)
 
-	## The orphans now that were not there in [param before] and no line has named yet, oldest
-	## first. The engine lists them in the order of its own table, which a frame more or less
-	## reshuffles, while an id grows with each object made.
+	## The orphans now not in [param before] and not yet named, oldest first by id, since the
+	## engine's own order reshuffles per frame.
 	func new_orphans(before: Dictionary[int, bool]) -> Array[int]:
 		var found: Array[int] = []
 		for id: int in orphan_ids():
@@ -791,8 +699,6 @@ class GdhRunner:
 		found.sort()
 		return found
 
-	## Prints the orphans [param ids] as left by [param during], under [constant ORPHANS_LEFT], once
-	## each in a suite.
 	func say_left(during: String, ids: Array[int]) -> void:
 		if ids.is_empty():
 			return
@@ -811,8 +717,8 @@ class GdhRunner:
 			)
 		)
 
-	## The nodes outside every tree that are not on their way out, by instance id, as gdUnit4 counts
-	## them: one queued for deletion is freed at the end of the frame.
+	## The nodes outside every tree and not on their way out, by instance id, as gdUnit4 counts
+	## them.
 	static func orphan_ids() -> Dictionary[int, bool]:
 		var ids: Dictionary[int, bool] = {}
 		for id: int in Node.get_orphan_node_ids():
@@ -821,8 +727,6 @@ class GdhRunner:
 				ids[id] = true
 		return ids
 
-	## [param node] as an orphan line names it: its class, its name when it was given one, and its
-	## script when it has one.
 	static func described(node: Node) -> String:
 		var said: String = node.get_class()
 		if not node.name.is_empty():
@@ -835,8 +739,8 @@ class GdhRunner:
 		return said
 
 	## [param args] with everything up to the script at [param own] given as gdUnit4's tool name.
-	## The path is compared with its separators and, on Windows, its case folded, since the engine
-	## reports the script as `D:/a/listed.gd` when it was started as `D:\a\listed.gd`.
+	## Separators and, on Windows, case are folded, since the engine reports `D:/a/listed.gd` for
+	## a start as `D:\a\listed.gd`.
 	static func options_of(args: PackedStringArray, own: String) -> PackedStringArray:
 		var wanted: String = spelt(own)
 		var at: int = -1
@@ -856,9 +760,8 @@ class GdhRunner:
 
 
 ## gdUnit4's stage running one case, begun on an engine frame of its own. gdUnit4 ends each case
-## with a deferred call, so without the wait a whole suite runs inside one flush of deferred calls.
-## A guard counting work per frame then sees every case's work in one frame, and charges a warning
-## to a later case than the one whose work it was.
+## with a deferred call, so without the wait a suite runs inside one flush and a per-frame guard
+## charges the wrong case.
 class GdhFreshFrame:
 	extends IGdUnitExecutionStage
 
@@ -877,22 +780,17 @@ class GdhFreshFrame:
 
 
 ## One UI Automation question put to the engine's window, as a Windows screen reader puts it. With
-## `--accessibility always` the engine gives each control its element, but sends
-## NOTIFICATION_ACCESSIBILITY_UPDATE only once something has asked for the tree, and nothing on
-## gdharness's desktop does. The question is asked from this engine, so the client lands on the
-## engine's own desktop.
+## `--accessibility always` the engine sends NOTIFICATION_ACCESSIBILITY_UPDATE only once something
+## asks for the tree. Asked from this engine, so the client lands on the engine's own desktop.
 class GdhTreeAsk:
 	extends RefCounted
 
-	## Printed with how long the question took.
 	const ASKED: String = "gdharness asked for the accessibility tree"
-	## Printed before why the tree was not asked for.
 	const UNASKED: String = "gdharness could not ask for the accessibility tree"
-	## How long starting PowerShell and loading UI Automation may take. A cold start on a loaded
-	## Windows runner took 23 s, and a warm one under a second.
+	## A cold PowerShell and UI Automation start on a loaded Windows runner took 23 s.
 	const WAIT_MS: int = 45000
-	## The question, with $Handle set before it. Reaching the window's first child is what makes UI
-	## Automation ask the window for its provider.
+	## The question, with $Handle set before it. Reaching the window's first child makes UI
+	## Automation ask for its provider.
 	const QUESTION: String = r"""
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient
@@ -903,8 +801,8 @@ $null = [System.Windows.Automation.TreeWalker]::RawViewWalker.GetFirstChild($win
 	var _pid: int = 0
 	var _began_ms: int = 0
 
-	## Whether [param given] asks for the tree and the engine is windowed on Windows, where the
-	## question is put. The engine keeps `--accessibility` to itself, so the caller says it again.
+	## Whether [param given] asks for the tree and the engine is windowed on Windows. The engine
+	## keeps `--accessibility` to itself, so the caller says it again.
 	static func wanted(given: PackedStringArray) -> bool:
 		return (
 			given.has(ASK_FOR_THE_TREE)
@@ -912,12 +810,11 @@ $null = [System.Windows.Automation.TreeWalker]::RawViewWalker.GetFirstChild($win
 			and DisplayServer.get_name() != "headless"
 		)
 
-	## Starts the client, or answers why it could not.
 	func start() -> String:
 		var handle: int = DisplayServer.window_get_native_handle(DisplayServer.WINDOW_HANDLE)
 		if handle == 0:
 			return "the engine has no window to ask"
-		# The system's own PowerShell by its path, so no powershell.exe earlier on PATH runs.
+		# The system's own PowerShell by path, so no powershell.exe earlier on PATH runs.
 		var shell: String = OS.get_environment("SystemRoot").path_join(
 			"System32/WindowsPowerShell/v1.0/powershell.exe"
 		)
@@ -936,11 +833,9 @@ $null = [System.Windows.Automation.TreeWalker]::RawViewWalker.GetFirstChild($win
 		_began_ms = Time.get_ticks_msec()
 		return ""
 
-	## Whether the client has ended or run out of time.
 	func over() -> bool:
 		return not OS.is_process_running(_pid) or Time.get_ticks_msec() - _began_ms > WAIT_MS
 
-	## The line saying how long the question took, or why it was not asked.
 	func outcome() -> String:
 		if OS.is_process_running(_pid):
 			var _killed: Error = OS.kill(_pid)
@@ -951,23 +846,21 @@ $null = [System.Windows.Automation.TreeWalker]::RawViewWalker.GetFirstChild($win
 		return "%s in %d ms" % [ASKED, Time.get_ticks_msec() - _began_ms]
 
 
-## The rows of one parameterised case an engine runs: those named, or every row but those.
 class GdhRowShare:
 	extends RefCounted
 
 	var only: bool = true
 	var rows: PackedInt32Array = []
 
-	## Whether the engine leaves out [param row], which is -1 for a case that is not parameterised
-	## and so runs only in the engine taking the rows besides.
+	## Whether the engine leaves out [param row]; -1 is a case not parameterised, which runs where
+	## rows go besides.
 	func leaves_out(row: int) -> bool:
 		return rows.has(row) != only
 
 
-## gdUnit4's session finding a case by its id in a dictionary, where its own walks every case of the
-## session, `GdUnitTestSession.find_test_by_id`: the console asks it twice a case and each report
-## twice more, so a run's time in it grew with the square of its cases (17.9 s of processor time
-## in an engine of 2300 cases).
+## gdUnit4's session finding a case by id in a dictionary, where its own walks every case: the
+## console asks twice a case and each report twice more, so time grew with the square of the cases
+## (17.9 s at 2300).
 class GdhIndexedSession:
 	extends GdUnitTestSession
 
@@ -986,13 +879,11 @@ class GdhIndexedSession:
 		var found: GdUnitTestCase = _by_id.get(str(id), null)
 		return found
 
-	## [param made] as an indexed session of its cases, reporting where it does. One already indexed
-	## as it is.
 	static func of(made: GdUnitTestSession) -> GdUnitTestSession:
 		if made is GdhIndexedSession:
 			return made
-		# Read by name, since a gdUnit4 whose session indexes its cases has no such member and a
-		# script naming it would not compile there.
+		# Read by name, since a gdUnit4 whose session indexes its cases has no such member and
+		# naming it would not compile.
 		var cases: Array[GdUnitTestCase] = []
 		var held: Variant = made.get(&"_test_cases")
 		if held is Array:
@@ -1000,18 +891,15 @@ class GdhIndexedSession:
 			cases.assign(listed)
 		return GdhIndexedSession.new(cases, made.report_path)
 
-	## Whether [param made] already finds a case by its id in a dictionary, as a gdUnit4 session
-	## with [code]test_count()[/code] does: gdUnit4 added both in one change, and took away the
-	## array of cases [method of] reads.
+	## Whether [param made] already finds a case by id in a dictionary: gdUnit4 added that and
+	## `test_count()` in one change and removed the case array [method of] reads.
 	static func indexes_itself(made: GdUnitTestSession) -> bool:
 		return made.has_method(&"test_count")
 
 
-## A session hook of the runner's own, failing the run when the [GdhIndexedSession] is not the
-## session gdUnit4 works from. The swap holds only while gdUnit4 announces a session before it hands
-## it to the hooks and the console, and a gdUnit4 that changed that order would otherwise run every
-## suite as before, only slower, with nothing said. Checked in the gdUnit4 the game installed, on
-## every run, rather than in the one gdharness tests against.
+## A session hook failing the run when the [GdhIndexedSession] is not the session gdUnit4 works
+## from. A gdUnit4 that announced sessions after handing them to the hooks would otherwise run
+## every suite slower with nothing said. Checked in the game's own gdUnit4 on every run.
 class GdhSessionCheck:
 	extends GdUnitTestSessionHook
 
@@ -1059,24 +947,20 @@ class GdhSessionCheck:
 		)
 
 
-## The engine's shutdown walk over its scripts, on an engine below 4.8. It clears them from the
-## newest, and a script whose release frees the next one, as the last reference to its base can,
-## leaves the walk on freed memory, where it ends (godot#117991, fixed in 4.8 by godot#120976).
-## Every script it never reached keeps what it holds, which the engine then reports as leaked at
-## exit, so a run of suites that leaked nothing failed on it.
+## The engine's shutdown walk over its scripts, below 4.8. It clears from the newest, and a script
+## whose release frees the next leaves the walk on freed memory (godot#117991, fixed in 4.8).
+## Scripts it never reached are then reported as leaked at exit.
 class GdhShutdownWalk:
 	extends RefCounted
 
-	## Whether the engine of [param version] is one whose walk can stop part way.
 	static func guarded(version: Dictionary = Engine.get_version_info()) -> bool:
 		var major: int = version.get("major", 0)
 		var minor: int = version.get("minor", 0)
 		return major == 4 and minor < 8
 
-	## A script the walk clears as it passes it, printing [param said] then, made now so it takes
-	## this place in the walk. It holds an instance of itself, which keeps it alive past the engine
-	## dropping its cache of scripts until the walk clears it, and the instance that prints, whose
-	## script is older and so is not cleared yet.
+	## A script the walk clears as it passes, printing [param said], made now to take this place
+	## in the walk. It holds an instance of itself, which keeps it alive past the cache drop, and
+	## the older instance that prints.
 	static func marker(said: String) -> Array[GDScript]:
 		var printing: GDScript = GDScript.new()
 		printing.source_code = (
@@ -1097,18 +981,15 @@ class GdhShutdownWalk:
 		marking.set("printing", instance)
 		return [printing, marking]
 
-	## Every script loaded from a file under res://, and [param also], held until the theme database
-	## goes, which is after the walk and before the GDScript language does. Freed in the walk, a
-	## script can take the next one with it and end the walk. Held, none is freed there, so the walk
-	## reaches every script and what the engine reports at exit is only what was leaked. A script a
-	## run leaks is held by what leaked it as well, and is still reported.
+	## Every script from res:// and [param also], held until the theme database goes, after the
+	## walk. Freed in the walk, a script can take the next with it and end the walk.
 	static func hold(also: Array[GDScript]) -> void:
 		var held: Array[GDScript] = also.duplicate()
 		var pending: PackedStringArray = ["res://"]
 		while not pending.is_empty():
 			var directory: String = pending[pending.size() - 1]
 			pending.remove_at(pending.size() - 1)
-			# Quietly skips a folder another engine removed mid-walk, as scripts_in does.
+			# Skips a folder another engine removed mid-walk, as scripts_in does.
 			var at: DirAccess = DirAccess.open(directory)
 			if at == null:
 				continue
@@ -1124,28 +1005,20 @@ class GdhShutdownWalk:
 		ThemeDB.set_meta(WALK_HOLD, held)
 
 
-## What the run loads, written to the file named after [constant REACHED_OUT] a line of JSON at a
-## time, each with every path asked for since the line before: one once the autoloads are loaded,
-## one as each suite begins, which also names the project's files the cache holds then, and one as
-## it ends. The engine answers a load of a resource it holds from its cache without asking any
-## loader, and it holds one only while something refers to it, so what a suite can load unasked is
-## what the cache held as it began. Placed first among the loaders, it is asked about every load and
-## every [method ResourceLoader.exists] and declines each. A script compiled for a preload, a base
-## or a class name is read without a loader, so a suite's last line also has the project's files
-## the cache came to hold that no loader was asked for.
+## What the run loads, written to [constant REACHED_OUT]'s file as JSON lines of every path asked
+## for since the last: after the autoloads and as each suite begins and ends. First among the
+## loaders, it declines each load. A suite's last line also lists preloaded scripts.
 class GdhReached:
 	extends ResourceFormatLoader
 
 	static var current: GdhReached = null
-	## What the autoloads asked for, which an engine that takes more shares reports again for each,
-	## since its later shares load none of them.
+	## What the autoloads asked for, reported again by each share, since later shares load none of
+	## them.
 	static var autoload_reached: PackedStringArray = []
 	static var autoloads_seen: bool = false
 
 	var _file: FileAccess = null
-	## Loads on other threads ask too, as a threaded load runs its own.
 	var _mutex: Mutex = Mutex.new()
-	## What the current line holds, since a path freed and loaded again is asked for again.
 	var _seen: Dictionary[String, bool] = {}
 	var _fresh: PackedStringArray = []
 	var _files: PackedStringArray = []
@@ -1173,8 +1046,8 @@ class GdhReached:
 		current._file.close()
 		current = null
 
-	## Every file under res:// the engine sees, as its file system does: no hidden folder, and no
-	## folder holding a `.gdignore`, or a `project.godot` of its own below the root.
+	## Every file under res:// the engine sees: no hidden folder, none with a `.gdignore` or its
+	## own `project.godot`.
 	static func project_files() -> PackedStringArray:
 		var found: PackedStringArray = []
 		var pending: PackedStringArray = ["res://"]
@@ -1186,7 +1059,7 @@ class GdhReached:
 			if (directory != "res://"
 					and FileAccess.file_exists(directory.path_join("project.godot"))):
 				continue
-			# Quietly skips a folder another engine removed mid-walk, as scripts_in does.
+			# Skips a folder another engine removed mid-walk, as scripts_in does.
 			var at: DirAccess = DirAccess.open(directory)
 			if at == null:
 				continue
@@ -1212,7 +1085,6 @@ class GdhReached:
 	func _handles_type(_type: StringName) -> bool:
 		return false
 
-	## Writes the line for the autoloads, which have all been loaded by now.
 	func autoloaded() -> void:
 		if autoloads_seen:
 			_fresh = autoload_reached.duplicate()
@@ -1221,9 +1093,8 @@ class GdhReached:
 			autoloads_seen = true
 		written({ "autoloads": true })
 
-	## Writes the line of the suite at [param suite], which is about to begin, with what the cache
-	## holds. The cache is asked outside the lock, since a load on another thread holds the cache's
-	## own lock while it asks this.
+	## Writes the line of the suite about to begin, with what the cache holds. The cache is asked
+	## outside the lock, since a load on another thread holds the cache's lock while it asks this.
 	func began(suite: String) -> void:
 		var resident: PackedStringArray = []
 		_resident.clear()
@@ -1233,8 +1104,6 @@ class GdhReached:
 				_resident[path] = true
 		written({ "began": suite, "resident": resident })
 
-	## Writes the line of the suite at [param suite], which has just ended, with the project's files
-	## the cache came to hold while it ran that no loader was asked for.
 	func ended(suite: String) -> void:
 		_mutex.lock()
 		var unseen: PackedStringArray = []
@@ -1254,7 +1123,6 @@ class GdhReached:
 		_mutex.unlock()
 		written({ "suite": suite })
 
-	## Writes [param fields] as a line with every path asked for since the line before.
 	func written(fields: Dictionary) -> void:
 		_mutex.lock()
 		fields["reached"] = _fresh

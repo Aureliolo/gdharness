@@ -1,26 +1,14 @@
 extends RefCounted
-## Compiles scripts the way the engine does when it loads them, and answers what it raised.
-##
-## The engine reports a script that does not compile as errors raised from GDScript::reload, each
-## naming the file and line, and they reach a Logger as well as stderr. Measured on 4.7.2: a script
-## whose dependency does not compile reports the dependency's errors at the dependency's path and
-## one of its own at line 0, "Compile Error: Failed to compile depended scripts", and is still
-## handed back as a script that can_instantiate() calls instantiable. Warnings are not among them:
-## the engine sends those only to an editor or a debugger.
-##
-## A script that failed stays failed in the engine's script cache, which no ResourceLoader cache
-## mode reaches, and every script loaded after it that depends on it compiles in silence, reload()
-## and all. So a run ends at the first script that raised anything, and the rest go to a fresh
-## engine.
+## Compiles scripts as the engine does on load and answers what it raised. A failed script stays
+## failed in the engine cache past every ResourceLoader mode, and dependants loaded after it
+## compile silently, so a run ends at the first failure and the rest go to a fresh engine.
 
 const GdhRead = preload("reading.gd")
-## Where the engine raises a script's compile errors from.
 const RELOAD: String = "GDScript::reload"
-## What the engine puts on the end of a warning it raised as an error. Kept in step with
-## `RAISED_WARNING` in src/server.ts.
+## Appended to a warning raised as an error. Mirrors `RAISED_WARNING` in src/server.ts.
 const RAISED: String = " (Warning treated as error.)"
-## What the engine raises at a script that failed only because one it depends on did. Kept in step
-## with `DEPENDED_FAILED` in src/server.ts.
+## Raised at a script that failed only through a dependency. Mirrors `DEPENDED_FAILED` in
+## src/server.ts.
 const DEPENDED_FAILED: String = "Failed to compile depended scripts"
 ## Where the project's warning levels are, each 0 to ignore, 1 to warn and 2 to raise as an error.
 const WARNING_LEVELS: String = "debug/gdscript/warnings/"
@@ -28,8 +16,6 @@ const WARN: int = 1
 const ERROR_LEVEL: int = 2
 
 
-## One line for [param failure], a script [method check_scripts] answered as failing, with its
-## first error and the note the server put on it.
 static func failure_line(failure: Dictionary) -> String:
 	var errors: Array = failure.get("errors", [])
 	var said: String = "%s does not compile" % str(failure.get("path", ""))
@@ -44,12 +30,9 @@ static func failure_line(failure: Dictionary) -> String:
 	return said if note.is_empty() else "%s %s" % [said, note]
 
 
-## Whether the scripts in [code]paths[/code] compile in a fresh engine, which reads the class cache
-## as it starts and so resolves every class the cache lists, up to and including the first that
-## raised an error. [code]checked[/code] names the scripts read, in order, and [code]failed[/code]
-## those that did not compile; [code]scripts[/code] holds each failed one with the errors raised in
-## its own file, and the other scripts that failed to compile while it was loaded. Read past the
-## resource cache, so a script loaded for an earlier one is compiled again for its own entry.
+## Whether the scripts compile in a fresh engine, up to and including the first that raised an
+## error. Answers [code]checked[/code], [code]failed[/code] and [code]scripts[/code] with each
+## failure's errors. Read past the resource cache, so earlier loads are compiled again.
 func check_scripts(params: Dictionary) -> Dictionary:
 	var asked: Array = params.get("paths", [])
 	var caught: GdhCaught = GdhCaught.new()
@@ -90,13 +73,9 @@ func check_scripts(params: Dictionary) -> Dictionary:
 	return { "checked": checked, "failed": failed, "scripts": scripts }
 
 
-## Raises every warning the project sets to warn so that the engine reports it as an error, which is
-## the one way it reports a warning outside an editor or a debugger. Not saved. The analyser reads
-## the levels again only once the settings change has been flushed, at the next frame, so this is
-## called in `_init` and the scripts are loaded after it. The project's autoloads, compiled before
-## that frame, compile under the project's own levels. A warning set to ignore stays ignored, and
-## @warning_ignore and the directory rules hold as they do in the editor, since the analyser applies
-## them itself.
+## Raises every warning set to warn as an error, the one way the engine reports one outside an
+## editor. Called in `_init`, since the analyser reads the levels only after the next frame, so
+## autoloads keep the project's levels. Not saved.
 static func raise_warnings() -> void:
 	for property: Dictionary in ProjectSettings.get_property_list():
 		var setting: String = str(property.get("name", ""))
@@ -109,11 +88,9 @@ static func raise_warnings() -> void:
 			ProjectSettings.set_setting(setting, ERROR_LEVEL)
 
 
-## The warnings of each script in [code]paths[/code], under the levels [method raise_warnings] left:
-## [code]scripts[/code] holds each that has any, with its warnings' lines and the engine's messages
-## as raised. The analyser runs before anything is compiled, so a script whose dependency failed on
-## a warning still reports its own, and loading on past a failure loses nothing. Only what is raised
-## at the script's own path is its, since a dependency is read on its own entry as well.
+## The warnings of each script under the levels [method raise_warnings] left. The analyser runs
+## before anything compiles, so a script whose dependency failed still reports its own. Only
+## warnings raised at the script's own path count, since a dependency has its own entry.
 func check_warnings(params: Dictionary) -> Dictionary:
 	var asked: Array = params.get("paths", [])
 	var caught: GdhCaught = GdhCaught.new()
@@ -139,7 +116,6 @@ func check_warnings(params: Dictionary) -> Dictionary:
 	return { "checked": checked, "scripts": scripts }
 
 
-## Every compile error the engine raises while it is attached, in order.
 class GdhCaught:
 	extends Logger
 

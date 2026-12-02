@@ -1,10 +1,6 @@
 /**
- * Whether a project's imports are behind its files, read off the files with no engine involved,
- * so a run can bring them up to date before it starts and pay nothing when they already are.
- *
- * An editor takes in a file changed on disk only when its window regains focus, and an editor
- * an agent drives never does: a game played or tested after a picture was redrawn by a script
- * read the old import in `.godot/imported` and said nothing (reported from game-b).
+ * Whether a project's imports are behind its files, read off the files with no engine, so a run can bring them up to date
+ * before it starts. An editor an agent drives never takes in a changed file (it needs window focus), so a game would read the old import.
  */
 
 import { createHash } from 'node:crypto';
@@ -13,16 +9,12 @@ import { join } from 'node:path';
 import { walkProject } from './project-walk.js';
 import { importRecord } from './reimport.js';
 
-/** One file whose import is behind it, by its `res://` path, with why. */
 interface StaleImport {
   readonly path: string;
   readonly reason: string;
 }
 
-/**
- * The extensions the engine imports without a plugin, which `import_pipeline.gd` holds as
- * `IMPORTABLE_EXTENSIONS`. A case holds the two lists equal.
- */
+/** The extensions the engine imports without a plugin, equal to `IMPORTABLE_EXTENSIONS` in `import_pipeline.gd`. */
 export const IMPORTABLE_EXTENSIONS: readonly string[] = [
   'png',
   'jpg',
@@ -60,9 +52,8 @@ export const IMPORTABLE_EXTENSIONS: readonly string[] = [
 const IMPORTABLE = new Set(IMPORTABLE_EXTENSIONS);
 
 /**
- * Hashes kept by the size and modification time they were taken at, so a run after the first
- * hashes only what changed since. The judgement is still the content's: a file rewritten byte
- * for byte is current, as the editor, which compares the hash, takes it to be.
+ * Hashes kept by the size and modification time they were taken at, so a later run hashes only what changed. The judgement
+ * stays the content's: a file rewritten byte for byte is current, as the editor takes it.
  */
 const hashes = new Map<string, { size: number; mtimeMs: number; ctimeMs: number; md5: string }>();
 
@@ -74,8 +65,7 @@ function md5Of(file: string): string | null {
     return null;
   }
   const known = hashes.get(file);
-  // The change time too, which a write moves and a program setting the modification time back does
-  // not, so a file rewritten at the same size inside one clock step is read again.
+  // The change time too, which a program setting the modification time back does not move, so a same-size rewrite is read again.
   if (
     known !== undefined &&
     known.size === stats.size &&
@@ -94,7 +84,6 @@ function md5Of(file: string): string | null {
   return md5;
 }
 
-/** The keys of one `[section]` of an import file, with their values as written. */
 function sectionOf(text: string, section: string): Map<string, string> {
   const keys = new Map<string, string>();
   let inside = false;
@@ -116,16 +105,13 @@ function unquoted(value: string | undefined): string {
   return value === undefined ? '' : value.replace(/^"(.*)"$/, '$1');
 }
 
-/** The `res://` paths a `dest_files=[...]` value lists. */
 function listed(value: string | undefined): string[] {
   return [...(value ?? '').matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((match) => match[1] ?? '');
 }
 
 /**
- * What the import of each of [param resPaths] wrote into the project itself rather than under
- * `.godot`, by source. A source that wrote nothing there is left out. A CSV's import writes one
- * `.translation` per language beside it, which version control sees and
- * internationalization/locale/translations has to name, and no answer said which files it made.
+ * What the import of each of [param resPaths] wrote into the project itself rather than under `.godot`, by source. A CSV's
+ * import writes one `.translation` per language beside it, which internationalization/locale/translations has to name.
  */
 export function importedIntoTheProject(
   projectPath: string,
@@ -149,14 +135,13 @@ export function importedIntoTheProject(
   return wrote;
 }
 
-/** A `res://` path as a path on disk under [param projectPath]. */
 function onDisk(projectPath: string, resPath: string): string {
   return join(projectPath, resPath.slice('res://'.length));
 }
 
 /**
- * The md5 of each sidecar as the editor last imported it, keyed by `res://` path, from the newest
- * filesystem cache under `.godot/editor`, read as `import_pipeline.gd` reads it, or empty without one.
+ * The md5 of each sidecar as the editor last imported it, from the newest filesystem cache under `.godot/editor`, read as
+ * `import_pipeline.gd` reads it, or empty without one.
  */
 function importedSidecarMd5s(projectPath: string): Map<string, string> {
   const editor = join(projectPath, '.godot', 'editor');
@@ -173,7 +158,6 @@ function importedSidecarMd5s(projectPath: string): Map<string, string> {
   return sidecarMd5sIn(text);
 }
 
-/** The highest number a `filesystem_cache<number>` file in [param editor] carries, or -1 without one. */
 function newestFilesystemCache(editor: string): number {
   let newest = -1;
   try {
@@ -191,9 +175,8 @@ function newestFilesystemCache(editor: string): number {
 
 function sidecarMd5sIn(text: string): Map<string, string> {
   const found = new Map<string, string>();
-  // The first line is the import settings version. Then a "::<dir>::<time>" line opens each
-  // directory, and each file line has nine "::" fields, the eighth "<>"-separated with the
-  // sidecar's md5 sixth.
+  // The first line is the import settings version. A "::<dir>::<time>" line opens each directory, and a file line has nine
+  // "::" fields, the eighth "<>"-separated with the sidecar's md5 sixth.
   let directory = 'res://';
   for (const line of text
     .split(/\r?\n/)
@@ -217,7 +200,6 @@ function sidecarMd5sIn(text: string): Map<string, string> {
   return found;
 }
 
-/** The sidecar's md5 in the fields of a file line, or undefined when the line has none. */
 function sidecarMd5Of(fields: readonly string[]): string | undefined {
   const slices = fields.length < 9 ? [] : (fields[7] ?? '').split('<>');
   const md5 = slices[5];
@@ -225,12 +207,8 @@ function sidecarMd5Of(fields: readonly string[]): string | undefined {
 }
 
 /**
- * Why the import of [param resPath] is behind it, or null when it is current or kept or skipped.
- *
- * The checks are the ones `project_import status` makes that need no importer and read no import,
- * in its order and in its words, so a file flagged here is one that status calls `needs_reimport`.
- * A failed import records the hash of the source it failed on and writes no output, so it is
- * behind only once its source changes, which is when importing it again can succeed.
+ * Why the import of [param resPath] is behind it, or null. The checks are `project_import status`'s that need no importer,
+ * in its order and words. A failed import records its source's hash and writes no output, so it is behind only once its source changes.
  */
 function behind(
   projectPath: string,
@@ -269,7 +247,6 @@ function behind(
   return current === null || current === recorded ? null : 'the source changed after it was imported';
 }
 
-/** What a valid import file lacks, or null when it holds a uid and an output. */
 function incompleteSidecar(remap: ReadonlyMap<string, string>, outputs: readonly string[]): string | null {
   if (remap.get('valid') === 'false') {
     return null;
@@ -283,7 +260,6 @@ function incompleteSidecar(remap: ReadonlyMap<string, string>, outputs: readonly
   return null;
 }
 
-/** The hash of the source the import of [param resPath] recorded, or an empty string without one. */
 function recordedSourceMd5(projectPath: string, resPath: string): string {
   try {
     return (
@@ -295,10 +271,8 @@ function recordedSourceMd5(projectPath: string, resPath: string): string {
 }
 
 /**
- * Every file under [param projectPath] whose import is behind it, walked as the engine's scan walks,
- * less the addons gdharness installed, which is how `project_import status` walks too. A file with an
- * importable extension and no import file has not been imported. A sidecar whose source has gone is left to `project_import status`, since no
- * import can bring it back.
+ * Every file whose import is behind it, walked as the engine's scan walks, less the installed addons, as `project_import status`
+ * does. A file with an importable extension and no import file is not imported. A sidecar whose source has gone is left to status.
  */
 export function staleImports(projectPath: string): StaleImport[] {
   const stale: StaleImport[] = [];
@@ -319,7 +293,6 @@ export function staleImports(projectPath: string): StaleImport[] {
   return stale.toSorted((one, other) => one.path.localeCompare(other.path));
 }
 
-/** Why the file [param name] in [param directory] is behind its import, or null when it is not. */
 function staleReasonOfFile(
   projectPath: string,
   directory: string,
@@ -327,8 +300,8 @@ function staleReasonOfFile(
   resPath: string,
   importedFrom: ReadonlyMap<string, string>,
 ): string | null {
-  // The sidecar is asked of the file system, which spells names as it opens them: Windows and
-  // macOS open `Hero.png.import` and `hero.png.import` as one file.
+  // The sidecar is asked of the file system, which spells names as it opens them: Windows and macOS open `Hero.png.import`
+  // and `hero.png.import` as one file.
   const sidecarFile = join(directory, `${name}.import`);
   if (existsSync(sidecarFile)) {
     let sidecar: string;

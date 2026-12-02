@@ -1,18 +1,7 @@
 /**
- * What this project says when the thing to do is tell its maintainer.
- *
- * Two occasions, and they are not the same. A defect is a failure nobody modelled: every other
- * failure here is a refusal that names what to do instead, so a call that fell through to this
- * one did nothing wrong. Whether repeating it changes anything is a separate question and not one
- * this can answer from the call, since a rare event reaches the same line as a settled state. One
- * that turns out to have been the project's or the environment's doing after all is still worth
- * hearing about, because it means a failure this program knows about arrived dressed as one it does
- * not. A gap is the other occasion: a tool that should exist and does not, which only whoever
- * drives the harness sees.
- *
- * Nothing is sent from here. Both produce text and a link, and an issue is opened by a person
- * who has read what it would contain, or not at all: a machine reporting on somebody's project
- * without them seeing it first puts their scene names and paths in a public tracker.
+ * What this project says when the thing to do is tell its maintainer: a defect (a failure nobody modelled, since every other
+ * failure is a refusal naming what to do) or a gap (a tool that should exist). Nothing is sent from here: both produce text and a link,
+ * and a person opens the issue after reading it, since a machine report would put scene names and paths in a public tracker.
  */
 
 import { createHash } from 'node:crypto';
@@ -26,17 +15,11 @@ import { SERVER_VERSION } from './server-version.js';
 
 const NEW_ISSUE = 'https://github.com/Aureliolo/gdharness/issues/new';
 
-/** The link an agent is handed when a gap is worth writing down. */
 export const ENHANCEMENT_URL = `${NEW_ISSUE}?template=feature_request.md`;
 
 /**
- * The block an answer carries when it is time to ask about the tool that is missing.
- *
- * JSON like every other block an answer can grow, so a reader that parses answers sees one more
- * field rather than prose it has to guess at the shape of.
- *
- * It says why it is there. Riding on a plain successful property read, the block was taken for
- * something that read had caused, and with nothing to go on the session could not tell what.
+ * The block an answer carries when it is time to ask about the missing tool. JSON like every other block an answer can
+ * grow, and it says why it is there, since on a plain successful read it was taken for something that read had caused.
  */
 export function feedbackNotice(every: number): string {
   return JSON.stringify(
@@ -57,17 +40,13 @@ export function feedbackNotice(every: number): string {
   );
 }
 
-/** Whichever runtime is actually running this, since either one can be. */
 function runtime(): string {
   return currentRunner() === 'bunx' ? `bun ${process.versions.bun}` : `node ${process.versions.node}`;
 }
 
 /**
- * A short, stable id for the same defect seen twice.
- *
- * Two machines hitting one bug should arrive with one id, so what differs between machines comes
- * out first: paths, numbers and casing. A dedupe aid in a title and nothing else, which is why eight
- * characters is enough and why nothing depends on it being unique.
+ * A short, stable id for the same defect seen twice, so what differs between machines (paths, numbers, casing) comes
+ * out first. A dedupe aid in a title, which is why eight characters is enough and uniqueness is not relied on.
  */
 export function defectSignature(where: string, message: string): string {
   const normalised = `${where}\n${message}`
@@ -79,19 +58,14 @@ export function defectSignature(where: string, message: string): string {
   return createHash('sha256').update(normalised).digest('hex').slice(0, 8);
 }
 
-/** Where an absolute path begins in an error message: a drive letter, or a slash after a break. */
 const PATH_START = /[A-Za-z]:[\\/]|(?<=^|[\s'"(=])\//gu;
 
-/** A path ends at a quote or a line end, and never past this many characters. */
 const PATH_REACH = 1024;
 
 /**
- * [param message] with each absolute path's folders up to its project written as `<project>`, and
- * the home folder as `~`. A report goes into a public tracker, where the files it names help and
- * the folders above them only show the machine's layout and the project's name.
- *
- * A folder name may hold a space, so a path is not cut at white space. Each place a folder could
- * end is tried instead, longest first, and the project folder itself counts.
+ * [param message] with each absolute path's folders up to its project written as `<project>`, and the home folder as `~`,
+ * since a public report only needs the files. A folder name may hold a space, so each place a folder could end is tried,
+ * longest first, and the project folder itself counts.
  */
 export function withoutMachinePaths(message: string, home = homedir()): string {
   let out = '';
@@ -112,7 +86,6 @@ export function withoutMachinePaths(message: string, home = homedir()): string {
   return out + message.slice(from);
 }
 
-/** [param text] at [param at] begins with the folder [param folder], whichever slash it is spelt with. */
 function startsWithFolder(text: string, at: number, folder: string): boolean {
   const alike = (value: string): string =>
     process.platform === 'win32' ? value.replaceAll('\\', '/').toLowerCase() : value;
@@ -120,10 +93,7 @@ function startsWithFolder(text: string, at: number, folder: string): boolean {
   return alike(text.slice(at, end)) === alike(folder) && !/[\w-]/u.test(text.charAt(end));
 }
 
-/**
- * Where the folder holding a `project.godot` ends, for the path starting at [param start], or null
- * when none of its folders is a project. The deepest project wins.
- */
+/** Where the folder holding a `project.godot` ends, for the path starting at [param start], or null. The deepest project wins. */
 function projectEndFrom(text: string, start: number, prefix: number): number | null {
   const reach = Math.min(start + PATH_REACH, text.length);
   const stop = text.slice(start, reach).search(/['"`\r\n]/u);
@@ -139,7 +109,6 @@ function projectEndFrom(text: string, start: number, prefix: number): number | n
   return null;
 }
 
-/** What the report says about the machine, in the order the issue template asks for it. */
 function facts(
   where: string,
   message: string,
@@ -156,7 +125,6 @@ function facts(
   ];
 }
 
-/** The issue body, already answering every question the bug template asks that a machine can. */
 function filledTemplate(where: string, message: string, signature: string, godotVersion?: string): string {
   return [
     `**gdharness version**: ${SERVER_VERSION}`,
@@ -192,18 +160,12 @@ function filledTemplate(where: string, message: string, signature: string, godot
 }
 
 /**
- * How many times each unmodelled failure has already been answered with.
- *
- * What separates a lock that had cleared by the next call from a state that will answer the same
- * way for ever is whether it comes back, and only something that outlives one call can see both
- * attempts. Keyed by signature, which is the same eight characters the report prints under
- * `Signature`, so "this exact failure" means the line the reader is looking at rather than a
- * sameness they have to take on trust.
+ * How many times each unmodelled failure has been answered with, keyed by the signature the report prints. Whether it
+ * comes back tells a lock that cleared from a state that answers the same way for ever, and needs something that outlives a call.
  */
 export class DefectsSeen {
   private readonly counts = new Map<string, number>();
 
-  /** How many times this failure has already been reported, with this one counted in for next time. */
   before(where: string, message: string): number {
     const signature = defectSignature(where, message);
     const seen = this.counts.get(signature) ?? 0;
@@ -212,12 +174,11 @@ export class DefectsSeen {
   }
 }
 
-/** The codes a write fails with once its disk, or the user's quota on it, has no room left. */
 const NO_ROOM = new Set(['ENOSPC', 'EDQUOT']);
 
 /**
- * What a failed call says when the disk it wrote to had no room left, or null for any other
- * failure. A full disk is the machine's state with a known fix, so it is not reported as a defect.
+ * What a failed call says when the disk it wrote to had no room left, or null. A full disk is the machine's state with a
+ * known fix, so it is not reported as a defect.
  */
 function noRoomLeft(error: unknown): string | null {
   if (!NO_ROOM.has(errorCode(error) ?? '')) {
@@ -229,33 +190,16 @@ function noRoomLeft(error: unknown): string | null {
   return `No space is left on ${disk}. Free space there, then send the call again.\n\n${errorMessage(error)}`;
 }
 
-/** What the caller knows about a defect that the report itself cannot work out. */
 interface DefectContext {
-  /** The engine's version, when whatever failed had already learned it. */
   readonly godotVersion?: string | undefined;
-  /**
-   * How many times this process has already answered with this same signature.
-   *
-   * Zero is the first time, which is the only state where a retry is worth a turn.
-   */
+  /** How many times this process has answered with this signature. Zero is the only state where a retry is worth a turn. */
   readonly seenBefore?: number | undefined;
 }
 
 /**
- * The whole of what a failed call says about itself.
- *
- * Written for whoever reads it next, which is usually an agent, so what it says about trying again
- * decides three turns either way. It used to say a retry would change nothing, reasoning that every
- * failure this program models is a refusal and so anything reaching here was a state rather than an
- * event. That holds for the failures nobody modelled *because* they cannot happen twice differently,
- * and not for the ones nobody modelled because they are rare: a file the editor had open, a socket
- * that dropped mid-call. Windows against a live editor produces the first kind routinely, and an
- * agent told the retry was pointless went and interrupted somebody over a lock that had already
- * cleared.
- *
- * So the advice is taken off something known rather than assumed. The same failure twice in one
- * process is a state and says so. The first time is an event until it is not, and one retry settles
- * which. The paragraph after it hands over the decision, which is not the agent's to take.
+ * The whole of what a failed call says about itself, written for an agent, so what it says about retrying decides turns
+ * either way. A failure that reaches here may be a rare event (an editor-held file, a dropped socket) and not a state, so the same
+ * failure twice in one process says it is a state, and the first time says one retry settles which. The decision is not the agent's.
  */
 export function defectReport(where: string, error: unknown, context: DefectContext = {}): string {
   const full = noRoomLeft(error);
