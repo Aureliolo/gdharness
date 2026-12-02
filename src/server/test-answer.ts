@@ -1,15 +1,17 @@
 /** Judging a test run and wording its answer. */
 
-import { copyFileSync, existsSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { answerJson, type ToolResponse } from '../answer-json.js';
 import type { autoloadNotCompiled, scriptsAutoloaded } from '../autoload-failure.js';
 import { callSignal } from '../call-signal.js';
 import { cachedClasses, declaredClasses, withAddonClassesCounted } from '../class-cache.js';
 import { keepCutTestRun } from '../cut-test-run.js';
+import type { HelperFiles } from '../desktop.js';
 import { projectSelfTypedExports, selfTypedSentence, WALK_STOPPED_SENTENCE } from '../engine-leaks.js';
 import type { foldedRepeats, LogEntry } from '../game-log.js';
 import type { SpawnedGame } from '../godot-process.js';
+import type { HeadlessOutcome } from '../headless.js';
 import {
   failedCases,
   failedWithin,
@@ -44,14 +46,16 @@ import {
   pushErrorsFailedSentence,
   suiteNotRunFault,
 } from '../suite-judge.js';
-import { gdUnitFailsOnPushErrors } from '../suite-plan.js';
+import { gdUnitFailsOnPushErrors, type ProjectScripts, type windowNeedsOf } from '../suite-plan.js';
+import type { selectTests } from '../test-selection.js';
 import { NOT_SUITES_NOTE, notRunSaid, notSuitesVerdict, unmatchedSaid } from '../test-split.js';
 import { DISTINCT_KEPT, type RepeatedError, ScriptErrorRepeats, type TestRunTally } from '../test-tally.js';
-import { readBoolean } from '../tool-args.js';
-import { nonEmpty } from './answers.js';
+import { type OperationParams, readBoolean } from '../tool-args.js';
+import { nonEmpty } from './notes.js';
+import type { Checked, EngineChoice } from './project-checks.js';
 import { howItExited } from './run-facts.js';
 import { MOST_ENGINE_ENTRIES } from './run-output.js';
-import { elsewhereIn, TEST_TIMEOUT_MS, type TestPrepared } from './test-run.js';
+import type { scanWaitAnswer } from './scan-wait.js';
 
 /**
  * About how many characters of JSON `project_test` gives the failing cases before it names the
@@ -1660,4 +1664,91 @@ function reportSuites(s: TestAnswer): Record<string, unknown> {
     ),
     classes: withAddonClassesCounted(classes.payload, cachedClasses(project.value.path) ?? new Map()),
   };
+}
+
+/** How long a project_test run may take when timeoutMs is not given. */
+export const TEST_TIMEOUT_MS = 600_000;
+
+/**
+ * Where a run that found nothing might have meant instead, as a sentence, or nothing to add.
+ *
+ * A test path that is not there is usually one letter off one that is: `test` against `tests` is
+ * the whole of what this tool's default and the plural convention disagree about, and the caller
+ * who met it read a clean exit as a green tier. Only directories that are actually there are
+ * named, and only when the one asked for is not, so a project whose suites are simply empty is
+ * never told where else to look.
+ */
+export function elsewhereIn(projectPath: string, asked: string): string {
+  const wanted = asked.replace(/^res:\/\//, '').replace(/\/+$/, '');
+  if (wanted === '' || existsSync(join(projectPath, wanted))) {
+    return '';
+  }
+  const root = (wanted.split('/')[0] ?? '').toLowerCase();
+  let near: string[];
+  try {
+    near = readdirSync(projectPath, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && entry.name.toLowerCase() !== root)
+      .map((entry) => entry.name)
+      .filter((name) => name.toLowerCase().startsWith('test') || root.startsWith(name.toLowerCase()));
+  } catch {
+    return '';
+  }
+  const there = near.map((name) => `res://${name}`).join(' and ');
+  return near.length === 0 ? '' : ` The project does have ${there}.`;
+}
+
+/** What every step of a test run knows once the project and the paths asked for are read. */
+export interface TestBase {
+  args: OperationParams;
+  project: { value: { path: string; file: string } };
+  paths: string[];
+}
+
+/** A test run whose flags are checked and whose paths are sorted into present and missing. */
+export interface TestFlags extends TestBase {
+  flags: Extract<Checked<readonly string[]>, { ok: true }>;
+  missing: string[];
+  scripts: ProjectScripts;
+  present: string[];
+  asked: ReturnType<ProjectScripts['searchedAsTold']>;
+}
+
+/** A test run whose paths hold no script that is no suite. */
+export interface TestCollected extends TestFlags {
+  uncollected: ReturnType<ProjectScripts['uncollectedUnder']>;
+}
+
+/** A test run whose cases are chosen and whose engine is found. */
+export interface TestEngine extends TestCollected {
+  selection: Extract<ReturnType<typeof selectTests>, { ok: true }>;
+  notSuites: string[];
+  leftOut: Set<string>;
+  needs: ReturnType<typeof windowNeedsOf>;
+  needing: string[];
+  accessible: string[];
+  windowed: boolean;
+  engine: Extract<EngineChoice, { ok: true }>;
+}
+
+/** A test run whose class cache is rebuilt and whose imports are done. */
+export interface TestScanned extends TestEngine {
+  began: number;
+  classes: Extract<HeadlessOutcome, { ok: true }>;
+  rebuiltAt: number;
+  importedAt: number;
+  scanned: ReturnType<typeof scanWaitAnswer>;
+}
+
+/** A test run whose command line and files are made. */
+export interface TestPrepared extends TestScanned {
+  ours: string;
+  ignored: string[];
+  declaredUnder: ReturnType<ProjectScripts['suitesUnder']>;
+  userData: string;
+  engineLog: string;
+  expectedFile: string;
+  windowSaid: { windowed?: boolean; windowNote?: string };
+  cmdArgs: string[];
+  timeoutMs: number;
+  helperFiles: HelperFiles;
 }

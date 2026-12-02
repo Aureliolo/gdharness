@@ -25,7 +25,7 @@ import { GameLog } from '../../src/game-log.js';
 import { readLaunched } from '../../src/outside.js';
 import { gameTheEditorPlays } from '../../src/server/editor-play.js';
 import { editorPickedUpRun } from '../../src/server/game-adopt.js';
-import { boxThatEndedTheGame } from '../../src/server/game-start.js';
+import { boxThatEndedTheGame } from '../../src/server/game-announce.js';
 import type { ChildProcess } from '../../src/spawn.js';
 import { spawnHidden, spawnSyncHidden } from '../../src/spawn.js';
 import { holdExit, prepareWholeExits } from '../../src/whole-exit.js';

@@ -3,19 +3,14 @@
 import { join } from 'node:path';
 import { answerJson, type ToolResponse } from '../answer-json.js';
 import { callNotes } from '../call-signal.js';
+import { staleClassNames } from '../class-cache.js';
 import { engineExtras, type HeadlessOutcome, runOperation } from '../headless.js';
 import { statOf } from '../listed-reads.js';
 import type { GodotServer } from '../server.js';
 import { DEBUG_MODE } from '../server-version.js';
 import type { OperationParams } from '../tool-args.js';
-import {
-  REFRESH_CLASS_CACHE,
-  rebuildStaleClasses,
-  untilTheEditorsScanIsWritten,
-  withEngineNote,
-  withScanWait,
-} from './import-scan.js';
 import { checkedProject, chosenEngine, containProjectFiles } from './project-checks.js';
+import { untilTheEditorsScanIsWritten, withEngineNote, withScanWait } from './scan-wait.js';
 
 /** List rebuilds that failed, retried once the list changes. */
 export class HeadlessState {
@@ -184,4 +179,65 @@ export function headlessOutcomeAnswer(server: GodotServer, outcome: HeadlessOutc
     return response;
   }
   return server.jsonTextResponse({ ...outcome.payload, ...extras });
+}
+
+/** The headless operation that rebuilds the class cache from the declarations on disk. */
+export const REFRESH_CLASS_CACHE = 'refresh_class_cache';
+
+/** A class cache rebuild's outcome: the classes it listed, or the engine's failure. */
+export type ClassRebuild = { ok: true; listed: string[] } | { ok: false; outcome: HeadlessOutcome };
+
+/**
+ * The class cache rebuilt when the declarations on disk name a class it lacks, with the classes
+ * the rebuild then listed. A rebuild leaves some out, such as a script extending itself, and
+ * those are not rebuilt for again until the set changes, so a list no rebuild completes costs one
+ * engine rather than one before every call. [param unreadable] rebuilds whatever the files say,
+ * for a list an engine reported it could not read, which no reading of the files can tell.
+ */
+export async function rebuildStaleClasses(
+  server: GodotServer,
+  projectPath: string,
+  unreadable = false,
+): Promise<ClassRebuild> {
+  // Calls sent together each find the same classes missing. Unshared, each starts its own rebuild
+  // engine, waits for a slot of its own and writes the same cache file.
+  const running = server.classCache.classRebuilds.get(projectPath);
+  if (running !== undefined) {
+    const joined = await running;
+    if (!joined.ok) {
+      return joined;
+    }
+    const after = await rebuildStaleClasses(server, projectPath);
+    return after.ok ? { ok: true, listed: [...joined.listed, ...after.listed] } : after;
+  }
+  const rebuild = rebuildStaleClassesNow(server, projectPath, unreadable).finally(() => {
+    server.classCache.classRebuilds.delete(projectPath);
+  });
+  server.classCache.classRebuilds.set(projectPath, rebuild);
+  return await rebuild;
+}
+
+async function rebuildStaleClassesNow(
+  server: GodotServer,
+  projectPath: string,
+  unreadable: boolean,
+): Promise<ClassRebuild> {
+  const stale = staleClassNames(projectPath);
+  if (
+    !unreadable &&
+    (stale.length === 0 || stale.join('\n') === server.classCache.unlistedClasses.get(projectPath))
+  ) {
+    return { ok: true, listed: [] };
+  }
+  const outcome = await headlessOperation(server, REFRESH_CLASS_CACHE, {}, projectPath);
+  if (!outcome.ok) {
+    return { ok: false, outcome };
+  }
+  const left = staleClassNames(projectPath);
+  if (left.length === 0) {
+    server.classCache.unlistedClasses.delete(projectPath);
+  } else {
+    server.classCache.unlistedClasses.set(projectPath, left.join('\n'));
+  }
+  return { ok: true, listed: stale.filter((name) => !left.includes(name)) };
 }

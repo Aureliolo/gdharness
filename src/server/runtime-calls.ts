@@ -33,25 +33,15 @@ import {
   readString,
 } from '../tool-args.js';
 import { argumentsOf, TOOL_SPECS } from '../tool-definitions.js';
-import { runtimeStaleNote } from './answers.js';
 import { captureSavedAndSent, captureTargetRefused } from './capture.js';
-import { KEEPER_DEBUG_MS } from './debug-tools.js';
-import { patienceForFrames, whichGame } from './dispatch.js';
-import { describeHalt, HOLD_PING_MS } from './editor-status.js';
-import {
-  announcedPidOf,
-  isTheGameOf,
-  ownGameAmong,
-  ownGameThroughTheTree,
-  refusedForAnotherServersGame,
-  theRunsAmong,
-  tie,
-} from './game-adopt.js';
-import { currentRun, isTheProcessOf, playedRun } from './game-pick.js';
-import { theEditorsSessionStoppedOn } from './game-start.js';
-import { keptRun } from './language-servers.js';
+import { describeHalt, editorHasAnotherThan, HOLD_PING_MS } from './editor-connection.js';
+import { ownGameAmong, ownGameThroughTheTree, theRunsAmong } from './game-adopt.js';
+import { currentRun, isTheProcessOf } from './game-pick.js';
+import { KEEPER_DEBUG_MS, keptRun } from './language-servers.js';
+import { runtimeStaleNote } from './notes.js';
 import { stillRunning } from './run-facts.js';
-import { runStillGoing } from './run-wait.js';
+import { announcedPidOf, isTheGameOf, playedRun, refusedForAnotherServersGame, tie } from './run-identity.js';
+import { runStillGoing } from './run-polling.js';
 
 /** Calls waiting on a game, and the ones answered while it was held. */
 export class RuntimeCallState {
@@ -70,7 +60,7 @@ export class RuntimeCallState {
  * passed at. Twenty is slow enough to cover a game working through a day turn and fast enough
  * that a game which has stopped drawing is still called stuck rather than waited on for a minute.
  */
-export const SLOWEST_FRAME_RATE = 20;
+const SLOWEST_FRAME_RATE = 20;
 
 /**
  * What part of the window a capture is and how it was enlarged, as the game said, for the answer's
@@ -1045,4 +1035,45 @@ function screenshotScratchFor(expectsScreenshot: boolean): {
 } {
   const screenshotDir = expectsScreenshot ? scratchDirectory('runtime-screenshot') : null;
   return { screenshotDir, screenshotPath: screenshotDir ? join(screenshotDir, 'capture.png') : null };
+}
+
+/**
+ * How long a wait of this many frames is given before the game is called stuck, which is never
+ * less than [param atLeast], the patience every other command gets.
+ */
+export function patienceForFrames(frames: number, atLeast: number): number {
+  return Math.max(atLeast, (frames / SLOWEST_FRAME_RATE) * 1000 + atLeast);
+}
+
+/**
+ * The two arguments that pick a game for a runtime command, carried as the caller gave them.
+ *
+ * Every runtime tool takes them and every op forwards them, so they are lifted off the call in
+ * one place rather than named at each of the thirteen sites, where one site forgetting `pid`
+ * would be a tool that refuses a bench's workers while the others answer.
+ */
+export function whichGame(args: OperationParams): { projectPath: unknown; pid: unknown } {
+  return { projectPath: args['projectPath'], pid: args['pid'] };
+}
+
+/**
+ * Whether the editor on the bridge has a project open other than [param projectPath]. Such an
+ * editor plays only its own project, so a start for this one is a game of its own, and nothing is
+ * asked of the editor on its behalf.
+ */
+/**
+ * Whether the editor's debug session is stopped, as far as [param run] is concerned. A run started
+ * here beside an editor of another project is held by its keeper, so a stop in the editor's own
+ * play says nothing about it.
+ */
+export function theEditorsSessionStoppedOn(server: GodotServer, run: GodotProcess | null): boolean {
+  if (
+    run !== null &&
+    !run.throughEditor &&
+    run.projectPath !== null &&
+    editorHasAnotherThan(server, run.projectPath)
+  ) {
+    return false;
+  }
+  return server.dapClient?.isStopped() === true;
 }

@@ -1,6 +1,5 @@
 /** Choosing the engine and checking the project path and file arguments of a call. */
 
-import { statSync } from 'node:fs';
 import { extname, isAbsolute, join } from 'node:path';
 import type { ToolResponse } from '../answer-json.js';
 import { GodotLocator } from '../godot-path.js';
@@ -125,14 +124,6 @@ function escapingPropertyValue(value: unknown): string | undefined {
     }
   }
   return undefined;
-}
-
-export function isDirectory(path: string): boolean {
-  try {
-    return statSync(path).isDirectory();
-  } catch {
-    return false;
-  }
 }
 
 export type Checked<T> = { ok: true; value: T } | { ok: false; response: ToolResponse };

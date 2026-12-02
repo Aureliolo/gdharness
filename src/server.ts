@@ -6,6 +6,16 @@
  * the bridge, and a running game over the runtime socket. A few are answered here, by reading the
  * project directory or driving a game process. Which is which is decided in
  * `dispatch`, and the arguments have been checked against the tool's spec before it is reached.
+ *
+ * The modules under `server/` sit in layers, and a module imports only from layers below its own.
+ * Jobs may import one another, in one direction. The lint rules for import cycles fail on a ring.
+ * From the bottom:
+ * facts and wording that import no job (`run-facts`, `refusals`, `validation`, `notes`,
+ * `handover`, `game-boot`, `project-checks`), then the plumbing the jobs share (reaching the
+ * editor, telling which game is ours, waiting on a scan or a run, spawning and stopping games),
+ * then one module per job or family of jobs, then `dispatch`, then `answers`, then this file.
+ * When two jobs need the same piece, it moves down into the plumbing or is passed in as a
+ * function.
  */
 
 import { existsSync } from 'node:fs';
@@ -46,7 +56,7 @@ import { AnswerState, answeredWithNotes, toldAnswer } from './server/answers.js'
 import { DebugState } from './server/debug-tools.js';
 import { LaunchState, settleTheLaunchReading } from './server/editor-launch.js';
 import { ExportState } from './server/export.js';
-import { CheckState, ourProject } from './server/game-pick.js';
+import { CheckState } from './server/game-pick.js';
 import {
   announceTheBridge,
   HandoverState,
@@ -59,6 +69,7 @@ import {
 import { HeadlessState } from './server/headless-ops.js';
 import { ClassCacheState } from './server/import-scan.js';
 import { AdapterState } from './server/language-servers.js';
+import { ourProject } from './server/run-identity.js';
 import { RuntimeCallState } from './server/runtime-calls.js';
 import { heartbeatMs, TestRunState } from './server/test-run.js';
 import { validateArguments } from './server/validation.js';

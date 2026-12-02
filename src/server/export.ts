@@ -16,11 +16,12 @@ import type { GodotServer } from '../server.js';
 import { DEBUG_MODE } from '../server-version.js';
 import { type OperationParams, readBoolean, readNonEmptyString, readString } from '../tool-args.js';
 import { EXPORT_PLATFORMS } from '../tool-definitions.js';
+import { editorHasOpen } from './editor-connection.js';
 import { headlessOperation, headlessOutcomeAnswer } from './headless-ops.js';
-import { importedFirstAnswer, importWhatChanged } from './import-scan.js';
+import { importWhatChanged } from './import-scan.js';
 import { checkedProject, chosenEngine, type EngineChoice } from './project-checks.js';
 import { foldedEntriesAnswer } from './run-output.js';
-import { editorHasOpen } from './settings-write.js';
+import { importedFirstAnswer } from './scan-wait.js';
 
 /** The export options read once per engine and platform. */
 export class ExportState {

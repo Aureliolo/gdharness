@@ -5,12 +5,11 @@ import { join } from 'node:path';
 import type { ToolResponse } from '../answer-json.js';
 import { errorMessage } from '../errors.js';
 import { AddonOfAnotherRelease } from '../godot-bridge.js';
-import { isSameDirectory } from '../paths.js';
 import { projectFiles } from '../project-scan.js';
 import { reloadableInTheEditor, SCENE_OR_RESOURCE_EXTENSIONS } from '../rename.js';
 import type { GodotServer } from '../server.js';
 import { asParams, type OperationParams, readArray, readString } from '../tool-args.js';
-import { settingKeysOf } from './editor-status.js';
+import { editorHasOpen, settingKeysOf } from './editor-connection.js';
 import { runHeadless } from './headless-ops.js';
 import { checkedProject } from './project-checks.js';
 
@@ -135,17 +134,6 @@ interface SettingsWrite {
   readonly before: Parameters<typeof changedSettings>[0];
   readonly written: ToolResponse;
   readonly renamed: ReturnType<typeof rewriteBusNamed> | null;
-}
-
-/** Whether the editor on the bridge has [param projectPath] open. */
-export function editorHasOpen(server: GodotServer, projectPath: string): boolean {
-  const open = server.godotBridge.getStatus().projectPath;
-  return (
-    server.godotBridge.isConnected() &&
-    open !== undefined &&
-    open !== '' &&
-    isSameDirectory(open, projectPath)
-  );
 }
 
 /**

@@ -1,26 +1,13 @@
 /** Opening, restarting and closing the editor. */
 
-import { setTimeout as delay } from 'node:timers/promises';
 import { alive } from '../alive.js';
 import type { ToolResponse } from '../answer-json.js';
 import { DEFAULT_DAP_PORT } from '../dap_client.js';
-import {
-  type EditorOpened,
-  type EditorStart,
-  editorAddonMissing,
-  editorAddonOfAnotherRelease,
-  editorRestartTimeoutMs,
-  inTurnToOpen,
-  openEditorProcess,
-  portsForAnEditor,
-  restartUnderway,
-} from '../editor-open.js';
+import { type EditorStart, editorRestartTimeoutMs, inTurnToOpen, portsForAnEditor } from '../editor-open.js';
 import { errorMessage } from '../errors.js';
 import { type GodotBridge, theEditorHasComeBack } from '../godot-bridge.js';
-import { type EditorPorts, resolveSilent, startedAs, waitFromEnv } from '../launch.js';
+import { resolveSilent, startedAs, waitFromEnv } from '../launch.js';
 import { DEFAULT_LSP_PORT } from '../lsp_client.js';
-import { isSameDirectory } from '../paths.js';
-import { editorsOfProjectIn, processTree, startTimesOf } from '../process-children.js';
 import { settingsDroppedReport } from '../resources.js';
 import { noteRestartBegun, restartOwed, restartSettled } from '../restart-note.js';
 import { runningAs } from '../run-record.js';
@@ -29,12 +16,15 @@ import { SERVER_VERSION } from '../server-version.js';
 import { asParams, type OperationParams, readStringArray } from '../tool-args.js';
 import { handleViaBridge } from './bridge-calls.js';
 import {
-  editorServersOnceStarted,
+  anEditorThatCannotConnect,
   editorServes,
-  rebindTheDebugAdapter,
+  editorsNotYetConnected,
+  launchedEditorIsUp,
+  openAnEditor,
   settingKeysOf,
-} from './editor-status.js';
-import { launchedEditorIsUp } from './language-servers.js';
+  waitForBridge,
+} from './editor-connection.js';
+import { editorServersOnceStarted, rebindTheDebugAdapter } from './editor-status.js';
 import { checkedProject, chosenEngine } from './project-checks.js';
 
 /** What the editor this server opened was started from and dropped. */
@@ -468,13 +458,6 @@ export function settleTheLaunchReading(server: GodotServer): void {
   server.launch.launchedDropped = whatTheEditorDropped(watched.before, settingKeysOf(watched.projectPath));
 }
 
-/** The comparison made as the launched editor greeted, answered once. */
-export function whatTheLaunchedEditorDropped(server: GodotServer): OperationParams {
-  const dropped = server.launch.launchedDropped ?? {};
-  server.launch.launchedDropped = null;
-  return dropped;
-}
-
 /**
  * The settings an editor saved away, as the fields that report them.
  *
@@ -585,19 +568,6 @@ async function startItAgain(
   });
 }
 
-/** Polls until the bridge is in the state asked for, or until the deadline passes. */
-export async function waitForBridge(reached: () => boolean, deadline: number): Promise<boolean> {
-  for (;;) {
-    if (reached()) {
-      return true;
-    }
-    if (Date.now() >= deadline) {
-      return false;
-    }
-    await delay(250);
-  }
-}
-
 /**
  * editor_launch: the editor as its own process, started through a launcher so it is nobody's
  * child here, with its output dropped. A pipe nobody reads fills up and blocks the editor at the
@@ -700,120 +670,4 @@ async function launchInTurn(
           ? undefined
           : 'Opening a project imports it and saves project.godot, and Godot drops any key sitting at its own default. editor_status names anything lost under settingsDropped once this editor has connected, and leaves settingsDropped out when nothing was.',
   });
-}
-
-/**
- * The editors of [param projectPath] running and not connected here, with when each started, or
- * undefined when the platform would not list its processes. The connected editor is left out.
- */
-export async function editorsNotYetConnected(
-  server: GodotServer,
-  projectPath: string,
-): Promise<{ pid: number; startedAt: string | null }[] | undefined> {
-  const tree = await processTree();
-  if (tree === undefined) {
-    return undefined;
-  }
-  const connected = server.godotBridge.isConnected() ? server.godotBridge.getStatus().editorPid : undefined;
-  // A process ended a moment ago can still be listed: on Windows it stays in the process table
-  // until its termination finishes, after its exit code is set, and an editor killed just before
-  // the listing was reported as one on its way.
-  const pids = editorsOfProjectIn(tree, projectPath).filter((pid) => pid !== connected && alive(pid));
-  const started = await startTimesOf(pids);
-  return pids.map((pid) => {
-    const at = started.get(pid) ?? tree.get(pid)?.startedAt;
-    return { pid, startedAt: at === undefined ? null : new Date(at).toISOString() };
-  });
-}
-
-/**
- * Why an editor opened on [param projectPath] could never reach this server, or null.
- *
- * Opened anyway, the launch answered launched and every status after it said the editor was on
- * its way for as long as the window stayed open: one of another project dials that project's
- * server or is turned away here, one without the editor addon enabled never dials at all, and a
- * restart under way is opening one already. A launch also clears the project's editor log and
- * restart note, which for another project are that project's server's.
- */
-export function anEditorThatCannotConnect(server: GodotServer, projectPath: string): ToolResponse | null {
-  if (server.ownProject !== null && !isSameDirectory(server.ownProject, projectPath)) {
-    return server.createErrorResponse(
-      `This server serves ${server.ownProject}, and an editor of ${projectPath} would dial that project's own server rather than this one.`,
-      [
-        "Open it from that project's own gdharness session",
-        `editor_launch with projectPath ${server.ownProject} opens the editor this server serves`,
-      ],
-    );
-  }
-  const missing = editorAddonMissing(projectPath);
-  if (missing !== null) {
-    return server.createErrorResponse(
-      `${missing.why}, so an editor opened on it would never reach this server.`,
-      missing.remedies,
-    );
-  }
-  const another = editorAddonOfAnotherRelease(projectPath);
-  if (another !== null) {
-    return server.createErrorResponse(
-      `${another.why}, so an editor opened on it would be asked nothing but to quit.`,
-      another.remedies,
-    );
-  }
-  const owed = restartOwed(projectPath);
-  if (owed !== null && restartUnderway(owed)) {
-    return server.createErrorResponse(
-      `A restart of this project's editor is under way: gdharness server pid ${owed.byPid} asked it to quit at ${owed.quitAt} and is starting it again, so opening another would put two editors on one project.`,
-      ['editor_status says when it has connected'],
-    );
-  }
-  return null;
-}
-
-/**
- * Starts an editor on a project, on the ports named, and answers the process or what stopped it.
- *
- * Shared with the restart, because they are the same act. The engine consumes the arguments an
- * editor was started with and hands none of them back, so the only thing that can bring one back
- * as itself is whatever wrote those arguments in the first place.
- */
-export async function openAnEditor(
-  server: GodotServer,
-  engine: string,
-  projectPath: string,
-  ports: EditorPorts,
-  start: EditorStart,
-): Promise<EditorOpened> {
-  const opened = await openEditorProcess(engine, projectPath, ports, start);
-  if (opened.pid === null) {
-    return opened;
-  }
-  // Remembered so that "nothing is coming" and "the editor this server just started is still
-  // importing" stop being the same answer. The grace window is measured from the bridge taking
-  // its port, which is the right reference for an editor that was already up and has to notice,
-  // and no reference at all for one started afterwards: a launch on a server that has been up
-  // longer than the window reads as final the moment it returns.
-  //
-  // The pid with the time it started, because a pid alone is only good while the process holds
-  // it: an editor that exited without connecting left its number behind, and a later process the
-  // operating system handed it to answered yes, so the server reported an editor still on its way
-  // and named a pid belonging to something else. The launcher leaves no handle to ask instead.
-  server.launchedEditor = {
-    pid: opened.pid,
-    startedAt: opened.startedAt,
-    projectPath,
-    arguments: opened.arguments,
-    start,
-  };
-  server.closedHere = null;
-  return opened;
-}
-
-/**
- * The editor connected to this bridge, by its process id when it gave one: a refusal naming
- * only "the editor" sent a caller looking for an editor window when what held the bridge was a
- * headless engine run with no window at all.
- */
-export function editorOnTheBridge(server: GodotServer): string {
-  const pid = server.godotBridge.getStatus().editorPid;
-  return pid === undefined ? 'the editor on this bridge' : `the editor on this bridge (pid ${pid})`;
 }

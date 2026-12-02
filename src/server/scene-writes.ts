@@ -12,13 +12,12 @@ import type { GodotServer } from '../server.js';
 import { type OperationParams, readNonEmptyString, readString } from '../tool-args.js';
 import { inTurnFor } from '../write-turns.js';
 import { handleViaBridge, noEditorYet } from './bridge-calls.js';
-import { editorsNotYetConnected } from './editor-launch.js';
+import { editorHasOpen, editorsNotYetConnected } from './editor-connection.js';
 import { headlessOperation, headlessOutcomeAnswer } from './headless-ops.js';
 import { waitForTheEditorOpenedHere } from './language-servers.js';
 import { checkedProject, containProjectFiles } from './project-checks.js';
 import { PATH_SOLUTIONS } from './refusals.js';
 import { rebuildClassCache } from './reload.js';
-import { editorHasOpen } from './settings-write.js';
 
 /**
  * The argument naming the class each editor tool makes, which may be a class_name a project script

@@ -36,10 +36,9 @@ import {
 import { handleViaBridge } from './bridge-calls.js';
 import { pickUpWhatTheEditorIsPlaying } from './game-adopt.js';
 import { currentRun } from './game-pick.js';
-import { noRunToAnswer } from './project-stop.js';
 import { runCallOf } from './run-facts.js';
-import { anotherProjectsRun } from './run-output.js';
-import { runStillGoing } from './run-wait.js';
+import { anotherProjectsRun, noRunToAnswer } from './run-identity.js';
+import { runStillGoing } from './run-polling.js';
 
 /** How many functions a profile answers with unless asked for another number. */
 const PROFILE_FUNCTIONS = 30;

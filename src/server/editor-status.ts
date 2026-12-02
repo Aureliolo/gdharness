@@ -1,10 +1,7 @@
 /** What editor_status reports: the bridge, the launch, the scan, the playing state and its servers. */
 
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { ToolResponse } from '../answer-json.js';
-import type { StoppedAt } from '../dap_client.js';
 import { howTheEditorEnded } from '../editor-end.js';
 import { editorAddonMissing, restartUnderway } from '../editor-open.js';
 import { errorMessage } from '../errors.js';
@@ -15,10 +12,7 @@ import { IDLE_CLOSE_SETTING, idleClosed } from '../idle-close.js';
 import { lifecycleLogPath } from '../lifecycle-log.js';
 import { isSameDirectory } from '../paths.js';
 import { acceptsConnections, notListeningNote } from '../port-probe.js';
-import { portFromEnvOrNull } from '../ports.js';
-import { settingKeys } from '../resources.js';
 import { type RestartNote, restartOwed, restartSettled } from '../restart-note.js';
-import type { EditorPlay } from '../run-record.js';
 import { RUNTIME_PROTOCOL, runtimeRequest, runtimesAnnounced } from '../runtime-client.js';
 import type { GodotServer } from '../server.js';
 import { runtimeAddonUnknown, SERVER_VERSION, sameCodeNote } from '../server-version.js';
@@ -30,15 +24,24 @@ import {
   readString,
   readStringArray,
 } from '../tool-args.js';
-import { configDisagreement, projectHasMovedOn, runtimeStaleNote } from './answers.js';
 import { noEditorYet } from './bridge-calls.js';
-import { editorsNotYetConnected, whatTheLaunchedEditorDropped } from './editor-launch.js';
-import { announcedPidOf, pickUpWhatTheEditorIsPlaying } from './game-adopt.js';
+import {
+  describeHalt,
+  editorPlayingState,
+  editorsNotYetConnected,
+  HOLD_PING_MS,
+  launchedEditorIsUp,
+  PLAYING_STATUS_MS,
+  whatTheLaunchedEditorDropped,
+} from './editor-connection.js';
+import { pickUpWhatTheEditorIsPlaying } from './game-adopt.js';
 import { currentRun } from './game-pick.js';
 import { BRIDGE_RETRY_MS, HANDOVER_MS } from './handover.js';
-import { breakpointsAtRisk, launchedEditorIsUp } from './language-servers.js';
-import { playOf, type RestartNamed, restartsOf, stillRunning } from './run-facts.js';
-import { runStillGoing } from './run-wait.js';
+import { breakpointsAtRisk } from './language-servers.js';
+import { configDisagreement, projectHasMovedOn, runtimeStaleNote } from './notes.js';
+import { type RestartNamed, restartsOf, stillRunning } from './run-facts.js';
+import { announcedPidOf } from './run-identity.js';
+import { runStillGoing } from './run-polling.js';
 import { holdOf, knownHoldOn } from './runtime-calls.js';
 
 /**
@@ -46,45 +49,6 @@ import { holdOf, knownHoldOn } from './runtime-calls.js';
  * greeted. The two came up within a few seconds of each other downstream, in either order.
  */
 const EDITOR_SERVERS_START_MS = 20_000;
-
-/**
- * How long a game gets to answer a ping before it is taken for held. A running game answers in
- * milliseconds and a held one never does, so this is the wait for the second answer and it is paid
- * only by a session that could not learn the state from the adapter.
- */
-export const HOLD_PING_MS = 2_000;
-
-/**
- * Why a game is sitting still, as a clause: the adapter's reason, and its own words for an error.
- *
- * Godot reports `breakpoint`, `step` and `exception`; `attached` is this side's word for a hold
- * found by asking rather than told. Anything else is passed through as the adapter said it.
- */
-export function describeHalt(halt: StoppedAt): string {
-  switch (halt.reason) {
-    case 'breakpoint':
-      return 'at a breakpoint';
-    case 'step':
-      return 'after a step';
-    case 'exception':
-      return halt.text === '' ? 'on an error' : `on an error: ${halt.text}`;
-    case 'attached':
-      return 'held when this session attached';
-    default:
-      return `stopped with reason "${halt.reason}"`;
-  }
-}
-
-/**
- * How long `editor_status` waits for an editor to say what it is playing.
- *
- * Short because it is a status call over a local socket answered from a field the editor already
- * holds, and because the alternative is what the version check used to hide: an editor that does
- * not serve this tool leaves the request outstanding for the whole tool timeout and the status call
- * waits behind it. A second is many times longer than an answer takes and far less than a caller
- * would wait to be told nothing.
- */
-const PLAYING_STATUS_MS = 1_000;
 
 /** Whether the editor's language server and debug adapter accept connections, and what to do if not. */
 interface EditorServers {
@@ -103,29 +67,6 @@ interface EditorStatusContext {
   readonly staleNote: ReturnType<GodotBridge['anotherRelease']>;
   readonly greeted: boolean;
   readonly isPortConflict: boolean;
-}
-
-/**
- * Which port to talk to: one named on purpose, then the one the connected editor says it serves,
- * then the default.
- *
- * Godot keeps the language server and the debug adapter on one port each for the whole machine,
- * so a second editor is moved off them when this server opens it. Following what the editor
- * reports is what makes that work for an editor this server did not open, and across a harness
- * reconnect, where the assignment was made by a process that is gone.
- */
-export function editorServes(
-  server: GodotServer,
-  field: 'lspPort' | 'dapPort',
-  variable: string,
-  fallback: number,
-): number {
-  const fromEnv = portFromEnvOrNull(variable);
-  if (fromEnv !== null) {
-    return fromEnv;
-  }
-  const status = server.godotBridge.getStatus();
-  return (status.connected ? status[field] : undefined) ?? fallback;
 }
 
 /**
@@ -370,58 +311,6 @@ function editorStatusBridge(server: GodotServer, context: EditorStatusContext) {
       ? `This server is asking for the port again every ${BRIDGE_RETRY_MS / 1000}s and takes it the moment the other one lets go, so editor tools come back on their own. Ask again, or end the older gdharness process to have it now.`
       : undefined,
   };
-}
-
-/**
- * What the editor is playing, which is the half this server cannot see for itself.
- *
- * A game started from the editor's own play button belongs to no process here, so without
- * asking, editor_status reports nothing running while a game is on screen. Answered only by
- * an editor holding this version's addon: the bridge asks another release's nothing, and the
- * staleNote in the same payload is what says why the answer is missing.
- */
-export async function editorPlayingState(server: GodotServer): Promise<{
-  playing: boolean;
-  scene: string;
-  debugPort: number | undefined;
-  play: EditorPlay | null;
-} | null> {
-  const status = server.godotBridge.getStatus();
-  // Waited for briefly, because an editor that does not answer this call at all leaves the request
-  // outstanding for the whole tool timeout, and `editor_status` waits on it: two fixtures with a
-  // greeting editor that serves no tools timed out at twenty seconds. This is a status call on a
-  // local socket, and an editor that has not replied in a moment is one with nothing to say here.
-  if (!status.connected) {
-    return null;
-  }
-  try {
-    const askedAt = Date.now();
-    const asked = server.godotBridge.invokeTool('playing_status', {}, { counted: false });
-    const answer = await Promise.race([asked, delay(PLAYING_STATUS_MS).then(() => null)]);
-    if (answer === null) {
-      // Logged with how late the answer was, when it comes, because a status the editor
-      // answers late reads exactly like one it never answered, and the two send a reader to
-      // different places: a start on the Windows leg sat nine seconds on a played game the
-      // editor had already said was over, and nothing in the log said which.
-      server.logDebug(`playing_status did not answer within ${PLAYING_STATUS_MS}ms`);
-      asked
-        .then(() => {
-          server.logDebug(`playing_status answered after ${Date.now() - askedAt}ms`);
-        })
-        .catch(() => undefined);
-      return null;
-    }
-    return {
-      playing: readBoolean(asParams(answer), 'playing') ?? false,
-      scene: readString(asParams(answer), 'scenePath') ?? '',
-      debugPort: readNumber(asParams(answer), 'debugPort'),
-      play: playOf(asParams(answer)),
-    };
-  } catch {
-    // The editor is there but did not answer this one, which the connection fields already
-    // describe. A status call is not the place to fail over its own extra question.
-    return null;
-  }
 }
 
 /**
@@ -782,25 +671,4 @@ export async function handleRebindEditorServers(server: GodotServer): Promise<To
     ...servers,
     ...(said.length === 0 ? {} : { serversSaid: said }),
   });
-}
-
-/**
- * What project.godot names right now, or null when it could not be read.
- *
- * Null rather than an empty map, because the two are opposite answers to the question this feeds.
- * An empty map says the file was read and names nothing, and a comparison against it reports that
- * nothing was dropped. A file that could not be read supports no such conclusion, and returning
- * the same value for both is how "nothing was lost" gets said about a reading that never happened.
- * What that costs is the one thing this report exists for: a key pinned at its own default is
- * dropped on save, and nothing else will ever say it has gone.
- */
-export function settingKeysOf(projectPath: string | undefined): Map<string, unknown> | null {
-  if (projectPath === undefined) {
-    return null;
-  }
-  try {
-    return settingKeys(readFileSync(join(projectPath, 'project.godot'), 'utf8'));
-  } catch {
-    return null;
-  }
 }

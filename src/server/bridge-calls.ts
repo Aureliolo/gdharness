@@ -26,11 +26,11 @@ import {
   anEditorThatCannotConnect,
   editorOnTheBridge,
   editorsNotYetConnected,
+  launchedEditorIsUp,
   openAnEditor,
+  settingKeysOf,
   waitForBridge,
-} from './editor-launch.js';
-import { settingKeysOf } from './editor-status.js';
-import { launchedEditorIsUp } from './language-servers.js';
+} from './editor-connection.js';
 import { chosenEngine } from './project-checks.js';
 
 /** How long a call waits for the keeper to note the exit of an editor that has gone. */

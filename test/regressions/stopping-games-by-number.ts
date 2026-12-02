@@ -22,7 +22,7 @@ import {
   endedToStartThis,
   previousRunHow,
   previousRunLeft,
-} from '../../src/server/game-start.js';
+} from '../../src/server/game-announce.js';
 import { stopVerdict } from '../../src/server/project-stop.js';
 import { SERVER_VERSION } from '../../src/server-version.js';
 import { shippedRuntimeDigest } from '../../src/setup.js';

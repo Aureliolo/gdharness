@@ -13,7 +13,7 @@ import {
 } from '../../src/boot-note.js';
 import { EngineSlots, SLOT_COUNT_VARIABLE } from '../../src/engine-slots.js';
 import { ANNOUNCE_BUDGET_MS, RUNTIME_PROTOCOL } from '../../src/runtime-client.js';
-import { runtimeVerdict } from '../../src/server/game-start.js';
+import { runtimeVerdict } from '../../src/server/game-announce.js';
 import { CRASH_EXIT_GRACE_MS } from '../../src/server/run-wait.js';
 import { SERVER_VERSION } from '../../src/server-version.js';
 import { installAddons, shippedRuntimeDigest } from '../../src/setup.js';
