@@ -8,6 +8,14 @@
 extends: default
 
 rules:
+  float-values: enable
+  octal-values: enable
+  # GitHub writes an event with no settings as an empty key, `workflow_dispatch:`.
+  empty-values: disable
+  # Prettier owns the YAML layout and drops quotes a string does not need.
+  quoted-strings: disable
+  # A workflow's keys follow GitHub's own order (name, on, permissions, jobs), not the alphabet.
+  key-ordering: disable
   document-start: disable
   truthy:
     check-keys: false
