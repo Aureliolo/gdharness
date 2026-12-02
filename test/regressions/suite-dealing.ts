@@ -911,20 +911,26 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
         [big.path, ['test_z'], 3, true],
         [edge.path, ['test_e', 'test_f'], 10, true],
         [shown.path, ['test_m', 'test_n'], 4, true],
-        // Untimed: the median case, and no time around its cases, which is the median of the others.
-        [small.path, ['test_s'], 4, false],
+        // Untimed: the mean of the measured suites, whole.
+        [small.path, ['test_s'], (12 + 10 + 4) / 3, false],
       ],
       'past the split, case by case with the time around them; at it, whole; a windowed one whole',
     );
-    // 30 s of suites whole: 12, 10, 4 and the untimed one's 4.
+    // About 34.7 s of suites whole: 12, 10, 4 and the untimed one's 8.7.
     const four = [big, edge, shown, small];
     assert.equal(
       splitPastFor(four, times, 4),
       SPLIT_PAST_SECONDS,
       'never under the floor, past 7.5 s a share',
     );
-    assert.equal(splitPastFor(four, times, 2), 15, "an engine's share of the run");
-    assert.equal(splitPastFor(four, times, 0), 30, 'and the whole run for one engine, or none said');
+    assert.ok(
+      Math.abs(splitPastFor(four, times, 2) - (26 + 26 / 3) / 2) < 1e-9,
+      "an engine's share of the run",
+    );
+    assert.ok(
+      Math.abs(splitPastFor(four, times, 0) - (26 + 26 / 3)) < 1e-9,
+      'and the whole run for one engine, or none said',
+    );
     assert.deepEqual(
       unitsOf(four, times, splitPastFor(four, times, 2)).map((unit) => [unit.suite, unit.cases.length]),
       [
@@ -937,7 +943,7 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
     );
     const declared = new Map([big, edge, shown, small].map((s) => [s.path, s.cases]));
     const plans = dealt(units, declared, 4);
-    // 32 s of units, the slowest 10 s, so four lanes. The windowed units alone in the first, then the
+    // About 37 s of units, the slowest 10 s, so four lanes. The windowed units alone in the first, then the
     // rest slowest first to the lightest lane, a tie in cost going to the suite first by path. The
     // windowed lane starts at its 4 s and the 5 s a following engine takes to start, so the other
     // three stay lighter and nothing follows it.
@@ -952,17 +958,17 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
       [
         [0, true, 4, [[shown.path, ['test_m', 'test_n']]], []],
         [1, false, 10, [[edge.path, ['test_e', 'test_f']]], []],
-        [2, false, 9, [[big.path, ['test_x', 'test_z']]], [`${big.path}:test_y`]],
         [
-          3,
+          2,
           false,
-          9,
+          26 / 3 + 3,
           [
+            [big.path, ['test_z']],
             [small.path, ['test_s']],
-            [big.path, ['test_y']],
           ],
-          [`${big.path}:test_x`, `${big.path}:test_z`],
+          [`${big.path}:test_x`, `${big.path}:test_y`],
         ],
+        [3, false, 11, [[big.path, ['test_x', 'test_y']]], [`${big.path}:test_z`]],
       ],
       'the windowed engine holding only the windowed suites, and each engine holding part of a split suite skipping the rest of it',
     );
@@ -985,8 +991,7 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
       'a few quick suites stay in one engine, with no window when none needs one',
     );
     // A slow suite split in three, the old file keeping its record under a case name it no longer
-    // has and the two new files none, all went to one engine of the three asked for: priced at the
-    // project's median case, the three looked like seconds of work.
+    // has and the two new files none. The new files are priced at the mean of the measured suites.
     const faces = [1, 2, 3].map((part) =>
       suite(`res://tests/faces_${String(part)}_test.gd`, [
         `test_part_${String(part)}`,
@@ -1003,18 +1008,26 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
       ),
     };
     const facesDeclared = new Map(faces.map((s) => [s.path, s.cases]));
+    const facesUnits = unitsOf(faces, splitTimes);
+    const mean = (262 + 5 * 0.5) / 6;
     assert.deepEqual(
-      dealt(unitsOf(faces, splitTimes), facesDeclared, 3).map((plan) => plan.suites.map((s) => s.path)),
-      faces.map((s) => [s.path]),
-      'suites with no time of their own each get an engine while there is room',
+      facesUnits.filter((unit) => unit.suite !== faces[0]?.path).map((unit) => [unit.suite, unit.cost]),
+      [faces[1], faces[2]].map((s) => [s?.path, mean]),
+      'a suite with no time of its own costs the mean of the measured suites, whole',
+    );
+    assert.deepEqual(
+      dealt(facesUnits, facesDeclared, 3)
+        .flatMap((plan) => plan.suites.map((s) => s.path))
+        .toSorted(),
+      faces.map((s) => s.path).toSorted(),
+      'and every suite is dealt once',
     );
     assert.equal(
       dealt(unitsOf(faces, splitTimes), facesDeclared, 2).length,
       2,
       'and no more engines than the run may have',
     );
-    // A project's first run: nothing is timed, so every case costs the 0.02 s guess, and a whole
-    // gate looked like one engine's work.
+    // A project's first run: nothing is timed, so every case costs the 0.02 s guess.
     const firsts = Array.from({ length: 12 }, (_, index) =>
       suite(`res://tests/f${String(index)}_test.gd`, ['test_f']),
     );
@@ -1036,7 +1049,7 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
       dealt(units, declared, 1).map((plan) => [plan.lane, plan.windowed, plan.cost]),
       [
         [0, true, 4],
-        [0, false, 28],
+        [0, false, 32 + 2 / 3],
       ],
       'one slot at most: the windowed engine, then a headless one running the rest',
     );
@@ -1216,7 +1229,7 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
         [0, false, [suiteNamed('h7')]],
         [2, false, [suiteNamed('h8')]],
       ],
-      'the windowed suite first and alone, then the slowest up to a third of what is left and never over two minutes, shrinking as it runs out',
+      'the windowed suite first and alone, then the slowest left, with cheaper ones beside it only where they fit in its cost',
     );
     assert.deepEqual(
       handed.flatMap(([, , suitePaths]) => suitePaths).toSorted(),
@@ -1235,13 +1248,13 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
       sharedEnd < staticEnd - 40,
       `shares end the run well before a deal made at the start: ${String(sharedEnd)} s against ${String(staticEnd)} s`,
     );
-    // The floor: a share is an engine started, so a few quick suites left over go out together.
+    // Each suite over one engine start's work is a share of its own, since the engine is reused.
     const crumbs = [8, 7, 6, 5, 4].map((cost, index) => unit(`c${String(index)}`, cost));
     const crumbShares = new Shares(crumbs, new Map(crumbs.map((u) => [u.suite, u.cases])), 4);
     assert.deepEqual(
       [crumbShares.next(0), crumbShares.next(1), crumbShares.next(2)].map((plan) => plan?.suites.length ?? 0),
-      [5, 0, 0],
-      'thirty seconds of suites over four lanes is one engine, not four starting for seven seconds each',
+      [1, 1, 1],
+      'suites of 8, 7 and 6 s are a share each, the slowest first',
     );
     assert.equal(
       sharesSaid(2, 3),

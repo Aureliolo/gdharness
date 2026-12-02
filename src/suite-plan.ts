@@ -759,8 +759,24 @@ export function unitsOf(
   const caseCost = median(known.flatMap((time) => Object.values(time.cases))) ?? UNTIMED_CASE;
   const aroundCost =
     median(known.map((time) => time.seconds - Object.values(time.cases).reduce((sum, s) => sum + s, 0))) ?? 0;
+  // A suite never measured costs what the measured ones cost on average, as one whole unit.
+  const meanSuite =
+    known.length === 0 ? undefined : known.reduce((sum, time) => sum + time.seconds, 0) / known.length;
   return suites.flatMap((suite) => {
     const time = times[suite.path];
+    if (time === undefined && meanSuite !== undefined) {
+      return [
+        {
+          suite: suite.path,
+          cases: suite.cases,
+          cost: meanSuite,
+          timed: false,
+          windowed: suite.windowed,
+          accessible: suite.accessible,
+          headless: suite.headless,
+        },
+      ];
+    }
     const costOf = (func: string): number => time?.cases[func] ?? caseCost;
     const timedCase = (func: string): boolean => time?.cases[func] !== undefined;
     const around =
@@ -838,11 +854,6 @@ export type CasesBySuite = ReadonlyMap<string, readonly string[]>;
  * slower for drawing frames. A headless engine follows a windowed one in its lane, dealt as though
  * it began when the windowed one ends, so the slot never sits idle once the windowed suites are done.
  *
- * A headless unit with no time of its own adds a lane: what it costs is a guess at the project's
- * median case, and a suite just split out of a slow one or a project's first run is anything but.
- * Priced at the guess, three suites of 80 s each, two of them new, went to one engine of the three
- * asked for.
- *
  * What a lane is dealt stays as the dealing made it, and each engine runs it by [function cheapestFirst].
  */
 export function dealt(
@@ -890,7 +901,8 @@ export function dealt(
       most,
       headless.length + windowedCount,
       Math.ceil(total / Math.max(slowest, ENGINE_START_SECONDS)) +
-        headless.filter((unit) => !unit.timed).length,
+        // Nothing measured yet, so no price means anything and each suite may take an engine.
+        (headless.some((unit) => unit.timed) ? 0 : headless.length),
     ),
   );
   const bins: Unit[][] = Array.from({ length: count }, () => []);
@@ -956,18 +968,11 @@ function slowestFirst(a: Unit, b: Unit): number {
 }
 
 /**
- * The least work a share holds, while there is that much left, in engine starts: a share is an
- * engine started, which costs [method Shares.startSeconds] before its first case, so a share of six
- * starts' work pays a seventh of it again.
+ * The least work a windowed share holds, while there is that much left, in engine starts: a
+ * windowed share is an engine started, which costs [method Shares.startSeconds] before its first
+ * case, so a share of six starts' work pays a seventh of it again.
  */
 const SHARE_FLOOR_STARTS = 6;
-
-/**
- * The most work a share holds, apart from one suite longer than that, which is a share of its own.
- * A lane gives its slot back between shares, so a run told to hold fewer slots frees them within
- * this long, not after the lane's whole part.
- */
-const SHARE_MOST_SECONDS = 120;
 
 /**
  * [param units] handed out a share at a time, to lanes that start at different moments.
@@ -977,11 +982,12 @@ const SHARE_MOST_SECONDS = 120;
  * one of three slots for about 121 s: the engine starting once the export ends runs its third of the
  * suites from there, and the run ends as late as running the suites after the export. Here each
  * lane, as it starts or finishes an engine, is handed a share of what is left: the windowed units
- * first and whole, then the slowest headless units up to [param lanes] parts of what is left, never
- * less than [constant SHARE_FLOOR_STARTS] engine starts while that much remains, and never more than
- * [constant SHARE_MOST_SECONDS]. The shares shrink as the work
- * runs out, so the lanes end close together however late each began. A run whose lanes rise widens
- * the parts, so a lane joining late is handed a part cut for the lanes there are now.
+ * first and whole, then the slowest headless unit left, with cheaper ones beside it only while they
+ * fit in its cost. A share after the first runs in the engine that is already started, so a share
+ * costs no engine start and is never cut smaller than one start's work while that much remains.
+ * Handed out longest first from one queue, the engine that ends its share takes the next, and the
+ * last engine to end ends no later than the longest share after the others. A run whose lanes rise
+ * takes the new lane's first share from the same queue.
  */
 export class Shares {
   private windowed: readonly Unit[];
@@ -1077,10 +1083,8 @@ export class Shares {
 
   /** The headless units a share takes, and those left for the shares after it. */
   private headlessSplit(): { share: Unit[]; rest: Unit[] } {
-    const left = this.headless.reduce((sum, unit) => sum + unit.cost, 0);
-    const floor = SHARE_FLOOR_STARTS * this.startSeconds();
-    const target = Math.min(SHARE_MOST_SECONDS, Math.max(floor, left / this.lanes));
-    return Shares.cut(this.headless, target);
+    const longest = this.headless[0]?.cost ?? 0;
+    return Shares.cut(this.headless, Math.max(longest, this.startSeconds()));
   }
 
   /** [param units] cut into a share of about [param target] seconds, slowest first, and the rest. */

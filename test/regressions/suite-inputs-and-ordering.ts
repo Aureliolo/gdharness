@@ -1343,12 +1343,8 @@ export function testAnEngineRunsTheCheapEndOfItsUnitsFirst(): void {
   }
   assert.deepEqual(
     drawn,
-    [
-      ['s20', 's30'],
-      ['s5', 's25'],
-      ['s10', 's15'],
-    ],
-    'the first share holds the slowest, and each runs its cheaper suites first',
+    [['s30'], ['s25'], ['s20'], ['s15'], ['s10'], ['s5']],
+    'each share holds the slowest suite left, since none beside it fits in its cost',
   );
 
   // The windowed units' float sum picks the headless lanes, so it cannot depend on their input order.
