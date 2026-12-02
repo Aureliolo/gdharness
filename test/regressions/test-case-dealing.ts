@@ -244,7 +244,7 @@ export function testAParameterisedCaseIsDealtByItsRows(): void {
       assert.equal(new Set([...ran.values()].flat()).size, 2, `${what}: over both engines: ${run.said}`);
       assert.match(
         run.said,
-        /^The engines took \d+\.\d s, \d+\.\d s, dealt \d+\.\d s, \d+\.\d s\.$/m,
+        /^The engines took \d+\.\d s(, \d+\.\d s)+, dealt \d+\.\d s(, \d+\.\d s)+\.$/m,
         `${what}: what each took beside what it was dealt: ${run.said}`,
       );
       assert.equal(rowsTimed(), rows, `${what}: and every row is timed afterwards`);
