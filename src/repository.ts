@@ -2,22 +2,14 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { realAsFarAsItExists } from './paths.js';
 
-/** The checkout holding a folder, and the `.git` it shares with every other checkout of its repository. */
 export interface GitCheckout {
-  /** The first folder at or above the start that holds `.git`. */
   readonly top: string;
-  /** The shared `.git` folder: the checkout's own, or the main repository's for a linked worktree. */
   readonly common: string;
-  /** Whether the checkout is a linked worktree, whose `.git` is a file. */
   readonly linked: boolean;
-  /**
-   * Whether `.git` is a file pointing at a git folder of the checkout's own, made with
-   * `--separate-git-dir`, which has no `commondir`: [member common] is that folder.
-   */
+  /** A `.git` file naming a git folder of its own (`--separate-git-dir`), which has no `commondir`. */
   readonly separate?: true;
 }
 
-/** The first folder at or above [param start] that holds `.git`, or null when none does. */
 export function gitTopOf(start: string): string | null {
   let top = resolve(start);
   while (!existsSync(join(top, '.git'))) {
@@ -31,11 +23,8 @@ export function gitTopOf(start: string): string | null {
 }
 
 /**
- * The checkout that holds [param start], or null when none does or its `.git` cannot be followed.
- *
- * A linked worktree's `.git` is a file pointing at its entry under the main repository's `.git`
- * (`gitdir:`, absolute or relative to the worktree), and that entry's `commondir` points at the main
- * `.git` itself. A `.git` file that cannot be read throws.
+ * A linked worktree's `.git` is a file pointing at its entry under the main `.git` (`gitdir:`, absolute or
+ * relative), whose `commondir` points at the main one. A `.git` file that cannot be read throws.
  */
 export function gitCheckoutOf(start: string): GitCheckout | null {
   const top = gitTopOf(start);
@@ -59,10 +48,8 @@ export function gitCheckoutOf(start: string): GitCheckout | null {
 }
 
 /**
- * The name of the repository that holds [param start]: the folder holding the shared `.git`, so a
- * worktree has its repository's name. The path is resolved first, as the machine's other tools
- * resolve it, so another spelling or a link reaches the same name. Null where none holds it, the
- * shared folder is no `.git` (a bare repository has no checkout of its own) or it cannot be read.
+ * The folder holding the shared `.git`, so a worktree has its repository's name. The path is resolved
+ * first, so another spelling or a link reaches the same name. Null for a bare repository.
  */
 export function repositoryNameOf(start: string): string | null {
   try {

@@ -1,8 +1,6 @@
 /**
- * script_edit rename, up to the writes: which symbol is meant, whether the new name is free, the
- * plan, and the report a caller reads. The server does the writing and what the editor and the
- * class cache need afterwards. The engine and the language server are handed in, so every refusal
- * here can be reached without either.
+ * script_edit rename up to the writes: which symbol is meant, whether the new name is free, the plan
+ * and the report. The engine and language server are handed in, so every refusal is reachable without either.
  */
 
 import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -40,36 +38,28 @@ import { parseProjectGodot } from './resources.js';
 
 interface RenameRequest {
   readonly projectPath: string;
-  /** The declaring script, absolute. */
   readonly scriptPath: string;
   readonly symbol: string;
   readonly newName: string;
-  /** Where to move the declaring script to, absolute, or null to leave it where it is. */
   readonly newScriptPath: string | null;
 }
 
-/** What the engine says a name already is, and which native class in a chain declares it. */
 export interface NameTaken {
   readonly as: readonly string[];
   readonly declaredBy: string | null;
 }
 
-/** What the engine answered for [param name], and undefined when it did not, whatever the name is. */
 function answerFor(answers: Readonly<Record<string, NameTaken>>, name: string): NameTaken | undefined {
   // A name such as `constructor` is on every plain object, so an answer without it must not find one.
   return Object.hasOwn(answers, name) ? answers[name] : undefined;
 }
 
 export interface RenameServices {
-  /** Throws when the engine cannot be asked. */
   namesTaken(names: readonly string[], base: string | null): Promise<Record<string, NameTaken>>;
-  /** Every place the language server resolves to the symbol at a position. Throws when unavailable. */
   references(absolute: string, text: string, at: Position): Promise<Located[]>;
-  /** Where the language server says the symbol at a position is declared. Throws when unavailable. */
   definitions(absolute: string, text: string, at: Position): Promise<Located[]>;
 }
 
-/** A position in a file, as the language server answers with one. */
 interface Located {
   readonly file: string;
   readonly line: number;
@@ -84,16 +74,11 @@ export type RenameOutcome =
       readonly isClass: boolean;
       readonly moved: { readonly from: string; readonly to: string } | null;
       /**
-       * The changed scripts as they are spelled afterwards: the ones declaring what was renamed
-       * first, each after the scripts it inherits from, then the rest. An editor reloading a script
-       * type-checks it against the copies it holds of everything it uses, so a script reloaded
-       * before what it uses is checked against the old names and fails.
+       * Declaring scripts first, each after the scripts it inherits from: an editor reloading a script
+       * type-checks it against its copies of what it uses, so one reloaded earlier fails on old names.
        */
       readonly scriptsInOrder: string[];
-      /**
-       * Every grouped left-alone line with its text, when there were too many to answer with: the
-       * caller writes it to a file and names the file under the report's leftAloneDetail.
-       */
+      /** Too many to answer with: the caller writes them to a file named under leftAloneDetail. */
       readonly detail: LeftAloneDetail | null;
     }
   | {
@@ -113,18 +98,14 @@ const WHAT: Record<DeclarationKind, string> = {
   enumValue: 'enum value',
 };
 
-/** [param absolute] as the `res://` path the walk spells it with, or null outside the project. */
 export function resourcePathOf(projectPath: string, absolute: string): string | null {
   const inside = relativeWithin(onDiskSpelling(projectPath), onDiskSpelling(absolute));
   return inside === null || inside === '' ? null : `res://${inside}`;
 }
 
 /**
- * [param path] as the file system spells it, for a path whose tail does not exist yet too: the
- * nearest directory that exists is resolved and the rest appended. Resolving only paths that exist
- * left a move's target in the spelling it was given, and on Windows that can be an 8.3 short name
- * (`C:\Users\RUNNER~1\...`) against a project root resolved to its long one, so a target inside
- * the project read as outside it.
+ * Resolves the nearest existing directory and appends the rest. On Windows a move's target can be an 8.3
+ * short name against a long project root, which read as outside the project.
  */
 export function onDiskSpelling(path: string): string {
   const missing: string[] = [];
@@ -143,7 +124,6 @@ export function onDiskSpelling(path: string): string {
   }
 }
 
-/** Up to [param most] places [param name] is already an identifier in code, other than after a dot. */
 function usedAsIdentifier(scripts: ReadonlyMap<string, Script>, name: string, most: number): string[] {
   // One entry a line, since a line such as `var grunt: Foe = Foe.new()` holds the name twice.
   const found = new Set<string>();
@@ -160,7 +140,6 @@ function usedAsIdentifier(scripts: ReadonlyMap<string, Script>, name: string, mo
   return [...found];
 }
 
-/** The autoload names project.godot registers, which are global names as much as a class is. */
 function autoloadNames(texts: readonly ProjectText[]): string[] {
   const settings = texts.find((file) => file.path === 'res://project.godot');
   return settings === undefined ? [] : Object.keys(parseProjectGodot(settings.text)['autoload'] ?? {});
@@ -168,7 +147,6 @@ function autoloadNames(texts: readonly ProjectText[]): string[] {
 
 type Refused = Extract<RenameOutcome, { ok: false }>;
 
-/** Everything the two kinds of rename read: the request, the services and the project's scripts. */
 interface RenameContext {
   readonly request: RenameRequest;
   readonly services: RenameServices;
@@ -180,7 +158,6 @@ interface RenameContext {
   readonly declared: ReturnType<typeof declaredIn>;
 }
 
-/** A rename worked out: the edits, and what the report says about how they were found. */
 interface Planned {
   readonly plan: Plan;
   readonly what: string;
@@ -191,7 +168,6 @@ interface Planned {
   readonly declaringFiles: string[];
 }
 
-/** The refusal for a request that cannot be a rename, or where the declaring script is and where it moves. */
 function checkedRename(
   request: RenameRequest,
 ): Refused | { declaringPath: string; named: string | null; moveTo: string | null } {
@@ -276,7 +252,6 @@ export async function renameSymbol(request: RenameRequest, services: RenameServi
   return renamed(context, step, { moveTo, isClass });
 }
 
-/** The class rename, or the conflicts that stop it. */
 async function classRenameStep(context: RenameContext): Promise<Planned | Refused> {
   const { request, services, texts, scripts, declaring, declared } = context;
   const { symbol, newName } = request;
@@ -312,7 +287,6 @@ function nameTaken(symbol: string, newName: string, conflicts: string[]): Refuse
   return { ok: false, reason: `${symbol} cannot be renamed to ${newName}: the name is taken.`, conflicts };
 }
 
-/** The farthest ancestor of [param own] that declares the method [param name], or [param own] itself. */
 function topmostMethod(graph: ClassGraph, own: ClassId, name: string): ClassId {
   let root = own;
   for (const ancestor of graph.ancestors(own)) {
@@ -323,7 +297,6 @@ function topmostMethod(graph: ClassGraph, own: ClassId, name: string): ClassId {
   return root;
 }
 
-/** The refusal for a symbol the declaring script does not declare at its top level. */
 function undeclaredRefusal(context: RenameContext): Refused {
   const { declaring, declaringPath } = context;
   const names = [
@@ -336,7 +309,6 @@ function undeclaredRefusal(context: RenameContext): Refused {
   };
 }
 
-/** The member rename, or the reason the engine, a conflict or the language server stops it. */
 async function memberRenameStep(context: RenameContext): Promise<Planned | Refused> {
   const { request, services, declaringPath, texts, scripts, declaring, declared } = context;
   const { symbol, newName } = request;
@@ -396,7 +368,6 @@ async function memberRenameStep(context: RenameContext): Promise<Planned | Refus
   };
 }
 
-/** Every bare use of [param newName] in code inside a class below [param root] that does not declare it. */
 function usesInHeirs(
   scripts: ReadonlyMap<string, Script>,
   graph: ClassGraph,
@@ -418,7 +389,6 @@ function usesInHeirs(
   return inUse;
 }
 
-/** Where the method [param name] is declared in [param root] and every class below it. */
 function overridingFamily(graph: ClassGraph, root: ClassId, name: string): Resolved[] {
   const family: Resolved[] = [];
   for (const id of graph.descendants(root)) {
@@ -430,7 +400,6 @@ function overridingFamily(graph: ClassGraph, root: ClassId, name: string): Resol
   return family;
 }
 
-/** What stops [param context]'s member being renamed to its new name: the engine, a declaration or a use. */
 function memberConflicts(
   context: RenameContext,
   found: { graph: ClassGraph; root: ClassId; what: string; newOwner: NameTaken | undefined },
@@ -450,11 +419,9 @@ function memberConflicts(
       );
     }
   }
-  // A bare use of the new name inside a class that inherits the member is a local, a parameter,
-  // or a global the member would hide. Each either shadows the renamed member or is shadowed by
-  // it, and a project treating SHADOWED_VARIABLE as an error stops compiling. In a class whose
-  // chain declares the new name as a member, a bare use is that member's, which the declaration
-  // above already names: `return weight * stack` was offered as a local beside `stack` declared.
+  // A bare use of the new name in a class inheriting the member is a local, parameter or global that
+  // shadows or is shadowed by it, which SHADOWED_VARIABLE-as-error rejects. Where the chain declares the
+  // new name, the use is that member's.
   const inUse = usesInHeirs(scripts, graph, root, newName);
   if (inUse.length > 0) {
     const places = inUse
@@ -468,7 +435,6 @@ function memberConflicts(
   return conflicts;
 }
 
-/** What the language server resolves the member to, or the refusal when it times out or resolves nothing. */
 async function resolvedOrRefused(
   context: RenameContext,
   asked: { family: Resolved[]; took: LanguageServerTook; heirFiles: ReadonlySet<string> },
@@ -483,8 +449,8 @@ async function resolvedOrRefused(
     if (!(error instanceof LSPTimeout)) {
       throw error;
     }
-    // The server took the request in and is working on it, which is not the editor missing, and
-    // the advice for a missing editor would send a caller to open one that is open.
+    // The server took the request and is working, which is not the editor missing: that advice would send
+    // the caller to open an open editor.
     return {
       ok: false,
       reason: `The editor's language server took the ${error.method} request for ${symbol} and had not answered it after ${String(error.seconds)}s, so nothing was renamed.${error.method === 'textDocument/references' ? " Godot answers a references request by looking for the name's text in every script and resolving each match, so a name also written as a common local takes longest." : ''}`,
@@ -511,7 +477,6 @@ async function resolvedOrRefused(
   return resolved;
 }
 
-/** The outcome of a rename that has its edits: the move of the script, the rewrites and the report. */
 function renamed(
   context: RenameContext,
   step: Planned,
@@ -587,25 +552,9 @@ function renamed(
 }
 
 /**
- * Every place in code the language server resolves to the member, found in two passes.
- *
- * The first asks for the references of the topmost declaration. That misses an override's own
- * uses, measured on 4.7.2: asked at an override's declaration, Godot resolves to the method it
- * overrides and answers that method's references, while a bare call inside the overriding class,
- * or one on a value typed as that class, resolves to the override and is in neither answer. So the
- * second pass asks where every other occurrence of the name in code is declared. One answer naming
- * a declaration being renamed makes it a use. One answer naming anything else makes it not this
- * member. More than one answer is the analyser offering every declaration of the name for a value
- * whose type it does not know, and that occurrence is left. Each occurrence is asked on its own
- * rather than settled with its symbol's references: a references request is a walk of every script
- * for the word, and a name that is also a common local cost one walk per local.
- *
- * A bare name in a file where no class inherits the member is not asked about at all: it resolves
- * to that class's own local, parameter or member, or to a global, and never to a member it does
- * not inherit. A member named like a common local was asked about 1176 times on a project, at a
- * tenth of a second each, for three uses.
- *
- * Null when the first pass resolves nothing at all, not even the declaration it was asked about.
+ * Two passes: the topmost declaration's references miss an override's own uses (measured on 4.7.2),
+ * so each other occurrence is asked where it is declared, one request each. A bare name in a file
+ * where no class inherits the member is never asked. Null when the first pass resolves nothing.
  */
 async function resolveMember(
   projectPath: string,
@@ -648,10 +597,6 @@ async function resolveMember(
   return { ours: [...ours.values()], elsewhere };
 }
 
-/**
- * Asks where each remaining occurrence of the name in code is declared, and sorts it into
- * [param sweep].ours or [param sweep].elsewhere.
- */
 async function sweepDefinitions(
   asking: Asking,
   sweep: {
@@ -669,7 +614,6 @@ async function sweepDefinitions(
   }
 }
 
-/** Asks where one occurrence is declared when that is worth a request, and sorts it by the answer. */
 async function sortOccurrence(
   asking: Asking,
   sweep: {
@@ -699,12 +643,10 @@ async function sortOccurrence(
   }
 }
 
-/** What a request to the language server is asked of and where it is counted. */
 interface Asking {
   readonly projectPath: string;
   readonly scripts: ReadonlyMap<string, Script>;
   readonly absoluteOf: ReadonlyMap<string, string>;
-  /** The path each text is kept under, by the real place the language server spells it with. */
   readonly keptUnder: ReadonlyMap<string, string>;
   readonly services: RenameServices;
   readonly took: LanguageServerTook;
@@ -718,7 +660,6 @@ function soleDefinition(declared: readonly Resolved[]): Resolved | undefined {
   return declared.length === 1 ? declared[0] : undefined;
 }
 
-/** [param located] as a place in a script of the project, or null when it is elsewhere. */
 function resolvedPlace(asking: Asking, located: Located): Resolved | null {
   const real = resourcePathOf(asking.projectPath, located.file);
   const file = real === null ? null : (asking.keptUnder.get(real) ?? null);
@@ -726,7 +667,6 @@ function resolvedPlace(asking: Asking, located: Located): Resolved | null {
   return file === null || offset === null || offset === undefined ? null : { file, offset };
 }
 
-/** Puts one question to the language server about [param place], and counts it and its time. */
 async function askServer(
   asking: Asking,
   question: 'references' | 'definitions',
@@ -751,25 +691,18 @@ async function askServer(
   }
 }
 
-/**
- * What the sweep found: the places that are the member, and the places in code the language server
- * resolved to exactly one other declaration, as `file:offset`.
- */
+/** The places that are the member, and places in code resolved to exactly one other declaration, as `file:offset`. */
 interface Resolution {
   readonly ours: Resolved[];
   readonly elsewhere: ReadonlySet<string>;
 }
 
-/**
- * How many requests of each kind a member rename put to the language server and how long they
- * took in all, answered so that a slow rename says which request was slow and by how much.
- */
+/** So a slow rename says which request was slow and by how much. */
 interface LanguageServerTook {
   references: { asked: number; ms: number };
   definitions: { asked: number; ms: number };
 }
 
-/** Each changed file with its changed lines as they now read. */
 export function changedReport(
   edits: readonly Edit[],
   rewrites: readonly Rewrite[],
@@ -777,7 +710,6 @@ export function changedReport(
   return rewrites.map((rewrite) => {
     const lines = rewrite.after.split('\n');
     const byLine = new Map<number, Set<EditKind>>();
-    // Where on its line the first edit falls, which a long line is quoted around.
     const firstAt = new Map<number, number>();
     const starts: number[] = [0];
     for (let at = rewrite.before.indexOf('\n'); at !== -1; at = rewrite.before.indexOf('\n', at + 1)) {
@@ -815,11 +747,7 @@ export function changedReport(
   });
 }
 
-/**
- * The mentions of [param symbol] whose word is still in their line once the rewrites are written.
- * A scene path such as `res://Player.gd` is a mention of the class name until the move edits it,
- * and nothing is left alone on a line that no longer holds the word.
- */
+/** A scene path such as `res://Player.gd` mentions the class name until the move edits it. */
 function stillWorded(mentions: readonly Mention[], rewrites: readonly Rewrite[], symbol: string): Mention[] {
   const after = new Map(rewrites.map((rewrite) => [rewrite.path, rewrite.after.split('\n')]));
   return mentions.filter((mention) => {
@@ -828,11 +756,7 @@ function stillWorded(mentions: readonly Mention[], rewrites: readonly Rewrite[],
   });
 }
 
-/**
- * Each mention quoted as its line reads once the rewrites are written. A line holding an edit and a
- * mention, such as `var bag: Inventory = $Inventory`, was otherwise quoted under changed as it reads
- * after and under leftAlone as it read before, as if the two were different lines.
- */
+/** A line holding an edit and a mention is quoted as it reads after, under leftAlone too. */
 export function asWritten(mentions: readonly Mention[], rewrites: readonly Rewrite[]): Mention[] {
   const after = new Map(rewrites.map((rewrite) => [rewrite.path, rewrite.after.split('\n')]));
   return mentions.map((mention) => {
@@ -842,16 +766,8 @@ export function asWritten(mentions: readonly Mention[], rewrites: readonly Rewri
 }
 
 /**
- * What was left alone, with prose given by file and line rather than quoted: a comment or a line of
- * a text file that only shares the word is there to be read if wanted, and quoting every one made
- * the answer for a common word over a hundred kilobytes, mostly a progress log, past what a caller
- * can read. A prose mention with a why, such as a comment the language server resolved to the
- * member, is quoted in full with the rest.
- *
- * Code that is certainly another symbol of the same name goes the same way, by file, reason and
- * line: a member named like a common local was answered with 1106 quoted locals around its three
- * uses, 309 kilobytes a caller had to dig the edits out of. What stays quoted is code that might
- * still be the member, a value whose type the analyser could not tell.
+ * Prose mentions and code certainly another symbol go by file and line, not quoted: quoting each made
+ * a common word's answer too big to read. What stays quoted might still be the member, or has a why.
  */
 export function leftAloneReport(mentions: readonly Mention[], terms: readonly string[]): LeftAlone {
   const { full, prose, others, counts, textOf } = groupMentions(mentions, terms);
@@ -908,7 +824,6 @@ export function leftAloneReport(mentions: readonly Mention[], terms: readonly st
   };
 }
 
-/** The mentions sorted into those quoted whole, those given by file and line, and the text of each line. */
 function groupMentions(
   mentions: readonly Mention[],
   terms: readonly string[],
@@ -921,8 +836,7 @@ function groupMentions(
 } {
   const full: Mention[] = [];
   const prose = new Map<string, { file: string; kind: string; lines: number[] }>();
-  // By reason first, so a reason is said once however many files it covers: said per file, the
-  // same sentence ran to 233 copies and was the bulk of an answer still too big to read inline.
+  // By reason first, so a reason is said once however many files it covers.
   const others = new Map<string, Map<string, number[]>>();
   const counts = { quoted: 0, inProse: 0, otherSymbols: 0 };
   const add = (lines: number[], line: number): void => {
@@ -959,15 +873,9 @@ function groupMentions(
   return { full, prose, others, counts, textOf };
 }
 
-/**
- * How many grouped left-alone lines an answer carries before they go to a file instead. A member
- * named `found` left 1886 such lines, which kept an answer past what a caller's client shows
- * inline even once each list was only file and line numbers. What a reader acts on, the quoted
- * entries and the counts, stays in the answer either way.
- */
+/** Past this many grouped lines they go to a file, since the answer outgrows what a client shows inline. */
 export const LEFT_ALONE_ANSWER_LINES = 300;
 
-/** Every grouped left-alone line with its text, for the file a large answer names. */
 export interface LeftAloneDetail {
   readonly leftAloneInProse: { file: string; kind: string; lines: { line: number; text: string }[] }[];
   readonly leftAloneOtherSymbols: {
@@ -976,18 +884,13 @@ export interface LeftAloneDetail {
   }[];
 }
 
-/**
- * Writes [param detail] under the project's `.godot` directory, which version control leaves out,
- * and keeps the newest ten there, so a preview repeated while deciding does not pile files up.
- * Answers the path written.
- */
+/** Under `.godot`, which version control leaves out. Keeps the newest ten. Answers the path. */
 let detailWrites = 0;
 
 export function writeLeftAloneDetail(projectPath: string, symbol: string, detail: LeftAloneDetail): string {
   const directory = join(projectPath, '.godot', 'gdharness-renames');
   mkdirSync(directory, { recursive: true });
-  // The time, then this process's count of writes, so the names sort oldest first even several to
-  // a millisecond, and the process so two servers writing in one millisecond do not share a name.
+  // Time then this process's write count, so names sort oldest first and two servers in one millisecond differ.
   detailWrites += 1;
   const path = join(
     directory,
@@ -1004,21 +907,13 @@ export function writeLeftAloneDetail(projectPath: string, symbol: string, detail
   return path;
 }
 
-/**
- * The word where it is only a word: a comment, a documentation line, a string or a text file that
- * shares the name and has nothing more to say. Quoted, a common name's doc lines and strings were
- * a hundred and fifty more entries a caller had to read past to reach the few that matter.
- */
+/** A comment, doc line, string or text file sharing the name with nothing more to say. */
 const PROSE_KINDS: ReadonlySet<string> = new Set(['comment', 'doc', 'string', 'text']);
 
 /** How much of a line an answer quotes. A longer one is cut to the part around what it is about. */
 const QUOTED_CHARS = 240;
 
-/**
- * [param line] as an answer quotes it: whole, or the [constant QUOTED_CHARS] around [param at],
- * marked with ... where it was cut. A file holding one record a line, a JSON list of cards, put
- * lines of eight thousand characters under leftAlone for a word in one card, most of the answer.
- */
+/** Whole, or the [constant QUOTED_CHARS] around [param at], marked with ... where cut. */
 function quoted(line: string, at: number): string {
   if (line.length <= QUOTED_CHARS) {
     return line;
@@ -1028,13 +923,11 @@ function quoted(line: string, at: number): string {
   return `${start > 0 ? '...' : ''}${line.slice(start, end)}${end < line.length ? '...' : ''}`;
 }
 
-/** [param text] quoted around the first of [param terms] it holds, or from its start. */
 function quotedAround(text: string, terms: readonly string[]): string {
   const at = terms.map((term) => text.indexOf(term)).filter((found) => found >= 0);
   return quoted(text, at.length > 0 ? Math.min(...at) : 0);
 }
 
-/** The left-alone lists for the answer, and how many occurrences each holds. */
 interface LeftAlone {
   readonly lists: Record<string, unknown>;
   readonly detail: LeftAloneDetail | null;
@@ -1058,8 +951,7 @@ export function summaryOf(
     filesChanged: rewrites.length,
     edits: edits.length,
     editsByKind: count(edits.map((edit) => edit.kind)),
-    // Per list as well as in all: the total beside a quoted list a tenth its size read as entries
-    // dropped somewhere between the two.
+    // Per list as well as in all: a total beside a quoted list a tenth its size read as dropped entries.
     leftAlone: { total: mentions.length, ...left },
     leftAloneByKind: count(mentions.map((mention) => mention.kind)),
   };
