@@ -1,33 +1,27 @@
 /**
- * project_test's run of a named set that mixes suites needing a window with suites that do not.
- * They run in two engines, since a headless suite measures a different engine once a window is
- * there. The answers of the two engines are put together here as one.
+ * project_test's run of a named set mixing windowed and headless suites. They run in two engines,
+ * since a headless suite measures a different engine once a window is there. Their answers merge here.
  */
 
 import { isRecord } from './records.js';
 
-/** The note an answer carries when its suites ran in two engines. */
 const TWO_ENGINES_NOTE =
   'Ran as two engines: the suites needing a window in one with a window, the others in one headless.';
 
-/** The note sentence for ignore entries that named nothing under the paths run. */
 export function unmatchedSaid(unmatched: readonly string[]): string {
   return `${unmatched.join(', ')} ${unmatched.length === 1 ? 'names' : 'name'} no suite, case or row under the paths run, so ${unmatched.length === 1 ? 'it' : 'they'} left nothing out.`;
 }
 
-/** The verdict clause for [param count] scripts that declare cases and are no suite. */
 export function notSuitesVerdict(count: number): string {
   return `${count === 1 ? 'one script declares' : `${String(count)} scripts declare`} cases gdUnit4 never runs`;
 }
 
-/** The note sentence for scripts that declare cases and are no suite. */
 export const NOT_SUITES_NOTE =
   'What notSuites names declares cases gdUnit4 never runs, so the run is not called passed, as gdharness test judges it.';
 
 /**
- * Whether an ignore list leaves out the whole case [param test] of the suite at [param path]: by
- * the suite's file name, a piece of its path, or `suite:test`. An entry naming one row leaves out
- * the case's other rows.
+ * Whether an ignore list leaves out the case [param test] of the suite at [param path], by file name,
+ * a piece of its path, or `suite:test`. An entry naming one row leaves out the case's other rows.
  */
 export function caseIgnored(path: string, test: string, ignore: readonly string[]): boolean {
   const name = path.slice(path.lastIndexOf('/') + 1).replace(/\.gd$/, '');
@@ -44,23 +38,18 @@ export function caseIgnored(path: string, test: string, ignore: readonly string[
   });
 }
 
-/** What is left of [param limit] milliseconds a call began at [param began] with, never below 0. */
 export function timeLeft(limit: number, began: number, now: number): number {
   return Math.max(0, limit - (now - began));
 }
 
-/** The least milliseconds an engine is worth starting for: it spends seconds before its first suite. */
+/** The least milliseconds an engine is worth starting for, since it spends seconds before its first suite. */
 export const ENGINE_START_FLOOR_MS = 5000;
 
-/** The note sentence for cases asked for by name that no engine ran. */
 export function notRunSaid(notRun: readonly string[]): string {
   return `${notRun.join(', ')} ${notRun.length === 1 ? 'was' : 'were'} asked for and not run, so the run is not called passed: gdUnit4 runs a test_ function only in a script that extends GdUnitTestSuite, and leaves out a suite whose script does not load.`;
 }
 
-/**
- * The answer standing for an engine of [param kind] that never started because the call's
- * [param limit] was spent, naming its [param paths] as not run.
- */
+/** The answer for an engine of [param kind] never started because [param limit] was spent. */
 export function notStartedAnswer(
   kind: string,
   paths: readonly string[],
@@ -77,7 +66,6 @@ export function notStartedAnswer(
   };
 }
 
-/** [param answer] failed for cases asked for by name that no engine ran, as a single run words it. */
 export function withNotRun(answer: Record<string, unknown>, notRun: readonly string[]): void {
   if (notRun.length === 0) {
     return;
@@ -90,7 +78,6 @@ export function withNotRun(answer: Record<string, unknown>, notRun: readonly str
   answer['note'] = [answer['note'], notRunSaid(notRun)].filter((part) => typeof part === 'string').join(' ');
 }
 
-/** [param value] as a list of unknowns, empty when it is no list. */
 function listOf(value: unknown): unknown[] {
   return Array.isArray(value) ? value.map((item: unknown) => item) : [];
 }
@@ -102,7 +89,6 @@ function sum(left: unknown, right: unknown): number | undefined {
   return typeof left === 'number' ? left : typeof right === 'number' ? right : undefined;
 }
 
-/** The sentences of two answers as one: the verdict leaves out a pass beside a failure. */
 function sentences(key: string, left: unknown, right: unknown): string {
   const parts = [left, right].filter((part): part is string => typeof part === 'string' && part !== '');
   const worth =
@@ -112,7 +98,6 @@ function sentences(key: string, left: unknown, right: unknown): string {
   return [...new Set(worth)].join(key === 'verdict' ? '; ' : ' ');
 }
 
-/** The keys that are not added or joined, with what two values of each become. */
 function namedValue(key: string, left: unknown, right: unknown): { merged: unknown } | undefined {
   switch (key) {
     case 'passed':
@@ -166,10 +151,6 @@ function mergedValue(key: string, left: unknown, right: unknown): unknown {
   return left;
 }
 
-/**
- * The answers of the engines of one run as the answer of the run: counts added, lists joined, the
- * verdict failed when either failed, and the two engines said.
- */
 export function mergedTestAnswers(
   answers: readonly Record<string, unknown>[],
   labels: readonly string[] = [],
@@ -180,7 +161,6 @@ export function mergedTestAnswers(
       if (key === 'arguments') {
         continue;
       }
-      // The sentence about ignore entries is said once, for the entries no engine matched.
       const entries = listOf(answer['ignoreUnmatched']).map(String);
       merged[key] =
         key === 'note' && typeof value === 'string' && entries.length > 0
@@ -188,7 +168,7 @@ export function mergedTestAnswers(
           : mergedValue(key, merged[key], value);
     }
   }
-  // An entry the suites of one engine matched left something out, so only one every engine lacked stays.
+  // An entry matched by one engine's suites left something out, so only entries every engine lacked stay.
   const unmatched = [
     ...new Set(
       answers
@@ -216,7 +196,6 @@ export function mergedTestAnswers(
   ]
     .filter((part) => part !== undefined && part !== '')
     .join(' ');
-  // Each engine's command line apart, under the kind of engine it was.
   const commandLines = answers.flatMap((answer, at) =>
     answer['arguments'] === undefined ? [] : [[labels[at] ?? String(at), answer['arguments']] as const],
   );
@@ -229,10 +208,6 @@ export function mergedTestAnswers(
   };
 }
 
-/**
- * [param answer] failed for scripts that declare cases and are no suite, [param notSuites], the
- * way a single run is: the verdict and the note say so beside the list.
- */
 export function withNotSuites(answer: Record<string, unknown>, notSuites: readonly string[]): void {
   if (notSuites.length === 0) {
     return;
