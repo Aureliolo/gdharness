@@ -35,14 +35,9 @@ import { commandTestProject } from '../support/regression/test-command-projects.
 import { sweep } from '../support/sweep.js';
 
 /**
- * A uid cache naming a file that is gone is set right before an engine starts on the project.
- *
- * A file moved with its `.uid` leaves every older cache naming the old path. An editor creates
- * autoloads from the cache before it scans, and a boot never scans, so the autoload loaded from the
- * deleted file. The entry points at the file declaring its uid now, through a `.uid`, an `.import`
- * or a scene's header, and is dropped when none does. Each id is judged by its last entry, a name by
- * its exact case, and only `res://` paths are judged. The ids here are the ones the uid texts name,
- * one of them read back from a cache Godot wrote, so the decoding is held to the engine's.
+ * A uid cache naming a file that is gone is set right before an engine starts on the project. An
+ * editor creates autoloads from the cache before it scans and a boot never scans, so a stale entry
+ * loaded a deleted file. Each id is judged by its last entry, and only `res://` paths are judged.
  */
 export function testAUidCacheNamingAFileGoneIsMended(): void {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-uid-cache-'));
@@ -155,10 +150,7 @@ export function testAUidCacheNamingAFileGoneIsMended(): void {
   }
 }
 
-/**
- * An engine started under Linux's wrappers is read by its own arguments: setpriv's `--` came first,
- * and read as the engine's it hid every `--path`, so no Linux engine's caches were mended.
- */
+/** An engine under Linux's wrappers is read by its own arguments, since setpriv's `--` hid every `--path`. */
 export function testAWrappedEngineIsReadByItsOwnArguments(): void {
   const engine = ['--headless', '--path', '/p', '-s', 'r.gd', '--', '--path', '/game'];
   const ended = endingWithRunner('/g/godot', engine, 'linux', '/usr/bin/setpriv');
@@ -177,10 +169,7 @@ export function testAWrappedEngineIsReadByItsOwnArguments(): void {
   ]);
 }
 
-/**
- * A cache older than the files gains an entry for each uid they declare that it lacks (#1723). An
- * engine that does not scan knew no file for such a uid and warned at every load that named it.
- */
+/** A cache older than the files gains an entry for each uid they declare that it lacks. */
 export function testAUidCacheGainsTheUidsOfFilesItPredates(): void {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-uid-added-'));
   try {
@@ -294,11 +283,8 @@ function projectWithClassList(prefix: string, files: Record<string, string>, lis
 }
 
 /**
- * A class list entry whose script is gone is dropped before an engine starts, and the run says which.
- *
- * A list copied from another checkout names scripts this one lacks, and compiling every script
- * together then failed on `Could not find script for class`. The others stay in the order they stood,
- * and the file is written as Godot writes it, so the engine and the editor read it unchanged.
+ * A class list entry whose script is gone is dropped before an engine starts, and the run says so.
+ * The others stay in order, and the file is written as Godot writes it.
  */
 export function testAClassListEntryWhoseFileIsGoneIsDropped(): void {
   const project = projectWithClassList(
@@ -502,11 +488,7 @@ export function testAnEngineReadsAClassListMendedOfAGoneScript(): void {
 
 /**
  * A `.uid` or `.import` whose file is gone declares no uid, and what a mend did is said on stderr.
- *
- * The editor leaves a sidecar behind when a file is deleted outside it. Read as the file's own
- * declaration, it moved an entry from a gone path to the same gone path on every start, and where
- * the real file sat in a folder walked later, the orphan won and the entry named a path with nothing
- * there.
+ * An orphan sidecar otherwise beat the real file's entry and left a path with nothing there.
  */
 export function testASidecarWithNoFileDeclaresNoUid(): void {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-uid-orphan-'));
@@ -612,11 +594,8 @@ export function testASidecarWithNoFileDeclaresNoUid(): void {
 
 /**
  * Of two files claiming one uid, the mend keeps the one the editor's scan keeps, on every platform.
- *
- * The walk took the order the file system lists a folder in, which is sorted on Windows and is not
- * on Linux. The editor sorts each folder's subfolders and files without case and with numbers read
- * as numbers, takes the subfolders first, and the later file it meets wins. Each pair below is
- * ordered one way by that rule and the other way by a plain sort.
+ * The editor sorts each folder without case and with numbers read as numbers, subfolders first,
+ * and the later file wins. Each pair below is ordered the other way by a plain sort.
  */
 export function testTwinUidsSettleAsTheEditorScans(): void {
   const scene = (uid: string): string => `[gd_scene format=3 uid="${uid}"]\n\n[node name="X" type="Node"]\n`;
@@ -789,10 +768,7 @@ export function testTwinUidsSettleAsTheEditorScans(): void {
 
 /**
  * An autoload named by its uid boots from where its script now is after the script moves.
- *
- * Reported by a downstream game: the script and its `.uid` moved to another folder, and the boot
- * check failed loading the old path, because the engine resolved the uid from the cache the import
- * had written. An autoload named by its path never asks the cache, so only the uid form shows it.
+ * An autoload named by its path never asks the cache, so only the uid form shows a stale entry.
  */
 export async function testAMovedAutoloadBootsFromWhereItIs(): Promise<void> {
   const godotPath = resolveGodotPath();
