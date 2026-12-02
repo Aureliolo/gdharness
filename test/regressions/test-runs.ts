@@ -44,15 +44,15 @@ import {
   parseJUnit,
   suitesPrinted,
 } from '../../src/junit.js';
+import { exportAnswer } from '../../src/server/export.js';
 import {
   autoloadNotCompiledNote,
-  exportAnswer,
   failedVerdict,
   foldedScriptErrors,
   notRunNote,
   repeatingScriptError,
   timedOutVerdict,
-} from '../../src/server.js';
+} from '../../src/server/test-answer.js';
 import { spawnSyncHidden } from '../../src/spawn.js';
 import {
   COMPILED_SAID,

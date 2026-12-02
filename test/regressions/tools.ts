@@ -16,7 +16,9 @@ import { HEADLESS_OPERATIONS, HEADLESS_TOOLS } from '../../src/headless-operatio
 import type { SearchResult } from '../../src/project-scan.js';
 import { PROMPT_SPECS } from '../../src/prompts.js';
 import { currentRunner, runLine } from '../../src/runner.js';
-import { longerWaitNote, misshapen, outOfBounds, patienceForFrames, unfitValues } from '../../src/server.js';
+import { patienceForFrames } from '../../src/server/dispatch.js';
+import { longerWaitNote } from '../../src/server/runtime-calls.js';
+import { misshapen, outOfBounds, unfitValues } from '../../src/server/validation.js';
 import { serverInstructions } from '../../src/server-instructions.js';
 import { SERVER_VERSION } from '../../src/server-version.js';
 import { skillFiles } from '../../src/skill.js';

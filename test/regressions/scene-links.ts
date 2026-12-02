@@ -23,7 +23,8 @@ import { insideProject, linkOutOf, resolveWithinProject } from '../../src/paths.
 import { linksOut } from '../../src/project-scan.js';
 import { applyRewrites } from '../../src/rename.js';
 import { renameSymbol } from '../../src/rename-symbol.js';
-import { projectSourceOf, scriptsToDiagnose } from '../../src/server.js';
+import { projectSourceOf } from '../../src/server/profile.js';
+import { scriptsToDiagnose } from '../../src/server/script-diagnostics.js';
 import { spawnHidden, spawnSyncHidden } from '../../src/spawn.js';
 import { casesOutOfPath } from '../../src/test-selection.js';
 import { TOOL_SPECS } from '../../src/tool-definitions.js';

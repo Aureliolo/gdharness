@@ -46,7 +46,7 @@ import {
 } from '../../src/run-record.js';
 import { RUNTIME_PROTOCOL } from '../../src/runtime-client.js';
 import { writeProfileFile } from '../../src/script-profile.js';
-import { transcriptNote } from '../../src/server.js';
+import { transcriptNote } from '../../src/server/run-output.js';
 import { SERVER_VERSION } from '../../src/server-version.js';
 import { shippedRuntimeDigest } from '../../src/setup.js';
 import type { ChildProcess, SpawnSyncReturns } from '../../src/spawn.js';

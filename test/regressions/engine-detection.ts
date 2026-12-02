@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { versionNamed, versionPrinted } from '../../src/engine-launch.js';
 import type { Judged, Located } from '../../src/godot-path.js';
 import { GodotLocator, VERSION_ANSWER_MS, VERSION_STARTS, versionStartOf } from '../../src/godot-path.js';
-import { unmodelledAnswer } from '../../src/server.js';
+import { unmodelledAnswer } from '../../src/server/answers.js';
 import { runHidden, spawnSyncHidden } from '../../src/spawn.js';
 import { withHome } from '../support/cli-home.js';
 import { get, text } from '../support/json.js';

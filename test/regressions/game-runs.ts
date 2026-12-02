@@ -83,18 +83,16 @@ import { runtimeDirectories } from '../../src/runtime-directories.js';
 import {
   endedPreviousRun,
   endedToStartThis,
-  endedWithoutACode,
-  enterASilentCrash,
   leftRunningNote,
-  noCodeWillCome,
-  ourRunEnded,
-  PLAY_STARTS_WITHIN_MS,
   previousRunHow,
   previousRunLeft,
-  runIsUp,
   runtimeVerdict,
-  stopVerdict,
-} from '../../src/server.js';
+} from '../../src/server/game-start.js';
+import { stopVerdict } from '../../src/server/project-stop.js';
+import { enterASilentCrash } from '../../src/server/run-facts.js';
+import { endedWithoutACode, noCodeWillCome } from '../../src/server/run-output.js';
+import { PLAY_STARTS_WITHIN_MS, runIsUp } from '../../src/server/run-wait.js';
+import { ourRunEnded } from '../../src/server/runtime-calls.js';
 import { runtimeMismatch, SERVER_VERSION } from '../../src/server-version.js';
 import {
   installAddons,

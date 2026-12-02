@@ -16,7 +16,7 @@ import {
   whyNoReport,
 } from '../../src/junit.js';
 import { compileErrorsIn, withoutListed } from '../../src/script-origins.js';
-import { repeatingScriptError } from '../../src/server.js';
+import { repeatingScriptError } from '../../src/server/test-answer.js';
 import { spawnSyncHidden } from '../../src/spawn.js';
 import type { Expected, LogRead } from '../../src/suite-judge.js';
 import { ERRORS_KEPT, SuiteCuts, unexpectedErrors, withNestedErrors } from '../../src/suite-judge.js';
