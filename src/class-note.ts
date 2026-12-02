@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { asParams, readArray, readNumber } from './tool-args.js';
+import { asParams, readArray, readNumber, readString } from './tool-args.js';
 import { changeWholeAsync } from './whole-file.js';
 
 /**
@@ -18,6 +18,11 @@ interface ClassNote {
   /** The classes the cache held after the last rebuild a server ran. */
   readonly rebuiltWith: readonly string[];
   /**
+   * What the last rebuild read and wrote, as digests of the project's scripts and of the cache
+   * file, so the next rebuild over the same files and the same cache can be skipped.
+   */
+  readonly rebuiltFrom?: RebuiltFrom;
+  /**
    * The editor whose last scan or save wrote the cache shorter than the file, by pid, or null
    * for one that never said its pid. Absent when no loss has been seen on this project.
    */
@@ -30,6 +35,12 @@ interface ClassNote {
    * sees the classes and nothing marks them as new.
    */
   readonly unseenBeforeAnUnfinishedScan?: UnfinishedScan;
+}
+
+/** The digests a rebuild left behind. */
+interface RebuiltFrom {
+  readonly scripts: string;
+  readonly cache: string;
 }
 
 /** The editor, by pid or null for one that never said it, and what it could not see. */
@@ -62,14 +73,25 @@ function classNoteIn(text: string | null): ClassNote | null {
     }
     const pid = readNumber(fields, 'shortListEditorPid');
     const unfinished = unfinishedScanIn(fields['unseenBeforeAnUnfinishedScan']);
+    const from = rebuiltFromIn(fields['rebuiltFrom']);
     return {
       rebuiltWith: rebuiltWith.map(String),
+      ...(from === null ? {} : { rebuiltFrom: from }),
       ...(Object.hasOwn(fields, 'shortListEditorPid') ? { shortListEditorPid: pid ?? null } : {}),
       ...(unfinished === null ? {} : { unseenBeforeAnUnfinishedScan: unfinished }),
     };
   } catch {
     return null;
   }
+}
+
+function rebuiltFromIn(value: unknown): RebuiltFrom | null {
+  if (typeof value !== 'object' || value === null) {
+    return null;
+  }
+  const fields = asParams(value);
+  const [scripts, cache] = [readString(fields, 'scripts'), readString(fields, 'cache')];
+  return scripts === undefined || cache === undefined ? null : { scripts, cache };
 }
 
 function unfinishedScanIn(value: unknown): UnfinishedScan | null {
