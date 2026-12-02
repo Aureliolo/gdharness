@@ -6,11 +6,13 @@
   // helper-lost-owner.ts, helper-owner.ts, inflight-owner.ts, keep-cache.ts, keep-rounds.ts, kept-launcher.ts, memory-engine.ts,
   // nested-job.ts, run-engine-and-leave.ts, run-engine-once.ts and
   // stopped-engine.ts are started as processes by the fuzz properties and regressions, so nothing
-  // imports them.
+  // imports them. The area files of test/regressions are loaded by name from that folder, so nothing
+  // imports them either.
   "entry": [
     "src/cli.ts",
     "scripts/*.ts",
     "test/*.ts",
+    "test/regressions/*.ts",
     "test/support/helper-owner.ts",
     "test/support/helper-lost-owner.ts",
     "test/support/inflight-owner.ts",

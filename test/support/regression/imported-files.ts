@@ -54,3 +54,14 @@ export function writeImported(
     );
   }
 }
+
+/** A class list as Godot writes it: `list=[`, the entries joined by `, `, then `]` and a newline. */
+export function godotClassList(
+  classes: readonly (readonly [name: string, base: string, path: string])[],
+): string {
+  const entries = classes.map(
+    ([name, base, path]) =>
+      `{\n"base": &"${base}",\n"class": &"${name}",\n"icon": "",\n"is_abstract": false,\n"is_tool": false,\n"language": &"GDScript",\n"path": "${path}"\n}`,
+  );
+  return `list=[${entries.join(', ')}]\n`;
+}

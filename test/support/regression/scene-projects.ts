@@ -206,3 +206,27 @@ export async function withAKinProject(
     rmSync(runtimeDir, { recursive: true, force: true });
   }
 }
+
+// level has a default, so what _init sets it to is put back rather than left out of the save.
+export const busyScript =
+  'extends Node2D\n\n@export var size: int = 1:\n\tset(value):\n\t\tsize = value\n\t\tscale = Vector2(value, value)\n' +
+  '@export var level: int = 1\n\n\nfunc _init() -> void:\n\tmodulate = Color(1, 0, 0)\n\tlevel = 9\n';
+
+/**
+ * What a section of a scene file sets, one line each, with resource ids left out since a save may
+ * renumber them.
+ */
+export function setsOf(fileOf: (file: string) => string): (file: string, head: string) => string[] {
+  return (file, head) => {
+    const whole = fileOf(file);
+    const start = whole.indexOf(head);
+    assert.ok(start >= 0, `${file} has ${head}:\n${whole}`);
+    const next = whole.indexOf('\n[', start + 1);
+    return whole
+      .slice(start, next === -1 ? undefined : next)
+      .split('\n')
+      .slice(1)
+      .filter((line) => line !== '')
+      .map((line) => line.replace(/(Ext|Sub)Resource\("[^"]+"\)/, '$1Resource'));
+  };
+}

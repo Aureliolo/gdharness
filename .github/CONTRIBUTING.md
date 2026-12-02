@@ -141,8 +141,9 @@ bun run watch              # TypeScript watch mode
 failures at the end. That makes a disarm readable. Break the line a fixture guards and the run says
 which fixtures noticed. Arguments select tests by name, loosely matched, for working on one:
 `bun test/regressions.ts debugtools`. The cases sit in `test/regressions/`, one file for each area,
-and `test/regressions/registry.ts` lists them in the order they run. A case is listed there or it
-never runs, and `testEveryFixtureIsCalled` fails when one is not.
+and the runner takes every exported `test…` function in them, files by name and cases in the order
+a file declares them. A case that is not exported never runs, and `testEveryFixtureIsCalled` fails
+when one is not.
 
 Install the engine locally and the fixtures that need it stop skipping: `bun scripts/install-godot.ts`
 and `bun scripts/install-gdunit4.ts` each print a path to export as `GODOT_PATH` and `GDUNIT4_PATH`.

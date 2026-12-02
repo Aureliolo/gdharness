@@ -97,3 +97,8 @@ export async function greetAsAStandInEditor(
   editor.close();
   throw new Error(`the stand-in editor never showed as greeted: ${JSON.stringify(status)}`);
 }
+
+/** The hello an editor sends once connected, which is where it says whose editor it is. */
+export function saysHello(socket: FakeSocket, projectPath: string): void {
+  socket.emit('message', Buffer.from(JSON.stringify(greeting(projectPath))));
+}

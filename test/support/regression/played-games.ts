@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { alive } from '../../../src/alive.js';
 import { resolveHeadless } from '../../../src/launch.js';
+import { currentRunner, runLine } from '../../../src/runner.js';
 import { get } from '../json.js';
 import { parseTextContent, textOf } from '../json-rpc.js';
 import type { ServerProcess } from '../server.js';
@@ -88,4 +89,9 @@ export async function stopItsRun(server: ServerProcess): Promise<void> {
     .filter((line) => line.includes('"text": "gdharness'))
     .join(' | ');
   assert.fail(`the stop should end the game this case started: ${said}\n${outlived}\nlogged: ${logged}`);
+}
+
+/** The command a runner is typed as before `gdharness@`, which is the one running this server. */
+export function runnerPrefix(): string {
+  return runLine(currentRunner(), '0', '').split(' gdharness@')[0] ?? '';
 }

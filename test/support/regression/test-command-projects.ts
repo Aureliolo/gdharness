@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdtempSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { SLOT_COUNT_VARIABLE } from '../../../src/engine-slots.js';
 import { spawnHidden, spawnSyncHidden } from '../../../src/spawn.js';
+import type { SuiteTimes } from '../../../src/suite-plan.js';
+import { readTimes } from '../../../src/suite-plan.js';
+import { isRecord } from '../json-rpc.js';
 import { slotCountForEngines } from '../slots.js';
 import { ENGINE_CALL_TIMEOUT_MS } from './played-games.js';
 import { writeTree } from './scene-trees.js';
@@ -172,4 +175,81 @@ export async function userDataLeftBy(project: string, since: number): Promise<st
     await delay(250);
   }
   return left();
+}
+
+/**
+ * A suite declaring [param constant] true whose one case passes only where the engine builds the
+ * accessibility tree: a Control in the tree has an accessibility element two frames on.
+ */
+export function accessibilityTreeSuite(constant: string): string {
+  return [
+    'extends GdUnitTestSuite',
+    '',
+    `const ${constant}: bool = true`,
+    '',
+    '',
+    'func test_tree() -> void:',
+    '\tvar shown: Control = auto_free(Control.new())',
+    '\tget_tree().root.add_child(shown)',
+    '\tawait get_tree().process_frame',
+    '\tawait get_tree().process_frame',
+    '\tassert_bool(shown.get_accessibility_element().is_valid()) \\',
+    '\t\t.override_failure_message("no accessibility element for a Control in the tree") \\',
+    '\t\t.is_true()',
+    '',
+  ].join('\n');
+}
+
+/**
+ * A suite whose control counts the engine's NOTIFICATION_ACCESSIBILITY_UPDATE and makes a
+ * sub-element there, which code describing its parts to a screen reader does.
+ */
+export function accessibilityUpdatesSuite(): string {
+  return [
+    'extends GdUnitTestSuite',
+    '',
+    'const GDHARNESS_ACCESSIBILITY: bool = true',
+    '',
+    '',
+    'class Counted:',
+    '\textends Control',
+    '',
+    '\tvar updates: int = 0',
+    '\tvar part: RID = RID()',
+    '',
+    '\tfunc _notification(what: int) -> void:',
+    '\t\tif what != NOTIFICATION_ACCESSIBILITY_UPDATE:',
+    '\t\t\treturn',
+    '\t\tupdates += 1',
+    '\t\tif not part.is_valid():',
+    '\t\t\tpart = DisplayServer.accessibility_create_sub_element(',
+    '\t\t\t\tget_accessibility_element(), DisplayServer.ROLE_STATIC_TEXT',
+    '\t\t\t)',
+    '',
+    '',
+    'func test_updates() -> void:',
+    '\tvar shown: Counted = auto_free(Counted.new())',
+    '\tget_tree().root.add_child(shown)',
+    '\tfor _frame: int in 10:',
+    '\t\tawait get_tree().process_frame',
+    '\tassert_int(shown.updates) \\',
+    '\t\t.override_failure_message("the control was sent no accessibility update") \\',
+    '\t\t.is_greater(0)',
+    '\tassert_bool(DisplayServer.accessibility_has_element(shown.part)) \\',
+    '\t\t.override_failure_message("the sub-element made in the update is not in the tree") \\',
+    '\t\t.is_true()',
+    '',
+  ].join('\n');
+}
+
+/**
+ * The suite times a run wrote to [param file]. readTimes reads past a missing file and a malformed
+ * entry, as a run must, and a case checking what the writer wrote must not.
+ */
+export function timesWritten(file: string): SuiteTimes {
+  const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'));
+  assert.ok(isRecord(parsed), `${file} holds an object: ${JSON.stringify(parsed)}`);
+  const times = readTimes(file);
+  assert.deepEqual(Object.keys(times), Object.keys(parsed), `every entry in ${file} is a suite time`);
+  return times;
 }
