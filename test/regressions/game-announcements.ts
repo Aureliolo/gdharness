@@ -51,10 +51,8 @@ import { sweep } from '../support/sweep.js';
 
 /**
  * A server set up for a project answers about that project's game and no other.
- *
- * Two projects open in two harness sessions are two games announced on the same machine, and a
- * server that took whichever one it found would answer about somebody else's project with nothing
- * in the answer saying so. A caller naming a project still wins. This is only the default.
+ * Two sessions announce two games on one machine, and an answer about another's project would not say so.
+ * A caller naming a project still wins. This is only the default.
  */
 export async function testAServerOnlyAnswersAboutItsOwnGame(): Promise<void> {
   const root = mkdtempSync(join(tmpdir(), 'gdharness-own-'));
@@ -100,12 +98,8 @@ export async function testAServerOnlyAnswersAboutItsOwnGame(): Promise<void> {
 
 /**
  * A runtime call naming no project reaches the game this server started from a git worktree.
- *
- * A worktree is another folder than the project the server was set up for. A bare call went to the
- * main checkout's game, another session's, and the worktree game's own pid was refused as another
- * project's. Reported by a game whose builder works in a worktree. The main checkout's game here is
- * an announcement nobody answers, so a call that reaches it fails, and naming the worktree is the
- * positive that always worked.
+ * A worktree is another folder than the project the server was set up for. The main checkout's game here is
+ * an announcement nobody answers, so reaching it fails. Naming the worktree is the positive.
  */
 export async function testARuntimeCallReachesTheGameStartedFromAWorktree(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -192,11 +186,8 @@ export async function testARuntimeCallReachesTheGameStartedFromAWorktree(): Prom
 
 /**
  * A game is found wherever it announced itself, not only where this server would have.
- *
- * The two sides derive the path the same way and do not share an environment, which is the whole
- * bug: a game is started by the editor and inherits its variables, not the server's. Measured on
- * Windows, where an editor opened without TMP or TEMP set put its games in the Windows directory
- * while the server watched the user's and answered that no game was running.
+ * A game started by the editor inherits its variables, not the server's, so the sides can disagree:
+ * an editor opened without TMP or TEMP puts its games in the Windows directory.
  */
 export function testAGameIsFoundWhereverItAnnounced(): void {
   const withOverride = runtimeDirectories({ GDHARNESS_RUNTIME_DIR: join(tmpdir(), 'chosen') });
@@ -244,19 +235,8 @@ export function testAGameIsFoundWhereverItAnnounced(): void {
 
 /**
  * A game that announced and went is not a project that never had one.
- *
- * Those are the same sentence today, and only one of them is something a caller can act on: the
- * game was there, it quit or was ended, and what it printed on the way is worth reading. A run
- * downstream announced on a port and its process was gone seconds later, and all the answer said
- * was that no game with the runtime addon is running, which is also what a project with no addon
- * installed is told.
- *
- * The sweep is what destroys the evidence. An announcement whose process has gone is deleted on the
- * way past, correctly, and after that nothing anywhere knows a game was ever there. So the going is
- * remembered as it happens rather than reconstructed, and the refusal reads that.
- *
- * A dead pid is the whole setup: no engine, and nothing that could still be running when the
- * assertions are made.
+ * The sweep deletes the announcement of a gone process, so the going is remembered as it happens.
+ * A dead pid is the whole setup: no engine, and nothing that could still be running.
  */
 export function testAGameThatAnnouncedAndWentIsSaidSo(): void {
   const root = mkdtempSync(join(tmpdir(), 'gdharness-went-'));
@@ -351,22 +331,9 @@ export function testAGameThatAnnouncedAndWentIsSaidSo(): void {
 }
 
 /**
- * An announcement whose number has come round again is not a running game.
- *
- * The sweep read "a process with this pid exists" as "the game that wrote this is running", and
- * a number the operating system has handed out again satisfies the first exactly as the game did.
- * A shell downstream took the number of a game ended an hour before, and `editor_status` listed
- * that game as "still starting, or shutting down" through two further runs and a restart of the
- * editor. What a newcomer cannot have is the game's start: a game starts, boots and announces, so
- * its process began before its file was written, and a process that began after the file is one
- * that took the number afterwards.
- *
- * The operating system's answer is handed in, so the disagreement is supplied rather than waited
- * for. The rest of the judgement is held here too: the second the platforms round a start to
- * does not make a game a stranger, a platform that will not say leaves the announcement believed,
- * a fresh announcement is not asked about at all, a confirmation is believed for a while and asked
- * again once it has aged, a verdict is kept while the file is the same one, and a stranger stays
- * one without being asked again.
+ * An announcement whose number has come round again is not a running game: a game's process began
+ * before its file was written. The operating system's answer is handed in, and the rest is held too:
+ * rounded seconds, a silent platform, fresh files unasked, confirmations aging, verdicts kept per file.
  */
 export async function testAnAnnouncementIsItsOwnProcess(): Promise<void> {
   const now = Date.now();
@@ -397,8 +364,7 @@ export async function testAnAnnouncementIsItsOwnProcess(): Promise<void> {
   began.set(103, twoMinutesAgo + STARTED_AFTER_ANNOUNCING_MS - 500);
   began.set(105, now - 1_000);
 
-  // The look answers from what is decided, which is nothing yet, and does not wait for the question:
-  // on Windows it is a query, and every discovery of the running games used to sit on it.
+  // The look answers from what is decided and does not wait for the question, which is a query on Windows.
   assert.deepEqual(
     [...strangersAmong(candidates, now, startTimes)],
     [],
@@ -464,13 +430,8 @@ export async function testAnAnnouncementIsItsOwnProcess(): Promise<void> {
 
 /**
  * The platform says when a process started, and the sweep acts on it.
- *
- * The case above supplies the operating system's answer. This one requires that there is one, for
- * a real process, on this platform. Every judgement above passes on a platform that never answers,
- * because an announcement nobody can judge is believed, so the answer is a dependency to assert
- * rather than assume. And the sweep is run against the real answer once: a live process whose
- * announcement is older than the process itself is swept as a game that has gone, and the same
- * process announced afresh is listed, so the sweep is what dropped it and not the file.
+ * This case requires a real answer on this platform, since every judgement above passes on a platform
+ * that never answers. One live run shows the sweep drops a file older than its process, not the process.
  */
 export async function testAStaleAnnouncementWhoseNumberCameRoundIsSwept(): Promise<void> {
   const before = Date.now();
@@ -491,11 +452,9 @@ export async function testAStaleAnnouncementWhoseNumberCameRoundIsSwept(): Promi
       at >= before - STARTED_AFTER_ANNOUNCING_MS && at <= Date.now() + STARTED_AFTER_ANNOUNCING_MS,
       `and the start it gives is the one just seen, to the second the platform rounds to: ${at} against ${before}`,
     );
-    // And within what the platform's reading can be early by, and never late. ps dated a Linux start
-    // from the boot time in whole seconds and then cut it to the second, up to two seconds early, and
-    // a game's restart was refused as having begun before the run that made it. /proc's reading is
-    // cut to the second and the tick, and a runner dated one 1008 ms early. macOS's ps cuts to the
-    // second.
+    // And within what the platform's reading can be early by, never late: ps on Linux dates a start from
+    // the boot time in whole seconds, up to two seconds early, and /proc's is cut to the second and the
+    // tick (1008 ms early on a runner). macOS's ps cuts to the second.
     const after = Date.now();
     const early =
       process.platform === 'win32' ? 50 : process.platform === 'linux' ? await linuxStartEarliest() : 1000;
@@ -568,11 +527,8 @@ export async function testAStaleAnnouncementWhoseNumberCameRoundIsSwept(): Promi
 
 /**
  * An announcement on this protocol that does not say which addon wrote it is not a game.
- *
- * This release's runtime addon always names its version and digest, so a file without them was
- * written by something else, and a game asked on its word would be answered by code nothing here
- * can vouch for. The same file with both fields is the positive: the one difference between the two
- * is the pair.
+ * The addon always names its version and digest, so a file without them was written by something else.
+ * The same file with both fields is the positive.
  */
 export function testAnAnnouncementWithoutItsAddonIsNotAGame(): void {
   const root = mkdtempSync(join(tmpdir(), 'gdharness-addonless-'));
@@ -619,14 +575,8 @@ export function testAnAnnouncementWithoutItsAddonIsNotAGame(): void {
 
 /**
  * An announcement that is still being written is left for the next look.
- *
- * The game opens its announcement empty and fills it in the same instant, and the start's wait
- * looks every fifty milliseconds. A look that landed between the two read nothing, and the sweep
- * took a file that would not parse for a game that had gone: the game then printed that it had
- * announced, the file was not there, and no wait ever found the run. A file that will not parse
- * under a live number is kept, and the same file read whole a moment later is the game. The
- * sweep still runs beside it: an unreadable file under a number nobody holds goes as before,
- * which is what shows the look happened at all.
+ * The game opens its announcement empty and fills it at once, so a file that will not parse under a
+ * live number is kept. An unreadable file under a number nobody holds still goes, showing the look ran.
  */
 export function testAnAnnouncementBeingWrittenIsNotSwept(): void {
   const root = mkdtempSync(join(tmpdir(), 'gdharness-being-written-'));
@@ -689,15 +639,8 @@ function keeperAbove(
 
 /**
  * The environment a run is started with goes to it without passing through any command line.
- *
- * The launcher and the keeper were handed their spec as a command-line argument, base64 JSON, and
- * the spec carried the run's whole environment: the server's, API keys and harness tokens
- * included, readable by every process on the machine for as long as the keeper lived, which is as
- * long as the run. Reported by game-a as a security advisory against 1.0.30.
- *
- * A secret is put in the server's environment and a variable in the run's own. The game prints
- * both, which is the half that shows the environment still arrives. While the game is up, no
- * command line on the machine that runs the keeper carries either value, raw or in base64.
+ * A secret is put in the server's environment and a variable in the run's own, and the game prints both.
+ * While the game is up, no keeper command line on the machine carries either value, raw or in base64.
  */
 export async function testARunsEnvironmentStaysOffCommandLines(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -771,8 +714,7 @@ export async function testARunsEnvironmentStaysOffCommandLines(): Promise<void> 
       tree !== undefined,
       `the platform should list its processes for this to prove anything: ${whyTheProcessTreeFailed() ?? 'no reason recorded'}`,
     );
-    // The keeper holding this run: other keepers on the machine belong to other sessions' runs, and
-    // one from an older version is exactly what this is about.
+    // The keeper holding this run: other keepers on the machine belong to other sessions' runs.
     const keeper = keeperAbove(tree, game);
     assert.ok(
       keeper?.command.includes('keeper.js') === true,
@@ -807,11 +749,8 @@ export async function testARunsEnvironmentStaysOffCommandLines(): Promise<void> 
 
 /**
  * A project's note is named the same before its directory exists and after, through a link.
- *
- * The name resolved links only in a path that existed, and a server creates its project's
- * directory as it starts by writing into `.godot`. Where the path ran through a link, as a macOS
- * temporary directory runs through `/var`, a note written before the server started and one read
- * after were two files, and the server said no game was running. Found on the macOS engine leg.
+ * The name must resolve links in a path that does not exist yet, since the server creates the project's
+ * directory as it starts, and a macOS temporary directory runs through `/var`.
  */
 export function testANoteIsNamedTheSameBeforeAndAfterItsProjectExists(): void {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'gdharness-note-name-')));
@@ -839,15 +778,8 @@ export function testANoteIsNamedTheSameBeforeAndAfterItsProjectExists(): void {
 
 /**
  * A runtime call with no pid reaches the game this server holds when several are running.
- *
- * A bench fans out to workers from the same project, and every runtime call from the session that
- * started the bench was refused with "pass pid" from the moment the first worker announced: the
- * caller had started one game and was asked which of thirty-two it meant. The run this server
- * started or plays is the one meant when nothing says otherwise, and the answer says so under
- * `answeredBy` when it was a choice, so a worker's answer is never read as the bench's. A pid
- * still picks a worker.
- *
- * Fake games answer the calls: a socket each, since what is measured is which one was asked.
+ * A bench fans out to workers of one project. The run this server started or plays is meant when nothing
+ * says otherwise, and `answeredBy` says so. A pid still picks a worker. Fake games hold a socket each.
  */
 export async function testARuntimeCallReachesThisServersOwnGame(): Promise<void> {
   const processes: ChildProcess[] = [];
@@ -911,11 +843,9 @@ export async function testARuntimeCallReachesThisServersOwnGame(): Promise<void>
       ({ adapter, project, runtimeDir }) =>
         async (tool) => {
           if (tool === 'play_scene') {
-            // The bench announces inside the wait and is tied to the run. Its worker, which it
-            // opened for itself and which inherited the same mark, announces from the body once the
-            // start has answered: on a timer from here both could be announced before the wait
-            // began, when a loaded runner is slow over the rest of the start, and then which one
-            // was tied would come down to the order the directory lists them in.
+            // The bench announces inside the wait and is tied to the run. Its worker, with the same mark, announces
+            // once the start has answered: on a timer both could announce before the wait began, and which was
+            // tied would then depend on directory order.
             bench = await aGame('bench');
             worker = await aGame('worker');
             const ours = bench;
@@ -974,7 +904,7 @@ export async function testARuntimeCallReachesThisServersOwnGame(): Promise<void>
           `a capture names the game it came from: ${textOf(captured)}`,
         );
 
-        // Issue #614: the picture saved as a file for somebody to open later, outside the project.
+        // The picture saved as a file for somebody to open later, outside the project.
         const kept = mkdtempSync(join(tmpdir(), 'gdharness-kept-capture-'));
         try {
           const saveAt = join(kept, 'screen.png');

@@ -36,8 +36,8 @@ import { answeredWithin, delay } from '../support/regression/waiting.js';
 import { sweep } from '../support/sweep.js';
 
 /**
- * A stand-in engine that starts a child, writes both pids to the file named by its first argument
- * and waits for the file named by its second. The values arrive as arguments, never as code.
+ * A stand-in engine that starts a child, writes both pids to the file named by its first
+ * argument and waits for the file named by its second. Values arrive as arguments, never as code.
  */
 function jobEngineScript(): string {
   return [
@@ -50,7 +50,6 @@ function jobEngineScript(): string {
   ].join('\n');
 }
 
-/** The pids the stand-in engine wrote to [param file], or undefined before it has. */
 function pidsOf(file: string): { engine: number; child: number } | undefined {
   try {
     const written: unknown = JSON.parse(readFileSync(file, 'utf8'));
@@ -161,7 +160,6 @@ export function testTheHelperPutsThePriorityClassLimitOnItsJobs(): void {
   );
 }
 
-/** The pid a start through the helper names is the engine's own, not the helper's. */
 export async function testAStartThroughTheHelperNamesTheEnginesOwnPid(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -207,7 +205,6 @@ function helperNamingEveryJob(name: string): CompiledHelper {
   return new CompiledHelper('collision helper', 'gdharness-collision', fixed, { program: true });
 }
 
-/** A job name that is taken fails the start with the cause, and the engine never runs. */
 export async function testATakenJobNameFailsTheStartAndTheEngineNeverRuns(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -298,11 +295,9 @@ async function anEngineWithAProcessOfItsOwn(
 }
 
 /**
- * The job of an engine whose helper died gives up its name once the engine has gone, and what the
- * engine started runs on, as after an end its own helper saw. This process holds a copy of the job
- * that only a helper can close. A helper that takes the start over closes it. Where none can run as
- * the engine goes, the next helper this process runs closes it. Left open, the name stayed taken for
- * as long as this process ran, and a later engine given the same pid could not be started.
+ * The job of an engine whose helper died gives up its name once the engine has gone, and what it
+ * started runs on. A helper taking over closes this process's copy, else the next helper it runs.
+ * Left open, the name stays taken and a later engine given the same pid cannot start.
  */
 export async function testAJobNoHelperTookOverIsLetGoOnceItsEngineHasGone(): Promise<void> {
   if (process.platform !== 'win32') {
@@ -365,10 +360,8 @@ export async function testAJobNoHelperTookOverIsLetGoOnceItsEngineHasGone(): Pro
 }
 
 /**
- * The engine of a start whose helper died after making it, and before answering it, is ended by the
- * next helper this process runs where none could run as the helper died. The engine stays suspended
- * meanwhile. Without that it was left suspended, holding its job name, for as long as this process
- * ran.
+ * The engine of a start whose helper died before answering is ended by the next helper this
+ * process runs, and stays suspended meanwhile. Otherwise it stays suspended, holding its job name.
  */
 export async function testAnEngineMadeButNeverAnsweredIsEndedByTheNextHelper(): Promise<void> {
   if (process.platform !== 'win32') {
@@ -440,9 +433,8 @@ export async function testAnEngineMadeButNeverAnsweredIsEndedByTheNextHelper(): 
 }
 
 /**
- * A process that ran one start, whose helper died, waits before it ends until a helper has let go of
- * the ended engine's job, so what the engine started runs on. Its copy of the job can be closed only
- * while it lives. A process that ended at once killed what the engine left running.
+ * A process that ran one start, whose helper died, waits until a helper has let go of the ended
+ * engine's job, so what the engine started runs on. Its copy can be closed only while it lives.
  */
 export async function testAProcessEndingAfterItsRunWaitsForTheLetGo(): Promise<void> {
   if (process.platform !== 'win32') {
@@ -523,10 +515,9 @@ export async function testAProcessEndingAfterItsRunWaitsForTheLetGo(): Promise<v
 }
 
 /**
- * An engine's job gives up its name while the helper still holds the engine's process, whether that
- * helper started the engine or took it over from one that died. Windows hands a pid to a later
- * process once the last handle to its owner is closed, and a job name still taken then fails that
- * process's start.
+ * An engine's job gives up its name while the helper still holds the engine's process, whether it
+ * started the engine or took it over. Windows reuses a pid once the last handle to its owner closes,
+ * and a job name still taken then fails that process's start.
  */
 export async function testAnEnginesJobNameIsFreeBeforeItsPidCanBeGivenAgain(): Promise<void> {
   if (process.platform !== 'win32') {
@@ -633,8 +624,8 @@ function withAddedBefore(source: string, after: string, anchor: string, added: s
 
 /**
  * A helper told to take over a start whose engine has gone closes the served process's copy of that
- * engine's job and no other handle. The helper that died may have closed the copy already, and the
- * served process may hold something else under the copy's number since.
+ * engine's job and no other handle: the dead helper may have closed it, and the served process may
+ * hold something else under the copy's number.
  */
 export async function testAHelperTakingOverAnEndedStartClosesOnlyThatEnginesJob(): Promise<void> {
   if (process.platform !== 'win32') {
@@ -659,7 +650,6 @@ export async function testAHelperTakingOverAnEndedStartClosesOnlyThatEnginesJob(
   helper.stdout.on('data', (chunk: Buffer) => {
     said += chunk.toString('utf8');
   });
-  /** Has the helper take over the start [param id], whose job copy is said to be [param copy], and waits for its end. */
   const takenOver = async (id: string, copy: bigint): Promise<boolean> => {
     helper.stdin.write(`adopt ${id} ${String(gone)} -1 ${String(copy)}  0\n`);
     const ended = await answeredWithin(() => (said.includes(`ended ${id} 1\n`) ? true : undefined), 60_000);
@@ -711,9 +701,8 @@ export async function testAWholeExitCodeArrivesThroughAHeadlessStart(): Promise<
 }
 
 /**
- * A kept stand-in started by a launcher that then ends, by exiting or by being killed. The kept
- * process runs until [code]release[/code] exists, and starts a console child of its own as an
- * engine's tool would. Hands back what a test needs to look at it.
+ * A kept stand-in started by a launcher that then ends, by exiting or being killed.
+ * The kept process runs until [code]release[/code] exists and starts a console child as an engine's tool would.
  */
 async function startedKept(
   root: string,

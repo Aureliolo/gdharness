@@ -143,8 +143,7 @@ export function testAnEngineRunIsJudgedOnEverythingItPrinted(): void {
   );
 
   // A warning a case prints is judged as an error is, against its own declarations: Godot answers
-  // some refused changes with nothing else, and the run that printed this one passed while the root
-  // went on embedding windows for every later suite.
+  // some refused changes with nothing else.
   const refused =
     'Can\'t change "gui_embed_subwindows" while a child window is displayed. Consider hiding all child windows before changing this value.';
   const warnedRun = (body: readonly string[]): string =>
@@ -632,12 +631,6 @@ export function testAnEngineRunIsJudgedOnEverythingItPrinted(): void {
 }
 
 /**
- * A crash is read from the report Godot's crash handler printed rather than from the exit code: a
- * windowed engine on Windows that crashed this way exited 5, and the run was said to have called
- * quit(5). A crash inside the engine's report on its call queue overflowing is named as the
- * overflow, from the frames of the build that has them or from the line only that report prints.
- */
-/**
  * The judge names what went wrong where no reading of the handed suites reaches it: a suite the
  * engine ran unasked, a row tried again, a case the engine ended in, a line of a size that stalled
  * the reader, and a project error quoting the engine's leak report.
@@ -896,9 +889,8 @@ export function testACrashIsReadFromTheCrashHandlersReport(): void {
 }
 
 /**
- * A row gdUnit4 skips because its data does not fit the case fails the run. gdUnit4 prints the row
- * passed and then a report saying it was skipped, and a run with other cases passing beside it was
- * called passed. The lines are gdUnit4's own, captured from a real run of rows a function returned.
+ * A row gdUnit4 skips because its data does not fit the case fails the run.
+ * The lines are gdUnit4's own, captured from a real run of rows a function returned.
  */
 export function testARowSkippedForItsDataIsNoPass(): void {
   const clean = { code: 0, signal: null, ended: null };

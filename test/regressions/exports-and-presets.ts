@@ -30,10 +30,9 @@ import { reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
 /**
- * A release export leaves gdharness out: the runtime's autoload entry, its loader and the addons,
- * none of which does anything in a release build, while a debug export keeps them all and
- * `project.godot` is left as it was. A pack only, which needs no template. The debug one checks that
- * a template is there without using it, so the fixture's data folder holds empty ones.
+ * A release export leaves gdharness out: the runtime's autoload entry, its loader and the addons.
+ * A debug export keeps them all, and `project.godot` is left as it was. It makes a pack only, so no
+ * template is used, but the debug one checks one exists, so the fixture's data folder holds empty ones.
  */
 export function testAReleaseExportLeavesGdharnessOut(): void {
   const godotPath = resolveGodotPath();
@@ -279,10 +278,8 @@ export function testAnExportIsJudgedByTheFileItWrote(): void {
 
 /**
  * An export names its preset's absence before the engine is started.
- *
- * The engine refused a project with no export_presets.cfg by naming the file, never the preset, and
- * only after importing the project. A preset's options section can hold keys of its own, so a name
- * there must not be read as a preset's.
+ * The engine would name only export_presets.cfg, and only after importing. A name in a preset's
+ * options section must not be read as a preset's.
  */
 export function testAnExportOfAMissingPresetIsRefusedFirst(): void {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-presets-'));
@@ -311,9 +308,8 @@ export function testAnExportOfAMissingPresetIsRefusedFirst(): void {
 
 /**
  * A preset that bakes its shaders is exported by an editor drawing with its platform's renderer,
- * since a headless editor bakes none and says nothing. A game's export stalled 219 s at its first
- * start compiling them. The renderer is the preset's platform's, by the project's overrides and the
- * engine's own defaults for mobile and web, and Compatibility bakes nothing.
+ * since a headless editor bakes none and says nothing. The renderer comes from the project's overrides
+ * and the engine's defaults for mobile and web, and Compatibility bakes nothing.
  */
 export async function testABakingPresetIsExportedDrawn(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-baking-'));
@@ -472,11 +468,8 @@ export async function testASelfContainedEngineKeepsItsTemplates(): Promise<void>
 
 /**
  * A preset add_preset writes is one the engine's exporter takes, and the answer's word on export
- * templates is the one the export bears out.
- *
- * No tool wrote a preset, so a project without export_presets.cfg could not be exported at all, and
- * every refusal sent the caller to the editor's Export dialog. Linux on every host, because the
- * engine exports for any platform it has templates of and a Linux build needs no signing.
+ * templates is the one the export bears out. Linux on every host: the engine exports for any platform
+ * it has templates of, and a Linux build needs no signing.
  */
 export async function testAnAddedPresetExports(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -598,10 +591,9 @@ export async function testAnAddedPresetExports(): Promise<void> {
 }
 
 /**
- * A presets file saved before the editor named each platform's runnable preset in a section of its
- * own marks it with a key in the preset, which the editor still reads. Read from the section alone,
- * such a platform had nothing to run: a preset added for it took the place of the one it ran, and
- * removing that one passed the mark to nobody. Found by a probe on a game whose file is of that age.
+ * A presets file saved before the editor named each platform's runnable preset in its own section
+ * marks it with a key in the preset, which the editor still reads. Read from the section alone, such a
+ * platform had nothing to run, so a preset added for it replaced the one it ran.
  */
 export async function testAnOldPresetFileKeepsThePresetItRuns(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -680,18 +672,9 @@ export async function testAnOldPresetFileKeepsThePresetItRuns(): Promise<void> {
 }
 
 /**
- * project_export set_preset, remove_preset and run with pack.
- *
- * Found by probe 150: nothing could set a preset's export path, its filters or its platform's
- * options, nothing could take a preset out, and there was no export of the resources alone. The
- * option names are the exporter's own, read from an editor-mode engine on an empty project, so a
- * misspelt or foreign one is refused rather than written into a file the exporter ignores it in.
- *
- * Probe 151 of those ops found a value already held answered as changed, a missing icon written
- * without a word (the Windows export then fails on an invalid icon path), and a new preset written
- * with two of its options. An exporter lists an option only while the others show it, so the list
- * is read with the preset's own options and the asked ones applied. A secret such as a signing
- * password goes where the editor keeps it, numbered with the preset, and never into an answer.
+ * project_export set_preset, remove_preset and run with pack. Option names are the exporter's own,
+ * read from an editor-mode engine, so a misspelt or foreign one is refused. An exporter lists an option
+ * only while the others show it. A secret such as a signing password never goes into an answer.
  */
 export async function testAPresetIsSetRemovedAndPacked(): Promise<void> {
   const godotPath = resolveGodotPath();
