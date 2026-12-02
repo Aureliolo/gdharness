@@ -22,18 +22,9 @@ import { cameTrue } from '../support/regression/stand-in-engines.js';
 import { delay } from '../support/regression/waiting.js';
 
 /**
- * A command line is read the way the engine reads its own, on both platforms' spellings.
- *
- * The spellings held:
- * - Windows quotes what has spaces in it and `ps` quotes nothing, so a project directory with a
- *   space in its name arrives as one word on the one and two on the other
- * - `--path` may be last or followed by another flag or a scene
- * - `-e` and `--editor` are both the editor
- * - the process table is `pid ppid command` with whatever leading space the platform pads with, a
- *   header or a blank line to be skipped, and a command that may be empty.
- *
- * Nothing under `andChildren` is right unless this is, and the engine tier would only show it on
- * the platform it happened to run on.
+ * A command line is read the way the engine reads its own, on both platforms' spellings: quoted or
+ * unquoted directories with spaces, `--path` last or followed by a flag or scene, `-e` and `--editor`,
+ * and a process table with padded lines, headers, blanks and empty commands.
  */
 export function testACommandLineIsReadTheWayTheEngineReadsIt(): void {
   const windows = readCommandLine(
@@ -66,8 +57,7 @@ export function testACommandLineIsReadTheWayTheEngineReadsIt(): void {
   });
   assert.equal(readCommandLine('godot -e --path /p').editor, true);
   assert.equal(readCommandLine('godot --editor --path /p').editor, true);
-  // After `--` or `++` every word is the game's: the engine hands them to OS.get_cmdline_user_args()
-  // and reads none of them, so neither of these is an editor.
+  // After `--` or `++` every word is the game's: the engine reads none of them, so neither is an editor.
   assert.equal(readCommandLine('godot --path /p -- --editor').editor, false);
   assert.equal(readCommandLine('godot --path /p ++ -e').editor, false);
   assert.deepEqual(readCommandLine('node script.js'), {
@@ -82,8 +72,7 @@ export function testACommandLineIsReadTheWayTheEngineReadsIt(): void {
     null,
     'a --path with nothing after it names nothing',
   );
-  // A scene given by a plain path after the directory is the engine's argument, not part of the
-  // directory, whether Windows quoted the directory or not.
+  // A scene given by a plain path after the directory is the engine's argument, not part of the directory.
   assert.equal(
     readCommandLine('godot.exe --path "C:\\my game" scenes/main.tscn').projectPath,
     'C:\\my game',
@@ -100,7 +89,6 @@ export function testACommandLineIsReadTheWayTheEngineReadsIt(): void {
     '/home/me/My Project',
     'an unquoted list still runs on across a space to the scene',
   );
-  // A relative directory names no project, since the folder the process started in is not on the line.
   for (const given of ['.', '..', 'game', 'my game', './game', '..\\game']) {
     assert.equal(
       readCommandLine(`godot -e --path ${given}`).projectPath,
@@ -137,15 +125,13 @@ export function testACommandLineIsReadTheWayTheEngineReadsIt(): void {
       [201, { parent: 200, command: '' }],
     ],
   );
-  // A tree of a wrapper, its engine, a worker and the worker's helper, beside a stranger.
   const tree = parseProcessTable(
     ['10 1 wrapper', '11 10 engine', '12 11 worker', '13 12 helper', '20 1 stranger'].join('\n'),
   );
   assert.deepEqual(descendantsIn(tree, 10), [11, 12, 13]);
   assert.deepEqual(descendantsIn(tree, 12), [13]);
   assert.deepEqual(descendantsIn(tree, 20), []);
-  // The console host a hidden console program is given is listed as its child, written the way
-  // Windows lists it. A program of the same name anywhere else is a child like any other.
+  // The console host a hidden console program is given is listed as its child, as Windows lists it.
   const systemRoot = process.env['SystemRoot'] ?? 'C:\\Windows';
   const hosted = parseProcessTable(
     [
@@ -173,11 +159,8 @@ export function testACommandLineIsReadTheWayTheEngineReadsIt(): void {
     'a chain that never reaches the root ends where the tree does',
   );
 
-  // A listing that says when each began, as the Windows one does, and a link that is to a number
-  // rather than to a process: 30 was left behind by whatever held 10 before this wrapper did, and
-  // began before the wrapper, which no child of it could have. The positive is the engine, which
-  // began after the wrapper and is still its child. A process the system would not date is
-  // linked by its number alone.
+  // A listing that says when each began, as Windows does, and a link to a number rather than a process:
+  // 30 began before the wrapper, so it is no child of it. A process the system would not date is linked by number.
   const dated = parseProcessTable(
     [
       '10 1 1000 wrapper',
@@ -210,10 +193,8 @@ export function testACommandLineIsReadTheWayTheEngineReadsIt(): void {
     'and a chain up through a stale link stops at the process that was really there',
   );
 
-  // The wrapper gone, as a run's process is once the run is over: the listing has no start of its
-  // own to hold the links against, so the one the caller knows is used, and the orphan of the
-  // earlier 10 is refused as it was while the wrapper lived. Without one there is nothing to judge
-  // by, and every link to the number stands.
+  // The wrapper gone, as after a run: the listing has no start to hold the links against, so the caller's
+  // is used. Without one every link to the number stands.
   const gone = new Map([...dated].filter(([pid]) => pid !== 10));
   assert.deepEqual(
     descendantsIn(gone, 10, 1000),
@@ -226,8 +207,7 @@ export function testACommandLineIsReadTheWayTheEngineReadsIt(): void {
     [11, 40, 12],
     "a parent still listed is held to its own start, not the caller's",
   );
-  // What the server hands in for a run: when its start was asked for, and nothing for a run found
-  // rather than started, whose processes can be older than the moment it was found.
+  // What the server hands in: when the run's start was asked for, and nothing for a run found, not started.
   assert.deepEqual(
     [beganBy({ startedAt: 1000 }), beganBy({ startedAt: 1000, startedAtFound: true })],
     [1000, undefined],
@@ -236,14 +216,8 @@ export function testACommandLineIsReadTheWayTheEngineReadsIt(): void {
 }
 
 /**
- * A command line with a character outside ASCII is listed as it is.
- *
- * Every check that identifies an engine by its command line compares it against a project path
- * or an engine path, and a path with an umlaut in it is an ordinary path. Windows PowerShell
- * writes a pipe in the console's code page, so read as UTF-8 here `Müller` arrived as `M�ller`
- * and nothing matched: a worker under a project at such a path was nobody's, and a run record
- * naming one read as a process that had gone. Both readers ask the platform for UTF-8 now, and
- * this holds it on every platform for a process started with that argument.
+ * A command line with a character outside ASCII is listed as it is. Windows PowerShell writes a pipe in
+ * the console's code page, so a path such as `Müller` must be asked for as UTF-8 to match.
  */
 export async function testACommandLineOutsideAsciiIsListedWhole(): Promise<void> {
   const named = 'Müller-ß-€';
@@ -272,14 +246,8 @@ export async function testACommandLineOutsideAsciiIsListedWhole(): Promise<void>
 }
 
 /**
- * The process table read from the kernel says what WMI says about the same processes.
- *
- * Every check that judges a parent link, a start or a command line on Windows was written against
- * WMI's answers, and reads the kernel's table instead: a start a millisecond off is a recorded run
- * refused as another process, and a parent read from the wrong field is a stop that ends nothing. So
- * this process and a child it starts are read both ways and compared field by field, the processor
- * time against Node's own, and the child's exit code through the handle the table holds, the way a
- * game's successor is followed.
+ * The process table read from the kernel says what WMI says about the same processes. This process and
+ * a child are read both ways and compared field by field, since the checks were written against WMI.
  */
 export async function testTheProcessTableAgreesWithWmi(): Promise<void> {
   if (process.platform !== 'win32') {
@@ -288,8 +256,7 @@ export async function testTheProcessTableAgreesWithWmi(): Promise<void> {
   }
   const probe = spawnHidden(
     process.execPath,
-    // Ended when told rather than on a timer: the first listing compiles the table, and a probe given
-    // four seconds had gone by the time its start was asked for.
+    // Ended when told rather than on a timer: the first listing compiles the table and can be slow.
     ['-e', "process.stdin.once('data', () => process.exit(7))", '--', 'table-probe'],
     { stdio: ['pipe', 'ignore', 'ignore'] },
   );
@@ -359,8 +326,7 @@ export async function testTheProcessTableAgreesWithWmi(): Promise<void> {
       probe.pid,
       `the child is held and followed: ${JSON.stringify(followed)}`,
     );
-    // Told to end once the holder has had time to start waiting: a probe told at once ended before
-    // the holder read which child to wait on, and a holder that never waited read its code anyway.
+    // Told to end once the holder has had time to start waiting, so it reads which child to wait on.
     await delay(2000);
     probe.stdin.write('end\n');
     assert.deepEqual(await followed.ended, { code: 7 }, 'and its exit code is read through the held handle');
@@ -370,16 +336,9 @@ export async function testTheProcessTableAgreesWithWmi(): Promise<void> {
 }
 
 /**
- * A process's children are listed while it lives, and on POSIX not after: the reason a stop asked
- * to end them lists them before ending the run.
- *
- * The listing is a thing the platform has to supply, and its absence would otherwise be a stop
- * that quietly ends nothing, so an answer is required of every platform. The second half is the
- * claim the ordering in `handleStopProject` rests on, measured rather than reasoned: a parent
- * started here with a child of its own is ended, and the child is asked for again. POSIX hands an
- * orphan to init, so the listing under the dead parent is empty. Windows keeps the dead parent's
- * number on the child, so the listing still names it there, which is why the ordering is written
- * for the platform that forgets rather than the one that remembers.
+ * A process's children are listed while it lives, and on POSIX not after: `handleStopProject` lists them
+ * before ending the run because POSIX hands an orphan to init, while Windows keeps the dead parent's
+ * number on the child.
  */
 export async function testChildrenAreListedWhileTheParentLives(): Promise<void> {
   const descendantsNow = async (pid: number, since?: number): Promise<number[] | undefined> => {
@@ -395,10 +354,8 @@ export async function testChildrenAreListedWhileTheParentLives(): Promise<void> 
       `this platform has to list a process's children, and did not: ${whyTheProcessTreeFailed() ?? 'no reason recorded'}`,
     );
     assert.ok(listed.includes(probe.pid), `the child just spawned is listed: ${JSON.stringify(listed)}`);
-    // Windows keeps a dead parent's number on its orphans, so its listing has to say when each
-    // process began or a link cannot be told from a number that came round: required of the
-    // platform rather than assumed, since a listing without times would keep every link and the
-    // guard on them would be quietly gone.
+    // Windows keeps a dead parent's number on its orphans, so its listing must say when each process
+    // began, or a link cannot be told from a reused number.
     if (process.platform === 'win32') {
       const tree = await processTree();
       const dated = tree?.get(probe.pid)?.startedAt;
@@ -416,9 +373,8 @@ export async function testChildrenAreListedWhileTheParentLives(): Promise<void> 
     probe.kill();
   }
 
-  // The grandchild is started detached, the way a game starts a worker: a child Node keeps in its
-  // job object on Windows dies with its parent, which is Node's doing and not the platform's, and
-  // what is measured here is what the platform does with an orphan.
+  // Started detached, as a game starts a worker: a Node child in a Windows job object dies with its
+  // parent, which is not what the platform does with an orphan.
   const parent = spawnHidden(
     process.execPath,
     [
@@ -448,8 +404,7 @@ export async function testChildrenAreListedWhileTheParentLives(): Promise<void> 
     assert.ok(child > 0 && alive(child), 'the grandchild is there to be listed');
     const alive_ = await descendantsNow(parent.pid);
     assert.deepEqual(alive_, [child], `listed under the living parent: ${JSON.stringify(alive_)}`);
-    // Read while it lives, as a run's start is known after it ends: once gone, an orphan of an
-    // earlier holder of its number is listed under it too unless held to when it began.
+    // Read while it lives: once gone, an orphan of an earlier holder of its number is listed under it too.
     const began = (await processTree())?.get(parent.pid)?.startedAt;
 
     parent.kill();
@@ -478,18 +433,13 @@ export async function testChildrenAreListedWhileTheParentLives(): Promise<void> 
 }
 
 /**
- * Processor time is read off whichever clock `ps` felt like printing.
- *
- * It prints `MM:SS` for a young process, `HH:MM:SS` once it has been going an hour, and
- * `DD-HH:MM:SS` after a day, so a reader that assumes one shape is wrong about the other two, and
- * wrong in the direction that matters: a long run is the one somebody is asking about.
+ * Processor time is read off whichever clock `ps` prints: `MM:SS`, `HH:MM:SS` or `DD-HH:MM:SS`.
  */
 export function testProcessorTimeIsReadOffEveryClockFormat(): void {
   assert.equal(secondsFromClock('00:12'), 12);
   assert.equal(secondsFromClock('01:02:03'), 3723);
   assert.equal(secondsFromClock('2-03:04:05'), 2 * 86_400 + 3 * 3600 + 4 * 60 + 5);
-  // Nothing to report reads as nothing rather than as zero, which would say a live process had
-  // used no processor time at all.
+  // Nothing to report reads as nothing, not zero, which would say a live process used no processor time.
   assert.equal(secondsFromClock(''), undefined);
   assert.equal(secondsFromClock('not a clock'), undefined);
   for (const printed of ['-', ':', '-:', '1-', ':12', '1:2:3:4', ' ', '1:-2', '0:1e1']) {
@@ -507,11 +457,8 @@ export function testProcessorTimeIsReadOffEveryClockFormat(): void {
 }
 
 /**
- * A pid's processor seconds are read one way for one pid or many, to the tenth of a second.
- *
- * `ps` prints whole seconds where `/proc` counts ticks, so a process that has used 400 ms read as
- * zero. A pid that has gone is left out of the answer, never read as zero, and never costs the
- * others theirs.
+ * A pid's processor seconds are read one way for one pid or many, to the tenth of a second. A pid
+ * that has gone is left out, never read as zero.
  */
 export async function testProcessorSecondsAreReadOneWay(): Promise<void> {
   const child = spawnHidden(
