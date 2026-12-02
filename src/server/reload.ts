@@ -16,6 +16,7 @@ import {
   scriptsDeclaring,
   scriptsNaming,
 } from '../class-cache.js';
+import { cacheFingerprint, scriptsFingerprint } from '../class-fingerprint.js';
 import { readClassNote, updateClassNote } from '../class-note.js';
 import { errorMessage } from '../errors.js';
 import type { LogEntry } from '../game-log.js';
@@ -545,6 +546,15 @@ async function rebuildClassCacheFromDisk(server: GodotServer, projectPath: strin
   const before = await cachedClassesAsync(projectPath);
   const writtenBefore = cacheWrittenAt(projectPath);
   const noted = readClassNote(projectPath);
+  // Read before the engine starts, so a script written during the rebuild differs next time.
+  const scripts = await scriptsFingerprint(projectPath);
+  if (
+    before !== null &&
+    noted?.rebuiltFrom?.scripts === scripts &&
+    noted.rebuiltFrom.cache === (await cacheFingerprint(projectPath))
+  ) {
+    return unchangedRebuild(before);
+  }
   const rebuilt = await headlessOperation(server, REFRESH_CLASS_CACHE, {}, projectPath);
   if (!rebuilt.ok) {
     return rebuilt;
@@ -565,9 +575,11 @@ async function rebuildClassCacheFromDisk(server: GodotServer, projectPath: strin
   // The note as it stands now, not as it was read before the rebuild: a call that wrote it
   // meanwhile keeps its change.
   const editorPid = server.godotBridge.getStatus().editorPid ?? null;
+  const rebuiltFrom = { scripts, cache: await cacheFingerprint(projectPath) };
   await updateClassNote(projectPath, (current) => ({
     ...current,
     rebuiltWith: [...after.keys()].toSorted(),
+    rebuiltFrom,
     ...(seenLosing ? { shortListEditorPid: editorPid } : {}),
   }));
   const notes = [
@@ -583,6 +595,25 @@ async function rebuildClassCacheFromDisk(server: GodotServer, projectPath: strin
       ...answered.payload,
       lostSinceLastRebuild: lost,
       note: notes.join(' '),
+    },
+  };
+}
+
+/**
+ * The answer of a rebuild that found nothing new, for files and a cache the last rebuild already
+ * read. It starts no engine, and says so, so that a caller can tell it from one that ran.
+ */
+function unchangedRebuild(listed: ReadonlyMap<string, string>): HeadlessOutcome {
+  return {
+    ok: true,
+    messages: [],
+    payload: {
+      path: 'res://.godot/global_script_class_cache.cfg',
+      classes: listed.size,
+      added: [],
+      removed: [],
+      changed: [],
+      rebuildSkipped: true,
     },
   };
 }
