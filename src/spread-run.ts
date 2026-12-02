@@ -1,14 +1,7 @@
 /**
- * `gdharness spread`: a bench's runs played by several engines at once, and gathered back whole.
- *
- * The bench is a scene whose arms ask GdhShare (addons/gdharness_tests/share.gd) for their
- * outcomes. Each worker engine plays every Nth run of every arm and leaves what each run answered.
- * Once every worker has played its whole share, one more engine runs the scene to gather, and that
- * engine's output, the bench's table, is printed. A worker that failed, played a share other than
- * its own, or went another way through the arms than the rest fails the run before anything is
- * gathered, since a table over some of the runs reads like a table over all of them. Every engine
- * holds one of the machine's engine slots, as `gdharness test`'s do. docs/spread.md describes it
- * for the games.
+ * `gdharness spread`: a bench's runs played by several engines at once, then gathered by one more.
+ * A worker that failed, played another share, or took another path through the arms fails the run
+ * before gathering, since a partial table reads like a whole one. See docs/spread.md.
  */
 
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
@@ -45,9 +38,7 @@ import { type EngineEnd, exitNamed, readRun, versionFault } from './suite-judge.
 const SHARE = '--gdh-share=';
 const GATHER = '--gdh-share-gather=';
 const INTO = '--gdh-share-dir=';
-/** What a worker prints as it plays, `<arm> <played> of <share> runs`. */
 const PROGRESS = /^gdharness share: (.+) (\d+) of (\d+) runs$/gm;
-/** How often a run says how far its workers have got, between the lines saying one has finished. */
 const PROGRESS_EVERY_MS = 60_000;
 
 const VALUED = new Set([
@@ -63,9 +54,7 @@ const VALUED = new Set([
 
 interface SpreadOptions {
   readonly projectPath: string;
-  /** The bench's scene, as a `res://` path. */
   readonly scene: string;
-  /** How many workers, or null for as many as the machine has room for. */
   readonly workers: number | null;
   readonly slotsDirectory: string | null;
   readonly slotCount: number | null;
@@ -74,18 +63,15 @@ interface SpreadOptions {
   readonly godotPath: string | null;
   readonly godotVersion: string | null;
   readonly cores: number | null;
-  /** What follows `--`, handed to every engine of the run as the bench's own arguments. */
   readonly benchArguments: readonly string[];
 }
 
-/** One arm as a worker's line says it played it. */
 export interface ArmPlayed {
   readonly arm: string;
   readonly runs: number;
   readonly played: number;
 }
 
-/** [param args], everything after `spread`, read into options. Relative paths are read from [param cwd]. */
 export function spreadOptionsOf(args: readonly string[], cwd: string): SpreadOptions {
   const dashes = args.indexOf('--');
   const own = dashes === -1 ? args : args.slice(0, dashes);
@@ -113,7 +99,6 @@ export function spreadOptionsOf(args: readonly string[], cwd: string): SpreadOpt
   };
 }
 
-/** Splits [param own] into the value each valued option takes and what is left over. */
 function ownFlagsOf(own: readonly string[]): { valued: Map<string, string>; positional: string[] } {
   const valued = new Map<string, string>();
   const positional: string[] = [];
@@ -135,7 +120,6 @@ function ownFlagsOf(own: readonly string[]): { valued: Map<string, string>; posi
   return { valued, positional };
 }
 
-/** The project and the bench's scene [param positional] names, which must both exist. */
 function projectAndSceneOf(
   positional: readonly string[],
   cwd: string,
@@ -163,7 +147,6 @@ function projectAndSceneOf(
   return { projectPath, scene };
 }
 
-/** The arms a worker's [param text], one JSON line each, says it played. Null for a line it cannot read. */
 export function armsPlayed(text: string): ArmPlayed[] | null {
   const arms: ArmPlayed[] = [];
   for (const line of text.split(/\r?\n/)) {
@@ -190,16 +173,11 @@ export function armsPlayed(text: string): ArmPlayed[] | null {
   return arms;
 }
 
-/** How many of [param runs] runs the worker at [param index] of [param workers] plays. */
 export function shareOf(runs: number, index: number, workers: number): number {
   return index >= runs ? 0 : Math.ceil((runs - index) / workers);
 }
 
-/**
- * What is wrong with the arms each worker says it played, [param played] in worker order: a worker
- * that played no arm, played a share other than its own, or went another way through the arms than
- * worker 0. Empty when every worker played its own share of the same arms.
- */
+/** Faults in the arms each worker played, in worker order: none, another share, or another path than worker 0. */
 export function shareFaults(played: ReadonlyArray<readonly ArmPlayed[] | null>): string[] {
   const faults: string[] = [];
   const workers = played.length;
@@ -240,7 +218,6 @@ export function shareFaults(played: ReadonlyArray<readonly ArmPlayed[] | null>):
   return faults;
 }
 
-/** What one engine of the run left behind. */
 export interface EngineLeft {
   readonly name: string;
   readonly log: string;
@@ -248,7 +225,6 @@ export interface EngineLeft {
   readonly seconds: number;
 }
 
-/** Plays [param options]'s bench with the engine at [param godotPath]. Answers the exit code. */
 export async function runSpreadCommand(options: SpreadOptions, godotPath: string): Promise<number> {
   if (!existsSync(join(options.projectPath, SHARE_SCRIPT))) {
     throw new EngineUsageError(
@@ -357,12 +333,10 @@ export async function runSpreadCommand(options: SpreadOptions, godotPath: string
   }
 }
 
-/** The arms a worker left in [param file], none when it left no file, or null for a line that cannot be read. */
 function armsInFile(file: string): ArmPlayed[] | null {
   return existsSync(file) ? armsPlayed(readFileSync(file, 'utf8')) : [];
 }
 
-/** The workers the run uses: the number asked for, or as many as the machine has room for. */
 function workerCountFor(options: SpreadOptions, slotCount: number): number {
   if (options.workers !== null) {
     console.log(`${options.scene} over ${plural(options.workers, 'worker')}.`);
@@ -376,7 +350,6 @@ function workerCountFor(options: SpreadOptions, slotCount: number): number {
   return room.engines;
 }
 
-/** One engine of the run, the scene with [param benchArguments], in a slot of its own. */
 async function enginePlayed(
   launch: EngineLaunch,
   slots: EngineSlots,
@@ -409,7 +382,6 @@ async function enginePlayed(
   }
 }
 
-/** What is wrong with how [param engine] ended and what it printed, each naming the engine. */
 export function engineFaults(engine: EngineLeft, godotVersion: string | null): string[] {
   const faults: string[] = [];
   const { code, ended } = engine.end;
@@ -441,7 +413,6 @@ export function engineFaults(engine: EngineLeft, godotVersion: string | null): s
   return faults;
 }
 
-/** How far each worker whose log is at [param logs] has got, by the last progress line it printed. */
 export function progressOf(logs: readonly string[]): string {
   const each = logs.map((log, index) => {
     const text = existsSync(log) ? readLog(log) : '';

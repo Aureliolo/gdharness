@@ -22,13 +22,8 @@ import { mendBeforeStart, programArgumentsOf } from './uid-cache.js';
 
 /**
  * The one way this package and its tests start a process, so every one starts with no window.
- * A process on a desktop of its own is started by a helper, which `spawnOnDesktop` in `desktop.ts`
- * starts here: Node cannot name a desktop. *
- * A process with no console, which this server is under a harness and a gate run is when detached,
- * gives every console program it starts a console window of its own on the desktop in use: a gate
- * run detached after a push opened about twenty Godot console windows on the screen of the person
- * at the machine. `windowsHide` is what keeps them off it, and it is set here rather than left to
- * each call to remember. A regression refuses `child_process` and `Bun.spawn` anywhere else.
+ * A process with no console gives each console program it starts a console window, which
+ * `windowsHide` prevents. A regression refuses `child_process` and `Bun.spawn` elsewhere.
  */
 
 export type {
@@ -38,22 +33,14 @@ export type {
   SpawnSyncReturns,
 } from 'node:child_process';
 
-/**
- * A process some other process started, which its starter reports on: a start through the desktop
- * helper, whose events and streams `desktop-process.ts` fills in.
- */
+/** A process some other process started and reports on, filled in by `desktop-process.ts`. */
 export class RelayedChild extends ChildProcess {}
 
-/** A child that was never started: no pid and no streams, for the answer to a start that could not be made. */
 export function unstartedChild(): ChildProcess {
   return new ChildProcess();
 }
 
-/**
- * Sets the uid cache and the class list of the project a start names right. Only the program's
- * arguments before a bare `--` are its own: what follows belongs to the game, whose `--path` is no
- * project of ours.
- */
+/** Only the arguments before a bare `--` are the program's own. What follows belongs to the game. */
 function mendProjectOf(command: string, args: readonly string[], cwd: string | URL | undefined): void {
   const own = programArgumentsOf(command, args);
   const end = own.indexOf('--');
@@ -63,7 +50,6 @@ function mendProjectOf(command: string, args: readonly string[], cwd: string | U
 type Stdio = StdioNull | StdioPipe;
 type Piped<S extends Stdio, Stream> = S extends StdioPipe ? Stream : null;
 
-/** A child with no window, typed by which of its streams are piped, as Node's own `spawn` is. */
 export function spawnHidden<I extends Stdio, O extends Stdio, E extends Stdio>(
   command: string,
   args: readonly string[],
@@ -85,9 +71,8 @@ export function spawnHidden(
 }
 
 /**
- * A game, whose window is what it is run for: Windows applies the hiding flag to the first window a
- * program shows as well as to its console, so hiding the start would hide the game. The keeper
- * starts it detached, which gives a console program no console at all.
+ * A game, whose window is what it is run for. Windows applies the hiding flag to the first window
+ * as well as the console, so hiding would hide the game.
  */
 export function spawnShown(
   command: string,
@@ -98,7 +83,6 @@ export function spawnShown(
   return spawn(command, [...args], { ...options, windowsHide: false });
 }
 
-/** What a hidden child printed, as text. A failure rejects with what it printed attached. */
 export function runHidden(
   command: string,
   args: readonly string[],
@@ -122,7 +106,6 @@ export function runHidden(
   });
 }
 
-/** What a hidden child printed, waited for. It throws as `execFileSync` does when the child fails. */
 export function runSyncHidden(
   command: string,
   args: readonly string[],
@@ -132,7 +115,6 @@ export function runSyncHidden(
   return execFileSync(command, [...args], { ...options, windowsHide: true });
 }
 
-/** A hidden child run to its end before this returns, typed by its encoding as `spawnSync` is. */
 export function spawnSyncHidden(
   command: string,
   args: readonly string[],

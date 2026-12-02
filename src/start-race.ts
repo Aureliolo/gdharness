@@ -1,51 +1,35 @@
 /**
- * Which engine deaths are a start that a second start would not repeat. Apart from `engine-run.ts`
- * because every start path reads the same rule, and it loads little else.
+ * Which engine deaths are a start that a second start would not repeat. Kept apart from
+ * `engine-run.ts` so every start path reads one rule and it loads little else.
  */
 
 import { CONTROL_SEQUENCE } from './game-log.js';
 
-/** How many times an engine that crashes as it starts is started in all. */
 export const ENGINE_STARTS = 3;
-/** The wait before the second start, doubled before each one after it. */
 export const START_RETRY_MS = 500;
 
-/**
- * How long after its start an engine can still be told to have died as it started. Windows takes
- * seconds to report a crash on a loaded machine, and an engine that ran for longer reached its
- * project.
- */
+/** Windows can take seconds to report a crash on a loaded machine. An engine that ran longer reached its project. */
 export const START_WINDOW_MS = 30_000;
 
 /** The Windows status of a console closed or sent Ctrl+C, which ends a process without a fault. */
 export const CONSOLE_CLOSED = 0xc000013a;
 
-/**
- * The Windows statuses that end an engine for a reason a second start would meet again: its console
- * closed or Ctrl+C, and a library it needs that is not there.
- */
+/** Statuses a second start would meet again: console closed or Ctrl+C, and a missing library. */
 const NOT_A_START_RACE = new Set([CONSOLE_CLOSED, 0xc0000135]);
 
 /**
- * The status Godot's input library hook raises on a start it races: the hook answers a null
- * procedure address for a few instructions while a worker of the library, started on load, calls
- * through it. The race is in the engine's constructor, before the project is read.
+ * Raised by Godot's input library hook while a worker thread calls through its null procedure
+ * address. The race is in the engine's constructor, before the project is read.
  */
 const START_RACE = 0xc06d007f;
 
-/**
- * The line Godot prints first, as `Main::print_header` writes it: its name, version, the build's
- * time when it has one, and its address. The colour codes of the rich form are stripped before this
- * is matched.
- */
+/** The line Godot prints first, as `Main::print_header` writes it. Colour codes are stripped before matching. */
 export const ENGINE_BANNER =
   /^Godot Engine v\d+\.\d+(?:\.\d+)?\.[a-z]+\d*(?:\.[\w-]+)* (?:\(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC\) )?- https:\/\/godotengine\.org$/;
 
 /**
- * The lines of an engine's output file [param text], the one reading of "printed nothing" and
- * "the banner alone" for every start that reads a file. Colour codes are dropped and so are empty
- * lines, but any byte at all is output: a file of blank lines alone answers one line that is no
- * banner, since only a file with no byte is silent.
+ * The one reading of "printed nothing" and "the banner alone". Colour codes and empty lines are
+ * dropped, but a file of blank lines alone answers one line, since only a file with no byte is silent.
  */
 export function linesAsPrinted(text: string): string[] {
   const lines = text
@@ -56,13 +40,9 @@ export function linesAsPrinted(text: string): string[] {
 }
 
 /**
- * Whether an engine that exited with [param code], and that nothing here ended, died as it started.
- * [param printed] is the lines it printed, without the empty ones.
- *
- * A Windows exception status before a line counts, and for the status of the race the banner alone
- * does too, since the engine's other threads run on while Windows reports the crash. The banner
- * comes once the engine is past its constructor, so any other exception status after it may be a
- * fault in the project's own start, which a second start meets again.
+ * A Windows exception status before any line counts. For the race's status the banner alone
+ * counts too, since other threads run on while Windows reports. Any other status after the banner
+ * may be a fault in the project's own start, which a second start meets again.
  */
 export function diedAsItStarted(code: number | null, printed: readonly string[]): boolean {
   if (code === null || code >>> 0 < 0xc0000000 || NOT_A_START_RACE.has(code >>> 0)) {

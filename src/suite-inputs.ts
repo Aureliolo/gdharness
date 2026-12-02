@@ -1,17 +1,8 @@
 /**
- * What a suite's verdict depended on, read from what its engine recorded loading, so a run asked for
- * the changed suites alone can leave out a suite that passed on exactly those inputs as they stand
- * now.
- *
- * Reading the scripts alone cannot say it: every game names `res://tests/` in `project.godot` and
- * `res://` somewhere in a test, so following every path a file names reaches the whole project from
- * every suite. The runner records instead ([GdhReached] in `listed.gd`), and a suite's inputs are
- * its own script, the autoloads and what it loaded, followed only along what compiles with a script
- * (its preloads, its base, the classes it names), what it loads by a path it names, and what a scene
- * or resource names. The inputs also include what the cache held as it began, for a suite reaching a
- * load by a computed path, held to where that path is known to begin. A file a script reads or a
- * folder it lists by a literal or constant path is an input too. One read or listed by a path worked
- * out at run time makes every file in the project one, since nothing records those.
+ * What a suite's verdict depended on, read from what its engine recorded loading, so a run of the
+ * changed suites can skip a suite that passed on exactly these inputs. Reading scripts alone cannot
+ * say, since every game names `res://` somewhere and the whole project would follow. A read or
+ * listing by a path worked out at run time makes every file an input, since nothing records it.
  */
 
 import { createHash } from 'node:crypto';
@@ -28,114 +19,71 @@ import { parseProjectGodot } from './resources.js';
 import { autoloadPaths } from './setup.js';
 import type { ProjectScripts } from './suite-plan.js';
 
-/** The input standing for every file in the project, for a suite reaching a computed file read. */
 export const EVERY_FILE = 'res://';
 
-/**
- * The input standing for the name of every file and folder in the project, for a suite reaching a
- * check for a file or a listing by a computed path, which reads no file's content.
- */
 export const EVERY_NAME = 'names:';
 
 /**
- * The mark of a load by a path worked out at run time, which the cache can answer without a loader
- * being asked, so nothing records it: a suite reaching one depends on what the cache held as it
- * began. Followed by the start the path is known to have (`"res://sound/" + take`), or by nothing
- * when it could be anywhere. Never a path, so it is never read and never an input itself.
+ * The mark of a load by a computed path, which the cache can answer without asking a loader, so
+ * nothing records it. Followed by the start the path is known to have, or nothing. Never an input.
  */
 const CACHE_HELD = 'cache:';
 
-/**
- * The mark before a folder read whole, every file under it: what a script reading a path joined onto
- * that folder at run time may have read.
- */
+/** The mark before a folder read whole: a script may have read any path joined onto it. */
 const TREE = 'tree:';
 
-/** What stands for the content of a file that is there and cannot be opened. Never a digest. */
 const UNOPENED = 'unopened';
 
-/**
- * How far a file's time can read behind the moment it was written. Windows and Linux stamp files
- * from a clock that moves once a tick, up to about 16 ms, so a write just after a run began can
- * carry a time from before it.
- */
+/** Windows and Linux stamp files from a clock that ticks up to about 16 ms, so a write just after a run began can carry an earlier time. */
 export const FILE_TIME_LAG_MS = 50;
 
-/** A suite that passed, with what its verdict depended on and their print as they stood then. */
 export interface PassedSuite {
   readonly print: string;
   readonly inputs: readonly string[];
 }
 
-/** A path a text resource names: in quotes, where it may hold a space, or bare up to a delimiter. */
 const RES_LITERAL = /"(res:\/\/[^"\r\n]*)"|'(res:\/\/[^'\r\n]*)'|(res:\/\/[^"'\s)\]<>]*)/g;
-/** A path in a binary resource, which is stored as plain text between bytes that are not part of it. */
 const BINARY_RES_LITERAL = /res:\/\/[\w./-]+/g;
 const PRELOAD = /\bpreload\(/g;
-/**
- * A call reading a file or listing a folder by the path it is given, up to the start of that path.
- * `ResourceLoader.load` is left out: see [constant RESOURCE_LOAD].
- */
+/** `ResourceLoader.load` is left out: see [constant RESOURCE_LOAD]. */
 const FILE_READ =
   /(?:\b(?:FileAccess\.(?:open\w*|get_file_as_string|get_file_as_bytes|file_exists|get_md5|get_sha256|get_modified_time|get_size)|DirAccess\.(?:open|get_files_at|get_directories_at|dir_exists_absolute)|ResourceLoader\.(?:list_directory|exists)|Image\.load_from_file)|(?<!\bResourceLoader)\.(?:load|load_from_file|change_dir|open|load_dynamic_font|append_from_file))\(/g;
-/** A call of [constant FILE_READ] whose answer depends on which files and folders exist alone. */
 const NAMES_READ =
   /^(?:FileAccess\.file_exists|DirAccess\.(?:open|get_files_at|get_directories_at|dir_exists_absolute)|ResourceLoader\.(?:list_directory|exists)|\.change_dir)\($/;
 /**
- * A load through the resource loaders, up to the start of its path. One the cache answers asks no
- * loader, so the recorder misses it whenever another suite of the engine already holds the resource:
- * gdUnit4 loads every suite of an engine before the first runs, with all they preload. One by a path
- * the script names is followed like a preload. One by a computed path is [constant CACHE_HELD].
+ * A load the cache answers asks no loader, so the recorder misses it when another suite holds the
+ * resource: gdUnit4 loads every suite of an engine first. A named path is followed like a preload.
+ * A computed one is [constant CACHE_HELD].
  */
 const RESOURCE_LOAD = /(?:\bResourceLoader\.load(?:_threaded_request)?|(?<![\w.])(?<!\bfunc\s+)load)\(/g;
 const STRING_ARGUMENT = /^(?:"([^"]*)"|'([^']*)')$/;
 const CONSTANT_ARGUMENT = /^[A-Za-z_]\w*$/;
 const CLASS_CONSTANT = /^([A-Za-z_]\w*)\.([A-Za-z_]\w*)$/;
-/**
- * A path joined at run time, up to what joins its first part on: `+`, `%`, or a `path_join` call,
- * which puts a slash between.
- */
+/** A path joined at run time, up to what joins its first part: `+`, `%`, or `path_join`. */
 const JOINED_ARGUMENT =
   /^(?:"([^"]*)"|'([^']*)'|([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?))\s*(?:([+%])|\.path_join\()/;
-/** A file opened to be written only, which the script does not read through that call. */
 const WRITE_ONLY = /^FileAccess\.WRITE$/;
-/** The directory of the addon a path is in. */
 const ADDON = /^res:\/\/addons\/[^/]+\//;
-/** A text resource, whose dependencies are the paths it names. */
 const TEXT_RESOURCE = /\.(?:tscn|tres|gdextension|gdshader|gdshaderinc|import|res|scn)$/;
 const BINARY_RESOURCE = /\.(?:res|scn)$/;
-/** The settings that replace the project's own, read beside it before anything loads. */
 const OVERRIDE_CFG = 'res://override.cfg';
-/** The list of extensions the engine loads at start, which sits in the hidden folder inputs skip. */
 const EXTENSION_LIST = 'res://.godot/extension_list.cfg';
 
 interface Read {
   readonly digest: string;
-  /** Read in turn, with what they name. */
   readonly follows: readonly string[];
-  /** Inputs read for their own content or listing alone. */
   readonly also: readonly string[];
-  /** The newest modification among what the digest covers, in milliseconds. */
   readonly modified: number;
 }
 
-/** What an engine recorded for one suite. */
 interface SuiteReached {
-  /** Loaded before the engine's first suite was handed to the runner: the autoloads and theirs. */
   readonly autoloads: readonly string[];
-  /** Asked for while the suite ran, and compiled then without a loader being asked. */
   readonly during: readonly string[];
-  /**
-   * The project's files the cache held as the suite began, which a load could have had unasked, but
-   * for the engine's other suites: gdUnit4 loads them all first, and no game loads a suite.
-   */
+  /** What the cache held as the suite began, which a load could have had unasked. gdUnit4 loads every suite first. */
   readonly resident: readonly string[];
 }
 
-/**
- * One line of an engine's record, or nothing for a line that does not parse. An engine ended part
- * way through writing, as a run ends one whose autoload did not start, leaves its last line torn.
- */
+/** A line that does not parse gives nothing. An engine ended mid-write leaves its last line torn. */
 function recordOf(line: string): Record<string, unknown> {
   try {
     const parsed: unknown = JSON.parse(line);
@@ -145,10 +93,7 @@ function recordOf(line: string): Record<string, unknown> {
   }
 }
 
-/**
- * Every suite the engine's record at [param file] names that ended, with what was recorded for it.
- * No file, from an engine that never started, names none.
- */
+/** Every suite the engine's record names that ended. No file, from an engine that never started, names none. */
 export function reachedBySuite(file: string): Map<string, SuiteReached> {
   const bySuite = new Map<string, SuiteReached>();
   if (!existsSync(file)) {
@@ -182,7 +127,6 @@ export function reachedBySuite(file: string): Map<string, SuiteReached> {
   return bySuite;
 }
 
-/** The inputs of a project's suites and their prints, read once per run. */
 export class SuiteInputs {
   private readonly reads = new Map<string, Read>();
   private readonly constants = new Map<string, Map<string, string>>();
@@ -198,10 +142,7 @@ export class SuiteInputs {
   private readonly alwaysDigest: string;
   private readonly everywhere: string[];
 
-  /**
-   * [param always] is what every suite depends on besides its inputs: the gdharness version and
-   * runner, the engine, the files a game names.
-   */
+  /** `always` is what every suite depends on besides its inputs: gdharness version and runner, the engine, the files a game names. */
   constructor(scripts: ProjectScripts, always: readonly string[]) {
     this.scripts = scripts;
     this.alwaysDigest = createHash('sha256').update(always.join('\n')).digest('hex');
@@ -215,13 +156,9 @@ export class SuiteInputs {
   }
 
   /**
-   * The inputs of the suite at [param suite], from what its engine recorded for it: its own script,
-   * the autoloads and what it loaded as it ran, all followed, and what the cache held as it began
-   * only when those reach a load by a computed path, the one load the cache can answer that nothing
-   * names, and of that only what lies where the path is known to begin. Held to that, since the
-   * cache holds every other suite of the engine and all they preload, and a suite given it all
-   * depended on nearly every file. What an earlier suite loaded and let go is not among them: the
-   * cache had let it go too, so loading it again asked a loader.
+   * The suite's own script, the autoloads and what it loaded, all followed. What the cache held as
+   * it began counts only for a computed load, and only where the path is known to begin, since the
+   * cache holds every suite of the engine and a suite given it all would depend on nearly every file.
    */
   inputsOfSuite(suite: string, reached: SuiteReached): string[] {
     const inputs = this.reach([suite, ...reached.autoloads, ...reached.during]);
@@ -242,7 +179,6 @@ export class SuiteInputs {
     return listed(inputs);
   }
 
-  /** The inputs followed from [param reached], in order, every path once. */
   inputsOf(reached: readonly string[]): string[] {
     return listed(this.reach(reached));
   }
@@ -266,11 +202,7 @@ export class SuiteInputs {
     return inputs;
   }
 
-  /**
-   * Each script a suite of [param suites] reaches from itself and the autoloads whose reads make it
-   * depend on every file: its first read by a path that could be anything, and how many suites reach
-   * it. Most reached first.
-   */
+  /** Each script reaching a read by a path that could be anything, with how many suites reach it. Most reached first. */
   wholeTreeReads(suites: readonly string[]): WholeTreeRead[] {
     const roots = [...this.autoloads().values()];
     const reached = new Map<string, number>();
@@ -290,7 +222,6 @@ export class SuiteInputs {
       .toSorted((one, other) => other.suites - one.suites || one.path.localeCompare(other.path));
   }
 
-  /** The print of [param inputs] as they stand now. */
   printOf(inputs: readonly string[]): string {
     const hash = createHash('sha256').update(this.alwaysDigest);
     for (const path of inputs) {
@@ -299,10 +230,7 @@ export class SuiteInputs {
     return hash.digest('hex');
   }
 
-  /**
-   * Whether any of [param inputs] may have been modified after [param since], in milliseconds: one
-   * whose time reads up to [constant FILE_TIME_LAG_MS] before it counts.
-   */
+  /** A file whose time reads up to [constant FILE_TIME_LAG_MS] before `since` counts. */
   modifiedAfter(inputs: readonly string[], since: number): boolean {
     return inputs.some((path) => this.read(path).modified > since - FILE_TIME_LAG_MS);
   }
@@ -326,7 +254,6 @@ export class SuiteInputs {
     return read;
   }
 
-  /** Every file the engine sees, read whole: what a suite reading a computed path may have read. */
   private everyFile(): Read {
     const hash = createHash('sha256');
     let modified = 0;
@@ -337,10 +264,7 @@ export class SuiteInputs {
     return { digest: hash.digest('hex'), follows: [], also: [], modified };
   }
 
-  /**
-   * The name of every file and folder the engine sees, as a check or listing by a computed path read
-   * them. A folder's time moves when an entry in it comes, goes or is renamed.
-   */
+  /** A folder's time moves when an entry in it comes, goes or is renamed. */
   private everyName(): Read {
     const hash = createHash('sha256');
     let modified = statOf(this.scripts.projectPath)?.mtimeMs ?? 0;
@@ -353,11 +277,7 @@ export class SuiteInputs {
     return { digest: hash.digest('hex'), follows: [], also: [], modified };
   }
 
-  /**
-   * The folder at [param root] read whole, every file under it. An addon is read so rather than
-   * followed from script to script: gdUnit4 walks directories and loads computed paths, while an
-   * addon changes only when it is installed again.
-   */
+  /** An addon is read whole rather than followed, since gdUnit4 walks directories and loads computed paths. */
   private tree(root: string): Read {
     const hash = createHash('sha256');
     let modified = 0;
@@ -423,7 +343,6 @@ export class SuiteInputs {
     };
   }
 
-  /** What the file at [param path], read as [param bytes], names: files it needs, and files and folders it only reads. */
   private reachedFrom(path: string, bytes: Buffer): { follows: string[]; also: string[] } {
     const follows: string[] = [];
     const also: string[] = [];
@@ -446,10 +365,7 @@ export class SuiteInputs {
     return { follows, also };
   }
 
-  /**
-   * What the script at [param path] compiles with and what it reads by a path it names, or null when
-   * it reads or preloads by a path worked out at run time.
-   */
+  /** Null when it reads or preloads by a path worked out at run time. */
   private scriptReaches(asked: string): { follows: string[]; also: string[] } | null {
     const path = this.spelledAsRead(asked);
     const text = this.textOf(path);
@@ -468,7 +384,6 @@ export class SuiteInputs {
     };
   }
 
-  /** The scripts and resources the `preload` calls in [param text] name, or null for one worked out at run time. */
   private preloadsIn(text: string, path: string): string[] | null {
     const follows: string[] = [];
     for (const found of text.matchAll(PRELOAD)) {
@@ -487,7 +402,6 @@ export class SuiteInputs {
     return follows;
   }
 
-  /** What the file reads in [param text] take in, or null for one whose path is worked out at run time. */
   private readsIn(text: string, path: string): string[] | null {
     const also: string[] = [];
     for (const found of text.matchAll(FILE_READ)) {
@@ -508,7 +422,6 @@ export class SuiteInputs {
     return also;
   }
 
-  /** What the `load` calls in [param text] follow, and what a load the cache can answer takes in. */
   private loadsIn(text: string, path: string): { follows: string[]; also: string[] } {
     const follows: string[] = [];
     const also: string[] = [];
@@ -527,7 +440,6 @@ export class SuiteInputs {
     return { follows, also };
   }
 
-  /** The scripts the script at [param path] extends, and those of the global classes it names. */
   private basesAndClassesOf(path: string): string[] {
     const follows: string[] = [];
     // The script's own base and the base of each class inside it, resolved as a suite is.
@@ -552,10 +464,7 @@ export class SuiteInputs {
     return follows;
   }
 
-  /**
-   * [param path] as the project's scripts spell it. A file system that ignores letter case opens a
-   * script by any spelling, while the scripts are kept by the one on disk.
-   */
+  /** A case-insensitive file system opens a script by any spelling, while the scripts are kept by the one on disk. */
   private spelledAsRead(path: string): string {
     if (this.scripts.sources.has(path)) {
       return path;
@@ -564,15 +473,11 @@ export class SuiteInputs {
     return this.lowered.get(path.toLowerCase()) ?? path;
   }
 
-  /** The string a constant, a class's constant or a sum of those and literals makes, or undefined. */
   private constantExpression(expression: string, path: string): string | undefined {
     return joinedString(expression, (part) => this.constantNamed(part, path));
   }
 
-  /**
-   * The string the constant [param name] holds in the script at [param path]: its own, one it
-   * inherits, or a global class's when qualified with the class.
-   */
+  /** Its own constant, an inherited one, or a global class's when qualified. */
   private constantNamed(name: string, path: string): string | undefined {
     const qualified = CLASS_CONSTANT.exec(name);
     if (qualified !== null) {
@@ -582,7 +487,6 @@ export class SuiteInputs {
     return CONSTANT_ARGUMENT.test(name) ? this.constantsOf(path).get(name) : undefined;
   }
 
-  /** The string constants the script at [param path] declares or inherits, the nearest winning. */
   private constantsOf(path: string): ReadonlyMap<string, string> {
     const known = this.constants.get(path);
     if (known !== undefined) {
@@ -611,10 +515,8 @@ export class SuiteInputs {
   }
 
   /**
-   * What the path [param argument], written at [param at] in the script at [param path], can hold
-   * as it runs: each way it is known whole or known to begin, or null when it could be anything. A
-   * name not a constant is followed to the local set once that holds it, or to what every call that
-   * can reach its function passes for the parameter it is, through any number of functions.
+   * Each way the path is known whole or known to begin, or null when it could be anything. A name
+   * is followed to the local set once, or to what every call that can reach its function passes.
    */
   private heldPaths(argument: string, path: string, at: number, depth: number): Held[] | null {
     const literal = STRING_ARGUMENT.exec(argument);
@@ -663,7 +565,6 @@ export class SuiteInputs {
     });
   }
 
-  /** What the first value put into a format can hold, from what follows its `%`, or null. */
   private formattedFirst(values: string, path: string, at: number, depth: number): Held[] | null {
     const given = values.trim();
     const [first] = given.startsWith('[')
@@ -672,10 +573,7 @@ export class SuiteInputs {
     return first === undefined ? null : this.heldPaths(first, path, at, depth);
   }
 
-  /**
-   * What the name [param name], read at [param at] in the script at [param path], holds: a local of
-   * the function around it, declared once and never set again, or a parameter of that function.
-   */
+  /** A local of the enclosing function declared once and never set again, or a parameter of it. */
   private heldIn(name: string, path: string, at: number, depth: number): Held[] | null {
     const text = this.textOf(path);
     let declared: RegExpExecArray | undefined;
@@ -718,11 +616,7 @@ export class SuiteInputs {
     return this.heldPaths((local[1] ?? '').trim(), path, declared.index + local.index, depth);
   }
 
-  /**
-   * What every call that can reach the function [param named], declared as [param declared] says,
-   * passes as its parameter at [param index], or null. A function reached again while it is
-   * followed, through its own callers, is not followed.
-   */
+  /** Null when unknown. A function reached again while followed, through its own callers, is not followed. */
   private passedFor(named: string, index: number, declared: Declared): Held[] | null {
     const key = `${declared.path}\n${named}\n${String(index)}`;
     if (this.passed.has(key)) {
@@ -735,12 +629,9 @@ export class SuiteInputs {
   }
 
   /**
-   * A call reaches the function from a script of its line (its own, its bases and the scripts
-   * extending it) bare or through `self` or `super`. From anywhere it reaches it through a class, an
-   * autoload, a preloaded script or a variable typed as one of the line, or through what could be any
-   * object. A call whose argument count the function cannot take is not to it. The function is
-   * followed only if every use that may be it is such a call. Named without a call, by name in a
-   * call such as `call()`, or as a scene's method, it could be handed anything.
+   * A call reaches the function from a script of its line bare or through `self` or `super`, or
+   * from anywhere through a class, autoload, preload or typed variable. It is followed only if every
+   * use that may be it is such a call. Named without a call, it could be handed anything.
    */
   private passedAnew(named: string, index: number, declared: Declared): Held[] | null {
     const sceneNamed = new RegExp(`\\bmethod="${named}"|&"${named}"`);
@@ -772,10 +663,7 @@ export class SuiteInputs {
     return calls === 0 ? null : held;
   }
 
-  /**
-   * What the calls in the script [param caller] that may reach the function pass for the parameter
-   * at the index [param find] gives, with how many there are, or null when one passes what cannot be known.
-   */
+  /** Null when one call passes what cannot be known. */
   private passedBy(
     caller: string,
     find: { used: RegExp; line: ReadonlySet<string>; index: number; declared: Declared },
@@ -810,7 +698,6 @@ export class SuiteInputs {
     return { held, calls };
   }
 
-  /** What a call passes as [param argument], or the parameter's default when it passes none. */
   private heldForArgument(
     argument: string | undefined,
     caller: string,
@@ -825,10 +712,7 @@ export class SuiteInputs {
       : this.heldPaths(declared.fallback.trim(), declared.path, declared.at, 0);
   }
 
-  /**
-   * Whether a use through [param receiver] in the script at [param caller] may be of a function of
-   * [param line]: null for a bare use, the empty string for what could be any object.
-   */
+  /** Null receiver is a bare use, the empty string is any object. */
   private mayBeOnLine(receiver: string | null, caller: string, line: ReadonlySet<string>): boolean {
     if (receiver === null || receiver === 'self' || receiver === 'super') {
       return line.has(caller);
@@ -836,10 +720,7 @@ export class SuiteInputs {
     return this.targetsOf(receiver, caller).some((target) => target === null || line.has(target));
   }
 
-  /**
-   * The scripts [param receiver], written in the script at [param caller], can be or be an instance
-   * of: null for any object, none for a value no script can be.
-   */
+  /** Null for any object, none for a value no script can be. */
   private targetsOf(receiver: string, caller: string): (string | null)[] {
     if (receiver === '') {
       return [null];
@@ -874,10 +755,7 @@ export class SuiteInputs {
     });
   }
 
-  /**
-   * The script the name [param name] in the script at [param caller] stands for: a global class, an
-   * autoload, or a constant preloading one. Null for an autoload that is a scene.
-   */
+  /** Null for an autoload that is a scene. */
   private scriptNamed(name: string, caller: string): string | null | undefined {
     const global = this.scripts.classes.get(name);
     if (global !== undefined) {
@@ -898,7 +776,6 @@ export class SuiteInputs {
       : `res://${posix.join(posix.dirname(caller.slice(6)), preloaded)}`;
   }
 
-  /** The scripts of the line of the script at [param path]: it, its bases and the scripts extending it. */
   private lineOf(path: string): ReadonlySet<string> {
     const known = this.lines.get(path);
     if (known !== undefined) {
@@ -914,7 +791,6 @@ export class SuiteInputs {
     return line;
   }
 
-  /** The script at [param path] and every project script it extends, nearest first. */
   private basesOf(path: string): string[] {
     const chain = [path];
     for (
@@ -930,7 +806,6 @@ export class SuiteInputs {
     return chain;
   }
 
-  /** The project's autoloads, by name, as `res://` paths. */
   private autoloads(): ReadonlyMap<string, string> {
     if (this.autoloadPaths === null) {
       const settings = bytesOf(join(this.scripts.projectPath, 'project.godot'))?.toString('utf8') ?? '';
@@ -943,7 +818,6 @@ export class SuiteInputs {
     return this.autoloadPaths;
   }
 
-  /** Every scene and resource of the project as text, read once per run. */
   private sceneTexts(): readonly string[] {
     this.scenes ??= projectFiles(this.scripts.projectPath, ['.tscn', '.tres']).map(
       (file) => bytesOf(join(this.scripts.projectPath, file))?.toString('utf8') ?? '',
@@ -951,7 +825,6 @@ export class SuiteInputs {
     return this.scenes;
   }
 
-  /** The script at [param path] with its comments and strings blanked, read once per run. */
   private codeOf(path: string): string {
     const known = this.codes.get(path);
     if (known !== undefined) {
@@ -967,7 +840,6 @@ export class SuiteInputs {
     return code;
   }
 
-  /** The script at [param path] with its comments blanked, read once per run. */
   private textOf(path: string): string {
     const known = this.texts.get(path);
     if (known !== undefined) {
@@ -979,19 +851,15 @@ export class SuiteInputs {
   }
 }
 
-/** One way a path written in a script can hold at run time: all of it, or how it begins. */
 interface Held {
   readonly text: string;
   readonly whole: boolean;
 }
 
-/** A path handed to the system as the file it names, up to the path. */
 const GLOBALIZED = /^ProjectSettings\.globalize_path\(/;
 
-/** How many locals deep a path is followed within one function, for a script whose locals name each other. */
 const HELD_DEPTH = 16;
 
-/** A function whose parameter a path is: where it is declared, its default, and how many arguments it takes. */
 interface Declared {
   readonly fallback: string | undefined;
   readonly path: string;
@@ -1000,22 +868,18 @@ interface Declared {
   readonly most: number;
 }
 
-/** The read a script makes by a path that could be anything, as `--whole-tree` names it. */
 interface Unfollowed {
   readonly line: number;
   readonly argument: string;
 }
 
-/** A script whose reads make every suite reaching it depend on every file. */
 interface WholeTreeRead extends Unfollowed {
   readonly path: string;
   readonly suites: number;
 }
 
-/** Text before a function's name that declares it rather than uses it. */
 const DECLARING = /\bfunc[ \t]+$/;
 
-/** The types whose values no script can be. */
 const VALUE_TYPES = new Set([
   'bool',
   'int',
@@ -1056,11 +920,7 @@ const VALUE_TYPES = new Set([
   'PackedColorArray',
 ]);
 
-/**
- * What a use at [param at] in [param code] is reached through: null for a bare use, the name before
- * its dot, or the empty string for any other expression, such as a call, an index or `a.b`. A node
- * path is blanked in [param code], so it is an expression too.
- */
+/** Null for a bare use, the empty string for any other expression. A node path is blanked in `code`, so it is one too. */
 function receiverBefore(code: string, at: number): string | null {
   let index = at - 1;
   while (code[index] === ' ' || code[index] === '\t') {
@@ -1078,14 +938,9 @@ function receiverBefore(code: string, at: number): string | null {
   return /^[A-Za-z_]\w*$/.test(name) && code[index] !== '.' ? name : '';
 }
 
-/** A named function's declaration, up to its parameters, with its indentation and name. */
 const FUNCTION_DECLARED = /^([ \t]*)(?:static[ \t]+)?func[ \t]+(\w+)[ \t]*\(/gm;
 
-/**
- * What a read by a path holding [param held] reads: the file where the path is known whole, the
- * folder it begins in where only its start is, and nothing for a `user://` path. Null where it could
- * read anywhere.
- */
+/** The file where the path is known whole, the folder where only its start is, nothing for `user://`. Null where it could read anywhere. */
 function readUnder(held: readonly Held[] | null): string[] | null {
   if (held === null) {
     return null;
@@ -1104,7 +959,6 @@ function readUnder(held: readonly Held[] | null): string[] | null {
   return read;
 }
 
-/** How every one of [param held] begins, or nothing for none. */
 function sharedStart(held: readonly Held[]): string {
   const [first, ...rest] = held.map((one) => one.text);
   let start = first ?? '';
@@ -1116,14 +970,12 @@ function sharedStart(held: readonly Held[]): string {
   return start;
 }
 
-/** [param inputs] in order, or every file alone when they reach it, without the cache's mark. */
 function listed(inputs: ReadonlySet<string>): string[] {
   return inputs.has(EVERY_FILE)
     ? [EVERY_FILE]
     : [...inputs].filter((path) => !path.startsWith(CACHE_HELD)).toSorted();
 }
 
-/** A recorded path as an input: the addon it is in, or null for one outside the project's files. */
 function inputPath(path: string): string | null {
   if (path === EVERY_FILE || path === EVERY_NAME || path.startsWith(CACHE_HELD) || path.startsWith(TREE)) {
     return path;
@@ -1137,10 +989,6 @@ function inputPath(path: string): string | null {
   return ADDON.exec(path)?.[0] ?? path.replace(/\/+$/, '');
 }
 
-/**
- * The arguments of the call whose list opens just before [param at] in [param text], each trimmed,
- * split at the commas outside any bracket or string. None for a call given nothing.
- */
 function argumentsAt(text: string, at: number): string[] {
   const found: string[] = [];
   let depth = 0;
@@ -1162,12 +1010,10 @@ function argumentsAt(text: string, at: number): string[] {
   return found.length === 1 && found[0] === '' ? [] : found;
 }
 
-/** Whether [param character] ends an argument: the call's closing bracket, or a comma outside any bracket. */
 function endsArgument(character: string, depth: number): boolean {
   return character === ')' || (character === ',' && depth === 0);
 }
 
-/** How deep in brackets [param depth] is after [param character]: an unmatched closer leaves it at 0. */
 function depthAfter(character: string, depth: number): number {
   if ('([{'.includes(character)) {
     return depth + 1;
@@ -1175,7 +1021,6 @@ function depthAfter(character: string, depth: number): number {
   return ')]}'.includes(character) && depth > 0 ? depth - 1 : depth;
 }
 
-/** The index of the quote closing the string opened at [param open] in [param text], or past its end when none does. */
 function stringEnd(text: string, open: number): number {
   const quote = text[open];
   for (let index = open + 1; index < text.length; index += 1) {
@@ -1188,11 +1033,7 @@ function stringEnd(text: string, open: number): number {
   return text.length;
 }
 
-/**
- * Whether [param name] in the function [param body], whose declaration is [param head] characters
- * long, may be something other than the local or parameter it is looked up as. A parameter has no
- * `var` of its own, where a local has exactly one.
- */
+/** A parameter has no `var` of its own, where a local has exactly one. */
 function isShadowed(name: string, body: string, head: number, isParameter: boolean): boolean {
   // A lambda taking the name, or another `var` of it such as a match binding, may be what is read.
   const lambdas = [...body.slice(head).matchAll(/\bfunc\b[ \t]*\w*[ \t]*\(/g)];
@@ -1205,12 +1046,10 @@ function isShadowed(name: string, body: string, head: number, isParameter: boole
   );
 }
 
-/** [param named], written in the script at [param path], as a `res://` path. */
 function resolvedFrom(path: string, named: string): string {
   return named.startsWith('res://') ? named : `res://${posix.join(posix.dirname(path.slice(6)), named)}`;
 }
 
-/** The line, counted from 1, of [param at] in [param text]. */
 function lineAt(text: string, at: number): number {
   let line = 1;
   for (let index = text.indexOf('\n'); index !== -1 && index < at; index = text.indexOf('\n', index + 1)) {
@@ -1219,7 +1058,6 @@ function lineAt(text: string, at: number): number {
   return line;
 }
 
-/** [param source] with its comments blanked and its strings kept. */
 function uncommented(source: string): string {
   let text = '';
   for (const region of regionsOf(source)) {
@@ -1229,7 +1067,6 @@ function uncommented(source: string): string {
   return text;
 }
 
-/** The constants [param text] declares on one line, by name, each with what it is set to. */
 function constantsDeclared(text: string): [string, string][] {
   return [...text.matchAll(/^\s*const\s+([A-Za-z_]\w*)\s*(?::\s*\w+\s*)?:?=\s*(.+?)\s*$/gm)].map((found) => [
     found[1] ?? '',
@@ -1237,10 +1074,6 @@ function constantsDeclared(text: string): [string, string][] {
   ]);
 }
 
-/**
- * The string [param expression] makes of string literals and constants joined with `+`, each constant
- * given by [param named], or undefined for any other expression.
- */
 function joinedString(expression: string, named: (name: string) => string | undefined): string | undefined {
   const part = /\s*(?:"([^"]*)"|'([^']*)'|([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?))\s*(\+|$)/y;
   let value = '';
@@ -1258,11 +1091,9 @@ function joinedString(expression: string, named: (name: string) => string | unde
 }
 
 /**
- * Calls [param seen] with each file under [param root] that a script can read, its path from the
- * root with forward slashes, its bytes and when it was modified: no hidden folder and none of the
- * copies an engine makes of a library it loads. A file gone between the listing and the read is
- * passed over. One that cannot be opened, such as a package an export is still writing, is passed as
- * modified now, because what it will hold is not known yet.
+ * Passes each file a script can read: no hidden folder, no engine library copies. A file gone
+ * between listing and read is skipped. One that cannot be opened, as an export still writing, is
+ * passed as modified now, since its content is not known yet.
  */
 export function walkSeen(root: string, seen: (under: string, bytes: Buffer, modified: number) => void): void {
   namesSeen(root, (under, file, folder) => {
@@ -1285,19 +1116,14 @@ export function walkSeen(root: string, seen: (under: string, bytes: Buffer, modi
 }
 
 /**
- * Every file and folder under [param root] that [method walkSeen] would walk, in its order, by where
- * it lies under the root, a folder ending in a slash. A folder below the root holding a `.gdignore`
- * is named, since a listing sees it, but nothing in it is: the engine leaves it out, and it is where
- * builds and exports are written while suites run. So is a folder holding a `project.godot` of its
- * own, which the engine never sees. A suite reading data kept there names the folder with
- * `--reach-also`. A link to a folder or a file is followed, once per folder on the way down so
- * a loop ends.
+ * A folder below the root holding a `.gdignore` or its own `project.godot` is named, since a
+ * listing sees it, but nothing in it is, as the engine leaves it out. A suite reading data there
+ * names it with `--reach-also`. Links are followed once per folder on the way down so a loop ends.
  */
 function namesSeen(root: string, seen: (under: string, file: string, folder: boolean) => void): void {
   walkNames(root, '', new Set([realPathOf(root) ?? root]), seen);
 }
 
-/** [method namesSeen] below [param directory], [param above] being the real paths of the folders on the way down. */
 function walkNames(
   directory: string,
   under: string,
@@ -1339,7 +1165,6 @@ function realPathOf(path: string): string | null {
   }
 }
 
-/** Whether [param entry] is a folder or a file a listing sees, a link counting as what it points to. */
 function entryKindOf(
   entry: ReturnType<typeof entriesOf>[number],
   file: string,
@@ -1352,7 +1177,6 @@ function entryKindOf(
   return (linked?.isFile() ?? entry.isFile()) && !isLibraryCopy(entry.name, names) ? 'file' : null;
 }
 
-/** The extensions the engine loads into every run of [param projectPath]. */
 function extensionsOf(projectPath: string): string[] {
   return (bytesOf(join(projectPath, '.godot', 'extension_list.cfg'))?.toString('utf8') ?? '')
     .split('\n')

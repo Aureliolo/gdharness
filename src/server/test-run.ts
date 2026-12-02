@@ -89,20 +89,13 @@ import {
 } from './test-answer.js';
 import { describeValue } from './validation.js';
 
-/** The runner that lists the suites of a project. */
 export class TestRunState {
   readonly listedRunner = shippedListedRunner();
 }
 
-/** How many suite files a refused directory run names, so a project of hundreds stays one line. */
 const SUITES_NAMED = 20;
 
-/**
- * Waits until the engine of [param run], which was stopped, has gone. A signal is not an exit: the
- * engine still holds its log in the user data directory while it goes, and removing that directory
- * would find it there. Through the desktop helper the run's pid can be the helper's, which serves
- * every start and outlives this one, so the pid waited on is the engine's that the helper reported.
- */
+/** A signal is not an exit: the engine still holds its log while it goes. Through the desktop helper the run's pid can be the helper's, so the engine's reported pid is waited on. */
 export async function untilStoppedEngineGone(run: Pick<SpawnedGame, 'process' | 'pid'>): Promise<void> {
   const engine = run.process instanceof HelpedChild ? run.process.engine : (run.pid ?? undefined);
   if (engine !== undefined) {
@@ -110,11 +103,7 @@ export async function untilStoppedEngineGone(run: Pick<SpawnedGame, 'process' | 
   }
 }
 
-/**
- * Calls [param then] once [param run] has ended, at once when it already has. A start the helper
- * could not make has ended by the time the run is handed back, so a listener attached then would
- * never hear it.
- */
+/** Calls `then` at once when `run` already ended, since a start the helper could not make has ended before a listener attaches. */
 export function whenEnded(run: SpawnedGame, then: () => void): void {
   if (run.exitCode !== null || run.exitSignal !== null) {
     then();
@@ -124,7 +113,6 @@ export function whenEnded(run: SpawnedGame, then: () => void): void {
   run.process.once('error', then);
 }
 
-/** The scan-wait fields an answer already carries, to be passed on by an answer built from it. */
 function scanWaitIn(payload: OperationParams): { waitedForEditorScanMs?: number; scanNote?: string } {
   const waited = readNumber(payload, 'waitedForEditorScanMs');
   const note = readString(payload, 'scanNote');
@@ -135,19 +123,13 @@ function scanWaitIn(payload: OperationParams): { waitedForEditorScanMs?: number;
 }
 
 /**
- * How long a call whose client asked for progress goes without a notification before it is sent
- * one saying it is still going. A test run counts it from its last finished suite. Claude Code ends
- * a call that says nothing for thirty minutes, and the SDK's own default is a minute.
- * GDHARNESS_HEARTBEAT_MS sets another.
+ * Claude Code ends a call that says nothing for thirty minutes, and the SDK's default is a minute.
+ * A test run counts from its last finished suite. GDHARNESS_HEARTBEAT_MS sets another.
  */
 export function heartbeatMs(): number {
   return waitFromEnv('GDHARNESS_HEARTBEAT_MS', 20_000);
 }
 
-/**
- * The scripts of [param unminted], spelled from the project root, that are among [param paths]: a
- * suite file named there, or anything inside a directory named there.
- */
 export function withoutUidUnder(unminted: readonly string[], paths: readonly string[]): string[] {
   return unminted
     .map((script) => `res://${script}`)
@@ -157,10 +139,8 @@ export function withoutUidUnder(unminted: readonly string[], paths: readonly str
 }
 
 /**
- * [param answer] with [param missing], the scripts it ran that have no `.uid` sidecar yet, under
- * uidsMissing. The engine writes one when it imports the project, which a test run does only when an
- * import is behind its file, so a suite written since the last import runs and passes here and then
- * fails a gate that tracks the sidecars, which is where it was found downstream.
+ * Scripts the run ran with no `.uid` sidecar yet. A test run imports only when an import is behind
+ * its file, so a new suite passes here and then fails a gate that tracks the sidecars.
  */
 export function withUidsMissing(answer: ToolResponse, missing: readonly string[]): ToolResponse {
   const content = answer.content.map((part) => ({ ...part }));
@@ -180,10 +160,6 @@ export function withUidsMissing(answer: ToolResponse, missing: readonly string[]
   return { ...answer, content };
 }
 
-/**
- * [param answer] carrying [param previous]: its sentence after the answer's own, and the record
- * under `previousRunCut` in the JSON the answer ends with.
- */
 export function withPreviousCut(answer: ToolResponse, previous: CutTestRun): ToolResponse {
   const content = answer.content.map((part) => ({ ...part }));
   const last = content.at(-1);
@@ -208,17 +184,11 @@ export function withPreviousCut(answer: ToolResponse, previous: CutTestRun): Too
   return { ...answer, content };
 }
 
-/** Where gdUnit4 lives, which is where a backtrace stops being about the game. */
 const RUNNER_DIRECTORY = 'addons/gdUnit4/';
 
 /**
- * One engine message with the runner's own frames taken off the bottom of its backtrace.
- *
- * An error pushed inside a test carries the twenty frames gdUnit4 took to reach it, and they are
- * the same twenty every time: twenty-eight messages from one tier came back as seven hundred lines
- * of stage, execution stage and test case. What is above them is the game, ending in the test that
- * caused it, which is the whole of what anybody reads. Said rather than dropped, so a backtrace
- * that looks short is one that says why.
+ * Takes the runner's own frames off the bottom of a backtrace. gdUnit4's twenty frames repeat on
+ * every error. Said rather than dropped, so a short backtrace says why.
  */
 export function aboveTheRunner(entry: LogEntry): LogEntry {
   const runner = entry.detail.findIndex((line) => line.includes(RUNNER_DIRECTORY));
@@ -235,19 +205,14 @@ export function aboveTheRunner(entry: LogEntry): LogEntry {
   };
 }
 
-/** How many entries a test run's log holds before it hands the oldest to the run's tally. */
 const ENTRIES_HELD = 10_000;
 
 /**
- * The gdUnit4 script a test's own expected runtime error is raised under.
- *
- * `assert_error(callable).is_runtime_error(...)` calls the callable from this file and consumes the
- * error it raises, so the case passes, while the engine still prints it as a `SCRIPT ERROR` with
- * this file in the backtrace. Such an error is one the test asked for.
+ * `assert_error(...).is_runtime_error` consumes the error but the engine still prints it as a
+ * `SCRIPT ERROR` with this file in the backtrace. Such an error is one the test asked for.
  */
 const ERROR_ASSERT = 'GdUnitGodotErrorAssertImpl.gd';
 
-/** Where gdUnit4 comes from, for a project without it or with one too old to run the tests. */
 export function gdUnit4From(missing: boolean): string {
   return `${missing ? 'Install' : 'Update'} gdUnit4 under addons/gdUnit4, from https://github.com/godot-gdunit-labs/gdUnit4`;
 }
@@ -255,7 +220,6 @@ export function gdUnit4From(missing: boolean): string {
 const WINDOW_NEEDED_WHY =
   'A suite needs one when it declares GDHARNESS_NEEDS_WINDOW or GDHARNESS_ACCESSIBILITY as true. It needs one too when it calls scene_runner and declares nothing. One that uses the scene runner only to stand a scene up declares GDHARNESS_NEEDS_WINDOW false and runs headless.';
 
-/** What a test run says about windowed suites on a machine with no display, where it ran headless. */
 function headlessWindowNote(needing: readonly string[], accessible: readonly string[]): string {
   const one = needing.length === 1;
   const noTree =
@@ -265,7 +229,6 @@ function headlessWindowNote(needing: readonly string[], accessible: readonly str
   return `${named(needing)} ${one ? 'needs' : 'need'} a window, as gdharness test reads ${one ? 'it' : 'them'}. This machine has no display, so the run was headless. Input events went nowhere.${noTree} ${WINDOW_NEEDED_WHY} Run under xvfb-run to give it a display.`;
 }
 
-/** The JSON a test run answered, or null for a refusal or any answer that is not a run's. */
 function answeredAsARun(answer: ToolResponse): Record<string, unknown> | null {
   const text = answer.content.findLast((part) => part.type === 'text');
   try {
@@ -276,7 +239,6 @@ function answeredAsARun(answer: ToolResponse): Record<string, unknown> | null {
   }
 }
 
-/** The text parts before the JSON of [param answer], each naming the [param kind] of engine it is from. */
 function explanationsOf(answer: ToolResponse, kind: string): { type: 'text'; text: string }[] {
   return answer.content
     .slice(0, -1)
@@ -285,25 +247,16 @@ function explanationsOf(answer: ToolResponse, kind: string): { type: 'text'; tex
     );
 }
 
-/** The kinds of engine a cut run has, in the order they run. */
 const ENGINE_KINDS = ['windowed', 'headless'] as const;
 
-/** The engines a project_test run is cut into, as the arguments each is given on top of the call's. */
 export interface TestEnginePlan {
   readonly halves: OperationParams[];
-  /** The scripts declaring cases that are no suite, which a folder run names and fails for. */
   readonly notSuites: string[];
-  /** The cases asked for by name in a script that is no suite, as `script:test_case`. */
   readonly notRun: string[];
   readonly root: string;
 }
 
-/**
- * The engines a run of [param paths] in the project at [param root] is cut into on a machine with a
- * display, or null when it is one engine as it stands. A set mixing suites needing a window with
- * suites that do not is cut after `ignore` and `tests` are applied, so a kind with no case left
- * gets no engine. Whatever a single run would refuse is left to it.
- */
+/** Null when it is one engine as it stands. The cut comes after `ignore` and `tests` apply, so a kind with no case left gets no engine. */
 export function enginesOfTestRun(
   root: string,
   paths: readonly string[],
@@ -385,14 +338,12 @@ export function enginesOfTestRun(
   };
 }
 
-/** What an engine of a cut run finished, as the record of a cut call holds it. */
 interface RanEngine {
   readonly paths: readonly string[];
   readonly finished: readonly string[];
   readonly failing: NonNullable<CutTestRun['suitesFailing']>;
 }
 
-/** What the engine that answered [param json] for [param half] had finished. */
 function ranEngineOf(half: OperationParams, json: Record<string, unknown>): RanEngine {
   const paths = readStringArray(half, 'path') ?? [];
   const absent = new Set(readStringArray(json, 'missing'));
@@ -425,11 +376,7 @@ function ranEngineOf(half: OperationParams, json: Record<string, unknown>): RanE
   };
 }
 
-/**
- * Keeps the record of a call cut off after the engine in [param ran] last, the one that answered:
- * every suite still to run, in [param rest], and what the engines before it finished. An engine cut
- * inside keeps its own record, which this adds to. One that answered whole is among what finished.
- */
+/** Keeps what the engines before the one that answered finished, and every suite still to run in `rest`. */
 async function keepCutAcross(
   root: string,
   ran: readonly RanEngine[],
@@ -456,14 +403,12 @@ async function keepCutAcross(
   });
 }
 
-/** How a call cut into engines starts them, so that a run of it can be driven without any. */
 export interface EngineRunner {
   run(args: OperationParams): Promise<ToolResponse>;
   aborted(): boolean;
   now(): number;
 }
 
-/** The runner of a call being answered: [param run] for each engine, the call's own signal and the clock. */
 export function engineRunnerOf(run: (args: OperationParams) => Promise<ToolResponse>): EngineRunner {
   return {
     run,
@@ -472,11 +417,7 @@ export function engineRunnerOf(run: (args: OperationParams) => Promise<ToolRespo
   };
 }
 
-/**
- * Runs the engines of [param plan] one after the other, under one limit for the whole call, and
- * answers them as one run. An engine with too little of the limit left is not started, and the
- * answer names its suites as not run.
- */
+/** Runs under one limit for the whole call. An engine with too little left is not started, and its suites are named as not run. */
 export async function runEngines(
   plan: TestEnginePlan,
   args: OperationParams,
@@ -521,11 +462,6 @@ export async function runEngines(
   };
 }
 
-/**
- * The suites of a run that need a window and the accessibility tree among them, less those whose
- * every case [param casesOf] gives is left out by [param ignore]: by the suite's name, a piece of
- * its path or the case by name.
- */
 export function windowedNeeds(
   needs: ReturnType<typeof windowNeedsOf>,
   casesOf: (path: string) => readonly string[],
@@ -536,11 +472,6 @@ export function windowedNeeds(
   return { needing: kept(needs.needing), accessible: kept(needs.accessible) };
 }
 
-/**
- * What a test run says about [param needing], the suites gdharness test would give a window: that
- * the run had one, beside [param sharing], those that say they run headless and shared it, or, when
- * the run had none, that the machine has no display.
- */
 export function windowNoteFor(
   needing: readonly string[],
   sharing: readonly string[] | null,
@@ -563,13 +494,9 @@ export function windowNoteFor(
 }
 
 /**
- * The suites and directories a test run was asked for, as `res://` paths in the order given, or why
- * one of them cannot be run.
- *
- * One path or a list, so a named set of suites runs on one engine rather than one engine each, which
- * spent nearly all of a set of small suites on booting. Each entry is held inside the project as any
- * file argument is. An entry given twice, or a suite inside a directory also given, is dropped,
- * because gdUnit4 runs a suite once for every path handed to it that reaches it.
+ * One path or a list, so a named set of suites runs on one engine, since booting cost nearly all
+ * of a set of small suites. A repeat, or a suite inside a directory also given, is dropped, because
+ * gdUnit4 runs a suite once per path that reaches it.
  */
 export function testPathsIn(
   projectPath: string,
@@ -600,7 +527,6 @@ export function testPathsIn(
   return { ok: true, value: withoutNestedPaths(resolved.value) };
 }
 
-/** Each of [param listed] held inside the project as a path without a trailing slash, or the refusal. */
 function resolveTestEntries(
   projectPath: string,
   listed: readonly unknown[],
@@ -624,7 +550,6 @@ function resolveTestEntries(
   return { ok: true, value: resolved };
 }
 
-/** [param resolved] as `res://` paths, without a repeat and without a suite inside a directory also given. */
 function withoutNestedPaths(resolved: readonly string[]): string[] {
   // Two spellings of one path are one suite on a file system that ignores case.
   const folded = (path: string): string =>
@@ -637,14 +562,12 @@ function withoutNestedPaths(resolved: readonly string[]): string[] {
     .map((path) => `res://${path}`);
 }
 
-/** The suites of the scripts and folders named, each folder as the suites gdharness test finds in it. */
 function suitesUnderPaths(scripts: ProjectScripts, paths: readonly string[]) {
   return paths.flatMap((path) =>
     path.endsWith('.gd') ? (scripts.suite(path) ?? []) : scripts.suitesUnder([path]),
   );
 }
 
-/** The engine arguments that choose a window at the project's size, or no window at all. */
 function displayArguments(windowed: boolean, viewport: { width: number; height: number } | null): string[] {
   if (!windowed) {
     return ['--headless'];
@@ -653,11 +576,8 @@ function displayArguments(windowed: boolean, viewport: { width: number; height: 
 }
 
 /**
- * Progress for a test run, read off [param log] as it fills: a notification each time a suite
- * finishes, and one at least every twenty seconds while none does, so a client with an idle
- * limit sees a live call through a long suite. Claude Code ends a call that says nothing for
- * thirty minutes, and the SDK's own default is a minute. The number sent is the seconds the run
- * has taken, which only goes up as the protocol asks. The counts are in the message.
+ * A notification per finished suite, and one at least every twenty seconds while none does, so a
+ * client with an idle limit sees a live call. Claude Code ends a silent call after thirty minutes.
  */
 function reportTestProgress(log: GameLog, tally: TestRunTally): NodeJS.Timeout | undefined {
   const progress = callProgress();
@@ -684,14 +604,9 @@ function reportTestProgress(log: GameLog, tally: TestRunTally): NodeJS.Timeout |
 }
 
 /**
- * project_test: gdUnit4's command line runner, driven the way its own runtest script does
- * and read through the JUnit report it writes rather than its console. The class list is
- * rebuilt first because the runner is itself a set of class_names the engine has to resolve,
- * and so is any suite written since the editor last scanned.
- *
- * With the answer goes what the run before it in this project had finished when its client cut
- * it off, taken only by a call that is still being waited on: one that is not would take what
- * it had itself just kept, and hand it to nobody.
+ * project_test: gdUnit4's command line runner, read through the JUnit report rather than its
+ * console. The class list is rebuilt first, since the runner is itself a set of class_names.
+ * The run before it that a client cut off is taken only by a call still being waited on.
  */
 export async function handleRunTests(server: GodotServer, given: OperationParams): Promise<ToolResponse> {
   const project = checkedProject(server, given);
@@ -715,11 +630,7 @@ export async function handleRunTests(server: GodotServer, given: OperationParams
   return previous === null ? answer : withPreviousCut(answer, previous);
 }
 
-/**
- * A run of a named set that mixes suites needing a window with suites that do not, in the two
- * engines gdharness test gives them, answered as one run. A suite measuring the display server or
- * its frames reads a different engine once a window is there. Any other run is one engine.
- */
+/** A suite measuring the display server or its frames reads a different engine once a window is there. */
 async function runInEngines(server: GodotServer, args: OperationParams): Promise<ToolResponse> {
   const plan = enginesOfTheTestRun(server, args);
   if (plan === null) {
@@ -732,11 +643,6 @@ async function runInEngines(server: GodotServer, args: OperationParams): Promise
   );
 }
 
-/**
- * The arguments of the two engines a run is cut into, or null when it is one: a path list with
- * suites needing a window and suites not needing one, on a machine with a display, that
- * the checks of a single run have nothing to refuse.
- */
 function enginesOfTheTestRun(server: GodotServer, args: OperationParams): TestEnginePlan | null {
   const project = checkedProject(server, args);
   const paths = project.ok ? testPathsIn(project.value.path, args['path']) : null;
@@ -775,7 +681,6 @@ async function runTests(server: GodotServer, args: OperationParams): Promise<Too
   return await testFlagsAndPaths(server, { args, project, paths: paths.value });
 }
 
-/** A test run's engine flags and the paths it was given, checked for what is there and what can run. */
 async function testFlagsAndPaths(server: GodotServer, base: TestBase): Promise<ToolResponse> {
   const { args, project, paths } = base;
   // Before any engine starts, the class rebuild's included: a refused flag costs nothing.
@@ -787,11 +692,8 @@ async function testFlagsAndPaths(server: GodotServer, base: TestBase): Promise<T
   if (!flags.ok) {
     return flags.response;
   }
-  // An entry not there is left out of the run rather than handed to gdUnit4, which runs the rest
-  // and then sums the whole run up as having found nothing. Left out, and not the reason to run
-  // nothing: a set of suites named from memory met one wrong name four times in a day, and each
-  // time the rest waited a round trip for it. Named in the answer, and never a pass, since a run
-  // of fewer suites than were asked for is not the run asked for.
+  // An entry not there is left out and named in the answer, never a pass, rather than handed to
+  // gdUnit4, which would sum the run up as having found nothing.
   const missing = paths.filter((path) => !existsSync(join(project.value.path, path.slice('res://'.length))));
   // gdUnit4 searches a directory it is handed itself, into the folders the project keeps out of
   // every search, so a directory holding one is handed as the suites gdharness test finds in it.
@@ -799,8 +701,7 @@ async function testFlagsAndPaths(server: GodotServer, base: TestBase): Promise<T
   const present = paths.filter((path) => !missing.includes(path));
   const asked = scripts.searchedAsTold(present);
   const unusable = gdUnit4Unusable(project.value.path);
-  // With nothing missing, an empty list is a directory whose suites all sit in folders the project
-  // keeps out of the search, which the refusal below names.
+  // With nothing missing, an empty list means every suite sits in a folder the project keeps out of the search.
   if (asked.length === 0 && missing.length > 0) {
     return nothingToTestAnswer(project.value.path, missing, unusable);
   }
@@ -817,7 +718,6 @@ async function testFlagsAndPaths(server: GodotServer, base: TestBase): Promise<T
   return await testSuiteChecks(server, { ...base, flags, missing, scripts, present, asked });
 }
 
-/** What a test run answers when every path it was given is missing, beside the runner if that is missing too. */
 function nothingToTestAnswer(
   projectPath: string,
   missing: readonly string[],
@@ -848,14 +748,11 @@ function nothingToTestAnswer(
   };
 }
 
-/** A test run's paths checked for suites: the scripts that are no suite, and the folders with none. */
 async function testSuiteChecks(server: GodotServer, run: TestFlags): Promise<ToolResponse> {
   const { scripts, present } = run;
-  // gdUnit4 says nothing of a script that declares cases and is no suite, so a suite whose extends
-  // named the wrong class passed with none of its cases run. Named in the answer, and never a pass.
+  // gdUnit4 says nothing of a script with cases that is no suite, so it would pass with none run.
   const uncollected = scripts.uncollectedUnder(present);
-  // A directory with no suite in it started an engine for gdUnit4 to print that it found none, and
-  // the answer carried that engine's command line and console beside exit code 0.
+  // A directory with no suite would start an engine only for gdUnit4 to print that it found none.
   const suiteless = present.filter(
     (path) => !path.endsWith('.gd') && scripts.suitesUnder([path]).length === 0,
   );
@@ -886,7 +783,6 @@ async function testSuiteChecks(server: GodotServer, run: TestFlags): Promise<Too
   return await testSelected(server, { ...run, uncollected });
 }
 
-/** A test run's cases chosen, the window the suites need found and the engine and class cache made ready. */
 async function testSelected(server: GodotServer, run: TestCollected): Promise<ToolResponse> {
   const { args, project, scripts, asked, uncollected } = run;
   const selection = selectTests(project.value.path, asked, args['tests']);
@@ -896,9 +792,7 @@ async function testSelected(server: GodotServer, run: TestCollected): Promise<To
   // A run of cases asked for by name is not the run of the whole path, and a case asked for in a
   // script that is no suite comes back under testsNotRun.
   const notSuites = selection.value === null ? uncollectedSaid(uncollected) : [];
-  // As gdharness test deals them, so a suite passing there is not failed here for running without
-  // the window it was given there: a scene that sets itself up only off the headless display
-  // server answered six errors pointing at the game. A suite left out whole by ignore is not run.
+  // As gdharness test deals them, so a suite passing there is not failed here for lacking the window it was given there.
   const leftOut = new Set(readStringArray(args, 'ignore'));
   const needs = windowNeedsOf(scripts, selection.value?.suites ?? asked);
   const casesOf = (path: string): readonly string[] =>
@@ -934,7 +828,6 @@ async function testSelected(server: GodotServer, run: TestCollected): Promise<To
   });
 }
 
-/** A test run's class cache rebuilt and its imports brought up to date, before the engine starts. */
 async function testRebuilt(server: GodotServer, run: TestEngine): Promise<ToolResponse> {
   const { project } = run;
   // The rebuild waits out the editor's scan before it runs, so what it waited is what this run
@@ -968,7 +861,6 @@ async function testRebuilt(server: GodotServer, run: TestEngine): Promise<ToolRe
   return await testPrepared(server, { ...run, began, classes, rebuiltAt, importedAt, scanned });
 }
 
-/** A test run's files and engine command line made, with the report directory under a name of its own. */
 async function testPrepared(server: GodotServer, plan: TestScanned): Promise<ToolResponse> {
   const {
     args,
@@ -984,11 +876,8 @@ async function testPrepared(server: GodotServer, plan: TestScanned): Promise<Too
     windowed,
     engine,
   } = plan;
-  // Under a name of this run's own. The directory is a path in the project rather than in this
-  // process, so a second run against the same project wrote its report_1 beside the first's,
-  // and the reading below takes the highest-numbered one it finds: whichever run finished first
-  // read the other's results as its own and then removed the lot, leaving the run still going
-  // with nothing to report. A project is allowed more than one thing happening to it at once.
+  // A name of this run's own: the report directory is shared through the project, and the reading takes the
+  // highest-numbered report, so a second run would read and remove the first's.
   const ours = `gdharness-reports/${randomUUID()}`;
   const reports = `res://.godot/${ours}`;
   const ignored = readStringArray(args, 'ignore') ?? [];
@@ -1070,7 +959,6 @@ async function testPrepared(server: GodotServer, plan: TestScanned): Promise<Too
   });
 }
 
-/** A test run's engine started and watched until it ends, is cut off or is stopped for an autoload. */
 async function testRunning(server: GodotServer, prepared: TestPrepared): Promise<ToolResponse> {
   const { project, needing, windowed, ours, userData, helperFiles } = prepared;
   const onDesktop = windowed && process.platform === 'win32';
@@ -1116,7 +1004,6 @@ async function testRunning(server: GodotServer, prepared: TestPrepared): Promise
   });
 }
 
-/** One start of a test run's engine, watched until it ends, is cut off or is stopped for an autoload. */
 async function testEngineRan(
   server: GodotServer,
   prepared: TestPrepared,
@@ -1164,9 +1051,7 @@ async function testEngineRan(
     await keepPipelineCache(userData, project.value.path, engine.value, undefined, seeded);
   };
   const keeping = run.settled.then(keep, keep);
-  // A suite printing past what a log may hold ends the engine, as a share doing so ends gdharness
-  // test's. Each suite is judged on the log and on the console, the console's errors counted with
-  // its other lines, from where the suite began to where the next one does.
+  // A suite printing past what a log may hold ends the engine. Each suite is judged on the log and the console.
   const limit = logLimitBytes();
   const logCuts = new SuiteCuts(limit);
   const consoleCuts = new SuiteCuts(limit);
@@ -1248,18 +1133,13 @@ async function testEngineRan(
   };
 }
 
-/** A test run's report, engine log and console read once the engine has ended. */
 async function testRead(server: GodotServer, ran: TestRan): Promise<ToolResponse> {
   const { project, began, rebuiltAt, importedAt, tally, stopped, ours, userData, engineLog, expectedFile } =
     ran;
   const endedAt = Date.now();
   const tookMs = endedAt - began;
-  // A run on a quiet project took nine minutes once, with no import and two seconds of suites, and
-  // nothing in the answer said which step the time went to.
   const declaredErrors = readExpected(expectedFile);
-  // Read again once the run is over, so a run that ended between two looks answers as one that
-  // was stopped: whether it got through its suites first is a race, and what they said about
-  // code that did not compile is not an answer either way.
+  // Read again once the run is over, so a run that ended between two looks answers as a stopped one.
   const notCompiled = stopped.for ?? tally.notCompiled;
 
   const reportsDir = join(project.value.path, '.godot', ...ours.split('/'));
@@ -1293,9 +1173,7 @@ async function testRead(server: GodotServer, ran: TestRan): Promise<ToolResponse
   } finally {
     // The user folder goes with the answer, once it is known whether the run passed.
     discard(reportsDir);
-    // The directory the runs share goes with the last report in it, so a project that has
-    // been tested is left as it was found. A run still writing beside this one keeps it full,
-    // and a removal that fails for that reason is the answer wanted.
+    // The shared directory goes with the last report in it. A removal failing because another run still writes is wanted.
     try {
       rmdirSync(dirname(reportsDir));
     } catch {
