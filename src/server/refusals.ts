@@ -5,10 +5,8 @@ import { basename, dirname, extname, isAbsolute, join, relative } from 'node:pat
 import { isWithinRoot, realAsFarAsItExists, relativeWithin } from '../paths.js';
 
 /**
- * Why a file something here is let write may not be written at [param path], or null when it may:
- * the rules a capture is held to, for whatever else writes a file at a caller's word. [param rule]
- * names the argument and the thing written, the extensions it may end in, and every file the write
- * makes from the path, which is more than the one named for a movie written as a PNG sequence.
+ * Why [param path] may not be written, or null when it may. [param rule] names the argument, the
+ * extensions it may end in and every file the write makes, which can be more than the one named.
  */
 export function writtenFileRefusal(
   path: string,
@@ -54,10 +52,6 @@ export function writtenFileRefusal(
   return null;
 }
 
-/**
- * The gate's refusal of a path, with what to do instead added where the path leads out through a
- * link to something that is there.
- */
 export function withRemedyBehindALink(
   refused: { reason: string; reached?: boolean },
   remedy: string,
@@ -66,13 +60,8 @@ export function withRemedyBehindALink(
 }
 
 /**
- * A file under the project as the project spells it, which is how a caller names it.
- *
- * A path under the project's real root keeps its own steps, so a script behind a link is named by
- * the link's path. Any other is resolved on both sides, since the editor's spelling has every
- * symlink followed and the project's as the bridge reports it may not: on macOS every /var/folders
- * project is really under /private/var/folders, and the unresolved root would put its own files
- * outside it.
+ * A file under the project as the project spells it. A path under the real root keeps its own
+ * steps. Any other is resolved on both sides, since macOS /var/folders is really /private/var.
  */
 export function projectSpelling(projectPath: string, absolutePath: string): string {
   const root = realAsFarAsItExists(projectPath);

@@ -27,21 +27,10 @@ import {
   unseenBeforeAnUnfinishedScan,
 } from './script-diagnostics.js';
 
-/**
- * How long the editor has to stay idle after a rescan before the rescan answers.
- *
- * What a scan finds is imported after the scan stops reporting itself, and an editor just told of
- * files can begin its own scan a moment later. A rescan answered on the first idle look said it had
- * finished while a changed file was still on its old import. Half a second is many frames and a
- * small part of any scan worth waiting for.
- */
+/** What a scan finds is imported after the scan stops reporting itself, so one idle look is not the end. */
 const SCAN_SETTLED_MS = 500;
 
-/**
- * How long an idle editor may take to say so before the time counts as the editor being held up
- * rather than as a question asked. An idle editor answers in milliseconds, and one past a second
- * was working through an earlier request on the thread that answers.
- */
+/** Past this an idle editor is held up by an earlier request, which is not time a scan took. */
 const SLOW_ANSWER_MS = 1000;
 
 export async function handleRescanFilesystem(
@@ -54,47 +43,31 @@ export async function handleRescanFilesystem(
   return await startTheRescan(server, args, { started, timeoutMs, projectPath });
 }
 
-/** Asks the editor to scan, waiting out a scan or import it is already at, and starts the settling. */
 async function startTheRescan(
   server: GodotServer,
   args: OperationParams,
   call: RescanCall,
 ): Promise<ToolResponse> {
   const { started, timeoutMs, projectPath } = call;
-  // What the cache holds before the editor is asked to scan, because the editor writes that file
-  // at the end of a scan from the list it is holding rather than from the file. An editor blind
-  // to a class writes a cache without it, over the correct one, and the loss surfaces in the next
-  // engine to read it as an unknown identifier in a file nobody touched. Read once the editor's
-  // own scan is over, below, and not before: an editor still opening reads its files in as it
-  // scans, so a reading taken then named every class in the project as unseen, the scan as
-  // bringing all of them in, and every @tool script naming one as needing a restart.
+  // The cache before the scan, read once the editor's own scan is over: the editor writes the cache
+  // from its own list, so one blind to a class drops it. Read while it still opens, every class
+  // in the project would read as newly seen.
   let before: Map<string, string> | null = null;
   let writtenBefore: number | null = null;
   let blind: Awaited<ReturnType<typeof classesTheEditorCannotSee>> = { unseen: [] };
 
-  // The editor's own scan or import waited out rather than scanned over. An editor that has noticed
-  // new files is already importing them, and a scan asked for then starts a second reimport over
-  // the first: the editor logs "Task 'reimport' already exists" and two conditions from its
-  // progress dialog. The addon declines to start one while the editor is busy, so a scan it
-  // declined is asked for again: because the editor began between the two questions, or because
-  // the editor's previous scan is still to be joined, which makes `scan()` return having done
-  // nothing for a frame or more after that scan stops reporting itself.
+  // The editor's own scan or import is waited out, since a scan asked for then starts a second
+  // reimport. The addon declines while the editor is busy or still joining its previous scan, so a
+  // declined scan is asked for again.
   let waitedForEditorMs = 0;
-  // The time an idle editor took to say so, busy on its main thread with an earlier request, which
-  // is not time any scan took. Counted against the wait, a scan_status that came back idle after
-  // thirty seconds, behind a request the server had already given up on, spent the whole budget:
-  // the scan this call then started was never looked at, and the answer said it was still going.
+  // Time an idle editor took to say so, busy on its main thread. Counted against the wait it would
+  // spend the budget and leave the scan this call started never looked at.
   let answerStalledMs = 0;
   const deadline = (): number => started + timeoutMs + answerStalledMs;
-  // Whether the editor took the request that starts the scan in and did not answer it in time. A
-  // hidden editor imports what a scan finds on the thread that answers requests, so a large import
-  // holds the answer until it is over. The editor is at work rather than gone, and is waited for.
+  // Set when the editor took the start request and did not answer in time. A hidden editor imports on
+  // the thread that answers, so it is at work rather than gone, and is waited for.
   let startUnanswered = false;
-  // How many scans the editor had completed before the one asked for: the scan asked for is over
-  // once the count has moved past it.
   let completedBefore: number | undefined;
-  // Files whose `.uid` the editor had not taken in and was told to read again, and files on disk
-  // naming one UID between them, from the call that started the scan.
   const uidsReread: string[] = [];
   let uidsDuplicatedOnDisk: string[][] = [];
   for (;;) {
@@ -138,7 +111,6 @@ async function startTheRescan(
   });
 }
 
-/** The classes the cache of [param projectPath] holds and when it was written, or none for no project. */
 async function cacheBeforeTheScan(projectPath: string): Promise<{
   before: Map<string, string> | null;
   writtenBefore: number | null;
@@ -148,10 +120,6 @@ async function cacheBeforeTheScan(projectPath: string): Promise<{
     : { before: await cachedClassesAsync(projectPath), writtenBefore: cacheWrittenAt(projectPath) };
 }
 
-/**
- * Waits out the editor's own scan or import, until [param deadline] passes. [param waitedMs] is
- * how long it was busy and [param stalledMs] how long an idle editor took to say so.
- */
 async function waitOutTheEditorsOwnScan(
   server: GodotServer,
   deadline: () => number,
@@ -177,15 +145,9 @@ async function waitOutTheEditorsOwnScan(
 }
 
 /**
- * Whether the editor is still scanning or importing when [param deadline] passes, after looking
- * at it until it has been idle for `SCAN_SETTLED_MS`. [param completedBefore] is how many scans it
- * had completed before the one asked for, which must have been passed.
- *
- * Idle for a while rather than idle once: what a scan finds is imported after it stops
- * reporting itself, and an editor that has just been told of files starts its own scan a moment
- * later. Answered on the first idle look, a rescan after a large write said it had finished
- * with a changed file still on its old import, and the editor's scan of it began straight after.
- * Looked at once however late it is, since a scan never looked at is not known to be running.
+ * Whether the editor is still scanning or importing at [param deadline], after looking until it has
+ * been idle for `SCAN_SETTLED_MS`. [param completedBefore] is the scan count that must be passed.
+ * It is looked at once however late, since a scan never looked at is not known to be running.
  */
 async function untilTheScanSettles(
   server: GodotServer,
@@ -207,10 +169,8 @@ async function untilTheScanSettles(
       idleSince = null;
       continue;
     }
-    // The scan's own end, which neither flag gives: a threaded scan stops reporting itself when its
-    // thread finishes, and what it found is imported when the thread is joined, a frame or more
-    // later and longer in an editor left in the background. Idle flags in between read as done,
-    // and a rescan after 211 changed scenes answered before any of them was imported.
+    // The scan's own end, which neither flag gives: what a threaded scan found is imported when its
+    // thread is joined, a frame or more after the flags go idle.
     const completed = readNumber(status, 'scansCompleted');
     const notYetOver =
       completedBefore !== undefined && completed !== undefined && completed <= completedBefore;
@@ -227,7 +187,6 @@ async function untilTheScanSettles(
   return busy;
 }
 
-/** What the editor says of its scan, or null when it took the question and did not answer in time. */
 async function rescanStatus(server: GodotServer, args: OperationParams): Promise<OperationParams | null> {
   try {
     return asParams(await server.godotBridge.invokeTool('rescan_filesystem', { ...args, statusOnly: true }));
@@ -239,10 +198,6 @@ async function rescanStatus(server: GodotServer, args: OperationParams): Promise
   }
 }
 
-/**
- * Waits for the scan this rescan started to settle, then has the cache and the classes the editor
- * holds put right and the answer built.
- */
 async function settleTheRescan(
   server: GodotServer,
   args: OperationParams,
@@ -254,23 +209,14 @@ async function settleTheRescan(
   const deadline = (): number => started + timeoutMs + answerStalledMs;
   const held = before;
   const atRisk = held === null ? [] : blind.unseen.filter((one) => held.has(one.className));
-  // The other direction, and the more damaging one: a class the editor still holds for a script
-  // that is gone. The scan writes the editor's list, so this comes back into the cache at a path
-  // that is not there, and the next engine to read it fails on a correct script. Known before
-  // the scan, from the editor's own list, so the write can be waited for and then undone.
+  // A class the editor still holds for a script that is gone comes back into the cache at a missing
+  // path. Known from the editor's list before the scan, so the write can be waited for and undone.
   const ghosts = blind.stillHeld ?? [];
 
-  // Idle for a while rather than idle once: what a scan finds is imported after it stops
-  // reporting itself, and an editor that has just been told of files starts its own scan a moment
-  // later. Answered on the first idle look, a rescan after a large write said it had finished
-  // with a changed file still on its old import, and the editor's scan of it began straight after.
-  // Looked at once however late it is, since a scan never looked at is not known to be running.
   const busy = await untilTheScanSettles(server, args, deadline, completedBefore);
 
-  // The write lands after the scan says it has finished, so reading the file the moment the
-  // editor goes idle reads the one that is about to be replaced. Waited for only where a class
-  // is known to be at risk, because an editor holding every class the cache holds writes the
-  // same list back and the old file and the new one then say the same thing.
+  // The write lands after the scan says it finished. Waited for only where a class is at risk, since
+  // an editor holding every cached class writes the same list back.
   if (
     !busy &&
     projectPath !== '' &&
@@ -287,7 +233,6 @@ async function settleTheRescan(
   return await repairTheClassCache(server, args, { ...call, ...from, busy });
 }
 
-/** Has the class cache put right after the scan, from the files where the editor's list lost classes. */
 async function repairTheClassCache(
   server: GodotServer,
   args: OperationParams,
@@ -295,9 +240,7 @@ async function repairTheClassCache(
 ): Promise<ToolResponse> {
   const { projectPath, before, busy } = settled;
   const after = projectPath === '' || busy ? null : await cachedClassesAsync(projectPath);
-  // Only what the files still declare. A class the caller renamed or removed leaves the cache on
-  // the scan, which is the scan being right, and counting it failed the call, told the caller
-  // every engine would report it unknown, and marked the editor as one whose scans lose classes.
+  // Only what the files still declare: a class renamed or removed leaves the cache rightly.
   const declaredNow = before === null || after === null ? null : declaredClasses(projectPath);
   const lost =
     before === null || after === null || declaredNow === null
@@ -306,17 +249,11 @@ async function repairTheClassCache(
   if (lost.length > 0) {
     await noteAShortListEditor(server, projectPath);
   }
-  // What the scan wrote for a file that is not there, read off the cache itself rather than off
-  // the editor's list: the invariant is the file, and an entry naming a path that does not exist
-  // is wrong whoever put it there.
+  // Read off the cache itself, since an entry naming a path that does not exist is wrong whoever wrote it.
   const atMissingPaths = after === null ? [] : cachedAtMissingPaths(after, projectPath);
 
-  // Put back rather than reported. The scan is worth running even when it costs the cache: on a
-  // class the editor has simply not walked yet, scanning is the cure, and refusing on that
-  // evidence refuses the call that fixes it. What is not worth leaving is the file, so the
-  // rebuild that the note used to tell the caller to run is run here instead. It reads the files
-  // rather than the editor, so a class genuinely deleted stays deleted, which is also what takes
-  // an entry at a missing path out.
+  // Put back rather than reported, since refusing on a class the editor has not walked yet refuses the
+  // call that fixes it. The rebuild reads the files, so a deleted class stays deleted.
   const restored =
     lost.length > 0 || atMissingPaths.length > 0
       ? await rebuildCacheAfterLoss(server, projectPath, lost)
@@ -337,16 +274,13 @@ async function repairTheClassCache(
   });
 }
 
-/** Reloads the scripts the rescan was asked to, and checks which classes the editor now sees. */
 async function reloadAfterTheRescan(
   server: GodotServer,
   args: OperationParams,
   repaired: RescanRepaired,
 ): Promise<ToolResponse> {
   const { projectPath, busy, blind, lost, restored } = repaired;
-  // After the scan rather than before it. The scan settles what the editor knows about the files.
-  // This settles what it has already built from one of them, and building from a file the scan
-  // has not read yet would be recompiling the old source.
+  // After the scan: building from a file the scan has not read yet would recompile the old source.
   const asked = args['reloadScript'];
   const reloads: { scriptPath: string; reloaded: ScriptReload }[] = [];
   const reloadedFirst: ReloadedFirst[] = [];
@@ -355,19 +289,14 @@ async function reloadAfterTheRescan(
     reloads.push({ scriptPath, reloaded: one.reloaded });
     reloadedFirst.push(...one.reloadedFirst);
   }
-  // A list is answered under reloads, each in the shape one script is answered in.
   const reloaded: ScriptReload = Array.isArray(asked) ? {} : (reloads[0]?.reloaded ?? {});
 
   const checked = busy ? { unseen: [] } : await classesTheEditorCannotSee(server, args);
   const unseen = checked.unseen;
-  // What this editor could not see before a scan an earlier rescan stopped waiting for, which
-  // that scan may have brought in after nobody was looking.
   const carried = projectPath === '' ? [] : unseenBeforeAnUnfinishedScan(server, projectPath);
   const unseenBefore = [...new Set([...blind.unseen.map((one) => one.className), ...carried])];
-  // The classes this scan brought in, and the scripts naming them, which the editor compiled
-  // while it could not resolve them and holds that way until each is reloaded.
-  // Nothing while the scan is still going, since nothing was checked after it: every class unseen
-  // before was named here, as if it now resolved.
+  // The classes this scan brought in and the scripts naming them, which the editor holds compiled
+  // without them until reloaded. Nothing while the scan is still going, since nothing was checked.
   const broughtIn = busy
     ? []
     : unseenBefore.filter((name) => !unseen.some((still) => still.className === name));
@@ -394,7 +323,6 @@ async function reloadAfterTheRescan(
   });
 }
 
-/** The scripts [param asked] names for reloading: one path, a list of them, or none. */
 function scriptsToReload(asked: unknown): string[] {
   if (Array.isArray(asked)) {
     return asked.map(String);
@@ -402,7 +330,6 @@ function scriptsToReload(asked: unknown): string[] {
   return typeof asked === 'string' ? [asked] : [];
 }
 
-/** The notes of a rescan about the editor's scan and the classes it still cannot see. */
 function noteTheRescan(server: GodotServer, args: OperationParams, rescan: RescanChecked): ToolResponse {
   const { answerStalledMs, busy, startUnanswered, unseenBefore, stillGone, lost, unseen } = rescan;
   const notes: string[] = [];
@@ -438,7 +365,6 @@ function noteTheRescan(server: GodotServer, args: OperationParams, rescan: Resca
   return noteTheRescanFiles(server, args, rescan, notes);
 }
 
-/** The notes of a rescan about the scripts it reloaded and the files the cache and the UIDs name. */
 function noteTheRescanFiles(
   server: GodotServer,
   args: OperationParams,
@@ -466,7 +392,6 @@ function noteTheRescanFiles(
   return rescanAnswer(server, args, rescan, notes);
 }
 
-/** What the rescan did to the class cache, each list left out when it is empty. */
 function cacheFieldsOf(rescan: RescanChecked): Record<string, string[] | undefined> {
   const { lost, restored, dropped, stillAtMissingPaths } = rescan;
   return {
@@ -477,11 +402,7 @@ function cacheFieldsOf(rescan: RescanChecked): Record<string, string[] | undefin
   };
 }
 
-/**
- * The whole lists of members a reload held and has, when [param listed] asks for them. Answered
- * always, a reload of a script holding six hundred constants came back as two lists of six
- * hundred around the one member it added.
- */
+/** The whole member lists of a reload when [param listed] asks, since a large script drowns its change. */
 function memberListsOf(reloaded: ScriptReload, listed: boolean): Record<string, unknown> {
   return listed
     ? {
@@ -493,7 +414,6 @@ function memberListsOf(reloaded: ScriptReload, listed: boolean): Record<string, 
     : {};
 }
 
-/** The answer of editor_rescan, with the [param notes] its settling collected. */
 function rescanAnswer(
   server: GodotServer,
   args: OperationParams,
@@ -520,8 +440,6 @@ function rescanAnswer(
     ok: rescanWentThrough(rescan),
     stillWorking: busy,
     waitedMs: Date.now() - started,
-    // How much of that was the editor's own scan or import, finished before this one was asked
-    // for, so an answer after a large write says the editor was already at work on it.
     waitedForEditorScanMs: waitedForEditorMs > 0 ? waitedForEditorMs : undefined,
     waitedForEditorAnswerMs: answerStalledMs > 0 ? answerStalledMs : undefined,
     reloadedAs: reloaded.as,
@@ -553,7 +471,6 @@ function rescanAnswer(
   });
 }
 
-/** Whether every part of a rescan went through: nothing busy, unseen, gone, missing or left unreloaded. */
 function rescanWentThrough(rescan: RescanChecked): boolean {
   const { busy, unseen, stillGone, stillAtMissingPaths, dependents, reloads, checked } = rescan;
   return (
@@ -562,7 +479,6 @@ function rescanWentThrough(rescan: RescanChecked): boolean {
     stillGone.length === 0 &&
     stillAtMissingPaths.length === 0 &&
     (dependents === null || dependents.notReloaded.length === 0) &&
-    // The script asked for by name is the stronger case of a dependent that would not reload.
     reloads.every((one) => one.reloaded.problem === undefined) &&
     checked.unchecked === undefined
   );
@@ -574,7 +490,6 @@ interface RescanCall {
   readonly projectPath: string;
 }
 
-/** What a rescan holds once the editor has been asked to scan. */
 interface RescanStart {
   readonly before: Map<string, string> | null;
   readonly writtenBefore: number | null;
@@ -587,12 +502,10 @@ interface RescanStart {
   readonly uidsDuplicatedOnDisk: string[][];
 }
 
-/** A rescan once the editor's scan has settled, or the wait for it ran out. */
 interface RescanSettled extends RescanCall, RescanStart {
   readonly busy: boolean;
 }
 
-/** A rescan once the class cache has been put right. */
 interface RescanRepaired extends RescanSettled {
   readonly lost: string[];
   readonly restored: string[];
@@ -600,7 +513,6 @@ interface RescanRepaired extends RescanSettled {
   readonly stillAtMissingPaths: string[];
 }
 
-/** A rescan once the scripts it was asked to reload were reloaded and the classes checked again. */
 interface RescanChecked extends RescanRepaired {
   readonly asked: unknown;
   readonly reloads: { scriptPath: string; reloaded: ScriptReload }[];
