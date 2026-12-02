@@ -28,11 +28,8 @@ import { delay } from './waiting.js';
 let standInEngineBuilt: string | null = null;
 
 /**
- * A program a server accepts as an engine without a real Godot. It prints a Godot version for
- * `--version`. A script named first is run, which is how a fixture holds a process open. Any other
- * arguments end it with exit 1 at once, as a program that does not know the engine's flags would.
- * Compiled once per run into the OS temp folder, because the locator starts
- * a path with no shell and a script would not start.
+ * A program a server accepts as an engine without a real Godot: it prints a version for `--version`, runs a
+ * script named first, and exits 1 on any other arguments. Compiled, since the locator starts a path with no shell.
  */
 export function standInEngine(): string {
   if (standInEngineBuilt !== null) {
@@ -74,52 +71,29 @@ export function standInEngine(): string {
   return program;
 }
 
-/** What a fixture is handed by `withAPlayingEditor`. */
 interface PlayingEditorStage {
   readonly server: ServerProcess;
   readonly project: string;
   readonly runtimeDir: string;
-  /** The port the scripted adapter serves, which the editor greeted the server with. */
   readonly adapter: number;
-  /** One `editor_run start` through the editor, timed. */
   readonly start: (runtimeWaitMs: number) => Promise<{ answer: unknown; waitedMs: number }>;
 }
 
-/** How a fake editor answers one tool call: the result, at once or after a wait. */
 type EditorToolAnswer = (
   tool: string,
   args: Record<string, unknown>,
 ) => Record<string, unknown> | Promise<Record<string, unknown>>;
 
 /**
- * The process id the fake editor greets the server with, which its games would announce. This
- * process, because the server checks that the debug adapter port the editor names is held by the
- * editor it is talking to, and the scripted adapter is served from here.
+ * This process, because the server checks that the debug adapter port the editor names is held by the editor's
+ * process, and the scripted adapter is served from here.
  */
 export const FAKE_EDITOR_PID = process.pid;
 
 /**
- * A server with a fake editor on its bridge and a scripted adapter that answers everything, for
- * a project with the runtime addon on disk, so a start waits for an announcement, and nothing
- * running to make one unless the fixture writes it into `runtimeDir` itself.
- *
- * The editor is a socket, because what these fixtures measure is which source an answer is taken
- * from and how long it waits, and a real editor can only be made to play a game that dies by being
- * given one. [param answer] is the editor: it is handed each tool the server invokes and its
- * result is sent back, so a fixture decides what the editor says it is playing, and when.
- *
- * The addon on disk is a stub unless [param options.realAddon] asks for the one this repository
- * ships, which is what says whether games of the project announce the editor that played them.
- * With it the addon is registered as the project's autoload too, so a real engine given the
- * project by [param options.engine] runs it and announces. [param options.held] is the game the
- * fake editor started, ended before the project is removed: a real engine keeps files open inside
- * it, and a case that failed before its own stop left the directory behind on Windows.
- * [param options.onAdapter] is handed each connection the server makes to the scripted adapter,
- * for a fixture that sends events down it. [param options.editorPid] is the process the editor
- * says it is, this one unless a fixture wants the adapter to be somebody else's. [param options.env]
- * is added to the server's environment, for a fixture about a default the environment sets. The
- * editor plays headless unless [param options.playsWindowed] says it plays a window, which is what
- * sends a silent windowed start, and a headless one, to be started by the server instead.
+ * A server with a fake editor on its bridge and a scripted adapter, for a project with the runtime addon on disk.
+ * The addon is a stub unless [param options.realAddon], which also registers it as an autoload for [param options.engine].
+ * [param answer] is the editor: it gets each tool the server invokes, and its result is sent back.
  */
 export async function withAPlayingEditor(
   answer: (where: Pick<PlayingEditorStage, 'adapter' | 'project' | 'runtimeDir'>) => EditorToolAnswer,
@@ -155,9 +129,8 @@ export async function withAPlayingEditor(
       GDHARNESS_BRIDGE_PORT: String(port),
       GDHARNESS_RUNTIME_DIR: runtimeDir,
       GODOT_PATH: options.engine ?? standInEngine(),
-      // The server's own account of a start, kept in its stderr for the fixture that fails on
-      // how long one took: without it a start that sat nine seconds on a played game left
-      // nothing behind to say where the time went.
+      // The server's own account of a start, kept in its stderr so a fixture that fails on timing shows
+      // where the time went.
       GDHARNESS_DEBUG: '1',
       ...options.env,
     },
@@ -171,8 +144,7 @@ export async function withAPlayingEditor(
           options.realAddon === true
             ? '\n[autoload]\n\nGdharnessRuntime="*res://addons/gdharness_runtime/runtime_autoload.gd"\n'
             : '';
-        // The games here run headless, as the editor's would with these arguments, which is also
-        // what lets a silent start be played through the editor.
+        // Headless, as the editor's games would be with these arguments, which lets a silent start be played through the editor.
         const playsHeadless =
           options.playsWindowed === true ? '' : '\n[editor]\n\nrun/main_run_args="--headless"\n';
         writeFileSync(
@@ -181,8 +153,7 @@ export async function withAPlayingEditor(
             `run/main_scene="res://main.tscn"\n${registered}${playsHeadless}`,
         );
         writeFileSync(join(project, 'main.tscn'), '[gd_scene format=3]\n\n[node name="Main" type="Node"]\n');
-        // The wait only happens for a project that could announce, which is one with the addon on
-        // disk. A stub, unless the fixture wants the real one run by a real engine.
+        // The wait happens only for a project that could announce, one with the addon on disk.
         const addon = join(project, 'addons', 'gdharness_runtime');
         if (options.realAddon === true) {
           cpSync(join('src', 'godot', 'addons', 'gdharness_runtime'), addon, { recursive: true });
@@ -196,9 +167,8 @@ export async function withAPlayingEditor(
 
         const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
         editor.socket = socket;
-        // A failure to reach the bridge rejects with an Error that says so. Rejected with the bare
-        // event, it was reported as "[object ErrorEvent]" after two minutes on the Linux leg, twice,
-        // with nothing naming the port, the server's answer or what the server said meanwhile.
+        // Reject with an Error that says so: the bare event read as "[object ErrorEvent]" and hid the port
+        // and what the server said.
         await new Promise<void>((settle, reject) => {
           socket.once('open', () => {
             settle();
@@ -211,9 +181,8 @@ export async function withAPlayingEditor(
             );
           });
         });
-        // Kept for the rest of the case: a socket error with nobody listening is thrown out of the
-        // event loop, and one raised as the server goes down after a failed assertion was reported
-        // as "[object ErrorEvent]" in place of the assertion. Written to the log, so it is not lost.
+        // Kept for the rest of the case: a socket error with nobody listening is thrown out of the event loop
+        // and hid the failed assertion. Written to the log.
         socket.on('error', (error: Error) => {
           console.error(`the fake editor's socket: ${error.message}`);
         });
@@ -251,12 +220,11 @@ export async function withAPlayingEditor(
         }
         assert.ok(greeted, 'the fake editor should have been greeted, or nothing below is reached');
 
-        // Windowed, said outright: a start on a host with no display is headless unless told
-        // otherwise, and a headless start is spawned rather than played, which is a different case.
+        // Windowed, said outright: a start on a host with no display is headless unless told otherwise,
+        // and a headless start is spawned rather than played.
         const start = async (runtimeWaitMs: number): Promise<{ answer: unknown; waitedMs: number }> => {
           const began = Date.now();
-          // The request outlives the wait it asks for, so a game that boots slowly is reported as
-          // one that has not announced rather than as a request that timed out.
+          // The request outlives the wait it asks for, so a slow boot reports as not announced, not as a timeout.
           const response = await server.request(
             'tools/call',
             {
@@ -288,8 +256,7 @@ export async function withAPlayingEditor(
 }
 
 /**
- * The suite's slot and project locks that name this process, each removed as it is found, so a case
- * that left one fails alone rather than every later case that waits on it.
+ * The suite's slot and project locks that name this process, removed as found, so a case that left one fails alone.
  */
 function slotsLeftUnderThisProcess(): string[] {
   const slots = process.env[SLOTS_VARIABLE];
@@ -317,7 +284,7 @@ function slotsLeftUnderThisProcess(): string[] {
     });
 }
 
-/** Ends [param game] and waits for it to have gone, so nothing it held open is still held. */
+/** Ends [param game] and waits for it to be gone, so nothing it held open is still held. */
 export async function endGame(game: ChildProcess | null | undefined): Promise<void> {
   if (game?.exitCode !== null || game.signalCode !== null) {
     return;

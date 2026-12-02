@@ -1,9 +1,6 @@
 /**
- * The zip reader the Godot installer uses.
- *
- * It opens an archive fetched over the network, so the guards in it are the only thing between a
- * tampered release and arbitrary files written wherever the archive asks. A guard nothing drives
- * is a guard nobody knows is still there, so each one is given an archive built to trip it.
+ * The zip reader the Godot installer uses. It opens an archive fetched over the network, so its guards stand
+ * between a tampered release and arbitrary file writes. Each guard is given an archive built to trip it.
  */
 
 import assert from 'node:assert/strict';
@@ -15,7 +12,6 @@ import { download, extract, releaseAsset } from '../scripts/install-godot.js';
 import { sweep } from './support/sweep.js';
 import { buildZip } from './support/zip.js';
 
-/** Extracts into a throwaway directory and hands it to the caller to look at. */
 function intoTemp(zip: Buffer, inspect: (dir: string, run: () => void) => void): void {
   const dir = mkdtempSync(join(tmpdir(), 'gdharness-zip-'));
   try {
@@ -68,13 +64,9 @@ function testRejectsNonZip() {
 }
 
 /**
- * A download waits out a gateway timeout on the release host, with the waits growing.
- *
- * The host is handed in, the way the archive is above, so the case decides what it answers: a
- * 504 to the first four attempts and the bytes on the fifth is the outage the Windows leg met,
- * and it has to end in the bytes rather than a red build. The waits are recorded so the schedule
- * is what is held, not only that it ended well. A host that never recovers has to end in a
- * throw naming what it kept answering, after the whole schedule and not before.
+ * A download waits out a gateway timeout on the release host with growing waits. The host is handed in, so a case
+ * sets what it answers: four 504s then bytes must end in the bytes, a host that never recovers in a throw after the whole
+ * schedule. The waits are recorded so the schedule is held.
  */
 async function testADownloadWaitsOutAGatewayTimeout(): Promise<void> {
   const url = 'https://example.invalid/engine.zip';

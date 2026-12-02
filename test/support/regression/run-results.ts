@@ -6,7 +6,6 @@ import { get } from '../json.js';
 import { isRecord } from '../json-rpc.js';
 import { resolveGodotPath } from './scene-projects.js';
 
-/** Whether [param value] has the fields of a run result the cases read, each of its kind. */
 function isRunResult(value: unknown): value is RunResult {
   return (
     isRecord(value) &&
@@ -20,14 +19,12 @@ function isRunResult(value: unknown): value is RunResult {
   );
 }
 
-/** The run result a test command wrote to [param file], or an assertion failure naming it. */
 export function readRunResult(file: string): RunResult {
   const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'));
   assert.ok(isRunResult(parsed), `${file} holds no run result: ${JSON.stringify(parsed)}`);
   return parsed;
 }
 
-/** The lane file of an engine's folder, or null where there is none. */
 export function laneFileOf(directory: string): { lane: number; pid: number } | null {
   try {
     const said: unknown = JSON.parse(readFileSync(join(directory, 'lane.json'), 'utf8'));
@@ -39,7 +36,6 @@ export function laneFileOf(directory: string): { lane: number; pid: number } | n
   }
 }
 
-/** Godot and gdUnit4 for the test command's regressions, or null when either is missing. */
 export function commandTestEngines(): { godotPath: string; gdunit: string } | null {
   const godotPath = resolveGodotPath();
   const gdunit = process.env['GDUNIT4_PATH'];

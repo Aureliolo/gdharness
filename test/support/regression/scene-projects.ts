@@ -21,7 +21,6 @@ export function resolveGodotPath(): string | null {
   return candidate && existsSync(candidate) ? candidate : null;
 }
 
-/** What a case of scene writes through a headless engine needs: a project, a call and the files. */
 export interface SceneWriteProject {
   call: (name: string, args: Record<string, unknown>) => Promise<JsonRpcMessage>;
   written: (name: string, args: Record<string, unknown>) => Promise<unknown>;
@@ -30,7 +29,6 @@ export interface SceneWriteProject {
   project: string;
 }
 
-/** Runs [run] against a headless server over a project holding [files], or skips without Godot. */
 export async function withASceneProject(
   label: string,
   files: Record<string, string>,
@@ -92,24 +90,17 @@ export async function withASceneProject(
   }
 }
 
-/** What `withAKinProject` hands a fixture. */
 interface KinStage {
   readonly project: string;
-  /** Every file the project started with. */
   readonly files: Readonly<Record<string, string>>;
   readonly call: (name: string, args: Record<string, unknown>) => Promise<JsonRpcMessage>;
-  /** The same call, held to have been written by a headless engine, answered with its payload. */
   readonly written: (name: string, args: Record<string, unknown>) => Promise<unknown>;
   readonly fileOf: (file: string) => string;
 }
 
 /**
- * An inherited scene and an instance with editable children, with no editor, through the server and
- * a real engine: the two ways a scene keeps its own values for nodes another scene makes. The base
- * scene's root script is not a tool and tints the root in _init, which a headless engine runs, so
- * no write here may save a modulate. The project every such fixture starts from, with [param files]
- * written over its own, is imported and handed to [param body], and removed after it whatever
- * [param body] did.
+ * Runs [param body] on an imported project with [param files] written over its own, and removes it after.
+ * The base scene's root script tints the root in _init, which a headless engine runs, so no write may save a modulate.
  */
 export async function withAKinProject(
   godotPath: string,

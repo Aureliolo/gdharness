@@ -1,11 +1,7 @@
 /**
- * Seconds each regression of five or more takes, from the engine legs' own "took" lines (several
- * runs of every part on every platform, the largest figure kept). Every regression not named here
- * took under five seconds everywhere and is counted as `UNMEASURED_SECONDS`.
- *
- * Only the split reads these, so a stale figure costs balance and never coverage, until a part runs
- * into its deadline. An even split by position left the heaviest Linux part with 1132 of the 1200
- * seconds a part is given, which is why the table stays: a few regressions take two minutes each.
+ * Seconds each regression of five or more takes, from the engine legs' "took" lines, largest kept. The rest count as
+ * `UNMEASURED_SECONDS`. Only the split reads these, so a stale figure costs balance and not coverage. A few
+ * regressions take two minutes each, which is why the table stays.
  */
 export const REGRESSION_SECONDS: Readonly<Record<string, number>> = {
   testTheTestCommandDealsAndReportsARun: 198,
@@ -368,15 +364,11 @@ export const REGRESSION_SECONDS: Readonly<Record<string, number>> = {
   testAnUnreadableClassNoteLeavesTheUpdateAnsweringWithoutAThrow: 1,
 };
 
-/** What a regression too quick to have been measured is counted as. */
 export const UNMEASURED_SECONDS = 1;
 
 /**
- * The [param part]th of [param parts] parts of [param names], counted from one, in their own order.
- *
- * Heaviest first, each to the part carrying least so far, which leaves no part more than the
- * heaviest single regression above another. Every part is computed from the same list, so the
- * parts cover it exactly once whichever machine computes which.
+ * The [param part]th of [param parts] parts of [param names], counted from one: heaviest first, each to the part
+ * carrying least. Every machine computes from the same list, so the parts cover it exactly once.
  */
 export function regressionPart(
   names: readonly string[],

@@ -13,7 +13,6 @@ import { isRecord, type JsonRpcMessage, parseJsonLines } from './json-rpc.js';
 import { slotsSaid } from './slots.js';
 import { fixtureNow, sweep } from './sweep.js';
 
-/** A runtime directory nothing else on this machine is using. */
 function runtimeDirForTest(): string {
   const directory = mkdtempSync(join(tmpdir(), 'gdharness-test-runtime-'));
   runtimeDirsMade.push({ directory, during: fixtureNow() });
@@ -21,10 +20,8 @@ function runtimeDirForTest(): string {
 }
 
 /**
- * Every runtime directory and server made, with the fixture each was made for. A fixture its
- * deadline cut short never reaches its own stops and sweeps, and the engines it started name only
- * their projects on their command lines. Which projects those were is in the run and editor notes
- * its servers kept in these directories.
+ * Every runtime directory and server made, by fixture. A fixture cut short by its deadline never reaches its
+ * stops, and its engines name only their projects, which the notes its servers kept in these directories hold.
  */
 const runtimeDirsMade: { directory: string; during: string | null }[] = [];
 let serversStarted: { server: ServerProcess; during: string | null }[] = [];
@@ -36,8 +33,7 @@ function started(server: ServerProcess): void {
 }
 
 /**
- * Stops the servers [param fixture] started, so they start nothing more, and answers the runtime
- * directories made for it with every project their notes name.
+ * Stops the servers [param fixture] started and answers the projects named in the notes of its runtime directories.
  */
 export async function stopServersOf(fixture: string): Promise<string[]> {
   const found = new Set<string>();
@@ -62,7 +58,6 @@ export async function stopServersOf(fixture: string): Promise<string[]> {
   return [...found];
 }
 
-/** The projects the run notes in [param directory] name. */
 function projectsNamedIn(directory: string): string[] {
   let notes: string[];
   try {
@@ -87,15 +82,14 @@ function projectsNamedIn(directory: string): string[] {
 }
 
 /**
- * Ports this process has already handed out.
- * The walk repeats only after every number of its blocks, but a stand-in `offer` can repeat at once.
+ * Ports this process has already handed out. The walk repeats only after every number of its blocks, but a
+ * stand-in `offer` can repeat at once.
  */
 const handedOut = new Set<number>();
 
 /**
- * A port in the band that nothing held or answered on 127.0.0.1 when it was proved, and that this
- * process has not given away. [offer] stands in for the band, so a repeating source can be written
- * down.
+ * A port in the band that nothing held or answered when proved and that this process has not given away.
+ * [offer] stands in for the band.
  */
 export async function reservePort(offer: () => Promise<number> = unheldPort): Promise<number> {
   for (let attempt = 0; attempt < 50; attempt += 1) {
@@ -109,8 +103,8 @@ export async function reservePort(offer: () => Promise<number> = unheldPort): Pr
 }
 
 /**
- * [param listener] listening on a port from [method reservePort], which it answers. Nobody has been
- * told the number yet, so one found in use is given up for the next.
+ * [param listener] listening on a port from [method reservePort], which it answers. A port found in use is
+ * given up for the next, since nobody has been told it.
  */
 export async function listenOnAReservedPort(
   listener: Server,
@@ -140,21 +134,18 @@ export async function listenOnAReservedPort(
 }
 
 /**
- * The ports a fixture names before its listener exists. Kernels hand out port-zero picks from
- * 32768 or above on every platform CI runs, so no such pick lands on a number drawn from here.
- * A process draws only from blocks of `block` numbers whose first number a listener of
- * its own holds until it ends.
+ * The ports a fixture names before its listener exists. Port-zero picks start at 32768 or above on every CI
+ * platform, so none lands on a number drawn from here. A process draws from blocks of `block` numbers whose
+ * first number a listener of its own holds.
  */
 export const PORT_BAND = { first: 10_000, last: 29_999, block: 100 } as const;
 
 const BLOCKS = (PORT_BAND.last - PORT_BAND.first + 1) / PORT_BAND.block;
 
-/** The listeners holding the first numbers of this process's blocks, kept so none is collected. */
 const blockListeners: Server[] = [];
 
 /**
- * True once a listener on 127.0.0.1 and [param first] is up, false for any bind error. The listener
- * is unreferenced, so it never keeps the process alive, and it turns away every connection.
+ * True once a listener on 127.0.0.1 and [param first] is up, false for any bind error. Unreferenced, so it never keeps the process alive.
  */
 async function holdBlock(first: number): Promise<boolean> {
   const listener = createServer((socket) => {
@@ -178,8 +169,8 @@ const firstOfBlock = (port: number): number =>
 const afterPort = (port: number): number => (port >= PORT_BAND.last ? PORT_BAND.first : port + 1);
 
 /**
- * A walk from [param start] through the blocks [param hold] takes, one number a call.
- * It gives no block's first number and answers calls made together one at a time.
+ * A walk from [param start] through the blocks [param hold] takes, one number a call. It gives no block's
+ * first number and answers concurrent calls one at a time.
  */
 export function bandWalk(
   start: number,
@@ -236,7 +227,6 @@ const processWalk = bandWalk(randomInt(PORT_BAND.first, PORT_BAND.last + 1));
 const DRAWS_LIMIT = 2000;
 const UNANSWERED_LIMIT = 3;
 
-/** The error binding [param port] on 127.0.0.1 gives, or null when the bind took and was closed. */
 async function bindOnce(port: number): Promise<NodeJS.ErrnoException | null> {
   const listener = createServer();
   listener.unref();
@@ -254,11 +244,8 @@ async function bindOnce(port: number): Promise<NodeJS.ErrnoException | null> {
 }
 
 /**
- * The next number of the walk that a bind on 127.0.0.1 took and nothing answered a dial on.
- *
- * The dial catches a holder on 0.0.0.0 or :: that the bind does not see. A dial that neither
- * answers nor refuses leaves the number unproven, and a third in one call means no dial is being
- * answered at all.
+ * The next number of the walk that a bind took and nothing answered a dial on. The dial catches a holder on
+ * 0.0.0.0 or :: that the bind misses. A third dial in one call that neither answers nor refuses means none is answered.
  */
 export async function unheldPort(
   draw: () => number | Promise<number> = processWalk,
@@ -294,15 +281,9 @@ export async function unheldPort(
 }
 
 /**
- * Bridge ports reserved ahead for a server whose fixture names none, topped up after each is taken.
- *
- * Left to the default, two servers of this suite took 6505 while a real editor of another project
- * was dialling its own server there: the editor reached the test servers, they turned it away, and
- * the server that project started next found 6505 held and moved. Only the bridge: the language
- * server and debug adapter variables are pins that override the port a connected editor reports,
- * so setting them changes what a fixture tests rather than only where it reaches.
- * Reserved ahead because a server's environment is fixed when it is spawned, which the constructor
- * does, and a reservation is asynchronous.
+ * Bridge ports reserved ahead for servers whose fixture names none: on the default 6505 a server can collide with a
+ * real editor of another project. Only the bridge, since the language server and debug adapter variables are pins
+ * that override a connected editor's port. Ahead, because the environment is fixed at spawn and a reservation is async.
  */
 const sparePorts: number[] = [];
 const SPARE_PORTS = 24;
@@ -315,13 +296,11 @@ async function topUpSparePorts(offer: () => Promise<number> = unheldPort): Promi
 
 await topUpSparePorts();
 
-/** The message of the last top-up that failed in the background, which an empty pool reports. */
 let failedTopUp: string | undefined;
 
 /**
- * A bridge port from the pool, which a top-up then refills in the background. A top-up that fails is
- * kept and not thrown, since the pool is a head start and every reservation proves its own number.
- * [offer] stands in for the band.
+ * A bridge port from the pool, refilled in the background. A failed top-up is kept and not thrown, since every
+ * reservation proves its own number. [offer] stands in for the band.
  */
 export function sparePort(offer: () => Promise<number> = unheldPort): number {
   const port = sparePorts.shift();
@@ -338,9 +317,8 @@ export function sparePort(offer: () => Promise<number> = unheldPort): number {
 }
 
 /**
- * A reserved bridge port unless [param named] names one. The fixture's own value wins, and one that
- * wants the default on purpose names the variable as an empty string, which the server reads as
- * unset.
+ * A reserved bridge port unless [param named] names one. The fixture's value wins, and an empty string names
+ * the variable to get the default on purpose, which the server reads as unset.
  */
 function reservedPortsFor(named: Record<string, string> | undefined): Record<string, string> {
   return named?.['GDHARNESS_BRIDGE_PORT'] === undefined ? { GDHARNESS_BRIDGE_PORT: String(sparePort()) } : {};
@@ -350,20 +328,20 @@ export interface ServerOptions {
   entry?: string;
   env?: Record<string, string>;
   args?: string[];
-  /** The directory the server runs in, which is the suite's own unless a fixture is about it. */
   cwd?: string;
 }
 
 const MODERN_REVISION = '2026-07-28';
 
-/** The `_meta` a 2026-07-28 client puts on every request, with the two keys the revision requires. */
+/**
+ * The `_meta` a client puts on every request, with the two keys the protocol revision requires.
+ */
 const ENVELOPE = {
   'io.modelcontextprotocol/protocolVersion': MODERN_REVISION,
   'io.modelcontextprotocol/clientInfo': { name: 'gdharness-test', version: '1.0.0' },
   'io.modelcontextprotocol/clientCapabilities': {},
 };
 
-/** [params] with the 2026 envelope merged into its `_meta`. What the caller put there stays. */
 function enveloped(params: unknown): unknown {
   if (params === undefined) return { _meta: { ...ENVELOPE } };
   if (!isRecord(params) || Array.isArray(params)) return params;
@@ -371,13 +349,11 @@ function enveloped(params: unknown): unknown {
   return { ...params, _meta: { ...ENVELOPE, ...meta } };
 }
 
-/** How a child ended, as Node reports it: a signal when one ended it, otherwise its exit code. */
 function describeExit(code: number | null, signal: NodeJS.Signals | null): string {
   if (signal !== null) return `killed by signal ${signal}`;
   return `exit code ${code === null ? 'unknown' : String(code)}`;
 }
 
-/** The name and version a server gave in the `_meta` of its opening answer. */
 export function serverIdentity(opening: JsonRpcMessage): Record<string, unknown> {
   const meta = isRecord(opening.result) ? opening.result['_meta'] : undefined;
   const found = isRecord(meta) ? meta['io.modelcontextprotocol/serverInfo'] : undefined;
@@ -385,16 +361,8 @@ export function serverIdentity(opening: JsonRpcMessage): Record<string, unknown>
 }
 
 /**
- * Refuses to run a suite against a bundle older than the source it was built from.
- *
- * These fixtures drive the built server rather than the TypeScript, so a change to src that nobody
- * rebuilt is a change these tests cannot see: the suite goes green against the old behaviour, and
- * CI, which builds first, is the one that finds out. That happened, and the shape of it is the same
- * as every other silent pass, an instrument reporting on something other than what it was pointed
- * at.
- *
- * Checked once per process and only against what the build is made from. The fix is one command, so
- * the message says it rather than leaving a timestamp comparison to be worked out.
+ * Refuses to run a suite against a bundle older than its source: these fixtures drive the built server, so an
+ * unrebuilt change passes silently. Checked once per process. The message names the one command that fixes it.
  */
 let buildChecked = false;
 function refuseAStaleBuild(entry: string): void {
@@ -423,23 +391,16 @@ function refuseAStaleBuild(entry: string): void {
 }
 
 /**
- * The environment a test server is spawned with, and the runtime directory it was given, or null
- * when [param named] names its own. It is for a fixture that spawns the server some other way,
- * such as through an SDK client's transport, and that sweeps the directory itself when done.
+ * The environment a test server is spawned with and its runtime directory, or null when [param named] names its
+ * own. For a fixture that spawns the server some other way and sweeps the directory itself.
  */
 export function testServerEnvironment(named: Record<string, string> | undefined): {
   env: Record<string, string>;
   runtimeDir: string | null;
 } {
-  // A runtime directory of its own, unless the fixture names one. The default is shared by
-  // everything on this machine that speaks gdharness: one directory per user, holding the note
-  // that says which process a run is. A server started without a project of its own reads any
-  // note it finds there as its own and ends that run before starting another, so a test suite
-  // run on a developer's machine killed another project's bench six times in fifty minutes,
-  // silently, while its owner bisected their own code looking for the cause.
-  //
-  // Here rather than in each fixture, because the fixture that forgets is the one that does it,
-  // and what it costs is never its own run.
+  // A runtime directory of its own unless named: the default is shared per user by everything speaking gdharness,
+  // and a server with no project of its own reads any note there as its own and ends that run. Here rather than
+  // in each fixture, because the one that forgets kills another project's run.
   const runtimeDir = named?.['GDHARNESS_RUNTIME_DIR'] === undefined ? runtimeDirForTest() : null;
   const inherited = Object.fromEntries(
     Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined),
@@ -448,11 +409,8 @@ export function testServerEnvironment(named: Record<string, string> | undefined)
     env: {
       ...inherited,
       ...(runtimeDir === null ? {} : { GDHARNESS_RUNTIME_DIR: runtimeDir }),
-      // No update check either, unless the fixture is about one. A server whose version is
-      // behind whatever is published rides a second JSON document on its next answer, so every
-      // fixture that parses an answer starts failing the moment a release goes out and keeps
-      // failing until its branch takes the version bump. That is the suite depending on the
-      // network and on today's date, and it cost an afternoon's confusion once.
+      // No update check unless the fixture is about one: a server behind the published version rides a second
+      // JSON document on its next answer, so fixtures parsing answers would fail the day a release goes out.
       GDHARNESS_NO_UPDATE_CHECK: '1',
       ...reservedPortsFor(named),
       ...named,
@@ -462,24 +420,19 @@ export function testServerEnvironment(named: Record<string, string> | undefined)
 }
 
 /**
- * The built server as a child process speaking JSON-RPC over stdio.
- *
- * Responses are matched by id as they arrive rather than read after a fixed sleep, so a test
- * waits exactly as long as the server takes and fails with the stderr the server wrote when it
- * dies instead of reporting a missing response.
+ * The built server as a child process speaking JSON-RPC over stdio. Responses are matched by id, and a death
+ * rejects with the stderr the server wrote.
  */
 export class ServerProcess {
   readonly child: ChildProcess;
   stdout = '';
   stderr = '';
-  /** Every notification the server has sent, in order: a message with no id. */
   readonly notifications: JsonRpcMessage[] = [];
   private nextId = 1;
   private readonly waiting = new Map<number | string, (message: JsonRpcMessage) => void>();
   private readonly abandoned = new Set<(reason: Error) => void>();
   private buffered = '';
 
-  /** The runtime directory this server was given, or null when the fixture named its own. */
   readonly runtimeDir: string | null;
 
   constructor(options: ServerOptions = {}) {
@@ -539,13 +492,8 @@ export class ServerProcess {
   }
 
   /**
-   * Sends a request and resolves with its response, or rejects when the server dies or stalls.
-   *
-   * The default outlasts the server's own deadlines, ten seconds for a runtime or language server
-   * request, so a slow call is answered by the server, with the game's late reply or its own timeout
-   * saying which, rather than cut off here first: at an equal ten seconds this always gave up a
-   * moment before the server could answer, and a slow click on a loaded runner read only as "no
-   * response".
+   * Sends a request and resolves with its response, or rejects when the server dies or stalls. The default
+   * outlasts the server's own ten-second deadlines, so a slow call is answered by the server and not cut off here.
    */
   async request(method: string, params: unknown = {}, timeoutMs = 30_000): Promise<JsonRpcMessage> {
     const id = this.nextId;
@@ -580,7 +528,6 @@ export class ServerProcess {
     return await response;
   }
 
-  /** The opening a session starts with, `server/discover`, which has no handshake to finish. */
   async initialize(clientName = 'gdharness-test'): Promise<JsonRpcMessage> {
     return await this.request('server/discover', {
       _meta: { 'io.modelcontextprotocol/clientInfo': { name: clientName, version: '1.0.0' } },
@@ -605,8 +552,7 @@ export class ServerProcess {
     });
     this.child.stdin?.end();
     this.child.kill('SIGTERM');
-    // Over as soon as it exits, and killed if it has not within the quarter second: about ninety
-    // fixtures start a server, and the whole wait on every stop was time spent on nothing.
+    // Killed if it has not exited within a quarter second: about ninety fixtures start a server, so a longer wait adds up.
     await Promise.race([gone, delay(250)]);
     // `exited` is a getter over the child, so it can have turned true during the wait.
     if (this.child.exitCode === null && this.child.signalCode === null) this.child.kill('SIGKILL');

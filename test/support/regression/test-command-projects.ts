@@ -14,14 +14,9 @@ import { writeTree } from './scene-trees.js';
 import { cameTrue, isHeld, sayingOf } from './stand-in-engines.js';
 import { delay } from './waiting.js';
 
-/**
- * `gdharness test` runs a real project's suites and judges them, keeps the times and what passed,
- * and leaves out what passed unchanged only when asked to.
- */
 export const EMBED_REFUSED =
   'Can\'t change "gui_embed_subwindows" while a child window is displayed. Consider hiding all child windows before changing this value.';
 
-/** A suite whose one case shows a window and then changes the root's embedding, which is refused. */
 function windowSuite(declared: string): string {
   return [
     'extends GdUnitTestSuite',
@@ -38,14 +33,11 @@ function windowSuite(declared: string): string {
   ].join('\n');
 }
 
-/** The module a process of its own takes locks through, as the server does. */
 export const OS_LOCK_URL = pathToFileURL(resolve('src', 'os-lock.ts')).href;
 
 /**
- * Has a process of its own hold the slot at [param lock] for [param ms], as another run on the
- * machine would, and answers once it holds it. Killing the process gives the slot back, since the
- * operating system frees a lock when its holder ends. Hold it for some seconds past the two a command
- * waits before saying so.
+ * Has a process of its own hold the slot at [param lock] for [param ms], as another run would. Killing it
+ * frees the slot. Hold it some seconds past the two a command waits before saying so.
  */
 export async function slotHeldElsewhere(lock: string, ms: number): Promise<ReturnType<typeof spawnHidden>> {
   const holder = spawnHidden(
@@ -65,10 +57,6 @@ export async function slotHeldElsewhere(lock: string, ms: number): Promise<Retur
   return holder;
 }
 
-/**
- * The project the test command's two regressions run in, with gdUnit4 copied in, the folders beside
- * it, and the command run on it.
- */
 export function commandTestProject(
   godotPath: string,
   gdunit: string,
@@ -82,10 +70,8 @@ export function commandTestProject(
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-test-command-'));
   const slots = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-test-slots-'));
   const checkouts = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-test-checkouts-'));
-  // The Compatibility renderer, since the windowed cases are about where suites run and not about
-  // rendering: on a GitHub macOS runner, whose GPU is virtual, Godot's Metal driver under Forward+
-  // printed "timeout waiting for fence" in eight of ten windowed runs drawing thirty frames, and
-  // Mobile, Compatibility and Vulkan in none of ten each. That error fails a run, as it should.
+  // Compatibility renderer: on a GitHub macOS runner, Metal under Forward+ printed "timeout waiting for fence"
+  // in eight of ten windowed runs and Compatibility in none. That error fails a run.
   writeTree(project, commandTestTree());
   cpSync(gdunit, join(project, 'addons', 'gdUnit4'), { recursive: true });
   const env = { ...process.env, GODOT_PATH: godotPath };
@@ -93,9 +79,8 @@ export function commandTestProject(
 }
 
 /**
- * The test command run on [param project] with the slot directory [param slots], for a regression
- * of how a run deals its work out over two engines at once: it gets two slots whatever the suite's
- * own count.
+ * The test command run on [param project] with slot directory [param slots], which gets two slots
+ * whatever the suite's own count.
  */
 export function dealingTestCommand(
   project: string,
@@ -150,11 +135,8 @@ function commandTestTree(): Record<string, string> {
 }
 
 /**
- * The user data directories a test run of the project named [param project] made since [param since]
- * and left in the system temporary directory, once the server has had time to try them again.
- *
- * Found by the project inside rather than by the prefix, because other servers on the machine run
- * tests of their own into directories named the same way.
+ * The user data directories a test run of [param project] made since [param since] and left in the system
+ * temp. Found by the project inside, since other servers on the machine use the same prefix.
  */
 export async function userDataLeftBy(project: string, since: number): Promise<string[]> {
   const left = (): string[] =>
