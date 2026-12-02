@@ -32714,6 +32714,10 @@ async function testAStopGoesThroughTheKeeper(): Promise<void> {
  * auto_accept_quit and stays, so the stop sits out the close wait, ends it and says why. One is
  * stopped with graceful: false and sees no close at all. And a start ending the run before it closes
  * that run too.
+ *
+ * One is stopped during a frame held for four seconds, as a game loading on a loaded machine holds
+ * one. Reported from game-b: the runtime answered the close only after its three seconds, so the stop
+ * ended the game mid-close and its crash mark stayed. It is given the close wait to answer.
  */
 async function testAStopAsksTheGameToCloseFirst(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -32732,7 +32736,7 @@ async function testAStopAsksTheGameToCloseFirst(): Promise<void> {
       GODOT_PATH: godotPath,
       GDHARNESS_PROJECT: project,
       GDHARNESS_RUNTIME_DIR: runtime,
-      GDHARNESS_CLOSE_WAIT_MS: '3000',
+      GDHARNESS_CLOSE_WAIT_MS: '6000',
     },
   });
   const games = new MetProcesses();
@@ -32777,6 +32781,12 @@ async function testAStopAsksTheGameToCloseFirst(): Promise<void> {
     return started;
   };
   const noted = (name: string): string[] => readdirSync(join(notes, name)).toSorted();
+  const until = async (name: string, what: string): Promise<void> => {
+    for (const deadline = Date.now() + ENGINE_CALL_TIMEOUT_MS; !existsSync(join(notes, name, what)); ) {
+      assert.ok(Date.now() < deadline, `the ${name} game should note ${what}`);
+      await delay(50);
+    }
+  };
   try {
     writeFileSync(
       join(project, 'project.godot'),
@@ -32788,6 +32798,15 @@ async function testAStopAsksTheGameToCloseFirst(): Promise<void> {
       join(project, 'main.gd'),
       [
         'extends Node',
+        '',
+        'var _busy: bool = OS.get_environment("BUSY") == "1"',
+        '',
+        '',
+        'func _process(_delta: float) -> void:',
+        '\tif _busy:',
+        '\t\t_busy = false',
+        '\t\t_note("busy")',
+        '\t\tOS.delay_msec(4000)',
         '',
         '',
         'func _ready() -> void:',
@@ -32846,7 +32865,7 @@ async function testAStopAsksTheGameToCloseFirst(): Promise<void> {
     assert.match(text(get(kept, 'endedThrough')), /^(keeper|signal)$/, keptShown);
     assert.match(
       text(get(kept, 'notClosedBecause')),
-      /^it was asked to close and was still running 3 seconds later\. Its tree does not quit on a close by itself \(auto_accept_quit is off\)/,
+      /^it was asked to close and was still running 6 seconds later\. Its tree does not quit on a close by itself \(auto_accept_quit is off\)/,
       keptShown,
     );
     assert.match(
@@ -32857,6 +32876,16 @@ async function testAStopAsksTheGameToCloseFirst(): Promise<void> {
     assert.match(text(get(kept, 'note')), /Ended that way, the game ran none of its own close\./, keptShown);
     assert.deepEqual(noted('stays'), ['close_request', 'ready'], 'the close reached it and it stayed');
     assert.equal(isAlive(asNumber(get(staying, 'runtime', 'pid'))), false, 'and it has gone');
+
+    // Stopped while a frame holds it: the close is answered once the frame ends, and runs.
+    const busy = await start('busy', { env: { BUSY: '1' } });
+    await until('busy', 'busy');
+    const waited = await call({ op: 'stop' });
+    const waitedShown = JSON.stringify(waited);
+    assert.equal(get(waited, 'endedThrough'), 'close', `the close ended it: ${waitedShown}`);
+    assert.equal(get(waited, 'notClosedBecause'), undefined, waitedShown);
+    assert.deepEqual(noted('busy'), ['busy', 'close_request', 'exit_tree', 'ready'], 'its own close ran');
+    assert.equal(isAlive(asNumber(get(busy, 'runtime', 'pid'))), false, 'and it has gone');
 
     // Asked not to: no close reaches the game.
     await start('killed');
