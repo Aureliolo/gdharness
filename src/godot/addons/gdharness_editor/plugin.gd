@@ -1,16 +1,13 @@
 @tool
 extends EditorPlugin
-## The editor half of gdharness: a client that holds a socket to the server and an executor
-## that does what the server asks, with a label in the toolbar saying whether the two are
-## connected.
+## The editor half of gdharness: a client holding a socket to the server and an executor that does
+## what the server asks, with a toolbar label saying whether the two are connected.
 
 const GdhBridgeClient = preload("bridge_client.gd")
 const GdhToolExecutor = preload("tool_executor.gd")
 const GdhReleaseExport = preload("release_export.gd")
 const GdhSceneFile = preload("scene_file.gd")
 const GdhRead = preload("reading.gd")
-## The tools answered while the editor scans or imports, because none of them saves a file: the
-## ones a caller waits on a scan with, and the ones that only read or stop a played game.
 const ANSWERED_WHILE_SCANNING: Array[String] = [
 	"scan_status",
 	"rescan_filesystem",
@@ -20,8 +17,6 @@ const ANSWERED_WHILE_SCANNING: Array[String] = [
 	"profile_read",
 	"error_breaks",
 ]
-## The tools answered inside a task of the editor's progress dialog, because none of them writes
-## anything the editor's task could be in the middle of.
 const ANSWERED_DURING_A_TASK: Array[String] = [
 	"scan_status",
 	"playing_status",
@@ -29,23 +24,16 @@ const ANSWERED_DURING_A_TASK: Array[String] = [
 	"profile_read",
 	"error_breaks",
 ]
-## What an editor opened to quit once a process has gone carries after `--`, with that pid after it.
 ## Kept in step with `UNTIL_MARK` in src/launch.ts.
 const UNTIL_MARK: String = "--gdharness-until="
-## Where the holder of such an editor asks it to save and quit, a file named for its pid. Kept in
-## step with `QUITS_FOLDER` in src/editor-open.ts.
+## Kept in step with `QUITS_FOLDER` in src/editor-open.ts.
 const QUITS_FOLDER: String = "res://.godot/gdharness-editor-quits/"
-## How often such an editor looks for the request, in seconds.
 const QUIT_LOOK_S: float = 1.0
-## The project setting holding the minutes a hidden editor waits with no call before it quits, 0
-## for never. Kept in step with `IDLE_CLOSE_SETTING` in src/idle-close.ts.
+## Kept in step with `IDLE_CLOSE_SETTING` in src/idle-close.ts.
 const IDLE_SETTING: String = "gdharness/editor/idle_close_minutes"
-## The minutes when the setting is absent. Kept in step with `IDLE_CLOSE_MINUTES` there.
 const IDLE_MINUTES: float = 10.0
-## Where it says, as it quits, how it was started and what it had open, for the next server whose
-## call needs an editor to open it again. Kept in step with `IDLE_RECORD` in src/idle-close.ts.
+## Kept in step with `IDLE_RECORD` in src/idle-close.ts.
 const IDLE_RECORD: String = "res://.godot/gdharness-editor-idle.json"
-## The most seconds between two looks at whether it has gone unused.
 const IDLE_LOOK_S: float = 30.0
 
 var _client: GdhBridgeClient
@@ -55,7 +43,6 @@ var _release_export: GdhReleaseExport
 var _quit_look: Timer
 var _loaded_at: int = 0
 var _idle_look: Timer
-## Set once it has said it quits as unused, from when every call is answered as closing.
 var _closing: bool = false
 
 
@@ -108,9 +95,8 @@ func _exit_tree() -> void:
 		_status_label = null
 
 
-## Looks for its holder's request once a second, in an editor opened to quit once a process has
-## gone. Godot cannot watch that process itself, since `OS.is_process_running` answers false for any
-## pid it did not start, so a gdharness holder outside the editor watches it and writes the request.
+## Godot cannot watch the process itself, since `OS.is_process_running` answers false for any pid it
+## did not start, so a gdharness holder outside the editor watches it and writes the request.
 func _look_for_a_quit_request() -> void:
 	var held: bool = false
 	for arg: String in OS.get_cmdline_user_args():
@@ -125,9 +111,7 @@ func _look_for_a_quit_request() -> void:
 	add_child(_quit_look)
 
 
-## Saves and quits on a request written since this addon loaded, as quit_editor does. One older
-## than that was written for an earlier process with this pid. Not while the editor scans, imports
-## or runs a task, which every save waits out.
+## One written before this addon loaded was for an earlier process with this pid.
 func _on_quit_look() -> void:
 	var request: String = ProjectSettings.globalize_path(QUITS_FOLDER + str(OS.get_process_id()))
 	if not FileAccess.file_exists(request) or FileAccess.get_modified_time(request) < _loaded_at:
@@ -143,8 +127,6 @@ func _on_quit_look() -> void:
 		)
 
 
-## Looks now and then at whether a hidden editor has gone unused, so one nobody calls frees its
-## memory. Nobody can be working in a hidden editor, and a visible one is left to whoever sees it.
 func _look_for_idleness() -> void:
 	var seconds: float = _idle_seconds()
 	if not GdhBridgeClient.is_hidden() or seconds <= 0.0:
@@ -156,7 +138,6 @@ func _look_for_idleness() -> void:
 	add_child(_idle_look)
 
 
-## The seconds of [constant IDLE_SETTING], or of [constant IDLE_MINUTES] when it holds no number.
 func _idle_seconds() -> float:
 	var minutes: Variant = ProjectSettings.get_setting(IDLE_SETTING, IDLE_MINUTES)
 	if minutes is int or minutes is float:
@@ -164,9 +145,6 @@ func _idle_seconds() -> float:
 	return IDLE_MINUTES * 60.0
 
 
-## Quits once no server has called for the setting's minutes, as quit_editor does, after writing
-## [constant IDLE_RECORD]. Not while a scene holds unsaved changes, a game plays, or the editor
-## scans, imports or runs a task.
 func _on_idle_look() -> void:
 	var seconds: float = _idle_seconds()
 	if _closing or _client == null or seconds <= 0.0:
@@ -251,15 +229,9 @@ func _on_disconnected() -> void:
 		_status_label.add_theme_color_override("font_color", Color.RED)
 
 
-## Whether [param tool_name] waits for the editor to finish scanning or importing. A save during a
-## scan updates the file list the scan's thread is writing out (see SceneFile.scan_later), and an
-## import can run frames of the editor from inside itself, the one handling this call among them.
-## Every call waits out a capture or a save that holds a scene in front for frames.
-##
-## A task in the editor's progress dialog runs frames of the editor from inside itself at every
-## step, so a call handled then runs in the middle of that task. A save there asked for the script
-## classes again while the editor was registering them, and the two registrations walked one list,
-## which crashed the editor at its next scan.
+## A save during a scan updates the file list the scan's thread writes out (see
+## SceneFile.scan_later), and a task runs editor frames from inside itself, where a save crashed
+## class registration.
 func turned_away(tool_name: String) -> bool:
 	if _tool_executor != null and not _tool_executor.showing().is_empty():
 		return true
@@ -272,9 +244,8 @@ func turned_away(tool_name: String) -> bool:
 	)
 
 
-## What the editor is doing that turns calls away, and a mark that changes as it gets on with it,
-## as [what, mark]. The server keeps asking while the mark changes: registering forty classes in a
-## hidden editor took over thirty seconds, every one of them a step.
+## The server keeps asking while the mark changes, since registering classes in a hidden editor can
+## take over thirty seconds.
 func busy_with() -> Array[String]:
 	if _tool_executor != null and not _tool_executor.showing().is_empty():
 		return [_tool_executor.showing(), ""]

@@ -1,9 +1,6 @@
 @tool
 extends "animation_tools.gd"
-## The tracks and keys of an animation, beside the players and libraries the script it extends
-## edits, whose helpers it shares.
 
-## The types whose values the editor blends between keys, so it makes a track on one continuous.
 const BLENDED_TYPES: Array[int] = [
 	TYPE_FLOAT,
 	TYPE_VECTOR2,
@@ -27,9 +24,6 @@ const BLENDED_TYPES: Array[int] = [
 ]
 
 
-# =============================================================================
-# add_animation_track, remove_animation_track
-# =============================================================================
 func add_animation_track(args: Dictionary) -> Dictionary:
 	var scene_path: String = GdhSceneFile.res_path(str(args.get("scenePath", "")))
 	var player_node_path: String = str(args.get("playerNodePath", "."))
@@ -105,7 +99,6 @@ func add_animation_track(args: Dictionary) -> Dictionary:
 	return _finish(scene, check, files, answer)
 
 
-## Which argument add_animation_track needs is missing, as the refusal says it, or "".
 static func _missing_track_argument(
 	scene_path: String, animation_name: String, track: Dictionary
 ) -> String:
@@ -122,9 +115,6 @@ static func _missing_track_argument(
 	return ""
 
 
-## Splits the node path of [param track] at its colon. Answers the refusal or "", the node path and
-## the track, which holds the property the colon named. The node path is "." when the track names
-## none.
 static func _split_node_path(track: Dictionary) -> Array:
 	var target_path: String = str(track.get("nodePath", ""))
 	# Godot writes a property track's path as "Sprite2D:position", the node and then the property.
@@ -164,9 +154,6 @@ static func _split_node_path(track: Dictionary) -> Array:
 	return ["", target_path, track]
 
 
-## The answer of add_animation_track for [param track], whose [param keyframes] went into [param
-## anim]
-## as [param built], what [method _add_track] answered.
 static func _track_answer(
 	anim: Animation, track: Dictionary, keyframes: Array, built: Array
 ) -> Dictionary:
@@ -200,10 +187,8 @@ static func _track_answer(
 	return answer
 
 
-## What this call wrote at [param track_idx] of [param anim] from [param keyframes] past the end of
-## the animation. Only the keys this call wrote: a key left past the end by an earlier call was
-## named
-## again on every later one, as though the key just written were past it.
+## Only the keys this call wrote: one left past the end by an earlier call would be named again on
+## every later one.
 static func _written_past_the_end(
 	anim: Animation, track_idx: int, keyframes: Array
 ) -> PackedStringArray:
@@ -217,17 +202,8 @@ static func _written_past_the_end(
 	return written
 
 
-## Adds [param track] to [param anim] of [param player], on the node at [param target_path] from the
-## player's root, which the caller has found, with [param keyframes], as [index, why not,
-## methodFound,
-## existing, misfit, replaced]: methodFound is null for a property track, existing is whether the
-## keys went into a track the animation already had for that path, misfit why a method key's
-## arguments cannot reach the method, or "", and replaced each key [param replacing] let a keyframe
-## take the place of, as its time and what it held.
-##
-## Into that track rather than a second one beside it, as the editor keys a property it already
-## animates: two tracks for one path both play, the later overriding the earlier, and a key meant
-## to extend the motion was split off where reading the animation showed two halves.
+## Keys go into the track the animation already has for that path, as the editor does: two tracks
+## for one path both play.
 func _add_track(
 	player: AnimationPlayer,
 	anim: Animation,
@@ -260,7 +236,6 @@ func _add_track(
 	return [track_idx, "", plan.method_found, existing, plan.misfit, replaced]
 
 
-## Plans [param track] on [param target] by its type, with [param keyframes].
 func _plan_track(
 	target: Node, track: Dictionary, target_path: String, keyframes: Array
 ) -> GdhTrackPlan:
@@ -282,7 +257,6 @@ func _plan_track(
 	return plan
 
 
-## Fills [param plan] for a property track of [param track] on [param target].
 func _plan_property(
 	plan: GdhTrackPlan, target: Node, track: Dictionary, target_path: String, keyframes: Array
 ) -> void:
@@ -307,7 +281,6 @@ func _plan_property(
 	plan.path = NodePath(target_path + ":" + prop_name)
 
 
-## Fills [param plan] for a method track of [param track] on [param target].
 func _plan_method(
 	plan: GdhTrackPlan, target: Node, track: Dictionary, keyframes: Array
 ) -> void:
@@ -343,11 +316,8 @@ func _plan_method(
 			return
 
 
-## The keys [param keyframes] would replace in the track [param track_idx] of [param anim], at
-## [param path], answered as the refusal or "" and the keys replaced as their time and what they
-## held.
 ## Checked before any key goes in, since track_insert_key replaces a key at the same time without a
-## word, and a refusal partway would leave the editor's scene half changed.
+## word.
 func _replaced_keys(
 	anim: Animation, track_idx: int, path: NodePath, keyframes: Array, replacing: bool
 ) -> Array:
@@ -386,8 +356,6 @@ func _replaced_keys(
 	return ["", replaced]
 
 
-## Sets [param plan]'s update mode, interpolation and loop wrap on the track [param track_idx] of
-## [param anim] and inserts [param keyframes]. Answers "" or why a key could not go in.
 func _insert_keys(
 	anim: Animation, track_idx: int, plan: GdhTrackPlan, track: Dictionary, keyframes: Array
 ) -> String:
@@ -408,10 +376,8 @@ func _insert_keys(
 	return ""
 
 
-## Sets the new property track [param index] up as the editor sets up a track it makes: as the
-## RESET animation's track for the same path when there is one, and otherwise discrete unless the
-## property's declared type is one the editor blends, so a bool or an int changes at its key rather
-## than halfway to it.
+## As the RESET animation's track for the path if there is one, otherwise discrete unless the editor
+## blends the type, so a bool or an int changes at its key.
 static func _as_the_editor_makes(
 	anim: Animation, index: int, player: AnimationPlayer, target: Node
 ) -> void:
@@ -436,9 +402,6 @@ static func _as_the_editor_makes(
 	anim.value_track_set_update_mode(index, mode)
 
 
-## The type the node or resource holding the last name of [param path] declares for it, read from
-## [param target] as the editor reads it: a property of a property, as position:x, is no name the
-## node declares, so it has none.
 static func _declared_type(target: Node, path: NodePath) -> int:
 	# Node.get_node_and_resource takes a resource's parameter, as material:shader_parameter/flash,
 	# into the resource it reached and leaves nothing over, so the float read as no type.
@@ -458,15 +421,12 @@ static func _declared_type(target: Node, path: NodePath) -> int:
 	return TYPE_NIL
 
 
-## What [method _add_track] answers when it added nothing, because of [param why].
 static func _not_added(why: String) -> Array:
 	return [-1, why, null, false, "", []]
 
 
-## [param arguments] as [param method] on [param target] takes them. They arrive read as untyped
-## values, a bare whole number an int and a tagged whole float a float, so a whole number is fitted
-## to a parameter declaring int or float alone: a key calling step(by: int) with 3 is saved as 3,
-## and one calling lean(by: float) with 1 as 1.0.
+## Arguments arrive as untyped values, so a whole number is fitted to a parameter declaring int or
+## float alone: step(by: int) with 3 is saved as 3.
 static func _fitted(target: Node, method: String, arguments: Array) -> Array:
 	var parameters: Array = []
 	for info: Dictionary in target.get_method_list():
@@ -493,10 +453,8 @@ static func _fitted(target: Node, method: String, arguments: Array) -> Array:
 	return fitted
 
 
-## Why the key [param index], calling [param method] on [param target] with [param arguments],
-## fails each time it plays, or "" when it can be called or the method is not there to judge. Only
-## what fails every time is named, as scene_signal judges a connection: too few or too many
-## arguments, and an object where the method takes a value or the reverse.
+## Only what fails every time is named: a wrong argument count, or an object where the method takes
+## a value or the reverse.
 static func _key_misfit(target: Node, method: String, arguments: Array, index: int) -> String:
 	var taken: Dictionary = {}
 	for info: Dictionary in target.get_method_list():
@@ -547,8 +505,6 @@ static func _key_misfit(target: Node, method: String, arguments: Array, index: i
 	return ""
 
 
-## Which argument remove_animation_track needs is missing or unsupported, as the refusal says it, or
-## "".
 static func _missing_removal_argument(
 	scene_path: String, animation_name: String, track: Dictionary
 ) -> String:
@@ -564,16 +520,12 @@ static func _missing_removal_argument(
 	return ""
 
 
-## The node path of a track as the refusals name it, with its [param property] after a colon.
 static func _track_on(node_path: String, property: String) -> String:
 	if property.is_empty():
 		return node_path
 	return "%s:%s" % [node_path, property]
 
 
-## The tracks of [param anim] whose type, node path and property are [param shape], as their
-## indexes,
-## and every track of it as its path and type.
 static func _tracks_of_shape(anim: Animation, shape: Array) -> Array:
 	var matching: Array[int] = []
 	var held: PackedStringArray = []
@@ -585,7 +537,6 @@ static func _tracks_of_shape(anim: Animation, shape: Array) -> Array:
 	return [matching, held]
 
 
-## Why [param animation_name] has no track of [param shape], with the tracks it has in [param held].
 static func _no_such_track(
 	animation_name: String, shape: Array, held: PackedStringArray
 ) -> String:
@@ -598,8 +549,6 @@ static func _no_such_track(
 	return "%s. Its tracks are %s." % [said, ", ".join(held)]
 
 
-## Removes the keys of [param calling], as [method _keys_calling] gives them, from [param anim], and
-## the tracks that are left with none. Answers the keys and the tracks removed.
 static func _remove_calling(anim: Animation, calling: Array) -> Array[int]:
 	var keys: int = 0
 	var tracks_removed: int = 0
@@ -620,7 +569,6 @@ static func _remove_calling(anim: Animation, calling: Array) -> Array[int]:
 	return [keys, tracks_removed]
 
 
-## The track remove_animation_track answers it took out, by [param shape] and [param method].
 static func _removed_track(shape: Array, method: String) -> Dictionary:
 	var removed: Dictionary = { "type": shape[0], "nodePath": shape[1] }
 	if not str(shape[2]).is_empty():
@@ -630,11 +578,7 @@ static func _removed_track(shape: Array, method: String) -> Dictionary:
 	return removed
 
 
-## Takes out the track [code]track[/code] names by its type, nodePath and property as read answers
-## them, so a track read back can be passed as it stands. Its keyframes are not looked at. Every
-## track of that shape goes, since the editor can make two for one path and both play. A method
-## track given a method loses only the keys calling it, since add_track puts every method called on
-## one node in one track. The track goes once no key is left.
+## Every track of that shape goes, since two for one path both play.
 func remove_animation_track(args: Dictionary) -> Dictionary:
 	var scene_path: String = GdhSceneFile.res_path(str(args.get("scenePath", "")))
 	var player_node_path: String = str(args.get("playerNodePath", "."))
@@ -715,8 +659,6 @@ func remove_animation_track(args: Dictionary) -> Dictionary:
 	return _finish(scene, check, files, answer)
 
 
-## What of the tracks [param matching] of [param anim] goes, in track order, as [[track, key]]: key
-## -1 for a whole track, or with [param method] given each key that calls it, by its index.
 static func _keys_calling(anim: Animation, matching: Array[int], method: String) -> Array:
 	var calling: Array = []
 	for index: int in matching:
@@ -729,7 +671,6 @@ static func _keys_calling(anim: Animation, matching: Array[int], method: String)
 	return calling
 
 
-## The key times [param given] names, as floats, empty when it is null, or the String refusing it.
 static func _times_of(given: Variant) -> Variant:
 	var times: Array = []
 	if given == null:
@@ -746,9 +687,6 @@ static func _times_of(given: Variant) -> Variant:
 	return times
 
 
-## Of the keys [param calling] names, as [method _keys_calling] answers them, the ones at
-## [param times], as [[[track, key]...], ""], or with the second the words refusing a time none is
-## at. Removing a key took removing its whole track, so moving one key in time rewrote every other.
 static func _keys_at(anim: Animation, calling: Array, times: Array) -> Array:
 	var at: Array = []
 	var held: PackedStringArray = []
@@ -779,7 +717,6 @@ static func _keys_at(anim: Animation, calling: Array, times: Array) -> Array:
 	]
 
 
-## The methods the keys of the tracks [param matching] call, each once.
 static func _methods_called(anim: Animation, matching: Array[int]) -> PackedStringArray:
 	var called: PackedStringArray = []
 	for index: int in matching:
@@ -797,7 +734,6 @@ static func _key_total(anim: Animation) -> int:
 	return total
 
 
-## Track [param index] of [param anim] as [type, nodePath, property], named as read names them.
 static func _track_shape(anim: Animation, index: int) -> Array:
 	var path: NodePath = anim.track_get_path(index)
 	return [
@@ -809,9 +745,7 @@ static func _track_shape(anim: Animation, index: int) -> Array:
 	]
 
 
-## The keyframes of [param track], as [true, list] or [false, why]. Each needs its own time: one
-## that was not a dictionary was skipped, and one without a time went in at 0, where the next such
-## key replaced it, and the answer said nothing of either.
+## Each needs its own time: one without would go in at 0 and replace the next such key.
 func _keyframes(track: Dictionary) -> Array:
 	var given: Variant = track.get("keyframes", [])
 	if not given is Array:
@@ -835,9 +769,7 @@ func _keyframes(track: Dictionary) -> Array:
 	return [true, keyframes]
 
 
-## Each keyframe's value read as the property [param prop_name] on [param target] takes it, as
-## [true, values] or [false, why]. Read without the property, a string "10" keyed on Label.text
-## was stored as the number 10, and a Vector2 given as [1, 2] as a list.
+## Read without it, "10" keyed on Label.text would be a number.
 func _key_values(target: Node, prop_name: String, keyframes: Array) -> Array:
 	var base: String = prop_name.get_slice(":", 0)
 	var declared: Dictionary = _properties.declaration(target, base)
@@ -863,10 +795,6 @@ func _key_values(target: Node, prop_name: String, keyframes: Array) -> Array:
 	return [true, values]
 
 
-## What a track is made of before it is written: the keys to insert, the path and kind of the track,
-## the update mode and interpolation its [code]track[/code] asked for, or -1 for none, and
-## [member refusal] when it cannot be made. [member method_found] is null for a property track and
-## [member misfit] says why a method key's arguments cannot reach the method, or "".
 class GdhTrackPlan:
 	var refusal: String = ""
 	var keys: Array = []

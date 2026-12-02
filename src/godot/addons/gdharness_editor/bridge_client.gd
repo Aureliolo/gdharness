@@ -1,7 +1,6 @@
 @tool
 extends Node
-## The editor's end of the bridge: one WebSocket to the gdharness server, reconnected on its
-## own when it drops, carrying tool requests in and their results out.
+## The editor's end of the bridge: one WebSocket to the gdharness server, reconnected when it drops.
 
 signal connected
 signal disconnected
@@ -9,128 +8,82 @@ signal tool_requested(request_id: String, tool_name: String, args: Dictionary)
 
 const GdhRead = preload("reading.gd")
 const DEFAULT_URL: String = "ws://127.0.0.1:6505/godot"
-## Written beside the addon by the install, so it names the version this copy came from.
 const VERSION_MARKER: String = "res://addons/gdharness_editor/.gdharness-version"
-## Written beside it, kept in step with `DIGEST_MARKER` in src/setup.ts.
+## Kept in step with `DIGEST_MARKER` in src/setup.ts.
 const DIGEST_MARKER: String = "res://addons/gdharness_editor/.gdharness-digest"
-## Written by the server that serves this project, saying where its bridge actually is. Kept in
-## step with `announcementPath` in src/bridge-announce.ts.
+## Written by the server for this project. Kept in step with `announcementPath` in
+## src/bridge-announce.ts.
 const ANNOUNCEMENT: String = "res://.godot/gdharness-bridge.json"
 const ANNOUNCE_PROTOCOL: int = 1
-## Where each editor of this project says which ports it serves. See [method _ports_record].
 const EDITORS_RECORDED: String = "res://.godot/gdharness-editors"
 const EDITORS_RECORDED_PROTOCOL: int = 1
 const RECONNECT_DELAY: float = 3.0
 const MAX_RECONNECT_DELAY: float = 30.0
-## What a server closes with when the editor that said hello belongs to another project. Kept in
-## step with `OTHER_PROJECT_CLOSE_CODE` in src/godot-bridge.ts.
+## Kept in step with `OTHER_PROJECT_CLOSE_CODE` in src/godot-bridge.ts.
 const ELSEWHERE_CLOSE_CODE: int = 4001
-## What a server closes with when this process is one job that quits, such as a gate's `--import`,
-## rather than an editor: dialling in again changes nothing for the rest of the run. Kept in step
-## with `ONE_SHOT_CLOSE_CODE` in src/godot-bridge.ts.
+## Kept in step with `ONE_SHOT_CLOSE_CODE` in src/godot-bridge.ts.
 const ONE_SHOT_CLOSE_CODE: int = 4002
-## What a server closes with when another editor already holds its bridge. Kept in step with
-## `SECOND_CONNECTION_CLOSE_CODE` in src/godot-bridge.ts.
+## Kept in step with `SECOND_CONNECTION_CLOSE_CODE` in src/godot-bridge.ts.
 const TAKEN_CLOSE_CODE: int = 4000
-## Where Godot keeps the three ports an editor serves. None of them is per editor: the settings
-## file is one for every editor of this engine version on the machine, so two open at once want the
-## same three and the second one binds nothing. Read here and never written, for the reason
-## [method _serves] gives.
+## The settings file is one for every editor of this engine version, so two open at once want the
+## same three ports. Read and never written, for the reason [method _serves] gives.
 const LSP_SETTING: String = "network/language_server/remote_port"
 const DAP_SETTING: String = "network/debug_adapter/remote_port"
 const DEBUGGER_SETTING: String = "network/debug/remote_port"
-## Whether the editor shares its breakpoints with a debug adapter session as it opens, or clears
-## them. Off by default in Godot, and off means every breakpoint in the editor is removed the
-## moment any session sends `initialize`, which a server does for its first breakpoint or its
-## first stack read. Turned on by [method _keep_breakpoints_through_sessions] when this loads.
+## Off removes every breakpoint the moment any session sends `initialize`.
 const SYNC_BREAKPOINTS_SETTING: String = "network/debug_adapter/sync_breakpoints"
-## What a server that opened this editor put in the environment, matching the ports it named on
-## the command line. Kept in step with `editorArguments` in src/launch.ts.
+## Kept in step with `editorArguments` in src/launch.ts.
 const LSP_ASKED: String = "GDHARNESS_LSP_PORT"
 const DAP_ASKED: String = "GDHARNESS_DAP_PORT"
-## What a server that opened this editor says about itself, so that being opened by one is stated
-## rather than guessed at from the ports. Kept in step with `OPENED_BY_A_SERVER` in src/launch.ts.
+## Kept in step with `OPENED_BY_A_SERVER` in src/launch.ts.
 const OPENED_BY_A_SERVER: String = "GDHARNESS_OPENED_BY_A_SERVER"
-## Set for an editor a server started on its hidden desktop. Kept in step with `DESKTOP_VARIABLE`
-## in src/desktop.ts.
+## Kept in step with `DESKTOP_VARIABLE` in src/desktop.ts.
 const DESKTOP_VARIABLE: String = "GDHARNESS_DESKTOP"
-## What a hidden editor with a window carries after `--`. Kept in step with `HIDDEN_EDITOR_MARK` in
-## src/launch.ts.
+## Kept in step with `HIDDEN_EDITOR_MARK` in src/launch.ts.
 const HIDDEN_MARK: String = "--gdharness-hidden"
-## Put into this editor's own environment as it loads, so every game it plays inherits it and
-## the runtime addon can announce which editor played it. A game of the same project that some
-## other server started has no such variable, or another editor's number, and that is what
-## tells the two apart when both are announced at once. Kept in step with `EDITOR_PID_VARIABLE`
-## in the runtime autoload.
+## Set in this editor's environment so a game it plays inherits it. Kept in step with
+## `EDITOR_PID_VARIABLE` in the runtime autoload.
 const EDITOR_PID_VARIABLE: String = "GDHARNESS_EDITOR_PID"
-## How many polls in a row the door has to stay connected before the WebSocket dials.
-## See [member _door].
 const DOOR_POLLS: int = 2
-## The most one answer sent to the server may carry. Godot's default of 64 KiB dropped a played
-## game's profile, and the server waited out its timeout for an answer never sent. Godot reserves
-## nothing for it, so it is as large as the server takes. Kept in step with `EDITOR_ANSWER_BYTES`
-## in src/godot-bridge.ts.
+## Godot's default of 64 KiB dropped a played game's profile and the server waited out its timeout.
+## Kept in step with `EDITOR_ANSWER_BYTES` in src/godot-bridge.ts.
 const ANSWER_BYTES: int = 64 * 1024 * 1024
-## The most one request from the server may carry. Godot reserves twice this as the socket opens,
-## so it is what a request has been seen to need rather than the answer's size. Kept in step with
-## `EDITOR_REQUEST_BYTES` in src/godot-bridge.ts, where a larger request is refused before it is
-## sent.
+## Godot reserves twice this as the socket opens. Kept in step with `EDITOR_REQUEST_BYTES` in
+## src/godot-bridge.ts.
 const REQUEST_BYTES: int = 4 * 1024 * 1024
 
-## How long one attempt is given before the address is called a bad one.
-##
-## A socket pointed at a port nothing holds gives up by itself, in thirty seconds on Windows. One
-## pointed at something that accepts and then never speaks WebSocket does not give up at all:
-## measured here, still connecting after forty-five seconds, because the peer has no handshake
-## timeout of its own in 4.7. A leftover announcement can be either, and a port that has been
-## reused by some other program is the second. A variable so a fixture can wait less.
+## A peer that accepts and never speaks WebSocket never gives up, since 4.7 has no handshake
+## timeout.
 var connect_timeout: float = 10.0
-## How often the announcement is read again while connected, so a newer server is moved to
-## rather than waited for. A harness reconnect leaves the server it replaced running and holding
-## the old port, and an editor with no reason to look elsewhere stayed on it for the session.
-## A variable so a fixture can wait less.
+## A harness reconnect leaves the replaced server on the old port, so a newer announcement is moved
+## to.
 var follow_interval: float = 5.0
 var socket: WebSocketPeer = WebSocketPeer.new()
 var server_url: String = DEFAULT_URL
-## What this copy was when it loaded, which is what the editor is running until it is restarted.
-## See [method _loaded_version] for why it is held rather than read when it is wanted.
+## What the editor runs until restarted. See [method _loaded_version].
 var version_at_load: String = ""
-## The digest of the editor addon code this copy loaded, held for the same reason.
 var digest_at_load: String = ""
 var _is_connected: bool = false
-## When a server last asked this editor something, connected, or said calls are being made, in
-## seconds of the system clock. A hidden editor counts its idle minutes from it.
 var last_heard: float = Time.get_unix_time_from_system()
 var _reconnect_timer: Timer
 var _current_reconnect_delay: float = RECONNECT_DELAY
-## Nothing reconnects until somebody has asked to connect once.
 var _should_reconnect: bool = false
 var _project_path: String
 var _initialized: bool = false
-## Whether the address came from a caller rather than from the project, in which case it is not
-## this node's to change.
 var _named_by_caller: bool = false
 var _since_looked: float = 0.0
-## The announced address that did not answer, so the fallback gets a turn. Cleared the moment
-## anything connects or the project names a different one.
+## Cleared the moment anything connects or the project names a different address.
 var _refused_url: String = ""
 var _tried_announced: bool = false
-## The address this editor has already been told is another project's, so a reconnect loop says it
-## once rather than every few seconds for the rest of the session.
+## Said once rather than every few seconds for the rest of the session.
 var _told_about_url: String = ""
 var _connecting_for: float = 0.0
-## A plain socket sent ahead of the WebSocket, to learn whether anything listens. Measured on
-## macOS 26.7: a refused connect asked again answers EISCONN, which the engine reads as connected.
-## The WebSocket then sets TCP no delay on the dead socket and prints a warning for every refused
-## attempt, into the editor's output and every answer that reads it. A plain socket sets nothing,
-## and a refused one falls back to unconnected at its next poll, which a listening port does not.
+## A refused connect asked again answers EISCONN on macOS, which the WebSocket reads as connected
+## and then warns on every attempt.
 var _door: StreamPeerTCP = null
 var _door_held: int = 0
-## Whether this editor was started by another editor, which is Godot's own restart and the project
-## manager opening a project: the new editor is the old one's child and has its environment, with
-## the variable this addon sets as it loads still naming the old one. Its arguments are gone, since
-## the engine consumes `--lsp-port`, `--dap-port` and `--log-file` and hands none of them back, so
-## the ports and the marker a server put in that environment describe the editor before this one.
+## Another editor started this one (Godot's restart, the project manager), so the variable this
+## addon sets still names the old one and the server's ports and marker describe it.
 var _started_by_an_editor: bool = false
 
 
@@ -174,8 +127,8 @@ func _process(_delta: float) -> void:
 			_handle_disconnect()
 		elif _should_reconnect and _reconnect_timer.is_stopped():
 			# A connection refused never opened, so it reaches CLOSED without passing through
-			# _handle_disconnect and nothing would ask again. An editor opened before the server
-			# is the ordinary way that happens, and it then sat there for the rest of the day.
+			# _handle_disconnect and nothing would ask again. An editor opened before the server is
+			# the usual case.
 			if _tried_announced:
 				_refused_url = server_url
 			_schedule_reconnect()
@@ -206,11 +159,8 @@ func _process(_delta: float) -> void:
 				_handle_disconnect()
 
 
-## The file saying which ports this editor serves, named by its process id, so `gdharness lsp` can
-## find its language server when a server moved it off the default. One for each process rather
-## than one for the project, because a gate's `--import` loads this addon too, and its plugin is
-## shown none of the options that would say so. The reader tells the two apart by command line.
-## Kept in step with `editorRecordsIn` in src/lsp-bridge.ts.
+## Lets `gdharness lsp` find this editor's language server. Kept in step with `editorRecordsIn` in
+## src/lsp-bridge.ts.
 static func _ports_record() -> String:
 	return ProjectSettings.globalize_path(EDITORS_RECORDED).path_join(
 		"%d.json" % OS.get_process_id()
@@ -249,15 +199,8 @@ func _record_ports() -> void:
 		push_warning("gdharness: could not write " + _ports_record())
 
 
-## Moves to the server the project now names, when that is not the one this is talking to.
-##
-## A harness reconnect leaves the server it replaced running, still holding the port it bound and
-## still answering: the editor has no reason to notice, and stayed on a server nothing was
-## speaking to for the rest of the session. The replacement announces where it landed, so the
-## editor can go to it rather than anybody ending a process.
-##
-## Only while connected by a URL this worked out for itself. A caller that named one is holding
-## this to that address, which is what every fixture does.
+## A harness reconnect leaves the replaced server running on its port. Only while connected by a URL
+## this worked out itself.
 func _follow_whoever_is_newest(delta: float) -> void:
 	if _named_by_caller:
 		return
@@ -307,7 +250,6 @@ func _resolve_server_url(explicit_url: String) -> String:
 	return DEFAULT_URL
 
 
-## Stops waiting on an address that is not answering, and asks again elsewhere.
 func _give_up_on_this_address() -> void:
 	if _tried_announced:
 		_refused_url = server_url
@@ -316,18 +258,8 @@ func _give_up_on_this_address() -> void:
 	_schedule_reconnect()
 
 
-## Where the server says its bridge is, or "" when nothing has said.
-##
-## Written by a server that knows which project it serves, inside that project, so the two sides
-## agree by construction rather than by deriving a temporary directory the same way: they do not
-## share an environment, and the runtime's own announcement cost a session learning that.
-##
-## A leftover is found out by trying it rather than by asking whether its process is still there.
-## `OS.is_process_running` answers that only for a child of the caller on Unix, where it prints
-## "does not exist or is not a child of the calling process" and says no about every server there
-## is: it works on Windows and quietly disables the whole thing everywhere else. So an
-## announcement that does not answer is set aside, the fallback gets the next turn, and a
-## different announcement puts it back in play.
+## A leftover is found out by trying it, since `OS.is_process_running` answers only for a child of
+## the caller on Unix.
 func announced_url() -> String:
 	if not FileAccess.file_exists(ANNOUNCEMENT):
 		return ""
@@ -348,8 +280,7 @@ func announced_url() -> String:
 	return server_address(str(announcement.get("host", "127.0.0.1")), port)
 
 
-## The bridge's address on [param host] and [param port]. An IPv6 host such as `::1` goes in
-## brackets, since its colons would otherwise read as the port.
+## An IPv6 host such as `::1` goes in brackets, since its colons would read as the port.
 static func server_address(host: String, port: int) -> String:
 	if host.contains(":") and not host.begins_with("["):
 		return "ws://[%s]:%d/godot" % [host, port]
@@ -384,7 +315,6 @@ func _attempt_connection() -> void:
 		_refused()
 
 
-## Follows the door's knock: dials once it has held, asks again later once it is refused.
 func _knock(delta: float) -> void:
 	var _polled: Error = _door.poll()
 	match _door.get_status():
@@ -419,7 +349,6 @@ func _dial() -> void:
 		_schedule_reconnect()
 
 
-## What a refusal leaves behind: the announced address set aside for the fallback, and another try.
 func _refused() -> void:
 	if _tried_announced:
 		_refused_url = server_url
@@ -432,13 +361,9 @@ func _handle_connect() -> void:
 	_current_reconnect_delay = RECONNECT_DELAY
 	_refused_url = ""
 
-	# The version reported is the one this editor loaded at startup, not the one on disk: an
-	# upgrade replaces the files under a running editor, which goes on serving the old code until
-	# somebody restarts it, and nothing else can tell the two apart.
-	# The process id with it, because a restarted editor is a different process from the one
-	# whoever started it is holding, and nothing else says which one is now on the other end.
-	# The three ports with that, because a server that assumes the defaults talks to whichever
-	# editor took them, which on a machine running two is not this one.
+	# The version reported is the one loaded at startup, not the one on disk: an upgrade replaces
+	# files under a running editor. The process id says which editor is on the other end, and the
+	# ports stop a server assuming the defaults.
 	_send_message(
 		{
 			"type": "godot_ready",
@@ -455,9 +380,9 @@ func _handle_connect() -> void:
 			# Whether this editor runs with no window anybody sees, which for one opened by hand
 			# only it can say.
 			"hidden": is_hidden(),
-			# Whether a server started this editor, which is the only kind that can be started again
-			# as itself: the engine hands back none of the arguments it was given, so the arguments
-			# have to come from whoever wrote them. See `restart_editor` in play_tools.gd.
+			# Whether a server started this editor, the only kind that can be started again as
+			# itself: the
+			# engine hands back none of its arguments. See `restart_editor` in play_tools.gd.
 			"opened_by_a_server": _opened_by_a_server() and not _started_by_an_editor,
 			"started_by_an_editor": _started_by_an_editor,
 		}
@@ -466,36 +391,17 @@ func _handle_connect() -> void:
 	connected.emit()
 
 
-## Whether a gdharness server started this editor, which it says in the environment.
-##
-## It decides who may restart this editor by starting it again. Only a server that wrote the
-## arguments can write them a second time, and only an editor started that way needs it: one opened
-## by hand is on the ports its own settings name and comes back on them by itself.
-##
-## Said outright rather than read off the two port variables, which a server also sets and anybody
-## else may: an editor started from a shell that exports them is one somebody opened themselves,
-## and taking it for a server's is taking an editor off somebody's desk and putting a new one there.
+## Said outright, since anybody may export the port variables.
 static func _opened_by_a_server() -> bool:
 	return not OS.get_environment(OPENED_BY_A_SERVER).is_empty()
 
 
-## What this editor serves: what it was told to when a server opened it, and what its settings say
-## otherwise. The first is the one that counts, because the settings are what the command line was
-## overriding.
-##
-## The settings are read and never written. They were written for a while, because the engine keeps
-## a command-line port override to itself and hands none of it back, so an editor restarting itself
-## came up on whatever the settings said. But there is one settings file for every editor of this
-## engine version on the machine, so writing a port chosen for one project made it the number every
-## other project's editor came up on: an editor opened by hand for something else inherited it and
-## collided with the editor it was moved away from. Restarting is done by starting the editor again
-## with the same arguments now, which is `editor_launch restart`, so there is nothing to persist.
+## The settings are read and never written: one file serves every editor of this engine version.
 func _serves(variable: String, setting: String) -> int:
 	var asked: int = 0 if _started_by_an_editor else _asked_for(variable)
 	return asked if asked > 0 else _serving(setting)
 
 
-## The port this variable names, or 0 for anything that is not one.
 static func _asked_for(variable: String) -> int:
 	var said: String = OS.get_environment(variable)
 	if not said.is_valid_int():
@@ -504,17 +410,7 @@ static func _asked_for(variable: String) -> int:
 	return port if port >= 1 and port <= 65535 else 0
 
 
-## Turns breakpoint syncing on, so a debug session opening does not clear the editor's breakpoints.
-##
-## With the setting off, Godot's adapter answers `initialize` by clearing every breakpoint in the
-## script editor, open and cached, and telling every session so. With it on, it tells the new
-## session what is set and clears nothing. A server opens a session for its first breakpoint or
-## its first stack read, so off meant a harness session took the user's breakpoints away on its
-## first debug call, silently. The adapter reads the setting again the moment it changes, so this
-## holds for the editor that is running and not only the next one.
-##
-## An editor setting rather than a project one, the way the debugger port this addon moves is,
-## and left alone when it already reads true or does not exist.
+## With it off, the adapter answers `initialize` by clearing every breakpoint in the script editor.
 func _keep_breakpoints_through_sessions() -> void:
 	if not Engine.is_editor_hint():
 		return
@@ -524,10 +420,9 @@ func _keep_breakpoints_through_sessions() -> void:
 	if GdhRead.as_bool(settings.get_setting(SYNC_BREAKPOINTS_SETTING)):
 		return
 	settings.set_setting(SYNC_BREAKPOINTS_SETTING, true)
-	# Stored is not the same as noticed. The adapter reads this setting again on the editor-wide
-	# settings notification, which the settings dialog sends after Apply and set_setting does not
-	# send at all, so without this the running adapter went on clearing breakpoints until the
-	# editor was restarted. Sent from the editor's root, which is where the dialog sends it from.
+	# Stored is not the same as noticed: the adapter reads this setting again only on the
+	# editor-wide settings notification, which set_setting does not send. Sent from the editor's
+	# root, as the dialog does.
 	var editor_root: Node = get_tree().root.get_child(0)
 	editor_root.propagate_notification(EditorSettings.NOTIFICATION_EDITOR_SETTINGS_CHANGED)
 	print(
@@ -538,8 +433,6 @@ func _keep_breakpoints_through_sessions() -> void:
 	)
 
 
-## Whether this editor runs with no window anybody sees: headless, on the hidden desktop a server
-## started it on, or started with the mark a hidden editor carries.
 static func is_hidden() -> bool:
 	return (
 		DisplayServer.get_name() == "headless"
@@ -548,13 +441,10 @@ static func is_hidden() -> bool:
 	)
 
 
-## Whether a server started this editor on its hidden desktop, where its window draws and never
-## shows.
 static func _on_the_hidden_desktop() -> bool:
 	return OS.get_name() == "Windows" and not OS.get_environment(DESKTOP_VARIABLE).is_empty()
 
 
-## Whether the editor shares its breakpoints with a session as it opens. See the setting.
 func _syncs_breakpoints() -> bool:
 	if not Engine.is_editor_hint():
 		return false
@@ -564,7 +454,6 @@ func _syncs_breakpoints() -> bool:
 	return GdhRead.as_bool(settings.get_setting(SYNC_BREAKPOINTS_SETTING))
 
 
-## What the settings say this editor serves on, or 0 when there is nothing to ask.
 func _serving(setting: String) -> int:
 	if not Engine.is_editor_hint():
 		return 0
@@ -574,20 +463,13 @@ func _serving(setting: String) -> int:
 	return GdhRead.as_int(settings.get_setting(setting))
 
 
-## The version marker beside this addon, or "" when the copy was not installed by gdharness.
-##
-## Read once, when this copy loads, and never again: an upgrade replaces the files under a
-## running editor and rewrites the marker with them, so reading it at connect time answers with
-## the version on disk rather than the one in memory. That is the wrong answer at the one moment
-## it matters. An upgrade ends with the harness reconnecting, the editor reconnecting behind it,
-## and `addonIsStale` reporting false over an editor still running the old code, which is exactly
-## what it exists to catch.
+## Read once when this copy loads: reading at connect time would report the version on disk, not the
+## one in memory that `addonIsStale` must tell apart.
 func _loaded_version() -> String:
 	return _read_marker(VERSION_MARKER)
 
 
-## The same for the digest of the editor addon code, which an upgrade that leaves the code alone
-## rewrites unchanged, so the server can tell an editor that needs a restart from one that does not.
+## The digest of the editor addon code, which an upgrade leaving the code alone rewrites unchanged.
 func _loaded_digest() -> String:
 	return _read_marker(DIGEST_MARKER)
 
@@ -614,15 +496,8 @@ func _handle_disconnect() -> void:
 		_schedule_reconnect()
 
 
-## Says so when the server turned this editor away, as another project's or as one too many.
-##
-## The fallback address is tried by every project whose own server has not run yet and so has
-## announced nothing, which means any server holding it took the connection and served it. It is
-## refused now, and the refusal is worth a person's attention rather than a quiet backoff: nothing
-## about waiting reaches a server that is not this project's, and the answer is to start one.
-##
-## Said once per refusal and address. This is a reconnect loop, and a line every few seconds for
-## the rest of the session is a line nobody reads.
+## The fallback address is tried by every project whose server has not run yet, so a refusal needs a
+## person's attention, not a quiet backoff.
 func _said_elsewhere() -> void:
 	var code: int = socket.get_close_code()
 	var said: String = refusal_note(code, server_url, socket.get_close_reason())
@@ -633,8 +508,6 @@ func _said_elsewhere() -> void:
 	push_warning(said)
 
 
-## What to tell a person when the server at [param url] closed with [param code] and
-## [param reason], or an empty string for a close that waiting can mend.
 static func refusal_note(code: int, url: String, reason: String) -> String:
 	if code == ELSEWHERE_CLOSE_CODE:
 		return (
@@ -696,9 +569,6 @@ func _handle_message(json_string: String) -> void:
 			pass
 
 
-## Says [param tool_name] was not run because the editor is scanning or importing, for the server to
-## ask again once that is over.
-## [param doing] is what the editor is busy with, and [param mark] changes as it gets on with it.
 func send_busy(request_id: String, tool_name: String, doing: String, mark: String) -> void:
 	_send_message(
 		{
@@ -713,8 +583,6 @@ func send_busy(request_id: String, tool_name: String, doing: String, mark: Strin
 	)
 
 
-## Says [param tool_name] was not run because this editor is quitting after going unused, for the
-## server to ask the editor that opens in its place.
 func send_closing(request_id: String, tool_name: String) -> void:
 	_send_message(
 		{
@@ -759,7 +627,6 @@ func _send_message(message: Dictionary) -> void:
 	var _said: Error = _sent(message)
 
 
-## Sends [param message] if the socket is open, and answers what the socket said.
 func _sent(message: Dictionary) -> Error:
 	if socket.get_ready_state() != WebSocketPeer.STATE_OPEN:
 		return OK

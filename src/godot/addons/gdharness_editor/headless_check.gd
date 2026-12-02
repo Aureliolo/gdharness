@@ -1,14 +1,8 @@
 @tool
 extends RefCounted
-## What a write made by a headless engine has to put back so the file holds what an editor would
-## have written.
-##
-## The editor runs only tool scripts and gives every other script a placeholder that holds values
-## and runs nothing. A headless engine runs them all, so loading a file runs each script's
-## [code]_init[/code] and every setter of a stored property, and a tool setting one runs its setter.
-## Whatever those change is saved with the write unless it is put back. Godot's own setters run in
-## both, so a property a built-in setter derives (a Control's offsets from its size) is left alone
-## unless a script that is not a tool is involved.
+## What a headless write puts back so the file holds what an editor would have written. The editor
+## gives every non-tool script a placeholder while a headless engine runs them all, so loading runs
+## each script's _init and setters, and what those change is saved unless put back.
 
 const GdhPropertyPaths = preload("property_paths.gd")
 const GdhRead = preload("reading.gd")
@@ -19,8 +13,6 @@ const REMEDY: String = (
 )
 
 
-## Every stored property of [param object] with its value, copied so a later change to an array or
-## dictionary held there does not reach this record.
 static func stored(object: Object) -> Dictionary:
 	var values: Dictionary = {}
 	for declared: Dictionary in object.get_property_list():
@@ -40,7 +32,6 @@ static func stored(object: Object) -> Dictionary:
 	return values
 
 
-## Whether [param script] is a script an editor would not run.
 static func untooled(script: Variant) -> bool:
 	if not script is Script:
 		return false
@@ -48,9 +39,6 @@ static func untooled(script: Variant) -> bool:
 	return not held.is_tool()
 
 
-## Whether setting [param names] on [param object] can run a script an editor would not: one that is
-## not a tool, declaring one of the names, taking every set through [code]_set[/code], or being the
-## script set.
 static func through_script(object: Object, names: Dictionary) -> bool:
 	var script: Script = object.get_script()
 	if script == null or script.is_tool():
@@ -66,9 +54,8 @@ static func through_script(object: Object, names: Dictionary) -> bool:
 	return false
 
 
-## Sets [param name] on [param object] back to [param value]. A metadata entry put back to nothing
-## is removed. Set to null through its property, Godot keeps the entry holding null, and the saver
-## writes a line that erases what the node's script sets each time the scene loads.
+## A metadata entry set to null through its property stays as an entry holding null, and the saver
+## writes a line that erases what the node's script sets on load.
 static func restore(object: Object, name: String, value: Variant) -> void:
 	if value == null and name.begins_with("metadata/"):
 		object.remove_meta(name.trim_prefix("metadata/"))
@@ -76,9 +63,8 @@ static func restore(object: Object, name: String, value: Variant) -> void:
 	object.set(name, value)
 
 
-## Whether [param object] still holds [param held] for [param name] once set to [param wanted]
-## because the engine derives it, as it keeps layout_mode at Container under a container: an engine
-## property, so no script code ran for the set, and an editor saves the same.
+## As layout_mode stays Container under a container. No script ran for the set, and an editor saves
+## the same.
 static func kept_by_engine(object: Object, name: String, wanted: Variant, held: Variant) -> bool:
 	return (
 		not GdhSame.same(object.get(name), wanted)
@@ -88,9 +74,6 @@ static func kept_by_engine(object: Object, name: String, wanted: Variant, held: 
 	)
 
 
-## The stored properties of [param object] that are not in [param names] and no longer hold what
-## [param before] recorded. One the object did not have before, which a script set on it declares,
-## counts once it holds anything but its default. One it no longer has went with the old script.
 static func differing(object: Object, before: Dictionary, names: Dictionary) -> Array[String]:
 	var changed: Array[String] = []
 	var now: Dictionary = stored(object)
@@ -104,8 +87,6 @@ static func differing(object: Object, before: Dictionary, names: Dictionary) -> 
 	return changed
 
 
-## The value [param object] holds for [param name] when nothing sets it: its script's default for a
-## property the script declares, its class's otherwise.
 static func default_of(object: Object, name: String) -> Variant:
 	var script: Script = object.get_script()
 	if script != null:
@@ -118,11 +99,7 @@ static func default_of(object: Object, name: String) -> Variant:
 	return ClassDB.class_get_property_default_value(object.get_class(), name)
 
 
-## What the declaration of [param name] in [param script] or a script it extends initialises it to,
-## when that is a value written out, such as [code]PackedStringArray()[/code], or null. The engine
-## reports a default only for an initializer it folded into a constant, and it folds no constructor
-## call, so it gives none for such a property. The saver then writes it whatever it holds, and the
-## line read as a change some script had made.
+## The engine folds no constructor call into a default, so the saver writes it whatever it holds.
 static func _initialised(script: Script, name: String, type: int) -> Variant:
 	var declaration: RegEx = RegEx.create_from_string(
 		"(?m)^[ \\t]*(?:@[^\\n]*?\\s)?var\\s+" + name + "\\b[^=\\n]*?=\\s*(.+?)\\s*:?[ \\t]*$"
@@ -139,18 +116,12 @@ static func _initialised(script: Script, name: String, type: int) -> Variant:
 	return null
 
 
-## Whether [param object] holds its default for [param name], so a file that newly writes it says
-## nothing a script did: the saver writes a property whose default the engine cannot report whatever
-## it holds, the editor's save as well.
+## The saver writes a property whose default the engine cannot report whatever it holds, the
+## editor's save as well.
 static func at_default(object: Object, name: String) -> bool:
 	return GdhSame.same(object.get(name), default_of(object, name))
 
 
-## What [param property] writes in the embedded resource it reaches into on [param object], by its
-## id in the file, as the set of names written in it: the hp of the resource built in as inner for
-## [code]inner/hp[/code], or position for [code]inner/position:x[/code]. Only those names are spared
-## from the check for what a script changed: the resource's _init still ran when it was loaded, and
-## sparing the whole resource saved what that set.
 static func reached(object: Object, property: String) -> Dictionary:
 	var ids: Dictionary = {}
 	var place: Array = GdhPropertyPaths.holder_of(object, property)
@@ -167,8 +138,6 @@ static func reached(object: Object, property: String) -> Dictionary:
 	return ids
 
 
-## Adds what [param more] spares to [param into], both as [method reached] answers them. True for an
-## id spares the whole resource, as one a tool rebuilt.
 static func spare(into: Dictionary, more: Dictionary) -> void:
 	for id: Variant in more:
 		var held: Variant = into.get(id)
@@ -183,8 +152,6 @@ static func spare(into: Dictionary, more: Dictionary) -> void:
 			into[id] = given
 
 
-## Whether [param object] holds, at any depth, an embedded resource with a script that is not a
-## tool.
 static func holds_scripted_embedded(object: Object, seen: Dictionary) -> bool:
 	for value: Variant in stored(object).values():
 		for resource: Resource in resources_in(value):
@@ -199,9 +166,7 @@ static func holds_scripted_embedded(object: Object, seen: Dictionary) -> bool:
 	return false
 
 
-## The resources [param value] is or holds through arrays and dictionaries at any depth, keys
-## included: a file embeds a resource kept as a map's value, the way an AnimationLibrary keeps its
-## animations, as it embeds one held directly.
+## A file embeds a resource kept as a map's value, as an AnimationLibrary keeps its animations.
 static func resources_in(value: Variant) -> Array[Resource]:
 	var found: Array[Resource] = []
 	if value is Resource:
@@ -218,8 +183,6 @@ static func resources_in(value: Variant) -> Array[Resource]:
 	return found
 
 
-## Puts the file at [param file_path] back as [param previous], or removes it when there was none,
-## answering "" or a sentence saying that failed too.
 static func put_back(file_path: String, previous: Variant) -> String:
 	if previous is PackedByteArray:
 		var bytes: PackedByteArray = previous
@@ -236,8 +199,6 @@ static func put_back(file_path: String, previous: Variant) -> String:
 	return ""
 
 
-## Each section of a text scene or resource, by "resource" for the main one and "sub:<id>" for an
-## embedded one, as {"head": its first line, "lines": the rest}.
 static func sections(text: String) -> Dictionary:
 	var found: Dictionary = {}
 	var lines: PackedStringArray = []
@@ -268,8 +229,7 @@ static func _section_key(head: String) -> String:
 	return ""
 
 
-## Each property a section sets, by name, to the text of its value. A value running over several
-## lines is kept whole.
+## A value running over several lines is kept whole.
 static func entries_of(section: Dictionary) -> Dictionary:
 	var lines: PackedStringArray = section.get("lines", PackedStringArray())
 	return entries(lines)
@@ -289,9 +249,6 @@ static func entries(lines: PackedStringArray) -> Dictionary:
 	return found
 
 
-## Each property the main resource of [param after] sets differently from [param before], leaving
-## out [param asked], as [name, whether before sets it, the text before gives it, the text after
-## gives it or null].
 static func main_changes(before: String, after: String, asked: Dictionary) -> Array[Array]:
 	var was: Dictionary = main_entries(before)
 	var now: Dictionary = main_entries(after)
@@ -306,9 +263,8 @@ static func main_changes(before: String, after: String, asked: Dictionary) -> Ar
 	return changed
 
 
-## Whether [param was] and [param now], the texts two files give a property or null where one sets
-## nothing, read as the same value, nothing standing for [param default]. A file written by hand
-## spells a value its own way, 1 for 1.0, and may set a default, which the saver leaves out.
+## A file written by hand spells a value its own way, 1 for 1.0, and may set a default, which the
+## saver leaves out.
 static func reads_the_same(was: Variant, now: Variant, default: Variant) -> bool:
 	var values: Array = []
 	for text: Variant in [was, now]:
@@ -321,15 +277,11 @@ static func reads_the_same(was: Variant, now: Variant, default: Variant) -> bool
 	return GdhSame.same(values[0], values[1])
 
 
-## Each property the main resource of the file text [param text] sets, by name, to the text of its
-## value.
 static func main_entries(text: String) -> Dictionary:
 	var main: Dictionary = sections(text).get("resource", {})
 	return entries_of(main)
 
 
-## The ids of the embedded resources in [param text] that carry a script that is not a tool, as a
-## set.
 static func scripted_sections(text: String) -> Dictionary:
 	var all: Dictionary = sections(text)
 	var scripts: Dictionary = {}
@@ -358,11 +310,6 @@ static func scripted_sections(text: String) -> Dictionary:
 	return scripted
 
 
-## Each property an embedded resource of [param after] sets differently from [param before], as
-## [its id, name, whether before sets it, the text before gives it, the text after gives it or
-## null]. Only those with a script that is not a tool are compared, since only a script runs
-## differently here, and what [param reached_ids] says the tool wrote is left out, as
-## [method reached] answers it.
 static func embedded_changes(
 	before: String, after: String, reached_ids: Dictionary
 ) -> Array[Array]:
@@ -391,17 +338,8 @@ static func embedded_changes(
 	return changed
 
 
-## Compares the file [param saved] names with what it held before, and puts back what a script that
-## is not a tool changed in it: in its embedded resources, which [param values] reach, and in
-## [param main], its main resource, unless that is null. [param asked] and [param reached_ids] are
-## what the call changed, and [param carried] is [method embedded_in] of [param values] taken before
-## the save. Saved again through [param saved], and answers "" or why the file still does not hold
-## what it should.
-##
-## An id is compared only where the resource holding it after the save held it before. Each headless
-## engine hands out the ids of one sequence, so a resource the call added can be saved under the id
-## the file had kept for one it dropped. Read as one resource, the new third line of a dialogue was
-## taken for the old first one changed by its script, and given the old one's text back.
+## An id is compared only where the resource holding it after the save held it before: ids can be
+## reused.
 static func settle_saved(
 	saved: GdhSaved,
 	values: Array,
@@ -415,7 +353,6 @@ static func settle_saved(
 	for attempt: int in 2:
 		var after: String = FileAccess.get_file_as_string(path)
 		var by_id: Dictionary = embedded_in(values, {})
-		# The properties to take out of the save, by the section setting them.
 		var unwritten: Dictionary = {}
 		var embedded: Array[Array] = _embedded_to_put_back(
 			before, after, reached_ids, [by_id, carried], unwritten
@@ -438,9 +375,6 @@ static func settle_saved(
 	return ""
 
 
-## The changes a script that is not a tool made to the embedded resources, which [param lookup]
-## holds by id as its first entry and the [param carried] resources as its second, that are still to
-## be put back. A property the editor leaves out is added to [param unwritten] instead.
 static func _embedded_to_put_back(
 	before: String, after: String, reached_ids: Dictionary, lookup: Array[Dictionary],
 	unwritten: Dictionary
@@ -466,8 +400,6 @@ static func _embedded_to_put_back(
 	return embedded
 
 
-## The changes a script that is not a tool made to the main resource [param main] that are still to
-## be put back. A property the editor leaves out is added to [param unwritten] instead.
 static func _main_to_put_back(
 	main: Object, before: String, after: String, asked: Dictionary, unwritten: Dictionary
 ) -> Array[Array]:
@@ -484,8 +416,6 @@ static func _main_to_put_back(
 	return top
 
 
-## Puts back the [param embedded] and [param top] changes, found by id in [param by_id] and in
-## [param main]. Answers "" or the refusal of the first one that cannot be put back.
 static func _put_back_all(
 	path: String, main: Object, by_id: Dictionary, embedded: Array[Array], top: Array[Array]
 ) -> String:
@@ -510,11 +440,7 @@ static func _put_back_all(
 	return ""
 
 
-## Whether an editor's save of [param object] leaves [param name] out where the file sets nothing,
-## and putting it back cannot: a property its script, which is not a tool, declares with no default
-## the engine reports. The editor runs a stand-in for such a script, holding only what the file
-## gives. A headless engine ran the initializer, such as a call to a function of the script, and
-## its save writes what that gave.
+## The editor runs a stand-in, a headless engine ran the initializer.
 static func left_out_by_editor(object: Object, name: String) -> bool:
 	var held: Variant = object.get_script()
 	if not untooled(held):
@@ -528,9 +454,6 @@ static func left_out_by_editor(object: Object, name: String) -> bool:
 	return false
 
 
-## Writes [param text], the file at [param path] as just saved, again without the lines that set
-## what [param names] gives for each section, by its key as [method sections] reads them. Answers
-## "" or why it could not.
 static func _leave_out(path: String, text: String, names: Dictionary) -> String:
 	if names.is_empty():
 		return ""
@@ -558,8 +481,6 @@ static func _leave_out(path: String, text: String, names: Dictionary) -> String:
 	return ""
 
 
-## Whether the saved text gives a property of [param object] what the file did, spelt another way.
-## [param change] is [name, whether the file set it, the text it gave, the text after or null].
 static func _unchanged(object: Object, change: Array) -> bool:
 	var name: String = change[0]
 	var was_set: bool = change[1]
@@ -567,7 +488,6 @@ static func _unchanged(object: Object, change: Array) -> bool:
 	return reads_the_same(was, change[3], default_of(object, name))
 
 
-## Every embedded resource [param values] reach, at any depth, by its id in the file.
 static func embedded_in(values: Array, found: Dictionary) -> Dictionary:
 	for value: Variant in values:
 		for resource: Resource in resources_in(value):
@@ -579,8 +499,6 @@ static func embedded_in(values: Array, found: Dictionary) -> Dictionary:
 	return found
 
 
-## Whether [param state], a scene it inherits or one it instances gives a node a script that is not
-## a tool, which an editor would not have run. [param seen] holds the states already read.
 static func runs_untooled(state: SceneState, seen: Dictionary) -> bool:
 	if state == null or seen.has(state):
 		return false
@@ -598,10 +516,7 @@ static func runs_untooled(state: SceneState, seen: Dictionary) -> bool:
 	return runs_untooled(state.get_base_scene_state(), seen)
 
 
-## What each embedded resource the nodes of [param packed] hold stores, as [resource, values], taken
-## before the scene is instanced. Empty in an editor and for a scene none of whose scripts an
-## editor would not run, since what a tool script changes is saved there too. A resource with a
-## script that is not a tool is left out: what it changes is settled against the file's text.
+## A resource with a non-tool script is left out: the file's text settles it.
 static func embedded_held(packed: PackedScene) -> Array[Array]:
 	var held: Array[Array] = []
 	var state: SceneState = packed.get_state()
@@ -619,8 +534,6 @@ static func embedded_held(packed: PackedScene) -> Array[Array]:
 	return held
 
 
-## Sets each embedded resource of [param held] back to what it stored when [method embedded_held]
-## read it, which takes back what the scene's scripts did to it as the scene was instanced.
 static func hold_embedded(held: Array[Array]) -> void:
 	for pair: Array in held:
 		var resource: Resource = pair[0]
@@ -631,9 +544,6 @@ static func hold_embedded(held: Array[Array]) -> void:
 				resource.set(name, values[key])
 
 
-## Sets [param name] on [param object] back to [param held], the text a file gave it, or to its
-## default when the file set nothing ([param was_set] false), answering "" or why it cannot be.
-## A value naming another resource is not read back from text here.
 static func put_back_value(object: Object, name: String, was_set: bool, held: String) -> String:
 	if not was_set:
 		object.set(name, default_of(object, name))
@@ -647,10 +557,7 @@ static func put_back_value(object: Object, name: String, was_set: bool, held: St
 	return ""
 
 
-## [param refused], a refusal of [param property] on [param object] for not holding what it was
-## given, with why when a headless engine set it through a script that is not a tool. That setter
-## runs here and in the game, and an editor runs none and saves the value given, so a setter
-## clamping stock to 0 refused -5 here and the same call through an editor wrote it.
+## An editor runs no setter and saves the value given: a setter clamping stock to 0 refused -5 here.
 static func setter_ran(object: Object, property: String, refused: String) -> String:
 	if Engine.is_editor_hint() or property.is_empty():
 		return refused
@@ -674,9 +581,6 @@ static func setter_ran(object: Object, property: String, refused: String) -> Str
 	)
 
 
-## Moves out of alsoChanged in [param answer] each of [param names], what a headless write put back
-## as the doing of the script of [param owner], which is not a tool, to setByScript, with a note
-## saying why the file does not hold it.
 static func move_script_set(answer: Dictionary, names: Array, owner: String) -> void:
 	if not answer.has("alsoChanged"):
 		return
@@ -703,7 +607,6 @@ static func move_script_set(answer: Dictionary, names: Array, owner: String) -> 
 	)
 
 
-## Why [param name] on [param what] cannot be saved as the file held it.
 static func unasked(what: String, name: String, why: String = "") -> String:
 	var told: String = why.trim_suffix(".")
 	if not told.is_empty():
@@ -721,8 +624,6 @@ static func unasked(what: String, name: String, why: String = "") -> String:
 	)
 
 
-## A file just saved: where it is, the text it held before, and [member resave], a Callable that
-## saves it again and answers an Error.
 class GdhSaved:
 	var path: String
 	var before: String
@@ -734,7 +635,6 @@ class GdhSaved:
 		resave = again
 
 
-## Every script that failed to compile while it is attached, as {file, line, message} in order.
 class GdhParseErrors:
 	extends Logger
 
@@ -760,7 +660,6 @@ class GdhParseErrors:
 				{ "file": file, "line": line, "message": code.trim_prefix("Parse Error: ") }
 			)
 
-	## Why a write is refused for what was raised, or "" when nothing was.
 	func refusal(scene_path: String) -> String:
 		if raised.is_empty():
 			return ""
