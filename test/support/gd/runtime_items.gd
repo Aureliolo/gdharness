@@ -1,11 +1,7 @@
 extends SceneTree
-## Clicks by words on what a control draws as one of a list: a tab, a list entry, a tree row and a
-## menu bar title. Each is pressed where the control draws it rather than at the control's middle,
-## which is whichever item happens to sit there, and the answer names the one pressed. Each check
-## first asserts that the middle is somewhere else, so a click at the middle fails it.
-##
-## Everything sits in the 64 by 64 viewport a script run with no window has, so the items are drawn
-## small and unpadded.
+## Clicks by words on what a control draws as one of a list: a tab, list entry, tree row, menu bar
+## title. Each is pressed where drawn, not at the middle, which each check asserts is elsewhere.
+## Everything sits in the 64 by 64 viewport a script run with no window has.
 
 const GdhInputCommands = preload("res://addons/gdharness_runtime/runtime_input.gd")
 const GdhValues = preload("res://addons/gdharness_runtime/runtime_values.gd")
@@ -56,15 +52,13 @@ func _small(control: Control, styles: Array[String]) -> void:
 		control.add_theme_stylebox_override(style, StyleBoxEmpty.new())
 
 
-## The item [param answer] says it pressed, or an empty map.
 func _item_of(answer: Dictionary) -> Dictionary:
 	var found: Dictionary = answer.get("found", {})
 	return found.get("item", {})
 
 
-## A tab is pressed where it is drawn, and named. A click on a tab's title pressed the middle of
-## the bar, which was another tab or none, so the page asked for never opened. A tab scrolled off
-## its bar is scrolled to first, and a disabled one is refused as a disabled button is.
+## A tab is pressed where it is drawn, and named. One scrolled off its bar is scrolled to first,
+## and a disabled one is refused as a disabled button is.
 func _check_tabs_by_their_titles() -> void:
 	var tab_styles: Array[String] = [
 		"tab_selected", "tab_unselected", "tab_hovered", "tab_disabled", "tab_focus",
@@ -84,8 +78,7 @@ func _check_tabs_by_their_titles() -> void:
 	var middle: int = bar.get_tab_idx_at_point(bar.size * 0.5)
 	if middle != -1 or bar.get_tab_rect(3).end.x >= bar.size.x * 0.5:
 		_fail("the tabs should end before the bar's middle: %d, %s" % [middle, bar.get_tab_rect(3)])
-	# Over the bar's empty half, so the tab is judged where it is drawn: judged at the bar's middle,
-	# it was covered and refused.
+	# Over the bar's empty half, so the tab is judged where it is drawn, not at the bar's middle.
 	var cover: Panel = Panel.new()
 	cover.name = "Cover"
 	cover.position = bar.global_position + Vector2(bar.size.x * 0.5 - 2, 0)
@@ -151,8 +144,6 @@ func _check_tabs_by_their_titles() -> void:
 	await process_frame
 
 
-## A list entry is pressed where it is drawn, and one scrolled out of the list, below it or above
-## it, after the list scrolls to it.
 func _check_list_entries_by_their_words() -> void:
 	var list: ItemList = ItemList.new()
 	list.name = "Entries"
@@ -185,8 +176,6 @@ func _check_list_entries_by_their_words() -> void:
 	await process_frame
 
 
-## A tree row is pressed on the cell saying the words, and a row below the fold after the tree
-## scrolls to it, which it places by the scroll it last drew with.
 func _check_tree_rows_by_their_words() -> void:
 	var tree: Tree = Tree.new()
 	tree.name = "Rows"
@@ -232,8 +221,8 @@ func _check_tree_rows_by_their_words() -> void:
 	await process_frame
 
 
-## A menu bar title opens its own menu. The bar keeps where it draws each title to itself, so the
-## place is worked out as the engine works it out, and this is what holds that to the engine.
+## The bar keeps where it draws each title to itself, so the place is worked out as the engine
+## works it.
 func _check_a_menu_bar_title() -> void:
 	var menus: MenuBar = MenuBar.new()
 	menus.name = "Menus"

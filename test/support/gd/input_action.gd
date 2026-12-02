@@ -1,9 +1,7 @@
 extends SceneTree
-## project.godot stores an input action as an engine expression, not as JSON, and what goes in
-## has to be a Dictionary of real InputEvent objects: ConfigFile writes a String quoted and
-## escaped, which loads back as a String and leaves InputMap with no action while the tool still
-## reports the events it was handed. So every action is written through the real code, saved,
-## loaded back the way the engine loads it, and asserted on the events that came out.
+## project.godot stores an input action as an engine expression. ConfigFile writes a String quoted
+## and escaped, which loads back as a String and leaves InputMap without the action. So each
+## action is saved, loaded back as the engine loads it, and asserted on the events that came out.
 
 const GdhInputActions = preload("res://operations/input_actions.gd")
 const GdhRead = preload("res://operations/reading.gd")
@@ -32,8 +30,6 @@ func _fail(message: String) -> void:
 	failures.append(message)
 
 
-## Saves one action and reads it back through ConfigFile, which is how Godot itself loads
-## project.godot, and hands back whatever the engine made of the stored value.
 func _round_trip(action: Dictionary) -> Variant:
 	var path: String = "user://input_action_fixture.cfg"
 	var config: ConfigFile = ConfigFile.new()
@@ -161,9 +157,7 @@ func _check_joypad() -> void:
 		_fail("joypad motion axis value: %f" % motion.axis_value)
 
 
-## The bug this replaced wrote a quoted, escaped string into [input]. It read back as a String
-## and every assertion above would have caught that, but the file itself is what a human opens,
-## so the shape on disk is pinned too.
+## Pins the shape on disk too, since a human opens that file.
 func _check_written_form() -> void:
 	var path: String = "user://input_action_written.cfg"
 	var config: ConfigFile = ConfigFile.new()

@@ -1,9 +1,7 @@
 extends SceneTree
-## The runtime's capture, driven the way the socket drives it. A headless engine has no window
-## and draws nothing, which is the same state as a minimised one: the viewport texture holds
-## whatever was drawn last, here nothing at all, and a capture of it used to answer with a
-## picture. The refusal is the whole check, since no fixture can minimise a window it has not
-## got. What it proves is that a frame nobody drew is not handed back as a success.
+## The runtime's capture, driven the way the socket drives it. A headless engine draws nothing, so
+## the viewport texture holds whatever was drawn last. The refusal is the whole check: no fixture
+## can minimise a window it has not got.
 
 const CaptureCommands = preload("res://addons/gdharness_runtime/runtime_capture.gd")
 const Pictures = preload("res://addons/gdharness_runtime/picture_saves.gd")
@@ -64,8 +62,7 @@ func _fail(message: String) -> void:
 	failures.append(message)
 
 
-## What a capture is scaled to. A width alone was ignored unless a height came with it, so asking
-## for a smaller picture sent back the full-size one. One side alone keeps the proportions.
+## One side alone keeps the proportions.
 func _check_scaling() -> void:
 	var drawn: Vector2i = Vector2i(1920, 1080)
 	var cases: Array[Array] = [
@@ -88,8 +85,7 @@ func _check_scaling() -> void:
 			)
 
 
-## Asking that cannot be answered is refused before a frame is waited for, so here, where nothing is
-## drawn, each comes back as its own refusal rather than as the window being minimised.
+## Asks that cannot be answered are refused before a frame is waited for.
 func _check_what_is_asked(capture: CaptureCommands, output_path: String) -> void:
 	var cases: Array[Array] = [
 		[
@@ -101,7 +97,6 @@ func _check_what_is_asked(capture: CaptureCommands, output_path: String) -> void
 		[{ "zoom": 2, "width": 100 }, "to a size. Give one or the other"],
 		[{ "region": { "x": 0, "y": 0, "width": 0, "height": 4 } }, "with an area"],
 		[{ "region": "the corner" }, "with an area"],
-		# A path naming nothing, which a headless game told only that it has no window.
 		[{ "nodePath": "/root/Nowhere" }, "Node not found: /root/Nowhere"],
 	]
 	for case: Array in cases:
@@ -113,13 +108,11 @@ func _check_what_is_asked(capture: CaptureCommands, output_path: String) -> void
 		var why: String = case[1]
 		if answer.get("type", "") != "error" or not message.contains(why):
 			_fail("%s should be refused for what was asked (%s): %s" % [asked, why, message])
-	# And a path that names a node goes on to the window, which here is the refusal for having none.
 	var found: Dictionary = await capture.capture_screenshot(
 		{ "output_path": output_path, "nodePath": str(host.get_path()) }
 	)
 	_check_refused(found, "a node that is there", output_path)
 
-	# A SubViewport's texture is in its own pixels, so window pixels name nothing in it.
 	var sub: SubViewport = SubViewport.new()
 	sub.name = "Inset"
 	host.add_child(sub)
@@ -134,8 +127,6 @@ func _check_what_is_asked(capture: CaptureCommands, output_path: String) -> void
 	sub.free()
 
 
-## What a region names, and where that falls in a picture drawn at the window's size or at the
-## project's own and stretched.
 func _check_regions() -> void:
 	var values: GdhValues = GdhValues.new()
 	var expected: Rect2 = Rect2(40, 30, 20, 10)
@@ -154,9 +145,7 @@ func _check_regions() -> void:
 	var window: Vector2i = Vector2i(200, 100)
 	var cases: Array[Array] = [
 		[Rect2(40, 30, 20, 10), window, Rect2i(40, 30, 20, 10)],
-		# Drawn at half the window's size and stretched to it: half as many of the picture's pixels.
 		[Rect2(40, 30, 20, 10), Vector2i(100, 50), Rect2i(20, 15, 10, 5)],
-		# An edge inside a pixel keeps that pixel.
 		[Rect2(1.5, 1.5, 1, 1), window, Rect2i(1, 1, 2, 2)],
 		[Rect2(190, 90, 20, 20), window, Rect2i(190, 90, 10, 10)],
 	]
@@ -176,8 +165,7 @@ func _check_regions() -> void:
 		_fail("picture pixels should be named as the window pixels they cover: %s" % back)
 
 
-## Enlarged by a whole factor with each pixel kept as a square of them: a red pixel beside a blue
-## one stays red up to the seam, with no blend of the two.
+## Each pixel kept as a square: no blend at the seam.
 func _check_cutting() -> void:
 	var image: Image = Image.create(3, 1, false, Image.FORMAT_RGB8)
 	image.set_pixel(0, 0, Color.WHITE)
@@ -197,8 +185,6 @@ func _check_cutting() -> void:
 			_fail("the blue pixel should stay blue from the seam: %s" % blue)
 
 
-## A capture saved as a PNG with a JPEG of the same picture beside it, and an image with
-## transparency as the PNG alone, since a JPEG would flatten it.
 func _check_saving() -> void:
 	var folder: String = OS.get_temp_dir().path_join(
 		"gdharness-capture-saving-%d" % OS.get_process_id()
@@ -233,15 +219,11 @@ func _check_saving() -> void:
 	if see_through.get("path", "") != folder.path_join("clear.png"):
 		_fail("and still be saved as its PNG: %s" % JSON.stringify(see_through))
 
-	# Whatever is there, so a save that wrote a file it should not have is reported above rather
-	# than as a folder that would not go.
 	for name: String in DirAccess.get_files_at(folder):
 		Checked.done(DirAccess.remove_absolute(folder.path_join(name)), "removing %s" % name)
 	Checked.done(DirAccess.remove_absolute(folder), "removing %s" % folder)
 
 
-## Where a node is drawn, as runtime_inspect rect answers it, and a refusal for a node with no
-## extent.
 func _check_where_nodes_are_drawn() -> void:
 	var panel: Control = Control.new()
 	panel.position = Vector2(40, 30)
@@ -278,8 +260,7 @@ func _check_refused(answer: Dictionary, what: String, output_path: String) -> vo
 			)
 		)
 		return
-	# This runs headless, so the refusal is the one for a game with no window at all. The one for a
-	# minimised window needs a window to minimise, and only a windowed run has one.
+	# Headless, so the refusal is the one for no window. The minimised one needs a windowed run.
 	var message: String = str(answer.get("message", ""))
 	if not message.contains("runs headless, so it has no window and draws nothing"):
 		_fail("the %s refusal should say the game has no window: %s" % [what, message])

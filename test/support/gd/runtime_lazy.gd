@@ -1,15 +1,11 @@
 extends SceneTree
-## The modules that answer commands are compiled on a loading thread from a served game's first
-## frame, one at a time, never as the runtime starts: compiling them all took most of a second of
-## every debug start. A command whose module is not ready yet finishes it in its own frame, which is
-## left out of the frame time. Once they are ready, a module's first command holds no frame for it:
-## a game's frame bench read a 590 ms frame spent compiling as its own stall. Which scripts were
-## loaded is the resource cache's to say.
+## Modules that answer commands compile on a loading thread from a served game's first frame, one
+## at a time, never at runtime start. A command whose module is not ready finishes it in its own
+## frame, left out of the frame time. Once ready, a module's first command holds no frame.
 
 const Checked = preload("checked.gd")
 const Runtime = preload("res://addons/gdharness_runtime/runtime_autoload.gd")
 const Frames = preload("res://addons/gdharness_runtime/runtime_frames.gd")
-## What the runtime compiles as it starts: itself and what it preloads.
 const AT_START: PackedStringArray = [
 	"runtime_autoload.gd", "error_report.gd", "reading.gd", "runtime_frames.gd",
 ]
@@ -17,8 +13,6 @@ const AT_START: PackedStringArray = [
 var node: Runtime
 var failures: Array[String] = []
 var watch: LoadsBesideAThread = LoadsBesideAThread.new()
-## What the checks watch the loading thread compile, read once a frame by [method _next_frame]: the
-## modules not compiled at the first frame, less those a check compiles itself.
 var waiting: PackedStringArray = []
 var seen: Dictionary = {}
 var frames: int = 0
@@ -29,8 +23,8 @@ var threaded_before: String = ""
 
 func _init() -> void:
 	ResourceLoader.add_resource_format_loader(watch, true)
-	# Announced somewhere private, so the fixture does not look like a game to a server running
-	# on this machine. Served although it is a script run, so its frames are timed as a game's are.
+	# Announced somewhere private, so a server on this machine does not mistake it for a game.
+	# Served although it is a script run, so its frames are timed as a game's are.
 	OS.set_environment(
 		"GDHARNESS_RUNTIME_DIR",
 		OS.get_temp_dir().path_join("gdharness-lazy-%d" % OS.get_process_id())
@@ -50,7 +44,6 @@ func _init() -> void:
 	)
 
 
-## Every script of the runtime addon the resource cache holds, by file name.
 func _loaded() -> PackedStringArray:
 	var held: PackedStringArray = []
 	for file: String in DirAccess.get_files_at(Runtime.ADDON_DIR):
@@ -60,9 +53,8 @@ func _loaded() -> PackedStringArray:
 	return held
 
 
-## The file of the module a loading thread has, part way through or finished and not yet taken by
-## the runtime, or "". A small module can finish on a fast machine between two of these readings,
-## one a frame, which left it seen by neither. A compile on the main thread never sets _in_flight.
+## The module a loading thread has, part way or finished and not yet taken, or "". A fast machine
+## can finish one between two frame readings. A compile on the main thread never sets _in_flight.
 func _on_a_thread() -> String:
 	var path: String = node._in_flight
 	if path.is_empty():
@@ -80,7 +72,6 @@ func _every_module_loaded() -> bool:
 	return Array(Runtime.MODULES).all(func(file: String) -> bool: return held.has(file))
 
 
-## How long compiling [param file] takes in a frame, with nothing it preloads cached either.
 func _compiling_usec(file: String) -> int:
 	var from: int = Time.get_ticks_usec()
 	var _fresh: Resource = ResourceLoader.load(
@@ -102,8 +93,7 @@ func _check_every_module_was_seen() -> void:
 			)
 
 
-## Waits one frame. The thread runs beside this code, so the cache is read once a frame and each
-## reading is compared with the last. Two readings would let a module become ready between them.
+## The thread runs beside this code, so the cache is read once a frame and compared with the last.
 func _next_frame() -> void:
 	if not threaded_before.is_empty():
 		var counted: int = seen.get(threaded_before, 0)
@@ -112,8 +102,7 @@ func _next_frame() -> void:
 	frames += 1
 	var cached_after: PackedStringArray = _loaded()
 	var threaded_after: String = _on_a_thread()
-	# A module another one preloads compiles inside that one's load, on the same thread. The
-	# runtime may ask for that one after this check in the same frame, so either end counts.
+	# A module another preloads compiles inside that one's load, so either end counts.
 	for file: String in waiting:
 		if not cached_before.has(file) and cached_after.has(file):
 			timeline.append(
@@ -126,7 +115,6 @@ func _next_frame() -> void:
 	threaded_before = threaded_after
 
 
-## A check compiles [param file] itself, so no thread is left to be seen compiling it.
 func _compiled_by_the_check(file: String) -> void:
 	var at: int = waiting.find(file)
 	if at >= 0:
@@ -159,8 +147,7 @@ func _check_no_load_beside_a_thread() -> void:
 		watch.seen.clear()
 
 
-## A module asked for while the loading thread compiles another is compiled only once the thread's
-## module is taken, so the loader has one caller at a time.
+## A module asked for while the thread compiles another is compiled only once that one is taken.
 func _check_a_module_asked_for_beside_a_loading_thread() -> void:
 	await _next_frame()
 	var until: int = Time.get_ticks_msec() + 20000
@@ -168,8 +155,8 @@ func _check_a_module_asked_for_beside_a_loading_thread() -> void:
 		await _next_frame()
 	var busy: String = node._in_flight
 	var target: String = ""
-	# Modules built with the values module would take the loading thread's module for it when it is
-	# that one, so only those built on their own show whether a module asked for first does.
+	# Modules built with the values module would take the thread's module for it, so only those
+	# built on their own show whether a module asked for first does.
 	for file: String in [Runtime.TYPING, Runtime.PAD, Runtime.TOUCH]:
 		var path: String = Runtime.ADDON_DIR + file
 		if path != busy and not ResourceLoader.has_cached(path):
@@ -185,11 +172,9 @@ func _check_a_module_asked_for_beside_a_loading_thread() -> void:
 	_check_no_load_beside_a_thread()
 
 
-## A module compiled already, such as one another module preloads, is returned at once while the
-## thread compiles another: waiting for that one held a timed frame some 150 ms. Only a module
-## cached before the thread took its request is finished, rather than part way through its load.
+## A module compiled already is returned at once while the thread compiles another: waiting held a
+## timed frame some 150 ms.
 func _check_a_compiled_module_asked_for_beside_a_loading_thread() -> void:
-	# Built at their own command by the checks that follow.
 	var left_to_them: PackedStringArray = [Runtime.VALUES, Runtime.QUERIES, Runtime.ACCESSIBILITY]
 	var cached_earlier: PackedStringArray = _loaded()
 	var busy_before: String = node._in_flight
@@ -227,9 +212,8 @@ func _check_the_last_module_asked_for_early() -> void:
 		if not Runtime.MODULES.has(file):
 			failures.append("%s answers a command and is compiled on a loading thread" % file)
 
-	# The last module the thread compiles, asked for before it has: finished in this frame, which
-	# the frame time leaves out, and the frame after it is timed as usual.
-	# Two frames first, so the runtime is timing frames and there is a frame to leave out.
+	# The last module the thread compiles, asked for early: finished in this frame, which the
+	# frame time leaves out. Two frames first, so the runtime is timing frames.
 	await _next_frame()
 	await _next_frame()
 	if ResourceLoader.has_cached(Runtime.ADDON_DIR + Runtime.ACCESSIBILITY):
@@ -253,9 +237,8 @@ func _check_the_last_module_asked_for_early() -> void:
 
 
 func _check_the_modules_compile_beside_frames() -> void:
-	# The rest come over the frames that follow, each compiling on a thread while the frames go on.
-	# Seen from here, which runs on the main thread: a module compiled in a frame is never caught
-	# part done. Frame times cannot tell it, since a macOS runner's idle frames reached 67 ms.
+	# Seen from the main thread, where a module compiled in a frame is never caught part done.
+	# Frame times cannot tell it, since a macOS runner's idle frames reached 67 ms.
 	var until: int = Time.get_ticks_msec() + 20000
 	var frames_from: int = frames
 	while (
@@ -266,7 +249,6 @@ func _check_the_modules_compile_beside_frames() -> void:
 		await _next_frame()
 	_check_every_module_was_seen()
 
-	# A module's first command, once the thread has it, holds the frame for no compile.
 	var held_from: int = Time.get_ticks_usec()
 	var metrics: Dictionary = await node._execute_command("get_metrics", {})
 	var held: int = Time.get_ticks_usec() - held_from
@@ -297,7 +279,7 @@ func _check_the_modules_compile_beside_frames() -> void:
 	_check_no_load_beside_a_thread()
 	ResourceLoader.remove_resource_format_loader(watch)
 	node._cleanup()
-	# Not checked: the directory is gone either way by the time the fixture tears itself down.
+	# Not checked: the directory is gone either way at teardown.
 	var _removed: Error = DirAccess.remove_absolute(OS.get_environment("GDHARNESS_RUNTIME_DIR"))
 	if failures.is_empty():
 		print(
@@ -318,16 +300,13 @@ func _check_the_modules_compile_beside_frames() -> void:
 	quit(1)
 
 
-## Records each runtime script loaded on one thread while a module's threaded load runs on another,
-## since two loads at once have deadlocked Godot's loader. A loader first in line is asked about
-## every load as it starts, on the thread that runs it, and a cache hit starts none. A module's
-## own preloads compile inside its load on its thread, so they are not beside it. A load can run on
-## the main thread when it waits for a module, and that is the module's one load.
+## Records each runtime script loaded on one thread while a module's threaded load runs on
+## another, since two loads at once have deadlocked Godot's loader. A module's own preloads
+## compile inside its load.
 class LoadsBesideAThread:
 	extends ResourceFormatLoader
 
 	var seen: Array[String] = []
-	## The thread that last started a load of each runtime script.
 	var _threads: Dictionary = {}
 	var _lock: Mutex = Mutex.new()
 

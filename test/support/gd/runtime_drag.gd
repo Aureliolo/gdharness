@@ -1,9 +1,7 @@
 extends SceneTree
-## A drag in one call, read off a node in the game as a hand's would be: the press first, one
-## motion a frame with the button held, and the release last, with the motions' relatives adding up
-## to the stroke. The answer's own count says only what was sent, so every check reads the events
-## the game was handed. Then a stroke through a point between, and the drags that are refused, each
-## beside a drag that is not, so a runtime refusing everything fails.
+## A drag in one call, read off a node as a hand's would be: press, one motion a frame with the
+## button held, release last, the relatives adding up to the stroke. Every check reads the events
+## the game got, since the answer's count says only what was sent.
 
 const GdhInputCommands = preload("res://addons/gdharness_runtime/runtime_input.gd")
 const GdhValues = preload("res://addons/gdharness_runtime/runtime_values.gd")
@@ -78,7 +76,7 @@ func _check_a_stroke_through_a_point(input: GdhInputCommands, stroke: Stroke) ->
 		_fail("a stroke through a point ends at its end: %s %s" % [stroke.last, stroke.travelled])
 	if answer.get("relative_total", []) != [10.0, 10.0]:
 		_fail("the answer adds up the relatives it sent: %s" % JSON.stringify(answer))
-	# Fractions, where working the end out along the stroke lands a rounding short of it.
+	# Fractions, where working the end out along the stroke lands a rounding short.
 	stroke.clear()
 	var _fine: Dictionary = await input.inject_mouse_drag(
 		{ "x": 0.1, "y": 0.7, "via": [[0.2, 0.3]], "toX": 0.3, "toY": 0.9, "frames": 3 }
@@ -116,8 +114,6 @@ func _check_what_is_refused(input: GdhInputCommands, stroke: Stroke) -> void:
 		_fail("a right drag is not refused: %s" % JSON.stringify(right))
 
 
-## Every pointer event the game is handed, in order, which is what a game acting on each motion of a
-## stroke reads.
 class Stroke:
 	extends Node
 

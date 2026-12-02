@@ -1,7 +1,6 @@
 extends SceneTree
 ## The wait for a signal: one that fires, one that does not, one a node lacks, and one carrying
-## more arguments than any engine signal. It needs the main loop running, so the checks start on
-## the first frame rather than in _init.
+## more arguments than any engine signal. The checks start on the first frame, not in _init.
 
 const Checked = preload("checked.gd")
 const GdhRead = preload("res://addons/gdharness_runtime/reading.gd")
@@ -12,8 +11,7 @@ var node: Runtime
 
 
 func _init() -> void:
-	# Announced somewhere private, so the fixture does not look like a game to a server running
-	# on this machine.
+	# Announced somewhere private, so a server on this machine does not mistake it for a game.
 	OS.set_environment(
 		"GDHARNESS_RUNTIME_DIR",
 		OS.get_temp_dir().path_join("gdharness-signal-%d" % OS.get_process_id())
@@ -42,7 +40,7 @@ func _run() -> void:
 	await _check_signal()
 
 	node._cleanup()
-	# Not checked: the directory is gone either way by the time the fixture tears itself down.
+	# Not checked: the directory is gone either way at teardown.
 	var _removed: Error = DirAccess.remove_absolute(OS.get_environment("GDHARNESS_RUNTIME_DIR"))
 	if failures.is_empty():
 		print(JSON.stringify({ "ok": true }))
@@ -91,8 +89,7 @@ func _check_signal() -> void:
 	if unknown.get("type") != "error":
 		_fail("a signal the node does not have is refused: %s" % str(unknown))
 
-	# Offered every signal when none is near, a script's own come first, as declared: the reversed
-	# engine list put them after everything the engine gives the node.
+	# A script's own signals come first, as declared: the reversed engine list put them last.
 	var declaring: GDScript = GDScript.new()
 	declaring.source_code = (
 		"extends Timer\n\n@warning_ignore('unused_signal')\nsignal hit(damage: int)\n"
@@ -112,8 +109,8 @@ func _check_signal() -> void:
 		_fail("a script's own signals are offered first, then its class's: %s" % str(offered))
 	scripted.queue_free()
 
-	# A game's own signal can carry more than any engine one. The handler took five, a sixth was
-	# never delivered, and the wait ran out saying the signal had not fired.
+	# A game's own signal can carry more arguments than any engine one: a sixth was never
+	# delivered.
 	timer.add_user_signal(
 		"settled",
 		[
@@ -150,8 +147,8 @@ func _check_signal() -> void:
 	timer.free()
 
 
-## A watch armed before the signal fires catches it, though the wait collecting it starts after:
-## a client running the call that sets it off before the wait is what a plain wait misses.
+## A watch armed before the signal fires catches it, though the wait collecting it starts after. A
+## plain wait misses a call that sets it off first.
 func _check_watch(timer: Timer) -> void:
 	var armed: Dictionary = await node._execute_command(
 		"watch_signal", { "path": "/root/Fuse", "signal": "settled" }
@@ -159,8 +156,7 @@ func _check_watch(timer: Timer) -> void:
 	if armed.get("type") != "watching" or typeof(armed.get("watch")) != TYPE_INT:
 		_fail("a watch is armed and named: %s" % str(armed))
 		return
-	# Time between the arming and the first emission, as a call made between them takes, which the
-	# wait collecting it does not see.
+	# Time between arming and the first emission, as a call made between them takes.
 	await create_timer(0.15).timeout
 	Checked.done(timer.emit_signal("settled", 1, 2, 3, 4, 5, 6) as Error, "emitting settled")
 	Checked.done(

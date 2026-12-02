@@ -1,13 +1,8 @@
 extends SceneTree
 ## A window whose content scale is not 1 is told a point missed only when it missed.
 ##
-## A point is in window pixels and the viewport's visible rect in canvas units, and the two differ
-## by the content scale. Compared as they were, a project drawing 1280x720 in a 2560x1440 window was
-## told the points that landed had missed, and nothing about the canvas positions that missed. The
-## headless window is 64 pixels square, so both directions are drawn here: a canvas twenty times the
-## window, and one half its size. In each, the button's centre in window pixels hovers it and says
-## nothing, and its centre in canvas units hovers what is there in window pixels, which the answer
-## has to say when that is outside the window.
+## A point is in window pixels and the viewport's visible rect in canvas units, which differ by
+## the content scale. Both directions are drawn, since the headless window is 64 pixels square.
 
 const Checked = preload("checked.gd")
 const GdhInputCommands = preload("res://addons/gdharness_runtime/runtime_input.gd")
@@ -87,8 +82,6 @@ func _check_a_button(input: GdhInputCommands, at: Rect2, scaled: String) -> void
 	await process_frame
 
 
-## Moves the pointer to [param at] in window pixels, and answers what the command said once the
-## motion has been delivered.
 func _moved(input: GdhInputCommands, at: Vector2) -> Dictionary:
 	var said: Dictionary = await input.inject_mouse_motion({ "x": at.x, "y": at.y })
 	await process_frame

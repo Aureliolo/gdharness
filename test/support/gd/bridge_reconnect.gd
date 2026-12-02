@@ -1,23 +1,12 @@
 extends SceneTree
-## The editor's end of the bridge, over two connections: it keeps asking for a server that is not
-## listening yet, and it says the same version both times.
-##
-## A refused connection never opens, so the socket reaches CLOSED without passing through the
-## disconnect path. An editor opened a moment before its server then sat there for the rest of
-## the session with the bridge listening the whole time and nothing left to ask again.
-##
-## And what it announces on arrival is the version this copy was when it loaded, not whatever the
-## marker beside it says now. An upgrade replaces the addon under a running editor and rewrites
-## that marker with it, then ends with the harness reconnecting and the editor reconnecting behind
-## it: read at connect time, the second arrival claimed the new version and `addonIsStale`
-## reported false over an editor still running the old code.
+## The editor's end of the bridge over two connections: it keeps asking for a server not listening
+## yet, and announces the version it loaded with. A refused connection reaches CLOSED without the
+## disconnect path, and an upgrade rewrites the marker, so reading it at connect time is wrong.
 
 const GdhBridgeClient = preload("res://addons/gdharness_editor/bridge_client.gd")
 const MARKER: String = "res://addons/gdharness_editor/.gdharness-version"
-## Past the point where the socket gives up, which is what the client has to survive. Measured
-## on Windows: a peer pointed at a port nothing listens on sits in CONNECTING for thirty seconds
-## before it reaches CLOSED, and until it does there is no defect to catch. The editor that
-## started this was thirty-five seconds ahead of its server.
+## Past where the socket gives up. On Windows a peer dialling a dead port sits in CONNECTING for
+## thirty seconds before CLOSED, and until then there is no defect to catch.
 const SILENCE_MSEC: int = 33000
 const DEADLINE_MSEC: int = 120000
 const LATE: String = "the client never reached the bridge in %d ms"
@@ -59,8 +48,7 @@ func _process(_delta: float) -> bool:
 
 func _initialize() -> void:
 	_marker_was = FileAccess.get_file_as_string(MARKER).strip_edges()
-	# The suite reserves this number. One the fixture picked for itself could be handed to another
-	# listener during the silence.
+	# The suite reserves this number, so no other listener is handed it during the silence.
 	_port = GdhBridgeClient._asked_for("GDHARNESS_TEST_SHUT_PORT")
 	if _port == 0:
 		_stop(
@@ -80,8 +68,6 @@ func _initialize() -> void:
 	_started = Time.get_ticks_msec()
 
 
-## Starts listening, once the client has had long enough to be refused and give up. Answers
-## whether the fixture can carry on.
 func _open_the_door() -> bool:
 	if _client.is_connected_to_server():
 		_stop("the client reported a connection with nothing listening")
@@ -94,7 +80,7 @@ func _open_the_door() -> bool:
 
 
 func _take_the_connection() -> void:
-	# The client checks that the port answers before it dials, and that check never speaks.
+	# The client checks the port answers before it dials, and that check never speaks.
 	if _peer != null and _peer.get_ready_state() == WebSocketPeer.STATE_CLOSED:
 		_peer = null
 	if not _listening or _peer != null or not _server.is_connection_available():
@@ -104,7 +90,6 @@ func _take_the_connection() -> void:
 		_stop("the fixture could not accept the socket the client opened")
 
 
-## Reads whatever the client said on arrival, which is one `godot_ready` per connection.
 func _read_arrival() -> void:
 	while _peer.get_available_packet_count() > 0:
 		var said: Variant = JSON.parse_string(_peer.get_packet().get_string_from_utf8())
@@ -123,13 +108,10 @@ func _read_arrival() -> void:
 				)
 			)
 		if _arrivals == 1:
-			# And out, because the peer this is reading goes with it.
 			_upgrade_underneath_it()
 			return
 
 
-## What an upgrade does to a running editor: the files are replaced and the marker goes with
-## them, and then the connection drops and the client comes back.
 func _upgrade_underneath_it() -> void:
 	_reached_at = Time.get_ticks_msec() - _started
 	_write_marker(NOW)
@@ -165,8 +147,8 @@ func _finish(code: int) -> void:
 	if _client != null:
 		_client.disconnect_from_server()
 	_server.stop()
-	# Put back as it was found. The project is the suite's, and its operations step over this addon
-	# only while the marker is there.
+	# Put back as found: the suite's operations step over this addon only while the marker is
+	# there.
 	_write_marker(_marker_was)
 	if not failures.is_empty():
 		printerr("\n".join(failures))

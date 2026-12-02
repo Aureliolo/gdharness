@@ -1,7 +1,6 @@
 extends SceneTree
-## What a game tells a screen reader, asked of a headless run: there is no window, so the answer
-## says to start the run with one rather than walking nothing. The ping beside it shows the runtime
-## was answering, so a runtime refusing everything fails.
+## What a game tells a screen reader, asked of a headless run: with no window the answer says to
+## start with one. The ping shows the runtime was answering.
 
 const Checked = preload("checked.gd")
 const Runtime = preload("res://addons/gdharness_runtime/runtime_autoload.gd")
@@ -11,8 +10,7 @@ var node: Runtime
 
 
 func _init() -> void:
-	# Announced somewhere private, so the fixture does not look like a game to a server running
-	# on this machine.
+	# Announced somewhere private, so a server on this machine does not mistake it for a game.
 	OS.set_environment(
 		"GDHARNESS_RUNTIME_DIR",
 		OS.get_temp_dir().path_join("gdharness-accessibility-%d" % OS.get_process_id())
@@ -38,7 +36,6 @@ func _run() -> void:
 			"a headless run is told it has no window to read: %s" % JSON.stringify(asked)
 		)
 
-	# A client stopped at the deadline says how far its marks got, started at 1000 ms.
 	var reached: Dictionary = {
 		"": "PowerShell had not begun the client",
 		"began 1100\n":
@@ -97,8 +94,7 @@ func _run() -> void:
 		failures.append("a read's time is split as: %s" % JSON.stringify(took))
 	if not Accessibility._took("began 1100\n", 1000, 2000).is_empty():
 		failures.append("a client that never loaded UI Automation splits nothing")
-	# A cold start has its own budget, and the walks theirs from when UI Automation was seen loaded,
-	# so a start taking most of a minute still leaves the walks all of theirs.
+	# A cold start has its own budget, so a slow one still leaves the walks all of theirs.
 	var deadlines: Array[int] = [
 		Accessibility._deadline(1000, -1, 1),
 		Accessibility._deadline(1000, 40000, 1),
@@ -108,7 +104,6 @@ func _run() -> void:
 		failures.append("a client is stopped at %s" % JSON.stringify(deadlines))
 
 	node._cleanup()
-	# Not checked: the directory is gone either way by the time the fixture tears itself down.
 	var _removed: Error = DirAccess.remove_absolute(OS.get_environment("GDHARNESS_RUNTIME_DIR"))
 	if failures.is_empty():
 		print(JSON.stringify({ "ok": true }))

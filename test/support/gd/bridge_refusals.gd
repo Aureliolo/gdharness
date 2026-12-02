@@ -1,10 +1,7 @@
 extends SceneTree
-## The editor's end of the bridge tells a person when the server turned it away, and finds a server
-## announced on an IPv6 host.
 
 const GdhBridgeClient = preload("res://addons/gdharness_editor/bridge_client.gd")
 const URL: String = "ws://127.0.0.1:6505/godot"
-## Long enough for a loaded runner to dial its own loopback.
 const DEADLINE_MSEC: int = 10000
 
 var failures: Array[String] = []

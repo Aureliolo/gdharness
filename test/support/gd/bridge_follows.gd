@@ -1,17 +1,11 @@
 extends SceneTree
-## The editor's end of the bridge goes where the project says the bridge is, and moves when that
-## changes.
-##
-## The port was a constant, so every project wanted the same one and only the first server to ask
-## got it: a second project's editor had no bridge at all, and a harness reconnect left the server
-## it replaced holding the port and answering, with the editor no reason to look elsewhere. A
-## server that knows its project says where it landed, inside that project, and this is the half
-## that reads it.
+## The editor's end of the bridge follows the port the project announces, and moves when it
+## changes. A fixed port gave every project the same one, so a second project's editor had no
+## bridge.
 
 const GdhBridgeClient = preload("res://addons/gdharness_editor/bridge_client.gd")
 const ANNOUNCEMENT: String = "res://.godot/gdharness-bridge.json"
 const PROTOCOL: int = 1
-## Past the client's own look-again interval, with room for a loaded runner.
 const DEADLINE_MSEC: int = 30000
 const LATE: String = "the client never reached the second server in %d ms"
 
@@ -52,16 +46,13 @@ func _initialize() -> void:
 	_client = GdhBridgeClient.new()
 	_client.follow_interval = 0.5
 	root.add_child(_client)
-	# No address, so it works one out for itself, which is the thing being tested.
 	_client.connect_to_server()
 	_started = Time.get_ticks_msec()
 
 
-## Whichever server is expecting somebody: the first until the announcement moves, then the
-## second, so the peer read below is always the connection that matters.
 func _take_the_connection() -> void:
 	var waiting: TCPServer = _second if _on_second else _first
-	# The client checks that the port answers before it dials, and that check never speaks.
+	# The client checks the port answers before it dials, and that check never speaks.
 	if _peer != null and _peer.get_ready_state() == WebSocketPeer.STATE_CLOSED:
 		_peer = null
 	if _peer != null or not waiting.is_connection_available():
@@ -86,8 +77,6 @@ func _read_arrival() -> void:
 			return
 
 
-## What a second server starting looks like from the project: a new announcement, naming a port
-## the old one is not on. The first server keeps listening, the way an abandoned one does.
 func _move_the_bridge() -> void:
 	var second_port: int = _listen(_second)
 	if second_port == 0:
@@ -106,8 +95,8 @@ func _listen(server: TCPServer) -> int:
 
 
 func _announce(port: int) -> void:
-	# The server makes this directory when it announces. A project that has never been opened in
-	# the editor has not got one, and this fixture is run against exactly such a project.
+	# A project never opened in the editor has no such directory, and this fixture runs against
+	# one.
 	var made: Error = DirAccess.make_dir_recursive_absolute(
 		ProjectSettings.globalize_path(ANNOUNCEMENT).get_base_dir()
 	)
@@ -149,8 +138,7 @@ func _finish(code: int) -> void:
 		_client.disconnect_from_server()
 	_first.stop()
 	_second.stop()
-	# Not checked: the announcement is gone either way by the time this runs, and a fixture that
-	# tore itself down twice is not a failure to report.
+	# Not checked: the announcement is gone either way by now.
 	var _removed: Error = DirAccess.remove_absolute(ProjectSettings.globalize_path(ANNOUNCEMENT))
 	if not failures.is_empty():
 		printerr("\n".join(failures))

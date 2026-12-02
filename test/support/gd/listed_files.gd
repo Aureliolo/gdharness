@@ -1,6 +1,4 @@
 extends SceneTree
-## The res:// files the test runner's loader lists as the engine's own. The runner's path arrives
-## as the first user argument.
 
 
 func _init() -> void:
