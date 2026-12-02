@@ -21,8 +21,8 @@ static func what_to_add(node_type: String, instance_path: String, scene_path: St
 			+ "them only.",
 		]
 	if not instance_path.is_empty():
-		# Asked before the cycle walk, which reads the file's dependencies and so loaded a file that
-		# was not there and laid the engine's error and a backtrace beneath the refusal.
+		# Asked before the cycle walk, which reads the file's dependencies and so would load a
+		# missing file and print the engine's error under the refusal.
 		if not ResourceLoader.exists(instance_path, "PackedScene"):
 			var said: String = "No scene at %s to instance" % instance_path
 			var offered: String = GdhFileWalk.new().with_nearest_files(said, instance_path)
@@ -53,9 +53,7 @@ static func what_to_add(node_type: String, instance_path: String, scene_path: St
 
 
 ## The refusal for [param given], sent as [param argument], which names no node class, with the
-## node classes nearest it, so "Node2DD" is offered Node2D. A name that is no engine class at all
-## may
-## have been meant as a class_name, which is taken too.
+## nearest node classes. A name that is no engine class may be a class_name, which is taken too.
 static func not_a_node_class(argument: String, given: String) -> String:
 	var said: String = "%s must be a node class, and %s is not one" % [argument, given]
 	if not ClassDB.class_exists(given):
@@ -75,9 +73,9 @@ static func not_a_node_class(argument: String, given: String) -> String:
 	return "%s. The nearest %s." % [said, GdhRead.are_named(close)]
 
 
-## A new node of [param node_type], or an instance of [param packed] when there is one. The instance
-## is made in the editor's edit state, so the pack writes it as an instance of its file, and owning
-## its root leaves its own nodes to the instanced scene.
+## A new node of [param node_type], or an instance of [param packed]. The instance is made in the
+## editor's edit state so the pack writes it as an instance, and owning its root leaves its own
+## nodes to the instanced scene.
 static func made(packed: PackedScene, node_type: String) -> Node:
 	if packed != null:
 		return packed.instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE)
@@ -90,9 +88,9 @@ static func made(packed: PackedScene, node_type: String) -> Node:
 static func copied(source: Node, root: Node, copies: Dictionary) -> Node:
 	var copy: Node = null
 	if not source.scene_file_path.is_empty():
-		# An instanced scene made again from its file, so the copy is an instance too.
-		# Node.duplicate makes a plain node of the instance's class, and the pack saved it with
-		# every property of the instance's root frozen into this scene.
+		# An instanced scene made again from its file: Node.duplicate makes a plain node of the
+		# instance's class, which the pack would save with the root's properties frozen into this
+		# scene.
 		var packed: PackedScene = (
 			ResourceLoader.load(source.scene_file_path, "PackedScene") as PackedScene
 		)
@@ -126,10 +124,9 @@ static func copied(source: Node, root: Node, copies: Dictionary) -> Node:
 	return copy
 
 
-## Gives each copy in [param copies] the persistent connections its source has, with their flags,
-## bound arguments and unbinds, to the copy of the target when the target was copied too. A
-## connection an instance makes inside itself is skipped:
-## the instance made again from its file already has it.
+## Gives each copy in [param copies] the persistent connections its source has, with flags, bound
+## arguments and unbinds, to the copy of the target when it was copied too. A connection an instance
+## makes inside itself is skipped, as the instance made again already has it.
 static func reconnect(copies: Dictionary, top: Node) -> void:
 	for key: Variant in copies:
 		var source: Node = key
@@ -162,9 +159,8 @@ static func reconnect(copies: Dictionary, top: Node) -> void:
 					)
 
 
-## [param callable] aimed at [param to], unbound and then bound again as Node.duplicate does: a
-## callable made from the method alone would save the connection without the arguments the original
-## passes.
+## [param callable] aimed at [param to], unbound and bound again as Node.duplicate does: a callable
+## made from the method alone would drop the original's arguments.
 static func aimed(callable: Callable, to: Object) -> Callable:
 	var aimed_at: Callable = Callable(to, callable.get_method())
 	var unbound: int = callable.get_unbound_arguments_count()
@@ -175,11 +171,9 @@ static func aimed(callable: Callable, to: Object) -> Callable:
 	return aimed_at
 
 
-## Owns [param node] to [param root], and under it the nodes the root owns already and those of
-## [param placed], the copies a duplicate placed. A node nothing owns is not the scene's: a script's
-## _init made it, which a headless engine runs and the editor does not, and owning it saved it into
-## the scene, where the script makes it again at run time. An instanced scene's own nodes stay its
-## own: giving those to the root made the pack write them into this scene as overrides.
+## Owns [param node] to [param root], and under it the nodes the root owns already and [param
+## placed]. A node nothing owns is a script's _init product, which only a headless engine runs, so
+## owning it would save it into the scene. An instanced scene's own nodes stay its own.
 static func own(node: Node, root: Node, placed: Dictionary = {}) -> void:
 	node.owner = root
 	for child: Node in node.get_children():
@@ -210,11 +204,8 @@ static func unplaceable(parent: Node, node: Node, asked: Variant) -> String:
 
 
 ## Whether [param node], an instance of [param packed] just added, would load at its parent's
-## top-left corner rather than where its own scene places it. A Control its scene stores as
-## uncontrolled takes position mode under a Control that is not a Container, so the file stores
-## layout_mode 0 and leaves out the offsets, which are the scene's own. Setting position mode moves
-## a Control to the corner, so the node loads there. Anchors mode with the same anchors places it
-## the same and leaves its offsets as they load.
+## top-left corner rather than where its scene places it: a Control its scene stores as uncontrolled
+## takes position mode under a non-Container, and the file omits its offsets.
 static func cornered(node: Node, packed: PackedScene) -> bool:
 	var control: Control = node as Control
 	if control == null or packed == null:
@@ -233,15 +224,14 @@ static func cornered(node: Node, packed: PackedScene) -> bool:
 	return false
 
 
-## Moves [param node] to [param asked] among its siblings, when a place was asked for.
 static func place(node: Node, asked: Variant) -> void:
 	if asked != null:
 		node.get_parent().move_child(node, GdhRead.as_int(asked))
 
 
-## Whether [param basis] has axes that are not at right angles, which a node kept in place under a
-## parent scaled unevenly across its turn ends up with. A Node2D says so through skew. A Node3D has
-## no property for it, and its position, rotation and scale read as if the axes were square.
+## Whether [param basis] has axes that are not at right angles, which a node kept in place under an
+## unevenly scaled parent ends up with. A Node2D says so through skew. A Node3D has no property for
+## it.
 static func sheared(basis: Basis) -> bool:
 	var x: Vector3 = basis.x.normalized()
 	var y: Vector3 = basis.y.normalized()
@@ -272,10 +262,8 @@ static func placed_in(node: Node) -> Array[String]:
 
 
 ## Gives [param node], just moved from under [param was], the transform that keeps it where it was
-## drawn, as the editor's reparent and Node.reparent do. Worked out from the local transforms
-## rather than read off the global ones, which the engine answers only for a node in the tree, and
-## the scene a tool edits is loaded from its file and never is. Nothing changes for a top-level
-## node, or where the old and new parents place their children alike.
+## drawn, as Node.reparent does. Worked out from local transforms, since the engine answers global
+## ones only for a node in the tree, and a tool's scene never is.
 static func keep_in_place(node: Node, was: Node) -> void:
 	if node is Node3D:
 		var spatial: Node3D = node
@@ -326,9 +314,9 @@ static func _canvas_space(parent: Node) -> Transform2D:
 	return space
 
 
-## Why [param instanced] cannot be instanced into [param scene_path], or "" when it can: a scene
-## inside itself, directly or through the scenes it instances, which Godot's own dialog refuses and
-## which never finishes loading.
+## Why [param instanced] cannot be instanced into [param scene_path], or "": a scene inside itself,
+## directly or through the scenes it instances, which Godot's dialog refuses and which never
+## finishes loading.
 static func _instancing_cycle(scene_path: String, instanced: String) -> String:
 	var seen: Dictionary[String, bool] = {}
 	var waiting: Array[String] = [instanced]

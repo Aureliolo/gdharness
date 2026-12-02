@@ -57,13 +57,9 @@ static func inherited(
 	return inherit(scene_path, base_path, str(args.get("rootNodeName", "")), script)
 
 
-## Writes [param scene_path] as a scene inheriting [param base_path], its root named
-## [param root_name] (the base root's name when empty) and carrying [param script] when one is
-## given. Answers what scene_create answers, or a refusal.
-##
-## Written as the text the editor's New Inherited Scene saves rather than packed from an instance of
-## the base: a headless engine making that instance runs every script in the base, and the pack
-## would keep what they set as this scene's own values.
+## Writes [param scene_path] as a scene inheriting [param base_path], with [param root_name] (the
+## base root's when empty) and [param script] when given. Written as the editor's New Inherited
+## Scene saves it, not packed from an instance, which would keep what the base's scripts set.
 static func inherit(
 	scene_path: String, base_path: String, root_name: String, script: Script
 ) -> Dictionary:
@@ -153,10 +149,8 @@ static func inherit(
 
 
 ## Makes the children of [param node], an instance in [param scene], editable or not, answering why
-## it cannot or "". With them editable the scene keeps its own values for them, as the editor's
-## Editable Children does. Made not editable again, the values it kept for them are dropped. The
-## caller has had [method GdhSceneFile.foreign] refuse a node inside an instance that is not
-## editable.
+## it cannot or "". Editable, the scene keeps its own values for them, as the editor's Editable
+## Children does. Made not editable again, those values are dropped.
 static func set_editable(scene: GdhSceneFile, node: Node, editable: bool) -> String:
 	if node.owner == null or node.scene_file_path.is_empty():
 		return (
@@ -172,20 +166,9 @@ static func set_editable(scene: GdhSceneFile, node: Node, editable: bool) -> Str
 	return ""
 
 
-## Carries the move of a node of [param changed] from [param old_path] to [param new_path], both
-## from its root, into each other text scene of the project that names the node by path: one that
-## instances or inherits [param changed], at any depth. Its editable instances, its entries for the
-## node and for what is below it (their names and parents), and its connections are rewritten to
-## the new path. The engine finds
-## a moved node's entries by its unique_id, but an editable instance only by its path, so a scene
-## saved after the move lost the values it kept below one. The node paths each holds are carried
-## into [param carried], which holds those of [param changed] already. With [param new_path] "",
-## for a node deleted, the node paths are only named, and the entries are dropped as
-## [method _without_vanished] says. Answers followed, the scenes rewritten, notFollowed, each one
-## left as it was with why, and dropped, each only when it names any, with what [param carried]
-## gives. No scene reached only through a link of [param links_out], each a res:// folder or file
-## that leads out of the project, is read or rewritten, and notFollowed names each link. A scene
-## is one file on disk however it is spelt, so it is followed once, under one spelling.
+## Carries the move of a node of [param changed] into each text scene that instances or inherits it,
+## since the engine follows an editable instance only by path. With [param new_path] "" paths are
+## only named. Nothing behind [param links_out] is read.
 static func follow(
 	changed: String,
 	old_path: String,
@@ -209,7 +192,6 @@ static func follow(
 	return answer
 
 
-## Follows the move into the scene at [param scene_path], which [param run] records.
 static func _follow_scene(scene_path: String, run: GdhFollow) -> void:
 	if scene_path == run.changed:
 		return
@@ -239,9 +221,8 @@ static func _follow_scene(scene_path: String, run: GdhFollow) -> void:
 	_carry_paths(scene_path, text, moves, unsaved, run)
 
 
-## Writes [param rewritten] over the scene at [param scene_path] and records it as followed. Answers
-## false, with the scene recorded as left, when [param unsaved] says the editor holds changes to it
-## or the file cannot be written.
+## Writes [param rewritten] over the scene and records it as followed. Answers false, recorded as
+## left, when [param unsaved] or the file cannot be written.
 static func _store_scene(
 	scene_path: String, rewritten: String, unsaved: String, run: GdhFollow
 ) -> bool:
@@ -260,14 +241,11 @@ static func _store_scene(
 	return true
 
 
-## Carries the node paths and script lines of the scene at [param scene_path], whose text is
-## [param text], by [param moves].
 static func _carry_paths(
 	scene_path: String, text: String, moves: Dictionary, unsaved: String, run: GdhFollow
 ) -> void:
 	var holds_paths: bool = text.contains("NodePath(")
-	# A script is only read, for the lines naming the node, so it does not need the file
-	# written.
+	# A script is only read, for the lines naming the node, so it needs no file written.
 	if moves.is_empty() or not (holds_paths or text.contains('Script"')):
 		return
 	if holds_paths and not unsaved.is_empty() and not run.new_path.is_empty():
@@ -281,11 +259,9 @@ static func _carry_paths(
 		run.followed.append(scene_path)
 
 
-## [param text] without the entries it kept for a node a delete took, or one below it, which
-## [param moves] maps to "": the values it set there, a node it added there, its connections from
-## or to one, and its mark making one editable. The engine skips each as it loads, with a warning
-## on every load, and the editor's next save leaves it out. Each goes into [param dropped], as
-## {scenePath, nodePath, entry}, with the signal and method of a connection.
+## [param text] without the entries it kept for a node a delete took or one below it: values, added
+## nodes, connections and editable marks. The engine skips each with a warning on every load. Each
+## goes into [param dropped].
 static func _without_vanished(
 	text: String, moves: Dictionary, scene_path: String, dropped: Array[Dictionary]
 ) -> String:
@@ -294,9 +270,8 @@ static func _without_vanished(
 	var dropping: bool = false
 	for at: int in lines.size():
 		var line: String = lines[at]
-		# The saver writes connections and editable marks one to a line with nothing between them,
-		# and starts any other entry after an empty line, which a value running over several lines
-		# does not.
+		# The saver writes connections and editable marks one to a line with nothing between, and
+		# starts any other entry after an empty line, which a multi-line value does not.
 		var one_line: bool = line.begins_with("[connection ") or line.begins_with("[editable ")
 		if one_line or (line.begins_with("[") and (at == 0 or lines[at - 1].is_empty())):
 			var record: Dictionary = _vanished(line, moves)
@@ -315,8 +290,8 @@ static func _without_vanished(
 	return "\n".join(kept)
 
 
-## The record of what [param line], an entry's first line, kept for a node [param moves] took, or
-## an empty one when it names none.
+## The record of what [param line], an entry's first line, kept for a node [param moves] took, or an
+## empty one.
 static func _vanished(line: String, moves: Dictionary) -> Dictionary:
 	if line.begins_with("[node ") and line.contains(' parent="'):
 		var whole: String = _under(_attribute(line, "parent"), _attribute(line, "name"))
@@ -340,18 +315,13 @@ static func _vanished(line: String, moves: Dictionary) -> Dictionary:
 	return {}
 
 
-## Whether [param path], a path from the root in the text's own spelling, is a node [param moves]
-## deleted, or one below it.
 static func _gone(path: String, moves: Dictionary) -> bool:
 	return not path.is_empty() and GdhPaths.moved(path, moves).is_empty()
 
 
-## Marks the instance a branch at [param at] in [param changed] became editable in every other
-## .tscn that instances or inherits [param changed] at any depth, wherever that scene keeps values
-## on a node inside it or adds one below it. Those still load, and the next save of that scene
-## dropped them, since the packer skips every node under an instance whose children are not
-## editable. Answers followed, the scenes marked, and notFollowed, each left with why, each only
-## when it names any. Links are kept to as [method follow] says.
+## Marks the instance a branch at [param at] in [param changed] became editable in every other .tscn
+## that instances or inherits it, wherever that scene keeps values on or adds a node inside it. The
+## packer drops those on the next save, since it skips every node under a non-editable instance.
 static func enclose(asked: String, at: String, links_out: PackedStringArray) -> Dictionary:
 	var scenes: GdhScenes = GdhScenes.new(links_out)
 	var changed: String = scenes.one(asked)
@@ -469,8 +439,8 @@ static func _resolved(path: String, scene_path: String) -> String:
 
 
 ## A notFollowed row for each of [param links_out] that can hold a scene, since no scene reached
-## only through one was read: a folder, or a file with a scene's extension. A scene behind one that
-## is also reached another way was read that way, so the row does not speak of every scene there.
+## only through one was read. A scene also reached another way was read that way, so the row does
+## not speak of every scene there.
 static func _links_left(links_out: PackedStringArray) -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
 	for link: String in links_out:
@@ -522,10 +492,9 @@ static func _base_of(text: String, scene_path: String) -> String:
 	return ""
 
 
-## Every path in [param tree], the scene at [param scene_path], where the root of [param changed]
-## sits, "." for the root: its own root when it inherits [param changed], and each instance of
-## [param changed] or of a scene inheriting it. The tree lays out every instance inside another, so
-## those are found by walking it.
+## Every path in [param tree] where the root of [param changed] sits, "." for the root: its own root
+## when it inherits [param changed], and each instance of it or of a scene inheriting it. The tree
+## lays each instance inside another, so they are found by walking it.
 static func _placements(
 	scene_path: String, tree: Dictionary, changed: String, scenes: GdhScenes
 ) -> Array[String]:
@@ -549,13 +518,9 @@ static func _instances_in(
 			_instances_in(below, changed, scenes, placements)
 
 
-## [param text] with every path [param moves] names, and every path below one, moved.
-##
-## Beside a path the saver writes the unique_ids of the nodes along it, which the loader follows
-## when the path has vanished. A rename leaves those ids as they were. With [param reparented] they
-## run through the old parent, which still exists, so a recovery would find the wrong node. They are
-## left out of each path moved, as a hand-written scene leaves them, and the next save writes them
-## anew.
+## [param text] with every path [param moves] names, and every path below one, moved. With [param
+## reparented] the saver's unique_ids along a path run through the old parent, so they are left out,
+## as a hand-written scene leaves them.
 static func _rewritten(text: String, moves: Dictionary, reparented: bool) -> String:
 	if moves.is_empty():
 		return text
@@ -624,8 +589,6 @@ static func _without_ids(line: String, ids: String) -> String:
 	return RegEx.create_from_string(" %s=PackedInt32Array\\([^)]*\\)" % ids).sub(line, "")
 
 
-## What [method follow] works on and records: the move, every scene, and the scenes followed, left
-## as they were with why, and the entries dropped.
 class GdhFollow:
 	var changed: String
 	var old_path: String
@@ -651,18 +614,15 @@ class GdhFollow:
 		scenes = read
 
 
-## Every .tscn the engine scans, each read once under one spelling. The shared walk leaves out the
-## folders the engine steps over, so a build's copies are not read, and takes in the addons
-## gdharness installed, which the engine loads. A scene reached only through a link out of the
-## project is not read. A link inside the project reaches one file by two paths, and a scene may
-## name it by either, so each file is known by where it lies on disk with every link followed.
+## Every .tscn the engine scans, each read once under one spelling. The shared walk skips the
+## folders the engine steps over and takes in the installed gdharness addons. A link inside the
+## project reaches one file by two paths, so each file is known by where it lies on disk.
 class GdhScenes:
 	## The text of each scene read, keyed by the spelling it was read under.
 	var texts: Dictionary = {}
-	## The spelling read for each file on disk, keyed by its path with every name as listed. A key
-	## is matched exactly. No case fold the engine has is the file system's own, which keeps s and ſ
-	## apart, so a path in another case than the file's is taken to the listed spelling by asking
-	## the disk, in [method one].
+	## The spelling read for each file on disk, keyed by its path with every name as listed. Matched
+	## exactly: the engine's case folds are not the file system's (s and ſ stay apart), so another
+	## case is taken to the listed spelling by asking the disk, in [method one].
 	var _spelt: Dictionary = {}
 	## Where each res:// folder asked about lies on disk, "" where a link on it cannot be followed.
 	var _folders: Dictionary = {}
@@ -695,8 +655,8 @@ class GdhScenes:
 				var _erased: bool = texts.erase(held)
 
 
-	## The spelling [param path], a scene's res:// path spelt any way, was read under, or
-	## [param path] when no scene read lies at that file.
+	## The spelling [param path] was read under, or [param path] when no scene read lies at that
+	## file.
 	func one(path: String) -> String:
 		if texts.has(path) or not path.begins_with("res://") or not _may_be_scene(path):
 			return path
@@ -711,18 +671,17 @@ class GdhScenes:
 		return str(_spelt.get(_file(stored), path)) if not stored.is_empty() else path
 
 
-	## Whether [param path] can name a scene. An extension of ASCII letters only is a scene's in no
-	## spelling but tscn in any case, which every file system joins by ASCII case alone. Any other
-	## extension is let through, since a file system may join it to tscn by its own rules.
+	## Whether [param path] can name a scene. An all-ASCII-letter extension is a scene's only as
+	## tscn in any case, which every file system joins by ASCII case. Any other extension is let
+	## through, since a file system may join it to tscn by its own rules.
 	func _may_be_scene(path: String) -> bool:
 		var extension: String = path.get_extension()
 		var ascii: bool = extension.to_utf8_buffer().size() == extension.length()
 		return extension.to_lower() == "tscn" or not ascii
 
 
-	## The res:// spelling the disk holds for [param path], which is not that file's own, or "". The
-	## disk decides which entry is the one asked for, never a case fold, and it is asked once per
-	## path.
+	## The res:// spelling the disk holds for [param path] when not the file's own, or "". The disk
+	## decides which entry is meant, never a case fold, and is asked once per path.
 	func _stored(path: String) -> String:
 		if not _kept.has(path):
 			asked += 1

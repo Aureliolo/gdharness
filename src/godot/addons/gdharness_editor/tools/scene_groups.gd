@@ -1,15 +1,14 @@
 @tool
 extends RefCounted
-## The groups a node of a scene is in. A scene's own file puts a node in a group and can take it
-## out of one it put it in. A group the scene that makes the node puts it in, the one it is
-## instanced from or one this scene inherits, can be changed only there, as the editor's group dock
-## shows it locked.
+## The groups a node of a scene is in. This scene's file can add a node to a group and remove it
+## from one it added, but a group put in by the scene that makes the node, its instance source or an
+## inherited scene changes only there.
 
 const GdhSceneFile = preload("../scene_file.gd")
 
 
-## The groups of [param node], sorted, as {groups, groupsHere}: groupsHere, those this scene's file
-## puts it in, is given only where another scene puts it in some of them. Empty for a node in none.
+## The groups of [param node], sorted, as {groups, groupsHere}. groupsHere, those this scene's file
+## puts it in, appears only where another scene puts it in some.
 static func read(scene: GdhSceneFile, node: Node) -> Dictionary:
 	var all: Array = _sorted(node.get_groups())
 	if all.is_empty():
@@ -21,8 +20,8 @@ static func read(scene: GdhSceneFile, node: Node) -> Dictionary:
 	return answer
 
 
-## The groups of [param node], just added to this scene and put in [param adding] there, in the
-## shape [method read] answers: this scene's file does not hold the node until it is saved.
+## The groups of [param node], just added and put in [param adding], in the shape [method read]
+## answers: the file does not hold the node until it is saved.
 static func read_added(node: Node, adding: Array) -> Dictionary:
 	var all: Array = _sorted(node.get_groups())
 	if all.is_empty():
@@ -37,16 +36,13 @@ static func read_added(node: Node, adding: Array) -> Dictionary:
 	return answer
 
 
-## The group names under [param key] of [param args], which the server has checked are strings, or
-## none when not given.
 static func asked(args: Dictionary, key: String) -> Array:
 	var given: Variant = args.get(key)
 	return given if given is Array else []
 
 
-## Puts [param node] in each group of [param adding] and takes it out of each of [param removing],
-## or answers why not with nothing changed. A refusal names the node [param called], the name it had
-## before the call's own writes, since a refused call renames nothing.
+## Puts [param node] in each group of [param adding] and out of each of [param removing], or answers
+## why not with nothing changed. [param called] is the node's name before the call's writes.
 static func change(
 	scene: GdhSceneFile, node: Node, adding: Array, removing: Array, called: String
 ) -> String:
