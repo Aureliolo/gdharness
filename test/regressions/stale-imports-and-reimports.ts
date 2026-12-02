@@ -31,15 +31,8 @@ import { reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
 /**
- * A run imports what changed on disk since its last import before it starts, and names it.
- *
- * Issue #1166, from game-b: a picture redrawn by a script, then `project_test` and `editor_run
- * start`, and both ran on the old import while project_import status called it needs_reimport.
- * The check that decides whether to import reads files, so it is held to agree with status both
- * ways: nothing on a project just imported, which would otherwise cost every run an import pass,
- * and the same files and reasons once a picture is overwritten and another added. A rewrite byte
- * for byte is current, as the editor judges it. Then a boot check and a test run each import first,
- * and status reads every file current after.
+ * A run imports what changed on disk since its last import before it starts, and names it. Held to
+ * agree with status both ways. A rewrite byte for byte is current, as the editor judges it.
  */
 export async function testARunImportsWhatChangedFirst(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -274,11 +267,9 @@ export async function testARunImportsWhatChangedFirst(): Promise<void> {
 }
 
 /**
- * Each reason a source's import is behind it, read off the files with no engine: the output gone, a
- * sidecar written for another file or without a uid or an output, no hash of the source, a source
- * that changed, a sidecar changed since the editor read it, and a file never imported. What is
- * current, kept, skipped or a failed import on unchanged bytes is not behind. Names starting with a
- * dot, folders holding `.gdignore` and addons gdharness installed are not walked.
+ * Each reason a source's import is behind it, read off the files with no engine. Current, kept,
+ * skipped and failed-on-unchanged-bytes are not behind. Dot names, `.gdignore` folders and addons
+ * gdharness installed are not walked.
  */
 export function testStaleImportsNameEachReason(): void {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-stale-reasons-'));
@@ -448,16 +439,9 @@ export function testStaleImportsWalkLinksAndSpellingsAsTheFileSystemDoes(): void
 }
 
 /**
- * A project other than the server's own runs the engine its own harness config names, and the
- * answer names that engine.
- *
- * Issue #1425: a server configured for one checkout of a game ran `project_test` on a second
- * checkout pinned to an older engine, and its suites ran on the server's newer engine with nothing
- * naming it. Here the second project's config names a link to the same Godot under another name,
- * and its suite asserts the executable it runs in. A third names an empty file, which is no engine,
- * so a call on it is refused naming the config and the file, where one run on the server's engine
- * would succeed. The server's own project names that empty file too, and is still run on the
- * server's engine.
+ * A project other than the server's own runs the engine its own harness config names, and the answer
+ * names it. An empty file named as the engine is refused naming the config and the file, while the
+ * server's own project naming it is still run on the server's engine.
  */
 export async function testAnotherCheckoutRunsTheEngineItsConfigNames(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -570,11 +554,8 @@ export async function testAnotherCheckoutRunsTheEngineItsConfigNames(): Promise<
 }
 
 /**
- * project_import uid answers the uid a resource holds and the file it was read from.
- *
- * One of each place the engine keeps one: a script's `.uid` sidecar, an imported image's `.import`
- * file, which the import pass writes, and a scene's own header. Each answer is compared with the
- * text of that file, so a uid read from somewhere else or made up fails.
+ * project_import uid answers the uid a resource holds and the file it was read from, for each place
+ * the engine keeps one. Each answer is compared with that file's text, so a made-up uid fails.
  */
 export async function testTheUidOfAResourceIsWhatItsFileHolds(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -631,15 +612,8 @@ export async function testTheUidOfAResourceIsWhatItsFileHolds(): Promise<void> {
 }
 
 /**
- * project_import reimport reimports, without an editor, through the engine's own import pass.
- *
- * It answered "requested" and did nothing, and set_options said reimport_triggered over a sidecar
- * it had only written. The pass reimports only what it judges stale, and it never tries a failed
- * import again, so each case here is one the pass would skip on its own: a failed import whose
- * source has since been fixed, and a current resource reimported with force, once with the editor's
- * filesystem cache and once without it, since the two reach the reimport by different checks.
- * The output's time is read before and after, because an answer built from a status read alone
- * would pass on a resource nothing touched.
+ * project_import reimport reimports without an editor. Each case is one the pass skips on its own:
+ * a failed import since fixed, and a current resource forced. The output's time is read before and after.
  */
 export async function testAReimportReimportsThroughTheEngine(): Promise<void> {
   const godotPath = resolveGodotPath();
