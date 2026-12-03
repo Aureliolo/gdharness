@@ -77,7 +77,7 @@ export function anEditorThatCannotConnect(server: GodotServer, projectPath: stri
     return server.createErrorResponse(
       `This server serves ${server.ownProject}, and an editor of ${projectPath} would dial that project's own server rather than this one. With no server of its own it reaches this one and is turned away.`,
       [
-        `Start a gdharness server for that project, with GDHARNESS_PROJECT set to ${projectPath} (an MCP session opened in that directory does), then call editor_launch there`,
+        aServerOfItsOwn(projectPath),
         `editor_launch with projectPath ${server.ownProject} opens the editor this server serves`,
       ],
     );
@@ -106,6 +106,10 @@ export function anEditorThatCannotConnect(server: GodotServer, projectPath: stri
   return null;
 }
 
+function aServerOfItsOwn(projectPath: string): string {
+  return `Start a gdharness server for that project, with GDHARNESS_PROJECT set to ${projectPath} (an MCP session opened in that directory does), then call editor_launch there`;
+}
+
 /**
  * Lets an editor of a git worktree of the served project in, once git says it is one and no other
  * server serves it. The announcement written there is how that editor finds this server.
@@ -124,7 +128,7 @@ export async function aWorktreeAdmitted(
     return server.createErrorResponse(
       `${first} Git does not show ${projectPath} as this server's project in another worktree of the same repository, which is the one other folder an editor is opened on from here.`,
       [
-        "Open it from that project's own gdharness session",
+        aServerOfItsOwn(projectPath),
         `editor_launch with projectPath ${own} opens the editor this server serves`,
       ],
     );
@@ -133,7 +137,7 @@ export async function aWorktreeAdmitted(
     return server.createErrorResponse(
       `${first} A git worktree of this server's project is opened from here, and git could not say whether ${projectPath} is one: ${asked.why}.`,
       [
-        "Open it from that project's own gdharness session",
+        aServerOfItsOwn(projectPath),
         `editor_launch with projectPath ${own} opens the editor this server serves`,
       ],
     );
