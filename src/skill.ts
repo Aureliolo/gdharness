@@ -83,7 +83,8 @@ what it works on, such as \`scene_node\`.
   grouped under \`repeated\`. It exists only for an editor gdharness opened, and one opened by hand
   is refused. The line before a burst of parse errors often names the plugin behind it.
 - One server, one editor. A second project needs a second harness session with its own server.
-  Never open a second editor on a project that already has one.
+  Never open a second editor on a project that already has one. A git worktree of the project is
+  the exception: editor_launch open naming it works from this server, one editor at a time.
 
 ## Measuring a running game
 

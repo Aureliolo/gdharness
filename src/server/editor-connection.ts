@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { alive } from '../alive.js';
 import type { ToolResponse } from '../answer-json.js';
+import { announceBridge, serverServing } from '../bridge-announce.js';
 import type { StoppedAt } from '../dap_client.js';
 import {
   type EditorOpened,
@@ -16,10 +17,12 @@ import type { EditorPorts } from '../launch.js';
 import { isSameDirectory } from '../paths.js';
 import { portFromEnvOrNull } from '../ports.js';
 import { editorsOfProjectIn, processTree, startTimesOf } from '../process-children.js';
+import { projectInAnotherWorktree } from '../repository.js';
 import { settingKeys } from '../resources.js';
 import { restartOwed } from '../restart-note.js';
 import type { EditorPlay } from '../run-record.js';
 import type { GodotServer } from '../server.js';
+import { SERVER_VERSION } from '../server-version.js';
 import { asParams, type OperationParams, readBoolean, readNumber, readString } from '../tool-args.js';
 import { playOf } from './run-facts.js';
 
@@ -70,11 +73,11 @@ export async function editorsNotYetConnected(
  * turns it away. One without the addon never dials, and a restart under way is opening one already.
  */
 export function anEditorThatCannotConnect(server: GodotServer, projectPath: string): ToolResponse | null {
-  if (server.ownProject !== null && !isSameDirectory(server.ownProject, projectPath)) {
+  if (server.ownProject !== null && !server.godotBridge.serves(projectPath)) {
     return server.createErrorResponse(
       `This server serves ${server.ownProject}, and an editor of ${projectPath} would dial that project's own server rather than this one. With no server of its own it reaches this one and is turned away.`,
       [
-        `Start a gdharness server for that project, with GDHARNESS_PROJECT set to ${projectPath} (an MCP session opened in that directory does), then call editor_launch there`,
+        aServerOfItsOwn(projectPath),
         `editor_launch with projectPath ${server.ownProject} opens the editor this server serves`,
       ],
     );
@@ -100,6 +103,62 @@ export function anEditorThatCannotConnect(server: GodotServer, projectPath: stri
       ['editor_status says when it has connected'],
     );
   }
+  return null;
+}
+
+function aServerOfItsOwn(projectPath: string): string {
+  return `Start a gdharness server for that project, with GDHARNESS_PROJECT set to ${projectPath} (an MCP session opened in that directory does), then call editor_launch there`;
+}
+
+/**
+ * Lets an editor of a git worktree of the served project in, once git says it is one and no other
+ * server serves it. The announcement written there is how that editor finds this server.
+ */
+export async function aWorktreeAdmitted(
+  server: GodotServer,
+  projectPath: string,
+): Promise<ToolResponse | null> {
+  const own = server.ownProject;
+  if (own === null || server.godotBridge.serves(projectPath)) {
+    return null;
+  }
+  const asked = await projectInAnotherWorktree(own, projectPath);
+  const first = `This server serves ${own}, and an editor of ${projectPath} would dial that project's own server rather than this one.`;
+  if (asked.answer === 'no') {
+    return server.createErrorResponse(
+      `${first} Git does not show ${projectPath} as this server's project in another worktree of the same repository, which is the one other folder an editor is opened on from here.`,
+      [
+        aServerOfItsOwn(projectPath),
+        `editor_launch with projectPath ${own} opens the editor this server serves`,
+      ],
+    );
+  }
+  if (asked.answer === 'unknown') {
+    return server.createErrorResponse(
+      `${first} A git worktree of this server's project is opened from here, and git could not say whether ${projectPath} is one: ${asked.why}.`,
+      [
+        aServerOfItsOwn(projectPath),
+        `editor_launch with projectPath ${own} opens the editor this server serves`,
+      ],
+    );
+  }
+  const other = await serverServing(projectPath);
+  if (other !== null && other.pid !== process.pid) {
+    return server.createErrorResponse(
+      `${projectPath} is a worktree of this server's project, and gdharness server pid ${other.pid} already serves it, so an editor opened on it would be that server's.`,
+      [
+        'Open it from the session that server belongs to',
+        'Once that server has ended, editor_launch open from here serves the worktree',
+      ],
+    );
+  }
+  const status = server.godotBridge.getStatus();
+  await announceBridge(projectPath, {
+    host: status.host,
+    port: server.godotBridge.port,
+    version: SERVER_VERSION,
+  });
+  server.godotBridge.alsoServe(projectPath);
   return null;
 }
 

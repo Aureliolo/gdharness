@@ -425,6 +425,7 @@ export class GodotBridge extends EventEmitter {
 
   /** Null for a config written by hand: an editor is taken on the port alone, since the port is the whole contract when there is nowhere to announce. */
   private readonly ownProject: string | null;
+  private readonly alsoServing: string[] = [];
 
   public constructor(
     port: number = DEFAULT_PORT,
@@ -455,6 +456,25 @@ export class GodotBridge extends EventEmitter {
 
   public get port(): number {
     return this.boundPort ?? this.wantedPort;
+  }
+
+  /** Folders an editor is let in for besides the served project: only ones an open named. */
+  public alsoServe(projectPath: string): void {
+    if (!this.serves(projectPath)) {
+      this.alsoServing.push(projectPath);
+    }
+  }
+
+  public serves(projectPath: string): boolean {
+    return (
+      this.ownProject === null ||
+      isSameDirectory(this.ownProject, projectPath) ||
+      this.alsoServing.some((folder) => isSameDirectory(folder, projectPath))
+    );
+  }
+
+  public get alsoServed(): readonly string[] {
+    return this.alsoServing;
   }
 
   public get configuredPort(): number {
@@ -1052,7 +1072,7 @@ export class GodotBridge extends EventEmitter {
     if (this.ownProject === null || theirProject.trim() === '') {
       return false;
     }
-    return !isSameDirectory(this.ownProject, theirProject);
+    return !this.serves(theirProject);
   }
 
   /** The socket goes rather than the connection being left half made: a reply of any kind would answer for a project it cannot see. */

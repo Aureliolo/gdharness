@@ -15,6 +15,8 @@ import { asParams, type OperationParams, readStringArray } from '../tool-args.js
 import { handleViaBridge } from './bridge-calls.js';
 import {
   anEditorThatCannotConnect,
+  aWorktreeAdmitted,
+  editorHasOpen,
   editorServes,
   editorsNotYetConnected,
   launchedEditorIsUp,
@@ -500,10 +502,15 @@ export async function handleLaunchEditor(server: GodotServer, args: OperationPar
   // One server, one editor: the bridge carries a single connection, and a second editor opened
   // here would be a second project answering on it rather than a second editor to talk to.
   if (server.godotBridge.isConnected()) {
+    const open = server.godotBridge.getStatus().projectPath ?? '';
+    const sameServer =
+      server.godotBridge.serves(project.value.path) && !editorHasOpen(server, project.value.path);
     return server.createErrorResponse('An editor is already connected to this server.', [
       'editor_status says which editor is answering, and for which project',
       'editor_launch restart replaces the connected editor rather than joining it',
-      'Another project wants its own gdharness server, which is its own harness session',
+      sameServer
+        ? `editor_launch close quits the editor of ${open}, and open then starts one on ${project.value.path}: this server holds one editor at a time`
+        : 'Another project wants its own gdharness server, which is its own harness session',
     ]);
   }
   return await inTurnToOpen(project.value.path, () => launchInTurn(server, args, project.value));
@@ -531,6 +538,10 @@ async function launchInTurn(
   args: OperationParams,
   project: { path: string },
 ): Promise<ToolResponse> {
+  const admitted = await aWorktreeAdmitted(server, project.path);
+  if (admitted !== null) {
+    return admitted;
+  }
   const refused = anEditorThatCannotConnect(server, project.path);
   if (refused !== null) {
     return refused;

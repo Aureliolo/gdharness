@@ -25,6 +25,7 @@ import {
 import { noEditorYet } from './bridge-calls.js';
 import {
   describeHalt,
+  editorHasOpen,
   editorPlayingState,
   editorsNotYetConnected,
   HOLD_PING_MS,
@@ -81,7 +82,7 @@ function restartLeftUnfinished(
   if (owed === null) {
     return null;
   }
-  if (connected) {
+  if (connected && editorHasOpen(server, server.ownProject)) {
     restartSettled(server.ownProject);
     return null;
   }
