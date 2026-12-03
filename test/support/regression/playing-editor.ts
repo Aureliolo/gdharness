@@ -14,7 +14,9 @@ import type { Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { WebSocket } from 'ws';
+import { HELPER_COMPILE_MS } from '../../../src/compiled-helper.js';
 import { PROJECTS_FOLDER, SLOTS_VARIABLE } from '../../../src/engine-slots.js';
+import { ASK_TIMEOUT_MS } from '../../../src/process-children.js';
 import type { ChildProcess } from '../../../src/spawn.js';
 import { spawnSyncHidden } from '../../../src/spawn.js';
 import { greeting } from '../greeting.js';
@@ -210,8 +212,11 @@ export async function withAPlayingEditor(
             greeting(project, { dap_port: adapter, editor_pid: options.editorPid ?? FAKE_EDITOR_PID }),
           ),
         );
+        // The server reads the editor's command line before counting it, which on a cold runner compiles the
+        // process table first, then asks.
+        const identifyingBudgetMs = HELPER_COMPILE_MS + ASK_TIMEOUT_MS;
         let greeted = false;
-        for (let waited = 0; waited < 10_000 && !greeted; waited += 100) {
+        for (let waited = 0; waited < identifyingBudgetMs && !greeted; waited += 100) {
           await delay(100);
           const seen = parseTextContent(
             await server.request('tools/call', { name: 'editor_status', arguments: {} }),
