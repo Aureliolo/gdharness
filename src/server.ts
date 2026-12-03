@@ -291,6 +291,9 @@ export class GodotServer {
     }
     withdrawBridge(this.announcedAt);
     this.announcedAt = null;
+    for (const folder of this.godotBridge.alsoServed) {
+      withdrawBridge(announcementPath(folder));
+    }
     // The run is left running: it is spawned detached with its output in a file so this server
     // going away does not end it. The note on disk is how the next server picks it up, and
     // `editor_run stop` ends it.

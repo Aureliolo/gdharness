@@ -129,6 +129,13 @@ export async function announceTheBridge(server: GodotServer): Promise<void> {
     port: server.godotBridge.port,
     version: SERVER_VERSION,
   });
+  for (const folder of server.godotBridge.alsoServed) {
+    await announceBridge(folder, {
+      host: server.godotBridge.getStatus().host,
+      port: server.godotBridge.port,
+      version: SERVER_VERSION,
+    });
+  }
   watchForASuccessor(server);
 }
 

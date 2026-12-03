@@ -471,7 +471,8 @@ server that has died whose project folder is the same, so a client that restarts
 its game. It never stops, restarts, waits on or reads the game of another live server. A call that names
 such a game, or would need it, is refused with the project folder whose server holds it. A start
 that would replace the note of a game another live server runs in the same place is refused too. A
-worktree is its own project folder, so it uses its own server.
+worktree's editor is opened from the served project's server, which announces itself in the worktree,
+holds one editor at a time, and forgets its worktrees when it is replaced.
 
 Their games still announce the same project, so a game the editor plays says which editor. The
 editor addon puts its process id into its own environment as it loads. Every game it plays inherits
