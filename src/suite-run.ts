@@ -72,6 +72,7 @@ import {
   readRun,
   rowOf,
   rowsAcross,
+  rowsNow,
   uncollectedSaid,
   versionFault,
 } from './suite-judge.js';
@@ -1589,7 +1590,10 @@ async function runLane(
 export async function runShares<
   T extends {
     readonly index: number;
-    readonly printed?: { readonly started: { readonly seconds: number } | null };
+    readonly plan?: Pick<EnginePlan, 'suites'>;
+    readonly printed?: { readonly started: { readonly seconds: number } | null } & Partial<
+      Pick<RunPrinted, 'suites' | 'leftOut'>
+    >;
   },
 >(
   slots: Pick<EngineSlots, 'take' | 'release'>,
@@ -1631,6 +1635,22 @@ export async function runShares<
     engines += 1;
     return { plan, index };
   };
+  // A case cut down since its times were kept leaves shares holding only rows it no longer has.
+  const learned = (one: T): void => {
+    const { plan, printed } = one;
+    if (plan === undefined || printed?.suites === undefined || printed.leftOut === undefined) {
+      return;
+    }
+    for (const { suite, func, count } of rowsNow(plan.suites, {
+      suites: printed.suites,
+      leftOut: printed.leftOut,
+    })) {
+      shares.rowsFound(suite, func, count);
+    }
+    if (empty()) {
+      handedOut.abort();
+    }
+  };
   const runDrawn = async (
     first: { readonly plan: EnginePlan; readonly index: number },
     lock: string,
@@ -1639,6 +1659,7 @@ export async function runShares<
     const ran: T[] = [];
     // What each engine took to start sizes the shares after it. A share in an already started engine has no start.
     const noted = (one: T): void => {
+      learned(one);
       const started = one.printed?.started?.seconds;
       if (started !== undefined) {
         shares.noteStart(started);
@@ -1646,7 +1667,10 @@ export async function runShares<
       ran.push(one);
     };
     const reuse: ShareReuse<T> = {
-      next: () => Promise.resolve(empty() ? null : draw(at)),
+      next: (ended) => {
+        learned(ended);
+        return Promise.resolve(empty() ? null : draw(at));
+      },
       done: noted,
     };
     // A windowed share's display flags may not meet a headless share, so it ends after its share and a headless engine follows.
@@ -1858,12 +1882,17 @@ async function runEngine(
   );
 }
 
-function foundNothingReused(share: ShareRun, judged: EngineRan): boolean {
+export function foundNothingReused(
+  share: Pick<ShareRun, 'from' | 'plan'>,
+  judged: Pick<EngineRan, 'printed'>,
+): boolean {
+  // A row left out shows the engine found its case: it was dealt only rows the case has lost since.
   return (
     share.from > 0 &&
     share.plan.suites.length > 0 &&
     judged.printed.reusedCompiledSeconds === null &&
-    judged.printed.suites.size === 0
+    judged.printed.suites.size === 0 &&
+    judged.printed.leftOut.size === 0
   );
 }
 
@@ -1886,7 +1915,8 @@ interface DrawnShare {
 }
 
 export interface ShareReuse<T> {
-  readonly next: () => Promise<DrawnShare | null>;
+  /** The share after [param ended], which the engine just finished, or null when none is left. */
+  readonly next: (ended: T) => Promise<DrawnShare | null>;
   readonly done: (ran: T) => void;
 }
 
@@ -1902,7 +1932,7 @@ async function handedOn(
   if (foundNothingReused(running.share, judged)) {
     return null;
   }
-  const drawn = await reuse.next();
+  const drawn = await reuse.next(judged);
   if (drawn === null) {
     return null;
   }

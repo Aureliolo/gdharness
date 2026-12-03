@@ -255,7 +255,8 @@ A suite within its share is balanced by the rest.
 A parameterised case that costs more than that share by itself, with at least two rows timed, is
 dealt out row by row. That holds in a suite of any number of cases. Each engine holding some of its
 rows runs only those. The one holding the last row also runs any row the times do not know. A row
-added since they were taken still runs once.
+added since they were taken still runs once. A row removed since is dropped once an engine has
+closed the suite and shown how many rows the case has now, so no engine starts for it.
 
 The run names each case it dealt out that way. It fails when a row that any engine found ran in
 none of them or in more than one.
