@@ -850,6 +850,11 @@ export async function testARestartLeftHalfDoneIsSaid(): Promise<void> {
       writeFileSync(join(other, 'project.godot'), readFileSync(join(project, 'project.godot'), 'utf8'));
       const elsewhere = await launch(other);
       assert.match(elsewhere, /This server serves .*would dial that project's own server/s, elsewhere);
+      assert.match(
+        elsewhere,
+        /with GDHARNESS_PROJECT set to .*editor_launch there/s,
+        'names the server to start',
+      );
     } finally {
       sweep(other);
     }
