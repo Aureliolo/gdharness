@@ -67,7 +67,7 @@ export async function editorsNotYetConnected(
 /**
  * Why an editor opened on [param projectPath] could never reach this server, or null. Another
  * project's editor dials the server that project announced, else the shared port, where this server
- * turns it away. One without the addon never dials, and a restart under way is opening one already. A launch also clears the editor log and restart note.
+ * turns it away. One without the addon never dials, and a restart under way is opening one already.
  */
 export function anEditorThatCannotConnect(server: GodotServer, projectPath: string): ToolResponse | null {
   if (server.ownProject !== null && !isSameDirectory(server.ownProject, projectPath)) {
