@@ -124,7 +124,7 @@ function printedBy(command: string, args: readonly string[], env: NodeJS.Process
  * Long enough for the operating system to list every process on a busy machine. A stop that asked
  * for the children waits on this once.
  */
-const ASK_TIMEOUT_MS = 15_000;
+export const ASK_TIMEOUT_MS = 15_000;
 
 interface ListedProcess {
   readonly parent: number;
