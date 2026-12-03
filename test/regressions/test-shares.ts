@@ -17,8 +17,8 @@ import { spawnSyncHidden } from '../../src/spawn.js';
 import type { EnginePlan, Unit } from '../../src/suite-plan.js';
 import { readTimes, Shares } from '../../src/suite-plan.js';
 import type { RunResult, ShareReuse } from '../../src/suite-run.js';
-import { RunLogs, runShares, takenLanes } from '../../src/suite-run.js';
-import { readRun } from '../support/regression/console-reports.js';
+import { foundNothingReused, RunLogs, runShares, takenLanes } from '../../src/suite-run.js';
+import { caseLine, readRun } from '../support/regression/console-reports.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
 import { commandTestEngines, laneFileOf, readRunResult } from '../support/regression/run-results.js';
 import { resolveGodotPath } from '../support/regression/scene-projects.js';
@@ -210,7 +210,11 @@ function reusingEngines(between: (plan: EnginePlan, shares: number) => Promise<v
     let at = index;
     let first = true;
     await between(plan, shares.length);
-    for (let next = await reuse?.next(); next !== undefined && next !== null; next = await reuse?.next()) {
+    for (
+      let next = await reuse?.next(ranOf(at, first));
+      next !== undefined && next !== null;
+      next = await reuse?.next(ranOf(at, first))
+    ) {
       reuse?.done(ranOf(at, first));
       first = false;
       at = next.index;
@@ -1093,4 +1097,115 @@ export function testATestRunDealsByAndRecordsIntoTheTimesItIsGiven(): void {
     rmSync(project, { recursive: true, force: true });
     rmSync(slots, { recursive: true, force: true });
   }
+}
+
+const SHRUNK = 'res://shrunk_test.gd';
+const ROWS_KEPT = 27;
+const ROWS_NOW = 9;
+
+/** What an engine prints for a share of [constant SHRUNK]'s case, which has [constant ROWS_NOW] rows now. */
+function shrunkPrinted(plan: EnginePlan): ReturnType<typeof readRun> {
+  const share = plan.suites.find((suite) => suite.path === SHRUNK)?.rows?.['test_rows'];
+  const runs = (row: number): boolean =>
+    share === undefined || ('only' in share ? share.only.includes(row) : !share.besides.includes(row));
+  const rows = Array.from({ length: ROWS_NOW }, (_, row) => row);
+  const ran = rows.filter(runs);
+  const lines = [
+    ...rows
+      .filter((row) => !runs(row))
+      .map((row) => `gdharness left out ${SHRUNK} > test_rows:${String(row)}`),
+    ...(ran.length === 0
+      ? []
+      : [
+          `Run Test Suite: ${SHRUNK}`,
+          ...ran.map((row) =>
+            caseLine(SHRUNK, `test_rows:${String(row)} (${String(row)})`, 'PASSED', '15s 0ms'),
+          ),
+          `Statistics: ${String(ran.length)} test cases | PASSED 15s 0ms`,
+        ]),
+  ];
+  return readRun(lines.join('\n'));
+}
+
+/**
+ * A case cut from 27 rows to 9 since its times were kept starts no share holding only the rows it
+ * lost, once an engine has closed its suite, and every row it has now still runs once.
+ */
+export async function testACaseWithFewerRowsThanItsTimesStartsNoShareForTheRowsItLost(): Promise<void> {
+  const units: Unit[] = Array.from({ length: ROWS_KEPT }, (_, index) => ({
+    suite: SHRUNK,
+    cases: ['test_rows'],
+    row: { index, rest: index === ROWS_KEPT - 1 },
+    cost: 15,
+    timed: true,
+    windowed: false,
+    accessible: false,
+    headless: false,
+  }));
+  const declared = new Map([[SHRUNK, ['test_rows']]]);
+  const slots = { take: () => Promise.resolve('N'), release: () => undefined };
+  const handed: EnginePlan[] = [];
+  type ShrunkRan = { index: number; plan: EnginePlan; printed: ReturnType<typeof readRun> };
+  const ranOf = (plan: EnginePlan, index: number): ShrunkRan => ({
+    index,
+    plan,
+    printed: shrunkPrinted(plan),
+  });
+  const ran = await runShares<ShrunkRan>(slots, units, declared, 2, [], async (plan, index, _lock, reuse) => {
+    let one = { plan, index };
+    handed.push(plan);
+    await delay(1);
+    for (
+      let next = await reuse?.next(ranOf(one.plan, one.index));
+      next;
+      next = await reuse?.next(ranOf(one.plan, one.index))
+    ) {
+      reuse?.done(ranOf(one.plan, one.index));
+      one = next;
+      handed.push(next.plan);
+      await delay(1);
+    }
+    return ranOf(one.plan, one.index);
+  });
+  const rowsRun = ran.flatMap((one) =>
+    [...(one.printed.suites.get(SHRUNK)?.cases ?? [])].map((ranCase) => ranCase.row),
+  );
+  assert.deepEqual(
+    rowsRun.toSorted((a, b) => (a ?? -1) - (b ?? -1)),
+    Array.from({ length: ROWS_NOW }, (_, row) => row),
+    'every row the case has now ran once',
+  );
+  assert.equal(handed.length, ROWS_NOW, `one share for each row it has now: ${String(handed.length)}`);
+  assert.equal(ran.length, ROWS_NOW, 'each with a result of its own');
+}
+
+/**
+ * A reused engine that printed none of its share's suites found nothing and runs the share again,
+ * unless it printed rows it left out, which shows it found a case that has lost the rows it was dealt.
+ */
+export function testAShareDealtOnlyRowsACaseLostIsNotRunAgain(): void {
+  const plan: EnginePlan = {
+    suites: [{ path: SHRUNK, cases: ['test_rows'], rows: { test_rows: { only: [20] } } }],
+    skipping: [],
+    cost: 15,
+    windowed: false,
+    accessible: false,
+    lane: 0,
+  };
+  const gone = readRun(
+    Array.from(
+      { length: ROWS_NOW },
+      (_, row) => `gdharness left out ${SHRUNK} > test_rows:${String(row)}`,
+    ).join('\n'),
+  );
+  assert.equal(
+    foundNothingReused({ from: 100, plan }, { printed: gone }),
+    false,
+    'a share whose rows are gone ran what the case has',
+  );
+  assert.equal(
+    foundNothingReused({ from: 100, plan }, { printed: readRun('') }),
+    true,
+    'while one that printed nothing found nothing',
+  );
 }

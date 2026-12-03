@@ -843,7 +843,7 @@ export class Shares {
   private windowed: readonly Unit[];
   private headless: readonly Unit[];
   private readonly declared: CasesBySuite;
-  private readonly all: readonly Unit[];
+  private all: readonly Unit[];
   private lanes: number;
   private readonly windowedMost: number;
   private windowedHanded = 0;
@@ -882,6 +882,17 @@ export class Shares {
 
   get empty(): boolean {
     return this.windowed.length === 0 && this.headless.length === 0;
+  }
+
+  /**
+   * Drops the rows of [param func] in [param suite] from [param count] on, which an engine found the
+   * case no longer has. A share holding only those would start an engine that runs nothing.
+   */
+  rowsFound(suite: string, func: string, count: number): void {
+    const kept = (unit: Unit): boolean =>
+      unit.suite !== suite || unit.cases[0] !== func || unit.row === undefined || unit.row.index < count;
+    this.headless = this.headless.filter(kept);
+    this.all = this.all.filter(kept);
   }
 
   next(lane: number): EnginePlan | null {

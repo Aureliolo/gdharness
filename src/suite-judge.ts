@@ -1109,6 +1109,32 @@ export function rowsAcross(
   );
 }
 
+/**
+ * How many rows each case dealt by rows has now, read from an engine that closed its suite, where
+ * every row was either run or printed as left out. A case that ran whole is not parameterised now.
+ */
+export function rowsNow(
+  handed: readonly HandedSuite[],
+  printed: Pick<RunPrinted, 'suites' | 'leftOut'>,
+): { readonly suite: string; readonly func: string; readonly count: number }[] {
+  return handed.flatMap(({ path, rows = {} }) => {
+    const suite = printed.suites.get(path);
+    if (suite?.closed === undefined || suite.closed === null) {
+      return [];
+    }
+    return Object.keys(rows).flatMap((func) => {
+      const seen = [
+        ...suite.cases.filter((ran) => ran.func === func).map((ran) => ran.row),
+        ...(printed.leftOut.get(`${path} > ${func}`) ?? []),
+      ];
+      const found = seen.filter((row) => row !== null);
+      return seen.length === 0 || found.length < seen.length
+        ? []
+        : [{ suite: path, func, count: Math.max(...found) + 1 }];
+    });
+  });
+}
+
 interface DealtRows {
   readonly path: string;
   readonly func: string;
