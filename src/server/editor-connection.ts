@@ -66,15 +66,15 @@ export async function editorsNotYetConnected(
 
 /**
  * Why an editor opened on [param projectPath] could never reach this server, or null. Another
- * project's editor dials that project's server, one without the addon never dials, and a restart
- * under way is opening one already. A launch also clears the editor log and restart note.
+ * project's editor dials the server that project announced, else the shared port, where this server
+ * turns it away. One without the addon never dials, and a restart under way is opening one already. A launch also clears the editor log and restart note.
  */
 export function anEditorThatCannotConnect(server: GodotServer, projectPath: string): ToolResponse | null {
   if (server.ownProject !== null && !isSameDirectory(server.ownProject, projectPath)) {
     return server.createErrorResponse(
-      `This server serves ${server.ownProject}, and an editor of ${projectPath} would dial that project's own server rather than this one.`,
+      `This server serves ${server.ownProject}, and an editor of ${projectPath} would dial that project's own server rather than this one. With no server of its own it reaches this one and is turned away.`,
       [
-        "Open it from that project's own gdharness session",
+        `Start a gdharness server for that project, with GDHARNESS_PROJECT set to ${projectPath} (an MCP session opened in that directory does), then call editor_launch there`,
         `editor_launch with projectPath ${server.ownProject} opens the editor this server serves`,
       ],
     );
