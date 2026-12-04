@@ -261,6 +261,140 @@ async function captureTheSubViewportAsItIsNow(
 }
 
 /**
+ * The game resizes its own root window, then repaints. A capture after it must be the new size and
+ * the new colour, not the frame drawn before. Run once with a content scale size and once without,
+ * so a failure says which of the two triggers it. Windowed.
+ */
+export async function testACaptureAfterARootResizeIsTheNewFrame(): Promise<void> {
+  const engine = resolveGodotPath();
+  if (!engine) {
+    if (process.env['GDHARNESS_REQUIRE_GODOT']) {
+      throw new Error('GDHARNESS_REQUIRE_GODOT is set and GODOT_PATH names no existing file.');
+    }
+    console.log('root resize capture regression skipped (Godot not found)');
+    return;
+  }
+  const refused = process.platform === 'win32' ? null : windowedRunRefused();
+  if (refused !== null) {
+    console.log(`root resize capture regression skipped (${refused})`);
+    return;
+  }
+  for (const scaled of [false, true]) {
+    const project = mkdtempSync(join(tmpdir(), 'gdharness-root-resize-'));
+    const runtimeDir = mkdtempSync(join(tmpdir(), 'gdharness-root-resize-rt-'));
+    cpSync(
+      join('src', 'godot', 'addons', 'gdharness_runtime'),
+      join(project, 'addons', 'gdharness_runtime'),
+      {
+        recursive: true,
+      },
+    );
+    writeFileSync(
+      join(project, 'project.godot'),
+      '; Engine configuration file.\nconfig_version=5\n\n[application]\nconfig/name="Resize"\nrun/main_scene="res://main.tscn"\n\n' +
+        '[autoload]\n\nGdharnessRuntime="*res://addons/gdharness_runtime/runtime_autoload.gd"\n\n' +
+        '[display]\n\nwindow/size/viewport_width=400\nwindow/size/viewport_height=300\n\n' +
+        '[rendering]\n\nrenderer/rendering_method="gl_compatibility"\n',
+    );
+    writeFileSync(
+      join(project, 'main.tscn'),
+      '[gd_scene format=3]\n\n[node name="Main" type="Node"]\n\n' +
+        '[node name="Fill" type="ColorRect" parent="."]\nanchors_preset = 15\nanchor_right = 1.0\nanchor_bottom = 1.0\ncolor = Color(1, 0, 0, 1)\n',
+    );
+    await captureAfterTheRootResized(engine, project, runtimeDir, scaled);
+  }
+}
+
+async function captureAfterTheRootResized(
+  engine: string,
+  project: string,
+  runtimeDir: string,
+  scaled: boolean,
+): Promise<void> {
+  const how = scaled ? 'with a content scale size' : 'without a content scale size';
+  const server = new ServerProcess({
+    env: { GODOT_PATH: engine, GDHARNESS_RUNTIME_DIR: runtimeDir, GDHARNESS_PROJECT: project },
+  });
+  const set = async (nodePath: string, property: string, value: unknown): Promise<void> => {
+    await server.request(
+      'tools/call',
+      { name: 'runtime_invoke', arguments: { op: 'set', nodePath, property, value } },
+      ENGINE_CALL_TIMEOUT_MS,
+    );
+  };
+  let stopped = false;
+  try {
+    await server.initialize('regression-test');
+    const started = parseTextContent(
+      await server.request(
+        'tools/call',
+        {
+          name: 'editor_run',
+          arguments: { projectPath: project, op: 'start', headless: false, runtimeWaitMs: WINDOWED_BOOT_MS },
+        },
+        WINDOWED_BOOT_MS + ENGINE_CALL_TIMEOUT_MS,
+      ),
+    );
+    assert.equal(get(started, 'runtime', 'listening'), true, JSON.stringify(started));
+    const shot = async (): Promise<PngPixels> => {
+      const answered = await server.request(
+        'tools/call',
+        { name: 'runtime_capture', arguments: { op: 'screenshot' } },
+        ENGINE_CALL_TIMEOUT_MS,
+      );
+      const image = asArray(get(answered, 'result', 'content')).find(
+        (chunk) => get(chunk, 'type') === 'image',
+      );
+      assert.ok(image !== undefined, `${how}: an image is answered: ${JSON.stringify(answered)}`);
+      return pngPixels(Buffer.from(String(get(image, 'data')), 'base64'));
+    };
+    const before = await shot();
+    assert.deepEqual(
+      before.rgb(1, 1).map((c) => c > 200),
+      [true, false, false],
+      `${how}: red first`,
+    );
+
+    await set('/root', 'size', { _type: 'Vector2i', x: 1280, y: 800 });
+    if (scaled) {
+      await set('/root', 'content_scale_size', { _type: 'Vector2i', x: 853, y: 533 });
+    }
+    await set('/root/Main/Fill', 'color', { _type: 'Color', r: 0, g: 0, b: 1, a: 1 });
+    await delay(1000);
+    const size = parseTextContent(
+      await server.request('tools/call', {
+        name: 'runtime_inspect',
+        arguments: { op: 'property', nodePath: '/root', property: 'size' },
+      }),
+    );
+    const viewport = get(size, 'value');
+    const after = await shot();
+    const said = `${how}: viewport ${JSON.stringify(viewport)}, picture ${String(after.width)}x${String(after.height)}`;
+    assert.equal(after.width, Number(get(viewport, 'x')), said);
+    assert.equal(after.height, Number(get(viewport, 'y')), said);
+    const colours = new Set<string>();
+    for (let y = 0; y < after.height; y += 16) {
+      for (let x = 0; x < after.width; x += 16) {
+        colours.add(after.rgb(x, y).join(','));
+      }
+    }
+    assert.deepEqual([...colours], ['0,0,255'], `${said}: only the blue, never the frame before the resize`);
+    await stopItsRun(server);
+    stopped = true;
+  } finally {
+    if (!stopped) {
+      await server.request(
+        'tools/call',
+        { name: 'editor_run', arguments: { op: 'stop' } },
+        ENGINE_CALL_TIMEOUT_MS,
+      );
+    }
+    await server.stop();
+    sweep(project, runtimeDir);
+  }
+}
+
+/**
  * With subwindows not embedded, a dialog is an OS window with a render target of its own, which the
  * root capture misses. The game fills blue and opens a red window over the right half, so a one-pixel
  * capture is half red only when the window is in it. Windowed.
