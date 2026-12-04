@@ -204,3 +204,45 @@ Running "Tag release" by hand also starts the release workflow again on a tag th
 - `gdharness@X is published; the registry had not served it twenty minutes later` means npm took
   the archive and has not served it back yet. Rerun that job once `npm view gdharness@X` answers,
   since only the comparison against the signed archive is outstanding.
+
+## Cutting a release
+
+Cut releases through the button rather than by hand. Run the "Prepare release" workflow with the
+bump and merge the pull request it opens. `release-tag.yml` tags whatever version lands on `main`.
+`.github/release-process.md` covers how a release is cut, signed and verified.
+
+Merge nothing else while a release pull request is open. Every other merge costs the release branch
+all fourteen checks again, since the ruleset on `main` requires up-to-date branches. Cut the release
+last, let it through, then carry on. This is a convention rather than a setting. It costs nothing
+because the work is done by the time the release is cut.
+
+## Rulesets
+
+Read that requirement from the rulesets rather than from branch protection.
+`gh api repos/Aureliolo/gdharness/branches/main/protection` answers 404, which reads as "nothing is
+enforced" and is wrong. The rules live in `gh api repos/Aureliolo/gdharness/rulesets`, where
+`strict` on the required checks is the line that matters.
+
+The same rule is why the fixes from one stretch of work go into one pull request. Every merge sends
+each other open pull request through CI again. GitHub offers merge queues only to repositories owned
+by an organisation.
+
+## Merging
+
+Merge your own pull request with `gh pr merge <n> --squash --delete-branch` as soon as every
+required check passes, because the merge is part of the work. A release pull request's runs wait for
+approval, because the workflow's token opened it. They report `status: completed` with
+`conclusion: action_required`. Select on the conclusion, approve each with
+`gh api -X POST repos/Aureliolo/gdharness/actions/runs/<id>/approve`, and merge once the checks
+pass.
+
+Before approval the pull request lists only the CodeQL contexts, so "nothing pending" is not "every
+check passed".
+
+## After a merge
+
+Follow `main`'s own `ci.yml` run to its end, because a green pull request does not make a green
+`main`. Because `ci.yml` cancels a run in progress on the same ref, a release merge cancels the run
+for the fix merged before it. Follow the run on the release commit. Cut the release without waiting
+for `main`'s run, since the release pull request runs the same checks on the same code. A failure on
+`main` is root-caused before anything else merges.
