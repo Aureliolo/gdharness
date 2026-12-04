@@ -57,6 +57,8 @@ export const WINDOWS_EXCEPTION = 0xc0000000;
 
 const LOOK_MS = 500;
 
+const SHARE_LOOK_MS = 25;
+
 const AUTOLOAD_FAILED = 'Failed to instantiate an autoload';
 
 const SCAN_BYTES = 1024 * 1024;
@@ -382,10 +384,7 @@ async function engineWatchedOnce(
       deciding: null,
       failure: undefined,
     };
-    while (!finished.now) {
-      await delay(LOOK_MS);
-      await lookAtTheEngine(watch);
-    }
+    await lookedAtUntilItEnds(watch, finished);
     await watch.deciding;
   } catch (error) {
     // Ended before the failure goes on, since nothing else holds a way to end it once this returns.
@@ -592,6 +591,28 @@ async function lookAtTheEngine(watch: Watch): Promise<void> {
     watch.quiet.past(watch.silenceSeconds, at) !== null
   ) {
     endIfSilent(watch, at);
+  }
+}
+
+/** An engine taking shares waits on this run at each share's end, so its log is read oftener than it is sampled. */
+async function lookedAtUntilItEnds(watch: Watch, finished: { now: boolean }): Promise<void> {
+  const oftener = watch.shares !== undefined;
+  let sampledAt = Date.now();
+  while (!finished.now) {
+    await delay(oftener ? SHARE_LOOK_MS : LOOK_MS);
+    if (!oftener || Date.now() - sampledAt >= LOOK_MS) {
+      sampledAt = Date.now();
+      await lookAtTheEngine(watch);
+    } else {
+      lookAtTheLog(watch);
+    }
+  }
+}
+
+function lookAtTheLog(watch: Watch): void {
+  const now = fstatSync(watch.reading).size;
+  if (now > watch.size) {
+    scanWhatTheLogGained(watch, now, nowSeconds());
   }
 }
 
