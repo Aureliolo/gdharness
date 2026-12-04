@@ -334,15 +334,44 @@ export function slotWaitedSaid(waitedMs: number, count: number, directory: strin
   return `This call waited ${String(Math.round(waitedMs / 1000))} s for an engine slot in all. When it first waited, ${slotsSaid(count, directory)} ${count === 1 ? 'was' : 'were'} in use.`;
 }
 
+/**
+ * A slot for a call that must answer within [param withinMs], or why none was free in that time. A client may
+ * show no progress, so a start held behind other engines answers rather than waits unseen.
+ */
+export async function slotForCallWithin(withinMs: number): Promise<CallSlot | { readonly busy: string }> {
+  const timer = new AbortController();
+  const timeout = setTimeout(() => {
+    timer.abort();
+  }, withinMs);
+  const call = callSignal();
+  try {
+    return await slotForCall(call === undefined ? timer.signal : AbortSignal.any([call, timer.signal]));
+  } catch (error) {
+    if (!timer.signal.aborted || call?.aborted === true) {
+      throw error;
+    }
+    const slots = processSlots();
+    const held = slotsSaid(slots.count, slots.directory);
+    return {
+      busy:
+        withinMs === 0
+          ? `${held} ${slots.count === 1 ? 'was' : 'were'} in use, and runtimeWaitMs 0 waits for none.`
+          : `${held} stayed in use for the ${String(withinMs / 1000)} s runtimeWaitMs gave the start.`,
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 /** The wait is reported to the call's client as progress and counted into the answer's engine_slot_wait. */
-export async function slotForCall(): Promise<CallSlot> {
+export async function slotForCall(signal: AbortSignal | undefined = callSignal()): Promise<CallSlot> {
   const slots = processSlots();
   const progress = callProgress();
   const waits = callSlotWaits();
   const began = Date.now();
   const wait = { blocked: false };
   const lock = await slots.take(
-    callSignal(),
+    signal,
     progress === undefined
       ? undefined
       : (waitedMs) => {

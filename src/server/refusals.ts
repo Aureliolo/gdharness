@@ -77,6 +77,11 @@ export const PATH_SOLUTIONS = [
   'Point projectPath at the project the file belongs to',
 ];
 
+export const SLOTS_BUSY_SOLUTIONS = [
+  'Ask again once a slot is free: a gdharness test run gives each slot back as its engine ends',
+  'A longer runtimeWaitMs waits that long for a slot too',
+];
+
 export function isDirectory(path: string): boolean {
   try {
     return statSync(path).isDirectory();
