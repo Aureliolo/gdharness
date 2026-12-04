@@ -334,11 +334,15 @@ export function slotWaitedSaid(waitedMs: number, count: number, directory: strin
   return `This call waited ${String(Math.round(waitedMs / 1000))} s for an engine slot in all. When it first waited, ${slotsSaid(count, directory)} ${count === 1 ? 'was' : 'were'} in use.`;
 }
 
+/** A start's wait for a slot is never shorter, since a client lets a call stay silent a minute by default. */
+const START_SLOT_WAIT_MS = 60_000;
+
 /**
- * A slot for a call that must answer within [param withinMs], or why none was free in that time. A client may
- * show no progress, so a start held behind other engines answers rather than waits unseen.
+ * A slot for a game's start, or why none came free in [param runtimeWaitMs] or a minute, whichever is longer. A
+ * client may show no progress, so a start held behind other engines answers rather than waits unseen.
  */
-export async function slotForCallWithin(withinMs: number): Promise<CallSlot | { readonly busy: string }> {
+export async function slotForStart(runtimeWaitMs: number): Promise<CallSlot | { readonly busy: string }> {
+  const withinMs = Math.max(runtimeWaitMs, START_SLOT_WAIT_MS);
   const timer = new AbortController();
   const timeout = setTimeout(() => {
     timer.abort();
@@ -351,12 +355,8 @@ export async function slotForCallWithin(withinMs: number): Promise<CallSlot | { 
       throw error;
     }
     const slots = processSlots();
-    const held = slotsSaid(slots.count, slots.directory);
     return {
-      busy:
-        withinMs === 0
-          ? `${held} ${slots.count === 1 ? 'was' : 'were'} in use, and runtimeWaitMs 0 waits for none.`
-          : `${held} stayed in use for the ${String(withinMs / 1000)} s runtimeWaitMs gave the start.`,
+      busy: `${slotsSaid(slots.count, slots.directory)} stayed in use for ${String(withinMs / 1000)} s, as long as a start waits for one.`,
     };
   } finally {
     clearTimeout(timeout);

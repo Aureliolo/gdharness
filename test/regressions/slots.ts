@@ -867,8 +867,8 @@ async function checksTheStartWaitCountsAfterTheSlot(
 }
 
 /**
- * A start answers inside its runtimeWaitMs when every slot stays in use, since a client may show no progress and
- * a start held behind a test run sat silent for ten minutes.
+ * A start answers after a minute when every slot stays in use, since a client may show no progress and a start held
+ * behind a test run sat silent for ten minutes.
  */
 async function checksAStartOnAFullMachineAnswersInsideItsWait(
   fixture: MachineSlotFixture,
@@ -877,35 +877,25 @@ async function checksAStartOnAFullMachineAnswersInsideItsWait(
   const { project, slots, hold, giveBack } = fixture;
   hold();
   try {
-    for (const budgetMs of [0, 3000]) {
-      const from = Date.now();
-      const answer = await server.request(
-        'tools/call',
-        {
-          name: 'editor_run',
-          arguments: { op: 'start', projectPath: project, headless: true, runtimeWaitMs: budgetMs },
-        },
-        ENGINE_CALL_TIMEOUT_MS,
-      );
-      const took = Date.now() - from;
-      const busy =
-        budgetMs === 0
-          ? `the one engine slot on this machine (${slots}) was in use, and runtimeWaitMs 0 waits for none.`
-          : `the one engine slot on this machine (${slots}) stayed in use for the 3 s runtimeWaitMs gave the start.`;
-      assert.equal(get(answer, 'result', 'isError'), true, JSON.stringify(answer));
-      assert.ok(
-        (textOf(answer) ?? '').includes(`The game could not be started: ${busy}`),
-        `runtimeWaitMs ${String(budgetMs)}: ${JSON.stringify(answer)}`,
-      );
-      assert.ok(
-        took >= budgetMs,
-        `runtimeWaitMs ${String(budgetMs)}: it waited the wait out, ${String(took)} ms`,
-      );
-      assert.ok(
-        took < budgetMs + 10_000,
-        `runtimeWaitMs ${String(budgetMs)}: it answered after ${String(took)} ms`,
-      );
-    }
+    // runtimeWaitMs 0 asks for no wait to announce, and the start still waits its minute for a slot.
+    const from = Date.now();
+    const answer = await server.request(
+      'tools/call',
+      {
+        name: 'editor_run',
+        arguments: { op: 'start', projectPath: project, headless: true, runtimeWaitMs: 0 },
+      },
+      ENGINE_CALL_TIMEOUT_MS,
+    );
+    const took = Date.now() - from;
+    assert.equal(get(answer, 'result', 'isError'), true, JSON.stringify(answer));
+    assert.ok(
+      (textOf(answer) ?? '').includes(
+        `The game could not be started: the one engine slot on this machine (${slots}) stayed in use for 60 s, as long as a start waits for one.`,
+      ),
+      JSON.stringify(answer),
+    );
+    assert.ok(took >= 60_000 && took < 75_000, `it answered after ${String(took)} ms`);
   } finally {
     giveBack();
   }
