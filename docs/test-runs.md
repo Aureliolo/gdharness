@@ -757,6 +757,10 @@ A wait for a slot is announced. A tool call that asked for progress hears it at 
 seconds after. A call that waited a second or more in all is answered with an `engine_slot_wait`
 block. It holds `waitedMs` and a note saying that every slot was in use when it first waited.
 
+`editor_run start` waits for a slot no longer than its `runtimeWaitMs`. When every slot stays in use
+that long, it starts nothing and answers so, since a client may show no progress. Its wait for the
+game to announce counts from the slot.
+
 `gdharness test` and `gdharness spread` print a line once the wait passes 2 seconds, and again
 every 20 seconds while it lasts. It is one line however many of its engines are waiting. Every
 other command prints it to standard error. The line names the directory and the count.

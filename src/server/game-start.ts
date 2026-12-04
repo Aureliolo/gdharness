@@ -69,7 +69,7 @@ import {
   type RunEnvironment,
   runEnvironment,
 } from './project-checks.js';
-import { PATH_SOLUTIONS } from './refusals.js';
+import { PATH_SOLUTIONS, SLOTS_BUSY_SOLUTIONS } from './refusals.js';
 import { stillRunning } from './run-facts.js';
 import {
   announcedPidOf,
@@ -534,7 +534,7 @@ async function playOrSpawn(server: GodotServer, run: RunPlayed): Promise<ToolRes
       : {}),
   });
   server.logDebug(`Running Godot project: ${engine.value} ${cmdArgs.join(' ')}`);
-  const launch = async (): Promise<GodotProcess | { error: string }> => {
+  const launch = async (): Promise<GodotProcess | { error: string; readonly busy?: true }> => {
     const game = await launchKeptGame(
       server,
       engine.value,
@@ -548,15 +548,19 @@ async function playOrSpawn(server: GodotServer, run: RunPlayed): Promise<ToolRes
       profiled,
       exported === null,
       engineCalls,
+      runtimeWaitMs.ms,
       asked.savesIn,
     );
     return game;
   };
   const started = await launch();
   if ('error' in started) {
-    return server.createErrorResponse(`The game could not be started: ${started.error}`, [
-      'editor_status says which Godot this server runs and whether it answers',
-    ]);
+    return server.createErrorResponse(
+      `The game could not be started: ${started.error}`,
+      'busy' in started
+        ? SLOTS_BUSY_SOLUTIONS
+        : ['editor_status says which Godot this server runs and whether it answers'],
+    );
   }
   holdTheStart(server, started, run);
   return await spawnedStartAnswer(server, run, started, cmdArgs, launch);

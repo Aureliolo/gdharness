@@ -12,6 +12,7 @@ import {
   writeBootNote,
 } from '../../src/boot-note.js';
 import { EngineSlots, SLOT_COUNT_VARIABLE } from '../../src/engine-slots.js';
+import { tryOsLock } from '../../src/os-lock.js';
 import { ANNOUNCE_BUDGET_MS, RUNTIME_PROTOCOL } from '../../src/runtime-client.js';
 import { runtimeVerdict } from '../../src/server/game-announce.js';
 import { CRASH_EXIT_GRACE_MS } from '../../src/server/run-wait.js';
@@ -294,6 +295,38 @@ export async function testAPlayedRunWithNoReportGivesNoVerdict(): Promise<void> 
       assert.equal(get(stopped, 'errorsUnread'), true, JSON.stringify(stopped));
     },
   );
+}
+
+/** A play waits for a slot no longer than its runtimeWaitMs, and asks the editor to play nothing when none comes free. */
+export async function testAPlayOnAFullMachineAnswersInsideItsWait(): Promise<void> {
+  const slots = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-played-busy-'));
+  const taken = tryOsLock(join(slots, '0.held'));
+  assert.ok(taken, 'the case takes the one slot');
+  const asked: string[] = [];
+  try {
+    await withAPlayingEditor(
+      () => (tool) => {
+        asked.push(tool);
+        return { ok: true };
+      },
+      async ({ start }) => {
+        const { answer, waitedMs } = await start(2000);
+        const refused = text(get(answer, 'refused'));
+        assert.ok(
+          refused.includes(
+            `The game could not be played: the one engine slot on this machine (${slots}) stayed in use for the 2 s runtimeWaitMs gave the start.`,
+          ),
+          JSON.stringify(answer),
+        );
+        assert.ok(waitedMs >= 2000 && waitedMs < 12_000, `it answered after ${String(waitedMs)} ms`);
+        assert.ok(!asked.includes('play_scene'), `the editor was asked to play nothing: ${asked.join(', ')}`);
+      },
+      { env: { GODOT_ENGINE_SLOTS: slots, [SLOT_COUNT_VARIABLE]: '1' } },
+    );
+  } finally {
+    taken.release();
+    sweep(slots);
+  }
 }
 
 export async function testAPlayedGameHoldsAnEngineSlot(): Promise<void> {
