@@ -265,6 +265,22 @@ async function captureTheSubViewportAsItIsNow(
  * the new colour, not the frame drawn before. Run once with a content scale size and once without,
  * so a failure says which of the two triggers it. Windowed.
  */
+interface ResizeVariant {
+  readonly scaled: boolean;
+  readonly stretch: boolean;
+  readonly low: boolean;
+  readonly wait: boolean;
+}
+
+const RESIZE_VARIANTS: readonly ResizeVariant[] = [
+  { scaled: false, stretch: false, low: false, wait: true },
+  { scaled: true, stretch: false, low: false, wait: true },
+  { scaled: true, stretch: true, low: false, wait: true },
+  { scaled: true, stretch: false, low: true, wait: true },
+  { scaled: true, stretch: false, low: false, wait: false },
+  { scaled: true, stretch: true, low: true, wait: false },
+];
+
 export async function testACaptureAfterARootResizeIsTheNewFrame(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -279,7 +295,7 @@ export async function testACaptureAfterARootResizeIsTheNewFrame(): Promise<void>
     console.log(`root resize capture regression skipped (${refused})`);
     return;
   }
-  for (const scaled of [false, true]) {
+  for (const variant of RESIZE_VARIANTS) {
     const project = mkdtempSync(join(tmpdir(), 'gdharness-root-resize-'));
     const runtimeDir = mkdtempSync(join(tmpdir(), 'gdharness-root-resize-rt-'));
     cpSync(
@@ -291,9 +307,10 @@ export async function testACaptureAfterARootResizeIsTheNewFrame(): Promise<void>
     );
     writeFileSync(
       join(project, 'project.godot'),
-      '; Engine configuration file.\nconfig_version=5\n\n[application]\nconfig/name="Resize"\nrun/main_scene="res://main.tscn"\n\n' +
+      `; Engine configuration file.\nconfig_version=5\n\n[application]\nconfig/name="Resize"\nrun/main_scene="res://main.tscn"\n${variant.low ? 'run/low_processor_mode=true\n' : ''}\n` +
         '[autoload]\n\nGdharnessRuntime="*res://addons/gdharness_runtime/runtime_autoload.gd"\n\n' +
-        '[display]\n\nwindow/size/viewport_width=400\nwindow/size/viewport_height=300\n\n' +
+        '[display]\n\nwindow/size/viewport_width=400\nwindow/size/viewport_height=300\n' +
+        `${variant.stretch ? 'window/stretch/mode="canvas_items"\n' : ''}\n` +
         '[rendering]\n\nrenderer/rendering_method="gl_compatibility"\n',
     );
     writeFileSync(
@@ -301,7 +318,7 @@ export async function testACaptureAfterARootResizeIsTheNewFrame(): Promise<void>
       '[gd_scene format=3]\n\n[node name="Main" type="Node"]\n\n' +
         '[node name="Fill" type="ColorRect" parent="."]\nanchors_preset = 15\nanchor_right = 1.0\nanchor_bottom = 1.0\ncolor = Color(1, 0, 0, 1)\n',
     );
-    await captureAfterTheRootResized(engine, project, runtimeDir, scaled);
+    await captureAfterTheRootResized(engine, project, runtimeDir, variant);
   }
 }
 
@@ -309,9 +326,10 @@ async function captureAfterTheRootResized(
   engine: string,
   project: string,
   runtimeDir: string,
-  scaled: boolean,
+  variant: ResizeVariant,
 ): Promise<void> {
-  const how = scaled ? 'with a content scale size' : 'without a content scale size';
+  const { scaled } = variant;
+  const how = JSON.stringify(variant);
   const server = new ServerProcess({
     env: { GODOT_PATH: engine, GDHARNESS_RUNTIME_DIR: runtimeDir, GDHARNESS_PROJECT: project },
   });
@@ -360,7 +378,9 @@ async function captureAfterTheRootResized(
       await set('/root', 'content_scale_size', { _type: 'Vector2i', x: 853, y: 533 });
     }
     await set('/root/Main/Fill', 'color', { _type: 'Color', r: 0, g: 0, b: 1, a: 1 });
-    await delay(1000);
+    if (variant.wait) {
+      await delay(1000);
+    }
     const size = parseTextContent(
       await server.request('tools/call', {
         name: 'runtime_inspect',
