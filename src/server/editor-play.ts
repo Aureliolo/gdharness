@@ -1,7 +1,7 @@
 import { appendFileSync, closeSync, openSync, readSync } from 'node:fs';
 import { answerJson, type ToolResponse } from '../answer-json.js';
 import { editorHelperOutputSize } from '../editor-log.js';
-import { settledRunSlot, slotForCall } from '../engine-slots.js';
+import { settledRunSlot, slotForStart } from '../engine-slots.js';
 import { errorMessage } from '../errors.js';
 import { errorsInReport, GameLog, RAISED_FROM, raisedMark } from '../game-log.js';
 import type { GodotProcess } from '../godot-process.js';
@@ -29,7 +29,7 @@ import {
   handleDAP,
 } from './language-servers.js';
 import { profileOnStart, runtimeAddonRegistered } from './profile.js';
-import { projectSpelling } from './refusals.js';
+import { projectSpelling, SLOTS_BUSY_SOLUTIONS } from './refusals.js';
 import { playOf } from './run-facts.js';
 import { holdRun, noteTheLatestRun } from './run-identity.js';
 import { type ScanWait, scanWaitAnswer } from './scan-wait.js';
@@ -129,7 +129,10 @@ export async function playThroughEditor(
 
   // In one of the machine's engine slots, like every engine started for a call, taken before the
   // play so a full machine holds the play rather than the game.
-  const slot = await slotForCall();
+  const slot = await slotForStart(runtimeWaitMs.ms);
+  if ('busy' in slot) {
+    return server.createErrorResponse(`The game could not be played: ${slot.busy}`, SLOTS_BUSY_SOLUTIONS);
+  }
   // Armed before the play rather than switched on after it, so the profiler goes on as the game's
   // debugger session starts, which is before any of its scripts have run.
   if (profiled) {

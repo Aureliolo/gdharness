@@ -688,6 +688,7 @@ export async function testEveryEngineWaitsForAMachineSlot(): Promise<void> {
       await server.initialize('regression-test');
       await checksTheServerWaitsBehindTheSlotHeld(fixture, server);
       await checksTheStartWaitCountsAfterTheSlot(fixture, server);
+      await checksAStartOnAFullMachineAnswersInsideItsWait(fixture, server);
       await checksTheKeeperHoldsTheSlot(fixture, server);
     } finally {
       await server.stop();
@@ -814,13 +815,16 @@ async function checksTheStartWaitCountsAfterTheSlot(
 ): Promise<void> {
   const { slots, hold, giveBack } = fixture;
   // The announce wait counts from the engine's start, after the slot. Counted from the call, a
-  // start that waited for a slot had no wait left. The slot is held past the whole wait.
+  // start that waited for a slot had too little wait left: the slot is held until less of it is left
+  // than the game takes to announce, which an autoload ahead of the runtime holds to three seconds.
   const announcing = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-slot-announce-'));
   try {
     writeTree(announcing, {
       'project.godot':
         '; Engine configuration file.\nconfig_version=5\n\n[application]\nconfig/name="SlotAnnounce"\n' +
-        `run/main_scene="res://main.tscn"\n\n[autoload]\n\n${RUNTIME_AUTOLOAD.name}="*res://${RUNTIME_SCRIPT}"\n`,
+        `run/main_scene="res://main.tscn"\n\n[autoload]\n\nSlow="*res://slow.gd"\n` +
+        `${RUNTIME_AUTOLOAD.name}="*res://${RUNTIME_SCRIPT}"\n`,
+      'slow.gd': 'extends Node\n\n\nfunc _init() -> void:\n\tOS.delay_msec(3000)\n',
       'main.tscn': '[gd_scene format=3]\n\n[node name="Main" type="Node"]\n',
     });
     cpSync(
@@ -838,12 +842,14 @@ async function checksTheStartWaitCountsAfterTheSlot(
       },
       ENGINE_CALL_TIMEOUT_MS,
     );
-    await delay(budgetMs + 1000);
+    // A slot is looked for once a second, so it is taken inside the wait, with less than three seconds of it left.
+    const heldMs = budgetMs - 2000;
+    await delay(heldMs);
     giveBack();
     const answer = await starting;
     const startedThere = JSON.parse(textOf(answer) ?? '{}') as unknown;
     const waited = (contentOf(answer) ?? []).map(slotWaitOf).filter((block) => block !== null);
-    assert.ok(asNumber(get(waited[0], 'waitedMs')) > budgetMs, JSON.stringify(waited));
+    assert.ok(asNumber(get(waited[0], 'waitedMs')) >= heldMs - 1000, JSON.stringify(waited));
     assert.equal(
       get(startedThere, 'runtime', 'listening'),
       true,
@@ -857,6 +863,41 @@ async function checksTheStartWaitCountsAfterTheSlot(
     await cameTrue(() => leftInSlots(slots).length === 0, 30_000);
   } finally {
     sweep(announcing);
+  }
+}
+
+/**
+ * A start answers after a minute when every slot stays in use, since a client may show no progress and a start held
+ * behind a test run sat silent for ten minutes.
+ */
+async function checksAStartOnAFullMachineAnswersInsideItsWait(
+  fixture: MachineSlotFixture,
+  server: ServerProcess,
+): Promise<void> {
+  const { project, slots, hold, giveBack } = fixture;
+  hold();
+  try {
+    // runtimeWaitMs 0 asks for no wait to announce, and the start still waits its minute for a slot.
+    const from = Date.now();
+    const answer = await server.request(
+      'tools/call',
+      {
+        name: 'editor_run',
+        arguments: { op: 'start', projectPath: project, headless: true, runtimeWaitMs: 0 },
+      },
+      ENGINE_CALL_TIMEOUT_MS,
+    );
+    const took = Date.now() - from;
+    assert.equal(get(answer, 'result', 'isError'), true, JSON.stringify(answer));
+    assert.ok(
+      (textOf(answer) ?? '').includes(
+        `The game could not be started: the one engine slot on this machine (${slots}) stayed in use for 60 s, as long as a start waits for one.`,
+      ),
+      JSON.stringify(answer),
+    );
+    assert.ok(took >= 60_000 && took < 75_000, `it answered after ${String(took)} ms`);
+  } finally {
+    giveBack();
   }
 }
 

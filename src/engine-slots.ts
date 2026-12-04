@@ -334,15 +334,44 @@ export function slotWaitedSaid(waitedMs: number, count: number, directory: strin
   return `This call waited ${String(Math.round(waitedMs / 1000))} s for an engine slot in all. When it first waited, ${slotsSaid(count, directory)} ${count === 1 ? 'was' : 'were'} in use.`;
 }
 
+/** A start's wait for a slot is never shorter, since a client lets a call stay silent a minute by default. */
+const START_SLOT_WAIT_MS = 60_000;
+
+/**
+ * A slot for a game's start, or why none came free in [param runtimeWaitMs] or a minute, whichever is longer. A
+ * client may show no progress, so a start held behind other engines answers rather than waits unseen.
+ */
+export async function slotForStart(runtimeWaitMs: number): Promise<CallSlot | { readonly busy: string }> {
+  const withinMs = Math.max(runtimeWaitMs, START_SLOT_WAIT_MS);
+  const timer = new AbortController();
+  const timeout = setTimeout(() => {
+    timer.abort();
+  }, withinMs);
+  const call = callSignal();
+  try {
+    return await slotForCall(call === undefined ? timer.signal : AbortSignal.any([call, timer.signal]));
+  } catch (error) {
+    if (!timer.signal.aborted || call?.aborted === true) {
+      throw error;
+    }
+    const slots = processSlots();
+    return {
+      busy: `${slotsSaid(slots.count, slots.directory)} stayed in use for ${String(withinMs / 1000)} s, as long as a start waits for one.`,
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 /** The wait is reported to the call's client as progress and counted into the answer's engine_slot_wait. */
-export async function slotForCall(): Promise<CallSlot> {
+export async function slotForCall(signal: AbortSignal | undefined = callSignal()): Promise<CallSlot> {
   const slots = processSlots();
   const progress = callProgress();
   const waits = callSlotWaits();
   const began = Date.now();
   const wait = { blocked: false };
   const lock = await slots.take(
-    callSignal(),
+    signal,
     progress === undefined
       ? undefined
       : (waitedMs) => {
