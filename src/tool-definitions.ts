@@ -1944,7 +1944,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
         minimum: 0,
         ops: ['start'],
         description:
-          "How long to wait for the game to announce its runtime. Default half as long again as the slowest of that scene's last five boots, from 5000 to 60000. 0 does not wait. Before that the start waits at most this long for an engine slot when every one is in use, and starts nothing when none comes free.",
+          "How long to wait for the game to announce its runtime. Default half as long again as the slowest of that scene's last five boots, from 5000 to 60000. 0 does not wait.",
       },
       frames: {
         type: 'integer',

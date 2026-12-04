@@ -1,7 +1,7 @@
 import { appendFileSync, closeSync, openSync, readSync } from 'node:fs';
 import { answerJson, type ToolResponse } from '../answer-json.js';
 import { editorHelperOutputSize } from '../editor-log.js';
-import { settledRunSlot, slotForCallWithin } from '../engine-slots.js';
+import { settledRunSlot, slotForStart } from '../engine-slots.js';
 import { errorMessage } from '../errors.js';
 import { errorsInReport, GameLog, RAISED_FROM, raisedMark } from '../game-log.js';
 import type { GodotProcess } from '../godot-process.js';
@@ -129,7 +129,7 @@ export async function playThroughEditor(
 
   // In one of the machine's engine slots, like every engine started for a call, taken before the
   // play so a full machine holds the play rather than the game.
-  const slot = await slotForCallWithin(runtimeWaitMs.ms);
+  const slot = await slotForStart(runtimeWaitMs.ms);
   if ('busy' in slot) {
     return server.createErrorResponse(`The game could not be played: ${slot.busy}`, SLOTS_BUSY_SOLUTIONS);
   }

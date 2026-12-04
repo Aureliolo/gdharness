@@ -297,7 +297,7 @@ export async function testAPlayedRunWithNoReportGivesNoVerdict(): Promise<void> 
   );
 }
 
-/** A play waits for a slot no longer than its runtimeWaitMs, and asks the editor to play nothing when none comes free. */
+/** A play waits a minute at most for a slot, and asks the editor to play nothing when none comes free. */
 export async function testAPlayOnAFullMachineAnswersInsideItsWait(): Promise<void> {
   const slots = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-played-busy-'));
   const taken = tryOsLock(join(slots, '0.held'));
@@ -310,15 +310,16 @@ export async function testAPlayOnAFullMachineAnswersInsideItsWait(): Promise<voi
         return { ok: true };
       },
       async ({ start }) => {
-        const { answer, waitedMs } = await start(2000);
+        // Shorter than the minute a start waits for a slot, which is the wait it gets.
+        const { answer, waitedMs } = await start(45_000);
         const refused = text(get(answer, 'refused'));
         assert.ok(
           refused.includes(
-            `The game could not be played: the one engine slot on this machine (${slots}) stayed in use for the 2 s runtimeWaitMs gave the start.`,
+            `The game could not be played: the one engine slot on this machine (${slots}) stayed in use for 60 s, as long as a start waits for one.`,
           ),
           JSON.stringify(answer),
         );
-        assert.ok(waitedMs >= 2000 && waitedMs < 12_000, `it answered after ${String(waitedMs)} ms`);
+        assert.ok(waitedMs >= 60_000 && waitedMs < 75_000, `it answered after ${String(waitedMs)} ms`);
         assert.ok(!asked.includes('play_scene'), `the editor was asked to play nothing: ${asked.join(', ')}`);
       },
       { env: { GODOT_ENGINE_SLOTS: slots, [SLOT_COUNT_VARIABLE]: '1' } },

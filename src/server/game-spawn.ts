@@ -15,7 +15,7 @@ import {
   helperPid,
   spawnOnDesktop,
 } from '../desktop.js';
-import { onTheSlot, slotForCall, slotForCallWithin } from '../engine-slots.js';
+import { onTheSlot, slotForCall, slotForStart } from '../engine-slots.js';
 import { GameLog } from '../game-log.js';
 import type { GodotProcess, SpawnedGame } from '../godot-process.js';
 import { launchOutsideTheTree } from '../outside.js';
@@ -316,7 +316,7 @@ export async function launchKeptGame(
 ): Promise<GodotProcess | { error: string; readonly busy?: true }> {
   // In an engine slot like every engine started for a call. The keeper takes the lock over once it has handed the
   // pid back and frees it when the run ends. One the keeper never took over names this server, which frees it.
-  const slot = await slotForCallWithin(slotWaitMs);
+  const slot = await slotForStart(slotWaitMs);
   if ('busy' in slot) {
     return { error: slot.busy, busy: true };
   }
