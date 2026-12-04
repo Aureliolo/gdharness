@@ -312,7 +312,7 @@ export async function testACaptureAfterARootResizeIsTheNewFrame(): Promise<void>
       `; Engine configuration file.\nconfig_version=5\n\n[application]\nconfig/name="Resize"\nrun/main_scene="res://main.tscn"\n${variant.low ? 'run/low_processor_mode=true\n' : ''}\n` +
         '[autoload]\n\nGdharnessRuntime="*res://addons/gdharness_runtime/runtime_autoload.gd"\n\n' +
         '[display]\n\nwindow/size/viewport_width=400\nwindow/size/viewport_height=300\n' +
-        `${variant.stretch ? 'window/stretch/mode="canvas_items"\n' : ''}` +
+        (variant.stretch ? 'window/stretch/mode="canvas_items"\n' : '') +
         `${variant.game ? 'window/size/mode=2\nwindow/size/window_width_override=1600\nwindow/size/window_height_override=900\nwindow/stretch/aspect="expand"\n' : ''}\n` +
         '[rendering]\n\nrenderer/rendering_method="gl_compatibility"\n',
     );
