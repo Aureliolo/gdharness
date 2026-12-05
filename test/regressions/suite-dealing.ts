@@ -1240,28 +1240,29 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
     );
     assert.match(sharesSaid(1, 2), /^1 of the 2 slots this run uses was free as it began/);
     // How many ran together, which a run handed out by shares says beside how many it started.
+    const engineAt = (began: number, seconds: number, windowed = false) => ({
+      began,
+      seconds,
+      handedOn: false,
+      plan: { windowed },
+    });
+    const handedAt = (began: number, seconds: number) => ({ ...engineAt(began, seconds), handedOn: true });
     assert.deepEqual(
       [
-        acrossSaid([
-          { began: 0, seconds: 2 },
-          { began: 2000, seconds: 1 },
-          { began: 2500, seconds: 1 },
-        ]),
-        acrossSaid([
-          { began: 1000, seconds: 1 },
-          { began: 0, seconds: 1 },
-        ]),
-        acrossSaid([
-          { began: 0, seconds: 2 },
-          { began: 1000, seconds: 2 },
-        ]),
-        acrossSaid([{ began: 0, seconds: 1 }]),
+        acrossSaid([engineAt(0, 2), engineAt(2000, 1), engineAt(2500, 1)]),
+        acrossSaid([engineAt(1000, 1), engineAt(0, 1)]),
+        acrossSaid([engineAt(0, 2), engineAt(1000, 2)]),
+        acrossSaid([engineAt(0, 1)]),
+        acrossSaid([engineAt(0, 3), handedAt(3000, 1), handedAt(4000, 1), engineAt(0, 5, true)]),
+        acrossSaid([engineAt(0, 2), handedAt(2000, 2), engineAt(0, 1), engineAt(1000, 1)]),
       ],
       [
         'across 3 engines (at most 2 at once)',
         'across 2 engines (at most 1 at once)',
         'across 2 engines',
         'across 1 engine',
+        'across 2 engines over 4 shares (1 windowed)',
+        'across 3 engines over 4 shares (at most 2 at once)',
       ],
       'one ending as the next begins is not two at once',
     );

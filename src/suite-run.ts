@@ -540,6 +540,8 @@ interface EngineRan {
   readonly log: string;
   readonly began: number;
   readonly seconds: number;
+  /** True for a share an engine started for an earlier share ran, which paid no engine start. */
+  readonly handedOn: boolean;
   readonly reached: string;
   readonly slot: number | null;
   readonly priority: string | null;
@@ -2003,6 +2005,7 @@ function judgedShare(launch: Launch, share: ShareRun, log: string, end: EngineEn
     log: shareLog,
     began: share.began,
     seconds: (Date.now() - share.began) / 1000,
+    handedOn: share.from > 0,
     reached: share.files.reached,
     slot: share.slot,
     priority: end.priority ?? null,
@@ -2351,11 +2354,24 @@ function writeEarlyResult(
   });
 }
 
-/** How many engines [param ran] took, with the most that ran at once when fewer: a count of every engine read as the cap not holding. */
-export function acrossSaid(ran: readonly Pick<EngineRan, 'began' | 'seconds'>[]): string {
+/**
+ * How many engine processes [param ran] took. An engine can run several shares one after another, so the shares are
+ * said beside the engines when more, and the most that ran at once when fewer than the engines.
+ */
+export function acrossSaid(
+  ran: ReadonlyArray<
+    Pick<EngineRan, 'began' | 'seconds' | 'handedOn'> & { readonly plan: Pick<EnginePlan, 'windowed'> }
+  >,
+): string {
+  const engines = ran.filter((share) => !share.handedOn);
+  const windowed = engines.filter((engine) => engine.plan.windowed).length;
   const together = mostAtOnce(ran);
-  const atOnce = together < ran.length ? ` (at most ${String(together)} at once)` : '';
-  return `across ${plural(ran.length, 'engine')}${atOnce}`;
+  const over = ran.length > engines.length ? ` over ${plural(ran.length, 'share')}` : '';
+  const parts = [
+    ...(windowed > 0 ? [`${String(windowed)} windowed`] : []),
+    ...(together < engines.length ? [`at most ${String(together)} at once`] : []),
+  ];
+  return `across ${plural(engines.length, 'engine')}${over}${parts.length === 0 ? '' : ` (${parts.join(', ')})`}`;
 }
 
 function mostAtOnce(ran: readonly Pick<EngineRan, 'began' | 'seconds'>[]): number {
