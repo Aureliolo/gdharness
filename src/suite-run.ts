@@ -1851,7 +1851,7 @@ async function runEngine(
       directory,
       log,
       launch.silenceFloorSeconds,
-      (printed) => silenceWhile(printed.running, times, launch.silenceFloorSeconds),
+      (printed) => silenceWhile(printed.running, times, 0),
       reuse === undefined || sharesIn === undefined
         ? undefined
         : {

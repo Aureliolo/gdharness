@@ -37,7 +37,7 @@ import {
 import { startedUntilItRuns } from './engine-run.js';
 import { handedOver, type ShareHandoff, shareMarker, shareText } from './engine-shares.js';
 import { onTheSlot } from './engine-slots.js';
-import { countedBy, nowSeconds, type Sample, Spent, sampled, watching } from './engine-spent.js';
+import { countedBy, nowSeconds, STARVED, type Sample, Spent, sampled, watching } from './engine-spent.js';
 import { EngineUsageError, errorCode, errorMessage } from './errors.js';
 import { GameLog } from './game-log.js';
 import { mainCheckoutOf } from './harnesses.js';
@@ -282,8 +282,8 @@ export function endingWithRunner(
 
 /**
  * Both streams go into [param log] through one handle, keeping the printed order. The engine is ended after [param silenceSeconds]
- * of silence, the run's deadline, {@link logLimitBytes} printed, or an autoload failing to start. [param silenceIn] lengthens
- * the silence for what was running. An engine that dies as it starts is started again.
+ * of silence, the run's deadline, {@link logLimitBytes} printed, or an autoload failing to start. [param silenceIn] gives
+ * the silence what was running has earned by its record. An engine that dies as it starts is started again.
  */
 export async function watchedEngine(
   launch: EngineLaunch,
@@ -375,7 +375,7 @@ async function engineWatchedOnce(
       size: 0,
       // The end of what was scanned, so a marker split between two reads is still found.
       carried: '',
-      allowed: { size: -1, seconds: silenceSeconds },
+      allowed: { size: -1, seconds: silenceSeconds, clock: silenceSeconds },
       shares,
       shareNumber: 0,
       shareFrom: 0,
@@ -553,7 +553,8 @@ interface Watch {
   priority: string | undefined;
   size: number;
   carried: string;
-  allowed: { size: number; seconds: number };
+  /** [param clock] bounds the silence on the clock while other work keeps the machine busy. */
+  allowed: { size: number; seconds: number; clock: number };
   readonly shares: ShareHandoff | undefined;
   shareNumber: number;
   shareFrom: number;
@@ -588,7 +589,7 @@ async function lookAtTheEngine(watch: Watch): Promise<void> {
     watch.outcome.ended === null &&
     !gone &&
     watch.deciding === null &&
-    watch.quiet.past(watch.silenceSeconds, at) !== null
+    watch.quiet.past(watch.silenceSeconds, at, watch.silenceSeconds) !== null
   ) {
     endIfSilent(watch, at);
   }
@@ -706,22 +707,23 @@ function handedTheNext(watch: Watch, to: number, code: number): void {
       const at = nowSeconds();
       watch.running.restart(at);
       watch.quiet.restart(at);
-      watch.allowed = { size: -1, seconds: watch.silenceSeconds };
+      watch.allowed = { size: -1, seconds: watch.silenceSeconds, clock: watch.silenceSeconds };
       watch.deciding = null;
     });
 }
 
 function endIfSilent(watch: Watch, at: number): void {
   if (watch.allowed.size !== watch.size) {
+    const earned = watch.silenceIn?.(printedNow(watch)) ?? 0;
+    // Only what a case has earned by its record stretches on a crowded machine. A hung engine drawing
+    // frames uses processor too, so the floor holds on the clock.
     watch.allowed = {
       size: watch.size,
-      seconds:
-        watch.silenceIn === undefined
-          ? watch.silenceSeconds
-          : Math.max(watch.silenceSeconds, watch.silenceIn(printedNow(watch))),
+      seconds: Math.max(watch.silenceSeconds, earned),
+      clock: Math.max(watch.silenceSeconds, earned * STARVED),
     };
   }
-  const silent = watch.quiet.past(watch.allowed.seconds, at);
+  const silent = watch.quiet.past(watch.allowed.seconds, at, watch.allowed.clock);
   if (silent === null) {
     return;
   }
@@ -731,7 +733,11 @@ function endIfSilent(watch: Watch, at: number): void {
     helper !== null && !existsSync(helper.pid)
       ? `, and it never started ${helper.how}: ${helperStep(helper.step)}`
       : '';
-  watch.outcome.ended = `the engine printed nothing for ${String(watch.allowed.seconds)} s${countedBy(watch.quiet, silent, at)}${stoppedIn === null ? '' : ` while running ${stoppedIn}`}, so it was ended${unstarted}`;
+  const howLong =
+    silent === 'clock'
+      ? `${String(Math.round(watch.quiet.clock(at)))} s on the clock, the machine kept busy by other work`
+      : `${String(watch.allowed.seconds)} s${countedBy(watch.quiet, silent, at)}`;
+  watch.outcome.ended = `the engine printed nothing for ${howLong}${stoppedIn === null ? '' : ` while running ${stoppedIn}`}, so it was ended${unstarted}`;
   watch.started.stop();
 }
 

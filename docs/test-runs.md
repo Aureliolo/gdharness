@@ -595,8 +595,10 @@ means anything.
 
 While other work keeps a quarter of the machine or more busy, both limits count the engine's own
 processor time rather than the clock. An engine slowed by a crowded machine is then not ended as if
-it had hung. A hung engine uses no processor, so eight times either limit on the clock still ends it
-however busy the machine is. Its ending says how it was counted.
+it had hung. A hung engine can still use processor, drawing frames, so the clock bounds both counts
+however busy the machine is. The deadline ends an engine at eight times its limit on the clock. A
+silent engine is ended once the silence floor has passed on the clock, or eight times what its
+case's record allows when that is longer. Its ending says how it was counted.
 
 ### Running out of memory
 

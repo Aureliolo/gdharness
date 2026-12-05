@@ -691,3 +691,22 @@ export function testARestartedCountDoesNotTakeWorkFromBeforeTheRestart(): void {
   spent.counted(sample(22, 2.2 + 10 * 4 * 0.5 + 10 * 4 * 0.5 + 2.5, 4.5), pid);
   assert.equal(spent.byWork, 2.5, 'and a crowded stretch counts the engine own work');
 }
+
+/**
+ * A bound below eight times the limit ends a crowded engine that did no work once the clock passes
+ * it, and a free machine's count read a sample late is still the engine's own.
+ */
+export function testACrowdedCountEndsAtTheBoundItIsGiven(): void {
+  const pid = 7;
+  const crowded = (at: number): Sample => ({ at, machine: at * 4 * 0.5, processors: new Map([[pid, 0]]) });
+  const stuck = new Spent(0, crowded(0), pid, 4);
+  stuck.counted(crowded(299), pid);
+  assert.equal(stuck.past(300, 299.5, 300), null, 'within the bound');
+  assert.equal(stuck.past(300, 301, 300), 'clock', 'past the bound, though it did no work');
+  assert.equal(stuck.past(300, 301), null, 'while the usual bound is eight times the limit');
+  assert.equal(stuck.past(300, 2401), 'clock', 'and holds until then');
+
+  const free = new Spent(0, { at: 0, machine: 0, processors: null }, pid, 4);
+  free.counted({ at: 299.8, machine: 0, processors: null }, pid);
+  assert.equal(free.past(300, 300.2, 300), 'own', 'a free machine counts by the clock as its own');
+}

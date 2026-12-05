@@ -198,8 +198,10 @@ export function testATestRunsLimitsEndAHungOrChattyEngine(): void {
 
     // On a crowded machine a limit counts the engine's own processor time, and an engine waiting
     // on timers has little of it, so its ending says how it was counted and may come only at the
-    // clock's bound, eight times the limit.
+    // clock's bound: eight times the deadline, and the floor for a silence no record lengthens.
     const underLoad = String.raw`(?: of its own, counted by its processor time while other work kept the machine busy \(\d+ s on the clock\)|, 8 times over on the clock \(\d+ s\), the machine kept busy by other work)?`;
+    const silentFor = (seconds: number): string =>
+      String.raw`printed nothing for (?:${String(seconds)} s${underLoad}|\d+ s on the clock, the machine kept busy by other work)`;
     // A case printing all the while is never silent, so only the deadline ends it. It runs past
     // the clock's bound on the deadline, so a crowded machine ends it too.
     writeTree(project, {
@@ -223,7 +225,7 @@ export function testATestRunsLimitsEndAHungOrChattyEngine(): void {
     assert.match(
       hung.said,
       new RegExp(
-        String.raw`^ {2}the engine printed nothing for 4 s${underLoad} while running res:\/\/tests\/hang_test\.gd > test_hangs, so it was ended$`,
+        String.raw`^ {2}the engine ${silentFor(4)} while running res:\/\/tests\/hang_test\.gd > test_hangs, so it was ended$`,
         'm',
       ),
       hung.said,
@@ -255,7 +257,7 @@ export function testATestRunsLimitsEndAHungOrChattyEngine(): void {
     assert.match(
       besideALongOne.said,
       new RegExp(
-        String.raw`^ {2}the engine printed nothing for 4 s${underLoad} while running res:\/\/tests\/hang_test\.gd > test_hangs, so it was ended$`,
+        String.raw`^ {2}the engine ${silentFor(4)} while running res:\/\/tests\/hang_test\.gd > test_hangs, so it was ended$`,
         'm',
       ),
       besideALongOne.said,
@@ -519,7 +521,7 @@ export async function testARunawayEngineLogIsCutAndEnded(): Promise<void> {
 
     // The deadline and the silence counted as the machine is. Held free, each ends at its limit
     // by the clock. Held crowded by others while the engine does nothing, only the clock's bound
-    // ends it, at eight times the limit.
+    // ends it: eight times the deadline, the floor for a silence, and eight times what a record earned.
     const freeMachine = (): Promise<Sample> =>
       Promise.resolve({ at: nowSeconds(), machine: 0, processors: null });
     const idleEverywhere = new (class extends Map<number, number> {
@@ -538,6 +540,7 @@ export async function testARunawayEngineLogIsCutAndEnded(): Promise<void> {
       sample: () => Promise<Sample>,
       deadlineSeconds: number | null,
       script: string,
+      earned?: () => number,
     ): Promise<{ ended: string | null; seconds: number }> => {
       const directory = join(scratch, name);
       mkdirSync(directory);
@@ -549,6 +552,7 @@ export async function testARunawayEngineLogIsCutAndEnded(): Promise<void> {
         directory,
         join(directory, 'engine.log'),
         1,
+        earned,
       );
       return { ended: end.ended, seconds: (Date.now() - began) / 1000 };
     };
@@ -571,10 +575,17 @@ export async function testARunawayEngineLogIsCutAndEnded(): Promise<void> {
     const crowdedQuiet = await counted('crowded-quiet', crowdedMachine, null, quietly);
     assert.match(
       String(crowdedQuiet.ended),
-      /^the engine printed nothing for 1 s, 8 times over on the clock \(\d+ s\), the machine kept busy by other work, so it was ended$/,
+      /^the engine printed nothing for \d+ s on the clock, the machine kept busy by other work, so it was ended$/,
       JSON.stringify(crowdedQuiet),
     );
-    assert.ok(crowdedQuiet.seconds >= STARVED, JSON.stringify(crowdedQuiet));
+    assert.ok(crowdedQuiet.seconds < STARVED, JSON.stringify(crowdedQuiet));
+    const crowdedEarned = await counted('crowded-earned', crowdedMachine, null, quietly, () => 1);
+    assert.match(
+      String(crowdedEarned.ended),
+      /^the engine printed nothing for \d+ s on the clock, the machine kept busy by other work, so it was ended$/,
+      JSON.stringify(crowdedEarned),
+    );
+    assert.ok(crowdedEarned.seconds >= STARVED, JSON.stringify(crowdedEarned));
     // Two seconds, since the stretches before the hidden desktop's helper names the engine's pid
     // have no processor to read and count by the clock.
     const crowdedChatty = await counted('crowded-chatty', crowdedMachine, 2, chattily);
