@@ -37,7 +37,7 @@ import {
 import { startedUntilItRuns } from './engine-run.js';
 import { handedOver, type ShareHandoff, shareMarker, shareText } from './engine-shares.js';
 import { onTheSlot } from './engine-slots.js';
-import { countedBy, nowSeconds, STARVED, type Sample, Spent, sampled, watching } from './engine-spent.js';
+import { countedBy, nowSeconds, type Sample, Spent, STARVED, sampled, watching } from './engine-spent.js';
 import { EngineUsageError, errorCode, errorMessage } from './errors.js';
 import { GameLog } from './game-log.js';
 import { mainCheckoutOf } from './harnesses.js';
