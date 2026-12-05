@@ -9,6 +9,7 @@ import {
   renameSync,
   rmSync,
   statSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
@@ -58,10 +59,11 @@ function keptHome(home: string): string {
 }
 
 function keptFor(projectPath: string, home: string): string {
-  // As the file system spells it, so a project given in another case or through a link is the same
-  // one.
+  // The engine picks user:// by these settings, so a fresh checkout of a game shares its cache. The
+  // path, as the file system spells it, stands in only when the project file is unreadable.
+  const identity = layoutOf(projectPath);
   const key = createHash('sha256')
-    .update(realAsFarAsItExists(resolve(projectPath)))
+    .update(identity === '' ? `path:${realAsFarAsItExists(resolve(projectPath))}` : `layout:${identity}`)
     .digest('hex')
     .slice(0, 16);
   return join(keptHome(home), key);
@@ -205,6 +207,8 @@ export async function seedPipelineCache(
       ) {
         return;
       }
+      // Age is judged by this touch, so a cache a run still seeds from is never forgotten.
+      utimesSync(join(kept, RECORD), new Date(), new Date());
       const shaders = join(user, record.where);
       cpSync(join(kept, NAME), shaders, { recursive: true });
       const into = join(dirname(shaders), PIPELINES);
@@ -252,7 +256,7 @@ export type SeededFiles = Readonly<Record<string, Stamp>>;
 /**
  * Keeps the pipeline cache a run left in [param user] for the next run of [param projectPath]. It
  * replaces the kept one when another engine build made that, and otherwise as [function settled]
- * says. Caches of projects no longer on disk go at the same time.
+ * says. Caches nothing has seeded or kept for a month go at the same time.
  */
 export async function keepPipelineCache(
   user: string,
@@ -322,7 +326,7 @@ export async function keepPipelineCache(
     if (swapped !== true) {
       rmSync(building, { recursive: true, force: true });
     }
-    forgetGoneProjects(home);
+    forgetUnused(home);
   } catch {
     // Not kept, so the next run builds its pipelines again.
   }
@@ -443,7 +447,9 @@ const BUILDING = /^[0-9a-f]{16}\.\d+\.\d+$/;
 
 const BUILDING_ABANDONED_MS = 60 * 60 * 1000;
 
-function forgetGoneProjects(home: string): void {
+const UNUSED_MS = 30 * 24 * 60 * 60 * 1000;
+
+function forgetUnused(home: string): void {
   for (const entry of readdirSync(keptHome(home), { withFileTypes: true })) {
     if (!entry.isDirectory()) {
       continue;
@@ -458,9 +464,12 @@ function forgetGoneProjects(home: string): void {
     if (entry.name.includes('.')) {
       continue;
     }
-    const record = keptRecord(folder);
-    if (record !== null && !existsSync(record.project)) {
-      rmSync(folder, { recursive: true, force: true });
+    try {
+      if (Date.now() - statSync(join(folder, RECORD)).mtimeMs > UNUSED_MS) {
+        rmSync(folder, { recursive: true, force: true });
+      }
+    } catch {
+      // No record is a swap in flight or not ours.
     }
   }
 }
