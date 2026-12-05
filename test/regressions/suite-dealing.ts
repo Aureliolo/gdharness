@@ -1256,12 +1256,19 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
           { began: 1000, seconds: 2 },
         ]),
         acrossSaid([{ began: 0, seconds: 1 }]),
+        acrossSaid([
+          { began: 0, seconds: 3, plan: { windowed: false }, printed: { started: {} } },
+          { began: 3000, seconds: 1, plan: { windowed: false }, printed: { started: null } },
+          { began: 4000, seconds: 1, plan: { windowed: false }, printed: { started: null } },
+          { began: 0, seconds: 5, plan: { windowed: true }, printed: { started: {} } },
+        ]),
       ],
       [
         'across 3 engines (at most 2 at once)',
         'across 2 engines (at most 1 at once)',
         'across 2 engines',
         'across 1 engine',
+        'across 2 engines (1 reused over 4 shares, 1 windowed, at most 2 at once)',
       ],
       'one ending as the next begins is not two at once',
     );

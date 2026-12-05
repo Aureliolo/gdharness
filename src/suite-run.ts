@@ -2351,11 +2351,30 @@ function writeEarlyResult(
   });
 }
 
-/** How many engines [param ran] took, with the most that ran at once when fewer: a count of every engine read as the cap not holding. */
-export function acrossSaid(ran: readonly Pick<EngineRan, 'began' | 'seconds'>[]): string {
+/**
+ * How many engine processes [param ran] took. A share has no engine start when an engine started for an earlier share
+ * ran it, so shares beyond the starts are said as reused, and the most that ran at once is said when fewer than the shares.
+ */
+export function acrossSaid(
+  ran: ReadonlyArray<
+    Pick<EngineRan, 'began' | 'seconds'> & {
+      readonly plan?: Pick<EnginePlan, 'windowed'>;
+      readonly printed?: { readonly started: unknown };
+    }
+  >,
+): string {
   const together = mostAtOnce(ran);
-  const atOnce = together < ran.length ? ` (at most ${String(together)} at once)` : '';
-  return `across ${plural(ran.length, 'engine')}${atOnce}`;
+  const starts = ran.filter((share) => share.printed === undefined || share.printed.started !== null);
+  const windowed = starts.filter((share) => share.plan?.windowed === true).length;
+  const reused = starts.length - windowed;
+  const parts =
+    starts.length < ran.length
+      ? [`${String(reused)} reused over ${plural(ran.length, 'share')}`, `${String(windowed)} windowed`]
+      : [];
+  if (together < ran.length) {
+    parts.push(`at most ${String(together)} at once`);
+  }
+  return `across ${plural(starts.length, 'engine')}${parts.length === 0 ? '' : ` (${parts.join(', ')})`}`;
 }
 
 function mostAtOnce(ran: readonly Pick<EngineRan, 'began' | 'seconds'>[]): number {
