@@ -753,12 +753,16 @@ export function dealt(
             Math.ceil(together / Math.max(sorted[0]?.cost ?? 0, ENGINE_START_SECONDS)),
           ),
         );
-  const windowedBins: Unit[][] = Array.from({ length: windowedCount }, () => []);
-  const windowedLoads: number[] = windowedBins.map(() => 0);
-  for (const unit of sorted) {
-    const lightest = windowedLoads.indexOf(Math.min(...windowedLoads));
-    windowedBins[lightest]?.push(unit);
-    windowedLoads[lightest] = (windowedLoads[lightest] ?? 0) + unit.cost;
+  const windowedLoads: number[] = Array.from({ length: windowedCount }, () => 0);
+  const windowedBins: { readonly lane: number; readonly units: Unit[] }[] = [];
+  for (const kind of byAccessibility(sorted)) {
+    const bins: Unit[][] = windowedLoads.map(() => []);
+    for (const unit of kind) {
+      const lightest = windowedLoads.indexOf(Math.min(...windowedLoads));
+      bins[lightest]?.push(unit);
+      windowedLoads[lightest] = (windowedLoads[lightest] ?? 0) + unit.cost;
+    }
+    windowedBins.push(...bins.flatMap((bin, lane) => (bin.length === 0 ? [] : [{ lane, units: bin }])));
   }
   const restart = ENGINE_START_SECONDS;
   const total = together + headless.reduce((sum, unit) => sum + unit.cost, 0);
@@ -775,7 +779,9 @@ export function dealt(
   );
   const bins: Unit[][] = Array.from({ length: count }, () => []);
   const loads = Array.from({ length: count }, (_, lane) =>
-    lane < windowedCount ? (windowedLoads[lane] ?? 0) + restart : 0,
+    lane < windowedCount
+      ? (windowedLoads[lane] ?? 0) + restart * windowedBins.filter((bin) => bin.lane === lane).length
+      : 0,
   );
   for (const unit of headless) {
     const lightest = loads.indexOf(Math.min(...loads));
@@ -783,7 +789,7 @@ export function dealt(
     loads[lightest] = (loads[lightest] ?? 0) + unit.cost;
   }
   return [
-    ...windowedBins.map((bin, lane) => planOf(cheapestFirst(bin, declared), declared, true, lane, units)),
+    ...windowedBins.map((bin) => planOf(cheapestFirst(bin.units, declared), declared, true, bin.lane, units)),
     ...bins.flatMap((bin, lane) =>
       bin.length === 0 ? [] : [planOf(cheapestFirst(bin, declared), declared, false, lane, units)],
     ),
@@ -917,13 +923,15 @@ export class Shares {
 
   /** The windowed units a share takes: the work left over the windowed engines still to hand out, never below the floor. */
   private windowedSplit(): { share: Unit[]; rest: Unit[] } {
+    const [kind = [], other = []] = byAccessibility(this.windowed);
     const engines = Math.max(1, Math.min(this.windowedMost, this.lanes) - this.windowedHanded);
     if (engines === 1) {
-      return { share: [...this.windowed], rest: [] };
+      return { share: kind, rest: other };
     }
-    const left = this.windowed.reduce((sum, unit) => sum + unit.cost, 0);
+    const left = kind.reduce((sum, unit) => sum + unit.cost, 0);
     const floor = SHARE_FLOOR_STARTS * this.startSeconds();
-    return Shares.cut(this.windowed.toSorted(slowestFirst), Math.max(floor, left / engines));
+    const { share, rest } = Shares.cut(kind.toSorted(slowestFirst), Math.max(floor, left / engines));
+    return { share, rest: [...rest, ...other] };
   }
 
   private headlessSplit(): { share: Unit[]; rest: Unit[] } {
@@ -986,14 +994,28 @@ export function headlessInAWindow(plans: readonly EnginePlan[], units: readonly 
     .filter((path) => said.has(path));
 }
 
-/** Every unit in the order given, windowed units in one engine and the rest in another, which follows it in the slot. */
+/**
+ * Every unit in the order given: windowed units in one engine, or two when only some build the accessibility tree,
+ * and the rest in another, which follows them in the slot.
+ */
 export function inEngines(units: readonly Unit[], declared: CasesBySuite): EnginePlan[] {
-  const windowed = units.filter((unit) => unit.windowed);
   const headless = units.filter((unit) => !unit.windowed);
   return [
-    ...(windowed.length > 0 ? [planOf(windowed, declared, true, 0, units)] : []),
+    ...byAccessibility(units.filter((unit) => unit.windowed)).map((kind) =>
+      planOf(kind, declared, true, 0, units),
+    ),
     ...(headless.length > 0 ? [planOf(headless, declared, false, 0, units)] : []),
   ];
+}
+
+/**
+ * [param windowed] as the engines they need: those building the accessibility tree, then the rest, leaving out an empty
+ * one. --accessibility always is the whole engine's, and changes what a suite that never asked for it prints.
+ */
+function byAccessibility(windowed: readonly Unit[]): Unit[][] {
+  return [windowed.filter((unit) => unit.accessible), windowed.filter((unit) => !unit.accessible)].filter(
+    (kind) => kind.length > 0,
+  );
 }
 
 export function splitByWindow<T extends { readonly windowed: boolean }>(

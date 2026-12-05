@@ -992,6 +992,10 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
       if (process.platform === 'linux') {
         assert.equal(bare.status, 1, `a window alone builds no tree: ${bare.said}`);
         assert.match(bare.said, /no accessibility element/, bare.said);
+        // The flag is the whole engine's, so a suite run beside one asking for it still gets an engine without it.
+        const both = test('--engines', '1', 'tests/tree_test.gd', 'tests/bare_test.gd');
+        assert.equal(both.status, 1, `the window-only suite ran without the tree: ${both.said}`);
+        assert.match(both.said, /no accessibility element/, both.said);
       }
       rmSync(join(project, 'tests', 'tree_test.gd'));
       rmSync(join(project, 'tests', 'bare_test.gd'));
