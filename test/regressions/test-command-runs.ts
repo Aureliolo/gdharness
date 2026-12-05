@@ -1241,11 +1241,10 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
         );
       } else {
         assert.ok(oneShare.said.includes(sharesSaid(1, 2)), oneShare.said);
-        // Each suite is its own share, so the two suites take an engine each, one after the other in the
-        // one slot the run gets.
+        // Each suite is its own share, and the one engine the run's one slot holds is handed both in turn.
         assert.match(
           oneShare.said,
-          /^Passed: 4 cases in 2 suites across 2 engines \(at most 1 at once\), /m,
+          /^Passed: 4 cases in 2 suites across 1 engine over 2 shares, /m,
           oneShare.said,
         );
         assert.ok(stillKept, `the run ended while the other slot was still held: ${oneShare.said}`);
