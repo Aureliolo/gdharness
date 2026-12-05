@@ -43,6 +43,8 @@ interface SuitePrinted {
   readonly cases: CaseRan[];
   /** The verdict and time the report holds for it, or null when the run wrote none. */
   closed: { readonly verdict: string; readonly seconds: number } | null;
+  /** Whether the runner printed its closing statistics, which an engine stopped before its report still does. */
+  printedClosing: boolean;
   /** What it spent before its first case, as the runner printed it, or null when it printed none. */
   setUp: SuiteSetUp | null;
 }
@@ -383,7 +385,7 @@ function reportedRun(
 /** Puts [param suite]'s cases and verdict into [param suites], and counts the cases that were not skipped. */
 function heldFrom(suites: Map<string, SuitePrinted>, suite: TestReport['suites'][number]): number {
   const path = suite.path ?? suite.name;
-  const held = suites.get(path) ?? { path, cases: [], closed: null, setUp: null };
+  const held = suites.get(path) ?? { path, cases: [], closed: null, printedClosing: false, setUp: null };
   suites.set(path, held);
   for (const entry of suite.cases) {
     held.cases.push({
@@ -631,7 +633,13 @@ const readSuiteOpened: LineReader = (state, line) => {
     return false;
   }
   settleAfterCase(state, 'after');
-  const open = state.suites.get(opened) ?? { path: opened, cases: [], closed: null, setUp: null };
+  const open = state.suites.get(opened) ?? {
+    path: opened,
+    cases: [],
+    closed: null,
+    printedClosing: false,
+    setUp: null,
+  };
   state.suites.set(open.path, open);
   state.open = open;
   state.during = 'before';
@@ -665,6 +673,7 @@ const readStatistics: LineReader = (state, line) => {
     return false;
   }
   settleAfterCase(state, 'after');
+  open.printedClosing = true;
   state.open = null;
   state.during = null;
   state.lastCase = null;
@@ -1497,15 +1506,20 @@ function judgeSuite(
 }
 
 /**
- * What fails a suite [param printed] holds nothing of, or holds with no closing statistics: that it
- * never started, or never finished. Undefined for a suite that did both.
+ * What fails a suite [param printed] holds nothing of, or holds with no report of it: that it never
+ * started, never finished, or finished with no report written. Undefined for a suite with a report.
  */
 export function suiteNotRunFault(printed: Pick<RunPrinted, 'suites'>, path: string): string | undefined {
   const suite = printed.suites.get(path);
   if (suite === undefined) {
     return `${path} never started`;
   }
-  return suite.closed === null ? `${path} never finished` : undefined;
+  if (suite.closed !== null) {
+    return undefined;
+  }
+  return suite.printedClosing
+    ? `${path} finished, but the engine wrote no report of it`
+    : `${path} never finished`;
 }
 
 function judgeClosing(judging: Judging, path: string, suite: SuitePrinted): void {

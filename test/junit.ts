@@ -1058,19 +1058,44 @@ function testTheConsoleStillSaysWhoseAnErrorIs(): void {
   ]);
 }
 
-/** A run with no report has no case outcomes and says so, however far its console got. */
+/**
+ * A run with no report has no case outcomes and says so, however far its console got. A suite that
+ * printed its statistics before the engine stopped finished, and is not called unfinished.
+ */
 function testARunWithNoReportSaysSoAndNamesWhereItStopped(): void {
-  const printed = readRun([`Run Test Suite: ${A_TEST}`, `  ${A_TEST} > test_hangs STARTED`].join('\n'));
+  const done = 'res://test/b_test.gd';
+  const printed = readRun(
+    [
+      `Run Test Suite: ${done}`,
+      `  ${done} > test_ok STARTED`,
+      `  ${done} > test_ok PASSED 5ms`,
+      'Statistics: 1 test cases | 0 errors | 0 failures | 0 flaky | 0 skipped | 0 orphans | PASSED 5ms',
+      `Run Test Suite: ${A_TEST}`,
+      `  ${A_TEST} > test_hangs STARTED`,
+    ].join('\n'),
+  );
   assert.equal(printed.executed, null);
   assert.deepEqual(printed.suites.get(A_TEST)?.cases, []);
   assert.equal(printed.stoppedIn, `${A_TEST} > test_hangs`);
   const judged = judgeEngine(
     printed,
-    { suites: [{ path: A_TEST, cases: ['test_hangs'] }], expected: NOTHING_HANDED },
+    {
+      suites: [
+        { path: done, cases: ['test_ok'] },
+        { path: A_TEST, cases: ['test_hangs'] },
+        { path: 'res://test/c_test.gd', cases: ['test_later'] },
+      ],
+      expected: NOTHING_HANDED,
+    },
     { code: null, signal: null, ended: 'it was ended after 60 s' },
   );
-  assert.ok(judged.faults.includes('the run wrote no JUnit report'), judged.faults.join(' | '));
-  assert.ok(judged.faults.includes(`${A_TEST} never finished`), judged.faults.join(' | '));
+  assert.deepEqual(judged.faults, [
+    'it was ended after 60 s',
+    'the run wrote no JUnit report',
+    `${done} finished, but the engine wrote no report of it`,
+    `${A_TEST} never finished`,
+    'res://test/c_test.gd never started',
+  ]);
 }
 
 function testAFailedHookFailsItsSuiteWithEveryCasePassing(): void {
