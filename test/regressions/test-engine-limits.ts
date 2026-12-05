@@ -159,7 +159,7 @@ export function testTheShutdownWalkIsHeldAndARealLeakStillFails(): void {
  * Silence and deadline can each wait eight times their limit on a crowded machine, so these runs
  * have a deadline of their own.
  */
-export function testATestRunsLimitsEndAHungOrChattyEngine(): void {
+export async function testATestRunsLimitsEndAHungOrChattyEngine(): Promise<void> {
   const godotPath = resolveGodotPath();
   const gdunit = process.env['GDUNIT4_PATH'];
   if (!godotPath || !gdunit || !existsSync(join(gdunit, 'bin', 'GdUnitCmdTool.gd'))) {
@@ -198,8 +198,10 @@ export function testATestRunsLimitsEndAHungOrChattyEngine(): void {
 
     // On a crowded machine a limit counts the engine's own processor time, and an engine waiting
     // on timers has little of it, so its ending says how it was counted and may come only at the
-    // clock's bound, eight times the limit.
+    // clock's bound: eight times the deadline, and the floor for a silence no record lengthens.
     const underLoad = String.raw`(?: of its own, counted by its processor time while other work kept the machine busy \(\d+ s on the clock\)|, 8 times over on the clock \(\d+ s\), the machine kept busy by other work)?`;
+    const silentFor = (seconds: number): string =>
+      String.raw`printed nothing for (?:${String(seconds)} s${underLoad}|\d+ s on the clock, the machine kept busy by other work)`;
     // A case printing all the while is never silent, so only the deadline ends it. It runs past
     // the clock's bound on the deadline, so a crowded machine ends it too.
     writeTree(project, {
@@ -223,7 +225,7 @@ export function testATestRunsLimitsEndAHungOrChattyEngine(): void {
     assert.match(
       hung.said,
       new RegExp(
-        String.raw`^ {2}the engine printed nothing for 4 s${underLoad} while running res:\/\/tests\/hang_test\.gd > test_hangs, so it was ended$`,
+        String.raw`^ {2}the engine ${silentFor(4)} while running res:\/\/tests\/hang_test\.gd > test_hangs, so it was ended$`,
         'm',
       ),
       hung.said,
@@ -255,7 +257,7 @@ export function testATestRunsLimitsEndAHungOrChattyEngine(): void {
     assert.match(
       besideALongOne.said,
       new RegExp(
-        String.raw`^ {2}the engine printed nothing for 4 s${underLoad} while running res:\/\/tests\/hang_test\.gd > test_hangs, so it was ended$`,
+        String.raw`^ {2}the engine ${silentFor(4)} while running res:\/\/tests\/hang_test\.gd > test_hangs, so it was ended$`,
         'm',
       ),
       besideALongOne.said,
@@ -265,6 +267,63 @@ export function testATestRunsLimitsEndAHungOrChattyEngine(): void {
       /^--- engine \d+: 2 suites, /m,
       `both in one engine: ${besideALongOne.said}`,
     );
+
+    // A gate's clock can kill a run with no handler seeing it, so an engine's times are on disk
+    // as soon as it ends, while an engine beside it still hangs.
+    const unmeasured = 999;
+    writeFileSync(
+      timesFile,
+      JSON.stringify({
+        ...asObject(JSON.parse(readFileSync(timesFile, 'utf8')), 'the times kept'),
+        'res://tests/ok_test.gd': { seconds: unmeasured, cases: { test_one: 499, test_two: 500 } },
+        'res://tests/hang_test.gd': { seconds: 0.6, cases: { test_hangs: 0.5 } },
+      }),
+    );
+    const beside = spawnHidden(
+      process.execPath,
+      [
+        'build/cli.js',
+        'test',
+        project,
+        '--slots',
+        slots,
+        '--engines',
+        '2',
+        '--silence',
+        '30',
+        'tests/ok_test.gd',
+        'tests/hang_test.gd',
+      ],
+      { env, stdio: ['ignore', 'pipe', 'pipe'] },
+    );
+    let besideSaid = '';
+    beside.stdout.on('data', (chunk: Buffer) => {
+      besideSaid += chunk.toString();
+    });
+    beside.stderr.on('data', (chunk: Buffer) => {
+      besideSaid += chunk.toString();
+    });
+    const run = { ended: false };
+    const besideEnded = new Promise<number | null>((done) => {
+      beside.once('exit', (code) => {
+        run.ended = true;
+        done(code);
+      });
+    });
+    const okSeconds = (): unknown =>
+      asObject(JSON.parse(readFileSync(timesFile, 'utf8')), 'the times kept')['res://tests/ok_test.gd'];
+    let keptWhileRunning = false;
+    for (let waited = 0; waited < 60_000 && !run.ended; waited += 200) {
+      const kept = asObject(okSeconds(), "the ok suite's times")['seconds'];
+      if (typeof kept === 'number' && kept < unmeasured) {
+        keptWhileRunning = !run.ended;
+        break;
+      }
+      await delay(200);
+    }
+    const besideStatus = await besideEnded;
+    assert.ok(keptWhileRunning, `the ok suite's times kept before the run ended: ${besideSaid}`);
+    assert.equal(besideStatus, 1, besideSaid);
   } finally {
     rmSync(project, { recursive: true, force: true });
     rmSync(slots, { recursive: true, force: true });
@@ -519,7 +578,7 @@ export async function testARunawayEngineLogIsCutAndEnded(): Promise<void> {
 
     // The deadline and the silence counted as the machine is. Held free, each ends at its limit
     // by the clock. Held crowded by others while the engine does nothing, only the clock's bound
-    // ends it, at eight times the limit.
+    // ends it: eight times the deadline, the floor for a silence, and eight times what a record earned.
     const freeMachine = (): Promise<Sample> =>
       Promise.resolve({ at: nowSeconds(), machine: 0, processors: null });
     const idleEverywhere = new (class extends Map<number, number> {
@@ -538,6 +597,7 @@ export async function testARunawayEngineLogIsCutAndEnded(): Promise<void> {
       sample: () => Promise<Sample>,
       deadlineSeconds: number | null,
       script: string,
+      earned?: () => number,
     ): Promise<{ ended: string | null; seconds: number }> => {
       const directory = join(scratch, name);
       mkdirSync(directory);
@@ -549,6 +609,7 @@ export async function testARunawayEngineLogIsCutAndEnded(): Promise<void> {
         directory,
         join(directory, 'engine.log'),
         1,
+        earned,
       );
       return { ended: end.ended, seconds: (Date.now() - began) / 1000 };
     };
@@ -571,10 +632,17 @@ export async function testARunawayEngineLogIsCutAndEnded(): Promise<void> {
     const crowdedQuiet = await counted('crowded-quiet', crowdedMachine, null, quietly);
     assert.match(
       String(crowdedQuiet.ended),
-      /^the engine printed nothing for 1 s, 8 times over on the clock \(\d+ s\), the machine kept busy by other work, so it was ended$/,
+      /^the engine printed nothing for \d+ s on the clock, the machine kept busy by other work, so it was ended$/,
       JSON.stringify(crowdedQuiet),
     );
-    assert.ok(crowdedQuiet.seconds >= STARVED, JSON.stringify(crowdedQuiet));
+    assert.ok(crowdedQuiet.seconds < STARVED, JSON.stringify(crowdedQuiet));
+    const crowdedEarned = await counted('crowded-earned', crowdedMachine, null, quietly, () => 1);
+    assert.match(
+      String(crowdedEarned.ended),
+      /^the engine printed nothing for \d+ s on the clock, the machine kept busy by other work, so it was ended$/,
+      JSON.stringify(crowdedEarned),
+    );
+    assert.ok(crowdedEarned.seconds >= STARVED, JSON.stringify(crowdedEarned));
     // Two seconds, since the stretches before the hidden desktop's helper names the engine's pid
     // have no processor to read and count by the clock.
     const crowdedChatty = await counted('crowded-chatty', crowdedMachine, 2, chattily);

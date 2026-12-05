@@ -103,21 +103,26 @@ export async function testAPipelineCacheIsCarriedToTheNextRun(): Promise<void> {
     await seedPipelineCache(onOther, project, other, home);
     assert.equal(cached(onOther), 'y'.repeat(10), 'the other build is handed its own cache');
 
-    // A project that is gone takes its kept cache with it, at the next keep of any project.
-    const gone = join(scratch, 'gone');
-    mkdirSync(gone);
-    const goneRun = join(scratch, 'gone-run', 'user');
-    mkdirSync(join(goneRun, where), { recursive: true });
-    writeFileSync(join(goneRun, where, 'pipelines.cache'), 'z');
-    await keepPipelineCache(goneRun, gone, godot, home);
+    // A cache unused for over 30 days goes at the next keep of any project.
+    const unused = join(scratch, 'unused');
+    mkdirSync(unused);
+    const unusedRun = join(scratch, 'unused-run', 'user');
+    mkdirSync(join(unusedRun, where), { recursive: true });
+    writeFileSync(join(unusedRun, where, 'pipelines.cache'), 'z');
+    await keepPipelineCache(unusedRun, unused, godot, home);
     assert.equal(readdirSync(kept).length, 2, readdirSync(kept).join(', '));
-    rmSync(gone, { recursive: true });
+    rmSync(unused, { recursive: true });
     await keepPipelineCache(more, project, godot, home);
-    assert.equal(
-      readdirSync(kept).length,
-      1,
-      `the gone project's cache is removed: ${readdirSync(kept).join(', ')}`,
-    );
+    assert.equal(readdirSync(kept).length, 2, 'a gone project folder does not forget its cache');
+    for (const entry of readdirSync(kept)) {
+      const record = join(kept, entry, 'kept.json');
+      if (readFileSync(record, 'utf8').includes(basename(unused))) {
+        const old = new Date(Date.now() - 31 * 86_400_000);
+        utimesSync(record, old, old);
+      }
+    }
+    await keepPipelineCache(more, project, other, home);
+    assert.equal(readdirSync(kept).length, 1, `the unused cache is removed: ${readdirSync(kept).join(', ')}`);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
@@ -692,6 +697,69 @@ export async function testARenamedAppIsNotSeededIntoItsOldFolder(): Promise<void
       'qq',
       'seeded under the new name',
     );
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+/**
+ * A checkout of the same game at another path is seeded from what the first kept, even once the
+ * first is gone. A cache unused for over 30 days is forgotten. Another name gets nothing.
+ */
+export async function testACheckoutAtAnotherPathIsSeededFromTheKeptCache(): Promise<void> {
+  const { scratch, home, project, godot } = pipelineScratch();
+  try {
+    const named = (folder: string, name: string): void => {
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(join(folder, 'project.godot'), `[application]\nconfig/name="${name}"\n`);
+    };
+    named(project, 'Game');
+    await keepPipelineCache(
+      pipelineRunIn(join(scratch, 'first'), 100, { [PIPELINE_FILE_NAME]: Buffer.from('pp') }),
+      project,
+      godot,
+      home,
+    );
+    rmSync(project, { recursive: true });
+
+    const second = join(scratch, 'checkout');
+    named(second, 'Game');
+    const seeded = join(scratch, 'seeded', 'user');
+    await seedPipelineCache(seeded, second, godot, home);
+    assert.equal(
+      pipelineFilesOf(seeded)[PIPELINE_FILE_NAME]?.toString(),
+      'pp',
+      'seeded from a cache whose project folder is gone',
+    );
+
+    const stranger = join(scratch, 'stranger');
+    named(stranger, 'Other');
+    const none = join(scratch, 'none', 'user');
+    await seedPipelineCache(none, stranger, godot, home);
+    assert.equal(existsSync(join(none, 'Godot')), false, 'another name is seeded with nothing');
+
+    const kept = join(home, 'pipeline-caches');
+    const [key] = readdirSync(kept);
+    const record = join(kept, key ?? '', 'kept.json');
+    const old = new Date(Date.now() - 31 * 86_400_000);
+    utimesSync(record, old, old);
+    await seedPipelineCache(join(scratch, 'touched', 'user'), second, godot, home);
+    await keepPipelineCache(
+      pipelineRunIn(join(scratch, 'again'), 100, { [PIPELINE_FILE_NAME]: Buffer.from('pp') }, 'Other'),
+      stranger,
+      godot,
+      home,
+    );
+    assert.equal(readdirSync(kept).length, 2, 'a seed counts as use');
+
+    utimesSync(record, old, old);
+    await keepPipelineCache(
+      pipelineRunIn(join(scratch, 'last'), 200, { [PIPELINE_FILE_NAME]: Buffer.from('pp') }, 'Other'),
+      stranger,
+      godot,
+      home,
+    );
+    assert.equal(readdirSync(kept).length, 1, 'an unused cache is forgotten');
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }

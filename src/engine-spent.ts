@@ -12,7 +12,7 @@ import { runHidden as run } from './spawn.js';
 
 /**
  * Clock multiple of its limit after which an engine is ended however busy the machine, since a stuck
- * engine uses no processor. Load alone has stretched no engine past five times its quiet pace.
+ * engine can use little processor. Load alone has stretched no engine past five times its quiet pace.
  */
 export const STARVED = 8;
 
@@ -39,6 +39,8 @@ export type Past = 'own' | 'clock';
 export class Spent {
   byClock = 0;
   byWork = 0;
+  /** Clock seconds counted by the engine's work, so a bound on the clock is told from a free machine's count. */
+  private crowdedFor = 0;
   private since: number;
   private readonly cores: number;
   private last: { at: number; machine: number; processor: number | undefined };
@@ -65,6 +67,7 @@ export class Spent {
         : Math.max(0, processor - this.last.processor);
     if (work !== undefined && crowded(stretch, work, sample.machine - this.last.machine, this.cores)) {
       this.byWork += Math.min(work, stretch);
+      this.crowdedFor += stretch;
     } else {
       this.byClock += stretch;
     }
@@ -76,6 +79,7 @@ export class Spent {
     this.since = at;
     this.byClock = 0;
     this.byWork = 0;
+    this.crowdedFor = 0;
     this.last = { at: Math.max(this.last.at, at), machine: Number.NaN, processor: undefined };
   }
 
@@ -83,11 +87,18 @@ export class Spent {
     return now - this.since;
   }
 
-  past(limit: number, now: number): Past | null {
-    if (this.clock(now) > limit * STARVED) {
-      return 'clock';
+  /**
+   * [param bound] is the most the clock may run, however busy the machine. On a free machine the clock
+   * is the engine's own count, read a sample early.
+   */
+  past(limit: number, now: number, bound = limit * STARVED): Past | null {
+    if (this.byClock + this.byWork > limit) {
+      return 'own';
     }
-    return this.byClock + this.byWork > limit ? 'own' : null;
+    if (this.clock(now) <= bound) {
+      return null;
+    }
+    return this.crowdedFor > 0 ? 'clock' : 'own';
   }
 }
 

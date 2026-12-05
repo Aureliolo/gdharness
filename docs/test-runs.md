@@ -120,15 +120,18 @@ Each engine gets a `user://` of its own, so a game's saves stay apart from the p
 its shader cache there, in `user://shader_cache`, and the Vulkan driver's pipeline cache in
 `user://vulkan/pipelines.*.cache`. The editor's `.editor.cache` file is left out. Each engine starts
 with the caches the project's last run left, when the same engine build made them, so a drawing suite
-does not build every shader and pipeline again. The largest shader cache a run leaves is kept
-in gdharness's cache folder, one per project. Each pipeline file is kept by name, and a file the
-run's engine wrote replaces the kept one of that name whenever the bytes differ, since an engine that
-refuses a seeded file after a driver update writes a smaller valid one. A file the run was seeded
-with and its engine left alone, as in a headless run, leaves the kept one alone. Of two runs at once,
-the keep that finishes last wins each pipeline file it wrote, so pipelines only the earlier run built
-are built again by the next run. A project whose name or user folder setting changed, in
-`project.godot` or `override.cfg`, gets no seed from the old cache, and its next run's cache replaces
-it. The cache of a project that is gone is removed.
+does not build every shader and pipeline again. The largest shader cache a run leaves is kept in
+gdharness's cache folder, one per project identity: the name and user folder settings the engine
+picks `user://` by. Two checkouts of one game, such as a fresh temporary folder each night, share one
+cache. A project whose `project.godot` cannot be read is kept by its path. Each pipeline file is kept
+by name, and a file the run's engine wrote replaces the kept one of that name whenever the bytes
+differ, since an engine that refuses a seeded file after a driver update writes a smaller valid one.
+A file the run was seeded with and its engine left alone, as in a headless run, leaves the kept one
+alone. Of two runs at once, the keep that finishes last wins each pipeline file it wrote, so
+pipelines only the earlier run built are built again by the next run. A project whose name or user
+folder setting changed, in `project.godot` or `override.cfg`, is a new identity and gets no seed
+from the old cache. A cache that no run has seeded from or kept for 30 days is removed. Deleting a
+project's folder does not remove it.
 
 ## The result file
 
@@ -215,8 +218,9 @@ tests/not_searched=PackedStringArray("res://test/bench")
 
 What each case took is kept in `.godot/gdharness/suite-times.json`. A git worktree uses the main
 checkout's copy. With `--times`, the times go to the file it names, and the run deals by that file
-too. A gate that keeps a record of its own runs names it, so hand runs and benches never change how
-the gate deals:
+too. Each engine's times are written as it ends, so a run killed part way keeps what its finished
+engines measured. A gate that keeps a record of its own runs names it, so hand runs and benches
+never change how the gate deals:
 
 ```json
 {
@@ -595,8 +599,10 @@ means anything.
 
 While other work keeps a quarter of the machine or more busy, both limits count the engine's own
 processor time rather than the clock. An engine slowed by a crowded machine is then not ended as if
-it had hung. A hung engine uses no processor, so eight times either limit on the clock still ends it
-however busy the machine is. Its ending says how it was counted.
+it had hung. A hung engine can still use processor, drawing frames, so the clock bounds both counts
+however busy the machine is. The deadline ends an engine at eight times its limit on the clock. A
+silent engine is ended once the silence floor has passed on the clock, or eight times what its
+case's record allows when that is longer. Its ending says how it was counted.
 
 ### Running out of memory
 
