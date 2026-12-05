@@ -628,6 +628,8 @@ interface Launch extends EngineLaunch {
   readonly verbose: boolean;
   readonly engineArgs: readonly string[];
   readonly failsOnPushErrors: boolean;
+  /** Given each engine and share as it is judged. */
+  readonly judged?: (engine: EngineRan) => void;
 }
 
 /** What `--whole-tree` prints: scripts whose reads make suites depend on every file, and how many suites reach each. */
@@ -798,7 +800,7 @@ async function runStages(context: RunContext): Promise<number> {
   const compiling = compileUnlessUnchanged(launch, context.suites, compileKept, handed);
   // Awaited after the suites. A run failing before then reports its own error, not this one too.
   compiling.catch(() => undefined);
-  const ran = await ranEngines(context, deal, started, handed);
+  const ran = await ranEngines(context, loaded, deal, started, handed);
   recordTimes(context, loaded, ran);
   const across = rowsAcross(ran.map((engine) => ({ handed: engine.plan.suites, printed: engine.printed })));
   const passKept = recordPassed(
@@ -1049,11 +1051,25 @@ export function takenLanes<P extends { readonly lane: number }>(
 
 async function ranEngines(
   context: RunContext,
+  loaded: ProjectScripts,
   deal: Deal,
   started: StartedLanes,
   handed: HandedSlot,
 ): Promise<EngineRan[]> {
-  const { launch, declared } = context;
+  const { declared } = context;
+  // A gate's clock can end the run with a kill no handler sees, so each engine's times are kept as it ends.
+  // Every case counts as cut short until then, so rows another engine still runs keep their old times.
+  const everyCase = new Set(
+    context.wholeSuites.flatMap((suite) => suite.cases.map((func) => `${suite.path}:${func}`)),
+  );
+  const finished: EngineRan[] = [];
+  const launch: Launch = {
+    ...context.launch,
+    judged: (engine) => {
+      finished.push(engine);
+      timesWritten(context, loaded, finished, everyCase);
+    },
+  };
   const { units, times } = deal;
   const { lanes, taken, shared } = started;
   const ran: EngineRan[] = shared
@@ -1074,28 +1090,31 @@ async function ranEngines(
 }
 
 function recordTimes(context: RunContext, loaded: ProjectScripts, ran: readonly EngineRan[]): void {
-  const { timesFile } = context;
-  const timesKept = writeJson(
-    timesFile,
-    timesAfter(
-      readTimes(timesFile),
-      context.wholeSuites,
-      ran,
-      (path) => loaded.suite(path),
-      new Set(
-        ran.flatMap((engine) =>
-          engine.plan.suites
-            .filter((suite) => (engine.printed.suites.get(suite.path)?.closed ?? null) === null)
-            .flatMap((suite) => suite.cases.map((func) => `${suite.path}:${func}`)),
-        ),
-      ),
+  const cutShort = new Set(
+    ran.flatMap((engine) =>
+      engine.plan.suites
+        .filter((suite) => (engine.printed.suites.get(suite.path)?.closed ?? null) === null)
+        .flatMap((suite) => suite.cases.map((func) => `${suite.path}:${func}`)),
     ),
   );
-  if (!timesKept) {
+  if (!timesWritten(context, loaded, ran, cutShort)) {
     console.log(
-      `The times could not be written to ${timesFile}, so the next run is dealt by what that file held before.`,
+      `The times could not be written to ${context.timesFile}, so the next run is dealt by what that file held before.`,
     );
   }
+}
+
+function timesWritten(
+  context: RunContext,
+  loaded: ProjectScripts,
+  ran: readonly EngineRan[],
+  cutShort: ReadonlySet<string>,
+): boolean {
+  const { timesFile } = context;
+  return writeJson(
+    timesFile,
+    timesAfter(readTimes(timesFile), context.wholeSuites, ran, (path) => loaded.suite(path), cutShort),
+  );
 }
 
 /** What a run says when only [param free] of its [param lanes] lanes' slots were free, so engines are handed shares. */
@@ -1972,7 +1991,7 @@ function judgedShare(launch: Launch, share: ShareRun, log: string, end: EngineEn
   };
   const judged = judgeEngine(printed, assignment, end);
   const written = reportsFault(share.reports, new Map([...share.reportsBefore, ...read]));
-  return {
+  const ran: EngineRan = {
     index: share.index,
     plan: share.plan,
     printed,
@@ -1988,6 +2007,8 @@ function judgedShare(launch: Launch, share: ShareRun, log: string, end: EngineEn
     slot: share.slot,
     priority: end.priority ?? null,
   };
+  launch.judged?.(ran);
+  return ran;
 }
 
 /** The JUnit reports gdUnit4 wrote into [param reports] since [param known]. One that does not parse is left out. */

@@ -215,8 +215,9 @@ tests/not_searched=PackedStringArray("res://test/bench")
 
 What each case took is kept in `.godot/gdharness/suite-times.json`. A git worktree uses the main
 checkout's copy. With `--times`, the times go to the file it names, and the run deals by that file
-too. A gate that keeps a record of its own runs names it, so hand runs and benches never change how
-the gate deals:
+too. Each engine's times are written as it ends, so a run killed part way keeps what its finished
+engines measured. A gate that keeps a record of its own runs names it, so hand runs and benches
+never change how the gate deals:
 
 ```json
 {

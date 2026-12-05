@@ -159,7 +159,7 @@ export function testTheShutdownWalkIsHeldAndARealLeakStillFails(): void {
  * Silence and deadline can each wait eight times their limit on a crowded machine, so these runs
  * have a deadline of their own.
  */
-export function testATestRunsLimitsEndAHungOrChattyEngine(): void {
+export async function testATestRunsLimitsEndAHungOrChattyEngine(): Promise<void> {
   const godotPath = resolveGodotPath();
   const gdunit = process.env['GDUNIT4_PATH'];
   if (!godotPath || !gdunit || !existsSync(join(gdunit, 'bin', 'GdUnitCmdTool.gd'))) {
@@ -267,6 +267,63 @@ export function testATestRunsLimitsEndAHungOrChattyEngine(): void {
       /^--- engine \d+: 2 suites, /m,
       `both in one engine: ${besideALongOne.said}`,
     );
+
+    // A gate's clock can kill a run with no handler seeing it, so an engine's times are on disk
+    // as soon as it ends, while an engine beside it still hangs.
+    const unmeasured = 999;
+    writeFileSync(
+      timesFile,
+      JSON.stringify({
+        ...asObject(JSON.parse(readFileSync(timesFile, 'utf8')), 'the times kept'),
+        'res://tests/ok_test.gd': { seconds: unmeasured, cases: { test_one: 499, test_two: 500 } },
+        'res://tests/hang_test.gd': { seconds: 0.6, cases: { test_hangs: 0.5 } },
+      }),
+    );
+    const beside = spawnHidden(
+      process.execPath,
+      [
+        'build/cli.js',
+        'test',
+        project,
+        '--slots',
+        slots,
+        '--engines',
+        '2',
+        '--silence',
+        '30',
+        'tests/ok_test.gd',
+        'tests/hang_test.gd',
+      ],
+      { env, stdio: ['ignore', 'pipe', 'pipe'] },
+    );
+    let besideSaid = '';
+    beside.stdout.on('data', (chunk: Buffer) => {
+      besideSaid += chunk.toString();
+    });
+    beside.stderr.on('data', (chunk: Buffer) => {
+      besideSaid += chunk.toString();
+    });
+    const run = { ended: false };
+    const besideEnded = new Promise<number | null>((done) => {
+      beside.once('exit', (code) => {
+        run.ended = true;
+        done(code);
+      });
+    });
+    const okSeconds = (): unknown =>
+      asObject(JSON.parse(readFileSync(timesFile, 'utf8')), 'the times kept')['res://tests/ok_test.gd'];
+    let keptWhileRunning = false;
+    for (let waited = 0; waited < 60_000 && !run.ended; waited += 200) {
+      const kept = asObject(okSeconds(), "the ok suite's times")['seconds'];
+      if (typeof kept === 'number' && kept < unmeasured) {
+        keptWhileRunning = !run.ended;
+        break;
+      }
+      await delay(200);
+    }
+    const besideStatus = await besideEnded;
+    assert.ok(keptWhileRunning, `the ok suite's times kept before the run ended: ${besideSaid}`);
+    assert.equal(besideStatus, 1, besideSaid);
   } finally {
     rmSync(project, { recursive: true, force: true });
     rmSync(slots, { recursive: true, force: true });
