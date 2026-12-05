@@ -517,6 +517,11 @@ with that flag, in `gdharness test` and `project_test` alike. It is read like th
 from the suite or a script it extends, or from a class constant. A suite declaring it beside
 `GDHARNESS_NEEDS_WINDOW` false is refused.
 
+The flag holds for the whole engine, and a suite that never asked for it can print engine errors
+under it. So `gdharness test` runs the suites declaring it in windowed engines of their own, apart
+from the other windowed suites. `project_test` runs one engine, so every suite in it runs with the
+flag.
+
 The engine sends a control `NOTIFICATION_ACCESSIBILITY_UPDATE` only once something has asked for
 the tree. On Windows the run asks once through UI Automation, as a screen reader does, before the
 first suite starts. A run that could not ask prints why, starting with

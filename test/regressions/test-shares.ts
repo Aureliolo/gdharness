@@ -15,7 +15,7 @@ import { basename, dirname, join } from 'node:path';
 import { carryLaneFile, inTurns, writeLaneFile } from '../../src/engine-launch.js';
 import { spawnSyncHidden } from '../../src/spawn.js';
 import type { EnginePlan, Unit } from '../../src/suite-plan.js';
-import { readTimes, Shares } from '../../src/suite-plan.js';
+import { dealt, inEngines, readTimes, Shares } from '../../src/suite-plan.js';
 import type { RunResult, ShareReuse } from '../../src/suite-run.js';
 import { foundNothingReused, RunLogs, runShares, takenLanes } from '../../src/suite-run.js';
 import { caseLine, readRun } from '../support/regression/console-reports.js';
@@ -346,6 +346,40 @@ export async function testAWindowedEngineIsNotReusedForHeadlessShares(): Promise
     'no headless share ran in the windowed engine',
   );
   assert.ok(ran.length > 2, 'and the headless shares after the first reuse their engine');
+}
+
+/** --accessibility always is its engine's, so a windowed suite not asking for the tree never shares that engine. */
+export function testAnAccessibleSuiteHasAWindowedEngineOfItsOwn(): void {
+  const units = [
+    { ...SHARE_UNIT('told', 30), windowed: true, accessible: true },
+    { ...SHARE_UNIT('page', 30), windowed: true },
+    { ...SHARE_UNIT('side', 30), windowed: true },
+    SHARE_UNIT('plain', 30),
+  ];
+  const declared = new Map(units.map((unit) => [unit.suite, ['test_one']]));
+  const engines = (plans: readonly EnginePlan[]): [boolean, boolean, string[]][] =>
+    plans
+      .filter((plan) => plan.windowed)
+      .map((plan) => [plan.accessible, plan.windowed, plan.suites.map((suite) => suite.path).toSorted()]);
+  const apart: [boolean, boolean, string[]][] = [
+    [true, true, ['res://told.gd']],
+    [false, true, ['res://page.gd', 'res://side.gd']],
+  ];
+  for (const windowedMost of [1, 3]) {
+    const shares = new Shares(units, declared, 1, windowedMost);
+    const drawn: EnginePlan[] = [];
+    for (let plan = shares.next(0); plan !== null; plan = shares.next(0)) {
+      drawn.push(plan);
+    }
+    assert.deepEqual(engines(drawn), apart, `handed out, with ${String(windowedMost)} windowed at once`);
+    assert.deepEqual(engines(dealt(units, declared, 1, windowedMost)), apart, 'dealt at once');
+  }
+  assert.deepEqual(engines(inEngines(units, declared)), apart, 'and in the order given');
+  assert.deepEqual(
+    inEngines(units, declared).map((plan) => plan.lane),
+    [0, 0, 0],
+    'one after another in the one slot',
+  );
 }
 
 /** A reused engine's runner prints its share's compile time on a line of its own. */
