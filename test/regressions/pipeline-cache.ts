@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import {
   cpSync,
   existsSync,
-  linkSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -766,6 +765,44 @@ export async function testACheckoutAtAnotherPathIsSeededFromTheKeptCache(): Prom
 }
 
 /**
+ * A checkout that carries its own copy of the same engine, at another path and time, is seeded from
+ * the kept cache. Another build of the same size is not.
+ */
+export async function testACopyOfTheSameEngineIsSeededAndAnotherBuildIsNot(): Promise<void> {
+  const { scratch, home, project, godot } = pipelineScratch();
+  try {
+    writeFileSync(join(project, 'project.godot'), '[application]\nconfig/name="Game"\n');
+    await keepPipelineCache(
+      pipelineRunIn(join(scratch, 'first'), 100, { [PIPELINE_FILE_NAME]: Buffer.from('pp') }),
+      project,
+      godot,
+      home,
+    );
+    const copy = join(scratch, 'checkout', 'godot.exe');
+    mkdirSync(join(scratch, 'checkout'));
+    writeFileSync(copy, readFileSync(godot));
+    const later = new Date(Date.now() + 86_400_000);
+    utimesSync(copy, later, later);
+    const seeded = join(scratch, 'seeded', 'user');
+    await seedPipelineCache(seeded, project, copy, home);
+    assert.equal(
+      pipelineFilesOf(seeded)[PIPELINE_FILE_NAME]?.toString(),
+      'pp',
+      'a copy of the same engine is seeded',
+    );
+
+    const other = join(scratch, 'other', 'godot.exe');
+    mkdirSync(join(scratch, 'other'));
+    writeFileSync(other, 'enGine');
+    const none = join(scratch, 'none', 'user');
+    await seedPipelineCache(none, project, other, home);
+    assert.equal(existsSync(join(none, 'Godot')), false, 'another build of the same size gets nothing');
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+/**
  * A name changed in `override.cfg`, which the engine reads over the project file, moves the user
  * folder as much as one in the project file, so the seed leaves the old folder alone.
  */
@@ -1100,43 +1137,39 @@ export async function testProjectTestHeadlessLeavesTheKeptCacheAlone(): Promise<
   }
 }
 
-/** A run on another engine build starts without the kept cache, and replaces it with its own. */
-export async function testProjectTestDoesNotSeedFromAnotherEngineBuild(): Promise<void> {
+/** A run on a copy of the engine, at another path and time, starts with the kept cache. */
+export async function testProjectTestOnACopyOfTheEngineStartsWithTheKeptCache(): Promise<void> {
   const engine = cacheEngine('project_test cache engine regression');
   if (engine === null) {
     return;
   }
   const rig = cacheRig(engine.gdunit, engine.godot, {
     first: cacheProbeSuite('empty', 'write'),
-    other: cacheProbeSuite('empty', 'write'),
+    copied: cacheProbeSuite('kept', 'write'),
   });
-  const copy = join(rig.root, `other-${basename(engine.godot)}`);
-  try {
-    linkSync(engine.godot, copy);
-  } catch {
-    cpSync(engine.godot, copy);
-  }
+  const checkout = join(rig.root, 'checkout');
+  mkdirSync(checkout);
+  const copy = join(checkout, basename(engine.godot));
+  cpSync(engine.godot, copy);
+  const later = new Date(Date.now() + 86_400_000);
+  utimesSync(copy, later, later);
   try {
     await withStdioServer(async (call) => {
       const first = await cacheRun(call, rig, 'first');
       assert.equal(get(first, 'passed'), true, JSON.stringify(first));
-      const before = keptCache(rig);
-      assert.equal(before?.marker, 'built', 'the first engine keeps its cache');
-      await withStdioServer(
-        async (elsewhere) => {
-          const other = await cacheRun(elsewhere, rig, 'other');
-          assert.equal(
-            get(other, 'passed'),
-            true,
-            `another engine build starts cold: ${JSON.stringify(other)}`,
-          );
-        },
-        { ...rig.env, GODOT_PATH: copy },
-      );
-      const after = keptCache(rig);
-      assert.equal(after?.marker, 'built', 'the other build keeps its own');
-      assert.notEqual(after.engine, before.engine, 'and it replaced the first build');
+      assert.equal(keptCache(rig)?.marker, 'built', 'the first engine keeps its cache');
     }, rig.env);
+    await withStdioServer(
+      async (elsewhere) => {
+        const copied = await cacheRun(elsewhere, rig, 'copied');
+        assert.equal(
+          get(copied, 'passed'),
+          true,
+          `the copy's run held the kept cache before its engine started: ${JSON.stringify(copied)}`,
+        );
+      },
+      { ...rig.env, GODOT_PATH: copy },
+    );
   } finally {
     sweep(rig.root);
   }

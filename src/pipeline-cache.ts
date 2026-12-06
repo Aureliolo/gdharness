@@ -1,11 +1,14 @@
 import { createHash } from 'node:crypto';
 import {
+  closeSync,
   cpSync,
   type Dirent,
   existsSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
+  readSync,
   renameSync,
   rmSync,
   statSync,
@@ -69,10 +72,35 @@ function keptFor(projectPath: string, home: string): string {
   return join(keptHome(home), key);
 }
 
+const builds = new Map<string, string>();
+
+const HASH_CHUNK = 4 * 1024 * 1024;
+
+/**
+ * The engine build as its bytes, since each checkout of a game may carry its own copy of the same
+ * Godot at its own path and time. Hashed once per file state in a server's life.
+ */
 function engineBuild(godotPath: string): string | null {
   try {
     const engine = statSync(godotPath);
-    return [resolve(godotPath), engine.size, engine.mtimeMs].join('|');
+    const state = [resolve(godotPath), engine.size, engine.mtimeMs].join('|');
+    const known = builds.get(state);
+    if (known !== undefined) {
+      return known;
+    }
+    const hash = createHash('sha256');
+    const chunk = Buffer.alloc(HASH_CHUNK);
+    const fd = openSync(godotPath, 'r');
+    try {
+      for (let read = readSync(fd, chunk); read > 0; read = readSync(fd, chunk)) {
+        hash.update(chunk.subarray(0, read));
+      }
+    } finally {
+      closeSync(fd);
+    }
+    const build = `${engine.size}|${hash.digest('hex')}`;
+    builds.set(state, build);
+    return build;
   } catch {
     return null;
   }
