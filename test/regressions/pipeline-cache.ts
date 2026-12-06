@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import {
   cpSync,
   existsSync,
@@ -798,6 +799,55 @@ export async function testACopyOfTheSameEngineIsSeededAndAnotherBuildIsNot(): Pr
     const none = join(scratch, 'none', 'user');
     await seedPipelineCache(none, project, other, home);
     assert.equal(existsSync(join(none, 'Godot')), false, 'another build of the same size gets nothing');
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+/**
+ * A set an older release kept under the same game, with a record it reads, is neither seeded from
+ * nor replaced, so runs of two releases at once never cool each other.
+ */
+export async function testASetAnotherReleaseKeptIsLeftAlone(): Promise<void> {
+  const { scratch, home, project, godot } = pipelineScratch();
+  try {
+    writeFileSync(join(project, 'project.godot'), '[application]\nconfig/name="Game"\n');
+    const identity = JSON.stringify(['Game', undefined, undefined, '']);
+    const older = join(
+      home,
+      'pipeline-caches',
+      createHash('sha256').update(`layout:${identity}`).digest('hex').slice(0, 16),
+    );
+    mkdirSync(join(older, 'shader_cache'), { recursive: true });
+    writeFileSync(join(older, 'shader_cache', 'older.bin'), 'older');
+    const record = JSON.stringify({
+      project,
+      engine: `${godot}|6|1`,
+      where: 'Godot/app_userdata/Game/shader_cache',
+      bytes: 1_000_000,
+      layout: identity,
+    });
+    writeFileSync(join(older, 'kept.json'), record);
+
+    await keepPipelineCache(
+      pipelineRunIn(join(scratch, 'first'), 100, { [PIPELINE_FILE_NAME]: Buffer.from('pp') }, 'Game'),
+      project,
+      godot,
+      home,
+    );
+    const seeded = join(scratch, 'seeded', 'user');
+    await seedPipelineCache(seeded, project, godot, home);
+    assert.equal(
+      pipelineFilesOf(seeded, 'Game')[PIPELINE_FILE_NAME]?.toString(),
+      'pp',
+      'this release seeds from what it kept',
+    );
+    assert.equal(readFileSync(join(older, 'kept.json'), 'utf8'), record, "the older release's record stays");
+    assert.equal(
+      readFileSync(join(older, 'shader_cache', 'older.bin'), 'utf8'),
+      'older',
+      "the older release's cache stays",
+    );
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
