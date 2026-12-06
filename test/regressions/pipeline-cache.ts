@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {
   cpSync,
   existsSync,
+  linkSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -1137,8 +1138,8 @@ export async function testProjectTestHeadlessLeavesTheKeptCacheAlone(): Promise<
   }
 }
 
-/** A run on a copy of the engine, at another path and time, starts with the kept cache. */
-export async function testProjectTestOnACopyOfTheEngineStartsWithTheKeptCache(): Promise<void> {
+/** A run on the same engine at another path starts with the kept cache. */
+export async function testProjectTestOnTheEngineAtAnotherPathStartsWithTheKeptCache(): Promise<void> {
   const engine = cacheEngine('project_test cache engine regression');
   if (engine === null) {
     return;
@@ -1150,9 +1151,12 @@ export async function testProjectTestOnACopyOfTheEngineStartsWithTheKeptCache():
   const checkout = join(rig.root, 'checkout');
   mkdirSync(checkout);
   const copy = join(checkout, basename(engine.godot));
-  cpSync(engine.godot, copy);
-  const later = new Date(Date.now() + 86_400_000);
-  utimesSync(copy, later, later);
+  // A copied macOS engine is killed at start, while a link runs.
+  try {
+    linkSync(engine.godot, copy);
+  } catch {
+    cpSync(engine.godot, copy);
+  }
   try {
     await withStdioServer(async (call) => {
       const first = await cacheRun(call, rig, 'first');
