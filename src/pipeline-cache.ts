@@ -57,6 +57,13 @@ const DEPTH = 4;
 
 const RECORD = 'kept.json';
 
+/**
+ * Raised whenever the record's reading changes. A server of another release reads this one's record
+ * as another build's and replaces the set whole, and a gate trying a newer release runs beside a
+ * game's builders on the older one, so each reading keeps its own set.
+ */
+const RECORD_FORMAT = 2;
+
 function keptHome(home: string): string {
   return join(home, 'pipeline-caches');
 }
@@ -66,7 +73,9 @@ function keptFor(projectPath: string, home: string): string {
   // path, as the file system spells it, stands in only when the project file is unreadable.
   const identity = layoutOf(projectPath);
   const key = createHash('sha256')
-    .update(identity === '' ? `path:${realAsFarAsItExists(resolve(projectPath))}` : `layout:${identity}`)
+    .update(
+      `${RECORD_FORMAT}|${identity === '' ? `path:${realAsFarAsItExists(resolve(projectPath))}` : `layout:${identity}`}`,
+    )
     .digest('hex')
     .slice(0, 16);
   return join(keptHome(home), key);
