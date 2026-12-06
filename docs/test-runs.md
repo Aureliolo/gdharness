@@ -775,6 +775,13 @@ block. It holds `waitedMs` and a note saying that every slot was in use when it 
 every slot stays in use that long, it starts nothing and answers so, since a client may show no
 progress. Its wait for the game to announce counts from the slot.
 
+`project_test` and `editor_run check` wait for a slot at most as long as their `timeoutMs`,
+counted over all the call's waits together: the class rebuild's slot, the import's project lock
+and place, and the test engine's slot. Past it they start nothing more and answer that nothing
+ran, with the seconds waited, the count and the directory, and that a longer `timeoutMs` waits
+longer. The engine's own limit still counts from its start, and an engine already running is
+never cut by this. Other tools and the commands wait without limit.
+
 `gdharness test` and `gdharness spread` print a line once the wait passes 2 seconds, and again
 every 20 seconds while it lasts. It is one line however many of its engines are waiting. Every
 other command prints it to standard error. The line names the directory and the count.

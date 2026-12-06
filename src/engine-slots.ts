@@ -14,7 +14,14 @@ import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { alive } from './alive.js';
 import { cacheHome } from './cache-home.js';
-import { callProgress, callSignal, callSlotWaits } from './call-signal.js';
+import {
+  type CallProgress as CallProgressFn,
+  callProgress,
+  callSignal,
+  callSlotWaits,
+  type SlotWaits,
+} from './call-signal.js';
+import { Refusal } from './errors.js';
 import { wholeFlag } from './launch.js';
 import { type OsLock, tryOsLock } from './os-lock.js';
 
@@ -363,6 +370,41 @@ export async function slotForStart(runtimeWaitMs: number): Promise<CallSlot | { 
   }
 }
 
+/**
+ * Runs a wait with what is left of the call's limit ({@link SlotWaits.limitMs}) over all its waits. Past it the call
+ * starts nothing more and is refused with [param what] stayed in use. A running engine is never cut: only waits pass here.
+ */
+async function withinTheLimit<T>(
+  waits: SlotWaits | undefined,
+  signal: AbortSignal | undefined,
+  what: () => string,
+  wait: (signal: AbortSignal | undefined) => Promise<T>,
+): Promise<T> {
+  if (waits?.limitMs === undefined) {
+    return await wait(signal);
+  }
+  const limitMs = waits.limitMs;
+  const timer = new AbortController();
+  const timeout = setTimeout(
+    () => {
+      timer.abort();
+    },
+    Math.max(0, limitMs - waits.ms),
+  );
+  try {
+    return await wait(signal === undefined ? timer.signal : AbortSignal.any([signal, timer.signal]));
+  } catch (error) {
+    if (!timer.signal.aborted || signal?.aborted === true) {
+      throw error;
+    }
+    throw new Refusal(
+      `Nothing ran: this call waited ${String(Math.round(limitMs / 1000))} s for engine slots, as long as its timeoutMs, and ${what()}. Call again when the machine is less busy, or give a longer timeoutMs to wait longer.`,
+    );
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 /** The wait is reported to the call's client as progress and counted into the answer's engine_slot_wait. */
 export async function slotForCall(signal: AbortSignal | undefined = callSignal()): Promise<CallSlot> {
   const slots = processSlots();
@@ -370,16 +412,22 @@ export async function slotForCall(signal: AbortSignal | undefined = callSignal()
   const waits = callSlotWaits();
   const began = Date.now();
   const wait = { blocked: false };
-  const lock = await slots.take(
+  const lock = await withinTheLimit(
+    waits,
     signal,
-    progress === undefined
-      ? undefined
-      : (waitedMs) => {
-          progress(waitedMs / 1000, slotWaitSaid(waitedMs, slots.count, slots.directory));
+    () => `${slotsSaid(slots.count, slots.directory)} stayed in use`,
+    async (limited) =>
+      await slots.take(
+        limited,
+        progress === undefined
+          ? undefined
+          : (waitedMs) => {
+              progress(waitedMs / 1000, slotWaitSaid(waitedMs, slots.count, slots.directory));
+            },
+        () => {
+          wait.blocked = true;
         },
-    () => {
-      wait.blocked = true;
-    },
+      ),
   );
   if (waits !== undefined && wait.blocked) {
     waits.ms += Date.now() - began;
@@ -514,6 +562,30 @@ function projectNamed(project: string | undefined): string {
   return project === undefined ? 'no project' : `the project ${project}`;
 }
 
+/** Answers when the wait was last said. */
+function saidProjectWait(
+  began: number,
+  said: number,
+  project: string | undefined,
+  progress: CallProgressFn | undefined,
+): number {
+  const now = Date.now();
+  if (progress !== undefined && now - said >= WAIT_SAID_MS) {
+    progress((now - began) / 1000, projectWaitSaid(now - began, project));
+    return now;
+  }
+  if (
+    progress === undefined &&
+    saidTo !== undefined &&
+    now - began >= COMMAND_WAIT_SAID_MS &&
+    now - said >= WAIT_SAID_MS
+  ) {
+    saidTo(projectWaitSaid(now - began, project));
+    return now;
+  }
+  return said;
+}
+
 /** A call that waits is told so as a slot wait is, and its answer's engine_slot_wait counts the wait. */
 async function inTheProjectsTurn<T>(body: () => Promise<T>, project: string | undefined): Promise<T> {
   const path = projectLockOf(project);
@@ -523,26 +595,26 @@ async function inTheProjectsTurn<T>(body: () => Promise<T>, project: string | un
   const waits = callSlotWaits();
   const began = Date.now();
   let blocked = false;
-  let said = Number.NEGATIVE_INFINITY;
   let lock = tryOsLock(path);
-  while (lock === null) {
-    signal?.throwIfAborted();
+  if (lock === null) {
     blocked = true;
-    const now = Date.now();
-    if (progress !== undefined && now - said >= WAIT_SAID_MS) {
-      said = now;
-      progress((now - began) / 1000, projectWaitSaid(now - began, project));
-    } else if (
-      progress === undefined &&
-      saidTo !== undefined &&
-      now - began >= COMMAND_WAIT_SAID_MS &&
-      now - said >= WAIT_SAID_MS
-    ) {
-      said = now;
-      saidTo(projectWaitSaid(now - began, project));
-    }
-    await delay(PROJECT_LOOK_MS);
-    lock = tryOsLock(path);
+    lock = await withinTheLimit(
+      waits,
+      signal,
+      () => `another engine of ${projectNamed(project)} kept running`,
+      async (limited) => {
+        let said = Number.NEGATIVE_INFINITY;
+        for (;;) {
+          limited?.throwIfAborted();
+          said = saidProjectWait(began, said, project, progress);
+          await delay(PROJECT_LOOK_MS);
+          const got = tryOsLock(path);
+          if (got !== null) {
+            return got;
+          }
+        }
+      },
+    );
   }
   if (waits !== undefined && blocked) {
     waits.ms += Date.now() - began;
@@ -552,19 +624,28 @@ async function inTheProjectsTurn<T>(body: () => Promise<T>, project: string | un
   try {
     const poolBegan = Date.now();
     const pooled = { blocked: false };
-    const place = await pool.take(
+    const place = await withinTheLimit(
+      waits,
       signal,
-      (waitedMs) => {
-        const line = slotlessWaitSaid(waitedMs, pool.count);
-        if (progress !== undefined) {
-          progress(waitedMs / 1000, line);
-        } else if (waitedMs >= COMMAND_WAIT_SAID_MS) {
-          saidTo?.(line);
-        }
-      },
-      () => {
-        pooled.blocked = true;
-      },
+      () =>
+        pool.count === 1
+          ? 'the one short-step engine place on this machine stayed in use'
+          : `all ${String(pool.count)} short-step engine places on this machine stayed in use`,
+      async (limited) =>
+        await pool.take(
+          limited,
+          (waitedMs) => {
+            const line = slotlessWaitSaid(waitedMs, pool.count);
+            if (progress !== undefined) {
+              progress(waitedMs / 1000, line);
+            } else if (waitedMs >= COMMAND_WAIT_SAID_MS) {
+              saidTo?.(line);
+            }
+          },
+          () => {
+            pooled.blocked = true;
+          },
+        ),
     );
     if (waits !== undefined && pooled.blocked) {
       waits.ms += Date.now() - poolBegan;

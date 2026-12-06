@@ -5,7 +5,7 @@ import { existsSync, readdirSync, readFileSync, rmdirSync, writeFileSync } from 
 import { basename, dirname, join } from 'node:path';
 import { answerJson, type ToolResponse } from '../answer-json.js';
 import { autoloadNotCompiled, scriptsAutoloaded } from '../autoload-failure.js';
-import { callProgress, callSignal } from '../call-signal.js';
+import { callProgress, callSignal, limitSlotWaits } from '../call-signal.js';
 import { type CutTestRun, cutTestRunNote, keepCutTestRunAsync, takeCutTestRun } from '../cut-test-run.js';
 import {
   desktopBoxEnding,
@@ -609,6 +609,7 @@ function reportTestProgress(log: GameLog, tally: TestRunTally): NodeJS.Timeout |
  * The run before it that a client cut off is taken only by a call still being waited on.
  */
 export async function handleRunTests(server: GodotServer, given: OperationParams): Promise<ToolResponse> {
+  limitSlotWaits(readPositiveNumber(given, 'timeoutMs') ?? TEST_TIMEOUT_MS);
   const project = checkedProject(server, given);
   if (!project.ok) {
     return project.response;
