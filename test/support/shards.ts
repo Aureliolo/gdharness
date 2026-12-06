@@ -108,7 +108,7 @@ export const REGRESSION_SECONDS: Readonly<Record<string, number>> = {
   testANullTakesAMetadataEntryOff: 24,
   testATestRunStartsEveryEngineWithTheEngineArgsItIsGiven: 24,
   testAWatchRecordsAPropertyEveryFrame: 24,
-  testProjectTestDoesNotSeedFromAnotherEngineBuild: 24,
+  testProjectTestOnACopyOfTheEngineStartsWithTheKeptCache: 24,
   testTwoWritesToOneSceneAtOnceBothLand: 24,
   testAnEngineGdharnessStartsCanHaveItsCrashReported: 23,
   testAReleaseExportLeavesGdharnessOut: 23,

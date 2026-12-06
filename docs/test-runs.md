@@ -120,7 +120,8 @@ Each engine gets a `user://` of its own, so a game's saves stay apart from the p
 its shader cache there, in `user://shader_cache`, and the Vulkan driver's pipeline cache in
 `user://vulkan/pipelines.*.cache`. The editor's `.editor.cache` file is left out. Each engine starts
 with the caches the project's last run left, when the same engine build made them, so a drawing suite
-does not build every shader and pipeline again. The largest shader cache a run leaves is kept in
+does not build every shader and pipeline again. The build is the engine file's bytes, so a checkout
+that carries its own copy of the same Godot gets the seed too. The largest shader cache a run leaves is kept in
 gdharness's cache folder, one per project identity: the name and user folder settings the engine
 picks `user://` by. Two checkouts of one game, such as a fresh temporary folder each night, share one
 cache. A project whose `project.godot` cannot be read is kept by its path. Each pipeline file is kept
