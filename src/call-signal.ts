@@ -13,6 +13,16 @@ export type CallProgress = (progress: number, message: string) => void;
 export interface SlotWaits {
   ms: number;
   said: ((waitedMs: number) => string) | undefined;
+  /** The most the call's waits may take in all. Unset waits without limit, as a command that prints its waits does. */
+  limitMs?: number;
+}
+
+/** Bounds the waits of the call being answered, which stay unbounded for a call that never sets it. */
+export function limitSlotWaits(limitMs: number): void {
+  const waits = current.getStore()?.slotWaits;
+  if (waits !== undefined) {
+    waits.limitMs = limitMs;
+  }
 }
 
 /**

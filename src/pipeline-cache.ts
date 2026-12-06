@@ -145,14 +145,27 @@ function findCache(user: string, folder: string, depth: number): string | null {
   return null;
 }
 
-function bytesIn(folder: string): number {
-  let total = 0;
+/** Every file under [param folder] by its path there, with forward slashes, and its size. */
+function listing(folder: string): Map<string, number> {
+  const sizes = new Map<string, number>();
   for (const entry of readdirSync(folder, { withFileTypes: true, recursive: true })) {
     if (entry.isFile()) {
-      total += statSync(join(entry.parentPath, entry.name)).size;
+      const path = join(entry.parentPath, entry.name);
+      sizes.set(relative(folder, path).split(sep).join('/'), statSync(path).size);
     }
   }
-  return total;
+  return sizes;
+}
+
+function bytesIn(sizes: ReadonlyMap<string, number>): number {
+  return [...sizes.values()].reduce((total, size) => total + size, 0);
+}
+
+function gather(from: string, into: string, paths: readonly string[]): void {
+  for (const path of paths) {
+    mkdirSync(dirname(join(into, path)), { recursive: true });
+    cpSync(join(from, path), join(into, path));
+  }
 }
 
 interface Kept {
@@ -292,8 +305,8 @@ export type SeededFiles = Readonly<Record<string, Stamp>>;
 
 /**
  * Keeps the pipeline cache a run left in [param user] for the next run of [param projectPath]. It
- * replaces the kept one when another engine build made that, and otherwise as [function settled]
- * says. Caches nothing has seeded or kept for a month go at the same time.
+ * replaces the kept one when another engine build made that, and otherwise adds to it as
+ * [function settled] says. Caches nothing has seeded or kept for a month go at the same time.
  */
 export async function keepPipelineCache(
   user: string,
@@ -319,7 +332,8 @@ export async function keepPipelineCache(
       const now = stampOf(join(vulkan, file));
       return was === undefined || now === null || was[0] !== now[0] || was[1] !== now[1];
     });
-    const bytes = bytesIn(left);
+    const shaders = listing(left);
+    const bytes = bytesIn(shaders);
     if (bytes === 0 && all.length === 0) {
       return;
     }
@@ -331,25 +345,24 @@ export async function keepPipelineCache(
       layout: layoutOf(projectPath),
     };
     // Decided before anything is copied or locked, since most runs are seeded and add nothing.
-    const verdict = judge(kept, made, files, vulkan);
-    if (!verdict.whole && !verdict.shaders && !verdict.changed) {
+    const verdict = judge(kept, made, files, vulkan, shaders);
+    if (!verdict.whole && verdict.add.length === 0 && !verdict.changed) {
       return;
     }
     // Built beside the kept one and swapped in whole, so a seeding run copies the old or the new,
     // never half of each.
     const building = `${kept}.${process.pid}.${Date.now()}`;
     mkdirSync(building, { recursive: true });
-    if (verdict.shaders) {
-      cpSync(left, join(building, NAME), { recursive: true });
-    }
+    gather(left, join(building, ADDED), verdict.add);
     for (const file of files) {
       mkdirSync(join(building, PIPELINES), { recursive: true });
       copy(join(vulkan, file), join(building, PIPELINES, file));
     }
     // The copy takes a while and runs go side by side, so the kept one is judged again under the
-    // lock: a smaller shader cache finishing last would otherwise replace a larger one.
+    // lock: a run that finished meanwhile may have added the same files or replaced the set.
     const swapped = await underLock(`${kept}.lock`, () => {
-      if (!settled(kept, building, made, { files, all, left, vulkan, copy })) {
+      const run = { files, all, left, vulkan, copy, shaders, complete: verdict.whole };
+      if (!settled(kept, building, made, run)) {
         return false;
       }
       rmSync(kept, { recursive: true, force: true });
@@ -377,19 +390,30 @@ function sameFile(a: string, b: string): boolean {
   }
 }
 
+/** Where a keep gathers the shader files it adds, beside the kept set's own folder. */
+const ADDED = 'added';
+
 interface Verdict {
   /** The kept set is another engine build's, or under another folder name, or gone: replace it. */
   readonly whole: boolean;
-  readonly shaders: boolean;
+  /** The shader files, by path, the kept set lacks or holds at another size. */
+  readonly add: readonly string[];
   readonly changed: boolean;
 }
 
 /**
- * What a run adds to the set kept in [param kept]. The shader cache counts only when larger, since
- * a one-suite run builds fewer. A pipeline file counts when it differs from the kept one of its
- * name, since an engine that refuses a seeded file writes a smaller valid one.
+ * What a run adds to the set kept in [param kept]. Every shader file the kept set lacks counts, so
+ * runs of different suites leave the union, and one the kept set holds at another size is the run's
+ * copy, since its engine ended normally. A pipeline file counts when it differs from the kept one of
+ * its name, since an engine that refuses a seeded file writes a smaller valid one.
  */
-function judge(kept: string, made: Kept, files: readonly string[], vulkan: string): Verdict {
+function judge(
+  kept: string,
+  made: Kept,
+  files: readonly string[],
+  vulkan: string,
+  shaders: ReadonlyMap<string, number>,
+): Verdict {
   const record = keptRecord(kept);
   if (
     record === null ||
@@ -397,11 +421,12 @@ function judge(kept: string, made: Kept, files: readonly string[], vulkan: strin
     record.layout !== made.layout ||
     !existsSync(join(kept, NAME))
   ) {
-    return { whole: true, shaders: true, changed: true };
+    return { whole: true, add: [...shaders.keys()], changed: true };
   }
+  const have = listing(join(kept, NAME));
   return {
     whole: false,
-    shaders: made.bytes > record.bytes,
+    add: [...shaders].filter(([path, size]) => have.get(path) !== size).map(([path]) => path),
     changed: files.some((file) => !sameFile(join(kept, PIPELINES, file), join(vulkan, file))),
   };
 }
@@ -412,22 +437,29 @@ interface Run {
   readonly left: string;
   readonly vulkan: string;
   readonly copy: CopyFile;
+  readonly shaders: ReadonlyMap<string, number>;
+  /** The files gathered beside the building set are the whole shader cache. */
+  readonly complete: boolean;
 }
 
 /**
  * Judges again with the lock held and makes [param building] what replaces [param kept]. Answers
- * false when the kept set needs no change. A pipeline file the run's engine did not write stays as
- * kept.
+ * false when the kept set needs no change. Only the shader files the kept set gained meanwhile are
+ * copied here. A pipeline file the run's engine did not write stays as kept.
  */
 function settled(kept: string, building: string, made: Kept, run: Run): boolean {
-  const verdict = judge(kept, made, run.files, run.vulkan);
-  if (!verdict.whole && !verdict.shaders && !verdict.changed) {
+  const verdict = judge(kept, made, run.files, run.vulkan, run.shaders);
+  if (!verdict.whole && verdict.add.length === 0 && !verdict.changed) {
     return false;
   }
-  if (verdict.shaders && !existsSync(join(building, NAME))) {
-    cpSync(run.left, join(building, NAME), { recursive: true });
-  }
+  const added = join(building, ADDED);
   if (verdict.whole) {
+    if (run.complete) {
+      renameSync(added, join(building, NAME));
+    } else {
+      rmSync(added, { recursive: true, force: true });
+      cpSync(run.left, join(building, NAME), { recursive: true });
+    }
     for (const file of run.all.filter((name) => !run.files.includes(name))) {
       mkdirSync(join(building, PIPELINES), { recursive: true });
       run.copy(join(run.vulkan, file), join(building, PIPELINES, file));
@@ -435,10 +467,17 @@ function settled(kept: string, building: string, made: Kept, run: Run): boolean 
     writeFileSync(join(building, RECORD), JSON.stringify(made));
     return true;
   }
-  if (!verdict.shaders) {
-    rmSync(join(building, NAME), { recursive: true, force: true });
-    renameSync(join(kept, NAME), join(building, NAME));
+  const shaders = join(building, NAME);
+  renameSync(join(kept, NAME), shaders);
+  for (const path of verdict.add) {
+    mkdirSync(dirname(join(shaders, path)), { recursive: true });
+    if (existsSync(join(added, path))) {
+      renameSync(join(added, path), join(shaders, path));
+    } else {
+      cpSync(join(run.left, path), join(shaders, path));
+    }
   }
+  rmSync(added, { recursive: true, force: true });
   for (const file of pipelineFilesIn(join(kept, PIPELINES))) {
     if (!run.files.includes(file)) {
       mkdirSync(join(building, PIPELINES), { recursive: true });
@@ -446,8 +485,10 @@ function settled(kept: string, building: string, made: Kept, run: Run): boolean 
     }
   }
   const record = keptRecord(kept);
-  const { where, bytes } = verdict.shaders || record === null ? made : record;
-  writeFileSync(join(building, RECORD), JSON.stringify({ ...made, where, bytes }));
+  writeFileSync(
+    join(building, RECORD),
+    JSON.stringify({ ...made, where: record?.where ?? made.where, bytes: bytesIn(listing(shaders)) }),
+  );
   return true;
 }
 

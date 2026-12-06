@@ -123,8 +123,10 @@ with the caches the project's last run left, when the same engine build made the
 suite does not build every shader and pipeline again. The build is the engine file's bytes, so a
 checkout that carries its own copy of the same Godot gets the seed too. Each release whose record
 reads differently keeps a set of its own, so a gate trying a newer release beside builders on an
-older one does not undo either. The largest shader cache a run leaves is kept in gdharness's cache
-folder, one per project identity: the name and user folder settings the engine picks `user://` by.
+older one does not undo either. The shader files of every run are kept in gdharness's cache
+folder as a union: a run adds each shader file the kept set lacks, and a
+file both hold at different sizes is the run's copy. There is one set per project identity: the name
+and user folder settings the engine picks `user://` by.
 Two checkouts of one game, such as a fresh temporary folder each night, share one cache. A project
 whose `project.godot` cannot be read is kept by its path. Each pipeline file is kept by name, and a
 file the run's engine wrote replaces the kept one of that name whenever the bytes differ, since an
@@ -774,6 +776,13 @@ block. It holds `waitedMs` and a note saying that every slot was in use when it 
 `editor_run start` waits for a slot for its `runtimeWaitMs` or a minute, whichever is longer. When
 every slot stays in use that long, it starts nothing and answers so, since a client may show no
 progress. Its wait for the game to announce counts from the slot.
+
+`project_test` and `editor_run check` wait for a slot at most as long as their `timeoutMs`,
+counted over all the call's waits together: the class rebuild's slot, the import's project lock
+and place, and the test engine's slot. Past it they start nothing more and answer that nothing
+ran, with the seconds waited, the count and the directory, and that a longer `timeoutMs` waits
+longer. The engine's own limit still counts from its start, and an engine already running is
+never cut by this. Other tools and the commands wait without limit.
 
 `gdharness test` and `gdharness spread` print a line once the wait passes 2 seconds, and again
 every 20 seconds while it lasts. It is one line however many of its engines are waiting. Every

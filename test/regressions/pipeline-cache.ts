@@ -11,12 +11,13 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  statSync,
   symlinkSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { watchedEngine } from '../../src/engine-launch.js';
 import { ownStart } from '../../src/file-lock.js';
 import { keepPipelineCache, seedPipelineCache } from '../../src/pipeline-cache.js';
@@ -32,7 +33,7 @@ import { sweep } from '../support/sweep.js';
 /**
  * The pipeline cache one run leaves in its user:// is handed to the next run of the same project on
  * the same engine build, so a drawing suite does not rebuild it cold. A run that built fewer
- * pipelines leaves the kept cache alone.
+ * files than the kept cache holds adds nothing to it.
  */
 export async function testAPipelineCacheIsCarriedToTheNextRun(): Promise<void> {
   const scratch = mkdtempSync(join(tmpdir(), 'gdharness-pipelines-'));
@@ -77,17 +78,22 @@ export async function testAPipelineCacheIsCarriedToTheNextRun(): Promise<void> {
     const headless = await run('headless', null);
     rmSync(join(headless, where), { recursive: true, force: true });
     await keepPipelineCache(headless, project, godot, home);
-    const fewer = await run('fewer', 40);
-    await keepPipelineCache(fewer, project, godot, home);
     const third = join(scratch, 'third', 'user');
     await seedPipelineCache(third, project, godot, home);
-    assert.equal(cached(third)?.length, 100, 'a run with no cache or a smaller one leaves the kept cache');
+    assert.equal(cached(third)?.length, 100, 'a run with no cache leaves the kept cache');
+
+    // The same file at another size is the run's copy, whichever is larger.
+    const fewer = await run('fewer', 40);
+    await keepPipelineCache(fewer, project, godot, home);
+    const smaller = join(scratch, 'smaller', 'user');
+    await seedPipelineCache(smaller, project, godot, home);
+    assert.equal(cached(smaller)?.length, 40, 'a file at another size is the run copy');
 
     const more = await run('more', 200);
     await keepPipelineCache(more, project, godot, home);
     const fourth = join(scratch, 'fourth', 'user');
     await seedPipelineCache(fourth, project, godot, home);
-    assert.equal(cached(fourth)?.length, 200, 'a run that built more pipelines replaces it');
+    assert.equal(cached(fourth)?.length, 200, 'a run that built more replaces it');
 
     const elsewhere = join(scratch, 'elsewhere', 'user');
     await seedPipelineCache(elsewhere, project, other, home);
@@ -287,8 +293,7 @@ export async function testARunWithNoVulkanFolderKeepsTheShaderCacheAlone(): Prom
 }
 
 /**
- * A run whose engine kept no pipeline file leaves the kept one alone, whether its shader cache is
- * smaller than the kept one or larger and replaces it.
+ * A run whose engine kept no pipeline file leaves the kept one alone, whatever its shader files do.
  */
 export async function testARunWithoutAPipelineFileLeavesTheKeptOne(): Promise<void> {
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-vulkan-'));
@@ -365,8 +370,7 @@ export async function testAGrownShaderCacheIsKeptBesideAnUnchangedPipelineFile()
 
 /**
  * A pipeline file that differs from the kept one of its name replaces it whatever its size, since an
- * engine that refuses a seeded file after a driver update writes a smaller valid one. The shader
- * cache, smaller in that run, stays as kept.
+ * engine that refuses a seeded file after a driver update writes a smaller valid one.
  */
 export async function testASmallerDifferingPipelineFileReplacesTheKeptOne(): Promise<void> {
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-vulkan-'));
@@ -401,8 +405,8 @@ export async function testASmallerDifferingPipelineFileReplacesTheKeptOne(): Pro
     assert.equal(seeded[other]?.toString(), 'mobile', 'a file the run has none of stays');
     assert.equal(
       readFileSync(join(next, 'Godot', 'app_userdata', 'Game', 'shader_cache', 'a.bin'), 'utf8').length,
-      100,
-      'the smaller shader cache does not replace the kept one',
+      40,
+      'the shader file at another size is the run copy',
     );
   } finally {
     rmSync(scratch, { recursive: true, force: true });
@@ -1379,5 +1383,118 @@ export async function testProjectTestRunsAtOnceEachSeedFromTheKeptCache(): Promi
     }, rig.env);
   } finally {
     sweep(rig.root);
+  }
+}
+
+/** A shader file of the run's cache under the Game user folder, with its own bytes. */
+function shaderRunIn(folder: string, files: Readonly<Record<string, string>>): string {
+  const cache = join(folder, 'user', 'Godot', 'app_userdata', 'Game', 'shader_cache');
+  for (const [name, bytes] of Object.entries(files)) {
+    mkdirSync(dirname(join(cache, name)), { recursive: true });
+    writeFileSync(join(cache, name), bytes);
+  }
+  return join(folder, 'user');
+}
+
+async function shadersSeededFor(
+  scratch: string,
+  name: string,
+  project: string,
+  godot: string,
+  home: string,
+): Promise<Record<string, string>> {
+  const user = join(scratch, name, 'user');
+  await seedPipelineCache(user, project, godot, home);
+  const cache = join(user, 'Godot', 'app_userdata', 'Game', 'shader_cache');
+  return Object.fromEntries(
+    readdirSync(cache, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => [
+        relative(cache, join(entry.parentPath, entry.name)).split(sep).join('/'),
+        readFileSync(join(entry.parentPath, entry.name), 'utf8'),
+      ]),
+  );
+}
+
+/** Runs of different suites leave the union of their shader files, the smaller run's included. */
+export async function testTheKeptShaderCacheIsTheUnionOfEveryRunsFiles(): Promise<void> {
+  const { scratch, home, project, godot } = pipelineScratch();
+  try {
+    await keepPipelineCache(
+      shaderRunIn(join(scratch, 'one'), { 'a/one.bin': 'aaaa', 'b.bin': 'bb' }),
+      project,
+      godot,
+      home,
+    );
+    await keepPipelineCache(shaderRunIn(join(scratch, 'two'), { 'c/two.bin': 'c' }), project, godot, home);
+    assert.deepEqual(await shadersSeededFor(scratch, 'next', project, godot, home), {
+      'a/one.bin': 'aaaa',
+      'b.bin': 'bb',
+      'c/two.bin': 'c',
+    });
+    const [key] = readdirSync(join(home, 'pipeline-caches'));
+    const record: unknown = JSON.parse(
+      readFileSync(join(home, 'pipeline-caches', key ?? '', 'kept.json'), 'utf8'),
+    );
+    assert.equal(get(record, 'bytes'), 7, 'the record weighs the union');
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+/** A run whose files the kept set holds already changes neither the record nor the files. */
+export async function testARunWithNothingNewLeavesTheKeptShaderCacheUntouched(): Promise<void> {
+  const { scratch, home, project, godot } = pipelineScratch();
+  try {
+    await keepPipelineCache(
+      shaderRunIn(join(scratch, 'one'), { 'a.bin': 'aaaa', 'b.bin': 'bb' }),
+      project,
+      godot,
+      home,
+    );
+    const [key] = readdirSync(join(home, 'pipeline-caches'));
+    const folder = join(home, 'pipeline-caches', key ?? '');
+    const old = new Date(Date.now() - 86_400_000);
+    utimesSync(join(folder, 'kept.json'), old, old);
+    utimesSync(join(folder, 'shader_cache', 'a.bin'), old, old);
+    const before = readFileSync(join(folder, 'kept.json'), 'utf8');
+    // Whatever the bytes, a file at the kept size is the kept copy.
+    await keepPipelineCache(shaderRunIn(join(scratch, 'two'), { 'a.bin': 'zzzz' }), project, godot, home);
+    assert.equal(readFileSync(join(folder, 'kept.json'), 'utf8'), before);
+    assert.equal(
+      Math.round(statSync(join(folder, 'kept.json')).mtimeMs),
+      Math.round(old.getTime()),
+      'record untouched',
+    );
+    assert.equal(
+      Math.round(statSync(join(folder, 'shader_cache', 'a.bin')).mtimeMs),
+      Math.round(old.getTime()),
+    );
+    assert.deepEqual(await shadersSeededFor(scratch, 'next', project, godot, home), {
+      'a.bin': 'aaaa',
+      'b.bin': 'bb',
+    });
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+/** A file both hold at different sizes is the run's copy, and the kept files beside it stay. */
+export async function testAShaderFileAtAnotherSizeIsTheRunsCopy(): Promise<void> {
+  const { scratch, home, project, godot } = pipelineScratch();
+  try {
+    await keepPipelineCache(
+      shaderRunIn(join(scratch, 'one'), { 'a.bin': 'aaaa', 'b.bin': 'bb' }),
+      project,
+      godot,
+      home,
+    );
+    await keepPipelineCache(shaderRunIn(join(scratch, 'two'), { 'a.bin': 'NEW' }), project, godot, home);
+    assert.deepEqual(await shadersSeededFor(scratch, 'next', project, godot, home), {
+      'a.bin': 'NEW',
+      'b.bin': 'bb',
+    });
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
   }
 }

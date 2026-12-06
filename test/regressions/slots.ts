@@ -2356,3 +2356,95 @@ export async function testScriptDiagnosticsHoldsNoSlotWhileTheEditorScans(): Pro
     sweep(slots);
   }
 }
+
+/** A call's wait for engine slots, run by a program of its own: it prints what it ran and how long it waited. */
+function waitingCall(limitMs: number | null, slotless: boolean): string {
+  const callModule = JSON.stringify(pathToFileURL(resolve('src', 'call-signal.ts')).href);
+  return [
+    `const call = await import(${callModule});`,
+    'const began = Date.now();',
+    'const seconds = () => ((Date.now() - began) / 1000).toFixed(1);',
+    'try {',
+    '  await call.withCallSignal(undefined, async () => {',
+    limitMs === null ? '' : `    call.limitSlotWaits(${String(limitMs)});`,
+    `    await slots.inASlot(async () => { console.log('ran ' + seconds()); }, project, ${String(slotless)});`,
+    '  }, undefined, undefined, { ms: 0, said: undefined });',
+    '} catch (error) {',
+    "  console.log('refused ' + seconds() + ' ' + error.message);",
+    '}',
+    'await new Promise((done) => setTimeout(done, 4000));',
+  ].join('\n');
+}
+
+const SLOT_WAIT_ADVICE =
+  'Call again when the machine is less busy, or give a longer timeoutMs to wait longer.';
+
+/** A call with a limit stops waiting for a held slot at the limit, answers what happened and takes no slot afterwards. */
+export async function testACallWaitsForSlotsNoLongerThanItsTimeoutMs(): Promise<void> {
+  await onAFullMachine(async (machine) => {
+    const printed = sayingOf(machine.program(waitingCall(3000, false)));
+    assert.ok(await untilTrue(() => /^refused /mu.test(printed.text()), 20_000), printed.text());
+    const refused = /^refused (\d+\.\d) (.*)$/mu.exec(printed.text());
+    assert.ok(refused !== null, printed.text());
+    assert.ok(
+      Number(refused[1]) >= 2.9 && Number(refused[1]) < 6,
+      `ended near the limit: ${refused[1] ?? ''} s`,
+    );
+    assert.equal(
+      refused[2],
+      `Nothing ran: this call waited 3 s for engine slots, as long as its timeoutMs, and the one engine slot on this machine (${machine.directory}) stayed in use. ${SLOT_WAIT_ADVICE}`,
+    );
+    machine.holder.releaseAll();
+    await delay(1500);
+    assert.ok(!/^ran /mu.test(printed.text()), `it started nothing once a slot freed: ${printed.text()}`);
+    assert.notEqual(machine.holder.takeFree(), null, 'and holds no slot');
+  });
+}
+
+/** The limit is over all the waits of the call: time spent behind the project's lock is gone from what its place may wait. */
+export async function testTheLimitCountsTheWaitForTheProjectsLockToo(): Promise<void> {
+  await onAFullMachine(async (machine) => {
+    const lock = projectLockOf(machine.project, machine.directory);
+    mkdirSync(dirname(lock), { recursive: true });
+    const held = tryOsLock(lock);
+    assert.ok(held !== null, 'the test holds the project lock');
+    mkdirSync(join(machine.directory, SLOTLESS_FOLDER), { recursive: true });
+    writeFileSync(join(machine.directory, SLOTLESS_FOLDER, 'count'), '1');
+    const places = new EngineSlots(join(machine.directory, SLOTLESS_FOLDER), 1);
+    try {
+      assert.notEqual(places.takeFree(), null, 'the only short-step place is held');
+      const printed = sayingOf(machine.program(waitingCall(3000, true)));
+      await delay(1500);
+      held.release();
+      assert.ok(await untilTrue(() => /^refused /mu.test(printed.text()), 20_000), printed.text());
+      const refused = /^refused (\d+\.\d) (.*)$/mu.exec(printed.text());
+      assert.ok(refused !== null, printed.text());
+      assert.ok(
+        Number(refused[1]) >= 2.9 && Number(refused[1]) < 4.3,
+        `the place got only the rest of the limit: ${refused[1] ?? ''} s`,
+      );
+      assert.equal(
+        refused[2],
+        `Nothing ran: this call waited 3 s for engine slots, as long as its timeoutMs, and the one short-step engine place on this machine stayed in use. ${SLOT_WAIT_ADVICE}`,
+      );
+    } finally {
+      held.release();
+      places.releaseAll();
+    }
+  });
+}
+
+/** A call with no limit, as a command's is, waits until a slot is given back. */
+export async function testACallWithoutALimitWaitsUntilASlotFrees(): Promise<void> {
+  await onAFullMachine(async (machine) => {
+    const printed = sayingOf(machine.program(waitingCall(null, false)));
+    await delay(4000);
+    assert.ok(
+      !/^(ran|refused) /mu.test(printed.text()),
+      `still waiting past a limit's length: ${printed.text()}`,
+    );
+    machine.holder.releaseAll();
+    assert.ok(await untilTrue(() => /^ran /mu.test(printed.text()), 20_000), printed.text());
+    assert.ok(!/^refused /mu.test(printed.text()), printed.text());
+  });
+}

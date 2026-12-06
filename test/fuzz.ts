@@ -1496,12 +1496,12 @@ function aPlanDependsOnItsUnitsAlone(): void {
   );
 }
 
-/** Runs that finish together each keep their cache, and the larger one stays whichever process swaps last. */
+/** Runs that finish together each keep their cache, and the union of their files stays whichever process swaps last. */
 async function theLargerKeptCacheSurvivesConcurrentKeeps(): Promise<void> {
   const child = resolve(import.meta.dir, 'support', 'keep-cache.ts');
   await fc.assert(
     fc.asyncProperty(
-      // At least two files each, so every keep is larger than the first and takes the lock: a keep
+      // At least two files each, so every keep adds to the first and takes the lock: a keep
       // with nothing to add never looks at it, and the dead keep's lock would rightly stay.
       fc.array(fc.integer({ min: 2, max: 80 }), { minLength: 2, maxLength: 4 }),
       async (counts) => {

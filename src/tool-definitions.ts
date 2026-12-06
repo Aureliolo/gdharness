@@ -955,7 +955,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       'A case declared in a suite that passed and that gdUnit4 never ran comes back under testsNotRun. A row it skipped for data that does not fit the case comes back under rowsMismatched. A case it cannot run as declared (a parameter nothing fills, or a fuzzer after a setting) comes back under casesUnrunnable. A case, row or suite skipped with do_skip never ran and comes back under casesSkipped, with the skip_reason it was given. Each has the reason gdUnit4 wrote in its report, as written. A suite skipped whole is listed case by case.',
       'A case that failed and then passed on a retry, with the flaky check of gdUnit4 on, keeps the failure gdUnit4 wrote into its report, so the case and the run are failed. A suite asked for that never started or never finished fails the run too, named in the verdict.',
       'An ignore entry that named a case which ran all the same comes back under ignoreNotApplied, with the form that would have left the case out. Every case the list left out comes back under ignored as suite_name:test_name, and every row as suite_name:test_name:N. An entry naming no suite, case or row under path comes back under ignoreUnmatched.',
-      'A run killed at the limit answers timedOut and silentForMs, how long it had printed nothing. It is called hung only when that was half the limit, or thirty seconds of a longer one. Otherwise it was still running and wants a longer timeoutMs or a narrower path. The limit is counted from the engine starting, and the class rebuild and any import before it are outside it, though tookMs counts them.',
+      'A run killed at the limit answers timedOut and silentForMs, how long it had printed nothing. It is called hung only when that was half the limit, or thirty seconds of a longer one. Otherwise it was still running and wants a longer timeoutMs or a narrower path. The limit is counted from the engine starting, and the class rebuild and any import before it are outside it, though tookMs counts them. Waits for engine slots share the limit, and past it nothing runs and the call says so.',
       'With failFast the counts cover only what ran, and notRun counts the cases left. printed holds the lines matched, ignoring case, in the text and the backtrace, at most 200, the newest kept. printedOmitted counts the rest.',
     ].join('\n\n'),
     parameters: {
@@ -976,12 +976,12 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
         type: 'array',
         items: { type: 'string' },
         description:
-          'Run only these cases of the suites under path: "test_name", or "suite:test_name" with suite the file name without .gd.',
+          'Only these cases of the suites under path: "test_name", or "suite:test_name" as in ignore.',
       },
       engineArgs: {
         type: 'array',
         items: { type: 'string' },
-        description: 'Engine flags, such as ["--verbose"].',
+        description: 'Engine flags, as ["--verbose"].',
       },
       failFast: {
         type: 'boolean',
@@ -991,12 +991,11 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
         type: 'integer',
         minimum: 1,
         description:
-          'How long the run may take before it is killed, counted from the engine starting. Default 600000.',
+          "How long the run may last from its engine's start before it is killed, and the longest slot wait. Default 600000.",
       },
       printed: {
         type: 'string',
-        description:
-          'Also answer with the lines the run printed that contain this, ignoring case, under printed.',
+        description: 'Answer under printed the lines the run printed containing this, ignoring case.',
       },
     },
     requires: ['projectPath'],
@@ -1956,7 +1955,8 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
         type: 'integer',
         minimum: 1,
         ops: ['check', 'wait'],
-        description: 'check: how long before the boot is called hung, default 60000. wait: default 600000.',
+        description:
+          'check: how long before the boot is called hung, and the longest slot wait, default 60000. wait: default 600000.',
       },
       profile: {
         type: 'boolean',

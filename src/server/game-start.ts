@@ -6,7 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { alive } from '../alive.js';
 import type { ToolResponse } from '../answer-json.js';
 import { MAIN_SCENE, readBootNoteAsync, waitSizedTo } from '../boot-note.js';
-import { callSignal } from '../call-signal.js';
+import { callSignal, limitSlotWaits } from '../call-signal.js';
 import { HIDDEN_DESKTOP } from '../desktop.js';
 import { runtimeAddonOfAnotherRelease } from '../editor-open.js';
 import { diedAtStartOf, startedUntilItRuns } from '../engine-run.js';
@@ -260,6 +260,9 @@ export async function handleRunProject(
   args: OperationParams,
   op: string,
 ): Promise<ToolResponse> {
+  if (op === 'check') {
+    limitSlotWaits(bootLimits(args).timeoutMs);
+  }
   const project = checkedProject(server, args);
   if (!project.ok) {
     return project.response;
