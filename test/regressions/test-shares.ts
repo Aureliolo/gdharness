@@ -382,6 +382,30 @@ export function testAnAccessibleSuiteHasAWindowedEngineOfItsOwn(): void {
   );
 }
 
+/** Windowed engines are spread over both kinds by their work, so neither kind's suites pile into one engine. */
+export function testWindowedEnginesAreSharedBetweenTheKindsByTheirWork(): void {
+  const units = [
+    { ...SHARE_UNIT('told', 100), windowed: true, accessible: true },
+    { ...SHARE_UNIT('book', 100), windowed: true, accessible: true },
+    ...Array.from({ length: 60 }, (_, at) => ({ ...SHARE_UNIT(`w${String(at)}`, 10), windowed: true })),
+  ];
+  const declared = new Map(units.map((unit) => [unit.suite, ['test_one']]));
+  const shares = new Shares(units, declared, 8, 3);
+  const drawn: [boolean, number][] = [];
+  for (let plan = shares.next(0); plan !== null; plan = shares.next(0)) {
+    drawn.push([plan.accessible, plan.suites.length]);
+  }
+  assert.deepEqual(
+    drawn,
+    [
+      [true, 2],
+      [false, 30],
+      [false, 30],
+    ],
+    'the small kind takes one engine, the large one two',
+  );
+}
+
 /** A reused engine's runner prints its share's compile time on a line of its own. */
 export function testTheCompileTimeOfAReusedShareIsReadFromTheRunnersLine(): void {
   const printed = readRun('gdharness timing: reused engine, compiled together 450 ms\n');

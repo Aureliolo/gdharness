@@ -921,16 +921,25 @@ export class Shares {
     return [...new Set(units.map((unit) => unit.suite))];
   }
 
-  /** The windowed units a share takes: the work left over the windowed engines still to hand out, never below the floor. */
+  /**
+   * The windowed units a share takes, all of one kind: that kind's work over its part of the windowed engines still to
+   * hand out, never below the floor. The kind's part follows its cost, leaving the other kind one engine at least.
+   */
   private windowedSplit(): { share: Unit[]; rest: Unit[] } {
     const [kind = [], other = []] = byAccessibility(this.windowed);
     const engines = Math.max(1, Math.min(this.windowedMost, this.lanes) - this.windowedHanded);
-    if (engines === 1) {
+    const costOf = (units: readonly Unit[]): number => units.reduce((sum, unit) => sum + unit.cost, 0);
+    const left = costOf(kind);
+    const all = left + costOf(other);
+    const mine =
+      other.length === 0
+        ? engines
+        : Math.min(engines - 1, Math.max(1, Math.round((engines * left) / Math.max(all, 1))));
+    if (mine <= 1) {
       return { share: kind, rest: other };
     }
-    const left = kind.reduce((sum, unit) => sum + unit.cost, 0);
     const floor = SHARE_FLOOR_STARTS * this.startSeconds();
-    const { share, rest } = Shares.cut(kind.toSorted(slowestFirst), Math.max(floor, left / engines));
+    const { share, rest } = Shares.cut(kind.toSorted(slowestFirst), Math.max(floor, left / mine));
     return { share, rest: [...rest, ...other] };
   }
 
