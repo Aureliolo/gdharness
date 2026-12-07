@@ -2454,7 +2454,7 @@ async function withATestRunOnAFullMachine(
   engine: string,
   setup: (project: string) => void,
   body: (
-    ask: () => Promise<{ note: string; json: unknown }>,
+    ask: (timeoutMs?: number) => Promise<{ note: string; json: unknown }>,
     slots: string,
     project: string,
     logFile: string,
@@ -2480,11 +2480,11 @@ async function withATestRunOnAFullMachine(
     });
     try {
       await server.initialize('regression-test');
-      const ask = async (): Promise<{ note: string; json: unknown }> => {
+      const ask = async (timeoutMs = 30_000): Promise<{ note: string; json: unknown }> => {
         const parts = contentOf(
           await server.request(
             'tools/call',
-            { name: 'project_test', arguments: { projectPath: project, path: 'tests', timeoutMs: 30_000 } },
+            { name: 'project_test', arguments: { projectPath: project, path: 'tests', timeoutMs } },
             120_000,
           ),
         );
@@ -2503,6 +2503,7 @@ async function withATestRunOnAFullMachine(
   }
 }
 
+const QUICK_SLOT_WAIT_MS = 2000;
 const TEST_ONE = 'func test_one() -> void:\n\tpass\n';
 
 /** What the run looks for before it starts gdUnit4, so a test call reaches its script check. */
@@ -2588,26 +2589,27 @@ export async function testScriptsFoundLoadingAreNotCheckedAgainUntilTheyChange()
       writeFileSync(join(project, 'tests', 'a_test.gd'), `extends GdUnitTestSuite\n\n\n${TEST_ONE}`);
     },
     async (ask, _slots, project, logFile) => {
+      // A call whose scripts load goes on to wait for the held slot, so it is given up on soon.
       const checks = (): number =>
         standInEntries(logFile).filter(
           (entry) => entry.event === 'start' && entry.operation === 'check_scripts',
         ).length;
-      const first = await ask();
+      const first = await ask(QUICK_SLOT_WAIT_MS);
       assert.equal(checks(), 1, `the first call checks the scripts: ${first.note}`);
-      await ask();
+      await ask(QUICK_SLOT_WAIT_MS);
       assert.equal(checks(), 1, 'an unchanged set that loaded is not checked again');
       writeFileSync(
         join(project, 'tests', 'a_test.gd'),
         `extends GdUnitTestSuite\n\n\nvar changed := 1\n\n\n${TEST_ONE}`,
       );
-      await ask();
+      await ask(QUICK_SLOT_WAIT_MS);
       assert.equal(checks(), 2, 'a changed script is checked again');
       writeFileSync(join(project, 'tests', 'broken_test.gd'), `extends GdUnitTestSuite\n\n\n${TEST_ONE}`);
-      const broken = await ask();
+      const broken = await ask(QUICK_SLOT_WAIT_MS);
       assert.equal(checks(), 3, 'and so is a new one');
       assert.match(broken.note, /res:\/\/tests\/broken_test\.gd:1 Parse Error: stand-in/, broken.note);
       assert.equal(get(broken.json, 'runStarted'), false);
-      await ask();
+      await ask(QUICK_SLOT_WAIT_MS);
       assert.equal(checks(), 4, 'a set that did not load is checked on every call');
     },
   );
