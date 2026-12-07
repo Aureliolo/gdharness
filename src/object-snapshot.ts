@@ -36,9 +36,8 @@ interface CountedClass {
 export interface SnapshotCounts {
   readonly classes: readonly CountedClass[];
   /**
-   * How many objects have a script with no file, such as an inner class's. The game names that
-   * script by an id alone, so they are counted under their engine class, as the editor's ObjectDB
-   * Profiler does.
+   * How many objects have a script with no file that no script in the snapshot declares as an inner
+   * class. They are counted under their engine class.
    */
   readonly unnamed: number;
   readonly bytes: number;
@@ -63,30 +62,106 @@ function hasKey(entries: Entries, key: string): boolean {
   return entries.some(([name]) => name === key);
 }
 
-function idOf(value: GodotValue | undefined): string | null {
-  if (value === null || value === undefined || typeof value !== 'object' || isList(value)) {
-    return null;
+/** An object id as the game sends it, unsigned. An object's own id comes signed, a reference to it unsigned. */
+function normalId(value: GodotValue | undefined): string | null {
+  let raw: unknown = value;
+  if (isRecordValue(value) && 'values' in value) {
+    raw = value.values[0];
   }
-  const first = value.kind === 'Object' && 'values' in value ? value.values[0] : undefined;
-  return typeof first === 'string' ? first : null;
+  if (typeof raw === 'number' || typeof raw === 'bigint' || typeof raw === 'string') {
+    try {
+      return BigInt.asUintN(64, BigInt(raw)).toString();
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function isRecordValue(
+  value: GodotValue | undefined,
+): value is Exclude<GodotValue, null | boolean | number | string | readonly GodotValue[]> {
+  return value !== null && value !== undefined && typeof value === 'object' && !isList(value);
+}
+
+function idOf(value: GodotValue | undefined): string | null {
+  return isRecordValue(value) && value.kind === 'Object' ? normalId(value) : null;
+}
+
+/** The value of the property [param name] in a property list, or undefined. */
+function propertyValue(properties: GodotValue | undefined, name: string): GodotValue | undefined {
+  const found = (isList(properties) ? properties : []).find((one) => isList(one) && one[0] === name);
+  return isList(found) ? found[5] : undefined;
 }
 
 /**
- * The path of the script a property list names, or null. A script without a file, such as an inner
- * class's, is sent as an object id, which names nothing on its own.
+ * The path of the script a property list names, or its object id when it has no file, as an inner
+ * class's has none.
  */
-function scriptOf(properties: GodotValue | undefined): { path: string | null; unnamed: boolean } {
-  for (const property of isList(properties) ? properties : []) {
-    if (isList(property) && property[0] === 'script') {
-      const value = property[5];
-      if (typeof value === 'string') {
-        return { path: value === '' ? null : value, unnamed: false };
-      }
-      const id = idOf(value);
-      return { path: null, unnamed: id !== null && id !== '0' };
+function scriptOf(properties: GodotValue | undefined): { path: string | null; id: string | null } {
+  const value = propertyValue(properties, 'script');
+  if (typeof value === 'string') {
+    return { path: value === '' ? null : value, id: null };
+  }
+  const id = idOf(value);
+  return { path: null, id: id === '0' ? null : id };
+}
+
+interface ScriptObject {
+  readonly path: string;
+  readonly inner: readonly (readonly [string, string])[];
+}
+
+/** The scripts a script's constants hold by object id, as constant name and id. */
+function scriptConstants(properties: readonly GodotValue[]): [string, string][] {
+  const held: [string, string][] = [];
+  for (const one of properties) {
+    const name = isList(one) && typeof one[0] === 'string' ? one[0] : '';
+    const child = isList(one) && name.startsWith('Constants/') ? idOf(one[5]) : null;
+    if (child !== null) {
+      held.push([name.slice('Constants/'.length), child]);
     }
   }
-  return { path: null, unnamed: false };
+  return held;
+}
+
+/** Every GDScript object of the snapshot by id, with the scripts its constants hold. */
+function scriptObjects(all: readonly GodotValue[]): Map<string, ScriptObject> {
+  const scripts = new Map<string, ScriptObject>();
+  for (let at = 1; at < all.length; at += 4) {
+    const properties = all[at + 2];
+    const id = normalId(all[at]);
+    if (all[at + 1] !== 'GDScript' || id === null || !isList(properties)) {
+      continue;
+    }
+    const path = propertyValue(properties, 'resource_path');
+    scripts.set(id, { path: typeof path === 'string' ? path : '', inner: scriptConstants(properties) });
+  }
+  return scripts;
+}
+
+/**
+ * The inner classes the snapshot's scripts declare, by object id, each as its outer script's path
+ * and the chain of inner class names, `res://gait.gd::Limb::Deep`. An outer script's constants
+ * hold its inner classes, and the snapshot holds those scripts as objects of their own.
+ */
+function innerClassNames(all: readonly GodotValue[]): Map<string, string> {
+  const scripts = scriptObjects(all);
+  const names = new Map<string, string>();
+  const name = (id: string, prefix: string): void => {
+    for (const [child, childId] of scripts.get(id)?.inner ?? []) {
+      if (scripts.get(childId)?.path === '' && !names.has(childId)) {
+        names.set(childId, `${prefix}::${child}`);
+        name(childId, `${prefix}::${child}`);
+      }
+    }
+  };
+  for (const [id, one] of scripts) {
+    if (one.path !== '') {
+      name(id, one.path);
+    }
+  }
+  return names;
 }
 
 function kindOf(extra: Entries): ObjectKind {
@@ -94,6 +169,15 @@ function kindOf(extra: Entries): ObjectKind {
     return 'RefCounted';
   }
   return hasKey(extra, 'node_name') ? 'Node' : 'Object';
+}
+
+function resolvedScript(
+  properties: GodotValue | undefined,
+  inner: ReadonlyMap<string, string>,
+): { path: string | null; unresolved: boolean } {
+  const found = scriptOf(properties);
+  const path = found.path ?? (found.id === null ? null : (inner.get(found.id) ?? null));
+  return { path, unresolved: found.id !== null && path === null };
 }
 
 export function countSnapshot(compressed: Uint8Array): SnapshotCounts {
@@ -105,6 +189,7 @@ export function countSnapshot(compressed: Uint8Array): SnapshotCounts {
     string,
     { engineClass: string; script: string | null; kind: ObjectKind; count: number }
   >();
+  const inner = innerClassNames(all);
   let unnamed = 0;
   for (let at = 1; at < all.length; at += 4) {
     const engineClass = all[at + 1];
@@ -114,10 +199,10 @@ export function countSnapshot(compressed: Uint8Array): SnapshotCounts {
         `object ${(at - 1) / 4} of the snapshot is not an id, class, properties and extra`,
       );
     }
-    const script = scriptOf(all[at + 2]);
-    unnamed += script.unnamed ? 1 : 0;
-    const key = `${engineClass}\n${script.path ?? ''}`;
-    const one = counted.get(key) ?? { engineClass, script: script.path, kind: kindOf(extra), count: 0 };
+    const { path, unresolved } = resolvedScript(all[at + 2], inner);
+    unnamed += unresolved ? 1 : 0;
+    const key = `${engineClass}\n${path ?? ''}`;
+    const one = counted.get(key) ?? { engineClass, script: path, kind: kindOf(extra), count: 0 };
     one.count += 1;
     counted.set(key, one);
   }
@@ -166,7 +251,17 @@ export interface KeptSnapshot {
 }
 
 function unnamedNote(counted: string): string {
-  return `${counted} a script with no file, such as an inner class's, which the game names only by an id, so they are counted under their native class.`;
+  return `${counted} a script with no file that no script in the snapshot declares as an inner class, so they are counted under their native class.`;
+}
+
+/** `Gait.Limb` for an inner class of a script with a class_name, else `res://gait.gd::Limb`. */
+function scriptName(script: string, names: ReadonlyMap<string, string>): string {
+  const [path = script, ...chain] = script.split('::');
+  const declared = names.get(path);
+  if (chain.length === 0) {
+    return declared ?? script;
+  }
+  return declared === undefined ? script : [declared, ...chain].join('.');
 }
 
 /**
@@ -182,7 +277,7 @@ function namedClasses(counts: SnapshotCounts, projectPath: string): NamedClass[]
   }
   const named = new Map<string, NamedClass>();
   for (const one of counts.classes) {
-    const name = one.script === null ? one.engineClass : (names.get(one.script) ?? one.script);
+    const name = one.script === null ? one.engineClass : scriptName(one.script, names);
     const before = named.get(name);
     named.set(name, {
       class: name,

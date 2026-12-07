@@ -3092,7 +3092,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     description:
       'Counts the objects the running game holds by class, and compares two snapshots to show what an action kept alive. Only for a game this server started, whose editor_run start answered through gdharness. Needs an engine with debug features.',
     answer:
-      "A scripted object is counted under its script's class_name, or under the script's path when it declares none, with its engine class beside it. Objects of inner classes are counted under their native class, as the engine's profiler counts them, and note says how many. kind says whether a class is RefCounted, a Node or neither, and refCounted and nodes total them. The editor's ObjectDB Profiler takes every snapshot a game the editor plays sends, which is why it is only for a game this server started.",
+      "A scripted object is counted under its script's class_name, or under the script's path when it declares none, with its engine class beside it. An inner class is counted apart under its outer script's name and its own, as Gait.Limb when gait.gd declares class_name Gait, or res://game/gait.gd::Limb when it declares none, and a nested one chains on (Gait.Limb.Deep). An object whose script has no file and that no script in the snapshot declares as an inner class is counted under its native class, and note says how many. kind says whether a class is RefCounted, a Node or neither, and refCounted and nodes total them. The editor's ObjectDB Profiler takes every snapshot a game the editor plays sends, which is why it is only for a game this server started.",
     parameters: {
       pid: RUNNING_PID,
       before: {
