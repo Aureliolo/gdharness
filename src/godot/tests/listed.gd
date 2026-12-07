@@ -73,6 +73,10 @@ const WALK_HOLD: StringName = &"gdharness_scripts_held_past_the_shutdown_walk"
 ## line, or [constant NO_MORE_SHARES] to exit with the ended share's code.
 const SHARES_IN: String = "--shares-in"
 const SHARE_ENDED: String = "gdharness share ended"
+## Printed before each share's end line, so process.log shows how the engine grows over its shares.
+const ENGINE_FIGURES: String = (
+	"gdharness engine figures: share %d objects %d nodes %d resources %d static_bytes %d"
+)
 const NO_MORE_SHARES: String = "stop"
 const SHARE_POLL_SECONDS: float = 0.02
 ## How long to keep trying a next-share file that will not open: on Windows a scanner can hold a
@@ -131,6 +135,13 @@ func _add_once_answered() -> void:
 ## for the next share and runs it with a new runner, or exits with the ended share's code.
 func share_ended(code: int) -> void:
 	GdhReached.stop()
+	print(ENGINE_FIGURES % [
+		_shares_ended,
+		int(Performance.get_monitor(Performance.OBJECT_COUNT)),
+		int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
+		int(Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT)),
+		int(Performance.get_monitor(Performance.MEMORY_STATIC)),
+	])
 	print("%s %d exit %d" % [SHARE_ENDED, _shares_ended, code])
 	_shares_ended += 1
 	var next_file: String = _shares_in.path_join("next-%d.txt" % _shares_ended)

@@ -348,6 +348,94 @@ export async function testAWindowedEngineIsNotReusedForHeadlessShares(): Promise
   assert.ok(ran.length > 2, 'and the headless shares after the first reuse their engine');
 }
 
+/** An engine past the age limit is handed no more shares: a fresh one takes the next on the same slot. */
+export async function testAnEngineOlderThanTheLimitIsHandedNoMoreShares(): Promise<void> {
+  const units = Array.from({ length: 12 }, (_, at) => SHARE_UNIT(`s${String(at)}`, 30));
+  const declared = new Map(units.map((unit) => [unit.suite, ['test_one']]));
+  let now = 0;
+  const rig = reusingEngines(async () => {
+    now += 3;
+    await delay(1);
+  });
+  let taken = 0;
+  const slots = {
+    take: () => {
+      taken += 1;
+      return Promise.resolve('N');
+    },
+    release: () => undefined,
+  };
+  await runShares(slots, units, declared, 1, [], rig.run, undefined, 1, 5, () => now);
+  assert.ok(
+    rig.engines() >= Math.ceil(rig.shares.length / 2),
+    'no engine took a third share, past 5 s of age',
+  );
+  assert.ok(rig.engines() > 1, 'so a fresh engine ran the rest');
+  assert.equal(taken, 1, 'on the one slot the lane held');
+  assert.deepEqual(
+    rig.shares.flatMap((plan) => plan.suites.map((suite) => suite.path)).toSorted(),
+    units.map((unit) => unit.suite).toSorted(),
+    'and every suite ran once',
+  );
+}
+
+export async function testAnEngineYoungerThanTheLimitIsStillHandedTheNextShare(): Promise<void> {
+  const units = Array.from({ length: 12 }, (_, at) => SHARE_UNIT(`s${String(at)}`, 30));
+  const declared = new Map(units.map((unit) => [unit.suite, ['test_one']]));
+  let now = 0;
+  const rig = reusingEngines(async () => {
+    now += 3;
+    await delay(1);
+  });
+  const slots = { take: () => Promise.resolve('N'), release: () => undefined };
+  await runShares(slots, units, declared, 1, [], rig.run, undefined, 1, 100_000, () => now);
+  assert.equal(rig.engines(), 1, 'one engine took every share');
+  assert.ok(rig.shares.length > 2, 'and there were several');
+}
+
+export async function testAWindowedEngineOlderThanTheLimitIsReplacedByOneOfItsKind(): Promise<void> {
+  const units = Array.from({ length: 8 }, (_, at) => ({
+    ...SHARE_UNIT(`w${String(at)}`, 30),
+    windowed: true,
+    accessible: true,
+  }));
+  const declared = new Map(units.map((unit) => [unit.suite, ['test_one']]));
+  let now = 0;
+  let running = 0;
+  let most = 0;
+  const rig = reusingEngines(async () => {
+    now += 3;
+    await delay(1);
+  });
+  const slots = { take: () => Promise.resolve('N'), release: () => undefined };
+  await runShares(
+    slots,
+    units,
+    declared,
+    3,
+    [],
+    async (plan, index, lock, reuse) => {
+      running += 1;
+      most = Math.max(most, running);
+      try {
+        return await rig.run(plan, index, lock, reuse);
+      } finally {
+        running -= 1;
+      }
+    },
+    undefined,
+    2,
+    5,
+    () => now,
+  );
+  assert.ok(rig.engines() > 2, 'engines were replaced as they aged');
+  assert.ok(most <= 2, `no more than two windowed engines ran at once: ${String(most)}`);
+  assert.ok(
+    rig.shares.every((plan) => plan.windowed && plan.accessible),
+    'each replacement is a windowed accessible engine',
+  );
+}
+
 /** --accessibility always is its engine's, so a windowed suite not asking for the tree never shares that engine. */
 export function testAnAccessibleSuiteHasAWindowedEngineOfItsOwn(): void {
   const units = [
