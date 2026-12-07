@@ -369,7 +369,12 @@ export function testAnAccessibleSuiteHasAWindowedEngineOfItsOwn(): void {
     const shares = new Shares(units, declared, 1, windowedMost);
     const drawn: EnginePlan[] = [];
     for (let plan = shares.next(0); plan !== null; plan = shares.next(0)) {
-      drawn.push(plan);
+      const kind = plan.windowed ? { accessible: plan.accessible } : ('headless' as const);
+      const suites = [...plan.suites];
+      for (let more = shares.next(0, kind); more !== null; more = shares.next(0, kind)) {
+        suites.push(...more.suites);
+      }
+      drawn.push({ ...plan, suites });
       shares.ended(plan);
     }
     assert.deepEqual(engines(drawn), apart, `handed out, with ${String(windowedMost)} windowed at once`);
@@ -1280,48 +1285,64 @@ export function testAShareDealtOnlyRowsACaseLostIsNotRunAgain(): void {
   );
 }
 
-/** Lanes driven in simulated time over [param units]: the end of each lane's last windowed share, and the most windowed engines at once. */
+/**
+ * Lanes driven in simulated time over [param units] the way runShares drives them: an engine takes its next
+ * share in the same process while one of its kind is left, and a start is charged only when an engine starts.
+ */
 function simulatedLanes(
   units: readonly Unit[],
   lanes: number,
   windowedMost: number,
-): { windowedEnds: number[]; atOnce: number; handed: number } {
+): { windowedEnds: number[]; atOnce: number; handed: number; windowedStarts: number } {
   const declared = new Map(units.map((unit) => [unit.suite, ['test_one']]));
   const shares = new Shares(units, declared, lanes, windowedMost);
-  const state = Array.from({ length: lanes }, () => ({ at: 0, plan: null as EnginePlan | null, last: -1 }));
+  const state = Array.from({ length: lanes }, () => ({ at: 0, engine: null as EnginePlan | null, last: -1 }));
   const live = new Set(state.keys());
-  const seen = { running: 0, atOnce: 0, handed: 0 };
+  const seen = { running: 0, atOnce: 0, handed: 0, windowedStarts: 0 };
   const soonest = (): number =>
     [...live].toSorted((a, b) => (state[a]?.at ?? 0) - (state[b]?.at ?? 0) || a - b)[0] ?? 0;
-  const endedOf = (plan: EnginePlan | null): number => {
-    if (plan === null) {
-      return 0;
+  const reuse = (engine: EnginePlan | null): 'headless' | { accessible: boolean } =>
+    engine?.windowed === true ? { accessible: engine.accessible } : 'headless';
+  const drawFor = (
+    lane: number,
+    mine: { engine: EnginePlan | null },
+  ): { plan: EnginePlan; started: boolean } | null => {
+    const again = mine.engine === null ? null : shares.next(lane, reuse(mine.engine));
+    if (again !== null) {
+      return { plan: again, started: false };
     }
-    shares.ended(plan);
-    return plan.windowed ? 1 : 0;
+    if (mine.engine !== null) {
+      shares.ended(mine.engine);
+      seen.running -= mine.engine.windowed ? 1 : 0;
+      mine.engine = null;
+    }
+    const plan = shares.next(lane);
+    if (plan === null) {
+      return null;
+    }
+    mine.engine = plan;
+    seen.running += plan.windowed ? 1 : 0;
+    seen.windowedStarts += plan.windowed ? 1 : 0;
+    return { plan, started: true };
   };
   while (live.size > 0) {
     const lane = soonest();
-    const mine = state[lane] ?? { at: 0, plan: null, last: -1 };
-    const before = mine.plan;
-    const reused = before?.windowed === false;
-    seen.running -= endedOf(before);
-    const plan = (reused ? shares.next(lane, true) : null) ?? shares.next(lane);
-    if (plan === null) {
+    const mine = state[lane] ?? { at: 0, engine: null, last: -1 };
+    const drawn = drawFor(lane, mine);
+    if (drawn === null) {
       live.delete(lane);
       continue;
     }
-    seen.handed += plan.suites.length;
-    seen.running += plan.windowed ? 1 : 0;
+    seen.handed += drawn.plan.suites.length;
     seen.atOnce = Math.max(seen.atOnce, seen.running);
-    mine.at += plan.cost + (reused ? 0 : 5);
-    mine.plan = plan;
-    mine.last = plan.windowed ? mine.at : mine.last;
+    mine.at += drawn.plan.cost + (drawn.started ? 5 : 0);
+    mine.last = drawn.plan.windowed ? mine.at : mine.last;
   }
   return {
     windowedEnds: state.filter((one) => one.last >= 0).map((one) => one.last),
     atOnce: seen.atOnce,
     handed: seen.handed,
+    windowedStarts: seen.windowedStarts,
   };
 }
 
@@ -1340,12 +1361,16 @@ export function testWindowedLanesEndWithinAMinuteOfEachOther(): void {
     ...Array.from({ length: 70 }, (_, at) => small(`w${String(at)}`, 2 + ((at * 7) % 39), false)),
     ...Array.from({ length: 300 }, (_, at) => SHARE_UNIT(`h${String(at)}`, 3 + ((at * 11) % 28))),
   ];
-  const { windowedEnds, atOnce, handed } = simulatedLanes(units, 10, 3);
+  const { windowedEnds, atOnce, handed, windowedStarts } = simulatedLanes(units, 10, 3);
   assert.equal(handed, units.length, 'every suite was handed to a lane');
   assert.ok(windowedEnds.length >= 3, 'all three windowed lanes ran windowed work');
   assert.ok(
     atOnce <= 3 && atOnce === 3,
     `three windowed engines ran at once, never a fourth (saw ${String(atOnce)})`,
+  );
+  assert.ok(
+    windowedStarts <= 3 + 2,
+    `a windowed engine takes its kind's next share itself: ${String(windowedStarts)} windowed engines started`,
   );
   const spread = Math.max(...windowedEnds) - Math.min(...windowedEnds);
   assert.ok(spread <= 60, `the windowed lanes ended ${String(spread)} s apart`);

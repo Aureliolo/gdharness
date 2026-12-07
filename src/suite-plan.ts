@@ -844,8 +844,8 @@ const SHARE_FLOOR_STARTS = 6;
  * [param units] handed out a share at a time, since dealing once leaves nothing for a lane whose
  * slot frees later. A lane takes the slowest windowed share while fewer than the most windowed
  * engines run, else the slowest headless unit with cheaper ones that fit its cost. A windowed
- * share is one kind's slowest unit with cheaper ones that fit it, never below one start's work times
- * the floor, so a windowed lane ending early takes the next. [method ended] frees its place.
+ * share is one kind's slowest unit with cheaper ones that fit it, never below the floor. A windowed
+ * engine takes the next share of its own kind in the same process, and [method ended] frees its place.
  */
 export class Shares {
   private windowed: readonly Unit[];
@@ -910,13 +910,19 @@ export class Shares {
     }
   }
 
-  /** The next share for [param lane], a headless one only when [param headlessOnly], as an engine already started takes. */
-  next(lane: number, headlessOnly = false): EnginePlan | null {
-    if (!headlessOnly && this.windowedFree()) {
-      const { share, rest } = this.windowedSplit();
-      this.windowed = rest;
+  /**
+   * The next share for [param lane]. An engine already started passes what it may run as [param reuse]:
+   * 'headless', or the accessibility kind of a windowed engine, which keeps its windowed place and
+   * takes none of the other kind. Without it the lane starts an engine and takes a windowed place if one is free.
+   */
+  next(lane: number, reuse?: 'headless' | { readonly accessible: boolean }): EnginePlan | null {
+    if (typeof reuse === 'object') {
+      return this.windowedShare(lane, reuse.accessible);
+    }
+    if (reuse === undefined && this.windowedFree()) {
+      const plan = this.windowedShare(lane);
       this.windowedRunning += 1;
-      return planOf(cheapestFirst(share, this.declared), this.declared, true, lane, this.all);
+      return plan;
     }
     if (this.headless.length === 0) {
       return null;
@@ -931,21 +937,33 @@ export class Shares {
     return [...new Set(units.map((unit) => unit.suite))];
   }
 
+  private windowedShare(lane: number, accessible?: boolean): EnginePlan | null {
+    if (accessible !== undefined && !this.windowed.some((unit) => unit.accessible === accessible)) {
+      return null;
+    }
+    const { share, rest } = this.windowedSplit(accessible);
+    this.windowed = rest;
+    return planOf(cheapestFirst(share, this.declared), this.declared, true, lane, this.all);
+  }
+
   private windowedFree(): boolean {
     return this.windowed.length > 0 && this.windowedRunning < Math.min(this.windowedMost, this.lanes);
   }
 
   /**
-   * The windowed units a share takes, all of one kind: the kind holding the slowest unit left, cut like a
-   * headless share but never below the floor. Each is one engine, so a lane ending early takes the next.
+   * The windowed units a share takes, all of one kind: [param accessible], or the kind holding the slowest unit
+   * left. Cut like a headless share, but never below the floor.
    */
-  private windowedSplit(): { share: Unit[]; rest: Unit[] } {
+  private windowedSplit(accessible?: boolean): { share: Unit[]; rest: Unit[] } {
     const kinds = byAccessibility(this.windowed).map((kind) => kind.toSorted(slowestFirst));
     const slowest = (kind: readonly Unit[]): number => kind[0]?.cost ?? 0;
-    const [kind = [], ...others] = kinds.toSorted((a, b) => slowest(b) - slowest(a));
+    const kind =
+      accessible === undefined
+        ? (kinds.toSorted((a, b) => slowest(b) - slowest(a))[0] ?? [])
+        : (kinds.find((one) => one[0]?.accessible === accessible) ?? []);
     const floor = SHARE_FLOOR_STARTS * this.startSeconds();
     const { share, rest } = Shares.cut(kind, Math.max(floor, slowest(kind)));
-    return { share, rest: [...rest, ...others.flat()] };
+    return { share, rest: [...rest, ...kinds.filter((one) => one !== kind).flat()] };
   }
 
   private headlessSplit(): { share: Unit[]; rest: Unit[] } {
