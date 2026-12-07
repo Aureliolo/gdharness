@@ -1603,6 +1603,9 @@ async function runLane(
   }
 }
 
+/** An engine's cases run slower the longer its process has lived, so past this age it is handed no more shares. */
+const ENGINE_AGE_LIMIT_SECONDS = 300;
+
 function kindOf(
   plan: Pick<EnginePlan, 'windowed' | 'accessible'>,
 ): 'headless' | { readonly accessible: boolean } {
@@ -1631,6 +1634,8 @@ export async function runShares<
   run: (plan: EnginePlan, index: number, lock: string, reuse?: ShareReuse<T>) => Promise<T>,
   handed?: HandedSlot,
   windowedMost = 1,
+  ageLimit = ENGINE_AGE_LIMIT_SECONDS,
+  clock: () => number = () => performance.now() / 1000,
 ): Promise<T[]> {
   const shares = new Shares(units, declared, lanes, windowedMost);
   const handedOut = new AbortController();
@@ -1687,6 +1692,7 @@ export async function runShares<
     at: number,
   ): Promise<T[]> => {
     const ran: T[] = [];
+    const bornAt = clock();
     // What each engine took to start sizes the shares after it. A share in an already started engine has no start.
     const noted = (one: T): void => {
       learned(one);
@@ -1699,7 +1705,8 @@ export async function runShares<
     const reuse: ShareReuse<T> = {
       next: (ended) => {
         learned(ended);
-        return Promise.resolve(empty() ? null : draw(at, kindOf(first.plan)));
+        const old = clock() - bornAt > ageLimit;
+        return Promise.resolve(empty() || old ? null : draw(at, kindOf(first.plan)));
       },
       done: noted,
     };
