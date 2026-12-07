@@ -1208,12 +1208,17 @@ export function testWindowedSuitesAreDealtOverWindowedEngines(): void {
   );
   assert.deepEqual(
     drawn.map((plan) => plan?.suites.length),
-    [2, 2, 2],
-    'of equal size',
+    [1, 1, 1],
+    'each the slowest suite alone, so a lane ending early takes the next',
   );
   assert.equal(shares.next(0)?.windowed, false, 'and what follows is headless');
   const alone = new Shares(all, declaredOf(all), 1, Number.POSITIVE_INFINITY);
-  assert.equal(alone.next(0)?.suites.length, 6, 'one lane takes every windowed suite whole');
+  const aloneTook: number[] = [];
+  for (let plan = alone.next(0); plan?.windowed === true; plan = alone.next(0)) {
+    aloneTook.push(plan.suites.length);
+    alone.ended(plan);
+  }
+  assert.deepEqual(aloneTook, [1, 1, 1, 1, 1, 1], 'one lane takes the windowed suites a share at a time');
 
   const desktops = [0, 1, 2].map(windowedDesktop);
   assert.equal(desktops[0], HIDDEN_DESKTOP, 'the first lane keeps the shared desktop');

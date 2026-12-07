@@ -370,6 +370,7 @@ export function testAnAccessibleSuiteHasAWindowedEngineOfItsOwn(): void {
     const drawn: EnginePlan[] = [];
     for (let plan = shares.next(0); plan !== null; plan = shares.next(0)) {
       drawn.push(plan);
+      shares.ended(plan);
     }
     assert.deepEqual(engines(drawn), apart, `handed out, with ${String(windowedMost)} windowed at once`);
     assert.deepEqual(engines(dealt(units, declared, 1, windowedMost)), apart, 'dealt at once');
@@ -382,28 +383,39 @@ export function testAnAccessibleSuiteHasAWindowedEngineOfItsOwn(): void {
   );
 }
 
-/** Windowed engines are spread over both kinds by their work, so neither kind's suites pile into one engine. */
-export function testWindowedEnginesAreSharedBetweenTheKindsByTheirWork(): void {
+/** Windowed shares are one kind each, and no more than the windowed most are handed until one engine ends. */
+export function testNoMoreWindowedSharesAreHandedThanTheWindowedMostRunning(): void {
   const units = [
     { ...SHARE_UNIT('told', 100), windowed: true, accessible: true },
     { ...SHARE_UNIT('book', 100), windowed: true, accessible: true },
     ...Array.from({ length: 60 }, (_, at) => ({ ...SHARE_UNIT(`w${String(at)}`, 10), windowed: true })),
+    SHARE_UNIT('plain', 10),
   ];
   const declared = new Map(units.map((unit) => [unit.suite, ['test_one']]));
   const shares = new Shares(units, declared, 8, 3);
-  const drawn: [boolean, number][] = [];
-  for (let plan = shares.next(0); plan !== null; plan = shares.next(0)) {
-    drawn.push([plan.accessible, plan.suites.length]);
-  }
-  assert.deepEqual(
-    drawn,
-    [
-      [true, 2],
-      [false, 30],
-      [false, 30],
-    ],
-    'the small kind takes one engine, the large one two',
+  const first = [shares.next(0), shares.next(1), shares.next(2)];
+  assert.ok(
+    first.every((plan) => plan?.windowed === true),
+    'three windowed shares are handed first',
   );
+  assert.equal(shares.next(3)?.windowed, false, 'a fourth lane is handed headless work while three run');
+  assert.equal(shares.next(3), null, 'and nothing once none is left');
+  const ended = first[0];
+  assert.ok(ended !== null && ended !== undefined);
+  shares.ended(ended);
+  const again = shares.next(0);
+  assert.equal(again?.windowed, true, 'a windowed lane that ended takes the next windowed share');
+  for (const plan of [...first, again]) {
+    assert.equal(
+      new Set(
+        plan?.suites.map(
+          (suite) => suite.path.startsWith('res://told') || suite.path.startsWith('res://book'),
+        ),
+      ).size,
+      1,
+      'one kind',
+    );
+  }
 }
 
 /** A reused engine's runner prints its share's compile time on a line of its own. */
@@ -1266,4 +1278,75 @@ export function testAShareDealtOnlyRowsACaseLostIsNotRunAgain(): void {
     true,
     'while one that printed nothing found nothing',
   );
+}
+
+/** Lanes driven in simulated time over [param units]: the end of each lane's last windowed share, and the most windowed engines at once. */
+function simulatedLanes(
+  units: readonly Unit[],
+  lanes: number,
+  windowedMost: number,
+): { windowedEnds: number[]; atOnce: number; handed: number } {
+  const declared = new Map(units.map((unit) => [unit.suite, ['test_one']]));
+  const shares = new Shares(units, declared, lanes, windowedMost);
+  const state = Array.from({ length: lanes }, () => ({ at: 0, plan: null as EnginePlan | null, last: -1 }));
+  const live = new Set(state.keys());
+  const seen = { running: 0, atOnce: 0, handed: 0 };
+  const soonest = (): number =>
+    [...live].toSorted((a, b) => (state[a]?.at ?? 0) - (state[b]?.at ?? 0) || a - b)[0] ?? 0;
+  const endedOf = (plan: EnginePlan | null): number => {
+    if (plan === null) {
+      return 0;
+    }
+    shares.ended(plan);
+    return plan.windowed ? 1 : 0;
+  };
+  while (live.size > 0) {
+    const lane = soonest();
+    const mine = state[lane] ?? { at: 0, plan: null, last: -1 };
+    const before = mine.plan;
+    const reused = before?.windowed === false;
+    seen.running -= endedOf(before);
+    const plan = (reused ? shares.next(lane, true) : null) ?? shares.next(lane);
+    if (plan === null) {
+      live.delete(lane);
+      continue;
+    }
+    seen.handed += plan.suites.length;
+    seen.running += plan.windowed ? 1 : 0;
+    seen.atOnce = Math.max(seen.atOnce, seen.running);
+    mine.at += plan.cost + (reused ? 0 : 5);
+    mine.plan = plan;
+    mine.last = plan.windowed ? mine.at : mine.last;
+  }
+  return {
+    windowedEnds: state.filter((one) => one.last >= 0).map((one) => one.last),
+    atOnce: seen.atOnce,
+    handed: seen.handed,
+  };
+}
+
+/** The windowed lanes of a gate end together, and never more than the windowed most run at once. */
+export function testWindowedLanesEndWithinAMinuteOfEachOther(): void {
+  const small = (suite: string, cost: number, accessible: boolean): Unit => ({
+    ...SHARE_UNIT(suite, cost),
+    windowed: true,
+    accessible,
+  });
+  const units = [
+    small('big', 471, true),
+    ...Array.from({ length: 6 }, (_, at) => small(`tree${String(at)}`, 10 + at * 5, true)),
+    small('long', 400, false),
+    small('mid', 218, false),
+    ...Array.from({ length: 70 }, (_, at) => small(`w${String(at)}`, 2 + ((at * 7) % 39), false)),
+    ...Array.from({ length: 300 }, (_, at) => SHARE_UNIT(`h${String(at)}`, 3 + ((at * 11) % 28))),
+  ];
+  const { windowedEnds, atOnce, handed } = simulatedLanes(units, 10, 3);
+  assert.equal(handed, units.length, 'every suite was handed to a lane');
+  assert.ok(windowedEnds.length >= 3, 'all three windowed lanes ran windowed work');
+  assert.ok(
+    atOnce <= 3 && atOnce === 3,
+    `three windowed engines ran at once, never a fourth (saw ${String(atOnce)})`,
+  );
+  const spread = Math.max(...windowedEnds) - Math.min(...windowedEnds);
+  assert.ok(spread <= 60, `the windowed lanes ended ${String(spread)} s apart`);
 }

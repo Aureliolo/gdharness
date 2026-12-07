@@ -842,8 +842,10 @@ const SHARE_FLOOR_STARTS = 6;
 
 /**
  * [param units] handed out a share at a time, since dealing once leaves nothing for a lane whose
- * slot frees later. A lane takes windowed units whole first, then the slowest headless unit with
- * cheaper ones that fit its cost. A later share is never cut below one engine start's work.
+ * slot frees later. A lane takes the slowest windowed share while fewer than the most windowed
+ * engines run, else the slowest headless unit with cheaper ones that fit its cost. A windowed
+ * share is one kind's slowest unit with cheaper ones that fit it, never below one start's work times
+ * the floor, so a windowed lane ending early takes the next. [method ended] frees its place.
  */
 export class Shares {
   private windowed: readonly Unit[];
@@ -852,7 +854,7 @@ export class Shares {
   private all: readonly Unit[];
   private lanes: number;
   private readonly windowedMost: number;
-  private windowedHanded = 0;
+  private windowedRunning = 0;
   private readonly starts: number[] = [];
 
   constructor(units: readonly Unit[], declared: CasesBySuite, lanes: number, windowedMost = 1) {
@@ -901,11 +903,19 @@ export class Shares {
     this.all = this.all.filter(kept);
   }
 
-  next(lane: number): EnginePlan | null {
-    if (this.windowed.length > 0) {
+  /** Frees the windowed place of [param plan], once its engine has ended. */
+  ended(plan: EnginePlan): void {
+    if (plan.windowed) {
+      this.windowedRunning = Math.max(0, this.windowedRunning - 1);
+    }
+  }
+
+  /** The next share for [param lane], a headless one only when [param headlessOnly], as an engine already started takes. */
+  next(lane: number, headlessOnly = false): EnginePlan | null {
+    if (!headlessOnly && this.windowedFree()) {
       const { share, rest } = this.windowedSplit();
       this.windowed = rest;
-      this.windowedHanded += 1;
+      this.windowedRunning += 1;
       return planOf(cheapestFirst(share, this.declared), this.declared, true, lane, this.all);
     }
     if (this.headless.length === 0) {
@@ -917,30 +927,25 @@ export class Shares {
   }
 
   peek(): readonly string[] {
-    const units = this.windowed.length > 0 ? this.windowedSplit().share : this.headlessSplit().share;
+    const units = this.windowedFree() ? this.windowedSplit().share : this.headlessSplit().share;
     return [...new Set(units.map((unit) => unit.suite))];
   }
 
+  private windowedFree(): boolean {
+    return this.windowed.length > 0 && this.windowedRunning < Math.min(this.windowedMost, this.lanes);
+  }
+
   /**
-   * The windowed units a share takes, all of one kind: that kind's work over its part of the windowed engines still to
-   * hand out, never below the floor. The kind's part follows its cost, leaving the other kind one engine at least.
+   * The windowed units a share takes, all of one kind: the kind holding the slowest unit left, cut like a
+   * headless share but never below the floor. Each is one engine, so a lane ending early takes the next.
    */
   private windowedSplit(): { share: Unit[]; rest: Unit[] } {
-    const [kind = [], other = []] = byAccessibility(this.windowed);
-    const engines = Math.max(1, Math.min(this.windowedMost, this.lanes) - this.windowedHanded);
-    const costOf = (units: readonly Unit[]): number => units.reduce((sum, unit) => sum + unit.cost, 0);
-    const left = costOf(kind);
-    const all = left + costOf(other);
-    const mine =
-      other.length === 0
-        ? engines
-        : Math.min(engines - 1, Math.max(1, Math.round((engines * left) / Math.max(all, 1))));
-    if (mine <= 1) {
-      return { share: kind, rest: other };
-    }
+    const kinds = byAccessibility(this.windowed).map((kind) => kind.toSorted(slowestFirst));
+    const slowest = (kind: readonly Unit[]): number => kind[0]?.cost ?? 0;
+    const [kind = [], ...others] = kinds.toSorted((a, b) => slowest(b) - slowest(a));
     const floor = SHARE_FLOOR_STARTS * this.startSeconds();
-    const { share, rest } = Shares.cut(kind.toSorted(slowestFirst), Math.max(floor, left / mine));
-    return { share, rest: [...rest, ...other] };
+    const { share, rest } = Shares.cut(kind, Math.max(floor, slowest(kind)));
+    return { share, rest: [...rest, ...others.flat()] };
   }
 
   private headlessSplit(): { share: Unit[]; rest: Unit[] } {

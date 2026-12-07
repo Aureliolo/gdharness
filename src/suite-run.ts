@@ -1644,8 +1644,11 @@ export async function runShares<
     }
     return held.lock;
   };
-  const draw = (at: number): { readonly plan: EnginePlan; readonly index: number } | null => {
-    const plan = shares.next(at);
+  const draw = (
+    at: number,
+    headlessOnly = false,
+  ): { readonly plan: EnginePlan; readonly index: number } | null => {
+    const plan = shares.next(at, headlessOnly);
     if (plan === null) {
       return null;
     }
@@ -1690,12 +1693,16 @@ export async function runShares<
     const reuse: ShareReuse<T> = {
       next: (ended) => {
         learned(ended);
-        return Promise.resolve(empty() ? null : draw(at));
+        return Promise.resolve(empty() ? null : draw(at, true));
       },
       done: noted,
     };
     // A windowed share's display flags may not meet a headless share, so it ends after its share and a headless engine follows.
-    noted(await run(first.plan, first.index, lock, first.plan.windowed ? undefined : reuse));
+    try {
+      noted(await run(first.plan, first.index, lock, first.plan.windowed ? undefined : reuse));
+    } finally {
+      shares.ended(first.plan);
+    }
     return ran;
   };
   const lane = async (at: number): Promise<T[]> => {
