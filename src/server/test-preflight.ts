@@ -1,11 +1,13 @@
 /** Compiles the scripts gdUnit4 would load before a test run asks for its engine slot. */
 
+import { existsSync } from 'node:fs';
 import { answerJson, type ToolResponse } from '../answer-json.js';
 import { callSignal } from '../call-signal.js';
 import { scriptsFingerprint } from '../class-fingerprint.js';
 import { readClassNote, updateClassNote } from '../class-note.js';
 import { withoutASlot } from '../engine-slots.js';
 import type { ScriptError } from '../junit.js';
+import { resolveWithinProject } from '../paths.js';
 import { unresolvedClassIn } from '../script-origins.js';
 import type { GodotServer } from '../server.js';
 import { asParams, readArray, readString } from '../tool-args.js';
@@ -43,7 +45,15 @@ export async function scriptsThatDoNotLoad(
   projectPath: string,
   paths: readonly string[],
 ): Promise<ToolResponse | null> {
-  const listed = scriptsToDiagnose(projectPath, paths);
+  // A path that is not there is the run's to name among those it could not find, not a script that failed to load.
+  const there = paths.filter((path) => {
+    const resolved = resolveWithinProject(projectPath, path, { root: true });
+    return resolved.ok && existsSync(resolved.absolutePath);
+  });
+  if (there.length === 0) {
+    return null;
+  }
+  const listed = scriptsToDiagnose(projectPath, there);
   if (!listed.ok || listed.value === null) {
     return null;
   }

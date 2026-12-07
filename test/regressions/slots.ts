@@ -2503,6 +2503,23 @@ async function withATestRunOnAFullMachine(
   }
 }
 
+const TEST_ONE = 'func test_one() -> void:\n\tpass\n';
+
+/** What the run looks for before it starts gdUnit4, so a test call reaches its script check. */
+function withGdUnitFound(project: string): void {
+  const runners = join(project, 'addons', 'gdUnit4', 'src', 'core', 'runners');
+  mkdirSync(runners, { recursive: true });
+  writeFileSync(
+    join(project, 'addons', 'gdUnit4', 'plugin.cfg'),
+    '[plugin]\nname="GdUnit4"\nversion="6.0.0"\nscript="plugin.gd"\n',
+  );
+  writeFileSync(join(runners, 'GdUnitTestCIRunner.gd'), 'extends Node\n');
+  writeFileSync(
+    join(project, 'addons', 'gdUnit4', 'test_suite.gd'),
+    'class_name GdUnitTestSuite\nextends Node\n',
+  );
+}
+
 /**
  * A script gdUnit4 would fail to load answers a project_test call at once with the file and line,
  * with the machine's only slot held by another: the check takes the short-step place the class
@@ -2524,16 +2541,21 @@ export async function testAScriptThatDoesNotLoadAnswersWithNoRunSlotTaken(): Pro
         join(project, 'project.godot'),
         'config_version=5\n\n[debug]\n\ngdscript/warnings/integer_division=2\n',
       );
+      withGdUnitFound(project);
       mkdirSync(join(project, 'tests'));
       writeFileSync(
         join(project, 'tests', 'halves_test.gd'),
         [
-          'extends RefCounted',
+          'extends GdUnitTestSuite',
           '',
           '',
           'func middle_of(slack: Array) -> int:',
           '\tvar middle: int = slack.size() / 2',
           '\treturn middle',
+          '',
+          '',
+          'func test_middle() -> void:',
+          '\tpass',
           '',
         ].join('\n'),
       );
@@ -2561,8 +2583,9 @@ export async function testScriptsFoundLoadingAreNotCheckedAgainUntilTheyChange()
     operationStandIn(),
     (project) => {
       writeFileSync(join(project, 'project.godot'), 'config_version=5\n');
+      withGdUnitFound(project);
       mkdirSync(join(project, 'tests'));
-      writeFileSync(join(project, 'tests', 'a_test.gd'), 'extends Node\n');
+      writeFileSync(join(project, 'tests', 'a_test.gd'), `extends GdUnitTestSuite\n\n\n${TEST_ONE}`);
     },
     async (ask, _slots, project, logFile) => {
       const checks = (): number =>
@@ -2573,10 +2596,13 @@ export async function testScriptsFoundLoadingAreNotCheckedAgainUntilTheyChange()
       assert.equal(checks(), 1, `the first call checks the scripts: ${first.note}`);
       await ask();
       assert.equal(checks(), 1, 'an unchanged set that loaded is not checked again');
-      writeFileSync(join(project, 'tests', 'a_test.gd'), 'extends Node\n\n\nvar changed := 1\n');
+      writeFileSync(
+        join(project, 'tests', 'a_test.gd'),
+        `extends GdUnitTestSuite\n\n\nvar changed := 1\n\n\n${TEST_ONE}`,
+      );
       await ask();
       assert.equal(checks(), 2, 'a changed script is checked again');
-      writeFileSync(join(project, 'tests', 'broken_test.gd'), 'extends Node\n');
+      writeFileSync(join(project, 'tests', 'broken_test.gd'), `extends GdUnitTestSuite\n\n\n${TEST_ONE}`);
       const broken = await ask();
       assert.equal(checks(), 3, 'and so is a new one');
       assert.match(broken.note, /res:\/\/tests\/broken_test\.gd:1 Parse Error: stand-in/, broken.note);
