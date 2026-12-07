@@ -621,11 +621,7 @@ export async function handleRunTests(server: GodotServer, given: OperationParams
   }
   const args: OperationParams =
     split.path === given['path'] ? given : { ...given, path: split.path, tests: split.tests };
-  const preflightPaths = testPathsIn(project.value.path, args['path']);
-  const unloadable = preflightPaths.ok
-    ? await scriptsThatDoNotLoad(server, project.value.path, preflightPaths.value)
-    : null;
-  const ran = unloadable ?? (await runInEngines(server, args));
+  const ran = await runInEngines(server, args);
   if (callSignal()?.aborted === true) {
     return ran;
   }
@@ -856,6 +852,14 @@ async function testRebuilt(server: GodotServer, run: TestEngine): Promise<ToolRe
     ),
   );
   const importedAt = Date.now();
+  // After the rebuild, so a class the cache lacked until now is not taken for a script that does not load.
+  const preflightPaths = testPathsIn(project.value.path, run.args['path']);
+  const unloadable = preflightPaths.ok
+    ? await scriptsThatDoNotLoad(server, project.value.path, preflightPaths.value)
+    : null;
+  if (unloadable !== null) {
+    return unloadable;
+  }
   const waitedMs = (rebuildWaited.waitedForEditorScanMs ?? 0) + (importWaited.waitedForEditorScanMs ?? 0);
   const scanNote = importWaited.scanNote ?? rebuildWaited.scanNote;
   const scanned = {
