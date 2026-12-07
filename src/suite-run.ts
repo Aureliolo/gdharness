@@ -1603,6 +1603,12 @@ async function runLane(
   }
 }
 
+function kindOf(
+  plan: Pick<EnginePlan, 'windowed' | 'accessible'>,
+): 'headless' | { readonly accessible: boolean } {
+  return plan.windowed ? { accessible: plan.accessible } : 'headless';
+}
+
 /**
  * Runs [param units] over [param lanes] lanes handed shares (see [class Shares]), those in [param taken]
  * holding slots at once. A lane still waiting once every share is handed out stops waiting. An
@@ -1644,8 +1650,11 @@ export async function runShares<
     }
     return held.lock;
   };
-  const draw = (at: number): { readonly plan: EnginePlan; readonly index: number } | null => {
-    const plan = shares.next(at);
+  const draw = (
+    at: number,
+    reusing?: 'headless' | { readonly accessible: boolean },
+  ): { readonly plan: EnginePlan; readonly index: number } | null => {
+    const plan = shares.next(at, reusing);
     if (plan === null) {
       return null;
     }
@@ -1690,12 +1699,16 @@ export async function runShares<
     const reuse: ShareReuse<T> = {
       next: (ended) => {
         learned(ended);
-        return Promise.resolve(empty() ? null : draw(at));
+        return Promise.resolve(empty() ? null : draw(at, kindOf(first.plan)));
       },
       done: noted,
     };
-    // A windowed share's display flags may not meet a headless share, so it ends after its share and a headless engine follows.
-    noted(await run(first.plan, first.index, lock, first.plan.windowed ? undefined : reuse));
+    // A windowed engine's display flags suit only windowed shares of its accessibility kind, so it ends once none is left.
+    try {
+      noted(await run(first.plan, first.index, lock, reuse));
+    } finally {
+      shares.ended(first.plan);
+    }
     return ran;
   };
   const lane = async (at: number): Promise<T[]> => {

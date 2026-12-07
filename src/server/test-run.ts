@@ -87,6 +87,7 @@ import {
   testJudged,
   withoutPassedLog,
 } from './test-answer.js';
+import { scriptsThatDoNotLoad } from './test-preflight.js';
 import { describeValue } from './validation.js';
 
 export class TestRunState {
@@ -851,6 +852,14 @@ async function testRebuilt(server: GodotServer, run: TestEngine): Promise<ToolRe
     ),
   );
   const importedAt = Date.now();
+  // After the rebuild, so a class the cache lacked until now is not taken for a script that does not load.
+  const preflightPaths = testPathsIn(project.value.path, run.args['path']);
+  const unloadable = preflightPaths.ok
+    ? await scriptsThatDoNotLoad(server, project.value.path, preflightPaths.value)
+    : null;
+  if (unloadable !== null) {
+    return unloadable;
+  }
   const waitedMs = (rebuildWaited.waitedForEditorScanMs ?? 0) + (importWaited.waitedForEditorScanMs ?? 0);
   const scanNote = importWaited.scanNote ?? rebuildWaited.scanNote;
   const scanned = {
