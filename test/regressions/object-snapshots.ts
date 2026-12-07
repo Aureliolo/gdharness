@@ -84,10 +84,10 @@ function standInSnapshot(count: number, script: string, kind: 'ref_count' | 'nod
 }
 
 /**
- * An object whose script has no file, as an inner class's has none, is counted under its native
- * class, and the answers of every snapshot holding such objects say how many.
+ * An object whose script has no file and that no script declares as an inner class is counted under
+ * its native class, and the answers of every snapshot holding such objects say how many.
  */
-export function testAnInnerClassIsCountedUnderItsNativeClass(): void {
+export function testAnUndeclaredScriptWithNoFileIsCountedUnderItsNativeClass(): void {
   const snapshotOf = (inner: number): Buffer => {
     const all: unknown[] = [
       { mem_usage: 1 },
@@ -119,11 +119,11 @@ export function testAnInnerClassIsCountedUnderItsNativeClass(): void {
   ]);
   assert.equal(
     answered['note'],
-    "2 objects have a script with no file, such as an inner class's, which the game names only by an id, so they are counted under their native class.",
+    '2 objects have a script with no file that no script in the snapshot declares as an inner class, so they are counted under their native class.',
   );
   assert.equal(
     diffAnswer(none, two)['note'],
-    "Objects of s1 (0) and of s2 (2) have a script with no file, such as an inner class's, which the game names only by an id, so they are counted under their native class.",
+    'Objects of s1 (0) and of s2 (2) have a script with no file that no script in the snapshot declares as an inner class, so they are counted under their native class.',
   );
 }
 
@@ -975,6 +975,29 @@ export async function testObjectSnapshotsShowWhatAnActionKept(): Promise<void> {
     'class_name Note\nextends Resource\n\n@export var text: String = ""\n',
   );
   writeFileSync(
+    join(project, 'gait.gd'),
+    [
+      'class_name Gait',
+      'extends RefCounted',
+      '',
+      'class Limb extends RefCounted:',
+      '\tpass',
+      '',
+      'class Foot extends RefCounted:',
+      '\tclass Toe extends RefCounted:',
+      '\t\tpass',
+      '',
+      '',
+      'static func fill(into: Array[RefCounted], limbs: int, feet: int) -> void:',
+      '\tfor at: int in limbs:',
+      '\t\tinto.append(Limb.new())',
+      '\tfor at: int in feet:',
+      '\t\tinto.append(Foot.new())',
+      '\t\tinto.append(Foot.Toe.new())',
+      '',
+    ].join('\n'),
+  );
+  writeFileSync(
     join(project, 'main.gd'),
     [
       'extends Node',
@@ -998,6 +1021,10 @@ export async function testObjectSnapshotsShowWhatAnActionKept(): Promise<void> {
       '\t\tvar depth: int = 1',
       '',
       '\tvar at: int = 0',
+      '',
+      '',
+      'func keep_gaits(limbs: int, feet: int) -> void:',
+      '\tload("res://gait.gd").fill(inners, limbs, feet)',
       '',
       '',
       'func keep_inners(count: int) -> void:',
@@ -1112,21 +1139,44 @@ export async function testObjectSnapshotsShowWhatAnActionKept(): Promise<void> {
     }
     assert.ok(Number(get(kept.answer, 'unchangedClasses')) > 10, kept.said);
 
-    // An inner class's script has no file, so the game names it only by an id. Its objects go
-    // under their native class, and the note counts them.
+    // An inner class's script has no file, so the snapshot names it by an id. The outer script's
+    // constants name it, so it is counted apart under the outer script's name and its own.
     await call('runtime_invoke', { op: 'call', nodePath: '/root/Main', method: 'keep_inners', args: [40] });
     const inner = await call('debug_objects', { op: 'diff', before: 's2' });
-    const [, then = '', later = ''] =
-      /^Objects of s2 \((\d+)\) and of s3 \((\d+)\) have a script with no file/.exec(
-        String(get(inner.answer, 'note')),
-      ) ?? [];
+    const changeOf = (name: string): unknown =>
+      get(
+        asArray(get(inner.answer, 'changed')).find((one) => get(one, 'class') === name),
+        'change',
+      );
+    assert.deepEqual(
+      [changeOf('res://main.gd::Inner'), changeOf('res://main.gd::Inner::Deep'), get(inner.answer, 'note')],
+      [40, 20, undefined],
+      inner.said,
+    );
+
+    // The same for a script with a class_name, and for a count of one class apart from another's.
+    const keptGaits = await call('runtime_invoke', {
+      op: 'call',
+      nodePath: '/root/Main',
+      method: 'keep_gaits',
+      args: [100, 3],
+    });
+    assert.notEqual(keptGaits.answer, null, keptGaits.said);
+    const gaits = await call('debug_objects', { op: 'diff', before: 's3' });
+    const gaitChange = (name: string): unknown =>
+      get(
+        asArray(get(gaits.answer, 'changed')).find((one) => get(one, 'class') === name),
+        'change',
+      );
     assert.deepEqual(
       [
-        Number(later) - Number(then),
-        asArray(get(inner.answer, 'changed')).some((one) => String(get(one, 'class')).includes('::')),
+        gaitChange('Gait.Limb'),
+        gaitChange('Gait.Foot'),
+        gaitChange('Gait.Foot.Toe'),
+        get(gaits.answer, 'note'),
       ],
-      [60, false],
-      inner.said,
+      [100, 3, 3, undefined],
+      gaits.said,
     );
 
     // Thousands of objects, each with text that does not deflate, come back whole over slices.
@@ -1147,7 +1197,7 @@ export async function testObjectSnapshotsShowWhatAnActionKept(): Promise<void> {
       [get(many.answer, 'snapshot'), get(alongside.answer, 'snapshot')].toSorted((a, b) =>
         String(a).localeCompare(String(b)),
       ),
-      ['s4', 's5'],
+      ['s5', 's6'],
       'two snapshots asked together are kept apart',
     );
 
@@ -1157,7 +1207,7 @@ export async function testObjectSnapshotsShowWhatAnActionKept(): Promise<void> {
     assert.equal(refused.answer, null, refused.said);
     assert.match(
       refused.said,
-      /^s1 was taken in an earlier run of the game than s6 \(process \d+, then \d+\)\.[\s\S]*in the same run/,
+      /^s1 was taken in an earlier run of the game than s7 \(process \d+, then \d+\)\.[\s\S]*in the same run/,
     );
     // Two snapshots of one earlier run still compare, since both counts are of the same objects.
     const earlier = await call('debug_objects', { op: 'diff', before: 's1', after: 's2' });
