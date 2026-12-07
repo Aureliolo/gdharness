@@ -2448,3 +2448,141 @@ export async function testACallWithoutALimitWaitsUntilASlotFrees(): Promise<void
     assert.ok(!/^refused /mu.test(printed.text()), printed.text());
   });
 }
+
+/** A project made by [param setup] and a server on [param engine], on a slot folder whose one slot is held. */
+async function withATestRunOnAFullMachine(
+  engine: string,
+  setup: (project: string) => void,
+  body: (
+    ask: () => Promise<{ note: string; json: unknown }>,
+    slots: string,
+    project: string,
+    logFile: string,
+  ) => Promise<void>,
+): Promise<void> {
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-preflight-'));
+  const slots = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-preflight-slots-'));
+  const logFile = join(slots, 'stand-in.log');
+  writeFileSync(logFile, '');
+  const holder = new EngineSlots(slots, 1);
+  try {
+    assert.equal(holder.takeFree(), join(slots, '0.held'), 'the one slot is held');
+    setup(project);
+    const server = new ServerProcess({
+      env: {
+        [SLOTS_VARIABLE]: slots,
+        [SLOT_COUNT_VARIABLE]: '1',
+        GODOT_PATH: engine,
+        GDH_STAND_IN_LOG: logFile,
+        GDHARNESS_BRIDGE_PORT: String(await reservePort()),
+        GDHARNESS_LSP_PORT: String(await reservePort()),
+      },
+    });
+    try {
+      await server.initialize('regression-test');
+      const ask = async (): Promise<{ note: string; json: unknown }> => {
+        const parts = contentOf(
+          await server.request(
+            'tools/call',
+            { name: 'project_test', arguments: { projectPath: project, path: 'tests', timeoutMs: 30_000 } },
+            120_000,
+          ),
+        );
+        const json = parts?.findLast((part) => part.text?.startsWith('{') === true)?.text;
+        return { note: parts?.[0]?.text ?? '', json: json === undefined ? null : JSON.parse(json) };
+      };
+      await body(ask, slots, project, logFile);
+      assert.deepEqual(leftInSlots(slots), ['0.held'], 'only the slot the holder took is held at the end');
+    } finally {
+      await server.stop();
+    }
+  } finally {
+    holder.releaseAll();
+    sweep(project);
+    sweep(slots);
+  }
+}
+
+/**
+ * A script gdUnit4 would fail to load answers a project_test call at once with the file and line,
+ * with the machine's only slot held by another: the check takes the short-step place the class
+ * rebuild takes, and no run is started.
+ */
+export async function testAScriptThatDoesNotLoadAnswersWithNoRunSlotTaken(): Promise<void> {
+  const godotPath = resolveGodotPath();
+  if (!godotPath) {
+    if (process.env['GDHARNESS_REQUIRE_GODOT']) {
+      throw new Error('GDHARNESS_REQUIRE_GODOT is set and GODOT_PATH names nothing usable.');
+    }
+    console.log('test preflight regression skipped (Godot not found)');
+    return;
+  }
+  await withATestRunOnAFullMachine(
+    godotPath,
+    (project) => {
+      writeFileSync(
+        join(project, 'project.godot'),
+        'config_version=5\n\n[debug]\n\ngdscript/warnings/integer_division=2\n',
+      );
+      mkdirSync(join(project, 'tests'));
+      writeFileSync(
+        join(project, 'tests', 'halves_test.gd'),
+        [
+          'extends RefCounted',
+          '',
+          '',
+          'func middle_of(slack: Array) -> int:',
+          '\tvar middle: int = slack.size() / 2',
+          '\treturn middle',
+          '',
+        ].join('\n'),
+      );
+    },
+    async (ask) => {
+      const { note, json } = await ask();
+      assert.match(note, /^No tests ran: gdUnit4 could not load one script while looking for suites/, note);
+      assert.match(note, /res:\/\/tests\/halves_test\.gd:5 .*[Ii]nteger division/, note);
+      assert.match(note, /The run was never started/, note);
+      assert.equal(get(json, 'runStarted'), false);
+      assert.equal(get(json, 'verdict'), 'script errors in one script, so no suite ran');
+      assert.deepEqual(
+        asArray(get(json, 'scriptErrors')).map(
+          (error) => `${text(get(error, 'path'))}:${asNumber(get(error, 'line'))}`,
+        ),
+        ['res://tests/halves_test.gd:5'],
+      );
+    },
+  );
+}
+
+/** A set of scripts found loading is not compiled again until a script or project.godot changes. */
+export async function testScriptsFoundLoadingAreNotCheckedAgainUntilTheyChange(): Promise<void> {
+  await withATestRunOnAFullMachine(
+    operationStandIn(),
+    (project) => {
+      writeFileSync(join(project, 'project.godot'), 'config_version=5\n');
+      mkdirSync(join(project, 'tests'));
+      writeFileSync(join(project, 'tests', 'a_test.gd'), 'extends Node\n');
+    },
+    async (ask, _slots, project, logFile) => {
+      const checks = (): number =>
+        standInEntries(logFile).filter(
+          (entry) => entry.event === 'start' && entry.operation === 'check_scripts',
+        ).length;
+      const first = await ask();
+      assert.equal(checks(), 1, `the first call checks the scripts: ${first.note}`);
+      await ask();
+      assert.equal(checks(), 1, 'an unchanged set that loaded is not checked again');
+      writeFileSync(join(project, 'tests', 'a_test.gd'), 'extends Node\n\n\nvar changed := 1\n');
+      await ask();
+      assert.equal(checks(), 2, 'a changed script is checked again');
+      writeFileSync(join(project, 'tests', 'broken_test.gd'), 'extends Node\n');
+      const broken = await ask();
+      assert.equal(checks(), 3, 'and so is a new one');
+      assert.match(broken.note, /res:\/\/tests\/broken_test\.gd:1 Parse Error: stand-in/, broken.note);
+      assert.equal(get(broken.json, 'runStarted'), false);
+      await ask();
+      assert.equal(checks(), 4, 'a set that did not load is checked on every call');
+    },
+  );
+}

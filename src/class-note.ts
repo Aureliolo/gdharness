@@ -14,6 +14,8 @@ interface ClassNote {
    * repeat rebuild can be skipped.
    */
   readonly rebuiltFrom?: RebuiltFrom;
+  /** The scripts a test run's preflight compiled and found loading, with the fingerprint they were read at. */
+  readonly loadedFrom?: LoadedFrom;
   /**
    * The editor whose last scan or save wrote the cache shorter than the file, by pid, or null for
    * one that never said its pid. Absent when no loss has been seen.
@@ -25,6 +27,11 @@ interface ClassNote {
    * that editor does, since by then nothing marks the classes as new.
    */
   readonly unseenBeforeAnUnfinishedScan?: UnfinishedScan;
+}
+
+interface LoadedFrom {
+  readonly scripts: string;
+  readonly checked: readonly string[];
 }
 
 interface RebuiltFrom {
@@ -60,9 +67,11 @@ function classNoteIn(text: string | null): ClassNote | null {
     const pid = readNumber(fields, 'shortListEditorPid');
     const unfinished = unfinishedScanIn(fields['unseenBeforeAnUnfinishedScan']);
     const from = rebuiltFromIn(fields['rebuiltFrom']);
+    const loaded = loadedFromIn(fields['loadedFrom']);
     return {
       rebuiltWith: rebuiltWith.map(String),
       ...(from === null ? {} : { rebuiltFrom: from }),
+      ...(loaded === null ? {} : { loadedFrom: loaded }),
       ...(Object.hasOwn(fields, 'shortListEditorPid') ? { shortListEditorPid: pid ?? null } : {}),
       ...(unfinished === null ? {} : { unseenBeforeAnUnfinishedScan: unfinished }),
     };
@@ -78,6 +87,18 @@ function rebuiltFromIn(value: unknown): RebuiltFrom | null {
   const fields = asParams(value);
   const [scripts, cache] = [readString(fields, 'scripts'), readString(fields, 'cache')];
   return scripts === undefined || cache === undefined ? null : { scripts, cache };
+}
+
+function loadedFromIn(value: unknown): LoadedFrom | null {
+  if (typeof value !== 'object' || value === null) {
+    return null;
+  }
+  const fields = asParams(value);
+  const scripts = readString(fields, 'scripts');
+  const checked = readArray(fields, 'checked');
+  return scripts === undefined || checked === undefined || !checked.every((name) => typeof name === 'string')
+    ? null
+    : { scripts, checked: checked.map(String) };
 }
 
 function unfinishedScanIn(value: unknown): UnfinishedScan | null {

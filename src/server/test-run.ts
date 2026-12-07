@@ -87,6 +87,7 @@ import {
   testJudged,
   withoutPassedLog,
 } from './test-answer.js';
+import { scriptsThatDoNotLoad } from './test-preflight.js';
 import { describeValue } from './validation.js';
 
 export class TestRunState {
@@ -620,7 +621,11 @@ export async function handleRunTests(server: GodotServer, given: OperationParams
   }
   const args: OperationParams =
     split.path === given['path'] ? given : { ...given, path: split.path, tests: split.tests };
-  const ran = await runInEngines(server, args);
+  const preflightPaths = testPathsIn(project.value.path, args['path']);
+  const unloadable = preflightPaths.ok
+    ? await scriptsThatDoNotLoad(server, project.value.path, preflightPaths.value)
+    : null;
+  const ran = unloadable ?? (await runInEngines(server, args));
   if (callSignal()?.aborted === true) {
     return ran;
   }

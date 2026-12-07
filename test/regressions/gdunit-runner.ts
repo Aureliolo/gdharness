@@ -13,6 +13,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { answerJson } from '../../src/answer-json.js';
 import { declaredClasses, withAddonClassesCounted } from '../../src/class-cache.js';
+import { scriptsFingerprint } from '../../src/class-fingerprint.js';
+import { updateClassNote } from '../../src/class-note.js';
 import type { CutTestRun } from '../../src/cut-test-run.js';
 import { cutTestRunNote, keepCutTestRun, takeCutTestRun } from '../../src/cut-test-run.js';
 import type { LogEntry } from '../../src/game-log.js';
@@ -40,6 +42,21 @@ import { userDataLeftBy } from '../support/regression/test-command-projects.js';
 import { delay } from '../support/regression/waiting.js';
 import { ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
+
+/**
+ * Records the scripts under [param paths] as found loading, so project_test goes on to the run, as it
+ * does when its check of them cannot answer. The cases that call this judge the run's own reading.
+ */
+async function withTheLoadCheckSkipped(projectDir: string, paths: readonly string[]): Promise<void> {
+  const listed = scriptsToDiagnose(projectDir, [...paths]);
+  assert.ok(listed.ok && listed.value !== null, 'the scripts under the paths are listed');
+  const scripts = await scriptsFingerprint(projectDir);
+  await updateClassNote(projectDir, (note) => ({
+    ...note,
+    rebuiltWith: note?.rebuiltWith ?? [],
+    loadedFrom: { scripts, checked: listed.value ?? [] },
+  }));
+}
 
 /**
  * project_test against a real gdUnit4: a suite with a pass, a failure and a skip, read back as
@@ -1082,6 +1099,7 @@ export async function testGdUnitRunner(): Promise<void> {
             join(projectDir, 'broken', 'deeper', 'missing_base_test.gd'),
             ['extends NoSuchBaseClass', '', '', 'func test_never() -> void:', '\tpass', ''].join('\n'),
           );
+          await withTheLoadCheckSkipped(projectDir, ['res://broken']);
           const broken = await call(
             'project_test',
             { projectPath: projectDir, path: 'res://broken' },
@@ -1165,6 +1183,7 @@ export async function testGdUnitRunner(): Promise<void> {
               '',
             ].join('\n'),
           );
+          await withTheLoadCheckSkipped(projectDir, ['res://leaning']);
           const leaning = await call(
             'project_test',
             { projectPath: projectDir, path: 'res://leaning' },
@@ -1245,6 +1264,7 @@ export async function testGdUnitRunner(): Promise<void> {
               '',
             ].join('\n'),
           );
+          await withTheLoadCheckSkipped(projectDir, ['res://pattern/hearing_test.gd']);
           const pattern = await call(
             'project_test',
             { projectPath: projectDir, path: 'res://pattern/hearing_test.gd' },
