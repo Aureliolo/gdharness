@@ -733,6 +733,14 @@ that lives as long as the engine holds it, which is the server or the keeper of 
 runs. The system frees the lock when that process ends, however it ends. Nothing is written to a
 slot file and nothing is read from one.
 
+Two optional variables record the times, for a gate that leaves a slot wait out of its clock limit.
+`GDHARNESS_SLOT_WAITS` names a file. While a take waits, and once more as it ends, the process appends
+one line `<began> <now>` in epoch seconds with three decimals, at most once a second. The lines of one
+wait overlap, so a reader takes their union. A take that finds a slot free writes nothing.
+`GDHARNESS_SLOT_HOLDS` names a file. As this process gives a slot back, including a hand-over to a
+game's keeper, it appends `<took> <released>` in the same form. Unset or empty writes nothing, and a
+failed write is ignored.
+
 The MCP server's own engines take them too. Each headless operation, script check, export,
 `project_test` run and `editor_run check` waits for a slot before its engine starts. So does a game
 started with `editor_run start`, whether the server starts it or the editor plays it. The game

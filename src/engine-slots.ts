@@ -7,7 +7,7 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { availableParallelism, homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import process from 'node:process';
@@ -105,6 +105,22 @@ function nonEmpty(value: string | undefined): string | undefined {
   return value === undefined || value === '' ? undefined : value;
 }
 
+export const SLOT_WAITS_VARIABLE = 'GDHARNESS_SLOT_WAITS';
+export const SLOT_HOLDS_VARIABLE = 'GDHARNESS_SLOT_HOLDS';
+
+/** One whole line a write, so processes appending to one file do not split each other's lines. A failed write is dropped. */
+function appendTimes(variable: string, fromMs: number, toMs: number): void {
+  const path = nonEmpty(process.env[variable]);
+  if (path === undefined) {
+    return;
+  }
+  try {
+    appendFileSync(path, `${(fromMs / 1000).toFixed(3)} ${(toMs / 1000).toFixed(3)}\n`);
+  } catch {
+    // A caller's log must never fail a take.
+  }
+}
+
 const SLOT_LOOK_MS = 1000;
 /** Inside the minute the SDK lets a call stay silent by default, since a gate can hold every slot far longer. */
 const WAIT_SAID_MS = 20_000;
@@ -121,6 +137,7 @@ const GAME_LOOK_MS = 1000;
  */
 export class EngineSlots {
   private readonly held = new Map<string, OsLock>();
+  private readonly tookAt = new Map<string, number>();
   private inherited: string | null = null;
   private saidAt = Number.NEGATIVE_INFINITY;
   /**
@@ -155,6 +172,28 @@ export class EngineSlots {
     blocked?: () => void,
   ): Promise<string> {
     const began = Date.now();
+    let wroteAt = Number.NEGATIVE_INFINITY;
+    try {
+      return await this.takeWaiting(began, signal, waiting, blocked, (now) => {
+        if (now - wroteAt >= SLOT_LOOK_MS) {
+          wroteAt = now;
+          appendTimes(SLOT_WAITS_VARIABLE, began, now);
+        }
+      });
+    } finally {
+      if (wroteAt > Number.NEGATIVE_INFINITY) {
+        appendTimes(SLOT_WAITS_VARIABLE, began, Date.now());
+      }
+    }
+  }
+
+  private async takeWaiting(
+    began: number,
+    signal: AbortSignal | undefined,
+    waiting: ((waitedMs: number) => void) | undefined,
+    blocked: (() => void) | undefined,
+    wrote: (now: number) => void,
+  ): Promise<string> {
     let said = Number.NEGATIVE_INFINITY;
     let blockedTold = false;
     for (;;) {
@@ -168,6 +207,7 @@ export class EngineSlots {
         blocked?.();
       }
       const now = Date.now();
+      wrote(now);
       said = this.sayWaiting(now, began, said, waiting);
       const sayAt = this.nextSayAt(began, said, waiting !== undefined);
       await delay(
@@ -233,6 +273,7 @@ export class EngineSlots {
       const lock = tryOsLock(path);
       if (lock !== null) {
         this.held.set(path, lock);
+        this.tookAt.set(path, Date.now());
         return path;
       }
     }
@@ -298,8 +339,14 @@ export class EngineSlots {
       this.inherited = null;
       return;
     }
-    this.held.get(lock)?.release();
+    const holding = this.held.get(lock);
+    if (holding === undefined) {
+      return;
+    }
+    holding.release();
     this.held.delete(lock);
+    appendTimes(SLOT_HOLDS_VARIABLE, this.tookAt.get(lock) ?? Date.now(), Date.now());
+    this.tookAt.delete(lock);
   }
 
   releaseAll(): void {
