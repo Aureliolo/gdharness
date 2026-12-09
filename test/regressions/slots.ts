@@ -25,6 +25,8 @@ import {
   PROJECTS_FOLDER,
   projectLockOf,
   SLOT_COUNT_VARIABLE,
+  SLOT_HOLDS_VARIABLE,
+  SLOT_WAITS_VARIABLE,
   SLOTLESS_FOLDER,
   SLOTS_VARIABLE,
   slotWaitedSaid,
@@ -2613,4 +2615,93 @@ export async function testScriptsFoundLoadingAreNotCheckedAgainUntilTheyChange()
       assert.equal(checks(), 4, 'a set that did not load is checked on every call');
     },
   );
+}
+
+function timesIn(path: string): [number, number][] {
+  if (!existsSync(path)) {
+    return [];
+  }
+  return readFileSync(path, 'utf8')
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => {
+      assert.match(line, /^\d+\.\d{3} \d+\.\d{3}$/, 'one whole line of two epoch seconds');
+      const [from = 0, to = 0] = line.split(' ').map(Number);
+      return [from, to];
+    });
+}
+
+async function withTimeFiles(
+  body: (files: { waits: string; holds: string; directory: string }) => Promise<void>,
+): Promise<void> {
+  const directory = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-slot-times-'));
+  const saved = [process.env[SLOT_WAITS_VARIABLE], process.env[SLOT_HOLDS_VARIABLE]];
+  const waits = join(directory, 'waits.txt');
+  const holds = join(directory, 'holds.txt');
+  try {
+    process.env[SLOT_WAITS_VARIABLE] = waits;
+    process.env[SLOT_HOLDS_VARIABLE] = holds;
+    await body({ waits, holds, directory: join(directory, 'slots') });
+  } finally {
+    for (const [name, value] of [
+      [SLOT_WAITS_VARIABLE, saved[0]],
+      [SLOT_HOLDS_VARIABLE, saved[1]],
+    ] as const) {
+      if (value === undefined) {
+        delete process.env[name];
+      } else {
+        process.env[name] = value;
+      }
+    }
+    sweep(directory);
+  }
+}
+
+export async function testASlotWaitAndHoldLeaveTimesInTheFilesNamed(): Promise<void> {
+  await withTimeFiles(async ({ waits, holds, directory }) => {
+    mkdirSync(directory, { recursive: true });
+    const lock = join(directory, '0.held');
+    const holder = await slotHeldElsewhere(lock, 3500);
+    try {
+      const slots = new EngineSlots(directory, 1);
+      const began = Date.now() / 1000;
+      const taken = await slots.take();
+      const tookAt = Date.now() / 1000;
+      slots.release(taken);
+      const waited = timesIn(waits);
+      assert.ok(waited.length >= 2, `a wait of seconds leaves several lines: ${JSON.stringify(waited)}`);
+      for (const [from, now] of waited) {
+        assert.ok(from >= began - 0.5 && from <= began + 1, 'every line begins where the wait began');
+        assert.ok(now >= from, 'and ends after it');
+      }
+      const last = Math.max(...waited.map(([, now]) => now));
+      assert.ok(last >= tookAt - 0.5 && last >= began + 2.5, 'the last line is as the slot is taken');
+      const held = timesIn(holds);
+      assert.equal(held.length, 1, 'one hold');
+      const [took = 0, released = 0] = held[0] ?? [];
+      assert.ok(took >= began + 2.5 && released >= took, 'the hold begins at the take, not the wait');
+    } finally {
+      holder.kill();
+    }
+  });
+}
+
+export async function testASlotFreeAtOnceLeavesAHoldAndNoWait(): Promise<void> {
+  await withTimeFiles(async ({ waits, holds, directory }) => {
+    const slots = new EngineSlots(directory, 2);
+    const taken = await slots.take();
+    slots.release(taken);
+    assert.deepEqual(timesIn(waits), [], 'no wait line');
+    assert.equal(timesIn(holds).length, 1, 'one hold line');
+  });
+}
+
+export async function testNoTimeFilesAreWrittenWithTheVariablesUnset(): Promise<void> {
+  await withTimeFiles(async ({ waits, holds, directory }) => {
+    process.env[SLOT_WAITS_VARIABLE] = '';
+    delete process.env[SLOT_HOLDS_VARIABLE];
+    const slots = new EngineSlots(directory, 1);
+    slots.release(await slots.take());
+    assert.deepEqual([existsSync(waits), existsSync(holds)], [false, false], 'nothing written');
+  });
 }

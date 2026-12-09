@@ -7,7 +7,13 @@ import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
 import { MOST_ENGINES } from '../../src/engine-launch.js';
-import { PROJECTS_FOLDER, SLOT_COUNT_VARIABLE, SLOTS_VARIABLE } from '../../src/engine-slots.js';
+import {
+  PROJECTS_FOLDER,
+  SLOT_COUNT_VARIABLE,
+  SLOT_HOLDS_VARIABLE,
+  SLOT_WAITS_VARIABLE,
+  SLOTS_VARIABLE,
+} from '../../src/engine-slots.js';
 import { tryOsLock } from '../../src/os-lock.js';
 
 /**
@@ -18,6 +24,8 @@ export const SLOT_VARIABLES = [
   'GODOT_ENGINE_HELD',
   SLOTS_VARIABLE,
   SLOT_COUNT_VARIABLE,
+  SLOT_WAITS_VARIABLE,
+  SLOT_HOLDS_VARIABLE,
   // The marker of a job the machine's queue runs, which only a program started inside the job reads.
   ['GODOT', 'TOOLS', 'JOB'].join('_'),
 ];
