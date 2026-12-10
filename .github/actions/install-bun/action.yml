@@ -57,7 +57,12 @@ runs:
           echo "bun-${build}.zip is not the file this action pins: expected ${sha256}, received ${actual}." >&2
           exit 1
         fi
-        unzip -q -o "${archive}" -d "${RUNNER_TEMP}"
+        # Some Windows runner images ship no unzip. Windows' own bsdtar reads a zip.
+        if [[ "${RUNNER_OS}" == Windows ]]; then
+          "$(cygpath --unix "${SYSTEMROOT}")/System32/tar.exe" -xf "${archive}" -C "${RUNNER_TEMP}"
+        else
+          unzip -q -o "${archive}" -d "${RUNNER_TEMP}"
+        fi
 
         bin="${RUNNER_TEMP}/bun-${build}"
         reported="$("${bin}/bun" --version)"
