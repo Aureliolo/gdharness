@@ -265,8 +265,8 @@ function testTheRunnersOwnFramesAreLeftOut(): void {
   const frames = [
     "\tat 'test_x' in res://tests/x_test.gd:5",
     "\tat 'helper' in res://godot/tests/listed.gd:9",
-    "\tat '_execute' in X:/tools/gdharness/build/godot/tests/listed.gd:712",
-    "\tat 'tool' in X:/elsewhere/godot/tests/listed_more.gd:3",
+    "\tat '_execute' in D:/apps/gdharness/build/godot/tests/listed.gd:712",
+    "\tat 'tool' in D:/elsewhere/godot/tests/listed_more.gd:3",
     "\tat '_execute' in /home/me/.npm/_npx/0a1b/node_modules/gdharness/build/godot/tests/listed.gd:712",
   ];
   const report = parseJUnit(`<?xml version="1.0" encoding="UTF-8" ?>

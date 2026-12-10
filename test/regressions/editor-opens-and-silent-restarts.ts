@@ -1191,16 +1191,16 @@ export async function testAProcessTurnedAwayRaisesNoConnection(): Promise<void> 
  * turned the live editor away.
  */
 export function testAFrameFromASocketBeingClosedLeavesTheLiveEditor(): void {
-  const bridge = createBridge(0, 1000, '127.0.0.1', 'X:/mine');
+  const bridge = createBridge(0, 1000, '127.0.0.1', 'D:/projects/mine');
   const theirs = new FakeSocket('theirs', 2);
   connectFake(bridge, theirs);
-  saysHello(theirs, 'X:/theirs');
+  saysHello(theirs, 'D:/projects/theirs');
   assert.equal(theirs.closedWith?.code, 4001, 'the other project is turned away');
   const mine = new FakeSocket('mine', 2);
   connectFake(bridge, mine);
-  saysHello(mine, 'X:/mine');
+  saysHello(mine, 'D:/projects/mine');
   assert.equal(bridge.isConnected(), true, 'the editor of this project connects');
-  saysHello(theirs, 'X:/theirs');
+  saysHello(theirs, 'D:/projects/theirs');
   assert.equal(mine.closedWith, null, `the live editor is left alone: ${JSON.stringify(mine.closedWith)}`);
   assert.equal(bridge.isConnected(), true);
 }
