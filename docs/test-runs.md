@@ -330,8 +330,9 @@ shown it, a start counts 5 seconds, so the floor is 30. The middle reading of th
 seconds is taken (the lower of two middle ones), so one start, fast or slow, never sets it alone.
 
 A headless share holds at least two engine starts' work while the run's first share held that
-much, so small suites are dealt together and no share runs longer than the first. The run says
-"engine N replaced: <reason>" each time it replaces an engine (older than 300 s, or the fault it ended with).
+much, so small suites are dealt together and no share runs longer than the first. Each time the
+run replaces an engine it says why, as in "engine 3 replaced: it is older than 300 s". The other
+reason it gives is the fault the engine ended with.
 
 The shares shrink as the work runs out. A slot freed partway through takes on part of what is
 left, rather than a part fixed when the run began. Once everything is handed out, the run stops
