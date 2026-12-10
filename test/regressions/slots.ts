@@ -301,6 +301,38 @@ export async function testASlotIsAnOsLockHeldForAsLongAsItsProcessLives(): Promi
     );
     counted.releaseAll();
 
+    // A count lowered under the slots already held caps the engines, whatever numbers are held.
+    const high = new EngineSlots(directory, 8);
+    const heldHigh = [3, 4, 5, 6, 7].map((n) => {
+      const lock = tryOsLock(join(directory, `${String(n)}.held`));
+      assert.notEqual(lock, null);
+      return lock;
+    });
+    writeFileSync(countFile, '8');
+    assert.equal(
+      high.takeFree(),
+      join(directory, '0.held'),
+      'five held under a count of 8: a free slot is taken',
+    );
+    writeFileSync(countFile, '4');
+    assert.equal(
+      high.takeFree(),
+      null,
+      'six held and a count of 4: slot 1 is free by number, yet none starts',
+    );
+    for (const lock of heldHigh.slice(0, 4)) {
+      lock?.release();
+    }
+    writeFileSync(countFile, '4');
+    assert.equal(
+      high.takeFree(),
+      join(directory, '1.held'),
+      'below the count again, a take gets a free slot',
+    );
+    heldHigh[4]?.release();
+    high.releaseAll();
+    rmSync(countFile);
+
     // A take that finds every slot held waits, and gets the first one freed.
     const holders = new EngineSlots(directory, 2);
     const both = [holders.takeFree(), holders.takeFree()];
