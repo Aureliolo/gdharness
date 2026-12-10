@@ -64,7 +64,7 @@ export function testAShareHoldsNoMoreThanTheLongestSuiteLeft(): void {
     Array.from({ length: 30 }, () => 30),
     'equal suites are a share each',
   );
-  assert.deepEqual(shareCosts([300, 10, 10], 1), [300, 10, 10], 'a long suite is a share of its own');
+  assert.deepEqual(shareCosts([300, 40, 40], 1), [300, 40, 40], 'a long suite is a share of its own');
   assert.deepEqual(shareCosts([10, 10, 10, 10], 4), [10, 10, 10, 10], 'and lanes left over change nothing');
   assert.deepEqual(shareCosts([3, 2, 2, 1, 1, 1], 1), [5, 5], 'suites under one start fill it');
   assert.deepEqual(shareCosts([], 3), [], 'nothing left makes no share');
@@ -1462,4 +1462,66 @@ export function testWindowedLanesEndWithinAMinuteOfEachOther(): void {
   );
   const spread = Math.max(...windowedEnds) - Math.min(...windowedEnds);
   assert.ok(spread <= 60, `the windowed lanes ended ${String(spread)} s apart`);
+}
+
+/** Many small suites are dealt together, a share's cost paid once for several, none longer than the first share. */
+export function testSmallSuitesAreDealtTogetherWithNoShareLongerThanTheFirst(): void {
+  const costs = [60, ...Array.from({ length: 100 }, () => 1)];
+  const drawn = shareCosts(costs, 4);
+  assert.equal(drawn[0], 60, 'the long suite is a share of its own');
+  assert.ok(drawn.length < 20, `the hundred small suites fill shares: ${String(drawn.length)} shares`);
+  assert.ok(Math.max(...drawn) <= 60, 'and no share is longer than the first');
+  assert.equal(
+    drawn.reduce((sum, cost) => sum + cost, 0),
+    160,
+    'holding every suite once',
+  );
+}
+
+/** A suite costing more than a share may hold, as a hung one is read to, stays a share of its own with its name. */
+export function testASuiteLongerThanTheRestIsStillAShareOfItsOwn(): void {
+  const units = [
+    SHARE_UNIT('hung', 300),
+    ...Array.from({ length: 10 }, (_, at) => SHARE_UNIT(`s${String(at)}`, 1)),
+  ];
+  const shares = new Shares(units, new Map(units.map((unit) => [unit.suite, ['test_one']])), 2);
+  const first = shares.next(0);
+  assert.deepEqual(
+    first?.suites.map((suite) => suite.path),
+    ['res://hung.gd'],
+    'named alone',
+  );
+  const rest = shares.next(0);
+  assert.equal(rest?.suites.length, 10, 'and the small ones, each its own entry, follow together');
+}
+
+/** An engine replaced for its age says so, naming it and the reason. */
+export async function testAnEngineReplacedForItsAgeSaysWhy(): Promise<void> {
+  const units = Array.from({ length: 12 }, (_, at) => SHARE_UNIT(`s${String(at)}`, 30));
+  const declared = new Map(units.map((unit) => [unit.suite, ['test_one']]));
+  let now = 0;
+  const rig = reusingEngines(async () => {
+    now += 3;
+    await delay(1);
+  });
+  const slots = { take: () => Promise.resolve('N'), release: () => undefined };
+  const said: string[] = [];
+  await runShares(
+    slots,
+    units,
+    declared,
+    1,
+    [],
+    rig.run,
+    undefined,
+    1,
+    5,
+    () => now,
+    (line) => said.push(line),
+  );
+  assert.ok(said.length > 0, 'a replacement is logged');
+  assert.ok(
+    said.every((line) => /^engine \d+ replaced: it is older than 5 s$/.test(line)),
+    `each names its engine and reason: ${JSON.stringify(said)}`,
+  );
 }

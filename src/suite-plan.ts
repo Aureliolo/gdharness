@@ -840,6 +840,9 @@ function slowestFirst(a: Unit, b: Unit): number {
 /** The least work a windowed share holds, in engine starts, since a windowed share is an engine started. */
 const SHARE_FLOOR_STARTS = 6;
 
+/** The least work a headless share holds while that is no more than the run's longest share, in engine starts. */
+const HEADLESS_FLOOR_STARTS = 2;
+
 /**
  * [param units] handed out a share at a time, since dealing once leaves nothing for a lane whose
  * slot frees later. A lane takes the slowest windowed share while fewer than the most windowed
@@ -856,6 +859,7 @@ export class Shares {
   private readonly windowedMost: number;
   private windowedRunning = 0;
   private readonly starts: number[] = [];
+  private readonly longestHeadless: number;
 
   constructor(units: readonly Unit[], declared: CasesBySuite, lanes: number, windowedMost = 1) {
     this.windowed = units.filter((unit) => unit.windowed);
@@ -864,6 +868,7 @@ export class Shares {
     this.all = units;
     this.lanes = Math.max(1, lanes);
     this.windowedMost = Math.max(1, windowedMost);
+    this.longestHeadless = this.headless[0]?.cost ?? 0;
   }
 
   widen(lanes: number): void {
@@ -968,7 +973,11 @@ export class Shares {
 
   private headlessSplit(): { share: Unit[]; rest: Unit[] } {
     const longest = this.headless[0]?.cost ?? 0;
-    return Shares.cut(this.headless, Math.max(longest, this.startSeconds()));
+    // Small suites fill a share up to the floor, so the cost every share pays is paid once for several. Never past
+    // what the run's first share held, so no share runs longer than before.
+    const most = Math.max(this.longestHeadless, this.startSeconds());
+    const floor = HEADLESS_FLOOR_STARTS * this.startSeconds();
+    return Shares.cut(this.headless, Math.min(most, Math.max(longest, this.startSeconds(), floor)));
   }
 
   private static cut(units: readonly Unit[], target: number): { share: Unit[]; rest: Unit[] } {

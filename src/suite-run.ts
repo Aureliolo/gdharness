@@ -802,7 +802,7 @@ async function runStages(context: RunContext): Promise<number> {
   const compiling = compileUnlessUnchanged(launch, context.suites, compileKept, handed);
   // Awaited after the suites. A run failing before then reports its own error, not this one too.
   compiling.catch(() => undefined);
-  const ran = await ranEngines(context, loaded, deal, started, handed);
+  const ran = await ranEngines(context, loaded, deal, started, handed, say);
   recordTimes(context, loaded, ran);
   const across = rowsAcross(ran.map((engine) => ({ handed: engine.plan.suites, printed: engine.printed })));
   const passKept = recordPassed(
@@ -1057,6 +1057,7 @@ async function ranEngines(
   deal: Deal,
   started: StartedLanes,
   handed: HandedSlot,
+  say: (line: string) => void,
 ): Promise<EngineRan[]> {
   const { declared } = context;
   // A gate's clock can end the run with a kill no handler sees, so each engine's times are kept as it ends.
@@ -1084,6 +1085,9 @@ async function ranEngines(
         (plan, index, lock, reuse) => runEngine(launch, plan, index, times, lock, reuse),
         handed,
         windowedEnginesFor(),
+        undefined,
+        undefined,
+        say,
       )
     : (await Promise.all(lanes.map((lane, at) => runLane(launch, lane, times, taken[at] ?? null, handed))))
         .flat()
@@ -1621,6 +1625,7 @@ export async function runShares<
   T extends {
     readonly index: number;
     readonly plan?: Pick<EnginePlan, 'suites'>;
+    readonly verdict?: { readonly faults: readonly string[] };
     readonly printed?: { readonly started: { readonly seconds: number } | null } & Partial<
       Pick<RunPrinted, 'suites' | 'leftOut'>
     >;
@@ -1636,6 +1641,7 @@ export async function runShares<
   windowedMost = 1,
   ageLimit = ENGINE_AGE_LIMIT_SECONDS,
   clock: () => number = () => performance.now() / 1000,
+  say: (line: string) => void = () => undefined,
 ): Promise<T[]> {
   const shares = new Shares(units, declared, lanes, windowedMost);
   const handedOut = new AbortController();
@@ -1692,6 +1698,7 @@ export async function runShares<
     at: number,
   ): Promise<T[]> => {
     const ran: T[] = [];
+    const retired: { why: string | null } = { why: null };
     const bornAt = clock();
     // What each engine took to start sizes the shares after it. A share in an already started engine has no start.
     const noted = (one: T): void => {
@@ -1706,6 +1713,10 @@ export async function runShares<
       next: (ended) => {
         learned(ended);
         const old = clock() - bornAt > ageLimit;
+        if (old && !empty()) {
+          retired.why = `it is older than ${String(ageLimit)} s`;
+          say(`engine ${String(ended.index)} replaced: ${retired.why}`);
+        }
         return Promise.resolve(empty() || old ? null : draw(at, kindOf(first.plan)));
       },
       done: noted,
@@ -1715,6 +1726,11 @@ export async function runShares<
       noted(await run(first.plan, first.index, lock, reuse));
     } finally {
       shares.ended(first.plan);
+    }
+    const last = ran.at(-1);
+    if (retired.why === null && last !== undefined && !empty()) {
+      const why = last.verdict?.faults[0] ?? 'it ended with shares left';
+      say(`engine ${String(last.index)} replaced: ${why}`);
     }
     return ran;
   };
