@@ -7,7 +7,7 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { availableParallelism, homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import process from 'node:process';
@@ -265,6 +265,9 @@ export class EngineSlots {
     if (inherited !== null) {
       return inherited;
     }
+    if (this.heldNow() >= this.cap) {
+      return null;
+    }
     for (let slot = 0; slot < this.cap; slot += 1) {
       const path = join(this.directory, `${String(slot)}.held`);
       if (this.keptBackForKeeper(path)) {
@@ -278,6 +281,23 @@ export class EngineSlots {
       }
     }
     return null;
+  }
+
+  /** Every numbered slot held now, whatever its number, so a count lowered under high held slots still caps the engines. */
+  private heldNow(): number {
+    let held = 0;
+    for (const name of readdirSync(this.directory)) {
+      if (!/^\d+\.held$/.test(name)) {
+        continue;
+      }
+      const probe = tryOsLock(join(this.directory, name));
+      if (probe === null) {
+        held += 1;
+      } else {
+        probe.release();
+      }
+    }
+    return held;
   }
 
   private keptBackForKeeper(path: string): boolean {
