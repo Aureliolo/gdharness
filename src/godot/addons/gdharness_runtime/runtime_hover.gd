@@ -61,8 +61,10 @@ func hovered_in(viewport: Viewport) -> Control:
 	var held: Array = _supplied.get(viewport.get_instance_id(), [])
 	if held.is_empty():
 		return null
-	var top: int = held.back()
-	return instance_from_id(top) as Control
+	# A press can take the hovered control out of the tree and keep it, and it has no path then.
+	var top_id: int = held.back()
+	var top: Control = instance_from_id(top_id) as Control
+	return top if top != null and top.is_inside_tree() else null
 
 
 func _listen(window: Window) -> void:

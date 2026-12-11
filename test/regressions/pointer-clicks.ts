@@ -926,7 +926,7 @@ export async function testAClickThatClosesItsWindowAnswers(): Promise<void> {
       '; Engine configuration file.\nconfig_version=5\n\n[application]\nconfig/name="Closing"\n' +
         'run/main_scene="res://main.tscn"\n\n[autoload]\n\n' +
         'GdharnessRuntime="*res://addons/gdharness_runtime/runtime_autoload.gd"\n\n' +
-        '[display]\n\nwindow/size/viewport_width=320\nwindow/size/viewport_height=180\n' +
+        '[display]\n\nwindow/size/viewport_width=400\nwindow/size/viewport_height=180\n' +
         'window/size/borderless=true\nwindow/size/no_focus=true\n\n' +
         '[rendering]\n\nrenderer/rendering_method="gl_compatibility"\n',
     );
@@ -936,6 +936,7 @@ export async function testAClickThatClosesItsWindowAnswers(): Promise<void> {
         'extends Button',
         '',
         'var on_touch: bool = false',
+        'var leaves: bool = false',
         '',
         '',
         'func _ready() -> void:',
@@ -949,6 +950,10 @@ export async function testAClickThatClosesItsWindowAnswers(): Promise<void> {
         '',
         '',
         'func _close() -> void:',
+        '\t# A page turned: the button leaves the tree and lives on, the window stays.',
+        '\tif leaves:',
+        '\t\tget_parent().remove_child.call_deferred(self)',
+        '\t\treturn',
         '\tget_window().queue_free()',
         '',
       ].join('\n'),
@@ -965,7 +970,8 @@ export async function testAClickThatClosesItsWindowAnswers(): Promise<void> {
         '\tvar screen: Rect2i = DisplayServer.screen_get_usable_rect() if native else Rect2i()',
         '\t# The window, its button, and whether the button acts on the press rather than the release.',
         '\tvar windows: Array = [',
-        '\t\t["Notice", "Close", false], ["Prompt", "Shut", true], ["Panel", "Dismiss", true], ["Toast", "Lift", true]',
+        '\t\t["Notice", "Close", false], ["Prompt", "Shut", true], ["Panel", "Dismiss", true], ["Toast", "Lift", true],',
+        '\t\t["Page", "Book", true],',
         '\t]',
         '\tfor at: int in windows.size():',
         '\t\tvar window: Window = Window.new()',
@@ -985,6 +991,7 @@ export async function testAClickThatClosesItsWindowAnswers(): Promise<void> {
         '\t\tif windows[at][2]:',
         '\t\t\tbutton.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS',
         '\t\tbutton.on_touch = windows[at][0] == "Toast"',
+        '\t\tbutton.leaves = windows[at][0] == "Page"',
         '\t\twindow.add_child(button)',
         '\t\tadd_child(window)',
         '',
@@ -1055,6 +1062,21 @@ export async function testAClickThatClosesItsWindowAnswers(): Promise<void> {
       );
       await gone(how, 'Panel');
 
+      // The press takes the button out of the tree and keeps it, so the control last hovered lives on.
+      const turned = await call('runtime_input', {
+        op: 'mouse_click',
+        nodePath: '/root/Main/Page/Book',
+        x: 10,
+        y: 10,
+      });
+      const turnedShown = `${how}: ${JSON.stringify(turned)}`;
+      assert.deepEqual(
+        [get(turned, 'type'), get(turned, 'landed'), get(turned, 'hovered')],
+        ['input_injected', true, null],
+        `a mouse_click, with nothing hovered once the button left the tree: ${turnedShown}`,
+      );
+      await gone(how, 'Page/Book');
+
       // Only a native window takes a touch pushed at it, and only the windowed run has one.
       if (!headless) {
         const lifted = await call('runtime_input', {
@@ -1075,7 +1097,7 @@ export async function testAClickThatClosesItsWindowAnswers(): Promise<void> {
       const printed = JSON.stringify(await call('editor_output', { op: 'run' }));
       assert.doesNotMatch(
         printed,
-        /gdharness_runtime|previously freed/,
+        /gdharness_runtime|previously freed|not in a scene tree/,
         `${how}: and the addon raised nothing: ${printed}`,
       );
       await stopItsRun(server);
