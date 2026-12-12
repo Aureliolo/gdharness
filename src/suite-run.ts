@@ -1728,11 +1728,13 @@ export async function runShares<
       if (pace !== null) {
         paces.push(pace);
       }
+      // A share that cannot be measured, such as a small one near the run's end, leaves the last measure standing.
+      const last = paces.at(-1);
       const earlier = paces.slice(0, -1);
-      if (pace === null || earlier.length === 0) {
+      if (last === undefined || earlier.length === 0) {
         return null;
       }
-      const ratio = pace / Math.min(...earlier);
+      const ratio = last / Math.min(...earlier);
       return Number.isFinite(ratio) ? ratio : null;
     };
     // What each engine took to start sizes the shares after it. A share in an already started engine has no start.

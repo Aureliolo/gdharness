@@ -340,8 +340,9 @@ share at 1.6 times its best pace". The other reason it gives is the fault the en
 An engine older than 300 seconds is replaced only once it has slowed, since some projects' cases run
 at the same pace however long the engine lives. The pace of a share is the seconds its suites took
 over the seconds the times expect for them. The engine is replaced when its last share ran at 1.3
-times its best earlier pace or more. Shares expected to take under 10 seconds do not count. With
-fewer than two counted shares, or no recorded times, an old engine is replaced as soon as it is old.
+times its best earlier pace or more. Shares expected to take under 10 seconds, or holding a suite with
+no recorded time, do not count, and the last counted share stands for them. With fewer than two
+counted shares, an old engine is replaced as soon as it is old.
 
 The shares shrink as the work runs out. A slot freed partway through takes on part of what is
 left, rather than a part fixed when the run began. Once everything is handed out, the run stops
