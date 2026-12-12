@@ -306,7 +306,10 @@ were free.
 Each slot it holds starts an engine on a share. An engine starts in each other slot as that slot
 comes free. An engine that finishes its share while shares remain runs the next in the same
 process, so a share after the first pays no engine start. A lane whose engine crashed or was ended
-takes its next share in an engine started for it.
+takes its next share in an engine started for it. When the engine crashed or was ended for printing
+nothing, the suites of its share it never started go back to the deal and run in another engine, once
+each. The suite it was in stays a failure. A share ended by running out of memory or by the run's time
+limit is not dealt again.
 
 Each share is judged on the lines the engine printed for it, with its own cases, failures,
 timeouts and deadline. A share in an engine that ran out of memory fails and is not run
@@ -331,8 +334,15 @@ seconds is taken (the lower of two middle ones), so one start, fast or slow, nev
 
 A headless share holds at least two engine starts' work while the run's first share held that
 much, so small suites are dealt together and no share runs longer than the first. Each time the
-run replaces an engine it says why, as in "engine 3 replaced: it is older than 300 s". The other
-reason it gives is the fault the engine ended with.
+run replaces an engine it says why, as in "engine 3 replaced: it is older than 300 s and ran its last
+share at 1.6 times its best pace". The other reason it gives is the fault the engine ended with.
+
+An engine older than 300 seconds is replaced only once it has slowed, since some projects' cases run
+at the same pace however long the engine lives. The pace of a share is the seconds its suites took
+over the seconds the times expect for them. The engine is replaced when its last share ran at 1.3
+times its best earlier pace or more. Shares expected to take under 10 seconds, or holding a suite with
+no recorded time, do not count, and the last counted share stands for them. With fewer than two
+counted shares, an old engine is replaced as soon as it is old.
 
 The shares shrink as the work runs out. A slot freed partway through takes on part of what is
 left, rather than a part fixed when the run began. Once everything is handed out, the run stops

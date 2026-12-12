@@ -65,7 +65,7 @@ import {
   exitNamed,
   funcOf,
   judgeCompile,
-  judgeEngine,
+  judgeEngineGivingBack,
   named,
   type RunPrinted,
   readExpected,
@@ -1607,8 +1607,12 @@ async function runLane(
   }
 }
 
-/** An engine's cases run slower the longer its process has lived, so past this age it is handed no more shares. */
+/** Some engines' cases run slower the longer the process has lived, so past this age one is retired once it has slowed. */
 const ENGINE_AGE_LIMIT_SECONDS = 300;
+/** How far past its best pace an old engine's last share must run for it to count as slowed. */
+const ENGINE_SLOWED_RATIO = 1.3;
+/** A share expected to take less than this is noise, so its pace is not counted. */
+const ENGINE_PACE_MIN_EXPECTED_SECONDS = 10;
 
 function kindOf(
   plan: Pick<EnginePlan, 'windowed' | 'accessible'>,
@@ -1624,7 +1628,7 @@ function kindOf(
 export async function runShares<
   T extends {
     readonly index: number;
-    readonly plan?: Pick<EnginePlan, 'suites'>;
+    readonly plan?: EnginePlan;
     readonly verdict?: { readonly faults: readonly string[] };
     readonly printed?: { readonly started: { readonly seconds: number } | null } & Partial<
       Pick<RunPrinted, 'suites' | 'leftOut'>
@@ -1699,7 +1703,40 @@ export async function runShares<
   ): Promise<T[]> => {
     const ran: T[] = [];
     const retired: { why: string | null } = { why: null };
+    const redealt: string[] = [];
     const bornAt = clock();
+    const paces: number[] = [];
+    // Suite seconds as gdUnit4 printed them over the seconds the times record expected for the same suites.
+    const paceOf = (ended: T): number | null => {
+      const { plan, printed } = ended;
+      const expected = plan === undefined ? null : shares.expected(plan);
+      if (plan === undefined || printed?.suites === undefined || expected === null) {
+        return null;
+      }
+      if (expected < ENGINE_PACE_MIN_EXPECTED_SECONDS) {
+        return null;
+      }
+      const took = plan.suites.reduce(
+        (sum, suite) => sum + (printed.suites?.get(suite.path)?.closed?.seconds ?? 0),
+        0,
+      );
+      return took / expected;
+    };
+    // Null when nothing can be measured: then an old engine is retired as soon as it is old.
+    const slowedBy = (ended: T): number | null => {
+      const pace = paceOf(ended);
+      if (pace !== null) {
+        paces.push(pace);
+      }
+      // A share that cannot be measured, such as a small one near the run's end, leaves the last measure standing.
+      const last = paces.at(-1);
+      const earlier = paces.slice(0, -1);
+      if (last === undefined || earlier.length === 0) {
+        return null;
+      }
+      const ratio = last / Math.min(...earlier);
+      return Number.isFinite(ratio) ? ratio : null;
+    };
     // What each engine took to start sizes the shares after it. A share in an already started engine has no start.
     const noted = (one: T): void => {
       learned(one);
@@ -1712,14 +1749,24 @@ export async function runShares<
     const reuse: ShareReuse<T> = {
       next: (ended) => {
         learned(ended);
-        const old = clock() - bornAt > ageLimit;
+        const ratio = slowedBy(ended);
+        const past = clock() - bornAt > ageLimit;
+        const old = past && (ratio === null || ratio >= ENGINE_SLOWED_RATIO);
         if (old && !empty()) {
-          retired.why = `it is older than ${String(ageLimit)} s`;
+          retired.why =
+            ratio === null
+              ? `it is older than ${String(ageLimit)} s`
+              : `it is older than ${String(ageLimit)} s and ran its last share at ${ratio.toFixed(1)} times its best pace`;
           say(`engine ${String(ended.index)} replaced: ${retired.why}`);
         }
         return Promise.resolve(empty() || old ? null : draw(at, kindOf(first.plan)));
       },
       done: noted,
+      unreached: (plan, paths) => {
+        const back = shares.giveBack(plan, paths);
+        redealt.push(...back);
+        return back;
+      },
     };
     // A windowed engine's display flags suit only windowed shares of its accessibility kind, so it ends once none is left.
     try {
@@ -1730,7 +1777,9 @@ export async function runShares<
     const last = ran.at(-1);
     if (retired.why === null && last !== undefined && !empty()) {
       const why = last.verdict?.faults[0] ?? 'it ended with shares left';
-      say(`engine ${String(last.index)} replaced: ${why}`);
+      const back =
+        redealt.length === 0 ? '' : ` (its unreached suites go back to the deal: ${redealt.join(', ')})`;
+      say(`engine ${String(last.index)} replaced: ${why}${back}`);
     }
     return ran;
   };
@@ -1921,7 +1970,14 @@ async function runEngine(
       launch.slots.release(lock);
     }
   }
-  const last = judgedShare(launch, running.share, log, end);
+  const last = judgedShare(
+    launch,
+    running.share,
+    log,
+    end,
+    undefined,
+    reuse === undefined ? undefined : (paths) => reuse.unreached(running.share.plan, paths),
+  );
   if (!foundNothingReused(running.share, last)) {
     return last;
   }
@@ -1972,6 +2028,8 @@ interface DrawnShare {
 }
 
 export interface ShareReuse<T> {
+  /** Takes the suites [param paths] of [param plan], which its engine never started, back into the deal, and answers those taken. */
+  readonly unreached: (plan: EnginePlan, paths: readonly string[]) => readonly string[];
   /** The share after [param ended], which the engine just finished, or null when none is left. */
   readonly next: (ended: T) => Promise<DrawnShare | null>;
   readonly done: (ran: T) => void;
@@ -2013,7 +2071,14 @@ async function handedOn(
 }
 
 /** The result of [param share], read from [param log] up to byte [param to]. A share cut from a longer log has its lines written beside its files. */
-function judgedShare(launch: Launch, share: ShareRun, log: string, end: EngineEnd, to?: number): EngineRan {
+function judgedShare(
+  launch: Launch,
+  share: ShareRun,
+  log: string,
+  end: EngineEnd,
+  to?: number,
+  giveBack?: (paths: string[]) => readonly string[],
+): EngineRan {
   const shareLog = join(share.directory, 'engine.log');
   if (log !== shareLog) {
     writeFileSync(shareLog, shareText(log, share.from, to));
@@ -2027,11 +2092,18 @@ function judgedShare(launch: Launch, share: ShareRun, log: string, end: EngineEn
     godotVersion: launch.godotVersion,
     failsOnPushErrors: launch.failsOnPushErrors,
   };
-  const judged = judgeEngine(printed, assignment, end);
+  const mayGiveBack = giveBack !== undefined && !foundNothingReused(share, { printed });
+  const { verdict: judged, handed: kept } = judgeEngineGivingBack(
+    printed,
+    assignment,
+    end,
+    mayGiveBack ? giveBack : () => [],
+  );
   const written = reportsFault(share.reports, new Map([...share.reportsBefore, ...read]));
   const ran: EngineRan = {
     index: share.index,
-    plan: share.plan,
+    plan:
+      kept.suites.length === share.plan.suites.length ? share.plan : { ...share.plan, suites: kept.suites },
     printed,
     verdict: {
       ...judged,

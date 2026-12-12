@@ -860,6 +860,8 @@ export class Shares {
   private windowedRunning = 0;
   private readonly starts: number[] = [];
   private readonly longestHeadless: number;
+  private readonly dealtTo = new Map<EnginePlan, readonly Unit[]>();
+  private readonly returned = new Set<Unit>();
 
   constructor(units: readonly Unit[], declared: CasesBySuite, lanes: number, windowedMost = 1) {
     this.windowed = units.filter((unit) => unit.windowed);
@@ -934,7 +936,10 @@ export class Shares {
     }
     const { share, rest } = this.headlessSplit();
     this.headless = rest;
-    return planOf(cheapestFirst(share, this.declared), this.declared, false, lane, this.all);
+    return this.dealt(
+      planOf(cheapestFirst(share, this.declared), this.declared, false, lane, this.all),
+      share,
+    );
   }
 
   peek(): readonly string[] {
@@ -948,7 +953,46 @@ export class Shares {
     }
     const { share, rest } = this.windowedSplit(accessible);
     this.windowed = rest;
-    return planOf(cheapestFirst(share, this.declared), this.declared, true, lane, this.all);
+    return this.dealt(
+      planOf(cheapestFirst(share, this.declared), this.declared, true, lane, this.all),
+      share,
+    );
+  }
+
+  /** What the times expect [param plan] to take, or null when any of its units has no recorded time. */
+  expected(plan: EnginePlan): number | null {
+    const share = this.dealtTo.get(plan) ?? [];
+    return share.length === 0 || share.some((unit) => !unit.timed)
+      ? null
+      : share.reduce((sum, unit) => sum + unit.cost, 0);
+  }
+
+  private dealt(plan: EnginePlan, share: readonly Unit[]): EnginePlan {
+    this.dealtTo.set(plan, share);
+    return plan;
+  }
+
+  /**
+   * Takes the suites [param paths] of [param plan] back into the deal, since the engine ended before it
+   * started them, and answers those taken. A suite goes back once: one already given back stays where it is.
+   */
+  giveBack(plan: EnginePlan, paths: readonly string[]): string[] {
+    const share = this.dealtTo.get(plan) ?? [];
+    const taken: string[] = [];
+    const units: Unit[] = [];
+    for (const path of paths) {
+      const own = share.filter((unit) => unit.suite === path);
+      if (own.length > 0 && !own.some((unit) => this.returned.has(unit))) {
+        taken.push(path);
+        units.push(...own);
+      }
+    }
+    for (const unit of units) {
+      this.returned.add(unit);
+    }
+    this.windowed = [...this.windowed, ...units.filter((unit) => unit.windowed)];
+    this.headless = [...this.headless, ...units.filter((unit) => !unit.windowed)].toSorted(slowestFirst);
+    return taken;
   }
 
   private windowedFree(): boolean {
