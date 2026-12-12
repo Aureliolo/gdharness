@@ -959,6 +959,14 @@ export class Shares {
     );
   }
 
+  /** What the times expect [param plan] to take, or null when any of its units has no recorded time. */
+  expected(plan: EnginePlan): number | null {
+    const share = this.dealtTo.get(plan) ?? [];
+    return share.length === 0 || share.some((unit) => !unit.timed)
+      ? null
+      : share.reduce((sum, unit) => sum + unit.cost, 0);
+  }
+
   private dealt(plan: EnginePlan, share: readonly Unit[]): EnginePlan {
     this.dealtTo.set(plan, share);
     return plan;

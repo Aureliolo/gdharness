@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { carryLaneFile, inTurns, writeLaneFile } from '../../src/engine-launch.js';
 import { spawnSyncHidden } from '../../src/spawn.js';
-import type { EngineEnd, EngineVerdict } from '../../src/suite-judge.js';
+import type { EngineEnd, EngineVerdict, RunPrinted } from '../../src/suite-judge.js';
 import { judgeEngineGivingBack, rowsAcross } from '../../src/suite-judge.js';
 import type { EnginePlan, Unit } from '../../src/suite-plan.js';
 import { dealt, inEngines, readTimes, Shares } from '../../src/suite-plan.js';
@@ -1495,6 +1495,113 @@ export function testASuiteLongerThanTheRestIsStillAShareOfItsOwn(): void {
   );
   const rest = shares.next(0);
   assert.equal(rest?.suites.length, 10, 'and the small ones, each its own entry, follow together');
+}
+
+interface PacedRan extends StandInRan {
+  readonly plan: EnginePlan;
+  readonly printed: StandInRan['printed'] & Pick<RunPrinted, 'suites'>;
+}
+
+/** One lane of [param units] run in stand-in engines past the age limit, each share taking [param pace] times what the times expect. */
+async function pacedLane(
+  paces: (share: number) => number | null,
+  timed = true,
+): Promise<{ engines: number; said: string[]; shares: number }> {
+  const units = Array.from({ length: 12 }, (_, at) => ({ ...SHARE_UNIT(`s${String(at)}`, 30), timed }));
+  const declared = new Map(units.map((unit) => [unit.suite, ['test_one']]));
+  let now = 0;
+  let shares = 0;
+  const said: string[] = [];
+  const slots = { take: () => Promise.resolve('N'), release: () => undefined };
+  const ranOf = (plan: EnginePlan, index: number, first: boolean, pace: number | null): PacedRan => ({
+    index,
+    plan,
+    printed: {
+      started: first ? { seconds: 10 } : null,
+      suites: new Map(
+        plan.suites.map((suite) => [
+          suite.path,
+          {
+            path: suite.path,
+            cases: [],
+            printedClosing: true,
+            setUp: null,
+            closed:
+              pace === null ? null : { verdict: 'PASSED', seconds: (pace * plan.cost) / plan.suites.length },
+          },
+        ]),
+      ),
+    },
+  });
+  let engines = 0;
+  await runShares<PacedRan>(
+    slots,
+    units,
+    declared,
+    1,
+    [],
+    async (first, index, _lock, reuse) => {
+      engines += 1;
+      let plan: EnginePlan = first;
+      let at = index;
+      let isFirst = true;
+      for (;;) {
+        shares += 1;
+        now += 10;
+        await delay(1);
+        const ended = ranOf(plan, at, isFirst, paces(shares));
+        const next = await reuse?.next(ended);
+        if (next === undefined || next === null) {
+          return ended;
+        }
+        reuse?.done(ended);
+        isFirst = false;
+        plan = next.plan;
+        at = next.index;
+      }
+    },
+    undefined,
+    1,
+    15,
+    () => now,
+    (line) => said.push(line),
+  );
+  return { engines, said, shares };
+}
+
+/** An engine past the limit whose shares keep one pace is handed the next share. */
+export async function testAnOldEngineKeepingItsPaceIsHandedTheNextShare(): Promise<void> {
+  const { engines, said } = await pacedLane(() => 1);
+  assert.equal(engines, 1, 'one engine took every share');
+  assert.deepEqual(said, [], 'and nothing was said');
+}
+
+/** An engine past the limit whose last share ran at 1.5 times its best pace is replaced, and the line says so. */
+export async function testAnOldEngineThatSlowedIsReplacedNamingThePace(): Promise<void> {
+  const { engines, said } = await pacedLane((share) => (share >= 3 ? 1.5 : 1));
+  assert.ok(engines > 1, 'a fresh engine took over');
+  assert.ok(
+    said.some((line) =>
+      /^engine \d+ replaced: it is older than 15 s and ran its last share at 1\.5 times its best pace$/.test(
+        line,
+      ),
+    ),
+    `the line names the measure: ${JSON.stringify(said)}`,
+  );
+}
+
+/** An old engine with nothing to measure, for lack of a second share or of recorded times, is replaced as before. */
+export async function testAnOldEngineWithNoMeasurablePaceIsReplaced(): Promise<void> {
+  const unrecorded = await pacedLane(() => 1, false);
+  assert.ok(unrecorded.engines > 1, 'with no recorded times it is replaced');
+  assert.ok(
+    unrecorded.said.every((line) => /^engine \d+ replaced: it is older than 15 s$/.test(line)),
+    JSON.stringify(unrecorded.said),
+  );
+  const unread = await pacedLane(() => null);
+  assert.ok(unread.engines > 1, 'with no suite seconds printed it is replaced');
+  const single = await pacedLane((share) => (share === 1 ? 1 : null));
+  assert.ok(single.engines > 1, 'with one measured share it is replaced');
 }
 
 /** An engine replaced for its age says so, naming it and the reason. */

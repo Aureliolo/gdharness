@@ -1607,8 +1607,12 @@ async function runLane(
   }
 }
 
-/** An engine's cases run slower the longer its process has lived, so past this age it is handed no more shares. */
+/** Some engines' cases run slower the longer the process has lived, so past this age one is retired once it has slowed. */
 const ENGINE_AGE_LIMIT_SECONDS = 300;
+/** How far past its best pace an old engine's last share must run for it to count as slowed. */
+const ENGINE_SLOWED_RATIO = 1.3;
+/** A share expected to take less than this is noise, so its pace is not counted. */
+const ENGINE_PACE_MIN_EXPECTED_SECONDS = 10;
 
 function kindOf(
   plan: Pick<EnginePlan, 'windowed' | 'accessible'>,
@@ -1624,7 +1628,7 @@ function kindOf(
 export async function runShares<
   T extends {
     readonly index: number;
-    readonly plan?: Pick<EnginePlan, 'suites'>;
+    readonly plan?: EnginePlan;
     readonly verdict?: { readonly faults: readonly string[] };
     readonly printed?: { readonly started: { readonly seconds: number } | null } & Partial<
       Pick<RunPrinted, 'suites' | 'leftOut'>
@@ -1701,6 +1705,36 @@ export async function runShares<
     const retired: { why: string | null } = { why: null };
     const redealt: string[] = [];
     const bornAt = clock();
+    const paces: number[] = [];
+    // Suite seconds as gdUnit4 printed them over the seconds the times record expected for the same suites.
+    const paceOf = (ended: T): number | null => {
+      const { plan, printed } = ended;
+      const expected = plan === undefined ? null : shares.expected(plan);
+      if (plan === undefined || printed?.suites === undefined || expected === null) {
+        return null;
+      }
+      if (expected < ENGINE_PACE_MIN_EXPECTED_SECONDS) {
+        return null;
+      }
+      const took = plan.suites.reduce(
+        (sum, suite) => sum + (printed.suites?.get(suite.path)?.closed?.seconds ?? 0),
+        0,
+      );
+      return took / expected;
+    };
+    // Null when nothing can be measured: then an old engine is retired as soon as it is old.
+    const slowedBy = (ended: T): number | null => {
+      const pace = paceOf(ended);
+      if (pace !== null) {
+        paces.push(pace);
+      }
+      const earlier = paces.slice(0, -1);
+      if (pace === null || earlier.length === 0) {
+        return null;
+      }
+      const ratio = pace / Math.min(...earlier);
+      return Number.isFinite(ratio) ? ratio : null;
+    };
     // What each engine took to start sizes the shares after it. A share in an already started engine has no start.
     const noted = (one: T): void => {
       learned(one);
@@ -1713,9 +1747,14 @@ export async function runShares<
     const reuse: ShareReuse<T> = {
       next: (ended) => {
         learned(ended);
-        const old = clock() - bornAt > ageLimit;
+        const ratio = slowedBy(ended);
+        const past = clock() - bornAt > ageLimit;
+        const old = past && (ratio === null || ratio >= ENGINE_SLOWED_RATIO);
         if (old && !empty()) {
-          retired.why = `it is older than ${String(ageLimit)} s`;
+          retired.why =
+            ratio === null
+              ? `it is older than ${String(ageLimit)} s`
+              : `it is older than ${String(ageLimit)} s and ran its last share at ${ratio.toFixed(1)} times its best pace`;
           say(`engine ${String(ended.index)} replaced: ${retired.why}`);
         }
         return Promise.resolve(empty() || old ? null : draw(at, kindOf(first.plan)));

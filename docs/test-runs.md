@@ -334,8 +334,14 @@ seconds is taken (the lower of two middle ones), so one start, fast or slow, nev
 
 A headless share holds at least two engine starts' work while the run's first share held that
 much, so small suites are dealt together and no share runs longer than the first. Each time the
-run replaces an engine it says why, as in "engine 3 replaced: it is older than 300 s". The other
-reason it gives is the fault the engine ended with.
+run replaces an engine it says why, as in "engine 3 replaced: it is older than 300 s and ran its last
+share at 1.6 times its best pace". The other reason it gives is the fault the engine ended with.
+
+An engine older than 300 seconds is replaced only once it has slowed, since some projects' cases run
+at the same pace however long the engine lives. The pace of a share is the seconds its suites took
+over the seconds the times expect for them. The engine is replaced when its last share ran at 1.3
+times its best earlier pace or more. Shares expected to take under 10 seconds do not count. With
+fewer than two counted shares, or no recorded times, an old engine is replaced as soon as it is old.
 
 The shares shrink as the work runs out. A slot freed partway through takes on part of what is
 left, rather than a part fixed when the run began. Once everything is handed out, the run stops
