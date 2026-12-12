@@ -65,7 +65,7 @@ import {
   exitNamed,
   funcOf,
   judgeCompile,
-  judgeEngine,
+  judgeEngineGivingBack,
   named,
   type RunPrinted,
   readExpected,
@@ -1699,6 +1699,7 @@ export async function runShares<
   ): Promise<T[]> => {
     const ran: T[] = [];
     const retired: { why: string | null } = { why: null };
+    const redealt: string[] = [];
     const bornAt = clock();
     // What each engine took to start sizes the shares after it. A share in an already started engine has no start.
     const noted = (one: T): void => {
@@ -1720,6 +1721,11 @@ export async function runShares<
         return Promise.resolve(empty() || old ? null : draw(at, kindOf(first.plan)));
       },
       done: noted,
+      unreached: (plan, paths) => {
+        const back = shares.giveBack(plan, paths);
+        redealt.push(...back);
+        return back;
+      },
     };
     // A windowed engine's display flags suit only windowed shares of its accessibility kind, so it ends once none is left.
     try {
@@ -1730,7 +1736,9 @@ export async function runShares<
     const last = ran.at(-1);
     if (retired.why === null && last !== undefined && !empty()) {
       const why = last.verdict?.faults[0] ?? 'it ended with shares left';
-      say(`engine ${String(last.index)} replaced: ${why}`);
+      const back =
+        redealt.length === 0 ? '' : ` (its unreached suites go back to the deal: ${redealt.join(', ')})`;
+      say(`engine ${String(last.index)} replaced: ${why}${back}`);
     }
     return ran;
   };
@@ -1921,7 +1929,14 @@ async function runEngine(
       launch.slots.release(lock);
     }
   }
-  const last = judgedShare(launch, running.share, log, end);
+  const last = judgedShare(
+    launch,
+    running.share,
+    log,
+    end,
+    undefined,
+    reuse === undefined ? undefined : (paths) => reuse.unreached(running.share.plan, paths),
+  );
   if (!foundNothingReused(running.share, last)) {
     return last;
   }
@@ -1972,6 +1987,8 @@ interface DrawnShare {
 }
 
 export interface ShareReuse<T> {
+  /** Takes the suites [param paths] of [param plan], which its engine never started, back into the deal, and answers those taken. */
+  readonly unreached: (plan: EnginePlan, paths: readonly string[]) => readonly string[];
   /** The share after [param ended], which the engine just finished, or null when none is left. */
   readonly next: (ended: T) => Promise<DrawnShare | null>;
   readonly done: (ran: T) => void;
@@ -2013,7 +2030,14 @@ async function handedOn(
 }
 
 /** The result of [param share], read from [param log] up to byte [param to]. A share cut from a longer log has its lines written beside its files. */
-function judgedShare(launch: Launch, share: ShareRun, log: string, end: EngineEnd, to?: number): EngineRan {
+function judgedShare(
+  launch: Launch,
+  share: ShareRun,
+  log: string,
+  end: EngineEnd,
+  to?: number,
+  giveBack?: (paths: string[]) => readonly string[],
+): EngineRan {
   const shareLog = join(share.directory, 'engine.log');
   if (log !== shareLog) {
     writeFileSync(shareLog, shareText(log, share.from, to));
@@ -2027,11 +2051,18 @@ function judgedShare(launch: Launch, share: ShareRun, log: string, end: EngineEn
     godotVersion: launch.godotVersion,
     failsOnPushErrors: launch.failsOnPushErrors,
   };
-  const judged = judgeEngine(printed, assignment, end);
+  const mayGiveBack = giveBack !== undefined && !foundNothingReused(share, { printed });
+  const { verdict: judged, handed: kept } = judgeEngineGivingBack(
+    printed,
+    assignment,
+    end,
+    mayGiveBack ? giveBack : () => [],
+  );
   const written = reportsFault(share.reports, new Map([...share.reportsBefore, ...read]));
   const ran: EngineRan = {
     index: share.index,
-    plan: share.plan,
+    plan:
+      kept.suites.length === share.plan.suites.length ? share.plan : { ...share.plan, suites: kept.suites },
     printed,
     verdict: {
       ...judged,

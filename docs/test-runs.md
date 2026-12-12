@@ -306,7 +306,10 @@ were free.
 Each slot it holds starts an engine on a share. An engine starts in each other slot as that slot
 comes free. An engine that finishes its share while shares remain runs the next in the same
 process, so a share after the first pays no engine start. A lane whose engine crashed or was ended
-takes its next share in an engine started for it.
+takes its next share in an engine started for it. When the engine crashed or was ended for printing
+nothing, the suites of its share it never started go back to the deal and run in another engine, once
+each. The suite it was in stays a failure. A share ended by running out of memory or by the run's time
+limit is not dealt again.
 
 Each share is judged on the lines the engine printed for it, with its own cases, failures,
 timeouts and deadline. A share in an engine that ran out of memory fails and is not run

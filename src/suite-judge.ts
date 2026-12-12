@@ -995,6 +995,8 @@ export interface EngineEnd {
   readonly code: number | null;
   readonly signal: string | null;
   readonly ended: string | null;
+  /** Set with [member ended] when the engine was ended for printing nothing too long. */
+  readonly silent?: true;
   /**
    * The memory free as an engine that died on a Windows exception ended, which tells a machine
    * that ran out from a fault in the engine.
@@ -1279,6 +1281,62 @@ export function uncollectedSaid(
     const one = cases.length === 1;
     return `${path} declares ${named(cases)} and does not extend GdUnitTestSuite, directly or through what it extends, so gdUnit4 never runs ${one ? 'it' : 'them'}: extend GdUnitTestSuite, or take the test_ prefix off ${one ? 'a function that is' : 'functions that are'} no case`;
   });
+}
+
+/**
+ * Whether an engine's end says nothing against the suites it never reached: a crash or an end for
+ * silence. Not running out of memory, a limit of the run's own, or an exit a suite's code asked for.
+ */
+function endedBlamingNoSuite(printed: RunPrinted, end: EngineEnd): boolean {
+  if (printed.starved.length > 0 || endedOutOfMemory(end)) {
+    return false;
+  }
+  if (end.ended !== null) {
+    return end.silent === true;
+  }
+  if (crashIn(printed.lines)?.reported === true) {
+    return true;
+  }
+  return end.code === null ? end.signal !== null : end.code !== 0 && !GDUNIT_EXITS.has(end.code);
+}
+
+/** The suites of [param handed] an engine that crashed or was ended for silence never started, which another engine can run. */
+function unreachedSuites(printed: RunPrinted, handed: EngineAssignment, end: EngineEnd): string[] {
+  if (!endedBlamingNoSuite(printed, end)) {
+    return [];
+  }
+  const printedOf = new Set(
+    [...printed.skipped, ...printed.mismatched, ...printed.unrunnable, ...printed.orphansLeft].map(
+      (row) => row.suite,
+    ),
+  );
+  return handed.suites
+    .filter(
+      ({ path, rows = {} }) =>
+        !printed.suites.has(path) &&
+        !printedOf.has(path) &&
+        !Object.keys(rows).some((func) => printed.leftOut.has(`${path} > ${func}`)),
+    )
+    .map(({ path }) => path);
+}
+
+/**
+ * [param printed] judged as [method judgeEngine] does, once [param giveBack] has taken the suites the
+ * engine never reached, which it answers with those it took. They are judged where they run next.
+ */
+export function judgeEngineGivingBack(
+  printed: RunPrinted,
+  handed: EngineAssignment,
+  end: EngineEnd,
+  giveBack: (paths: string[]) => readonly string[],
+): { readonly verdict: EngineVerdict; readonly handed: EngineAssignment; readonly back: readonly string[] } {
+  const unreached = unreachedSuites(printed, handed, end);
+  const back = unreached.length === 0 ? [] : giveBack(unreached);
+  const kept =
+    back.length === 0
+      ? handed
+      : { ...handed, suites: handed.suites.filter((suite) => !back.includes(suite.path)) };
+  return { verdict: judgeEngine(printed, kept, end), handed: kept, back };
 }
 
 /**

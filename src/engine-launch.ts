@@ -333,7 +333,7 @@ async function engineWatchedOnce(
   }
   const { child, stop, piped } = started;
   launch.running.add(stop);
-  const outcome: { ended: string | null } = { ended: null };
+  const outcome: { ended: string | null; silent?: true } = { ended: null };
   const exited = Promise.race([
     exitOf(child),
     new Promise<{ code: null; signal: null }>((settle) => {
@@ -543,7 +543,7 @@ interface Watch {
   readonly started: StartedEngine;
   readonly reading: number;
   readonly finished: { readonly now: boolean };
-  readonly outcome: { ended: string | null };
+  readonly outcome: { ended: string | null; silent?: true };
   readonly silenceSeconds: number;
   readonly silenceIn: ((printed: RunPrinted) => number) | undefined;
   readonly sample: () => Promise<Sample>;
@@ -738,6 +738,7 @@ function endIfSilent(watch: Watch, at: number): void {
       ? `${String(Math.round(watch.quiet.clock(at)))} s on the clock, the machine kept busy by other work`
       : `${String(watch.allowed.seconds)} s${countedBy(watch.quiet, silent, at)}`;
   watch.outcome.ended = `the engine printed nothing for ${howLong}${stoppedIn === null ? '' : ` while running ${stoppedIn}`}, so it was ended${unstarted}`;
+  watch.outcome.silent = true;
   watch.started.stop();
 }
 
@@ -747,7 +748,7 @@ interface EngineFinish {
   readonly copied: Promise<void> | null;
   readonly output: number;
   readonly log: string;
-  readonly outcome: { ended: string | null };
+  readonly outcome: { ended: string | null; silent?: true };
   readonly priority: string | undefined;
 }
 
@@ -777,6 +778,7 @@ async function endOfTheEngine(finish: EngineFinish): Promise<EngineEnd> {
     code,
     signal,
     ended: outcome.ended,
+    ...(outcome.silent === true ? { silent: true as const } : {}),
     ...(freeBytes === undefined ? {} : { freeBytes }),
     ...(priority === undefined ? {} : { priority }),
   };
