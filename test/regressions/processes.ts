@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { alive } from '../../src/alive.js';
-import { processorSecondsOf, secondsFromClock } from '../../src/engine-spent.js';
+import { machineSeconds, processorSecondsOf, Spent, secondsFromClock } from '../../src/engine-spent.js';
 import {
   ancestorsIn,
   descendantsIn,
@@ -517,4 +517,22 @@ export async function testProcessorSecondsAreReadOneWay(): Promise<void> {
     child.kill();
     gone.kill();
   }
+}
+
+/**
+ * The machine's processor time is read through `os.cpus()`, which throws "Failed to get CPU
+ * information" on a loaded Windows machine. A failed reading leaves the stretch counted by the clock.
+ */
+export function testAFailedMachineReadingCountsByTheClock(): void {
+  const read = machineSeconds();
+  assert.ok(Number.isFinite(read) && read > 0, String(read));
+  const failed = machineSeconds(() => {
+    throw new Error('Failed to get CPU information');
+  });
+  assert.ok(Number.isNaN(failed), String(failed));
+
+  const spent = new Spent(0, { at: 0, machine: 100, processors: new Map([[7, 1]]) }, 7, 4);
+  spent.counted({ at: 10, machine: failed, processors: new Map([[7, 2]]) }, 7);
+  spent.counted({ at: 20, machine: 200, processors: new Map([[7, 3]]) }, 7);
+  assert.deepEqual({ byClock: spent.byClock, byWork: spent.byWork }, { byClock: 20, byWork: 0 });
 }
