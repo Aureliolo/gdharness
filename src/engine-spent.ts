@@ -5,7 +5,7 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { availableParallelism, cpus } from 'node:os';
+import { availableParallelism, type CpuInfo, cpus } from 'node:os';
 import { performance } from 'node:perf_hooks';
 import { askProcessTable } from './process-table.js';
 import { runHidden as run } from './spawn.js';
@@ -117,13 +117,18 @@ export function nowSeconds(): number {
   return performance.now() / 1000;
 }
 
-function machineSeconds(): number {
-  return (
-    cpus().reduce(
-      (sum, core) => sum + core.times.user + core.times.nice + core.times.sys + core.times.irq,
-      0,
-    ) / 1000
-  );
+/** NaN when the reading fails, as `os.cpus()` can on a loaded Windows machine, so the stretch counts by the clock. */
+export function machineSeconds(read: () => readonly CpuInfo[] = cpus): number {
+  try {
+    return (
+      read().reduce(
+        (sum, core) => sum + core.times.user + core.times.nice + core.times.sys + core.times.irq,
+        0,
+      ) / 1000
+    );
+  } catch {
+    return Number.NaN;
+  }
 }
 
 const watched = new Set<number>();
