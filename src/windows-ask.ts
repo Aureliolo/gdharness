@@ -58,6 +58,32 @@ interface Asked {
  */
 const START_ALLOWANCE_MS = 15_000;
 
+/**
+ * How long a helper with nothing to answer is kept. A server that sits idle between sessions'
+ * calls would otherwise hold a PowerShell for its whole life. Settable so a case need not wait it out.
+ */
+export const helperIdle = { ms: 60_000 };
+let idleTimer: NodeJS.Timeout | null = null;
+
+function stopIdleTimer(): void {
+  if (idleTimer !== null) {
+    clearTimeout(idleTimer);
+    idleTimer = null;
+  }
+}
+
+function endWhenIdle(child: ChildProcessWithoutNullStreams): void {
+  stopIdleTimer();
+  idleTimer = setTimeout(() => {
+    idleTimer = null;
+    if (helper === child && out === null && queued.length === 0) {
+      helper = null;
+      child.kill();
+    }
+  }, helperIdle.ms);
+  idleTimer.unref();
+}
+
 let helper: ChildProcessWithoutNullStreams | null = null;
 let helperSpawnedAt = 0;
 let helperAnswered = false;
@@ -180,9 +206,11 @@ function sendNext(): void {
   if (question === undefined) {
     if (helper !== null) {
       holding(helper, false);
+      endWhenIdle(helper);
     }
     return;
   }
+  stopIdleTimer();
   const child = running();
   holding(child, true);
   const id = next;

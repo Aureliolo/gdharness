@@ -765,6 +765,10 @@ export function testWindowsAskKeepsEachHelpersAnswersApartAndDoesNotChargeAStart
   assert.equal(out['quietEnded'], true, 'a helper that has answered and then goes quiet is still ended');
   assert.equal(out['quietNext'], 'answered back', 'and replaced');
   assert.equal(out['quietHelpers'], 2);
+  assert.equal(out['idleKeptBetween'], true, 'a helper is kept while questions keep coming');
+  assert.equal(out['idleEnded'], true, 'and ended once it has had nothing to answer for a while');
+  assert.equal(out['idleNext'], 'answered three', 'the next question is still answered');
+  assert.equal(out['idleHelpers'], 2, 'by a new helper');
 }
 
 export function testALauncherAnswersWithTheKeepersPidToo(): void {

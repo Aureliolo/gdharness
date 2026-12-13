@@ -128,7 +128,7 @@ const LISTING_SKEW_MS = 1_000;
 
 /**
  * The PowerShell every Windows question of the server is put to (`src/windows-ask.ts`). It stays up
- * between questions by design and holds nothing, so it is not something a test left.
+ * between questions until it has been idle a minute and holds nothing, so it is not something a test left.
  */
 const SHARED_POWERSHELL =
   /^powershell\.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand /i;
