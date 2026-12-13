@@ -77,7 +77,7 @@ async function run(): Promise<void> {
   if (!String(direct['spawnHidden']).includes('__standInSpawn')) {
     throw new Error('the stand-in is not loaded, so nothing may be asked');
   }
-  const { askWindows } = await import('../../src/windows-ask.js');
+  const { askWindows, helperIdle } = await import('../../src/windows-ask.js');
 
   const sleep = (ms: number): Promise<void> =>
     new Promise((done) => {
@@ -173,6 +173,32 @@ async function run(): Promise<void> {
     fresh.answer(fresh.idOf(0), 'back');
     result['quietNext'] = await next;
     result['quietHelpers'] = children.length - before;
+    finishAll();
+  }
+
+  // A helper left with nothing to answer is ended once idle, and the next question starts another.
+  {
+    helperIdle.ms = 100;
+    const before = children.length;
+    const first = told(askWindows('one', 1000));
+    await sleep(10);
+    const idle = helper(before);
+    idle.answer(idle.idOf(0), 'one');
+    await first;
+    const kept = told(askWindows('two', 1000));
+    await sleep(50);
+    idle.answer(idle.idOf(1), 'two');
+    await kept;
+    await sleep(60);
+    result['idleKeptBetween'] = !idle.killed;
+    await sleep(100);
+    result['idleEnded'] = idle.killed;
+    const later = told(askWindows('three', 1000));
+    await sleep(10);
+    const fresh = newest();
+    fresh.answer(fresh.idOf(0), 'three');
+    result['idleNext'] = await later;
+    result['idleHelpers'] = children.length - before;
     finishAll();
   }
 
