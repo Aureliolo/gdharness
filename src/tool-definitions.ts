@@ -7,12 +7,7 @@
 
 import type { JSONValue, Tool, ToolAnnotations } from '@modelcontextprotocol/server';
 import { dictionary } from './dictionary.js';
-import {
-  IDLE_CLOSE_MINUTES,
-  IDLE_CLOSE_SETTING,
-  IDLE_STOP_MINUTES,
-  IDLE_STOP_SETTING,
-} from './idle-close.js';
+import { IDLE_CLOSE_MINUTES, IDLE_CLOSE_SETTING } from './idle-close.js';
 import { HIDDEN_WINDOW_FPS } from './launch.js';
 
 export type MCPToolDefinition = Tool;
@@ -1869,8 +1864,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     name: 'editor_run',
     title: 'Run the game',
     description:
-      'A scene that prints an answer and quits is start, then wait. A start says under runtime whether runtime_* can reach the game. A start ends the run of its project and user:// folder, and goes beside any other. start and check first import what changed on disk since its import. ' +
-      `A game that is headless or on the hidden desktop is stopped after ${String(IDLE_STOP_MINUTES)} minutes with no editor_*, runtime_* or debug_* call, and editor_status and editor_output say so. ${IDLE_STOP_SETTING} changes the minutes, 0 turns it off.`,
+      'A scene that prints an answer and quits is start, then wait. A start says under runtime whether runtime_* can reach the game. A start ends the run of its project and user:// folder, and goes beside any other. start and check first import what changed on disk since its import.',
     parameters: {
       // start and check need telling which project. The ops about the run already going take it
       // too, because a call copied from the start carries it, and they check it rather than ignore
