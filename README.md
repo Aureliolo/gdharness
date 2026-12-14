@@ -61,7 +61,7 @@ cannot answer says which state it is in and what would change it.
 | Harnesses | 35, written inside the project wherever the harness has a project config             |
 | Skill     | Written to `.agents/skills`, with a copy for Claude Code, Kiro and Cline             |
 | Install   | npm, or a Sigstore-signed archive with an SBOM, SLSA Build Level 3                   |
-| Proven    | Every tool driven against Godot 4.8 in CI, on Windows, Linux and macOS               |
+| Proven    | Every tool driven against Godot 4.7.2 in CI, on Windows, Linux and macOS             |
 | Status    | 1.x: every release is a patch. [What a bump means](.github/CONTRIBUTING.md#versions) |
 
 Godot before 4.7 is not tested.
