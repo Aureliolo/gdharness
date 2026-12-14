@@ -68,6 +68,13 @@ export function testTheShutdownWalkIsHeldAndARealLeakStillFails(): void {
       '\tassert_object(kept).is_not_null()',
       '',
     ].join('\n');
+  // 4.8 and later run no hold, so their walks carry no markers to find.
+  const held = /^4\.[0-7]\./.test(
+    spawnSyncHidden(godotPath, ['--version'], {
+      encoding: 'utf8',
+      timeout: ENGINE_CALL_TIMEOUT_MS,
+    }).stdout.trim(),
+  );
   try {
     writeTree(project, {
       'project.godot':
@@ -113,7 +120,7 @@ export function testTheShutdownWalkIsHeldAndARealLeakStillFails(): void {
     assert.equal(clean.status, 0, clean.said);
     assert.match(clean.said, /^Passed: 1 case in 1 suite across 1 engine, /m, clean.said);
 
-    // Both leaks are judged with the walk whole: the markers bracket it, and the leak is a fault.
+    // Both leaks are judged with the walk whole, bracketed by markers where the hold runs, and the leak is a fault.
     for (const [suite, holding] of [
       ['cycle', /ObjectDB instances? (?:was|were) leaked at exit/],
       ['script', /resources? still in use at exit/],
@@ -126,7 +133,11 @@ export function testTheShutdownWalkIsHeldAndARealLeakStillFails(): void {
       const printed = printedBy(leaked.said);
       const began = printed.indexOf(WALK_BEGAN);
       const ended = printed.indexOf(WALK_ENDED);
-      assert.ok(began >= 0 && ended > began, `${suite}: the walk went whole: ${printed}`);
+      if (held) {
+        assert.ok(began >= 0 && ended > began, `${suite}: the walk went whole: ${printed}`);
+      } else {
+        assert.ok(began < 0 && ended < 0, `${suite}: no walk is marked: ${printed}`);
+      }
     }
     // The cycle alone holds no resource, so the script's leak is the one that holds its script.
     assert.doesNotMatch(test('cycle').said, /resources? still in use at exit/);

@@ -364,6 +364,9 @@ const HOOKS_GD = [
   '\t\t"hold":',
   '\t\t\t_held.append(load(path))',
   '\t\t\treturn {"cached": ResourceLoader.has_cached(path)}',
+  '\t\t"reload":',
+  '\t\t\tvar replaced: Resource = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_REPLACE)',
+  '\t\t\treturn {"reloaded": replaced != null}',
   '\t\t"held":',
   '\t\t\treturn {"children": _held_children(path)}',
   '\t\t"play":',
@@ -2439,6 +2442,9 @@ async function testASceneKeepsItsOwnValuesInTheEditor({ call, project }: Editor)
       `${fileText(project, 'kin/crate.tscn')}\n[node name="Lid" type="Sprite2D" parent="."]\n`,
     );
     await call('editor_rescan', { projectPath: project });
+    // A rescan no longer reloads the copy of a changed scene the editor holds in 4.8, so it is
+    // replaced here.
+    await hook(project, { op: 'reload', path: 'res://kin/crate.tscn' });
     for (const [base, childNames] of [
       ['kin/crate.tscn', ['Look']],
       ['kin/crate_copy.tscn', ['Look', 'Lid']],

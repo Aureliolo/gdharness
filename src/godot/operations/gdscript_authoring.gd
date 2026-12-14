@@ -1209,4 +1209,5 @@ class GdhWatchedLoad:
 			if str(error["message"]).contains(GdhScriptCheck.DEPENDED_FAILED):
 				depended += 1
 		through_dependency = depended > 0 and depended == own
-		parses = loaded != null and loaded.can_instantiate() and own == 0
+		# An abstract script is never instantiable from 4.8, so it is judged by its errors alone.
+		parses = loaded != null and (loaded.can_instantiate() or loaded.is_abstract()) and own == 0
