@@ -177,6 +177,9 @@ public static class GdharnessDesktop {
   [DllImport("kernel32.dll")] static extern uint GetPriorityClass(IntPtr process);
   const int ExtendedLimitInformation = 9;
   const uint KillOnJobClose = 0x2000;
+  // Godot 4.8 starts a program other than itself with CREATE_BREAKAWAY_FROM_JOB when it thinks a console wrapper
+  // is above it, and Windows refuses that unless the job allows it.
+  const uint BreakawayOk = 0x800;
   const uint PriorityClassLimit = 0x20;
   const int ErrorAlreadyExists = 183;
   const string JobNamePrefix = "gdharness-engine-";
@@ -1055,7 +1058,7 @@ public static class GdharnessDesktop {
     birth = CreateJobObjectW(IntPtr.Zero, null);
     // Stock Godot starts each child at the normal class. The job holds the engine and everything it
     // starts to the class this helper was given, which is the one the runner chose.
-    limits.flags = KillOnJobClose | PriorityClassLimit;
+    limits.flags = KillOnJobClose | PriorityClassLimit | BreakawayOk;
     limits.priorityClass = GetPriorityClass(GetCurrentProcess());
     if (birth == IntPtr.Zero || !SetInformationJobObject(birth, ExtendedLimitInformation, ref limits, Marshal.SizeOf(typeof(JobLimits)))) {
       throw Failure(Marshal.GetLastWin32Error(), "a job to make the process in");
@@ -1109,7 +1112,7 @@ public static class GdharnessDesktop {
         ? Failure(made, "CreateJobObjectW " + jobName)
         : new Win32Exception(made, "the job " + jobName + " already exists");
     }
-    limits.flags = (endsWithThis ? KillOnJobClose : 0u) | PriorityClassLimit;
+    limits.flags = (endsWithThis ? KillOnJobClose : 0u) | PriorityClassLimit | BreakawayOk;
     limits.priorityClass = GetPriorityClass(GetCurrentProcess());
     if (!SetInformationJobObject(job, ExtendedLimitInformation, ref limits, Marshal.SizeOf(typeof(JobLimits)))
         || !AssignProcessToJobObject(job, started.process)) {
