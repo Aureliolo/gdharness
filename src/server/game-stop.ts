@@ -80,6 +80,8 @@ export async function closeLikeAPlayer(
 
 /** How often the server looks for a game nobody has called. */
 const FORGOTTEN_LOOK_MS = 5_000;
+/** A stop can outlast a look, and a second stop of the same run would signal it twice. */
+const stoppingForgotten = new WeakSet<GodotProcess>();
 
 /**
  * Stops each run out of sight that has had no call using a game for its project's idle minutes, through the same
@@ -98,20 +100,25 @@ export function stopForgottenGames(server: GodotServer): void {
 }
 
 async function stopIfForgotten(server: GodotServer, run: GodotProcess): Promise<void> {
-  if (run.outOfSight !== true || !stillRunning(run)) {
+  if (run.outOfSight !== true || !stillRunning(run) || stoppingForgotten.has(run)) {
     return;
   }
   const minutes = run.projectPath === null ? IDLE_STOP_MINUTES : idleStopMinutes(run.projectPath);
   if (minutes <= 0 || Date.now() - Math.max(server.gameUsedAt, run.startedAt) < minutes * 60_000) {
     return;
   }
-  await endActiveGame(
-    server,
-    run,
-    `the idle stop that ${IDLE_STOP_SETTING} sets, after ${String(minutes)} minutes with no call`,
-    true,
-    true,
-  );
+  stoppingForgotten.add(run);
+  try {
+    await endActiveGame(
+      server,
+      run,
+      `the idle stop that ${IDLE_STOP_SETTING} sets, after ${String(minutes)} minutes with no call`,
+      true,
+      true,
+    );
+  } finally {
+    stoppingForgotten.delete(run);
+  }
   if (typeof run.endedHere === 'string') {
     run.idleStopped = minutes;
   }
