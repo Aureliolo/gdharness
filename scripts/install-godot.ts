@@ -37,10 +37,11 @@ const BUILDS: Partial<Record<NodeJS.Platform, Build>> = {
   },
   darwin: {
     // renovate: datasource=github-release-attachments depName=godotengine/godot versioning=regex:^(?<major>\d+)\.(?<minor>\d+)(?:\.(?<patch>\d+))?-(?<compatibility>stable)$
-    tag: '4.7.2-stable',
+    tag: '4.8-stable',
     digest:
-      '38aa16e5bba2083941fc5b3e54be0089bd4cc35e32415f5b9fd9a8a6a7b9818255d44532ea8ef94b5aef56c4b407c2d634fa4f657e4ebe681ebbf59b7bac69ca',
-    asset: (tag) => `Godot_v${tag}_macos.universal.zip`,
+      '3df1db4f3b3ecfaf9d759166e3129881a3cf88e3c2ad9190cbd6d7831c42826aa13aa468e71d83c27368c6fabd0f5689b6902ce3ce350e60a04ac081ae8991b5',
+    // 4.8 stopped shipping a universal build. GitHub's macOS runners are Apple silicon.
+    asset: (tag) => `Godot_v${tag}_macos.arm64.zip`,
     executable: () => join('Godot.app', 'Contents', 'MacOS', 'Godot'),
   },
   win32: {
