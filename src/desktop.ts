@@ -177,8 +177,9 @@ public static class GdharnessDesktop {
   [DllImport("kernel32.dll")] static extern uint GetPriorityClass(IntPtr process);
   const int ExtendedLimitInformation = 9;
   const uint KillOnJobClose = 0x2000;
-  // Godot 4.8 starts a program other than itself with CREATE_BREAKAWAY_FROM_JOB when it thinks a console wrapper
-  // is above it, and Windows refuses that unless the job allows it.
+  // Godot 4.8 starts a program other than itself with CREATE_BREAKAWAY_FROM_JOB whenever it has no console,
+  // and Windows refuses that unless the job allows it. Such a child leaves the job, so it is neither held to
+  // the priority class nor ended with the engine.
   const uint BreakawayOk = 0x800;
   const uint PriorityClassLimit = 0x20;
   const int ErrorAlreadyExists = 183;
