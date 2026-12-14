@@ -364,9 +364,6 @@ const HOOKS_GD = [
   '\t\t"hold":',
   '\t\t\t_held.append(load(path))',
   '\t\t\treturn {"cached": ResourceLoader.has_cached(path)}',
-  '\t\t"reload":',
-  '\t\t\tvar replaced: Resource = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_REPLACE)',
-  '\t\t\treturn {"reloaded": replaced != null}',
   '\t\t"held":',
   '\t\t\treturn {"children": _held_children(path)}',
   '\t\t"play":',
@@ -2432,22 +2429,22 @@ async function testASceneKeepsItsOwnValuesInTheEditor({ call, project }: Editor)
     assert.doesNotMatch(unheld, /instance_placeholder/, unheld);
 
     // The editor reads a reference's uid from the file it names, so each base is named by a uid
-    // only where the cache gives it that one.
+    // only where the cache gives it that one. The bases are scenes no open tab instances, since a
+    // rescan does not reload a scene the editor holds.
+    writeFileSync(join(project, 'kin', 'box.tscn'), fileText(project, 'kin/crate.tscn'));
+    await call('editor_rescan', { projectPath: project });
     writeFileSync(
-      join(project, 'kin', 'crate.tscn'),
+      join(project, 'kin', 'box.tscn'),
       '[gd_scene format=3 uid="uid://bkincrate1"]\n\n[node name="Crate" type="Node2D"]\n\n[node name="Look" type="Sprite2D" parent="."]\n',
     );
     writeFileSync(
-      join(project, 'kin', 'crate_copy.tscn'),
-      `${fileText(project, 'kin/crate.tscn')}\n[node name="Lid" type="Sprite2D" parent="."]\n`,
+      join(project, 'kin', 'box_copy.tscn'),
+      `${fileText(project, 'kin/box.tscn')}\n[node name="Lid" type="Sprite2D" parent="."]\n`,
     );
     await call('editor_rescan', { projectPath: project });
-    // A rescan no longer reloads the copy of a changed scene the editor holds in 4.8, so it is
-    // replaced here.
-    await hook(project, { op: 'reload', path: 'res://kin/crate.tscn' });
     for (const [base, childNames] of [
-      ['kin/crate.tscn', ['Look']],
-      ['kin/crate_copy.tscn', ['Look', 'Lid']],
+      ['kin/box.tscn', ['Look']],
+      ['kin/box_copy.tscn', ['Look', 'Lid']],
     ] as const) {
       const scenePath = `kin/from_${base.slice(4)}`;
       await call('scene_create', { projectPath: project, op: 'create', inherits: base, scenePath });
