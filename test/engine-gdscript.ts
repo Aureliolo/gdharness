@@ -244,10 +244,10 @@ const PROVOKED: Readonly<Record<string, readonly RegExp[]>> = {
     /^ERROR: Error calling method from 'callv': 'Node::take': Cannot convert argument 1 from Object to Object\.$/,
     /^ERROR: noisy said so$/,
     /^WARNING: noisy only warned$/,
-    /^ERROR: Attempted to assign an object into a TypedArray, that does not inherit from 'GDScript'\.$/,
-    /^ERROR: Unable to convert array index 0 from "Object" to "Object"\.$/,
-    /^ERROR: Attempted to assign an object into a TypedDictionary\.Value, that does not inherit from 'GDScript'\.$/,
-    /^ERROR: Unable to convert value at key "a" from "Object" to "Object"\.$/,
+    /^ERROR: Attempted to assign an object into a TypedArray(, that does not inherit from| of incompatible type) 'GDScript'\.$/,
+    /^ERROR: Unable to convert array index 0 from (["'])Object\1 to \1Object\1\.$/,
+    /^ERROR: Attempted to assign an object into a TypedDictionary\.Value(, that does not inherit from| of incompatible type) 'GDScript'\.$/,
+    /^ERROR: Unable to convert value at key (["'])a\1 from (["'])Object\2 to \2Object\2\.$/,
     /^ERROR: health cannot go below zero$/,
     /^WARNING: level is high$/,
   ],
@@ -2496,8 +2496,8 @@ function checksInputActions({ godotPath, projectDir, projectFile, operation }: O
   );
   const boundEverywhere = readFileSync(projectFile, 'utf8');
   const jumpLine = /^fixture_jump=\{[\s\S]*?\n\}$/m.exec(boundEverywhere)?.[0] ?? boundEverywhere;
-  assert.equal(jumpLine.match(/"device":-1,/g)?.length, 2, jumpLine);
-  assert.match(jumpLine, /"keycode":0,[^)]*"physical_keycode":87,/, jumpLine);
+  assert.equal(jumpLine.match(/"device":\s*-1,/g)?.length, 2, jumpLine);
+  assert.match(jumpLine, /"keycode":\s*0,[^)]*"physical_keycode":\s*87,/, jumpLine);
   const relisted = asArray(get(operation('list_input_actions', {}), 'actions')).find(
     (entry) => get(entry, 'name') === 'fixture_jump',
   );
@@ -2509,7 +2509,7 @@ function checksInputActions({ godotPath, projectDir, projectFile, operation }: O
   assert.equal(get(relisted, 'events', 1, 'device'), undefined, JSON.stringify(relisted));
   writeFileSync(
     projectFile,
-    boundEverywhere.replace(jumpLine, jumpLine.replace('"device":-1,', '"device":2,')),
+    boundEverywhere.replace(jumpLine, jumpLine.replace(/"device":\s*-1,/, '"device":2,')),
   );
   const onePad = asArray(get(operation('list_input_actions', {}), 'actions')).find(
     (entry) => get(entry, 'name') === 'fixture_jump',
@@ -5847,6 +5847,13 @@ function testTheClassListIsTheEnginesOwn(godotPath: string): void {
       }
       return found;
     };
+    // 4.8 opens a relative extends path from the script naming it, earlier engines from the project root.
+    const [major = 0, minor = 0] = (
+      /^(\d+)\.(\d+)/.exec(spawnSyncHidden(godotPath, ['--version'], { encoding: 'utf8' }).stdout) ?? []
+    )
+      .slice(1)
+      .map(Number);
+    const fromTheScript = major > 4 || (major === 4 && minor >= 8);
     // The engine's answers for shapes that are not a guess, so a stopped engine cannot agree with a stopped rebuild.
     assert.deepEqual(
       Object.fromEntries(
@@ -5861,8 +5868,8 @@ function testTheClassListIsTheEnginesOwn(godotPath: string): void {
         ByPathInner: 'RefCounted',
         Missing: '',
         UsesBare: 'RefCounted',
-        Beside: '',
-        FromRoot: 'Node',
+        Beside: fromTheScript ? 'Node3D' : '',
+        FromRoot: fromTheScript ? '' : 'Node',
       },
       theEngines,
     );

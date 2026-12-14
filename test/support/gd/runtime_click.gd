@@ -513,7 +513,8 @@ func _check_the_world_behind_the_interface() -> void:
 
 	var small: SubViewportContainer = SubViewportContainer.new()
 	small.name = "Small"
-	small.size = Vector2(20, 20)
+	small.size = Vector2(60, 60)
+	small.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(small)
 	var view: SubViewport = SubViewport.new()
 	view.size = Vector2i(60, 60)
@@ -524,11 +525,11 @@ func _check_the_world_behind_the_interface() -> void:
 	if missed.get("landed") != false:
 		_fail(
 			(
-				"a click past the edge of the container showing the room does not land: %s"
+				"a click the container showing the room does not take does not land: %s"
 				% JSON.stringify(missed)
 			)
 		)
-	small.size = Vector2(60, 60)
+	small.mouse_filter = Control.MOUSE_FILTER_STOP
 	await process_frame
 	var reached: Dictionary = await input.click({ "path": str(hidden_target.get_path()) })
 	if reached.get("landed") != true:

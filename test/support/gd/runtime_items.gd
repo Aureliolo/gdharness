@@ -200,7 +200,7 @@ func _check_tree_rows_by_their_words() -> void:
 	await process_frame
 	await process_frame
 	var centre: Vector2 = tree.size * 0.5
-	if tree.get_item_at_position(centre) == rows[0] or tree.get_column_at_position(centre) == 0:
+	if tree.get_item_at_position(centre) == rows[0] and tree.get_column_at_position(centre) == 0:
 		_fail("the tree's middle should be off the first row's first cell: %s" % centre)
 	var cell: Dictionary = await input.click({ "says": "Ab" })
 	var named: Dictionary = _item_of(cell)

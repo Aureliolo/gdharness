@@ -200,11 +200,13 @@ func _entry_for(path: String, skipped: Array[Dictionary]) -> Dictionary:
 	}
 
 
-# Measured on 4.7.2 against `--import`, so a rebuild over a current list changes nothing.
+# Matches what `--import` writes, so a rebuild over a current list changes nothing.
 # A path resolves to what that script records after walking its inner classes. The engine opens a
-# relative path from the project root. Nothing extended is RefCounted, a dotted name nothing.
+# relative path from the script that names it from 4.8, from the project root before. Nothing
+# extended is RefCounted, a dotted name nothing.
 func _base_of(path: String, header: Dictionary, skipped: Array[Dictionary]) -> Variant:
 	var visited: Array[String] = [path + ":"]
+	var holder: String = path
 	var extends_what: Variant = header.get("extends", null)
 	while true:
 		if extends_what == null:
@@ -214,7 +216,7 @@ func _base_of(path: String, header: Dictionary, skipped: Array[Dictionary]) -> V
 		var names: Array[String] = parts["names"]
 		if parent_path.is_empty():
 			return names[0] if names.size() == 1 else ""
-		var opened: String = _as_the_engine_opens(parent_path)
+		var opened: String = _as_the_engine_opens(parent_path, holder)
 		if not FileAccess.file_exists(opened):
 			return ""
 		var reached: String = opened + ":" + ".".join(PackedStringArray(names))
@@ -222,6 +224,7 @@ func _base_of(path: String, header: Dictionary, skipped: Array[Dictionary]) -> V
 			skipped.append({ "path": path, "reason": "extends itself through " + parent_path })
 			return null
 		visited.append(reached)
+		holder = opened
 		var lines: PackedStringArray = FileAccess.get_file_as_string(opened).split("\n")
 		if names.is_empty():
 			extends_what = _header_in(lines).get("extends", null)
@@ -259,11 +262,13 @@ static func _extends_parts(text: String) -> Dictionary:
 	return { "path": path, "names": names }
 
 
-# The engine opens an `extends` path as written, from the project root.
-static func _as_the_engine_opens(path: String) -> String:
+# 4.8 opens a relative `extends` path from its script, 4.7 from the project root.
+static func _as_the_engine_opens(path: String, holder: String) -> String:
 	if path.is_absolute_path():
 		return path
-	var absolute: String = ProjectSettings.globalize_path("res://").path_join(path).simplify_path()
+	var from_holder: bool = GdhRead.as_int(Engine.get_version_info().get("hex"), 0) >= 0x040800
+	var start: String = holder.get_base_dir() if from_holder else "res://"
+	var absolute: String = ProjectSettings.globalize_path(start).path_join(path).simplify_path()
 	return ProjectSettings.localize_path(absolute)
 
 

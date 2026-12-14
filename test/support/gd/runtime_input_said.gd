@@ -148,7 +148,11 @@ func _check_shortcuts(input: GdhInputCommands) -> void:
 			counts.append(GdhRead.as_int(button.get_meta("presses"), 0))
 		if counts != ([[0, 0, 1, 0], [0, 1, 1, 0], [1, 1, 1, 0], [1, 1, 1, 0]] as Array)[turn]:
 			_fail("leap presses one button at most, %s: %s" % [expected, JSON.stringify(counts)])
-		if taking != null:
+		if taking == twin:
+			# From 4.8 a disabled button holding a Shortcut takes the event without pressing, which
+			# would hide the enabled button sharing it.
+			taking.visible = false
+		elif taking != null:
 			taking.disabled = true
 	var _keyed: Dictionary = await input.inject_key({ "keycode": "Space" })
 	if by_key.get_meta("presses") != 1:

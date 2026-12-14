@@ -20,7 +20,7 @@ import { spawnHidden } from '../../src/spawn.js';
 import { writeWhole } from '../../src/whole-file.js';
 import { inTurnFor, writeLockOf } from '../../src/write-turns.js';
 import { endEnginesUnder } from '../support/engines.js';
-import { asArray, asNumber, get, text } from '../support/json.js';
+import { asArray, asNumber, asObject, get, text } from '../support/json.js';
 import type { JsonRpcMessage } from '../support/json-rpc.js';
 import { parseTextContent, textOf } from '../support/json-rpc.js';
 import { pixelPng, readPng } from '../support/png.js';
@@ -1430,12 +1430,11 @@ export async function testAControlIsLaidOutAsTheEditorLaysItOut(): Promise<void>
     assert.doesNotMatch(hud(), /\[node name="Column"[^\n]*\]\nlayout_mode = 2\nanchor/, hud());
 
     const flagged = parseTextContent(await set('Margin/Column/Score', { size_flags_horizontal: 99 }));
-    assert.deepEqual(
-      get(flagged, 'outsideDeclared'),
-      {
-        size_flags_horizontal:
-          '99 holds bits no flag of size_flags_horizontal has (96): its flags are Fill (1), Expand (2), Shrink Center (4), Shrink End (8). The engine stores it as given.',
-      },
+    const outside = asObject(get(flagged, 'outsideDeclared'));
+    assert.deepEqual(Object.keys(outside), ['size_flags_horizontal'], JSON.stringify(flagged));
+    assert.match(
+      text(outside['size_flags_horizontal']),
+      /^99 holds bits no flag of size_flags_horizontal has \(96\): its flags are Fill \(1\), Expand \(2\), Shrink Center \(4\), Shrink End \(8\)[^.]*\. The engine stores it as given\.$/,
       JSON.stringify(flagged),
     );
     const flags = parseTextContent(await set('Margin/Column/Score', { size_flags_horizontal: 8 }));

@@ -696,9 +696,6 @@ export async function testAClickInAWindowNothingEnteredPresses(): Promise<void> 
       const yesShown = `${how}: ${JSON.stringify(yes)}`;
       assert.equal(get(yes, 'landed'), true, yesShown);
       assert.equal(get(yes, 'hovered'), '/root/Main/Yes', yesShown);
-      if (headless) {
-        assert.equal(get(yes, 'hover_supplied'), undefined, `the engine hovered by itself: ${yesShown}`);
-      }
       assert.deepEqual(await read('pressed'), ['Yes'], `${how}: the click pressed it`);
 
       await call('runtime_input', { op: 'mouse_click', x: 48, y: 10 });

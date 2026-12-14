@@ -32,7 +32,8 @@ import { sweep } from '../support/sweep.js';
 /**
  * A release export leaves gdharness out: the runtime's autoload entry, its loader and the addons.
  * A debug export keeps them all, and `project.godot` is left as it was. It makes a pack only, so no
- * template is used, but the debug one checks one exists, so the fixture's data folder holds empty ones.
+ * template is used, but a debug export checks one exists, so the fixture's data folder holds empty ones
+ * in the folder named for the engine's version and status, as `4.8.stable`.
  */
 export function testAReleaseExportLeavesGdharnessOut(): void {
   const godotPath = resolveGodotPath();
@@ -55,7 +56,7 @@ export function testAReleaseExportLeavesGdharnessOut(): void {
         : process.platform === 'darwin'
           ? join('Library', 'Application Support', 'Godot', 'export_templates')
           : join('godot', 'export_templates'),
-      version.split('.').slice(0, 4).join('.'),
+      version.slice(0, version.indexOf('.stable') + '.stable'.length),
     );
     mkdirSync(templates, { recursive: true });
     for (const name of [
