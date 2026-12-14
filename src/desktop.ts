@@ -182,6 +182,9 @@ public static class GdharnessDesktop {
   // the priority class nor ended with the engine.
   const uint BreakawayOk = 0x800;
   const uint PriorityClassLimit = 0x20;
+  // Godot 4.8 starts a child that is not itself with CREATE_BREAKAWAY_FROM_JOB, which a job without
+  // this flag refuses, so a game could start no process.
+  const uint BreakawayOk = 0x800;
   const int ErrorAlreadyExists = 183;
   const string JobNamePrefix = "gdharness-engine-";
   const uint FailCriticalErrors = 0x1;

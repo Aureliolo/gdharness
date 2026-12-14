@@ -141,17 +141,17 @@ export async function testTheEnginesJobHoldsItsChildrenToTheRunnersPriorityClass
   }
 }
 
-/** Both jobs a start makes carry the priority class limit, and the helper reads the class it was given. */
+/** Both jobs a start makes carry the priority class limit and let a child break away, and the helper reads the class it was given. */
 export function testTheHelperPutsThePriorityClassLimitOnItsJobs(): void {
   assert.match(HELPER_SOURCE, /const uint PriorityClassLimit = 0x20;/);
   assert.match(
     HELPER_SOURCE,
-    /limits\.flags = KillOnJobClose \| PriorityClassLimit;/,
+    /limits\.flags = KillOnJobClose \| PriorityClassLimit \| BreakawayOk;/,
     'the job the process is made in',
   );
   assert.match(
     HELPER_SOURCE,
-    /limits\.flags = \(endsWithThis \? KillOnJobClose : 0u\) \| PriorityClassLimit;/,
+    /limits\.flags = \(endsWithThis \? KillOnJobClose : 0u\) \| PriorityClassLimit \| BreakawayOk;/,
     'the job named for its pid',
   );
   assert.equal(
