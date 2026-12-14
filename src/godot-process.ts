@@ -98,6 +98,10 @@ export interface GodotProcess {
    */
   consoleFromReport?: boolean;
   boundaryInReportSince?: number;
+  /** True for a run headless or on the hidden desktop, the only kind the server stops as forgotten. */
+  outOfSight?: true;
+  /** The minutes of no call after which the server stopped this run as forgotten. */
+  idleStopped?: number;
   /** A run that vanished and a run this tool killed look the same from outside, so the one party that knows says which. */
   endedHere?: string | null;
   /** Held so it is written down once: the adapter goes on reporting the same stop while the game sits at it. */

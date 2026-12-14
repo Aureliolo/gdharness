@@ -6,7 +6,7 @@ import { errorMessage } from '../errors.js';
 import { anEditorIsStillComing, type GodotBridge } from '../godot-bridge.js';
 import { GodotLocator } from '../godot-path.js';
 import type { GodotProcess } from '../godot-process.js';
-import { IDLE_CLOSE_SETTING, idleClosed } from '../idle-close.js';
+import { IDLE_CLOSE_SETTING, idleClosed, idleStopNotice } from '../idle-close.js';
 import { lifecycleLogPath } from '../lifecycle-log.js';
 import { isSameDirectory } from '../paths.js';
 import { acceptsConnections, notListeningNote } from '../port-probe.js';
@@ -347,6 +347,7 @@ function runNamed(
   restartedFrom?: RestartNamed[];
   startedAt: string;
   endedAt?: string;
+  stoppedUnused?: string;
 } {
   const restarts = restartsOf(run);
   return {
@@ -356,6 +357,7 @@ function runNamed(
     ...(restarts === undefined ? {} : { restartedFrom: restarts }),
     startedAt: new Date(run.startedAt).toISOString(),
     ...(run.endedAt === undefined ? {} : { endedAt: new Date(run.endedAt).toISOString() }),
+    ...(run.idleStopped === undefined ? {} : { stoppedUnused: idleStopNotice(run.idleStopped) }),
   };
 }
 

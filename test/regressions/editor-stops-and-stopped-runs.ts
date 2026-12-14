@@ -689,6 +689,67 @@ export async function testAKilledRunHasNoExitCode(): Promise<void> {
 }
 
 /**
+ * A game out of sight that nobody calls is stopped once the project's idle minutes pass, and one that
+ * is called in between is not. A real engine, headless, with the setting at three seconds.
+ */
+export async function testAForgottenGameIsStoppedAfterTheIdleMinutes(): Promise<void> {
+  const engine = resolveGodotPath();
+  if (!engine) {
+    if (process.env['GDHARNESS_REQUIRE_GODOT']) {
+      throw new Error('GDHARNESS_REQUIRE_GODOT is set and GODOT_PATH names no existing file.');
+    }
+    console.log('forgotten game regression skipped (Godot not found)');
+    return;
+  }
+  await withAPlayingEditor(
+    ({ adapter }) =>
+      (tool) =>
+        tool === 'playing_status'
+          ? { ok: true, playing: false, scenePath: '', debugPort: adapter }
+          : { ok: true },
+    async ({ server, project }) => {
+      const file = join(project, 'project.godot');
+      writeFileSync(file, `${readFileSync(file, 'utf8')}\n[gdharness]\n\ngame/idle_stop_minutes=0.05\n`);
+      const call = async (name: string, args: Record<string, unknown>): Promise<unknown> =>
+        parseTextContent(
+          await server.request('tools/call', { name, arguments: args }, ENGINE_CALL_TIMEOUT_MS),
+        );
+      const started = await call('editor_run', {
+        projectPath: project,
+        op: 'start',
+        headless: true,
+        args: ['--stay'],
+        runtimeWaitMs: 20_000,
+      });
+      assert.equal(get(started, 'through'), 'gdharness', JSON.stringify(started));
+      const pid = asNumber(get(started, 'pid'));
+
+      // Called every second for more than twice the idle minutes, and the server has looked since.
+      for (let called = 0; called < 8; called += 1) {
+        await delay(1000);
+        const read = await call('editor_output', {});
+        assert.equal(get(read, 'running'), true, `a game in use is not stopped: ${JSON.stringify(read)}`);
+      }
+      assert.equal(alive(pid), true, 'the game was going while it was called');
+
+      // Left alone, the next look finds it forgotten.
+      for (let waited = 0; waited < 30_000 && alive(pid); waited += 500) {
+        await delay(500);
+      }
+      assert.equal(alive(pid), false, 'a game nobody called is stopped');
+      const notice =
+        'This game was stopped after 0.05 minutes with no editor_*, runtime_* or debug_* call, as gdharness/game/idle_stop_minutes says. editor_run start plays it again.';
+      const status = await call('editor_status', {});
+      assert.equal(get(status, 'game', 'run', 'stoppedUnused'), notice, JSON.stringify(status));
+      const read = await call('editor_output', {});
+      assert.equal(get(read, 'running'), false, JSON.stringify(read));
+      assert.ok(text(get(read, 'note')).includes(notice), JSON.stringify(read));
+    },
+    { realAddon: true, engine },
+  );
+}
+
+/**
  * A played game's console comes out in the order the game made it, and reaches the transcript
  * without anybody asking. The scripted adapter relays stdout late, as the editor's debugger does, and
  * the last error has no print after it.

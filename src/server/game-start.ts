@@ -521,6 +521,7 @@ async function playOrSpawn(server: GodotServer, run: RunPlayed): Promise<ToolRes
       ended,
       profiled,
       engineCalls,
+      headless || server.godotBridge.getStatus().hidden === true,
     );
   }
 
@@ -573,6 +574,9 @@ function holdTheStart(server: GodotServer, started: GodotProcess, run: RunPlayed
   // For a game announcing under a number the run's does not have (the Windows console build): the tie falls to freshness.
   started.announcedBefore = run.alreadyPlaying;
   started.bootScene = run.runtimeWaitMs.scene;
+  if (run.headless || (run.args['visible'] !== true && process.platform === 'win32')) {
+    started.outOfSight = true;
+  }
   // Kept after it exits, since a run that quits on its own is the point of a headless one and dropping it threw its output away.
   // Whether a run is active is exitCode === null.
   holdRun(server, started);
