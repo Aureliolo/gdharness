@@ -27,7 +27,7 @@ import { errorCode, errorMessage } from './errors.js';
 import { type GodotBridge, getDefaultBridge } from './godot-bridge.js';
 import { GodotLocator } from './godot-path.js';
 import type { GodotProcess } from './godot-process.js';
-import { idleSettled, usesTheEditor } from './idle-close.js';
+import { idleSettled, usesTheEditor, usesTheGame } from './idle-close.js';
 import { EDITOR_PID_VARIABLE, envValue } from './launch.js';
 import { type CallInFlight, callsInFlight, writeLifecycle } from './lifecycle-log.js';
 import type { GodotLSPClient } from './lsp_client.js';
@@ -44,6 +44,7 @@ import { DebugState } from './server/debug-tools.js';
 import { LaunchState, settleTheLaunchReading } from './server/editor-launch.js';
 import { ExportState } from './server/export.js';
 import { CheckState } from './server/game-pick.js';
+import { stopForgottenGames } from './server/game-stop.js';
 import {
   announceTheBridge,
   HandoverState,
@@ -145,10 +146,19 @@ export class GodotServer {
     if (usesTheEditor(tool)) {
       this.editorCallsTaken++;
     }
+    this.noteGameUse(tool);
     return this.callsTaken++;
   }
 
+  private noteGameUse(tool: string): void {
+    if (usesTheGame(tool)) {
+      this.gameUsedAt = Date.now();
+    }
+  }
+
   readonly inFlight = new Map<number, CallInFlight>();
+  /** When a call that uses a game last started or ended, which a forgotten game's idle minutes count from. */
+  gameUsedAt = Date.now();
   private callsTaken = 0;
   editorCallsTaken = 0;
   private clientNoted: string | null = null;
@@ -240,6 +250,7 @@ export class GodotServer {
     });
     console.error('gdharness running on stdio');
     tellTheEditorItIsInUse(this);
+    stopForgottenGames(this);
     // Looked for beside the first requests, not before: on a loaded machine the first --version
     // held server/discover past the client's thirty seconds.
     void this.locator.find().then((located) => {
@@ -562,6 +573,7 @@ export class GodotServer {
         return won.replaced ? won.answered : toldAnswer(this, spec.name, won.answered, notes, slotWaits);
       } finally {
         this.inFlight.delete(call);
+        this.noteGameUse(spec.name);
       }
     });
   }

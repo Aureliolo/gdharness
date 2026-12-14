@@ -7,7 +7,12 @@
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import type { Harness } from './harnesses.js';
-import { IDLE_CLOSE_MINUTES, IDLE_CLOSE_SETTING } from './idle-close.js';
+import {
+  IDLE_CLOSE_MINUTES,
+  IDLE_CLOSE_SETTING,
+  IDLE_STOP_MINUTES,
+  IDLE_STOP_SETTING,
+} from './idle-close.js';
 import {
   BIND_ADDRESS_SETTING,
   PORT_SETTING,
@@ -176,7 +181,9 @@ those, open the editor (\`editor_launch\` with \`hidden: true\`) and ask again.
 
 A hidden editor quits after ${String(IDLE_CLOSE_MINUTES)} minutes with no call that uses it, and the next call
 that needs it opens it again. Set \`${IDLE_CLOSE_SETTING}\` in \`project.godot\` to change the
-minutes, or to 0 to keep it open.
+minutes, or to 0 to keep it open. A game that is headless or on the hidden desktop is stopped after
+${String(IDLE_STOP_MINUTES)} minutes with no \`editor_*\`, \`runtime_*\` or \`debug_*\` call, and \`${IDLE_STOP_SETTING}\` changes
+that the same way.
 
 \`script_info\` comes from the editor's own language server, and so does
 \`script_diagnostics\` when this project's editor is open. Without it a headless engine compiles the

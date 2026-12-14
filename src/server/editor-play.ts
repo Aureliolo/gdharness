@@ -90,6 +90,7 @@ export async function playThroughEditor(
   ended: EndedRun | null,
   profiled: boolean,
   engineCalls: boolean,
+  outOfSight: boolean,
 ): Promise<ToolResponse> {
   const log = new GameLog();
   // Each step before the play says how long it took, so a start that sat for seconds can be placed.
@@ -183,6 +184,7 @@ export async function playThroughEditor(
     ...(which === null ? {} : { play: which }),
     bootScene: runtimeWaitMs.scene,
     slot,
+    ...(outOfSight ? { outOfSight: true as const } : {}),
   });
   holdRun(server, played);
   await noteTheLatestRun(server, { projectPath, pid: null, startedAt });

@@ -16,6 +16,7 @@ import { processorSecondsOf } from '../engine-spent.js';
 import { answersTo, type FoldedEntry, type GameLog, type Severity } from '../game-log.js';
 import type { GodotBridge } from '../godot-bridge.js';
 import type { GodotProcess } from '../godot-process.js';
+import { idleStopNotice } from '../idle-close.js';
 import { isSameDirectory } from '../paths.js';
 import { startTimesOf } from '../process-children.js';
 import type { GodotServer } from '../server.js';
@@ -554,7 +555,10 @@ function restartNotes(run: GodotProcess): string[] {
  */
 function endedNotes(run: GodotProcess): string[] {
   if (typeof run.endedHere === 'string') {
-    return [`This run was ended here, by ${run.endedHere}.`];
+    return [
+      `This run was ended here, by ${run.endedHere}.`,
+      ...(run.idleStopped === undefined ? [] : [idleStopNotice(run.idleStopped)]),
+    ];
   }
   if (stillRunning(run) || run.throughEditor) {
     return [];

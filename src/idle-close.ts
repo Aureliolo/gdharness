@@ -10,6 +10,7 @@ import { alive } from './alive.js';
 import type { EditorPorts } from './launch.js';
 import { startTimesOf } from './process-children.js';
 import { isRecord } from './records.js';
+import { parseProjectGodot } from './resources.js';
 
 /**
  * The project setting holding the minutes a hidden editor waits with no call before it quits, 0 for never. Mirrors
@@ -19,6 +20,36 @@ export const IDLE_CLOSE_SETTING = 'gdharness/editor/idle_close_minutes';
 
 /** The minutes when the setting is absent. Mirrors `IDLE_MINUTES` in plugin.gd. */
 export const IDLE_CLOSE_MINUTES = 10;
+
+/**
+ * The project setting holding the minutes a game out of sight waits with no call before the server stops it, 0 for never.
+ */
+export const IDLE_STOP_SETTING = 'gdharness/game/idle_stop_minutes';
+
+/** The minutes when the setting is absent. */
+export const IDLE_STOP_MINUTES = 30;
+
+/** What editor_status and editor_output say of a run the server stopped as forgotten. */
+export function idleStopNotice(minutes: number): string {
+  return `This game was stopped after ${String(minutes)} minutes with no editor_*, runtime_* or debug_* call, as ${IDLE_STOP_SETTING} says. editor_run start plays it again.`;
+}
+
+/** The minutes [param projectPath] sets, or the default when the setting is absent or not a number. */
+export function idleStopMinutes(projectPath: string): number {
+  try {
+    const held = parseProjectGodot(readFileSync(join(projectPath, 'project.godot'), 'utf8'))['gdharness']?.[
+      'game/idle_stop_minutes'
+    ];
+    return typeof held === 'number' && held >= 0 ? held : IDLE_STOP_MINUTES;
+  } catch {
+    return IDLE_STOP_MINUTES;
+  }
+}
+
+/** Whether a call to [param tool] uses a game, which keeps it from being stopped as forgotten. */
+export function usesTheGame(tool: string): boolean {
+  return usesTheEditor(tool) || tool.startsWith('debug_');
+}
 
 /** Whether a call to [param tool] uses the editor or its game, and so keeps a hidden editor open. */
 export function usesTheEditor(tool: string): boolean {
