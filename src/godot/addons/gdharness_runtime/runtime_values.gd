@@ -453,10 +453,10 @@ static func class_at(root: Node, path: String) -> Dictionary:
 			"message": "No script is at %s to call a static function of." % script_path,
 		}
 	# A script that did not compile loads all the same, with no methods, and the call answered that
-	# it had no such method, which reads as a misspelt name. An abstract script can be instantiated
-	# as far as this asks, so it is not taken for one.
+	# it had no such method, which reads as a misspelt name. From 4.8 an abstract script cannot be
+	# instantiated either, so it is told apart.
 	var compiled: Script = loaded as Script
-	if not compiled.can_instantiate():
+	if not (compiled.can_instantiate() or compiled.is_abstract()):
 		return {
 			"type": "error",
 			"message":

@@ -191,6 +191,7 @@ export function dap(server: GodotServer): GodotDAPClient {
   }
   if (server.dapClient === null) {
     server.dapClient = new GodotDAPClient(port);
+    server.dapClient.engineVersion = server.locator.ownVersion();
     // The sink reads the run in hand each time it fires, so a second play and a run picked up later write to their own file.
     server.dapClient.setOutputSink((line) => {
       writeToTranscript(server, line);

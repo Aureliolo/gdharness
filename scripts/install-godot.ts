@@ -26,36 +26,79 @@ interface Build {
   executable: (tag: string) => string;
 }
 
-const BUILDS: Partial<Record<NodeJS.Platform, Build>> = {
-  linux: {
-    // renovate: datasource=github-release-attachments depName=godotengine/godot versioning=regex:^(?<major>\d+)\.(?<minor>\d+)(?:\.(?<patch>\d+))?-(?<compatibility>stable)$
-    tag: '4.8-stable',
-    digest:
-      '3b56f9fe8f0ea24c9af9ed820d6f7897664aef4aa0fba5fa8cfc2ed6022782bba1a7a1ca69b940e680b0e942b3e154c651db1609c9eb9c96f31f2fad8352193b',
-    asset: (tag) => `Godot_v${tag}_linux.x86_64.zip`,
-    executable: (tag) => `Godot_v${tag}_linux.x86_64`,
+/** The newest Godot gdharness supports, and the oldest, which CI also runs. */
+type Line = 'newest' | 'oldest';
+
+const LINES: Record<Line, Partial<Record<NodeJS.Platform, Build>>> = {
+  newest: {
+    linux: {
+      // renovate: datasource=github-release-attachments depName=godotengine/godot versioning=regex:^(?<major>\d+)\.(?<minor>\d+)(?:\.(?<patch>\d+))?-(?<compatibility>stable)$
+      tag: '4.8-stable',
+      digest:
+        '3b56f9fe8f0ea24c9af9ed820d6f7897664aef4aa0fba5fa8cfc2ed6022782bba1a7a1ca69b940e680b0e942b3e154c651db1609c9eb9c96f31f2fad8352193b',
+      asset: (tag) => `Godot_v${tag}_linux.x86_64.zip`,
+      executable: (tag) => `Godot_v${tag}_linux.x86_64`,
+    },
+    darwin: {
+      // renovate: datasource=github-release-attachments depName=godotengine/godot versioning=regex:^(?<major>\d+)\.(?<minor>\d+)(?:\.(?<patch>\d+))?-(?<compatibility>stable)$
+      tag: '4.8-stable',
+      digest:
+        '3df1db4f3b3ecfaf9d759166e3129881a3cf88e3c2ad9190cbd6d7831c42826aa13aa468e71d83c27368c6fabd0f5689b6902ce3ce350e60a04ac081ae8991b5',
+      // 4.8 stopped shipping a universal build. GitHub's macOS runners are Apple silicon.
+      asset: (tag) => `Godot_v${tag}_macos.arm64.zip`,
+      executable: () => join('Godot.app', 'Contents', 'MacOS', 'Godot'),
+    },
+    win32: {
+      // renovate: datasource=github-release-attachments depName=godotengine/godot versioning=regex:^(?<major>\d+)\.(?<minor>\d+)(?:\.(?<patch>\d+))?-(?<compatibility>stable)$
+      tag: '4.8-stable',
+      digest:
+        '77434f7784af1cdec189904028a8ba1fe491c101d95eed480f9fe09d960eb33c06bd1115b03f5ad70a644315973b869296eb1cc9b8be45940b0acce4a0dd9b7a',
+      asset: (tag) => `Godot_v${tag}_win64.exe.zip`,
+      executable: (tag) => `Godot_v${tag}_win64.exe`,
+    },
   },
-  darwin: {
-    // renovate: datasource=github-release-attachments depName=godotengine/godot versioning=regex:^(?<major>\d+)\.(?<minor>\d+)(?:\.(?<patch>\d+))?-(?<compatibility>stable)$
-    tag: '4.8-stable',
-    digest:
-      '3df1db4f3b3ecfaf9d759166e3129881a3cf88e3c2ad9190cbd6d7831c42826aa13aa468e71d83c27368c6fabd0f5689b6902ce3ce350e60a04ac081ae8991b5',
-    // 4.8 stopped shipping a universal build. GitHub's macOS runners are Apple silicon.
-    asset: (tag) => `Godot_v${tag}_macos.arm64.zip`,
-    executable: () => join('Godot.app', 'Contents', 'MacOS', 'Godot'),
-  },
-  win32: {
-    // renovate: datasource=github-release-attachments depName=godotengine/godot versioning=regex:^(?<major>\d+)\.(?<minor>\d+)(?:\.(?<patch>\d+))?-(?<compatibility>stable)$
-    tag: '4.8-stable',
-    digest:
-      '77434f7784af1cdec189904028a8ba1fe491c101d95eed480f9fe09d960eb33c06bd1115b03f5ad70a644315973b869296eb1cc9b8be45940b0acce4a0dd9b7a',
-    asset: (tag) => `Godot_v${tag}_win64.exe.zip`,
-    executable: (tag) => `Godot_v${tag}_win64.exe`,
+  // Its versioning admits 4.7 alone, so Renovate raises its patches and never moves it to the newest.
+  oldest: {
+    linux: {
+      // renovate: datasource=github-release-attachments depName=godotengine/godot versioning=regex:^(?<major>4)\.(?<minor>7)(?:\.(?<patch>\d+))?-(?<compatibility>stable)$
+      tag: '4.7.2-stable',
+      digest:
+        '9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65',
+      asset: (tag) => `Godot_v${tag}_linux.x86_64.zip`,
+      executable: (tag) => `Godot_v${tag}_linux.x86_64`,
+    },
+    darwin: {
+      // renovate: datasource=github-release-attachments depName=godotengine/godot versioning=regex:^(?<major>4)\.(?<minor>7)(?:\.(?<patch>\d+))?-(?<compatibility>stable)$
+      tag: '4.7.2-stable',
+      digest:
+        '38aa16e5bba2083941fc5b3e54be0089bd4cc35e32415f5b9fd9a8a6a7b9818255d44532ea8ef94b5aef56c4b407c2d634fa4f657e4ebe681ebbf59b7bac69ca',
+      asset: (tag) => `Godot_v${tag}_macos.universal.zip`,
+      executable: () => join('Godot.app', 'Contents', 'MacOS', 'Godot'),
+    },
+    win32: {
+      // renovate: datasource=github-release-attachments depName=godotengine/godot versioning=regex:^(?<major>4)\.(?<minor>7)(?:\.(?<patch>\d+))?-(?<compatibility>stable)$
+      tag: '4.7.2-stable',
+      digest:
+        '83decd58fdf67b9d657958a1ae6bf1929c20785315a81effe245874cdc57acb709bf868e00778a96984338c1b29dafdb453c6847747694621c6ecf5da2259993',
+      asset: (tag) => `Godot_v${tag}_win64.exe.zip`,
+      executable: (tag) => `Godot_v${tag}_win64.exe`,
+    },
   },
 };
 
-function pinnedTag(): string {
-  const tags = new Set(Object.values(BUILDS).map((build) => build.tag));
+/** The line GDHARNESS_GODOT_LINE names, the newest when unset. */
+function chosenLine(value: string | undefined): Line {
+  if (value === undefined || value === '' || value === 'newest') {
+    return 'newest';
+  }
+  if (value === 'oldest') {
+    return 'oldest';
+  }
+  throw new Error(`GDHARNESS_GODOT_LINE takes newest or oldest, not ${value}.`);
+}
+
+function pinnedTag(builds: Partial<Record<NodeJS.Platform, Build>>): string {
+  const tags = new Set(Object.values(builds).map((build) => build.tag));
   const [tag] = tags;
   if (tags.size !== 1 || tag === undefined) {
     throw new Error(`The platforms pin different Godot releases: ${[...tags].join(', ')}.`);
@@ -300,8 +343,9 @@ export function extract(zip: Buffer, into: string): void {
 }
 
 async function main(): Promise<void> {
-  const tag = pinnedTag();
-  const build = BUILDS[process.platform];
+  const builds = LINES[chosenLine(process.env['GDHARNESS_GODOT_LINE'])];
+  const tag = pinnedTag(builds);
+  const build = builds[process.platform];
   if (!build) {
     throw new Error(`No pinned Godot for platform ${process.platform}.`);
   }

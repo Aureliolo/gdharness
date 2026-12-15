@@ -11,7 +11,7 @@
 [![Release](https://img.shields.io/github/v/release/Aureliolo/gdharness?display_name=tag&sort=semver)](https://github.com/Aureliolo/gdharness/releases)
 [![MCP server](https://badge.mcpx.dev?type=server 'MCP Server')](https://modelcontextprotocol.io/introduction)
 [![MCP 2026-07-28](https://img.shields.io/badge/MCP-2026--07--28-2f6f4e?style=flat)](https://modelcontextprotocol.io/specification/2026-07-28)
-[![Made for Godot 4.7+](https://img.shields.io/badge/Made%20for-Godot%204.7%2B-478CBF?style=flat&logo=godot%20engine&logoColor=white)](https://godotengine.org)
+[![Made for Godot 4.7 to 4.8](https://img.shields.io/badge/Made%20for-Godot%204.7%E2%80%934.8-478CBF?style=flat&logo=godot%20engine&logoColor=white)](https://godotengine.org)
 [![Node](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FAureliolo%2Fgdharness%2Fmain%2Fpackage.json&query=%24.engines.node&label=node&color=5fa04e&logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Bun](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FAureliolo%2Fgdharness%2Fmain%2Fpackage.json&query=%24.engines.bun&label=bun&color=f9f1e1&logo=bun&logoColor=black)](https://bun.sh/)
 [![Licence](https://img.shields.io/github/license/Aureliolo/gdharness)](LICENSE)
@@ -53,18 +53,18 @@ cannot answer says which state it is in and what would change it.
 
 ## At a glance
 
-|           |                                                                                      |
-| --------- | ------------------------------------------------------------------------------------ |
-| Needs     | Godot 4.7 or newer, Node 22 or newer. Runs under Bun 1.4 too.                        |
-| Surface   | 32 tools named `domain_verb`, 4 `godot://` resources and 3 prompts                   |
-| Reaches   | The editor that is open, a game it is playing, and the project on disk               |
-| Harnesses | 35, written inside the project wherever the harness has a project config             |
-| Skill     | Written to `.agents/skills`, with a copy for Claude Code, Kiro and Cline             |
-| Install   | npm, or a Sigstore-signed archive with an SBOM, SLSA Build Level 3                   |
-| Proven    | Every tool driven against Godot 4.8 in CI, on Windows, Linux and macOS               |
-| Status    | 1.x: every release is a patch. [What a bump means](.github/CONTRIBUTING.md#versions) |
+|           |                                                                                           |
+| --------- | ----------------------------------------------------------------------------------------- |
+| Needs     | Godot 4.7 or 4.8, Node 22 or newer. Runs under Bun 1.4 too.                               |
+| Surface   | 32 tools named `domain_verb`, 4 `godot://` resources and 3 prompts                        |
+| Reaches   | The editor that is open, a game it is playing, and the project on disk                    |
+| Harnesses | 35, written inside the project wherever the harness has a project config                  |
+| Skill     | Written to `.agents/skills`, with a copy for Claude Code, Kiro and Cline                  |
+| Install   | npm, or a Sigstore-signed archive with an SBOM, SLSA Build Level 3                        |
+| Proven    | Every tool driven in CI against Godot 4.8 on Windows, Linux and macOS, and 4.7 on Windows |
+| Status    | 1.x: every release is a patch. [What a bump means](.github/CONTRIBUTING.md#versions)      |
 
-Godot before 4.7 is not tested.
+Godot before 4.7 is not tested, and neither is a release newer than 4.8.
 
 ## Documentation
 

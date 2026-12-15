@@ -302,6 +302,7 @@ export async function testLanguageServerAnswersCountFromOne(): Promise<void> {
     );
     const undeclared = 'Identifier "no_such_name" not declared in the current scope.';
     const unused = '(UNUSED_VARIABLE): The local variable "unused" is declared but never used in the block.';
+    const unusedBare = 'The local variable "unused" is declared but never used in the block.';
     const seen: JsonRpcMessage[] = [];
     await withFakeLanguageServer(
       (uri) => uri,
@@ -329,11 +330,13 @@ export async function testLanguageServerAnswersCountFromOne(): Promise<void> {
               diagnostics: get(diagnosed, 'diagnostics'),
             },
             {
-              errors: 1,
-              warnings: 1,
+              errors: 2,
+              warnings: 2,
               diagnostics: [
                 { line: 6, column: 9, endLine: 6, endColumn: 21, severity: 'error', message: undeclared },
                 { line: 5, column: 2, endLine: 5, endColumn: 17, severity: 'warning', message: unused },
+                { line: 5, column: 2, endLine: 5, endColumn: 17, severity: 'warning', message: unused },
+                { line: 6, column: 9, endLine: 6, endColumn: 21, severity: 'error', message: undeclared },
               ],
             },
             JSON.stringify(diagnosed),
@@ -430,6 +433,15 @@ export async function testLanguageServerAnswersCountFromOne(): Promise<void> {
       [
         { message: undeclared, line: 5, character: 8, endCharacter: 20, severity: 1 },
         { message: unused, line: 4, character: 1, endCharacter: 16, severity: 2 },
+        {
+          message: unusedBare,
+          code: 'UNUSED_VARIABLE',
+          line: 4,
+          character: 1,
+          endCharacter: 16,
+          severity: 2,
+        },
+        { message: undeclared, code: 0, line: 5, character: 8, endCharacter: 20, severity: 1 },
       ],
     );
   } finally {
@@ -1190,6 +1202,14 @@ export async function testAnEvaluateIsAskedOnlyWhereTheGameCanAnswer(): Promise<
         said,
       );
       assert.deepEqual(evaluated, [0, 0, 0], `and the game is not asked there: ${said}`);
+      client.engineVersion = '4.8.stable.official.test';
+      const answered = await handleDAPTool(client, 'dap_evaluate', { expression: 'value', frameId: 1 });
+      assert.notEqual(
+        answered.isError,
+        true,
+        `4.8 is asked there: ${textOf({ jsonrpc: '2.0', result: answered })}`,
+      );
+      assert.equal(evaluated.length, 4, 'and the game is asked');
     } finally {
       await client.abandon();
     }

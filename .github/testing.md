@@ -22,6 +22,8 @@ does not change.
 
 `bun scripts/install-godot.ts` and `bun scripts/install-gdunit4.ts` fetch the pinned versions into
 the same cache folder and print where they landed. CI keeps them in the runner's temporary folder.
+The engine installer pins two releases, the newest Godot gdharness supports and the oldest.
+`GDHARNESS_GODOT_LINE=oldest` installs the oldest. Unset, it installs the newest.
 Anywhere else a temporary folder is swept, taking the engine from every session whose `GODOT_PATH`
 names it.
 
@@ -41,6 +43,7 @@ anything but `test…`.
 
 ## What CI runs where
 
+- The engine legs run the newest pinned Godot on every platform, and the oldest on Windows.
 - A pull request runs the engine legs on Linux and Windows only. macOS runs on the release pull
   request and on `main` after a merge, so a macOS-only fault shows up there.
 - `build-and-test` leaves the regressions and `test:integration` to the engine legs, which run them

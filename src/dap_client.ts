@@ -3,7 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { answerJson, type ToolResponse } from './answer-json.js';
 import { errorMessage, Refusal } from './errors.js';
 import { FrameReader, frame, OversizedStreamError } from './framing.js';
-import { EVALUATE_MS } from './game-debugger.js';
+import { EVALUATE_MS, evaluatesWithoutAnInstance } from './game-debugger.js';
 import { numbering, PendingRequests } from './pending-requests.js';
 import { portFromEnv } from './ports.js';
 import { isRecord } from './records.js';
@@ -165,6 +165,8 @@ export class GodotDAPClient {
   private socket: Socket | null = null;
   private connected = false;
   readonly port: number;
+  /** The engine the editor runs, which decides whether a static function's frame can be evaluated in. */
+  engineVersion: string | null = null;
   private readonly host: string;
   private readonly nextSeq = numbering();
   private requests = new PendingRequests<number, DAPBody>();
@@ -970,12 +972,15 @@ export class GodotDAPClient {
     const scopes = await this.getScopes(frameId);
     const frames = await this.getStackTrace();
     const frameNumber = frameId ?? (typeof frames[0]?.['id'] === 'number' ? frames[0]['id'] : 0);
-    // The game evaluates on the frame's instance and, in a frame with none, leaves its debug loop instead of
-    // answering. A frame with an instance lists it as self.
+    // Before 4.8 the game evaluates on the frame's instance and, in a frame with none, leaves its debug loop
+    // instead of answering. A frame with an instance lists it as self.
     const members = scopes.find((scope) => scope.name === 'Members');
-    if (members?.variables?.some((variable) => variable['name'] === 'self') !== true) {
+    if (
+      !evaluatesWithoutAnInstance(this.engineVersion) &&
+      members?.variables?.some((variable) => variable['name'] === 'self') !== true
+    ) {
       throw new ReadRefusal(
-        `Frame ${frameNumber} has no instance of its script to evaluate on, as a static function called on its class has none, and the engine lets the game go on rather than answer one there, so it was not asked. Evaluate in a frame below it, or read this one's locals with debug_state variables`,
+        `Frame ${frameNumber} has no instance of its script to evaluate on, as a static function called on its class has none, and this engine (${this.engineVersion ?? 'version not known'}) lets the game go on rather than answer one there, so it was not asked. Godot 4.8 or newer answers it. Evaluate in a frame below it, or read this one's locals with debug_state variables`,
       );
     }
     const deadline = Date.now() + this.evaluatePatienceMs;

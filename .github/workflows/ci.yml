@@ -183,6 +183,21 @@ jobs:
       runner: windows-2025
       regression-parts: '["1/10", "2/10", "3/10", "4/10", "5/10", "6/10", "7/10", "8/10", "9/10", "10/10"]'
 
+  # The oldest Godot gdharness supports, on Windows alone: a difference between engine releases
+  # shows on any platform, and the newest release covers the differences between platforms.
+  engine-windows-oldest-parts:
+    name: engine windows oldest godot
+    needs: scope
+    if: needs.scope.outputs.engine == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/engine.yml # zizmor: ignore[self-repository]
+    with:
+      # renovate: datasource=github-runners depName=windows
+      runner: windows-2025
+      regression-parts: '["1/10", "2/10", "3/10", "4/10", "5/10", "6/10", "7/10", "8/10", "9/10", "10/10"]'
+      godot-line: oldest
+
   engine-macos-parts:
     name: engine macos
     needs: scope
@@ -215,7 +230,7 @@ jobs:
 
   engine-windows:
     name: engine (windows)
-    needs: [scope, engine-windows-parts]
+    needs: [scope, engine-windows-parts, engine-windows-oldest-parts]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -223,8 +238,11 @@ jobs:
       - name: Every part passed
         env:
           RESULT: ${{ needs.engine-windows-parts.result }}
+          OLDEST: ${{ needs.engine-windows-oldest-parts.result }}
           ENGINE: ${{ needs.scope.outputs.engine }}
-        run: test "${RESULT}" = success || { test "${ENGINE}" = false && test "${RESULT}" = skipped; }
+        run: |
+          passed() { test "$1" = success || { test "${ENGINE}" = false && test "$1" = skipped; }; }
+          passed "${RESULT}" && passed "${OLDEST}"
 
   # Reports on every pull request, since the ruleset requires it, and passes unrun where scope
   # said macOS has nothing to do.

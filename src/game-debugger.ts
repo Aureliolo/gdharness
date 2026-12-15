@@ -170,6 +170,12 @@ export const READ_MS = 5000;
  * classes, where every later one took a tenth of a second.
  */
 export const EVALUATE_MS = 60_000;
+
+/** Godot 4.8 evaluates in a static function's frame. An engine whose version is not known is asked as 4.7 is. */
+export function evaluatesWithoutAnInstance(version: string | null): boolean {
+  const parts = /^(\d+)\.(\d+)/u.exec(version ?? '');
+  return parts !== null && (Number(parts[1]) > 4 || (Number(parts[1]) === 4 && Number(parts[2]) >= 8));
+}
 const SNAPSHOT_PREPARE_MS = 20_000;
 /**
  * The main thread reads snapshot messages in its loop and its own break and never drops them, while a
@@ -385,6 +391,7 @@ export class GameDebugger {
   /** Why the held stack reads untrue, from an evaluate that loaded a global class that does not parse, until the game stops again. */
   private unreadable: string | null = null;
   private readonly raised: (by: RaisedBy, text: string, file: string) => void;
+  private readonly engineVersion: string | null;
   private readonly queue = new Turns();
   private readonly server: Server;
   readonly port: number;
@@ -398,7 +405,9 @@ export class GameDebugger {
     breakpoints: readonly string[],
     observers: readonly DebugObserver[],
     raised: (by: RaisedBy, text: string, file: string) => void,
+    engineVersion: string | null,
   ) {
+    this.engineVersion = engineVersion;
     this.server = server;
     this.port = port;
     this.breakpoints = breakpoints;
@@ -412,6 +421,7 @@ export class GameDebugger {
     breakpoints: readonly string[],
     observers: readonly DebugObserver[] = [],
     raised: (by: RaisedBy, text: string, file: string) => void = () => undefined,
+    engineVersion: string | null = null,
   ): Promise<GameDebugger> {
     const server = createServer();
     await new Promise<void>((resolve, reject) => {
@@ -425,7 +435,7 @@ export class GameDebugger {
       server.close();
       throw new Error('the debugger has no port');
     }
-    const peer = new GameDebugger(server, address.port, breakpoints, observers, raised);
+    const peer = new GameDebugger(server, address.port, breakpoints, observers, raised, engineVersion);
     server.on('connection', (socket) => {
       peer.accept(socket);
     });
@@ -1124,9 +1134,9 @@ export class GameDebugger {
     if (frames === null || start === undefined || frames.length > 1) {
       return 'called';
     }
-    // A static function has no instance to ask, and the engine lets the game go rather than evaluate
-    // in it, so each call of one reads as the same call.
-    const asked = await this.frameHasInstance(0);
+    // Before 4.8 a static function has no instance to ask, and the engine lets the game go rather than
+    // evaluate in it, so each call of one reads as the same call.
+    const asked = evaluatesWithoutAnInstance(this.engineVersion) || (await this.frameHasInstance(0));
     // Where a global class does not parse, the first evaluate of a run leaves the stack unreadable
     // until the next stop, which the first step below is, and the engine keeps the script it could
     // not load, so no later one does.
@@ -1234,18 +1244,23 @@ export class GameDebugger {
     if (held === null) {
       return this.notHeld('frame to work an expression out in');
     }
-    // The engine evaluates on the frame's instance, and in a frame with none, a static function's,
-    // it leaves its debug loop instead of answering, which lets the game go on. A frame with an
-    // instance lists it as self among its members, so that is asked first.
-    const read = await this.variables(frame);
-    if (!Array.isArray(read['scopes'])) {
-      return read;
+    if (this.unreadable !== null) {
+      return { refused: this.unreadable };
     }
-    const members = (read['scopes'] as readonly DebugScope[]).find((scope) => scope.name === 'Members');
-    if (members?.variables.some((variable) => variable.name === 'self') !== true) {
-      return {
-        refused: `Frame ${frame} has no instance of its script to evaluate on, as a static function called on its class has none, and the engine lets the game go on rather than answer one there, so it was not asked. Evaluate in a frame below it, or read this one's locals with debug_state variables.`,
-      };
+    // Before 4.8 the engine evaluates on the frame's instance, and in a frame with none, a static
+    // function's, it leaves its debug loop instead of answering, which lets the game go on. A frame
+    // with an instance lists it as self among its members, so that is asked first.
+    if (!evaluatesWithoutAnInstance(this.engineVersion)) {
+      const read = await this.variables(frame);
+      if (!Array.isArray(read['scopes'])) {
+        return read;
+      }
+      const members = (read['scopes'] as readonly DebugScope[]).find((scope) => scope.name === 'Members');
+      if (members?.variables.some((variable) => variable.name === 'self') !== true) {
+        return {
+          refused: `Frame ${frame} has no instance of its script to evaluate on, as a static function called on its class has none, and this engine (${this.engineVersion ?? 'version not known'}) lets the game go on rather than answer one there, so it was not asked. Godot 4.8 or newer answers it. Evaluate in a frame below it, or read this one's locals with debug_state variables.`,
+        };
+      }
     }
     this.forget('evaluation_return');
     this.expressionErrors.length = 0;
