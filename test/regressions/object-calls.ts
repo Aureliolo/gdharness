@@ -67,6 +67,10 @@ export async function testACallTakesAnObjectByItsPath(): Promise<void> {
         'class_name Chooser\nextends RefCounted\n\n\nstatic func best(values: Array) -> int:\n\treturn values.max()\n\n\n' +
           'static func named_of(node: Node) -> String:\n\treturn node.name\n\n\nfunc not_static() -> int:\n\treturn 1\n',
       );
+      writeFileSync(
+        join(project, 'shape.gd'),
+        '@abstract class_name Shape\nextends RefCounted\n\n\nstatic func sides() -> int:\n\treturn 4\n',
+      );
       writeFileSync(join(project, 'main_rules.gd'), 'class_name Main\nextends RefCounted\n');
       writeFileSync(
         join(project, 'main.gd'),
@@ -280,6 +284,12 @@ async function assertStaticFunctionsOfAClassAreCalledByName({
       `${named} answers its static function: ${best}`,
     );
   }
+  const abstract = await onClass('Shape', 'sides', []);
+  assert.equal(
+    get(answered(abstract), 'result'),
+    4,
+    `an abstract class answers its static function: ${abstract}`,
+  );
   const passed = await onClass('Chooser', 'named_of', ['/root/Main']);
   assert.equal(get(answered(passed), 'result'), 'Main', `an object argument is a node path: ${passed}`);
   // A node is called before a class of the same name: Main is both, and only the node is at /root.
