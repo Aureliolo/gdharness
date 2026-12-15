@@ -17,6 +17,10 @@ on:
         description: The regression parts as a JSON list of k/n, such as ["1/5", "2/5", "3/5", "4/5", "5/5"].
         type: string
         required: true
+      godot-line:
+        description: Which pinned Godot to run, newest or oldest. See scripts/install-godot.ts.
+        type: string
+        default: newest
 
 permissions: {}
 
@@ -47,6 +51,7 @@ jobs:
         run: bun scripts/install-godot.ts
         env:
           GH_TOKEN: ${{ github.token }}
+          GDHARNESS_GODOT_LINE: ${{ inputs.godot-line }}
 
       # The test runner project_test drives, pinned by commit and digest the same way. It
       # exports GDUNIT4_PATH, and the regression that needs it fails rather than skips here.
@@ -102,6 +107,7 @@ jobs:
         run: bun scripts/install-godot.ts
         env:
           GH_TOKEN: ${{ github.token }}
+          GDHARNESS_GODOT_LINE: ${{ inputs.godot-line }}
 
       - name: Install gdUnit4
         run: bun scripts/install-gdunit4.ts
