@@ -1244,6 +1244,9 @@ export class GameDebugger {
     if (held === null) {
       return this.notHeld('frame to work an expression out in');
     }
+    if (this.unreadable !== null) {
+      return { refused: this.unreadable };
+    }
     // Before 4.8 the engine evaluates on the frame's instance, and in a frame with none, a static
     // function's, it leaves its debug loop instead of answering, which lets the game go on. A frame
     // with an instance lists it as self among its members, so that is asked first.
