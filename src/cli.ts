@@ -8,6 +8,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serverServing } from './bridge-announce.js';
+import { prunedClassCache } from './class-prune.js';
 import { editorOpenOptionsOf, holdTheEditors, openTheEditor } from './editor-open.js';
 import { sayWaitsTo, withoutASlot } from './engine-slots.js';
 import { letWindowsReportCrashes } from './error-mode.js';
@@ -845,6 +846,24 @@ async function runtime(): Promise<void> {
 
 async function classes(): Promise<void> {
   const projectPath = projectArgument(1);
+  const pruned = prunedClassCache(projectPath);
+  if (pruned !== null) {
+    console.log(
+      JSON.stringify(
+        {
+          path: 'res://.godot/global_script_class_cache.cfg',
+          classes: pruned.classes,
+          added: [],
+          removed: pruned.removed,
+          changed: [],
+          skipped: [],
+        },
+        null,
+        2,
+      ),
+    );
+    return;
+  }
   const godot = await engine(projectPath);
   const outcome = await runOperation(godot, 'refresh_class_cache', {}, projectPath);
   said(outcome, 'rebuilding the class list');

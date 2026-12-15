@@ -22,6 +22,7 @@ import {
   staleClassNames,
 } from '../../src/class-cache.js';
 import { classNotePath, readClassNote } from '../../src/class-note.js';
+import { prunedClassCache } from '../../src/class-prune.js';
 import type { HeadlessOutcome } from '../../src/headless.js';
 import { runOperation } from '../../src/headless.js';
 import { unresolvedClassIn } from '../../src/script-origins.js';
@@ -1290,5 +1291,46 @@ export async function testTheProjectsOwnClassesAreListedAndAnAddonsCounted(): Pr
     await server.stop();
     rmSync(project, { recursive: true, force: true });
     rmSync(runtimeDir, { recursive: true, force: true });
+  }
+}
+
+/**
+ * A list that only lost a class is rewritten from the scripts with no engine, byte for byte what the
+ * rebuild writes, and any other difference is left to the engine.
+ */
+export function testARemovedClassIsDroppedFromTheListWithNoEngine(): void {
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-pruned-class-'));
+  try {
+    writeTree(project, {
+      'project.godot': 'config_version=5\n\n[application]\n\nconfig/name="Pruned"\n',
+      'kept.gd': 'class_name Kept\nextends Node\n',
+      'child.gd': 'class_name Child\nextends Kept\n',
+      '.godot/global_script_class_cache.cfg': godotClassList([
+        ['Child', 'Kept', 'res://child.gd'],
+        ['Gone', 'Node', 'res://gone.gd'],
+        ['Kept', 'Node', 'res://kept.gd'],
+      ]),
+    });
+    const cache = join(project, '.godot', 'global_script_class_cache.cfg');
+    const started = Date.now();
+    assert.deepEqual(prunedClassCache(project), { classes: 2, removed: ['Gone'] });
+    assert.ok(Date.now() - started < 5000, 'no engine start');
+    assert.equal(
+      readFileSync(cache, 'utf8'),
+      godotClassList([
+        ['Child', 'Kept', 'res://child.gd'],
+        ['Kept', 'Node', 'res://kept.gd'],
+      ]),
+    );
+    assert.deepEqual(prunedClassCache(project), { classes: 2, removed: [] }, 'nothing left to drop');
+    writeFileSync(join(project, 'child.gd'), 'class_name Child\nextends Node\n');
+    const before = readFileSync(cache, 'utf8');
+    assert.equal(prunedClassCache(project), null, "a changed base is the engine's to rebuild");
+    writeFileSync(join(project, 'child.gd'), 'class_name Child\nextends Kept\n');
+    writeFileSync(join(project, 'added.gd'), 'class_name Added\nextends Node\n');
+    assert.equal(prunedClassCache(project), null, "an added class is the engine's to list");
+    assert.equal(readFileSync(cache, 'utf8'), before);
+  } finally {
+    sweep(project);
   }
 }
