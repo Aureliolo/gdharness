@@ -1202,6 +1202,14 @@ export async function testAnEvaluateIsAskedOnlyWhereTheGameCanAnswer(): Promise<
         said,
       );
       assert.deepEqual(evaluated, [0, 0, 0], `and the game is not asked there: ${said}`);
+      client.engineVersion = '4.8.stable.official.test';
+      const answered = await handleDAPTool(client, 'dap_evaluate', { expression: 'value', frameId: 1 });
+      assert.notEqual(
+        answered.isError,
+        true,
+        `4.8 is asked there: ${textOf({ jsonrpc: '2.0', result: answered })}`,
+      );
+      assert.equal(evaluated.length, 4, 'and the game is asked');
     } finally {
       await client.abandon();
     }

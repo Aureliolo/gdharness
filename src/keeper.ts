@@ -413,6 +413,7 @@ async function openDebuggerFor(
         // The run's errors then count this one too, as the engine printed it.
       }
     },
+    run.engineVersion ?? null,
   );
 }
 

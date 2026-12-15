@@ -40,6 +40,8 @@ interface OutsideSpec {
      * `--remote-debug` and quits.
      */
     readonly debugged?: boolean;
+    /** The engine's version, which the keeper's debugger reads to know what the engine can evaluate. */
+    readonly engineVersion?: string;
     /**
      * The engine slot the server took for the run. The keeper takes it over once the game has
      * started and gives it back when the run ends.
@@ -162,13 +164,20 @@ function runOf(value: unknown): NonNullable<OutsideSpec['run']> | null {
 
 type OptionalRunFields = Pick<
   NonNullable<OutsideSpec['run']>,
-  'servedBy' | 'serverPid' | 'savesIn' | 'profile' | 'engineCalls' | 'breakpoints' | 'debugged'
+  | 'servedBy'
+  | 'serverPid'
+  | 'savesIn'
+  | 'profile'
+  | 'engineCalls'
+  | 'breakpoints'
+  | 'debugged'
+  | 'engineVersion'
 >;
 
 function optionalRunFieldsAreTyped(
   value: Readonly<Record<string, unknown>>,
 ): value is Readonly<Record<string, unknown>> & OptionalRunFields {
-  const { servedBy, serverPid, savesIn, profile, engineCalls, breakpoints, debugged } = value;
+  const { servedBy, serverPid, savesIn, profile, engineCalls, breakpoints, debugged, engineVersion } = value;
   return (
     (servedBy === undefined || typeof servedBy === 'string') &&
     (serverPid === undefined || typeof serverPid === 'number') &&
@@ -176,7 +185,8 @@ function optionalRunFieldsAreTyped(
     (profile === undefined || typeof profile === 'string') &&
     (engineCalls === undefined || typeof engineCalls === 'boolean') &&
     (breakpoints === undefined || isStringList(breakpoints)) &&
-    (debugged === undefined || typeof debugged === 'boolean')
+    (debugged === undefined || typeof debugged === 'boolean') &&
+    (engineVersion === undefined || typeof engineVersion === 'string')
   );
 }
 
@@ -184,7 +194,7 @@ function optionalRunFieldsOf(value: Readonly<Record<string, unknown>>): Optional
   if (!optionalRunFieldsAreTyped(value)) {
     return null;
   }
-  const { servedBy, serverPid, savesIn, profile, engineCalls, breakpoints, debugged } = value;
+  const { servedBy, serverPid, savesIn, profile, engineCalls, breakpoints, debugged, engineVersion } = value;
   return {
     ...(servedBy === undefined ? {} : { servedBy }),
     ...(serverPid === undefined ? {} : { serverPid }),
@@ -193,6 +203,7 @@ function optionalRunFieldsOf(value: Readonly<Record<string, unknown>>): Optional
     ...(engineCalls === undefined ? {} : { engineCalls }),
     ...(breakpoints === undefined ? {} : { breakpoints }),
     ...(debugged === undefined ? {} : { debugged }),
+    ...(engineVersion === undefined ? {} : { engineVersion }),
   };
 }
 

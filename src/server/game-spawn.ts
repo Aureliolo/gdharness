@@ -313,6 +313,7 @@ export async function launchKeptGame(
   engineCalls: boolean,
   slotWaitMs: number,
   savesIn?: string,
+  engineVersion?: string,
 ): Promise<GodotProcess | { error: string; readonly busy?: true }> {
   // In an engine slot like every engine started for a call. The keeper takes the lock over once it has handed the
   // pid back and frees it when the run ends. One the keeper never took over names this server, which frees it.
@@ -346,6 +347,7 @@ export async function launchKeptGame(
         serverPid: process.pid,
         ...profileOfAKeptRun(profile, engineCalls),
         ...(debugged ? { breakpoints: breakpointsForAGame(server, projectPath) } : { debugged: false }),
+        ...(engineVersion === undefined ? {} : { engineVersion }),
         slot: { lock: slot.lock },
       },
       ...(desktop === undefined ? {} : { desktop }),

@@ -13,9 +13,12 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { breakpointNotePath, readBreakpointNote } from '../../src/breakpoint-note.js';
+import { versionPrinted } from '../../src/engine-launch.js';
 import { errorCode, errorMessage, toError } from '../../src/errors.js';
 import { FrameReader, OversizedStreamError, frame as wireFrame } from '../../src/framing.js';
+import { evaluatesWithoutAnInstance } from '../../src/game-debugger.js';
 import { listedSpelling, realAsFarAsItExists, resolveWithinProject } from '../../src/paths.js';
+import { spawnSyncHidden } from '../../src/spawn.js';
 import { asArray, asString, get, text } from '../support/json.js';
 import { parseTextContent, textOf } from '../support/json-rpc.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
@@ -437,7 +440,7 @@ export async function testAGameHeldInACallHasTheCall(): Promise<void> {
     assert.notEqual(goneOn.answer, null, `the game answers again once let go: ${goneOn.said}`);
     await delay(500);
 
-    // A static function called on its class runs with no instance, and the engine evaluating in its
+    // A static function called on its class runs with no instance. Before 4.8 the engine evaluating in its
     // frame lets the game go on instead of answering, so it is refused and the game stays held. Its
     // loop keeps compiler locals that no source names.
     const inTripled = await call('debug_breakpoint', {
@@ -469,10 +472,7 @@ export async function testAGameHeldInACallHasTheCall(): Promise<void> {
       inStatic.said,
     );
     const noSelf = await call('debug_state', { op: 'evaluate', expression: 'value' });
-    assert.equal(
-      noSelf.said,
-      "Frame 0 has no instance of its script to evaluate on, as a static function called on its class has none, and the engine lets the game go on rather than answer one there, so it was not asked. Evaluate in a frame below it, or read this one's locals with debug_state variables.",
-    );
+    judgedInAStaticFrame(noSelf, engine);
     const stillHeld = await call('debug_state', { op: 'stack' });
     assert.deepEqual(
       [get(stillHeld.answer, 'stack', 0, 'name'), get(stillHeld.answer, 'stack', 0, 'line')],
@@ -1292,5 +1292,23 @@ export async function testABreakpointBehindALinkOutIsSetUnchecked(): Promise<voi
     );
   } finally {
     sweep(sandbox);
+  }
+}
+
+function judgedInAStaticFrame(noSelf: { answer: unknown; said: string }, engine: string): void {
+  const printedVersion = versionPrinted(spawnSyncHidden(engine, ['--version'], { encoding: 'utf8' }).stdout);
+  if (evaluatesWithoutAnInstance(printedVersion)) {
+    assert.equal(get(noSelf.answer, 'frame'), 0, noSelf.said);
+    assert.match(
+      text(get(noSelf.answer, 'value')),
+      /^-?\d+$/,
+      `4.8 answers in a static frame: ${noSelf.said}`,
+    );
+  } else {
+    assert.match(
+      noSelf.said,
+      /^Frame 0 has no instance of its script to evaluate on, as a static function called on its class has none, and this engine \(4\.7\.[^)]*\) lets the game go on rather than answer one there, so it was not asked\. Godot 4\.8 or newer answers it\. Evaluate in a frame below it, or read this one's locals with debug_state variables\.$/,
+      noSelf.said,
+    );
   }
 }

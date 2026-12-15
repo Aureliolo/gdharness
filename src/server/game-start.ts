@@ -185,7 +185,7 @@ interface RunOptions extends RunExported {
 interface RunEngine extends RunOptions {
   asked: RunEnvironment;
   otherGodot: string | undefined;
-  engine: { value: string; note: string | null };
+  engine: { value: string; note: string | null; version?: string };
 }
 
 interface RunReady extends RunEngine {
@@ -554,6 +554,7 @@ async function playOrSpawn(server: GodotServer, run: RunPlayed): Promise<ToolRes
       engineCalls,
       runtimeWaitMs.ms,
       asked.savesIn,
+      engine.version,
     );
     return game;
   };
