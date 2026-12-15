@@ -892,14 +892,25 @@ function shownRange(range: unknown): Record<string, number> {
   };
 }
 
+const WARNING_NAME = /^[A-Z][A-Z0-9_]*$/;
+
+/**
+ * A warning's name leads its message as "(NAME): ". Godot 4.7 sends it there, and 4.8 sends it as the
+ * diagnostic's code with the prefix dropped, so both are shown the 4.7 way.
+ */
 function shownDiagnostic(entry: unknown): JsonRecord {
   const { range, severity, message, code } = asRecord(entry);
+  const namedInCode = typeof code === 'string' && WARNING_NAME.test(code);
+  const text =
+    typeof message === 'string' && namedInCode && !message.startsWith(`(${code}): `)
+      ? `(${code}): ${message}`
+      : message;
   return {
     ...shownRange(range),
     severity: named(severity, SEVERITIES),
-    message,
+    message: text,
     // Godot sends 0 for every diagnostic, which tells a reader nothing the message does not.
-    ...(code === undefined || code === null || code === 0 || code === '' ? {} : { code }),
+    ...(code === undefined || code === null || code === 0 || code === '' || namedInCode ? {} : { code }),
   };
 }
 

@@ -83,6 +83,7 @@ interface FakeDiagnostic {
   readonly character?: number;
   readonly endCharacter?: number;
   readonly severity?: number;
+  readonly code?: string | number;
 }
 
 /**
@@ -275,6 +276,7 @@ function publishFakeDiagnostics(message: JsonRpcMessage, connection: FakeLanguag
             end: { line, character: one.endCharacter ?? 1 },
           },
           severity: one.severity ?? 1,
+          ...(one.code === undefined ? {} : { code: one.code }),
           source: 'gdscript',
         };
       }),
