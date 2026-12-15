@@ -108,6 +108,9 @@ async function stopIfForgotten(server: GodotServer, run: GodotProcess): Promise<
     return;
   }
   stoppingForgotten.add(run);
+  // Named before the stop is awaited: the run reads as ended once the stop begins, and the game can be gone
+  // well before the stop returns.
+  run.idleStopped = minutes;
   try {
     await endActiveGame(
       server,
@@ -118,9 +121,9 @@ async function stopIfForgotten(server: GodotServer, run: GodotProcess): Promise<
     );
   } finally {
     stoppingForgotten.delete(run);
-  }
-  if (typeof run.endedHere === 'string') {
-    run.idleStopped = minutes;
+    if (typeof run.endedHere !== 'string') {
+      delete run.idleStopped;
+    }
   }
 }
 
