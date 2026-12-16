@@ -1609,6 +1609,30 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
       { seconds: 11, cases: { test_only: 9 }, rows: { test_only: [1, 4, 4] } },
       'and an engine holding some of its rows that never closed its suite leaves the rows it did not reach their old times',
     );
+    assert.deepEqual(
+      timesAfter(
+        rowTimes,
+        [lone_],
+        [
+          {
+            printed: rowRun(lone_.path, [[0, '1s 0ms']], true, [1]),
+            plan: {
+              suites: [{ path: lone_.path, cases: ['test_only'], rows: { test_only: { only: [0] } } }],
+            },
+          },
+          {
+            printed: rowRun(lone_.path, [], false),
+            plan: {
+              suites: [{ path: lone_.path, cases: ['test_only'], rows: { test_only: { besides: [0] } } }],
+            },
+          },
+        ],
+        declaredNow,
+        new Set([`${lone_.path}:test_only`]),
+      )[lone_.path],
+      { seconds: 7, cases: { test_only: 5 }, rows: { test_only: [1, 4] } },
+      'unless an engine that closed it found how many rows the case has now, which drops the rows it lost',
+    );
 
     // Judged over every engine holding the case: each row once, from row 0 up.
     const holding = (rows: RowShare): HandedSuite[] => [

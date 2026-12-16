@@ -11,7 +11,7 @@ import { Refusal } from './errors.js';
 import { type ClassBody, codeOf, shapeOf } from './gdscript-source.js';
 import { isRecord } from './records.js';
 import { parseProjectGodot } from './resources.js';
-import type { HandedSuite, RowShare, RunPrinted } from './suite-judge.js';
+import { type HandedSuite, type RowShare, type RunPrinted, rowsNow } from './suite-judge.js';
 import { writeWhole, writeWholeAsync } from './whole-file.js';
 
 const SUITE_BASE = 'GdUnitTestSuite';
@@ -436,16 +436,27 @@ export async function writeJsonAsync(file: string, value: unknown): Promise<bool
 export function timesAfter(
   times: SuiteTimes,
   suites: readonly DeclaredSuite[],
-  runs: ReadonlyArray<{ readonly printed: RunPrinted }>,
+  runs: ReadonlyArray<{
+    readonly printed: RunPrinted;
+    readonly plan?: { readonly suites: readonly HandedSuite[] };
+  }>,
   now: (path: string) => DeclaredSuite | null,
   cutShort: ReadonlySet<string> = new Set(),
 ): Record<string, SuiteTime> {
   const next = timesStillDeclared(times, now);
   const declared = new Map(suites.map((suite) => [suite.path, suite]));
+  const found = new Map(
+    runs.flatMap(({ plan, printed }) =>
+      plan === undefined
+        ? []
+        : rowsNow(plan.suites, printed).map(({ suite, func, count }) => [`${suite}:${func}`, count]),
+    ),
+  );
   for (const [path, entry] of timesMeasured(runs, declared)) {
-    next[path] = suiteTimeAfter(times[path], declared.get(path)?.cases ?? [], entry, (func) =>
-      cutShort.has(`${path}:${func}`),
-    );
+    next[path] = suiteTimeAfter(times[path], declared.get(path)?.cases ?? [], entry, (func) => ({
+      cutShort: cutShort.has(`${path}:${func}`),
+      found: found.get(`${path}:${func}`),
+    }));
   }
   return next;
 }
@@ -532,7 +543,7 @@ function caseTimeAfter(
   func: string,
   before: SuiteTime | undefined,
   entry: Measured,
-  cutShort: boolean,
+  ended: RowsEnded,
 ): { readonly keptRows: readonly number[] | undefined; readonly seconds: number | undefined } {
   const measuredRows = entry.rows.get(func);
   // A case that ran and printed no row is not parameterised now, so its old rows would deal it out to engines that run nothing.
@@ -541,7 +552,7 @@ function caseTimeAfter(
       ? entry.cases.has(func)
         ? undefined
         : before?.rows?.[func]
-      : rowsAfter(before?.rows?.[func], measuredRows, cutShort);
+      : rowsAfter(before?.rows?.[func], measuredRows, ended);
   const seconds =
     measuredRows === undefined || keptRows === undefined
       ? (entry.cases.get(func) ?? before?.cases[func])
@@ -553,12 +564,12 @@ function suiteTimeAfter(
   before: SuiteTime | undefined,
   declaredCases: readonly string[],
   entry: Measured,
-  cutShort: (func: string) => boolean,
+  ended: (func: string) => RowsEnded,
 ): SuiteTime {
   const cases: Record<string, number> = {};
   const rows: Record<string, number[]> = {};
   for (const func of declaredCases) {
-    const { keptRows, seconds } = caseTimeAfter(func, before, entry, cutShort(func));
+    const { keptRows, seconds } = caseTimeAfter(func, before, entry, ended(func));
     if (keptRows !== undefined) {
       rows[func] = keptRows.map(round);
     }
@@ -574,19 +585,26 @@ function suiteTimeAfter(
   };
 }
 
+/** How an engine holding a case's rows ended: stopped early, and the row count one that closed found. */
+interface RowsEnded {
+  readonly cutShort: boolean;
+  readonly found: number | undefined;
+}
+
 /**
- * A case's row times after a run that printed [param measured] of its rows. When [param cutShort],
- * an engine stopped early, so printed rows replace their old times and the rest keep theirs: the
- * rows never reached may be the last ones, which cannot be told from a case that shrank.
+ * A case's row times after a run that printed [param measured] of its rows. When cut short, an
+ * engine stopped early, so printed rows replace their old times and the rest keep theirs: the rows
+ * never reached may be the last ones, which cannot be told from a case that shrank, unless another
+ * engine closed and found the count.
  */
 function rowsAfter(
   before: readonly number[] | undefined,
   measured: ReadonlyMap<number, number>,
-  cutShort: boolean,
+  { cutShort, found }: RowsEnded,
 ): number[] {
   const count = Math.max(...measured.keys()) + 1;
   const whole = !cutShort && measured.size === count;
-  const length = whole ? count : Math.max(count, before?.length ?? 0);
+  const length = found ?? (whole ? count : Math.max(count, before?.length ?? 0));
   return Array.from({ length }, (_, row) => measured.get(row) ?? before?.[row] ?? 0);
 }
 
