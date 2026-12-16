@@ -100,6 +100,7 @@ import {
   inEngines,
   lanesOf,
   ProjectScripts,
+  readStart,
   readTimes,
   Shares,
   SPLIT_PAST_SECONDS,
@@ -114,6 +115,7 @@ import {
   windowedSaid,
   writeJson,
   writeJsonAsync,
+  writeStart,
 } from './suite-plan.js';
 import { getLocalVersion } from './version.js';
 
@@ -1003,6 +1005,7 @@ function roomOf(options: TestOptions): Room {
 function dealtRun(context: RunContext, suites: readonly DeclaredSuite[]): Deal {
   const { options, declared } = context;
   const times = readTimes(context.timesFile);
+  const start = readStart(context.timesFile) ?? undefined;
   const room = roomOf(options);
   if (options.cores !== null && process.platform === 'darwin') {
     console.log(
@@ -1013,7 +1016,7 @@ function dealtRun(context: RunContext, suites: readonly DeclaredSuite[]): Deal {
   const units = unitsOf(suites, times, splitPast);
   const plans =
     options.order === null
-      ? dealt(units, declared, room.engines, windowedEnginesFor())
+      ? dealt(units, declared, room.engines, windowedEnginesFor(), start)
       : inEngines(ordered(units, options.order, options.selected), declared);
   return { times, room, units, splitPast, plans };
 }
@@ -1025,7 +1028,7 @@ function dealSaid(context: RunContext, suites: readonly DeclaredSuite[], deal: D
   const asked = unitsOf(suites, times, splitPastFor(suites, times, options.engines));
   const how =
     options.order === null
-      ? `${windowedSaid(plans)}${roomSaid(plans.length, lanesOf(plans), lanesOf(dealt(asked, declared, options.engines, windowedEnginesFor())), room.held, options.engines)}`
+      ? `${windowedSaid(plans)}${roomSaid(plans.length, lanesOf(plans), lanesOf(dealt(asked, declared, options.engines, windowedEnginesFor(), readStart(context.timesFile) ?? undefined)), room.held, options.engines)}`
       : options.order === 'reversed'
         ? `, in reverse order of path${windowedSaid(plans)}`
         : options.order === 'named'
@@ -1171,6 +1174,7 @@ async function ranEngines(
         undefined,
         undefined,
         say,
+        readStart(context.timesFile) ?? undefined,
       )
     : (await Promise.all(lanes.map((lane, at) => runLane(launch, lane, times, taken[at] ?? null, handed))))
         .flat()
@@ -1200,9 +1204,12 @@ function timesWritten(
   cutShort: ReadonlySet<string>,
 ): boolean {
   const { timesFile } = context;
-  return writeJson(
-    timesFile,
-    timesAfter(readTimes(timesFile), context.wholeSuites, ran, (path) => loaded.suite(path), cutShort),
+  const starts = ran.flatMap((engine) => engine.printed.started?.seconds ?? []);
+  return (
+    writeJson(
+      timesFile,
+      timesAfter(readTimes(timesFile), context.wholeSuites, ran, (path) => loaded.suite(path), cutShort),
+    ) && writeStart(timesFile, starts)
   );
 }
 
@@ -1733,8 +1740,9 @@ export async function runShares<
   ageLimit = ENGINE_AGE_LIMIT_SECONDS,
   clock: () => number = () => performance.now() / 1000,
   say: (line: string) => void = () => undefined,
+  start?: number,
 ): Promise<T[]> {
-  const shares = new Shares(units, declared, lanes, windowedMost);
+  const shares = new Shares(units, declared, lanes, windowedMost, start);
   const handedOut = new AbortController();
   if (shares.empty) {
     handedOut.abort();

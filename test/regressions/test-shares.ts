@@ -17,7 +17,7 @@ import { spawnSyncHidden } from '../../src/spawn.js';
 import type { EngineEnd, EngineVerdict, RunPrinted } from '../../src/suite-judge.js';
 import { judgeEngineGivingBack, rowsAcross } from '../../src/suite-judge.js';
 import type { EnginePlan, Unit } from '../../src/suite-plan.js';
-import { dealt, inEngines, readTimes, Shares } from '../../src/suite-plan.js';
+import { dealt, inEngines, readStart, readTimes, Shares, writeStart } from '../../src/suite-plan.js';
 import type { RunResult, ShareReuse } from '../../src/suite-run.js';
 import { foundNothingReused, RunLogs, runShares, takenLanes } from '../../src/suite-run.js';
 import { caseLine, readRun } from '../support/regression/console-reports.js';
@@ -1910,4 +1910,42 @@ export async function testRowsOfACrashedEnginesUnreachedSuiteRunInAnotherEngine(
     !ran.flatMap((one) => one.verdict.faults).some((fault) => fault.includes('never started')),
     'no suite is said never to have started',
   );
+}
+
+/** Four quick suites go to one engine once a start of 25 s is remembered, and slow ones still spread. */
+export function testARememberedStartKeepsQuickSuitesInOneEngine(): void {
+  const quick = ['a', 'b', 'c', 'd'].map((name) => SHARE_UNIT(name, 5));
+  const declared = new Map(quick.map((unit) => [unit.suite, ['test_one']]));
+  assert.equal(dealt(quick, declared, 4, 1, 25).length, 1, 'remembered 25 s');
+  const slow = ['a', 'b', 'c', 'd'].map((name) => SHARE_UNIT(name, 100));
+  const slowDeclared = new Map(slow.map((unit) => [unit.suite, ['test_one']]));
+  assert.equal(dealt(slow, slowDeclared, 4, 1, 25).length, 4, 'slow suites still spread');
+}
+
+/** Nothing remembered deals as it always has. */
+export function testNoRememberedStartDealsAsBefore(): void {
+  const quick = ['a', 'b', 'c', 'd'].map((name) => SHARE_UNIT(name, 5));
+  const declared = new Map(quick.map((unit) => [unit.suite, ['test_one']]));
+  assert.deepEqual(dealt(quick, declared, 4), dealt(quick, declared, 4, 1, 5));
+  assert.equal(dealt(quick, declared, 4).length, 4);
+  const shares = new Shares(quick, declared, 4);
+  assert.equal(shares.startSeconds(), 5);
+}
+
+/** Starts shown by a run are kept as their lower middle. A run showing none leaves what was kept. */
+export function testRunStartsUpdateTheRememberedStart(): void {
+  const dir = mkdtempSync(join(tmpdir(), 'gdharness-start-'));
+  try {
+    const times = join(dir, 'suite-times.json');
+    assert.equal(readStart(times), null);
+    assert.ok(writeStart(times, []));
+    assert.equal(readStart(times), null, 'no engine started');
+    assert.ok(writeStart(times, [30, 20, 40]));
+    assert.equal(readStart(times), 30);
+    assert.ok(writeStart(times, []));
+    assert.equal(readStart(times), 30, 'a run with no start leaves it');
+    assert.deepEqual(readTimes(times), {}, 'the times file is untouched');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }

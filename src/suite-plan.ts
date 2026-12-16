@@ -620,6 +620,32 @@ export const SPLIT_PAST_SECONDS = 10;
 /** About what starting an engine and loading gdUnit4 costs, so a few quick suites stay in one engine. */
 const ENGINE_START_SECONDS = 5;
 
+/** The lower middle of [param readings], or null with none. */
+function lowerMiddle(readings: readonly number[]): number | null {
+  return readings.toSorted((a, b) => a - b)[Math.floor((readings.length - 1) / 2)] ?? null;
+}
+
+/** What a project's engines last took to start, kept beside [param timesFile], or null when none is kept. */
+export function readStart(timesFile: string): number | null {
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(startFileOf(timesFile), 'utf8'));
+    const seconds = isRecord(parsed) ? parsed['seconds'] : null;
+    return isSeconds(seconds) && seconds > 0 ? seconds : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Keeps the lower middle of [param starts] as what an engine start costs, and leaves what was kept when none is given. */
+export function writeStart(timesFile: string, starts: readonly number[]): boolean {
+  const seconds = lowerMiddle(starts.filter((start) => Number.isFinite(start) && start > 0));
+  return seconds === null || writeJson(startFileOf(timesFile), { seconds: round(seconds) });
+}
+
+function startFileOf(timesFile: string): string {
+  return join(dirname(timesFile), 'engine-start.json');
+}
+
 /**
  * What a suite must cost to be dealt over [param engines] engines: an even share, never below
  * [constant SPLIT_PAST_SECONDS]. Splitting a suite within its share gains nothing and every extra
@@ -773,12 +799,14 @@ export type CasesBySuite = ReadonlyMap<string, readonly string[]>;
  * [param units] dealt to at most [param most] lanes, slowest first, each to the lane with least.
  * Windowed units get windowed engines of their own, at most [param windowedMost], since sharing a
  * display runs about a tenth slower. A headless engine follows a windowed one in its lane.
+ * [param start] is what an engine start costs.
  */
 export function dealt(
   units: readonly Unit[],
   declared: CasesBySuite,
   most: number,
   windowedMost = 1,
+  start = ENGINE_START_SECONDS,
 ): EnginePlan[] {
   if (units.length === 0) {
     return [];
@@ -797,7 +825,7 @@ export function dealt(
             most,
             windowedMost,
             windowed.length,
-            Math.ceil(together / Math.max(sorted[0]?.cost ?? 0, ENGINE_START_SECONDS)),
+            Math.ceil(together / Math.max(sorted[0]?.cost ?? 0, start)),
           ),
         );
   const windowedLoads: number[] = Array.from({ length: windowedCount }, () => 0);
@@ -811,7 +839,7 @@ export function dealt(
     }
     windowedBins.push(...bins.flatMap((bin, lane) => (bin.length === 0 ? [] : [{ lane, units: bin }])));
   }
-  const restart = ENGINE_START_SECONDS;
+  const restart = start;
   const total = together + headless.reduce((sum, unit) => sum + unit.cost, 0);
   const slowest = Math.max(...windowedLoads, headless[0]?.cost ?? 0);
   const count = Math.max(
@@ -820,7 +848,7 @@ export function dealt(
     Math.min(
       most,
       headless.length + windowedCount,
-      Math.ceil(total / Math.max(slowest, ENGINE_START_SECONDS)) +
+      Math.ceil(total / Math.max(slowest, start)) +
         (headless.some((unit) => unit.timed) ? 0 : headless.length),
     ),
   );
@@ -906,13 +934,21 @@ export class Shares {
   private readonly windowedMost: number;
   private windowedRunning = 0;
   private readonly starts: number[] = [];
+  private readonly start: number;
   private readonly longestHeadless: number;
   private headlessHanded = 0;
   private readonly caseSplit: boolean;
   private readonly dealtTo = new Map<EnginePlan, readonly Unit[]>();
   private readonly returned = new Set<Unit>();
 
-  constructor(units: readonly Unit[], declared: CasesBySuite, lanes: number, windowedMost = 1) {
+  constructor(
+    units: readonly Unit[],
+    declared: CasesBySuite,
+    lanes: number,
+    windowedMost = 1,
+    start = ENGINE_START_SECONDS,
+  ) {
+    this.start = start;
     this.windowed = units.filter((unit) => unit.windowed);
     this.headless = units.filter((unit) => !unit.windowed).toSorted(slowestFirst);
     this.declared = declared;
@@ -934,15 +970,15 @@ export class Shares {
   }
 
   /**
-   * What starting an engine costs as this run's engines showed: the constant counts as one more
-   * reading and the lower middle one is taken. Nothing moves before two engines have shown a start.
+   * What starting an engine costs as this run's engines showed: the remembered start, or the constant,
+   * counts as one more reading and the lower middle one is taken. Nothing moves before two engines
+   * have shown a start.
    */
   startSeconds(): number {
     if (this.starts.length < 2) {
-      return ENGINE_START_SECONDS;
+      return this.start;
     }
-    const readings = [ENGINE_START_SECONDS, ...this.starts].toSorted((a, b) => a - b);
-    return readings[Math.floor((readings.length - 1) / 2)] ?? ENGINE_START_SECONDS;
+    return lowerMiddle([this.start, ...this.starts]) ?? this.start;
   }
 
   get empty(): boolean {
