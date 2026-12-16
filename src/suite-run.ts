@@ -121,6 +121,8 @@ interface TestOptions {
   readonly godotVersion: string | null;
   readonly roots: readonly string[];
   readonly changedOnly: boolean;
+  /** The caller compiled every script together already, so a suite's engine does not compile its suites together first. */
+  readonly compiledBefore: boolean;
   readonly wholeTree: boolean;
   readonly reachAlso: readonly string[];
   readonly importFirst: boolean;
@@ -274,7 +276,14 @@ function racingSaid(engineArgs: readonly string[], plans: readonly EnginePlan[])
   ];
 }
 
-const SWITCHES = new Set(['--changed-only', '--whole-tree', '--import', '--print-output', '--verbose']);
+const SWITCHES = new Set([
+  '--changed-only',
+  '--compiled-before',
+  '--whole-tree',
+  '--import',
+  '--print-output',
+  '--verbose',
+]);
 
 interface SortedArguments {
   readonly valued: ReadonlyMap<string, readonly string[]>;
@@ -390,6 +399,7 @@ export function testOptionsOf(args: readonly string[], cwd: string): TestOptions
     cores: coresNamed(last('--cores')),
     roots: (valued.get('--tests') ?? []).map((root) => resPathOf(root, projectPath, cwd).replace(/\/$/, '')),
     changedOnly: switches.has('--changed-only'),
+    compiledBefore: switches.has('--compiled-before'),
     wholeTree: switches.has('--whole-tree'),
     reachAlso: (valued.get('--reach-also') ?? []).map((path) => resolve(projectPath, path)),
     importFirst: switches.has('--import'),
@@ -628,6 +638,7 @@ interface Launch extends EngineLaunch {
   readonly selfTyped: readonly SelfTypedExport[];
   readonly godotVersion: string | null;
   readonly verbose: boolean;
+  readonly compiledBefore: boolean;
   readonly engineArgs: readonly string[];
   readonly failsOnPushErrors: boolean;
   /** Given each engine and share as it is judged. */
@@ -747,6 +758,7 @@ function openedRun(
     godotVersion: options.godotVersion,
     cores: options.cores,
     verbose: options.verbose,
+    compiledBefore: options.compiledBefore,
     engineArgs: options.engineArgs,
     failsOnPushErrors: gdUnitFailsOnPushErrors(options.projectPath),
   };
@@ -1863,7 +1875,11 @@ export function displayFlags(
   ];
 }
 
-function shareArguments(plan: EnginePlan, files: EngineFiles): string[] {
+export function shareArguments(
+  plan: Pick<EnginePlan, 'accessible'>,
+  files: EngineFiles,
+  compiledBefore: boolean,
+): string[] {
   return [
     // The engine keeps --accessibility to itself, so the runner is told to ask for the tree.
     ...(plan.accessible ? ['--ask-for-the-tree'] : []),
@@ -1874,7 +1890,7 @@ function shareArguments(plan: EnginePlan, files: EngineFiles): string[] {
     '--rows-in',
     files.rows,
     '--html-report-off',
-    '--compile-together',
+    ...(compiledBefore ? [] : ['--compile-together']),
     '--expected-out',
     files.expected,
     '--reached-out',
@@ -1909,7 +1925,7 @@ function engineArguments(
     '-rc',
     '1',
     '--',
-    ...shareArguments(plan, files),
+    ...shareArguments(plan, files, launch.compiledBefore),
     ...(sharesIn === undefined ? [] : [SHARES_IN, sharesIn]),
   ];
 }
@@ -2067,7 +2083,7 @@ async function handedOn(
     from: ended.to,
     slot: running.share.slot,
   };
-  return { args: shareArguments(drawn.plan, files) };
+  return { args: shareArguments(drawn.plan, files, launch.compiledBefore) };
 }
 
 /** The result of [param share], read from [param log] up to byte [param to]. A share cut from a longer log has its lines written beside its files. */

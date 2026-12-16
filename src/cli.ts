@@ -958,7 +958,7 @@ Usage:
                                      leaves it out
   gdharness classes [project]        Rebuild .godot/global_script_class_cache.cfg from disk
   gdharness test [project] [suite ...] [--engines N] [--slots DIR] [--slot-count N]
-                 [--silence S] [--deadline S] [--tests DIR] [--changed-only] [--reach-also PATH]
+                 [--silence S] [--deadline S] [--tests DIR] [--changed-only] [--compiled-before] [--reach-also PATH]
                  [--whole-tree] [--import] [--godot PATH] [--godot-version V] [--cores N]
                  [--order reversed|named|SEED] [--print-output] [--verbose] [--engine-arg ARG ...]
                  [--keep-slower-than S] [--result FILE] [--times FILE] [--runner]
@@ -968,7 +968,9 @@ Usage:
                                      or a leak at exit. A suite is a script, a directory, or
                                      script.gd:test_case for one case. --changed-only leaves out
                                      suites that passed on exactly the files their engine loaded,
-                                     all unchanged, and still compiles every script. --whole-tree
+                                     all unchanged, and still compiles every script. --compiled-before
+                                     starts each engine without compiling its suites together,
+                                     for a gate that compiled every script already. --whole-tree
                                      names each script that makes suites depend on every file,
                                      with the line, and runs nothing. --print-output
                                      prints what every engine printed, for a

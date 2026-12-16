@@ -17,7 +17,14 @@ import { priorityNamed, priorityOf } from '../../src/priority.js';
 import { spawnHidden, spawnSyncHidden } from '../../src/spawn.js';
 import { COMPILED_SAID, judgeCompile, judgeEngine } from '../../src/suite-judge.js';
 import { readTimes, writeJson } from '../../src/suite-plan.js';
-import { displayFlags, RunLogs, slowCasesOf, slowTimeSaid, testOptionsOf } from '../../src/suite-run.js';
+import {
+  displayFlags,
+  RunLogs,
+  shareArguments,
+  slowCasesOf,
+  slowTimeSaid,
+  testOptionsOf,
+} from '../../src/suite-run.js';
 import { cannedRun, caseLine, readRun, S_TEST } from '../support/regression/console-reports.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
 import { readRunResult } from '../support/regression/run-results.js';
@@ -84,6 +91,28 @@ export function testTheCompileCheckAndUnattributedFaultsAreJudged(): void {
   );
   assert.deepEqual(outside.passedSuites, [S_TEST], 'the suite itself passed');
   assert.equal(outside.unattributed, true, `but the error names no suite: ${outside.faults.join(' | ')}`);
+}
+
+/** `--compiled-before` starts an engine without the compile pass over its suites, and nothing changes without it. */
+export function testCompiledBeforeStartsEnginesWithoutTheCompilePass(): void {
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-compiled-before-'));
+  try {
+    writeTree(project, { 'project.godot': 'config_version=5\n' });
+    const files = { suites: 's', skipping: 'k', rows: 'r', expected: 'e', reached: 'd' };
+    const plan = { accessible: false };
+    assert.equal(testOptionsOf([project], tmpdir()).compiledBefore, false, 'off unless asked for');
+    assert.equal(testOptionsOf([project, '--compiled-before'], tmpdir()).compiledBefore, true);
+    assert.ok(shareArguments(plan, files, false).includes('--compile-together'), 'compiled without it');
+    const skipped = shareArguments(plan, files, true);
+    assert.ok(!skipped.includes('--compile-together'), 'not compiled with it');
+    assert.deepEqual(
+      skipped,
+      shareArguments(plan, files, false).filter((arg) => arg !== '--compile-together'),
+      'and nothing else differs',
+    );
+  } finally {
+    sweep(project);
+  }
 }
 
 /** `gdharness test` reads its own options, and refuses what it does not know before anything runs. */

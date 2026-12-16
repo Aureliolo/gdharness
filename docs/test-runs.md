@@ -63,6 +63,9 @@ when the command line itself is wrong.
 - `--changed-only`: leave out the suites that passed on exactly the files their engine loaded, all
   of them unchanged. Every script is still compiled together, unless they compiled together
   cleanly on the same files last time.
+- `--compiled-before`: for a gate that already compiled every script together. A suite's engine
+  then starts without compiling its suites together first, which saves several seconds an engine,
+  and gdUnit4 loads each suite alone.
 - `--reach-also PATH`: a file or folder every suite depends on, for `--changed-only`. May be given
   more than once. A suite reading data from a folder that holds a `.gdignore` or a `project.godot`
   of its own names that folder here, because the engine leaves such a folder out and so does the
