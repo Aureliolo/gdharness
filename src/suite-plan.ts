@@ -625,12 +625,15 @@ function lowerMiddle(readings: readonly number[]): number | null {
   return readings.toSorted((a, b) => a - b)[Math.floor((readings.length - 1) / 2)] ?? null;
 }
 
-/** What a project's engines last took to start, kept beside [param timesFile], or null when none is kept. */
+/**
+ * What a project's engines last took to start, kept beside [param timesFile], or null when none is kept.
+ * A quicker start than the constant counts the constant, so a small project keeps its quick suites together.
+ */
 export function readStart(timesFile: string): number | null {
   try {
     const parsed: unknown = JSON.parse(readFileSync(startFileOf(timesFile), 'utf8'));
     const seconds = isRecord(parsed) ? parsed['seconds'] : null;
-    return isSeconds(seconds) && seconds > 0 ? seconds : null;
+    return isSeconds(seconds) && seconds > 0 ? Math.max(seconds, ENGINE_START_SECONDS) : null;
   } catch {
     return null;
   }

@@ -1944,6 +1944,8 @@ export function testRunStartsUpdateTheRememberedStart(): void {
     assert.equal(readStart(times), 30);
     assert.ok(writeStart(times, []));
     assert.equal(readStart(times), 30, 'a run with no start leaves it');
+    assert.ok(writeStart(times, [1.7, 1.7]));
+    assert.equal(readStart(times), 5, 'a start quicker than the constant counts the constant');
     assert.deepEqual(readTimes(times), {}, 'the times file is untouched');
   } finally {
     rmSync(dir, { recursive: true, force: true });

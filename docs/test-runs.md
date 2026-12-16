@@ -301,7 +301,8 @@ run starts no more engines than the smallest of these:
 - `--engines`.
 - The machine's processors, or `--cores`.
 - What it takes to keep each engine busy for as long as the slowest unit or an engine start,
-  whichever is longer. A start counts 5 seconds until a run remembers one. One more is added for
+  whichever is longer.
+  A start counts 5 seconds, or more once a run remembers a slower one. One more is added for
   each unit with a case never timed.
 
 The median is only a guess at what an untimed case costs. It guesses worst for a suite just split
@@ -348,8 +349,8 @@ middle ones), so one start, fast or slow, never sets it alone.
 
 A run whose engines showed a start keeps the lower middle of those starts in
 `.godot/gdharness/engine-start.json`, beside the times. The next run counts engines by it as well,
-so a few quick suites stay in one engine when each start costs more than they do. A run that started
-no engine leaves it as it was.
+so a few quick suites stay in one engine when each start costs more than they do. A remembered start
+under 5 seconds counts 5. A run that started no engine leaves it as it was.
 
 A headless share holds at least two engine starts' work while the run's first share held that
 much, so small suites are dealt together and no share runs longer than the first. Each time the
