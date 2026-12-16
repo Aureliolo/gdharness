@@ -124,6 +124,21 @@ export function shippedRuntimeDigest(): string {
   return shippedRuntime;
 }
 
+/** Every addon's files in [param projectPath], or null when one is missing. Marker files are left out, since an upgrade rewrites them. */
+export function installedAddonsDigest(projectPath: string): string | null {
+  const addons = join(projectPath, 'addons');
+  return ADDONS.every((name) => existsSync(join(addons, name))) ? addonsDigest(ADDONS, addons) : null;
+}
+
+/** Whether project.godot names the shipped loader under the runtime's name, in the spelling add_autoload writes. */
+export function runtimeEntryIsCurrent(projectPath: string): boolean {
+  const settings = parseProjectGodot(readFileSync(join(projectPath, 'project.godot'), 'utf8'));
+  const autoload = settings['autoload'];
+  return (
+    autoload !== undefined && readString(autoload, RUNTIME_AUTOLOAD.name) === `res://${RUNTIME_AUTOLOAD.path}`
+  );
+}
+
 /** Null for a copy gdharness did not install, which carries no marker. */
 export function installedEditorDigest(projectPath: string): string | null {
   return digestMarker(projectPath, ADDONS[0]);

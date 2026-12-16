@@ -49,16 +49,19 @@ import {
   enablePlugins,
   inspectProject,
   installAddons,
+  installedAddonsDigest,
   installedEditorDigest,
   loaderState,
   RUNTIME_AUTOLOAD,
   RUNTIME_SCRIPT,
   removeAddons,
   removeLoader,
+  runtimeEntryIsCurrent,
   setRuntime,
   shippedListedRunner,
   shippedOperationsScript,
   worktreeAddonVersion,
+  writeLoader,
 } from './setup.js';
 import { everySkillDirectory, removeSkill, skillDirectories, writeSkill } from './skill.js';
 import { runSpreadCommand, spreadOptionsOf } from './spread-run.js';
@@ -184,7 +187,11 @@ async function registerOurRuntime(
   named: string | null,
 ): Promise<void> {
   const before = loaderState(projectPath);
-  said(await setRuntime(godot, projectPath, true), 'registering the runtime autoload');
+  if (runtimeEntryIsCurrent(projectPath)) {
+    writeLoader(projectPath);
+  } else {
+    said(await setRuntime(godot, projectPath, true), 'registering the runtime autoload');
+  }
   console.log(registrationLine(named, before));
   if (before !== 'current') {
     console.log(`  commit res://${RUNTIME_AUTOLOAD.path} with project.godot, since the entry names it`);
@@ -598,10 +605,14 @@ async function upgrade(): Promise<void> {
   // Read before the copy replaces it. A copy gdharness did not install has none, and then nothing
   // says the code is the same, so the restart is asked for.
   const digestBefore = installedEditorDigest(projectPath);
+  const addonsBefore = installedAddonsDigest(projectPath);
   reinstallAddons(projectPath);
-  const enabled = await enablePlugins(godot, projectPath, EDITOR_PLUGINS);
+  const sameAddons = addonsBefore !== null && addonsBefore === installedAddonsDigest(projectPath);
+  // Each engine step runs only when it has something to change, since every one starts the project.
+  const toEnable = EDITOR_PLUGINS.filter((name) => !before.pluginsEnabled.includes(name));
+  const enabled = await enablePlugins(godot, projectPath, toEnable);
   for (const [index, outcome] of enabled.entries()) {
-    said(outcome, `enabling ${EDITOR_PLUGINS[index] ?? ''}`);
+    said(outcome, `enabling ${toEnable[index] ?? ''}`);
   }
   // Only when it was already on: an upgrade must not put back an autoload somebody turned off.
   // registerRuntime writes the loader again when it is this gdharness's, and leaves a project's own
@@ -609,7 +620,11 @@ async function upgrade(): Promise<void> {
   if (before.runtimeAutoload) {
     await registerRuntime(godot, projectPath);
   }
-  said(await runOperation(godot, 'refresh_class_cache', {}, projectPath), 'rebuilding the class list');
+  if (sameAddons) {
+    console.log('class list: left as it was, since the addons are the same code as before');
+  } else {
+    said(await runOperation(godot, 'refresh_class_cache', {}, projectPath), 'rebuilding the class list');
+  }
 
   const launch = launchFor(version, godot.godotPath, projectPath);
   const already = harnessesToRepin(projectPath, namedHarnesses());
