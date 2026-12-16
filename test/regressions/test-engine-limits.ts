@@ -23,10 +23,18 @@ import {
 import { endingWithRunner, heldToCores, watchedEngine } from '../../src/engine-launch.js';
 import { WALK_BEGAN, WALK_ENDED } from '../../src/engine-leaks.js';
 import { howItEnded, runEngine } from '../../src/engine-run.js';
-import type { Sample } from '../../src/engine-spent.js';
-import { nowSeconds, STARVED } from '../../src/engine-spent.js';
+import {
+  bytesFromPs,
+  bytesFromStatus,
+  bytesFromTable,
+  nowSeconds,
+  type Sample,
+  STARVED,
+} from '../../src/engine-spent.js';
+import { EngineUsageError } from '../../src/errors.js';
 import { LOG_LIMIT_BYTES, prependTo, readLog } from '../../src/log-read.js';
 import { spawnHidden, spawnSyncHidden } from '../../src/spawn.js';
+import { peakSaid, testOptionsOf } from '../../src/suite-run.js';
 import { asObject } from '../support/json.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
 import { resolveGodotPath } from '../support/regression/scene-projects.js';
@@ -826,6 +834,115 @@ export async function testAnEngineRunsAtNormalPriority(): Promise<void> {
     const end = await watchedEngine(launch, join(scratch, '1.held'), own, directory, log, 60);
     assert.equal(end.ended, null, JSON.stringify(end));
     assert.match(readFileSync(log, 'utf8'), new RegExp(`^${below}$`, 'm'), readFileSync(log, 'utf8'));
+  } finally {
+    sweep(scratch);
+  }
+}
+
+const GIB = 1024 ** 3;
+
+/** The readings of each OS, the peak an engine keeps with its suite, the line that names it and the budget's decision. */
+export async function testAnEnginesPeakMemoryIsKeptAndABudgetEndsIt(): Promise<void> {
+  assert.equal(
+    bytesFromStatus('Name:\tx\nRssAnon:\t    2048 kB\nRssFile:\t 9 kB\nVmSwap:\t    1024 kB\n'),
+    3072 * 1024,
+  );
+  assert.equal(bytesFromStatus('RssAnon:\t 2048 kB\n'), 2048 * 1024, 'no swap counts none');
+  assert.equal(
+    bytesFromStatus('Name:\tkthreadd\nVmSwap:\t 5 kB\n'),
+    undefined,
+    'a status with no RssAnon is no reading',
+  );
+  assert.deepEqual(
+    [...bytesFromTable('12 8589934592 13,14\r\n\nnot a line\n15 x \n')],
+    [[12, 8_589_934_592]],
+    'the table answers pid, bytes and children',
+  );
+  assert.deepEqual([...bytesFromPs('  12  2048\n 13 x\n\n')], [[12, 2048 * 1024]], 'ps answers kilobytes');
+
+  assert.equal(peakSaid([{ index: 1, peak: null }]), null, 'no reading, no line');
+  assert.equal(
+    peakSaid([
+      { index: 1, peak: { bytes: GIB, suite: 'res://a_test.gd' } },
+      { index: 2, peak: { bytes: 2.1 * GIB, suite: 'res://world_test.gd' } },
+      { index: 3, peak: null },
+    ]),
+    'Peak memory: 2.10 GB (engine 2, in res://world_test.gd).',
+  );
+  assert.equal(
+    peakSaid([{ index: 1, peak: { bytes: GIB, suite: null } }]),
+    'Peak memory: 1.00 GB (engine 1).',
+    'an engine reached before any suite names none',
+  );
+
+  const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-memory-peak-'));
+  try {
+    writeFileSync(join(scratch, 'project.godot'), 'config_version=5\n');
+    const budget = (value: string): number | null =>
+      testOptionsOf([scratch, '--memory-budget', value], scratch).memoryBudgetGb;
+    assert.equal(testOptionsOf([scratch], scratch).memoryBudgetGb, null, 'no budget by default');
+    assert.equal(budget('1.5'), 1.5);
+    assert.equal(budget('.01'), 0.01);
+    for (const bad of ['0', '-1', 'abc', '1e3', '']) {
+      assert.throws(() => budget(bad), EngineUsageError, `${bad} is no budget`);
+    }
+
+    const launch = {
+      godotPath: process.execPath,
+      projectPath: scratch,
+      deadlineSeconds: null as number | null,
+      running: new Set<() => void>(),
+      cores: null,
+    };
+    const script =
+      "console.log('pid ' + process.pid); console.log('Run Test Suite: res://tests/light_test.gd');" +
+      " setTimeout(() => console.log('Run Test Suite: res://tests/heavy_test.gd'), 1200); setInterval(() => {}, 1000)";
+    const held = async (name: string, withBudget: number | null, deadlineSeconds: number | null) => {
+      const directory = join(scratch, name);
+      mkdirSync(directory);
+      const log = join(directory, 'engine.log');
+      const sample = (): Promise<Sample> => {
+        const text = existsSync(log) ? readLog(log) : '';
+        const pid = Number(/^pid (\d+)/.exec(text)?.[1]);
+        return Promise.resolve({
+          at: nowSeconds(),
+          machine: 0,
+          processors: null,
+          memory: new Map(Number.isInteger(pid) ? [[pid, text.includes('heavy_test') ? 3 * GIB : GIB]] : []),
+        });
+      };
+      return await watchedEngine(
+        { ...launch, deadlineSeconds, memoryBudgetBytes: withBudget, sample },
+        join(scratch, '0.held'),
+        ['-e', script],
+        directory,
+        log,
+        60,
+      );
+    };
+    const unbudgeted = await held('unbudgeted', null, 4);
+    assert.deepEqual(
+      unbudgeted.peak,
+      { bytes: 3 * GIB, suite: 'res://tests/heavy_test.gd' },
+      'the peak is the heaviest reading and the suite it was read in',
+    );
+    assert.match(
+      String(unbudgeted.ended),
+      /^the engine ran past the 4 s deadline/,
+      'with no budget nothing ends for memory',
+    );
+
+    const budgeted = await held('budgeted', 2 * GIB, null);
+    assert.equal(
+      budgeted.ended,
+      'the engine held 3.00 GB of memory, past the --memory-budget of 2.00 GB while running res://tests/heavy_test.gd, in before, so it was ended',
+    );
+    assert.equal(
+      budgeted.silent,
+      undefined,
+      'and is not an end for silence, so its suites are not dealt again',
+    );
+    assert.equal(budgeted.peak?.bytes, 3 * GIB);
   } finally {
     sweep(scratch);
   }

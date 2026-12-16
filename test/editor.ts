@@ -6556,7 +6556,7 @@ async function testACaptureOfASceneThatDoesNotLoadIsRefusedFirst({
 
   assert.match(
     await capture('res://shown/card_2.tscn'),
-    /This editor runs headless/,
+    /needs an editor that draws, and this one runs headless/,
     'a scene that loads reaches the headless refusal',
   );
   assert.deepEqual(await tabs(), before, 'which opens no tab');
@@ -6569,7 +6569,7 @@ async function testACaptureOfASceneThatDoesNotLoadIsRefusedFirst({
     writeFileSync(cardPath, '[gd_scene format=3]\n\n[node name="Card" type="Node"\nno scene text\n');
     assert.match(
       await capture(card),
-      /This editor runs headless/,
+      /needs an editor that draws, and this one runs headless/,
       'a scene the editor holds is not loaded from its file',
     );
   } finally {

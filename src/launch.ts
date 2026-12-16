@@ -287,7 +287,8 @@ export interface EditorPorts {
 }
 
 /**
- * The editor's argument list. Hidden is the hidden desktop on Windows and headless elsewhere. The
+ * The editor's argument list. Hidden is headless, and on Windows still on the hidden desktop. Only
+ * [param draws] on Windows gives it a renderer there, which editor_capture needs. The
  * ports are named because editor settings are shared by every editor. The log file is the only way
  * to read editor output, kept off `user://logs/godot.log`, which the next process rotates.
  */
@@ -299,8 +300,9 @@ export function editorArguments(
   silent: boolean,
   platform: NodeJS.Platform = process.platform,
   until: number | null = null,
+  draws = false,
 ): string[] {
-  const headless = hidden && platform !== 'win32';
+  const headless = hidden && !(draws && platform === 'win32');
   const windowed = hidden && !headless;
   // Godot passes over what follows `--`, so these mark the editor where a restart and the addon
   // read them.
@@ -343,15 +345,22 @@ const UNTIL_MARK = '--gdharness-until=';
  * Whether an editor was started hidden and silent, read off the command line the operating system
  * reports. A restart is told nothing else about the editor it replaces.
  */
-export function startedAs(commandLine: string): { hidden: boolean; silent: boolean; until: number | null } {
+export function startedAs(commandLine: string): {
+  hidden: boolean;
+  silent: boolean;
+  until: number | null;
+  draws: boolean;
+} {
   const words = commandLineWords(commandLine);
-  const hidden = words.includes('--headless') || words.includes(HIDDEN_EDITOR_MARK);
+  const draws = words.includes(HIDDEN_EDITOR_MARK);
+  const hidden = words.includes('--headless') || draws;
   const driver = words.indexOf('--audio-driver');
   const held = Number(words.find((word) => word.startsWith(UNTIL_MARK))?.slice(UNTIL_MARK.length));
   return {
     hidden,
     silent: hidden || (driver >= 0 && words[driver + 1] === 'Dummy'),
     until: Number.isInteger(held) && held > 0 ? held : null,
+    draws,
   };
 }
 

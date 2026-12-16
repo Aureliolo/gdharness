@@ -390,6 +390,9 @@ export async function testAnEngineThatCrashesAsItStartsIsStartedAgain(): Promise
 
 const START_RACE_STATUS = 0xc06d007f;
 
+/** What only a hidden editor's start carries, so the stand-in crashes or holds that start alone. */
+const HIDDEN_EDITOR_START = '-e --headless';
+
 /**
  * Godot's input library hook can make an engine die with 0xC06D007F in its constructor while its
  * main thread prints the banner. Only that start is started again: a line past the banner, another
@@ -903,7 +906,7 @@ async function aCallWaitingOnAStandInEditor(
       GDHARNESS_RUNTIME_DIR: join(scratch, 'runtime'),
       GDHARNESS_EDITOR_RESTART_TIMEOUT_MS: '4000',
       GDH_CRASH_MARKER: marker,
-      GDH_CRASH_WHEN: '--gdharness-hidden',
+      GDH_CRASH_WHEN: HIDDEN_EDITOR_START,
       // The editor goes while the call below waits for it.
       GDH_CRASH_AFTER_MS: '1500',
       ...env,
@@ -967,7 +970,7 @@ export async function testTheRefusalForAnEditorThatWentNamesItsStatusAndOutput()
       try {
         assert.match(waited.answer, expected, `${JSON.stringify(env)}: ${waited.answer}`);
         assert.equal(
-          startsNoted(waited.marker, '--gdharness-hidden'),
+          startsNoted(waited.marker, HIDDEN_EDITOR_START),
           1,
           'it died some other way than the race',
         );
@@ -1008,7 +1011,7 @@ export async function testACallWaitingForAnEditorThatDiesAfterItsBannerOpensItAg
       assert.ok(lives !== undefined, 'the second editor is the one the console names');
       await met.meet(lives);
       assert.deepEqual(
-        [lives === waited.opened, startsNoted(waited.marker, '--gdharness-hidden')],
+        [lives === waited.opened, startsNoted(waited.marker, HIDDEN_EDITOR_START)],
         [false, 2],
         waited.answer,
       );
@@ -1111,7 +1114,7 @@ export async function testAWaitingCallIsNotHeldPastItsDeadlineByARetry(): Promis
         /exited without reaching the bridge: exit code 0xC06D007F, .*, and it printed only its banner\./,
         'too little time was left to open it again, so the refusal names the status',
       );
-      assert.equal(startsNoted(waited.marker, '--gdharness-hidden'), 1, 'and it was not opened again');
+      assert.equal(startsNoted(waited.marker, HIDDEN_EDITOR_START), 1, 'and it was not opened again');
       assert.ok(
         waited.tookMs < deadlineMs + slackMs,
         `the call took ${Math.round(waited.tookMs)}ms against a deadline of ${deadlineMs}ms`,

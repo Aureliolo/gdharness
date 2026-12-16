@@ -1808,7 +1808,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     name: 'editor_launch',
     title: 'Open, restart or close the editor, or bind its debug adapter again',
     description:
-      'open and close save project.godot, which drops a key set on purpose to its default value. close and restart save the open scenes. A restart of an editor this server opened is a quit and then a launch. Ending this server between them, as a reconnect does, leaves no editor. close stops the process of an editor this server opened that has not connected yet. A game a visible editor plays opens a window.',
+      'open and close save project.godot, dropping keys set to their default. close and restart save the open scenes. Restarting an editor this server opened quits and relaunches it, so ending this server between them, as a reconnect does, leaves no editor. close also ends an unconnected editor this server opened. Games a visible editor plays open a window.',
     answer: [
       'close answers settingsDropped, what its save took out of project.godot. It is left out when the save took nothing. settingsNote says when the file could not be read to tell. An editor stopped before it connected is answered with beforeConnecting.',
       'close and restart name under savedScenes the open scenes that had unsaved changes and were saved on the way out. The list is empty when none had. A scene that would not save refuses the close or restart and leaves the editor running. Both answer tookMs, how long the editor took to go or to come back.',
@@ -1816,7 +1816,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       "restart answers lspListening and dapListening once the editor's servers are up. When either came back without its port, serversSaid gives the lines the editor's log panel has about its servers. That is the one place Godot says why a port would not bind. When it was the debug adapter, the editor that came back binds it again, and debugAdapterRebound says whether that took.",
       "rebind ends the debug adapter's sessions and answers rebound, with lspListening and dapListening. Its serversSaid holds the lines that rebind made the panel print.",
       "A restart that a server's end interrupted shows as restartInterrupted in editor_status. The open that finishes it says so under finishesRestart. An editor a server opened is started again by the server as it was started, once the old one has gone. It waits 90 seconds for that, or GDHARNESS_EDITOR_RESTART_TIMEOUT_MS. One opened by hand restarts itself and comes back with a window, so one with no window is refused unless hidden: false accepts one.",
-      'open starts an ordinary visible editor on the desktop in use, shown on Windows without being activated. hidden: true opens it out of sight. On Windows that is a desktop of its own that still draws its views for editor_capture. On Linux and macOS it is headless, and editor_capture refuses it. A hidden editor serves the bridge, the language server and the debug adapter as a visible one does.',
+      'open starts an ordinary visible editor on the desktop in use, shown on Windows without being activated. hidden: true opens it out of sight and headless, with its servers as usual. On Windows it sits on a desktop of its own, where the games it plays open too.',
       "A game a visible editor plays opens as a window on the desktop in use. open refuses while an editor of the project is already running and has not reached this server, and names its pid. It refuses when the editor it would start could never reach this server. That is a folder that is neither the project this server serves nor a git worktree of it, or one without the gdharness editor addon installed and enabled. It is also a project whose editor a restart is already bringing back, or one whose editor addon on disk is another release's.",
     ].join('\n\n'),
     // open alone: a restart is of the editor already connected, which names its own project, and
@@ -1826,25 +1826,29 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       hidden: {
         type: 'boolean',
         ops: ['open', 'restart'],
-        description: `Open the editor out of sight. Default false on open, and on restart how the editor was started. A hidden editor quits after ${String(IDLE_CLOSE_MINUTES)} minutes with no editor_* or runtime_* call. ${IDLE_CLOSE_SETTING} changes that, 0 turns it off.`,
+        description: `Open the editor out of sight. Default false, on restart as it was. It quits after ${String(IDLE_CLOSE_MINUTES)} minutes with no editor_* or runtime_* call. ${IDLE_CLOSE_SETTING} changes that, 0 turns it off.`,
+      },
+      draws: {
+        type: 'boolean',
+        ops: ['open', 'restart'],
+        description: 'A renderer for editor_capture, hidden on Windows. Default false, on restart as it was.',
       },
       silent: {
         type: 'boolean',
         ops: ['open', 'restart'],
-        description:
-          'Open the editor with no sound. Default true on open, and on restart how the editor was started.',
+        description: 'Open the editor with no sound. Default true, on restart as it was.',
       },
     },
     requires: [],
     operations: {
       open: {
         effect: 'additive',
-        summary: 'open the editor on a project, answering before it connects',
+        summary: 'open the editor, answering before it connects',
         requires: ['projectPath'],
       },
       restart: {
         effect: 'destructive',
-        summary: 'restart the connected editor and wait for it, which puts a gdharness upgrade into effect',
+        summary: 'restart the connected editor and wait, which applies a gdharness upgrade',
         requires: [],
       },
       close: {
@@ -2207,7 +2211,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     title: "Capture the editor's view of a scene",
     effect: 'read',
     description:
-      "A picture of a scene as the editor's 2D or 3D view draws it, including what its @tool scripts draw, which runtime_capture cannot show. Needs a connected editor that draws: a visible one, or a hidden one on Windows.",
+      "A picture of a scene as the editor's 2D or 3D view draws it, including what its @tool scripts draw, which runtime_capture cannot show. Needs an editor that draws: a visible one, or a hidden one with draws: true.",
     answer:
       "The picture, with its size in pixels and which view drew it. When width or height scaled the picture, it also gives the size the view drew at. A scene with unsaved changes in the editor is captured as the editor holds it and says so. Other calls to the editor wait for the capture. The view is the editor's own, at its zoom and scroll for that scene, and in 3D with its grid and gizmos.",
     parameters: {

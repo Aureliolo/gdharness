@@ -48,7 +48,7 @@ import { keepPipelineCache, seedPipelineCache } from './pipeline-cache.js';
 import { priorityOf } from './priority.js';
 import { type ChildProcess, runHidden, spawnHidden } from './spawn.js';
 import { diedAsItStarted, linesAsPrinted } from './start-race.js';
-import { type EngineEnd, type RunPrinted, readRun, SuiteCuts } from './suite-judge.js';
+import { type EngineEnd, type EnginePeak, type RunPrinted, readRun, SuiteCuts } from './suite-judge.js';
 
 export const MOST_ENGINES = 4;
 export const SILENCE_FLOOR_SECONDS = 300;
@@ -243,6 +243,8 @@ export interface EngineLaunch {
   readonly running: Set<() => void>;
   readonly cores: number | null;
   readonly sample?: () => Promise<Sample>;
+  /** An engine sampled holding more private memory than this is ended. */
+  readonly memoryBudgetBytes?: number | null;
   readonly lane?: number;
   readonly windowed?: boolean;
 }
@@ -383,6 +385,7 @@ async function engineWatchedOnce(
       suites: new SuiteCuts(),
       deciding: null,
       failure: undefined,
+      peak: undefined,
     };
     await lookedAtUntilItEnds(watch, finished);
     await watch.deciding;
@@ -409,6 +412,7 @@ async function engineWatchedOnce(
     log,
     outcome,
     priority: watch.priority,
+    peak: watch.peak,
   });
 }
 
@@ -562,6 +566,7 @@ interface Watch {
   readonly suites: SuiteCuts;
   deciding: Promise<void> | null;
   failure: Error | undefined;
+  peak: EnginePeak | undefined;
 }
 
 async function lookAtTheEngine(watch: Watch): Promise<void> {
@@ -583,9 +588,13 @@ async function lookAtTheEngine(watch: Watch): Promise<void> {
   const gone = watch.finished.now || (watch.pid !== undefined && !alive(watch.pid));
   endIfPastTheDeadline(watch, gone || watch.deciding !== null, at);
   const now = fstatSync(watch.reading).size;
-  if (now > watch.size) {
+  const grown = now > watch.size;
+  if (grown) {
     scanWhatTheLogGained(watch, now, at);
-  } else if (
+  }
+  notePeak(watch, taken, gone);
+  if (
+    !grown &&
     watch.outcome.ended === null &&
     !gone &&
     watch.deciding === null &&
@@ -615,6 +624,26 @@ function lookAtTheLog(watch: Watch): void {
   if (now > watch.size) {
     scanWhatTheLogGained(watch, now, nowSeconds());
   }
+}
+
+function notePeak(watch: Watch, taken: Sample, gone: boolean): void {
+  const held = watch.pid === undefined ? undefined : taken.memory?.get(watch.pid);
+  if (held === undefined || gone) {
+    return;
+  }
+  if (watch.peak === undefined || held > watch.peak.bytes) {
+    watch.peak = { bytes: held, suite: watch.suites.suite };
+  }
+  const budget = watch.launch.memoryBudgetBytes ?? null;
+  if (watch.outcome.ended === null && budget !== null && held > budget) {
+    const { stoppedIn } = printedNow(watch);
+    watch.outcome.ended = `the engine held ${gigabytes(held)} GB of memory, past the --memory-budget of ${gigabytes(budget)} GB${stoppedIn === null ? '' : ` while running ${stoppedIn}`}, so it was ended`;
+    watch.started.stop();
+  }
+}
+
+export function gigabytes(bytes: number): string {
+  return (bytes / 1024 ** 3).toFixed(2);
 }
 
 function endIfPastTheDeadline(watch: Watch, gone: boolean, at: number): void {
@@ -689,6 +718,7 @@ function handedTheNext(watch: Watch, to: number, code: number): void {
     signal: null,
     ended: null,
     ...(watch.priority === undefined ? {} : { priority: watch.priority }),
+    ...(watch.peak === undefined ? {} : { peak: watch.peak }),
   };
   const from = watch.shareFrom;
   watch.deciding = shares
@@ -750,12 +780,13 @@ interface EngineFinish {
   readonly log: string;
   readonly outcome: { ended: string | null; silent?: true };
   readonly priority: string | undefined;
+  readonly peak: EnginePeak | undefined;
 }
 
 const BOX_READ_BYTES = 64 * 1024;
 
 async function endOfTheEngine(finish: EngineFinish): Promise<EngineEnd> {
-  const { started, told, copied, output, log, outcome, priority } = finish;
+  const { started, told, copied, output, log, outcome, priority, peak } = finish;
   const { helper } = started;
   const code = helper === null ? told.code : helperExit(helper.exit, told.code);
   const { signal } = told;
@@ -781,6 +812,7 @@ async function endOfTheEngine(finish: EngineFinish): Promise<EngineEnd> {
     ...(outcome.silent === true ? { silent: true as const } : {}),
     ...(freeBytes === undefined ? {} : { freeBytes }),
     ...(priority === undefined ? {} : { priority }),
+    ...(peak === undefined ? {} : { peak }),
   };
 }
 

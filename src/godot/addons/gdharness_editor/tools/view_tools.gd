@@ -78,12 +78,17 @@ static func _capture_unavailable(output_path: String, scene_path: String) -> Dic
 	if not unloaded.is_empty():
 		return unloaded
 	if DisplayServer.get_name() == HEADLESS_DISPLAY:
+		var way: String = (
+			"editor_launch open with hidden: true and draws: true"
+			if OS.get_name() == "Windows"
+			else "a visible editor"
+		)
 		return {
 			"ok": false,
 			"error":
 			(
-				"This editor runs headless, so it draws nothing to capture. Use a visible "
-				+ "editor, or a hidden one on Windows."
+				"editor_capture needs an editor that draws, and this one runs headless. Use %s."
+				% way
 			),
 		}
 	return {}

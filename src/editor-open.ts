@@ -144,6 +144,8 @@ export interface EditorStart {
   readonly hidden: boolean;
   readonly silent: boolean;
   readonly until: number | null;
+  /** Windows only: the hidden editor has a renderer, which editor_capture needs. */
+  readonly draws?: boolean;
 }
 
 export interface EditorOpened {
@@ -195,6 +197,7 @@ export async function openEditorProcess(
     start.silent,
     process.platform,
     start.until,
+    start.draws === true,
   );
   const launched = await launchOutsideTheTree({
     command: engine,
@@ -227,7 +230,7 @@ interface EditorOpenOptions {
   readonly start: EditorStart;
 }
 
-const EDITOR_OPEN_USAGE = 'gdharness editor open [project] [--hidden] [--silent] [--until PID]';
+const EDITOR_OPEN_USAGE = 'gdharness editor open [project] [--hidden [--draws]] [--silent] [--until PID]';
 
 export function editorOpenOptionsOf(args: readonly string[], cwd: string): EditorOpenOptions {
   if (args[0] !== 'open') {
@@ -236,15 +239,12 @@ export function editorOpenOptionsOf(args: readonly string[], cwd: string): Edito
     );
   }
   let named: string | undefined;
-  let hidden = false;
-  let silent = false;
+  const switches = new Set<string>();
   let until: number | null = null;
   for (let at = 1; at < args.length; at += 1) {
     const arg = args[at] ?? '';
-    if (arg === '--hidden') {
-      hidden = true;
-    } else if (arg === '--silent') {
-      silent = true;
+    if (arg === '--hidden' || arg === '--draws' || arg === '--silent') {
+      switches.add(arg);
     } else if (arg === '--until') {
       until = untilPidOf(args[at + 1]);
       at += 1;
@@ -256,7 +256,17 @@ export function editorOpenOptionsOf(args: readonly string[], cwd: string): Edito
   }
   const projectPath = resolve(cwd, named ?? '.');
   checkOpenable(projectPath, until);
-  return { projectPath, start: { hidden, silent: silent || hidden, until } };
+  const hidden = switches.has('--hidden');
+  const draws = switches.has('--draws');
+  drawsNeedsHidden(draws, hidden);
+  const silent = switches.has('--silent');
+  return { projectPath, start: { hidden, silent: silent || hidden, until, draws } };
+}
+
+function drawsNeedsHidden(draws: boolean, hidden: boolean): void {
+  if (draws && !hidden) {
+    throw new EngineUsageError(`--draws is for a hidden editor. Usage: ${EDITOR_OPEN_USAGE}`);
+  }
 }
 
 function onlyProject(named: string | undefined, arg: string): string {

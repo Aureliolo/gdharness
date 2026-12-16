@@ -27,6 +27,8 @@ export interface Sample {
   readonly machine: number;
   /** Null when the machine was quiet enough that no engine's processor time needed reading. */
   readonly processors: ReadonlyMap<number, number> | null;
+  /** Each watched engine's private bytes, left out for one that could not be read. */
+  readonly memory?: ReadonlyMap<number, number>;
 }
 
 function crowded(stretch: number, work: number, busy: number, cores: number): boolean {
@@ -145,7 +147,8 @@ export function watching(pid: number, on: boolean): void {
 
 /**
  * The newest sample, taken at most once a [param SAMPLE_MS] for all engines watched in this process,
- * so thirty engines read the process table once. Processor time is read only on a busy machine.
+ * so thirty engines read the process table once. Processor time is read only on a busy machine,
+ * memory at every sample.
  */
 export function sampled(): Promise<Sample> {
   const now = Date.now();
@@ -165,8 +168,84 @@ async function take(): Promise<Sample> {
       ? 1
       : (machine - previous.machine) / ((at - previous.at) * availableParallelism());
   const busy = share >= BUSY && watched.size > 0;
-  const processors = busy ? await processorSecondsOf([...watched]) : null;
-  return { at, machine, processors };
+  const [processors, memory] = await Promise.all([
+    busy ? processorSecondsOf([...watched]) : null,
+    privateBytesOf([...watched]),
+  ]);
+  return { at, machine, processors, memory };
+}
+
+/**
+ * Private memory, the commit figure of Task Manager, of each of [param pids]: with its children on Windows,
+ * from RssAnon and VmSwap on Linux and from the resident size elsewhere. Best effort, as {@link processorSecondsOf}.
+ */
+async function privateBytesOf(
+  pids: readonly number[],
+  withinMs = ASK_TIMEOUT_MS,
+): Promise<Map<number, number>> {
+  if (pids.length === 0) {
+    return new Map();
+  }
+  try {
+    if (process.platform === 'win32') {
+      return bytesFromTable(await askProcessTable(`HeldBy('${pids.join(',')}')`, withinMs));
+    }
+    return process.platform === 'linux'
+      ? readProcBytes(pids)
+      : bytesFromPs(await askedPsFor('rss=', pids, withinMs));
+  } catch {
+    // Unread, so the engine has no peak from this sample.
+    return new Map();
+  }
+}
+
+function readProcBytes(pids: readonly number[]): Map<number, number> {
+  const found = new Map<number, number>();
+  for (const pid of pids) {
+    try {
+      const bytes = bytesFromStatus(readFileSync(`/proc/${String(pid)}/status`, 'utf8'));
+      if (bytes !== undefined) {
+        found.set(pid, bytes);
+      }
+    } catch {
+      // Gone between the listing and the read.
+    }
+  }
+  return found;
+}
+
+/** The lines `pid bytes children` that the process table answers to HeldBy. */
+export function bytesFromTable(said: string): Map<number, number> {
+  const found = new Map<number, number>();
+  for (const line of said.split(/\r?\n/)) {
+    const [pid, bytes] = line.trim().split(' ').map(Number);
+    if (pid !== undefined && bytes !== undefined && Number.isFinite(pid) && Number.isFinite(bytes)) {
+      found.set(pid, bytes);
+    }
+  }
+  return found;
+}
+
+/** RssAnon plus VmSwap of a /proc status file, which count in kB. Undefined when it has no RssAnon, as a kernel thread's has not. */
+export function bytesFromStatus(status: string): number | undefined {
+  const kilobytes = (name: string): number | undefined => {
+    const found = new RegExp(`^${name}:\\s+(\\d+) kB`, 'm').exec(status)?.[1];
+    return found === undefined ? undefined : Number(found);
+  };
+  const anonymous = kilobytes('RssAnon');
+  return anonymous === undefined ? undefined : (anonymous + (kilobytes('VmSwap') ?? 0)) * 1024;
+}
+
+/** `pid kilobytes` lines of ps. */
+export function bytesFromPs(said: string): Map<number, number> {
+  const found = new Map<number, number>();
+  for (const line of said.split('\n')) {
+    const [pid, kilobytes] = line.trim().split(/\s+/).map(Number);
+    if (pid !== undefined && kilobytes !== undefined && Number.isFinite(pid) && Number.isFinite(kilobytes)) {
+      found.set(pid, kilobytes * 1024);
+    }
+  }
+  return found;
 }
 
 /**
@@ -233,7 +312,11 @@ async function readProcSeconds(pids: readonly number[], found: Map<number, numbe
 
 /** What `ps` printed for [param some], also when it exited 1 because one had gone. */
 function askedPs(some: readonly number[], withinMs: number): Promise<string> {
-  return run('ps', ['-o', 'pid=,time=', '-p', some.join(',')], { timeout: withinMs }).then(
+  return askedPsFor('time=', some, withinMs);
+}
+
+function askedPsFor(column: string, some: readonly number[], withinMs: number): Promise<string> {
+  return run('ps', ['-o', `pid=,${column}`, '-p', some.join(',')], { timeout: withinMs }).then(
     (done) => done.stdout,
     (error: unknown) => {
       const printed = error instanceof Error && 'stdout' in error ? error.stdout : undefined;

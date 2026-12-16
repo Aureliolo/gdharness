@@ -268,13 +268,14 @@ async function reopenTheIdleEditor(
   if (!engine.ok) {
     return engine.response.content[0]?.text ?? 'no engine was found.';
   }
-  const held = startedAs(record.arguments.join(' ')).until;
+  const was = startedAs(record.arguments.join(' '));
+  const held = was.until;
   const opened = await openAnEditor(
     server,
     engine.value,
     projectPath,
     portsIn(record.arguments) ?? (await portsForAnEditor()),
-    { hidden: true, silent: true, until: held !== null && alive(held) ? held : null },
+    { hidden: true, silent: true, until: held !== null && alive(held) ? held : null, draws: was.draws },
   );
   if (opened.error !== null) {
     return opened.error;

@@ -338,6 +338,20 @@ export function testRunArgumentsLeaveTheLocalDebuggerOff(): void {
   );
   assert.deepEqual(
     editorArguments('/p', { lsp: 6005, dap: 6006 }, '/p/.godot/gdharness-editor.log', true, false, 'win32'),
+    ['-e', '--headless', ...opened],
+    'a hidden editor on Windows draws nothing, and is still started on the hidden desktop by its launcher',
+  );
+  assert.deepEqual(
+    editorArguments(
+      '/p',
+      { lsp: 6005, dap: 6006 },
+      '/p/.godot/gdharness-editor.log',
+      true,
+      false,
+      'win32',
+      null,
+      true,
+    ),
     [
       '-e',
       '--screen',
@@ -355,6 +369,11 @@ export function testRunArgumentsLeaveTheLocalDebuggerOff(): void {
   assert.deepEqual(
     [
       startedAs(
+        editorArguments('/p', { lsp: 1, dap: 2 }, '/log', true, false, 'win32', null, true)
+          .map((word) => `"${word}"`)
+          .join(' '),
+      ),
+      startedAs(
         editorArguments('/p', { lsp: 1, dap: 2 }, '/log', true, false, 'win32')
           .map((word) => `"${word}"`)
           .join(' '),
@@ -367,9 +386,10 @@ export function testRunArgumentsLeaveTheLocalDebuggerOff(): void {
       ),
     ],
     [
-      { hidden: true, silent: true, until: null },
-      { hidden: false, silent: false, until: null },
-      { hidden: false, silent: false, until: 4242 },
+      { hidden: true, silent: true, until: null, draws: true },
+      { hidden: true, silent: true, until: null, draws: false },
+      { hidden: false, silent: false, until: null, draws: false },
+      { hidden: false, silent: false, until: 4242, draws: false },
     ],
     'and a restart reads it back as hidden, and as held by the process it quits with',
   );
@@ -394,6 +414,7 @@ export function testRunArgumentsLeaveTheLocalDebuggerOff(): void {
       true,
       'win32',
       4242,
+      true,
     ).slice(-3),
     ['--', '--gdharness-hidden', '--gdharness-until=4242'],
   );

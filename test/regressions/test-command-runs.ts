@@ -1347,3 +1347,54 @@ export function testAFailedShareOfADealtSuiteIsTheOnlyOneRunAgain(): void {
     sweep(checkouts);
   }
 }
+
+/** Every run names its heaviest engine, and a run with a --memory-budget ends an engine past it. */
+export function testTheTestCommandNamesAnEnginesPeakAndEndsOneOverItsBudget(): void {
+  const engines = commandTestEngines();
+  if (engines === null) {
+    return;
+  }
+  const { project, slots, checkouts, test } = commandTestProject(engines.godotPath, engines.gdunit);
+  try {
+    const resultFile = join(checkouts, 'result.json');
+    const plain = test('tests/ok_test.gd', '--result', resultFile);
+    assert.equal(plain.status, 0, plain.said);
+    assert.match(
+      plain.said,
+      /^Peak memory: \d+\.\d\d GB \(engine \d+(?:, in res:\/\/tests\/ok_test\.gd)?\)\.$/m,
+      plain.said,
+    );
+    const [first] = readRunResult(resultFile).engines;
+    assert.ok((first?.peakBytes ?? 0) > 0, JSON.stringify(first));
+
+    writeTree(project, {
+      'tests/heavy_test.gd':
+        'extends GdUnitTestSuite\n\nfunc test_holds() -> void:\n\tvar held := PackedByteArray()\n\theld.resize(1_300_000_000)\n\tawait get_tree().create_timer(60.0).timeout\n',
+    });
+    const heavy = test('tests/heavy_test.gd', '--memory-budget', '1', '--result', resultFile);
+    assert.equal(heavy.status, 1, heavy.said);
+    assert.match(
+      heavy.said,
+      /^ {2}the engine held \d+\.\d\d GB of memory, past the --memory-budget of 1\.00 GB while running res:\/\/tests\/heavy_test\.gd > test_holds, so it was ended$/m,
+      heavy.said,
+    );
+    const ended = readRunResult(resultFile);
+    assert.ok(
+      ended.problems.some((problem) =>
+        /^engine \d+: the engine held .* --memory-budget of 1\.00 GB/.test(problem),
+      ),
+      JSON.stringify(ended.problems),
+    );
+    assert.deepEqual(
+      ended.engines.map((engine) => engine.peakSuite),
+      ['res://tests/heavy_test.gd'],
+    );
+    assert.ok(
+      ended.engines.every((engine) => (engine.peakBytes ?? 0) > 1024 ** 3),
+      JSON.stringify(ended.engines),
+    );
+    assert.deepEqual(leftInSlots(slots), [], 'every slot given back');
+  } finally {
+    sweep(project, slots, checkouts);
+  }
+}

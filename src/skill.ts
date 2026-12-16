@@ -179,6 +179,9 @@ otherwise. The headless engine runs the scene's scripts, so the answer puts back
 changed. It refuses a file where it cannot, such as a scene whose script does not compile. For
 those, open the editor (\`editor_launch\` with \`hidden: true\`) and ask again.
 
+A hidden editor is headless and draws nothing, so \`editor_capture\` refuses it. On Windows
+\`editor_launch\` with \`hidden: true\` and \`draws: true\` opens one with a renderer on its own desktop.
+
 A hidden editor quits after ${String(IDLE_CLOSE_MINUTES)} minutes with no call that uses it, and the next call
 that needs it opens it again. Set \`${IDLE_CLOSE_SETTING}\` in \`project.godot\` to change the
 minutes, or to 0 to keep it open. A game that is headless or on the hidden desktop is stopped after

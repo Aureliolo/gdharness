@@ -25,6 +25,8 @@ export interface CallInFlight {
   readonly tool: string;
   readonly op: string;
   readonly startedAt: number;
+  /** The call's projectPath, or null when it named none. */
+  readonly project?: string | null;
 }
 
 /**

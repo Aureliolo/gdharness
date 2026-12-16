@@ -27,7 +27,7 @@ import { errorCode, errorMessage } from './errors.js';
 import { type GodotBridge, getDefaultBridge } from './godot-bridge.js';
 import { GodotLocator } from './godot-path.js';
 import type { GodotProcess } from './godot-process.js';
-import { idleSettled, usesTheEditor, usesTheGame } from './idle-close.js';
+import { idleSettled, projectOfCall, usesTheEditorOf, usesTheGame } from './idle-close.js';
 import { EDITOR_PID_VARIABLE, envValue } from './launch.js';
 import { type CallInFlight, callsInFlight, writeLifecycle } from './lifecycle-log.js';
 import type { GodotLSPClient } from './lsp_client.js';
@@ -142,8 +142,8 @@ export class GodotServer {
    */
   readonly greetedEditors = new Set<number>();
 
-  private takeCall(tool: string): number {
-    if (usesTheEditor(tool)) {
+  private takeCall(tool: string, project: string | null): number {
+    if (usesTheEditorOf(tool, project, this.godotBridge.getStatus().projectPath)) {
       this.editorCallsTaken++;
     }
     this.noteGameUse(tool);
@@ -551,8 +551,14 @@ export class GodotServer {
                   this.logDebug(`Progress for ${spec.name} was not sent: ${errorMessage(error)}`);
                 });
             };
-      const call = this.takeCall(spec.name);
-      this.inFlight.set(call, { tool: spec.name, op: checked.op ?? '', startedAt: Date.now() });
+      const calledOn = projectOfCall(args);
+      const call = this.takeCall(spec.name, calledOn);
+      this.inFlight.set(call, {
+        tool: spec.name,
+        op: checked.op ?? '',
+        startedAt: Date.now(),
+        project: calledOn,
+      });
       const slotWaits: SlotWaits = { ms: 0, said: undefined };
       const notes = newCallNotes();
       try {
