@@ -8,6 +8,7 @@ import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { alive } from './alive.js';
 import type { EditorPorts } from './launch.js';
+import { isSameDirectory } from './paths.js';
 import { startTimesOf } from './process-children.js';
 import { isRecord } from './records.js';
 import { parseProjectGodot } from './resources.js';
@@ -52,8 +53,29 @@ export function usesTheGame(tool: string): boolean {
 }
 
 /** Whether a call to [param tool] uses the editor or its game, and so keeps a hidden editor open. */
-export function usesTheEditor(tool: string): boolean {
+function usesTheEditor(tool: string): boolean {
   return tool.startsWith('editor_') || tool.startsWith('runtime_');
+}
+
+/**
+ * Whether a call keeps the editor of [param editorProject] open: an editor or runtime call about that
+ * project, or one that names none. A call about another folder is that folder's editor's business.
+ */
+export function usesTheEditorOf(
+  tool: string,
+  callProject: string | null,
+  editorProject: string | undefined,
+): boolean {
+  if (!usesTheEditor(tool)) {
+    return false;
+  }
+  return callProject === null || editorProject === undefined || isSameDirectory(callProject, editorProject);
+}
+
+/** The project a call names, or null. */
+export function projectOfCall(args: Readonly<Record<string, unknown>>): string | null {
+  const named = args['projectPath'];
+  return typeof named === 'string' && named !== '' ? named : null;
 }
 
 /** Where the record lies in a project. Mirrors `IDLE_RECORD` in plugin.gd. */

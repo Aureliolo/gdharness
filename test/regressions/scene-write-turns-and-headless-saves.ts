@@ -296,7 +296,7 @@ export async function testAWholeFileWriteAnswersAtOnceWhereTheTargetRefusesAndSw
 
 /**
  * editor_capture shows what a @tool script draws only in the editor. runtime_capture never runs that
- * branch and a headless editor draws nothing, so on Windows a hidden editor on its own desktop is used.
+ * branch and a headless editor draws nothing, so on Windows a hidden editor opened with draws is used.
  */
 export async function testTheEditorsViewShowsWhatToolScriptsDrawThere(): Promise<void> {
   const godotPath = resolveGodotPath();
@@ -378,7 +378,12 @@ export async function testTheEditorsViewShowsWhatToolScriptsDrawThere(): Promise
         'current_scene="res://other.tscn"\n',
     );
     await server.initialize('editor-view');
-    const opened = await call('editor_launch', { op: 'open', projectPath: project, hidden: true });
+    const opened = await call('editor_launch', {
+      op: 'open',
+      projectPath: project,
+      hidden: true,
+      draws: true,
+    });
     assert.notEqual(get(opened.result, 'isError'), true, textOf(opened) ?? '');
     let status: unknown = null;
     for (let waited = 0; waited < 180_000; waited += 500) {
@@ -420,7 +425,7 @@ export async function testTheEditorsViewShowsWhatToolScriptsDrawThere(): Promise
       assert.equal(get(captured.result, 'isError'), true, textOf(captured) ?? '');
       assert.match(
         textOf(captured) ?? '',
-        /^The editor answered editor_capture with an error: This editor runs headless, so it draws nothing to capture\. Use a visible editor, or a hidden one on Windows\.$/,
+        /^The editor answered editor_capture with an error: editor_capture needs an editor that draws, and this one runs headless\. Use a visible editor\.$/,
         textOf(captured) ?? '',
       );
       return;

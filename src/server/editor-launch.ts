@@ -146,22 +146,25 @@ async function restartWithTheStartItHad(
   // Read whatever the call says, since the process the editor saves and quits at is on its
   // command line only, and an editor opened to end with a session keeps ending with it.
   let until: number | null = null;
+  let draws = args['draws'] === true;
   if (mine) {
     const read = await howTheEditorWasStarted(server, args, before);
     if ('refusal' in read) {
       return read.refusal;
     }
-    ({ hidden, silent, until } = read);
+    ({ hidden, silent, until, draws } = read);
   }
 
-  return await restartUnlessSilentIsRefused(server, args, before, { mine, hidden, silent, until });
+  return await restartUnlessSilentIsRefused(server, args, before, { mine, hidden, silent, until, draws });
 }
 
 async function howTheEditorWasStarted(
   server: GodotServer,
   args: OperationParams,
   before: ReturnType<GodotBridge['getStatus']>,
-): Promise<{ hidden: boolean; silent: boolean; until: number | null } | { refusal: ToolResponse }> {
+): Promise<
+  { hidden: boolean; silent: boolean; until: number | null; draws: boolean } | { refusal: ToolResponse }
+> {
   const was = before.editorPid === undefined ? null : await runningAs(before.editorPid);
   if (was?.kind === 'commandLine') {
     const as = startedAs(was.text);
@@ -169,10 +172,16 @@ async function howTheEditorWasStarted(
       hidden: typeof args['hidden'] === 'boolean' ? args['hidden'] : as.hidden,
       silent: typeof args['silent'] === 'boolean' ? args['silent'] : as.silent,
       until: as.until,
+      draws: typeof args['draws'] === 'boolean' ? args['draws'] : as.draws,
     };
   }
   if (typeof args['hidden'] === 'boolean') {
-    return { hidden: args['hidden'], silent: resolveSilent(args['silent']), until: null };
+    return {
+      hidden: args['hidden'],
+      silent: resolveSilent(args['silent']),
+      until: null,
+      draws: args['draws'] === true,
+    };
   }
   const why = was === null ? 'the operating system would not say' : (was.unread ?? 'it gave no command line');
   return {
@@ -192,6 +201,7 @@ async function restartUnlessSilentIsRefused(
     readonly hidden: boolean;
     readonly silent: boolean;
     readonly until: number | null;
+    readonly draws: boolean;
   },
 ): Promise<ToolResponse> {
   if (plan.hidden && args['silent'] === false) {
@@ -208,12 +218,13 @@ async function restartAndWait(
     readonly hidden: boolean;
     readonly silent: boolean;
     readonly until: number | null;
+    readonly draws: boolean;
   },
 ): Promise<ToolResponse> {
-  const { mine, hidden, silent, until } = plan;
+  const { mine, hidden, silent, until, draws } = plan;
   const settingsBefore = settingKeysOf(before.projectPath);
   const asked = mine
-    ? await startItAgain(server, before.projectPath ?? '', before.editorPid, { hidden, silent, until })
+    ? await startItAgain(server, before.projectPath ?? '', before.editorPid, { hidden, silent, until, draws })
     : await handleViaBridge(server, 'restart_editor', {});
   if (asked.isError === true) {
     return asked;
@@ -562,6 +573,11 @@ async function launchInTurn(
   if (args['hidden'] === true && args['silent'] === false) {
     return server.createErrorResponse(HIDDEN_WITH_SOUND, [HIDDEN_WITH_SOUND_FIX]);
   }
+  if (args['draws'] === true && args['hidden'] !== true) {
+    return server.createErrorResponse('draws is for a hidden editor, so it needs hidden: true.', [
+      'Pass hidden: true with draws: true, or leave draws out',
+    ]);
+  }
   const before = settingKeysOf(project.path);
   // Read before the launch settles it, so the answer can say this open finished something
   // rather than started something.
@@ -570,6 +586,7 @@ async function launchInTurn(
     hidden: args['hidden'] === true,
     silent: resolveSilent(args['silent']),
     until: null,
+    draws: args['draws'] === true,
   });
   if (opened.error !== null) {
     return server.createErrorResponse(`Could not start the editor: ${opened.error}`);

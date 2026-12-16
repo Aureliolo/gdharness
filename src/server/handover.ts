@@ -5,7 +5,7 @@ import { alive } from '../alive.js';
 import type { ToolResponse } from '../answer-json.js';
 import { announceBridge, announcementPath, readAnnouncement } from '../bridge-announce.js';
 import { errorMessage } from '../errors.js';
-import { usesTheEditor } from '../idle-close.js';
+import { usesTheEditorOf } from '../idle-close.js';
 import { waitFromEnv } from '../launch.js';
 import type { GodotServer } from '../server.js';
 import { SERVER_VERSION } from '../server-version.js';
@@ -150,7 +150,10 @@ export function stopTryingTheBridge(server: GodotServer): void {
 /** A hidden editor counts idle minutes from what it last heard, and calls to other tools never reach it. */
 export function tellTheEditorItIsInUse(server: GodotServer): void {
   const tell = setInterval(() => {
-    const inUse = [...server.inFlight.values()].some((call) => usesTheEditor(call.tool));
+    const editorProject = server.godotBridge.getStatus().projectPath;
+    const inUse = [...server.inFlight.values()].some((call) =>
+      usesTheEditorOf(call.tool, call.project ?? null, editorProject),
+    );
     if (server.editorCallsTaken === server.handover.callsToldOf && !inUse) {
       return;
     }

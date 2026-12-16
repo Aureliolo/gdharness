@@ -20,7 +20,7 @@ import { editorOpenOptionsOf, editorRestartTimeoutMs, openTheEditor } from '../.
 import { greetingFaults, withoutTrailingSeparator } from '../../src/godot-bridge.js';
 import { runImport } from '../../src/headless.js';
 import { EDITOR_ANSWERS } from '../../src/headless-operations.js';
-import { idleClosed, idleSettled, portsIn } from '../../src/idle-close.js';
+import { idleClosed, idleSettled, portsIn, usesTheEditorOf } from '../../src/idle-close.js';
 import { freePort } from '../../src/ports.js';
 import { VERSION_MARKER } from '../../src/project-scan.js';
 import { noteRestartBegun, restartNotePath } from '../../src/restart-note.js';
@@ -1202,7 +1202,7 @@ export function testEditorOpenOptionsRefuseEachMisuse(): void {
       assert.throws(() => editorOpenOptionsOf(args, project), message, args.join(' '));
     }
     const hidden = editorOpenOptionsOf(['open', '--hidden'], project);
-    assert.deepEqual(hidden.start, { hidden: true, silent: true, until: null });
+    assert.deepEqual(hidden.start, { hidden: true, silent: true, until: null, draws: false });
     assert.equal(hidden.projectPath, project);
   } finally {
     sweep(project);
@@ -2830,5 +2830,55 @@ async function theEditorFinishesScanningAndEachSceneKeptItsAdds(
         `${scene} holds ${name}: ${saved}`,
       );
     }
+  }
+}
+
+/**
+ * Only a call about the editor's own project keeps a hidden editor open. Another folder's calls,
+ * such as a game of a worktree, did, and held an editor open all day.
+ */
+export function testOnlyACallOnTheEditorsProjectKeepsItOpen(): void {
+  const own = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-own-'));
+  const other = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-other-'));
+  try {
+    assert.equal(usesTheEditorOf('editor_status', own, own), true, 'its own project');
+    assert.equal(
+      usesTheEditorOf('runtime_inspect', `${own}/`, own),
+      true,
+      'its own project, spelt otherwise',
+    );
+    assert.equal(usesTheEditorOf('runtime_inspect', other, own), false, 'another folder');
+    assert.equal(usesTheEditorOf('editor_run', null, own), true, 'a call naming no project');
+    assert.equal(usesTheEditorOf('project_info', own, own), false, 'a tool that never asks the editor');
+  } finally {
+    sweep(own);
+    sweep(other);
+  }
+}
+
+/** A hidden editor with no renderer says how to get one, and --draws needs --hidden. */
+export function testAHeadlessHiddenEditorRefusesACaptureNamingTheCall(): void {
+  const addon = readFileSync(
+    join(
+      import.meta.dirname,
+      '..',
+      '..',
+      'src',
+      'godot',
+      'addons',
+      'gdharness_editor',
+      'tools',
+      'view_tools.gd',
+    ),
+    'utf8',
+  );
+  assert.match(addon, /editor_launch open with hidden: true and draws: true/);
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-draws-'));
+  try {
+    writeFileSync(join(project, 'project.godot'), 'config_version=5\n');
+    assert.throws(() => editorOpenOptionsOf(['open', '--draws'], project), /--draws is for a hidden editor/);
+    assert.equal(editorOpenOptionsOf(['open', '--hidden', '--draws'], project).start.draws, true);
+  } finally {
+    sweep(project);
   }
 }

@@ -996,7 +996,7 @@ Usage:
                                      port named, else GDHARNESS_LSP_PORT, else the one each
                                      editor of the project records, else 6005. Waits S seconds
                                      (20) for one serving this project. Exit 1 when none does.
-  gdharness editor open [project] [--hidden] [--silent] [--until PID]
+  gdharness editor open [project] [--hidden [--draws]] [--silent] [--until PID]
                                      Open the project's editor as editor_launch open does, unless
                                      one is running. --until PID: the editor saves and quits once
                                      that process has gone. Exit 1 when it could not be opened.
