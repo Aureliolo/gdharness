@@ -10,8 +10,7 @@
  * needs no narrowing.
  */
 type ToolResponseContent =
-  | { type: 'text'; text: string }
-  | { type: 'image'; data: string; mimeType: string; text?: never };
+  { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string; text?: never };
 
 /**
  * What every tool handler returns. `isError` marks a handled failure. A type, not an interface, to

@@ -664,8 +664,7 @@ function afterHeader(text: string, from: number): number {
 }
 
 type NoStop =
-  | { readonly kind: 'declaration' | 'else' }
-  | { readonly kind: 'continuation'; readonly of: number };
+  { readonly kind: 'declaration' | 'else' } | { readonly kind: 'continuation'; readonly of: number };
 
 /**
  * Per zero-based line, the line of the statement it continues, or null where it continues none. A lambda inside

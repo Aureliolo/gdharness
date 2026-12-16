@@ -31,13 +31,7 @@ import {
 import type { IgnoredText, ProjectText } from './project-scan.js';
 
 export type EditKind =
-  | 'declaration'
-  | 'code'
-  | 'doc link'
-  | 'scene property'
-  | 'scene connection'
-  | 'resource class'
-  | 'path';
+  'declaration' | 'code' | 'doc link' | 'scene property' | 'scene connection' | 'resource class' | 'path';
 
 export interface Edit {
   readonly file: string;

@@ -41,8 +41,7 @@ const RESOURCE_TEMPLATES = [
 export const RESOURCE_COUNT = STATIC_RESOURCES.length + RESOURCE_TEMPLATES.length;
 
 type ParsedGodotUri =
-  | { kind: 'project-info' }
-  | { kind: 'scene' | 'script' | 'resource'; resourcePath: string };
+  { kind: 'project-info' } | { kind: 'scene' | 'script' | 'resource'; resourcePath: string };
 
 function ensureProjectPath(getProjectPath: () => string | null): string {
   const projectPath = getProjectPath();

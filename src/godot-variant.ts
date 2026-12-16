@@ -7,13 +7,7 @@
 import { errorMessage } from './errors.js';
 
 export type GodotValue =
-  | null
-  | boolean
-  | number
-  | string
-  | readonly GodotValue[]
-  | GodotDictionary
-  | GodotOther;
+  null | boolean | number | string | readonly GodotValue[] | GodotDictionary | GodotOther;
 
 interface GodotDictionary {
   readonly kind: 'dictionary';
