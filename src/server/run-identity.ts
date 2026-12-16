@@ -343,7 +343,7 @@ export function heldByAnotherServer(record: RunRecord): boolean {
 
 /** A note keeps the pid of an ended game and Windows reuses the number, so an ended game names nothing. */
 export function anotherServersGameGoing(record: RunRecord): boolean {
-  return heldByAnotherServer(record) && record.endedAt === undefined && alive(record.pid);
+  return record.endedAt === undefined && heldByAnotherServer(record) && alive(record.pid);
 }
 
 /** The note of a live other server's game among those under [param pids]. The tree is read once. */
@@ -361,12 +361,31 @@ async function recordOfAnotherServersGame(pids: readonly number[]): Promise<RunR
   if (direct !== undefined) {
     return direct;
   }
+  // A process keeps its ancestors for its life, and walking the process table costs a query per call.
+  const asked = `${pids.join(',')}|${going.map((one) => one.pid).join(',')}`;
+  const clearAt = notDescendants.get(asked);
+  if (clearAt !== undefined && Date.now() - clearAt < DESCENDANT_CLEAR_FOR_MS) {
+    return null;
+  }
   const tree = await processTree();
   if (tree === undefined) {
     return null;
   }
-  return going.find((one) => pids.some((pid) => ancestorsIn(tree, pid, one.pid).includes(one.pid))) ?? null;
+  const found =
+    going.find((one) => pids.some((pid) => ancestorsIn(tree, pid, one.pid).includes(one.pid))) ?? null;
+  if (found === null) {
+    if (notDescendants.size >= 64) {
+      notDescendants.clear();
+    }
+    notDescendants.set(asked, Date.now());
+  }
+  return found;
 }
+
+const DESCENDANT_CLEAR_FOR_MS = 60_000;
+
+/** The pids asked about and the other servers' games going then, each with when the process tree last showed no descent. */
+const notDescendants = new Map<string, number>();
 
 export async function refusedForAnotherServersGame(
   server: GodotServer,

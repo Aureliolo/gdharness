@@ -7,7 +7,7 @@
 
 import { createHash } from 'node:crypto';
 import { mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { errorCode, errorMessage } from './errors.js';
 import { isSameDirectory, realAsFarAsItExists } from './paths.js';
 import { type CommandLineRead, readCommandLine, startTimesOf } from './process-children.js';
@@ -339,25 +339,103 @@ export function readRunRecord(
   return null;
 }
 
-export function everyRunRecord(directories: readonly string[] = runtimeDirectories()): RunRecord[] {
-  const found: RunRecord[] = [];
-  for (const directory of directories) {
-    let entries: string[];
-    try {
-      entries = readdirSync(join(directory, 'runs'));
-    } catch {
-      continue;
+interface NotesRead {
+  readonly directoryMtimeMs: number;
+  readonly records: readonly RunRecord[];
+}
+
+interface NoteRead {
+  readonly mtimeMs: number;
+  readonly size: number;
+  readonly record: RunRecord | null;
+}
+
+/** The runs folder is shared by every session and grows without bound, so a whole read per call cost seconds. */
+const notesOf = new Map<string, NotesRead>();
+const noteReads = new Map<string, NoteRead>();
+
+/**
+ * A folder untouched for this long before it was read has not changed since, because notes are written
+ * by renaming a file into place and that moves the folder's time. A closer time could hide a write
+ * landing in the same clock tick as the read.
+ */
+const QUIET_BEFORE_READ_MS = 2_000;
+
+function noteSignature(path: string): { mtimeMs: number; size: number } | null {
+  try {
+    const { mtimeMs, size } = statSync(path);
+    return { mtimeMs, size };
+  } catch {
+    return null;
+  }
+}
+
+/** The note at [param path], parsed again only when its size or time moved since it was last read. */
+function noteAt(path: string, readAt: number): RunRecord | null {
+  const signature = noteSignature(path);
+  if (signature === null) {
+    return null;
+  }
+  let read = noteReads.get(path);
+  if (read?.mtimeMs !== signature.mtimeMs || read.size !== signature.size) {
+    read = { ...signature, record: recordAt(path) };
+    if (signature.mtimeMs < readAt - QUIET_BEFORE_READ_MS) {
+      noteReads.set(path, read);
+    } else {
+      noteReads.delete(path);
     }
-    for (const entry of entries) {
-      if (entry.startsWith('note-') && entry.endsWith('.json')) {
-        const record = recordAt(join(directory, 'runs', entry));
-        if (record !== null) {
-          found.push(record);
-        }
+  }
+  return read.record;
+}
+
+function recordsIn(directory: string): readonly RunRecord[] {
+  const runs = join(directory, 'runs');
+  const directoryMtimeMs = noteSignature(runs)?.mtimeMs;
+  const known = notesOf.get(runs);
+  if (directoryMtimeMs !== undefined && known?.directoryMtimeMs === directoryMtimeMs) {
+    return known.records;
+  }
+  const readAt = Date.now();
+  let entries: string[];
+  try {
+    entries = readdirSync(runs);
+  } catch {
+    notesOf.delete(runs);
+    return [];
+  }
+  const records: RunRecord[] = [];
+  const listed = new Set<string>();
+  for (const entry of entries) {
+    if (entry.startsWith('note-') && entry.endsWith('.json')) {
+      const path = join(runs, entry);
+      listed.add(path);
+      const record = noteAt(path, readAt);
+      if (record !== null) {
+        records.push(record);
       }
     }
   }
-  return found.toSorted((one, other) => other.startedAt - one.startedAt);
+  forgetNotesNotIn(runs, listed);
+  if (directoryMtimeMs !== undefined && directoryMtimeMs < readAt - QUIET_BEFORE_READ_MS) {
+    notesOf.set(runs, { directoryMtimeMs, records });
+  } else {
+    notesOf.delete(runs);
+  }
+  return records;
+}
+
+function forgetNotesNotIn(runs: string, listed: ReadonlySet<string>): void {
+  for (const path of noteReads.keys()) {
+    if (dirname(path) === runs && !listed.has(path)) {
+      noteReads.delete(path);
+    }
+  }
+}
+
+export function everyRunRecord(directories: readonly string[] = runtimeDirectories()): RunRecord[] {
+  return directories
+    .flatMap((directory) => recordsIn(directory))
+    .toSorted((one, other) => other.startedAt - one.startedAt);
 }
 
 function recordAt(path: string): RunRecord | null {

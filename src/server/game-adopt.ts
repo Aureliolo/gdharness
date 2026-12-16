@@ -360,9 +360,9 @@ export async function adoptRecordedRuns(server: GodotServer): Promise<void> {
   for (const record of everyRunRecord()) {
     if (
       server.runs.some((held) => held.transcript === record.transcript) ||
-      !(couldBeOurs(server, record.projectPath) || couldBeOurs(server, record.servedBy ?? '')) ||
-      heldByAnotherServer(record) ||
       !alive(record.pid) ||
+      heldByAnotherServer(record) ||
+      !(couldBeOurs(server, record.projectPath) || couldBeOurs(server, record.servedBy ?? '')) ||
       !(await couldStillBeTheRecordedRun(record))
     ) {
       continue;
