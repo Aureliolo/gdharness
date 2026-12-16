@@ -954,10 +954,10 @@ Usage:
                                      leaves it out
   gdharness classes [project]        Rebuild .godot/global_script_class_cache.cfg from disk
   gdharness test [project] [suite ...] [--engines N] [--slots DIR] [--slot-count N]
-                 [--silence S] [--deadline S] [--memory-budget GB] [--tests DIR] [--changed-only] [--reach-also PATH]
-                 [--whole-tree] [--import] [--godot PATH] [--godot-version V] [--cores N]
+                 [--silence S] [--deadline S] [--memory-budget GB] [--tests DIR] [--changed-only]
+                 [--reach-also PATH] [--whole-tree] [--import] [--godot PATH] [--godot-version V]
                  [--order reversed|named|SEED] [--print-output] [--verbose] [--engine-arg ARG ...]
-                 [--keep-slower-than S] [--result FILE] [--times FILE] [--runner]
+                 [--cores N] [--keep-slower-than S] [--result FILE] [--times FILE] [--runner]
                                      Run the project's gdUnit4 suites over several engines and
                                      judge every line they print: exit 1 on a failing case, an
                                      engine error no case declared, a case that never finished
@@ -966,16 +966,16 @@ Usage:
                                      suites that passed on exactly the files their engine loaded,
                                      all unchanged, and still compiles every script. --whole-tree
                                      names each script that makes suites depend on every file,
-                                     with the line, and runs nothing. --print-output
-                                     prints what every engine printed, for a
-                                     benchmark run by hand. --verbose starts every engine verbose,
-                                     so a leak at exit is named. --engine-arg gives every engine
-                                     one entry of project_test's engineArgs, so --time-scale 20
-                                     is two. --memory-budget ends an engine holding more private
-                                     memory than GB gigabytes. Every run names the peak. --keep-slower-than keeps the log of each engine
-                                     that ran a case past S seconds, in a passing run too, and
-                                     names it in the result as slowCases. --result writes the
-                                     outcome, each
+                                     with the line, and runs nothing. --print-output prints what
+                                     every engine printed, for a benchmark run by hand. --verbose
+                                     starts every engine verbose, so a leak at exit is named.
+                                     --engine-arg gives every engine one entry of project_test's
+                                     engineArgs, so --time-scale 20 is two. Every run names the
+                                     engine that held the most private memory. --memory-budget
+                                     ends an engine holding more than GB gigabytes of it.
+                                     --keep-slower-than keeps the log of each engine that ran a
+                                     case past S seconds, in a passing run too, and names it in
+                                     the result as slowCases. --result writes the outcome, each
                                      suite's time and every problem as JSON. --times
                                      deals by and records into FILE instead of the project's own
                                      times. --runner prints the shipped runner's path.
