@@ -1098,11 +1098,12 @@ export function exitNamed(code: number): string {
 
 /**
  * What is wrong with the cases dealt by rows, judged over every engine that held one: each row
- * printed by exactly one engine, from 0 to the last found. Not judged in each engine, since one dealt
+ * printed by exactly one engine, from 0 to the last found, or kept as passed by an earlier run (`kept`, by `suite > case`). Not judged in each engine, since one dealt
  * rows the case has lost rightly runs none, and only once every engine closed its suite.
  */
 export function rowsAcross(
   engines: ReadonlyArray<{ readonly handed: readonly HandedSuite[]; readonly printed: RunPrinted }>,
+  kept: ReadonlyMap<string, readonly number[]> = new Map(),
 ): { readonly suite: string; readonly fault: string }[] {
   const dealtOut = new Map<string, DealtRows>();
   for (const { handed, printed } of engines) {
@@ -1116,7 +1117,7 @@ export function rowsAcross(
     }
   }
   return [...dealtOut].flatMap(([key, dealt]) =>
-    dealtRowFaults(key, dealt).map((fault) => ({ suite: dealt.path, fault })),
+    dealtRowFaults(key, dealt, kept.get(key) ?? []).map((fault) => ({ suite: dealt.path, fault })),
   );
 }
 
@@ -1184,13 +1185,17 @@ function rowGaps(
   return Array.from({ length: top + 1 }, (_, row) => row).filter((row) => !counts.has(row));
 }
 
-function dealtRowFaults(key: string, { path, func, holders }: DealtRows): string[] {
+function dealtRowFaults(key: string, { path, func, holders }: DealtRows, kept: readonly number[]): string[] {
   const suites = holders.map((printed) => printed.suites.get(path));
   if (suites.some((suite) => suite?.closed === null || suite?.closed === undefined)) {
     return [];
   }
   const counts = enginesPerRow(suites, func);
   const engineCount = String(holders.length);
+  // Rows an earlier run kept are left out of every engine, and count as run once.
+  for (const row of kept) {
+    counts.set(row, (counts.get(row) ?? 0) + 1);
+  }
   if (counts.size === 0) {
     return [`${key} ran in none of the ${engineCount} engines its rows were dealt to`];
   }

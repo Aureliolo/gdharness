@@ -11,7 +11,7 @@ import { Refusal } from './errors.js';
 import { type ClassBody, codeOf, shapeOf } from './gdscript-source.js';
 import { isRecord } from './records.js';
 import { parseProjectGodot } from './resources.js';
-import type { HandedSuite, RowShare, RunPrinted } from './suite-judge.js';
+import { type HandedSuite, type RowShare, type RunPrinted, rowsNow } from './suite-judge.js';
 import { writeWhole, writeWholeAsync } from './whole-file.js';
 
 const SUITE_BASE = 'GdUnitTestSuite';
@@ -55,6 +55,8 @@ export interface DeclaredSuite {
    */
   readonly together: boolean;
   readonly accessible: boolean;
+  /** The rows of a case dealt by rows that an earlier run kept as passed, so this run leaves them out. */
+  readonly keptRows?: Readonly<Record<string, readonly number[]>>;
 }
 
 interface ReadScript {
@@ -436,16 +438,27 @@ export async function writeJsonAsync(file: string, value: unknown): Promise<bool
 export function timesAfter(
   times: SuiteTimes,
   suites: readonly DeclaredSuite[],
-  runs: ReadonlyArray<{ readonly printed: RunPrinted }>,
+  runs: ReadonlyArray<{
+    readonly printed: RunPrinted;
+    readonly plan?: { readonly suites: readonly HandedSuite[] };
+  }>,
   now: (path: string) => DeclaredSuite | null,
   cutShort: ReadonlySet<string> = new Set(),
 ): Record<string, SuiteTime> {
   const next = timesStillDeclared(times, now);
   const declared = new Map(suites.map((suite) => [suite.path, suite]));
+  const found = new Map(
+    runs.flatMap(({ plan, printed }) =>
+      plan === undefined
+        ? []
+        : rowsNow(plan.suites, printed).map(({ suite, func, count }) => [`${suite}:${func}`, count]),
+    ),
+  );
   for (const [path, entry] of timesMeasured(runs, declared)) {
-    next[path] = suiteTimeAfter(times[path], declared.get(path)?.cases ?? [], entry, (func) =>
-      cutShort.has(`${path}:${func}`),
-    );
+    next[path] = suiteTimeAfter(times[path], declared.get(path)?.cases ?? [], entry, (func) => ({
+      cutShort: cutShort.has(`${path}:${func}`),
+      found: found.get(`${path}:${func}`),
+    }));
   }
   return next;
 }
@@ -532,7 +545,7 @@ function caseTimeAfter(
   func: string,
   before: SuiteTime | undefined,
   entry: Measured,
-  cutShort: boolean,
+  ended: RowsEnded,
 ): { readonly keptRows: readonly number[] | undefined; readonly seconds: number | undefined } {
   const measuredRows = entry.rows.get(func);
   // A case that ran and printed no row is not parameterised now, so its old rows would deal it out to engines that run nothing.
@@ -541,7 +554,7 @@ function caseTimeAfter(
       ? entry.cases.has(func)
         ? undefined
         : before?.rows?.[func]
-      : rowsAfter(before?.rows?.[func], measuredRows, cutShort);
+      : rowsAfter(before?.rows?.[func], measuredRows, ended);
   const seconds =
     measuredRows === undefined || keptRows === undefined
       ? (entry.cases.get(func) ?? before?.cases[func])
@@ -553,12 +566,12 @@ function suiteTimeAfter(
   before: SuiteTime | undefined,
   declaredCases: readonly string[],
   entry: Measured,
-  cutShort: (func: string) => boolean,
+  ended: (func: string) => RowsEnded,
 ): SuiteTime {
   const cases: Record<string, number> = {};
   const rows: Record<string, number[]> = {};
   for (const func of declaredCases) {
-    const { keptRows, seconds } = caseTimeAfter(func, before, entry, cutShort(func));
+    const { keptRows, seconds } = caseTimeAfter(func, before, entry, ended(func));
     if (keptRows !== undefined) {
       rows[func] = keptRows.map(round);
     }
@@ -574,19 +587,26 @@ function suiteTimeAfter(
   };
 }
 
+/** How an engine holding a case's rows ended: stopped early, and the row count one that closed found. */
+interface RowsEnded {
+  readonly cutShort: boolean;
+  readonly found: number | undefined;
+}
+
 /**
- * A case's row times after a run that printed [param measured] of its rows. When [param cutShort],
- * an engine stopped early, so printed rows replace their old times and the rest keep theirs: the
- * rows never reached may be the last ones, which cannot be told from a case that shrank.
+ * A case's row times after a run that printed [param measured] of its rows. When cut short, an
+ * engine stopped early, so printed rows replace their old times and the rest keep theirs: the rows
+ * never reached may be the last ones, which cannot be told from a case that shrank, unless another
+ * engine closed and found the count.
  */
 function rowsAfter(
   before: readonly number[] | undefined,
   measured: ReadonlyMap<number, number>,
-  cutShort: boolean,
+  { cutShort, found }: RowsEnded,
 ): number[] {
   const count = Math.max(...measured.keys()) + 1;
   const whole = !cutShort && measured.size === count;
-  const length = whole ? count : Math.max(count, before?.length ?? 0);
+  const length = found ?? (whole ? count : Math.max(count, before?.length ?? 0));
   return Array.from({ length }, (_, row) => measured.get(row) ?? before?.[row] ?? 0);
 }
 
@@ -613,7 +633,8 @@ export function splitPastFor(suites: readonly DeclaredSuite[], times: SuiteTimes
 export interface Unit {
   readonly suite: string;
   readonly cases: readonly string[];
-  readonly row?: { readonly index: number; readonly rest: boolean };
+  /** `kept` rides on the unit taking the rest: the rows it must leave out besides those dealt to other engines. */
+  readonly row?: { readonly index: number; readonly rest: boolean; readonly kept?: readonly number[] };
   readonly cost: number;
   /** What a case unit's cost holds of its suite's set-up, which one engine pays once however many of the suite's units it runs. */
   readonly around?: number;
@@ -679,12 +700,34 @@ export function unitsOf(
       accessible: suite.accessible,
       headless: suite.headless,
     };
-    if (suite.windowed || suite.together || whole <= splitPast) {
+    const keptRows = suite.keptRows ?? {};
+    const hasKept = Object.keys(keptRows).length > 0;
+    if (suite.windowed || suite.together || (whole <= splitPast && !hasKept)) {
       return [wholly];
     }
     const units = suite.cases.flatMap((func): Unit[] => {
       const rows = time?.rows?.[func] ?? [];
-      if (rows.length < 2 || around + costOf(func) <= splitPast) {
+      const kept = keptRows[func] ?? [];
+      if (kept.length > 0) {
+        // Past the last row timed, since the engine taking the rest runs whatever no other was dealt.
+        const left = Array.from(
+          { length: Math.max(rows.length, ...kept.map((row) => row + 1)) },
+          (_, row) => row,
+        ).filter((row) => !kept.includes(row));
+        const last = left.at(-1) ?? Math.max(rows.length, ...kept.map((row) => row + 1));
+        return (left.length > 0 ? left : [last]).map((index) => ({
+          suite: suite.path,
+          cases: [func],
+          row: { index, rest: index === last, ...(index === last ? { kept } : {}) },
+          cost: around + (rows[index] ?? costOf(func)),
+          around,
+          timed: rows.length > 0,
+          windowed: false,
+          accessible: false,
+          headless: suite.headless,
+        }));
+      }
+      if (rows.length < 2 || (around + costOf(func) <= splitPast && !hasKept)) {
         return [
           {
             suite: suite.path,
@@ -710,7 +753,7 @@ export function unitsOf(
         headless: suite.headless,
       }));
     });
-    return units.length < 2 ? [wholly] : units;
+    return units.length < 2 && !hasKept ? [wholly] : units;
   });
 }
 
@@ -1174,14 +1217,19 @@ function planOf(
     for (const func of cases) {
       const mine = rowsOf(bin, path, func);
       const dealtOut = rowsOf(all, path, func);
-      if (mine.length === 0 || mine.length === dealtOut.length) {
+      const kept = bin.flatMap((unit) =>
+        unit.suite === path && unit.cases[0] === func ? (unit.row?.kept ?? []) : [],
+      );
+      if (mine.length === 0 || (mine.length === dealtOut.length && kept.length === 0)) {
         continue;
       }
       const rest = bin.some(
         (unit) => unit.suite === path && unit.cases[0] === func && unit.row?.rest === true,
       );
       shares[func] = rest
-        ? { besides: dealtOut.filter((row) => !mine.includes(row)).toSorted((a, b) => a - b) }
+        ? {
+            besides: [...dealtOut.filter((row) => !mine.includes(row)), ...kept].toSorted((a, b) => a - b),
+          }
         : { only: mine.toSorted((a, b) => a - b) };
     }
     return shares;
