@@ -550,8 +550,8 @@ jobs:
     # what every other line here is held to.
     env:
       # renovate: datasource=github-release-attachments depName=modelcontextprotocol/registry versioning=regex:^v(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)$
-      MCP_PUBLISHER_TAG: v1.8.30
-      MCP_PUBLISHER_SHA256: a0d546ee7d174b8c47465be5053df11992faf805cc13fb76720cb5c7b446247f
+      MCP_PUBLISHER_TAG: v1.8.33
+      MCP_PUBLISHER_SHA256: 826bc9bcb14468966d32860c3009b1f47457ada2a07315d33e7a48efebb423d2
 
     steps:
       - name: Checkout
