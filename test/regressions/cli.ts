@@ -78,6 +78,7 @@ import { withHome } from '../support/cli-home.js';
 import { asArray, asObject, get, text } from '../support/json.js';
 import { isRecord, parseTextContent, textOf } from '../support/json-rpc.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
+import { standInEngine } from '../support/regression/playing-editor.js';
 import { resolveGodotPath } from '../support/regression/scene-projects.js';
 import { withStdioServer } from '../support/regression/stdio-server.js';
 import { delay } from '../support/regression/waiting.js';
@@ -2402,4 +2403,54 @@ export function testAnUpgradeRestartsOnlyAnEditorThatIsOpen(): void {
     editorUpgradeNote(false, null),
     /^ {2}1\. An editor of this project that is open is still running/,
   );
+}
+
+/**
+ * An upgrade that leaves the addons the same code, with the plugins on and the runtime entry already
+ * written, starts no engine. Run on a stand-in that refuses every operation, so any engine step fails
+ * the upgrade. Changed addon code still rebuilds the class list.
+ */
+export function testAnUpgradeOfUnchangedAddonsStartsNoEngine(): void {
+  const projectDir = mkdtempSync(join(tmpdir(), 'gdharness-same-upgrade-'));
+  const cli = (): { status: number | null; output: string } => {
+    const run = spawnSyncHidden(process.execPath, ['build/cli.js', 'upgrade', projectDir], {
+      encoding: 'utf8',
+      timeout: 120000,
+      env: { ...withHome(process.env, join(projectDir, '.home')), GODOT_PATH: standInEngine() },
+    });
+    return { status: run.status, output: `${run.stdout}${run.stderr}` };
+  };
+  try {
+    writeFileSync(
+      join(projectDir, 'project.godot'),
+      [
+        'config_version=5',
+        '',
+        '[application]',
+        'config/name="Same"',
+        '',
+        '[autoload]',
+        `${RUNTIME_AUTOLOAD.name}="res://${RUNTIME_AUTOLOAD.path}"`,
+        '',
+        '[editor_plugins]',
+        'enabled=PackedStringArray("res://addons/gdharness_editor/plugin.cfg", "res://addons/auto_reload/plugin.cfg")',
+        '',
+      ].join('\n'),
+    );
+    installAddons(projectDir);
+    const same = cli();
+    assert.equal(same.status, 0, `no engine step runs: ${same.output}`);
+    assert.match(same.output, /class list: left as it was, since the addons are the same code/, same.output);
+    assert.equal(loaderState(projectDir), 'current', 'the loader is still written');
+
+    // Disarmed by hand: an addon file that differs from the shipped one rebuilds the class list, which
+    // the stand-in refuses.
+    const plugin = join(projectDir, 'addons', 'gdharness_editor', 'plugin.cfg');
+    writeFileSync(plugin, `${readFileSync(plugin, 'utf8')}\n; edited\n`);
+    const changed = cli();
+    assert.notEqual(changed.status, 0, `changed code asks the engine: ${changed.output}`);
+    assert.match(changed.output, /rebuilding the class list/, changed.output);
+  } finally {
+    sweep(projectDir);
+  }
 }
