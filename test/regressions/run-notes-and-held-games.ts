@@ -24,6 +24,7 @@ import type { RunRecord } from '../../src/run-record.js';
 import {
   amendRunRecord,
   clearRunRecord,
+  everyRunRecord,
   openTranscript,
   profileMarkPath,
   profilePath,
@@ -917,6 +918,51 @@ export function testRunNotesAreKeptPerProject(): void {
     clearRunRecord(bench);
     assert.equal(readRunRecord(bench), null, 'clearing the bench takes its note away');
     assert.equal(readRunRecord(shop)?.pid, 22520, 'and leaves the shop run');
+  } finally {
+    if (had === undefined) {
+      delete process.env['GDHARNESS_RUNTIME_DIR'];
+    } else {
+      process.env['GDHARNESS_RUNTIME_DIR'] = had;
+    }
+    sweep(runtimeDir);
+  }
+}
+
+export function testAListingOfNotesFollowsEveryChangeToThem(): void {
+  const runtimeDir = mkdtempSync(join(tmpdir(), 'gdharness-listed-notes-'));
+  const had = process.env['GDHARNESS_RUNTIME_DIR'];
+  process.env['GDHARNESS_RUNTIME_DIR'] = runtimeDir;
+  try {
+    const runs = join(runtimeDir, 'runs');
+    mkdirSync(runs, { recursive: true });
+    const note = (projectPath: string, pid: number) => ({
+      pid,
+      transcript: join(runs, `run-${pid}.log`),
+      startedAt: pid,
+      startedBy: pid,
+      projectPath,
+      arguments: ['--path', projectPath],
+      command: 'godot',
+    });
+    const shop = note(join(tmpdir(), 'the-shop'), 22520);
+    const bench = note(join(tmpdir(), 'the-bench'), 31337);
+    writeRunRecord(shop);
+    writeRunRecord(bench);
+    // Quiet for an hour, which is when a listing is kept for the next look.
+    const anHourAgo = new Date(Date.now() - 60 * 60 * 1000);
+    for (const entry of [runs, runRecordPath(shop.projectPath), runRecordPath(bench.projectPath)]) {
+      utimesSync(entry, anHourAgo, anHourAgo);
+    }
+    const pids = () => everyRunRecord().map((one) => one.pid);
+    assert.deepEqual(pids(), [31337, 22520], 'both notes are listed, newest first');
+    assert.deepEqual(pids(), [31337, 22520], 'and again');
+
+    recordRunEnded(bench, { exitCode: 3, exitSignal: null });
+    assert.equal(everyRunRecord()[0]?.exitCode, 3, 'a note rewritten is read again');
+    writeRunRecord(note(join(tmpdir(), 'the-arena'), 40000));
+    assert.deepEqual(pids(), [40000, 31337, 22520], 'a note added is listed');
+    clearRunRecord(shop.projectPath);
+    assert.deepEqual(pids(), [40000, 31337], 'and a note removed is gone');
   } finally {
     if (had === undefined) {
       delete process.env['GDHARNESS_RUNTIME_DIR'];
