@@ -107,8 +107,7 @@ function escapingPropertyValue(value: unknown): string | undefined {
 export type Checked<T> = { ok: true; value: T } | { ok: false; response: ToolResponse };
 
 export type EngineChoice =
-  | { ok: true; value: string; version: string; note: string | null }
-  | { ok: false; response: ToolResponse };
+  { ok: true; value: string; version: string; note: string | null } | { ok: false; response: ToolResponse };
 
 export interface RunEnvironment {
   readonly savesIn?: string;
