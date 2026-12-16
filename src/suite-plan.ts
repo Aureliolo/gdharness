@@ -615,6 +615,8 @@ export interface Unit {
   readonly cases: readonly string[];
   readonly row?: { readonly index: number; readonly rest: boolean };
   readonly cost: number;
+  /** What a case unit's cost holds of its suite's set-up, which one engine pays once however many of the suite's units it runs. */
+  readonly around?: number;
   readonly timed: boolean;
   readonly windowed: boolean;
   readonly accessible: boolean;
@@ -688,6 +690,7 @@ export function unitsOf(
             suite: suite.path,
             cases: [func],
             cost: around + costOf(func),
+            around,
             timed: timedCase(func),
             windowed: false,
             accessible: false,
@@ -700,6 +703,7 @@ export function unitsOf(
         cases: [func],
         row: { index, rest: index === rows.length - 1 },
         cost: around + seconds,
+        around,
         timed: true,
         windowed: false,
         accessible: false,
@@ -860,6 +864,8 @@ export class Shares {
   private windowedRunning = 0;
   private readonly starts: number[] = [];
   private readonly longestHeadless: number;
+  private headlessHanded = 0;
+  private readonly caseSplit: boolean;
   private readonly dealtTo = new Map<EnginePlan, readonly Unit[]>();
   private readonly returned = new Set<Unit>();
 
@@ -871,6 +877,7 @@ export class Shares {
     this.lanes = Math.max(1, lanes);
     this.windowedMost = Math.max(1, windowedMost);
     this.longestHeadless = this.headless[0]?.cost ?? 0;
+    this.caseSplit = this.headless.some((unit) => unit.around !== undefined);
   }
 
   widen(lanes: number): void {
@@ -936,6 +943,7 @@ export class Shares {
     }
     const { share, rest } = this.headlessSplit();
     this.headless = rest;
+    this.headlessHanded += 1;
     return this.dealt(
       planOf(cheapestFirst(share, this.declared), this.declared, false, lane, this.all),
       share,
@@ -1019,22 +1027,48 @@ export class Shares {
     const longest = this.headless[0]?.cost ?? 0;
     // Small suites fill a share up to the floor, so the cost every share pays is paid once for several. Never past
     // what the run's first share held, so no share runs longer than before.
-    const most = Math.max(this.longestHeadless, this.startSeconds());
+    // Case by case, a suite is cut into no more shares than lanes, so its set-up is not paid for every few cases.
+    const split = this.caseSplit;
+    const even = split ? Shares.work(this.headless) / Math.max(1, this.lanes - this.headlessHanded) : 0;
+    const most = Math.max(this.longestHeadless, this.startSeconds(), even);
     const floor = HEADLESS_FLOOR_STARTS * this.startSeconds();
-    return Shares.cut(this.headless, Math.min(most, Math.max(longest, this.startSeconds(), floor)));
+    const last = split && this.headlessHanded + 1 >= this.lanes;
+    return Shares.cut(
+      this.headless,
+      last ? Number.POSITIVE_INFINITY : Math.min(most, Math.max(longest, this.startSeconds(), floor, even)),
+    );
+  }
+
+  /** What [param units] cost an engine running them all, each suite's set-up counted once. */
+  private static work(units: readonly Unit[]): number {
+    const suites = new Set<string>();
+    let cost = 0;
+    for (const unit of units) {
+      cost += suites.has(unit.suite) ? unit.cost - (unit.around ?? 0) : unit.cost;
+      suites.add(unit.suite);
+    }
+    return cost;
   }
 
   private static cut(units: readonly Unit[], target: number): { share: Unit[]; rest: Unit[] } {
     const share: Unit[] = [];
     const rest: Unit[] = [];
+    const suites = new Set<string>();
     let cost = 0;
-    for (const unit of units) {
-      if (share.length === 0 || cost + unit.cost <= target) {
-        share.push(unit);
-        cost += unit.cost;
-      } else {
-        rest.push(unit);
+    // The head's suite first, since its other units pay no set-up again.
+    const first = units[0]?.suite;
+    const ordered = [...units.filter((u) => u.suite === first), ...units.filter((u) => u.suite !== first)];
+    const taken = new Set<Unit>();
+    for (const unit of ordered) {
+      const own = suites.has(unit.suite) ? unit.cost - (unit.around ?? 0) : unit.cost;
+      if (taken.size === 0 || cost + own <= target) {
+        taken.add(unit);
+        suites.add(unit.suite);
+        cost += own;
       }
+    }
+    for (const unit of units) {
+      (taken.has(unit) ? share : rest).push(unit);
     }
     return { share, rest };
   }

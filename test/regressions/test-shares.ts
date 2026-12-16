@@ -73,6 +73,47 @@ export function testAShareHoldsNoMoreThanTheLongestSuiteLeft(): void {
   assert.deepEqual(shareCosts([120], 1), [120], 'a suite of 120 s is one share');
 }
 
+/** A suite dealt case by case: [param count] cases of [param each] s, each unit holding [param around] s of set-up. */
+function caseUnits(count: number, each: number, around: number): Unit[] {
+  return Array.from({ length: count }, (_, at) => ({
+    ...SHARE_UNIT('big', around + each),
+    cases: [`test_${String(at)}`],
+    around,
+  }));
+}
+
+/** The shares [param units] are handed in, over [param lanes] lanes, as the number of them and what each holds. */
+function sharesOf(units: readonly Unit[], lanes: number): { count: number; cases: number[] } {
+  const declared = new Map([['res://big.gd', units.flatMap((unit) => unit.cases)]]);
+  const shares = new Shares(units, declared, lanes);
+  const cases: number[] = [];
+  for (let plan = shares.next(0); plan !== null; plan = shares.next(0)) {
+    cases.push(plan.suites.reduce((sum, suite) => sum + suite.cases.length, 0));
+  }
+  return { count: cases.length, cases };
+}
+
+/** One big suite of short cases over 4 lanes is cut into no more than 4 shares, so its set-up is paid 4 times at most. */
+export function testABigSuiteOfShortCasesIsDealtInNoMoreSharesThanLanes(): void {
+  const dealtOut = sharesOf(caseUnits(40, 0.5, 15), 4);
+  assert.ok(dealtOut.count <= 4, `at most 4 shares: ${JSON.stringify(dealtOut.cases)}`);
+  assert.equal(
+    dealtOut.cases.reduce((sum, count) => sum + count, 0),
+    40,
+    'holding every case once',
+  );
+}
+
+/** Cases that are long still spread over the lanes, a share of them each. */
+export function testALongCaseSuiteStillSpreadsOverTheLanes(): void {
+  const dealtOut = sharesOf(caseUnits(8, 100, 15), 4);
+  assert.equal(dealtOut.count, 4, `4 shares: ${JSON.stringify(dealtOut.cases)}`);
+  assert.ok(
+    dealtOut.cases.every((count) => count <= 3),
+    `no lane left with most of them: ${JSON.stringify(dealtOut.cases)}`,
+  );
+}
+
 /**
  * Run from one queue, longest first, the engines end within the longest suite's time of each other:
  * each takes the next waiting share as it ends, so none ends early while a suite waits.
