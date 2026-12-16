@@ -1119,12 +1119,9 @@ export function testAnObjectSlotIsEmptiedByTheTextNull(): void {
  */
 export function testTheLaunchAndRunWarningsAreInTheToolList(): void {
   const launch = listedText('editor_launch');
-  assert.match(
-    launch,
-    /open and close save project\.godot, which drops a key set on purpose to its default value\./,
-  );
-  assert.match(launch, /A restart of an editor this server opened is a quit and then a launch\./);
-  assert.match(launch, /Ending this server between them, as a reconnect does, leaves no editor\./);
+  assert.match(launch, /open and close save project\.godot, dropping keys set to their default\./);
+  assert.match(launch, /Restarting an editor this server opened quits and relaunches it,/);
+  assert.match(launch, /ending this server between them, as a reconnect does, leaves no editor\./);
   assert.match(launch, /rebind: end the connected editor's debug sessions/);
   assert.match(launch, /close and restart save the open scenes\./);
   assert.match(
@@ -1241,12 +1238,8 @@ const SAID_BEFORE_THE_CALL: readonly (readonly [string, string | undefined, RegE
   ['editor_run', 'engineArgs', /--fixed-fps lets a headless game run faster than the clock\./],
   ['editor_run', 'suites', /Needs gdUnit4 and this release's tests addon in the project\./],
   ['editor_launch', undefined, /close and restart save the open scenes\./],
-  [
-    'editor_launch',
-    undefined,
-    /close stops the process of an editor this server opened that has not connected yet\./,
-  ],
-  ['editor_launch', undefined, /A game a visible editor plays opens a window\./],
+  ['editor_launch', undefined, /close also ends an unconnected editor this server opened\./],
+  ['editor_launch', undefined, /Games a visible editor plays open a window\./],
   ['runtime_input', undefined, /A control hidden in a ScrollContainer is scrolled to first\./],
   ['runtime_input', undefined, /After a lone wheel press, every click lands on the control that took it\./],
   [

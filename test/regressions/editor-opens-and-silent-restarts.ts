@@ -366,10 +366,9 @@ export async function testAnEditorThisServerStartsIsSilentUnlessAsked(): Promise
       'visible editor silence cases skipped: on Windows the stand-in would open on the desktop in use; GDHARNESS_ALLOW_WINDOWS runs them here',
     );
   }
-  // A hidden editor is headless, with no sound to turn off, except on Windows, where it draws on a
-  // desktop of its own and is always started silent.
-  const hiddenHeadless = process.platform !== 'win32';
-  const hiddenSilent = !hiddenHeadless;
+  // A hidden editor is headless, with no sound to turn off. Only one that draws, on Windows, is on a
+  // desktop of its own and always started silent.
+  const hiddenSilent = false;
   // `was` is what the editor being restarted was started with, which a restart reads off its process
   // for whatever the call leaves out. null is a process gone before it is read.
   const cases: readonly SilenceCase[] = [
@@ -423,8 +422,9 @@ export async function testAnEditorThisServerStartsIsSilentUnlessAsked(): Promise
       act: 'restart',
       was: ['--audio-driver', 'Dummy', '--', '--gdharness-hidden'],
       args: {},
-      silent: hiddenSilent,
+      silent: process.platform === 'win32',
       visible: false,
+      drawn: true,
     },
     {
       how: 'started again',
@@ -474,7 +474,7 @@ export async function testAnEditorThisServerStartsIsSilentUnlessAsked(): Promise
     if (one.visible && !visibleHere) {
       continue;
     }
-    await runASilenceCase(one, hiddenHeadless);
+    await runASilenceCase(one);
     ran += 1;
   }
   assert.ok(ran > 0, 'at least the hidden open ran');
@@ -491,6 +491,8 @@ interface SilenceCase {
   refused?: boolean;
   /** The process the editor quits with, which comes back on the restarted one's command line. */
   until?: number;
+  /** A hidden editor that draws, which only Windows gives a renderer. */
+  drawn?: boolean;
 }
 
 /** What a silence case holds while it runs: its server, the process standing for the editor being restarted, and its sockets. */
@@ -505,7 +507,7 @@ interface SilenceRun {
 }
 
 /** Runs one case of the silence matrix against its own project and server. */
-async function runASilenceCase(one: SilenceCase, hiddenHeadless: boolean): Promise<void> {
+async function runASilenceCase(one: SilenceCase): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-silent-editor-'));
   writeFileSync(
     join(project, 'project.godot'),
@@ -532,7 +534,7 @@ async function runASilenceCase(one: SilenceCase, hiddenHeadless: boolean): Promi
     await server.initialize('regression-test');
     const answer = one.act === 'open' ? await openASilentEditor(run) : await restartASilentEditor(run);
     if (answer !== null) {
-      assertWhatASilentEditorWasStartedWith(one, answer, hiddenHeadless);
+      assertWhatASilentEditorWasStartedWith(one, answer);
     }
   } finally {
     for (const socket of run.sockets) {
@@ -696,11 +698,8 @@ async function restartASilentEditor(run: SilenceRun): Promise<unknown> {
 }
 
 /** Holds the arguments an editor was started with against what the case expects of silence, headlessness and a held process. */
-function assertWhatASilentEditorWasStartedWith(
-  one: SilenceCase,
-  answer: unknown,
-  hiddenHeadless: boolean,
-): void {
+function assertWhatASilentEditorWasStartedWith(one: SilenceCase, answer: unknown): void {
+  const headless = !one.visible && !(one.drawn === true && process.platform === 'win32');
   const silence = (argv: readonly string[]): boolean => {
     const at = argv.indexOf('--audio-driver');
     return at >= 0 && argv[at + 1] === 'Dummy';
@@ -713,13 +712,13 @@ function assertWhatASilentEditorWasStartedWith(
   assert.equal(silence(argv), one.silent, `${one.how}: silent ${String(one.silent)}: ${argv.join(' ')}`);
   assert.equal(
     argv.includes('--headless'),
-    !one.visible && hiddenHeadless,
-    `${one.how}: headless ${String(!one.visible && hiddenHeadless)}: ${argv.join(' ')}`,
+    headless,
+    `${one.how}: headless ${String(headless)}: ${argv.join(' ')}`,
   );
   assert.equal(
     argv.includes('--gdharness-hidden'),
-    !one.visible && !hiddenHeadless,
-    `${one.how}: on a desktop of its own ${String(!one.visible && !hiddenHeadless)}: ${argv.join(' ')}`,
+    !one.visible && !headless,
+    `${one.how}: on a desktop of its own ${String(!one.visible && !headless)}: ${argv.join(' ')}`,
   );
   assert.equal(
     argv.includes(`--gdharness-until=${String(one.until ?? 4242)}`),
