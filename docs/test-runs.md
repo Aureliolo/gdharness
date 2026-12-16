@@ -654,6 +654,12 @@ A suite is recorded as passed only when its engine raised nothing outside any su
 its inputs changed while it ran. The suites that passed are kept with their inputs in
 `.godot/gdharness/suite-passed.json`, beside the times.
 
+A suite dealt over several engines is recorded share by share, as each engine ends. A share is
+the cases, or the rows of a case, one engine ran. The next `--changed-only` run runs only the
+shares not yet recorded, so a run cut before its last engine ends still counts what passed. Once
+the shares cover every case, the suite is recorded as passed whole. A share whose own inputs
+changed is forgotten.
+
 A run of chosen cases, such as `suite.gd:test_one`, records no pass for the suite, since the rest
 of its cases did not run. A failing case still removes the pass its suite had. A run that cannot
 write that file fails, because the file would go on keeping a suite that failed as passed.
