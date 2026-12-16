@@ -813,6 +813,12 @@ async function runStages(context: RunContext): Promise<number> {
   // Awaited after the suites. A run failing before then reports its own error, not this one too.
   compiling.catch(() => undefined);
   const recording = new SuiteInputs(loaded, always);
+  // A suite asked for in part keeps main's rule, since a pass of some cases says nothing of the rest.
+  const inFull = new Set(
+    context.suites
+      .filter((suite) => (context.declared.get(suite.path) ?? []).every((func) => suite.cases.includes(func)))
+      .map((suite) => suite.path),
+  );
   let everyShareKept = true;
   const keepShare = (engine: EngineRan): void => {
     everyShareKept =
@@ -823,6 +829,7 @@ async function runStages(context: RunContext): Promise<number> {
         recording,
         suitesBegan,
         context.declared,
+        inFull,
       ) && everyShareKept;
   };
   const ran = await ranEngines(context, loaded, deal, started, handed, say, keepShare);
@@ -1215,6 +1222,7 @@ function recordShare(
   inputs: SuiteInputs,
   began: number,
   declared: CasesBySuite,
+  inFull: ReadonlySet<string>,
 ): boolean {
   const passed = readPassed(file);
   const passing = new Set(engine.verdict.unattributed ? [] : engine.verdict.passedSuites);
@@ -1224,13 +1232,14 @@ function recordShare(
     const recorded = loaded.get(path);
     const reached = recorded === undefined ? [] : keptInputs(inputs.inputsOfSuite(path, recorded));
     const entry = passed[path];
-    if (!passing.has(path) || reached.length === 0 || inputs.modifiedAfter(reached, began)) {
-      const left = withoutShare(entry, handed);
-      if (left === undefined) {
-        delete passed[path];
-      } else {
-        passed[path] = left;
-      }
+    const failed = !passing.has(path) || reached.length === 0 || inputs.modifiedAfter(reached, began);
+    const full = inFull.has(path);
+    if (failed) {
+      // A suite asked for in part keeps main's rule: a failure drops its entry, and a pass says nothing of the rest.
+      setKept(passed, path, full ? withoutShare(entry, handed) : undefined);
+      continue;
+    }
+    if (!full) {
       continue;
     }
     const share = shareRan(handed, engine.printed.suites.get(path)?.cases ?? [], {
@@ -1274,6 +1283,14 @@ function settlePassed(
     }
   }
   return writeKept(file, projectPath, passed);
+}
+
+function setKept(passed: Record<string, KeptEntry>, path: string, entry: KeptEntry | undefined): void {
+  if (entry === undefined) {
+    delete passed[path];
+  } else {
+    passed[path] = entry;
+  }
 }
 
 function writeKept(file: string, projectPath: string, passed: Record<string, KeptEntry>): boolean {

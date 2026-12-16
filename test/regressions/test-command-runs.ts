@@ -1273,3 +1273,77 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
     sweep(project, slots, checkouts);
   }
 }
+
+/**
+ * A suite dealt over two engines keeps the share that passed when the other fails, so the next
+ * `--changed-only` run runs only the failed share, and once that passes the suite is kept whole.
+ */
+export function testAFailedShareOfADealtSuiteIsTheOnlyOneRunAgain(): void {
+  const engines = commandTestEngines();
+  if (engines === null) {
+    return;
+  }
+  const { project, slots, checkouts, test } = commandTestProject(engines.godotPath, engines.gdunit);
+  try {
+    const suite = 'res://tests/dealt_test.gd';
+    // The failing case fails on a file outside the project, which is no input of the suite, so the share holding test_one stays valid.
+    const marker = join(slots, 'marker.txt').replaceAll('\\', '/');
+    writeFileSync(marker, '');
+    writeTree(project, {
+      'tests/dealt_test.gd': [
+        'extends GdUnitTestSuite',
+        '',
+        '',
+        'func test_one() -> void:',
+        '\tassert_int(1).is_equal(1)',
+        '',
+        '',
+        'func test_two() -> void:',
+        `\tassert_bool(FileAccess.file_exists(${JSON.stringify(marker)})).is_false()`,
+        '',
+      ].join('\n'),
+    });
+    // Outside the project: a run rewriting it there would move the project folder's time past the run's start.
+    const times = join(slots, 'dealt-times.json');
+    writeFileSync(times, JSON.stringify({ [suite]: { seconds: 30, cases: { test_one: 15, test_two: 15 } } }));
+    const run = (...args: string[]) =>
+      test('tests/dealt_test.gd', '--engines', '2', '--times', times, ...args);
+    const keptFile = join(project, '.godot', 'gdharness', 'suite-passed.json');
+    const kept = (): Record<string, unknown> =>
+      existsSync(keptFile) ? asObject(JSON.parse(readFileSync(keptFile, 'utf8')), 'suite-passed.json') : {};
+
+    const first = run();
+    assert.notEqual(first.status, 0, first.said);
+    assert.match(first.said, /across 2 engines, /m, `dealt over two engines: ${first.said}`);
+    assert.notEqual(kept()[suite], undefined, `a share was kept: ${first.said}`);
+    const entry = asObject(kept()[suite], 'the suite entry');
+    assert.deepEqual(
+      (Array.isArray(entry['shares']) ? entry['shares'] : []).map(
+        (share: unknown) => asObject(share, 'a share')['cases'],
+      ),
+      [['test_one']],
+      `the share that passed is kept and the failed one is not: ${JSON.stringify(entry)}`,
+    );
+    assert.equal(entry['print'], undefined, 'the suite is not kept whole');
+
+    rmSync(marker);
+    writeFileSync(times, JSON.stringify({ [suite]: { seconds: 30, cases: { test_one: 15, test_two: 15 } } }));
+    const second = run('--changed-only');
+    assert.equal(second.status, 0, second.said);
+    assert.match(
+      second.said,
+      /^Passed: 1 case in 1 suite across 1 engine, /m,
+      `only the failed share runs: ${second.said}`,
+    );
+    assert.deepEqual(Object.keys(kept()), [suite]);
+    assert.equal(typeof asObject(kept()[suite], 'the suite entry')['print'], 'string', 'now kept whole');
+
+    const third = run('--changed-only');
+    assert.equal(third.status, 0, third.said);
+    assert.match(third.said, /^Nothing has changed since every suite last passed\.$/m, third.said);
+  } finally {
+    sweep(project);
+    sweep(slots);
+    sweep(checkouts);
+  }
+}

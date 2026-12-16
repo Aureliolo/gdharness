@@ -1937,4 +1937,15 @@ export function testRowsKeptByAnEarlierRunAreNotFaultedAsMissing(): void {
     [],
     'unless an earlier run kept them as passed',
   );
+  const none = readRun([`Run Test Suite: ${path}`, 'Statistics: 0 test cases | PASSED 0s 0ms'].join('\n'));
+  assert.deepEqual(
+    rowsAcross([{ handed, printed: none }], new Map([[`${path} > test_c`, [0, 1]]])),
+    [],
+    'an engine left only kept rows runs none and is no fault',
+  );
+  assert.deepEqual(
+    rowsAcross([{ handed, printed: none }]).map((fault) => fault.fault),
+    [`${path} > test_c ran in none of the 1 engines its rows were dealt to`],
+    'which is one when nothing was kept',
+  );
 }

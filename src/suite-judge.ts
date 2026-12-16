@@ -1192,12 +1192,12 @@ function dealtRowFaults(key: string, { path, func, holders }: DealtRows, kept: r
   }
   const counts = enginesPerRow(suites, func);
   const engineCount = String(holders.length);
-  if (counts.size === 0) {
-    return [`${key} ran in none of the ${engineCount} engines its rows were dealt to`];
-  }
   // Rows an earlier run kept are left out of every engine, and count as run once.
   for (const row of kept) {
     counts.set(row, (counts.get(row) ?? 0) + 1);
+  }
+  if (counts.size === 0) {
+    return [`${key} ran in none of the ${engineCount} engines its rows were dealt to`];
   }
   const faults: string[] = [];
   const twice = [...counts].filter(([, times]) => times > 1).map(([row]) => rowSaid(row));
