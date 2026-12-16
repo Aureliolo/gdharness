@@ -53,9 +53,9 @@ import { unlistedExtensions } from './library-copies.js';
 import { cannotOpen } from './listed-reads.js';
 import { prependTo, readLog } from './log-read.js';
 import { commandProjectRefusal, isGodotProject } from './paths.js';
-import { isRecord, isStringList } from './records.js';
+import { isRecord } from './records.js';
 import { gdUnit4Unusable, shippedListedRunner } from './setup.js';
-import { EVERY_FILE, type PassedSuite, reachedBySuite, SuiteInputs } from './suite-inputs.js';
+import { reachedBySuite, SuiteInputs } from './suite-inputs.js';
 import {
   casesRan,
   type EngineAssignment,
@@ -76,6 +76,16 @@ import {
   uncollectedSaid,
   versionFault,
 } from './suite-judge.js';
+import {
+  type KeptEntry,
+  keptInputs,
+  keptJson,
+  leftOf,
+  parseKept,
+  shareRan,
+  withoutShare,
+  withShare,
+} from './suite-kept.js';
 import {
   byCodeUnit,
   type CasesBySuite,
@@ -802,18 +812,33 @@ async function runStages(context: RunContext): Promise<number> {
   const compiling = compileUnlessUnchanged(launch, context.suites, compileKept, handed);
   // Awaited after the suites. A run failing before then reports its own error, not this one too.
   compiling.catch(() => undefined);
-  const ran = await ranEngines(context, loaded, deal, started, handed, say);
+  const recording = new SuiteInputs(loaded, always);
+  let everyShareKept = true;
+  const keepShare = (engine: EngineRan): void => {
+    everyShareKept =
+      recordShare(
+        context.passedFile,
+        options.projectPath,
+        engine,
+        recording,
+        suitesBegan,
+        context.declared,
+      ) && everyShareKept;
+  };
+  const ran = await ranEngines(context, loaded, deal, started, handed, say, keepShare);
   recordTimes(context, loaded, ran);
-  const across = rowsAcross(ran.map((engine) => ({ handed: engine.plan.suites, printed: engine.printed })));
-  const passKept = recordPassed(
-    context.passedFile,
-    options.projectPath,
-    ran,
-    new Set(across.map((fault) => fault.suite)),
-    new SuiteInputs(loaded, always),
-    suitesBegan,
-    context.declared,
+  const keptRows = new Map(
+    suites.flatMap((suite) =>
+      Object.entries(suite.keptRows ?? {}).map(([func, rows]) => [`${suite.path} > ${func}`, rows] as const),
+    ),
   );
+  const across = rowsAcross(
+    ran.map((engine) => ({ handed: engine.plan.suites, printed: engine.printed })),
+    keptRows,
+  );
+  const passKept =
+    settlePassed(context.passedFile, options.projectPath, new Set(across.map((fault) => fault.suite)), ran) &&
+    everyShareKept;
   return report(
     ran,
     await compiling,
@@ -866,15 +891,39 @@ function withoutTheUnchanged(
   const inputs = new SuiteInputs(loaded, always);
   const passedBefore = readPassed(context.passedFile);
   const unchanged = context.suites.filter((suite) => {
-    const passed = passedBefore[suite.path];
+    const passed = passedBefore[suite.path]?.whole;
     return passed !== undefined && inputs.printOf(passed.inputs) === passed.print;
   });
+  const left = new Map<DeclaredSuite, DeclaredSuite | null>();
+  for (const suite of context.suites) {
+    const shares = (passedBefore[suite.path]?.shares ?? []).filter(
+      (share) => inputs.printOf(share.inputs) === share.print,
+    );
+    if (shares.length > 0 && !unchanged.includes(suite)) {
+      left.set(suite, leftOf(suite, shares));
+    }
+  }
+  const partly = [...left].flatMap(([suite, rest]) =>
+    rest !== null && (rest.cases.length < suite.cases.length || rest.keptRows !== undefined)
+      ? [suite.path]
+      : [],
+  );
   if (unchanged.length > 0) {
     console.log(
       `${plural(unchanged.length, 'suite')} passed on everything ${unchanged.length === 1 ? 'its engine' : 'their engines'} loaded as it stands now, and ${unchanged.length === 1 ? 'is' : 'are'} not run: ${named(unchanged.map((suite) => suite.path))}.`,
     );
   }
-  return context.suites.filter((suite) => !unchanged.includes(suite));
+  if (partly.length > 0) {
+    console.log(
+      `${plural(partly.length, 'suite')} kept some of ${partly.length === 1 ? 'its' : 'their'} cases and rows from an earlier run, which run again only for what is left: ${named(partly)}.`,
+    );
+  }
+  return context.suites.flatMap((suite) => {
+    if (unchanged.includes(suite) || left.get(suite) === null) {
+      return [];
+    }
+    return [left.get(suite) ?? suite];
+  });
 }
 
 async function nothingChanged(context: RunContext, compileKept: CompileKept | null): Promise<number> {
@@ -1058,6 +1107,7 @@ async function ranEngines(
   started: StartedLanes,
   handed: HandedSlot,
   say: (line: string) => void,
+  keepShare: (engine: EngineRan) => void,
 ): Promise<EngineRan[]> {
   const { declared } = context;
   // A gate's clock can end the run with a kill no handler sees, so each engine's times are kept as it ends.
@@ -1071,6 +1121,7 @@ async function ranEngines(
     judged: (engine) => {
       finished.push(engine);
       timesWritten(context, loaded, finished, everyCase);
+      keepShare(engine);
     },
   };
   const { units, times } = deal;
@@ -1144,103 +1195,97 @@ export function roomSaid(
     : `, of the ${String(asked)} asked for, since ${held}`;
 }
 
-function readPassed(file: string): Record<string, PassedSuite> {
-  let parsed: unknown;
+function readPassed(file: string): Record<string, KeptEntry> {
   try {
-    parsed = JSON.parse(readFileSync(file, 'utf8'));
+    return parseKept(JSON.parse(readFileSync(file, 'utf8')));
   } catch {
     return {};
   }
-  const passed: Record<string, PassedSuite> = {};
-  for (const [path, entry] of Object.entries(isRecord(parsed) ? parsed : {})) {
-    const { print, inputs }: Record<string, unknown> = isRecord(entry) ? entry : {};
-    if (typeof print === 'string' && isStringList(inputs)) {
-      passed[path] = { print, inputs };
-    }
-  }
-  return passed;
 }
 
 /**
- * Keeps each suite that passed with its inputs and print, and drops the rest. A suite dealt over
- * several engines must pass in each. Not kept: a failure naming no suite, or inputs changed after
- * [param began]. A suite handed only some of its cases keeps its old entry on a pass. Answers whether written.
+ * Keeps what one engine passed as it ends, so a run cut before its last engine ends still keeps the shares
+ * that passed. A share that failed, went unrecorded or changed its inputs after [param began] keeps nothing,
+ * and takes the suite's whole keeping with it. Answers whether written.
  */
-function recordPassed(
+function recordShare(
   file: string,
   projectPath: string,
-  ran: readonly EngineRan[],
-  failedAcross: ReadonlySet<string>,
+  engine: EngineRan,
   inputs: SuiteInputs,
   began: number,
   declared: CasesBySuite,
 ): boolean {
   const passed = readPassed(file);
+  const passing = new Set(engine.verdict.unattributed ? [] : engine.verdict.passedSuites);
+  const loaded = reachedBySuite(engine.reached);
+  for (const handed of engine.plan.suites) {
+    const { path } = handed;
+    const recorded = loaded.get(path);
+    const reached = recorded === undefined ? [] : keptInputs(inputs.inputsOfSuite(path, recorded));
+    const entry = passed[path];
+    if (!passing.has(path) || reached.length === 0 || inputs.modifiedAfter(reached, began)) {
+      const left = withoutShare(entry, handed);
+      if (left === undefined) {
+        delete passed[path];
+      } else {
+        passed[path] = left;
+      }
+      continue;
+    }
+    const share = shareRan(handed, engine.printed.suites.get(path)?.cases ?? [], {
+      print: inputs.printOf(reached),
+      inputs: reached,
+    });
+    passed[path] = withShare(entry, share, declared.get(path) ?? [], (list) => inputs.printOf(list));
+  }
+  return writeKept(file, projectPath, passed);
+}
+
+/**
+ * Drops the suites whose file is gone and those a failure across engines names, which no engine's own verdict
+ * shows. Answers whether written.
+ */
+function settlePassed(
+  file: string,
+  projectPath: string,
+  failedAcross: ReadonlySet<string>,
+  ran: readonly EngineRan[],
+): boolean {
+  const passed = readPassed(file);
+  const failed = new Set(failedAcross);
+  for (const engine of ran) {
+    const passing = new Set(engine.verdict.unattributed ? [] : engine.verdict.passedSuites);
+    for (const { path } of engine.plan.suites) {
+      if (!passing.has(path)) {
+        failed.add(path);
+      }
+    }
+  }
+  for (const path of failed) {
+    const entry = passed[path];
+    if (entry === undefined) {
+      continue;
+    }
+    if (failedAcross.has(path) || entry.shares.length === 0) {
+      delete passed[path];
+    } else {
+      passed[path] = { shares: entry.shares };
+    }
+  }
+  return writeKept(file, projectPath, passed);
+}
+
+function writeKept(file: string, projectPath: string, passed: Record<string, KeptEntry>): boolean {
   for (const path of Object.keys(passed)) {
     if (!existsSync(join(projectPath, path.slice('res://'.length)))) {
       delete passed[path];
     }
   }
-  const { failedSomewhere, reached } = inputsReached(ran, failedAcross, inputs);
-  const handed = casesHanded(ran);
-  for (const path of new Set([...reached.keys(), ...failedSomewhere])) {
-    const ranWhole = (declared.get(path) ?? []).every((func) => handed.get(path)?.has(func) ?? false);
-    if (!ranWhole && !failedSomewhere.has(path)) {
-      continue;
-    }
-    const kept = failedSomewhere.has(path) ? [] : inputsKept(reached.get(path));
-    if (kept.length > 0 && !inputs.modifiedAfter(kept, began)) {
-      passed[path] = { print: inputs.printOf(kept), inputs: kept };
-    } else {
-      delete passed[path];
-    }
-  }
-  return writeJson(file, passed);
-}
-
-function inputsReached(
-  ran: readonly EngineRan[],
-  failedAcross: ReadonlySet<string>,
-  inputs: SuiteInputs,
-): { readonly failedSomewhere: Set<string>; readonly reached: Map<string, Set<string>> } {
-  const failedSomewhere = new Set<string>(failedAcross);
-  const reached = new Map<string, Set<string>>();
-  for (const engine of ran) {
-    const passing = new Set(engine.verdict.unattributed ? [] : engine.verdict.passedSuites);
-    const loaded = reachedBySuite(engine.reached);
-    for (const { path } of engine.plan.suites) {
-      const recorded = loaded.get(path);
-      if (!passing.has(path) || recorded === undefined) {
-        failedSomewhere.add(path);
-        continue;
-      }
-      const into = reached.get(path) ?? new Set<string>();
-      for (const one of inputs.inputsOfSuite(path, recorded)) {
-        into.add(one);
-      }
-      reached.set(path, into);
-    }
-  }
-  return { failedSomewhere, reached };
-}
-
-function casesHanded(ran: readonly EngineRan[]): Map<string, Set<string>> {
-  const handed = new Map<string, Set<string>>();
-  for (const suite of ran.flatMap((engine) => engine.plan.suites)) {
-    const cases = handed.get(suite.path) ?? new Set<string>();
-    for (const func of suite.cases) {
-      cases.add(func);
-    }
-    handed.set(suite.path, cases);
-  }
-  return handed;
-}
-
-function inputsKept(loaded: ReadonlySet<string> | undefined): string[] {
-  if (loaded === undefined) {
-    return [];
-  }
-  return loaded.has(EVERY_FILE) ? [EVERY_FILE] : [...loaded].toSorted();
+  return writeJson(
+    file,
+    Object.fromEntries(Object.entries(passed).map(([path, entry]) => [path, keptJson(entry)])),
+  );
 }
 
 /** The problem of a run that could not write [param file], which still holds earlier passes, so a failed suite would be left out of a `--changed-only` run. */

@@ -55,6 +55,8 @@ export interface DeclaredSuite {
    */
   readonly together: boolean;
   readonly accessible: boolean;
+  /** The rows of a case dealt by rows that an earlier run kept as passed, so this run leaves them out. */
+  readonly keptRows?: Readonly<Record<string, readonly number[]>>;
 }
 
 interface ReadScript {
@@ -631,7 +633,8 @@ export function splitPastFor(suites: readonly DeclaredSuite[], times: SuiteTimes
 export interface Unit {
   readonly suite: string;
   readonly cases: readonly string[];
-  readonly row?: { readonly index: number; readonly rest: boolean };
+  /** `kept` rides on the unit taking the rest: the rows it must leave out besides those dealt to other engines. */
+  readonly row?: { readonly index: number; readonly rest: boolean; readonly kept?: readonly number[] };
   readonly cost: number;
   /** What a case unit's cost holds of its suite's set-up, which one engine pays once however many of the suite's units it runs. */
   readonly around?: number;
@@ -697,12 +700,34 @@ export function unitsOf(
       accessible: suite.accessible,
       headless: suite.headless,
     };
-    if (suite.windowed || suite.together || whole <= splitPast) {
+    const keptRows = suite.keptRows ?? {};
+    const hasKept = Object.keys(keptRows).length > 0;
+    if (suite.windowed || suite.together || (whole <= splitPast && !hasKept)) {
       return [wholly];
     }
     const units = suite.cases.flatMap((func): Unit[] => {
       const rows = time?.rows?.[func] ?? [];
-      if (rows.length < 2 || around + costOf(func) <= splitPast) {
+      const kept = keptRows[func] ?? [];
+      if (kept.length > 0) {
+        // Past the last row timed, since the engine taking the rest runs whatever no other was dealt.
+        const left = Array.from(
+          { length: Math.max(rows.length, ...kept.map((row) => row + 1)) },
+          (_, row) => row,
+        ).filter((row) => !kept.includes(row));
+        const last = left.at(-1) ?? Math.max(rows.length, ...kept.map((row) => row + 1));
+        return (left.length > 0 ? left : [last]).map((index) => ({
+          suite: suite.path,
+          cases: [func],
+          row: { index, rest: index === last, ...(index === last ? { kept } : {}) },
+          cost: around + (rows[index] ?? costOf(func)),
+          around,
+          timed: rows.length > 0,
+          windowed: false,
+          accessible: false,
+          headless: suite.headless,
+        }));
+      }
+      if (rows.length < 2 || (around + costOf(func) <= splitPast && !hasKept)) {
         return [
           {
             suite: suite.path,
@@ -728,7 +753,7 @@ export function unitsOf(
         headless: suite.headless,
       }));
     });
-    return units.length < 2 ? [wholly] : units;
+    return units.length < 2 && !hasKept ? [wholly] : units;
   });
 }
 
@@ -1192,14 +1217,19 @@ function planOf(
     for (const func of cases) {
       const mine = rowsOf(bin, path, func);
       const dealtOut = rowsOf(all, path, func);
-      if (mine.length === 0 || mine.length === dealtOut.length) {
+      const kept = bin.flatMap((unit) =>
+        unit.suite === path && unit.cases[0] === func ? (unit.row?.kept ?? []) : [],
+      );
+      if (mine.length === 0 || (mine.length === dealtOut.length && kept.length === 0)) {
         continue;
       }
       const rest = bin.some(
         (unit) => unit.suite === path && unit.cases[0] === func && unit.row?.rest === true,
       );
       shares[func] = rest
-        ? { besides: dealtOut.filter((row) => !mine.includes(row)).toSorted((a, b) => a - b) }
+        ? {
+            besides: [...dealtOut.filter((row) => !mine.includes(row)), ...kept].toSorted((a, b) => a - b),
+          }
         : { only: mine.toSorted((a, b) => a - b) };
     }
     return shares;

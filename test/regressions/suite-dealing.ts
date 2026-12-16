@@ -18,6 +18,7 @@ import {
 } from '../../src/server/test-run.js';
 import type { HandedSuite, RowShare } from '../../src/suite-judge.js';
 import { judgeEngine, rowsAcross, uncollectedSaid, versionFault } from '../../src/suite-judge.js';
+import { keptJson, leftOf, parseKept, shareRan, withoutShare, withShare } from '../../src/suite-kept.js';
 import type { DeclaredSuite, EnginePlan, Unit } from '../../src/suite-plan.js';
 import {
   dealt,
@@ -1790,4 +1791,150 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
   } finally {
     sweep(project);
   }
+}
+
+/**
+ * A suite dealt over several engines keeps each share that passed, so a run cut before its last engine ends
+ * leaves the next one only what is not kept: the cases, and the rows of a case dealt by rows.
+ */
+export function testPassedSharesOfADealtSuiteAreKeptAndOnlyTheRestIsDealt(): void {
+  const path = 'res://tests/wide_test.gd';
+  const suite: DeclaredSuite = {
+    path,
+    cases: ['test_a', 'test_b', 'test_c'],
+    windowed: false,
+    headless: false,
+    together: false,
+    accessible: false,
+  };
+  const declared = new Map([[path, suite.cases]]);
+  const times = {
+    [path]: {
+      seconds: 60,
+      cases: { test_a: 10, test_b: 10, test_c: 40 },
+      rows: { test_c: [10, 10, 10, 10] },
+    },
+  };
+  const printOf = (inputs: readonly string[]): string => inputs.join('|');
+  const passed = { print: printOf(['res://x.gd']), inputs: ['res://x.gd'] };
+  const handedRows = (rows: RowShare): HandedSuite => ({ path, cases: ['test_c'], rows: { test_c: rows } });
+  const printedRows = (rows: number[]) => rows.map((row) => ({ func: 'test_c', row }));
+
+  // Three shares, the third cut: the first two passed, as each engine ended.
+  const whole = shareRan(
+    { path, cases: ['test_a', 'test_b'] },
+    [
+      { func: 'test_a', row: null },
+      { func: 'test_b', row: null },
+    ],
+    passed,
+  );
+  const front = shareRan(handedRows({ only: [0, 1] }), printedRows([0, 1]), passed);
+  assert.deepEqual(front.rows, { test_c: { rows: [0, 1], rest: false } }, 'the rows an engine printed');
+  const kept = withShare(withShare(undefined, whole, suite.cases, printOf), front, suite.cases, printOf);
+  assert.equal(kept.whole, undefined, 'two shares of three keep the suite whole no more');
+  assert.equal(kept.shares.length, 2);
+
+  // The file round-trips, and an entry of the old shape, a whole pass alone, still reads.
+  assert.deepEqual(parseKept({ [path]: keptJson(kept) })[path], kept);
+  assert.deepEqual(parseKept({ [path]: passed })[path], { whole: passed, shares: [] }, 'an old whole entry');
+
+  const left = leftOf(suite, kept.shares);
+  assert.deepEqual(
+    [left?.cases, left?.keptRows],
+    [['test_c'], { test_c: [0, 1] }],
+    'only the case with rows left is dealt, minus the rows kept',
+  );
+  assert.notEqual(left, null);
+  const units = unitsOf(left === null ? [] : [left], times);
+  assert.deepEqual(
+    units.map((unit) => [unit.row?.index, unit.row?.rest, unit.row?.kept]),
+    [
+      [2, false, undefined],
+      [3, true, [0, 1]],
+    ],
+    'the remaining rows, the last one taking the rest and the kept rows',
+  );
+  assert.deepEqual(
+    dealt(units, declared, 2)
+      .flatMap((plan) => plan.suites.map((one) => JSON.stringify(one.rows?.['test_c'])))
+      .toSorted(),
+    [JSON.stringify({ besides: [0, 1, 2] }), JSON.stringify({ only: [2] })],
+    'dealt over two engines, the one taking the rest leaves out the kept rows too',
+  );
+  const one = inEngines(units, declared);
+  assert.deepEqual(
+    one.map((plan) => [plan.suites, plan.skipping]),
+    [
+      [
+        [{ path, cases: ['test_c'], rows: { test_c: { besides: [0, 1] } } }],
+        [`${path}:test_a`, `${path}:test_b`],
+      ],
+    ],
+    'one engine left with every remaining row still leaves the kept ones out, and the kept cases',
+  );
+
+  // A rest share that failed keeps nothing and leaves the shares that passed.
+  assert.deepEqual(
+    withoutShare(kept, handedRows({ besides: [0, 1] })),
+    { shares: kept.shares },
+    'a failed share takes no kept row with it, and the whole keeping goes',
+  );
+  assert.deepEqual(
+    withoutShare(kept, handedRows({ only: [1] }))?.shares.map((share) => share.rows),
+    [undefined, { test_c: { rows: [0], rest: false } }],
+    'and a row it was dealt is run again',
+  );
+
+  // The rest share passing keeps the suite whole.
+  const rest = shareRan(handedRows({ besides: [0, 1] }), printedRows([2, 3, 4]), passed);
+  assert.deepEqual(
+    rest.rows,
+    { test_c: { rows: [2, 3, 4], rest: true } },
+    'the rows printed, not the besides list',
+  );
+  const everything = withShare(kept, rest, suite.cases, printOf);
+  assert.deepEqual(everything, { whole: passed, shares: [] });
+  const gapped = withShare(
+    kept,
+    shareRan(handedRows({ besides: [0, 1] }), printedRows([3, 4]), passed),
+    suite.cases,
+    printOf,
+  );
+  assert.equal(gapped.whole, undefined, 'a row nobody ran leaves a gap, so the case is not kept');
+
+  // A share run again takes the rest from the older one that held it.
+  const tail = shareRan(handedRows({ besides: [0, 1, 2] }), printedRows([3, 4]), passed);
+  const before = withShare(withShare(undefined, whole, suite.cases, printOf), tail, suite.cases, printOf);
+  assert.deepEqual(
+    withShare(before, tail, suite.cases, printOf).shares,
+    [whole, tail],
+    'the older share holds nothing after it, so it is dropped',
+  );
+
+  // A share whose inputs changed since is forgotten.
+  const stale = withShare(kept, rest, suite.cases, (inputs) => `new ${inputs.join('|')}`);
+  assert.deepEqual(stale.shares, [rest], 'the older shares are forgotten and only the one just run is kept');
+}
+
+export function testRowsKeptByAnEarlierRunAreNotFaultedAsMissing(): void {
+  const path = 'res://tests/wide_test.gd';
+  const handed: HandedSuite[] = [{ path, cases: ['test_c'], rows: { test_c: { besides: [0, 1] } } }];
+  const printed = readRun(
+    [
+      `Run Test Suite: ${path}`,
+      ...[2, 3].map((row) => caseLine(path, `test_c:${String(row)} (${String(row)})`, 'PASSED', '1s 0ms')),
+      'Statistics: 2 test cases | PASSED 3s 0ms',
+    ].join('\n'),
+  );
+  assert.deepEqual(
+    rowsAcross([{ handed, printed }]).map((fault) => fault.fault),
+    [`${path} > test_c did not run row 0, row 1 in any of the 1 engines its rows were dealt to`],
+    'rows no engine ran are a fault',
+  );
+  assert.deepEqual(
+    rowsAcross([{ handed, printed }], new Map([[`${path} > test_c`, [0, 1]]])),
+    [],
+    'unless an earlier run kept them as passed',
+  );
 }
