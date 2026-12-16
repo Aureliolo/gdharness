@@ -48,6 +48,11 @@ const COMPILED: String = "gdharness compiled every script together"
 ## together 450 ms` as the session opens, and `gdharness timing: res://a_test.gd loaded 120 ms,
 ## before 340 ms` as a suite's first case begins.
 const TIMING: String = "gdharness timing:"
+## A session hook declares `const GDH_ONLY_WITH` as the `res://` scripts it serves, and is loaded
+## only once an engine's suites have compiled one of them. Read off the hook's source, since loading
+## the hook compiles every class it names, which for a hook that only warms one is a closure the
+## suites never touch. A hook declaring none loads always.
+const ONLY_WITH: String = "GDH_ONLY_WITH"
 ## Asks for the accessibility tree before the first suite, for an engine started with
 ## `--accessibility always`.
 const ASK_FOR_THE_TREE: String = "--ask-for-the-tree"
@@ -84,6 +89,12 @@ const SHARE_POLL_SECONDS: float = 0.02
 const SHARE_READ_RETRY_SECONDS: float = 2.0
 const REUSED: String = "gdharness timing: reused engine, compiled together"
 const FOUND_NOTHING: String = "gdharness reused engine found no cases in"
+
+## The hooks left unloaded for now, with the scripts that bring each in and whether it is turned on.
+## Static, since an engine taking shares keeps one hook service over every share.
+static var held_back: Dictionary[String, PackedStringArray] = {}
+static var held_back_on: Dictionary[String, bool] = {}
+static var hooks_made: bool = false
 
 var _runner: GdhRunner = null
 var _asking: GdhTreeAsk = null
@@ -238,7 +249,16 @@ static func started(
 	for flag: String in REPORTS_OFF:
 		if asked.has(flag):
 			var _unread: bool = unread.append(REPORTS_OFF[flag])
-	var hooks: GdUnitTestSessionHookService = GdUnitTestSessionHookService.instance()
+	var suites: PackedStringArray = listed(asked, LISTED)
+	var together: GDScript = null
+	var compiled_usec: int = 0
+	if asked.has(TOGETHER):
+		var compiling: int = Time.get_ticks_usec()
+		# Walked here, since editor_run hands over directories and gdUnit4's scan would compile
+		# each script alone. Before the hooks, so a hook serving a class no suite reaches stays out.
+		together = compiled_together(scripts_in(suites), [])
+		compiled_usec = Time.get_ticks_usec() - compiling
+	var hooks: GdUnitTestSessionHookService = hooks_serving(asked.has(TOGETHER))
 	var off: PackedStringArray = unread_off(hooks, unread)
 	for path: String in unread:
 		if not off.has(path):
@@ -251,17 +271,12 @@ static func started(
 					% [GdUnit4Version.current(), path]
 				)
 			)
-	var suites: PackedStringArray = listed(asked, LISTED)
 	var runner: GdhRunner = GdhRunner.new()
 	runner.walk_scripts = oldest
 	if at >= 0:
 		runner.given = given.slice(at + 1)
-	if asked.has(TOGETHER):
-		var compiling: int = Time.get_ticks_usec()
-		# Walked here, since editor_run hands over directories and gdUnit4's scan would compile
-		# each script alone.
-		runner.together = compiled_together(scripts_in(suites), [])
-		runner.compiled_usec = Time.get_ticks_usec() - compiling
+	runner.together = together
+	runner.compiled_usec = compiled_usec
 	var expected_out: String = argument_after(asked, EXPECTED_OUT)
 	if not expected_out.is_empty():
 		write_expected(expected_out, suites)
@@ -277,6 +292,80 @@ static func started(
 	# Added to the list itself, since `register` saves every hook into `project.godot`.
 	hooks.enigne_hooks.append(GdhSessionCheck.new(runner))
 	return runner
+
+
+## The session hooks service, with each hook declaring [constant ONLY_WITH] left out until
+## [param compiled] suites have compiled a script it names. A later share of an engine brings in
+## the hooks its own suites reach, since the service outlives the share that made it.
+static func hooks_serving(compiled: bool) -> GdUnitTestSessionHookService:
+	if hooks_made:
+		var service: GdUnitTestSessionHookService = hooks_without_held()
+		for path: String in held_back.keys():
+			if any_compiled(held_back[path]):
+				bring_in(service, path)
+		return service
+	hooks_made = true
+	var wanted: Dictionary[String, bool] = GdUnitSettings.get_session_hooks()
+	var kept: Dictionary[String, bool] = {}
+	for path: String in wanted:
+		var only: PackedStringArray = only_with(path) if compiled else PackedStringArray()
+		if only.is_empty() or any_compiled(only):
+			kept[path] = wanted[path]
+		else:
+			held_back[path] = only
+			held_back_on[path] = wanted[path]
+	if kept.size() == wanted.size():
+		return GdUnitTestSessionHookService.instance()
+	return hooks_without_held(kept)
+
+
+## The service, loaded while the setting leaves out the held-back hooks, since it reads the
+## setting on every call and would load them.
+static func hooks_without_held(only: Dictionary[String, bool] = {}) -> GdUnitTestSessionHookService:
+	var wanted: Dictionary[String, bool] = GdUnitSettings.get_session_hooks()
+	var kept: Dictionary[String, bool] = only
+	if kept.is_empty():
+		for path: String in wanted:
+			if not held_back.has(path):
+				kept[path] = wanted[path]
+	ProjectSettings.set_setting(GdUnitSettings.SESSION_HOOKS, kept)
+	var made: GdUnitTestSessionHookService = GdUnitTestSessionHookService.instance()
+	ProjectSettings.set_setting(GdUnitSettings.SESSION_HOOKS, wanted)
+	return made
+
+
+static func bring_in(service: GdUnitTestSessionHookService, path: String) -> void:
+	var loaded: GdUnitResult = service.load_hook(path)
+	var _gone: bool = held_back.erase(path)
+	if loaded.is_error():
+		push_error(loaded.error_message())
+		return
+	var hook: GdUnitTestSessionHook = loaded.value()
+	hook.set_meta("enabled", held_back_on.get(path, true))
+	service.enigne_hooks.append(hook)
+
+
+static func any_compiled(scripts: PackedStringArray) -> bool:
+	for path: String in scripts:
+		if ResourceLoader.has_cached(path):
+			return true
+	return false
+
+
+## The scripts the hook at [param path] declares in [constant ONLY_WITH], one line of `res://`
+## strings, or none.
+static func only_with(path: String) -> PackedStringArray:
+	var found: PackedStringArray = []
+	var source: String = "\n" + FileAccess.get_file_as_string(path)
+	var at: int = source.find("\nconst %s" % ONLY_WITH)
+	if at < 0:
+		return found
+	var end: int = source.find("\n", at + 1)
+	var line: String = source.substr(at + 1, (source.length() if end < 0 else end) - at - 1)
+	var strings: RegEx = RegEx.create_from_string('"(res://[^"]+)"')
+	for one: RegExMatch in strings.search_all(line):
+		var _added: bool = found.append(one.get_string(1))
+	return found
 
 
 ## Turns off the hooks of [param hooks] whose scripts [param unread] names, answering those it

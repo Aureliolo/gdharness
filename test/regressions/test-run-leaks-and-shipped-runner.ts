@@ -701,6 +701,165 @@ export async function testAReusedEngineReadsAShareFileHeldForAMoment(): Promise<
 }
 
 /**
+ * A session hook that declares the scripts it serves is loaded only once the suites have compiled
+ * one of them, in the engine's first share and in one it is reused for. Loading it compiles every
+ * class it names, which the suites of a game that never touch them would pay for in each engine.
+ */
+export async function testAHookIsLoadedOnlyOnceTheSuitesReachWhatItServes(): Promise<void> {
+  const godotPath = resolveGodotPath();
+  const gdunit = process.env['GDUNIT4_PATH'];
+  if (!godotPath || !gdunit || !existsSync(join(gdunit, 'bin', 'GdUnitCmdTool.gd'))) {
+    if (process.env['GDHARNESS_REQUIRE_GODOT']) {
+      throw new Error('GDHARNESS_REQUIRE_GODOT is set and GODOT_PATH or GDUNIT4_PATH names nothing usable.');
+    }
+    console.log('served hook regression skipped (Godot or gdUnit4 not found)');
+    return;
+  }
+  const projectDir = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-served-hook-'));
+  const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-served-hook-files-'));
+  const suite = (body: string): string =>
+    `extends GdUnitTestSuite\n\n${body}\n\nfunc test_one() -> void:\n\tassert_bool(true).is_true()\n`;
+  const hook = (label: string, declared: string): string =>
+    [
+      'extends GdUnitTestSessionHook',
+      declared,
+      '',
+      '',
+      'func _init() -> void:',
+      '\tsuper("Warm", "Warms the heavy class")',
+      '',
+      '',
+      'func startup(_session: GdUnitTestSession) -> GdUnitResult:',
+      `\tprint("hook ${label} started")`,
+      '\treturn GdUnitResult.success()',
+      '',
+      '',
+      'func shutdown(_session: GdUnitTestSession) -> GdUnitResult:',
+      '\treturn GdUnitResult.success()',
+      '',
+    ].join('\n');
+  try {
+    writeTree(projectDir, {
+      'project.godot':
+        '; Engine configuration file.\nconfig_version=5\n\n[application]\nconfig/name="Served"\n\n' +
+        '[gdunit4]\n\nhooks/session_hooks=Dictionary[String, bool]({\n"res://served_hook.gd": true,\n"res://always_hook.gd": true\n})\n',
+      'heavy.gd': 'class_name Heavy\nextends RefCounted\n',
+      'served_hook.gd': hook('served', 'const GDH_ONLY_WITH: String = "res://heavy.gd"'),
+      'always_hook.gd': hook('always', 'const NOT_DECLARED: int = 1'),
+      'tests/near_test.gd': suite('const HEAVY: GDScript = preload("res://heavy.gd")'),
+      'tests/far_test.gd': suite(''),
+    });
+    cpSync(gdunit, join(projectDir, 'addons', 'gdUnit4'), { recursive: true });
+    const imported = spawnSyncHidden(godotPath, ['--headless', '--path', projectDir, '--import'], {
+      encoding: 'utf8',
+      timeout: ENGINE_CALL_TIMEOUT_MS,
+    });
+    assert.equal(imported.status, 0, `${imported.stdout}${imported.stderr}`);
+    const runner = join(process.cwd(), 'src', 'godot', 'tests', 'listed.gd');
+    const noReports = ['--html-report-off', '--junit-report-off', '--compile-together'];
+    const started = (said: string, label: string): number => said.split(`hook ${label} started`).length - 1;
+    const run = (name: string, suites: readonly string[]): string => {
+      const file = join(scratch, `${name}.txt`);
+      writeFileSync(file, `${suites.map((one) => `res://tests/${one}_test.gd`).join('\n')}\n`);
+      const ran = spawnSyncHidden(
+        godotPath,
+        [
+          '--headless',
+          '--audio-driver',
+          'Dummy',
+          '--path',
+          projectDir,
+          '-s',
+          runner,
+          '--ignoreHeadlessMode',
+          '-c',
+          '-rd',
+          `res://.godot/reports/${name}`,
+          '-rc',
+          '1',
+          '--',
+          '--suites-in',
+          file,
+          ...noReports,
+        ],
+        { encoding: 'utf8', timeout: ENGINE_CALL_TIMEOUT_MS },
+      );
+      return stripVTControlCharacters(`${ran.stdout}${ran.stderr}`);
+    };
+    const far = run('far', ['far']);
+    assert.match(far, /Executed test cases\s*:\s*\(1\/1/, far);
+    assert.equal(started(far, 'always'), 1, far);
+    assert.equal(started(far, 'served'), 0, `the hook serving a class no suite reaches stays out: ${far}`);
+    const near = run('near', ['near']);
+    assert.equal(started(near, 'served'), 1, `a suite compiling what the hook serves gets it: ${near}`);
+    const both = run('both', ['far', 'near']);
+    assert.equal(started(both, 'served'), 1, `and so does a run of both: ${both}`);
+
+    // An engine reused for a second share brings the hook in when that share reaches what it serves.
+    const shares = join(scratch, 'shares');
+    mkdirSync(shares);
+    const first = join(scratch, 'first.txt');
+    writeFileSync(first, 'res://tests/far_test.gd\n');
+    const second = join(scratch, 'second.txt');
+    writeFileSync(second, 'res://tests/near_test.gd\n');
+    const engine = spawnHidden(
+      godotPath,
+      [
+        '--headless',
+        '--audio-driver',
+        'Dummy',
+        '--path',
+        projectDir,
+        '-s',
+        runner,
+        '--ignoreHeadlessMode',
+        '-c',
+        '-rd',
+        'res://.godot/reports/shares',
+        '-rc',
+        '1',
+        '--',
+        '--suites-in',
+        first,
+        SHARES_IN,
+        shares,
+        ...noReports,
+      ],
+      { stdio: ['ignore', 'pipe', 'pipe'] },
+    );
+    let said = '';
+    let next = 1;
+    const heard = (chunk: Buffer): void => {
+      said += stripVTControlCharacters(chunk.toString('utf8'));
+      if (next === 1 && said.includes(shareMarker(0))) {
+        next = 2;
+        handedOver(shares, 1, ['--suites-in', second, ...noReports]);
+      } else if (next === 2 && said.includes(shareMarker(1))) {
+        next = 3;
+        handedOver(shares, 2, null);
+      }
+    };
+    engine.stdout.on('data', heard);
+    engine.stderr.on('data', heard);
+    const status = await new Promise<number | null>((resolve) => {
+      const timer = setTimeout(() => {
+        engine.kill();
+      }, ENGINE_CALL_TIMEOUT_MS);
+      engine.on('close', (code) => {
+        clearTimeout(timer);
+        resolve(code);
+      });
+    });
+    assert.equal(status, 0, said);
+    const afterFirst = said.slice(0, said.indexOf(shareMarker(0)));
+    assert.equal(started(afterFirst, 'served'), 0, `the first share leaves the hook out: ${said}`);
+    assert.equal(started(said, 'served'), 1, `the second share brings it in: ${said}`);
+  } finally {
+    sweep(projectDir, scratch);
+  }
+}
+
+/**
  * What an engine spends outside its cases is read off the runner's timing lines: its start until
  * gdUnit4 opened the session, and each suite's load and `before()`, so no case's figure holds them.
  * A suite whose cases never began has no line and so no set-up.
