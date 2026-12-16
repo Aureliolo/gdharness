@@ -954,7 +954,7 @@ Usage:
                                      leaves it out
   gdharness classes [project]        Rebuild .godot/global_script_class_cache.cfg from disk
   gdharness test [project] [suite ...] [--engines N] [--slots DIR] [--slot-count N]
-                 [--silence S] [--deadline S] [--tests DIR] [--changed-only] [--reach-also PATH]
+                 [--silence S] [--deadline S] [--memory-budget GB] [--tests DIR] [--changed-only] [--reach-also PATH]
                  [--whole-tree] [--import] [--godot PATH] [--godot-version V] [--cores N]
                  [--order reversed|named|SEED] [--print-output] [--verbose] [--engine-arg ARG ...]
                  [--keep-slower-than S] [--result FILE] [--times FILE] [--runner]
@@ -971,7 +971,8 @@ Usage:
                                      benchmark run by hand. --verbose starts every engine verbose,
                                      so a leak at exit is named. --engine-arg gives every engine
                                      one entry of project_test's engineArgs, so --time-scale 20
-                                     is two. --keep-slower-than keeps the log of each engine
+                                     is two. --memory-budget ends an engine holding more private
+                                     memory than GB gigabytes. Every run names the peak. --keep-slower-than keeps the log of each engine
                                      that ran a case past S seconds, in a passing run too, and
                                      names it in the result as slowCases. --result writes the
                                      outcome, each

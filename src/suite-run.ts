@@ -24,6 +24,7 @@ import {
   carryLaneFile,
   coresNamed,
   type EngineLaunch,
+  gigabytes,
   godotNamed,
   heldRunSaid,
   homeOf,
@@ -60,6 +61,7 @@ import {
   casesRan,
   type EngineAssignment,
   type EngineEnd,
+  type EnginePeak,
   type EngineStart,
   type EngineVerdict,
   exitNamed,
@@ -126,6 +128,8 @@ interface TestOptions {
   readonly slotCount: number | null;
   readonly silenceSeconds: number;
   readonly deadlineSeconds: number | null;
+  /** Gigabytes of private memory past which an engine is ended, or null for no limit. */
+  readonly memoryBudgetGb: number | null;
   readonly godotPath: string | null;
   readonly cores: number | null;
   readonly godotVersion: string | null;
@@ -172,6 +176,10 @@ export interface RunResult {
     readonly windowed: boolean;
     readonly suites: readonly string[];
     readonly log: string | null;
+    /** The most private memory the engine was sampled holding, or null when it was never read. */
+    readonly peakBytes: number | null;
+    /** The suite the engine was running as it held {@link peakBytes}. */
+    readonly peakSuite: string | null;
   }[];
   readonly logs: string | null;
   /** Each case slower than `--keep-slower-than`, slowest first. Its engine's log is kept in a passing run too. */
@@ -242,6 +250,7 @@ const VALUED = new Set([
   '--slot-count',
   '--silence',
   '--deadline',
+  '--memory-budget',
   '--godot',
   '--godot-version',
   '--cores',
@@ -340,6 +349,19 @@ function projectOfRun(
   return { projectPath, projectNamed };
 }
 
+function memoryBudgetNamed(value: string | undefined): number | null {
+  if (value === undefined) {
+    return null;
+  }
+  const budget = /^(?:\d+\.?\d*|\.\d+)$/.test(value) ? Number(value) : Number.NaN;
+  if (!Number.isFinite(budget) || budget <= 0) {
+    throw new EngineUsageError(
+      `--memory-budget takes the gigabytes an engine may hold as a plain decimal above 0 such as 8 or 1.5, and ${value.length > 40 ? `${value.slice(0, 40)}...` : value} is not one.`,
+    );
+  }
+  return budget;
+}
+
 function slowLimitNamed(value: string | undefined): number | null {
   if (value === undefined) {
     return null;
@@ -395,6 +417,7 @@ export function testOptionsOf(args: readonly string[], cwd: string): TestOptions
     slotCount: wholeFlag(last('--slot-count'), '--slot-count'),
     silenceSeconds: wholeFlag(last('--silence'), '--silence') ?? SILENCE_FLOOR_SECONDS,
     deadlineSeconds: wholeFlag(last('--deadline'), '--deadline'),
+    memoryBudgetGb: memoryBudgetNamed(last('--memory-budget')),
     godotPath: godotNamed(last('--godot'), cwd),
     godotVersion: versionNamed(last('--godot-version')),
     cores: coresNamed(last('--cores')),
@@ -555,6 +578,7 @@ interface EngineRan {
   readonly reached: string;
   readonly slot: number | null;
   readonly priority: string | null;
+  readonly peak: EnginePeak | null;
 }
 
 function slotOf(lock: string): number | null {
@@ -752,6 +776,7 @@ function openedRun(
     slots,
     silenceFloorSeconds: options.silenceSeconds,
     deadlineSeconds: options.deadlineSeconds,
+    memoryBudgetBytes: options.memoryBudgetGb === null ? null : options.memoryBudgetGb * 1024 ** 3,
     running,
     selfTyped: selfTypedExports(scripts.sources),
     godotVersion: options.godotVersion,
@@ -2179,6 +2204,7 @@ function judgedShare(
     reached: share.files.reached,
     slot: share.slot,
     priority: end.priority ?? null,
+    peak: end.peak ?? null,
   };
   launch.judged?.(ran);
   return ran;
@@ -2459,6 +2485,10 @@ function printTimings(ran: readonly EngineRan[], closed: ReturnType<typeof close
       `The engines took ${ran.map((engine) => `${engine.seconds.toFixed(1)} s`).join(', ')}, dealt ${ran.map((engine) => `${engine.plan.cost.toFixed(1)} s`).join(', ')}.`,
     );
   }
+  const peak = peakSaid(ran);
+  if (peak !== null) {
+    console.log(peak);
+  }
   const starts = ran.flatMap((engine) => (engine.printed.started === null ? [] : [engine.printed.started]));
   if (starts.length > 0) {
     console.log(startsSaid(starts));
@@ -2496,7 +2526,24 @@ function engineRecordsOf(
     windowed: engine.plan.windowed,
     suites: engine.plan.suites.map((suite) => suite.path),
     log: kept === null || kept.has(engine.log) ? logs.named(engine.log) : null,
+    peakBytes: engine.peak?.bytes ?? null,
+    peakSuite: engine.peak?.suite ?? null,
   }));
+}
+
+/** One line naming the heaviest engine of [param ran], or null when no engine's memory was read. */
+export function peakSaid(ran: readonly Pick<EngineRan, 'index' | 'peak'>[]): string | null {
+  let heaviest: { readonly index: number; readonly peak: EnginePeak } | null = null;
+  for (const engine of ran) {
+    if (engine.peak !== null && (heaviest === null || engine.peak.bytes > heaviest.peak.bytes)) {
+      heaviest = { index: engine.index, peak: engine.peak };
+    }
+  }
+  if (heaviest === null) {
+    return null;
+  }
+  const where = heaviest.peak.suite === null ? '' : `, in ${heaviest.peak.suite}`;
+  return `Peak memory: ${gigabytes(heaviest.peak.bytes)} GB (engine ${String(heaviest.index)}${where}).`;
 }
 
 export function startsSaid(starts: readonly EngineStart[]): string {

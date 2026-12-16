@@ -42,6 +42,16 @@ when the command line itself is wrong.
 - `--silence S`: the shortest silence that ends an engine, in seconds, 300 by default.
 - `--deadline S`: the most seconds one engine may run, printing or not, the import's included. No
   limit by default.
+- `--memory-budget GB`: the most private memory one engine may hold, in gigabytes as a decimal
+  such as `8` or `1.5`. An engine sampled past it is ended at once, and the run fails with a fault
+  naming the engine, the memory it held, the budget and the suite it was running. Its unfinished
+  share is reported as for any ended engine. Without it no engine is ended for memory.
+
+Every run names the heaviest engine, such as `Peak memory: 2.10 GB (engine 2, in
+res://tests/world_test.gd).` Memory is private memory, the figure Task Manager calls commit,
+sampled about twice a second. On Windows it counts the engine and the processes below it. On Linux
+it is the engine's own `RssAnon` plus `VmSwap`, and on macOS its resident size. A reading that
+fails is left out, and a run with none prints no line.
 
 ## Suite options
 
@@ -175,6 +185,8 @@ output can still read it there. It holds:
   started for an earlier share. `compiledSeconds` is the part spent compiling its suites together,
   and for a share in a reused engine the time that share's suites took to compile.
 - `passed` and `windowed`.
+- `peakBytes` and `peakSuite`: the most private memory it was sampled holding and the suite it was
+  running then. Both are null when its memory was never read.
 - `suites`: the suites it was handed.
 - `log`: the file its output is kept in.
 
@@ -370,7 +382,8 @@ waiting for slots.
 - A crash report from the engine's crash handler, whatever code the engine exited with.
 - Orphan nodes ([orphan nodes](#orphan-nodes)).
 - An engine that printed nothing at all.
-- An engine ended for its silence or its deadline, or because an autoload did not start.
+- An engine ended for its silence, its deadline or its `--memory-budget`, or because an autoload
+  did not start.
 - An engine whose banner names another version than `--godot-version` asks for.
 - A gdUnit4 that no longer works the way the runner relies on
   ([gdUnit4 checks](#gdunit4-checks)).

@@ -1004,6 +1004,13 @@ export interface EngineEnd {
   readonly freeBytes?: number;
   readonly crashedStarts?: number;
   readonly priority?: string;
+  readonly peak?: EnginePeak;
+}
+
+/** The most private memory an engine was sampled holding, and the suite it was running then. */
+export interface EnginePeak {
+  readonly bytes: number;
+  readonly suite: string | null;
 }
 
 export interface EngineVerdict {
