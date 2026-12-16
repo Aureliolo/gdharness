@@ -54,16 +54,16 @@ export function prunedClassCache(projectPath: string): PrunedList | null {
   }
   const lines = declaredClassLines(projectPath);
   const declared = new Map<string, { tool: boolean; icon: string }>();
-  let twice = false;
+  let declarations = 0;
   eachScript(projectPath, (_script, source) => {
     const name = declaredClassOf(source);
     if (name === null) {
       return;
     }
-    twice ||= declared.has(name);
+    declarations += 1;
     declared.set(name, { tool: isToolScript(source), icon: ICON.exec(source)?.[1] ?? '' });
   });
-  if (twice) {
+  if (declarations !== declared.size) {
     return null;
   }
   for (const [name, line] of lines) {
