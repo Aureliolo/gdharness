@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/** package.json sits one level above src/ and two above build/, so both candidates are tried. */
 export function getLocalVersion(): string {
   const currentDirectory = dirname(fileURLToPath(import.meta.url));
   const packageCandidates = [
@@ -24,7 +23,7 @@ export function getLocalVersion(): string {
         return value.version;
       }
     } catch {
-      // Not a readable package.json at this candidate, so try the next one up.
+      // Try the next candidate.
     }
   }
 

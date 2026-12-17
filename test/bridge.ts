@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-/**
- * The bridge end to end: the MCP protocol over stdio, the tool list, the tools that
- * relay to the runtime addon over its socket, and the editor addon's WebSocket, driven by a mock
- * Godot on each side so that what is asserted is the relay and not the engine.
- */
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { accessSync, constants, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -35,7 +30,6 @@ import { sweep } from './support/sweep.js';
 const BRIDGE_HOST = process.env['GDHARNESS_BRIDGE_HOST'] ?? '127.0.0.1';
 const GODOT_PATH = resolveGodotPath(process.env['GODOT_PATH']);
 const HAS_USABLE_GODOT = Boolean(GODOT_PATH && isExecutableFile(GODOT_PATH));
-/** domain_verb, which every client accepts: no dots, no case, nothing a strict client rejects. */
 const TOOL_NAME_PATTERN = /^[a-z][a-z0-9_]{1,63}$/;
 const TOOL_COUNT = 32;
 const ONE_PIXEL_PNG_BASE64 =
@@ -88,17 +82,12 @@ function createTestProjectFixture(): string {
 }
 
 interface MockRuntimeOptions {
-  /** The process the announcement claims to be. It has to be alive or the server drops it. */
   pid: number;
   projectPath: string;
   name: string;
-  /** What the welcome claims to speak. The announcement always says the real one. */
   protocol?: number;
-  /** Accept connections and never answer, which is what a game paused at a breakpoint does. */
   silent?: boolean;
-  /** The runtime addon it says it loaded, by default this server's. */
   addon?: { version: string; digest: string };
-  /** Where the mock gets each number it tries, by default the reserved ones. */
   offer?: () => Promise<number>;
 }
 
@@ -153,7 +142,6 @@ function mockRuntimeAnswer(name: string, request: Record<string, unknown>): unkn
         count: 1,
         truncated: false,
         nodes: [{ name: 'Player', type: 'CharacterBody2D', path: '/root/Player' }],
-        // Echoed so the test can see the filters arrived under the names the addon reads.
         asked: params,
       };
     case 'click':
@@ -181,13 +169,7 @@ function mockRuntimeAnswer(name: string, request: Record<string, unknown>): unkn
   }
 }
 
-/**
- * A mock of the runtime addon: it announces itself the way the addon does, greets a client
- * with a welcome, and answers each request by id on the same line-delimited socket.
- */
 function startMockRuntime(directory: string, options: MockRuntimeOptions): Promise<MockRuntime> {
-  // Every connection is remembered so that closing the mock tears them down, rather than
-  // waiting on a peer that has already given up on it.
   const open = new Set<Socket>();
   const runtime = createServer((socket: Socket) => {
     open.add(socket);
@@ -274,7 +256,6 @@ function startMockRuntime(directory: string, options: MockRuntimeOptions): Promi
   });
 }
 
-/** The id of a process that has already exited, for an announcement nobody is behind. */
 function deadProcessId(): Promise<number> {
   return new Promise((resolve, reject) => {
     const child = spawnHidden(process.execPath, ['-e', '0'], { stdio: 'ignore' });
@@ -320,8 +301,6 @@ async function main(): Promise<void> {
   syncSharedGdscript();
   const bridgePort = await reservePort();
   const projectPath = createTestProjectFixture();
-  // Announcements go to a directory of this test's own, so a game running on the machine is
-  // neither found by the server under test nor confused by the mocks.
   const runtimeDir = mkdtempSync(join(tmpdir(), 'gdharness-runtime-'));
   const server = new ServerProcess({
     env: {
@@ -334,7 +313,6 @@ async function main(): Promise<void> {
     },
   });
 
-  // The regressions' deadline for a call that starts an engine, as editor_classes does: a headless start on a loaded machine can take over 15 seconds.
   const call = async (name: string, args: unknown): Promise<JsonRpcMessage> =>
     await server.request('tools/call', { name, arguments: args }, 120_000);
   const payload = async (name: string, args: unknown): Promise<unknown> => {
@@ -363,7 +341,6 @@ async function main(): Promise<void> {
   }
 }
 
-/** What each phase of the bridge test works with: the server under test and its fixture. */
 interface BridgeRig {
   server: ServerProcess;
   call: (name: string, args: unknown) => Promise<JsonRpcMessage>;
@@ -373,10 +350,6 @@ interface BridgeRig {
   runtimeDir: string;
 }
 
-/**
- * A mock runtime offered a number that something holds takes the next one, and one offered only
- * numbers already handed out says so instead of never starting.
- */
 async function checksThePortOffers(rig: BridgeRig): Promise<void> {
   const { projectPath } = rig;
   const takenPort = await unheldPort();
@@ -425,14 +398,10 @@ async function checksThePortOffers(rig: BridgeRig): Promise<void> {
   }
 }
 
-/** The opening names the server, advertises only what it serves, and answers each listing. */
 async function checksTheHandshake(rig: BridgeRig): Promise<void> {
   const { server } = rig;
-  // The protocol handshake.
   const init = await server.initialize('bridge-test');
   assert.equal(serverIdentity(init)['name'], 'gdharness', 'the opening names the server');
-  // An advertised capability is one a client will call, so each one advertised is asked here: a
-  // capability the server does not serve is a promise it breaks on the first request.
   const capabilities = get(init.result, 'capabilities');
   assert.deepEqual(
     Object.keys(asObject(capabilities, 'capabilities')).toSorted(),
@@ -456,11 +425,8 @@ async function checksTheHandshake(rig: BridgeRig): Promise<void> {
   );
 }
 
-/** The tool list carries the whole surface under strict names, and each tool describes its ops. */
 async function checksTheToolList(rig: BridgeRig): Promise<void> {
   const { server } = rig;
-  // The whole surface in one page, under names a strict client accepts, each refusing what
-  // it does not name.
   const tools = asArray(get((await server.request('tools/list')).result, 'tools'), 'tools/list');
   const names = tools.map((tool) => String(get(tool, 'name')));
   assert.equal(names.length, TOOL_COUNT, `tools/list carries the whole surface: ${names.join(', ')}`);
@@ -477,7 +443,6 @@ async function checksTheToolList(rig: BridgeRig): Promise<void> {
       `${text(get(tool, 'name'))} is closed`,
     );
   }
-  // An argument only some ops read says which, since the schema cannot: an op names only what it needs.
   const described = (tool: string, argument: string) =>
     text(
       get(
@@ -508,10 +473,8 @@ async function checksTheToolList(rig: BridgeRig): Promise<void> {
   );
 }
 
-/** A call the spec refuses is refused before anything is looked up or spawned. */
 async function checksTheRefusals(rig: BridgeRig): Promise<void> {
   const { call, projectPath } = rig;
-  // Refusals come from the spec, before anything is looked up or spawned.
   const unknownTool = await call('scene_nodes', {});
   assert.match(
     unknownTool.error?.message ?? '',
@@ -528,8 +491,6 @@ async function checksTheRefusals(rig: BridgeRig): Promise<void> {
   assert.match(noOp, /scene_node needs op, one of: add/, 'a tool with no default op says so');
   const stray = textOf(await call('project_search', { projectPath, query: 'x', depth: 2 })) ?? '';
   assert.match(stray, /project_search does not take depth\. It takes: /, 'a stray argument is refused');
-  // And a tool that takes nothing says so, rather than "It takes: ." over an empty list, which is
-  // the first refusal a session sees: editor_status is the call everything starts with.
   const takesNothing = textOf(await call('editor_status', { projectPath })) ?? '';
   assert.match(
     takesNothing,
@@ -538,9 +499,6 @@ async function checksTheRefusals(rig: BridgeRig): Promise<void> {
   );
   const missing = textOf(await call('runtime_invoke', { op: 'set', nodePath: '/root' })) ?? '';
   assert.match(missing, /runtime_invoke set needs property, value/, 'a missing op argument is named');
-  // Blank is an argument somebody forgot everywhere but the few that carry content: emptying a
-  // field and writing "" to a property are calls a caller means, and both were refused as missing,
-  // which tells them they left out what they deliberately sent.
   const blankName =
     textOf(await call('runtime_invoke', { op: 'set', nodePath: '/root', property: ' ', value: 1 })) ?? '';
   assert.match(blankName, /runtime_invoke set needs property/, 'a blank name is still somebody who forgot');
@@ -549,7 +507,6 @@ async function checksTheRefusals(rig: BridgeRig): Promise<void> {
   assert.doesNotMatch(blankValue, /needs value/, 'a blank value is a value and reaches the game');
 }
 
-/** ClassDB introspection and the project search, which reach the engine. */
 async function checksClassIntrospection(rig: BridgeRig): Promise<void> {
   const { call, payload, projectPath } = rig;
   if (HAS_USABLE_GODOT) {
@@ -564,8 +521,6 @@ async function checksClassIntrospection(rig: BridgeRig): Promise<void> {
     assert.equal(get(info, 'class_name'), 'Node2D');
     assert.ok(asArray(get(info, 'methods')).length > 0, 'editor_classes info returns methods');
 
-    // One member by name, wherever in the ancestry it is declared, not the whole class: a property Control declares, a method it inherits, an enum,
-    // and a name nothing declares, which is refused with the names that contain it.
     const own = await payload('editor_classes', {
       projectPath,
       op: 'info',
@@ -613,8 +568,6 @@ async function checksClassIntrospection(rig: BridgeRig): Promise<void> {
     assert.match(nothing, /declare no member named focus/, `a name nothing declares is refused: ${nothing}`);
     assert.match(nothing, /focus_mode/, `naming the members whose names contain it: ${nothing}`);
 
-    // A class a script declares, written a moment ago and in no class cache, is named as that script's: the engine knows the project's classes only from the cache,
-    // so the server hands the operation what the scripts declare on disk.
     writeFileSync(join(projectPath, 'fresh_unscanned.gd'), 'class_name FreshUnscanned\nextends Node\n');
     try {
       const fresh =
@@ -654,10 +607,8 @@ async function checksClassIntrospection(rig: BridgeRig): Promise<void> {
   );
 }
 
-/** With no game running the runtime tools say so, and a stale announcement is dropped. */
 async function checksNoGameRunning(rig: BridgeRig): Promise<void> {
   const { call, payload, runtimeDir } = rig;
-  // The runtime tools, relayed to a mock addon found through its announcement.
   const notRunning = await payload('editor_status', {});
   assert.equal(
     get(notRunning, 'game', 'runtimeConnected'),
@@ -671,14 +622,12 @@ async function checksNoGameRunning(rig: BridgeRig): Promise<void> {
     'a runtime tool with no game says so',
   );
 
-  // An announcement left behind by a game that is gone is dropped, and deleted on the way.
   const stale = join(runtimeDir, `runtime-${await deadProcessId()}.json`);
   writeFileSync(stale, JSON.stringify({ protocol: RUNTIME_PROTOCOL, pid: 0, port: 1, address: '127.0.0.1' }));
   assert.equal(get(await payload('editor_status', {}), 'game', 'runtimeConnected'), false);
   assert.ok(!existsSync(stale), 'a stale announcement is deleted when it is found');
 }
 
-/** A mock addon announces itself and every runtime tool is relayed to it. */
 async function checksTheMockRuntime(rig: BridgeRig): Promise<void> {
   const { projectPath, runtimeDir } = rig;
   const runtime = await startMockRuntime(runtimeDir, {
@@ -696,7 +645,6 @@ async function checksTheMockRuntime(rig: BridgeRig): Promise<void> {
   }
 }
 
-/** The status, inspect, invoke and metrics tools reach the mock addon and carry its answers back. */
 async function checksTheRelay(rig: BridgeRig, runtime: MockRuntime): Promise<void> {
   const { payload } = rig;
   const connected = await payload('editor_status', {});
@@ -743,10 +691,8 @@ async function checksTheRelay(rig: BridgeRig, runtime: MockRuntime): Promise<voi
   assert.equal(get(metrics, 'data', 'fps'), 60, 'runtime_inspect metrics relays the addon metrics');
 }
 
-/** Find and click reach the addon under the names it reads, and refuse what names nothing. */
 async function checksFindAndClick(rig: BridgeRig): Promise<void> {
   const { call, payload } = rig;
-  // The newer questions, each carried to the addon under the names it reads.
   const found = await payload('runtime_inspect', {
     op: 'find',
     className: 'CharacterBody2D',
@@ -773,7 +719,6 @@ async function checksFindAndClick(rig: BridgeRig): Promise<void> {
     { path: '/root/Menu/Play', button: 'left', double: false },
     'click carries the path, the button and whether it is a double click',
   );
-  // A button given by number, which the schema takes, reaches the game as that number.
   const numbered = await payload('runtime_input', {
     op: 'click',
     nodePath: '/root/Menu/Play',
@@ -793,7 +738,6 @@ async function checksFindAndClick(rig: BridgeRig): Promise<void> {
   );
 }
 
-/** The wait tools carry their timeouts and comparisons, and a capture answers with an image block. */
 async function checksWaitsAndCapture(rig: BridgeRig): Promise<void> {
   const { call, payload } = rig;
   const waited = await payload('runtime_wait', {
@@ -808,7 +752,6 @@ async function checksWaitsAndCapture(rig: BridgeRig): Promise<void> {
     { path: '/root/Player', signal: 'died', timeout_ms: 250 },
     'the wait carries its timeout to the game',
   );
-  // The comparison reaches the game under the name it reads, and only when one is given.
   const ordered = await payload('runtime_wait', {
     op: 'until',
     nodePath: '/root/Main',
@@ -847,10 +790,8 @@ async function checksWaitsAndCapture(rig: BridgeRig): Promise<void> {
   }
 }
 
-/** With a second game running, the tools refuse to guess between the two. */
 async function checksASecondGame(rig: BridgeRig): Promise<void> {
   const { server, call, payload, projectPath, runtimeDir } = rig;
-  // A second game: the tools refuse to guess between the two, and projectPath picks one.
   const otherProject = join(tmpdir(), 'gdharness-other-project');
   const serverPid = server.child.pid ?? 0;
   assert.ok(serverPid > 0, 'the server child has a pid to announce under');
@@ -860,9 +801,6 @@ async function checksASecondGame(rig: BridgeRig): Promise<void> {
     name: 'other',
   });
   try {
-    // Two projects, so both arguments can settle it and the refusal offers both. The other
-    // shape, several games of one project, cannot be settled by the path and says so: that
-    // is a pure choice and lives with its neighbours in the regressions.
     const both = textOf(await call('runtime_inspect', {})) ?? '';
     assert.match(both, /Several games are running: .*Pass pid to choose one/, both);
     assert.match(both, /or projectPath when the project you mean is running only one/, both);
@@ -883,10 +821,8 @@ async function checksASecondGame(rig: BridgeRig): Promise<void> {
   }
 }
 
-/** A game that exists can still fail to answer in several ways, and each is told apart. */
 async function checksGamesThatFailToAnswer(rig: BridgeRig): Promise<void> {
   const { call, payload, projectPath, runtimeDir } = rig;
-  // The three ways a game that exists can still fail to answer.
   const silent = await startMockRuntime(runtimeDir, {
     pid: process.pid,
     projectPath,
@@ -919,8 +855,6 @@ async function checksGamesThatFailToAnswer(rig: BridgeRig): Promise<void> {
     await older.close();
   }
 
-  // A game on another runtime addon, as a second checkout of a project carries: named in the
-  // status, and refused rather than asked, since its answers would be the old code's.
   const behind = await startMockRuntime(runtimeDir, {
     pid: process.pid,
     projectPath,
@@ -933,7 +867,6 @@ async function checksGamesThatFailToAnswer(rig: BridgeRig): Promise<void> {
     assert.equal(get(listed, 'game', 'runtimes', 0, 'addonVersion'), '1.1.20');
     const staleNote = String(get(listed, 'game', 'runtimes', 0, 'staleNote'));
     assert.match(staleNote, /running the 1\.1\.20 runtime addon, while this server ships/, staleNote);
-    // The fixture project holds no addons, so it is sent to upgrade rather than to a restart.
     assert.ok(
       staleNote.includes(
         `run  ${runLine(currentRunner(), SERVER_VERSION, `upgrade "${projectPath}"`)}  in a shell`,
@@ -986,10 +919,8 @@ async function checksGamesThatFailToAnswer(rig: BridgeRig): Promise<void> {
   }
 }
 
-/** The editor bridge over WebSocket serves only the editor's path and relays tool calls. */
 async function checksTheEditorBridge(rig: BridgeRig): Promise<void> {
   const { call, payload, projectPath, bridgePort } = rig;
-  // The editor bridge over WebSocket.
   const disconnected = await payload('editor_status', {});
   assert.equal(
     get(disconnected, 'editor', 'connected'),
@@ -1012,8 +943,6 @@ async function checksTheEditorBridge(rig: BridgeRig): Promise<void> {
     'a read asked of the editor refuses when no editor is connected',
   );
 
-  // Only the editor's path is served: the bridge port is not a place for a browser tab to
-  // reach anything, over WebSocket or over HTTP.
   await assert.rejects(
     connect(`ws://${BRIDGE_HOST}:${bridgePort}/visualizer`),
     'a socket to another path is closed',
@@ -1022,8 +951,6 @@ async function checksTheEditorBridge(rig: BridgeRig): Promise<void> {
   assert.equal(page.status, 404, 'a plain request gets nothing');
   assert.equal(page.headers.get('access-control-allow-origin'), null, 'and no CORS header inviting one');
 
-  // A language server port that takes a connection and drops it. One that refused it would be
-  // waited on, since the editor names it, for as long as a language server takes to start.
   const lspPort = await reservePort();
   const dropping = createServer((socket: Socket) => {
     socket.destroy();
@@ -1031,12 +958,7 @@ async function checksTheEditorBridge(rig: BridgeRig): Promise<void> {
   await once(dropping.listen(lspPort, '127.0.0.1'), 'listening');
   const godot = await connect(`ws://${BRIDGE_HOST}:${bridgePort}/godot`);
   try {
-    // The three ports with it. Godot keeps one language server, debug adapter and debugger per machine, so a second editor is moved off them and this is how a server learns where.
-    // Zero is an addon that could not find out, and is not reported as a port.
     godot.send(JSON.stringify(greeting(projectPath, { lsp_port: lspPort, dap_port: 6106, debug_port: 0 })));
-    // Until the greeting lands the socket is connected and the editor has said nothing, and a
-    // greeting without a server's mark then has its process's command line read, to tell an
-    // editor from a one-shot engine run, which can take seconds on Windows.
     const settled = (status: unknown): boolean =>
       get(status, 'editor', 'connected') === true && get(status, 'editor', 'greeting') === undefined;
     let afterReady = await payload('editor_status', {});
@@ -1057,15 +979,12 @@ async function checksTheEditorBridge(rig: BridgeRig): Promise<void> {
       'and nothing at all for a port it could not answer',
     );
 
-    // Followed rather than reported: the tool that cannot reach the language server names the
-    // port it asked on, and that is the editor's rather than the default.
     assert.match(
       textOf(await call('script_diagnostics', { projectPath, scriptPath: 'res://player.gd' })) ?? '',
       new RegExp(`port ${lspPort}\\b`),
       'script_diagnostics asks on the port the editor reported',
     );
 
-    // A tool call becomes a tool_invoke on the editor side, with its arguments normalised.
     const invoked = new Promise<Record<string, unknown>>((resolve, reject) => {
       const timer = setTimeout(() => {
         reject(new Error('No tool_invoke received within 5 s'));
@@ -1110,7 +1029,6 @@ async function checksTheEditorBridge(rig: BridgeRig): Promise<void> {
     const created = textOf(await pendingCreate) ?? '';
     assert.ok(created.includes('test_bridge'), `the editor's result reaches the MCP caller, got ${created}`);
 
-    // Missing arguments are refused before anything reaches the editor.
     const unexpected: Record<string, unknown>[] = [];
     const capture = (data: RawData): void => {
       const frame = parseFrame(data);
@@ -1135,10 +1053,6 @@ async function checksTheEditorBridge(rig: BridgeRig): Promise<void> {
   }
 }
 
-/**
- * A request larger than the editor's socket takes is refused with its size, and never sent: the
- * editor closes its socket on one, and every call in flight would go with it.
- */
 async function checksARequestTooLargeForTheEditor(rig: BridgeRig, godot: WebSocket): Promise<void> {
   const { call, projectPath } = rig;
   const sent: unknown[] = [];
