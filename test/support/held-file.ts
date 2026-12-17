@@ -1,10 +1,5 @@
 import { dlopen, FFIType, ptr } from 'bun:ffi';
 
-/**
- * A file held under an exclusive opportunistic lock, which makes any other process that opens it
- * wait until the lock is let go. A test uses it to stop a process at a known point for as long as it
- * needs, with no timing to guess.
- */
 const kernel32 = dlopen('kernel32.dll', {
   CreateFileW: {
     args: [FFIType.ptr, FFIType.u32, FFIType.u32, FFIType.ptr, FFIType.u32, FFIType.u32, FFIType.u64],
@@ -34,13 +29,8 @@ const FSCTL_REQUEST_OPLOCK_LEVEL_1 = 0x9_0000;
 const STATUS_PENDING = 0x103n;
 const INVALID_HANDLE = 0xffff_ffff_ffff_ffffn;
 
-/**
- * The system writes to a pending request's state when the lock breaks or the file is closed, which
- * can be after `let go` returns, so that memory is kept for the life of the process.
- */
 const pendingStates: Buffer[] = [];
 
-/** Holds [param file], made where it is missing, until the returned function lets it go. */
 export function holdFile(file: string): () => void {
   const handle = kernel32.symbols.CreateFileW(
     ptr(Buffer.from(`${file}\0`, 'utf16le')),

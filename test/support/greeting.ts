@@ -1,10 +1,6 @@
 import { SERVER_VERSION } from '../../src/server-version.js';
 import { shippedEditorDigest } from '../../src/setup.js';
 
-/**
- * The greeting an editor on this release's addon sends. [param overrides] replaces fields, and a
- * field set to undefined is left out, as an editor of another release would.
- */
 export function greeting(
   projectPath: string,
   overrides: Readonly<Record<string, unknown>> = {},

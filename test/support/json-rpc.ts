@@ -13,7 +13,6 @@ export interface JsonRpcMessage {
   error?: JsonRpcError;
 }
 
-/** One block of an MCP tool result as it arrives over the wire. */
 export interface ToolContentBlock {
   type: string;
   text?: string;
@@ -33,10 +32,6 @@ function isContentBlock(value: unknown): value is ToolContentBlock {
   );
 }
 
-/**
- * The content of a tool result, or null when [response] is not one. A block that is not one is
- * the server breaking the protocol, so it throws rather than being read past.
- */
 export function contentOf(response: JsonRpcMessage | null | undefined): ToolContentBlock[] | null {
   const result = response?.result;
   if (!isRecord(result)) return null;
@@ -50,7 +45,6 @@ export function contentOf(response: JsonRpcMessage | null | undefined): ToolCont
   });
 }
 
-/** Every complete JSON object on its own line. Anything that is not one is dropped. */
 export function parseJsonLines(data: string): JsonRpcMessage[] {
   const messages: JsonRpcMessage[] = [];
   for (const raw of data.split('\n')) {
@@ -60,16 +54,11 @@ export function parseJsonLines(data: string): JsonRpcMessage[] {
       const parsed: unknown = JSON.parse(line);
       if (isRecord(parsed)) messages.push(parsed);
     } catch {
-      // A partial line from a chunked read is not a message yet.
     }
   }
   return messages;
 }
 
-/**
- * The tool result's text blocks joined, or null when it carries no text. The feedback block and
- * the slot-wait block are left out, since they land on whichever call the run had reached.
- */
 export function textOf(response: JsonRpcMessage | null | undefined): string | null {
   const content = contentOf(response);
   if (content === null) return null;
@@ -80,12 +69,10 @@ export function textOf(response: JsonRpcMessage | null | undefined): string | nu
   return text || null;
 }
 
-/** Whether [chunk] is the block asking, now and then, for the tool that is missing. */
 export function isFeedbackBlock(chunk: ToolContentBlock): boolean {
   return soleKeyOf(chunk, 'gdharness_feedback') !== null;
 }
 
-/** The block saying how long a call waited for engine slots, or null when [chunk] is another. */
 export function slotWaitOf(chunk: ToolContentBlock): unknown {
   return soleKeyOf(chunk, 'engine_slot_wait');
 }
@@ -99,10 +86,6 @@ function soleKeyOf(chunk: ToolContentBlock, key: string): unknown {
   }
 }
 
-/**
- * The tool result's answer parsed as JSON, or null when it is not JSON. Only the first block is
- * read, since a notice is a block of its own and two documents end to end are not one.
- */
 export function parseTextContent(response: JsonRpcMessage | null | undefined): unknown {
   const answer = contentOf(response)?.[0]?.text;
   if (answer === undefined || answer === '') return null;

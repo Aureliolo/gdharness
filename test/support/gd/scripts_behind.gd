@@ -1,7 +1,4 @@
 extends SceneTree
-## The editor addon's scripts_behind: a held copy compiled from a text the file no longer has is
-## named, and one held unchanged, never loaded, or reloaded is not. A rescan reloads a named class
-## ahead of a script failing against it, so answering all or none is wrong.
 
 const Checked = preload("checked.gd")
 const GdhClassTools = preload("res://addons/gdharness_editor/tools/class_tools.gd")
@@ -13,7 +10,6 @@ const CROWD_SIZE: int = 40
 const GOOD: String = "extends RefCounted\n\nconst REFUSED: int = 1\n"
 
 var failures: Array[String] = []
-
 
 func _initialize() -> void:
 	for path: String in [HELD, SAME, NEVER]:
@@ -47,9 +43,6 @@ func _initialize() -> void:
 	printerr("\n".join(failures))
 	quit(1)
 
-
-## Every path is spelled from one listing of each directory it passes through. Listed per path, a
-## project's 416 classes held an editor's main thread for close to a minute.
 func _spelled_listing_each_directory_once() -> void:
 	Checked.done(
 		DirAccess.make_dir_absolute(ProjectSettings.globalize_path(CROWD)),
@@ -74,12 +67,10 @@ func _spelled_listing_each_directory_once() -> void:
 		var _removed: Error = DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	var _gone: Error = DirAccess.remove_absolute(ProjectSettings.globalize_path(CROWD))
 
-
 func _write(path: String, source: String) -> void:
 	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
 	Checked.worked(file.store_string(source), "writing " + path)
 	file.close()
-
 
 func _fail(message: String) -> void:
 	failures.append(message)

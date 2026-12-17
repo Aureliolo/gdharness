@@ -1,9 +1,3 @@
-/**
- * A stand-in engine that holds memory, configured by GDH_* variables read in the code. It prints a
- * version for `--version`, answers an operation by writing `{}` to the answer file named last,
- * and otherwise runs like a game. GDH_ENGINE_LOG appends start and end lines with the slot held.
- */
-
 import { appendFileSync, writeFileSync } from 'node:fs';
 
 const MIB = 1024 * 1024;

@@ -1,8 +1,3 @@
-/**
- * A process that starts an engine through the desktop helper and then stays running, so a test can
- * end it from outside. It prints the engine's pid and the helper's as one line of JSON. Argument:
- * the folder to work in.
- */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { ensureHelperCompiled, helperPid, spawnOnDesktop } from '../../src/desktop.js';

@@ -1,7 +1,4 @@
 extends SceneTree
-## What a running screen says, read as a player reads it: rich text as words, a line typed out as
-## far as drawn, list-drawing controls, translations, capitals and masks. The checks run on the
-## first frame, since nothing is in the tree until the main loop starts.
 
 const Checked = preload("checked.gd")
 const Runtime = preload("res://addons/gdharness_runtime/runtime_autoload.gd")
@@ -10,9 +7,7 @@ var failures: Array[String] = []
 var node: Runtime
 var directory: String
 
-
 func _init() -> void:
-	# Announced somewhere private, so a server on this machine does not mistake it for a game.
 	directory = OS.get_temp_dir().path_join("gdharness-words-%d" % OS.get_process_id())
 	OS.set_environment("GDHARNESS_RUNTIME_DIR", directory)
 	node = Runtime.new()
@@ -20,7 +15,6 @@ func _init() -> void:
 	Checked.done(
 		process_frame.connect(_run, CONNECT_ONE_SHOT) as Error, "waiting for the next frame"
 	)
-
 
 func _run() -> void:
 	# A headless script run's window is 64 by 64, and words outside it are not on screen. The new
@@ -34,7 +28,6 @@ func _run() -> void:
 	await _check_a_near_miss_counts_what_would_be_found()
 	await _check_names_as_alternatives()
 	node._cleanup()
-	# Not checked: gone either way at teardown.
 	var _took_directory: Error = DirAccess.remove_absolute(directory)
 
 	if failures.is_empty():
@@ -45,12 +38,9 @@ func _run() -> void:
 	printerr("\n".join(failures))
 	quit(1)
 
-
 func _fail(message: String) -> void:
 	failures.append(message)
 
-
-## A limit can be raised past the default and is refused past the ceiling, saying so.
 func _check_a_long_screen() -> void:
 	var long: VBoxContainer = VBoxContainer.new()
 	long.name = "Long"
@@ -78,9 +68,6 @@ func _check_a_long_screen() -> void:
 			_fail("%s past the ceiling is refused, naming it: %s" % [command, str(too_many)])
 	long.queue_free()
 
-
-## The notes on a find that missed name a query that would find something, so they count what it
-## would answer. Under includeHidden false they must not count hidden nodes.
 func _check_a_near_miss_counts_what_would_be_found() -> void:
 	var shut: Control = Control.new()
 	shut.name = "Shut"
@@ -119,9 +106,6 @@ func _check_a_near_miss_counts_what_would_be_found() -> void:
 		_fail("counted as findable where hidden nodes are found: %s" % str(shown_too))
 	shut.queue_free()
 
-
-## A name given as alternatives, as `says` takes them. As one glob `Hero|Dragon` matched nothing
-## and no note came with the empty answer.
 func _check_names_as_alternatives() -> void:
 	var cast: Node2D = Node2D.new()
 	cast.name = "Cast"
@@ -192,10 +176,8 @@ func _check_names_as_alternatives() -> void:
 		)
 	cast.queue_free()
 
-
 func _find_in_cast(name_pattern: String) -> Dictionary:
 	return await node._execute_command("find_nodes", { "name": name_pattern, "root": "/root/Cast" })
-
 
 func _paths(reply: Dictionary) -> Array[String]:
 	var paths: Array[String] = []
@@ -204,13 +186,9 @@ func _paths(reply: Dictionary) -> Array[String]:
 		paths.append(str(entry.get("path", "")))
 	return paths
 
-
-## A RichTextLabel reads as its words, not its BBCode, so a phrase across a tag can be read, found
-## and waited for. A line added with append_text() is in no property at all.
 func _check_reading_rich_text() -> void:
 	var dossier: VBoxContainer = VBoxContainer.new()
 	dossier.name = "Ledger"
-	# Wide enough to read: with no width rich text wraps at every character.
 	dossier.custom_minimum_size = Vector2(600, 0)
 	root.add_child(dossier)
 	var marked: RichTextLabel = RichTextLabel.new()
@@ -237,8 +215,6 @@ func _check_reading_rich_text() -> void:
 	if found.get("count") != 1:
 		_fail("a phrase running across a tag is found: %s" % str(found))
 
-	# A line being typed out says as much as is drawn, so a wait for its words is not met early. A
-	# Label by count, a RichTextLabel by ratio, which sets the count.
 	var typed: Label = Label.new()
 	typed.text = "Monday 17"
 	typed.visible_characters = 6
@@ -257,9 +233,6 @@ func _check_reading_rich_text() -> void:
 
 	dossier.free()
 
-
-## Controls that draw a list rather than holding one `text`: tab titles, list items, tree rows and
-## an open menu's items, which used to read as nothing.
 func _check_reading_lists() -> void:
 	var board: VBoxContainer = VBoxContainer.new()
 	board.name = "Board"
@@ -319,10 +292,6 @@ func _check_reading_lists() -> void:
 
 	board.free()
 
-
-## A game with translations holds keys and draws what they translate to. No key contains its
-## translation, or `UI_HIRE` would be found by "Hire" untranslated. Some lines stay keys: a list
-## item with translation off, a typed field.
 func _check_reading_as_drawn() -> void:
 	var words: Translation = Translation.new()
 	words.locale = TranslationServer.get_locale()

@@ -4,11 +4,8 @@ import { performance } from 'node:perf_hooks';
 type CpuProfile = Profiler.Profile;
 type ProfileNode = Profiler.ProfileNode;
 
-/** How the loop was kept, and what the process was doing in its widest gap. */
 export interface LoopWatch {
-  /** The widest interval between two ticks, in milliseconds. */
   readonly widest: number;
-  /** The top frames by self time inside the widest gap, one line each, or a note that none was sampled. */
   readonly accounted: string;
 }
 
@@ -41,10 +38,6 @@ function stopped(session: Session): Promise<CpuProfile> {
   });
 }
 
-/**
- * The self time per function over the samples of [param profile] that fall between [param from] and
- * [param to], in milliseconds since the profile began, heaviest first.
- */
 function selfTimeBetween(profile: CpuProfile, from: number, to: number): string {
   const byNode = new Map<number, ProfileNode>(profile.nodes.map((node) => [node.id, node]));
   const parentOf = new Map<number, number>();
@@ -53,7 +46,6 @@ function selfTimeBetween(profile: CpuProfile, from: number, to: number): string 
       parentOf.set(child, node.id);
     }
   }
-  // A native call has no script of its own, so its callers say where it was made from.
   const named = (id: number): string => {
     const chain: string[] = [];
     for (
@@ -86,11 +78,6 @@ function selfTimeBetween(profile: CpuProfile, from: number, to: number): string 
     : top.map(([name, ms]) => `${ms.toFixed(0)} ms ${name}`).join('; ');
 }
 
-/**
- * Ticks an interval while a CPU profile runs, for a case that asserts its process stays free to run.
- * The tick measures the whole process, so a failure has to say which code held the loop: [method
- * stop] answers the widest gap with the frames that spent its time, whoever's they were.
- */
 export async function watchTheLoop(): Promise<{ stop: () => Promise<LoopWatch> }> {
   const session = new Session();
   session.connect();
@@ -114,7 +101,6 @@ export async function watchTheLoop(): Promise<{ stop: () => Promise<LoopWatch> }
   return {
     stop: async () => {
       clearInterval(ticking);
-      // A loop held until now has ticked no more since its last tick, which is a gap too.
       const now = performance.now();
       if (now - last > widest) {
         widest = now - last;

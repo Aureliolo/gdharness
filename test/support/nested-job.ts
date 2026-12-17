@@ -1,9 +1,3 @@
-/**
- * Runs as a process that puts itself in a job of its own that ends its members when it closes and
- * allows no breakaway, as a CI runner or a gate's queue may run its children, and then starts an
- * engine stand-in and a kept stand-in the way the server does. Prints one line of JSON.
- * Arguments: the scratch folder, then "ui" for a parent job that also sets a UI limit.
- */
 import { dlopen, FFIType, ptr } from 'bun:ffi';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

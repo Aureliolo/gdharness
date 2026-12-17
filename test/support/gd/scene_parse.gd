@@ -1,12 +1,8 @@
 extends SceneTree
-## A property value arrives as a dictionary naming its type, one shaped like the declared type, or
-## a bare array for a vector, tried in that order. A tag naming a type it cannot build must fall
-## through, and a tag that legitimately means nothing must answer null.
 
 const GdhPropertyValues = preload("res://addons/gdharness_editor/property_values.gd")
 
 var failures: Array[String] = []
-
 
 func _init() -> void:
 	var tools: GdhPropertyValues = GdhPropertyValues.new()
@@ -24,10 +20,8 @@ func _init() -> void:
 	printerr("\n".join(failures))
 	quit(1)
 
-
 func _fail(message: String) -> void:
 	failures.append(message)
-
 
 func _check_tagged(tools: GdhPropertyValues) -> void:
 	if tools.parse({ "_type": "Vector2", "x": 1, "y": 2 }) != Vector2(1, 2):
@@ -81,7 +75,6 @@ func _check_tagged(tools: GdhPropertyValues) -> void:
 	elif transform3d.origin != Vector3(5, 6, 7):
 		_fail("tagged Transform3D origin: %s" % str(transform3d.origin))
 
-
 func _check_shaped(tools: GdhPropertyValues) -> void:
 	if tools.parse({ "x": 1, "y": 2 }, TYPE_VECTOR2) != Vector2(1, 2):
 		_fail("untagged dictionary against a declared Vector2")
@@ -95,7 +88,6 @@ func _check_shaped(tools: GdhPropertyValues) -> void:
 	var plain: Variant = tools.parse({ "x": 1, "y": 2 })
 	if not plain is Dictionary:
 		_fail("untagged dictionary with no declared type should stay a dictionary: %s" % str(plain))
-
 
 func _check_positional(tools: GdhPropertyValues) -> void:
 	if tools.parse([1, 2], TYPE_VECTOR2) != Vector2(1, 2):
@@ -118,14 +110,11 @@ func _check_positional(tools: GdhPropertyValues) -> void:
 	elif members[0] != Vector2(1, 1):
 		_fail("array does not parse its members: %s" % str(members))
 
-
 func _check_gaps(tools: GdhPropertyValues) -> void:
-	# A Resource with no path means nothing, which is not the same as the tag not matching.
 	var empty_resource: Variant = tools.parse({ "_type": "Resource", "path": "" })
 	if empty_resource != null:
 		_fail("a pathless Resource should parse to null, got %s" % str(empty_resource))
 
-	# A tag naming a type it lacks the keys for falls through to the declared type.
 	var incomplete: Variant = tools.parse({ "_type": "Transform2D", "x": 1, "y": 2 }, TYPE_VECTOR2)
 	if incomplete != Vector2(1, 2):
 		_fail(

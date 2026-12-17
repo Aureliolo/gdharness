@@ -1,7 +1,4 @@
 extends SceneTree
-## Whether a shader's compile is judged against its includes as the files are now, while the
-## include the engine already holds is left alone. The editor holds an include with unsaved edits,
-## so the read must see the file and must not take the held copy away or reload it.
 
 const GdhFileReads = preload("res://operations/file_reads.gd")
 const SHADER: String = "res://shi_a.gdshader"
@@ -24,7 +21,6 @@ const DELETED_SHADER: String = "res://shi_deleted.gdshader"
 const DELETED_INCLUDE: String = "res://shi_deleted.gdshaderinc"
 const CALLS_LIT: String = "\nvoid fragment() {\n\tCOLOR = vec4(lit());\n}\n"
 
-
 func _initialize() -> void:
 	var body: String = "void fragment() {\n\tCOLOR = vec4(lit());\n}\n"
 	_write(SHADER, "shader_type canvas_item;\n#include \"%s\"\n\n%s" % [INCLUDE, body])
@@ -41,8 +37,6 @@ func _initialize() -> void:
 		load(INNER) == held_inner and held_inner.resource_path == INNER and held_inner.code == OTHER
 	)
 
-	# The held inner include carries an unsaved edit the file lacks: the read answers from the
-	# file.
 	_write(INNER, OTHER)
 	held_inner.code = LIT + "// unsaved\n"
 	var unsaved_text: String = held_inner.code
@@ -109,7 +103,6 @@ func _initialize() -> void:
 	var _dir_removed: Error = DirAccess.remove_absolute(ProjectSettings.globalize_path(REL_DIR))
 	quit()
 
-
 func _relative_include_findings() -> Dictionary:
 	var _made: Error = DirAccess.make_dir_recursive_absolute(
 		ProjectSettings.globalize_path(REL_DIR)
@@ -131,8 +124,6 @@ func _relative_include_findings() -> Dictionary:
 		"kept": kept,
 	}
 
-
-## A ".." and doubled slash include is judged by its file, and the held copy stays the cache's.
 func _odd_spelling_findings() -> Dictionary:
 	var named: String = "res://operations/..//shi_dot.gdshaderinc"
 	_write(DOT_SHADER, "shader_type canvas_item;\n#include \"%s\"\n%s" % [named, CALLS_LIT])
@@ -145,7 +136,6 @@ func _odd_spelling_findings() -> Dictionary:
 		"gained": gained.is_empty(),
 		"kept": load(DOT_INCLUDE) == held and held.resource_path == DOT_INCLUDE,
 	}
-
 
 func _uid_include_compiles() -> bool:
 	_write(UID_INCLUDE, OTHER)
@@ -160,7 +150,6 @@ func _uid_include_compiles() -> bool:
 	ResourceUID.remove_id(id)
 	return not before.is_empty() and gained.is_empty()
 
-
 func _user_include_compiles() -> bool:
 	_write(USER_INCLUDE, OTHER)
 	_write(USER_SHADER, "shader_type canvas_item;\n#include \"%s\"\n%s" % [USER_INCLUDE, CALLS_LIT])
@@ -170,9 +159,6 @@ func _user_include_compiles() -> bool:
 	var gained: Array[Dictionary] = GdhFileReads.shader_errors(USER_SHADER)
 	return not before.is_empty() and gained.is_empty()
 
-
-## An include deleted on disk fails the read while a copy is held, and the held copy stays the
-## cache's.
 func _deleted_include_findings() -> Dictionary:
 	_write(DELETED_INCLUDE, LIT)
 	_write(
@@ -188,7 +174,6 @@ func _deleted_include_findings() -> Dictionary:
 		"kept": ResourceLoader.get_cached_ref(DELETED_INCLUDE) == held,
 	}
 
-
 func _refusals_reading_a_shader_that_includes_itself() -> int:
 	_write(SELF_SHADER, "shader_type canvas_item;\n#include \"%s\"\n" % SELF_SHADER)
 	var _held: Shader = load(SELF_SHADER) as Shader
@@ -198,12 +183,10 @@ func _refusals_reading_a_shader_that_includes_itself() -> int:
 	OS.remove_logger(refusals)
 	return refusals.count
 
-
 func _write(path: String, text: String) -> void:
 	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
 	var _stored: bool = file.store_string(text)
 	file.close()
-
 
 class Refusals:
 	extends Logger
