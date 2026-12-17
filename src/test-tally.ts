@@ -1,9 +1,3 @@
-/**
- * What a test run's piped streams said, read an entry at a time so a run of any length is judged
- * without holding every line. Lists keep at most {@link DISTINCT_KEPT} distinct entries, exact below
- * that. Past it, `capped` names each list cut and how many entries it left out.
- */
-
 import { autoloadNotCompiled } from './autoload-failure.js';
 import { EXIT_LEAK, HeldAtExitRead, WalkRead } from './engine-leaks.js';
 import { answersTo, type FoldedEntry, FoldedRepeats, type GameLog, type LogEntry } from './game-log.js';
@@ -37,10 +31,6 @@ export interface Capped {
   readonly leftOut: number;
 }
 
-/**
- * The script error the last entry is, with how many earlier entries were the same error at the same
- * place. Each map holds at most [param most] texts, the least recently printed let go first.
- */
 export class ScriptErrorRepeats {
   private last: { entry: LogEntry; byScript: boolean } | null = null;
   private readonly whole = new Map<string, LogEntry>();
@@ -122,11 +112,6 @@ function entryOwned(entry: LogEntry): LogEntry {
   return { ...entry, text: owned(entry.text), detail: entry.detail.map(owned) };
 }
 
-/**
- * The entries outside gdUnit4's list of unloadable scripts, folded as the answer folds them. Which
- * errors that list covers is known only at the end, so each entry is held with what ties it to one.
- * The oldest {@link DISTINCT_KEPT} are held.
- */
 class UnlistedEntries {
   private readonly held = new Map<string, { entry: LogEntry; marks: ListedMarks; times: number }>();
   leftOut = 0;
@@ -271,10 +256,6 @@ export class TestRunTally {
     this.cut.set(what, (this.cut.get(what) ?? 0) + 1);
   }
 
-  /**
-   * The first [param most] distinct entries, folded, less what the answer lists under [param errors]:
-   * gdUnit4's unloadable-scripts list, each listed error and the load failure after each.
-   */
   entriesWithout(errors: readonly ScriptError[], most: number): FoldedEntry[] {
     const folded = errors.length === 0 ? this.printedFolded : this.unlisted.without(errors);
     const leftOut = errors.length === 0 ? this.printedFolded.leftOut : this.unlisted.leftOut;
@@ -302,7 +283,6 @@ export class TestRunTally {
   }
 }
 
-/** What a run's progress reads off [param log] while it fills. The `read` returned is the next look's. */
 export function progressRead(
   log: GameLog,
   tally: TestRunTally,

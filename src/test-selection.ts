@@ -1,8 +1,3 @@
-/**
- * The cases a project_test run is asked for by name, turned into what gdUnit4 takes. gdUnit4 cannot
- * add one case, so the suites holding the cases are added and their other cases left out.
- */
-
 import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { nearest } from './nearest.js';
@@ -12,10 +7,6 @@ import { ProjectScripts } from './suite-plan.js';
 
 const CASE_AFTER_SCRIPT = /^(.*\.gd):(\w+)$/;
 
-/**
- * [param given] with each `script.gd:test_case` entry split into its suite, kept under path, and its
- * case, added to [param tests]. Refused beside a whole suite or a directory, since the rest would not run.
- */
 export function casesOutOfPath(
   projectPath: string,
   given: unknown,
@@ -76,10 +67,6 @@ interface TestSelection {
   readonly selected: readonly SelectedTest[];
 }
 
-/**
- * The cases a suite file runs, as gdUnit4 names them: top-level test_ functions, including those of
- * the project scripts it extends. Reading the file alone would miss inherited cases.
- */
 function casesIn(scripts: ProjectScripts, suite: string): readonly string[] {
   return (
     scripts.suite(suite)?.cases ??
@@ -88,10 +75,6 @@ function casesIn(scripts: ProjectScripts, suite: string): readonly string[] {
   );
 }
 
-/**
- * The scripts among [param asked] that declare no case. gdUnit4 given them runs an engine for seconds
- * and answers with its console and exit code 0 beside passed false.
- */
 export function scriptsWithoutCases(projectPath: string, asked: readonly string[]): string[] {
   const scripts = new ProjectScripts(projectPath);
   return asked.filter(
@@ -109,7 +92,6 @@ export function suiteFilesUnder(projectPath: string, folders: readonly string[])
     .toSorted();
 }
 
-// Spelled as the disk spells them, which a case-insensitive file system lets a caller get wrong.
 function suitesUnder(projectPath: string, scripts: ProjectScripts, asked: readonly string[]): string[] {
   const files = projectFiles(projectPath, ['.gd']).map((path) => `res://${path}`);
   return [
@@ -135,7 +117,6 @@ function nameOfSuite(suite: string): string {
 }
 
 function splitEntry(spelled: string): { suiteNamed: string | null; test: string } {
-  // The colon of res:// is not the one between a suite and its case.
   const at = spelled.lastIndexOf(':');
   const suiteNamed = at === -1 || spelled.slice(at).startsWith('://') ? null : spelled.slice(0, at);
   return { suiteNamed, test: suiteNamed === null ? spelled : spelled.slice(at + 1) };
@@ -148,7 +129,6 @@ function nearCases(found: {
   readonly inSuite: readonly DeclaredCase[];
 }): string[] {
   const { test, suiteNamed, declared, inSuite } = found;
-  // Compared without the shared test_ prefix or the suite name, which made every name near.
   const bare = (name: string): string => name.replace(/^test_/, '');
   const spell = (one: DeclaredCase): string =>
     suiteNamed === null ? one.test : `${nameOfSuite(one.suite)}:${one.test}`;
@@ -187,10 +167,6 @@ function casesListed(declared: readonly DeclaredCase[]): string {
   return `${written.slice(0, 12).join(', ')}${written.length > 12 ? `, and ${written.length - 12} more` : ''}`;
 }
 
-/**
- * What [param given], the run's `tests` argument, selects among [param asked], or why it selects
- * nothing. Each entry is "test_name" or "suite:test_name". Null when no case was named.
- */
 export function selectTests(
   projectPath: string,
   asked: readonly string[],

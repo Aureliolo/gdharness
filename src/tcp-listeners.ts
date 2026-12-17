@@ -1,8 +1,6 @@
 /**
- * The process listening on a TCP port, read from Windows' TCP table via GetExtendedTcpTable.
  * Windows 11 preview builds give some listening sockets state 0, which netstat and
- * Get-NetTCPConnection hide or blank, so a row with state 0 and no remote end counts as a listener.
- * Needs bun:ffi: under Node this answers nothing and netstat is asked instead.
+ * Get-NetTCPConnection hide, so a row with state 0 and no remote end counts as a listener.
  */
 
 import process from 'node:process';
@@ -49,10 +47,6 @@ export function rowsOf(
   return rows;
 }
 
-/**
- * The pid listening on [param port] among [param rows]. Null when the listening rows name more than
- * one process, since a row carries no address to tell two listeners apart.
- */
 export function listenerAmong(rows: readonly Row[], port: number): number | null {
   const onPort = rows.filter((row) => row.localPort === port);
   const listening = onPort.filter((row) => row.state === LISTENING);
@@ -88,7 +82,6 @@ export async function tableListener(port: number): Promise<number | null> {
       for (const { family, width, at } of LAYOUTS) {
         const size = new Uint32Array(1);
         iphlpapi.symbols.GetExtendedTcpTable(null, ptr(size), false, family, TCP_TABLE_OWNER_PID_ALL, 0);
-        // Room for connections opened between asking the size and reading the table.
         const table = new Uint32Array(Math.ceil((size[0] ?? 0) / 4) + width * 64);
         size[0] = table.byteLength;
         const read = iphlpapi.symbols.GetExtendedTcpTable(

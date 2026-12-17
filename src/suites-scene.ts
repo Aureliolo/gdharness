@@ -1,7 +1,3 @@
-/**
- * gdUnit4 suites played as a scene, so the engine's script profiler sees them. `-s` runs, as
- * `gdharness test` does, never attach the profiler. The scene is given the runner and a file of suites.
- */
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { sweepRunDirectories } from './engine-launch.js';
@@ -15,10 +11,6 @@ export function hasSuitesScene(projectPath: string): boolean {
   return existsSync(join(projectPath, SUITES_SCENE));
 }
 
-/**
- * The game arguments playing [param suites] in the suites scene. The suites file and reports live in
- * one directory per server, overwritten by each start, since a start ends the run before it.
- */
 export function suitesSceneArgs(projectPath: string, suites: readonly string[]): string[] {
   const runs = join(projectPath, '.godot', 'gdharness', 'suite-scenes');
   sweepRunDirectories(runs);
@@ -33,7 +25,6 @@ export function suitesSceneArgs(projectPath: string, suites: readonly string[]):
     suitesFile,
     '--html-report-off',
     '--junit-report-off',
-    // As gdharness test runs them, so a profile shows a test engine's start-up cost.
     '--compile-together',
     '--gdh-gdunit',
     '-c',
