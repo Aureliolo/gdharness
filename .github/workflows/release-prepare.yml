@@ -110,7 +110,7 @@ jobs:
           set -euo pipefail
           # Word-split on purpose: the report is a comma-separated list of paths without spaces.
           # shellcheck disable=SC2086
-          bun scripts/commit-signed.ts "${BRANCH}" "Release v${VERSION}" ${FILES//,/ }
+          bun scripts/commit-signed.ts "${BRANCH}" "chore(release): v${VERSION}" ${FILES//,/ }
 
       - name: Open the release pull request
         env:
@@ -134,7 +134,7 @@ jobs:
           # whole command on a label it cannot find, so deleting it would stop a release being
           # prepared rather than quietly put the line back.
           url="$(gh pr create --base main --head "${BRANCH}" --label release \
-            --title "Release v${VERSION}" --body "${body}")"
+            --title "chore(release): v${VERSION}" --body "${body}")"
 
           {
             echo "## Release v${VERSION}"

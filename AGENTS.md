@@ -152,6 +152,9 @@ workflows, and loads with any file under `.github/workflows`.
 
 ### Commit subjects
 
+Commit subjects and pull request titles follow Conventional Commits, `type(scope): subject`. The
+global pre-push hook refuses a branch commit that does not, and a pull request squashes with its title.
+
 Read a commit's subject back after writing it, with `git log -1 --format=%s`. A PowerShell
 here-string, `-m @'...'@`, passed through a POSIX shell commits with the subject `@` and still
 succeeds. Write `-m "Subject" -m "Body"`, or a heredoc. A branch subject never reaches `main`, since

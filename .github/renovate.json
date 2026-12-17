@@ -4,7 +4,7 @@
     "config:best-practices",
     "customManagers:biomeVersions",
     "security:openssf-scorecard",
-    ":semanticCommitsDisabled"
+    ":semanticCommits"
   ],
   "timezone": "Europe/Zurich",
   "schedule": ["before 6am on monday"],
@@ -15,9 +15,6 @@
   },
   "rangeStrategy": "pin",
   "separateMajorMinor": false,
-  "commitMessageAction": "Raise",
-  "commitMessageTopic": "{{depName}}",
-  "commitMessageExtra": "to {{newVersion}}",
   "vulnerabilityAlerts": {
     "description": "Off, so that a vulnerability fix rides in the one weekly pull request like every other raise instead of arriving as its own. The default would open one per advisory, on its own branch, outside the schedule.",
     "enabled": false
