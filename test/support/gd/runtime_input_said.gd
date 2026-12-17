@@ -1,7 +1,4 @@
 extends SceneTree
-## What the runtime's input answers say beyond what went in: the actions an event stands for, the
-## control under a mouse_click, why a click on a pass-through control did not land, and the
-## actions an unknown one offers. Each is held against what the engine did with the event.
 
 const GdhInputCommands = preload("res://addons/gdharness_runtime/runtime_input.gd")
 const GdhRead = preload("res://addons/gdharness_runtime/reading.gd")
@@ -110,9 +107,6 @@ func _check_keys(input: GdhInputCommands) -> void:
 	watcher.queue_free()
 
 
-## An action presses a button whose Shortcut holds it, as the bound key does, and names it under
-## shortcut_pressed, since a Viewport never hands an InputEventAction to a shortcut. The last such
-## button in the tree wins, then the next when disabled.
 func _check_shortcuts(input: GdhInputCommands) -> void:
 	var spare: Button = _counted("Spare")
 	spare.shortcut = Shortcut.new()
@@ -213,7 +207,6 @@ func _check_clicks(input: GdhInputCommands) -> void:
 	var nowhere: Dictionary = await input.inject_mouse_click({ "x": 62, "y": 2, "button": "right" })
 	if nowhere.get("hovered") != null or nowhere.get("actions") != []:
 		_fail("a right click on nothing: %s" % JSON.stringify(nowhere))
-	# A held press is read a frame on, since Input hands it on then.
 	var held: Dictionary = await input.inject_mouse_click({ "x": 32, "y": 14, "pressed": true })
 	if held.get("hovered") != str(button.get_path()):
 		_fail("a held press on the button: %s" % JSON.stringify(held))
@@ -252,8 +245,6 @@ func _check_clicks(input: GdhInputCommands) -> void:
 	panel.queue_free()
 
 
-## In _input, which sees an event before the interface takes it, as Input.is_action_just_pressed
-## does.
 class Watcher:
 	extends Node
 

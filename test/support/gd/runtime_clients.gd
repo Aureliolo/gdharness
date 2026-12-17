@@ -1,7 +1,4 @@
 extends SceneTree
-## The runtime's server against a real socket: port, announcement, greeting, request ids,
-## unreadable input, a client hanging up silently, one client not reading, and the announcement
-## removed at exit. This file is a `-s` run, which the runtime refuses to serve unless asked.
 
 const Checked = preload("checked.gd")
 const Runtime = preload("res://addons/gdharness_runtime/runtime_autoload.gd")
@@ -35,7 +32,6 @@ func _init() -> void:
 	busy._cleanup()
 	busy.free()
 
-	# On the first frame, because a close request is about the tree and nothing is in one yet.
 	Checked.done(
 		process_frame.connect(_finish.bind(directory), CONNECT_ONE_SHOT) as Error,
 		"waiting for the first frame"
@@ -104,10 +100,6 @@ func _reply(index: int) -> Dictionary:
 	return parsed if parsed is Dictionary else {}
 
 
-## A client asking a large question and then not reading must not take the game with it.
-##
-## `put_data` blocks until the socket takes every byte, so a stalled peer froze the frame loop and
-## every later request timed out. Our own server is such a peer when a call times out.
 func _check_a_client_that_stopped_reading(node: Runtime) -> void:
 	node._start_server()
 	if node._port <= 0:
@@ -155,8 +147,6 @@ func _check_a_client_that_stopped_reading(node: Runtime) -> void:
 	if pong.get("type") != "pong":
 		_fail("the second client should have been answered with a pong: %s" % second_lines[1])
 
-	# The client goes away mid-reply, as our server does to a call it gave up on. The runtime must
-	# notice rather than keep offering the owed bytes.
 	quiet.disconnect_from_host()
 	var dropped: Callable = func() -> bool: return node._clients.size() == 1
 	if not _pump(node, talker, dropped):
@@ -172,9 +162,6 @@ func _check_a_client_that_stopped_reading(node: Runtime) -> void:
 		_fail("the runtime stopped answering after a client left mid-reply: %s" % str(second_lines))
 
 
-## A `-s` run is not a game, but announces itself under the project's path. Many at once would
-## answer a client with a process with no game in it, so the runtime stays quiet unless the
-## project asks.
 func _check_a_script_run_serves_nobody(directory: String) -> void:
 	ProjectSettings.set_setting(Runtime.SCRIPT_RUNS_SETTING, false)
 	var quiet: Runtime = Runtime.new()
@@ -192,8 +179,6 @@ func _check_a_script_run_serves_nobody(directory: String) -> void:
 	quiet.free()
 
 
-## A scene argument under a listed folder, from a PackedStringArray or an Array, and nothing else.
-## An empty folder would match every scene, and a flag's value or a script is not the scene.
 func _check_which_scenes_are_quiet() -> void:
 	var bench: String = "res://tests/bench_run.tscn"
 	var cases: Array[Array] = [
@@ -212,8 +197,6 @@ func _check_which_scenes_are_quiet() -> void:
 			_fail("%s under %s should find %s, not %s" % [given, row[1], row[2], found])
 
 
-## A close request the game declines leaves the runtime up. One it accepts takes it down. A game
-## asking before quitting turns auto_accept_quit off, so cleanup must wait for the real quit.
 func _check_a_declined_quit(directory: String) -> void:
 	var announcement: String = directory.path_join("runtime-%d.json" % OS.get_process_id())
 	set_auto_accept_quit(false)

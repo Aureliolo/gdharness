@@ -1,7 +1,4 @@
 extends SceneTree
-## A click on a toggle says the state either side of it. Each toggle is checked beside a plain
-## button, which answers no state, so a check that wrote the field everywhere fails. Everything
-## sits in the 64 by 64 viewport a script run with no window has.
 
 const Checked = preload("checked.gd")
 const GdhInputCommands = preload("res://addons/gdharness_runtime/runtime_input.gd")
@@ -83,8 +80,6 @@ func _check_a_switch_both_ways() -> void:
 	await process_frame
 
 
-## The game refuses the toggle and sets it back as it is pressed, so the answer must say the click
-## toggled nothing.
 func _check_a_switch_the_game_puts_back() -> void:
 	var locked: Button = _switch("Locked", Vector2(2, 2))
 	var refuse: Callable = func(on: bool) -> void:

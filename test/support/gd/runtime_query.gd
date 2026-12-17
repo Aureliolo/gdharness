@@ -1,14 +1,9 @@
 extends SceneTree
-## The questions an agent asks of a running tree without dumping it: which nodes match, where one
-## is on screen, and what a node-valued property points at. Nothing is in the tree until the main
-## loop starts, so the checks run on the first frame.
 
 const Checked = preload("checked.gd")
 const GdhRead = preload("res://addons/gdharness_runtime/reading.gd")
 const Runtime = preload("res://addons/gdharness_runtime/runtime_autoload.gd")
 const HERO_SCRIPT: String = "res://query_hero.gd"
-## What the hero carries: objects hanging off a node rather than properties of it, two deep, as a
-## game's clock speed is.
 const HERO_SOURCE: String = """extends Node2D
 
 
@@ -76,7 +71,6 @@ func _init() -> void:
 	Checked.worked(file.store_string(HERO_SOURCE), "writing the hero script")
 	file.close()
 
-	# Announced somewhere private, so a server on this machine does not mistake it for a game.
 	directory = OS.get_temp_dir().path_join("gdharness-query-%d" % OS.get_process_id())
 	OS.set_environment("GDHARNESS_RUNTIME_DIR", directory)
 	node = Runtime.new()
@@ -89,7 +83,6 @@ func _init() -> void:
 func _run() -> void:
 	await _check()
 	node._cleanup()
-	# Not checked: the directory is gone either way at teardown.
 	var _took_directory: Error = DirAccess.remove_absolute(directory)
 	var _took_script: Error = DirAccess.remove_absolute(ProjectSettings.globalize_path(HERO_SCRIPT))
 
@@ -114,8 +107,6 @@ func _paths(reply: Dictionary) -> Array[String]:
 	return paths
 
 
-## What a person reading the screen would read. A find answers off hidden nodes too, and a panel
-## keeps its empty state in the tree beside its rows.
 func _check_reading_the_screen(panel: Panel) -> void:
 	var heading: Label = Label.new()
 	heading.text = "  Your shop  "
@@ -126,17 +117,13 @@ func _check_reading_the_screen(panel: Panel) -> void:
 	panel.add_child(quiet)
 	var blank: Label = Label.new()
 	panel.add_child(blank)
-	# A button reads like a label, and a node that says nothing is not a blank line on the screen.
 	var press: Button = Button.new()
 	press.text = "Sign"
 	panel.add_child(press)
-	# The engine builds a number field inside its box and leaves it out of `get_children()`, so
-	# forms read as every label and none of the values.
 	var grade: SpinBox = SpinBox.new()
 	grade.max_value = 9.0
 	grade.value = 4.0
 	panel.add_child(grade)
-	# A closed menu is drawn nowhere: its own items are not children, but what a popup holds is.
 	var choices: OptionButton = OptionButton.new()
 	choices.add_item("Everything")
 	choices.add_item("A buyer walked away")
@@ -156,12 +143,9 @@ func _check_reading_the_screen(panel: Panel) -> void:
 	var first_lines: Array = few.get("lines", [])
 	if first_lines != ["Your shop", "Sign"]:
 		_fail("a limit should be the first lines and no more: %s" % str(few))
-	# How many were left behind, since a screen cut two lines short and two hundred short read the
-	# same.
 	if few.get("count") != 2 or few.get("truncated") != true or few.get("omitted") != 2:
 		_fail("and should say how much was left: %s" % str(few))
 
-	# A limit the screen exactly fits is a screen read whole.
 	var exactly: Dictionary = await node._execute_command(
 		"read_text", { "root": "/root/Panel", "limit": 4 }
 	)
@@ -191,10 +175,6 @@ func _check_reading_the_screen(panel: Panel) -> void:
 	choices.free()
 
 
-## A name with no wildcard, which a caller writes meaning "contains".
-##
-## [method String.matchn] answers nothing to it, the same as a name not in the tree. The note says
-## how many the name alone stood between the find and, only when it would change the answer.
 func _check_a_name_written_as_a_word() -> void:
 	var partial: Dictionary = await node._execute_command("find_nodes", { "name": "ero" })
 	if partial.get("count") != 0 or not str(partial.get("note", "")).contains("2 node names"):
@@ -204,7 +184,6 @@ func _check_a_name_written_as_a_word() -> void:
 	if nowhere.get("count") != 0 or nowhere.has("note"):
 		_fail("and a name nothing is near stays a plain nothing: %s" % str(nowhere))
 
-	# Counted past the other filters, or the note offers a glob that would answer nothing either.
 	var elsewhere: Dictionary = await node._execute_command(
 		"find_nodes", { "name": "ero", "script": "query_hero.gd" }
 	)
@@ -219,9 +198,6 @@ func _check_a_name_written_as_a_word() -> void:
 		_fail("and a whole name that matches is not a near miss: %s" % str(matched))
 
 
-## A find answering with what is on screen, not every line the screen holds. A node under a hidden
-## ancestor counts as hidden, and the left-out ones are counted. A hidden panel does not hide a
-## label through a plain Node, nor a hidden Node3D one: both are visible in tree on 4.7.2.
 func _check_a_label_past_a_plain_node() -> void:
 	var menu: Control = Control.new()
 	menu.name = "Menu"
@@ -345,8 +321,6 @@ func _check_hidden_nodes_can_be_left_out() -> void:
 			"and the answer says so, so none does not read as an empty screen: %s" % str(on_screen)
 		)
 
-	# The property is still read off each match, which is why to filter here rather than ask each
-	# node.
 	var with_text: Dictionary = await node._execute_command(
 		"find_nodes",
 		{ "class": "Label", "root": "/root/Shelf", "include_hidden": false, "property": "text" }
@@ -364,8 +338,6 @@ func _check_hidden_nodes_can_be_left_out() -> void:
 	await node.get_tree().process_frame
 
 
-## The named properties on every node of a tree, such as every label under a panel in one call.
-## The whole property set stays off unless asked, since one form row answered 76,000 characters.
 func _check_a_tree_reads_the_properties_named(shelf: Control) -> void:
 	var named: Dictionary = await node._execute_command(
 		"get_tree", { "root": "/root/Shelf", "depth": 2, "properties": ["text", "visible"] }
@@ -410,9 +382,6 @@ func _check_a_tree_reads_the_properties_named(shelf: Control) -> void:
 		_fail("the reads changed nothing: %d children" % shelf.get_child_count())
 
 
-## A property that is not a property of any node: a [RefCounted] hanging off a node, holding
-## another. Read through colons as [method Object.get_indexed] does. Both the value at the end of
-## a path and what a path that goes wrong says are checked.
 func _check_reading_through_a_path() -> void:
 	var through: Dictionary = await node._execute_command(
 		"get_property", { "path": "/root/Level/Hero", "property": "held:inner:depth" }
@@ -461,9 +430,6 @@ func _check_reading_through_a_path() -> void:
 	await _check_reading_into_a_list()
 
 
-## The state a management game keeps: a list of plain objects hanging off a node, which a find
-## cannot reach. An index walks into a list, a negative one counts from the end, and a key walks
-## into a map. What is not there says what was there instead.
 func _check_reading_into_a_list() -> void:
 	var person: Dictionary = await node._execute_command(
 		"get_property", { "path": "/root/Level/Hero", "property": "roster:0:called" }
@@ -515,7 +481,6 @@ func _check_reading_into_a_list() -> void:
 	if called.get("result") != "ADA":
 		_fail("a method is called on an element of a list: %s" % str(called))
 
-	# A list answers the calls that read it only, and "has no method" would read as a misspelling.
 	var on_the_list: Dictionary = await node._execute_command(
 		"call_method", { "path": "/root/Level/Hero", "method": "roster:loudly" }
 	)
@@ -535,8 +500,6 @@ func _check_reading_into_a_list() -> void:
 	await _check_calling_a_list()
 
 
-## A list and a map answer the calls that read them, as a step, such as a board's size. Mutators
-## are refused, because a path is how a read and a wait reach what they read.
 func _check_calling_a_list() -> void:
 	var cases: Array[Array] = [
 		["roster:size()", 2],
@@ -572,8 +535,6 @@ func _check_calling_a_list() -> void:
 	if kept.get("value") != 2:
 		_fail("and the list is as it was: %s" % str(kept))
 
-	# Each element carries what the game calls it, so a roster reads as people, not RefCounted
-	# twelve times.
 	var whole: Dictionary = await node._execute_command(
 		"get_property", { "path": "/root/Level/Hero", "property": "roster" }
 	)
@@ -593,9 +554,6 @@ func _check_calling_a_list() -> void:
 		_fail("and a path that goes nowhere on one of them is not having it: %s" % str(absent))
 
 
-## How long a call or write took inside the game, since the bridge's round trip is a second or
-## more. A write of the value a property already holds is not a refusal (h_offset holds
-## -1.10000002384186 for -1.1). A setter ignoring every write still refuses.
 func _check_writing_what_a_property_holds() -> void:
 	var camera: Camera3D = Camera3D.new()
 	camera.name = "Eye"
@@ -632,8 +590,6 @@ func _check_writing_what_a_property_holds() -> void:
 	var refused: Dictionary = await node._execute_command(
 		"set_property", { "path": "/root/Locked", "property": "locked", "value": 2.0 }
 	)
-	# Refused by what was seen: the setter ran, so "the engine would not write it" names a cause
-	# that did not happen.
 	var seen: String = str(refused.get("message", ""))
 	if (
 		refused.get("type") != "error"
@@ -650,8 +606,6 @@ func _check_writing_what_a_property_holds() -> void:
 	holder.free()
 
 
-## An object slot emptied with null, as JSON or as text, is a change, not a node called "null".
-## Written with an object first, so the slot is known to take one.
 func _check_emptying_an_object_slot() -> void:
 	var holding: GDScript = GDScript.new()
 	holding.source_code = (
@@ -712,9 +666,6 @@ func _check_the_time_work_takes() -> void:
 		_fail("a write says how long it took, its setter included: %s" % str(written))
 
 
-## The op that calls a method reaches through the same colons as the op that writes one. Read back
-## afterwards off the same holder, since a call answering a number nobody can find again would be
-## a different call.
 func _check_calling_through_a_path() -> void:
 	var before: Dictionary = await node._execute_command(
 		"get_property", { "path": "/root/Level/Hero", "property": "held:inner:depth" }
@@ -749,9 +700,6 @@ func _check_calling_through_a_path() -> void:
 		)
 
 
-## A step written as a call walks into what the method returned, as in
-## `get_viewport:gui_get_focus_owner`. A bare method is refused with the spelling that works, and
-## a write onto the call is refused. The wait walks again every frame.
 func _check_calling_a_step_along_the_path(hero: Node2D, button: Button) -> void:
 	var before: Dictionary = await node._execute_command(
 		"get_property", { "path": "/root/Level/Hero", "property": "held:inner:depth" }
@@ -851,8 +799,6 @@ func _check_calling_a_step_along_the_path(hero: Node2D, button: Button) -> void:
 			)
 		)
 
-	# The holder is swapped after the wait read it once, at the end of the frame, so the next look
-	# walks from the node again and finds the new one.
 	var script: GDScript = hero.get_script()
 	var kept: GDScript = script.get_script_constant_map()["Kept"]
 	var swapped: Resource = kept.new()
@@ -877,9 +823,6 @@ func _check_calling_a_step_along_the_path(hero: Node2D, button: Button) -> void:
 		)
 
 
-## A node path with colons: Godot reads everything after the first colon as subnames and [method
-## Node.get_node_or_null] drops them, so every op quietly answered about the front node. The
-## shared reader refuses, naming the two halves so the caller sees which argument each belongs in.
 func _check_a_node_path_that_reaches_past_a_node() -> void:
 	var asked: Array[Dictionary] = [
 		{
@@ -933,8 +876,6 @@ func _check() -> void:
 	button.size = Vector2(80, 30)
 	panel.add_child(button)
 
-	# Away from the panel whose contents the checks count. It carries words, whatever sort of
-	# control it is.
 	var ticket: Label = Label.new()
 	ticket.name = "Ticket"
 	ticket.text = "Sign the ticket"
@@ -976,8 +917,6 @@ func _check_finding_by_filters() -> void:
 		_fail("filters combine: %s" % str(by_group))
 
 
-## The word on a control. A screen built in code is @Button@1412 all the way down, so naming the
-## one saying "Post" needed a list of every button.
 func _check_finding_by_what_is_said() -> void:
 	var by_words: Dictionary = await node._execute_command("find_nodes", { "says": "sign THE" })
 	if _paths(by_words) != ["/root/Level/Ticket"]:
@@ -985,22 +924,16 @@ func _check_finding_by_what_is_said() -> void:
 	var unsaid: Dictionary = await node._execute_command("find_nodes", { "says": "send off" })
 	if unsaid.get("count") != 0:
 		_fail("and nothing at all when nothing says it: %s" % str(unsaid))
-	# A glob, because the field beside this one takes one. As a contains only, a pattern matched
-	# nothing and the empty answer read as a control not on screen.
 	var by_glob: Dictionary = await node._execute_command("find_nodes", { "says": "*THE tick*" })
 	if _paths(by_glob) != ["/root/Level/Ticket"]:
 		_fail("a pattern in says is a glob rather than characters to find: %s" % str(by_glob))
 	var whole_thing: Dictionary = await node._execute_command("find_nodes", { "says": "ticket*" })
 	if whole_thing.get("count") != 0:
 		_fail("and a glob is matched against the whole of what is said: %s" % str(whole_thing))
-	# Written as a prefix for words in the middle of a label: the answer says what the glob open
-	# at both ends would find.
 	if not str(whole_thing.get("note", "")).contains('"*ticket*" would find 1 node'):
 		_fail(
 			"a glob that missed words further in says which glob finds them: %s" % str(whole_thing)
 		)
-	# Alternatives: either finds the node, and a glob among them that missed is widened in the
-	# note.
 	var either: Dictionary = await node._execute_command(
 		"find_nodes", { "says": "send off|sign THE" }
 	)
@@ -1088,7 +1021,6 @@ func _check_places_and_serialising(hero: Node2D, button: Button) -> void:
 				% str(loose_fields)
 			)
 		)
-	# Checked for being there, not for a value, since it differs per object.
 	if not loose_fields.has("id"):
 		_fail("a plain object carries an id, so two of them read as two: %s" % str(loose_fields))
 	loose.free()

@@ -1,7 +1,4 @@
 extends SceneTree
-## Writes and calls on declarations the engine describes less than fully: a script class with no
-## `class_name`, a Variant slot, a map keyed by numbers, a method given the wrong number of
-## arguments. Each refusal is checked beside the write or call that works.
 
 const Checked = preload("checked.gd")
 const GdhRead = preload("res://addons/gdharness_runtime/reading.gd")
@@ -202,8 +199,6 @@ func _invoke(method: String, args: Array) -> Dictionary:
 	)
 
 
-## A typed list of a script with no global name, handed over as Node3D and the script. The engine
-## drops a wrong element from the list, so the game's list came out empty behind a success.
 func _check_a_script_class_without_a_name() -> void:
 	var walker: Node = root.get_node("Walker")
 	await _check_a_nameless_class_list(walker)
@@ -227,8 +222,6 @@ func _check_a_nameless_class_list(walker: Node) -> void:
 			)
 		if holder.get("squad") != [walker]:
 			_fail("and the game's list is as it was: %s" % str(holder.get("squad")))
-	# A resolver letting any object through: the list that comes back shorter is refused, not
-	# written.
 	var lax: Callable = func(_given: Variant, _declared: String, _script: Script) -> Dictionary:
 		return { "object": root.get_node("Plain") }
 	var built: Dictionary = node.values.call(
@@ -271,8 +264,6 @@ func _check_an_inner_class_list() -> void:
 
 
 func _check_a_nameless_class_slot_and_parameter(walker: Node) -> void:
-	# A single slot and a parameter declared as only the engine class: the write is refused by
-	# what it reads back, and the call by the engine.
 	var slot: Dictionary = await _write("quarrel", "/root/Plain")
 	var slot_said: String = str(slot.get("message", ""))
 	if slot.get("type") != "error" or not slot_said.contains("script class with no class_name"):
@@ -306,7 +297,6 @@ func _check_a_nameless_class_slot_and_parameter(walker: Node) -> void:
 		_fail("the same call with a Walker runs: %s" % JSON.stringify(call_right))
 
 
-## Too few and too many arguments are refused before the call, beside the counts that run.
 func _check_the_argument_count() -> void:
 	var cases: Array = [
 		["pair", [], "takes 1 to 2 arguments and was given 0"],
@@ -358,8 +348,6 @@ func _check_what_a_method_reported() -> void:
 		_fail("and the warning under warnings: %s" % JSON.stringify(noisy))
 
 
-## A Vector2 given as untagged fields is read as one, nested in a Rect2 too. One missing a field
-## is refused naming the shape that is read.
 func _check_a_value_given_by_its_fields() -> void:
 	for point: Variant in [{ "x": 140, "y": 300 }, { "_type": "Vector2", "x": 140, "y": 300 }]:
 		var pressed: Dictionary = await _invoke("press", [point, true])
@@ -468,8 +456,6 @@ func _check_a_colour_by_its_code_or_fields() -> void:
 		_fail("and a word that is no html code is refused: %s" % JSON.stringify(uncoded))
 
 
-## An element of a typed list or map is fitted as a single value is, so its refusal names the
-## field too.
 func _check_an_element_given_by_its_fields() -> void:
 	var shape: String = 'A Vector2 is sent as {"x": ..., "y": ...}.'
 	var unread: String = (
@@ -495,8 +481,6 @@ func _check_an_element_given_by_its_fields() -> void:
 		)
 
 
-## A Variant slot takes what it is given. A number slot still refuses a word. The text null
-## empties a Variant slot holding nothing, as a wait on it reads.
 func _check_a_slot_that_takes_anything() -> void:
 	var numbered: Dictionary = await _write("shifting", 7)
 	if numbered.get("type") != "property_set" or typeof(holder.get("shifting")) != TYPE_INT:
@@ -550,8 +534,6 @@ func _check_a_slot_that_takes_anything() -> void:
 	if met.get("met") != true:
 		_fail("a wait reads the same slot the same way: %s" % JSON.stringify(met))
 
-	# Comparing a word with a number is an error raised inside the game, so the wait ends with
-	# what the slot holds.
 	holder.set("loose", "waiting")
 	var turn: Callable = func() -> void: holder.set("loose", 3)
 	Checked.done(
@@ -569,8 +551,6 @@ func _check_a_slot_that_takes_anything() -> void:
 		_fail("a wait on a slot that turns into a number ends there: %s" % JSON.stringify(turned))
 
 
-## An element of a typed list of objects: a wait for a number is refused as for a set of one, and
-## a record given for an object element is told objects go by their path.
 func _check_an_element_declared_as_an_object() -> void:
 	var impossible: Dictionary = await node._execute_command(
 		"wait_until",
@@ -613,9 +593,6 @@ func _check_an_element_declared_as_an_object() -> void:
 	var _emptied_again: Dictionary = await _write("nodes", ["null"])
 
 
-## A map typed by its key, stepped into by that key as text, must log no engine error: a typed map
-## reports one for a key of another type. The runner fails any engine error. An absent key is
-## refused the same way, and a write lands under the key's own type.
 func _check_maps_typed_by_key() -> void:
 	for case: Array in [["counts:68", 6], ["weights:2", "two"], ["tagged:gold", 3]]:
 		var read: Dictionary = await node._execute_command(
@@ -636,8 +613,6 @@ func _check_maps_typed_by_key() -> void:
 		)
 
 
-## A key holding a colon, quote or bracket, written in double quotes, is one step: read, written
-## and waited on through it, and listed that way by the refusal for the path split at its colon.
 func _check_a_key_holding_a_colon() -> void:
 	var read: Dictionary = await node._execute_command(
 		"get_property", { "path": "/root/Holder", "property": 'stock:"base:water"' }
@@ -680,7 +655,6 @@ func _check_a_key_holding_a_colon() -> void:
 			_fail("%s reads its entry: %s" % [case[0], JSON.stringify(reached)])
 
 
-## A map keyed by numbers, stepped into by the number as text, is written under its own key.
 func _check_a_map_keyed_by_numbers() -> void:
 	for case: Array in [["3", "three"], ["4.5", "four and a half"]]:
 		var read: Dictionary = await node._execute_command(

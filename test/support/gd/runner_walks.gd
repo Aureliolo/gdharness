@@ -1,7 +1,4 @@
 extends SceneTree
-## The test runner's three walks of res://, and the operations' four listings of one folder. The
-## user arguments are the runner's path, the operations' folder, that folder as res:// and as
-## absolute.
 
 
 func _init() -> void:

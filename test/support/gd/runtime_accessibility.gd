@@ -1,6 +1,4 @@
 extends SceneTree
-## What a game tells a screen reader, asked of a headless run: with no window the answer says to
-## start with one. The ping shows the runtime was answering.
 
 const Checked = preload("checked.gd")
 const Runtime = preload("res://addons/gdharness_runtime/runtime_autoload.gd")
@@ -10,7 +8,6 @@ var node: Runtime
 
 
 func _init() -> void:
-	# Announced somewhere private, so a server on this machine does not mistake it for a game.
 	OS.set_environment(
 		"GDHARNESS_RUNTIME_DIR",
 		OS.get_temp_dir().path_join("gdharness-accessibility-%d" % OS.get_process_id())
@@ -94,7 +91,6 @@ func _run() -> void:
 		failures.append("a read's time is split as: %s" % JSON.stringify(took))
 	if not Accessibility._took("began 1100\n", 1000, 2000).is_empty():
 		failures.append("a client that never loaded UI Automation splits nothing")
-	# A cold start has its own budget, so a slow one still leaves the walks all of theirs.
 	var deadlines: Array[int] = [
 		Accessibility._deadline(1000, -1, 1),
 		Accessibility._deadline(1000, 40000, 1),

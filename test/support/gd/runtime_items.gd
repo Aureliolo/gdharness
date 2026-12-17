@@ -1,7 +1,4 @@
 extends SceneTree
-## Clicks by words on what a control draws as one of a list: a tab, list entry, tree row, menu bar
-## title. Each is pressed where drawn, not at the middle, which each check asserts is elsewhere.
-## Everything sits in the 64 by 64 viewport a script run with no window has.
 
 const GdhInputCommands = preload("res://addons/gdharness_runtime/runtime_input.gd")
 const GdhValues = preload("res://addons/gdharness_runtime/runtime_values.gd")
@@ -57,8 +54,6 @@ func _item_of(answer: Dictionary) -> Dictionary:
 	return found.get("item", {})
 
 
-## A tab is pressed where it is drawn, and named. One scrolled off its bar is scrolled to first,
-## and a disabled one is refused as a disabled button is.
 func _check_tabs_by_their_titles() -> void:
 	var tab_styles: Array[String] = [
 		"tab_selected", "tab_unselected", "tab_hovered", "tab_disabled", "tab_focus",
@@ -78,7 +73,6 @@ func _check_tabs_by_their_titles() -> void:
 	var middle: int = bar.get_tab_idx_at_point(bar.size * 0.5)
 	if middle != -1 or bar.get_tab_rect(3).end.x >= bar.size.x * 0.5:
 		_fail("the tabs should end before the bar's middle: %d, %s" % [middle, bar.get_tab_rect(3)])
-	# Over the bar's empty half, so the tab is judged where it is drawn, not at the bar's middle.
 	var cover: Panel = Panel.new()
 	cover.name = "Cover"
 	cover.position = bar.global_position + Vector2(bar.size.x * 0.5 - 2, 0)
@@ -107,7 +101,6 @@ func _check_tabs_by_their_titles() -> void:
 		or not _says(disabled, 'the tab "Gh" of %s is disabled' % bar.get_path())
 	):
 		_fail("a disabled tab is refused: %s" % JSON.stringify(disabled))
-	# A number arrives from JSON as a float, and the refusal quoted 5 back as 5.0.
 	var past: Dictionary = await input.click({ "says": "Ef", "index": 5.0 })
 	var only: String = (
 		'index 5 picks nothing: the only match on screen saying "Ef" is index 0: 0 %s ("Ef")'
@@ -221,8 +214,6 @@ func _check_tree_rows_by_their_words() -> void:
 	await process_frame
 
 
-## The bar keeps where it draws each title to itself, so the place is worked out as the engine
-## works it.
 func _check_a_menu_bar_title() -> void:
 	var menus: MenuBar = MenuBar.new()
 	menus.name = "Menus"

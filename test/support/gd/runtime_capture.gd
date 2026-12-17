@@ -1,7 +1,4 @@
 extends SceneTree
-## The runtime's capture, driven the way the socket drives it. A headless engine draws nothing, so
-## the viewport texture holds whatever was drawn last. The refusal is the whole check: no fixture
-## can minimise a window it has not got.
 
 const CaptureCommands = preload("res://addons/gdharness_runtime/runtime_capture.gd")
 const Pictures = preload("res://addons/gdharness_runtime/picture_saves.gd")
@@ -62,7 +59,6 @@ func _fail(message: String) -> void:
 	failures.append(message)
 
 
-## One side alone keeps the proportions.
 func _check_scaling() -> void:
 	var drawn: Vector2i = Vector2i(1920, 1080)
 	var cases: Array[Array] = [
@@ -85,7 +81,6 @@ func _check_scaling() -> void:
 			)
 
 
-## Asks that cannot be answered are refused before a frame is waited for.
 func _check_what_is_asked(capture: CaptureCommands, output_path: String) -> void:
 	var cases: Array[Array] = [
 		[
@@ -165,7 +160,6 @@ func _check_regions() -> void:
 		_fail("picture pixels should be named as the window pixels they cover: %s" % back)
 
 
-## Each pixel kept as a square: no blend at the seam.
 func _check_cutting() -> void:
 	var image: Image = Image.create(3, 1, false, Image.FORMAT_RGB8)
 	image.set_pixel(0, 0, Color.WHITE)
@@ -260,7 +254,6 @@ func _check_refused(answer: Dictionary, what: String, output_path: String) -> vo
 			)
 		)
 		return
-	# Headless, so the refusal is the one for no window. The minimised one needs a windowed run.
 	var message: String = str(answer.get("message", ""))
 	if not message.contains("runs headless, so it has no window and draws nothing"):
 		_fail("the %s refusal should say the game has no window: %s" % [what, message])

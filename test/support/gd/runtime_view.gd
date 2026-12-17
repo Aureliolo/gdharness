@@ -1,6 +1,4 @@
 extends SceneTree
-## What is out of view is not on the screen. Checked on the first frame, since nothing is in the
-## tree until the main loop starts.
 
 const Checked = preload("checked.gd")
 const Runtime = preload("res://addons/gdharness_runtime/runtime_autoload.gd")
@@ -11,7 +9,6 @@ var directory: String
 
 
 func _init() -> void:
-	# Announced somewhere private, so a server on this machine does not mistake it for a game.
 	directory = OS.get_temp_dir().path_join("gdharness-view-%d" % OS.get_process_id())
 	OS.set_environment("GDHARNESS_RUNTIME_DIR", directory)
 	node = Runtime.new()
@@ -22,13 +19,10 @@ func _init() -> void:
 
 
 func _run() -> void:
-	# A headless script run's window is 64 by 64, where a game's is the project's size. The new
-	# size is in force from the next frame.
 	root.size = Vector2i(640, 480)
 	await process_frame
 	await _check_words_out_of_view()
 	node._cleanup()
-	# Not checked: gone either way at teardown.
 	var _took_directory: Error = DirAccess.remove_absolute(directory)
 
 	if failures.is_empty():
@@ -44,9 +38,6 @@ func _fail(message: String) -> void:
 	failures.append(message)
 
 
-## Words drawn past the window's edge or scrolled out of a ScrollContainer are not on the screen.
-## Reading the screen, a find and a wait for words leave them out and say how many. The rows in
-## view are the positive beside each absence.
 func _check_words_out_of_view() -> void:
 	var holder: Control = Control.new()
 	holder.name = "Edges"
