@@ -43,11 +43,6 @@ import { delay } from '../support/regression/waiting.js';
 import { leftInSlots } from '../support/slots.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * Below 4.8 the runner holds scripts past the engine's shutdown walk (godot#117991), which would
- * report everything unreached as leaked. A real leak, such as a cycle holding a script, still fails.
- * 4.8 and later get neither the hold nor the markers.
- */
 export function testTheShutdownWalkIsHeldAndARealLeakStillFails(): void {
   const godotPath = resolveGodotPath();
   const gdunit = process.env['GDUNIT4_PATH'];
@@ -69,14 +64,12 @@ export function testTheShutdownWalkIsHeldAndARealLeakStillFails(): void {
       'func test_keeps_a_cycle() -> void:',
       '\tvar kept: RefCounted = RefCounted.new()',
       '\tkept.set_meta("me", kept)',
-      // Two, since the engine's one-object report alone is the load token's and no fault.
       '\tvar other: RefCounted = RefCounted.new()',
       '\tother.set_meta("me", other)',
       keeps,
       '\tassert_object(kept).is_not_null()',
       '',
     ].join('\n');
-  // 4.8 and later run no hold, so their walks carry no markers to find.
   const held = /^4\.[0-7]\./.test(
     spawnSyncHidden(godotPath, ['--version'], {
       encoding: 'utf8',
@@ -128,7 +121,6 @@ export function testTheShutdownWalkIsHeldAndARealLeakStillFails(): void {
     assert.equal(clean.status, 0, clean.said);
     assert.match(clean.said, /^Passed: 1 case in 1 suite across 1 engine, /m, clean.said);
 
-    // Both leaks are judged with the walk whole, bracketed by markers where the hold runs, and the leak is a fault.
     for (const [suite, holding] of [
       ['cycle', /ObjectDB instances? (?:was|were) leaked at exit/],
       ['script', /resources? still in use at exit/],
@@ -147,9 +139,7 @@ export function testTheShutdownWalkIsHeldAndARealLeakStillFails(): void {
         assert.ok(began < 0 && ended < 0, `${suite}: no walk is marked: ${printed}`);
       }
     }
-    // The cycle alone holds no resource, so the script's leak is the one that holds its script.
     assert.doesNotMatch(test('cycle').said, /resources? still in use at exit/);
-    // Verbose engines name what they held, and the verdict carries it. Without, only the counts.
     const named = test('--verbose', 'script');
     assert.equal(named.status, 1, named.said);
     assert.match(
@@ -174,10 +164,6 @@ export function testTheShutdownWalkIsHeldAndARealLeakStillFails(): void {
   }
 }
 
-/**
- * Silence and deadline can each wait eight times their limit on a crowded machine, so these runs
- * have a deadline of their own.
- */
 export async function testATestRunsLimitsEndAHungOrChattyEngine(): Promise<void> {
   const godotPath = resolveGodotPath();
   const gdunit = process.env['GDUNIT4_PATH'];
@@ -210,19 +196,13 @@ export async function testATestRunsLimitsEndAHungOrChattyEngine(): Promise<void>
       );
       return { said: `${ran.stdout}${ran.stderr}`, status: ran.status };
     };
-    // Imports the project and times its suite, which the run beside a long suite rewrites.
     const first = test('tests/ok_test.gd');
     assert.equal(first.status, 0, first.said);
     const timesFile = join(project, '.godot', 'gdharness', 'suite-times.json');
 
-    // On a crowded machine a limit counts the engine's own processor time, and an engine waiting
-    // on timers has little of it, so its ending says how it was counted and may come only at the
-    // clock's bound: eight times the deadline, and the floor for a silence no record lengthens.
     const underLoad = String.raw`(?: of its own, counted by its processor time while other work kept the machine busy \(\d+ s on the clock\)|, 8 times over on the clock \(\d+ s\), the machine kept busy by other work)?`;
     const silentFor = (seconds: number): string =>
       String.raw`printed nothing for (?:${String(seconds)} s${underLoad}|\d+ s on the clock, the machine kept busy by other work)`;
-    // A case printing all the while is never silent, so only the deadline ends it. It runs past
-    // the clock's bound on the deadline, so a crowded machine ends it too.
     writeTree(project, {
       'tests/chatty_test.gd':
         'extends GdUnitTestSuite\n\nfunc test_chatters() -> void:\n\tfor tick: int in 1200:\n\t\tprint("tick %d" % tick)\n\t\tawait get_tree().create_timer(0.1).timeout\n',
@@ -250,8 +230,6 @@ export async function testATestRunsLimitsEndAHungOrChattyEngine(): Promise<void>
       hung.said,
     );
     assert.equal(hung.status, 1, hung.said);
-    // Counted against the faults printed under the engine's heading, which a run cut short has
-    // several of from one engine.
     const faultLines =
       /^--- engine \d+:.*\n((?: {2}\S.*\n)+)/m.exec(hung.said)?.[1]?.trimEnd().split('\n') ?? [];
     assert.ok(faultLines.length > 1, hung.said);
@@ -262,8 +240,6 @@ export async function testATestRunsLimitsEndAHungOrChattyEngine(): Promise<void>
     );
     assert.deepEqual(leftInSlots(slots), [], 'its slot given back too');
 
-    // A suite timed as long beside it in the same engine leaves the hanging case its own silence:
-    // held to the slowest suite dealt, it would wait out the case's 60 s timer and end unjudged.
     writeFileSync(
       timesFile,
       JSON.stringify({
@@ -287,8 +263,6 @@ export async function testATestRunsLimitsEndAHungOrChattyEngine(): Promise<void>
       `both in one engine: ${besideALongOne.said}`,
     );
 
-    // A gate's clock can kill a run with no handler seeing it, so an engine's times are on disk
-    // as soon as it ends, while an engine beside it still hangs.
     const unmeasured = 999;
     writeFileSync(
       timesFile,
@@ -349,10 +323,6 @@ export async function testATestRunsLimitsEndAHungOrChattyEngine(): Promise<void>
   }
 }
 
-/**
- * `--cores` pins an engine to the first processors: through the desktop helper on Windows, taskset
- * on Linux. Each is read from a real process.
- */
 export async function testAnEngineIsHeldToTheProcessorsAsked(): Promise<void> {
   assert.deepEqual(heldToCores(3, 'godot', ['--headless'], 'linux'), {
     command: 'taskset',
@@ -376,8 +346,7 @@ export async function testAnEngineIsHeldToTheProcessorsAsked(): Promise<void> {
   assert.equal(await ensureHelperCompiled(), null, 'the helper compiles');
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-cores-'));
   try {
-    // Windows PowerShell started without a console exits before running its command, so the held
-    // process is a waiting runtime, asked from outside while it runs.
+    // Windows PowerShell started without a console exits before running its command.
     const affinityOf = async (affinity: bigint | undefined, name: string): Promise<string> => {
       const files = {
         spec: join(scratch, `${name}.spec`),
@@ -387,7 +356,6 @@ export async function testAnEngineIsHeldToTheProcessorsAsked(): Promise<void> {
         step: join(scratch, `${name}.step`),
         exit: join(scratch, `${name}.exit`),
       };
-      // Written once the process runs, which a start left suspended never reaches.
       const ran = join(scratch, `${name}.ran`);
       const wrapper = throughHelper(
         { directory: scratch, ...(affinity === undefined ? {} : { affinity }) },
@@ -432,11 +400,6 @@ export async function testAnEngineIsHeldToTheProcessorsAsked(): Promise<void> {
   }
 }
 
-/**
- * An engine `gdharness test` starts ends with its runner, however the runner went. Windows engines
- * break away from the runner's job and Linux ones start detached, so neither dies with it.
- * macOS has no signal for a parent gone.
- */
 export async function testAnEngineEndsWithTheRunnerThatStartedIt(): Promise<void> {
   assert.deepEqual(endingWithRunner('godot', ['--headless'], 'linux', '/usr/bin/setpriv'), {
     command: '/usr/bin/setpriv',
@@ -457,7 +420,6 @@ export async function testAnEngineEndsWithTheRunnerThatStartedIt(): Promise<void
     const directory = join(scratch, 'engine-0');
     mkdirSync(directory);
     const pidFile = join(scratch, 'engine.pid');
-    // The code is fixed and what it runs on comes in the environment, which the engine inherits.
     const own =
       "require('node:fs').writeFileSync(process.env.GDH_TEST_PID_FILE, String(process.pid)); setTimeout(() => {}, 120000)";
     const run = {
@@ -506,11 +468,6 @@ export async function testAnEngineEndsWithTheRunnerThatStartedIt(): Promise<void
   }
 }
 
-/**
- * An engine's log is read only up to a limit, and an engine printing past it is ended. The reader
- * keeps head and tail, so a stand-in printing without end and a failure while reading both leave
- * the engine gone.
- */
 export async function testARunawayEngineLogIsCutAndEnded(): Promise<void> {
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-runaway-'));
   try {
@@ -557,7 +514,6 @@ export async function testARunawayEngineLogIsCutAndEnded(): Promise<void> {
       runaway.ended,
       `the engine printed more than the ${String(LOG_LIMIT_BYTES / 1024 / 1024)} MiB a log may hold, so it was ended`,
     );
-    // Ended by a stop file on Windows, which the helper acts on in its own time.
     const gone = async (pid: number): Promise<boolean> => {
       const until = Date.now() + 15_000;
       while (alive(pid) && Date.now() < until) {
@@ -579,8 +535,6 @@ export async function testARunawayEngineLogIsCutAndEnded(): Promise<void> {
         join(silent, 'engine.log'),
         1,
         (printed) => {
-          // A loaded machine starts the stand-in after the first second of silence has passed, and
-          // the case reads which process to look for from the pid line it prints.
           if (!printed.lines.some((line) => line.startsWith('pid '))) {
             return 60;
           }
@@ -595,9 +549,6 @@ export async function testARunawayEngineLogIsCutAndEnded(): Promise<void> {
       `a failure reading the log still ends the engine: pid ${String(silentPid)}`,
     );
 
-    // The deadline and the silence counted as the machine is. Held free, each ends at its limit
-    // by the clock. Held crowded by others while the engine does nothing, only the clock's bound
-    // ends it: eight times the deadline, the floor for a silence, and eight times what a record earned.
     const freeMachine = (): Promise<Sample> =>
       Promise.resolve({ at: nowSeconds(), machine: 0, processors: null });
     const idleEverywhere = new (class extends Map<number, number> {
@@ -662,8 +613,6 @@ export async function testARunawayEngineLogIsCutAndEnded(): Promise<void> {
       JSON.stringify(crowdedEarned),
     );
     assert.ok(crowdedEarned.seconds >= STARVED, JSON.stringify(crowdedEarned));
-    // Two seconds, since the stretches before the hidden desktop's helper names the engine's pid
-    // have no processor to read and count by the clock.
     const crowdedChatty = await counted('crowded-chatty', crowdedMachine, 2, chattily);
     assert.match(
       String(crowdedChatty.ended),
@@ -672,8 +621,6 @@ export async function testARunawayEngineLogIsCutAndEnded(): Promise<void> {
     );
     assert.ok(crowdedChatty.seconds >= 2 * STARVED, JSON.stringify(crowdedChatty));
 
-    // A sample that lands as the engine exits puts its last stretch far past the deadline by the
-    // clock, as an exited engine's unread processor does. One that finished is not ended for it.
     const exiting = join(scratch, 'exiting');
     mkdirSync(exiting);
     let looks = 0;
@@ -708,11 +655,6 @@ export async function testARunawayEngineLogIsCutAndEnded(): Promise<void> {
   }
 }
 
-/**
- * An engine that crashes is told by its whole exit code, under Bun too, which hands a Windows parent
- * only the low byte (0xC0000005 reads as 5). The helper writes the whole code beside the run, and a
- * code it did not write leaves the told code standing.
- */
 export async function testAnEngineCrashIsToldByItsWholeExitCode(): Promise<void> {
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-whole-exit-'));
   try {
@@ -729,7 +671,6 @@ export async function testAnEngineCrashIsToldByItsWholeExitCode(): Promise<void>
       console.log('whole exit code regression: the helper and the cut code are Windows-only');
       return;
     }
-    // A stand-in engine that exits as an access violation does, without crashing anything.
     const directory = join(scratch, 'engine');
     mkdirSync(directory);
     const launch = {
@@ -754,15 +695,9 @@ export async function testAnEngineCrashIsToldByItsWholeExitCode(): Promise<void>
   }
 }
 
-/**
- * Every engine and game runs at the priority its parent has, started directly, through a lane,
- * through the desktop helper and through the keeper. Load is held by the engine slots, never by
- * lowering an engine. A stand-in engine prints its own priority.
- */
 export async function testAnEngineRunsAtNormalPriority(): Promise<void> {
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-normal-priority-'));
   try {
-    // Read after a pause, so a start that changes the engine just after creating it is not missed.
     const own = [
       '-e',
       'setTimeout(() => { console.log("priority " + require("node:os").getPriority()); }, 500)',
@@ -841,7 +776,6 @@ export async function testAnEngineRunsAtNormalPriority(): Promise<void> {
 
 const GIB = 1024 ** 3;
 
-/** The readings of each OS, the peak an engine keeps with its suite, the line that names it and the budget's decision. */
 export async function testAnEnginesPeakMemoryIsKeptAndABudgetEndsIt(): Promise<void> {
   assert.equal(
     bytesFromStatus('Name:\tx\nRssAnon:\t    2048 kB\nRssFile:\t 9 kB\nVmSwap:\t    1024 kB\n'),

@@ -28,11 +28,6 @@ import { writeTree } from '../support/regression/scene-trees.js';
 import { withStdioServer } from '../support/regression/stdio-server.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * A test run's engine flags are judged before anything starts: an engine flag off the list, and a
- * movie, which a test run being headless can never write, are refused with no engine or gdUnit4 to
- * hand, so a wrong call costs no class rebuild.
- */
 export async function testATestRunsFlagsAreJudgedFirst(): Promise<void> {
   const projectPath = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-test-run-flags-'));
   const movies = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-test-run-movie-'));
@@ -50,8 +45,6 @@ export async function testATestRunsFlagsAreJudgedFirst(): Promise<void> {
         assert.match(movie, /--write-movie needs a run that draws, and this one is headless/, movie);
         const quiet = await call('project_test', { projectPath, engineArgs: ['--quiet'] });
         assert.match(quiet, /--quiet stops the engine printing the lines this run is judged by/, quiet);
-        // And past those, the same call reaches the check that comes next, so the refusals above
-        // were the flags' and not a project that could not be tested at all.
         const verbose = await call('project_test', { projectPath, engineArgs: ['--verbose'] });
         assert.match(verbose, /gdUnit4 is not installed in this project/, verbose);
       },
@@ -63,11 +56,6 @@ export async function testATestRunsFlagsAreJudgedFirst(): Promise<void> {
   }
 }
 
-/**
- * A test run can be handed engine flags, and an ignore entry that left nothing out says so. The form
- * the answer gives back is used, so the remedy is shown to work. gdUnit4 leaves a case out only as
- * suite_name:test_name, and reads suite:case:row as the case.
- */
 export async function testATestRunNamesItsLeaksAndItsUnusedIgnores(): Promise<void> {
   const godotPath = resolveGodotPath();
   const gdunit = process.env['GDUNIT4_PATH'];
@@ -193,8 +181,6 @@ export async function testATestRunNamesItsLeaksAndItsUnusedIgnores(): Promise<vo
         JSON.stringify(typo),
       );
 
-      // One row of a parameterised case, named as its failure was reported. gdUnit4 reads
-      // suite:case:row as the case, so the entry left every row out and said it had matched nothing.
       const rows = await run({ path: 'res://rows' });
       const failedRow = text(get(asArray(get(rows, 'failed'))[0], 'name'));
       assert.match(failedRow, /^test_rows:2\b/, JSON.stringify(rows));
@@ -211,8 +197,6 @@ export async function testATestRunNamesItsLeaksAndItsUnusedIgnores(): Promise<vo
         `a row the case does not have leaves nothing out and says so: ${JSON.stringify(noRow)}`,
       );
 
-      // What the engine still holds at exit fails the run as it fails gdharness test's, read off the
-      // engine's streams: the log file it writes stops taking lines before the engine reports them.
       assert.deepEqual(
         [get(plain, 'passed'), text(get(plain, 'verdict'))],
         [false, 'the engine exited holding what it should have freed'],
@@ -240,8 +224,6 @@ export async function testATestRunNamesItsLeaksAndItsUnusedIgnores(): Promise<vo
         `without the case keeping an object the run passes: ${JSON.stringify(kept)}`,
       );
 
-      // A script exporting an array of its own class is one Godot never frees, so a suite freeing
-      // everything it makes still ends the run this way, and the note names the script.
       mkdirSync(join(projectDir, 'cycled'));
       writeFileSync(
         join(projectDir, 'cycled', 'cycled.gd'),
@@ -264,11 +246,6 @@ export async function testATestRunNamesItsLeaksAndItsUnusedIgnores(): Promise<vo
   }
 }
 
-/**
- * The runner gdharness ships runs the suites a file lists, in its order, from outside the project. It
- * is started with `-s` and its absolute path, which the engine reports with forward slashes, so a
- * runner comparing the spellings as written hands gdUnit4 no options and it prints its help.
- */
 export function testTheShippedRunnerRunsAFileOfSuites(): void {
   const godotPath = resolveGodotPath();
   const gdunit = process.env['GDUNIT4_PATH'];
@@ -289,8 +266,6 @@ export function testTheShippedRunnerRunsAFileOfSuites(): void {
       ...cases.flatMap((name) => ['', `func ${name}() -> void:`, '\tassert_bool(true).is_true()', '']),
     ].join('\n');
   try {
-    // An autoload loading a computed path as it is made, which the record sees only if it starts
-    // before the autoloads load.
     writeTree(projectDir, {
       'project.godot':
         '; Engine configuration file.\nconfig_version=5\n\n[application]\nconfig/name="Listed"\n\n' +
@@ -301,7 +276,6 @@ export function testTheShippedRunnerRunsAFileOfSuites(): void {
     });
     cpSync(gdunit, join(projectDir, 'addons', 'gdUnit4'), { recursive: true });
     mkdirSync(join(projectDir, 'tests'));
-    // Each suite loads the same resource and lets it go, so the cache holds it for neither.
     const looksUp =
       'func before() -> void:\n\tvar word: Resource = load("res://data/" + "word.tres")\n\tif word == null:\n\t\tpush_error("no word")\n';
     writeFileSync(join(projectDir, 'tests', 'a_test.gd'), suite(['test_one', 'test_two'], looksUp));
@@ -314,7 +288,6 @@ export function testTheShippedRunnerRunsAFileOfSuites(): void {
       ),
     );
     writeFileSync(join(projectDir, 'tests', 'c_test.gd'), suite(['test_never']));
-    // A class of the game's that no suite reaches and that does not compile.
     writeFileSync(
       join(projectDir, 'wreck.gd'),
       'class_name Wreck\nextends RefCounted\n\n\nfunc sink() -> void:\n\tnowhere_at_all()\n',
@@ -330,8 +303,6 @@ export function testTheShippedRunnerRunsAFileOfSuites(): void {
     writeFileSync(suites, '\nres://tests/b_test.gd\n\n  res://tests/a_test.gd  \n');
     writeFileSync(skipping, 'a_test:test_two\n');
     const runner = join(process.cwd(), 'src', 'godot', 'tests', 'listed.gd');
-    // Inside the project and named from res://, as project_test names them: gdUnit4 reads a path
-    // starting with a slash as one under res://, so an absolute path on Linux or macOS is not one.
     const reportsAt = (name: string): string => join(projectDir, '.godot', 'reports', name);
     const run = (reports: string, extra: readonly string[]): { said: string; status: number | null } => {
       const ran = spawnSyncHidden(
@@ -405,7 +376,6 @@ export function testTheShippedRunnerRunsAFileOfSuites(): void {
       'neither report with both turned off',
     );
 
-    // As project_test runs it.
     const second = run('junit-only', ['--html-report-off']);
     assert.equal(second.status, 0, second.said);
     assert.deepEqual(
@@ -422,8 +392,6 @@ export function testTheShippedRunnerRunsAFileOfSuites(): void {
       `both reports when left on: ${third.said}`,
     );
 
-    // As gdharness test runs a suite engine: its own suites compiled together, recording what it
-    // loads, and no class of the game that no suite reaches, so the broken one is not compiled here.
     const reached = join(scratch, 'reached.jsonl');
     const together = run('together', [
       '--html-report-off',
@@ -497,8 +465,6 @@ export function testTheShippedRunnerRunsAFileOfSuites(): void {
       `nothing loaded the unreached class: ${JSON.stringify(lines)}`,
     );
 
-    // As gdharness test checks every script: every class of the game compiled with the suites, so
-    // the broken one is named although no suite reaches it, and no suite runs.
     const compiled = run('compiled', ['--compile-only']);
     assert.match(compiled.said, /res:\/\/wreck\.gd/, `the broken class is named: ${compiled.said}`);
     assert.match(compiled.said, new RegExp(`^${COMPILED_SAID}$`, 'm'), compiled.said);
@@ -507,8 +473,6 @@ export function testTheShippedRunnerRunsAFileOfSuites(): void {
       assert.doesNotMatch(healthy.said, /gdharness test: gdUnit4/, 'the checks say nothing on this gdUnit4');
     }
 
-    // The checks on the gdUnit4 installed, each met by a copy changed the way a release could change
-    // it. The run goes on and passes as gdUnit4 judges it, so the line is what fails it.
     const changed = (file: string, from: string, to: string): (() => void) => {
       const path = join(projectDir, 'addons', 'gdUnit4', 'src', 'core', ...file.split('/'));
       const source = readFileSync(path, 'utf8');
@@ -545,8 +509,6 @@ export function testTheShippedRunnerRunsAFileOfSuites(): void {
       elsewhere.said,
     );
 
-    // A gdUnit4 whose session finds its cases by id itself, as one with test_count() does, keeps its
-    // own session, and the checks pass it rather than failing every run on it.
     const selfIndexed = changed(
       'runners/GdUnitTestSession.gd',
       '## Finds a test case by its unique identifier.',
@@ -579,10 +541,6 @@ export function testTheShippedRunnerRunsAFileOfSuites(): void {
   }
 }
 
-/**
- * A reused engine keeps trying when its next share's file is held for a moment. On Windows a scanner
- * can open a new file with no sharing, so the engine saw the file and could not read it.
- */
 export async function testAReusedEngineReadsAShareFileHeldForAMoment(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -700,11 +658,6 @@ export async function testAReusedEngineReadsAShareFileHeldForAMoment(): Promise<
   }
 }
 
-/**
- * What an engine spends outside its cases is read off the runner's timing lines: its start until
- * gdUnit4 opened the session, and each suite's load and `before()`, so no case's figure holds them.
- * A suite whose cases never began has no line and so no set-up.
- */
 export function testAnEngineRunsStartAndSetUpAreReadApart(): void {
   const other = 'res://tests/other_test.gd';
   const printed = readRun(
@@ -749,11 +702,6 @@ export function testAnEngineRunsStartAndSetUpAreReadApart(): void {
   );
 }
 
-/**
- * An engine's console is read case by case, every error credited to what was running. The shapes are
- * gdUnit4's own: a row prints as `test_p:0 (1)`, times past a minute as `1min 2s 30ms`, and both
- * streams arrive in one file. What a case leaves for a later frame counts as its own.
- */
 export function testAnEngineRunIsReadCaseByCase(): void {
   const printed = readRun(
     [
@@ -834,11 +782,6 @@ export function testAnEngineRunIsReadCaseByCase(): void {
   );
 }
 
-/**
- * An engine may be silent for as long as what it is running last took, four times over, and no
- * longer than the floor for anything that took less. Read from the log, a case is held to its own
- * time, not the slowest suite dealt to the engine.
- */
 export function testAnEngineMayBeSilentAsLongAsWhatItRuns(): void {
   const OTHER = 'res://tests/other_test.gd';
   const times: SuiteTimes = {
@@ -900,7 +843,6 @@ export function testAnEngineMayBeSilentAsLongAsWhatItRuns(): void {
   );
 }
 
-/** An export annotation whose arguments hold a call or a bracket in a string is still an export. */
 export function testAnExportAnnotationHoldingACallIsFound(): void {
   const found = selfTypedExports([
     [
@@ -927,11 +869,6 @@ export function testAnExportAnnotationHoldingACallIsFound(): void {
   );
 }
 
-/**
- * The scripts Godot never frees once loaded: an exported array or dictionary typed with the script's
- * own class. A test run loading one fails with nothing naming why. A group heading, an unexported
- * variable and one typed with a base class do not leak.
- */
 export function testTheScriptsGodotNeverFreesAreFound(): void {
   const found = selfTypedExports([
     ['res://item.gd', 'class_name Item\nextends Resource\n\n@export var parts: Array[Item] = []\n'],

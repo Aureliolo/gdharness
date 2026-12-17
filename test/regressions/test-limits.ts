@@ -39,7 +39,6 @@ import { sweep } from '../support/sweep.js';
 
 const LONG_LOG_CASES = 60;
 
-/** A run's console of [param LONG_LOG_CASES] cases, with [param after] printed after the last one. */
 function longEngineLog(after: readonly string[]): string {
   const body = Array.from({ length: LONG_LOG_CASES }, (_, index) => {
     const name = `test_${String(index).padStart(2, '0')}`;
@@ -52,7 +51,6 @@ function longEngineLog(after: readonly string[]): string {
   return cannedRun([...body, ...after], 'PASSED', LONG_LOG_CASES);
 }
 
-/** A log is judged as the whole file read as text, nested errors from the streams included. */
 export function testAnEngineLogWithinTheLimitIsJudgedAsItWas(): void {
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-short-log-'));
   try {
@@ -94,10 +92,6 @@ export function testAnEngineLogWithinTheLimitIsJudgedAsItWas(): void {
   }
 }
 
-/**
- * [param printed], a run read whole, as a run read a line at a time answers it, its errors judged
- * against [param expected] for every suite it opened.
- */
 function asRead(printed: ReturnType<typeof readRun>, expected: Expected = NONE_EXPECTED): LogRead {
   const { lines, ...read } = printed;
   const judged = unexpectedErrors(printed, expected, [...printed.suites.keys()]);
@@ -112,7 +106,6 @@ function asRead(printed: ReturnType<typeof readRun>, expected: Expected = NONE_E
   };
 }
 
-/** A run of ten suites, each case printing a line between its start and its end. */
 function tenSuitesPrinted(): { text: string; suites: { path: string; cases: string[] }[] } {
   const suites = Array.from({ length: 10 }, (_suite, at) => ({
     path: `res://tests/s${String(at)}_test.gd`,
@@ -138,7 +131,6 @@ function tenSuitesPrinted(): { text: string; suites: { path: string; cases: stri
   return { text: lines.join('\r\n'), suites };
 }
 
-/** One suite whose middle case prints two hundred lines, with an engine error in the middle of them. */
 function errorInTheMiddlePrinted(): string {
   const lines = [
     'Godot Engine v4.7.2.stable.official - https://godotengine.org',
@@ -165,11 +157,6 @@ function errorInTheMiddlePrinted(): string {
   return lines.join('\r\n');
 }
 
-/**
- * project_test reads its engine's log whole, a piece at a time, and judges it as the text read at
- * once would be judged, however the pieces cut its lines, characters and colour codes. A ten-suite
- * run that passed passes, an error no suite declared fails, and the same error declared passes.
- */
 export function testAnEngineLogReadInPiecesIsJudgedAsItsWholeText(): void {
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-log-pieces-'));
   try {
@@ -236,7 +223,6 @@ export function testAnEngineLogReadInPiecesIsJudgedAsItsWholeText(): void {
   }
 }
 
-/** [param whole] in pieces of [param size] bytes. */
 function piecesOf(whole: Buffer, size: number): Buffer[] {
   const chunks: Buffer[] = [];
   for (let at = 0; at < whole.length; at += size) {
@@ -245,11 +231,6 @@ function piecesOf(whole: Buffer, size: number): Buffer[] {
   return chunks;
 }
 
-/**
- * The suite cuts find every suite's line however the bytes arrive, so what the running suite has
- * printed is counted from its own line. A line too long to keep opens none, and a value holding a
- * suite's line is read as the log's reader reads it.
- */
 export function testTheSuiteCutsFindEverySuiteHoweverTheBytesArrive(): void {
   const { text: printed, suites } = tenSuitesPrinted();
   const long = `${'y'.repeat(70 * 1024)} Run Test Suite: res://tests/hidden_test.gd\r\n`;
@@ -298,10 +279,6 @@ export function testTheSuiteCutsFindEverySuiteHoweverTheBytesArrive(): void {
   }
 }
 
-/**
- * Every suite is judged against the limit as it closes, however little follows it, and the running
- * one as each chunk arrives. Lines on the other stream count towards the running suite.
- */
 export function testEverySuiteIsJudgedAgainstTheLimitAsItCloses(): void {
   const over = `Run Test Suite: ${CHATTY_A}\n${'x'.repeat(1023)}\n`;
   const run = Buffer.from(`Godot Engine\n${over}${'y'.repeat(2000)}\nRun Test Suite: ${CHATTY_B}\nshort\n`);
@@ -326,16 +303,10 @@ export function testEverySuiteIsJudgedAgainstTheLimitAsItCloses(): void {
   assert.deepEqual(cuts.past, { suite: CHATTY_B }, "the other stream's errors put the running suite past it");
 }
 
-/** The limit a test run's log is held to here, far below the real one. */
 const CHATTY_LIMIT = 300_000;
 
 let chattyEngineBuilt: string | null = null;
 
-/**
- * Stand-in engine for project_test: opens each GDH_SUITES entry (`path:bytes`) and prints that many
- * bytes to GDH_PRINT_TO (log, stdout, both), or split across streams. GDH_BURST, GDH_EXIT and the
- * base64 GDH_IN_SUITE, GDH_STDERR and GDH_REPORT shape the rest. It ends itself after 15 s.
- */
 function chattyEngine(): string {
   if (chattyEngineBuilt !== null) {
     return chattyEngineBuilt;
@@ -416,7 +387,6 @@ function chattyEngine(): string {
     try {
       rmSync(directory, { recursive: true, force: true });
     } catch {
-      // A stand-in still running holds its file, so the folder is left for the temp sweep.
     }
   });
   chattyEngineBuilt = program;
@@ -429,7 +399,6 @@ const CHATTY_B = 'res://tests/b_test.gd';
 
 const CHATTY_C = 'res://tests/c_test.gd';
 
-/** What else a run of {@link chattyEngine} prints, writes and exits with. */
 interface ChattyRun {
   readonly inSuite?: Readonly<Record<string, string>>;
   readonly stderr?: string;
@@ -437,10 +406,6 @@ interface ChattyRun {
   readonly exit?: number;
 }
 
-/**
- * project_test's answer for a run of {@link chattyEngine} over [param suites], printing to [param to],
- * with [param also] as its {@link ChattyRun} says.
- */
 async function aRunOfTheChattyEngine(
   suites: string,
   to: 'log' | 'stdout' | 'both' | 'split',
@@ -490,15 +455,9 @@ async function aRunOfTheChattyEngine(
   }
 }
 
-/** What a run whose second suite prints past {@link CHATTY_LIMIT} is ended with, by either tool. */
 const CHATTY_ENDED =
   'the engine printed more than the 300000 bytes a log may hold, so it was ended. It was running res://tests/b_test.gd.';
 
-/**
- * A project_test run whose suite prints past the limit a log may hold into its log is ended within
- * seconds, and fails with the sentence gdharness test ends such an engine with, naming the suite.
- * The answer still carries the suites that finished, the one running and what the engine printed.
- */
 export async function testATestRunWhoseSuitePrintsPastTheLimitIsEnded(): Promise<void> {
   const answer = await aRunOfTheChattyEngine(`${CHATTY_A}:100000,${CHATTY_B}:1000000000`, 'both');
   assert.deepEqual(
@@ -528,10 +487,6 @@ export async function testATestRunWhoseSuitePrintsPastTheLimitIsEnded(): Promise
   assert.ok(engineMs < 8000, `ended within seconds of passing the limit: ${String(engineMs)} ms`);
 }
 
-/**
- * A suite that prints past the limit faster than one look is ended once the next suite opens, and
- * so is one whose lines are errors on the other stream. Each names the suite that printed them.
- */
 export async function testASuitePastTheLimitIsEndedWhateverFollowsAndOnEitherStream(): Promise<void> {
   const burst = await aRunOfTheChattyEngine(
     `${CHATTY_A}:100000,${CHATTY_B}:400000,${CHATTY_C}:1000`,
@@ -596,12 +551,7 @@ export async function testGdharnessTestEndsTheSameEngineWithTheSameSentence(): P
   }
 }
 
-/**
- * A project_test run whose suites each print under the limit and together pass it is not ended,
- * since the limit counts from each suite's start, and every suite is answered as finished.
- */
 export async function testATestRunWhoseSuitesTogetherPassTheLimitIsJudgedWhole(): Promise<void> {
-  // Each under the limit, the three together past it.
   const each = CHATTY_LIMIT - 50_000;
   const answer = await aRunOfTheChattyEngine(
     [CHATTY_A, CHATTY_B, CHATTY_C].map((path) => `${path}:${String(each)}`).join(','),
@@ -623,7 +573,6 @@ export async function testATestRunPrintingPastTheLimitOnItsConsoleIsEnded(): Pro
   );
 }
 
-/** A JUnit report of {@link CHATTY_A}, {@link CHATTY_B} and {@link CHATTY_C}, each with its one case, those named in [param failing] failing as given. */
 function chattyReport(failing: Readonly<Record<string, string>> = {}): string {
   const suites = [CHATTY_A, CHATTY_B, CHATTY_C].map((path, id) => {
     const name = path.slice('res://tests/'.length, -'.gd'.length);
@@ -638,10 +587,6 @@ function chattyReport(failing: Readonly<Record<string, string>> = {}): string {
   return `<?xml version="1.0" encoding="UTF-8" ?>\n<testsuites id="2026-11-22" name="report_1" tests="3" failures="${String(failures)}" skipped="0" flaky="0" time="0.030">\n${suites.join('\n')}\n</testsuites>\n`;
 }
 
-/**
- * A passing run's script errors that no case failed on are listed up to twenty, and the rest are
- * counted. Nineteen and twenty are listed whole.
- */
 export async function testAPassingRunListsTwentyUncaughtScriptErrorsAndCountsTheRest(): Promise<void> {
   for (const [errors, listed, omitted] of [
     [19, 19, undefined],
@@ -669,7 +614,6 @@ export async function testAPassingRunListsTwentyUncaughtScriptErrorsAndCountsThe
   }
 }
 
-/** What a test run printed in round [param n]: a suite with every kind of line its answer reads. */
 function aTalliedRound(n: number): { stream: 'stdout' | 'stderr'; text: string }[] {
   const suite = `res://tests/s${String(n % 4)}_test.gd`;
   return [
@@ -708,10 +652,6 @@ function aTalliedRound(n: number): { stream: 'stdout' | 'stderr'; text: string }
   ];
 }
 
-/**
- * A test run's tally reads what its bounded log hands over as the answer read the whole log: below
- * every bound each reading is the one taken off every entry, and nothing is said to be cut.
- */
 export function testATestRunsTallyUnderItsBoundsReadsAsTheWholeLog(): void {
   const printed = [
     ...Array.from({ length: 300 }, (_round, n) => aTalliedRound(n)).flat(),
@@ -780,10 +720,6 @@ export function testATestRunsTallyUnderItsBoundsReadsAsTheWholeLog(): void {
   assert.ok(repeatingScriptError(all, byScript) !== null, 'the run ends on a repeated script error');
 }
 
-/**
- * Past each bound the tally keeps the newest or the oldest of what it lists, as the answer shows
- * them, and names every list it cut with how many entries it left out. Its counts are of every entry.
- */
 export function testATestRunsTallyPastItsBoundsSaysWhatItCut(): void {
   const many = DISTINCT_KEPT + 50;
   const lines = (count: number, line: (n: number) => string): string =>
@@ -859,12 +795,10 @@ export function testATestRunsTallyPastItsBoundsSaysWhatItCut(): void {
   );
 }
 
-/** A case of [param path] printing [param printed] between its start and its verdict. */
 function fedCasePrinting(path: string, name: string, printed: readonly string[]): FedCase {
   return { name, printed: [...printed, caseLine(path, name, 'PASSED', '12ms')] };
 }
 
-/** [param times] copies of the engine error [param said], as push_error prints one. */
 function engineErrors(said: string, times: number): string[] {
   return Array.from({ length: times }, () => [
     `ERROR: ${said}`,
@@ -872,11 +806,6 @@ function engineErrors(said: string, times: number): string[] {
   ]).flat();
 }
 
-/**
- * A suite printing more errors than the answer keeps leaves the next suite's declared error
- * settled, as the whole log settles it: the run fails on the first suite's errors alone, and
- * the answer says how many it judged and left out.
- */
 export function testAnErrorDeclaredPastTheErrorsKeptIsSettled(): void {
   const flood = ERRORS_KEPT + 5;
   const { answer } = fedRunAnswered(
@@ -930,10 +859,7 @@ export function testAnErrorDeclaredPastTheErrorsKeptIsSettled(): void {
     classes: {},
   });
 
-  // Declared, the flood passes, and an error past it that no suite declares still fails the run,
-  // printed before its case's verdict or after it.
   const late = engineErrors('nobody declared this', 1);
-  // One printed after the suite's last verdict is its after hook's.
   for (const [printedB, during] of [
     [fedCasePrinting(FED_B, 'test_b', late), 'test_b'],
     [{ name: 'test_b', printed: [caseLine(FED_B, 'test_b', 'PASSED', '12ms'), ...late] }, 'after'],
@@ -959,7 +885,6 @@ export function testAnErrorDeclaredPastTheErrorsKeptIsSettled(): void {
   }
 }
 
-/** The answer of a run whose declared flood is followed by one error no suite declared, printed [param during]. */
 function assertOneUndeclaredPastTheFlood(declaring: Record<string, unknown>, during: string): void {
   const kept = String(ERRORS_KEPT);
   assert.deepEqual(
@@ -979,10 +904,6 @@ function assertOneUndeclaredPastTheFlood(declaring: Record<string, unknown>, dur
   );
 }
 
-/**
- * A run that wrote no report and listed a script error it could not load folds every entry it
- * printed outside that list with how often each came, however many lines that is.
- */
 export function testAnUnreportedRunsEntriesAreCountedOverEveryLine(): void {
   const printed = [
     'Godot Engine v4.7.2.stable.official - https://godotengine.org',
@@ -1006,10 +927,6 @@ export function testAnUnreportedRunsEntriesAreCountedOverEveryLine(): void {
   assert.deepEqual(tally.capped(), [], 'and nothing is cut');
 }
 
-/**
- * printedCapped is said only of a run that reached a bound, and names each bound reached with how
- * much it left out. A run under every bound is answered without it.
- */
 export function testPrintedCappedNamesEachBoundReachedAndWhatItLeftOut(): void {
   const under = fedRunAnswered([
     { path: FED_A, cases: [fedCasePrinting(FED_A, 'test_a', engineErrors('one', 3))], closed: 'PASSED' },
@@ -1030,7 +947,6 @@ export function testPrintedCappedNamesEachBoundReachedAndWhatItLeftOut(): void {
   );
 }
 
-/** A passing run printing more uncaught script errors than its answer lists says how many it left out. */
 export async function testPrintedCappedNamesTheUncaughtErrorsLeftOut(): Promise<void> {
   for (const [errors, said] of [
     [20, undefined],
@@ -1052,10 +968,6 @@ export async function testPrintedCappedNamesTheUncaughtErrorsLeftOut(): Promise<
   }
 }
 
-/**
- * The engine's sentence on what it held at exit names the project's own resources before its
- * addons', whichever it printed first, and counts every one past those it names.
- */
 export function testWhatTheEngineHeldAtExitNamesTheProjectsOwnFirst(): void {
   const inUse = (folder: string, count: number): string[] =>
     Array.from(
@@ -1084,11 +996,6 @@ export function testWhatTheEngineHeldAtExitNamesTheProjectsOwnFirst(): void {
   );
 }
 
-/**
- * A test run's progress, read while its log is kept to a bound, counts every suite finished and
- * notices each newly finished one, as a reading of the whole log does, also once the log has let
- * go of the suites it counts.
- */
 export function testATestRunsProgressCountsTheSuitesItsLogLetGo(): void {
   const tally = new TestRunTally({
     autoloaded: new Map(),
@@ -1144,7 +1051,6 @@ export function testATestRunsProgressCountsTheSuitesItsLogLetGo(): void {
   assert.deepEqual(looks, expected);
 }
 
-/** The engine running out of memory is read across however many blank lines it printed before its `at:` line. */
 export function testAStarvedErrorIsFoundPastAnyRunOfBlankLines(): void {
   const found = (blanks: number, newline: string): readonly string[] =>
     readRun(
@@ -1197,10 +1103,6 @@ export function testAnAutoloadThatDidNotCompileIsFoundAfterTheLogLetItGo(): void
   assert.deepEqual(tally.notCompiled, { name: 'Guard', path: 'res://guard.gd' });
 }
 
-/**
- * An engine log read a line at a time drops the errors printed before the engine said it fell back
- * to another video driver, from the errors it judges as from those it lists, as its whole text does.
- */
 export function testAnEngineLogDropsTheErrorsBeforeADriverFallback(): void {
   const directory = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-driver-fallback-'));
   try {
@@ -1225,7 +1127,6 @@ export function testAnEngineLogDropsTheErrorsBeforeADriverFallback(): void {
       read.judged.printed.map((error) => error.text),
       ['after it'],
     );
-    // Past the errors a read keeps, those dropped before the fallback are not counted either.
     const many = join(directory, 'many.log');
     writeFileSync(many, `${engineErrors('flooded', ERRORS_KEPT + 3).join('\n')}\n${printed}`);
     const flooded = readEngineLog(many, [], NONE_EXPECTED);
