@@ -1668,7 +1668,11 @@ export async function runShares<
     handedOut.abort();
   }
   let engines = 0;
+  const busyUntil = new Map<number, number>();
   const empty = (): boolean => shares.empty;
+  const liveTakesTheRest = (): boolean =>
+    shares.headlessNext() &&
+    [...busyUntil.values()].some((until) => until - clock() <= shares.startSeconds());
   const slotTaken = async (held: { lock: string | null }): Promise<string | null> => {
     try {
       held.lock ??= await slots.take(handedOut.signal);
@@ -1717,6 +1721,28 @@ export async function runShares<
   ): Promise<T[]> => {
     const ran: T[] = [];
     const retired: { why: string | null } = { why: null };
+    const kindDone = { now: false };
+    const busy = (plan: EnginePlan, starting: boolean): void => {
+      if (plan.windowed) {
+        return;
+      }
+      const expected = shares.expected(plan);
+      busyUntil.set(
+        at,
+        expected === null
+          ? Number.POSITIVE_INFINITY
+          : clock() + (starting ? shares.startSeconds() : 0) + expected,
+      );
+    };
+    busy(first.plan, true);
+    const sameKindNext = (old: boolean): ReturnType<typeof draw> => {
+      const drawn = empty() || old ? null : draw(at, kindOf(first.plan));
+      kindDone.now = drawn === null && !old;
+      if (drawn !== null) {
+        busy(drawn.plan, false);
+      }
+      return drawn;
+    };
     const redealt: string[] = [];
     const bornAt = clock();
     const paces: number[] = [];
@@ -1769,7 +1795,7 @@ export async function runShares<
               : `it is older than ${String(ageLimit)} s and ran its last share at ${ratio.toFixed(1)} times its best pace`;
           say(`engine ${String(ended.index)} replaced: ${retired.why}`);
         }
-        return Promise.resolve(empty() || old ? null : draw(at, kindOf(first.plan)));
+        return Promise.resolve(sameKindNext(old));
       },
       done: noted,
       unreached: (plan, paths) => {
@@ -1781,10 +1807,11 @@ export async function runShares<
     try {
       noted(await run(first.plan, first.index, lock, reuse));
     } finally {
+      busyUntil.delete(at);
       shares.ended(first.plan);
     }
     const last = ran.at(-1);
-    if (retired.why === null && last !== undefined && !empty()) {
+    if (retired.why === null && !kindDone.now && last !== undefined && !empty()) {
       const why = last.verdict?.faults[0] ?? 'it ended with shares left';
       const back =
         redealt.length === 0 ? '' : ` (its unreached suites go back to the deal: ${redealt.join(', ')})`;
@@ -1795,8 +1822,9 @@ export async function runShares<
   const lane = async (at: number): Promise<T[]> => {
     const held = { lock: taken[at] ?? null };
     const ran: T[] = [];
+    let leftToLive = (): boolean => false;
     try {
-      while (!empty()) {
+      while (!(empty() || leftToLive())) {
         const lock = await slotTaken(held);
         if (lock === null) {
           break;
@@ -1806,6 +1834,7 @@ export async function runShares<
           break;
         }
         ran.push(...(await runDrawn(drawn, lock, at)));
+        leftToLive = liveTakesTheRest;
       }
       return ran;
     } finally {
