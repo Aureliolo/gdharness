@@ -15,7 +15,8 @@ var _orders: Dictionary[String, int] = {}
 var _release: bool = false
 
 
-# Before "GDScript": the export stops at the first plugin that skips a file, and that one tokenises every script.
+# Before "GDScript": the export stops at the first plugin that skips a file, and that one tokenises
+# every script.
 func _get_name() -> String:
 	return "GDHarness"
 
@@ -28,7 +29,8 @@ func _export_begin(
 	_orders.clear()
 	if not _release:
 		return
-	# The export writes project.binary from the settings as they stand, and the editor saves project.godot only from its dialog.
+	# The export writes project.binary from the settings as they stand, and the editor saves
+	# project.godot only from its dialog.
 	for property: Dictionary in ProjectSettings.get_property_list():
 		var setting: String = property["name"]
 		if not setting.begins_with("autoload/"):

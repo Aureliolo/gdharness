@@ -1,4 +1,3 @@
-
 import {
   existsSync,
   lstatSync,
@@ -1764,5 +1763,6 @@ function putBack(rewrite: Rewrite, movedUid: boolean): void {
       }
     }
   } catch {
+    // Best effort.
   }
 }

@@ -1,7 +1,5 @@
-/**
- * Windows 11 preview builds give some listening sockets state 0, which netstat and
- * Get-NetTCPConnection hide, so a row with state 0 and no remote end counts as a listener.
- */
+// Windows 11 preview builds give some listening sockets state 0, which netstat and
+// Get-NetTCPConnection hide, so a row with state 0 and no remote end counts as a listener.
 
 import process from 'node:process';
 

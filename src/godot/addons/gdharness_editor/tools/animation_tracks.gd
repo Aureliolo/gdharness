@@ -327,7 +327,8 @@ func _replaced_keys(
 				),
 				replaced,
 			]
-		# The time is as asked: reading 32-bit times back from a scene puts 0.1 at 0.100000001490116.
+		# The time is as asked: reading 32-bit times back from a scene puts 0.1 at
+		# 0.100000001490116.
 		(
 			replaced
 			.append(
@@ -385,7 +386,8 @@ static func _as_the_editor_makes(
 
 
 static func _declared_type(target: Node, path: NodePath) -> int:
-	# Node.get_node_and_resource takes a resource's parameter into the resource and leaves nothing over.
+	# Node.get_node_and_resource takes a resource's parameter into the resource and leaves nothing
+	# over.
 	var count: int = path.get_subname_count()
 	if target == null or count == 0:
 		return TYPE_NIL

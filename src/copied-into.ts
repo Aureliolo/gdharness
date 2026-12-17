@@ -1,7 +1,5 @@
-/**
- * On Windows an engine flushes a file after every write, 1.5 to 4 ms a line, against 0.04 ms for a pipe,
- * so the engine gets pipes and this process writes the file.
- */
+// On Windows an engine flushes a file after every write, 1.5 to 4 ms a line, against 0.04 ms for a pipe,
+// so the engine gets pipes and this process writes the file.
 
 import { writeSync } from 'node:fs';
 import type { Readable } from 'node:stream';

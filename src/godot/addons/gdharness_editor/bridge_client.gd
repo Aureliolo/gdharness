@@ -97,7 +97,8 @@ func _process(_delta: float) -> void:
 		if _is_connected:
 			_handle_disconnect()
 		elif _should_reconnect and _reconnect_timer.is_stopped():
-			# A refused connect reaches CLOSED without passing through _handle_disconnect, so nothing would retry.
+			# A refused connect reaches CLOSED without passing through _handle_disconnect, so
+			# nothing would retry.
 			if _tried_announced:
 				_refused_url = server_url
 			_schedule_reconnect()
@@ -219,7 +220,8 @@ func _give_up_on_this_address() -> void:
 	_schedule_reconnect()
 
 
-# OS.is_process_running answers only for a child of the caller on Unix, so a leftover is tried instead.
+# OS.is_process_running answers only for a child of the caller on Unix, so a leftover is tried
+# instead.
 func announced_url() -> String:
 	if not FileAccess.file_exists(ANNOUNCEMENT):
 		return ""
@@ -366,7 +368,8 @@ func _keep_breakpoints_through_sessions() -> void:
 	if GdhRead.as_bool(settings.get_setting(SYNC_BREAKPOINTS_SETTING)):
 		return
 	settings.set_setting(SYNC_BREAKPOINTS_SETTING, true)
-	# The adapter reads this setting only on the editor-wide settings notification, which set_setting does not send.
+	# The adapter reads this setting only on the editor-wide settings notification, which
+	# set_setting does not send.
 	var editor_root: Node = get_tree().root.get_child(0)
 	editor_root.propagate_notification(EditorSettings.NOTIFICATION_EDITOR_SETTINGS_CHANGED)
 	print(

@@ -931,6 +931,7 @@ export class GodotDAPClient {
         }
       }
     } catch {
+      // Keep the attach.
     }
 
     return 1;

@@ -111,6 +111,7 @@ function askGitHub(token: string): Ask {
     try {
       parsed = JSON.parse(text);
     } catch {
+      // Kept as text.
     }
     return { status: response.status, body: parsed };
   };

@@ -73,7 +73,8 @@ static func made(packed: PackedScene, node_type: String) -> Node:
 static func copied(source: Node, root: Node, copies: Dictionary) -> Node:
 	var copy: Node = null
 	if not source.scene_file_path.is_empty():
-		# Node.duplicate makes a plain node of an instance's class, which would freeze its properties into this scene.
+		# Node.duplicate makes a plain node of an instance's class, which would freeze its
+		# properties into this scene.
 		var packed: PackedScene = (
 			ResourceLoader.load(source.scene_file_path, "PackedScene") as PackedScene
 		)

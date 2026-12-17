@@ -651,6 +651,7 @@ async function untilTheReimportsAreCounted(
         return { ok: true, finished: true };
       }
     } catch {
+      // Asked again.
     }
   }
   return { ok: true, finished: false };

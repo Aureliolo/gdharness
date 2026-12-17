@@ -1,4 +1,3 @@
-
 import { setTimeout as delay } from 'node:timers/promises';
 import { alive } from '../alive.js';
 import type { GodotProcess } from '../godot-process.js';

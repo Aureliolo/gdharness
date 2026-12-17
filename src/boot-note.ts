@@ -69,6 +69,7 @@ export function writeBootNote(projectPath: string, scene: string, announcedAfter
     };
     writeWhole(path, JSON.stringify({ scenes }, null, 2));
   } catch {
+    // The usual budget next time.
   }
 }
 

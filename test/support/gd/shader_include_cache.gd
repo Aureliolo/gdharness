@@ -21,6 +21,7 @@ const DELETED_SHADER: String = "res://shi_deleted.gdshader"
 const DELETED_INCLUDE: String = "res://shi_deleted.gdshaderinc"
 const CALLS_LIT: String = "\nvoid fragment() {\n\tCOLOR = vec4(lit());\n}\n"
 
+
 func _initialize() -> void:
 	var body: String = "void fragment() {\n\tCOLOR = vec4(lit());\n}\n"
 	_write(SHADER, "shader_type canvas_item;\n#include \"%s\"\n\n%s" % [INCLUDE, body])
@@ -103,6 +104,7 @@ func _initialize() -> void:
 	var _dir_removed: Error = DirAccess.remove_absolute(ProjectSettings.globalize_path(REL_DIR))
 	quit()
 
+
 func _relative_include_findings() -> Dictionary:
 	var _made: Error = DirAccess.make_dir_recursive_absolute(
 		ProjectSettings.globalize_path(REL_DIR)
@@ -124,6 +126,7 @@ func _relative_include_findings() -> Dictionary:
 		"kept": kept,
 	}
 
+
 func _odd_spelling_findings() -> Dictionary:
 	var named: String = "res://operations/..//shi_dot.gdshaderinc"
 	_write(DOT_SHADER, "shader_type canvas_item;\n#include \"%s\"\n%s" % [named, CALLS_LIT])
@@ -136,6 +139,7 @@ func _odd_spelling_findings() -> Dictionary:
 		"gained": gained.is_empty(),
 		"kept": load(DOT_INCLUDE) == held and held.resource_path == DOT_INCLUDE,
 	}
+
 
 func _uid_include_compiles() -> bool:
 	_write(UID_INCLUDE, OTHER)
@@ -150,6 +154,7 @@ func _uid_include_compiles() -> bool:
 	ResourceUID.remove_id(id)
 	return not before.is_empty() and gained.is_empty()
 
+
 func _user_include_compiles() -> bool:
 	_write(USER_INCLUDE, OTHER)
 	_write(USER_SHADER, "shader_type canvas_item;\n#include \"%s\"\n%s" % [USER_INCLUDE, CALLS_LIT])
@@ -158,6 +163,7 @@ func _user_include_compiles() -> bool:
 	_write(USER_INCLUDE, LIT)
 	var gained: Array[Dictionary] = GdhFileReads.shader_errors(USER_SHADER)
 	return not before.is_empty() and gained.is_empty()
+
 
 func _deleted_include_findings() -> Dictionary:
 	_write(DELETED_INCLUDE, LIT)
@@ -174,6 +180,7 @@ func _deleted_include_findings() -> Dictionary:
 		"kept": ResourceLoader.get_cached_ref(DELETED_INCLUDE) == held,
 	}
 
+
 func _refusals_reading_a_shader_that_includes_itself() -> int:
 	_write(SELF_SHADER, "shader_type canvas_item;\n#include \"%s\"\n" % SELF_SHADER)
 	var _held: Shader = load(SELF_SHADER) as Shader
@@ -183,10 +190,12 @@ func _refusals_reading_a_shader_that_includes_itself() -> int:
 	OS.remove_logger(refusals)
 	return refusals.count
 
+
 func _write(path: String, text: String) -> void:
 	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
 	var _stored: bool = file.store_string(text)
 	file.close()
+
 
 class Refusals:
 	extends Logger

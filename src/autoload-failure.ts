@@ -31,6 +31,7 @@ export function scriptsAutoloaded(projectPath: string): Map<string, string> {
         }
       }
     } catch {
+      // The engine says why it did not load.
     }
   }
   return scripts;

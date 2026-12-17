@@ -162,7 +162,7 @@ func deserialize_value(value: Variant) -> Variant:
 			mapped[key] = untyped_member(fields[key])
 		return mapped
 
-	# Each component is read as the type the constructor wants, since `unsafe_call_argument` at error
+	# Each component is read as the type the constructor wants: `unsafe_call_argument` at error
 	# refuses a Variant given to a typed parameter.
 	var tag: String = str(fields["_type"])
 	if GdhShapes.LIST_TAGS.has(tag):

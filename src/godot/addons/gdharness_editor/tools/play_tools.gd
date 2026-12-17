@@ -71,7 +71,8 @@ func play_scene(args: Dictionary) -> Dictionary:
 		OS.get_name() == "Windows" and not OS.get_environment(DESKTOP_VARIABLE).is_empty(),
 		GdhRead.as_int(ProjectSettings.get_setting("application/run/max_fps", 0)) > 0,
 	)
-	# The run instances dialog fetches the setting on settings_changed, which the project emits a frame late, so emit it around the play.
+	# The run instances dialog fetches the setting on settings_changed, which the project emits a
+	# frame late, so emit it around the play.
 	if given != held:
 		ProjectSettings.set_setting(RUN_ARGS_SETTING, given)
 		ProjectSettings.settings_changed.emit()
@@ -139,7 +140,8 @@ func stop_playing(_args: Dictionary) -> Dictionary:
 
 
 func restart_editor(_args: Dictionary) -> Dictionary:
-	# Only an editor with a window can come back as itself: the engine hands back none of its consumed arguments.
+	# Only an editor with a window can come back as itself: the engine hands back none of its
+	# consumed arguments.
 	if DisplayServer.get_name() == HEADLESS_DISPLAY:
 		return {
 			"ok": false,

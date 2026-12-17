@@ -1,4 +1,3 @@
-
 import { type Dirent, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { ToolResponse } from '../answer-json.js';

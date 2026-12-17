@@ -183,8 +183,7 @@ export async function withAnEditorOfAnotherProject(
         engine: godotPath,
         ...(options.playsWindowed === true ? { playsWindowed: true } : {}),
         ...(slotFolder === null
-          ?
-            { env: { [SLOT_COUNT_VARIABLE]: slotCountForEngines(2) } }
+          ? { env: { [SLOT_COUNT_VARIABLE]: slotCountForEngines(2) } }
           : {
               env: {
                 GODOT_ENGINE_SLOTS: slotFolder,

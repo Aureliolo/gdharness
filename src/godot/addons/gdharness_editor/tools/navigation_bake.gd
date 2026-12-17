@@ -163,7 +163,8 @@ static func _parse_and_bake(scene: GdhSceneFile, at: String, held: Resource, fla
 		var outline: NavigationPolygon = reading
 		var geometry: NavigationMeshSourceGeometryData2D = NavigationMeshSourceGeometryData2D.new()
 		NavigationServer2D.parse_source_geometry_data(outline, geometry, region)
-		# has_data() counts only traversable outlines, so a bake carving every obstacle would say it read nothing.
+		# has_data() counts only traversable outlines, so a bake carving every obstacle would say it
+		# read nothing.
 		found = (
 			not geometry.get_obstruction_outlines().is_empty()
 			or not geometry.get_projected_obstructions().is_empty()

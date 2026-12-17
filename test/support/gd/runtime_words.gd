@@ -7,6 +7,7 @@ var failures: Array[String] = []
 var node: Runtime
 var directory: String
 
+
 func _init() -> void:
 	directory = OS.get_temp_dir().path_join("gdharness-words-%d" % OS.get_process_id())
 	OS.set_environment("GDHARNESS_RUNTIME_DIR", directory)
@@ -15,6 +16,7 @@ func _init() -> void:
 	Checked.done(
 		process_frame.connect(_run, CONNECT_ONE_SHOT) as Error, "waiting for the next frame"
 	)
+
 
 func _run() -> void:
 	# A headless script run's window is 64 by 64, and words outside it are not on screen. The new
@@ -38,8 +40,10 @@ func _run() -> void:
 	printerr("\n".join(failures))
 	quit(1)
 
+
 func _fail(message: String) -> void:
 	failures.append(message)
+
 
 func _check_a_long_screen() -> void:
 	var long: VBoxContainer = VBoxContainer.new()
@@ -67,6 +71,7 @@ func _check_a_long_screen() -> void:
 		if too_many.get("type") != "error" or not str(too_many.get("message", "")).contains("5000"):
 			_fail("%s past the ceiling is refused, naming it: %s" % [command, str(too_many)])
 	long.queue_free()
+
 
 func _check_a_near_miss_counts_what_would_be_found() -> void:
 	var shut: Control = Control.new()
@@ -105,6 +110,7 @@ func _check_a_near_miss_counts_what_would_be_found() -> void:
 	):
 		_fail("counted as findable where hidden nodes are found: %s" % str(shown_too))
 	shut.queue_free()
+
 
 func _check_names_as_alternatives() -> void:
 	var cast: Node2D = Node2D.new()
@@ -176,8 +182,10 @@ func _check_names_as_alternatives() -> void:
 		)
 	cast.queue_free()
 
+
 func _find_in_cast(name_pattern: String) -> Dictionary:
 	return await node._execute_command("find_nodes", { "name": name_pattern, "root": "/root/Cast" })
+
 
 func _paths(reply: Dictionary) -> Array[String]:
 	var paths: Array[String] = []
@@ -185,6 +193,7 @@ func _paths(reply: Dictionary) -> Array[String]:
 	for entry: Dictionary in nodes:
 		paths.append(str(entry.get("path", "")))
 	return paths
+
 
 func _check_reading_rich_text() -> void:
 	var dossier: VBoxContainer = VBoxContainer.new()
@@ -232,6 +241,7 @@ func _check_reading_rich_text() -> void:
 		_fail("and its words are not found before they are shown: %s" % str(early))
 
 	dossier.free()
+
 
 func _check_reading_lists() -> void:
 	var board: VBoxContainer = VBoxContainer.new()
@@ -291,6 +301,7 @@ func _check_reading_lists() -> void:
 		_fail("a tab is found by its title, as the bar that draws it: %s" % str(found))
 
 	board.free()
+
 
 func _check_reading_as_drawn() -> void:
 	var words: Translation = Translation.new()

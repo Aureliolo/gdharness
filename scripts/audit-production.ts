@@ -8,9 +8,7 @@ export function serviceDidNotAnswer(output: string): boolean {
   return status.test(output) || transport.test(output);
 }
 
-type Attempt =
-  | { ran: true; ok: boolean; output: string }
-  | { ran: false; why: string };
+type Attempt = { ran: true; ok: boolean; output: string } | { ran: false; why: string };
 
 function auditOnce(): Attempt {
   const run = spawnSyncHidden('bun', ['audit', '--prod'], {

@@ -29,7 +29,8 @@ func _reload(asked: String, listings: Dictionary) -> Dictionary:
 	if not ResourceLoader.exists(path):
 		return { "ok": false, "error": "No script at " + path }
 
-	# load() recompiles a script whose base was reloaded from the text it holds, which is the text before the change.
+	# load() recompiles a script whose base was reloaded from the text it holds, which is the text
+	# before the change.
 	var cached: Resource = ResourceLoader.get_cached_ref(path)
 	var loaded: Resource = (
 		cached
@@ -43,7 +44,8 @@ func _reload(asked: String, listings: Dictionary) -> Dictionary:
 	var held: Array[String] = _method_names(script)
 	var held_constants: Array[String] = _constant_names(script)
 
-	# `reload` recompiles from the object's own source_code, not the file, so the source is read off disk and put back first.
+	# `reload` recompiles from the object's own source_code, not the file, so the source is read off
+	# disk and put back first.
 	var reader: FileAccess = FileAccess.open(path, FileAccess.READ)
 	if reader == null:
 		return {
@@ -54,7 +56,8 @@ func _reload(asked: String, listings: Dictionary) -> Dictionary:
 	var text: String = reader.get_as_text()
 	reader.close()
 
-	# Compile once with a line more: Godot drops a cached parse only when the text differs. Set through the setter.
+	# Compile once with a line more: Godot drops a cached parse only when the text differs. Set
+	# through the setter.
 	script.set_source_code(text + "\n")
 	var _dropped: Error = script.reload(true)
 	script.set_source_code(text)
@@ -112,7 +115,8 @@ func scripts_behind(args: Dictionary) -> Dictionary:
 
 
 func _reread_open_tabs(path: String, answer: Dictionary) -> void:
-	# The engine fixtures reload outside any editor, where EditorInterface has none of these methods.
+	# The engine fixtures reload outside any editor, where EditorInterface has none of these
+	# methods.
 	if not Engine.is_editor_hint():
 		return
 	var scripts: ScriptEditor = EditorInterface.get_script_editor()
@@ -204,7 +208,8 @@ func global_classes(_args: Dictionary) -> Dictionary:
 	}
 
 
-# Array[String], not PackedStringArray: appending to a packed array answers a bool, which return_value_discarded refuses.
+# Array[String], not PackedStringArray: appending to a packed array answers a bool, which
+# return_value_discarded refuses.
 func _walk(directory: EditorFileSystemDirectory, into: Array[String]) -> void:
 	if directory == null:
 		return

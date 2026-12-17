@@ -11,6 +11,7 @@ var button: Button
 var frames_seen: int = 0
 var presses: int = 0
 
+
 func _init() -> void:
 	OS.set_environment(
 		"GDHARNESS_RUNTIME_DIR",
@@ -39,8 +40,10 @@ func _init() -> void:
 		process_frame.connect(_run, CONNECT_ONE_SHOT) as Error, "waiting for the next frame"
 	)
 
+
 func _fail(message: String) -> void:
 	failures.append(message)
+
 
 func _run() -> void:
 	# A headless script run's window is 64 by 64 and the GUI delivers nothing outside it. The new
@@ -64,6 +67,7 @@ func _run() -> void:
 
 	printerr("\n".join(failures))
 	quit(1)
+
 
 func _check_click() -> void:
 	var clicked: Dictionary = await node._execute_command("click", { "path": "/root/Panel/Go" })
@@ -142,6 +146,7 @@ func _check_click() -> void:
 			)
 		)
 
+
 func _check_the_room() -> void:
 	var eye: Camera3D = Camera3D.new()
 	eye.name = "Eye"
@@ -169,6 +174,7 @@ func _check_the_room() -> void:
 	body.free()
 	eye.free()
 	await _check_a_room_in_a_subviewport()
+
 
 func _check_a_room_in_a_subviewport() -> void:
 	var frame: SubViewportContainer = SubViewportContainer.new()
@@ -261,6 +267,7 @@ func _check_a_room_in_a_subviewport() -> void:
 		)
 	dialog.free()
 
+
 func _check_the_body_is_placed() -> void:
 	var placed: Dictionary = await node._execute_command("get_rect", { "path": "/root/Body" })
 	if placed.get("type") != "point":
@@ -280,6 +287,7 @@ func _check_the_body_is_placed() -> void:
 	if across.get("x") != 48.0 or across.get("y") != 48.0:
 		_fail("and is as wide as the box is: %s" % str(placed))
 
+
 func _check_the_body_can_be_clicked() -> void:
 	var clicked: Dictionary = await node._execute_command("click", { "path": "/root/Body" })
 	if clicked.get("type") != "clicked":
@@ -290,6 +298,7 @@ func _check_the_body_can_be_clicked() -> void:
 		_fail("and the click goes where the rect said it is: %s" % str(clicked))
 	if clicked.get("landed") != true or clicked.get("hovered") != null:
 		_fail("and lands when no panel is over it: %s" % str(clicked))
+
 
 func _check_a_panel_over_the_room() -> void:
 	var over: Panel = Panel.new()
@@ -303,6 +312,7 @@ func _check_a_panel_over_the_room() -> void:
 	if swallowed.get("landed") != false or swallowed.get("hovered") != "/root/Over":
 		_fail("a panel over the room should be named as what took the click: %s" % str(swallowed))
 	over.free()
+
 
 func _check_a_body_behind_the_camera(body: Node3D) -> void:
 	body.position = Vector3(2.5, -3.0, 20.0)
@@ -319,6 +329,7 @@ func _check_a_body_behind_the_camera(body: Node3D) -> void:
 	):
 		_fail("and cannot be clicked: %s" % str(refused))
 	body.position = Vector3(2.5, -3.0, 0.0)
+
 
 func _check_a_menu() -> void:
 	var picker: OptionButton = OptionButton.new()
@@ -344,6 +355,7 @@ func _check_a_menu() -> void:
 	picker.free()
 	await _check_a_heading_is_not_a_choice()
 	await _check_a_pick_that_frees_the_menu()
+
 
 func _check_a_pick_that_frees_the_menu() -> void:
 	var setting: OptionButton = OptionButton.new()
@@ -379,6 +391,7 @@ func _check_a_pick_that_frees_the_menu() -> void:
 		_fail("and reads nothing off a button that is gone: %s" % str(took))
 	if rebuilt != [1]:
 		_fail("and the pick took: %s" % str(rebuilt))
+
 
 func _check_a_heading_is_not_a_choice() -> void:
 	var filter: OptionButton = OptionButton.new()
@@ -419,6 +432,7 @@ func _check_a_heading_is_not_a_choice() -> void:
 
 	filter.free()
 
+
 func _check_choosing_by_what_it_says(chosen: Array[int]) -> void:
 	var took: Dictionary = await node._execute_command(
 		"choose", { "path": "/root/Picker", "text": "Heard back" }
@@ -433,12 +447,14 @@ func _check_choosing_by_what_it_says(chosen: Array[int]) -> void:
 	if chosen != [1]:
 		_fail("and the engine's own signal should have fired once: %s" % str(chosen))
 
+
 func _check_choosing_by_where_it_is() -> void:
 	var took: Dictionary = await node._execute_command(
 		"choose", { "path": "/root/Picker", "index": 0 }
 	)
 	if took.get("type") != "chosen" or took.get("text") != "Everything":
 		_fail("an option should be choosable by where it is in the list: %s" % str(took))
+
 
 func _check_a_menu_says_no() -> void:
 	var greyed: Dictionary = await node._execute_command(
@@ -461,6 +477,7 @@ func _check_a_menu_says_no() -> void:
 		or not str(unasked.get("message", "")).contains("by text or index")
 	):
 		_fail("naming no item at all should say how to name one: %s" % str(unasked))
+
 
 func _check_a_translated_menu() -> void:
 	var words: Translation = Translation.new()
@@ -509,6 +526,7 @@ func _check_a_translated_menu() -> void:
 	orders.free()
 	TranslationServer.remove_translation(words)
 
+
 func _check_a_dialog() -> void:
 	var dialog: ConfirmationDialog = ConfirmationDialog.new()
 	dialog.name = "AreYouSure"
@@ -536,6 +554,7 @@ func _check_a_dialog() -> void:
 		_fail("and should confirm it once, confirmed %d times" % confirmed.size())
 
 	dialog.free()
+
 
 func _check_below_the_fold() -> void:
 	var scroller: ScrollContainer = ScrollContainer.new()
@@ -599,6 +618,7 @@ func _check_below_the_fold() -> void:
 
 	scroller.free()
 
+
 func _click_a_button_that(to_it: Callable) -> Dictionary:
 	var panel: Panel = Panel.new()
 	panel.name = "Doomed"
@@ -622,6 +642,7 @@ func _click_a_button_that(to_it: Callable) -> Dictionary:
 		panel.free()
 	return answer
 
+
 func _check_frames() -> void:
 	var before: int = frames_seen
 	var waited: Dictionary = await node._execute_command("wait_frames", { "frames": 3 })
@@ -641,6 +662,7 @@ func _check_frames() -> void:
 	var none: Dictionary = await node._execute_command("wait_frames", { "frames": 0 })
 	if none.get("type") != "error":
 		_fail("a wait of no frames should be refused: %s" % str(none))
+
 
 func _check_until() -> void:
 	var late: Callable = func() -> void:
@@ -670,6 +692,7 @@ func _check_until() -> void:
 	await _check_until_at_the_precision_kept()
 	await _check_until_a_reference_is_let_go()
 	await _check_until_something_says_it()
+
 
 func _check_until_at_the_precision_kept() -> void:
 	var lens: Camera3D = Camera3D.new()
@@ -729,6 +752,7 @@ func _check_until_at_the_precision_kept() -> void:
 		_fail("0.2 waited on a bool is refused, not read as true: %s" % JSON.stringify(truth))
 	lens.queue_free()
 	lines.queue_free()
+
 
 func _check_until_a_reference_is_let_go() -> void:
 	var walking: GDScript = GDScript.new()
@@ -831,6 +855,7 @@ func _check_until_a_reference_is_let_go() -> void:
 		ProjectSettings.globalize_path("res://probe_walker.gd")
 	)
 
+
 func _check_until_something_says_it() -> void:
 	var rebuilt: Label = Label.new()
 	rebuilt.text = "Day 1, week 1"
@@ -906,6 +931,7 @@ func _check_until_something_says_it() -> void:
 		_fail("waiting for nothing in particular says what to ask for: %s" % str(unasked))
 
 	await _check_words_on_a_hidden_node_are_not_yet_shown()
+
 
 func _check_words_on_a_hidden_node_are_not_yet_shown() -> void:
 	var keep_going: Button = Button.new()

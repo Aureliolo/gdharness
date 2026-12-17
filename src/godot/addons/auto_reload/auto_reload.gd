@@ -8,10 +8,12 @@ const SAME_SECOND_SECONDS: int = 5
 var _timer: Timer
 var _watched_files: Dictionary = {}
 
+
 func _enter_tree() -> void:
 	_timer = Timer.new()
 	_timer.wait_time = CHECK_INTERVAL_SECONDS
-	# int rather than Error: a project with int_as_enum_without_cast at error level refuses the Error assignment.
+	# int rather than Error: a project with int_as_enum_without_cast at error level refuses the
+	# Error assignment.
 	var watching: int = _timer.timeout.connect(_check_for_changes)
 	if watching != OK:
 		push_error("gdharness: could not start watching for changes on disk")
@@ -22,13 +24,16 @@ func _enter_tree() -> void:
 	_timer.start()
 	_update_watched_files()
 
+
 func _exit_tree() -> void:
 	if _timer:
 		_timer.stop()
 		_timer.queue_free()
 
+
 func _on_scene_changed(_scene_root: Node) -> void:
 	_update_watched_files()
+
 
 func _update_watched_files() -> void:
 	var edited_scene: Node = EditorInterface.get_edited_scene_root()
@@ -37,6 +42,7 @@ func _update_watched_files() -> void:
 		if not _watched_files.has(path):
 			_watched_files[path] = _seen(path)
 		_watch_node_scripts(edited_scene)
+
 
 func _watch_node_scripts(node: Node) -> void:
 	var script: Variant = node.get_script()
@@ -48,8 +54,10 @@ func _watch_node_scripts(node: Node) -> void:
 	for child: Node in node.get_children():
 		_watch_node_scripts(child)
 
+
 func _seen(path: String) -> GdhSeen:
 	return GdhSeen.new(_get_modified_time(path), _md5_of(path))
+
 
 func _get_modified_time(path: String) -> int:
 	var global_path: String = ProjectSettings.globalize_path(path)
@@ -57,11 +65,13 @@ func _get_modified_time(path: String) -> int:
 		return FileAccess.get_modified_time(global_path)
 	return 0
 
+
 func _md5_of(path: String) -> String:
 	var global_path: String = ProjectSettings.globalize_path(path)
 	if FileAccess.file_exists(global_path):
 		return FileAccess.get_md5(global_path)
 	return ""
+
 
 func _check_for_changes() -> void:
 	if not GdhShownScene.doing().is_empty():
@@ -93,11 +103,13 @@ func _check_for_changes() -> void:
 	for path: String in scenes_to_reload:
 		_reload_scene(path)
 
+
 func _reload_script(path: String) -> void:
 	print("[gdharness] Script changed on disk, reloading: ", path)
 	var reloaded: Resource = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_REPLACE)
 	if reloaded == null:
 		push_error("gdharness: could not reload " + path + " from disk")
+
 
 func _reload_scene(path: String) -> void:
 	var edited_scene: Node = EditorInterface.get_edited_scene_root()
@@ -116,6 +128,7 @@ func _reload_scene(path: String) -> void:
 		return
 	print("[gdharness] Scene changed on disk, reloading: ", path)
 	EditorInterface.reload_scene_from_path(path)
+
 
 class GdhSeen:
 	var time: int

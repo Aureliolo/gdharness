@@ -1,4 +1,3 @@
-
 import { setTimeout as delay } from 'node:timers/promises';
 import type { ToolResponse } from '../answer-json.js';
 import { callSignal } from '../call-signal.js';

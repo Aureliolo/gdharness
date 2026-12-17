@@ -1,4 +1,3 @@
-
 import { createHash } from 'node:crypto';
 import { mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -86,6 +85,7 @@ export function writeLatestRun(servedBy: string, latest: LatestRun): void {
     mkdirSync(runsDirectory(), { recursive: true });
     writeWhole(latestRunPath(servedBy), JSON.stringify(latest, null, 2));
   } catch {
+    // The successor chooses by age.
   }
 }
 
@@ -94,6 +94,7 @@ export async function writeLatestRunAsync(servedBy: string, latest: LatestRun): 
     mkdirSync(runsDirectory(), { recursive: true });
     await writeWholeAsync(latestRunPath(servedBy), JSON.stringify(latest, null, 2));
   } catch {
+    // The successor chooses by age.
   }
 }
 
@@ -536,6 +537,7 @@ export async function listeningPid(port: number): Promise<number | null> {
           return Number(found[1]);
         }
       } catch {
+        // The note stays as it was.
       }
     }
     return null;
@@ -719,6 +721,7 @@ export function clearRunRecord(
     try {
       rmSync(runRecordPath(projectPath, directory, savesIn), { force: true });
     } catch {
+      // Left for the next clear.
     }
   }
 }
@@ -762,6 +765,7 @@ export function sweepTranscripts(keepMs = 24 * 60 * 60 * 1000, now = Date.now())
     try {
       rmSync(path);
     } catch {
+      // Left for the next sweep.
     }
   }
 }

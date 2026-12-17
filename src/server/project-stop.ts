@@ -162,6 +162,7 @@ function endChildrenAmong(started: StartedByTheRun): ChildrenEnded {
     try {
       process.kill(game.pid);
     } catch {
+      // Gone with the run.
     }
   }
   return { ended: started.games, left: [...started.others], unknown: false };

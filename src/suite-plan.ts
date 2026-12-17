@@ -1,4 +1,3 @@
-
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
 import { declaredClassOf, eachScript } from './class-cache.js';
@@ -112,6 +111,7 @@ export class ProjectScripts {
       settings =
         parseProjectGodot(readFileSync(join(projectPath, 'project.godot'), 'utf8'))['gdharness'] ?? {};
     } catch {
+      // No settings to read.
     }
     const [section, key] = [NOT_SEARCHED_SETTING, GUESS_WINDOW_SETTING].map((setting) =>
       setting.slice('gdharness/'.length),

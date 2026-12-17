@@ -1,4 +1,3 @@
-
 import type { ToolResponse } from '../answer-json.js';
 import {
   cachedAtMissingPaths,

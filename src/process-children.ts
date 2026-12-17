@@ -39,6 +39,7 @@ export async function startTimesOf(pids: readonly number[]): Promise<Map<number,
       }
     }
   } catch {
+    // The platform would not say.
   }
   return began;
 }
@@ -87,6 +88,7 @@ async function ticksPerSecond(): Promise<number | null> {
       return hertz;
     }
   } catch {
+    // The platform would not say.
   }
   return null;
 }

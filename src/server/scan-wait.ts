@@ -1,4 +1,3 @@
-
 import { cacheWrittenAt, withAddonPathsCounted } from '../class-cache.js';
 import { withTheSlotFree } from '../engine-slots.js';
 import type { HeadlessOutcome } from '../headless.js';

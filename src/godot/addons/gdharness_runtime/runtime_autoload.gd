@@ -116,7 +116,8 @@ func _init() -> void:
 
 func _ready() -> void:
 	name = "GdharnessRuntime"
-	# The TCP loop runs in _process, which stops while the tree is paused under PROCESS_MODE_INHERIT.
+	# The TCP loop runs in _process, which stops while the tree is paused under
+	# PROCESS_MODE_INHERIT.
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_size_a_windowless_game()
 	var watched: int = get_tree().root.tree_exiting.connect(_send_the_profile)
@@ -149,7 +150,8 @@ func _process(_delta: float) -> void:
 	elif not _in_flight.is_empty() or not _queued.is_empty():
 		_advance_modules()
 
-	# Every waiting connection rather than one a frame: the engine queues eight and refuses the rest.
+	# Every waiting connection rather than one a frame: the engine queues eight and refuses the
+	# rest.
 	while _server.is_connection_available():
 		var client: StreamPeerTCP = _server.take_connection()
 		if client == null:
@@ -650,7 +652,8 @@ func _execute_command(command: String, params: Dictionary) -> Dictionary:
 		var _seen: Variant = waits.call(&"saw_call", command, params)
 	var errors: GdhCallErrors.GdhCollected = GdhCallErrors.GdhCollected.new()
 	var before: GdhCallErrors.GdhCollected = GdhCallErrors.bind(errors)
-	# Through the object's callv: the engine refuses a Callable's call of a function that awaits when not awaited.
+	# Through the object's callv: the engine refuses a Callable's call of a function that awaits
+	# when not awaited.
 	var module: Object = handler.get_object()
 	var answer: Variant = module.callv(handler.get_method(), [params])
 	var _rebound: GdhCallErrors.GdhCollected = GdhCallErrors.bind(before)
@@ -704,7 +707,8 @@ func _cleanup() -> void:
 	_clients.clear()
 	_pending.clear()
 	_outgoing.clear()
-	# A threaded request nobody takes leaves its load token behind, reported as a leaked instance at exit.
+	# A threaded request nobody takes leaves its load token behind, reported as a leaked instance at
+	# exit.
 	_queued.clear()
 	if not _in_flight.is_empty():
 		var _taken: Resource = ResourceLoader.load_threaded_get(_in_flight)

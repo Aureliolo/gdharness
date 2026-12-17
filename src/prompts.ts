@@ -1,4 +1,3 @@
-
 import {
   type GetPromptResult,
   type McpServer,

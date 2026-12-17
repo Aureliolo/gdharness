@@ -1,4 +1,3 @@
-
 import { existsSync, statSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import type { ToolResponse } from '../answer-json.js';

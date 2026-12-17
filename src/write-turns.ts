@@ -1,4 +1,3 @@
-
 import { createHash } from 'node:crypto';
 import { closeSync, mkdirSync, openSync, readFileSync, statSync, writeSync } from 'node:fs';
 import { join, relative } from 'node:path';

@@ -70,6 +70,7 @@ export async function listenForTheServer(
     const server = createServer((socket) => {
       socket.setEncoding('utf8');
       socket.on('error', () => {
+        // The server gave up waiting.
       });
       let asked = '';
       let answering = false;

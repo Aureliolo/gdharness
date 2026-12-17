@@ -1,4 +1,3 @@
-
 import { type Dirent, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileNoCaseCompare } from './file-order.js';

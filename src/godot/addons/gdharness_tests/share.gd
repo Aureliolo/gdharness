@@ -1,6 +1,6 @@
 class_name GdhShare
 extends RefCounted
-## Plays a bench's runs here or this engine's share under `gdharness spread`, and hands back every outcome in run order.
+## Plays a bench's runs, or this engine's share under `gdharness spread`, in run order.
 
 const SHARE: String = "--gdh-share="
 const GATHER: String = "--gdh-share-gather="

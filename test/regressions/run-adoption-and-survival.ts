@@ -1189,6 +1189,7 @@ async function benchThroughAStart(
       try {
         lastSize = statSync(ticks).size;
       } catch {
+        // Not written yet.
       }
       return lastSize;
     };

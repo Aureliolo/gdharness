@@ -9,6 +9,7 @@ var node: Runtime
 var counter: Counter
 var camera: Camera3D
 
+
 func _init() -> void:
 	OS.set_environment(
 		"GDHARNESS_RUNTIME_DIR",
@@ -26,8 +27,10 @@ func _init() -> void:
 		process_frame.connect(_run, CONNECT_ONE_SHOT) as Error, "waiting for the next frame"
 	)
 
+
 func _fail(message: String) -> void:
 	failures.append(message)
+
 
 func _run() -> void:
 	await _check_a_counter_that_steps_past()
@@ -45,6 +48,7 @@ func _run() -> void:
 		return
 	printerr("\n".join(failures))
 	quit(1)
+
 
 func _check_physics_steps_through_a_frame_wait() -> void:
 	var before: int = counter.physics_steps
@@ -64,10 +68,12 @@ func _check_physics_steps_through_a_frame_wait() -> void:
 			)
 		)
 
+
 func _wait(params: Dictionary) -> Dictionary:
 	var asked: Dictionary = { "path": "/root/Clock", "timeout_ms": 300 }
 	asked.merge(params, true)
 	return await node._execute_command("wait_until", asked)
+
 
 func _check_a_counter_that_steps_past() -> void:
 	counter.day = 31
@@ -98,6 +104,7 @@ func _check_a_counter_that_steps_past() -> void:
 	if level.get("met") != true or level.get("frames") != 0:
 		_fail("at least 5 is met at once at 5: %s" % JSON.stringify(level))
 
+
 func _check_level_is_at_the_precision_kept() -> void:
 	camera.h_offset = 0.3
 	var at_most: Dictionary = await _wait(
@@ -111,6 +118,7 @@ func _check_level_is_at_the_precision_kept() -> void:
 	if above.get("met") != false:
 		_fail("more than 0.3 is not met by a 32-bit float given 0.3: %s" % JSON.stringify(above))
 
+
 func _check_a_fraction_is_a_threshold() -> void:
 	counter.step = 0
 	counter.day = 31
@@ -121,6 +129,7 @@ func _check_a_fraction_is_a_threshold() -> void:
 	var over: Dictionary = await _wait({ "property": "day", "value": "31.5", "compare": ">=" })
 	if over.get("met") != true:
 		_fail("and is met at 32, the value given as text too: %s" % JSON.stringify(over))
+
 
 func _check_a_wait_for_a_difference() -> void:
 	counter.mood = "idle"
@@ -134,6 +143,7 @@ func _check_a_wait_for_a_difference() -> void:
 	)
 	if changed.get("met") != true or changed.get("value") != "busy":
 		_fail("other than idle is met once it reads busy: %s" % JSON.stringify(changed))
+
 
 func _check_what_is_refused() -> void:
 	var unknown: Dictionary = await _wait({ "property": "day", "value": 1, "compare": "~" })
@@ -151,12 +161,14 @@ func _check_what_is_refused() -> void:
 	if not str(both.get("message", "")).begins_with("A wait takes says or a property, not both"):
 		_fail("compare goes with a property, not with says: %s" % JSON.stringify(both))
 
+
 static func _as_int(value: Variant) -> int:
 	return (
 		GdhRead.as_int(value, -1)
 		if typeof(value) == TYPE_INT or typeof(value) == TYPE_FLOAT
 		else -1
 	)
+
 
 class Counter:
 	extends Node

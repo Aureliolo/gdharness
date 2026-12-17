@@ -6,7 +6,8 @@ const GdhSceneFile = preload("scene_file.gd")
 static var by_path: PackedStringArray = []
 
 
-# The loader does not answer a text scene's uid in a headless engine that has not imported the project.
+# The loader does not answer a text scene's uid in a headless engine that has not imported the
+# project.
 static func save_keeping_uid(resource: Resource, asked_path: String) -> Error:
 	var file_path: String = GdhSceneFile.written_at(asked_path)
 	if file_path.get_extension().to_lower() != asked_path.get_extension().to_lower():
@@ -57,7 +58,8 @@ static func _written_into(file_path: String, bytes: PackedByteArray) -> Error:
 	return OK
 
 
-# A headless renderer gives a ShaderMaterial's uniforms no default, so unset ones would be written as null.
+# A headless renderer gives a ShaderMaterial's uniforms no default, so unset ones would be written
+# as null.
 static func _as_the_editor_writes(file_path: String) -> Error:
 	if not (file_path.ends_with(".tscn") or file_path.ends_with(".tres")):
 		return OK

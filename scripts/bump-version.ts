@@ -41,18 +41,13 @@ function bumpVersion(currentVersion: string, bumpType: 'major' | 'minor' | 'patc
 }
 
 function replaceReleaseVersionReferences(content: string, nextVersion: string, packageName: string): string {
-  return (
-    content
-      .replace(
-        new RegExp(`(releases/download/v)${SEMVER_SOURCE}(/${packageName}-)${SEMVER_SOURCE}(\\.tgz)`, 'g'),
-        `$1${nextVersion}$2${nextVersion}$3`,
-      )
-      .replace(
-        new RegExp(`(${packageName}-)${SEMVER_SOURCE}(\\.tgz(?:\\.sha256)?)`, 'g'),
-        `$1${nextVersion}$2`,
-      )
-      .replace(new RegExp(`(${packageName}@)${SEMVER_SOURCE}`, 'g'), `$1${nextVersion}`)
-  );
+  return content
+    .replace(
+      new RegExp(`(releases/download/v)${SEMVER_SOURCE}(/${packageName}-)${SEMVER_SOURCE}(\\.tgz)`, 'g'),
+      `$1${nextVersion}$2${nextVersion}$3`,
+    )
+    .replace(new RegExp(`(${packageName}-)${SEMVER_SOURCE}(\\.tgz(?:\\.sha256)?)`, 'g'), `$1${nextVersion}$2`)
+    .replace(new RegExp(`(${packageName}@)${SEMVER_SOURCE}`, 'g'), `$1${nextVersion}`);
 }
 
 async function readManifest(filePath: string): Promise<VersionedManifest> {

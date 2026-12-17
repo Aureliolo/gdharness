@@ -2,6 +2,7 @@ extends SceneTree
 
 var failures: Array[String] = []
 
+
 func _init() -> void:
 	var scripts: Array[String] = (
 		_scripts("res://operations")
@@ -21,6 +22,7 @@ func _init() -> void:
 
 	printerr("\n".join(failures))
 	quit(1)
+
 
 func _scripts(directory: String) -> Array[String]:
 	var found: Array[String] = []

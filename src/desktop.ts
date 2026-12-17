@@ -1,4 +1,3 @@
-
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -1256,6 +1255,7 @@ export function helperStep(stepFile: string): string {
   try {
     step = readFileSync(stepFile, 'utf8').trim();
   } catch {
+    // Never written.
   }
   return step === null || step === '' ? 'the helper had not begun' : `the helper was ${step}`;
 }

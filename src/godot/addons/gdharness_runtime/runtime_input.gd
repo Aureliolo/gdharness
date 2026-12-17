@@ -208,7 +208,8 @@ func inject_key(params: Dictionary) -> Dictionary:
 			'keycode is required: a key name, such as "Space" or "A", or its Godot keycode.',
 		}
 
-	# A real key event carries keycode, physical_keycode and key_label, and InputMap consults whichever the bound event declares.
+	# A real key event carries keycode, physical_keycode and key_label, and InputMap consults
+	# whichever the bound event declares.
 	event.physical_keycode = event.keycode
 	event.key_label = event.keycode
 
@@ -268,7 +269,8 @@ func inject_mouse_click(params: Dictionary) -> Dictionary:
 		return GdhMouse.no_such_button(params.get("button"))
 	var held: bool = GdhRead.as_bool(params.get("pressed", true), true)
 	var double: bool = GdhRead.as_bool(params.get("doubleClick", false))
-	# A lone wheel press left the viewport's mouse focus on the control, so every later click landed on it.
+	# A lone wheel press left the viewport's mouse focus on the control, so every later click landed
+	# on it.
 	var notch: bool = held and GdhMouse.mask_of(button) == 0
 	var whole: bool = notch or not params.has("pressed")
 	var holding: Variant = GdhValues.held_for(params)

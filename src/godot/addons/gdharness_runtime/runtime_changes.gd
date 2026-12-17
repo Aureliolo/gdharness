@@ -231,7 +231,8 @@ func _argument_for(
 				]
 			),
 		}
-	# A typed list or map is built as one: a plain one handed to such a parameter raises inside the game.
+	# A typed list or map is built as one: a plain one handed to such a parameter raises inside the
+	# game.
 	var container: Variant = _values.parameter_container(holder, named, index)
 	if container == null:
 		return { "value": given }

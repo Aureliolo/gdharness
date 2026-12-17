@@ -105,6 +105,7 @@ export async function testACancelledFolderStopsAsking(): Promise<void> {
               60_000,
             )
             .catch(() => {
+              // A cancelled request is not answered.
             });
           assert.ok(
             await cameTrue(() => opened() >= 1, 10_000),

@@ -387,6 +387,7 @@ function chattyEngine(): string {
     try {
       rmSync(directory, { recursive: true, force: true });
     } catch {
+      // Left for the temp sweep.
     }
   });
   chattyEngineBuilt = program;

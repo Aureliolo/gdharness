@@ -339,8 +339,8 @@ static func scripts_in(paths: PackedStringArray) -> PackedStringArray:
 	while not pending.is_empty():
 		var directory: String = pending[pending.size() - 1]
 		pending.remove_at(pending.size() - 1)
-		# Another engine can remove a folder mid-walk. get_files_at prints an engine error for it, which a gate counts,
-		# and DirAccess.open answers null quietly.
+		# Another engine can remove a folder mid-walk. get_files_at prints an engine error for it,
+		# which a gate counts, and DirAccess.open answers null quietly.
 		var at: DirAccess = DirAccess.open(directory)
 		if at == null:
 			continue
@@ -559,8 +559,8 @@ class GdhRunner:
 			return
 		var mode: DisplayServer.WindowMode = DisplayServer.window_get_mode()
 		if mode == DisplayServer.WINDOW_MODE_MAXIMIZED and not DisplayServer.window_can_draw():
-			# On macOS a window filling the usable screen reads as maximised before minimised, so changing mode
-			# unzooms it and a minimised one stayed so. A point off reads as what it is.
+			# On macOS a window filling the usable screen reads as maximised, so a mode change
+			# unzooms it and a minimised one stayed so. A point off the screen reads as what it is.
 			var at: Vector2i = DisplayServer.window_get_position()
 			DisplayServer.window_set_position(
 				at + Vector2i(ceili(DisplayServer.screen_get_max_scale()), 0)
@@ -759,7 +759,8 @@ class GdhIndexedSession:
 	static func of(made: GdUnitTestSession) -> GdUnitTestSession:
 		if made is GdhIndexedSession:
 			return made
-		# Read by name: a gdUnit4 whose session indexes its cases has no such member, and naming it would not compile.
+		# Read by name: a gdUnit4 whose session indexes its cases has no such member, and naming it
+		# would not compile.
 		var cases: Array[GdUnitTestCase] = []
 		var held: Variant = made.get(&"_test_cases")
 		if held is Array:

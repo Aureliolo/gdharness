@@ -210,7 +210,7 @@ func _save_enabled_paths(paths: Array[String]) -> Error:
 		ProjectSettings.set_setting("editor_plugins/enabled", null)
 		return GdhProjectFile.save(["editor_plugins/enabled"])
 
-	# Appending to a packed array answers a bool that `return_value_discarded` refuses, and an
-	# Array[String] handed to set_setting is written as Array[String]([...]), which the editor rejects.
+	# An Array[String] handed to set_setting is written as Array[String]([...]), which the editor
+	# rejects. Appending to a packed array answers a bool that `return_value_discarded` refuses.
 	ProjectSettings.set_setting("editor_plugins/enabled", PackedStringArray(paths))
 	return GdhProjectFile.save(["editor_plugins/enabled"])

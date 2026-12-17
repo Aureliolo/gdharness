@@ -96,6 +96,7 @@ export function bakingRenderer(projectPath: string, preset: string): string | nu
   try {
     settings = settingKeys(readFileSync(join(projectPath, 'project.godot'), 'utf8'));
   } catch {
+    // The engine's defaults.
   }
   const method = 'rendering/renderer/rendering_method';
   let drawn: string | undefined;
@@ -286,6 +287,7 @@ function filesIn(folder: string): Map<string, number> {
       }
     }
   } catch {
+    // Nothing to name.
   }
   return found;
 }

@@ -1,7 +1,5 @@
-/**
- * The editor writes its class list back over `.godot/global_script_class_cache.cfg`, so a game launched
- * in between dies on "Could not find type": https://github.com/godotengine/godot/issues/42786.
- */
+// The editor writes its class list back over `.godot/global_script_class_cache.cfg`, so a game launched
+// in between dies on "Could not find type": https://github.com/godotengine/godot/issues/42786.
 
 import { existsSync, statSync } from 'node:fs';
 import { join, posix } from 'node:path';
@@ -855,12 +853,10 @@ export function heldButGone(projectPath: string, editorHolds: readonly string[])
 
 export function unseenByEditor(projectPath: string, editorHolds: readonly string[]): UnseenClass[] {
   const held = new Set(editorHolds);
-  return (
-    [...declaredClasses(projectPath)]
-      .filter(([name]) => !held.has(name))
-      .map(([className, path]) => ({ className, path }))
-      .toSorted((one, other) =>
-        one.className < other.className ? -1 : one.className > other.className ? 1 : 0,
-      )
-  );
+  return [...declaredClasses(projectPath)]
+    .filter(([name]) => !held.has(name))
+    .map(([className, path]) => ({ className, path }))
+    .toSorted((one, other) =>
+      one.className < other.className ? -1 : one.className > other.className ? 1 : 0,
+    );
 }

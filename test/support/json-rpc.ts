@@ -54,6 +54,7 @@ export function parseJsonLines(data: string): JsonRpcMessage[] {
       const parsed: unknown = JSON.parse(line);
       if (isRecord(parsed)) messages.push(parsed);
     } catch {
+      // A partial line.
     }
   }
   return messages;

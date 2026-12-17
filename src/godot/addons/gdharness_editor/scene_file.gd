@@ -50,7 +50,8 @@ var _loaded: Dictionary = {}
 var _removed: Dictionary = {}
 
 
-# Assigned here: an outside assignment marks this script changed in the editor, and every save then reloads it.
+# Assigned here: an outside assignment marks this script changed in the editor, and every save then
+# reloads it.
 static func clear_call_notes() -> void:
 	also_saved.clear()
 	unmade_note = ""

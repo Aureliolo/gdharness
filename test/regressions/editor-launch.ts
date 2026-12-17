@@ -343,9 +343,7 @@ export async function testACallWaitsForAnArrivingEditor(): Promise<void> {
     );
     await delay(500);
     const greetedAt = Date.now();
-    socket.send(
-      JSON.stringify(greeting(project)),
-    );
+    socket.send(JSON.stringify(greeting(project)));
     const answered = textOf(await asked) ?? '';
     assert.match(answered, /Main/, `the call is served once the editor has settled: ${answered}`);
     assert.ok(
@@ -1363,9 +1361,7 @@ export async function testAnEditorCloseWaitsForItToGo(): Promise<void> {
           }
         }
       });
-      socket.send(
-        JSON.stringify(greeting(`${spelled}/`, { editor_pid: pid, opened_by_a_server: true })),
-      );
+      socket.send(JSON.stringify(greeting(`${spelled}/`, { editor_pid: pid, opened_by_a_server: true })));
       let greeted = false;
       for (let waited = 0; waited < 10_000 && !greeted; waited += 100) {
         await delay(100);

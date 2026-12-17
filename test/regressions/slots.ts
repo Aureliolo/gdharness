@@ -1614,6 +1614,7 @@ function operationStandIn(): string {
     try {
       rmSync(directory, { recursive: true, force: true });
     } catch {
+      // Left for the temp sweep.
     }
   });
   operationStandInBuilt = program;

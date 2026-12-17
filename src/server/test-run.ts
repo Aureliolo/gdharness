@@ -144,6 +144,7 @@ export function withUidsMissing(answer: ToolResponse, missing: readonly string[]
       });
     }
   } catch {
+    // Left as it is.
   }
   return { ...answer, content };
 }
@@ -156,6 +157,7 @@ export function withPreviousCut(answer: ToolResponse, previous: CutTestRun): Too
     const parsed: unknown = JSON.parse(last?.text ?? '');
     json = isRecord(parsed) ? { ...parsed } : null;
   } catch {
+    // The sentence alone.
   }
   if (last !== undefined && json !== null) {
     last.text = answerJson({ ...json, previousRunCut: previous });
@@ -1087,6 +1089,7 @@ async function testRead(server: GodotServer, ran: TestRan): Promise<ToolResponse
     try {
       rmdirSync(dirname(reportsDir));
     } catch {
+      // Not this run's to take.
     }
   }
 

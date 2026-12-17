@@ -1,4 +1,3 @@
-
 import { closeSync, existsSync, fstatSync, openSync, readFileSync } from 'node:fs';
 import { stripVTControlCharacters } from 'node:util';
 import {

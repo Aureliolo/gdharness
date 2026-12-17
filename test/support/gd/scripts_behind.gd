@@ -11,6 +11,7 @@ const GOOD: String = "extends RefCounted\n\nconst REFUSED: int = 1\n"
 
 var failures: Array[String] = []
 
+
 func _initialize() -> void:
 	for path: String in [HELD, SAME, NEVER]:
 		_write(path, GOOD)
@@ -43,6 +44,7 @@ func _initialize() -> void:
 	printerr("\n".join(failures))
 	quit(1)
 
+
 func _spelled_listing_each_directory_once() -> void:
 	Checked.done(
 		DirAccess.make_dir_absolute(ProjectSettings.globalize_path(CROWD)),
@@ -67,10 +69,12 @@ func _spelled_listing_each_directory_once() -> void:
 		var _removed: Error = DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	var _gone: Error = DirAccess.remove_absolute(ProjectSettings.globalize_path(CROWD))
 
+
 func _write(path: String, source: String) -> void:
 	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
 	Checked.worked(file.store_string(source), "writing " + path)
 	file.close()
+
 
 func _fail(message: String) -> void:
 	failures.append(message)

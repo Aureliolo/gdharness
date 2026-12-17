@@ -505,6 +505,7 @@ export async function testAReplacedServerAnswersEveryCallAndLetsGoOfItsPort(): P
     try {
       process.kill(game, 'SIGKILL');
     } catch {
+      // Gone already.
     }
     sweep(project, runtime, slots);
   }

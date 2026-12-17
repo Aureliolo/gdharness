@@ -36,7 +36,8 @@ func rescan_filesystem(args: Dictionary) -> Dictionary:
 	var uids: Dictionary = { "reread": [], "duplicated": [] }
 	if not GdhRead.as_bool(args.get("statusOnly", false)) and not busy:
 		uids = _reread_changed_uids(filesystem)
-		# The scan leaves the global class of a gone file in the editor's list, and reading the gone path drops it.
+		# The scan leaves the global class of a gone file in the editor's list, and reading the gone
+		# path drops it.
 		var named: Variant = args.get("updateFiles", [])
 		if named is Array:
 			var paths: Array = named

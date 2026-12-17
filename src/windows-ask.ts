@@ -121,6 +121,7 @@ function running(): ChildProcessWithoutNullStreams {
   });
   child.stderr.resume();
   child.stdin.on('error', () => {
+    // Its exit answers the question.
   });
   const gone = (): void => {
     if (helper !== child) {

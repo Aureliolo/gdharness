@@ -132,6 +132,7 @@ export async function withFakeLanguageServer<T>(
       }
     });
     socket.on('error', () => {
+      // A client dropped.
     });
   });
 
@@ -300,6 +301,7 @@ export async function withFramedPeer<T>(
       }
     });
     socket.on('error', () => {
+      // A client dropped.
     });
   });
 

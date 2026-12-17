@@ -110,6 +110,7 @@ export function projectSourceOf(projectPath: string): SourceOf {
         try {
           source = readFileSync(inside.absolutePath, 'utf8');
         } catch {
+          // The engine's name stays.
         }
       }
       read.set(script, source);
@@ -193,6 +194,7 @@ function profileRunStateNotes(
       `The engine's totals arrived while the game is still running, which it sends only when the profiler is switched off, so ${reading.through === 'editor' ? "the editor's Profiler tab or the game itself, through EngineDebugger," : 'the game itself, through EngineDebugger,'} switched it off before the game ended. They cover the run up to then and nothing after.`,
     );
   } else if (totals.complete) {
+    // Already the engine's own totals.
   } else if (reading.running && totals.frames === 0) {
     notes.push(
       `The profiler is on and the game has not finished its first frame yet: a frame is sent as it ends, so a scene doing its work in _ready shows nothing until that returns, and the engine's own totals arrive when the game quits.${addonNote}`,

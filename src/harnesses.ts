@@ -599,10 +599,7 @@ function present(harness: Harness, projectPath: string): boolean {
   return harness.marker !== undefined && existsSync(join(root, harness.marker));
 }
 
-type Reason =
-  | 'configured'
-  | 'installed'
-  | 'machine-wide';
+type Reason = 'configured' | 'installed' | 'machine-wide';
 
 export interface Candidate {
   readonly harness: Harness;

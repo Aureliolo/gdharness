@@ -12,5 +12,6 @@ if (
   throw new Error('keep-cache needs a user folder, project, engine, home and start file');
 }
 while (!existsSync(start)) {
+  // Spins until the parent says go.
 }
 await keepPipelineCache(user, project, godot, home);

@@ -502,6 +502,7 @@ export function testAStaleUpdateAnswerIsNotHandedOut(): void {
   const window = CACHE_MS;
   const pending = (): Promise<string | null> =>
     new Promise<string | null>(() => {
+      // Never settles.
     });
 
   try {

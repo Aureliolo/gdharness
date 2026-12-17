@@ -449,6 +449,7 @@ export class GodotLSPClient {
     try {
       this.sendNotification('textDocument/didClose', { textDocument: { uri } });
     } catch {
+      // The connection has gone.
     }
   }
 

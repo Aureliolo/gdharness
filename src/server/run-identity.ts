@@ -1,4 +1,3 @@
-
 import { alive } from '../alive.js';
 import type { ToolResponse } from '../answer-json.js';
 import { handedRunSlot } from '../engine-slots.js';

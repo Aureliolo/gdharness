@@ -452,6 +452,7 @@ function loaderAmong(
     try {
       source = readFileSync(join(projectPath, path), 'utf8');
     } catch {
+      // The filename alone identifies it.
     }
     if (source?.includes(RUNTIME_SCRIPT)) {
       return { name: entry, path, exists: true };

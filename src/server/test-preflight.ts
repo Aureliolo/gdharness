@@ -1,4 +1,3 @@
-
 import { existsSync } from 'node:fs';
 import { answerJson, type ToolResponse } from '../answer-json.js';
 import { callSignal } from '../call-signal.js';

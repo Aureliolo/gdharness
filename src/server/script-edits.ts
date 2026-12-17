@@ -1,4 +1,3 @@
-
 import { existsSync } from 'node:fs';
 import type { ToolResponse } from '../answer-json.js';
 import { cachedClassesAsync, isToolScript } from '../class-cache.js';

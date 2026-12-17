@@ -272,7 +272,8 @@ func _capture(viewport: Viewport, params: Dictionary, with_windows: bool = false
 	var screenshot_path: String = requested_path
 	if screenshot_path.begins_with("user://") or screenshot_path.begins_with("res://"):
 		screenshot_path = ProjectSettings.globalize_path(screenshot_path)
-	# Saving into a folder the server already removed raises an engine error that counts against the game.
+	# Saving into a folder the server already removed raises an engine error that counts against the
+	# game.
 	if not DirAccess.dir_exists_absolute(screenshot_path.get_base_dir()):
 		return _refused(
 			(

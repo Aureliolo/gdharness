@@ -1,4 +1,3 @@
-
 import { createServer } from 'node:net';
 import { Refusal } from './errors.js';
 

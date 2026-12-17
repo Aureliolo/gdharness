@@ -1,4 +1,3 @@
-
 import { isRecord, isStringList } from './records.js';
 import { EVERY_FILE, type PassedSuite } from './suite-inputs.js';
 import type { HandedSuite } from './suite-judge.js';

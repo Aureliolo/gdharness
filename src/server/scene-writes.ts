@@ -1,4 +1,3 @@
-
 import type { ToolResponse } from '../answer-json.js';
 import { declaredButUncached, uncachedClassNote } from '../class-cache.js';
 import { editorAddonMissing, editorAddonOfAnotherRelease } from '../editor-open.js';

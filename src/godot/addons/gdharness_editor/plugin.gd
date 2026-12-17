@@ -89,7 +89,8 @@ func _exit_tree() -> void:
 		_status_label = null
 
 
-# OS.is_process_running answers false for any pid Godot did not start, so a holder outside the editor watches it.
+# OS.is_process_running answers false for any pid Godot did not start, so a holder outside the
+# editor watches it.
 func _look_for_a_quit_request() -> void:
 	var held: bool = false
 	for arg: String in OS.get_cmdline_user_args():
@@ -189,9 +190,11 @@ func _on_idle_look() -> void:
 		)
 
 
-# Printed, not dropped: return_value_discarded at error level refuses a script that discards the answer.
+# Printed, not dropped: return_value_discarded at error level refuses a script that discards the
+# answer.
 func _listen(source: Signal, handler: Callable) -> void:
-	# int, not Error: Signal.connect answers a plain int, and int_as_enum_without_cast refuses the mix.
+	# int, not Error: Signal.connect answers a plain int, and int_as_enum_without_cast refuses the
+	# mix.
 	var joined: int = source.connect(handler)
 	if joined != OK:
 		push_error("gdharness: could not listen to " + source.get_name())
@@ -217,7 +220,8 @@ func _on_disconnected() -> void:
 		_status_label.add_theme_color_override("font_color", Color.RED)
 
 
-# A save during a scan crashed class registration, since a task runs editor frames from inside itself.
+# A save during a scan crashed class registration, since a task runs editor frames from inside
+# itself.
 func turned_away(tool_name: String) -> bool:
 	if _tool_executor != null and not _tool_executor.showing().is_empty():
 		return true

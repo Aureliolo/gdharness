@@ -70,6 +70,7 @@ function loadHashes(projectPath: string): void {
       }
     }
   } catch {
+    // Costs only a rehash.
   }
 }
 
@@ -89,6 +90,7 @@ function saveHashes(projectPath: string, used: ReadonlySet<string>): void {
     mkdirSync(join(projectPath, '.godot', 'gdharness'), { recursive: true });
     writeFileSync(join(projectPath, HASH_FILE), JSON.stringify(kept));
   } catch {
+    // Keeps no hashes.
   }
 }
 
