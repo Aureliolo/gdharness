@@ -29,11 +29,6 @@ import {
 import { linkTo, tmpDir, writeTree } from '../support/regression/scene-trees.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * Text that says the name of a file without the engine reading it as a path: a label, a resource
- * name, a print argument, a dictionary key, a call that is not a load, and a note and a text file.
- * [param spelling] is how each writes the name.
- */
 function nonReferencesTo(spelling: string): Record<string, string> {
   return {
     'label.tscn': `[gd_scene format=3]\n\n[node name="L" type="Label"]\ntext = "${spelling}"\n`,
@@ -53,7 +48,6 @@ function nonReferencesTo(spelling: string): Record<string, string> {
   };
 }
 
-/** A project with `scenes/desk.tscn`, text that only names it and text that references it. */
 function referencesProject(): string {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-references-'));
   const files: Record<string, string> = {
@@ -91,11 +85,6 @@ function referencesProject(): string {
   return project;
 }
 
-/**
- * A move rewrites only paths the engine reads: against the file in `preload` and `ext_resource`,
- * from the root in `load` and `ResourceLoader.load`. Labels and resource names stay, while notes,
- * text files, data files and other code strings follow the one file they name.
- */
 export function testAMoveRewritesOnlyReferences(): void {
   const project = referencesProject();
   const read = (path: string): string => readFileSync(join(project, path), 'utf8');
@@ -210,11 +199,6 @@ function kindsProject(files: Record<string, string>): string {
   return project;
 }
 
-/**
- * Each kind of file reads a path against its own base, as the engine's source sets: `project.godot`
- * and every code string from the root, a shader `#include` against the shader, a data file from
- * the root, quoted prose against the file holding it.
- */
 export function testEachKindOfFileFollowsItsOwnBase(): void {
   const project = kindsProject({
     'project.godot':
@@ -305,10 +289,6 @@ export function testAShaderIncludeIsFollowedAgainstTheShader(): void {
   }
 }
 
-/**
- * A URL or a colour string before a reference must not hide it. GDScript knows its comments from
- * its tokens, so a string in one is not a reference there.
- */
 export function testAStringBeforeAReferenceDoesNotHideIt(): void {
   const project = kindsProject({
     'content/desk.tscn': '[gd_scene format=3]\n\n[node name="Desk" type="Node2D"]\n',
@@ -342,7 +322,6 @@ export function testAStringBeforeAReferenceDoesNotHideIt(): void {
   }
 }
 
-/** A plugin's script and an extension's libraries and icons are joined to the file's own folder. */
 export function testAPluginAndAnExtensionFollowTheirFolder(): void {
   const project = kindsProject({
     'addons/kit/plugin.cfg': '[plugin]\n\nname="Kit"\nscript="plugin.gd"\n',
@@ -367,10 +346,6 @@ export function testAPluginAndAnExtensionFollowTheirFolder(): void {
   }
 }
 
-/**
- * A constant that feeds a `preload` is read against the script. Where the root names no file, the
- * one reading that names one is followed, and the engine still loads the preload.
- */
 export function testAConstantForAPreloadIsFollowedAgainstTheScript(): void {
   const project = kindsProject({
     'project.godot': 'config_version=5\n\n[application]\n\nconfig/name="Constant"\n',
@@ -405,11 +380,6 @@ export function testAConstantForAPreloadIsFollowedAgainstTheScript(): void {
   }
 }
 
-/**
- * A code string that is not the argument of a load is read against its file, whatever a file of
- * that name at the root is. A root script that moves, a constant climbing out to the root file and
- * a constant beside a root namesake all keep the `preload` they feed loading.
- */
 export function testAPlainCodeStringIsReadAgainstItsFile(): void {
   const resource = '[gd_resource type="Resource" format=3]\n\n[resource]\n';
   const constant = (path: string): string =>
@@ -456,11 +426,6 @@ export function testAPlainCodeStringIsReadAgainstItsFile(): void {
   }
 }
 
-/**
- * `load` and the `ResourceLoader` methods that take a path read a relative one from the project's
- * root, whichever script calls them. A move follows it there, and a script that moves keeps it as
- * it was, since it does not depend on the script's folder.
- */
 export function testALoadIsFollowedFromTheProjectRoot(): void {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-root-loads-'));
   const files: Record<string, string> = {
@@ -507,11 +472,6 @@ export function testALoadIsFollowedFromTheProjectRoot(): void {
   }
 }
 
-/**
- * A kind of file nobody listed reads a relative string against its own folder, as a move always
- * has: a glTF `uri`, a bitmap font page and an `.escn` resource. Text a scene holds is no path, and
- * any other string in it still follows.
- */
 export function testAKindNobodyListedReadsAgainstItsFile(): void {
   const project = kindsProject({
     'models/tri.gltf': '{"buffers":[{"uri":"tri.bin"}],"images":[{"uri":"tex/skin.png"}]}\n',
@@ -566,10 +526,6 @@ export function testAKindNobodyListedReadsAgainstItsFile(): void {
   }
 }
 
-/**
- * A relative string handed to `load` is read from the root, so a file of the same name beside the
- * script that moves is no reason to change it, and nothing is listed. The engine still loads it.
- */
 export function testARootLoadBesideAMovedNamesakeStays(): void {
   const resource = '[gd_resource type="Resource" format=3]\n\n[resource]\n';
   const loads =
@@ -606,11 +562,6 @@ export function testARootLoadBesideAMovedNamesakeStays(): void {
   }
 }
 
-/**
- * A load whose string has a raw, StringName, NodePath or verbatim prefix, or sits on the line after
- * the bracket, is read from the root like any other. A file of that name beside the script that
- * moves is no reason to change it, and the engine still loads it.
- */
 export function testALoadSpelledWithAPrefixOrALineBreakIsReadFromTheRoot(): void {
   const resource = '[gd_resource type="Resource" format=3]\n\n[resource]\n';
   const script = [
@@ -675,10 +626,6 @@ export function testALoadSpelledWithAPrefixOrALineBreakIsReadFromTheRoot(): void
   }
 }
 
-/**
- * The direct argument of `preload`, `extends` and `@icon` is read against the script, so a file of
- * the same name at the root is no second reading, and the one beside the script is followed.
- */
 export function testAPreloadAnExtendsAndAnIconAreReadBesideTheScript(): void {
   const project = kindsProject({
     'base.gd': 'extends Node\n',
@@ -703,10 +650,6 @@ export function testAPreloadAnExtendsAndAnIconAreReadBesideTheScript(): void {
   }
 }
 
-/**
- * An export preset reads `export_path` and `exclude_filter` from the project root, so a move
- * follows them. An `.import` file holds absolute paths only, whatever relative word it spells.
- */
 export function testExportPresetsFollowAndImportFilesTakeAbsolutePathsOnly(): void {
   const project = kindsProject({
     'desk.tscn': '[gd_scene format=3]\n\n[node name="Desk" type="Node2D"]\n',
@@ -734,11 +677,6 @@ export function testExportPresetsFollowAndImportFilesTakeAbsolutePathsOnly(): vo
   }
 }
 
-/**
- * A quoted relative path in prose, a CMake list and a Markdown image follows, as it always has. A
- * `;` comment line of Godot's text formats holds no relative path, and the line that is no comment,
- * in the same file, still follows. An `.escn` scene keeps its names and text as a `.tscn` does.
- */
 export function testAProseFollowsAndACommentLineHoldsNoRelativePath(): void {
   const comment = '; "desk.tscn" and "../scenes/desk.tscn"';
   const files: Record<string, string> = {
@@ -804,7 +742,6 @@ export function testAProseFollowsAndACommentLineHoldsNoRelativePath(): void {
   }
 }
 
-/** The same split for a folder: the files outside naming it, and the files inside reaching out. */
 export function testAFolderMoveRewritesOnlyReferences(): void {
   const project = referencesProject();
   try {
@@ -892,10 +829,6 @@ export function testAFolderMoveRewritesOnlyReferences(): void {
   }
 }
 
-/**
- * A class rename that moves its script follows references only, and leaves nothing under leftAlone
- * for a scene line whose class-name word the new path took away.
- */
 export async function testARenameThatMovesAScriptFollowsOnlyReferences(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-rename-references-'));
   const files: Record<string, string> = {
@@ -963,11 +896,6 @@ export async function testARenameThatMovesAScriptFollowsOnlyReferences(): Promis
   }
 }
 
-/**
- * A file goes with its .import and its .uid, and a path inside a sidecar naming the file is
- * rewritten with it: an image whose .import still named the old source would be imported from a
- * file that is not there.
- */
 export function testAMovedFileTakesItsSidecars(): void {
   const project = moveProject();
   const read = (path: string): string => readFileSync(join(project, path), 'utf8');
@@ -992,11 +920,6 @@ export function testAMovedFileTakesItsSidecars(): void {
   }
 }
 
-/**
- * A directory goes with everything in it, and is gone from where it was. Paths between two files
- * that moved together are rewritten to the new place, and a relative one between them is left as
- * it was, since it still names the same file.
- */
 export function testAMovedDirectoryTakesEverythingInIt(): void {
   const project = moveProject();
   const read = (path: string): string => readFileSync(join(project, path), 'utf8');
@@ -1049,7 +972,6 @@ export function testAMovedDirectoryTakesEverythingInIt(): void {
   }
 }
 
-/** Each move that cannot be made is refused before anything is written, and says why. */
 export function testAMoveThatCannotBeMadeIsRefused(): void {
   const project = moveProject();
   try {
@@ -1104,10 +1026,6 @@ export function testAMoveThatCannotBeMadeIsRefused(): void {
   }
 }
 
-/**
- * A move writes every file or none: one changed on disk since the plan stops it before anything is
- * written, and a write failing part of the way puts back what was already done.
- */
 export function testAMoveWritesEveryFileOrNone(): void {
   const project = moveProject();
   const read = (path: string): string => readFileSync(join(project, path), 'utf8');
@@ -1125,7 +1043,6 @@ export function testAMoveWritesEveryFileOrNone(): void {
     assert.equal(read('scenes/main.tscn'), MOVE_FIXTURE['scenes/main.tscn'], 'nothing was written');
     assert.ok(existsSync(join(project, 'scenes', 'hero.tscn')));
 
-    // A read-only script whose own text changes, which fails the move after the rewrites.
     writeFileSync(
       join(project, 'scenes', 'hero.gd'),
       'extends Node\n\nconst SELF := preload("res://scenes/hero.gd")\n',
@@ -1156,11 +1073,6 @@ export function testAMoveWritesEveryFileOrNone(): void {
   }
 }
 
-/**
- * A file that already sits where a moved file or its sidecar would land stops the move. A sidecar's
- * target is found at planning, and a file that appears at the target after the plan is found when
- * the plan is applied.
- */
 export function testAMoveStopsAtAFileAlreadyAtItsTarget(): void {
   const project = moveProject();
   try {
@@ -1195,7 +1107,6 @@ export function testAMoveStopsAtAFileAlreadyAtItsTarget(): void {
   }
 }
 
-/** A move that fails halfway leaves no staging file behind. */
 export function testAFailedMoveLeavesNoStagingFile(): void {
   const project = moveProject();
   try {
@@ -1231,7 +1142,6 @@ export function testAFailedMoveLeavesNoStagingFile(): void {
   }
 }
 
-/** A plan refuses what it already knows the writes cannot do, and names why. */
 export function testAMovePlanRefusesATargetTheWritesCannotUse(): void {
   const project = moveProject();
   try {
@@ -1263,7 +1173,6 @@ export function testAMovePlanRefusesATargetTheWritesCannotUse(): void {
   }
 }
 
-/** A rewritten file is refused when a byte outside the edit is not UTF-8, since it would be replaced. */
 export function testAMoveRefusesToRewriteAFileThatIsNotUtf8(): void {
   const project = moveProject();
   try {
@@ -1299,10 +1208,6 @@ export function testAMoveTargetNamedWithTwoLeadingDotsIsInsideTheProject(): void
   }
 }
 
-/**
- * A rename that changes only the case of a name is made, on a file system that does not tell the
- * two apart as on one that does, and the file then has the name asked for.
- */
 export function testAMoveCanChangeOnlyTheCase(): void {
   const project = moveProject();
   try {
@@ -1324,7 +1229,6 @@ export function testAMoveCanChangeOnlyTheCase(): void {
   }
 }
 
-/** A binary resource in a nested project is not one a move has to leave alone, and the project's own is. */
 export function testAMoveListsNoBinaryResourceOfAFolderHoldingAProject(): void {
   const project = moveProject();
   try {
@@ -1343,7 +1247,6 @@ export function testAMoveListsNoBinaryResourceOfAFolderHoldingAProject(): void {
   }
 }
 
-/** A rename lists a nested project's copy under leftAlone, in its own words, and does not change it. */
 export async function testANestedProjectIsListedAndLeftUnchangedByARename(): Promise<void> {
   const mod = ['extends "res://told.gd"', '', 'var made: Told = Told.new()', ''].join('\n');
   const project = renameProjectWith({
@@ -1388,7 +1291,6 @@ export async function testANestedProjectIsListedAndLeftUnchangedByARename(): Pro
   }
 }
 
-/** A script in a nested project is no script the engine sees, so a rename of it is refused saying so. */
 export async function testARenameOfAScriptInANestedProjectIsRefused(): Promise<void> {
   const project = renameProjectWith({
     'game_copy/project.godot': 'config_version=5\n',
@@ -1412,7 +1314,6 @@ export async function testARenameOfAScriptInANestedProjectIsRefused(): Promise<v
   }
 }
 
-/** A move into a nested project is refused, and one into an installed addon is not refused for that reason. */
 export function testAMoveIntoAFolderHoldingAProjectIsRefused(): void {
   const project = moveProject();
   try {
@@ -1454,16 +1355,11 @@ const USES_HERO = (head: string): string =>
 
 const KIT_HEAD = 'class_name Kit\nconst SELF := preload("res://kit/sub/s.gd")\n';
 
-/** The paths of the files a rename reported as changed. */
 function filesReported(report: Record<string, unknown>): string[] {
   const lines = renameReadings(report).changed;
   return [...new Set(lines.map((line) => line.slice(0, line.lastIndexOf(':'))))].toSorted();
 }
 
-/**
- * A script moved by a rename or a move takes along every path that names it, whichever path the
- * caller named it by: its real place, and each link to it.
- */
 export async function testAMoveFollowsEveryPathItsFileIsReachedBy(): Promise<void> {
   const root = tmpDir();
   const project = join(root, 'project');
@@ -1529,10 +1425,6 @@ export async function testAMoveFollowsEveryPathItsFileIsReachedBy(): Promise<voi
   }
 }
 
-/**
- * A binary file moved by a file or a folder move takes every path that names it along, the link
- * spelling too, though the scan reads no text of it. Its `.import` sidecar moves once.
- */
 export function testAMovedBinaryIsNamedByEveryPathItIsReachedBy(): void {
   const root = tmpDir();
   const project = join(root, 'project');
@@ -1576,10 +1468,6 @@ export function testAMovedBinaryIsNamedByEveryPathItIsReachedBy(): void {
   }
 }
 
-/**
- * A link inside a moved folder goes with it in the one rename, and the paths through it follow. What
- * it leads to does not move.
- */
 export function testALinkInsideAMovedFolderMovesWithIt(): void {
   const root = tmpDir();
   const project = join(root, 'project');
@@ -1614,10 +1502,6 @@ export function testALinkInsideAMovedFolderMovesWithIt(): void {
   }
 }
 
-/**
- * A script only links reach resolves its relative paths against the path the engine loads it by.
- * Moved, `preload("h.gd")` names a path the walk reaches, not one under the `.gdignore`.
- */
 export function testAMovedScriptKeepsItsRelativePathsOnAWalkedRoute(): void {
   const root = tmpDir();
   const project = join(root, 'project');
@@ -1643,7 +1527,6 @@ export function testAMovedScriptKeepsItsRelativePathsOnAWalkedRoute(): void {
   }
 }
 
-/** A project where `real` is reached by the link `link`, and `kit/sub` by `via1` and `via2` below a `.gdignore`. */
 function projectWithTwoPaths(): { root: string; project: string } {
   const root = tmpDir();
   const project = join(root, 'project');
@@ -1692,7 +1575,6 @@ async function renamedIn(
   return outcome;
 }
 
-/** A language server that answers the references of `Hero.speed` with a place in each of three files. */
 function referencesToSpeed(project: string): Pick<RenameServices, 'references' | 'definitions'> {
   const place = (file: string, source: string): { file: string; line: number; character: number } => {
     const lines = source.split('\n');
@@ -1717,7 +1599,6 @@ export async function testAFileTwoPathsReachIsRenamedOnce(): Promise<void> {
     const kitRename = async (script: string): Promise<string[]> =>
       filesReported((await renamedIn(project, { script, symbol: 'Kit', to: 'Gear' })).report);
 
-    // A file two paths reach is one text, under the path the caller named or its own.
     assert.deepEqual(
       [
         projectTexts(project).find((file) => file.path === 'res://real/r.gd')?.realPath,
@@ -1736,7 +1617,6 @@ export async function testAFileTwoPathsReachIsRenamedOnce(): Promise<void> {
       'the file under the path named, which says where it lives',
     );
 
-    // A file only links reach, named through one of them or by its real place.
     assert.deepEqual(await kitRename(kitPath('via2')), ['res://via2/s.gd'], 'the path the caller gave');
     assert.deepEqual(
       await kitRename(join(project, 'kit', 'sub', 's.gd')),
@@ -1750,7 +1630,6 @@ export async function testAFileTwoPathsReachIsRenamedOnce(): Promise<void> {
       'a file the project reaches is no copy left alone',
     );
 
-    // Where the file system ignores case, a name in another case stands for the path the walk holds.
     if (process.platform === 'win32' || process.platform === 'darwin') {
       assert.deepEqual(await kitRename(kitPath('Via2')), ['res://via2/s.gd']);
       assert.ok(
@@ -1761,7 +1640,6 @@ export async function testAFileTwoPathsReachIsRenamedOnce(): Promise<void> {
       console.log('skipped: this file system tells case apart, so no path in another case opens');
     }
 
-    // A member rename, whose places the language server spells by the real path.
     const member = await renamedIn(
       project,
       { script: join(project, 'hero.gd'), symbol: 'speed', to: 'pace' },
@@ -1769,7 +1647,6 @@ export async function testAFileTwoPathsReachIsRenamedOnce(): Promise<void> {
     );
     assert.deepEqual(filesReported(member.report), ['res://hero.gd', 'res://real/r.gd', 'res://via1/s.gd']);
 
-    // Nothing behind a link out is read, and the left-out copies are listed once.
     const files = [...projectTexts(project), ...ignoredTexts(project)].map((file) => file.path);
     assert.ok(!files.some((path) => path.endsWith('/o.gd')), `nothing outside is read: ${files.join(', ')}`);
     assert.deepEqual(
@@ -1789,7 +1666,6 @@ export async function testAFileTwoPathsReachIsRenamedOnce(): Promise<void> {
       console.log('skipped: this platform refuses a link to a file');
     }
 
-    // A move spells its source by the real path, and a file only a link reaches is the file it moves.
     const moved = planFileMove(project, join(project, 'kit', 'sub', 's.gd'), join(project, 't.gd'));
     assert.ok(moved.ok, JSON.stringify(moved));
     assert.deepEqual(
@@ -1797,7 +1673,6 @@ export async function testAFileTwoPathsReachIsRenamedOnce(): Promise<void> {
       [0, ['res://t.gd'], ['res://t.gd']],
     );
 
-    // The class rename, last since it writes: the file two paths reach is changed and counted once.
     const outcome = await renamedIn(project, {
       script: join(project, 'hero.gd'),
       symbol: 'Hero',

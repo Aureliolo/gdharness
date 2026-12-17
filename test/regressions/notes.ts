@@ -45,8 +45,6 @@ import { watchTheLoop } from '../support/loop-gaps.js';
 import { delay } from '../support/regression/waiting.js';
 import { sweep } from '../support/sweep.js';
 
-// A reader landing on a note mid-write would meet half a file, so each rewrite replaces the file
-// rather than the bytes in it. A hard link to the old file keeps the old bytes only if it did.
 export async function testEveryNoteIsReplacedWholeAndNeverRewrittenInPlace(): Promise<void> {
   const project = realpathSync.native(mkdtempSync(join(tmpdir(), 'gdharness-notes-')));
   let count = 0;
@@ -105,7 +103,6 @@ export async function testEveryNoteIsReplacedWholeAndNeverRewrittenInPlace(): Pr
   }
 }
 
-// A script path that climbs out of the project is refused whichever separator the note spells it with.
 export function testABreakpointNoteWithBackslashesCannotLeaveTheProject(): void {
   const project = realpathSync.native(mkdtempSync(join(tmpdir(), 'gdharness-breakpoints-')));
   try {
@@ -131,11 +128,6 @@ export function testABreakpointNoteWithBackslashesCannotLeaveTheProject(): void 
   }
 }
 
-/**
- * A hidden PowerShell holding [param path] open for [param access] while sharing [param sharing],
- * as a tool that locks the file itself does, on Windows. Settles once it holds the file. It closes
- * after [param forMs], at [method letGo] or after 30 s, so a killed run leaves no holder.
- */
 async function heldOpenByAReader(
   path: string,
   access: 'ReadWrite' | 'Read',
@@ -174,18 +166,8 @@ async function heldOpenByAReader(
   return { letGo };
 }
 
-/**
- * The widest gap between the loop's 20 ms ticks that a wait on a held file may cost. The fault is a
- * call that sleeps the thread for its whole second, a gap of about 1000 ms, so 700 fails it and
- * leaves a loaded machine 680 ms of stall. No case waits for a quiet processor.
- */
 const HELD_FILE_WIDEST_GAP_MS = 700;
 
-/**
- * Holds the note [param noteIn] places in a scratch project shut for 3 s from a hidden child and
- * calls [param call], asserting the process keeps ticking within {@link HELD_FILE_WIDEST_GAP_MS}.
- * A call that [param refuses] must throw once the second is spent. Windows alone.
- */
 async function aNoteHeldShutLeavesTheLoopRunning(
   what: string,
   noteIn: (project: string) => string,
@@ -207,7 +189,6 @@ async function aNoteHeldShutLeavesTheLoopRunning(
   try {
     await call(directory, file);
   } catch (error) {
-    // A read held shut past its second refuses, and a write answers that it could not land.
     refusal = errorMessage(error);
   } finally {
     const waited = Date.now() - began;
@@ -271,10 +252,6 @@ export async function testABreakpointNoteHeldShutIsWaitedOnWithoutStoppingThePro
   });
 }
 
-/**
- * Runs [param body] with [param file] held by a reader that allows reads and writes but no rename or
- * removal, for [param forMs]. Windows alone, where a rename over an open file is refused.
- */
 async function withAHeldNote(
   file: string,
   forMs: number,
@@ -319,7 +296,6 @@ export async function testABreakpointClearedWhileAnEarlierWriteWaitsStaysCleared
   }
 }
 
-/** Two writes of one note at once both answer that they landed, the second's text stays and no partial is left. */
 export async function testTwoWritesOfOneNoteAtOnceBothLandInOrder(): Promise<void> {
   if (process.platform !== 'win32') {
     console.log('held note regression ran on Windows alone: elsewhere no rename is refused');
@@ -344,11 +320,6 @@ export async function testTwoWritesOfOneNoteAtOnceBothLandInOrder(): Promise<voi
   }
 }
 
-/**
- * A removal waiting on a reader, then a write made in the moment the reader lets go: the removal's
- * next try must not take the write away. The loop is stalled after the let-go, so the removal's
- * timer cannot fire before the write is made.
- */
 export async function testAWriteMadeAfterARemovalWaitsIsNotRemovedByIt(): Promise<void> {
   if (process.platform !== 'win32') {
     console.log('held removal regression ran on Windows alone: elsewhere no removal is refused');
@@ -378,7 +349,6 @@ export async function testAWriteMadeAfterARemovalWaitsIsNotRemovedByIt(): Promis
   }
 }
 
-/** A restart settled while the note of its beginning waits on a reader leaves no note behind. */
 export async function testARestartSettledWhileTheNoteWaitsStaysSettled(): Promise<void> {
   if (process.platform !== 'win32') {
     console.log('held restart note regression ran on Windows alone: elsewhere no rename is refused');
@@ -411,10 +381,6 @@ export async function testARestartSettledWhileTheNoteWaitsStaysSettled(): Promis
   }
 }
 
-/**
- * Two marks of one run set 300 ms apart, while a reader holds the mark file past both waits: each
- * answers what became of its own mark. A mark that never landed answered that it was set.
- */
 export async function testAMarkSetBesideALaterOneAnswersWhatBecameOfIt(): Promise<void> {
   if (process.platform !== 'win32') {
     console.log('held mark regression ran on Windows alone: elsewhere no rename is refused');
@@ -444,10 +410,6 @@ export async function testAMarkSetBesideALaterOneAnswersWhatBecameOfIt(): Promis
   }
 }
 
-/**
- * A breakpoint written under the project path a caller typed and cleared under the one the editor
- * reports, which differs in case and separators, stays cleared.
- */
 export async function testABreakpointClearedUnderAnotherSpellingOfTheProjectStaysCleared(): Promise<void> {
   if (process.platform !== 'win32') {
     console.log('respelled breakpoint note regression ran on Windows alone: elsewhere no rename is refused');
@@ -470,11 +432,6 @@ export async function testABreakpointClearedUnderAnotherSpellingOfTheProjectStay
   }
 }
 
-/**
- * A note keeps an entry among the waiting calls only while one waits on it, whether the last call
- * answers on a timer or a call that sleeps the thread finishes it. A server runs for days and writes
- * a note for every slot wait.
- */
 export async function testANoteNoCallWaitsOnKeepsNoEntry(): Promise<void> {
   if (process.platform !== 'win32') {
     console.log('waiting-calls regression ran on Windows alone: elsewhere no rename is refused');
@@ -516,11 +473,6 @@ export async function testANoteNoCallWaitsOnKeepsNoEntry(): Promise<void> {
   }
 }
 
-/**
- * Two updates of the class note made under two spellings of the project, the first waiting on a
- * reader: the second reads what the first wrote, so both stay. An update that makes nothing leaves
- * the note.
- */
 export async function testTwoUpdatesOfTheClassNoteUnderTwoSpellingsBothStay(): Promise<void> {
   if (process.platform !== 'win32') {
     console.log('respelled class note regression ran on Windows alone: elsewhere no rename is refused');
@@ -546,10 +498,6 @@ export async function testTwoUpdatesOfTheClassNoteUnderTwoSpellingsBothStay(): P
   }
 }
 
-/**
- * A class note that cannot be read for good, such as a folder at its path, leaves an update
- * answering as if it wrote nothing, and the folder stays.
- */
 export async function testAnUnreadableClassNoteLeavesTheUpdateAnsweringWithoutAThrow(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-class-folder-'));
   try {
@@ -568,10 +516,6 @@ export async function testAnUnreadableClassNoteLeavesTheUpdateAnsweringWithoutAT
   }
 }
 
-/**
- * A call that sleeps the thread on a note with three async writes waiting finishes them within one
- * wait in all, each by the deadline it had from its own start, and each answers what landed.
- */
 export async function testASyncWriteBehindThreeWaitingWritesBlocksForOneWaitInAll(): Promise<void> {
   if (process.platform !== 'win32') {
     console.log('held sync finish regression ran on Windows alone: elsewhere no rename is refused');
@@ -588,8 +532,6 @@ export async function testASyncWriteBehindThreeWaitingWritesBlocksForOneWaitInAl
       writeFileSync(note, 'old');
       await withAHeldNote(note, 3000, async () => {
         const waiting = [writeWholeAsync(note, 'a'), writeWholeAsync(note, 'b'), writeWholeAsync(note, 'c')];
-        // A short pause keeps the waiting writes' deadlines near the sync call's own, so a build that
-        // restarts the wait after finishing them blocks close to two seconds against one.
         await new Promise((settle) => {
           setTimeout(settle, 20);
         });
@@ -664,11 +606,6 @@ export async function testASuiteRecordHeldShutIsWaitedOnWithoutStoppingTheProces
   );
 }
 
-/**
- * A restart between two readings leaves the work done before it out of the new count. The first
- * stretch after it counts by the clock, so a second of work in the old count is not credited to a
- * tenth of a second in the new one.
- */
 export function testARestartedCountDoesNotTakeWorkFromBeforeTheRestart(): void {
   const pid = 7;
   const sample = (at: number, machine: number, processor: number): Sample => ({
@@ -682,7 +619,6 @@ export function testARestartedCountDoesNotTakeWorkFromBeforeTheRestart(): void {
   spent.counted(sample(2, 2.2, 2), pid);
   assert.equal(spent.byWork, 0);
   assert.ok(Math.abs(spent.byClock - 0.1) < 1e-9, String(spent.byClock));
-  // The readings after that are compared with each other again.
   spent.counted(sample(12, 2.2 + 10 * 4 * 0.5, 2), pid);
   assert.ok(
     Math.abs(spent.byClock - 0.1) < 1e-9,
@@ -692,10 +628,6 @@ export function testARestartedCountDoesNotTakeWorkFromBeforeTheRestart(): void {
   assert.equal(spent.byWork, 2.5, 'and a crowded stretch counts the engine own work');
 }
 
-/**
- * A bound below eight times the limit ends a crowded engine that did no work once the clock passes
- * it, and a free machine's count read a sample late is still the engine's own.
- */
 export function testACrowdedCountEndsAtTheBoundItIsGiven(): void {
   const pid = 7;
   const crowded = (at: number): Sample => ({ at, machine: at * 4 * 0.5, processors: new Map([[pid, 0]]) });
