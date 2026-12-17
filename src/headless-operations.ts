@@ -1,9 +1,5 @@
 import { dictionary } from './dictionary.js';
 
-/**
- * The tools and ops that answer from a short-lived headless engine: no editor window, no port, no running game.
- * Kept apart because a push gate cannot depend on an editor being open. The tool reference renders its list from here.
- */
 export const HEADLESS_OPERATIONS: Readonly<Record<string, Readonly<Record<string, string>>>> = dictionary({
   project_settings: dictionary({
     get: 'get_project_setting',
@@ -40,10 +36,6 @@ export const HEADLESS_OPERATIONS: Readonly<Record<string, Readonly<Record<string
   }),
 });
 
-/**
- * Ops that are a headless engine boot with no operations script: the engine's own passes. Apart from the table above,
- * which a guard holds to commands the script answers. Minting a `.uid` only happens in the engine's import, so those are that boot.
- */
 export const ENGINE_PASSES: Readonly<Record<string, readonly string[]>> = dictionary({
   project_import: ['refresh_uids', 'reimport'],
 });
@@ -53,15 +45,10 @@ export const DEPENDENCY_OPERATIONS = {
   reverse: 'find_resource_usages',
 } as const;
 
-/** Tools with no op that always answer from a short-lived headless engine, with the operations each sends. */
 export const HEADLESS_TOOLS: Readonly<Record<string, readonly string[]>> = dictionary({
   project_dependencies: Object.values(DEPENDENCY_OPERATIONS),
 });
 
-/**
- * What the open editor answers for `from: "editor"`: a read, or a save of its copy of a scene. An op with no entry
- * is refused, since a caller could not tell which answered. The name is the addon's command, the same as the engine operation's.
- */
 export const EDITOR_ANSWERS: Readonly<Record<string, Readonly<Record<string, string>>>> = dictionary({
   project_settings: dictionary({ get: 'get_project_setting' }),
   scene_create: dictionary({ save: 'save_scene' }),
@@ -69,10 +56,6 @@ export const EDITOR_ANSWERS: Readonly<Record<string, Readonly<Record<string, str
 
 type EditorCall = readonly [command: string, effect: 'reads' | 'writes'];
 
-/**
- * The command each scene and resource op runs, in the open editor if there is one, else headless. Reads and the move
- * are answered by the server from the file and are not listed.
- */
 export const EDITOR_CALLS: Readonly<Record<string, Readonly<Record<string, EditorCall>>>> = dictionary({
   scene_node: dictionary<EditorCall>({
     add: ['add_node', 'writes'],
