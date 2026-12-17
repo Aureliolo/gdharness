@@ -1,8 +1,6 @@
 class_name GdhEvent
 extends RefCounted
-## Input events built in one line. A position is the window point, which is where
-## `Input.parse_input_event` delivers and what `_gui_input` reads. The global position is set
-## to the same point, as the window's own events carry it.
+## Input events built in one line, positioned at the window point.
 
 
 static func click(
@@ -37,7 +35,7 @@ static func motion(
 	return made
 
 
-## The key is set as both keycode and physical keycode, so a binding to either matches.
+## Sets both keycode and physical keycode.
 static func key(key_pressed: Key, pressed: bool = true) -> InputEventKey:
 	var made: InputEventKey = InputEventKey.new()
 	made.keycode = key_pressed
@@ -73,8 +71,7 @@ static func action(
 	return made
 
 
-## Parses [param event], a press, then the same event let go, flushing each. A press never let
-## go stays held in [Input] for every later suite in the same engine.
+## Parses [param event] as a press, then as a release, so no press stays held.
 static func press_and_release(event: InputEvent) -> void:
 	Input.parse_input_event(event)
 	Input.flush_buffered_events()

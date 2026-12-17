@@ -1,14 +1,12 @@
 class_name GdhShare
 extends RefCounted
-## Plays a bench's runs here, or this engine's share under `gdharness spread`, and hands back every
-## outcome in run order, so a spread table matches a single run. A run `i` that depends on `i`
-## alone calls [method outcomes] per arm. An outcome is a plain value, never an object.
+## Plays a bench's runs here or this engine's share under `gdharness spread`, and hands back every outcome in run order.
 
 const SHARE: String = "--gdh-share="
 const GATHER: String = "--gdh-share-gather="
 ## An absolute path, since each engine has its own `user://`.
 const INTO: String = "--gdh-share-dir="
-## Printed by a worker as it goes. `gdharness spread` reads it for progress.
+## Printed by a worker for `gdharness spread`'s progress.
 const PROGRESS: String = "gdharness share: %s %d of %d runs"
 
 static var _learnt: bool = false
@@ -33,8 +31,7 @@ static func gathering() -> bool:
 	return _gathering > 0
 
 
-## The runs of [param runs] this engine plays. A worker takes every Nth from its own index, so
-## each draws long runs and short ones alike. A gatherer takes none.
+## The runs of [param runs] this engine plays.
 static func dealt(runs: int) -> PackedInt32Array:
 	_learn()
 	var played: PackedInt32Array = []
@@ -46,8 +43,7 @@ static func dealt(runs: int) -> PackedInt32Array:
 	return played
 
 
-## Every outcome of [param arm]'s [param runs] runs in run order, played here by [param play] or
-## gathered from the workers. A worker leaves its outcomes and answers an empty array.
+## Every outcome of [param arm]'s runs in run order, played here or gathered from the workers.
 static func outcomes(arm: String, runs: int, play: Callable) -> Array:
 	_learn()
 	if _arms.has(arm):
@@ -89,8 +85,7 @@ static func outcomes(arm: String, runs: int, play: Callable) -> Array:
 	return ordered
 
 
-## [param counted], each a dictionary of whole numbers, added up by key. A key in [param largest]
-## keeps the largest instead. Both are order-free, so a bench may fold its runs in any order.
+## Adds up the outcomes of [param counted] by key, taking the largest for keys in [param largest].
 static func added(
 	counted: Array, largest: PackedStringArray = PackedStringArray()
 ) -> Dictionary[String, int]:
@@ -123,7 +118,6 @@ static func added(
 	return total
 
 
-## Leaves the outcomes first and then the line saying so, so a line is never there without them.
 static func _leave(arm: String, runs: int, by_index: Dictionary[int, Variant]) -> void:
 	var left: Dictionary = { "arm": arm, "runs": runs, "outcomes": by_index }
 	if not _appended(

@@ -4,7 +4,6 @@ const GdhRead = preload("reading.gd")
 const GdhLog = preload("logger.gd")
 const GdhSerialisation = preload("serialisation.gd")
 const CLOSE_TO_THE_BEST: float = 0.2
-# Kept to the list the tool's schema offers, which a case holds.
 const CATEGORY_BASES: Dictionary = {
 	"node": ["Node"],
 	"node2d": ["Node2D"],
@@ -184,8 +183,6 @@ func query_class_info(params: Dictionary) -> Dictionary:
 	return answer
 
 
-# Inherited members come by name under the declaring ancestor: in full they overran a client's
-# answer limit.
 func _inherited_names(class_name_str: String) -> Array[Dictionary]:
 	var inherited: Array[Dictionary] = []
 	var current: String = ClassDB.get_parent_class(class_name_str)
@@ -237,7 +234,6 @@ static func _sorted_names(declared: Dictionary) -> Array[String]:
 	return names
 
 
-## A base that is neither a project nor an engine class ends the line.
 static func _ancestors_of(name: String, declared: Dictionary) -> Array[String]:
 	var ancestors: Array[String] = []
 	var current: String = name
@@ -282,8 +278,6 @@ static func _project_entry(name: String, declared: Dictionary) -> Dictionary:
 	}
 
 
-## A project class_name is not in ClassDB, and [param declared] is read from disk because the class
-## cache lags the scripts.
 func _not_found(wanted: String, declared: Dictionary, answers_own: bool = false) -> Dictionary:
 	if declared.has(wanted):
 		return (
@@ -300,7 +294,6 @@ func _not_found(wanted: String, declared: Dictionary, answers_own: bool = false)
 				)
 			)
 		)
-	# The usual miss is a spelling. Project and engine classes rank as one pool, kept near the best.
 	var pool: PackedStringArray = ClassDB.get_class_list()
 	pool.append_array(PackedStringArray(declared.keys()))
 	var close: PackedStringArray = GdhRead.nearest(wanted, pool)
@@ -310,8 +303,6 @@ func _not_found(wanted: String, declared: Dictionary, answers_own: bool = false)
 	for name: String in close:
 		if name.to_lower().similarity(wanted.to_lower()) < best - CLOSE_TO_THE_BEST:
 			continue
-		# Similarity counts shared letter pairs, so a shared word passes it. A spelling is a few
-		# letters off.
 		if _edits(name.to_lower(), wanted.to_lower()) > maxi(2, floori(wanted.length() / 3.0)):
 			continue
 		if declared.has(name):
@@ -371,9 +362,6 @@ static func _edits(from: String, to: String) -> int:
 	return above[to.length()]
 
 
-# Walks the ancestry, since the whole class is too large an answer and the member is often an
-# ancestor's.
-# Nothing found names members containing the asked name, as the usual miss is a spelling.
 func _member_of(class_name_str: String, member: String) -> Dictionary:
 	var found: Array[Dictionary] = []
 	var current: String = class_name_str
@@ -457,8 +445,6 @@ func inspect_inheritance(params: Dictionary) -> Dictionary:
 	if not own_class and not ClassDB.class_exists(class_name_str):
 		return _not_found(class_name_str, declared, true)
 
-	# A project class stands only under another or an engine class, so both answers carry the
-	# project's own.
 	var project_children: Array[Dictionary] = []
 	var project_descendants: Array[Dictionary] = []
 	for name: String in _sorted_names(declared):
@@ -561,7 +547,6 @@ func _methods_of(class_name_str: String) -> Array[Dictionary]:
 					},
 					"flags": m.get("flags", 0),
 					"flag_names": _flag_names(GdhRead.as_int(m.get("flags", 0))),
-					# Tagged as every other answer is: JSON would write a Vector2i as its text.
 					"default_args": _values.serialize_value(m.get("default_args", [])),
 				}
 			)
@@ -578,7 +563,6 @@ static func _flag_names(flags: int) -> Array[String]:
 	return named
 
 
-# Nil is void for a return and Variant for an argument or property with no type.
 static func _type_name(info: Dictionary, nil_name: String) -> String:
 	var type: int = GdhRead.as_int(info.get("type", 0))
 	var named: String = str(info.get("class_name", ""))
@@ -593,7 +577,6 @@ static func _type_name(info: Dictionary, nil_name: String) -> String:
 	return type_string(type)
 
 
-## A subclass can start a property at another value than its ancestor, as Button does focus_mode.
 func _properties_of(class_name_str: String, defaults_of: String = "") -> Array[Dictionary]:
 	var properties: Array[Dictionary] = []
 	var made: bool = not defaults_of.is_empty() and ClassDB.can_instantiate(defaults_of)

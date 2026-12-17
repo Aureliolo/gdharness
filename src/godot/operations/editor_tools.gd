@@ -1,8 +1,5 @@
 @tool
 extends RefCounted
-## The editor addon's scene and resource tools, run by a headless engine for a project with no
-## editor. What the engine does that an editor does not, running every script, is put back in
-## scene_file.gd and headless_check.gd.
 
 const GdhAnimationStates = preload("../addons/gdharness_editor/tools/animation_states.gd")
 const GdhAnimationTools = preload("../addons/gdharness_editor/tools/animation_tools.gd")

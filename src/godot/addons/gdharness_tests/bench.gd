@@ -1,13 +1,9 @@
 class_name GdhBench
 extends RefCounted
-## Plays work a step a frame, for the script profiler, which names only so many functions a frame.
-##
-##     var timed: Dictionary = await GdhBench.each_frame(get_tree(), 400, _run.advance)
-##     print("%d days, %.2f ms a day" % [timed["steps"], timed["ms_each"]])
+## Plays work a step a frame, for the script profiler.
 
 
-## Calls [param step] once a frame, up to [param most] times, until it returns false. Answers
-## "steps" run and "ms_each", the wall-clock milliseconds the step alone took on average.
+## Calls [param step] once a frame until it returns false, and answers "steps" and "ms_each".
 static func each_frame(tree: SceneTree, most: int, step: Callable) -> Dictionary:
 	var steps: int = 0
 	var spent_usec: int = 0

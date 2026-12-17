@@ -1,12 +1,9 @@
 class_name GdhWait
 extends RefCounted
-## Waits for what the game is doing by asking every frame whether it is done, never by a timer.
-## The engine counts a tween's time in frame deltas, so a timer ends with the tween still
-## running on a busy machine. The clock bound only makes a wait that never ends fail by name.
+## Waits for the game by asking every frame whether it is done, never by a timer.
 
 const MOST_MS: int = 30000
-## Frames in a row with no tween before [method still] counts the tree as still. A layout often
-## starts its slide a frame after the change that asks for it.
+## Frames in a row with no tween before [method still] counts the tree as still.
 const QUIET_FRAMES: int = 3
 
 
