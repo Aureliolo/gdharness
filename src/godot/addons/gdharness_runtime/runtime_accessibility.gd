@@ -1,28 +1,14 @@
 extends RefCounted
-## The game's accessibility tree as UI Automation reads it. The engine builds the tree only when
-## asked and cannot read it back, so a UI Automation client on the game's desktop asks, as a screen
-## reader does.
 
 const GdhRead = preload("reading.gd")
 const GdhSays = preload("runtime_says.gd")
-## How long the client keeps walking for the tree to settle: the first answer holds windows alone.
 const SETTLE_MS: int = 8000
-## How long an empty window is walked before the client stops: a game building a tree fills it
-## within a few frames.
 const EMPTY_MS: int = 4000
-## How long starting PowerShell, loading UI Automation and the other cold loads may take. A cold
-## start must not be charged to the walk's budget.
 const START_MS: int = 45000
-## How long the walks may take beyond [constant SETTLE_MS] a window once UI Automation is loaded.
 const WALK_SLACK_MS: int = 7000
 const LOOK_MS: int = 250
-## Deep enough for any interface, inside the hundred levels ConvertTo-Json stops at, two to a level.
 const MOST_LEVELS: int = 40
-## Where an element holds its node's instance id between matching and placing.
 const NODE_ID: String = "_node_instance"
-## The client, as PowerShell, with $Handles, $Out, $Progress, $SettleMs, $EmptyMs and $MostLevels
-## set before it. Each stage is marked in $Progress with the time, so a stopped client says how far
-## it got.
 const WALK: String = r"""
 $ErrorActionPreference = 'Stop'
 function Answer($value) {
@@ -58,8 +44,6 @@ try {
   } catch {
     $script:unread = "$_"
   }
-  # Serialised once here, since the first ConvertTo-Json loads its serialiser, and on a loaded
-  # machine that cold load belongs to the start's budget, not to the walks'.
   $null = ConvertTo-Json -InputObject @{ warm = @(1) } -Depth 100 -Compress
   Mark 'loaded'
   function FullDescription($element) {
@@ -81,8 +65,6 @@ try {
     $description = FullDescription $element
     if ($description) { $node.description = $description }
     if ($c.HelpText) { $node.placeholder = $c.HelpText }
-    # The element's own id, the last four parts of its runtime id, which the game reads back as the
-    # node that made it.
     $runtime = $element.GetRuntimeId()
     if ($null -ne $runtime -and $runtime.Length -ge 4) {
       $node.element_id = @($runtime[-4], $runtime[-3], $runtime[-2], $runtime[-1])
@@ -183,8 +165,6 @@ func _init(host: Node) -> void:
 
 static func _unreadable_here() -> String:
 	if DisplayServer.get_name() == "headless":
-		# Both needs at once: told only the window, a caller got a windowed run refused for the
-		# tree.
 		var also: String = ""
 		if _setting() != "always":
 			also = (
@@ -213,9 +193,6 @@ static func _unreadable_here() -> String:
 	return ""
 
 
-## Waits out the client [param pid] a frame at a time, since its questions are answered on the main
-## thread and a blocking wait would hold both. Two budgets, so a slow start is never charged to the
-## walk. Answers why it was stopped, or "" once the walk is done.
 func _walk_waited(pid: int, progress: String, windows: int, started_ms: int) -> String:
 	var began_at: int = Time.get_ticks_msec()
 	var deadline: int = _deadline(began_at, -1, windows)
@@ -224,14 +201,12 @@ func _walk_waited(pid: int, progress: String, windows: int, started_ms: int) -> 
 	var frames: int = 0
 	while OS.is_process_running(pid):
 		var now: int = Time.get_ticks_msec()
-		# Read again at the deadline too, so an answer marked since the last look is taken.
 		if now - looked_at >= LOOK_MS or now > deadline:
 			looked_at = now
 			var marked: String = FileAccess.get_file_as_string(progress)
 			if not walking and marked.contains("loaded "):
 				walking = true
 				deadline = _deadline(began_at, now, windows)
-			# The answer is whole once marked, so a client slow to exit costs the read nothing.
 			if marked.contains("answered "):
 				var _ended: Error = OS.kill(pid)
 				return ""
@@ -249,8 +224,6 @@ func _walk_waited(pid: int, progress: String, windows: int, started_ms: int) -> 
 	return ""
 
 
-## Why a client stopped after [param waited_ms] at [param reached]. The frames the game ran tell a
-## starved machine from a client stuck on its own.
 static func _stopped(waited_ms: int, reached: String, frames: int) -> String:
 	return (
 		(
@@ -279,8 +252,6 @@ static func _note_reading(result: Dictionary, placing: GdhPlacing, answer: Dicti
 			+ "accessibility_description."
 		)
 	if placing.asked > 0 and placing.placed == 0:
-		# Nothing matched: the element ids are no longer the engine's RIDs, so every node would read
-		# null.
 		result["node_note"] = (
 			"No element could be matched to the node that made it: UI Automation's runtime ids did "
 			+ "not carry the engine's element ids, so node and part_of are the windows' alone."
@@ -292,11 +263,8 @@ static func _note_reading(result: Dictionary, placing: GdhPlacing, answer: Dicti
 		)
 
 
-## Why the windows hold nothing because the engine was not asked to build the tree, or "". The
-## engine consumes --accessibility, so only the setting and a screen reader can say it is built.
 static func _tree_unbuilt() -> String:
 	var setting: String = _setting()
-	# 1 is a screen reader running, 0 none and -1 a platform that cannot say.
 	var read_aloud: bool = (
 		setting == "auto" and DisplayServer.accessibility_screen_reader_active() == 1
 	)
@@ -377,7 +345,6 @@ func get_accessibility(params: Dictionary) -> Dictionary:
 		started_ms,
 		int(Time.get_unix_time_from_system() * 1000.0)
 	)
-	# Not checked: a file that is not there was never written, which the answer below says.
 	var _removed: Error = DirAccess.remove_absolute(out)
 	var _progress_removed: Error = DirAccess.remove_absolute(progress)
 	var read: Variant = GdhRead.json_or_null(text)
@@ -420,7 +387,6 @@ func get_accessibility(params: Dictionary) -> Dictionary:
 			+ "Node2D and Node3D are not unless the game creates elements for them."
 		)
 	elif unnamed > 0:
-		# The text is in the game and empty to the screen reader.
 		result["_note"] = (
 			(
 				"%d text element(s) on screen have no name, so a screen reader reads them as "
@@ -433,8 +399,6 @@ func get_accessibility(params: Dictionary) -> Dictionary:
 	return result
 
 
-## Cuts [param result] to what [param params] asks for. Each window keeps as its children only the
-## outermost elements that match, so a question about one panel reads one panel.
 static func _narrow(result: Dictionary, params: Dictionary) -> void:
 	var under: String = str(params.get("node_path", "")).trim_suffix("/")
 	var said: String = str(params.get("says", ""))
@@ -477,8 +441,6 @@ static func _narrow(result: Dictionary, params: Dictionary) -> void:
 	result["elements"] = counted
 
 
-## Whether [param element] is made by the node at [param under] or below it, and says [param said],
-## each where asked.
 static func _matches(element: Dictionary, under: String, said: String) -> bool:
 	if not under.is_empty():
 		var path: String = str(element.get("node", element.get("part_of", "")))
@@ -515,8 +477,6 @@ static func _keep_only(element: Dictionary, fields: Array) -> void:
 			_keep_only(inner, fields)
 
 
-## Keeps the first [param left] elements below [param element], depth first. One-element arrays, so
-## the count carries across windows.
 static func _cut(element: Dictionary, left: Array[int], omitted: Array[int]) -> void:
 	var children: Array = element.get("children", [])
 	var kept: Array = []
@@ -554,7 +514,6 @@ static func _count(element: Dictionary) -> int:
 	return total
 
 
-## Every node's element by its id, internal children too: a dialog's buttons are elements like any.
 static func _note_elements(node: Node, made_by: Dictionary) -> void:
 	var element: RID = node.get_accessibility_element()
 	if element.is_valid():
@@ -575,9 +534,6 @@ static func _window_with(node: Node, window_id: int) -> Window:
 	return null
 
 
-## Gives every element below [param element] whose id is a node's element that node. UI Automation's
-## runtime id ends in four halves of AccessKit's id, which Godot sets to the element's RID, so both
-## pairs are tried.
 static func _match(element: Dictionary, made_by: Dictionary, placing: GdhPlacing) -> void:
 	var children: Array = element.get("children", [])
 	for child: Variant in children:
@@ -602,9 +558,6 @@ static func _match(element: Dictionary, made_by: Dictionary, placing: GdhPlacing
 		_match(inner, made_by, placing)
 
 
-## Gives every element below [param element] that is no node's own the node it is a part of. UI
-## Automation's parent is not that node: AccessKit hangs a container's contents on the nearest
-## element it keeps, so the node is found below the shown one, drawn around the part.
 static func _attribute(
 	element: Dictionary, holder: Node, placing: GdhPlacing, is_window: bool
 ) -> void:
@@ -627,15 +580,12 @@ static func _attribute(
 			for owner: Node in owners:
 				paths.append(str(owner.get_path()))
 			inner["part_of_candidates"] = paths
-		# The text a window makes of itself, where it speaks announcements, has no bounds.
 		var only_holder: bool = owners.size() == 1 and owners[0] == holder
 		if is_window and inner.get("role") == "text" and not inner.has("bounds") and only_holder:
 			inner["part"] = "announcement"
 		_attribute(inner, owners[0] if owners.size() == 1 else holder, placing, false)
 
 
-## The nodes that may have made [param element], below [param holder]: the deepest drawn around it
-## whose own elements are not shown, narrowed to those holding its words. [param holder] if none.
 static func _owners_of(element: Dictionary, holder: Node, placing: GdhPlacing) -> Array[Node]:
 	var bounds: Variant = element.get("bounds")
 	if not bounds is Dictionary:
@@ -663,7 +613,6 @@ static func _owners_of(element: Dictionary, holder: Node, placing: GdhPlacing) -
 	return found
 
 
-## A Control's place is read off its screen transform, in the window's own pixels when not embedded.
 static func _drawn_around(
 	node: Node, drawn: Rect2, placing: GdhPlacing, found: Array[Node]
 ) -> void:
@@ -680,7 +629,6 @@ static func _drawn_around(
 			continue
 		var control: Control = child
 		var around: Rect2 = control.get_screen_transform() * Rect2(Vector2.ZERO, control.size)
-		# Two pixels either way, for rounding bounds to whole pixels on both sides.
 		if around.grow(2.0).encloses(drawn):
 			found.append(control)
 
@@ -714,8 +662,6 @@ static func _made(parts: Array, made_by: Dictionary) -> Node:
 	return null
 
 
-## Text elements with bounds and no name. The window's announcement element has none and is left
-## out.
 static func _unnamed_text(element: Dictionary) -> int:
 	var total: int = 0
 	if (
@@ -732,9 +678,6 @@ static func _unnamed_text(element: Dictionary) -> int:
 	return total
 
 
-## When a client started at [param began_at] is stopped, in ticks: [constant START_MS] after it
-## began while UI Automation loads, and once loaded, [constant SETTLE_MS] a window plus
-## [constant WALK_SLACK_MS].
 static func _deadline(began_at: int, loaded_at: int, windows: int) -> int:
 	if loaded_at < 0:
 		return began_at + START_MS
@@ -751,8 +694,6 @@ static func _marks(progress: String) -> Array:
 	return marks
 
 
-## How far a client got by the marks in [param progress], for a caller whose read it stopped. Tells
-## a loaded machine from a window that never answers.
 static func _reached(progress: String, started_ms: int, stopped_ms: int) -> String:
 	var marks: Array = _marks(progress)
 	var at: Dictionary = {}
@@ -811,7 +752,6 @@ static func _reached(progress: String, started_ms: int, stopped_ms: int) -> Stri
 	return walked + ", which had been writing the answer for %d ms" % answering
 
 
-## Where the time of a client went, by the marks in [param progress]. Empty when it marked nothing.
 static func _took(progress: String, started_ms: int, done_ms: int) -> Dictionary:
 	var at: Dictionary = {}
 	for mark: Array in _marks(progress):
@@ -831,7 +771,6 @@ static func _refused(message: String) -> Dictionary:
 	return { "type": "error", "message": message }
 
 
-## Counts kept while the elements are placed, and the nodes whose elements UI Automation shows.
 class GdhPlacing:
 	extends RefCounted
 	var asked: int = 0

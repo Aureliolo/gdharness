@@ -1,8 +1,5 @@
 @tool
 extends RefCounted
-## What an unset takes a property back to, and whether the file holds a line for it to drop, as the
-## inspector's revert arrow does. A shader parameter has no default the saver compares with, so a
-## write of the default stored it and a later shader change no longer reached it.
 
 const GdhDeclared = preload("declared_values.gd")
 const GdhHeadlessCheck = preload("headless_check.gd")
@@ -21,8 +18,6 @@ static func asked(args: Dictionary) -> Array[String]:
 	return paths
 
 
-## Where [param path] is held on [param target], as [holder, name], or [null, why it cannot be
-## unset].
 static func place_of(target: Object, path: String, given: Dictionary) -> Array:
 	if given.has(path):
 		return [null, "%s is in both properties and unset." % path]
@@ -48,23 +43,18 @@ static func place_of(target: Object, path: String, given: Dictionary) -> Array:
 	if not elsewhere.is_empty():
 		return [null, elsewhere]
 	if holder is ShaderMaterial and name.begins_with("shader_parameter/"):
-		# A parameter its shader no longer declares is the one an unset is for. Only a set is
-		# refused.
 		if holder.get(name) != null:
 			return [holder, name]
 		return [null, GdhDeclared.no_uniform(holder as ShaderMaterial, name)]
 	return [null, GdhPropertyValues.no_property(holder, name)]
 
 
-## What [param name] on [param resource] holds once no line sets it. A shader parameter has nothing,
-## which the material reads as the shader's default.
 static func resource_default(resource: Object, name: String) -> Variant:
 	if resource is ShaderMaterial and name.begins_with("shader_parameter/"):
 		return null
 	return GdhHeadlessCheck.default_of(resource, name)
 
 
-## A Theme refuses an empty type variation base, so a base is taken out as the engine clears one.
 static func take_back(holder: Object, name: String, value: Variant) -> void:
 	var parts: PackedStringArray = name.split("/")
 	if holder is Theme and parts.size() == 2 and parts[1] == "base_type":
@@ -79,8 +69,6 @@ static func lines_for(text: String, resource: Resource, main: Resource) -> Dicti
 	return GdhHeadlessCheck.entries_of(section)
 
 
-## Whether [param name] has a line in [param resource]'s part of the file. A binary file is not read
-## and holds a line for every value away from its default.
 static func resource_stores(
 	file_path: String, resource: Resource, main: Resource, name: String
 ) -> bool:
@@ -98,8 +86,6 @@ static func resource_lines(file_path: String, resource: Resource, main: Resource
 	return names
 
 
-## The refusal for unsetting a name no line of the file sets, naming the lines held in
-## [param stored].
 static func not_stored(path: String, name: String, file_path: String, stored: Array) -> String:
 	var said: String = "%s holds no line for %s, so there is nothing to unset." % [file_path, path]
 	var prefix: String = path.left(path.length() - name.length())

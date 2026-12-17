@@ -1,8 +1,5 @@
 @tool
 extends RefCounted
-## The node paths a GDScript names in its own source: `$Path`, `%Unique`, and a string given to
-## get_node, get_node_or_null or has_node on itself. Read from tokens, so a `$` or `%` in a string
-## or comment names nothing, and a `%` after an operand is a division remainder.
 
 enum {
 	NAME,
@@ -10,20 +7,15 @@ enum {
 	MARK,
 }
 
-## The calls that take a path from the node they are called on.
 const CALLS: Array[String] = ["get_node", "get_node_or_null", "has_node"]
-## The words after which a `%` starts an operand.
 const OPERAND_AFTER: Array[String] = [
 	"return", "and", "or", "not", "in", "if", "elif", "while", "await", "match", "when", "else",
 ]
-## The marks after which a `%` starts an operand: an opening bracket, a separator or an operator.
 const OPERAND_AFTER_MARKS: String = "([{,=:;+-*/<>!&|^~%"
 const MARKS: String = "+-*/%<>=!&|^~()[]{},.:;$@?\\"
 const QUOTES: String = "\"'"
 
 
-## Each path [param source] names, as {line, path}: the line it is on, counted from 1, and the path
-## as a NodePath writes it, a unique name with its `%`.
 static func named(source: String) -> Array[Dictionary]:
 	var tokens: Array[Array] = _tokens(source)
 	var found: Array[Dictionary] = []
@@ -46,8 +38,6 @@ static func named(source: String) -> Array[Dictionary]:
 	return found
 
 
-## The path written from [param at]: a string, or names joined by `/`, each a word, `.` or `..`,
-## and any of them a unique name after a `%`. "" when nothing there is a path.
 static func _path_from(tokens: Array[Array], at: int) -> String:
 	if at < tokens.size() and tokens[at][0] == STRING:
 		return str(tokens[at][1])
@@ -64,8 +54,6 @@ static func _path_from(tokens: Array[Array], at: int) -> String:
 	return "/".join(parts)
 
 
-## The name of a path at [param at], as [its text, where the next token is], or [] when there is
-## none.
 static func _part_at(tokens: Array[Array], at: int) -> Array:
 	var unique: String = ""
 	if at < tokens.size() and _is_mark(tokens[at], "%"):
@@ -81,7 +69,6 @@ static func _part_at(tokens: Array[Array], at: int) -> Array:
 	return []
 
 
-## Whether the `%` at [param at] begins an operand, where after one it is a division's remainder.
 static func _starts_operand(tokens: Array[Array], at: int) -> bool:
 	if at == 0:
 		return true
@@ -91,7 +78,6 @@ static func _starts_operand(tokens: Array[Array], at: int) -> bool:
 	return before[0] == NAME and OPERAND_AFTER.has(str(before[1]))
 
 
-## Whether the call named at [param at] is made on the script's own node: bare, or on `self`.
 static func _on_itself(tokens: Array[Array], at: int) -> bool:
 	if at == 0 or not _is_mark(tokens[at - 1], "."):
 		return true
@@ -102,8 +88,6 @@ static func _is_mark(token: Array, mark: String, other: String = "") -> bool:
 	return token[0] == MARK and (token[1] == mark or (not other.is_empty() and token[1] == other))
 
 
-## [param source] as [kind, text, line] tokens, without comments or blank space. A string's text is
-## what is between its quotes, as written.
 static func _tokens(source: String) -> Array[Array]:
 	var tokens: Array[Array] = []
 	var line: int = 1
@@ -142,8 +126,6 @@ static func _tokens(source: String) -> Array[Array]:
 	return tokens
 
 
-## The string whose opening quote is at [param at], as [between quotes, where it ends]. A backslash
-## keeps the next character inside the string, raw or not, as the tokenizer reads it.
 static func _string(source: String, at: int) -> Array:
 	var quote: String = source[at]
 	var closing: String = quote.repeat(3) if source.substr(at, 3) == quote.repeat(3) else quote
