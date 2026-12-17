@@ -1,20 +1,14 @@
-/**
- * What a suite passed on, kept per share of it: the cases and rows one engine ran. A suite dealt over several
- * engines is kept whole once its shares cover every case, so a run cut before its last engine ends still keeps the rest.
- */
 
 import { isRecord, isStringList } from './records.js';
 import { EVERY_FILE, type PassedSuite } from './suite-inputs.js';
 import type { HandedSuite } from './suite-judge.js';
 import type { DeclaredSuite } from './suite-plan.js';
 
-/** The rows of one case an engine printed. `rest` marks the engine that took every row no other was dealt. */
 interface KeptRows {
   readonly rows: readonly number[];
   readonly rest: boolean;
 }
 
-/** The whole cases one engine ran and passed, and the rows of each case dealt by rows. */
 export interface PassedShare extends PassedSuite {
   readonly cases: readonly string[];
   readonly rows?: Readonly<Record<string, KeptRows>>;
@@ -64,7 +58,6 @@ function shareOf(value: unknown): PassedShare[] {
   return [{ ...passed, cases, ...(Object.keys(rows).length > 0 ? { rows } : {}) }];
 }
 
-/** Each suite's entry from suite-passed.json. An entry with only `print` and `inputs` is a suite kept whole. */
 export function parseKept(parsed: unknown): Record<string, KeptEntry> {
   const kept: Record<string, KeptEntry> = {};
   for (const [path, entry] of Object.entries(isRecord(parsed) ? parsed : {})) {
@@ -85,7 +78,6 @@ export function keptJson(entry: KeptEntry): Record<string, unknown> {
   return { ...entry.whole, ...(entry.shares.length > 0 ? { shares: entry.shares } : {}) };
 }
 
-/** The inputs of several loads as one list, which is every file as soon as any load was. */
 export function keptInputs(loaded: Iterable<string>): string[] {
   const all = new Set(loaded);
   return all.has(EVERY_FILE) ? [EVERY_FILE] : [...all].toSorted();
@@ -119,7 +111,6 @@ function coverOf(shares: readonly PassedShare[]): Map<string, Cover> {
   return cover;
 }
 
-/** The engine taking the rows dealt nowhere else ran the rest, so the rows held then run from 0 up without a gap. */
 function complete(cover: Cover | undefined): boolean {
   if (cover === undefined) {
     return false;
@@ -129,10 +120,6 @@ function complete(cover: Cover | undefined): boolean {
   );
 }
 
-/**
- * [param suite] as what [param shares] leave to run: the cases not kept whole, and the rows kept of those dealt by rows.
- * Null when they keep every case.
- */
 export function leftOf(suite: DeclaredSuite, shares: readonly PassedShare[]): DeclaredSuite | null {
   const cover = coverOf(shares);
   const cases = suite.cases.filter((func) => !complete(cover.get(func)));
@@ -149,7 +136,6 @@ export function leftOf(suite: DeclaredSuite, shares: readonly PassedShare[]): De
   return { ...suite, cases, ...(Object.keys(keptRows).length > 0 ? { keptRows } : {}) };
 }
 
-/** What a share holds again, case by case: whole cases, and for the rest which rows and whether it takes the rest. */
 interface Claim {
   readonly whole: ReadonlySet<string>;
   readonly rows: ReadonlyMap<string, { readonly has: (row: number) => boolean; readonly rest: boolean }>;
@@ -167,7 +153,6 @@ function claimOf(share: PassedShare): Claim {
   };
 }
 
-/** What an engine was handed. One taking the rest holds every row but the ones left to others. */
 function handedClaim(handed: HandedSuite): Claim {
   const whole = new Set<string>();
   const rows = new Map<string, { readonly has: (row: number) => boolean; readonly rest: boolean }>();
@@ -184,7 +169,6 @@ function handedClaim(handed: HandedSuite): Claim {
   return { whole, rows };
 }
 
-/** The rows of [param held] a share holding [param claim] takes: its rows, and the rest when both hold it. */
 function rowsWithout(func: string, held: KeptRows, claim: Claim): KeptRows | null {
   if (claim.whole.has(func)) {
     return null;
@@ -198,7 +182,6 @@ function rowsWithout(func: string, held: KeptRows, claim: Claim): KeptRows | nul
   return left.length > 0 || rest ? { rows: left, rest } : null;
 }
 
-/** [param old] without what [param claim] holds again: a whole case takes the case, rows take those rows. */
 function without(old: PassedShare, claim: Claim): PassedShare | null {
   const cases = old.cases.filter((func) => !claim.whole.has(func) && !claim.rows.has(func));
   const rows = Object.fromEntries(
@@ -213,10 +196,6 @@ function without(old: PassedShare, claim: Claim): PassedShare | null {
   return { ...old, cases, ...(Object.keys(rows).length > 0 ? { rows } : {}) };
 }
 
-/**
- * What one engine ran and passed of [param handed]: [param ran] is what it printed, which for a case dealt by rows
- * decides the rows kept, since the engine taking the rest is dealt no list of its own.
- */
 export function shareRan(
   handed: HandedSuite,
   ran: readonly { readonly func: string; readonly row: number | null }[],
@@ -240,10 +219,6 @@ export function shareRan(
   return { ...passed, cases, ...(Object.keys(rows).length > 0 ? { rows } : {}) };
 }
 
-/**
- * [param entry] after [param share] passed: a share of an older run forgotten when its inputs changed, or
- * where [param share] holds the same again, and the whole suite kept once the shares cover [param declared].
- */
 export function withShare(
   entry: KeptEntry | undefined,
   share: PassedShare,
@@ -262,7 +237,6 @@ export function withShare(
   return { ...(entry?.whole === undefined ? {} : { whole: entry.whole }), shares };
 }
 
-/** [param entry] after the share [param handed] failed or went unrecorded: no whole keeping, and nothing kept of what it held. */
 export function withoutShare(entry: KeptEntry | undefined, handed: HandedSuite): KeptEntry | undefined {
   const claim = handedClaim(handed);
   const shares = (entry?.shares ?? []).flatMap((one) => without(one, claim) ?? []);
