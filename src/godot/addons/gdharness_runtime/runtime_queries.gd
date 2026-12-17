@@ -1,7 +1,4 @@
 extends RefCounted
-## What the server asks about the running tree: its shape, one node, the nodes matching a
-## question, where one is on screen, a property's value, the metrics. What it changes, a property
-## written or a method called, is in runtime_changes.gd.
 
 const GdhCallErrors = preload("call_errors.gd")
 const GdhFrames = preload("runtime_frames.gd")
@@ -11,17 +8,9 @@ const GdhSays = preload("runtime_says.gd")
 const GdhScreen = preload("runtime_screen.gd")
 const GdhValues = preload("runtime_values.gd")
 const GdhWords = preload("runtime_words.gd")
-## The most nodes one find answers with by default: far short of the tree dump a query exists to
-## avoid.
 const FIND_LIMIT: int = 100
-## What a find can be narrowed by and refuses to answer without. Named once so the refusal lists the
-## set the walk reads.
 const FILTERS: PackedStringArray = ["class", "script", "name", "group", "says"]
-## The most lines one read answers with by default. A screen is a few dozen, and a thousand is a
-## tree pointed at by mistake.
 const READ_LIMIT: int = 500
-## The most either can be asked for. A limit above it is refused rather than cut to it, so a caller
-## told to raise a limit never finds it unchanged.
 const LIMIT_CEILING: int = 5000
 
 var _host: Node
@@ -29,17 +18,12 @@ var _values: GdhValues
 var _frames: GdhFrames
 
 
-## The host is the autoload, through which the tree is reached: it is not in the tree when the
-## modules are built. [param frames] times the frames since the runtime's first.
 func _init(host: Node, values: GdhValues, frames: GdhFrames) -> void:
 	_host = host
 	_values = values
 	_frames = frames
 
 
-## The tree under a node, to a depth, with every stored property on each node when asked for all, or
-## the named ones when a list is given. The list is the common shape: all properties of one form row
-## answered tens of thousands of characters.
 func get_tree(params: Dictionary) -> Dictionary:
 	var root_path: String = str(params.get("root", "/root"))
 	var max_depth: int = GdhRead.as_int(params.get("depth", 3), 3)
@@ -57,7 +41,6 @@ func get_tree(params: Dictionary) -> Dictionary:
 		return reached
 	var root: Node = reached["node"]
 
-	# The tree does not say which scene is showing when a first scene hands over to another.
 	var scene: Node = _host.get_tree().current_scene
 	var showing: Variant = null
 	if scene != null:
@@ -69,9 +52,6 @@ func get_tree(params: Dictionary) -> Dictionary:
 	}
 
 
-## Nodes matching every filter given, as paths. `class` takes native or script classes, `name` a
-## glob or several split by `|`, `says` the words on a node. `property` reads a value off each
-## match. `include_hidden` false counts what it left out.
 func find_nodes(params: Dictionary) -> Dictionary:
 	var find: GdhFind = GdhFind.new(params)
 	var refused: Dictionary = _find_refusal(find)
@@ -105,24 +85,17 @@ func _find_refusal(find: GdhFind) -> Dictionary:
 	return {}
 
 
-## Walks the tree under [param root] breadth-first into [param find], recording each match and the
-## near misses its answer says something about.
 func _walk_find(root: Node, find: GdhFind) -> void:
 	var pending: Array[Node] = [root]
 	while not pending.is_empty():
 		var node: Node = pending.pop_front()
 		if _tally(node, find):
 			break
-		# Internal children included: a ConfirmationDialog builds its Yes and No as internal nodes
-		# and a ScrollContainer its bars, so a find for every Button would miss what a player is
-		# asked to press. They appear only when asked for, so a filtered query pays nothing.
 		var children: Array[Node] = node.get_children(true)
 		for index: int in range(children.size() - 1, -1, -1):
 			pending.push_front(children[index])
 
 
-## Counts [param node] into [param find] as a match, a near miss or neither. True when the limit
-## is reached and the walk is over.
 func _tally(node: Node, find: GdhFind) -> bool:
 	var rest: bool = _matches_apart_from_name(node, find.wanted)
 	if rest and _named(node, find.names):
@@ -144,8 +117,6 @@ func _tally(node: Node, find: GdhFind) -> bool:
 	return false
 
 
-## Records [param node], which matches every filter, as found or as left out, and answers whether
-## the limit stopped the walk.
 func _tally_match(node: Node, find: GdhFind) -> bool:
 	if not find.include_hidden and not shown(node):
 		find.hidden += 1
@@ -177,12 +148,7 @@ func _find_answer(find: GdhFind) -> Dictionary:
 	return answer
 
 
-## Marks each match drawn under another match saying the same words, with `copyOf`, and answers
-## the note on it, or "" when there is none. [param answer] gets `distinct` then.
 func _copies_note(find: GdhFind, answer: Dictionary) -> String:
-	# Each still listed, since a caller may mean one of them, and marked, so a sign drawn as a
-	# label and outline copies is not read as four. The outermost match it copies, since a find
-	# under one copy has left the label outside it.
 	var found: Array[Dictionary] = find.found
 	var copies: int = 0
 	for index: int in range(find.found_nodes.size()):
@@ -212,10 +178,7 @@ func _copies_note(find: GdhFind, answer: Dictionary) -> String:
 	)
 
 
-## The note on a find that matched nothing where a name read as a glob would have.
 func _near_name_note(find: GdhFind) -> String:
-	# Nothing found cannot be told from the wrong question, and a name without a wildcard is how
-	# an agent writes "contains". Said only when it changes the answer.
 	if not find.found.is_empty() or find.nearly + find.nearly_hidden == 0:
 		return ""
 	var named_near: int = find.nearly if find.nearly > 0 else find.nearly_hidden
@@ -242,7 +205,6 @@ func _near_name_note(find: GdhFind) -> String:
 	)
 
 
-## The note on a find that matched nothing where its words widened to a glob would have.
 func _near_says_note(find: GdhFind) -> String:
 	if not find.found.is_empty() or find.nearly_said + find.nearly_said_hidden == 0:
 		return ""
@@ -262,12 +224,8 @@ func _near_says_note(find: GdhFind) -> String:
 	)
 
 
-## The notes on matches the filter took out, which also put `hidden` and `out_of_view` in
-## [param answer].
 func _left_out_notes(find: GdhFind, answer: Dictionary) -> Array[String]:
 	var notes: Array[String] = []
-	# How many the filter took out, so a short answer is not read as a small screen. Left out
-	# when nothing was hidden.
 	if find.hidden > 0:
 		answer["hidden"] = find.hidden
 		notes.append(
@@ -290,9 +248,6 @@ func _left_out_notes(find: GdhFind, answer: Dictionary) -> Array[String]:
 	return notes
 
 
-## Whether the player can see [param node], by the rule the engine draws by. Visibility comes down
-## through CanvasItem parents only, so a Label under a plain Node under a hidden panel is shown
-## (4.7.2). A hidden layer or window hides all it draws, which that rule leaves out.
 static func shown(node: Node) -> bool:
 	var item: CanvasItem = node as CanvasItem
 	if item != null:
@@ -306,14 +261,10 @@ static func shown(node: Node) -> bool:
 	var window: Window = node as Window
 	if window != null:
 		return window.visible and _in_shown_windows(window.get_parent())
-	# A node that draws nothing is shown when what it sits in is.
 	var parent: Node = node.get_parent()
 	return parent == null or shown(parent)
 
 
-## Whether the player can read [param node]: [method shown], and drawn inside its viewport and every
-## ScrollContainer holding it. A click by words asks [method shown] alone, since it scrolls what it
-## presses into view.
 static func readable(node: Node) -> bool:
 	return shown(node) and GdhScreen.in_view(node)
 
@@ -340,15 +291,11 @@ static func _in_shown_windows(node: Node) -> bool:
 	return true
 
 
-## One match, with the named property when one was named. `has_property` rides beside the value,
-## since a node without it and a node holding null differ. A find cannot refuse for one class
-## lacking it, as the `property` op does, because it matches nodes of several classes on purpose.
 func _found(node: Node, wanted_property: String) -> Dictionary:
 	var entry: Dictionary = _serialize_node(node, false)
 	if wanted_property.is_empty():
 		return entry
 	entry["property"] = wanted_property
-	# The errors this match's steps make are this match's answer, not the request's.
 	var made: GdhCallErrors.GdhCollected = GdhCallErrors.GdhCollected.new()
 	var before: GdhCallErrors.GdhCollected = GdhCallErrors.bind(made)
 	_read_found(entry, node, wanted_property)
@@ -358,9 +305,6 @@ func _found(node: Node, wanted_property: String) -> Dictionary:
 
 
 func _read_found(entry: Dictionary, node: Node, wanted_property: String) -> void:
-	# Through a path as well, for the reason [method GdhPaths.walk_to] gives. A step that is not
-	# there reads as not having the property, not as a refusal, since a find matches several
-	# classes on purpose.
 	var reached: Dictionary = GdhPaths.walk_to(node, str(entry["path"]), wanted_property)
 	if reached.has("message"):
 		entry["has_property"] = false
@@ -373,7 +317,6 @@ func _read_found(entry: Dictionary, node: Node, wanted_property: String) -> void
 		entry["value"] = _values.serialize(GdhPaths.read_under(holder, named))
 
 
-## Whether the caller named anything to match on, since a find with no filter is the whole tree.
 static func _anything_asked(wanted: Dictionary[String, String]) -> bool:
 	for filter: String in wanted:
 		if not wanted[filter].is_empty():
@@ -381,7 +324,6 @@ static func _anything_asked(wanted: Dictionary[String, String]) -> bool:
 	return false
 
 
-## None matches everything, which makes leaving a filter out the same as not having one.
 static func _named(node: Node, names: Array[String]) -> bool:
 	if names.is_empty():
 		return true
@@ -399,13 +341,9 @@ static func _contains_any(called: String, words: Array[String]) -> bool:
 	return false
 
 
-## Every filter but the name, so a find that came back empty can say how many nodes the name was
-## the only thing standing between it and.
 func _matches_apart_from_name(node: Node, wanted: Dictionary[String, String]) -> bool:
 	if not wanted["group"].is_empty() and not node.is_in_group(wanted["group"]):
 		return false
-	# What this node says, not everything under it: a row is found by the label in it, and the
-	# path answered is that label's, not the screen's.
 	if not wanted["says"].is_empty() and not GdhSays.says(node, wanted["says"]):
 		return false
 	var script: Variant = node.get_script()
@@ -424,9 +362,6 @@ func _matches_apart_from_name(node: Node, wanted: Dictionary[String, String]) ->
 	return true
 
 
-## Whether [param attached] is the script class [param wanted], as a typed `is` reads it: its own
-## class_name or one it extends at any distance. The class_name alone missed `Card` over scripts
-## extending it two steps down, while `is_class` reaches every native subclass.
 static func _script_is(attached: Script, wanted: String) -> bool:
 	var walk: Script = attached
 	while walk != null:
@@ -436,9 +371,6 @@ static func _script_is(attached: Script, wanted: String) -> bool:
 	return false
 
 
-## Every line of text under a node, in reading order. A hidden node and everything under it is left
-## out, since a panel keeps its empty state beside its rows. [param include_hidden] asks for the
-## lot. [param limit] keeps the first lines, and `omitted` counts the rest.
 func read_text(params: Dictionary) -> Dictionary:
 	var root_path: String = str(params.get("root", "/root"))
 	var include_hidden: bool = GdhRead.as_bool(params.get("include_hidden", false))
@@ -454,8 +386,6 @@ func read_text(params: Dictionary) -> Dictionary:
 		return reached
 	var root: Node = reached["node"]
 
-	# The rest of the subtree is walked and counted rather than stopped at: a bare `truncated:
-	# true` was read as a footnote, and a number is what sends somebody back.
 	var lines: Array[String] = []
 	var tally: Dictionary[String, int] = { "omitted": 0, "out_of_view": 0, "copies": 0 }
 	_read_into(root, include_hidden, limit, lines, tally)
@@ -506,16 +436,11 @@ func read_text(params: Dictionary) -> Dictionary:
 	return answer
 
 
-## Walks [param node] depth first, the order a person reads, internal children included: a SpinBox's
-## field is a LineEdit left out of get_children(). Fills [param into] up to [param most] lines and
-## counts the rest in [param tally]. Each node is asked, not cut at the first hidden one.
 func _read_into(
 	node: Node, include_hidden: bool, most: int, into: Array[String], tally: Dictionary[String, int]
 ) -> void:
 	if include_hidden or shown(node):
 		var said: Array[String] = GdhWords.lines_said_by(node)
-		# A copy drawn under the words it copies, as an outline or a glow is, reads once. Only
-		# while what it copies is itself read.
 		var original: Node = GdhWords.copied_from(node) if not said.is_empty() else null
 		if original != null and (include_hidden or readable(original)):
 			tally["copies"] += said.size()
@@ -531,9 +456,6 @@ func _read_into(
 		_read_into(child, include_hidden, most, into, tally)
 
 
-## Where a node is on screen: a Control's rectangle, a Node2D's position, or where a 3D node is
-## drawn, in canvas coordinates and in window pixels, which differ whenever the project stretches
-## its viewport.
 func get_rect(params: Dictionary) -> Dictionary:
 	var node_path: String = str(params.get("path", ""))
 	if node_path.is_empty():
@@ -544,8 +466,6 @@ func get_rect(params: Dictionary) -> Dictionary:
 		return standing
 	var node: Node = standing["node"]
 
-	# In the window's pixels, which is what a mouse event names, through every embedded window
-	# and SubViewport: the viewport's own transform alone lost a dialog's offset.
 	if node is Control:
 		var control: Control = node
 		var canvas_rect: Rect2 = control.get_global_rect()
@@ -563,7 +483,6 @@ func get_rect(params: Dictionary) -> Dictionary:
 				)
 			),
 		}
-		# Visible and in view read as clickable for a button under a dialog covering the screen.
 		# Loaded here, since runtime_targets preloads this script.
 		if answer["visible"] and answer["in_view"]:
 			var own: Script = get_script()
@@ -602,8 +521,6 @@ func get_rect(params: Dictionary) -> Dictionary:
 	}
 
 
-## The rectangle a 2D node's own geometry takes up, as the one entry of the list, or empty for a
-## node with none: a sprite's texture, a collision shape, the points of a polygon or a line.
 static func _drawn_rect(item: Node2D) -> Array[Rect2]:
 	var drawn: Array[Rect2] = []
 	var sprite: Sprite2D = item as Sprite2D
@@ -637,9 +554,6 @@ static func _drawn_rect(item: Node2D) -> Array[Rect2]:
 	return drawn
 
 
-## Where a 3D node is in the frame drawing it: the point to aim at and the rectangle its geometry
-## covers, in canvas coordinates and window pixels. The camera is named in the answer, since a game
-## with two cameras has two answers.
 func _in_the_frame(node_path: String, item: Node3D) -> Dictionary:
 	var found: Dictionary = in_frame(item)
 	if found.is_empty():
@@ -670,9 +584,6 @@ func _in_the_frame(node_path: String, item: Node3D) -> Dictionary:
 	return answer
 
 
-## What aiming at a 3D node needs: the camera, the aim point and the covered rectangle, or empty
-## without a camera. The aim is the middle of what the node draws, not its origin, which is under a
-## character's feet. Keys are absent, not null, when nothing is drawn.
 static func in_frame(item: Node3D) -> Dictionary:
 	var viewport: Viewport = item.get_viewport()
 	if viewport == null:
@@ -695,9 +606,6 @@ static func in_frame(item: Node3D) -> Dictionary:
 	return found
 
 
-## The rectangle [param box] covers on screen, under `rect`, or nothing when any corner is behind
-## the camera, since [method Camera3D.unproject_position] mirrors those back into view. All eight
-## corners, since a box in space is not a box in the frame.
 static func _around(box: AABB, camera: Camera3D) -> Dictionary:
 	var seen: Rect2 = Rect2()
 	for index: int in 8:
@@ -709,9 +617,6 @@ static func _around(box: AABB, camera: Camera3D) -> Dictionary:
 	return { "rect": seen }
 
 
-## The box everything drawn under [param item] fits in, in world space, or one with no size when
-## nothing draws. Walked rather than asked of [param item], since the named node moves while the
-## mesh hanging off it is what is on screen.
 static func drawn_box(item: Node3D) -> AABB:
 	var merged: AABB = AABB()
 	var found: bool = false
@@ -750,8 +655,6 @@ func get_property(params: Dictionary) -> Dictionary:
 
 	var holder: Variant = reached["holder"]
 	var named: String = reached["name"]
-	# Asked of the holder rather than read and compared to null, because a property the holder
-	# does not have and a property that is null both read as null.
 	if not GdhPaths.can_read(holder, named):
 		return {
 			"type": "error",
@@ -766,7 +669,6 @@ func get_property(params: Dictionary) -> Dictionary:
 	}
 
 
-## Whether the frame waits for the display, which sets its floor however little the game does.
 static func _vsync() -> String:
 	if DisplayServer.get_name() == "headless":
 		return "none, headless"
@@ -789,7 +691,6 @@ func get_metrics(params: Dictionary) -> Dictionary:
 	for one: int in _frames.usec:
 		total_usec += one
 		slowest_usec = maxi(slowest_usec, one)
-	# Null rather than zero before a frame has been timed: no frame took no time.
 	var steps: int = 0
 	for one: int in _frames.physics:
 		steps += one
@@ -826,7 +727,6 @@ func get_metrics(params: Dictionary) -> Dictionary:
 		"render_total_primitives":
 		Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
 		"render_total_draw_calls":
-		# The GPU's half of the game's memory in bytes, which memory_static does not count.
 		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 		"render_video_mem_used": Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED),
 		"render_texture_mem_used": Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED),
@@ -836,7 +736,6 @@ func get_metrics(params: Dictionary) -> Dictionary:
 	if metrics.is_empty():
 		return { "type": "metrics", "data": all }
 
-	# A caller that names metrics gets only those, and hears about a name that is not one.
 	var unknown: Array[String] = []
 	var selected: Dictionary = {}
 	for metric: Variant in metrics:
@@ -866,17 +765,12 @@ func _serialize_node_tree(
 
 	if depth < max_depth:
 		var children: Array = []
-		# Internal ones too, for the reason `find` takes them: a tree that says "no
-		# children" over a ConfirmationDialog holding Yes and No is wrong. `depth` keeps the
-		# answer a size worth reading.
 		for child: Node in node.get_children(true):
 			children.append(
 				_serialize_node_tree(child, depth + 1, max_depth, include_properties, named)
 			)
 		result["children"] = children
 	else:
-		# Below the depth asked for, said rather than left out: a container with nothing
-		# under it read as empty.
 		var below: int = node.get_child_count(true)
 		if below > 0:
 			result["children_not_shown"] = below
@@ -884,8 +778,6 @@ func _serialize_node_tree(
 	return result
 
 
-## The named properties a node has, read as a find reads its one, through a colon path. A name the
-## node lacks is left out rather than answered null, since a tree holds nodes of every class.
 func _named_properties_of(node: Node, path: String, named: Array[String]) -> Dictionary:
 	var properties: Dictionary = {}
 	for wanted: String in named:
@@ -911,8 +803,6 @@ func _serialize_node(node: Node, include_properties: bool) -> Dictionary:
 
 	if include_properties:
 		var properties: Dictionary = {}
-		# A script's own variables as well as what the node stores: a plain `var health` is
-		# not stored.
 		for prop: Dictionary in node.get_property_list():
 			if prop["usage"] & (PROPERTY_USAGE_STORAGE | PROPERTY_USAGE_SCRIPT_VARIABLE):
 				var property_name: String = prop["name"]
@@ -923,7 +813,6 @@ func _serialize_node(node: Node, include_properties: bool) -> Dictionary:
 	return result
 
 
-## What a find asks for, and what its walk counted for the answer.
 class GdhFind:
 	extends RefCounted
 
@@ -932,14 +821,8 @@ class GdhFind:
 	var wanted_property: String
 	var include_hidden: bool
 	var limit: int
-	## The names split once rather than for each node the walk passes.
 	var names: Array[String]
-	## Counted while the tree is walked: how many nodes this find would have matched had the
-	## name been read as a glob.
 	var plain_names: Array[String] = []
-	## The same for the words: a glob matches the whole text, so a prefix written by habit,
-	## "Taken together*", missed a sentence with those words in the middle, which read as the
-	## words not being on screen.
 	var widened_says: String
 	var widened: Dictionary[String, String] = {}
 	var found: Array[Dictionary] = []
@@ -947,8 +830,6 @@ class GdhFind:
 	var truncated: bool = false
 	var nearly: int = 0
 	var nearly_said: int = 0
-	## The near misses the same find would leave out as hidden, kept apart: counting them in the
-	## note named a query that found none of them.
 	var nearly_hidden: int = 0
 	var nearly_said_hidden: int = 0
 	var hidden: int = 0

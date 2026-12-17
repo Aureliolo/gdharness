@@ -1,5 +1,4 @@
 extends RefCounted
-## Which control a click means when it names the control by the words on it rather than by path.
 
 const GdhItems = preload("runtime_items.gd")
 const GdhQueries = preload("runtime_queries.gd")
@@ -17,18 +16,12 @@ const PROCESS_MODES: Dictionary[int, String] = {
 	Node.PROCESS_MODE_ALWAYS: "ALWAYS",
 	Node.PROCESS_MODE_DISABLED: "DISABLED",
 }
-## The viewport size a game started without a window gets, whatever the project says, and the usual
-## reason a control is out of reach.
 const HEADLESS_VIEWPORT: Vector2 = Vector2(64, 64)
-## What a match's rank is made of, one bit each, the highest deciding first.
 const TAKES_POINTER: int = 4
 const ENABLED_BUTTON: int = 2
 const WHOLE: int = 1
 
 
-## The control a click by [param wanted] words presses, as {"path", "found"} or a {"type",
-## "message"} refusal. A match inside a button presses the button. Ties at the best rank are
-## refused, each named by the [param which] that picks it.
 static func control_saying(
 	root: Node, root_path: String, wanted: String, which: Variant
 ) -> Dictionary:
@@ -82,8 +75,6 @@ static func _collect_match(node: Node, wanted: String, said: GdhSayings) -> void
 
 
 static func _collect_items(node: Node, wanted: String, said: GdhSayings) -> void:
-	# Each item a match of its own, so one tab's words match as a whole and the index picks between
-	# two items saying them.
 	var drawing: Control = node
 	for entry: Dictionary in GdhWords.items_of(drawing):
 		var words: String = entry["says"]
@@ -96,8 +87,6 @@ static func _collect_items(node: Node, wanted: String, said: GdhSayings) -> void
 		said.exact.append(whole)
 		said.inside.append(not whole and _inside_a_word(words, wanted))
 		said.items.append(entry["item"])
-		# An item drawn nowhere yet, scrolled out of its list, is judged at the list's
-		# middle, which is where the click scrolls it towards.
 		said.aims.append(
 			(
 				drawing.size * 0.5
@@ -107,8 +96,6 @@ static func _collect_items(node: Node, wanted: String, said: GdhSayings) -> void
 		)
 
 
-## Files [param node], which says the words, under the control a click on it presses. Two controls
-## pressed through the same one are one match, kept as the better.
 static func _collect_control(node: Node, wanted: String, said: GdhSayings) -> void:
 	var control: Control = node
 	var target: Control = _pressed_through(control)
@@ -153,8 +140,6 @@ static func _arrange_open(said: GdhSayings) -> void:
 	var matched: Array[Control] = said.matched
 	var exact: Array[bool] = said.exact
 	var inside: Array[bool] = said.inside
-	# Stable, so matches of one rank keep their drawn order. Words only inside longer words come
-	# after everything else, or a card is pressed over a control saying exactly the words.
 	said.open.sort_custom(
 		func(a: int, b: int) -> bool:
 			if inside[a] != inside[b]:
@@ -216,7 +201,6 @@ static func _unclear_refusal(said: GdhSayings, wanted: String, which: Variant) -
 static func _index_refusal(
 	said: GdhSayings, wanted: String, which: Variant, index: int
 ) -> Dictionary:
-	# A number arrives from JSON as a float, so 5 would be quoted back as 5.0.
 	var given: String = str(index) if index >= 0 else str(which)
 	var among: String = (
 		'the only match on screen%s saying "%s" is index 0' % [said.under, wanted]
@@ -233,7 +217,6 @@ static func _index_refusal(
 	}
 
 
-## Each stand-in is pressed only when asked for by index.
 static func _stand_in_refusal(
 	said: GdhSayings, wanted: String, which: Variant, index: int
 ) -> Dictionary:
@@ -292,8 +275,6 @@ static func _stand_in_refusal(
 				]
 			),
 		}
-	# Words in a sentence on a control that lets the pointer through: the press lands on whatever is
-	# under it, which the words do not name.
 	if (
 		not said.wholes[index]
 		and target.get_mouse_filter_with_override() == Control.MOUSE_FILTER_IGNORE
@@ -320,15 +301,9 @@ static func _stand_in_refusal(
 	return {}
 
 
-## The controls saying exactly the words that the match at [param index] stands in for, as
-## `{"nodes", "as"}`: where each is and why a click would not go there.
 static func _exact_elsewhere(said: GdhSayings, index: int) -> Dictionary:
-	# A match saying the words as part of more, while another control says exactly them, is a
-	# stand-in for that one. Pressed only when asked for by index.
 	var nodes: Array[Node] = said.exact_out_of_reach.duplicate()
 	var as_what: Array[String] = said.out_of_reach_as.duplicate()
-	# On screen only when it takes clicks itself: a heading saying exactly "Onward" beside a button
-	# saying "Onward now" is not what a click on "Onward" is for.
 	for other: int in said.targets.size():
 		var taking: bool = (
 			said.targets[other].get_mouse_filter_with_override() != Control.MOUSE_FILTER_IGNORE
@@ -363,9 +338,6 @@ static func _chosen(said: GdhSayings, wanted: String, which: Variant, index: int
 	return answer
 
 
-## How good a match [param target] is for a click: a reachable control, then an enabled button,
-## then the whole of its words over a part. A disabled button ranks as no button, since a click on
-## it presses nothing and would tie with an enabled one saying the same words.
 static func _rank(target: Control, whole: bool) -> int:
 	var button: BaseButton = target as BaseButton
 	var reached: bool = pointer_turned_off_by(target) == null
@@ -376,9 +348,6 @@ static func _rank(target: Control, whole: bool) -> int:
 	)
 
 
-## The control whose `mouse_behavior_recursive` keeps the pointer from [param control], itself or
-## the nearest above, or null. Read from the engine's answer, since a control below can turn it
-## back on and the setting stops at a parent that is not a Control.
 static func pointer_turned_off_by(control: Control) -> Control:
 	if (
 		control.mouse_filter == Control.MOUSE_FILTER_IGNORE
@@ -394,9 +363,6 @@ static func pointer_turned_off_by(control: Control) -> Control:
 	return deciding
 
 
-## Whether one of [param wanted]'s alternatives is the whole of [param said], or the whole of one of
-## its lines. A card is a title over a description: run together, "GLOW" over "glows 3" said GLOW
-## only as part of more. A glob is matched against the whole text already, so its matches are whole.
 static func _says_exactly(written: String, wanted: String) -> bool:
 	var said: String = GdhSays.spaced(written)
 	for words: String in GdhSays.alternatives(wanted):
@@ -413,9 +379,6 @@ static func _says_exactly(written: String, wanted: String) -> bool:
 	return false
 
 
-## Whether [param written] has the plain words [param wanted] asks for only inside longer words,
-## never starting where a word starts: "away" in "Faraway". Words starting a longer one, "Recruit"
-## in "Recruits", and anything matched by a pattern count as said.
 static func _inside_a_word(written: String, wanted: String) -> bool:
 	var said: String = GdhSays.spaced(written).to_lower()
 	var found: bool = false
@@ -432,8 +395,6 @@ static func _inside_a_word(written: String, wanted: String) -> bool:
 	return found
 
 
-## Whether the character [param code] is part of a word: a letter, a digit or an underscore. A
-## letter is told by having a case, so scripts without one count as breaks between words.
 static func _in_a_word(code: int) -> bool:
 	var character: String = String.chr(code)
 	return (
@@ -454,14 +415,10 @@ static func _described(count: int, rank: int, wanted: String, under: String) -> 
 	return "%d %ss on screen%s say %s" % [count, what, under, how]
 
 
-## Why the matches ranked [param others] were passed over for the one ranked [param best], said of
-## one when [param one]. Worded from what the code knows, whether a control is an enabled button: a
-## card taking clicks in its own `gui_input` is not one, and calling it unpressable was a guess.
 static func _passed_over(best: int, others: Array[int], one: bool) -> String:
 	var lacking: int = 0
 	for rank: int in others:
 		var short: int = best & ~rank
-		# One the pointer cannot reach is never ranked a button, so that is the whole of why.
 		if short & TAKES_POINTER:
 			short &= ~ENABLED_BUTTON
 		lacking |= short
@@ -472,8 +429,6 @@ static func _passed_over(best: int, others: Array[int], one: bool) -> String:
 		reasons.append("is not an enabled button" if one else "are not enabled buttons")
 	if lacking & WHOLE:
 		reasons.append("says it as part of more" if one else "say it as part of more")
-	# Ranked level with the best, a match was passed over for having the words only inside longer
-	# ones.
 	if reasons.is_empty():
 		return "says it only inside a longer word" if one else "say it only inside longer words"
 	if reasons.size() == 1:
@@ -493,8 +448,6 @@ static func _offered_note(from: Node, drawn: Array[Node], areas: Array[Rect2]) -
 	return "" if words.is_empty() else ". The buttons on screen say %s" % words
 
 
-## What to add to a refusal when words matched hidden controls: a count and the first few by path
-## with what hides each. The control saying the words is rarely the node a game hides.
 static func _hidden_note(hidden: Array[Node]) -> String:
 	if hidden.is_empty():
 		return ""
@@ -520,9 +473,6 @@ static func _outside_note(outside: int, root: Node) -> String:
 	return note if window == null else note + no_window_note(window, window)
 
 
-## What to add to a refusal about a point outside the viewport when nobody gave this game a window,
-## which the rect alone does not say. Only the engine's own 64 by 64 is answered so: a game the
-## runtime started headless has the project's window size, which would not reach the control either.
 static func no_window_note(viewport: Viewport, root: Window) -> String:
 	if viewport != root or root.can_draw():
 		return ""
@@ -548,8 +498,6 @@ static func _covered_note(covered: int, cover: Node) -> String:
 	)
 
 
-## [param control], or the button holding it when it is not one itself, which is what a click on
-## its words means.
 static func _pressed_through(control: Control) -> Control:
 	var walk: Node = control
 	while walk != null and not (walk is Viewport):
@@ -565,9 +513,6 @@ static func drawn_over(target: Control) -> Node:
 	return _cover_of(target, drawn, _areas_of(drawn), target.size * 0.5)
 
 
-## Why [param node] is not visible, as a parenthesis after its path: each hiding node nearest
-## first, and what has taken its place (what a click at its centre reaches). "" when nothing on
-## the way up hides it.
 static func why_hidden(node: Node) -> String:
 	var hiding: Array[Node] = _hiding(node)
 	if hiding.is_empty():
@@ -595,8 +540,6 @@ static func why_hidden(node: Node) -> String:
 	return " (%s%s)" % [", and ".join(named), _shown_beside(beside, outermost)]
 
 
-## What a click at the centre of [param target], which is hidden, would reach instead, or null: the
-## topmost thing there that takes the pointer in any draw order, never a node holding the target.
 static func drawn_at(target: Control) -> Node:
 	var drawn: Array[Node] = _pointer_takers(target.get_tree().root)
 	var point: Vector2 = _centre_of(target)
@@ -627,8 +570,6 @@ static func _drawn_above(control: Control, other: Control) -> bool:
 	return layer > other_layer or (layer == other_layer and control.is_greater_than(other))
 
 
-## `", and A, B and C are shown beside N"` for [param beside] and the hidden node [param hidden].
-## It names three at most and counts the rest.
 static func _shown_beside(beside: Array[String], hidden: Node) -> String:
 	if beside.is_empty():
 		return ""
@@ -643,9 +584,6 @@ static func _shown_beside(beside: Array[String], hidden: Node) -> String:
 	return ", and %s and %s are shown beside %s" % [", ".join(listed), last, at]
 
 
-## The nodes whose visible is false and keeps [param node] from being drawn, nearest first. Walked
-## the way the engine inherits visibility, not by parent: an item under a plain Node is drawn from
-## its canvas layer whatever a control above that Node says.
 static func _hiding(node: Node) -> Array[Node]:
 	var hiding: Array[Node] = []
 	var at: Node = node
@@ -690,8 +628,6 @@ static func _shown(node: Node) -> bool:
 	return false
 
 
-## Everything in the tree [param root] heads that a pointer can land on: each control on screen
-## that does not let the pointer through, and each window embedded in another.
 static func _pointer_takers(root: Node) -> Array[Node]:
 	var found: Array[Node] = []
 	var pending: Array[Node] = [root]
@@ -713,8 +649,6 @@ static func _pointer_takers(root: Node) -> Array[Node]:
 	return found
 
 
-## The box each of [param drawn] takes up in its viewport, however turned or scaled. Worked out
-## once per click, since a plain word on a screen of prose matches a hundred labels.
 static func _areas_of(drawn: Array[Node]) -> Array[Rect2]:
 	var areas: Array[Rect2] = []
 	for each: Node in drawn:
@@ -729,9 +663,6 @@ static func _areas_of(drawn: Array[Node]) -> Array[Rect2]:
 	return areas
 
 
-## What a pointer at [param aim] in [param target] reaches instead of it, or null, in the engine's
-## order: an embedded window, a higher canvas layer, then later in the tree. A target its container
-## clips away is judged where the click scrolls it to.
 static func _cover_of(
 	target: Control, drawn: Array[Node], areas: Array[Rect2], aim: Vector2
 ) -> Node:
@@ -747,7 +678,6 @@ static func _cover_of(
 				return window
 			continue
 		var control: Control = other
-		# The point where this control is now, which is where the scroll will carry it to the point.
 		var before: Vector2 = point - _moved_by(control, moves)
 		if not areas[at].has_point(before):
 			continue
@@ -767,8 +697,6 @@ static func _centre_of(target: Control) -> Vector2:
 	return target.get_global_transform_with_canvas() * (target.size * 0.5)
 
 
-## How far the click moves what each ScrollContainer holding [param target] holds, to bring it into
-## view: empty when no container clips it away.
 static func _scrolls_for(target: Control) -> Dictionary[ScrollContainer, Vector2]:
 	var none: Dictionary[ScrollContainer, Vector2] = {}
 	var centre: Vector2 = _centre_of(target)
@@ -777,8 +705,6 @@ static func _scrolls_for(target: Control) -> Dictionary[ScrollContainer, Vector2
 	return _where_it_lands(target, centre)
 
 
-## How far the scrolls in [param moves] carry [param node]: the sum over the containers holding it,
-## and nothing for a container itself, which stays where it is while what it holds moves.
 static func _moved_by(node: Node, moves: Dictionary[ScrollContainer, Vector2]) -> Vector2:
 	var moved: Vector2 = Vector2.ZERO
 	for holder: ScrollContainer in moves:
@@ -787,12 +713,7 @@ static func _moved_by(node: Node, moves: Dictionary[ScrollContainer, Vector2]) -
 	return moved
 
 
-## Whether the embedded [param window] is drawn over [param point], the target's centre carried
-## out to the window's embedder. It must hold the point and, when both embed in one place, be
-## stacked above the target's window. The embedder lists windows bottom up.
 static func _window_over(target: Control, point: Vector2, window: Window) -> bool:
-	# Not passed over for holding the target in the tree: a window under an embedded window is
-	# embedded beside it, not in it. The target's own window is the step out below, never over it.
 	if window.get_parent() == null:
 		return false
 	var host: Viewport = GdhScreen.embedder_of(window)
@@ -816,14 +737,10 @@ static func _holds(control: Control, point: Vector2) -> bool:
 	# A control scaled to nothing holds no point, and inverting its transform is an engine error.
 	if is_zero_approx(placed.determinant()):
 		return false
-	# The rectangle, which is the engine's own answer unless a script overrides `_has_point`. The
-	# engine does not offer the overridden answer to scripts.
+	# The engine does not offer a script's `_has_point` override, so the rectangle is used.
 	return Rect2(Vector2.ZERO, control.size).has_point(placed.affine_inverse() * point)
 
 
-## How far each ScrollContainer holding [param target] moves what it holds once the click has
-## scrolled [param target], centred at [param point], into view: as little as puts the whole of it
-## inside each, innermost first. Only a ScrollContainer, since that is all a click scrolls.
 static func _where_it_lands(
 	target: Control, point: Vector2
 ) -> Dictionary[ScrollContainer, Vector2]:
@@ -851,9 +768,6 @@ static func _where_it_lands(
 	return moves
 
 
-## Whether a click could not reach [param aim] in [param target] however it scrolled: the point,
-## where the click would bring it, outside its viewport or the one showing that on the screen, or
-## clipped away by a container the click does not scroll.
 static func _off_screen(target: Control, aim: Vector2) -> bool:
 	var moves: Dictionary[ScrollContainer, Vector2] = _scrolls_for(target)
 	var point: Vector2 = target.get_global_transform_with_canvas() * aim + _moved_by(target, moves)
@@ -868,9 +782,6 @@ static func _off_screen(target: Control, aim: Vector2) -> bool:
 	return not viewport.get_visible_rect().has_point(there)
 
 
-## Whether a container clipping what it holds cuts [param point] off from [param control], once the
-## scrolls in [param moves] have carried each container. Only up to the viewport [param control] is
-## in: a dialog is a window, and the containers the game added it under are in another space.
 static func _clipped_away(
 	control: Control, point: Vector2, moves: Dictionary[ScrollContainer, Vector2]
 ) -> bool:
@@ -887,9 +798,6 @@ static func _clipped_away(
 	return false
 
 
-## The canvas item [param item] is drawn inside, which can clip and move it, or null where its
-## drawing starts afresh: under a CanvasLayer, a viewport or a non-canvas-item, or when top_level. A
-## clipping Control above a CanvasLayer clips nothing on the layer.
 static func _drawn_inside(item: CanvasItem) -> CanvasItem:
 	if item.top_level:
 		return null
@@ -910,8 +818,6 @@ static func _candidates(targets: Array[Control], said: Array[String]) -> String:
 	return "; ".join(named)
 
 
-## What to add to a refusal when an open menu has an item saying the words: a menu draws its items
-## rather than holding a control for each, so a click finds none while a wait finds the item.
 static func _open_menu_note(root: Node, wanted: String) -> String:
 	var pending: Array[Node] = [root]
 	while not pending.is_empty():
@@ -948,13 +854,10 @@ static func _out_of_reach_exactly(nodes: Array[Node], why: Array[String]) -> Str
 	return "%d controls say exactly that and cannot be clicked, such as %s" % [nodes.size(), first]
 
 
-## Which node's process_mode keeps [param control] from processing, and what it is. A node set to
-## inherit takes its parent's, so the one deciding can be any node above it.
 static func why_it_does_not_process(control: Control, node_path: String) -> String:
 	var deciding: Node = control
 	while deciding.process_mode == Node.PROCESS_MODE_INHERIT and deciding.get_parent() != null:
 		deciding = deciding.get_parent()
-	# The root inherits from nothing, which processes as pausable.
 	var value: int = deciding.process_mode
 	if value == Node.PROCESS_MODE_INHERIT:
 		value = Node.PROCESS_MODE_PAUSABLE
@@ -968,21 +871,12 @@ class GdhSayings:
 	extends RefCounted
 
 	var matched: Array[Control] = []
-	## The words of the control that matched, which a button pressed on a label's behalf has none
-	## of.
 	var said: Array[String] = []
 	var exact: Array[bool] = []
-	## Whether the words are only inside longer words, "away" in "Faraway".
 	var inside: Array[bool] = []
 	var hidden: Array[Node] = []
-	## Controls saying exactly the words that a click cannot reach, to say what a match that only
-	## says
-	## them as part of more stands in for.
 	var exact_out_of_reach: Array[Node] = []
 	var out_of_reach_as: Array[String] = []
-	## The item of a list control that matched, null for a whole control, and the point in the
-	## control
-	## a pointer goes to for it.
 	var items: Array = []
 	var aims: Array[Vector2] = []
 	var drawn: Array[Node] = []

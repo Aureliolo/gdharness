@@ -1,7 +1,4 @@
 extends RefCounted
-## Touchscreen events: InputEventScreenTouch and InputEventScreenDrag. A mouse_click stands in for
-## neither, since games tell a finger by event class or DEVICE_ID_EMULATION. Sent through Input, so
-## the engine makes the mouse events itself where emulate_mouse_from_touch is on.
 
 const GdhRead = preload("reading.gd")
 const GdhValues = preload("runtime_values.gd")
@@ -9,8 +6,6 @@ const GdhMouse = preload("runtime_mouse.gd")
 const EMULATE_SETTING: String = "input_devices/pointing/emulate_mouse_from_touch"
 
 var _host: Node
-# The finger the engine makes mouse events from: the first one pressed while none is, until it
-# lifts. -1 for none.
 var _emulating: int = -1
 
 
@@ -18,8 +13,6 @@ func _init(host: Node) -> void:
 	_host = host
 
 
-## Presses a finger and lifts it a frame later unless held, as inject_mouse_click does: a finger
-## left down is a touch that never ends.
 func inject_touch(params: Dictionary) -> Dictionary:
 	var root: Window = _host.get_tree().root
 	var aimed: Variant = GdhMouse.aim_of(params, root)
@@ -68,8 +61,6 @@ func inject_touch(params: Dictionary) -> Dictionary:
 	return answer
 
 
-## Drags a finger along a stroke: the touch, one drag per process frame, then the lift a frame
-## after. Each drag gets a frame of its own because the engine merges drags within one frame.
 func inject_touch_drag(params: Dictionary) -> Dictionary:
 	var root: Window = _host.get_tree().root
 	var aimed: Variant = GdhMouse.aim_of(params, root)
@@ -89,7 +80,6 @@ func inject_touch_drag(params: Dictionary) -> Dictionary:
 			"type": "error",
 			"message": "frames is %d, and it takes 1 to %d." % [frames, GdhValues.MOST_HELD],
 		}
-	# Carried once, before the touch: a finger drags across the screen, not along a node that moves.
 	var named: Array[Vector2] = stroke
 	var points: Array[Vector2] = []
 	var viewport: Viewport = root
@@ -155,9 +145,8 @@ static func _finger_of(params: Dictionary) -> Variant:
 	return index
 
 
-## Sends [param event] through Input for the game's window and pushes it into any other viewport.
-## Answers whether the engine makes a mouse event from it. [param viewport] is a Variant because a
-## touch can close its window, and a Viewport-typed parameter refuses the freed one.
+# viewport is a Variant because a touch can close its window, and a Viewport-typed
+# parameter refuses the freed one.
 func _send(viewport: Variant, event: InputEvent) -> bool:
 	if viewport != _host.get_tree().root:
 		if is_instance_valid(viewport):
