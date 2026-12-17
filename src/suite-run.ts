@@ -712,6 +712,7 @@ export async function runTestCommand(options: TestOptions, godotPath: string): P
       uncollected,
       wholeSuites,
       declared,
+      scripts,
       launch,
     });
   } finally {
@@ -732,6 +733,7 @@ interface RunContext {
   readonly uncollected: readonly string[];
   readonly wholeSuites: readonly DeclaredSuite[];
   readonly declared: CasesBySuite;
+  readonly scripts: ProjectScripts;
   readonly launch: Launch;
 }
 
@@ -792,14 +794,14 @@ function openedRun(
 
 async function runStages(context: RunContext): Promise<number> {
   const { options, launch, godotPath, state, startedAt } = context;
-  const failedImport = await importedFirst(context);
-  if (failedImport !== null) {
-    return failedImport;
+  const importing = await importedFirst(context);
+  if (importing.exit !== null) {
+    return importing.exit;
   }
-  // After the import, which writes the .import and .uid files beside what a suite loads.
-  const suitesBegan = Date.now();
-  // Read again from here: a script edited from here on is newer than suitesBegan, which keeps its pass unrecorded.
-  const loaded = new ProjectScripts(options.projectPath);
+  // The scripts are read again after an import, which writes the .import and .uid files beside what a suite loads.
+  // Without one the first read stands, dated from the run's start: a script edited from then on keeps its pass unrecorded.
+  const suitesBegan = importing.imported ? Date.now() : startedAt;
+  const loaded = importing.imported ? new ProjectScripts(options.projectPath) : context.scripts;
   const always = [
     getLocalVersion(),
     readFileSync(shippedListedRunner(), 'utf8'),
@@ -893,18 +895,20 @@ async function runStages(context: RunContext): Promise<number> {
   );
 }
 
-async function importedFirst(context: RunContext): Promise<number | null> {
+async function importedFirst(
+  context: RunContext,
+): Promise<{ readonly exit: number | null; readonly imported: boolean }> {
   const { options, launch, startedAt, lastRunFile } = context;
   const needed = options.importFirst ? null : importNeeded(options.projectPath);
   if (needed !== null) {
     console.log(needed);
   }
   if (!options.importFirst && needed === null) {
-    return null;
+    return { exit: null, imported: false };
   }
-  const imported = await importProject(launch);
+  const imported = await importProject(launch, needed !== null);
   if (imported === null) {
-    return null;
+    return { exit: null, imported: true };
   }
   launch.logs.keep();
   const unwritten = writeEarlyResult(
@@ -914,7 +918,7 @@ async function importedFirst(context: RunContext): Promise<number | null> {
     launch.logs.shown,
   );
   console.log(`The import failed, so no suite ran: ${imported}`);
-  return exitAfter(1, unwritten);
+  return { exit: exitAfter(1, unwritten), imported: true };
 }
 
 function withoutTheUnchanged(
@@ -1601,8 +1605,8 @@ export function importNeeded(projectPath: string): string | null {
 }
 
 /** Imports the project once before the suites in a slot of its own. Skipped when imports are current and the class cache lists every class. */
-async function importProject(launch: Launch): Promise<string | null> {
-  if (importNeeded(launch.projectPath) === null) {
+async function importProject(launch: Launch, known = false): Promise<string | null> {
+  if (!known && importNeeded(launch.projectPath) === null) {
     console.log('The import was skipped: every imported file and the class cache are current.');
     return null;
   }

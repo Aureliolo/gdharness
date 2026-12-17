@@ -4,9 +4,10 @@
  */
 
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { walkProject } from './project-walk.js';
+import { isRecord } from './records.js';
 import { importRecord } from './reimport.js';
 
 interface StaleImport {
@@ -57,6 +58,55 @@ const IMPORTABLE = new Set(IMPORTABLE_EXTENSIONS);
  */
 const hashes = new Map<string, { size: number; mtimeMs: number; ctimeMs: number; md5: string }>();
 
+/** Files [method staleImports] hashed or matched on this walk, and whether any needed a fresh hash. */
+let walked: { used: Set<string>; fresh: boolean } | null = null;
+
+const HASH_FILE = join('.godot', 'gdharness', 'source-md5.json');
+
+/** Reads the hashes an earlier process kept, so a new process hashes only what changed since. */
+function loadHashes(projectPath: string): void {
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(join(projectPath, HASH_FILE), 'utf8'));
+    for (const [file, entry] of Object.entries(isRecord(parsed) ? parsed : {})) {
+      if (!Array.isArray(entry) || hashes.has(file)) {
+        continue;
+      }
+      const [size, mtimeMs, ctimeMs, md5] = entry as unknown[];
+      if (
+        typeof size === 'number' &&
+        typeof mtimeMs === 'number' &&
+        typeof ctimeMs === 'number' &&
+        typeof md5 === 'string'
+      ) {
+        hashes.set(file, { size, mtimeMs, ctimeMs, md5 });
+      }
+    }
+  } catch {
+    // No file, or one half written: every hash is taken again, which is only slower.
+  }
+}
+
+/** Drops the hashes held in this process, as a new process starts without them. */
+export function forgetHashes(): void {
+  hashes.clear();
+}
+
+function saveHashes(projectPath: string, used: ReadonlySet<string>): void {
+  const kept: Record<string, [number, number, number, string]> = {};
+  for (const file of used) {
+    const known = hashes.get(file);
+    if (known !== undefined) {
+      kept[file] = [known.size, known.mtimeMs, known.ctimeMs, known.md5];
+    }
+  }
+  try {
+    mkdirSync(join(projectPath, '.godot', 'gdharness'), { recursive: true });
+    writeFileSync(join(projectPath, HASH_FILE), JSON.stringify(kept));
+  } catch {
+    // A project that cannot be written to keeps no hashes.
+  }
+}
+
 function md5Of(file: string): string | null {
   let stats: ReturnType<typeof statSync>;
   try {
@@ -72,6 +122,7 @@ function md5Of(file: string): string | null {
     known.mtimeMs === stats.mtimeMs &&
     known.ctimeMs === stats.ctimeMs
   ) {
+    walked?.used.add(file);
     return known.md5;
   }
   let md5: string;
@@ -81,6 +132,10 @@ function md5Of(file: string): string | null {
     return null;
   }
   hashes.set(file, { size: stats.size, mtimeMs: stats.mtimeMs, ctimeMs: stats.ctimeMs, md5 });
+  if (walked !== null) {
+    walked.used.add(file);
+    walked.fresh = true;
+  }
   return md5;
 }
 
@@ -277,6 +332,25 @@ function recordedSourceMd5(projectPath: string, resPath: string): string {
 export function staleImports(projectPath: string): StaleImport[] {
   const stale: StaleImport[] = [];
   const importedFrom = importedSidecarMd5s(projectPath);
+  loadHashes(projectPath);
+  const own = { used: new Set<string>(), fresh: false };
+  walked = own;
+  try {
+    collectStale(projectPath, importedFrom, stale);
+  } finally {
+    walked = null;
+  }
+  if (own.fresh && existsSync(join(projectPath, '.godot'))) {
+    saveHashes(projectPath, own.used);
+  }
+  return stale.toSorted((one, other) => one.path.localeCompare(other.path));
+}
+
+function collectStale(
+  projectPath: string,
+  importedFrom: ReadonlyMap<string, string>,
+  stale: StaleImport[],
+): void {
   for (const folder of walkProject(projectPath).folders) {
     const resDirectory = folder.folder === '' ? 'res://' : `res://${folder.folder}/`;
     for (const file of folder.files) {
@@ -290,7 +364,6 @@ export function staleImports(projectPath: string): StaleImport[] {
       }
     }
   }
-  return stale.toSorted((one, other) => one.path.localeCompare(other.path));
 }
 
 function staleReasonOfFile(
