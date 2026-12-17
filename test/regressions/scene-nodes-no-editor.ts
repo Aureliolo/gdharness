@@ -30,8 +30,6 @@ import { sweep } from '../support/sweep.js';
 export function testSceneToolsVectorRegression(): void {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
-    // A skip is fine on a machine with no engine and never fine where the job exists to run
-    // this: the engine job sets the flag so a missing install reads as a failure, not a pass.
     if (process.env['GDHARNESS_REQUIRE_GODOT']) {
       throw new Error('GDHARNESS_REQUIRE_GODOT is set and GODOT_PATH names no existing file.');
     }
@@ -42,8 +40,6 @@ export function testSceneToolsVectorRegression(): void {
   const projectDir = mkdtempSync(join(tmpdir(), 'gdharness-scene-vectors-'));
   try {
     mkdirSync(join(projectDir, 'scenes'), { recursive: true });
-    // The whole addon, not a hand-kept preload list: a helper added beside the others would be
-    // missing and fail as a missing preload.
     cpSync('src/godot/addons/gdharness_editor', join(projectDir, 'addons', 'gdharness_editor'), {
       recursive: true,
     });
@@ -90,11 +86,6 @@ export function testAnEffectOfTheSameClassKeepsItsSettings(): void {
   );
 }
 
-/**
- * No editor: reads answer from the file through a headless engine and run no node script. The scene
- * is one a file-only read gets wrong: an inherited instance with an override and an indexed add, and a
- * control whose anchors preset sets its growth. A script writing from _init shows whether it ran.
- */
 export async function testAReadWithNoEditorAnswersFromTheFile(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -141,7 +132,6 @@ export async function testAReadWithNoEditorAnswersFromTheFile(): Promise<void> {
     'loud_player.gd':
       'extends AnimationPlayer\n\n\nfunc _init() -> void:\n' +
       '\tFileAccess.open("res://init_ran.txt", FileAccess.WRITE).store_string("ran")\n',
-    // Everything the player and the tree play is kept inside the scene, as the editor saves it.
     'moves.tscn':
       '[gd_scene load_steps=10 format=3]\n\n' +
       '[ext_resource type="Script" path="res://loud_player.gd" id="1_loud"]\n\n' +
@@ -157,7 +147,6 @@ export async function testAReadWithNoEditorAnswersFromTheFile(): Promise<void> {
       '[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_jump"]\nanimation = &"jump"\n\n' +
       '[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_up"]\n' +
       'advance_mode = 2\nadvance_condition = &"jumped"\n\n' +
-      // Enabled, the default, which the engine never checks a condition on.
       '[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_down"]\n' +
       'advance_condition = &"landed"\n\n' +
       '[sub_resource type="AnimationNodeStateMachine" id="AnimationNodeStateMachine_root"]\n' +
@@ -217,14 +206,12 @@ export async function testAReadWithNoEditorAnswersFromTheFile(): Promise<void> {
         'Pet/Body/Added Node2D Added',
         'Pet/Body/Tail Node2D Tail',
         'Pet/Body/Extra Label Extra',
-        // The class its script declares, carried from the file the instance comes from.
         'Loud Node2D Loud <res://loud.tscn (LoudThing)',
       ],
       JSON.stringify(tree),
     );
     assert.match(text(get(tree, 'readBy')), /headless engine, since no editor serves this project/);
     assert.equal(get(tree, 'unsavedInEditor'), undefined, 'only an editor can say what it holds unsaved');
-    // The editor's answer is these with unsavedInEditor for readBy. Engine messages come and go.
     const answerKeys = (answer: unknown): string[] =>
       Object.keys(asObject(answer))
         .filter((key) => !key.startsWith('engine_'))
@@ -240,7 +227,6 @@ export async function testAReadWithNoEditorAnswersFromTheFile(): Promise<void> {
     assert.equal(get(at(shown, 'Pet/Body'), 'properties', 'visible'), false, 'the inherited scene hides it');
     assert.equal(get(at(shown, 'Loud'), 'properties', 'speed'), 9, 'a script property the file sets');
     assert.equal(get(at(shown, '.'), 'properties', 'grow_horizontal'), 2, 'what the anchors preset set');
-    // A default is counted, not listed: a Control carries about a hundred.
     const tail = at(shown, 'Pet/Body/Tail');
     assert.equal(
       get(tail, 'properties', 'visible'),
@@ -263,8 +249,6 @@ export async function testAReadWithNoEditorAnswersFromTheFile(): Promise<void> {
       Object.keys(asObject(get(tail, 'properties'))).length + Number(get(tail, 'defaultsLeftOut')),
       'the count is what was left out',
     );
-    // includeDefaults alone answers what it does with includeProperties. Beside includeProperties
-    // false it is a contradiction.
     assert.deepEqual(
       get(
         parseTextContent(await call('scene_tree', { scenePath: 'world.tscn', includeDefaults: true })),
@@ -284,8 +268,6 @@ export async function testAReadWithNoEditorAnswersFromTheFile(): Promise<void> {
       'includeDefaults lists the defaults among the properties, and includeProperties false lists none: leave includeProperties out, or set it true.',
     );
     assert.equal(get(at(everything, 'Loud'), 'properties', 'speed'), 9);
-    // Which of those values this file sets, said on the nodes another file makes and on no other:
-    // the values alone read the same whether this scene changed them or the instanced one gave them.
     assert.deepEqual(
       ['.', 'First', 'Pet', 'Pet/Body', 'Pet/Body/Added', 'Loud'].map((path) =>
         get(at(shown, path), 'setHere'),
@@ -295,7 +277,6 @@ export async function testAReadWithNoEditorAnswersFromTheFile(): Promise<void> {
     );
     assert.ok(!existsSync(join(project, 'init_ran.txt')), 'reading the properties ran a node script');
 
-    // Read on its own, since inside world.tscn the instancing scene renames the root.
     const derived = get(parseTextContent(await call('scene_tree', { scenePath: 'derived.tscn' })), 'tree');
     assert.deepEqual(flat(derived), [
       '. Node2D Derived',
@@ -354,14 +335,13 @@ async function resourcesReadWithNoEditorAndTheOtherKindRefused(
     JSON.stringify(panel),
   );
 
-  // The engine's JSON writer sorts keys unless told not to, which would reorder a map.
+  // Godot's JSON writer sorts keys unless told not to, which would reorder a map.
   const ledger = parseTextContent(
     await call('resource_edit', { op: 'read', resourcePath: 'res://ledger.tres' }),
   );
   const entries = get(asObject(get(ledger, 'properties')), 'entries');
   assert.deepEqual(Object.keys(asObject(entries)), ['zeta', 'alpha', 'mid'], JSON.stringify(ledger));
 
-  // Each read handed the other's file must say which tool reads it.
   const notAScene = textOf(await call('scene_tree', { scenePath: 'res://panel.tres' })) ?? '';
   assert.match(
     notAScene,
@@ -371,7 +351,6 @@ async function resourcesReadWithNoEditorAndTheOtherKindRefused(
   assert.doesNotMatch(notAScene, /No loader found/, notAScene);
   const notAResource = textOf(await call('resource_edit', { op: 'read', resourcePath: 'world.tscn' })) ?? '';
   assert.match(notAResource, /res:\/\/world\.tscn is a scene: scene_tree reads its nodes/, notAResource);
-  // A property given for a scene is one of its nodes', where the PackedScene has none to set.
   const world = readFileSync(join(project, 'world.tscn'), 'utf8');
   const notModified =
     textOf(
@@ -391,7 +370,6 @@ async function resourcesReadWithNoEditorAndTheOtherKindRefused(
 
 async function animationsAndKeptResourcesReadWithNoEditor(fixture: ReadFromTheFileFixture): Promise<void> {
   const { call, project, answerKeys } = fixture;
-  // The player's own script would write init_ran.txt when made.
   const animations = parseTextContent(
     await call('scene_animation', { op: 'read', scenePath: 'moves.tscn', playerNodePath: 'Anim' }),
   );
@@ -436,7 +414,6 @@ async function animationsAndKeptResourcesReadWithNoEditor(fixture: ReadFromTheFi
     ['animationName', 'length', 'loopMode', 'readBy', 'step', 'tracks'],
     JSON.stringify(jump),
   );
-  // Laid through the instance, as scene_tree lays it.
   const instanced = parseTextContent(
     await call('scene_animation', { op: 'read', scenePath: 'stage.tscn', playerNodePath: 'Pet/Anim' }),
   );
@@ -509,7 +486,6 @@ async function animationsAndKeptResourcesReadWithNoEditor(fixture: ReadFromTheFi
   );
   assert.ok(!existsSync(join(project, 'init_ran.txt')), 'reading the animations ran the player script');
 
-  // A resource kept inside a file, by the path a read answers a property holding one with.
   const kept = parseTextContent(
     await call('resource_edit', { op: 'read', resourcePath: 'res://moves.tscn::Animation_jump' }),
   );
@@ -523,7 +499,6 @@ async function animationsAndKeptResourcesReadWithNoEditor(fixture: ReadFromTheFi
     }),
   );
   assert.equal(get(transition, 'properties', 'advance_condition'), 'jumped', JSON.stringify(transition));
-  // stage.tscn holds moves.tscn, whose ids are moves.tscn's own and not stage.tscn's.
   const elsewhere =
     textOf(await call('resource_edit', { op: 'read', resourcePath: 'res://stage.tscn::Animation_jump' })) ??
     '';
@@ -553,8 +528,6 @@ const wiredScript =
   'func take_node(node: Node2D) -> void:\n\tprint(node)\n\n\nfunc scale_by(factor: float) -> void:\n\tprint(factor)\n\n\n' +
   'func keep(first: Variant, second: Variant) -> void:\n\tprint(first, second)\n';
 
-// One connection with an argument bound and one with an argument unbound, which fit only once
-// the bound one is added and the unbound one dropped.
 const wiresScene =
   '[gd_scene format=3]\n\n[ext_resource type="Script" path="res://wired.gd" id="1_wired"]\n\n' +
   '[node name="Wires" type="Node2D"]\n\n[node name="Emitter" type="Node2D" parent="."]\nscript = ExtResource("1_wired")\n\n' +
@@ -562,21 +535,16 @@ const wiresScene =
   '[connection signal="visibility_changed" from="Emitter" to="Taker" method="take" binds= [5]]\n' +
   '[connection signal="child_entered_tree" from="Emitter" to="Taker" method="queue_free" unbinds=1]\n';
 
-// _ready moves Facing under a node it makes, which a write must not run: it is edited as saved.
 const reparentingScript =
   'extends Node2D\n\n\nfunc _ready() -> void:\n\tvar holder := Node2D.new()\n\tholder.name = "Holder"\n\tadd_child(holder)\n' +
   '\tvar facing: Node = get_node("Facing")\n\tremove_child(facing)\n\tholder.add_child(facing)\n';
 
-// A tool script runs in an editor too, so what it drops is what an editor's save would drop as well.
 const notifiedScript =
   'extends Node2D\n\n\nfunc _notification(what: int) -> void:\n\tif what != NOTIFICATION_SCENE_INSTANTIATED:\n\t\treturn\n' +
   '\tvar holder := Node2D.new()\n\tholder.name = "Holder"\n\tadd_child(holder)\n\tvar facing: Node = get_node("Facing")\n\tremove_child(facing)\n\tholder.add_child(facing)\n';
 
-// A script that is not a tool never runs in an editor, so a setter changing a value as the scene
-// loads leaves what the file holds.
 const setterScript = 'extends Node2D\n\n@export var speed: int = 1:\n\tset(value):\n\t\tspeed = value * 10\n';
 
-// A tool runs in an editor and in a plain engine alike, and notes which one instanced it.
 const markingScript =
   '@tool\nextends Node2D\n\n\nfunc _init() -> void:\n\tvar at: String = "res://runs.txt"\n' +
   '\tvar held: String = FileAccess.get_file_as_string(at) if FileAccess.file_exists(at) else ""\n' +
@@ -593,10 +561,6 @@ const twoNodeScene = (script: string): string =>
   '" id="1_s"]\n\n' +
   '[node name="Page" type="Node2D"]\nscript = ExtResource("1_s")\n\n[node name="Facing" type="Node2D" parent="."]\n';
 
-/**
- * A write edits the scene as saved: a script that is not a tool never runs, and a save never holds
- * fewer nodes than the file did, bar those the call removed, which is refused.
- */
 export async function testASceneIsEditedAsSavedWithNoEditor(): Promise<void> {
   await withASceneProject(
     'edit as saved',
@@ -663,10 +627,6 @@ const addEye = {
   parentNodePath: 'Facing',
 };
 
-/**
- * A script answering the instantiate never runs in an editor, so Facing stays where the file has it.
- * The plain engine runs it and refuses, and an engine started as the editor writes.
- */
 export async function testASceneMovedByANotifiedScriptIsWrittenAsFiledWithNoEditor(): Promise<void> {
   await withASceneProject(
     'notified',
@@ -687,7 +647,6 @@ export async function testASceneMovedByANotifiedScriptIsWrittenAsFiledWithNoEdit
   );
 }
 
-/** A setter that is not a tool never runs in an editor, so the value the file holds is kept. */
 export async function testASceneWithASetterIsWrittenAsFiledWithNoEditor(): Promise<void> {
   await withASceneProject(
     'setter',
@@ -708,7 +667,6 @@ export async function testASceneWithASetterIsWrittenAsFiledWithNoEditor(): Promi
   );
 }
 
-/** A scene whose scripts change nothing as it loads is written by the plain engine alone. */
 export async function testASceneWhoseScriptsChangeNothingIsWrittenByOneEngine(): Promise<void> {
   await withASceneProject(
     'marking',
@@ -716,7 +674,6 @@ export async function testASceneWhoseScriptsChangeNothingIsWrittenByOneEngine():
     async ({ written, fileOf }) => {
       await written('scene_node', { ...addEye, scenePath: 'marking.tscn' });
       assert.match(fileOf('marking.tscn'), /\[node name="Eye"/, fileOf('marking.tscn'));
-      // The plain engine instances it more than once, and an editor's engine not at all.
       assert.match(fileOf('runs.txt'), /^(plain\n)+$/, fileOf('runs.txt'));
     },
   );
@@ -782,7 +739,6 @@ export async function testNodesAddedUnderANestedInstanceSurviveAWriteWithNoEdito
         said ?? '',
       );
       assert.equal(after, before, 'the file is as it was');
-      // Marked editable, the same write keeps every node.
       await call('scene_node', {
         op: 'set',
         scenePath: 'dossier.tscn',
@@ -813,7 +769,6 @@ const staleShaderScene =
   '[node name="Mesh" type="MeshInstance3D" parent="." unique_id=2]\nmaterial_override = SubResource("ShaderMaterial_a")\n\n' +
   '[node name="Other" type="Node3D" parent="." unique_id=4]\n';
 
-/** A shader parameter its shader no longer declares stays in the file, so an unset removes it. */
 export async function testAStaleShaderParameterIsUnset(): Promise<void> {
   await withASceneProject(
     'stale shader parameter',
@@ -843,10 +798,7 @@ export async function testAStaleShaderParameterIsUnset(): Promise<void> {
   );
 }
 
-/**
- * A write to another node keeps a shader parameter its shader no longer declares, since the engine
- * saves only declared ones. An unset still removes it and a later write does not bring it back.
- */
+// The engine saves only the shader parameters its shader declares, so a write must keep an undeclared one itself.
 export async function testAWriteKeepsAShaderParameterTheShaderLacks(): Promise<void> {
   await withASceneProject(
     'stale shader parameter kept',
@@ -881,14 +833,11 @@ export async function testASceneNodeIsWrittenAndReadWithNoEditor(): Promise<void
   await withASceneProject(
     'node write',
     {
-      // No default the engine can report, since it folds no constructor call, so a headless pack writes
-      // it. The editor's runs a stand-in for the script holding no value for it, and writes none.
+      // The engine folds no constructor call into a default, so a headless pack writes it and the editor's does not.
       'bag.gd': 'extends Node\n\n@export var items: PackedStringArray = PackedStringArray()\n',
       'busy.gd': busyScript,
       'busy.tscn':
         '[gd_scene format=3]\n\n[ext_resource type="Script" path="res://busy.gd" id="1_busy"]\n\n' +
-        // A scale of its own, which the setter of size replaces on loading, so what an instance of it
-        // is put back to is this file's value rather than the class's.
         '[node name="Busy" type="Node2D"]\nscale = Vector2(5, 5)\nscript = ExtResource("1_busy")\nsize = 2\n',
       'main.tscn':
         '[gd_scene format=3 uid="uid://dmainhw2x"]\n\n[ext_resource type="Script" path="res://busy.gd" id="1_busy"]\n' +
@@ -898,8 +847,7 @@ export async function testASceneNodeIsWrittenAndReadWithNoEditor(): Promise<void
         '[node name="Busy" type="Node2D" parent="."]\nscript = ExtResource("1_busy")\nsize = 3\n\n' +
         '[node name="Plain" type="Node2D" parent="."]\nposition = Vector2(5, 6)\n\n' +
         '[node name="Inst" parent="." instance=ExtResource("2_inst")]\n\n' +
-        // No script, so any pack saves it differently from this, the editor's too: anchors_preset is
-        // not stored outside the anchors layout mode, which the file does not set.
+        // anchors_preset is not stored outside the anchors layout mode, so any pack leaves it out.
         '[node name="Panel" type="Control" parent="."]\nanchors_preset = 15\nanchor_right = 1.0\nanchor_bottom = 1.0\n',
     },
     async ({ call, written, fileOf }) => {
@@ -995,7 +943,6 @@ export async function testASceneNodeIsWrittenAndReadWithNoEditor(): Promise<void
       );
       assert.equal(get(read, 'unsavedInEditor'), undefined, 'only an editor can say what it holds unsaved');
 
-      // The script after a property only it declares, and a unique name to read the node back by.
       await written('scene_node', {
         op: 'add',
         scenePath: 'main.tscn',
@@ -1032,7 +979,6 @@ export async function testASceneNodeIsWrittenAndReadWithNoEditor(): Promise<void
   );
 }
 
-/** A connection is written even when what the signal passes cannot reach the method, and the answer says so. */
 export async function testAConnectionIsWrittenAndJudgedAgainstItsMethodWithNoEditor(): Promise<void> {
   await withASceneProject(
     'connect judged against its method',
@@ -1091,7 +1037,6 @@ export async function testAConnectionIsWrittenAndJudgedAgainstItsMethodWithNoEdi
           `and the connection is written all the same:\n${fileOf('wires.tscn')}`,
         );
       }
-      // A bound argument the method has no room for is not one unbinding drops, so no unbinds is offered.
       const overBound = await written('scene_signal', {
         op: 'connect',
         scenePath: 'wires.tscn',
@@ -1106,8 +1051,6 @@ export async function testAConnectionIsWrittenAndJudgedAgainstItsMethodWithNoEdi
         `visibility_changed passes no arguments and the connection binds 1, so hide is called with 1 argument, and takes none${fails}`,
         JSON.stringify(overBound),
       );
-      // A script's own method can be given room for the bound value, which unbinding would put in
-      // place of the signal's last argument.
       const boundOver = await written('scene_signal', {
         op: 'connect',
         scenePath: 'wires.tscn',
@@ -1130,7 +1073,6 @@ export async function testAConnectionIsWrittenAndJudgedAgainstItsMethodWithNoEdi
         targetNodePath: 'Taker',
         methodName: 'scale_by',
       });
-      // binds replaces what the connection binds, so the remedy counts the bound value already there.
       const boundShort = await written('scene_signal', {
         op: 'connect',
         scenePath: 'wires.tscn',
@@ -1206,7 +1148,6 @@ export async function testAConnectionIsWrittenAndJudgedAgainstItsMethodWithNoEdi
   );
 }
 
-/** A connection with binds is found again by its ends and keeps them, where is_connected would miss it. */
 export async function testAReconnectKeepsBindsAndFlagsWithNoEditor(): Promise<void> {
   await withASceneProject(
     'reconnect',
@@ -1302,7 +1243,7 @@ export async function testAReconnectKeepsBindsAndFlagsWithNoEditor(): Promise<vo
         lineOf('child_entered_tree', 'queue_free'),
         '[connection signal="child_entered_tree" from="Emitter" to="Taker" method="queue_free" unbinds=1 binds= [3]]',
       );
-      // A number lands as the parameter it reaches declares it, since JSON cannot tell 2 from 2.0.
+      // JSON cannot tell 2 from 2.0, so a number takes the type its parameter declares.
       const scaled = await rewire('visibility_changed', 'scale_by', { binds: [2] });
       assert.deepEqual(
         [get(scaled, 'binds'), get(scaled, 'argumentsFit')],
@@ -1313,8 +1254,6 @@ export async function testAReconnectKeepsBindsAndFlagsWithNoEditor(): Promise<vo
         lineOf('visibility_changed', 'scale_by'),
         '[connection signal="visibility_changed" from="Emitter" to="Taker" method="scale_by" binds= [2.0]]',
       );
-      // A parameter that declares no type takes a bare whole number as an int and a tagged one as the
-      // float the tag names, which is how a read of the binds answers it.
       const untyped = await rewire('renamed', 'keep', { binds: [{ _type: 'float', value: 2 }, 3] });
       assert.deepEqual(
         [get(untyped, 'binds'), get(untyped, 'argumentsFit')],
@@ -1325,8 +1264,6 @@ export async function testAReconnectKeepsBindsAndFlagsWithNoEditor(): Promise<vo
         lineOf('renamed', 'keep'),
         '[connection signal="renamed" from="Emitter" to="Taker" method="keep" binds= [2.0, 3]]',
       );
-      // Where a bind lands moves with what the signal passes: unbinds drops the node child_entered_tree
-      // passes, so the bind reaches factor, and the source an append adds pushes it past the end.
       const dropped = await rewire('child_entered_tree', 'scale_by', { unbinds: 1, binds: [2] });
       assert.equal(get(dropped, 'argumentsFit'), true, JSON.stringify(dropped));
       assert.equal(
@@ -1338,8 +1275,7 @@ export async function testAReconnectKeepsBindsAndFlagsWithNoEditor(): Promise<vo
         lineOf('tree_exited', 'scale_by'),
         '[connection signal="tree_exited" from="Emitter" to="Taker" method="scale_by" flags=18 binds= [2]]',
       );
-      // The engine puts the source after what unbinds leaves, so unbinding the node child_entered_tree
-      // passes leaves take_node the emitter.
+      // The engine puts the source after what unbinds leaves.
       const sourced = await rewire('child_entered_tree', 'take_node', { flags: 16, unbinds: 1 });
       assert.deepEqual(
         [get(sourced, 'argumentsFit'), get(sourced, 'misfit')],
@@ -1358,7 +1294,6 @@ export async function testAReconnectKeepsBindsAndFlagsWithNoEditor(): Promise<vo
         `the connection appends its source, argument 1, as Node2D, and take takes it as amount: int${fails}`,
         JSON.stringify(sourceWrong),
       );
-      // A number past 2^53 stays the float JSON carried, since no int holds it as written.
       await rewire('died', 'take', { binds: [1e20] });
       assert.equal(
         lineOf('died', 'take'),
@@ -1390,7 +1325,6 @@ export async function testAReconnectKeepsBindsAndFlagsWithNoEditor(): Promise<vo
         assert.match(said, refusal, `${JSON.stringify(more)}: ${said}`);
       }
       assert.equal(fileOf('wires.tscn'), wiresBefore, 'and nothing is written for any of them');
-      // A reconnect giving neither keeps both.
       const kept = await rewire('child_entered_tree', 'queue_free', { flags: 1 });
       assert.deepEqual(
         [get(kept, 'unbinds'), get(kept, 'binds'), get(kept, 'unbindsBefore'), get(kept, 'bindsBefore')],
@@ -1416,7 +1350,6 @@ export async function testAReconnectKeepsBindsAndFlagsWithNoEditor(): Promise<vo
         '',
         `and nothing else went: ${fileOf('wires.tscn')}`,
       );
-      // A bit Object.ConnectFlags does not name, in a file written elsewhere, is said as its number.
       writeFileSync(
         join(project, 'odd.tscn'),
         '[gd_scene format=3]\n\n[node name="Odd" type="Node2D"]\n\n' +
@@ -1433,7 +1366,6 @@ export async function testAReconnectKeepsBindsAndFlagsWithNoEditor(): Promise<vo
         [['persist', '1024']],
         JSON.stringify(odd),
       );
-      // A connection an instanced scene makes inside itself carries the engine's inherited flag.
       writeFileSync(
         join(project, 'nest.tscn'),
         '[gd_scene format=3]\n\n[ext_resource type="PackedScene" path="res://wires.tscn" id="1_wires"]\n\n' +
@@ -1454,10 +1386,6 @@ export async function testAReconnectKeepsBindsAndFlagsWithNoEditor(): Promise<vo
   );
 }
 
-/**
- * A connection an instanced scene makes on its own root sits on a node the holding scene owns, so
- * the ends alone read it as editable there, from an instance and from an inheriting scene.
- */
 export async function testAConnectionMadeByAnInstancedSceneIsNotEditableWhereItIsInstanced(): Promise<void> {
   await withASceneProject('instanced connection', {}, async ({ call, fileOf, project }) => {
     writeFileSync(
@@ -1508,18 +1436,14 @@ export async function testAConnectionMadeByAnInstancedSceneIsNotEditableWhereItI
   });
 }
 
-/**
- * The engine makes a binding connection only to a method its target has. One a file holds already is
- * dropped by a save, so a write puts it back until a disconnect or a connect replaces it.
- */
+// The engine makes a binding connection only to a method its target has, so a save drops one a file holds.
 export async function testAWriteKeepsConnectionsTheEngineCannotMakeWithNoEditor(): Promise<void> {
   await withASceneProject(
     'write keeps unmakeable connections',
     {
       'wired.gd': wiredScript,
       'wires.tscn': wiresScene,
-      // Connections binding and unbinding arguments to a method the root lacks, which the engine
-      // refuses to make as the scene loads, beside one it makes.
+      // The engine refuses to make a connection to a method the root lacks as the scene loads.
       'quits.tscn':
         '[gd_scene format=3]\n\n[node name="Menu" type="Control"]\n\n[node name="Quit" type="Button" parent="."]\n\n' +
         '[connection signal="pressed" from="Quit" to="." method="_on_quit" binds= [3]]\n' +
