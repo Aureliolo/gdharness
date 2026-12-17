@@ -36,7 +36,6 @@ import { cameTrue } from '../support/regression/stand-in-engines.js';
 import { delay } from '../support/regression/waiting.js';
 import { listenOnAReservedPort, reservePort, ServerProcess } from '../support/server.js';
 
-/** The tool calls a fake editor has been sent, in order. */
 function invocationsOn(socket: FakeSocket): { id: string; tool: string }[] {
   return socket.sent
     .map((payload) => JSON.parse(String(payload)) as unknown)
@@ -44,14 +43,12 @@ function invocationsOn(socket: FakeSocket): { id: string; tool: string }[] {
     .map((payload) => ({ id: asString(get(payload, 'id')), tool: asString(get(payload, 'tool')) }));
 }
 
-/** The fake editor answers the [param nth] call it was sent. */
 function answersCall(socket: FakeSocket, nth: number, fields: Record<string, unknown>): void {
   const id = invocationsOn(socket)[nth]?.id;
   assert.ok(id !== undefined, `the editor was sent call ${String(nth)}`);
   socket.emit('message', Buffer.from(JSON.stringify({ type: 'tool_result', id, ...fields })));
 }
 
-/** What a call that must fail failed with. */
 async function endedWith(asked: Promise<unknown>): Promise<unknown> {
   try {
     await asked;
@@ -69,10 +66,6 @@ function bridgeWithAnEditor(): { bridge: GodotBridge; socket: FakeSocket } {
   return { bridge, socket };
 }
 
-/**
- * A request waiting on a peer settles once, on its answer, a failure, its deadline or a drop, and a
- * reply for one that is not waiting changes nothing. The bridge and both framed clients wait here.
- */
 export async function testAWaitingRequestSettlesOnce(): Promise<void> {
   const table = new PendingRequests<number, string, string>();
   let lateCalls = 0;
@@ -133,10 +126,6 @@ export async function testAWaitingRequestSettlesOnce(): Promise<void> {
   assert.equal(numbering(5)(), 5);
 }
 
-/**
- * Every way a call to the editor ends says what happened: a call that could not be sent, one the
- * socket's error ended, one the socket's close ended, a stop, and each reply the editor gives.
- */
 export async function testEveryEndOfAnEditorCallIsSaid(): Promise<void> {
   const oversized = bridgeWithAnEditor();
   const tooBig = await endedWith(
@@ -205,7 +194,6 @@ export async function testEveryEndOfAnEditorCallIsSaid(): Promise<void> {
   assert.equal(errorMessage(await failedWithNoWord), 'Tool scene_tree failed');
 }
 
-/** What a peer of the two framed clients was asked, and on which of its connections. */
 interface HeardByAPeer {
   readonly message: Record<string, unknown>;
   readonly socket: Socket;
@@ -219,7 +207,6 @@ interface RecordingPeer {
   readonly onConnect: (socket: Socket) => void;
 }
 
-/** A framed peer that keeps what it heard and which connection each came in on, and answers as [param behave] says. */
 function recordingPeer(
   behave: (heard: HeardByAPeer) => void,
   holdsOpen: (connection: number) => boolean = () => false,
@@ -231,7 +218,6 @@ function recordingPeer(
     heard,
     onConnect: (socket) => {
       sockets.push(socket);
-      // A socket nobody reads from never sees its peer's end, so it stays open from this side.
       if (holdsOpen(sockets.length - 1)) {
         socket.pause();
       }
@@ -244,14 +230,12 @@ function recordingPeer(
   };
 }
 
-/** The last request the peer was asked under [param name]. */
 function askedOf(peer: RecordingPeer, name: string): HeardByAPeer {
   const found = peer.heard.findLast((one) => (one.message['method'] ?? one.message['command']) === name);
   assert.ok(found !== undefined, `the peer was asked ${name}`);
   return found;
 }
 
-/** What a client of either protocol answers to [param name], reached through the call both build their requests with. */
 function askedBy(client: GodotLSPClient | GodotDAPClient, name: string, waitMs: number): Promise<unknown> {
   const send: unknown = Reflect.get(client, 'sendRequest');
   assert.ok(typeof send === 'function', 'both clients build a request in sendRequest');
@@ -260,7 +244,6 @@ function askedBy(client: GodotLSPClient | GodotDAPClient, name: string, waitMs: 
   return pending;
 }
 
-/** Runs [param work] with what the process says on stderr kept in the lines it is handed. */
 async function heardOnStderr<T>(work: (lines: string[]) => Promise<T>): Promise<T> {
   const lines: string[] = [];
   const error = console.error;
@@ -274,7 +257,6 @@ async function heardOnStderr<T>(work: (lines: string[]) => Promise<T>): Promise<
   }
 }
 
-/** The socket [param client] holds, with its writes failing as a broken pipe does until the returned call mends it. */
 function breakTheWrites(client: GodotLSPClient | GodotDAPClient): () => void {
   const socket: unknown = Reflect.get(client, 'socket');
   assert.ok(socket instanceof Socket, 'the client holds a socket');
@@ -287,7 +269,6 @@ function breakTheWrites(client: GodotLSPClient | GodotDAPClient): () => void {
   };
 }
 
-/** A language server stand-in that answers each request by the name it comes under. */
 function languageServerPeer(
   publishing: { onOpen: 'publish' | 'close' | 'late' | 'never' },
   holdsOpen?: (connection: number) => boolean,
@@ -339,10 +320,6 @@ function languageServerPeer(
   }, holdsOpen);
 }
 
-/**
- * Every way a language server request ends says what happened, whether the client's own call, the
- * peer, a late answer or the close of the connection it went out on.
- */
 export async function testEveryEndOfALanguageServerRequestIsSaid(): Promise<void> {
   await heardOnStderr(async (stderr) => {
     const publishing = { onOpen: 'publish' as 'publish' | 'close' | 'late' };
@@ -466,7 +443,6 @@ export async function testEveryEndOfALanguageServerRequestIsSaid(): Promise<void
         await client.disconnect();
         assert.equal(errorMessage(await disconnectedWith), 'Godot LSP socket closed');
 
-        // A peer that never reads its side sees no end, so the socket is destroyed after a second.
         holding = true;
         const dialled = peer.sockets.length;
         const kept = endedWith(askedBy(client, 'hold-open', 5000));
@@ -481,7 +457,6 @@ export async function testEveryEndOfALanguageServerRequestIsSaid(): Promise<void
   });
 }
 
-/** A debug adapter stand-in that answers each request by the command it comes under. */
 function debugAdapterPeer(): RecordingPeer {
   return recordingPeer((one) => {
     const { message, socket } = one;
@@ -531,7 +506,6 @@ function debugAdapterPeer(): RecordingPeer {
   });
 }
 
-/** Every way a debug adapter request ends says what happened. */
 export async function testEveryEndOfADebugAdapterRequestIsSaid(): Promise<void> {
   await heardOnStderr(async (stderr) => {
     const peer = debugAdapterPeer();
@@ -608,10 +582,6 @@ export async function testEveryEndOfADebugAdapterRequestIsSaid(): Promise<void> 
   });
 }
 
-/**
- * A request is ended by the connection it went out on and by no other. A connection let go of
- * closes after the next has been dialled, and a late close ended the request waiting on its successor.
- */
 export async function testARequestBelongsToTheConnectionItWentOutOn(): Promise<void> {
   const script = join(tmpdir(), 'gdharness-lsp-belongs', 'belongs.gd');
   const afterTheFirstClose = new Map<Socket, ReturnType<typeof setTimeout>>();
@@ -715,7 +685,6 @@ export async function testARequestBelongsToTheConnectionItWentOutOn(): Promise<v
   }
 }
 
-/** Two asks at once on a closed debug adapter client dial one socket, and both are answered on it. */
 export async function testTwoDebugAdapterAsksAtOnceShareOneConnection(): Promise<void> {
   const peer = debugAdapterPeer();
   await withFramedPeer(
@@ -732,7 +701,6 @@ export async function testTwoDebugAdapterAsksAtOnceShareOneConnection(): Promise
   );
 }
 
-/** Drops [param editor] and waits until [param server] reports no editor connected. */
 async function untilTheEditorIsGone(server: ServerProcess, editor: WebSocket): Promise<void> {
   editor.terminate();
   for (let waited = 0; waited < 10_000; waited += 100) {
@@ -747,7 +715,6 @@ async function untilTheEditorIsGone(server: ServerProcess, editor: WebSocket): P
   throw new Error('the server still shows the editor connected');
 }
 
-/** A call whose connection dropped says the connection was lost, since the editor answered nothing. */
 export async function testALostConnectionIsNotSaidToBeTheEditorsAnswer(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-lost-connection-'));
   const bridgePort = await reservePort();
@@ -768,7 +735,6 @@ export async function testALostConnectionIsNotSaidToBeTheEditorsAnswer(): Promis
         30_000,
       );
 
-    // editor_status asks the editor too, so it is the greeting that must be answered.
     let dropping = false;
     editor = await greetAsAStandInEditor(server, bridgePort, project, (socket, id) => {
       if (dropping) {
@@ -802,7 +768,6 @@ export async function testALostConnectionIsNotSaidToBeTheEditorsAnswer(): Promis
   }
 }
 
-/** Two calls at once over a move of the language server port end with one live client, and neither fails. */
 export async function testTwoCallsOverAPortMoveEndWithOneLiveClient(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-port-move-'));
   const before = languageServerPeer({ onOpen: 'publish' });
@@ -871,16 +836,13 @@ export async function testTwoCallsOverAPortMoveEndWithOneLiveClient(): Promise<v
   }
 }
 
-/** What a language server does once the client ends its connection. */
 type LanguageServerEnd = 'closes' | 'answers' | 'stays silent';
 
-/** The scripts a language server stand-in was told of on one connection, and the requests it was asked. */
 interface HeardByALanguageServer {
   readonly openedUris: unknown[];
   readonly asked: unknown[];
 }
 
-/** Answers initialize at once, and keeps every other request and each script opened for the end. */
 function hearAsALanguageServer(message: unknown, socket: Socket, heard: HeardByALanguageServer): void {
   if (!isRecord(message)) {
     return;
@@ -894,7 +856,6 @@ function hearAsALanguageServer(message: unknown, socket: Socket, heard: HeardByA
   }
 }
 
-/** Ends a language server stand-in's connection as [param atItsEnd] says, once the client has ended it. */
 function endAsALanguageServer(
   atItsEnd: LanguageServerEnd,
   socket: Socket,
@@ -921,11 +882,6 @@ function endAsALanguageServer(
   socket.end();
 }
 
-/**
- * Runs [param work] with a language server that answers initialize and nothing else until the client ends the connection.
- * It then closes, or publishes two errors per opened script and answers each request heard, or stays silent.
- * Godot answers what it read before it notices the peer has gone.
- */
 async function withALanguageServerThatEnds<T>(
   atItsEnd: LanguageServerEnd,
   work: (port: number, heardAnOpen: () => boolean) => Promise<T>,
@@ -964,10 +920,6 @@ async function withALanguageServerThatEnds<T>(
   }
 }
 
-/**
- * What a probe run that failed printed and how it ended, for a failure message. A run killed at its
- * timeout says so only in `killed` and `signal`, and its stdout is not in the error's message.
- */
 function probeRunFailure(error: unknown, bareStartMs: number): string {
   const run = isRecord(error) ? error : {};
   const fields = ['code', 'signal', 'killed'].map((name) => `${name} ${String(run[name])}`);
@@ -975,7 +927,6 @@ function probeRunFailure(error: unknown, bareStartMs: number): string {
     .split('\n')
     .filter((line) => /^\d+ ms (started|loaded|connected|disconnected)$/.test(line.trim()));
   const last = steps.at(-1) ?? 'none, not even started';
-  // A bare start that took most of the probe's limit is the runner's, not the client's.
   const slow = bareStartMs >= 15_000 ? ' Node itself started slowly on this runner.' : '';
   return [
     fields.join(', '),
@@ -986,10 +937,6 @@ function probeRunFailure(error: unknown, bareStartMs: number): string {
   ].join('\n');
 }
 
-/**
- * A connection to a language server that nobody answers is given up after three seconds, not left to the OS's wait of 21 seconds on Windows
- * or about two minutes on Linux. The address is one reserved for documentation.
- */
 export async function testALanguageServerConnectNobodyAnswersIsGivenUp(): Promise<void> {
   const client = new GodotLSPClient(6005, '192.0.2.1');
   const started = Date.now();
@@ -1005,25 +952,16 @@ export async function testALanguageServerConnectNobodyAnswersIsGivenUp(): Promis
   }
 }
 
-/**
- * A language server request the client lets go of ends as its server does: on the close, on the
- * answer the server sent as it closed, or as let go once the client stops waiting for the close.
- * Node, which runs the published server, reads each the same as Bun.
- */
 export async function testALanguageServerRequestLetGoEndsAsItsServerDoes(): Promise<void> {
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-lsp-let-go-'));
   try {
     const probe = join(scratch, 'let-go.mjs');
-    // Each step it reaches goes to stderr with the time since the probe started, so a run that
-    // stalls shows the step it stalled after.
     const reached = (step: string): string =>
       `process.stderr.write(\`\${Math.round(performance.now())} ms ${step}\\n\`);`;
     writeFileSync(
       probe,
       [
         reached('started'),
-        // Loaded after the first step, so a stall before it is the runtime's start and a stall
-        // between the two is the client's import.
         `const { GodotLSPClient } = await import(${JSON.stringify(pathToFileURL(resolve('build', 'lsp_client.js')).href)});`,
         reached('loaded'),
         `const client = new GodotLSPClient(Number(process.argv[2]), '127.0.0.1');`,
@@ -1033,13 +971,10 @@ export async function testALanguageServerRequestLetGoEndsAsItsServerDoes(): Prom
         `  (answer) => 'answered: ' + JSON.stringify(answer),`,
         `  (error) => 'ended: ' + error.message,`,
         ');',
-        // Once the request is written, so the server reads it before the end.
         'await new Promise((written) => setTimeout(written, 50));',
         'await client.disconnect();',
         reached('disconnected'),
         'console.log(await asked);',
-        // A probe that printed and still runs says so, and under Node what holds it open. Bun
-        // lists nothing there. The timer itself holds nothing.
         'setTimeout(() => {',
         `  process.stderr.write(Math.round(performance.now()) + ' ms still running, held by ' + JSON.stringify(process.getActiveResourcesInfo()) + '\\n');`,
         '}, 2000).unref();',
@@ -1074,11 +1009,6 @@ export async function testALanguageServerRequestLetGoEndsAsItsServerDoes(): Prom
   }
 }
 
-/**
- * What a script_diagnostics call waiting on an editor's language server says once the editor leaves the bridge and the server lets go, which then [param atItsEnd].
- * With [param moves], another editor serves on a new port and a second call is answered there as [param again].
- * Without, script_info on a missing script lets go and dials no default port, where another editor may listen.
- */
 async function aCallInFlightWhenItsEditorGoes(
   atItsEnd: LanguageServerEnd,
   moves: boolean,
@@ -1155,7 +1085,6 @@ async function aCallInFlightWhenItsEditorGoes(
   }
 }
 
-/** The answer a call waiting on a language server gets for each way that server ends, given its port. */
 const CALLS_IN_FLIGHT_END: readonly [LanguageServerEnd, (port: number) => RegExp][] = [
   [
     'closes',
@@ -1169,7 +1098,6 @@ const CALLS_IN_FLIGHT_END: readonly [LanguageServerEnd, (port: number) => RegExp
   ['stays silent', () => /^Diagnostics unavailable: Disconnected from Godot LSP(?! )/u],
 ];
 
-/** A call waiting on the language server when the editor moves its port ends as the old server does, and calling again is answered on the moved port. */
 export async function testACallInFlightOverAPortMoveEndsAsTheOldServerDoes(): Promise<void> {
   for (const [end, expected] of CALLS_IN_FLIGHT_END) {
     const { said, port, again } = await aCallInFlightWhenItsEditorGoes(end, true);
@@ -1185,12 +1113,10 @@ export async function testACallInFlightWhenTheEditorLeavesEndsAsItsServerDoes():
   }
 }
 
-/** What a debug adapter peer writes to say [param event] with [param body]. */
 function adapterEvent(event: string, body: Record<string, unknown>): Buffer {
   return frameJsonRpc({ seq: 1, type: 'event', event, body });
 }
 
-/** A debug adapter client abandoned while it dials holds nothing, and the next call connects anew. */
 export async function testADebugAdapterDialAbandonedLeavesTheNextCallAnswered(): Promise<void> {
   const peer = debugAdapterPeer();
   await withFramedPeer(
@@ -1224,7 +1150,6 @@ export async function testADebugAdapterDialAbandonedLeavesTheNextCallAnswered():
   );
 }
 
-/** A stop the old debug adapter connection says while it closes is not kept, while its console lines are. */
 export async function testAStopSaidWhileADebugAdapterConnectionClosesIsNotKept(): Promise<void> {
   const peer = debugAdapterPeer();
   await withFramedPeer(
@@ -1251,10 +1176,6 @@ export async function testAStopSaidWhileADebugAdapterConnectionClosesIsNotKept()
   );
 }
 
-/**
- * A breakpoint the editor says it removed while the old connection closes is let go of and
- * reported, so the next server does not put it back.
- */
 export async function testABreakpointRemovedWhileADebugAdapterConnectionClosesIsLetGo(): Promise<void> {
   const peer = debugAdapterPeer();
   await withFramedPeer(
@@ -1267,7 +1188,6 @@ export async function testABreakpointRemovedWhileADebugAdapterConnectionClosesIs
       assert.deepEqual(await askedBy(client, 'body', 5000), { answered: 'body' });
       const old = askedOf(peer, 'body').socket;
       const abandoning = client.abandon();
-      // Written before the peer hears the end, so the client reads it during its close wait.
       old.write(
         adapterEvent('breakpoint', {
           reason: 'removed',
@@ -1288,10 +1208,6 @@ export async function testABreakpointRemovedWhileADebugAdapterConnectionClosesIs
   );
 }
 
-/**
- * A call made while an abandon waits for the old connection to close is answered on a connection
- * of its own, which outlives the abandon. The abandon lets go of what was held when it was called.
- */
 export async function testACallDuringADebugAdapterAbandonKeepsItsOwnConnection(): Promise<void> {
   const peer = debugAdapterPeer();
   await withFramedPeer(
@@ -1301,10 +1217,8 @@ export async function testACallDuringADebugAdapterAbandonKeepsItsOwnConnection()
       assert.deepEqual(await askedBy(client, 'body', 5000), { answered: 'body' });
       const old = askedOf(peer, 'body').socket;
       const abandoning = client.abandon();
-      // Written before the peer hears the end, so the client reads them during its close wait.
       old.write(adapterEvent('stopped', { reason: 'breakpoint', threadId: 1 }));
       old.write(adapterEvent('output', { output: 'old connection\n' }));
-      // Dialled before the old connection's close can be heard.
       const during = askedBy(client, 'body', 5000);
       assert.deepEqual(await during, { answered: 'body' }, 'a call during the wait is answered');
       const fresh = askedOf(peer, 'body').socket;

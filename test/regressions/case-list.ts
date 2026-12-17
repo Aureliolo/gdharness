@@ -4,17 +4,10 @@ import { join } from 'node:path';
 import { areaFiles, declaredCases, regressionCases } from '../support/regression/cases.js';
 import { REGRESSION_SECONDS, regressionPart, UNMEASURED_SECONDS } from '../support/shards.js';
 
-/** The regression parts each platform's engine leg runs, as ci.yml names them. */
 const CI_PARTS = 10;
 
-/** The time a part's run is given, as GDHARNESS_REGRESSION_BUDGET_MS says in engine.yml. */
 const CI_BUDGET_SECONDS = 1200;
 
-/**
- * The regression parts CI runs cover every regression exactly once, balanced to within the
- * heaviest single one. Every weighted name is checked against the list, so a renamed slow test is
- * not counted as quick.
- */
 export async function testRegressionPartsCoverEveryTestOnceAndBalance(): Promise<void> {
   const names = (await regressionCases()).map((test) => test.name);
   const stale = Object.keys(REGRESSION_SECONDS).filter((name) => !names.includes(name));
@@ -36,24 +29,16 @@ export async function testRegressionPartsCoverEveryTestOnceAndBalance(): Promise
       `${parts} parts within the heaviest regression of each other: ${loads.join(', ')}`,
     );
   }
-  // Two of 20 and two of 1 into two parts: the heavy pair is split, where every other one put
-  // both 20s together. Each part keeps the list's own order.
   const weights = { a: 20, b: 1, c: 20, d: 1 };
   assert.deepEqual(regressionPart(['a', 'b', 'c', 'd'], 1, 2, weights), ['a', 'b']);
   assert.deepEqual(regressionPart(['a', 'b', 'c', 'd'], 2, 2, weights), ['c', 'd']);
 
-  // The parts CI runs fit the time each part's run is given, with a fifth to spare. ci.yml names
-  // this many parts for every platform.
   assert.ok(
     Math.max(...loadsOf(CI_PARTS)) <= CI_BUDGET_SECONDS * 0.8,
     `${CI_PARTS} parts fit four fifths of ${CI_BUDGET_SECONDS}s: ${loadsOf(CI_PARTS).join(', ')}`,
   );
 }
 
-/**
- * Every top-level `test` function of an area file is a case, and one that is not exported is never
- * run. A helper in a support module must not be named like a case, since this reads it as one.
- */
 export async function testEveryFixtureIsCalled(): Promise<void> {
   const reached = (await regressionCases()).map((test) => test.name);
   assert.deepEqual(reached, [...new Set(reached)], 'no regression is exported twice');
