@@ -978,9 +978,24 @@ function dealSaid(context: RunContext, suites: readonly DeclaredSuite[], deal: D
   const { options, declared } = context;
   const { times, room, plans } = deal;
   const asked = unitsOf(suites, times, splitPastFor(suites, times, options.engines));
+  const held = roomSaid(
+    plans.length,
+    lanesOf(plans),
+    lanesOf(
+      dealt(
+        asked,
+        declared,
+        options.engines,
+        windowedEnginesFor(),
+        readStart(context.timesFile) ?? undefined,
+      ),
+    ),
+    room.held,
+    options.engines,
+  );
   const how =
     options.order === null
-      ? `${windowedSaid(plans)}${roomSaid(plans.length, lanesOf(plans), lanesOf(dealt(asked, declared, options.engines, windowedEnginesFor(), readStart(context.timesFile) ?? undefined)), room.held, options.engines)}`
+      ? `${held === '' ? atOnceSaid(plans.length, lanesOf(plans)) : ''}${windowedSaid(plans)}${held}`
       : options.order === 'reversed'
         ? `, in reverse order of path${windowedSaid(plans)}`
         : options.order === 'named'
@@ -1175,8 +1190,12 @@ export function roomSaid(
     return '';
   }
   return engines > lanes
-    ? `, ${lanes === 1 ? 'one' : String(lanes)} at a time, since ${held}`
+    ? `${atOnceSaid(engines, lanes)}, since ${held}`
     : `, of the ${String(asked)} asked for, since ${held}`;
+}
+
+export function atOnceSaid(engines: number, lanes: number): string {
+  return engines > lanes ? `, ${lanes === 1 ? 'one' : String(lanes)} at a time` : '';
 }
 
 function readPassed(file: string): Record<string, KeptEntry> {

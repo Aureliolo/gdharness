@@ -990,7 +990,7 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
             assert.equal(run.status, 0, run.said);
             assert.match(
               run.said,
-              /in 2 suites over 2 engines, one of them windowed and followed in its slot by a headless one\.$/m,
+              /in 2 suites over 2 engines, one at a time, one of them windowed and followed in its slot by a headless one\.$/m,
               run.said,
             );
             assert.match(run.said, /^Passed: \d+ cases in 2 suites across 2 engines/m, run.said);

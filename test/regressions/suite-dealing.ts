@@ -37,7 +37,14 @@ import {
   windowedSaid,
   windowNeedsOf,
 } from '../../src/suite-plan.js';
-import { acrossSaid, engineSaid, reachedAlsoSaid, roomSaid, sharesSaid } from '../../src/suite-run.js';
+import {
+  acrossSaid,
+  atOnceSaid,
+  engineSaid,
+  reachedAlsoSaid,
+  roomSaid,
+  sharesSaid,
+} from '../../src/suite-run.js';
 import { scriptsWithoutCases, selectTests, suiteFilesUnder } from '../../src/test-selection.js';
 import {
   mergedTestAnswers,
@@ -1143,6 +1150,9 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
     assert.equal(roomSaid(1, 1, 1, memory, 4), '', 'a run too small for a second lane was held by nothing');
     assert.equal(roomSaid(2, 1, 1, memory, 4), '', 'nor a windowed engine and the one following it');
     assert.equal(roomSaid(4, 4, 4, undefined, 4), '');
+    assert.equal(atOnceSaid(4, 2), ', 2 at a time', 'four engines in two slots say how many run at once');
+    assert.equal(atOnceSaid(2, 1), ', one at a time');
+    assert.equal(atOnceSaid(3, 3), '', 'engines that all run at once need no word on it');
 
     const quickDeclared = new Map(quick.map((u) => [u.suite, u.cases]));
     const starts = [0, 0, 121];
