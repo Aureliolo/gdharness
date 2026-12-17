@@ -6,16 +6,6 @@ import { linuxStartEarliest, processTree, startTimesOf } from './process-childre
 import { loadingTheTable } from './process-table.js';
 import { runHidden, spawnHidden } from './spawn.js';
 
-/**
- * The process a game restarts itself into with `OS.set_restart_on_exit`. The keeper follows it
- * once the game exits, so the restart stays one run to whoever started it.
- */
-
-/**
- * How long before a game's exit its successor is started. The engine starts it late in teardown,
- * measured 25 to 50ms before the exit on 4.7.2, while the keeper may see the exit up to two seconds
- * later. The rest is room for a loaded machine.
- */
 export const RESTARTED_WITHIN_MS = 2000;
 
 const LIST_WITHIN_MS = 15_000;
@@ -23,11 +13,9 @@ const LIST_WITHIN_MS = 15_000;
 const EXIT_TIME_WITHIN_MS = 5000;
 
 export interface ExitWatch {
-  /** The kernel's exit time, or `seenAt` where not told in time. A loaded machine sees exits seconds late. Windows only. */
   endedBy(seenAt: number): Promise<number>;
 }
 
-/** The kernel's exit time when it comes in time and falls between spawn and sighting, else `seenAt`. Others are a reused pid's. */
 export async function exitDateOf(
   told: Promise<number | null>,
   spawnedAt: number,
@@ -38,7 +26,6 @@ export async function exitDateOf(
   return at !== null && at >= spawnedAt && at <= seenAt ? at : seenAt;
 }
 
-/** Holds the game's process to read its exit time. A game that ended before the holder is up keeps its sighting. */
 export function watchExit(pid: number, spawnedAt: number): ExitWatch {
   if (process.platform !== 'win32') {
     return { endedBy: (seenAt) => Promise.resolve(seenAt) };
@@ -88,7 +75,6 @@ const POLL_MS = 250;
 
 interface ListedSuccessor {
   readonly pid: number;
-  /** Up to a second early on POSIX, which dates no finer. */
   readonly startedAt: number;
   readonly command: string;
 }
@@ -98,17 +84,12 @@ export interface Followed {
   readonly ended: Promise<{ readonly code: number | null }>;
 }
 
-/** `ps` prints no quotes, so a folder with a space, as Steam's `Godot Engine` is, runs to the first option. */
 function executableOf(command: string): string {
   const quoted = /^"([^"]*)"/.exec(command);
   const program = quoted?.[1] ?? command.split(/\s+-/, 1)[0] ?? command;
   return basename(program.trim().replaceAll('\\', '/'));
 }
 
-/**
- * The one listed process the exited game restarted into, or null when there is not exactly one.
- * `early` is how many milliseconds the listing can date a start before it happened.
- */
 export function successorAmong(
   listed: readonly ListedSuccessor[],
   exitedPid: number,
@@ -129,11 +110,6 @@ export function successorAmong(
   return found.length === 1 ? (found[0] ?? null) : null;
 }
 
-/**
- * The process the exited game restarted into, followed until it ends, or null when there is none.
- * Windows: one PowerShell holds a handle to each child as listed, which pins the pid and the exit
- * code. POSIX: init adopts it, so only the inherited `transcript` ties it to this run.
- */
 export async function followSuccessor(
   exitedPid: number,
   engine: string,
@@ -242,7 +218,6 @@ async function followOnPosix(
   exitedAt: number,
   transcript: string,
 ): Promise<Followed | null> {
-  // Linux dates a start from /proc, up to a second and a tick early. macOS's ps cuts to the second.
   const linux = process.platform === 'linux';
   const early = linux ? await linuxStartEarliest() : 1000;
   const tree = await processTree();

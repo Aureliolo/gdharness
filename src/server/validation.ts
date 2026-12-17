@@ -41,7 +41,6 @@ export function describeValue(value: unknown): string {
   if (Array.isArray(value)) {
     return 'a list';
   }
-  // The number itself, since the refusal a number meets is the wrong kind of number, as "integer, not a number".
   if (typeof value === 'number') {
     return String(value);
   }
@@ -51,11 +50,6 @@ export function describeValue(value: unknown): string {
   return VALUE_NAMES[typeof value] ?? typeof value;
 }
 
-/**
- * Arguments not of their schema's type, walking into list elements and object fields. A schema
- * naming no type asks nothing. A field a closed object does not name is refused, as at the top,
- * since a silently dropped misspelling reads as an answer to the call.
- */
 function wrongTypes(spec: ToolSpec, args: OperationParams): string[] {
   const op = opNamed(spec, args);
   return Object.entries(args).flatMap(([name, value]) =>
@@ -76,7 +70,6 @@ function opNamed(spec: ToolSpec, args: OperationParams): string | null | undefin
   return typeof requested === 'string' && Object.hasOwn(spec.operations, requested) ? requested : undefined;
 }
 
-/** `whole` is false for an argument the op does not take, which is not asked for its missing fields. */
 export function misshapen(schema: unknown, value: unknown, path: string, whole = true): string[] {
   if (!isRecord(schema) || value === undefined || value === null) {
     return [];
@@ -118,7 +111,6 @@ export function misshapen(schema: unknown, value: unknown, path: string, whole =
   return [...lacking, ...unfit];
 }
 
-/** The fields the schema requires and the value lacks, as one complaint, before an engine starts for a call already ruled out. */
 function lacked(schema: Record<string, unknown>, value: Record<string, unknown>, path: string): string[] {
   const required = schema['required'];
   const missing = Array.isArray(required)
@@ -139,11 +131,6 @@ function lacked(schema: Record<string, unknown>, value: Record<string, unknown>,
   return [`${path} with its ${said.join(', ')}, which ${missing.length === 1 ? 'is' : 'are'} missing`];
 }
 
-/**
- * Strings outside the set their schema lists. A wrong type is visibly wrong. A misspelt value
- * survives every other check and reaches code that takes the default, with nothing in the answer
- * to say so. The walk follows the schema into elements and fields.
- */
 function unlistedValues(schema: unknown, value: unknown, path: string): string[] {
   if (!isRecord(schema)) {
     return [];
@@ -176,17 +163,11 @@ function outsideTheirLists(spec: ToolSpec, args: OperationParams): string[] {
   return Object.entries(args).flatMap(([name, value]) => unlistedValues(spec.parameters[name], value, name));
 }
 
-/**
- * Numbers outside their schema's range and lists outside its size bounds. Such a number reaches a
- * reader that takes it as absent and applies the default. The walk follows the schema as
- * `unlistedValues` does.
- */
 export function outOfBounds(schema: unknown, value: unknown, path: string): string[] {
   if (!isRecord(schema)) {
     return [];
   }
   if (typeof value === 'number') {
-    // A schema naming a number type already refuses infinity and NaN. One naming none leaves the range as the only rule.
     const refusedByType =
       !Number.isFinite(value) && (schema['type'] === 'number' || schema['type'] === 'integer');
     const range = refusedByType ? undefined : outsideRange(schema, value);
@@ -246,7 +227,6 @@ function outsideRange(schema: Record<string, unknown>, value: number): string | 
       : `of ${most} or less`;
 }
 
-/** Ops callers reach for on one tool that another answers, by the tool and op that do. */
 const OPS_ELSEWHERE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   runtime_invoke: { get: 'runtime_inspect property', property: 'runtime_inspect property' },
 };
@@ -260,7 +240,6 @@ function opElsewhere(tool: string, requested: unknown): string {
   return where === undefined ? '' : ` A value is read with ${where}.`;
 }
 
-/** Returns the op to dispatch on, or the refusal. Own properties only: an inherited property does not supply a required argument. */
 export function validateArguments(
   server: GodotServer,
   spec: ToolSpec,
@@ -269,15 +248,12 @@ export function validateArguments(
   const known = new Set([...Object.keys(spec.parameters), ...(spec.operations ? ['op'] : [])]);
   const unknown = Object.keys(args).filter((key) => !known.has(key));
   if (unknown.length > 0) {
-    // An empty list reads "It takes: ." and hides whether it is missing or empty. A named op gets its own
-    // arguments, since the whole list answers a question nobody asked.
     const asked = readString(args, 'op');
     const knownOp =
       asked !== undefined && spec.operations !== undefined && Object.hasOwn(spec.operations, asked)
         ? asked
         : null;
     const wanted = knownOp === null ? [...known] : [...argumentsOf(spec, knownOp), 'op'];
-    // Each with what it takes, since the name alone hides the second form: `path` takes a list.
     const shaped = wanted.map((name) => {
       const schema = spec.parameters[name];
       if (schema !== undefined) {
@@ -288,7 +264,6 @@ export function validateArguments(
         : name;
     });
     const takes = wanted.length === 0 ? 'It takes no arguments.' : `It takes: ${shaped.join(', ')}.`;
-    // The version too, since "no such argument" and "this server is older" read the same, and a server left running through an upgrade says the second.
     const where = knownOp === null ? spec.name : `${spec.name} ${knownOp}`;
     const spelled = unknown.flatMap((key) => {
       const camel = key.replace(/_([a-zA-Z0-9])/g, (_, letter: string) => letter.toUpperCase());
@@ -353,11 +328,9 @@ function validateOpArguments(
   args: OperationParams,
   op: string | null,
 ): { ok: true; op: string | null } | { ok: false; response: ToolResponse } {
-  // An argument of a different op passes the tool-level check, then the op ignores it and answers as though it had read it.
   if (op !== null) {
     const elsewhere = Object.keys(args).filter((key) => key !== 'op' && !opTakes(spec, op, key));
     if (elsewhere.length > 0) {
-      // An op that takes nothing says "takes: ." which hides whether the list is empty or lost its end.
       const takes = argumentsOf(spec, op);
       return {
         ok: false,
@@ -382,13 +355,11 @@ function validateRequired(
     if (value === undefined || value === null) {
       return true;
     }
-    // Blank is meant for the few arguments that carry content: emptying a field and writing "" to a property are deliberate. See `blank` in tool-definitions.
     const blank = typeof value === 'string' && value.trim() === '';
     return blank && spec.parameters[field]?.blank !== true;
   });
   if (missing.length > 0) {
     const where = op !== null ? `${spec.name} ${op}` : spec.name;
-    // Said apart, since "needs actionName" to a caller who sent one reads as unseen when the value was empty.
     const blank = missing.filter((field) => typeof args[field] === 'string');
     const fields = missing.map((field) =>
       blank.includes(field) ? `${field}, which was given empty` : field,

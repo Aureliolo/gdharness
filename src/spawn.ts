@@ -20,12 +20,6 @@ import {
 import type { Readable, Writable } from 'node:stream';
 import { mendBeforeStart, programArgumentsOf } from './uid-cache.js';
 
-/**
- * The one way this package and its tests start a process, so every one starts with no window.
- * A process with no console gives each console program it starts a console window, which
- * `windowsHide` prevents. A regression refuses `child_process` and `Bun.spawn` elsewhere.
- */
-
 export type {
   ChildProcess,
   ChildProcessWithoutNullStreams,
@@ -33,14 +27,12 @@ export type {
   SpawnSyncReturns,
 } from 'node:child_process';
 
-/** A process some other process started and reports on, filled in by `desktop-process.ts`. */
 export class RelayedChild extends ChildProcess {}
 
 export function unstartedChild(): ChildProcess {
   return new ChildProcess();
 }
 
-/** Only the arguments before a bare `--` are the program's own. What follows belongs to the game. */
 function mendProjectOf(command: string, args: readonly string[], cwd: string | URL | undefined): void {
   const own = programArgumentsOf(command, args);
   const end = own.indexOf('--');
@@ -70,10 +62,6 @@ export function spawnHidden(
   return spawn(command, [...args], { ...options, windowsHide: true });
 }
 
-/**
- * A game, whose window is what it is run for. Windows applies the hiding flag to the first window
- * as well as the console, so hiding would hide the game.
- */
 export function spawnShown(
   command: string,
   args: readonly string[],

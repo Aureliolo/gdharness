@@ -1,9 +1,3 @@
-/**
- * `gdharness spread`: a bench's runs played by several engines at once, then gathered by one more.
- * A worker that failed, played another share, or took another path through the arms fails the run
- * before gathering, since a partial table reads like a whole one. See docs/spread.md.
- */
-
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -34,7 +28,6 @@ import { isRecord } from './records.js';
 import { SHARE_SCRIPT } from './setup.js';
 import { type EngineEnd, exitNamed, readRun, versionFault } from './suite-judge.js';
 
-/** The user arguments GdhShare reads, kept in step with its constants. */
 const SHARE = '--gdh-share=';
 const GATHER = '--gdh-share-gather=';
 const INTO = '--gdh-share-dir=';
@@ -177,7 +170,6 @@ export function shareOf(runs: number, index: number, workers: number): number {
   return index >= runs ? 0 : Math.ceil((runs - index) / workers);
 }
 
-/** Faults in the arms each worker played, in worker order: none, another share, or another path than worker 0. */
 export function shareFaults(played: ReadonlyArray<readonly ArmPlayed[] | null>): string[] {
   const faults: string[] = [];
   const workers = played.length;
