@@ -55,17 +55,12 @@ import { listenOnAReservedPort, reservePort, ServerProcess } from '../support/se
 import { slotCountForEngines } from '../support/slots.js';
 import { sweep } from '../support/sweep.js';
 
-/** The environment with any runtime-directory override taken out, to find the shared default. */
 function withoutRuntimeDir(variables: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const copy = { ...variables };
   delete copy['GDHARNESS_RUNTIME_DIR'];
   return copy;
 }
 
-/**
- * A relative GODOT_PATH is made whole against the directory the server runs in, because the desktop
- * helper that starts the windowed engine runs elsewhere. The helper's own message is read back.
- */
 export async function testARelativeEnginePathIsMadeWhole(): Promise<void> {
   const before = process.env['GODOT_PATH'];
   const directory = process.cwd();
@@ -91,8 +86,6 @@ export async function testARelativeEnginePathIsMadeWhole(): Promise<void> {
         { ok: true, path: resolve(before), version },
         'an engine named relatively is found whole',
       );
-      // Setup writes the path it found, so an absolute one comes back as written. Resolving it would
-      // respell D:/ as D:\.
       const forward = resolve(before).replaceAll('\\', '/');
       process.env['GODOT_PATH'] = forward;
       assert.deepEqual(
@@ -123,10 +116,6 @@ export async function testARelativeEnginePathIsMadeWhole(): Promise<void> {
   }
 }
 
-/**
- * A project in a git worktree finds the engine its main checkout's config names, since the engine is
- * vendored and untracked under the main checkout. The layout is built as git builds it.
- */
 export function testAWorktreeFindsItsMainCheckoutsEngine(): void {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-worktree-'));
   try {
@@ -182,8 +171,6 @@ export function testAWorktreeFindsItsMainCheckoutsEngine(): void {
 
     assert.equal(mainCheckoutOf(join(root, 'main', 'game')), null, 'the main checkout is no worktree');
 
-    // The other way round: the main checkout finds the project in each of its worktrees, from the
-    // gitdir git writes under the entry, absolute or relative to it.
     writeFileSync(join(entry, 'gitdir'), `${join(root, 'next', '.git').replaceAll('\\', '/')}\n`);
     const absolute = worktreeCheckoutsOf(join(root, 'main', 'game'));
     assert.ok(
@@ -206,13 +193,11 @@ export function testAWorktreeFindsItsMainCheckoutsEngine(): void {
     writeFileSync(join(entry, 'commondir'), '../../../bare.git\n');
     assert.equal(mainCheckoutOf(worktree), null, 'a bare repository has no checkout');
 
-    // What an upgrade names a lagging worktree by. One removed mid-upgrade must not fail it.
     const addon = join(worktree, 'addons', 'gdharness_editor');
     mkdirSync(addon, { recursive: true });
     assert.equal(worktreeAddonVersion(worktree), null, 'an addon with no marker');
     writeFileSync(join(addon, VERSION_MARKER), '1.2.3\n');
     assert.equal(worktreeAddonVersion(worktree), '1.2.3', 'the marked version');
-    // Part way through its removal, as git takes the files out one by one.
     rmSync(join(worktree, 'project.godot'));
     assert.equal(worktreeAddonVersion(worktree), undefined, 'a worktree being removed reads as none');
   } finally {
@@ -220,10 +205,6 @@ export function testAWorktreeFindsItsMainCheckoutsEngine(): void {
   }
 }
 
-/**
- * A game says which runtime addon it loaded, as its markers said at start. An upgrade rewrites the
- * markers under a running game, so the status must keep naming what the game started with.
- */
 export async function testAGameSaysWhichRuntimeAddonItLoaded(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -295,10 +276,6 @@ export async function testAGameSaysWhichRuntimeAddonItLoaded(): Promise<void> {
   }
 }
 
-/**
- * A game whose first line is not a welcome does not speak this protocol, whatever follows. The
- * stand-in answers well, so only the missing welcome is wrong. One that welcomes first is the positive.
- */
 export async function testAGameThatDoesNotWelcomeIsRefused(): Promise<void> {
   const answering = (welcomes: boolean) =>
     createServer((socket) => {
@@ -353,10 +330,6 @@ export async function testAGameThatDoesNotWelcomeIsRefused(): Promise<void> {
   );
 }
 
-/**
- * A game whose welcome names another protocol, or none, is refused with what it said it speaks.
- * One that welcomes with this server's protocol is the positive.
- */
 export async function testAGameWelcomingAnotherProtocolIsRefused(): Promise<void> {
   const ask = async (welcome: Record<string, unknown>): Promise<unknown> => {
     const game = createServer((socket) => {
@@ -419,11 +392,6 @@ export async function testAGameWelcomingAnotherProtocolIsRefused(): Promise<void
   );
 }
 
-/**
- * A game that binds every interface is reached on loopback. `*` is no host and Windows refuses
- * `0.0.0.0`, so each wildcard gets a fake game bound as it says. `::` needs IPv6 and is left out
- * where a runner lacks it.
- */
 export async function testAGameOnEveryInterfaceIsReached(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-every-interface-'));
   writeFileSync(join(project, 'project.godot'), 'config_version=5\n');
@@ -502,11 +470,6 @@ export async function testAGameOnEveryInterfaceIsReached(): Promise<void> {
   sweep(project);
 }
 
-/**
- * Calls sent together to one game wait their turn rather than overflow its queue. The engine queues
- * eight connections a game has not taken and refuses the rest. The fake game records how many were
- * waiting for their welcome at once, and a game that takes nothing answers a call as never sent.
- */
 export async function testCallsSentTogetherWaitTheirTurnAtTheGame(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-call-burst-'));
   writeFileSync(join(project, 'project.godot'), 'config_version=5\n');
@@ -520,7 +483,6 @@ export async function testCallsSentTogetherWaitTheirTurnAtTheGame(): Promise<voi
     if (!seen.taking) {
       return;
     }
-    // As the game does, nothing is read from a connection before it is taken and welcomed.
     setTimeout(() => {
       seen.waiting -= 1;
       socket.write(`${JSON.stringify({ type: 'welcome', protocol: RUNTIME_PROTOCOL })}\n`);
@@ -586,8 +548,6 @@ export async function testCallsSentTogetherWaitTheirTurnAtTheGame(): Promise<voi
       `no more than four of this server's connections waited for the game at once, not ${seen.mostWaiting}`,
     );
 
-    // A call the game has taken holds no place while it runs, so four slow ones do not hold up a
-    // fifth.
     const slow = Array.from({ length: 4 }, async () => await read('slow'));
     for (let waited = 0; seen.slow < 4 && waited < 10_000; waited += 20) {
       await delay(20);
@@ -602,8 +562,6 @@ export async function testCallsSentTogetherWaitTheirTurnAtTheGame(): Promise<voi
     );
     await Promise.all(slow);
 
-    // A port refusing while the game's process lives is its queue full, so the call dials again. The
-    // listener closes without waiting for its connections, which the slow calls keep open.
     const port = portOf(game);
     game.close();
     const refusedFirst = read();
@@ -617,8 +575,6 @@ export async function testCallsSentTogetherWaitTheirTurnAtTheGame(): Promise<voi
       `a call refused at first was answered: ${throughTheRefusal}`,
     );
 
-    // macOS has held one dial to this closed port past the wait rather than refusing it, which is
-    // answered as the dial it is: nothing was sent either way.
     game.close();
     const refusedThroughout = await read();
     assert.match(
@@ -628,8 +584,6 @@ export async function testCallsSentTogetherWaitTheirTurnAtTheGame(): Promise<voi
     );
     await once(game.listen(port, '127.0.0.1'), 'listening');
 
-    // A game in one long frame takes nothing, so the first four wait out their turn in its queue and
-    // the fifth never gets a place.
     seen.taking = false;
     const held = await Promise.all(Array.from({ length: 5 }, async () => await read()));
     const neverSent = held.filter((one) => one.includes('was not sent to the game'));
@@ -650,11 +604,6 @@ export async function testCallsSentTogetherWaitTheirTurnAtTheGame(): Promise<voi
   }
 }
 
-/**
- * A call whose connection the system holds, neither accepted nor refused, is answered as not sent.
- * Windows refuses a dial at once past Godot's queue of eight, Linux and macOS hold it, and a request
- * is written only once accepted. The listener is an engine that never takes a connection.
- */
 export async function testACallTheSystemHoldsIsNotSent(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -724,8 +673,6 @@ export async function testACallTheSystemHoldsIsNotSent(): Promise<void> {
           ENGINE_CALL_TIMEOUT_MS,
         ),
       ) ?? '';
-    // Windows refuses each dial and the server dials again 50ms later, so the wait can end between
-    // two dials or during one, and the answer says which.
     assert.match(
       answer,
       process.platform === 'win32'
@@ -745,7 +692,6 @@ export async function testACallTheSystemHoldsIsNotSent(): Promise<void> {
   }
 }
 
-/** Dials the engine's port until it accepts, which says it is listening, and then past the eight it queues. */
 async function fillTheQueueOfTheHoldingEngine(
   engine: ChildProcess,
   port: number,
@@ -763,7 +709,6 @@ async function fillTheQueueOfTheHoldingEngine(
         settled(null);
       });
     });
-  // The first connection accepted says the engine is listening, and stays as the first queued.
   for (const deadline = Date.now() + 60_000; queued.length === 0; ) {
     assert.ok(
       Date.now() < deadline && engine.exitCode === null,
@@ -795,10 +740,6 @@ async function endTheHoldingEngine(engine: ChildProcess): Promise<void> {
   }
 }
 
-/**
- * Every answer for a request the wait ended on before it reached the game. Only the engine legs
- * reach the held dial, and no fixture can make the dial and the closed port happen at once.
- */
 export function testANotSentAnswerSaysWhatHeldIt(): void {
   const said = (refusals: number, dialling: boolean): string => {
     const reply = notSent('pid 7 on 127.0.0.1:9', 'get_property', 2000, refusals, dialling);
@@ -821,10 +762,6 @@ export function testANotSentAnswerSaysWhatHeldIt(): void {
   );
 }
 
-/**
- * A capture the wait ran out on keeps its folder until the game has answered, or the game saves into
- * a folder that is gone and the run reads clean: false. The fake game holds the capture past the wait.
- */
 export async function testACaptureTheWaitRanOutOnKeepsItsFolder(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-late-capture-'));
   writeFileSync(join(project, 'project.godot'), 'config_version=5\n');
@@ -922,10 +859,6 @@ export async function testACaptureTheWaitRanOutOnKeepsItsFolder(): Promise<void>
   }
 }
 
-/**
- * The editor's capture is held to the same place rules as the game's: no picture back needs a place
- * to save, and the place may not be under a file. Both are refused before the editor is asked.
- */
 export async function testAnEditorCaptureIsHeldToTheCapturePlaceRules(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-editor-capture-place-'));
   const outside = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-editor-capture-out-'));
@@ -957,11 +890,6 @@ export async function testAnEditorCaptureIsHeldToTheCapturePlaceRules(): Promise
   }
 }
 
-/**
- * A capture answers with the JPEG beside its PNG when that is the smaller, and with no picture when
- * inline is false, to keep picture data out of the session's history. A JPEG named anywhere but
- * beside the PNG is never read, and inline false needs a place to save to.
- */
 export async function testACaptureSendsTheSmallerPicture(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-capture-size-'));
   writeFileSync(join(project, 'project.godot'), 'config_version=5\n');
@@ -971,7 +899,6 @@ export async function testACaptureSendsTheSmallerPicture(): Promise<void> {
   const smallJpeg = Buffer.alloc(500, 2);
   const elsewhere = join(outside, 'elsewhere.jpg');
   writeFileSync(elsewhere, Buffer.alloc(10, 3));
-  // What the game writes beside the PNG for each capture it is asked for, in order.
   const jpegs: Array<{ bytes: Buffer | null; named: 'beside' | 'elsewhere' }> = [
     { bytes: smallJpeg, named: 'beside' },
     { bytes: Buffer.alloc(3_000, 4), named: 'beside' },
@@ -1109,11 +1036,6 @@ function answerACaptureWithTwoFiles(
   );
 }
 
-/**
- * runtimeConnected is about this server's project, and another project's game is listed as such.
- * With only the other project's game announced the flag is false. This project's beside it makes it
- * true, which shows the flag reads games at all.
- */
 export async function testRuntimeConnectedIsAboutThisProjectsGames(): Promise<void> {
   const mine = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-mine-'));
   const theirs = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-theirs-'));
@@ -1137,7 +1059,6 @@ export async function testRuntimeConnectedIsAboutThisProjectsGames(): Promise<vo
     });
     listening.push(answering);
     await listenOnAReservedPort(answering);
-    // A live process for the announcement to name, since one naming a process that is gone is swept.
     const holder = spawnHidden(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
     children.push(holder);
     const pid = holder.pid ?? 0;
@@ -1181,7 +1102,6 @@ export async function testRuntimeConnectedIsAboutThisProjectsGames(): Promise<vo
       `not this project's: ${JSON.stringify(aside)}`,
     );
 
-    // A game on the release before is not runtimeConnected, since every runtime call refuses it.
     const stale = await game(mine, '0.0.1');
     const behind = await status();
     const old = asArray(get(behind, 'game', 'runtimes')).find((one) => get(one, 'pid') === stale);
@@ -1219,11 +1139,6 @@ export async function testRuntimeConnectedIsAboutThisProjectsGames(): Promise<vo
   }
 }
 
-/**
- * A runtime call that overlapped another on the same game says so, on both answers. The wait on one
- * game is answered after 1.5s: a call to the same game during it is listed on both, one to the
- * other game or after it is not.
- */
 export async function testACallBesideAnotherOnTheGameSaysSo(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-alongside-'));
   const runtimeDir = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-alongside-rt-'));
@@ -1303,7 +1218,6 @@ export async function testACallBesideAnotherOnTheGameSaysSo(): Promise<void> {
       `a call sent after the wait answered ran on its own: ${JSON.stringify(after)}`,
     );
 
-    // A capture answers in prose beside its image, so it says so there.
     const again = call('runtime_wait', { op: 'frames', frames: 90, pid: one });
     await delay(400);
     const captured =
@@ -1333,7 +1247,6 @@ export async function testACallBesideAnotherOnTheGameSaysSo(): Promise<void> {
   }
 }
 
-/** A fake game's answer to one request: a one-pixel capture, a wait that ends after 1.5s, or a method result of 7. */
 function answerAsAGameBesideAnother(socket: Socket, asked: unknown, onePixelPng: string): void {
   const writeTo = get(asked, 'params', 'output_path');
   if (get(asked, 'command') === 'capture_screenshot' && typeof writeTo === 'string') {
@@ -1352,17 +1265,9 @@ function answerAsAGameBesideAnother(socket: Socket, asked: unknown, onePixelPng:
   }
 }
 
-/**
- * A test server writes its run where no real run is, and is shown to have written one. A shared
- * directory that did not grow proves nothing if no server started, so the record naming the run
- * must be in the directory this server was given.
- */
 export async function testATestServerWritesWhereNoRealRunIs(): Promise<void> {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-isolation-'));
-  // Where this project's note would land in the directory every gdharness on the machine shares.
   const shared = runRecordPath(project, runtimeDirectory(withoutRuntimeDir(process.env)));
-  // Read rather than removed: something of this machine's may be running, and a fixture that
-  // cleared it would be doing the very thing it is here to prove cannot happen.
   const before = existsSync(shared) ? readFileSync(shared, 'utf8') : null;
   const server = new ServerProcess({ env: { GODOT_PATH: standInEngine() } });
   try {
@@ -1403,11 +1308,6 @@ export async function testATestServerWritesWhereNoRealRunIs(): Promise<void> {
   }
 }
 
-/**
- * A start does not sit out its budget on a game that is already over, since an exited process
- * announces nothing. A fake engine exits at once. The budget is ten seconds, which also shows
- * runtimeWaitMs reaches the wait, since the default is five.
- */
 export async function testAStartStopsWaitingForAGameThatIsOver(): Promise<void> {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-over-'));
   const runtimeDir = mkdtempSync(join(tmpdir(), 'gdharness-over-runtime-'));
@@ -1418,8 +1318,6 @@ export async function testAStartStopsWaitingForAGameThatIsOver(): Promise<void> 
         'run/main_scene="res://main.tscn"\n',
     );
     writeFileSync(join(project, 'main.tscn'), '[gd_scene format=3]\n\n[node name="Main" type="Node"]\n');
-    // The wait only happens for a project that could announce, which is one with the addon on
-    // disk. Its contents do not matter: nothing runs it here.
     mkdirSync(join(project, 'addons', 'gdharness_runtime'), { recursive: true });
     writeFileSync(join(project, 'addons', 'gdharness_runtime', 'runtime_autoload.gd'), 'extends Node\n');
 
@@ -1453,11 +1351,6 @@ export async function testAStartStopsWaitingForAGameThatIsOver(): Promise<void> 
   }
 }
 
-/**
- * A game whose runtime came up and that quit straight away is told so, not that nothing announced.
- * The note is held with a herald in place of the runtime, an autoload that prints the listening line
- * and quits, since a real start races between listening and gone. The real run checks the line.
- */
 export async function testARuntimeThatCameAndWentIsSaidToHave(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -1503,8 +1396,6 @@ export async function testARuntimeThatCameAndWentIsSaidToHave(): Promise<void> {
   try {
     await withStdioServer(
       async (call) => {
-        // Each game quits on its own, and its run is waited out before the next project's start,
-        // which this server refuses while it holds a run of another project.
         const started = async (dir: string): Promise<unknown> => {
           const answer: unknown = JSON.parse(
             await call(
@@ -1561,11 +1452,6 @@ export async function testARuntimeThatCameAndWentIsSaidToHave(): Promise<void> {
   }
 }
 
-/**
- * A runtime call made while the game this server just started is still coming up waits for it,
- * rather than being refused for the run just stopped. The first run announces and is stopped, the
- * second starts with no wait. `listening: false` on that start is the setup's own assertion.
- */
 export async function testARuntimeCallWaitsForTheGameThisServerStarted(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -1577,7 +1463,6 @@ export async function testARuntimeCallWaitsForTheGameThisServerStarted(): Promis
   }
   const project = mkdtempSync(join(tmpdir(), 'gdharness-coming-up-'));
   const runtimeDir = mkdtempSync(join(tmpdir(), 'gdharness-coming-up-runtime-'));
-  // A project of its own, so a start naming it gets as far as the run this server holds.
   const elsewhere = mkdtempSync(join(tmpdir(), 'gdharness-not-this-project-'));
   writeFileSync(
     join(elsewhere, 'project.godot'),
@@ -1585,7 +1470,6 @@ export async function testARuntimeCallWaitsForTheGameThisServerStarted(): Promis
       'run/main_scene="res://main.tscn"\n',
   );
   writeFileSync(join(elsewhere, 'main.tscn'), '[gd_scene format=3]\n\n[node name="Main" type="Node"]\n');
-  // The other project's game starts while this one's is up.
   const server = new ServerProcess({
     env: {
       GODOT_PATH: godotPath,
@@ -1603,7 +1487,6 @@ export async function testARuntimeCallWaitsForTheGameThisServerStarted(): Promis
         `${RUNTIME_AUTOLOAD.name}="*res://${RUNTIME_SCRIPT}"\n`,
     );
     writeFileSync(join(project, 'main.tscn'), '[gd_scene format=3]\n\n[node name="Main" type="Node"]\n');
-    // Loaded ahead of the runtime addon, so the game announces seconds after its start answers.
     writeFileSync(
       join(project, 'slow.gd'),
       'extends Node\n\n\nfunc _init() -> void:\n\tOS.delay_msec(3000)\n',
@@ -1627,8 +1510,6 @@ export async function testARuntimeCallWaitsForTheGameThisServerStarted(): Promis
       `the first game announces: ${JSON.stringify(first)}`,
     );
     const firstPid = asNumber(get(first, 'runtime', 'pid'), 'the first game announced');
-    // The explicit stop is checked, since a refused stop leaves the second start to end the first run.
-    // A stop or wait carrying projectPath is refused for another project and taken for this one.
     for (const op of ['stop', 'wait', 'profile']) {
       assert.match(
         await call('editor_run', { op, projectPath: elsewhere }),
@@ -1636,7 +1517,6 @@ export async function testARuntimeCallWaitsForTheGameThisServerStarted(): Promis
         `${op} naming another project is refused`,
       );
     }
-    // A start for another project goes beside this run and ends nothing.
     const other = jsonOf(
       await call('editor_run', {
         projectPath: elsewhere,
@@ -1648,8 +1528,6 @@ export async function testARuntimeCallWaitsForTheGameThisServerStarted(): Promis
     );
     assert.equal(get(other, 'started'), true, JSON.stringify(other));
     assert.equal(get(other, 'endedPreviousRun'), undefined, `nothing was ended: ${JSON.stringify(other)}`);
-    // This run was started without the profiler, so a profile naming its own project reaches it
-    // and is told that, rather than being refused for the argument.
     assert.match(
       await call('editor_run', { op: 'profile', projectPath: project }),
       /^This run was started without profile: true/,
@@ -1684,8 +1562,6 @@ export async function testARuntimeCallWaitsForTheGameThisServerStarted(): Promis
       waited.trimStart().startsWith('{'),
       `the wait reaches the new game rather than the stopped one (pid ${firstPid}): ${waited}`,
     );
-    // The stopped game can still be listed while its process is being reaped, so what is held is
-    // that the new one is there, not that the old one has gone.
     const status = jsonOf(await call('editor_status', {}), 'editor_status');
     const reachable = asArray(get(status, 'game', 'runtimes')).map((one) => get(one, 'pid'));
     assert.ok(
@@ -1698,7 +1574,7 @@ export async function testARuntimeCallWaitsForTheGameThisServerStarted(): Promis
     try {
       await call('editor_run', { op: 'stop' });
     } catch {
-      // Stopped already, or the server is gone. The sweep below is what must happen.
+      // already gone
     }
     await server.stop();
     sweep(project);
@@ -1707,10 +1583,6 @@ export async function testARuntimeCallWaitsForTheGameThisServerStarted(): Promis
   }
 }
 
-/**
- * A game announcing its project by the real path is found by a caller naming it through a link.
- * macOS temporary directories are links into /private. A junction on Windows stands in for the link.
- */
 export function testAGameIsFoundThroughALinkToItsProject(): Promise<void> {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-linked-'));
   const real = join(root, 'real');
@@ -1743,10 +1615,6 @@ export function testAGameIsFoundThroughALinkToItsProject(): Promise<void> {
     });
 }
 
-/**
- * Starting a game and talking to it are two moments, and a start waits for both, since the editor
- * answers `play_scene` as soon as it has asked the engine to play.
- */
 export async function testAStartWaitsForTheGameToAnnounceItself(): Promise<void> {
   const root = mkdtempSync(join(tmpdir(), 'gdharness-waiting-'));
   try {
@@ -1768,8 +1636,6 @@ export async function testAStartWaitsForTheGameToAnnounceItself(): Promise<void>
       );
     };
 
-    // The game already playing when the start was asked for, which is what a game that has just
-    // been stopped looks like while it is still dying.
     announce(process.pid, 51_240);
     const before = new Set([process.pid]);
 
@@ -1787,8 +1653,6 @@ export async function testAStartWaitsForTheGameToAnnounceItself(): Promise<void>
       clearTimeout(late);
     }
 
-    // Two in one look, as a game and a worker it started can be: both are handed back, since which
-    // is the game is for the caller to tell, and the directory's order says nothing about it.
     const pair = [0, 1].map(() =>
       spawnHidden(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' }),
     );
@@ -1824,8 +1688,6 @@ export async function testAStartWaitsForTheGameToAnnounceItself(): Promise<void>
     assert.deepEqual(nothing, [], 'and a game that never announces is given up on');
     assert.ok(Date.now() - started >= 100, 'after the budget rather than at once');
 
-    // A game held at a breakpoint cannot announce until it is let go, so the wait ends rather
-    // than sitting out the budget on a game that has stopped booting.
     const gaveUp = Date.now();
     const held = await announcedSince(root, seen, {
       budgetMs: 4_000,

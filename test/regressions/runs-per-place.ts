@@ -19,25 +19,17 @@ import { ServerProcess } from '../support/server.js';
 import { leftInSlots } from '../support/slots.js';
 import { sweep } from '../support/sweep.js';
 
-/** What `withRunsBeside` hands a case: a served project, two worktrees of it and the calls to start games in them. */
 interface RunsBesideStage {
   readonly served: string;
-  /** Two more folders of the same repository, each a project of its own. */
   readonly trees: readonly [string, string];
   readonly runtimeDir: string;
-  /** The folder this server takes engine slots in, when the fixture limits them. */
   readonly slots: string;
-  /** A tool call, answered as the text the server sent. */
   readonly call: (name: string, args: Record<string, unknown>) => Promise<string>;
-  /** A headless start of [param project], parsed. Its game is ended with the fixture. */
   readonly start: (project: string, extra?: Record<string, unknown>) => Promise<unknown>;
-  /** Stops this server and starts another on the same folders, which finds the runs left going. */
   readonly restartServer: () => Promise<void>;
-  /** A folder to move `user://` into, new on each call. */
   readonly savesFolder: (name: string) => string;
 }
 
-/** A project of one repository: a main scene that prints its label, one that quits, and the runtime addon. */
 function projectOfARepository(parent: string, name: string): string {
   const project = join(parent, name);
   mkdirSync(project, { recursive: true });
@@ -62,10 +54,6 @@ function projectOfARepository(parent: string, name: string): string {
   return project;
 }
 
-/**
- * A server that serves one project, with two more folders of its repository to start games in.
- * Every game started through the fixture is ended with it. [param options.slots] sets the slot count.
- */
 async function withRunsBeside(
   options: { slots?: number },
   body: (stage: RunsBesideStage) => Promise<void>,
@@ -136,7 +124,6 @@ async function withRunsBeside(
   }
 }
 
-/** The pid each entry of the answer's list of runs names. */
 function pidsOfTheRuns(status: unknown): number[] {
   return asArray(get(status, 'game', 'runs')).map((one) => asNumber(get(one, 'pid'), 'a run listed'));
 }
@@ -145,7 +132,6 @@ function ascending(first: number, second: number): number {
   return first - second;
 }
 
-/** The answer of editor_output for [param pid], once it holds [param wanted], or the last answer read. */
 async function outputOnceItHolds(
   call: RunsBesideStage['call'],
   pid: number,
@@ -159,7 +145,6 @@ async function outputOnceItHolds(
   return said;
 }
 
-/** Two worktrees each started with no editor: each has its own pid, nothing is ended, and both are listed. */
 export async function testTwoWorktreesStartBesideEachOther(): Promise<void> {
   await withRunsBeside({}, async ({ trees, start, call }) => {
     const first = await start(trees[0], { runtimeWaitMs: 60_000 });
@@ -191,7 +176,6 @@ export async function testTwoWorktreesStartBesideEachOther(): Promise<void> {
   });
 }
 
-/** The main scene started with one folder for `user://` and then with another goes beside it, ending nothing. */
 export async function testOneProjectStartedWithTwoSavesFoldersGoesBeside(): Promise<void> {
   await withRunsBeside({}, async ({ trees, start, call, savesFolder }) => {
     const first = await start(trees[0], { savesIn: savesFolder('a'), runtimeWaitMs: 0 });
@@ -208,7 +192,6 @@ export async function testOneProjectStartedWithTwoSavesFoldersGoesBeside(): Prom
 }
 
 export async function testAStartOfTheSamePlaceEndsOnlyThatRun(): Promise<void> {
-  // Slots for three games at a time, the most this case holds, whatever the machine has.
   await withRunsBeside({ slots: 4 }, async ({ trees, start, call, savesFolder }) => {
     const beside = asNumber(get(await start(trees[1], { runtimeWaitMs: 0 }), 'pid'), 'the run beside');
     for (const savesIn of [undefined, savesFolder('same')]) {
@@ -221,7 +204,6 @@ export async function testAStartOfTheSamePlaceEndsOnlyThatRun(): Promise<void> {
       assert.equal(get(output, 'running'), true, 'and the run of another place goes on');
       await call('editor_run', { op: 'stop', pid: asNumber(get(again, 'pid')) });
     }
-    // The same folder for `user://` from two projects is two places.
     const shared = savesFolder('shared');
     const one = await start(trees[0], { runtimeWaitMs: 0, savesIn: shared });
     const other = await start(trees[1], { runtimeWaitMs: 0, savesIn: shared });
@@ -230,7 +212,6 @@ export async function testAStartOfTheSamePlaceEndsOnlyThatRun(): Promise<void> {
   });
 }
 
-/** Each call about a run names it by pid, or by its folder where one run of that folder goes. */
 export async function testACallNamesItsRunByPid(): Promise<void> {
   await withRunsBeside({}, async ({ trees, start, call }) => {
     const [a, b] = [
@@ -259,7 +240,6 @@ export async function testACallNamesItsRunByPid(): Promise<void> {
   });
 }
 
-/** With two runs going a call naming none is refused with each run, and with one it answers as before. */
 export async function testACallNamingNoRunIsRefusedWhileTwoGo(): Promise<void> {
   await withRunsBeside({}, async ({ trees, start, call }) => {
     const only = asNumber(get(await start(trees[0], { runtimeWaitMs: 60_000 }), 'pid'), 'the first run');
@@ -288,7 +268,6 @@ export async function testACallNamingNoRunIsRefusedWhileTwoGo(): Promise<void> {
       }
     }
     assert.equal(alive(only) && alive(second), true, 'the refused stop ended nothing');
-    // A pid that names no run, and the pid of a run that ended.
     assert.match(await call('editor_output', { pid: 2_000_000_000 }), /holds no run with pid 2000000000/);
     assert.match(await call('editor_run', { op: 'stop', pid: 2_000_000_000 }), /2000000000/);
     await call('editor_run', { op: 'stop', pid: only });
@@ -298,7 +277,6 @@ export async function testACallNamingNoRunIsRefusedWhileTwoGo(): Promise<void> {
   });
 }
 
-/** A server restarted while two runs go finds both, and answers about each by pid. */
 export async function testARestartedServerFindsEveryRunStillGoing(): Promise<void> {
   await withRunsBeside({}, async ({ trees, start, call, restartServer }) => {
     const pids = [
@@ -342,7 +320,6 @@ export async function testARunEndingByItselfLeavesTheOtherRunAlone(): Promise<vo
   });
 }
 
-/** A third place waits for an engine slot while two games hold both slots, and starts once one is freed. */
 export async function testAThirdPlaceWaitsForAnEngineSlot(): Promise<void> {
   await withRunsBeside({ slots: 2 }, async ({ served, trees, start, call, slots }) => {
     const first = asNumber(get(await start(trees[0], { runtimeWaitMs: 0 }), 'pid'), 'the first run');
@@ -361,7 +338,6 @@ export async function testAThirdPlaceWaitsForAnEngineSlot(): Promise<void> {
   });
 }
 
-/** A run note belongs to a place: a project and the folder its `user://` is moved to. */
 export function testARunNoteIsKeptPerPlace(): void {
   const directory = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-place-notes-'));
   const project = join(directory, 'project');
@@ -403,13 +379,7 @@ export function testARunNoteIsKeptPerPlace(): void {
   }
 }
 
-/**
- * An editorless start of a worktree asks an editor with another checkout open nothing, windowed
- * or headless, with `savesIn` and with `env`, whatever the project has behind: a class the engine's
- * cache lacks, and a file that was never imported.
- */
 export async function testAStartOfAWorktreeAsksTheEditorOfAnotherCheckoutNothing(): Promise<void> {
-  // Slots for two games at a time, whatever the machine has, and each game is stopped before the next.
   await withAnEditorOfAnotherProject(
     { runtimeAddon: true, slots: 3 },
     async ({ editor, otherProject, startOther, call }) => {

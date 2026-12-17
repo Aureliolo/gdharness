@@ -8,11 +8,6 @@ import { withAPlayingEditor } from '../support/regression/playing-editor.js';
 import { resolveGodotPath } from '../support/regression/scene-projects.js';
 import { delay } from '../support/regression/waiting.js';
 
-/**
- * An RID a call answers with is an argument the next call takes, and a whole number past 2^53 goes
- * both ways exactly, since JSON numbers are doubles. A parameter that declares no type takes a bare
- * 125 as the int GDScript reads the literal as.
- */
 export async function testAnRidAndAWholeNumberPast2To53GoBothWays(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -44,7 +39,6 @@ export async function testAnRidAndAWholeNumberPast2To53GoBothWays(): Promise<voi
         '[gd_scene load_steps=2 format=3]\n\n[ext_resource type="Script" path="res://main.gd" id="1"]\n\n' +
           '[node name="Main" type="Node"]\nscript = ExtResource("1")\n',
       );
-      // A refusal is prose, so it is answered as its text.
       const call = async (name: string, args: Record<string, unknown>): Promise<unknown> => {
         const response = await server.request(
           'tools/call',
@@ -79,17 +73,13 @@ export async function testAnRidAndAWholeNumberPast2To53GoBothWays(): Promise<voi
       const timed = await invoke('RenderingServer', 'viewport_get_measured_render_time_cpu', [rid]);
       assert.equal(typeof get(timed, 'result'), 'number', `and read back with it: ${JSON.stringify(timed)}`);
 
-      // The digits of a number past 2^53, sent tagged, arrive as that number and come back so.
       const large = '9007199254740993';
       const echoed = await invoke('/root/Main', 'echo', [{ _type: 'int', value: large }]);
       assert.deepEqual(get(echoed, 'result'), { _type: 'int', value: large }, JSON.stringify(echoed));
       const read = await invoke('/root/Main', 'digits', [{ _type: 'int', value: large }]);
       assert.equal(get(read, 'result'), large, `the game holds the number sent: ${JSON.stringify(read)}`);
-      // A number below the bound is still a number.
       const small = await invoke('/root/Main', 'echo', [42]);
       assert.equal(get(small, 'result'), 42, JSON.stringify(small));
-      // A parameter that declares no type, with or without the word Variant, takes a bare whole
-      // number as an int, a fraction as a float and a tagged whole float as the float it names.
       const kinds: unknown[] = [];
       for (const method of ['kind_of', 'kind_of_variant']) {
         for (const sent of [125, 7.5, { _type: 'float', value: 2 }, -3]) {
@@ -101,7 +91,6 @@ export async function testAnRidAndAWholeNumberPast2To53GoBothWays(): Promise<voi
         ['int', 'float', 'float', 'int', 'int', 'float', 'float', 'int'],
         'an untyped parameter reads a bare whole number as GDScript reads the literal',
       );
-      // Sent as a number it may already be a neighbour, so it is refused and the tag named.
       const bare = await invoke('/root/Main', 'echo', [9007199254740994]);
       assert.match(
         String(get(bare, 'message')),
@@ -132,7 +121,6 @@ export async function testAnRidAndAWholeNumberPast2To53GoBothWays(): Promise<voi
         `a wait is refused the same way: ${JSON.stringify(waited)}`,
       );
 
-      // A RefCounted's id, which a number cannot hold, is answered as the game has it.
       const id = await invoke('/root/Main', 'counted_id');
       const counted = await invoke('/root/Main', 'counted');
       assert.deepEqual(
@@ -146,11 +134,6 @@ export async function testAnRidAndAWholeNumberPast2To53GoBothWays(): Promise<voi
   );
 }
 
-/**
- * A wait for words leaves the game it watches its speed: the frame rate during a words wait is held
- * against a property wait over the same time. Twenty thousand nodes, so that looking every frame
- * loses the rate, and the count of looks shows that pacing alone is not enough.
- */
 export async function testAWordsWaitLeavesTheGameItsSpeed(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -201,21 +184,15 @@ export async function testAWordsWaitLeavesTheGameItsSpeed(): Promise<void> {
         runtimeWaitMs: 30_000,
       });
       assert.equal(get(started, 'runtime', 'listening'), true, JSON.stringify(started));
-      // Rates are taken from the frames and time each wait counted, since the game's own frame counter
-      // also counts the frames of the calls reading it.
       const waitOn = (nodePath: string, args: Record<string, unknown>): Promise<unknown> =>
         call('runtime_wait', { op: 'until', nodePath, timeoutMs: 2_000, ...args });
 
-      // What a look costs, over part of the scene. A look costs milliseconds read cheaply and over a
-      // second asking every node for its properties, so the count says how fast the runner is as well.
       const small = await waitOn('/root/Main/Small', { says: 'words nobody says' });
       assert.ok(
         asNumber(get(small, 'looking_ms')) / asNumber(get(small, 'looks')) < 200,
         `a look at 3,500 nodes for words costs a fraction of a second: ${JSON.stringify(small)}`,
       );
 
-      // Three waits of each kind taken in turn and added up, since on the macOS runner the game's rate
-      // drifts by up to a third between two windows with nothing changed.
       const unwatched: unknown[] = [];
       const watched: unknown[] = [];
       for (let round = 0; round < 3; round += 1) {
@@ -232,8 +209,6 @@ export async function testAWordsWaitLeavesTheGameItsSpeed(): Promise<void> {
           (sum, answer) => sum + asNumber(get(answer, field), JSON.stringify(answer)),
           0,
         );
-      // How long the looks took, so a game that lost its speed says whether the looks took it or the
-      // frames between them ran slow.
       for (const answer of watched) {
         const took = asNumber(get(answer, 'looking_ms'), JSON.stringify(answer));
         assert.ok(
@@ -251,8 +226,6 @@ export async function testAWordsWaitLeavesTheGameItsSpeed(): Promise<void> {
         `the game runs at ${watchedRate} frames a second while words are waited for, against ${unwatchedRate} while a property is; the looks took ${looking}ms of the ${elapsed}, and the frames between them ran at ${between} a second: ${JSON.stringify({ watched, unwatched })}`,
       );
 
-      // Words that arrive after the last paced look and before the time runs out are still found, by
-      // the look taken as the time runs out. The paced looks are about half a second apart here.
       const [late] = await Promise.all([
         call('runtime_wait', { op: 'until', nodePath: '/root/Main', says: 'Day 17', timeoutMs: 300 }),
         delay(100).then(() =>
@@ -264,8 +237,6 @@ export async function testAWordsWaitLeavesTheGameItsSpeed(): Promise<void> {
         true,
         `words that came between looks are found: ${JSON.stringify(late)}`,
       );
-      // A wait whose first look outlasts its time still lets the game run a whole frame before the
-      // last look, so a day turned during the first look is read.
       const outlasted = await call('runtime_wait', {
         op: 'until',
         nodePath: '/root/Main',
@@ -277,7 +248,6 @@ export async function testAWordsWaitLeavesTheGameItsSpeed(): Promise<void> {
         `a whole frame passes before the last look: ${JSON.stringify(outlasted)}`,
       );
 
-      // And words that are there are found.
       const turned = await call('runtime_wait', {
         op: 'until',
         nodePath: '/root/Main',
@@ -286,8 +256,6 @@ export async function testAWordsWaitLeavesTheGameItsSpeed(): Promise<void> {
       });
       assert.equal(get(turned, 'met'), true, JSON.stringify(turned));
 
-      // A look over the whole scene costs tens of milliseconds, and the paced looks read a slice a
-      // frame, so none holds a frame the way the whole last look does.
       const [season] = await Promise.all([
         call('runtime_wait', { op: 'until', nodePath: '/root/Main', says: 'Week 3', timeoutMs: 10_000 }),
         delay(500).then(() =>
@@ -306,11 +274,6 @@ export async function testAWordsWaitLeavesTheGameItsSpeed(): Promise<void> {
   );
 }
 
-/**
- * frame_time is the frame as it passed, not the engine's once-a-second worst process step. One
- * frame in twenty is held 30ms, so the slowest step is near 30ms while the mean is checked against
- * the rate a frames wait measured over the same stretch.
- */
 export async function testTheFrameTimeIsTheFrame(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -327,8 +290,6 @@ export async function testTheFrameTimeIsTheFrame(): Promise<void> {
           ? { ok: true, playing: false, scenePath: '', debugPort: adapter }
           : { ok: true },
     async ({ server, project }) => {
-      // The held step has to stand clear of an ordinary frame, which took 24 ms on a loaded macOS
-      // runner. Held 120 ms, the slowest step is twice the mean while ordinary frames stay under 50 ms.
       writeFileSync(
         join(project, 'main.gd'),
         'extends Node\n\nvar frames: int = 0\n\n\nfunc _process(_delta: float) -> void:\n' +
@@ -351,7 +312,6 @@ export async function testTheFrameTimeIsTheFrame(): Promise<void> {
         runtimeWaitMs: 30_000,
       });
       assert.equal(get(started, 'runtime', 'listening'), true, JSON.stringify(started));
-      // Long enough for the window to fill and for the engine's monitor to have been set once.
       const waited = await call('runtime_wait', { op: 'frames', frames: 160 });
       const measured =
         asNumber(get(waited, 'elapsed_ms'), JSON.stringify(waited)) /
@@ -368,8 +328,6 @@ export async function testTheFrameTimeIsTheFrame(): Promise<void> {
       const read = (name: string): number => asNumber(get(metrics, 'data', name), JSON.stringify(metrics));
       const shown = `${JSON.stringify(metrics)}, a frames wait measured ${measured}s a frame, Main counted ${counted}`;
       assert.equal(read('frames_timed'), 120, `the window is full: ${shown}`);
-      // Headless, nothing is drawn, so the frames the game ran are counted by process_frames, which
-      // has to cover every frame Main's _process saw and not run far ahead of it.
       assert.ok(
         read('process_frames') >= counted && read('process_frames') < counted + 60,
         `process_frames counts the frames the game ran: ${shown}`,
@@ -391,11 +349,6 @@ export async function testTheFrameTimeIsTheFrame(): Promise<void> {
   );
 }
 
-/**
- * A property path steps into a vector's components, and the other values read by theirs, to read,
- * to wait on and to write one axis. A component is a copy, so a write into one is put back where it
- * was read from, and what a call returned is kept nowhere and is refused.
- */
 export async function testAPathStepsIntoAVectorsComponents(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -471,8 +424,6 @@ export async function testAPathStepsIntoAVectorsComponents(): Promise<void> {
       });
       assert.match(started, /"listening": true/, started);
 
-      // Read: an axis of a vector, an axis of a vector inside a rectangle, a colour's channel and an
-      // integer vector's axis, each as the number it is.
       assert.equal(await value('/root/Main/Room', 'size:x'), 300, 'a Control is as wide as its size says');
       assert.equal(
         await value('/root/Main', 'spot:size:y'),
@@ -484,11 +435,8 @@ export async function testAPathStepsIntoAVectorsComponents(): Promise<void> {
       assert.equal(await value('/root/Main', 'placed:origin:x'), 5, "a transform's origin");
       const noSuch = await read('/root/Main/Room', 'size:z');
       assert.match(noSuch, /size is a Vector2, so it has no z\. It has x, y/, noSuch);
-      // A property the node lacks is offered the ones it has nearest it, as a misspelt one usually
-      // is among them.
       const misspelt = await read('/root/Main/Room', 'sizee:x');
       assert.equal(misspelt, '/root/Main/Room has no property sizee. The nearest it has is size');
-      // A vector answers the calls that read it, by its own type: an integer vector has no normalized().
       assert.equal(await value('/root/Main', 'cell:length()'), 5, "an integer vector's length");
       assert.equal(await value('/root/Main', 'cell:length_squared()'), 25, 'answered in its own type');
       assert.equal(await value('/root/Main', 'placed:get_origin():y'), 6, 'and walked on into what it gave');
@@ -505,7 +453,6 @@ export async function testAPathStepsIntoAVectorsComponents(): Promise<void> {
         argued,
       );
 
-      // Waited on, one axis, read every frame: the pointer travels ten a frame.
       const waited = await call('runtime_wait', {
         op: 'until',
         nodePath: '/root/Main',
@@ -535,7 +482,6 @@ export async function testAPathStepsIntoAVectorsComponents(): Promise<void> {
         -1,
         `a wait that ran out names its value: ${behind}`,
       );
-      // And on its length, which is how a wait sees a thing come to rest or get far enough.
       const far = await call('runtime_wait', {
         op: 'until',
         nodePath: '/root/Main',
@@ -547,7 +493,6 @@ export async function testAPathStepsIntoAVectorsComponents(): Promise<void> {
       assert.equal(get(JSON.parse(far), 'met'), true, `a wait on a vector's length is met: ${far}`);
       assert.ok(asNumber(await value('/root/Main', 'pointer:x')) >= 498, far);
 
-      // Written: one axis alone, through the setter, and a copy inside a copy.
       const moved = await call('runtime_invoke', {
         op: 'set',
         nodePath: '/root/Main/Room',
@@ -604,8 +549,6 @@ export async function testAPathStepsIntoAVectorsComponents(): Promise<void> {
       });
       assert.match(intoACall, /area\(\) is what a call answered, a copy the game keeps nowhere/, intoACall);
 
-      // A number arrives as a float, so a value a whole number or a truth would have to cut is refused.
-      // An untyped slot keeps it as sent, and a number that fits is written.
       const set = async (nodePath: string, property: string, given: unknown): Promise<string> =>
         await call('runtime_invoke', { op: 'set', nodePath, property, value: given });
       const cutFor = (slot: string, type: string, given: string): RegExp =>
@@ -655,7 +598,6 @@ export async function testAPathStepsIntoAVectorsComponents(): Promise<void> {
         args: [2],
       });
       assert.equal(get(JSON.parse(stepped), 'result'), 9, `a whole argument is passed: ${stepped}`);
-      // A call on a vector is answered as a vector, with no talk of the elements a list holds.
       const onAVector = await call('runtime_invoke', {
         op: 'call',
         nodePath: '/root/Main/Room',
@@ -687,11 +629,6 @@ export async function testAPathStepsIntoAVectorsComponents(): Promise<void> {
   );
 }
 
-/**
- * A press held for a number of frames is held for exactly that many, counted by the game. A press, a
- * wait and a release sent as three calls must not hold for the time between the calls. The game
- * counts process frames between each press and its release, a mouse button and a key.
- */
 export async function testAPressIsHeldForTheFramesAsked(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -861,9 +798,6 @@ export async function testAPressIsHeldForTheFramesAsked(): Promise<void> {
         /^holdFrames holds an axis away from 0 and then lets it go, so value cannot be 0\.$/,
         centred,
       );
-      // Each hold says how long it lasted by the clock and in physics ticks. The ticks are held to the
-      // ones the game ran while the input was down, not to the clock, since the engine runs at most
-      // eight a process frame. One either way is allowed for the frame the press and release land in.
       for (const [answer, frames, named] of [
         [clicked, 30, 'mouse'],
         [keyed, 12, 'key'],
@@ -882,8 +816,6 @@ export async function testAPressIsHeldForTheFramesAsked(): Promise<void> {
         );
       }
 
-      // A press sent as two halves with a wait between is held for the time between the calls, and
-      // the release says how long that was, so a caller reading only the wait is not misled.
       const halves: [Record<string, unknown>, Record<string, unknown>, string | null][] = [
         [
           { op: 'mouse_click', x: 10, y: 10, pressed: true },
@@ -951,10 +883,6 @@ export async function testAPressIsHeldForTheFramesAsked(): Promise<void> {
   );
 }
 
-/**
- * A whole press is held until a physics tick has run with it down. A headless game with no frame cap
- * runs process frames of a few milliseconds, so a one-frame press ended before _physics_process saw it.
- */
 export async function testAWholePressIsSeenByAPhysicsTick(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -1023,10 +951,6 @@ export async function testAWholePressIsSeenByAPhysicsTick(): Promise<void> {
   );
 }
 
-/**
- * An engine singleton is called, written and read the way a node is, and one that acts on the
- * machine is refused. OS is the closest that must not pass, since it runs programs.
- */
 export async function testAnEngineSingletonIsReachedAndOSIsNot(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -1073,12 +997,9 @@ export async function testAnEngineSingletonIsReachedAndOSIsNot(): Promise<void> 
       await call('runtime_wait', { op: 'frames', frames: 10 });
       const after = await frames();
       assert.ok(after >= before + 10, `Engine's frame count, read twice, grows: ${before} then ${after}`);
-      // The game's own time, which a headless game's frames are no measure of.
       const waited = await call('runtime_wait', { op: 'seconds', seconds: 0.5 });
       assert.match(waited, /^\{/, `the game waits seconds: ${waited}`);
       const halfASecond = JSON.parse(waited) as unknown;
-      // A timer counts whole frame steps, and its first includes the part of its frame before it was
-      // made, which ran past 50 ms on a loaded runner. A wait that never waited answers within one frame.
       assert.ok(
         Number(get(halfASecond, 'elapsed_ms')) >= 250 &&
           Number(get(halfASecond, 'process_frames')) > 0 &&
@@ -1119,7 +1040,6 @@ export async function testAnEngineSingletonIsReachedAndOSIsNot(): Promise<void> 
         'number',
         `a Performance monitor is read: ${JSON.stringify(monitor)}`,
       );
-      // The game's own actions, which a key rebinding screen changes.
       await call('runtime_invoke', {
         op: 'call',
         nodePath: 'InputMap',
@@ -1134,7 +1054,6 @@ export async function testAnEngineSingletonIsReachedAndOSIsNot(): Promise<void> 
       });
       assert.match(bound, /^\{/, `InputMap is called rather than refused: ${bound}`);
       assert.equal(get(JSON.parse(bound), 'result'), true, `InputMap is reached: ${bound}`);
-      // What the game sees of its actions is read, and nothing of Input that moves the pointer.
       const pressed = await call('runtime_invoke', {
         op: 'call',
         nodePath: 'Input',
@@ -1192,11 +1111,6 @@ export async function testAnEngineSingletonIsReachedAndOSIsNot(): Promise<void> 
   );
 }
 
-/**
- * A headless run asked for its accessibility tree is told everything the read needs at once, both
- * headless: false and the --accessibility flag. A project at Auto is told about the flag too, and
- * one at Always Active about the window alone.
- */
 export async function testAHeadlessAccessibilityReadNamesWhatItNeeds(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -1269,11 +1183,6 @@ export async function testAHeadlessAccessibilityReadNamesWhatItNeeds(): Promise<
   );
 }
 
-/**
- * physics_steps_per_second is the steps the engine took, not the rate the project asks for. The game
- * is held to one step a frame with frames over 50ms, then let go at 30 frames a second, so the
- * reading is above the frame rate and cannot be the frames counted under another name.
- */
 export async function testThePhysicsRateIsTheStepsTaken(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -1316,7 +1225,6 @@ export async function testThePhysicsRateIsTheStepsTaken(): Promise<void> {
       });
       assert.equal(get(started, 'runtime', 'listening'), true, JSON.stringify(started));
       const measure = async (): Promise<{ read: (name: string) => number; shown: string }> => {
-        // More than the window, so it holds no frame from before.
         await call('runtime_wait', { op: 'frames', frames: 130 });
         const metrics = await call('runtime_inspect', { op: 'metrics' });
         return {
@@ -1355,10 +1263,6 @@ export async function testThePhysicsRateIsTheStepsTaken(): Promise<void> {
   );
 }
 
-/**
- * A play through a debug adapter another process holds is refused, every time it is asked. Only a
- * pass is remembered, so each start must ask again, name both processes, and never have the editor play.
- */
 export async function testAPlayThroughAnotherProcesssAdapterIsRefusedEachTime(): Promise<void> {
   const other = process.ppid;
   let plays = 0;
