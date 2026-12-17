@@ -40,10 +40,6 @@ import { resolveGodotPath } from '../support/regression/scene-projects.js';
 import { writeTree } from '../support/regression/scene-trees.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * A suite's GDHARNESS_NEEDS_WINDOW or GDHARNESS_TOGETHER can name a class constant. A declaration
- * gdharness cannot read is refused by suite name, since reading it as undeclared deals to the wrong engine.
- */
 export function testASuiteDeclarationCanNameAClassConstant(): void {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-declared-'));
   const suite = (head: string, extendsAs = 'GdUnitTestSuite'): string =>
@@ -115,10 +111,6 @@ export function testASuiteDeclarationCanNameAClassConstant(): void {
   }
 }
 
-/**
- * A hidden editor starts on an empty script reference cache, made once per engine. Without one the
- * editor's file-list thread can race a scan and crash. A project's own cache is left alone.
- */
 export async function testAHiddenEditorStartsOnAnEmptyScriptReference(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -162,7 +154,6 @@ export async function testAHiddenEditorStartsOnAnEmptyScriptReference(): Promise
       `the engine reads it as an empty reference: ${read.stdout}${read.stderr}`,
     );
 
-    // A project's own cache, which a clean quit wrote, is the editor's to read.
     writeFileSync(placed, 'its own');
     assert.equal(await placeEmptyScriptDocs(godotPath, first, kept), null);
     assert.equal(readFileSync(placed, 'utf8'), 'its own', "a project's own cache is left alone");
@@ -192,7 +183,6 @@ export async function testAHiddenEditorStartsOnAnEmptyScriptReference(): Promise
   }
 }
 
-// An engine that ends mid-save leaves no bytes, and a kept cache of none must not be placed.
 export async function testAKeptScriptReferenceOfNoBytesIsMadeAgainNotPlaced(): Promise<void> {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-script-docs-empty-'));
   const kept = join(root, 'kept');
@@ -224,7 +214,6 @@ export async function testAKeptScriptReferenceOfNoBytesIsMadeAgainNotPlaced(): P
   }
 }
 
-// The cache folder is shared by every engine, so only the crashing engine's own version counts.
 export function testACrashIsBlamedOnlyOnTheCacheOfTheEnginesOwnVersion(): void {
   const ran = (printed: string) => {
     const log = new GameLog();
@@ -264,10 +253,6 @@ export function testACrashIsBlamedOnlyOnTheCacheOfTheEnginesOwnVersion(): void {
   assert.ok(own?.includes(`cache, ${mine}. `), `the engine's own cache is the one named: ${own}`);
 }
 
-/**
- * A read's path is followed only through the calls that can reach its function, however deep.
- * `--whole-tree` names what is left, so a gate can see it come back.
- */
 export function testAReadsCallersAreThoseThatCanReachIt(): void {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-callers-'));
   const clean = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-callers-clean-'));
@@ -414,10 +399,6 @@ export function testAReadsCallersAreThoseThatCanReachIt(): void {
   }
 }
 
-/**
- * A suite's inputs are what its engine recorded, followed along compiled scripts and resource names.
- * A literal or constant path is one input. A path worked out at run time makes every file one.
- */
 export function testASuitesInputsAreWhatItsEngineLoaded(): void {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-inputs-'));
   try {
@@ -516,7 +497,6 @@ export function testASuitesInputsAreWhatItsEngineLoaded(): void {
       '.godot/extension_list.cfg': 'res://ext/native.gdextension\n',
       'ext/native.gdextension': '[configuration]\nentry_symbol = "init"\n',
     });
-    // What the engine reads at start, which every suite depends on and these cases leave aside.
     const readAtStart = (path: string): boolean =>
       ['res://project', 'res://ext', 'res://override', 'res://.godot'].some((start) =>
         path.startsWith(start),
@@ -527,7 +507,6 @@ export function testASuitesInputsAreWhatItsEngineLoaded(): void {
       const inputs = new SuiteInputs(new ProjectScripts(project), always);
       return inputs.printOf(inputs.inputsOf(reached));
     };
-    // As an engine records it: the autoload, the suite, gdUnit4, and what the project has no file of.
     const suite = [
       'res://game.gd',
       'res://tests/a_test.gd',
@@ -704,25 +683,21 @@ export function testASuitesInputsAreWhatItsEngineLoaded(): void {
     );
     assert.notEqual(printOf(suite, ['2']), printOf(suite, ['1']), 'what every suite depends on');
 
-    // An input changed after the run began may not be what the suite ran on.
     const scripts = new ProjectScripts(project);
     const inputs = new SuiteInputs(scripts, ['1']);
     const kept = inputs.inputsOf(suite);
-    // Setting a time back is itself a change to a file, so it is done before the moment the run began.
     const aged = new Date(Date.now() - 60_000);
     utimesSync(join(project, 'data', 'icon.png'), aged, aged);
     utimesSync(join(project, 'helper.gd'), aged, aged);
     const settled = Date.now() + FILE_TIME_LAG_MS + 25;
     while (Date.now() < settled) {
-      // The last change reads further back than a file's time can lag.
+      // busy wait
     }
     const began = Date.now();
     assert.equal(new SuiteInputs(scripts, ['1']).modifiedAfter(kept, began), false, 'nothing since');
     utimesSync(join(project, 'data', 'icon.png'), new Date(began + 5000), new Date(began + 5000));
     assert.equal(new SuiteInputs(scripts, ['1']).modifiedAfter(kept, began), true, 'one input since');
 
-    // A suite has the autoloads' line, its own, and what the cache held as it began but the other
-    // suites. Not what an earlier suite loaded and let go, nor the loads between suites.
     const record = join(project, 'reached.jsonl');
     writeFileSync(
       record,
@@ -766,8 +741,6 @@ export function testASuitesInputsAreWhatItsEngineLoaded(): void {
     );
     assert.ok(!ofB.includes('res://between.gd'), `nor what was loaded between them: ${ofB.join(', ')}`);
 
-    // Of what the cache held, a load by a path that names nothing takes it all, one by a path begun
-    // with a constant what lies under it, and one by a path it names none.
     const held = (suitePath: string, resident: readonly string[]): string[] =>
       new SuiteInputs(scripts, ['1']).inputsOfSuite(suitePath, { autoloads: [], during: [], resident });
     const ofC = held('res://tests/c_test.gd', ['res://sound/a.ogg', 'res://helper.gd']);
@@ -793,8 +766,6 @@ export function testASuitesInputsAreWhatItsEngineLoaded(): void {
       0,
       'an engine that never started',
     );
-    // An engine ended part way through a line, as the run ends one whose autoload did not start,
-    // leaves that line torn. What it recorded whole still counts.
     const torn = join(project, 'torn.jsonl');
     writeFileSync(
       torn,
@@ -810,10 +781,6 @@ export function testASuitesInputsAreWhatItsEngineLoaded(): void {
   }
 }
 
-/**
- * A suite depends on every file a script, scene, shader or resource names, in whichever spelling the
- * engine takes, plus the settings the engine reads at start.
- */
 export function testASuiteDependsOnEveryFileItsScriptsAndResourcesNameInAnySpelling(): void {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-named-'));
   try {
@@ -907,11 +874,6 @@ export function testASuiteDependsOnEveryFileItsScriptsAndResourcesNameInAnySpell
   }
 }
 
-/**
- * A suite reading a computed path depends on the files in a folder a link leads to, and not on a
- * folder holding a `.gdignore`, which the engine leaves out and where exports are written as suites
- * run. A suite reading data kept there names the folder with `--reach-also`.
- */
 export function testAComputedReadFollowsLinksAndSkipsWhatTheEngineIgnores(): void {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-ignored-'));
   const elsewhere = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-linked-'));
@@ -958,11 +920,6 @@ export function testAComputedReadFollowsLinksAndSkipsWhatTheEngineIgnores(): voi
   }
 }
 
-/**
- * A file another process holds shut reads as changed now, whether a computed read walks to it, a
- * read names it or `--reach-also` names it. It never fails the run. One an export is writing under
- * a `.gdignore` is never opened.
- */
 export async function testAFileHeldShutReadsAsChangedNow(): Promise<void> {
   if (process.platform !== 'win32') {
     console.log('held-file regression skipped: only Windows holds a file shut against readers');
@@ -1032,11 +989,6 @@ export async function testAFileHeldShutReadsAsChangedNow(): Promise<void> {
   }
 }
 
-/**
- * An input replaced with a copy that keeps its old modification time, and an input deleted, count as
- * changed since a moment, so a pass recorded on a state the suite did not run on is not kept. So does
- * one whose time reads a tick before the moment, as a coarse file clock stamps it.
- */
 export function testAnInputChangedDuringARunIsSeenWhateverItsTimeStamp(): void {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-during-'));
   try {
@@ -1052,11 +1004,10 @@ export function testAnInputChangedDuringARunIsSeenWhateverItsTimeStamp(): void {
     }
     const inputs = (): SuiteInputs => new SuiteInputs(new ProjectScripts(project), ['1']);
     const named = inputs().inputsOf(['res://s.gd']);
-    // Every time the setup left reads further before the moment than a file's time can lag.
     const settled = (): number => {
       const at = Date.now() + FILE_TIME_LAG_MS + 25;
       while (Date.now() < at) {
-        // Busy, since the case is synchronous.
+        // busy wait
       }
       return Date.now();
     };
@@ -1071,7 +1022,6 @@ export function testAnInputChangedDuringARunIsSeenWhateverItsTimeStamp(): void {
     );
     const after = settled();
     rmSync(join(project, 'u.tres'));
-    // The folder's time a tick before the moment, as a file clock that moves once a tick stamps it.
     const tick = new Date(after - 16);
     utimesSync(project, tick, tick);
     assert.equal(
@@ -1084,14 +1034,9 @@ export function testAnInputChangedDuringARunIsSeenWhateverItsTimeStamp(): void {
   }
 }
 
-/**
- * A walk over a project passes over a file or folder removed after it was listed, as an engine on
- * Windows removes the copy of a library it loads, and a suite's print leaves such copies out.
- */
 export function testAFileGoneBetweenTheListingAndTheReadIsPassedOver(): void {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-gone-'));
   const tree = { 'a.gd': 'a', 'b.gd': 'b', 'c.gd': 'c', 'd/e.gd': 'e' };
-  // The first file read takes every other entry away, whichever order the listing came in.
   const takeTheRest = (kept: string): void => {
     for (const name of ['a.gd', 'b.gd', 'c.gd', 'd'].filter((one) => one !== kept)) {
       rmSync(join(project, name), { recursive: true });
@@ -1118,13 +1063,10 @@ export function testAFileGoneBetweenTheListingAndTheReadIsPassedOver(): void {
     });
     assert.equal(scripts.length, 1, `the walk over every script: ${JSON.stringify(scripts)}`);
 
-    // Gone is the one failure passed over.
     assert.equal(statOf(join(project, 'gone.gd')), undefined);
     assert.equal(bytesOf(join(project, 'gone.gd')), null);
     assert.equal(listedContentOf(join(project, 'gone.gd')), null);
     assert.deepEqual(entriesOf(join(project, 'gone')), []);
-    // A failure both runtimes throw on every platform. Bun on Linux and macOS lists a file as a
-    // directory without ENOTDIR.
     const unreadable = join(project, 'a\0.gd');
     assert.throws(() => entriesOf(unreadable), { code: 'ERR_INVALID_ARG_VALUE' });
     assert.throws(() => bytesOf(unreadable), { code: 'ERR_INVALID_ARG_VALUE' });
@@ -1148,11 +1090,6 @@ export function testAFileGoneBetweenTheListingAndTheReadIsPassedOver(): void {
   }
 }
 
-/**
- * Windowed suites are dealt over several windowed engines, each in a lane and on a desktop of its
- * own, and one engine keeps them all in one. No engine starts here, so CI's engine legs need not
- * run it for the dealing to be checked.
- */
 export function testWindowedSuitesAreDealtOverWindowedEngines(): void {
   const unit = (name: string, windowed: boolean): Unit => ({
     suite: `res://tests/${name}_test.gd`,
@@ -1225,10 +1162,6 @@ export function testWindowedSuitesAreDealtOverWindowedEngines(): void {
   assert.equal(new Set(desktops).size, 3, 'and every lane has a desktop of its own');
 }
 
-/**
- * An engine runs the cheap end of what it was dealt first, while the units go to lanes slowest first
- * as ever. A slow unit run first meets its sibling engines starting and ranks first again for it.
- */
 export function testAnEngineRunsTheCheapEndOfItsUnitsFirst(): void {
   const unit = (name: string, cost: number, windowed = false, cases = ['test_one'], row?: number): Unit => ({
     suite: `res://tests/${name}_test.gd`,
@@ -1275,7 +1208,6 @@ export function testAnEngineRunsTheCheapEndOfItsUnitsFirst(): void {
     'the windowed engine and the headless one after it in its lane each order their own units',
   );
 
-  // A suite is as dear as its units together, and its units keep the declared case and row order.
   const declared = ['test_a', 'test_b'];
   const split = [
     unit('x', 1, false, ['test_b']),
@@ -1297,7 +1229,6 @@ export function testAnEngineRunsTheCheapEndOfItsUnitsFirst(): void {
     'a suite splits no further than its total, and its later cheaper case stays after the earlier',
   );
 
-  // Ties go by path, case and row, whatever order the units arrive in.
   const ties = [
     unit('c', 2),
     unit('a', 2),
@@ -1326,7 +1257,6 @@ export function testAnEngineRunsTheCheapEndOfItsUnitsFirst(): void {
     'equal costs order by path, then row',
   );
 
-  // Shares are drawn slowest first, each one run cheapest first.
   const queue = [30, 25, 20, 15, 10, 5].map((cost) => unit(`s${String(cost)}`, cost));
   const shares = new Shares(queue, declaredOf(queue), 2);
   const drawn: string[][] = [];
@@ -1339,7 +1269,6 @@ export function testAnEngineRunsTheCheapEndOfItsUnitsFirst(): void {
     'each share holds the slowest suite left, since none beside it fits in its cost',
   );
 
-  // The windowed units' float sum picks the headless lanes, so it cannot depend on their input order.
   const windowedUnits = [unit('w1', 45, true), unit('w2', 5, true), unit('w3', 0.02, true)];
   const headlessUnits = [0.3, 0.4, 0.1, 55.019999999999996].map((cost, at) => unit(`h${String(at)}`, cost));
   const lanesFor = (all: readonly Unit[]): string[][] =>
@@ -1350,7 +1279,6 @@ export function testAnEngineRunsTheCheapEndOfItsUnitsFirst(): void {
     'a plan is the same whichever order the windowed units come in',
   );
 
-  // The rows an engine leaves to the others are a set, listed by index whatever the input order.
   const rowUnits = [1, 0, 3, 2].map((index) => ({
     ...unit('rows', 10 - index * 3, false, ['test_m'], index),
     row: { index, rest: index === 3 },
@@ -1365,10 +1293,6 @@ export function testAnEngineRunsTheCheapEndOfItsUnitsFirst(): void {
   );
 }
 
-/**
- * Real engine: an engine's suites run in the order its plan lists them, which puts the dearest suite
- * last. Each suite appends its name to a file as it runs.
- */
 export function testAnEngineRunsItsSuitesCheapestFirstInTheGame(): void {
   const godotPath = resolveGodotPath();
   const gdunit = process.env['GDUNIT4_PATH'];

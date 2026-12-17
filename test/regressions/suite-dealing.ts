@@ -89,10 +89,6 @@ export function testAnUntimedSuiteIsNeverBatchedWithTimedOnes(): void {
   );
 }
 
-/**
- * A suite's pass kept in one checkout holds in another of the same project and engine, though a
- * game's junction to the shared install and a pin file's depth differ between checkouts.
- */
 export function testSuitePassesKeyAlikeInEveryCheckout(): void {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-checkouts-'));
   try {
@@ -131,7 +127,6 @@ export function testSuitePassesKeyAlikeInEveryCheckout(): void {
       gate.slice(1, 2),
       'while a pin that differs keys apart',
     );
-    // A folder is keyed by the files in it.
     const folder = join(checkouts[1] ?? '', 'tools');
     const [before] = reachedAlsoSaid([folder]);
     assert.ok(before?.includes('versions.json\n{"godot": "4.8"}'), `a folder is every file in it: ${before}`);
@@ -142,10 +137,6 @@ export function testSuitePassesKeyAlikeInEveryCheckout(): void {
   }
 }
 
-/**
- * A suite is found under any spelling of its path the file system accepts, and a folder under any
- * trailing slash. Windows opens `Tests/A_Test.gd` for `tests/a_test.gd` but the script map keeps disk case.
- */
 export function testASuiteIsFoundUnderAnySpellingOfItsPath(): void {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-spelled-'));
   const cases = (...names: string[]): string =>
@@ -223,10 +214,6 @@ export function testASuiteIsFoundUnderAnySpellingOfItsPath(): void {
   }
 }
 
-/**
- * A script extending an inner class of another script is a suite only when that inner class is one,
- * so `extends Outer.InnerSuite` is not read as `extends Outer`.
- */
 export function testAnInnerClassBaseIsFollowedToTheInnerClass(): void {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-inner-base-'));
   const cases = (...names: string[]): string =>
@@ -262,11 +249,6 @@ export function testAnInnerClassBaseIsFollowedToTheInnerClass(): void {
   }
 }
 
-/**
- * A project_test run of a mixed set is cut into a windowed engine and a headless one after `ignore`
- * and `tests` are applied, keeps every refusal of a single run, says what an engine without a report
- * said, and is one call for time and for a cut-off.
- */
 export function testAMixedSetIsCutIntoEnginesAfterWhatIsLeftOut(): void {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-cut-engines-'));
   const suite = (window: string, funcs: string[]): string =>
@@ -294,12 +276,10 @@ export function testAMixedSetIsCutIntoEnginesAfterWhatIsLeftOut(): void {
       [['res://tests/menu_test.gd'], ['res://tests/plain_test.gd', 'res://tests/stood_test.gd']],
       'a folder holding both kinds is two engines, the windowed one first',
     );
-    // A single run refuses a folder when only suite files may be named, and a cut run has to as well.
     process.env['GDHARNESS_SUITE_FILES_ONLY'] = '1';
     assert.equal(folder({}), null, 'the refusal is left to the single run, before any cut');
     delete process.env['GDHARNESS_SUITE_FILES_ONLY'];
 
-    // Cases left out by ignore leave a kind with nothing to run, and that kind gets no engine.
     const named = (...entries: string[]): ReturnType<typeof enginesOfTestRun> =>
       enginesOfTestRun(project, ['res://tests/menu_test.gd', 'res://tests/stood_test.gd'], {
         ignore: entries,
@@ -322,8 +302,6 @@ export function testAMixedSetIsCutIntoEnginesAfterWhatIsLeftOut(): void {
       'one row of a case leaves the case in the kind',
     );
 
-    // A case asked for by name in a script that is no suite is handed to no engine, and answered as
-    // not run, since an engine refuses a script that is no suite.
     writeTree(project, {
       'tests/helper_cases.gd': 'extends Node\n\n\nfunc test_helper() -> void:\n\tpass\n',
     });
@@ -339,7 +317,6 @@ export function testAMixedSetIsCutIntoEnginesAfterWhatIsLeftOut(): void {
       'the script that is no suite is handed to no engine',
     );
     assert.deepEqual(asked.notRun, ['helper_cases:test_helper'], 'and its case is named as not run');
-    // A folder run names the scripts left out, to fail the run as a single run does.
     assert.equal(folder({})?.notSuites.length, 1, 'a folder run names the one script that is no suite');
   } finally {
     if (kept === undefined) {
@@ -384,16 +361,11 @@ export function testAMixedSetIsCutIntoEnginesAfterWhatIsLeftOut(): void {
   );
   assert.ok(String(failing['note']).includes(NOT_SUITES_NOTE), 'and the note says what was left out');
 
-  // One limit for the call: the second engine gets what the first left.
   assert.equal(timeLeft(600_000, 1000, 61_000), 540_000);
   assert.equal(timeLeft(1000, 0, 5000), 0, 'and never a made-up floor');
   rmSync(project, { recursive: true, force: true });
 }
 
-/**
- * A run cut into engines, driven through runEngines with an engine that answers what it is told, so
- * the wiring of every part of the merged answer is held without a window.
- */
 export async function testACutRunIsDrivenThroughItsEngines(): Promise<void> {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-cut-driven-'));
   const windowedPath = 'res://tests/menu_test.gd';
@@ -442,7 +414,6 @@ export async function testACutRunIsDrivenThroughItsEngines(): Promise<void> {
     return isRecord(parsed) ? parsed : {};
   };
 
-  // The explanations of an engine without a report, and the flags and command lines of both.
   const ended = driven([
     reply('The engine stopped in X.', {
       passed: false,
@@ -474,7 +445,6 @@ export async function testACutRunIsDrivenThroughItsEngines(): Promise<void> {
     'hung and timed out when either was, the longest silence, and the command lines apart',
   );
 
-  // A folder's non-suite scripts and the cases asked for in one fail the run as a single run does.
   const failed = await runEngines(
     plan({ notSuites: ['helper_cases.gd declares cases'], notRun: ['helper_cases:test_helper'] }),
     {},
@@ -503,7 +473,6 @@ export async function testACutRunIsDrivenThroughItsEngines(): Promise<void> {
     'a script that is no suite and a case asked for in one are failures, with the verdict saying so',
   );
 
-  // One limit for the call: the second engine gets what the first, its rebuild and its import left.
   const timed = driven([reply({ passed: true, tests: 1 }), reply({ passed: true, tests: 1 })], {
     clock: [1000, 1000, 13_000],
   });
@@ -514,7 +483,6 @@ export async function testACutRunIsDrivenThroughItsEngines(): Promise<void> {
     'the second engine is handed what is left of the call, and the first the whole of it',
   );
 
-  // With almost none left the headless engine is not started, and the answer says why in the caller's number.
   const spent = driven([reply({ passed: false, verdict: 'timed out', tests: 0 })], { clock: [0, 0, 19_000] });
   const spentAnswer = jsonOfLast(await spent.run());
   assert.equal(spent.seen.length, 1, 'no second engine is started');
@@ -533,7 +501,6 @@ export async function testACutRunIsDrivenThroughItsEngines(): Promise<void> {
   );
   assert.doesNotMatch(String(spentAnswer['note']), /two engines/);
 
-  // A cut inside the headless engine keeps the windowed engine's results beside what is not yet run.
   const cutInside = driven(
     [
       reply({
@@ -575,7 +542,6 @@ export async function testACutRunIsDrivenThroughItsEngines(): Promise<void> {
   );
   assert.equal(record.suiteRunning, headlessPaths[1], 'with the suite that was running');
 
-  // A cut after the windowed engine answered whole keeps the headless suites not yet run.
   const between = driven([reply({ passed: true, tests: 1 })], { aborted: () => true, clock: [Date.now()] });
   await between.run();
   assert.equal(between.seen.length, 1, 'the headless engine never starts');
@@ -584,7 +550,6 @@ export async function testACutRunIsDrivenThroughItsEngines(): Promise<void> {
   assert.deepEqual(betweenRecord.paths, [windowedPath, ...headlessPaths]);
   assert.deepEqual(betweenRecord.suitesFinished, [windowedPath]);
 
-  // A record an earlier cut call left stays when this call is cut as its last engine answers.
   const earlier: CutTestRun = { cutAt: '2000-01-01T00:00:00.000Z', paths: ['res://tests/old_test.gd'] };
   keepCutTestRun(root, earlier);
   const lastCut = driven([reply({ passed: true, tests: 1 }), reply({ passed: true, tests: 1 })], {
@@ -594,7 +559,6 @@ export async function testACutRunIsDrivenThroughItsEngines(): Promise<void> {
   await lastCut.run();
   assert.deepEqual(takeCutTestRun(root), earlier, 'the earlier record is kept as a single run keeps it');
 
-  // A path that was not there is not a suite that finished.
   const gone = 'res://tests/gone_test.gd';
   await runEngines(
     plan({ halves: [{ path: [windowedPath, gone] }, { path: headlessPaths }] }),
@@ -607,7 +571,6 @@ export async function testACutRunIsDrivenThroughItsEngines(): Promise<void> {
   );
   assert.deepEqual(takeCutTestRun(root)?.suitesFinished, [windowedPath], 'a missing path is not finished');
 
-  // Through the runner a call is answered with: its own signal ends the run, and its clock is read.
   const spanned: unknown[] = [];
   const slowEngine = async (given: OperationParams, abort?: AbortController): Promise<ToolResponse> => {
     spanned.push(given['timeoutMs']);
@@ -639,8 +602,6 @@ export async function testACutRunIsDrivenThroughItsEngines(): Promise<void> {
     'and the run is kept as cut',
   );
 
-  // A suite needing a window needs none once ignore leaves out every case it would run, by its name,
-  // a piece of its path or each case by name, on a machine with a display or without one.
   const needs = {
     needing: ['res://tests/menu_test.gd'],
     headless: [],
@@ -666,7 +627,6 @@ export async function testACutRunIsDrivenThroughItsEngines(): Promise<void> {
     'a case left in keeps the window',
   );
 
-  // A headless suite whose every case was left out is said to have run no case, not to have shared a window.
   const note = windowNoteFor(['res://tests/menu_test.gd'], ['res://tests/stood_test.gd'], []);
   assert.match(
     note,
@@ -770,13 +730,10 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
       'tests/window_test.gd': `extends GdUnitTestSuite\nconst GDHARNESS_NEEDS_WINDOW: bool = true\n${cases('test_w')}`,
       'tests/scene_test.gd': `extends GdUnitTestSuite\n\nfunc test_s() -> void:\n\tvar r := scene_runner("res://x.tscn")\n`,
       'tests/said_test.gd': `extends GdUnitTestSuite\n# scene_runner( in a comment\n${cases('test_q')}`,
-      // Most suites calling the scene runner only stand a scene up, so saying so overrides the guess:
-      // in the suite, in a base it extends, and over a guess made in a base.
       'tests/stood_test.gd': `extends GdUnitTestSuite\nconst GDHARNESS_NEEDS_WINDOW: bool = false\n\nfunc test_up() -> void:\n\tvar r := scene_runner("res://x.tscn")\n`,
       'tests/stood_child_test.gd': `extends "res://tests/stood_test.gd"\n\nfunc test_child() -> void:\n\tvar r := scene_runner("res://x.tscn")\n`,
       'tests/scene_child_test.gd': `extends "res://tests/scene_test.gd"\nconst GDHARNESS_NEEDS_WINDOW := false\n${cases('test_c')}`,
       'tests/quiet_test.gd': `extends GdUnitTestSuite\nconst GDHARNESS_NEEDS_WINDOW: bool = false\n${cases('test_h')}`,
-      // Kept together by its own declaration, by a base's, and not when the nearest says false.
       'tests/kept_test.gd': `extends GdUnitTestSuite\nconst GDHARNESS_TOGETHER: bool = true\n${cases('test_k')}`,
       'tests/kept_child_test.gd': `extends "res://tests/kept_test.gd"\n${cases('test_kc')}`,
       'tests/parted_test.gd': `extends "res://tests/kept_test.gd"\nconst GDHARNESS_TOGETHER := false\n${cases('test_p')}`,
@@ -805,7 +762,6 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
       ],
       'every suite under the root, its cases own and inherited, which need a window, which say they run headless and which keep their cases together',
     );
-    // A script declaring cases that is no suite runs none of them, and gdUnit4 says nothing of it.
     const noSuite = [
       { path: 'res://tests/deep/stray.gd', cases: ['test_deep'] },
       { path: 'res://tests/helper.gd', cases: ['test_not_a_suite'] },
@@ -830,7 +786,6 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
       'res://other/',
     ]);
 
-    // A project keeping its benches out of every search, and its scene runner suites headless.
     writeTree(project, {
       'project.godot': [
         'config_version=5',
@@ -884,8 +839,6 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
       together,
       accessible: false,
     });
-    // Past the split and with a case timed row by row, kept whole when it says its cases belong
-    // together, and dealt out case by case and row by row when it does not.
     const kept = suite('res://tests/kept_test.gd', ['test_k', 'test_l'], false, false, true);
     const keptTimes = {
       [kept.path]: { seconds: 20, cases: { test_k: 12, test_l: 8 }, rows: { test_k: [6, 6] } },
@@ -927,12 +880,10 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
         [big.path, ['test_z'], 3, true],
         [edge.path, ['test_e', 'test_f'], 10, true],
         [shown.path, ['test_m', 'test_n'], 4, true],
-        // Untimed: the mean of the measured suites, whole.
         [small.path, ['test_s'], (12 + 10 + 4) / 3, false],
       ],
       'past the split, case by case with the time around them; at it, whole; a windowed one whole',
     );
-    // About 34.7 s of suites whole: 12, 10, 4 and the untimed one's 8.7.
     const four = [big, edge, shown, small];
     assert.equal(
       splitPastFor(four, times, 4),
@@ -959,9 +910,6 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
     );
     const declared = new Map([big, edge, shown, small].map((s) => [s.path, s.cases]));
     const plans = dealt(units, declared, 4);
-    // Four lanes: the windowed units alone in the first, the rest slowest first to the lightest lane.
-    // The windowed lane starts at its 4 s plus the 5 s a following engine takes to start, so nothing
-    // follows it.
     assert.deepEqual(
       plans.map((plan) => [
         plan.lane,
@@ -1005,8 +953,6 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
       [false],
       'a few quick suites stay in one engine, with no window when none needs one',
     );
-    // A slow suite split in three, the old file keeping its record under a case name it no longer
-    // has and the two new files none. The new files are priced at the mean of the measured suites.
     const faces = [1, 2, 3].map((part) =>
       suite(`res://tests/faces_${String(part)}_test.gd`, [
         `test_part_${String(part)}`,
@@ -1042,7 +988,6 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
       2,
       'and no more engines than the run may have',
     );
-    // A project's first run: nothing is timed, so every case costs the 0.02 s guess.
     const firsts = Array.from({ length: 12 }, (_, index) =>
       suite(`res://tests/f${String(index)}_test.gd`, ['test_f']),
     );
@@ -1098,9 +1043,6 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
       'the run line says which engine has the window, what follows it, and of a lone engine that it has one',
     );
 
-    // A run whose one windowed suite is quick: kept to that suite alone with nothing after it, its
-    // slot sat idle for most of the run while three engines carried 1100 s. With a headless engine
-    // following it there, each of the four slots carries about a quarter.
     const unit = (name: string, cost: number, isWindowed = false, isHeadless = false): Unit => ({
       suite: `res://tests/${name}_test.gd`,
       cases: [`test_${name}`],
@@ -1136,8 +1078,6 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
       ['res://tests/scene_test.gd'],
       'the windowed unit alone in the windowed engine',
     );
-    // The windowed units are never split, so when together they are the slowest, they set how many
-    // engines are worth starting.
     const slow = [
       unit('menu', 60, true),
       ...[10, 10, 10, 10, 10, 10].map((cost, index) => unit(`s${String(index)}`, cost)),
@@ -1150,8 +1090,6 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
       ],
       'two engines as busy as the windowed suite, rather than four with three of them waiting on it',
     );
-    // A suite saying it runs headless is dealt as one declaring nothing, since neither is ever dealt
-    // to the windowed engine: a suite sizing the root viewport got the window's size there and failed.
     const said = [
       unit('scene', 18, true),
       ...[227, 200, 180, 150, 120, 100, 60, 40, 23].map((cost, index) =>
@@ -1183,9 +1121,6 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
       ],
       'saying it runs headless holds for a suite whole and for each case of one split',
     );
-    // A few quick suites take one slot: the windowed engine runs only the one needing a window, since
-    // a suite reading the keyboard layout or the screen passed or failed by where it was dealt, and a
-    // headless engine follows it with the rest, whether they declare anything or not.
     const lone = [unit('menu', 1, true), unit('stood', 1, false, true), unit('plain', 1)];
     const loneDeclared = new Map(lone.map((u) => [u.suite, u.cases]));
     for (const most of [4, 1]) {
@@ -1209,9 +1144,6 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
     assert.equal(roomSaid(2, 1, 1, memory, 4), '', 'nor a windowed engine and the one following it');
     assert.equal(roomSaid(4, 4, 4, undefined, 4), '');
 
-    // A run whose third slot is held by an export for its first 121 s. Dealt at the start, that lane
-    // runs its third from 121 s on and the run ends as late as running the suites after the export.
-    // Handed out a share at a time, the lanes started at once carry what the late one cannot.
     const quickDeclared = new Map(quick.map((u) => [u.suite, u.cases]));
     const starts = [0, 0, 121];
     const start = 5;
@@ -1263,7 +1195,6 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
       sharedEnd < staticEnd - 40,
       `shares end the run well before a deal made at the start: ${String(sharedEnd)} s against ${String(staticEnd)} s`,
     );
-    // Each suite over one engine start's work is a share of its own, since the engine is reused.
     const crumbs = [8, 7, 6, 5, 4].map((cost, index) => unit(`c${String(index)}`, cost));
     const crumbShares = new Shares(crumbs, new Map(crumbs.map((u) => [u.suite, u.cases])), 4);
     assert.deepEqual(
@@ -1276,7 +1207,6 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
       '2 of the 3 slots this run uses were free as it began, so its engines are handed the suites a share at a time as each starts, and an engine starts as each slot comes free.',
     );
     assert.match(sharesSaid(1, 2), /^1 of the 2 slots this run uses was free as it began/);
-    // How many ran together, which a run handed out by shares says beside how many it started.
     const engineAt = (began: number, seconds: number, windowed = false) => ({
       began,
       seconds,
@@ -1318,7 +1248,6 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
     });
     assert.deepEqual(turned, ['0:30', '1:10', '2:20', '3:5'], 'every answer in the order given');
     assert.equal(most, 2, 'two at a time and no more');
-    // An ordered run is one windowed engine and one headless engine, each in the order given.
     const orderedPlans = inEngines(
       [lone[1], lone[0], lone[2]].filter((one) => one !== undefined),
       loneDeclared,
@@ -1394,7 +1323,6 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
     );
     assert.match(String(mixed['note']), /^Ran as two engines/);
 
-    // The room a run has, from the processors: what is asked for when they have it, and otherwise fewer.
     assert.deepEqual(roomFor(2, 16), { engines: 2, held: undefined }, 'room for what was asked');
     assert.deepEqual(
       roomFor(4, 2),
@@ -1435,7 +1363,6 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
           ),
         },
       ],
-      // shown_test.gd is gone from the project.
       (path) => [big, small, edge].find((one) => one.path === path) ?? null,
     );
     assert.deepEqual(
@@ -1449,7 +1376,6 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
       'the rows of a case together, and each on its own',
     );
     assert.deepEqual(after[edge.path], times[edge.path], 'a suite that did not run keeps its times');
-    // A short suite run in one engine after a long one records its own time, never the neighbour's.
     const afterNeighbour = timesAfter(
       {},
       [big, small],
@@ -1476,14 +1402,12 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
       [big.path, edge.path, small.path],
       'and a suite the project no longer has is dropped',
     );
-    // A case a suite that did not run no longer declares goes, and its time with it.
     assert.deepEqual(
       timesAfter(times, [], [], (path) => (path === edge.path ? suite(edge.path, ['test_e']) : null)),
       { [edge.path]: { seconds: SPLIT_PAST_SECONDS - 5, cases: { test_e: 5 } } },
       'a case no longer declared is dropped from a suite that did not run',
     );
 
-    // A parameterised case too slow for one engine, dealt out by its rows.
     const matrix = suite('res://tests/matrix_test.gd', ['test_face', 'test_plain']);
     const lone_ = suite('res://tests/lone_test.gd', ['test_only']);
     const rowTimes = {
@@ -1492,9 +1416,7 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
         cases: { test_face: 24, test_plain: 1 },
         rows: { test_face: [6, 6, 6, 6] },
       },
-      // One case, so case by case it would stay whole: a single case of 110 to 400 s set a run's length.
       [lone_.path]: { seconds: 12, cases: { test_only: 12 }, rows: { test_only: [4, 4, 4] } },
-      // Rows under the split stay one unit.
       [small.path]: { seconds: 2, cases: { test_s: 2 }, rows: { test_s: [1, 1] } },
     };
     const rowUnits = unitsOf([matrix, lone_, small], rowTimes);
@@ -1552,7 +1474,6 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
       'as in an ordered run',
     );
 
-    // The times after a run that dealt rows: added up over the engines, each row its own.
     const rowRun = (
       path: string,
       rows: Array<[number, string]>,
@@ -1586,7 +1507,6 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
         ],
         declaredNow,
       )[lone_.path],
-      // Each engine closed its suite at 3 s, so 2 s around the cases in the first.
       { seconds: 7, cases: { test_only: 5 }, rows: { test_only: [1, 2, 1, 1] } },
       'a row grown since is timed, and the case is its rows added up',
     );
@@ -1671,12 +1591,9 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
       'unless an engine that closed it found how many rows the case has now, which drops the rows it lost',
     );
 
-    // Judged over every engine holding the case: each row once, from row 0 up.
     const holding = (rows: RowShare): HandedSuite[] => [
       { path: lone_.path, cases: ['test_only'], rows: { test_only: rows } },
     ];
-    // An engine dealt only rows a case cut from 12 rows to 2 no longer has: it leaves out the two
-    // rows it finds, runs nothing, and gdUnit4 opens no suite and prints no summary.
     const gone = readRun(
       [0, 1].map((row) => `gdharness left out ${lone_.path} > test_only:${String(row)}`).join('\n'),
     );
@@ -1768,7 +1685,6 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
       'a case that ran nowhere',
     );
 
-    // The engine's version from its banner, and whether it is the one asked for.
     assert.equal(
       readRun(
         'Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org\nGodot Engine v9.9.9\n',
@@ -1829,10 +1745,6 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
   }
 }
 
-/**
- * A suite dealt over several engines keeps each share that passed, so a run cut before its last engine ends
- * leaves the next one only what is not kept: the cases, and the rows of a case dealt by rows.
- */
 export function testPassedSharesOfADealtSuiteAreKeptAndOnlyTheRestIsDealt(): void {
   const path = 'res://tests/wide_test.gd';
   const suite: DeclaredSuite = {
@@ -1856,7 +1768,6 @@ export function testPassedSharesOfADealtSuiteAreKeptAndOnlyTheRestIsDealt(): voi
   const handedRows = (rows: RowShare): HandedSuite => ({ path, cases: ['test_c'], rows: { test_c: rows } });
   const printedRows = (rows: number[]) => rows.map((row) => ({ func: 'test_c', row }));
 
-  // Three shares, the third cut: the first two passed, as each engine ended.
   const whole = shareRan(
     { path, cases: ['test_a', 'test_b'] },
     [
@@ -1871,7 +1782,6 @@ export function testPassedSharesOfADealtSuiteAreKeptAndOnlyTheRestIsDealt(): voi
   assert.equal(kept.whole, undefined, 'two shares of three keep the suite whole no more');
   assert.equal(kept.shares.length, 2);
 
-  // The file round-trips, and an entry of the old shape, a whole pass alone, still reads.
   assert.deepEqual(parseKept({ [path]: keptJson(kept) })[path], kept);
   assert.deepEqual(parseKept({ [path]: passed })[path], { whole: passed, shares: [] }, 'an old whole entry');
 
@@ -1910,7 +1820,6 @@ export function testPassedSharesOfADealtSuiteAreKeptAndOnlyTheRestIsDealt(): voi
     'one engine left with every remaining row still leaves the kept ones out, and the kept cases',
   );
 
-  // A rest share that failed keeps nothing and leaves the shares that passed.
   assert.deepEqual(
     withoutShare(kept, handedRows({ besides: [0, 1] })),
     { shares: kept.shares },
@@ -1922,7 +1831,6 @@ export function testPassedSharesOfADealtSuiteAreKeptAndOnlyTheRestIsDealt(): voi
     'and a row it was dealt is run again',
   );
 
-  // The rest share passing keeps the suite whole.
   const rest = shareRan(handedRows({ besides: [0, 1] }), printedRows([2, 3, 4]), passed);
   assert.deepEqual(
     rest.rows,
@@ -1939,7 +1847,6 @@ export function testPassedSharesOfADealtSuiteAreKeptAndOnlyTheRestIsDealt(): voi
   );
   assert.equal(gapped.whole, undefined, 'a row nobody ran leaves a gap, so the case is not kept');
 
-  // A share run again takes the rest from the older one that held it.
   const tail = shareRan(handedRows({ besides: [0, 1, 2] }), printedRows([3, 4]), passed);
   const before = withShare(withShare(undefined, whole, suite.cases, printOf), tail, suite.cases, printOf);
   assert.deepEqual(
@@ -1948,7 +1855,6 @@ export function testPassedSharesOfADealtSuiteAreKeptAndOnlyTheRestIsDealt(): voi
     'the older share holds nothing after it, so it is dropped',
   );
 
-  // A share whose inputs changed since is forgotten.
   const stale = withShare(kept, rest, suite.cases, (inputs) => `new ${inputs.join('|')}`);
   assert.deepEqual(stale.shares, [rest], 'the older shares are forgotten and only the one just run is kept');
 }
