@@ -30,10 +30,6 @@ import { delay } from '../support/regression/waiting.js';
 import { ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * An evaluate in a project with a global class that does not parse names the class, and says the
- * held game's stack cannot be read until it next stops.
- */
 export async function testAnEvaluateNamesAGlobalClassThatDoesNotParse(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -80,7 +76,6 @@ export async function testAnEvaluateNamesAGlobalClassThatDoesNotParse(): Promise
     '[gd_scene load_steps=2 format=3]\n\n[ext_resource type="Script" path="res://main.gd" id="1"]\n\n' +
       '[node name="Main" type="Node"]\nscript = ExtResource("1")\n',
   );
-  // The class list a game reads its global classes from, as an editor scan writes it.
   mkdirSync(join(project, '.godot'));
   writeFileSync(
     join(project, '.godot', 'global_script_class_cache.cfg'),
@@ -100,8 +95,6 @@ export async function testAnEvaluateNamesAGlobalClassThatDoesNotParse(): Promise
   };
   const unreadable =
     /so loaded res:\/\/broken\.gd, which does not parse\. Since then the engine reports that parse error as this held game's stack/;
-  // Only a run's first load of the class fails this way: the engine keeps the script it could not
-  // load, so each case starts a game of its own.
   const heldOn = async (line: number): Promise<void> => {
     await call('debug_breakpoint', { projectPath: project, op: 'set', scriptPath: 'main.gd', line });
     const start = await call('editor_run', { projectPath: project, op: 'start', headless: true });
@@ -131,13 +124,10 @@ export async function testAnEvaluateNamesAGlobalClassThatDoesNotParse(): Promise
     await call('editor_run', { op: 'stop' });
     game.started = false;
   };
-  // An object, since the cases set it from inside the helpers above.
   const game = { started: false };
   try {
     await server.initialize('regression-test');
 
-    // A step out of a function the engine called tells its calls apart with an evaluate, which breaks
-    // the stack the same way, and still lands on a line whose stack reads true.
     await heldOn(7);
     const out = await call('debug_control', { op: 'step_out' });
     assert.equal(get(out.answer, 'heldAgain'), true, out.said);
@@ -147,7 +137,6 @@ export async function testAnEvaluateNamesAGlobalClassThatDoesNotParse(): Promise
 
     await heldOn(13);
 
-    // The evaluate itself is answered from the frame, and says what it did to the stack.
     const evaluated = await call('debug_state', { op: 'evaluate', expression: 'text' });
     assert.deepEqual(
       [get(evaluated.answer, 'value'), get(evaluated.answer, 'type')],
@@ -165,16 +154,12 @@ export async function testAnEvaluateNamesAGlobalClassThatDoesNotParse(): Promise
       assert.match(read.said, unreadable, `${op} names why: ${read.said}`);
     }
 
-    // The next stop reads the stack afresh, as the refusal says.
     const stepped = await call('debug_control', { op: 'step_over' });
     assert.equal(get(stepped.answer, 'heldAgain'), true, stepped.said);
     const after = await call('debug_state', { op: 'stack' });
     assert.equal(get(after.answer, 'stack', 0, 'script'), 'res://main.gd', after.said);
-    // The engine keeps the script it could not load, so a later evaluate leaves the stack alone.
     const again = await call('debug_state', { op: 'evaluate', expression: 'count' });
     assert.deepEqual([get(again.answer, 'value'), get(again.answer, 'note')], ['3', undefined], again.said);
-    // The engine lists a script's variables as its members and not its constants, which an evaluate
-    // reads by name, as the tool's reference says.
     const read = await call('debug_state', { op: 'variables' });
     const members = new Set(
       asArray(get(asArray(get(read.answer, 'scopes'))[1], 'variables')).map((one) => get(one, 'name')),
@@ -196,11 +181,6 @@ export async function testAnEvaluateNamesAGlobalClassThatDoesNotParse(): Promise
   }
 }
 
-/**
- * A call held at a breakpoint is said to be with the game, and an idle game pauses in its next frame.
- * A pause between frames runs no script, so a step over there counts no lines. The pause stops in
- * the runtime addon's _process, which runs first.
- */
 export async function testAGameHeldInACallHasTheCall(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -218,17 +198,11 @@ export async function testAGameHeldInACallHasTheCall(): Promise<void> {
       'run/main_scene="res://main.tscn"\n\n[autoload]\n\n' +
       'GdharnessRuntime="*res://addons/gdharness_runtime/runtime_autoload.gd"\n',
   );
-  // Nothing uses this class, so the game first loads it when it evaluates: the engine puts every
-  // global class in scope by loading its script, and this one's static variable takes longer than
-  // any other read of a held game is waited for.
   writeFileSync(
     join(project, 'slow_to_load.gd'),
     'class_name SlowToLoad\nextends RefCounted\n\nstatic var ready_at: int = _wait()\n\n\n' +
       'static func _wait() -> int:\n\tOS.delay_msec(6000)\n\treturn 1\n',
   );
-  // Line 7 is the only script line a frame runs, line 11 the breakpoint inside add, line 17 the
-  // script error that ends explode, line 27 the line after noted's push_error, and line 38 the loop
-  // inside tripled, a static function.
   writeFileSync(
     join(project, 'main.gd'),
     [
@@ -314,8 +288,6 @@ export async function testAGameHeldInACallHasTheCall(): Promise<void> {
       timeoutMs: 2_000,
     });
     assert.equal(get(asked.answer, 'pending'), true, `the held call is pending: ${asked.said}`);
-    // The debugger holding it is this server's keeper, so where it is held is known, not guessed,
-    // and said in the shape editor_output gives heldAt in.
     assert.deepEqual(
       get(asked.answer, 'heldAt'),
       {
@@ -336,8 +308,6 @@ export async function testAGameHeldInACallHasTheCall(): Promise<void> {
       ['add', 11],
       `held inside the call: ${held.said}`,
     );
-    // Worked out by the held game on the frame's instance, with its locals: amount is the 5 given.
-    // The first evaluate also waits out the slow class's load.
     const evaluating = Date.now();
     const evaluated = await call('debug_state', {
       op: 'evaluate',
@@ -350,8 +320,6 @@ export async function testAGameHeldInACallHasTheCall(): Promise<void> {
       evaluated.said,
     );
     assert.ok(evaluateTook >= 6000, `the evaluate is the one that loaded the slow class: ${evaluateTook}ms`);
-    // A failed expression and a null value both come back as null, and only the error the engine
-    // sends after it tells them apart, so a probe read a missing name as a variable holding null.
     const unparsed = await call('debug_state', { op: 'evaluate', expression: 'amount +' });
     assert.deepEqual(
       [get(unparsed.answer, 'value'), get(unparsed.answer, 'failed'), get(unparsed.answer, 'note')],
@@ -397,7 +365,6 @@ export async function testAGameHeldInACallHasTheCall(): Promise<void> {
       'The game was held by its debugger while this call ran, and elapsed_usec runs from the start of the call to its end, so it counts the time held as well as the call.',
       JSON.stringify(collected),
     );
-    // add itself raises nothing. The unparsed expression's error is handed to the call it was held in.
     assert.deepEqual(
       [
         asArray(get(collected, 'errors')).some((one) => String(one).includes('parse error')),
@@ -410,8 +377,6 @@ export async function testAGameHeldInACallHasTheCall(): Promise<void> {
       JSON.stringify(collected),
     );
 
-    // A call held and let go answers with its own error, and is left uncollected while the next
-    // hold below evaluates: that evaluate was not raised inside it.
     await call('debug_breakpoint', { projectPath: project, op: 'set', scriptPath: 'main.gd', line: 27 });
     const noting = await call('runtime_invoke', {
       op: 'call',
@@ -440,16 +405,12 @@ export async function testAGameHeldInACallHasTheCall(): Promise<void> {
     assert.notEqual(goneOn.answer, null, `the game answers again once let go: ${goneOn.said}`);
     await delay(500);
 
-    // A static function called on its class runs with no instance. Before 4.8 the engine evaluating in its
-    // frame lets the game go on instead of answering, so it is refused and the game stays held. Its
-    // loop keeps compiler locals that no source names.
     const inTripled = await call('debug_breakpoint', {
       projectPath: project,
       op: 'set',
       scriptPath: 'main.gd',
       line: 38,
     });
-    // Taken before the set answers: a call sent at once ran tripled straight past the line.
     assert.match(
       text(get(inTripled.answer, 'runningGame')),
       /^Told to the running game \(pid \d+\), which this server started, and taken by it: anything it runs from now on stops there\.$/,
@@ -490,7 +451,6 @@ export async function testAGameHeldInACallHasTheCall(): Promise<void> {
       }
       await delay(250);
     }
-    // The evaluate in tripled was refused before the game saw it, so nothing was handed to the call.
     assert.deepEqual(
       [get(triple, 'result'), get(triple, 'errorsNote')],
       [12, undefined],
@@ -505,9 +465,6 @@ export async function testAGameHeldInACallHasTheCall(): Promise<void> {
       JSON.stringify(notedLate),
     );
 
-    // A script error ends the function it is raised in, which returns its type's default: explode's
-    // 0 is not a count. survives goes on past the 0 explode gave it, so its own result is one it
-    // returned, beside the same error.
     const exploded = await call('runtime_invoke', { op: 'call', nodePath: '/root/Main', method: 'explode' });
     assert.deepEqual(
       [get(exploded.answer, 'result'), get(exploded.answer, 'ended_by_error_at')],
@@ -524,15 +481,12 @@ export async function testAGameHeldInACallHasTheCall(): Promise<void> {
       [1, undefined, 1],
       survived.said,
     );
-    // push_error reports and goes on, so the method that called it returned what it says.
     const noted = await call('runtime_invoke', { op: 'call', nodePath: '/root/Main', method: 'noted' });
     assert.deepEqual(
       [get(noted.answer, 'result'), get(noted.answer, 'ended_by_error_at'), get(noted.answer, 'errors')],
       [3, undefined, ['noted on the way']],
       noted.said,
     );
-    // An engine error is reported under the engine's function, and the loader's is load: a game's
-    // own load that met it went on and returned 4.
     const loaded = await call('runtime_invoke', { op: 'call', nodePath: '/root/Main', method: 'load' });
     assert.deepEqual(
       [
@@ -544,9 +498,6 @@ export async function testAGameHeldInACallHasTheCall(): Promise<void> {
       loaded.said,
     );
 
-    // Nearly all of an idle game's time is outside script, so a pause lands between frames, and the
-    // runtime addon's _process runs before the game's in each. Asked several times, so the odd pause
-    // taken partway through the addon's lines is met too.
     for (let pause = 0; pause < 5; pause += 1) {
       const paused = await call('debug_control', { op: 'pause' });
       assert.deepEqual(
@@ -562,8 +513,6 @@ export async function testAGameHeldInACallHasTheCall(): Promise<void> {
       assert.equal(get(going.answer, 'continued'), true, going.said);
     }
 
-    // Line 7 is _process's last, so a step into runs on to the runtime addon's _process and back to
-    // line 7. The engine names that stop Breakpoint either way.
     await call('debug_breakpoint', { projectPath: project, op: 'set', scriptPath: 'main.gd', line: 7 });
     await call('debug_control', { op: 'pause' });
     for (const [step, onBreakpoint] of [
@@ -606,11 +555,6 @@ export async function testAGameHeldInACallHasTheCall(): Promise<void> {
   }
 }
 
-/**
- * A step out of a function the engine called stops at the next line of script, and an expression's
- * failure is not counted as the game's error. The engine's step out stops below the function's depth,
- * and _process returns to depth 0. Two nodes share the script.
- */
 export async function testAStepOutOfWhatTheEngineCalledStops(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -628,7 +572,6 @@ export async function testAStepOutOfWhatTheEngineCalledStops(): Promise<void> {
       'run/main_scene="res://main.tscn"\n\n[autoload]\n\n' +
       'GdharnessRuntime="*res://addons/gdharness_runtime/runtime_autoload.gd"\n',
   );
-  // Line 7 is the breakpoint, line 8 the last line of _process, and line 12 a real error.
   writeFileSync(
     join(project, 'walker.gd'),
     [
@@ -683,7 +626,6 @@ export async function testAStepOutOfWhatTheEngineCalledStops(): Promise<void> {
     assert.ok(started, start.said);
 
     await call('debug_breakpoint', { projectPath: project, op: 'set', scriptPath: 'walker.gd', line: 7 });
-    // The pause lands in whichever node's _process runs first after it is taken.
     const paused = await call('debug_control', { op: 'pause' });
     const first = await named();
     assert.deepEqual(
@@ -694,9 +636,6 @@ export async function testAStepOutOfWhatTheEngineCalledStops(): Promise<void> {
     assert.ok(first === 'First' || first === 'Second', `held in one of the two: ${String(first)}`);
     await call('debug_breakpoint', { projectPath: project, op: 'remove', scriptPath: 'walker.gd', line: 7 });
 
-    // First's _process returns, and Second's is the next script the frame runs. Second's returns,
-    // and the runtime addon's _process, which the step goes on through, comes before First's in
-    // the next frame.
     const other = first === 'First' ? 'Second' : 'First';
     for (const next of [other, first, other]) {
       const out = await call('debug_control', { op: 'step_out' });
@@ -758,11 +697,6 @@ export async function testAStepOutOfWhatTheEngineCalledStops(): Promise<void> {
   }
 }
 
-/**
- * A breakpoint on a script since deleted is taken off, by the server that set it and by its successor.
- * The remove looked the path up in a spelling that differs behind a link, as on the macOS and Windows
- * legs. The project is reached through a link so the case does not depend on the temp folder.
- */
 export async function testABreakpointOnADeletedScriptIsTakenOff(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-gone-breakpoint-'));
   const linked = `${project}-linked`;
@@ -805,7 +739,6 @@ export async function testABreakpointOnADeletedScriptIsTakenOff(): Promise<void>
       await setter.stop();
     }
 
-    // Spawned once the note is written, so it starts from what the first server left.
     const successor = serve();
     try {
       await successor.initialize('regression-test');
@@ -830,16 +763,11 @@ export async function testABreakpointOnADeletedScriptIsTakenOff(): Promise<void>
       'the part of a path that exists is resolved, and the rest kept as written',
     );
   } finally {
-    // Not recursive, which would go through the link into the project it names.
     rmSync(linked, { force: true });
     sweep(project, runtimeDir);
   }
 }
 
-/**
- * A running game's enum property is set and waited for by name, and a value outside what the property
- * declares is written with a note saying so. The runtime once fitted a value to the type alone.
- */
 export async function testARunningGamesEnumIsSetByName(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -944,7 +872,6 @@ export async function testARunningGamesEnumIsSetByName(): Promise<void> {
       /^7 is none of the values mood declares: CALM \(0\), BUSY \(1\), ANGRY \(2\)\.$/,
       `as is a number no value of the enum has: ${unnamed.said}`,
     );
-    // A wait for such a number goes ahead, as the game may hold one, and says what it is waiting on.
     const until = async (property: string, value: unknown): Promise<{ answer: unknown; said: string }> =>
       await call('runtime_wait', { op: 'until', nodePath: '/root/Main', property, value, timeoutMs: 500 });
     const unnamedWait = await until('mood', 7);
@@ -982,10 +909,6 @@ export async function testARunningGamesEnumIsSetByName(): Promise<void> {
   }
 }
 
-/**
- * A block with no usable length, or a body of the wrong length, costs only its own message: the
- * messages after it arrive. A length too large for a number is over the ceiling, not absent.
- */
 export function testAFrameReaderRecoversAfterAFaultyBlock(): void {
   const good = Buffer.concat([wireFrame({ id: 1 }), wireFrame({ id: 2 }), wireFrame({ id: 3 })]);
   const valuesOf = (wire: Buffer, size = wire.length): unknown[] => {
@@ -1031,7 +954,6 @@ export function testAFrameReaderRecoversAfterAFaultyBlock(): void {
   assert.ok(performance.now() - started < 2000, 'a very long block is read in linear time');
 }
 
-/** A thrown value that is not an Error never reads as "[object Object]" and never throws when read. */
 export function testAThrownNonErrorReadsAsTheFallback(): void {
   assert.equal(errorMessage({ code: 1 }), 'Unknown error');
   assert.equal(errorMessage(Object.create(null)), 'Unknown error');
@@ -1049,11 +971,6 @@ export function testAThrownNonErrorReadsAsTheFallback(): void {
   assert.equal(toError('plain').message, 'plain');
 }
 
-/**
- * A breakpoint on a script behind a link out of the project is held without the script being read,
- * the answer says the line went unchecked and names the link, and the script is spelt as the engine
- * loads it: through the link, in the disk's case. A link whose target is gone is refused.
- */
 export async function testABreakpointBehindALinkOutIsSetUnchecked(): Promise<void> {
   const sandbox = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-bp-link-'));
   const project = join(sandbox, 'project');
@@ -1067,7 +984,6 @@ export async function testABreakpointBehindALinkOutIsSetUnchecked(): Promise<voi
     'player.gd': lines(2),
     'real/r.gd': lines(2),
   });
-  // A folder named like a script, so that any read of it throws.
   mkdirSync(join(outside, 'o.gd'), { recursive: true });
   mkdirSync(join(project, 'dir.gd'));
   writeTree(outside, { 'f.gd': lines(2) });
@@ -1096,10 +1012,8 @@ export async function testABreakpointBehindALinkOutIsSetUnchecked(): Promise<voi
   const linkOutAnswer = (script: string, link: string, line: number): string =>
     `Line ${line} of ${script} was not checked, since the script lies behind the link ${link}, which leads out of the project.`;
   try {
-    // A short name is the long one, read on the system drive, which is where 8.3 names are made.
     if (process.platform === 'win32' && existsSync('C:\\PROGRA~1')) {
       assert.equal(listedSpelling('C:\\', 'PROGRA~1/Common Files'), 'Program Files/Common Files');
-      // A path under the project's short name is taken as the folders list it.
       const shortened = resolveWithinProject('C:\\Program Files', 'C:\\PROGRA~1\\COMMON~1', {
         forTheEngine: true,
       });
@@ -1115,7 +1029,6 @@ export async function testABreakpointBehindALinkOutIsSetUnchecked(): Promise<voi
           op = 'set',
           projectPath = project,
         ): Promise<string> => await call('debug_breakpoint', { op, projectPath, scriptPath, line });
-        // A refusal or a crash is text, and says so where it is read as an answer.
         const parsed = (said: string): unknown => {
           assert.ok(said.startsWith('{'), said);
           return JSON.parse(said) as unknown;
@@ -1133,7 +1046,6 @@ export async function testABreakpointBehindALinkOutIsSetUnchecked(): Promise<voi
           );
         };
 
-        // A folder link out: the answer names the link once, and nothing reads the script.
         const behind = await answer('res://shared/o.gd', 2);
         assert.equal(get(parsed(behind), 'set'), true, behind);
         assert.equal(
@@ -1149,7 +1061,6 @@ export async function testABreakpointBehindALinkOutIsSetUnchecked(): Promise<voi
           'spelt through the link, not by the file under outside',
         );
 
-        // In another case, the disk's case is held, noted and said.
         if (ignoresCase) {
           const cased = await answer('res://Shared/O.gd', 2);
           assert.ok(heldIn(cased).includes('res://shared/o.gd:2'), cased);
@@ -1169,7 +1080,6 @@ export async function testABreakpointBehindALinkOutIsSetUnchecked(): Promise<voi
           console.log('  skipped the case cases: this file system tells case apart');
         }
 
-        // A link that stays inside the project is read and spelt through the link.
         assert.equal(
           await answer('res://link/r.gd', 9),
           'res://link/r.gd has 2 lines, so there is no line 9 to stop on.',
@@ -1184,18 +1094,15 @@ export async function testABreakpointBehindALinkOutIsSetUnchecked(): Promise<voi
           'res://a.gd has 3 lines, so there is no line 4 to stop on.',
         );
 
-        // A link whose target is gone is refused, and nothing is held for it.
         const dangling = await answer('res://later/x.gd', 1);
         assert.ok(dangling.includes('through the link res://later/'), dangling);
         const listed = await call('debug_breakpoint', { op: 'list', projectPath: project });
         assert.ok(!heldIn(listed).some((one) => one.startsWith('res://later/')), listed);
 
-        // A script missing behind a live link is a missing script.
         const typo = await answer('res://shared/typo.gd', 1);
         assert.ok(typo.includes('Script file does not exist: res://shared/typo.gd'), typo);
         assert.ok(!typo.includes('leads out of the project'), typo);
 
-        // A step that is a file lists nothing, and neither does a ring of links.
         for (const folder of ['a.gd', 'ring1']) {
           const removed = parsed(await answer(`res://${folder}/x.gd`, 1, 'remove'));
           assert.equal(get(removed, 'removed'), false);
@@ -1208,13 +1115,11 @@ export async function testABreakpointBehindALinkOutIsSetUnchecked(): Promise<voi
           assert.ok(missing.includes(`Script file does not exist: res://${folder}/x.gd`), missing);
         }
 
-        // Out and back in through a second link is read, so its line is checked.
         assert.equal(
           await answer('res://shared/back/r.gd', 9),
           'res://shared/back/r.gd has 2 lines, so there is no line 9 to stop on.',
         );
 
-        // A link with a space in its name.
         const spaced = await answer('res://my shared/o.gd', 1);
         assert.equal(
           get(parsed(spaced), 'lineNotChecked'),
@@ -1222,7 +1127,6 @@ export async function testABreakpointBehindALinkOutIsSetUnchecked(): Promise<voi
         );
         assert.ok(heldIn(spaced).includes('res://my shared/o.gd:1'), spaced);
 
-        // A link to a file out of the project, and one whose target is gone.
         if (fileLinks) {
           const file = await answer('res://linked.gd', 2);
           assert.equal(
@@ -1239,7 +1143,6 @@ export async function testABreakpointBehindALinkOutIsSetUnchecked(): Promise<voi
           );
         }
 
-        // The project opened through a junction, and on Windows in upper case, answers as under its path.
         const named = [alias];
         if (process.platform === 'win32') {
           named.push(project.toUpperCase());
@@ -1256,7 +1159,6 @@ export async function testABreakpointBehindALinkOutIsSetUnchecked(): Promise<voi
           );
           assert.equal(readFileSync(breakpointNotePath(project), 'utf8'), noteBefore, root);
         }
-        // An absolute path spelt through the project's other name answers as the res:// spelling does.
         for (const [projectPath, script] of [
           [alias, join(project, 'shared', 'o.gd')],
           [project, join(alias, 'shared', 'o.gd')],
@@ -1272,19 +1174,16 @@ export async function testABreakpointBehindALinkOutIsSetUnchecked(): Promise<voi
         assert.ok(heldIn(backIn).includes('res://link/r.gd:1'), backIn);
         assert.ok(!heldIn(backIn).includes('res://real/r.gd:1'), backIn);
 
-        // A link back to the project root is a step like any other, whichever name the project has.
         for (const through of [project, alias]) {
           const looped = await answer(join(through, 'loop', 'real', 'r.gd'), 1, 'set', project);
           assert.ok(heldIn(looped).includes('res://loop/real/r.gd:1'), `${through}: ${looped}`);
           assert.ok(!heldIn(looped).includes('res://real/r.gd:1'), `${through}: ${looped}`);
         }
-        // Through the other name, the tail is in the case the folders list.
         if (ignoresCase) {
           const cased = resolveWithinProject(project, join(alias, 'REAL', 'R.GD'), { forTheEngine: true });
           assert.ok(cased.ok && cased.relativePath === 'real/r.gd', JSON.stringify(cased));
         }
 
-        // A folder named like a script is no script.
         assert.equal(await answer('res://dir.gd', 1), 'res://dir.gd is a folder, not a script.');
         assert.ok(existsSync(join(project, 'a.gd')), 'the project is intact');
       },
