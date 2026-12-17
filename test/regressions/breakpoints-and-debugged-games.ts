@@ -6,10 +6,12 @@ import { join, sep } from 'node:path';
 import { WebSocket } from 'ws';
 import { breakpointNotePath, readBreakpointNote, writeBreakpointNote } from '../../src/breakpoint-note.js';
 import { readClassNote } from '../../src/class-note.js';
+import { HELPER_COMPILE_MS } from '../../src/compiled-helper.js';
 import type { HeldBreakpoint } from '../../src/dap_client.js';
 import { GodotDAPClient, handleDAPTool } from '../../src/dap_client.js';
 import { neverStopsOn } from '../../src/gdscript-source.js';
 import { narrowedCompletions, typedBefore } from '../../src/lsp_client.js';
+import { ASK_TIMEOUT_MS } from '../../src/process-children.js';
 import { greeting } from '../support/greeting.js';
 import { asArray, get, text } from '../support/json.js';
 import { isRecord, parseTextContent, textOf } from '../support/json-rpc.js';
@@ -364,7 +366,8 @@ async function withAnEngineBesideAnEditorOfAnotherProject(
           );
           let greeted = false;
           let seen: unknown = null;
-          for (let waited = 0; waited < 10_000 && !greeted; waited += 100) {
+          const identifiedBy = Date.now() + HELPER_COMPILE_MS + ASK_TIMEOUT_MS;
+          while (Date.now() < identifiedBy && !greeted) {
             await delay(100);
             seen = parseTextContent(
               await server.request('tools/call', { name: 'editor_status', arguments: {} }),
