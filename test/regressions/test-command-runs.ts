@@ -29,14 +29,14 @@ function slotTakenWhenFreed(lock: string, ms: number): ReturnType<typeof spawnHi
     [
       '-e',
       `import(${JSON.stringify(OS_LOCK_URL)}).then(({ tryOsLock }) => {
-  let seenHeld = false;
-  const look = setInterval(() => {
+  let heldLooks = 0;
+  const look = () => {
     const taken = tryOsLock(${JSON.stringify(lock)});
-    if (taken === null) { seenHeld = true; return; }
-    if (!seenHeld) { taken.release(); return; }
-    clearInterval(look);
+    if (taken === null) { heldLooks += 1; setTimeout(look, heldLooks >= 2 ? 2 : 100); return; }
+    if (heldLooks < 2) { heldLooks = 0; taken.release(); setTimeout(look, 100); return; }
     setTimeout(() => { taken.release(); process.exit(0); }, ${String(ms)});
-  }, 2);
+  };
+  look();
 });`,
     ],
     { stdio: 'ignore' },
