@@ -1,18 +1,8 @@
-/**
- * Where a Godot executable might be when nothing names one.
- * Ordered: conventional install paths, then a scan of the release download directories, newest first.
- * Pure in platform and home directory, so the order is testable. The caller takes the first that answers --version.
- */
-
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { plainEngineOf } from './process-children.js';
 
-/**
- * `homedir()` can come back empty. Callers skip the home-relative candidates then, since a built path
- * began with the literal text "undefined" and detection failed silently.
- */
 export function resolveHomeDirectory(): string {
   try {
     return homedir();
@@ -27,18 +17,12 @@ const MAC_BUNDLE = /^godot(?:[_-]?v?\d[^\\/]*|_mono)?\.app$/i;
 const NOT_AN_ENGINE =
   /\.(?:exe|zip|tpz|tar(?:\.\w+)?|7z|gz|xz|sh|png|txt|md|json|sig|sha\d*)$|export_templates/i;
 
-/**
- * Release downloads carry a version in the name, so no fixed list names them: any entry starting
- * with the engine's name is read.
- */
 export function scanDirectoryForGodotBinaries(directory: string, platform: NodeJS.Platform): string[] {
   const entries = entriesIn(directory);
   if (entries === null) {
     return [];
   }
 
-  // Archives, export templates, installers and the other platform's build sit beside the engine and none
-  // answers --version, so only a name that is the engine's own, with an optional version, is listed.
   const pattern = platform === 'win32' ? WINDOWS_ENGINE : ENGINE;
   const plain = new Set(entries.map((name) => name.toLowerCase()));
 
@@ -48,7 +32,6 @@ export function scanDirectoryForGodotBinaries(directory: string, platform: NodeJ
     if (!bundle && (!pattern.test(name) || (platform !== 'win32' && NOT_AN_ENGINE.test(name)))) {
       continue;
     }
-    // The plain program is tried. Its console wrapper is listed only when the plain one is absent.
     if (
       platform === 'win32' &&
       plainEngineOf(name) !== name &&

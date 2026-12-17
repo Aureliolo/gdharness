@@ -1,10 +1,3 @@
-/**
- * The one desktop helper a process keeps running, and the child each start through it is given. The engine's
- * streams never pass through it: each start's output goes down a named pipe this process listens on. A
- * helper that dies leaves its engines running, since this process holds a copy of each job. The next start
- * gets a new helper.
- */
-
 import { randomBytes } from 'node:crypto';
 import { existsSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
@@ -13,11 +6,6 @@ import { alive } from './alive.js';
 import { startTimesOf } from './process-children.js';
 import { type ChildProcess, RelayedChild, spawnHidden } from './spawn.js';
 
-/**
- * The system refused to run the helper program itself, as a policy allowing only some programs does. That is a start
- * that failed, not a defect of this server's. Where a runtime reports a refused spawn as an event, the
- * child gets it as its error.
- */
 export class HelperRefused extends Error {
   constructor(reason: string) {
     super(`the desktop helper could not be run: ${reason}`);
@@ -27,7 +15,6 @@ export class HelperRefused extends Error {
 
 const ANSWER_MS = 30_000;
 
-/** GDHARNESS_HELPER_ANSWER_MS shortens it for a test of a helper that never answers. */
 function answerMs(): number {
   const set = Number(process.env['GDHARNESS_HELPER_ANSWER_MS']);
   return Number.isInteger(set) && set > 0 ? set : ANSWER_MS;
@@ -35,7 +22,6 @@ function answerMs(): number {
 
 const WATCH_MS = 250;
 
-/** The helper's start times count 100 ns steps from 1601. */
 const UNIX_EPOCH_TICKS = 116_444_736_000_000_000n;
 
 function engineBeganMs(made: string | undefined): number | undefined {
@@ -64,10 +50,7 @@ function pipePath(name: string): string {
   return ['', '', '.', 'pipe', name].join('\\');
 }
 
-/**
- * Node's pipes are sockets. Bun's child output is a stream with its own `ref` and `unref`, which is what
- * holds Bun open.
- */
+/** Bun's child output is a stream with its own `ref` and `unref`, which is what holds Bun open. */
 function holdsProcess(target: unknown, held: boolean): void {
   const method = held ? 'ref' : 'unref';
   const call: unknown =
@@ -103,7 +86,6 @@ export class HelpedChild extends RelayedChild {
     super();
     this.signal = signal;
     const output = plan.kinds[1] === 'pipe' ? this.piped() : null;
-    // Without an error stream of its own the engine's errors go down its output.
     let error: { stream: PassThrough; target: string } | null = null;
     if (plan.kinds[2] === 'pipe') {
       error = plan.separateErrors ? this.piped() : { stream: new PassThrough(), target: 'same' };
@@ -212,10 +194,8 @@ export class HelpedChild extends RelayedChild {
     this.madeProcess = `${String(pid)} ${began}`;
   }
 
-  /** Without it the engine stays suspended while this process runs, and its output never closes. */
   private release(gone: ServedHelper): void {
     void Promise.all([gone.ended, gone.heardAll]).then(() => {
-      // Read once the helper has ended and all it said is heard, since a hung one can still say it made the engine.
       const made = this.madeProcess;
       if (made !== undefined) {
         tellAHelper(gone.assembly, `release ${made}`);
@@ -223,7 +203,6 @@ export class HelpedChild extends RelayedChild {
     });
   }
 
-  /** A copy keeps the job's name taken, and a later engine given the same pid could not be started. */
   private letGoOfTheJob(): void {
     if (this.copy !== '0' && this.enginePid !== undefined && this.helper !== null) {
       tellAHelper(this.helper.assembly, `letgo ${String(this.enginePid)} ${this.copy}`);
@@ -240,10 +219,6 @@ export class HelpedChild extends RelayedChild {
     }
   }
 
-  /**
-   * An engine ended on request is reported as ended by SIGTERM, as a stopped child process is, not by the
-   * code 1 that ending it leaves.
-   */
   ended(code: number, stopped: boolean): void {
     if (stopped) {
       this.finish(null, 'SIGTERM');
@@ -252,17 +227,11 @@ export class HelpedChild extends RelayedChild {
     this.finish(code, null);
   }
 
-  /**
-   * An unanswered start has failed. An answered one is handed to [param adopt], the next helper, which reads
-   * the exit code from a handle opened while the engine runs. Where none can, the engine is watched until
-   * gone and ends without a code.
-   */
   helperGone(reason: string, adopt: (child: HelpedChild) => boolean, refused?: Error): void {
     if (this.done) {
       return;
     }
     if (!this.answered) {
-      // A helper the system would not run is the child's error, as a refused spawn is.
       if (refused !== undefined && this.listenerCount('error') > 0) {
         this.emit('error', refused);
       }
@@ -272,7 +241,6 @@ export class HelpedChild extends RelayedChild {
       }
       return;
     }
-    // One adoption a start: a helper that cannot run would otherwise be asked for ever.
     if (!this.adopted && adopt(this)) {
       return;
     }
@@ -284,7 +252,6 @@ export class HelpedChild extends RelayedChild {
   private watch(): void {
     if (this.notTheEngine || !alive(this.enginePid)) {
       this.letGoOfTheJob();
-      // Told as a helper tells the same stop: code 1 for the stop file, SIGTERM for a kill.
       if (this.endedHere === 'stop') {
         this.finish(1, null);
       } else {
@@ -302,10 +269,6 @@ export class HelpedChild extends RelayedChild {
     }
   }
 
-  /**
-   * A pid can name a later process once the engine has gone, so it is ended only while the process there began when
-   * the helper said the engine did. A look that gets no start time decides nothing.
-   */
   private async endByPid(how: 'kill' | 'stop'): Promise<void> {
     const pid = this.enginePid;
     const began = engineBeganMs(this.madeProcess);
@@ -324,7 +287,7 @@ export class HelpedChild extends RelayedChild {
       }
       process.kill(pid);
     } catch {
-      // It ended on its own meanwhile, which the next look tells.
+      // Ended meanwhile.
     }
   }
 
@@ -332,7 +295,6 @@ export class HelpedChild extends RelayedChild {
     this.helper = helper;
     this.adopted = true;
     const stop = Buffer.from(this.stopFile ?? '', 'utf8').toString('base64');
-    // An answered start was made first, so the start time is known. -1 matches no process.
     const made = this.madeProcess ?? `${String(this.enginePid)} -1`;
     return `${made} ${this.copy} ${stop} ${this.killRequested ? '1' : '0'}`;
   }
@@ -343,7 +305,7 @@ export class HelpedChild extends RelayedChild {
       try {
         writeFileSync(file, reason, { flag: 'wx' });
       } catch {
-        // The helper wrote its own reason there, or the folder has gone.
+        // No reason written.
       }
     }
     this.finish(1, null);
@@ -370,7 +332,6 @@ export class HelpedChild extends RelayedChild {
         stream.end();
       }
     }
-    // Nothing is written to these, and nothing may read them, so they are drained to let them close.
     for (const stream of this.unfed) {
       stream.resume();
       stream.end();
@@ -397,7 +358,6 @@ export class HelpedChild extends RelayedChild {
       return false;
     }
     this.define('killed', true);
-    // Kept once answered too, so a helper that takes over from one that died first ends the engine.
     this.killRequested = true;
     if (this.answered && this.helper !== null) {
       this.helper.write(`kill ${this.id}`);
@@ -433,8 +393,6 @@ export class ServedHelper {
     try {
       this.process = spawnHidden(assembly, ['--serve', String(process.pid)], {
         stdio: ['pipe', 'pipe', 'ignore'],
-        // Apart from its starter's process group and job, so a helper holding the job of a kept engine is not ended
-        // with a killed starter.
         detached: true,
       });
     } catch (error) {
@@ -463,8 +421,6 @@ export class ServedHelper {
         owed.push(...this.told.splice(0));
         resolve();
       });
-      // A helper whose spawn failed has no pid and tells only its error, since the system refuses a missing
-      // program after the spawn returns.
       this.process.once('error', () => {
         if (this.process.pid === undefined) {
           owed.push(...this.told.splice(0));
@@ -506,10 +462,6 @@ export class ServedHelper {
     }
   }
 
-  /**
-   * A job copy is closed only while this process lives, so a process ending sooner kills what the engine left
-   * running.
-   */
   private holdOnlyForWhatIsWith(): void {
     if (this.starts.size === 0 && this.told.length === 0) {
       this.hold(false);
@@ -528,8 +480,6 @@ export class ServedHelper {
       return;
     }
     this.told.push(line);
-    // The helper usually reads the line within a millisecond, but a process ending first closes the job copy
-    // the line was about.
     this.hold(true);
   }
 
@@ -625,7 +575,6 @@ function tellAHelper(assembly: string, line: string): void {
   }
 }
 
-/** A test that started it ends it, so the run's process is not left holding a helper no later test asked for. */
 export async function retireHelper(): Promise<void> {
   const retiring = current;
   current = null;
@@ -633,7 +582,6 @@ export async function retireHelper(): Promise<void> {
   await retiring?.ended;
 }
 
-/** Throws [class HelperRefused] where the system will not run the helper. */
 export function helperFor(assembly: string): ServedHelper {
   if (current?.running !== true || current.assembly !== assembly) {
     current?.retire();

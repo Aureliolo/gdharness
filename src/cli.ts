@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-/**
- * The gdharness command line: the MCP server by default, and the commands that own the Godot side
- * of a project, which are run once by a person or a setup script.
- */
 
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -74,13 +70,7 @@ const command = args[0];
 
 class UsageError extends Refusal {}
 
-/**
- * The project a command works on: the directory named, or the one you are standing in. It still has
- * to hold a `project.godot`, so the default cannot act on somewhere that is not a Godot project.
- */
 function projectArgument(at: number): string {
-  // The first thing that is not a flag: `setup --cursor` is natural to type, and reading it
-  // positionally would resolve `--cursor` as a directory.
   const named = args.slice(at).find((value) => !value.startsWith('--'));
   const projectPath = resolve(named ?? '.');
   const refused = commandProjectRefusal(projectPath);
@@ -90,11 +80,6 @@ function projectArgument(at: number): string {
   return projectPath;
 }
 
-/**
- * [param projectPath] is a project already set up, whose configuration names its engine. Asked after
- * the usual search, so a machine with Godot where Godot lives is not pinned to an old setup. A
- * worktree with no record falls back to its main checkout's configuration.
- */
 async function engine(projectPath?: string, flag?: string): Promise<HeadlessEngine> {
   const locator = new GodotLocator();
   if (flag !== undefined) {
@@ -119,11 +104,6 @@ function engineRefusal(refusal: { message: string; advice: readonly string[] }):
   return new UsageError(`${refusal.message} ${refusal.advice.join('. ')}.`);
 }
 
-/**
- * The engine a project's configuration names, or its main checkout's, once the search found none. A
- * GODOT_PATH that names something broken is not that case: falling back past it would run some
- * other engine in silence under a variable somebody set on purpose.
- */
 async function engineFromConfig(
   locator: GodotLocator,
   located: Extract<Awaited<ReturnType<GodotLocator['find']>>, { ok: false }>,
@@ -148,7 +128,6 @@ async function engineFromConfig(
   if (!judged.ok) {
     throw engineRefusal(GodotLocator.refusal(judged, { config: mainCheckout }));
   }
-  // Said, because it is an engine this project's own files do not name.
   console.error(
     `engine: ${judged.path}, which the harness config of ${mainCheckout} names. This project is a git worktree of it`,
   );
@@ -157,8 +136,6 @@ async function engineFromConfig(
 
 function said(outcome: HeadlessOutcome, what: string): void {
   if (!outcome.ok) {
-    // The engine's own refusal, which is about the project it was pointed at: a scene that will
-    // not open is the project's, not this program's.
     throw new Refusal(`${what}: ${outcome.message}`);
   }
   for (const entry of outcome.messages) {
@@ -196,8 +173,6 @@ async function registerOurRuntime(
   if (before !== 'current') {
     console.log(`  commit res://${RUNTIME_AUTOLOAD.path} with project.godot, since the entry names it`);
   }
-  // A game's export gate that allows only the top-level folders it knows refuses a pack carrying
-  // the loader's folder.
   if (before === 'missing') {
     console.log(
       `  a debug export carries ${dirname(RUNTIME_AUTOLOAD.path)}/. A check or export filter that keeps unknown top-level folders out of a debug pack has to allow it`,
@@ -205,17 +180,10 @@ async function registerOurRuntime(
   }
 }
 
-/**
- * The runtime autoload pointed at the shipped loader, or left where the project put it, with a line
- * saying which. Entries naming the shipped loader or the addon's script are ours to rewrite. A
- * project's own loader is left, even a missing one, but said plainly, as "left as it is" reads as approval.
- */
 async function registerRuntime(godot: HeadlessEngine, projectPath: string): Promise<void> {
   const report = inspectProject(projectPath);
   const named = report.runtimeAutoloadPath;
   const loader = report.runtimeLoaderAutoload;
-  // Nothing registered under our name, and something registered under another that looks like this
-  // project's own way of bringing the runtime up. Adding ours would bring the runtime up twice.
   if (named === null && loader !== null) {
     console.log(
       `${loader.name} autoload already names res://${loader.path}, which is this project bringing the runtime up its own way, so ${RUNTIME_AUTOLOAD.name} was not added: a second entry would bring it up twice.`,
@@ -252,10 +220,6 @@ const COMMANDS = [
 
 const SETUP_FLAGS = new Set(['--runtime', '--no-runtime', '--no-connect', '--no-skill', '--json', '--yes']);
 
-/**
- * The refusal for a flag no command takes, with the known flag nearest it. `gdharness harnesses`
- * alone lists only the harness flags, which would not list a mistyped `--no-skill`.
- */
 function unknownOption(flag: string): UsageError {
   const known = [...SETUP_FLAGS, ...HARNESSES.map((harness) => `--${harness.id}`)];
   const [close] = nearest(
@@ -268,18 +232,12 @@ function unknownOption(flag: string): UsageError {
   );
 }
 
-/** Whether a command was asked for its help, before any `--` that hands the rest to an engine. */
 function asksForHelp(): boolean {
   const own = args.slice(1);
   const handedOn = own.indexOf('--');
   return (handedOn === -1 ? own : own.slice(0, handedOn)).some((arg) => arg === '--help' || arg === '-h');
 }
 
-/**
- * The harnesses named on the command line, which is how an agent drives this. An unknown flag is
- * refused rather than ignored, because a silently dropped `--curser` leaves somebody believing a
- * harness is configured.
- */
 function namedHarnesses(): readonly Harness[] {
   const flags = args.filter((arg) => arg.startsWith('--') && !SETUP_FLAGS.has(arg));
   return flags.map((flag) => {
@@ -305,11 +263,6 @@ function offer(candidate: Candidate): { question: string; fallback: boolean } {
   return { question: `${harness.name} is set up here. Add gdharness to it?`, fallback: true };
 }
 
-/**
- * The harnesses to write into. Flags win outright. Otherwise each worthwhile harness is asked, or
- * with nobody to ask, the ones configured in this project are written and the rest named with their
- * flag. Nothing outside the project is written without a flag or a typed yes.
- */
 async function chosenHarnesses(
   projectPath: string,
   ask: Ask,
@@ -346,11 +299,6 @@ function reportSkipped(candidate: Candidate): void {
   );
 }
 
-/**
- * What one harness's config took. `byHand` and a `written` that replaced nothing differ: one leaves
- * a config naming this version on disk, and the other leaves the file as it was, with the work
- * still to do.
- */
 type Connection = { readonly kind: 'byHand' } | { readonly kind: 'written'; readonly from: string | null };
 
 function reportConnection(group: Group, launch: Launch, projectPath: string): Connection {
@@ -372,8 +320,6 @@ function reportConnection(group: Group, launch: Launch, projectPath: string): Co
     console.log(`  it was launched by  ${written.wasLaunchedBy}`);
     console.log(`  now by              ${[launch.command, ...launch.args].join(' ')}`);
   }
-  // A harness that will not take the config's word for it: a trust prompt or an approval nobody
-  // mentions is an install that reports success and then answers nothing.
   for (const harness of group.harnesses) {
     if (harness.manual !== undefined) {
       console.log(`  ${harness.name}: ${harness.manual}`);
@@ -382,11 +328,6 @@ function reportConnection(group: Group, launch: Launch, projectPath: string): Co
   return { kind: 'written', from: written.wasLaunchedBy ?? null };
 }
 
-/**
- * What setup cannot do for you, which happens in a process it does not own: the harness holds the
- * server it spawned and the editor holds the addon it loaded, so the old version keeps answering
- * until both restart.
- */
 function nextSteps(projectPath: string, withRuntime: boolean): void {
   console.log('\nTwo things this cannot do for you:');
   console.log('  1. Reconnect the MCP server in your harness, so it spawns this version.');
@@ -425,7 +366,6 @@ async function installIntoProject(projectPath: string, withRuntime: boolean): Pr
 }
 
 async function connectHarnesses(godot: HeadlessEngine, projectPath: string): Promise<void> {
-  // The version is the running one, so the config pins the server that installed these addons.
   const launch = launchFor(getLocalVersion(), godot.godotPath, projectPath);
   const ask = new Ask();
   let chosen: { harnesses: readonly Harness[]; skipped: readonly Candidate[] };
@@ -454,8 +394,6 @@ async function connectHarnesses(godot: HeadlessEngine, projectPath: string): Pro
 
 async function setup(): Promise<void> {
   const projectPath = projectArgument(1);
-  // The runtime addon is per-project like everything else setup installs, so it is not something
-  // to opt into: without it a third of the tools have nothing to talk to.
   const withRuntime = !args.includes('--no-runtime');
   const godot = await withoutASlot(async () => await installIntoProject(projectPath, withRuntime));
 
@@ -470,8 +408,6 @@ async function setup(): Promise<void> {
 }
 
 function disconnectHarness(harness: Harness, wasNamed: boolean, projectPath: string): void {
-  // Asked before anything is taken out: removing is not a probe, and a machine-wide entry may be
-  // another project's server.
   if (harness.scope === 'home' && !wasNamed) {
     if (registered(harness, projectPath)) {
       console.log(
@@ -495,10 +431,6 @@ function disconnectHarness(harness: Harness, wasNamed: boolean, projectPath: str
   console.log(`${harness.name}: ${removal.action} ${removal.path}`);
 }
 
-/**
- * Disables the editor plugins that are on, and returns them. Only what is there is taken out, since
- * the engine refuses to remove an autoload that is not registered.
- */
 async function disableEnabledPlugins(
   godot: HeadlessEngine,
   projectPath: string,
@@ -519,8 +451,6 @@ async function removeRuntimeParts(
   projectPath: string,
   before: ReturnType<typeof inspectProject>,
 ): Promise<void> {
-  // Our entry and not any loader: runtimeAutoload is true for a loader under a project's own name,
-  // which the engine cannot remove.
   if (before.runtimeAutoloadPath !== null) {
     const hadLoader = loaderState(projectPath) !== 'missing';
     said(await setRuntime(godot, projectPath, false), 'removing the runtime autoload');
@@ -528,7 +458,6 @@ async function removeRuntimeParts(
       `${RUNTIME_AUTOLOAD.name} autoload removed${hadLoader ? `, with res://${RUNTIME_AUTOLOAD.path}` : ''}`,
     );
   } else if (loaderState(projectPath) === 'current' && removeLoader(projectPath)) {
-    // Taken out only while it is the shipped text: a copy somebody changed is theirs to delete.
     console.log(`removed res://${RUNTIME_AUTOLOAD.path}, which no autoload named`);
   }
   const loader = before.runtimeLoaderAutoload;
@@ -539,11 +468,6 @@ async function removeRuntimeParts(
   }
 }
 
-/**
- * Everything setup put in, taken back out. Only our own entry is removed from a harness config, and
- * a machine-wide one is left alone unless it is named, because that entry may be serving another
- * project.
- */
 async function uninstall(): Promise<void> {
   const projectPath = projectArgument(1);
   const godot = await engine(projectPath);
@@ -559,8 +483,6 @@ async function uninstall(): Promise<void> {
     console.log(`skill: removed ${directory}`);
   }
 
-  // What was actually there, read before anything is taken out, so the engine's no-ops are not
-  // reported as work.
   const before = inspectProject(projectPath);
 
   const enabled = await disableEnabledPlugins(godot, projectPath, before.pluginsEnabled);
@@ -570,8 +492,6 @@ async function uninstall(): Promise<void> {
   for (const path of addons) {
     console.log(`removed ${path}`);
   }
-  // The addons declare classes, and a class list still naming their deleted files is what the
-  // project's next headless run reads.
   if (addons.length > 0) {
     await rebuildClassList(godot, projectPath);
   }
@@ -584,17 +504,11 @@ async function uninstall(): Promise<void> {
   );
 }
 
-/**
- * The same project, on this version of gdharness. Every config with a gdharness entry is re-pinned,
- * including a machine-wide one. It cannot do the editor and server restarts, and names both at the end.
- */
 async function upgrade(): Promise<void> {
   const projectPath = projectArgument(1);
   const version = getLocalVersion();
   const before = inspectProject(projectPath);
   const present = installedAddon(before, projectPath);
-  // After the engine is found: a refusal under a line naming this version reads as a run that got
-  // partway.
   const godot = await engine(projectPath);
   console.log(
     present.version === version
@@ -602,21 +516,15 @@ async function upgrade(): Promise<void> {
       : `${present.version ?? 'an unmarked copy'} -> ${version}`,
   );
 
-  // Read before the copy replaces it. A copy gdharness did not install has none, and then nothing
-  // says the code is the same, so the restart is asked for.
   const digestBefore = installedEditorDigest(projectPath);
   const addonsBefore = installedAddonsDigest(projectPath);
   reinstallAddons(projectPath);
   const sameAddons = addonsBefore !== null && addonsBefore === installedAddonsDigest(projectPath);
-  // Each engine step runs only when it has something to change, since every one starts the project.
   const toEnable = EDITOR_PLUGINS.filter((name) => !before.pluginsEnabled.includes(name));
   const enabled = await enablePlugins(godot, projectPath, toEnable);
   for (const [index, outcome] of enabled.entries()) {
     said(outcome, `enabling ${toEnable[index] ?? ''}`);
   }
-  // Only when it was already on: an upgrade must not put back an autoload somebody turned off.
-  // registerRuntime writes the loader again when it is this gdharness's, and leaves a project's own
-  // loader alone. Said either way, so a rewrite is never silent.
   if (before.runtimeAutoload) {
     await registerRuntime(godot, projectPath);
   }
@@ -629,8 +537,6 @@ async function upgrade(): Promise<void> {
   const launch = launchFor(version, godot.godotPath, projectPath);
   const already = harnessesToRepin(projectPath, namedHarnesses());
   const repinned = repinHarnesses(already, launch, projectPath);
-  // The same rule setup uses, not uninstall's: everySkillDirectory names every place a copy could
-  // be, which would create directories the install deliberately did not.
   for (const copy of writeSkill(skillDirectories(already, projectPath, existsSync), version)) {
     console.log(`skill: ${copy.replaced ? 'replaced' : 'written'} ${copy.path}`);
   }
@@ -658,12 +564,8 @@ function installedAddon(
   report: ReturnType<typeof inspectProject>,
   projectPath: string,
 ): ReturnType<typeof inspectProject>['addons'][number] {
-  // Present and unmarked is still installed: a copy made by hand, or a checkout that dropped
-  // dot-files, carries no version marker, and was told gdharness was not installed at all.
   const present = report.addons.find((addon) => addon.installed);
   if (present === undefined) {
-    // The path only where it is not the directory you are in, so the command the message hands
-    // back is one that can be copied rather than a line carrying its own path twice.
     const where = projectPath === process.cwd() ? '' : ` ${projectPath}`;
     throw new UsageError(
       `gdharness is not installed in ${projectPath}. Run  gdharness setup${where}  instead.`,
@@ -675,8 +577,6 @@ function installedAddon(
 function reinstallAddons(projectPath: string): void {
   for (const addon of installAddons(projectPath)) {
     console.log(`${addon.replaced ? 'replaced' : 'installed'} ${addon.path}`);
-    // An upgrade adding a folder lands it beside the ones a project has already named in its
-    // .gitignore or export filters, which then show it as untracked or ship it.
     if (!addon.replaced) {
       console.log(
         `  addons/${addon.name}/ is new to this project: a .gitignore entry or export filter naming gdharness's addons one by one has to name it too`,
@@ -685,11 +585,6 @@ function reinstallAddons(projectPath: string): void {
   }
 }
 
-/**
- * The harnesses an upgrade rewrites. A machine-wide entry is rewritten only when it serves this
- * project already or is named, since one written for another project would otherwise be repointed
- * silently.
- */
 function harnessesToRepin(projectPath: string, named: readonly Harness[]): Harness[] {
   return HARNESSES.filter((harness) => {
     if (!registered(harness, projectPath)) {
@@ -731,10 +626,6 @@ function repinHarnesses(
   return { moved, written, byHand };
 }
 
-/**
- * Named rather than upgraded: a worktree pins its own version in its own config and can be on a
- * branch that wants the one it has, so the upgrade is the caller's to run there.
- */
 function nameTrailingWorktrees(projectPath: string, version: string): void {
   const trailing = worktreeCheckoutsOf(projectPath).flatMap((path) => {
     const held = worktreeAddonVersion(path);
@@ -753,10 +644,6 @@ function nameTrailingWorktrees(projectPath: string, version: string): void {
   }
 }
 
-/**
- * Which entry brings the runtime up, rather than whether ours exists: naming the file is the half a
- * user can check by opening it.
- */
 function runtimeAutoloadLine(report: ReturnType<typeof inspectProject>): string {
   const loader = report.runtimeLoaderAutoload;
   const named = report.runtimeAutoloadPath;
@@ -821,19 +708,12 @@ async function runtime(): Promise<void> {
   }
   const projectPath = projectArgument(2);
   const godot = await engine(projectPath);
-  // Turning it on when a project already brings it up its own way is a request that has been met,
-  // so the entry is left where it is. Turning it off is always this tool's to do: the ask is that
-  // nothing comes up, and a wrapper left registered would still bring something up.
   if (state === 'on') {
     await registerRuntime(godot, projectPath);
     return;
   }
-  // Read before the removal, since the removal is what would make it stale.
   const before = inspectProject(projectPath);
   const loader = before.runtimeLoaderAutoload;
-  // Nothing of ours to take out. The engine refuses to remove an autoload that is not there, so
-  // this would fail with "Autoload not found: GdharnessRuntime" on a project that brings the
-  // runtime up its own way.
   if (before.runtimeAutoloadPath === null) {
     console.log(`${RUNTIME_AUTOLOAD.name} autoload is not registered, so there was nothing to remove`);
     if (loader !== null) {
@@ -849,9 +729,6 @@ async function runtime(): Promise<void> {
     `${RUNTIME_AUTOLOAD.name} autoload removed${hadLoader ? `, with res://${RUNTIME_AUTOLOAD.path}` : ''}`,
   );
   if (loader !== null) {
-    // The one case where "removed" on its own is dangerous. Somebody running this before an export
-    // is asking that nothing comes up, and a loader this tool will not touch still brings it up:
-    // whatever that file decides, it decides, and this command has not changed it.
     console.log(
       `  ${loader.name} still names res://${loader.path}, which brings the runtime up its own way: this command has not touched it, so whatever that file decides about a release build still decides it`,
     );
@@ -868,12 +745,7 @@ async function classes(): Promise<void> {
   }
 }
 
-/**
- * `gdharness editor open`: the project's editor opened as editor_launch open opens it, unless one
- * is running. Exit 1 when it could not be.
- */
 async function editorOpen(): Promise<void> {
-  // The holder an open starts, which no person runs: `editor hold PROJECT PID STARTED`.
   if (args[1] === 'hold') {
     const started = Number(args[4]);
     await holdTheEditors(args[2] ?? '', Number(args[3]), started > 0 ? started : null);
@@ -1010,10 +882,6 @@ Docs: https://aureliolo.github.io/gdharness
   );
 }
 
-/**
- * Every flag is one this program knows, checked before any command starts, so a mistyped `setup
- * --curser` does not install the addons and rebuild the class list before refusing.
- */
 function checkFlags(): void {
   for (const flag of args.slice(1).filter((arg) => arg.startsWith('--'))) {
     if (!SETUP_FLAGS.has(flag) && harnessById(flag.slice(2)) === undefined) {
@@ -1040,7 +908,6 @@ async function test(): Promise<void> {
     const godotPath = (await engine(options.projectPath, options.godotPath ?? undefined)).godotPath;
     process.exitCode = await runTestCommand(options, godotPath);
   } catch (error) {
-    // The run before this one is still in the result files, and reads as this one's to a gate.
     writeRefusedResult(options, startedAt, error);
     throw error;
   }
@@ -1066,7 +933,7 @@ async function ranOwnOptionsCommand(): Promise<boolean> {
     return true;
   }
   if (command === 'lsp') {
-    // Exited rather than returned: the standard input it piped holds the process open.
+    // Exited rather than returned: the piped standard input holds the process open.
     process.exit(await runLspBridge(lspOptionsOf(args.slice(1), process.cwd())));
   }
   if (command === 'editor') {
@@ -1111,7 +978,6 @@ async function main(): Promise<void> {
   checkFlags();
   switch (command) {
     case undefined: {
-      // Dynamic import so a CLI-only command never loads the MCP SDK.
       const { runGodotServer } = await import('./server.js');
       await runGodotServer();
       return;
@@ -1150,8 +1016,6 @@ await main().catch((error: unknown) => {
     console.error('gdharness:', error.message);
     process.exit(error instanceof UsageError || error instanceof EngineUsageError ? 2 : 1);
   }
-  // Nothing anticipated this, so the person in front of it is owed more than the exception's
-  // message: what broke, that it is not theirs to fix, and what to do with it if they want to.
   console.error(defectReport(`gdharness ${command ?? 'server'}`, error));
   process.exit(1);
 });

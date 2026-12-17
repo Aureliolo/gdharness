@@ -12,26 +12,12 @@ export const DEFAULT_DAP_PORT = 6006;
 
 const DAP_REQUEST_TIMEOUT_MS = 10_000;
 
-/**
- * The dump comes from the stopped game over the editor's debugger, a round trip through two processes.
- * Generous, since too short answers "no variables" about a frame that has them.
- */
 const SCOPES_TIMEOUT_MS = 20_000;
 
-/** The wait before saying so, not a limit on the step: a step over a line runs everything the line calls. */
 const STEP_LANDS_WITHIN_MS = 10_000;
 
-/**
- * Short, because the adapter answers nothing while the dump is in flight, and a full request timeout would
- * spend the whole budget learning that once.
- */
 const VARIABLES_POLL_TIMEOUT_MS = 2_000;
 
-/**
- * Godot's adapter names a file with forward slashes on Windows, and this side with backslashes. Kept as
- * two files, the editor's own lines were dropped from the list the adapter takes as the whole file.
- * Windows compares paths without case as well.
- */
 function fileKey(path: string): string {
   return process.platform === 'win32' ? path.replaceAll('\\', '/').toLowerCase() : path;
 }
@@ -57,10 +43,6 @@ export function withoutBreakpoint(
 
 class ReadRefusal extends Refusal {}
 
-/**
- * A request is ended by the socket it went out on, so an earlier socket's late close cannot end one on its
- * successor.
- */
 interface Connection {
   readonly socket: Socket;
   readonly reader: FrameReader;
@@ -85,7 +67,6 @@ type DAPArrayItem = Record<string, unknown>;
 
 type ReceivedMessage = Omit<DAPMessage, 'seq' | 'arguments'>;
 
-/** Each field is taken only when it has the type the protocol gives it. */
 function receivedMessageOf(value: unknown): ReceivedMessage | null {
   if (!isRecord(value)) {
     return null;
@@ -105,17 +86,12 @@ function receivedMessageOf(value: unknown): ReceivedMessage | null {
   };
 }
 
-/**
- * Godot puts the engine's own sentence for an error it broke on in `text`. It is the only place a script
- * error appears, since the adapter prints none.
- */
 export interface StoppedAt {
   readonly reason: string;
   readonly description: string;
   readonly text: string;
 }
 
-/** Drops the compiler's own locals, such as `@counter_pos`, which no source names. */
 function sourceNamed(variables: DAPArrayItem[] | null): DAPArrayItem[] | null {
   return (
     variables?.filter((variable) => {
@@ -147,8 +123,6 @@ interface ToolArgs {
   expression?: unknown;
 }
 
-// Refused rather than answered empty: no scopes is what a frame with nothing in it says, and a frame that
-// is not there has not been read.
 function frameToRead(frames: DAPArrayItem[], frameId: number | undefined): DAPArrayItem {
   const stackFrame = frameId === undefined ? frames[0] : frames.find((each) => each['id'] === frameId);
   if (stackFrame !== undefined) {
@@ -165,7 +139,6 @@ export class GodotDAPClient {
   private socket: Socket | null = null;
   private connected = false;
   readonly port: number;
-  /** The engine the editor runs, which decides whether a static function's frame can be evaluated in. */
   engineVersion: string | null = null;
   private readonly host: string;
   private readonly nextSeq = numbering();
@@ -179,21 +152,12 @@ export class GodotDAPClient {
   private initialized = false;
   private attached = false;
   private lastThreadId = 1;
-  /**
-   * Without it every stack question answers an empty array, whether nothing is running, the game runs freely
-   * or the stack is empty.
-   */
   private halt: StoppedAt | null = null;
   private holdKnown = false;
   private stops = 0;
   private unreadable: { stop: number; why: string } | null = null;
   private readonly breakpoints = new Map<string, Set<number>>();
   private readonly spelled = new Map<string, string>();
-  /**
-   * The adapter takes a file's whole list and removes what is not in it, so what is sent is the union with
-   * this side's lines.
-   * Learned per connection: the next one is told again.
-   */
   private readonly inEditor = new Map<string, Set<number>>();
   private onBreakpointsChanged: ((held: HeldBreakpoint[]) => void) | null = null;
   private onRemovedNotHeld: ((scriptPath: string, line: number) => void) | null = null;
@@ -253,7 +217,6 @@ export class GodotDAPClient {
 
       const handleConnect = (): void => {
         clearTimeout(connectTimeout);
-        // The dial's error handler would otherwise clear the held socket on a later error.
         socket.off('error', handleError);
         this.connected = true;
         this.requests = connection.requests;
@@ -263,7 +226,6 @@ export class GodotDAPClient {
         });
 
         socket.on('error', (error: Error) => {
-          // A socket that errored is destroyed and its close comes later. A request between must dial anew.
           if (this.socket === socket) {
             this.forgetConnection();
           }
@@ -288,7 +250,6 @@ export class GodotDAPClient {
         );
       };
 
-      // A socket [abandon] destroys before it connects sees no error, only its close.
       const handleLetGo = (): void => {
         clearTimeout(connectTimeout);
         reject(new Error('The DAP connection was let go before it opened'));
@@ -333,10 +294,7 @@ export class GodotDAPClient {
     }
   }
 
-  /**
-   * Godot stops the game it plays on `disconnect` and ignores `terminateDebuggee: false`, so an
-   * editor-played run would die on every server shutdown. Closing the transport is all this side needs.
-   */
+  /** Godot stops the game on `disconnect` and ignores `terminateDebuggee: false`, so closing the transport is all that is done. */
   async abandon(): Promise<void> {
     const socket = this.socket;
     if (!socket) {
@@ -344,7 +302,6 @@ export class GodotDAPClient {
       return;
     }
 
-    // Let go before the wait, so a call made during it dials its own connection.
     const opening = !this.connected;
     this.forgetConnection();
     this.dialling = null;
@@ -367,10 +324,6 @@ export class GodotDAPClient {
     });
   }
 
-  /**
-   * The adapter repeats nothing to the next connection, so a stop heard here is not one its replacement has
-   * heard.
-   */
   private forgetConnection(): void {
     this.socket = null;
     this.connected = false;
@@ -450,15 +403,11 @@ export class GodotDAPClient {
         this.handleOutputEvent(event);
         return;
       case 'stopped':
-        // A connection let go of can still speak during its close, and the one dialled next was never told of that
-        // stop.
         if (held) {
           this.handleStoppedEvent(event);
         }
         return;
       case 'continued':
-        // Sent to every connection when the game is let go, whoever let it go (measured on 4.7.2). Otherwise a
-        // session answers held about a running game.
         this.halt = null;
         this.holdKnown = true;
         return;
@@ -482,8 +431,6 @@ export class GodotDAPClient {
     if (outputText.length > 0) {
       const lines = outputText.split(/\r?\n/).filter((line: string) => line.length > 0);
       this.outputBuffer.push(...lines);
-      // Handed on as it arrives as well as buffered: the buffer is pulled, so a file written from it cannot be
-      // tailed.
       this.passOutputOn(lines);
     }
 
@@ -501,7 +448,7 @@ export class GodotDAPClient {
       try {
         this.onOutput(line);
       } catch {
-        // A sink that throws is the caller's problem and must not cost the buffer its line.
+        // A throwing sink must not cost the buffer its line.
       }
     }
   }
@@ -521,8 +468,6 @@ export class GodotDAPClient {
     this.stops += 1;
   }
 
-  // A breakpoint toggled by anybody: the gutter, another client, or this side's request echoed back.
-  // What somebody else removes is not held here, since keeping it would put back what the user clicked off.
   private handleBreakpointEvent(event: ReceivedMessage): void {
     const body = event.body;
     const breakpoint = body?.['breakpoint'];
@@ -595,18 +540,11 @@ export class GodotDAPClient {
     await this.sendRequest('attach', {});
     await this.sendRequest('configurationDone', {});
     this.attached = true;
-    // A connection open when the game stopped was told, and that names the stop: asking would replace an
-    // exception with "held when this session attached".
     if (!this.holdKnown) {
       await this.learnWhetherHeld();
     }
   }
 
-  /**
-   * The `stopped` event goes only to clients connected at the halt, so a later session asks through the stack.
-   * Once the told client has gone, as after a reconnect, the adapter answers no frames while the game is still
-   * held. So no frames is "cannot tell", left unknown rather than null, for a caller that can ask the runtime.
-   */
   private async learnWhetherHeld(): Promise<void> {
     try {
       const threads = await this.sendRequest('threads');
@@ -618,8 +556,6 @@ export class GodotDAPClient {
       }
       this.lastThreadId = first;
       const response = await this.sendRequest('stackTrace', { threadId: first, startFrame: 0, levels: 1 });
-      // A game reaching its breakpoint between question and answer puts frames in the answer and the reason in an
-      // event, which is the one to keep (seen on macOS).
       if (this.holdKnown) {
         return;
       }
@@ -634,23 +570,14 @@ export class GodotDAPClient {
         this.holdKnown = true;
       }
     } catch {
-      // The adapter declining to answer is no reason to undo an attach.
+      // Keep the attach.
     }
   }
 
-  /**
-   * True once told by a `stopped` event, let go by this session, or frames found on attach. False for a
-   * connection opened after a stop the adapter will not repeat to it, where `whereItStopped()` answering
-   * null is no answer.
-   */
   holdIsKnown(): boolean {
     return this.holdKnown;
   }
 
-  /**
-   * Unless the adapter has spoken since the question was put: a stop reported while the ping was in flight is
-   * newer than the answer.
-   */
   learnedRunning(): void {
     if (this.holdKnown) {
       return;
@@ -659,10 +586,6 @@ export class GodotDAPClient {
     this.holdKnown = true;
   }
 
-  /**
-   * Set once and left, because it reads the caller's current state: a sink that must be re-pointed gets left
-   * on the run before.
-   */
   setOutputSink(sink: (line: string) => void): void {
     this.onOutput = sink;
   }
@@ -676,10 +599,6 @@ export class GodotDAPClient {
     return lines;
   }
 
-  /**
-   * The buffer is the adapter's last lines and a draining read empties it, so a count of what it holds would
-   * read as the whole console.
-   */
   outputSoFar(): { lines: number; output: string[]; notShown?: number; note?: string } {
     const output = this.getOutput(false);
     const notShown = this.outputDropped + this.outputTaken;
@@ -700,29 +619,17 @@ export class GodotDAPClient {
     };
   }
 
-  /**
-   * Set on the adapter rather than a session, so no game has to run: attach refuses when nothing is playing,
-   * and a breakpoint must exist before the game starts.
-   */
   async setBreakpoint(filePath: string, line: number): Promise<DAPBody> {
     const wanted = new Set([...(this.breakpoints.get(fileKey(filePath)) ?? []), line]);
     return await this.sendBreakpoints(filePath, wanted);
   }
 
-  /**
-   * The editor's own breakpoint on that line goes too: asking for a line to be clear is asking about the
-   * line, not its provenance.
-   */
   async removeBreakpoint(filePath: string, line: number): Promise<DAPBody> {
     const wanted = new Set(this.breakpoints.get(fileKey(filePath)));
     wanted.delete(line);
     return await this.sendBreakpoints(filePath, wanted, line);
   }
 
-  /**
-   * The adapter takes a file's whole list, so it is this side's lines and the editor's, less the one removed.
-   * Held only once the adapter took it.
-   */
   private async sendBreakpoints(
     filePath: string,
     mine: ReadonlySet<number>,
@@ -746,8 +653,6 @@ export class GodotDAPClient {
     } else {
       this.breakpoints.set(key, new Set(mine));
     }
-    // The adapter echoes each toggle back as an event, and a read between the answer and the echo should not
-    // say otherwise.
     if (lines.size === 0) {
       this.inEditor.delete(key);
     } else {
@@ -778,11 +683,6 @@ export class GodotDAPClient {
     return theirs;
   }
 
-  /**
-   * Measured on 4.7.2: a breakpoint set through the adapter stops the next play and not the one after, until
-   * set again. The answer says what was sent and what the adapter would not take, since a file the project no
-   * longer has should not stop a play.
-   */
   async reapplyBreakpoints(): Promise<{ applied: HeldBreakpoint[]; refused: RefusedBreakpoint[] }> {
     const applied: HeldBreakpoint[] = [];
     const refused: RefusedBreakpoint[] = [];
@@ -812,7 +712,6 @@ export class GodotDAPClient {
     }));
   }
 
-  /** For a server with no editor connected: the editor that connects later is sent the set as it is then. */
   forgetBreakpoint(scriptPath: string, line: number): boolean {
     const key = fileKey(scriptPath);
     const lines = this.breakpoints.get(key);
@@ -827,7 +726,6 @@ export class GodotDAPClient {
     return held;
   }
 
-  /** Sent before the next play, and a server that has just started has no play to send them for yet. */
   holdBreakpoints(held: readonly HeldBreakpoint[]): void {
     for (const { scriptPath, lines } of held) {
       const key = fileKey(scriptPath);
@@ -846,16 +744,10 @@ export class GodotDAPClient {
     await this.attach();
     const resolvedThreadId = await this.resolveThreadId(threadId);
     await this.sendRequest('continue', { threadId: resolvedThreadId });
-    // Let go by this session, which is the one way it knows the game runs without being told.
     this.halt = null;
     this.holdKnown = true;
   }
 
-  /**
-   * The adapter answers at once and the step happens after, so the wait is for the stop the step causes,
-   * counted from before the request. There is no stepOut: Godot's adapter implements req_next and req_stepIn
-   * only, so the request would wait out its timeout.
-   */
   async step(command: 'next' | 'stepIn'): Promise<boolean> {
     await this.attach();
     const resolvedThreadId = await this.resolveThreadId();
@@ -881,11 +773,6 @@ export class GodotDAPClient {
     return Array.isArray(stackFrames) ? stackFrames.filter(isRecord) : [];
   }
 
-  /**
-   * `req_variables` refuses a reference not yet given its values with the same "unknown" as any failure, and
-   * answers nothing while the dump is in flight.
-   * Both mean "not yet", so both are waited out.
-   */
   private async variablesWhenReady(
     variablesReference: number,
     deadline: number,
@@ -911,11 +798,6 @@ export class GodotDAPClient {
     }
   }
 
-  /**
-   * `req_scopes` also asks: its first call starts the dump with an empty list, and partway it answers
-   * "unknown". Asking again restarts the very dump
-   * the values wait on, so the scopes are asked for until they arrive and then only the values are polled.
-   */
   async getScopes(frameId?: number): Promise<{ name: string; variables: DAPArrayItem[] | null }[]> {
     this.refuseUnreadable();
     await this.attach();
@@ -953,18 +835,13 @@ export class GodotDAPClient {
           return listed;
         }
       } catch {
-        // "unknown" is what a half-filled frame answers. Asking again is the whole fix.
+        // Half-filled frame: ask again.
       }
       await delay(200);
     }
     return [];
   }
 
-  /**
-   * The adapter holds an evaluate until the game replies or its own timeout passes. The value is given once,
-   * and a request arriving after sends the expression to the game again. So each request is waited on for
-   * the whole patience and asked again only after a timeout.
-   */
   async evaluate(
     expression: string,
     frameId?: number,
@@ -973,7 +850,7 @@ export class GodotDAPClient {
     const frames = await this.getStackTrace();
     const frameNumber = frameId ?? (typeof frames[0]?.['id'] === 'number' ? frames[0]['id'] : 0);
     // Before 4.8 the game evaluates on the frame's instance and, in a frame with none, leaves its debug loop
-    // instead of answering. A frame with an instance lists it as self.
+    // instead of answering.
     const members = scopes.find((scope) => scope.name === 'Members');
     if (
       !evaluatesWithoutAnInstance(this.engineVersion) &&
@@ -997,7 +874,7 @@ export class GodotDAPClient {
           return { frame: frameNumber, value, ...(typeof type === 'string' ? { type } : {}) };
         }
       } catch {
-        // The adapter's own timeout: the game's reply has not reached it yet.
+        // Adapter timeout: the game has not replied yet.
       }
       await delay(200);
     }
@@ -1006,10 +883,6 @@ export class GodotDAPClient {
     );
   }
 
-  /**
-   * After an evaluate loads a global class that does not parse, the engine answers variables with none and
-   * the game goes on, while the adapter keeps the stack it was sent, which still reads true.
-   */
   markUnreadable(why: string): void {
     this.unreadable = { stop: this.stops, why };
   }
@@ -1024,10 +897,6 @@ export class GodotDAPClient {
     return this.connected;
   }
 
-  /**
-   * A connection is to one accepted process for as long as it lasts, so what was learned about the far end
-   * holds until this changes.
-   */
   connection(): object | null {
     return this.connected ? this.socket : null;
   }
@@ -1062,16 +931,11 @@ export class GodotDAPClient {
         }
       }
     } catch {
-      // No thread list: fall back to the default thread id.
     }
 
     return 1;
   }
 
-  /**
-   * A stream this far out of step cannot be recovered, and waiting for a body that never comes looks like an
-   * idle adapter.
-   */
   private failOversizedStream(connection: Connection, detail: string): void {
     if (this.socket === connection.socket) {
       this.forgetConnection();
@@ -1128,8 +992,6 @@ async function variablesAnswer(client: GodotDAPClient, args: ToolArgs): Promise<
 async function evaluateAnswer(client: GodotDAPClient, args: ToolArgs): Promise<ToolResponse> {
   const expression = typeof args.expression === 'string' ? args.expression : '';
   const evaluated = await client.evaluate(expression, frameIdOf(args));
-  // The engine says why an expression failed in an error the adapter never passes on, so a failure and a null
-  // value answer alike.
   const nil = evaluated.type === 'Nil' || evaluated.value === 'null' || evaluated.value === '<null>';
   return textResponse(
     answerJson({
@@ -1147,7 +1009,6 @@ async function evaluateAnswer(client: GodotDAPClient, args: ToolArgs): Promise<T
 }
 
 const DAP_TOOL_HANDLERS = new Map<string, DAPToolHandler>([
-  // JSON like every other answer, so a caller with a parser needs no regex.
   [
     'dap_get_output',
     (client) => Promise.resolve(textResponse(JSON.stringify(client.outputSoFar(), null, 2))),
@@ -1166,7 +1027,6 @@ const DAP_TOOL_HANDLERS = new Map<string, DAPToolHandler>([
       return textResponse(answerJson(await client.removeBreakpoint(target.scriptPath, target.line)));
     },
   ],
-  // JSON, with the stack after the step: where the game is now decides the next call.
   [
     'dap_continue',
     async (client) => {
@@ -1181,8 +1041,6 @@ const DAP_TOOL_HANDLERS = new Map<string, DAPToolHandler>([
   ['dap_evaluate', (client, args) => evaluateAnswer(client, args)],
 ]);
 
-// A breakpoint is set with no game running, so a refusal is about the editor or the file, and never cured
-// by starting a game.
 function refusalCure(error: unknown, toolName: string): string {
   if (error instanceof ReadRefusal) {
     return '';
@@ -1203,7 +1061,6 @@ export async function handleDAPTool(
   try {
     const handler = DAP_TOOL_HANDLERS.get(toolName);
     if (handler === undefined) {
-      // Not a refusal: the caller never names a DAP tool, this server does.
       throw new Error(`Unknown DAP tool: ${toolName}`);
     }
     return await handler(client, safeArgs, toolName);
@@ -1211,7 +1068,6 @@ export async function handleDAPTool(
     const message = errorMessage(error);
     const cure = refusalCure(error, toolName);
     return {
-      // Marked as the failure it is, so a caller does not read a sentence about what went wrong as the answer.
       isError: true,
       content: [
         { type: 'text', text: `DAP tool '${toolName}' failed: ${message}.${cure === '' ? '' : ` ${cure}`}` },

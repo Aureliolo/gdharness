@@ -1,28 +1,13 @@
-/**
- * Writing gdharness into a config that is not JSON, without damaging the rest of it.
- *
- * YAML goes through a comment-preserving parser, since a line editor corrupts flow mappings and
- * anchors. TOML needs none to write, as tables are position-independent. A small scanner tells
- * headers from the lines of a multi-line value.
- */
-
 import { type Document, isScalar, parseDocument } from 'yaml';
 import { Refusal } from './errors.js';
 
-/**
- * A TOML entry: how to find ours, and what to write. Everything but the block is static, so
- * removing an entry needs no launch.
- */
 export interface TomlEntry {
   readonly header: string;
-  /** For an array of tables, the key line that says an entry is ours rather than somebody's. */
   readonly identity?: string;
   readonly block: (launch: TomlLaunch) => string;
-  /** A table the harness needs before it reads servers at all, added once if it is missing. */
   readonly enable?: { readonly header: string; readonly line: string };
 }
 
-/** Only what a block needs, so this module does not import the harness table it is used by. */
 interface TomlLaunch {
   readonly command: string;
   readonly args: readonly string[];
@@ -38,7 +23,6 @@ interface LineInfo {
   readonly header?: Header;
   readonly table: readonly string[];
   readonly key?: readonly string[];
-  /** The line continues a multi-line string or a bracketed value from an earlier line. */
   readonly inValue: boolean;
   readonly code: string;
 }
@@ -189,11 +173,6 @@ interface Range {
   readonly to: number;
 }
 
-/**
- * Where our entry already is in the file, as half-open line ranges. A block runs from its header to
- * the line before the next header that is not a sub-table of it, leaving out the blank lines and
- * comments above that header, which are the reader's notes on their own table.
- */
 function findBlocks(infos: readonly LineInfo[], entry: TomlEntry): Range[] {
   const wanted = headerOf(entry.header);
   const found: Range[] = [];
@@ -244,7 +223,6 @@ function withoutTrailingBlanks(infos: readonly LineInfo[], from: number, end: nu
 interface Text {
   readonly bom: string;
   readonly eol: '\n' | '\r\n';
-  /** The body with Unix line ends and no trailing newline, so a reader's mark and line ends can be put back. */
   readonly body: string;
 }
 
@@ -266,10 +244,6 @@ function linesOf(text: Text): string[] {
   return text.body === '' ? [] : text.body.split('\n');
 }
 
-/**
- * Our entry written as dotted keys or an inline table, which a header block cannot replace.
- * Appending a table beside either leaves a file that does not parse, so callers refuse.
- */
 function holdsOtherForm(infos: readonly LineInfo[], entry: TomlEntry): boolean {
   const wanted = headerOf(entry.header);
   if (wanted === undefined || wanted.array) {
@@ -333,7 +307,6 @@ function addEnableTable(next: string[], enable: TomlEntry['enable']): void {
   ) {
     return;
   }
-  // Above the first table, never above a root key, which the new table would swallow.
   let at = scanToml(next).findIndex((info) => info.header !== undefined);
   at = at < 0 ? next.length : at;
   while (at > 0 && (next[at - 1] ?? '').trim().startsWith('#')) {
@@ -361,7 +334,6 @@ export function removeToml(existing: string, entry: TomlEntry): string {
   for (const range of found) {
     kept.push(...lines.slice(cursor, range.from));
     cursor = range.to;
-    // The block's own separator and the reader's next one are two blank lines for one gap.
     if ((kept.length === 0 || (kept.at(-1) ?? '').trim() === '') && (lines[cursor] ?? 'x').trim() === '') {
       cursor += 1;
     }
@@ -382,16 +354,10 @@ function refuseBrokenYaml(document: Document, action: string): void {
   }
 }
 
-/**
- * The YAML file with our entry at the given key path. `parseDocument` keeps the comments, so a
- * reader's notes survive. The document API normalises blank-line layout, which is the one thing
- * lost.
- */
 export function writeYaml(existing: string, path: readonly string[], entry: unknown): string {
   const text = splitText(existing);
   const document = parseDocument(text.body === '' ? '{}' : text.body);
   refuseBrokenYaml(document, 'added to it');
-  // A key with nothing under it is a null, which setIn will not go through.
   for (let length = 1; length < path.length; length += 1) {
     const held: unknown = document.getIn(path.slice(0, length), true);
     if (isScalar(held) && held.value === null) {
