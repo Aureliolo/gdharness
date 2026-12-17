@@ -349,6 +349,87 @@ export async function testAWindowedEngineIsNotReusedForHeadlessShares(): Promise
   assert.ok(ran.length > 2, 'and the headless shares after the first reuse their engine');
 }
 
+async function windowedEndingBesideAHeadlessEngine(
+  windowedEndsAt: number,
+): Promise<{ engines: number; said: string[]; suites: string[] }> {
+  const units = [
+    { ...SHARE_UNIT('win', 10), windowed: true, accessible: true },
+    SHARE_UNIT('h0', 12),
+    ...Array.from({ length: 4 }, (_, at) => SHARE_UNIT(`h${String(at + 1)}`, 5)),
+  ];
+  const declared = new Map(units.map((unit) => [unit.suite, ['test_one']]));
+  let now = 0;
+  let engines = 0;
+  const suites: string[] = [];
+  const said: string[] = [];
+  let windowedEnded = (): void => undefined;
+  const afterWindowed = new Promise<void>((resolve) => {
+    windowedEnded = resolve;
+  });
+  const slots = { take: () => Promise.resolve('N'), release: () => undefined };
+  await runShares<StandInRan>(
+    slots,
+    units,
+    declared,
+    2,
+    [],
+    async (first, index, _lock, reuse) => {
+      engines += 1;
+      let plan = first;
+      let at = index;
+      for (;;) {
+        suites.push(...plan.suites.map((suite) => suite.path));
+        if (plan.windowed) {
+          await delay(5);
+          now = windowedEndsAt;
+        } else {
+          await afterWindowed;
+          await delay(20);
+        }
+        const ended: StandInRan = { index: at, printed: { started: null } };
+        const next = await reuse?.next(ended);
+        if (next === undefined || next === null) {
+          if (plan.windowed) {
+            windowedEnded();
+          }
+          return ended;
+        }
+        reuse?.done(ended);
+        plan = next.plan;
+        at = next.index;
+      }
+    },
+    undefined,
+    1,
+    undefined,
+    () => now,
+    (line) => said.push(line),
+    10,
+  );
+  assert.deepEqual(suites.toSorted(), units.map((unit) => unit.suite).toSorted(), 'every suite ran once');
+  return { engines, said, suites };
+}
+
+export async function testAWindowedEngineEndingBesideAHeadlessOneAboutToFinishLeavesItTheRest(): Promise<void> {
+  const { engines, said } = await windowedEndingBesideAHeadlessEngine(15);
+  assert.equal(
+    engines,
+    2,
+    'the headless engine due within a start takes the rest, and no engine is started for it',
+  );
+  assert.deepEqual(said, [], 'and the windowed engine that ran out of its own kind is not called replaced');
+}
+
+export async function testAWindowedEngineEndingBesideABusyHeadlessOneStartsAnotherForTheRest(): Promise<void> {
+  const { engines, said } = await windowedEndingBesideAHeadlessEngine(1);
+  assert.equal(
+    engines,
+    3,
+    'the headless engine is busy for longer than a start, so a fresh one takes a share',
+  );
+  assert.deepEqual(said, [], 'and the windowed engine that ran out of its own kind is not called replaced');
+}
+
 export async function testAnEngineOlderThanTheLimitIsHandedNoMoreShares(): Promise<void> {
   const units = Array.from({ length: 12 }, (_, at) => SHARE_UNIT(`s${String(at)}`, 30));
   const declared = new Map(units.map((unit) => [unit.suite, ['test_one']]));
