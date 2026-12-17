@@ -2,18 +2,8 @@ import { existsSync, lstatSync, readlinkSync, realpathSync, statSync } from 'nod
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { entriesOf } from './listed-reads.js';
 
-/**
- * Tool-argument paths. Only `projectPath` and `directory` may lie outside the project. Containment is
- * judged by `relative`, since a `..` substring test refuses `archive..old.gd` and misses
- * `C:\Windows\win.ini`. Symlinks are not followed, since the file may not exist yet.
- */
-
 const RESOURCE_SCHEME = 'res://';
 
-/**
- * Anything else of the form `scheme://`. Two or more characters before the colon, so `C://Windows`
- * is judged as the absolute path it is.
- */
 const OTHER_SCHEME = /^[a-zA-Z][a-zA-Z\d+.-]+:\/\//;
 
 type Containment =
@@ -30,11 +20,6 @@ type Containment =
       readonly outside?: true;
     };
 
-/**
- * [param path] with the links in whatever part of it exists resolved, and the rest as written.
- * Resolved only when the whole path exists, so a key is stable when a file comes or goes under a
- * link (macOS `/var`, a Windows 8.3 short name). A breakpoint is held under the script's real path.
- */
 export function realAsFarAsItExists(path: string): string {
   const missing: string[] = [];
   let at = path;
@@ -52,10 +37,6 @@ export function realAsFarAsItExists(path: string): string {
   }
 }
 
-/**
- * The entry of [param names] that [param step], a Windows 8.3 short name in [param folder], stands
- * for. A step that is a link itself is left, since its real name is its target's.
- */
 function longNameOfShort(folder: string, step: string, names: readonly string[]): string | undefined {
   if (!step.includes('~')) {
     return undefined;
@@ -74,11 +55,6 @@ function longNameOfShort(folder: string, step: string, names: readonly string[])
   }
 }
 
-/**
- * [param relativePath] as the folders under [param root] list its steps, in the disk's case,
- * matching ignoring case or an 8.3 short name. A step with no or several matches keeps its
- * spelling. No link is followed, since the engine loads scripts by the path through the link.
- */
 export function listedSpelling(root: string, relativePath: string): string {
   const steps = relativePath.split('/');
   const spelt: string[] = [];
@@ -114,11 +90,6 @@ function linkTarget(at: string): string | null {
   }
 }
 
-/**
- * Where [param path] leads: `realAsFarAsItExists`, except that a climb stopping at a link goes on
- * from the link's target, which `realpath` cannot do once the target is gone. A write through such
- * a link makes the file at its target. After [constant MOST_LINKS] the path is taken as a ring.
- */
 function whereItLeads(path: string): string {
   let current = resolve(path);
   for (let followed = 0; followed < MOST_LINKS; followed++) {
@@ -151,10 +122,6 @@ function whereItLeads(path: string): string {
   return realAsFarAsItExists(resolve(path));
 }
 
-/**
- * The link [param absolute] goes out of the project by, as a `res://` path with a closing slash for
- * a folder: the shortest leading part whose real place lies outside. Null where no part leaves.
- */
 export function linkOutOf(projectPath: string, absolute: string): string | null {
   const written = relativeWithin(projectPath, absolute);
   if (written === null || written === '') {
@@ -171,10 +138,6 @@ export function linkOutOf(projectPath: string, absolute: string): string | null 
   return null;
 }
 
-/**
- * Whether the link [param part] names a folder. A link whose target is gone cannot say, so a name
- * without an extension is read as a folder.
- */
 function isFolderAt(part: string, hasMore: boolean): boolean {
   if (hasMore) {
     return true;
@@ -188,11 +151,6 @@ function isFolderAt(part: string, hasMore: boolean): boolean {
   return found === undefined ? !/.\.[^.]+$/.test(basename(part)) : found.isDirectory();
 }
 
-/**
- * Whether two paths name the same directory, by `relative`, since Godot's `C:/Users/x/game/` and
- * the config's `C:\Users\x\game` differ in separators and case. Symlinks are resolved first, since
- * the engine reports macOS `/var/folders` as `/private/var/folders`.
- */
 export function isSameDirectory(onePath: string, otherPath: string): boolean {
   if (onePath === '' || otherPath === '') {
     return false;
@@ -200,7 +158,6 @@ export function isSameDirectory(onePath: string, otherPath: string): boolean {
   return relative(realAsFarAsItExists(resolve(onePath)), realAsFarAsItExists(resolve(otherPath))) === '';
 }
 
-/** Whether two stats name one entry. Both are read as bigints, since file ids pass 2^53. */
 export function sameIdentity(
   one: { ino: bigint; dev: bigint },
   other: { ino: bigint; dev: bigint },
@@ -219,8 +176,6 @@ export function sameEntry(one: string, other: string): boolean {
 export function relativeWithin(rootPath: string, candidatePath: string): string | null {
   const step = relative(resolve(rootPath), resolve(candidatePath));
 
-  // `..` alone or followed by a separator climbs out. `..config` does not. An absolute answer means
-  // another drive or share.
   if (step === '..' || step.startsWith(`..${sep}`) || isAbsolute(step)) {
     return null;
   }
@@ -233,20 +188,12 @@ export function isWithinRoot(rootPath: string, candidatePath: string): boolean {
 
 const KEPT_ID = /^[A-Za-z0-9_]+$/;
 
-/**
- * A path naming a resource kept inside a file, as a read answers a property holding one
- * (`res://hero.tscn::Animation_jump`): the file and the id.
- */
 export function keptInside(given: string): { file: string; inner: string | undefined } {
   const at = given.indexOf('::');
   const inner = at === -1 ? '' : given.slice(at + 2);
   return KEPT_ID.test(inner) ? { file: given.slice(0, at), inner } : { file: given, inner: undefined };
 }
 
-/**
- * Why [param projectPath] holds no Godot project, or null when it holds one. A project is a
- * project.godot file, and a folder of that name is not one.
- */
 export function notAGodotProject(projectPath: string): string | null {
   let found: ReturnType<typeof statSync>;
   try {
@@ -271,10 +218,6 @@ export function commandProjectRefusal(projectPath: string): string | null {
     : `Not a Godot project: ${projectPath} ${why}. Run from the project directory, or name it on the command line.`;
 }
 
-/**
- * Whether [param path] is a file on this machine's own disks. A network path is not asked, since a
- * dead share holds the call until the network gives up.
- */
 function isLocalFile(path: string): boolean {
   if (/^[\\/]{2}/.test(path)) {
     return false;
@@ -286,11 +229,6 @@ function isLocalFile(path: string): boolean {
   }
 }
 
-/**
- * [param candidate], absolute, as a project-relative path with forward slashes, or null when not
- * inside [param root]. A spelling that is text-wise elsewhere is judged again with links resolved
- * in both. Where [param namesInAnyCase] the path takes the folders' spelling.
- */
 export function insideProject(
   root: string,
   candidate: string,
@@ -307,11 +245,6 @@ export function insideProject(
   );
 }
 
-/**
- * [param candidate] below [param root], where its leading part names the project another way (a
- * link, a short name, a macOS /private path), or null. The shortest such part is the project. The
- * rest keeps its steps, so a link on it is still seen.
- */
 function belowTheProjectByAnotherName(root: string, candidate: string): string | null {
   const realRoot = realAsFarAsItExists(root);
   const steps: string[] = [];
@@ -327,7 +260,6 @@ function belowTheProjectByAnotherName(root: string, candidate: string): string |
 }
 
 function otherSchemeReason(trimmed: string, scheme: string): string {
-  // Said for user:// above all, which is where a game writes its saves and settings.
   const elsewhere =
     scheme.toLowerCase() === 'user://'
       ? " A game's user:// is a directory of its own outside the project: a running game's is under userDir in editor_status runtimes and in editor_run start's runtime, where a file reader of your own reads it."
@@ -336,14 +268,9 @@ function otherSchemeReason(trimmed: string, scheme: string): string {
 }
 
 function absolutePathReason(trimmed: string, withoutScheme: string, root: string): string {
-  // A file that is there is one the caller meant, such as a save under user://, so an example made
-  // of its path's end would name a project file that is not.
   if (isAbsolute(trimmed) && isLocalFile(trimmed)) {
     return `Path '${trimmed}' names a file outside the project, and only paths inside it are taken here. Read that file with a file reader of your own, or give a path inside the project.`;
   }
-  // The example is the end of the path given, so a build output is offered a build path. A file
-  // beside or above the project keeps only its name, since its folder holds the project. Links are
-  // resolved in both: a macOS temporary directory under /var holds a project under /private/var.
   const tail = withoutScheme.split(/[\\/]+/).filter((step) => step !== '' && !step.endsWith(':'));
   const besideIt =
     isAbsolute(trimmed) &&
@@ -353,8 +280,6 @@ function absolutePathReason(trimmed: string, withoutScheme: string, root: string
 }
 
 function schemeRefusal(trimmed: string, withoutScheme: string): string | null {
-  // A UID's place on disk is known only to the engine that resolves it, so containment cannot be
-  // answered for one here.
   if (withoutScheme.startsWith('uid://')) {
     return `Path '${trimmed}' is a UID, and a file is judged here by where it is on disk, which a UID does not say. Give the file's res:// path.`;
   }
@@ -363,9 +288,8 @@ function schemeRefusal(trimmed: string, withoutScheme: string): string | null {
 }
 
 function colonRefusal(trimmed: string, withoutScheme: string): string | null {
-  // Windows reads a colon as a drive (`C:name` is relative to its current directory) or an
-  // alternate data stream (`script.gd:hidden`), and Godot refuses one in any resource path, so
-  // nothing in a project is spelled with it.
+  // Windows reads a colon as a drive or an alternate data stream (`script.gd:hidden`), and Godot
+  // refuses one in any resource path.
   const kept = keptInside(trimmed);
   if (kept.inner !== undefined) {
     return `Path '${trimmed}' names the resource ${kept.inner} kept inside ${kept.file}, not a file. resource_edit read reads one by that path, and this argument takes a file.`;
@@ -375,11 +299,6 @@ function colonRefusal(trimmed: string, withoutScheme: string): string | null {
     : null;
 }
 
-/**
- * A caller path read as a location inside the project: with or without `res://`, or absolute inside
- * it. Other absolute paths are refused, a leading `/` or `\` included: as the root, `/etc/passwd`
- * would pass. The project directory is refused unless [param options] allows it.
- */
 export function resolveWithinProject(
   projectPath: string,
   candidatePath: string,
@@ -390,14 +309,11 @@ export function resolveWithinProject(
     return { ok: false, reason: 'Path is empty.' };
   }
 
-  // Node throws on a null byte at the point of use rather than where it arrived.
   if (trimmed.includes('\0')) {
     return { ok: false, reason: 'Path contains a null byte.' };
   }
 
   const root = resolve(projectPath);
-  // Made relative before anything else reads it, since a Windows drive colon is refused below as
-  // the stream marker.
   const withoutScheme = trimmed.startsWith(RESOURCE_SCHEME)
     ? trimmed.slice(RESOURCE_SCHEME.length)
     : (insideProject(root, trimmed) ?? trimmed);
@@ -407,8 +323,6 @@ export function resolveWithinProject(
     return { ok: false, reason: schemeReason };
   }
 
-  // Refused here, since the containment check below would accept a leading separator where
-  // node:path does not read it as absolute.
   if (withoutScheme.startsWith('/') || withoutScheme.startsWith('\\') || isAbsolute(withoutScheme)) {
     return { ok: false, reason: absolutePathReason(trimmed, withoutScheme, root), outside: true };
   }
@@ -456,8 +370,6 @@ function fileOutsideTheProject(at: string, given: string): ExportedBuild {
       reason: `${at} is a network or device path, which is not read here. Give a path on a local disk.`,
     };
   }
-  // Windows reads a colon after the drive as a stream or a drive-relative name. Elsewhere it is an
-  // ordinary character.
   if (process.platform === 'win32' && at.replace(/^[A-Za-z]:/, '').includes(':')) {
     return {
       ok: false,
@@ -475,11 +387,6 @@ function fileOutsideTheProject(at: string, given: string): ExportedBuild {
     : { ok: false, reason: `${at} is not a file, so there is nothing to start.` };
 }
 
-/**
- * An exported build to start: a file inside the project, judged as every file inside it is, or an
- * existing file anywhere else. A path the project's rule refuses only for lying outside is taken
- * when the file is there.
- */
 export function exportedBuild(projectPath: string, candidatePath: string): ExportedBuild {
   const trimmed = candidatePath.trim();
   const found = resolveWithinProject(projectPath, trimmed);

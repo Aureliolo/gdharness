@@ -1,26 +1,10 @@
-/**
- * Object counts by class from the engine's object snapshot (`modules/objectdb_profiler`, 4.7.2),
- * and the snapshots kept here. The game sends its deflated objects in slices. Inflated: a header
- * Dictionary, then four entries per object: id, class, properties and a collector Dictionary
- * (ref_count or node_name).
- */
-
 import { inflateSync } from 'node:zlib';
 import { declaredClasses } from './class-cache.js';
 import { decodeVariant, type GodotValue } from './godot-variant.js';
 import { isRecord } from './records.js';
 
-/**
- * How many bytes each slice asks for. The game queues at most 8 MiB to send, and a small slice
- * costs only a frame more.
- */
 export const SNAPSHOT_SLICE_BYTES = 64 << 10;
 
-/**
- * The start that gives a game this server holds the debugger of. The editor plays a headless or
- * silent start itself where the project's run arguments make its games headless, and its debugger
- * is then the editor's.
- */
 export const SPAWNING_START =
   'editor_run start with headless: true and any of args, engineArgs, env or savesIn. The editor cannot hand a game any of them, so this server starts it and holds its debugger, which takes the snapshot';
 
@@ -35,10 +19,6 @@ interface CountedClass {
 
 export interface SnapshotCounts {
   readonly classes: readonly CountedClass[];
-  /**
-   * How many objects have a script with no file that no script in the snapshot declares as an inner
-   * class. They are counted under their engine class.
-   */
   readonly unnamed: number;
   readonly bytes: number;
   readonly memoryBytes?: number;
@@ -46,7 +26,6 @@ export interface SnapshotCounts {
 
 type Entries = readonly (readonly [GodotValue, GodotValue])[];
 
-// A type guard, because Array.isArray does not narrow a union holding a readonly array.
 function isList(value: GodotValue | undefined): value is readonly GodotValue[] {
   return Array.isArray(value);
 }
@@ -62,7 +41,6 @@ function hasKey(entries: Entries, key: string): boolean {
   return entries.some(([name]) => name === key);
 }
 
-/** An object id as the game sends it, unsigned. An object's own id comes signed, a reference to it unsigned. */
 function normalId(value: GodotValue | undefined): string | null {
   let raw: unknown = value;
   if (isRecordValue(value) && 'values' in value) {
@@ -88,16 +66,11 @@ function idOf(value: GodotValue | undefined): string | null {
   return isRecordValue(value) && value.kind === 'Object' ? normalId(value) : null;
 }
 
-/** The value of the property [param name] in a property list, or undefined. */
 function propertyValue(properties: GodotValue | undefined, name: string): GodotValue | undefined {
   const found = (isList(properties) ? properties : []).find((one) => isList(one) && one[0] === name);
   return isList(found) ? found[5] : undefined;
 }
 
-/**
- * The path of the script a property list names, or its object id when it has no file, as an inner
- * class's has none.
- */
 function scriptOf(properties: GodotValue | undefined): { path: string | null; id: string | null } {
   const value = propertyValue(properties, 'script');
   if (typeof value === 'string') {
@@ -112,7 +85,6 @@ interface ScriptObject {
   readonly inner: readonly (readonly [string, string])[];
 }
 
-/** The scripts a script's constants hold by object id, as constant name and id. */
 function scriptConstants(properties: readonly GodotValue[]): [string, string][] {
   const held: [string, string][] = [];
   for (const one of properties) {
@@ -125,7 +97,6 @@ function scriptConstants(properties: readonly GodotValue[]): [string, string][] 
   return held;
 }
 
-/** Every GDScript object of the snapshot by id, with the scripts its constants hold. */
 function scriptObjects(all: readonly GodotValue[]): Map<string, ScriptObject> {
   const scripts = new Map<string, ScriptObject>();
   for (let at = 1; at < all.length; at += 4) {
@@ -140,11 +111,6 @@ function scriptObjects(all: readonly GodotValue[]): Map<string, ScriptObject> {
   return scripts;
 }
 
-/**
- * The inner classes the snapshot's scripts declare, by object id, each as its outer script's path
- * and the chain of inner class names, `res://gait.gd::Limb::Deep`. An outer script's constants
- * hold its inner classes, and the snapshot holds those scripts as objects of their own.
- */
 function innerClassNames(all: readonly GodotValue[]): Map<string, string> {
   const scripts = scriptObjects(all);
   const names = new Map<string, string>();
@@ -239,7 +205,6 @@ interface Totals {
 
 export interface KeptSnapshot {
   readonly id: string;
-  /** Which run it came from: the address of that run's keeper, which no other run has. */
   readonly run: string;
   readonly pid: number | null;
   readonly takenAt: string;
@@ -254,7 +219,6 @@ function unnamedNote(counted: string): string {
   return `${counted} a script with no file that no script in the snapshot declares as an inner class, so they are counted under their native class.`;
 }
 
-/** `Gait.Limb` for an inner class of a script with a class_name, else `res://gait.gd::Limb`. */
 function scriptName(script: string, names: ReadonlyMap<string, string>): string {
   const [path = script, ...chain] = script.split('::');
   const declared = names.get(path);
@@ -264,10 +228,6 @@ function scriptName(script: string, names: ReadonlyMap<string, string>): string 
   return declared === undefined ? script : [declared, ...chain].join('.');
 }
 
-/**
- * [param counts] by the names a caller knows its classes by. The engine names a scripted object by
- * its engine class alone, so the script's class_name tells one custom Resource from another.
- */
 function namedClasses(counts: SnapshotCounts, projectPath: string): NamedClass[] {
   const names = new Map<string, string>();
   if (projectPath !== '') {

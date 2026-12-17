@@ -24,18 +24,8 @@ import { isRecord } from './records.js';
 import { parseProjectGodot } from './resources.js';
 import { tryTake } from './write-turns.js';
 
-/**
- * A test run's engine has its own user://, where Godot keeps the shader cache, so a cold drawing
- * engine recompiled every shader. The cache is kept per project and handed to the next run on the
- * same engine build, copied rather than shared since runs go side by side.
- */
 const NAME = 'shader_cache';
 
-/**
- * The Vulkan driver's pipeline cache (user://vulkan/pipelines.<method>.<device>.cache) travels with
- * the shader cache, since building it cold costs a first draw two to nine seconds. The editor's
- * `.editor.cache` is not a game's. The engine judges validity itself.
- */
 const PIPELINES = 'vulkan';
 
 const PIPELINE_FILE = /^pipelines\..+\.cache$/;
@@ -52,16 +42,10 @@ function pipelineFilesIn(folder: string): string[] {
   }
 }
 
-/** How deep under a run's user folder the cache is looked for: Godot/app_userdata/<name>/. */
 const DEPTH = 4;
 
 const RECORD = 'kept.json';
 
-/**
- * Raised whenever the record's reading changes. A server of another release reads this one's record
- * as another build's and replaces the set whole, and a gate trying a newer release runs beside a
- * game's builders on the older one, so each reading keeps its own set.
- */
 const RECORD_FORMAT = 2;
 
 function keptHome(home: string): string {
@@ -69,8 +53,6 @@ function keptHome(home: string): string {
 }
 
 function keptFor(projectPath: string, home: string): string {
-  // The engine picks user:// by these settings, so a fresh checkout of a game shares its cache. The
-  // path, as the file system spells it, stands in only when the project file is unreadable.
   const identity = layoutOf(projectPath);
   const key = createHash('sha256')
     .update(
@@ -85,10 +67,6 @@ const builds = new Map<string, string>();
 
 const HASH_CHUNK = 4 * 1024 * 1024;
 
-/**
- * The engine build as its bytes, since each checkout of a game may carry its own copy of the same
- * Godot at its own path and time. Hashed once per file state in a server's life.
- */
 function engineBuild(godotPath: string): string | null {
   try {
     const engine = statSync(godotPath);
@@ -145,7 +123,6 @@ function findCache(user: string, folder: string, depth: number): string | null {
   return null;
 }
 
-/** Every file under [param folder] by its path there, with forward slashes, and its size. */
 function listing(folder: string): Map<string, number> {
   const sizes = new Map<string, number>();
   for (const entry of readdirSync(folder, { withFileTypes: true, recursive: true })) {
@@ -176,11 +153,6 @@ interface Kept {
   readonly layout: string;
 }
 
-/**
- * The project's settings that decide which folder under the user data its engine reads, as the
- * project file spells them, plus a hash of `override.cfg`. A cache kept under another name is in a
- * folder the engine no longer reads.
- */
 function layoutOf(projectPath: string): string {
   try {
     const application =
@@ -227,11 +199,6 @@ function keptRecord(kept: string): Kept | null {
   }
 }
 
-/**
- * Puts the cache kept for [param projectPath] into [param user] when the same engine build made it.
- * Taken under the swap's lock, so whole old or whole new. Any failure or a lock not had in time
- * leaves the run to build cold.
- */
 export async function seedPipelineCache(
   user: string,
   projectPath: string,
@@ -242,7 +209,6 @@ export async function seedPipelineCache(
   const seeded: Record<string, Stamp> = {};
   const kept = keptFor(projectPath, home);
   const lock = `${kept}.lock`;
-  // A swap removes the kept folder for a moment, under the lock, so a lock file also means a cache.
   if (!existsSync(kept) && !existsSync(lock)) {
     return seeded;
   }
@@ -257,13 +223,11 @@ export async function seedPipelineCache(
       ) {
         return;
       }
-      // Age is judged by this touch, so a cache a run still seeds from is never forgotten.
       utimesSync(join(kept, RECORD), new Date(), new Date());
       const shaders = join(user, record.where);
       cpSync(join(kept, NAME), shaders, { recursive: true });
       const into = join(dirname(shaders), PIPELINES);
       for (const file of pipelineFilesIn(join(kept, PIPELINES))) {
-        // Renamed into place, so the engine never reads a half-copied file.
         mkdirSync(into, { recursive: true });
         const partial = join(into, `${file}.seeding`);
         try {
@@ -297,17 +261,8 @@ function stampOf(path: string): Stamp | null {
   }
 }
 
-/**
- * The pipeline files a seed put in a run's folder and how they stood, by name. The run's keep uses
- * them to tell a file the run's engine wrote from the seeded copy it left alone.
- */
 export type SeededFiles = Readonly<Record<string, Stamp>>;
 
-/**
- * Keeps the pipeline cache a run left in [param user] for the next run of [param projectPath]. It
- * replaces the kept one when another engine build made that, and otherwise adds to it as
- * [function settled] says. Caches nothing has seeded or kept for a month go at the same time.
- */
 export async function keepPipelineCache(
   user: string,
   projectPath: string,
@@ -326,7 +281,6 @@ export async function keepPipelineCache(
   try {
     const vulkan = join(dirname(left), PIPELINES);
     const all = pipelineFilesIn(vulkan);
-    // A seeded file the engine left alone says nothing about the pipelines this run built.
     const files = all.filter((file) => {
       const was = seeded[file];
       const now = stampOf(join(vulkan, file));
@@ -344,13 +298,10 @@ export async function keepPipelineCache(
       bytes,
       layout: layoutOf(projectPath),
     };
-    // Decided before anything is copied or locked, since most runs are seeded and add nothing.
     const verdict = judge(kept, made, files, vulkan, shaders);
     if (!verdict.whole && verdict.add.length === 0 && !verdict.changed) {
       return;
     }
-    // Built beside the kept one and swapped in whole, so a seeding run copies the old or the new,
-    // never half of each.
     const building = `${kept}.${process.pid}.${Date.now()}`;
     mkdirSync(building, { recursive: true });
     gather(left, join(building, ADDED), verdict.add);
@@ -358,8 +309,6 @@ export async function keepPipelineCache(
       mkdirSync(join(building, PIPELINES), { recursive: true });
       copy(join(vulkan, file), join(building, PIPELINES, file));
     }
-    // The copy takes a while and runs go side by side, so the kept one is judged again under the
-    // lock: a run that finished meanwhile may have added the same files or replaced the set.
     const swapped = await underLock(`${kept}.lock`, () => {
       const run = { files, all, left, vulkan, copy, shaders, complete: verdict.whole };
       if (!settled(kept, building, made, run)) {
@@ -390,23 +339,14 @@ function sameFile(a: string, b: string): boolean {
   }
 }
 
-/** Where a keep gathers the shader files it adds, beside the kept set's own folder. */
 const ADDED = 'added';
 
 interface Verdict {
-  /** The kept set is another engine build's, or under another folder name, or gone: replace it. */
   readonly whole: boolean;
-  /** The shader files, by path, the kept set lacks or holds at another size. */
   readonly add: readonly string[];
   readonly changed: boolean;
 }
 
-/**
- * What a run adds to the set kept in [param kept]. Every shader file the kept set lacks counts, so
- * runs of different suites leave the union, and one the kept set holds at another size is the run's
- * copy, since its engine ended normally. A pipeline file counts when it differs from the kept one of
- * its name, since an engine that refuses a seeded file writes a smaller valid one.
- */
 function judge(
   kept: string,
   made: Kept,
@@ -438,15 +378,9 @@ interface Run {
   readonly vulkan: string;
   readonly copy: CopyFile;
   readonly shaders: ReadonlyMap<string, number>;
-  /** The files gathered beside the building set are the whole shader cache. */
   readonly complete: boolean;
 }
 
-/**
- * Judges again with the lock held and makes [param building] what replaces [param kept]. Answers
- * false when the kept set needs no change. Only the shader files the kept set gained meanwhile are
- * copied here. A pipeline file the run's engine did not write stays as kept.
- */
 function settled(kept: string, building: string, made: Kept, run: Run): boolean {
   const verdict = judge(kept, made, run.files, run.vulkan, run.shaders);
   if (!verdict.whole && verdict.add.length === 0 && !verdict.changed) {
@@ -498,12 +432,7 @@ let ownStarted: Promise<number> | undefined;
 
 const LOCK_LOOK_MS = 20;
 
-/**
- * Runs [param swap] holding the lock file [param lock], or answers null when it could not be had in
- * time. A lock whose holder has gone is taken over.
- */
 async function underLock<T>(lock: string, swap: () => T): Promise<T | null> {
-  // Read once, since on Windows each read is a query of its own.
   ownStarted ??= ownStart();
   const holder = JSON.stringify({ pid: process.pid, started: await ownStarted });
   const starts = new Map<number, number | undefined>();

@@ -1,10 +1,3 @@
-/**
- * Exclusive OS locks, freed when the process ends however it ends: LockFileEx on Windows, an open
- * file description lock on Linux, flock on macOS. Windows uses the prebuilt fs-native-extensions
- * addon. Bun elsewhere uses bun:ffi, since the addon's held-lock answer panics Bun. See
- * `docs/test-runs.md`.
- */
-
 import type * as BunFfi from 'bun:ffi';
 import { closeSync, existsSync, openSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -36,7 +29,7 @@ function addonPath(): string {
       return found;
     }
   } catch {
-    // Not installed: the error below names the platform.
+    // Not installed.
   }
   throw new Error(`File locks are not available on ${platform}: no prebuilt addon for it.`);
 }
@@ -69,10 +62,6 @@ function isFfi(value: unknown): value is typeof BunFfi {
   );
 }
 
-/**
- * Locks through libc, for Bun on Linux and macOS. The Linux struct flock is the same on x64 and
- * arm64: type and whence as shorts, then start, length and the owner's pid, which must be 0.
- */
 function libcBinding(): Binding {
   const loadedFfi: unknown = createRequire(import.meta.url)('bun:ffi');
   if (!isFfi(loadedFfi)) {
@@ -151,10 +140,6 @@ export interface OsLock {
 
 const HELD_CODES = new Set(['EAGAIN', 'EBUSY', 'EACCES', 'EWOULDBLOCK']);
 
-/**
- * Takes an exclusive lock on the file at [param path], creating it empty if missing, and answers
- * it, or null while another descriptor or process holds it. Nothing is written to the file.
- */
 export function tryOsLock(path: string): OsLock | null {
   const api = binding();
   const fd = openSync(path, 'a+');

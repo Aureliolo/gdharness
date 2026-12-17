@@ -1,10 +1,3 @@
-/**
- * Starting a process outside the server's process tree. The harness kills the server's tree by
- * walking parent pids, and a `detached` child still has the server as parent (measured on Windows
- * with `taskkill /T`). So the server starts `keeper.js`, which starts the target (for a run, a
- * keeper holding the game) and exits once it has the pid.
- */
-
 import process from 'node:process';
 import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +7,6 @@ import { type ChildProcess, spawnHidden } from './spawn.js';
 interface OutsideSpec {
   readonly command: string;
   readonly args: readonly string[];
-  /** The environment it starts with. Absent is the launcher's own, which is the server's. */
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly run?: {
     readonly transcript: string;
@@ -23,49 +15,19 @@ interface OutsideSpec {
     readonly servedBy?: string;
     readonly serverPid?: number;
     readonly savesIn?: string;
-    /**
-     * Where the keeper writes the run's script profile. The keeper is the game's debugger then,
-     * since it outlives the server.
-     */
     readonly profile?: string;
-    /** Whether the keeper times native calls. Meaningful only with [member profile]. */
     readonly engineCalls?: boolean;
-    /**
-     * The breakpoints the game starts with, as `res://path:line`. The keeper is its debugger, as
-     * for a profile.
-     */
     readonly breakpoints?: readonly string[];
-    /**
-     * False for a game that must not be given the debugger's flags: a release export refuses
-     * `--remote-debug` and quits.
-     */
     readonly debugged?: boolean;
-    /** The engine's version, which the keeper's debugger reads to know what the engine can evaluate. */
     readonly engineVersion?: string;
-    /**
-     * The engine slot the server took for the run. The keeper takes it over once the game has
-     * started and gives it back when the run ends.
-     */
     readonly slot?: { readonly lock: string };
   };
-  /** A Windows desktop to start it on, where its windows neither show nor take the focus. */
   readonly desktop?: string;
-  /** A file the desktop helper's output is appended to where there is no run. */
   readonly output?: string;
-  /**
-   * A file the keeper writes the process's exit status into, as a whole number, where there is no
-   * run.
-   */
   readonly exitNote?: string;
-  /** Windows: show its first window without activating it, so it takes nobody's keyboard. */
   readonly noActivate?: boolean;
 }
 
-/**
- * What crosses to the launcher and keeper: the spec with its environment as changes from the
- * server's own (null removes a variable), since the whole environment holds API keys. Sent over
- * stdin, because a command line is readable machine-wide and the keeper lives as long as the run.
- */
 export interface SentSpec {
   readonly command: string;
   readonly args: readonly string[];
@@ -247,7 +209,6 @@ type Launched = { readonly pid: number; readonly keeperPid?: number } | { readon
 
 export const KEEPER_SCRIPT = fileURLToPath(new URL('keeper.js', import.meta.url));
 
-/** The one line a launcher or keeper hands back: `pid N`, `pid N keeper M`, or `error` and why. */
 export function readLaunched(printed: string): Launched {
   const line =
     printed
@@ -261,11 +222,6 @@ export function readLaunched(printed: string): Launched {
   return { error: line.replace(/^error /, '') || 'the launcher said nothing' };
 }
 
-/**
- * Starts [param spec] outside the calling process's tree, and answers once it is running. [param
- * runtime] runs the keeper too, and [param keeper] is the script for a caller that is not the
- * bundle.
- */
 export async function launchOutsideTheTree(
   spec: OutsideSpec,
   runtime = process.execPath,

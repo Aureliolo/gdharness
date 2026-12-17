@@ -1,19 +1,7 @@
-/**
- * Whether the editor's language server and debug adapter are listening, asked of the ports rather
- * than taken from what the editor says it serves. Godot binds each once at start and reports a
- * failure only to the editor's own log panel, never stdout, so a restarted editor could name a port
- * nothing served.
- */
-
 import { connect } from 'node:net';
 
 const ANSWER_WITHIN_MS = 2000;
 
-/**
- * Whether something accepts a connection on [param port], or null when it neither accepted nor
- * refused within two seconds. On loopback the kernel accepts for a listener before the program
- * does, so a listener answers at once however loaded the machine is.
- */
 export function acceptsConnections(port: number): Promise<boolean | null> {
   return new Promise((resolve) => {
     const socket = connect({ host: '127.0.0.1', port });
@@ -40,11 +28,6 @@ interface ServedPort {
 
 const STARTING_MS = 20_000;
 
-/**
- * What a caller is told when the editor names a port nothing accepts connections on, or undefined
- * when both listen or neither could be asked. The language server comes up a few seconds after
- * [param greetedAgoMs], so a young editor's closed port may still be starting.
- */
 export function notListeningNote(
   servers: { readonly lsp: ServedPort; readonly dap: ServedPort },
   greetedAgoMs: number | null,

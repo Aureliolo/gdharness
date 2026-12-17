@@ -1,11 +1,3 @@
-/**
- * How a server asks the keeper holding a run to end it.
- *
- * The keeper started the game, so its handle names that process with no pid proof, which can time
- * out on a loaded Windows machine. It listens on a named pipe on Windows and a user-only socket
- * elsewhere. The name is random, so nothing can be waiting on it before the keeper is.
- */
-
 import { randomUUID } from 'node:crypto';
 import { connect, createServer, type Server } from 'node:net';
 import { join } from 'node:path';
@@ -19,10 +11,6 @@ const DEBUG_PREFIX = 'debug ';
 
 type KeeperAnswer = 'signalled' | 'gone';
 
-/**
- * [param end], answering `gone` to every stop after the first. A child signalled a moment ago still
- * takes a signal, so two servers ending one game would each be told they ended it.
- */
 export function endedOnce(end: () => KeeperAnswer): () => KeeperAnswer {
   let answered = false;
   return () => {
@@ -40,10 +28,6 @@ export interface KeeperListening {
   close(): void;
 }
 
-/**
- * What [param end] did, or why it could not. Caught because a throw inside the listener ends the
- * keeper and leaves the game held by nobody.
- */
 function endedOrWhyNot(end: () => KeeperAnswer): string {
   try {
     return end();
@@ -74,10 +58,6 @@ function errorText(error: unknown): string {
   return errorMessage(error).replaceAll('\n', ' ');
 }
 
-/**
- * Listens for a stop, answered with what [param end] did, and for a debugger question, answered by
- * [param debug]. Null when it cannot listen.
- */
 export async function listenForTheServer(
   end: () => KeeperAnswer,
   debug: ((request: DebugRequest) => Promise<DebugAnswer>) | null,
@@ -90,7 +70,6 @@ export async function listenForTheServer(
     const server = createServer((socket) => {
       socket.setEncoding('utf8');
       socket.on('error', () => {
-        // A server that gave up waiting, which leaves nothing here to answer.
       });
       let asked = '';
       let answering = false;
@@ -137,10 +116,6 @@ function listening(server: Server, address: string): Promise<void> {
   });
 }
 
-/**
- * Asks the keeper at [param address] to end its game. Whoever answers, the caller still waits for
- * the process itself to go.
- */
 export async function askTheKeeperToStop(
   address: string,
   withinMs: number,
