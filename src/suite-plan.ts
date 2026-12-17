@@ -1141,9 +1141,11 @@ export class Shares {
     const first = units[0]?.suite;
     const ordered = [...units.filter((u) => u.suite === first), ...units.filter((u) => u.suite !== first)];
     const taken = new Set<Unit>();
+    const mixed = units.some((u) => u.timed) && units.some((u) => !u.timed);
     for (const unit of ordered) {
       const own = suites.has(unit.suite) ? unit.cost - (unit.around ?? 0) : unit.cost;
-      if (taken.size === 0 || cost + own <= target) {
+      const apart = mixed && (!unit.timed || ordered[0]?.timed === false);
+      if (taken.size === 0 || (!apart && cost + own <= target)) {
         taken.add(unit);
         suites.add(unit.suite);
         cost += own;

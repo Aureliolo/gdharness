@@ -11,6 +11,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { forgetHashes, staleImports } from '../../src/import-freshness.js';
 import { seedExtensionList } from '../../src/library-copies.js';
 import { spawnSyncHidden } from '../../src/spawn.js';
 import type { SuiteTimes } from '../../src/suite-plan.js';
@@ -63,6 +64,35 @@ export function testAFreshCloneHasItsExtensionsListed(): void {
       sweep(bare);
     }
   } finally {
+    sweep(project);
+  }
+}
+
+export function testASourceHashSurvivesTheProcessThatTookIt(): void {
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-hash-kept-'));
+  try {
+    writeTree(project, { 'project.godot': 'config_version=5\n' });
+    mkdirSync(join(project, '.godot'));
+    writeImported(project, 'cull.glsl', '#[compute]\n', { importer: 'glsl' });
+    assert.deepEqual(staleImports(project), [], 'current');
+    const kept = join(project, '.godot', 'gdharness', 'source-md5.json');
+    assert.equal(existsSync(kept), true, 'the hashes are kept beside the run state');
+    const hashes = asObject(JSON.parse(readFileSync(kept, 'utf8')));
+    const source = Object.keys(hashes).find((file) => file.endsWith('cull.glsl'));
+    assert.notEqual(source, undefined, 'the source is among them');
+    forgetHashes();
+    assert.deepEqual(staleImports(project), [], 'current again from the kept hashes');
+    forgetHashes();
+    const wrong = [...asArray(hashes[source ?? ''])];
+    wrong[3] = '0'.repeat(32);
+    writeFileSync(kept, JSON.stringify({ ...hashes, [source ?? '']: wrong }));
+    assert.equal(
+      staleImports(project)[0]?.reason,
+      'the source changed after it was imported',
+      'a kept hash is what the next process judges by while the file stands as it was',
+    );
+  } finally {
+    forgetHashes();
     sweep(project);
   }
 }
