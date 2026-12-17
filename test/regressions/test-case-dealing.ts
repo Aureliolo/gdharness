@@ -68,10 +68,6 @@ export function testAFreshCloneHasItsExtensionsListed(): void {
   }
 }
 
-/**
- * A new process takes the source hashes an earlier one kept rather than hashing every source again, and
- * hashes a file again once its size or time moved.
- */
 export function testASourceHashSurvivesTheProcessThatTookIt(): void {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-hash-kept-'));
   try {

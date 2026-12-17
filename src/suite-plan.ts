@@ -1141,11 +1141,10 @@ export class Shares {
     const first = units[0]?.suite;
     const ordered = [...units.filter((u) => u.suite === first), ...units.filter((u) => u.suite !== first)];
     const taken = new Set<Unit>();
+    const mixed = units.some((u) => u.timed) && units.some((u) => !u.timed);
     for (const unit of ordered) {
       const own = suites.has(unit.suite) ? unit.cost - (unit.around ?? 0) : unit.cost;
-      // An untimed unit costs a guess, so it never shares an engine: it may run far past the guess
-      // and leave the engines that took the rest idle.
-      const apart = !unit.timed || units[0]?.timed === false;
+      const apart = mixed && (!unit.timed || ordered[0]?.timed === false);
       if (taken.size === 0 || (!apart && cost + own <= target)) {
         taken.add(unit);
         suites.add(unit.suite);

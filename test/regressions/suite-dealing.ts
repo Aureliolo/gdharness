@@ -53,7 +53,6 @@ import { caseLine, readRun } from '../support/regression/console-reports.js';
 import { writeTree } from '../support/regression/scene-trees.js';
 import { sweep } from '../support/sweep.js';
 
-/** A suite with no recorded time is a guess, so it is never run in an engine behind or beside another. */
 export function testAnUntimedSuiteIsNeverBatchedWithTimedOnes(): void {
   const unit = (name: string, cost: number, timed: boolean): Unit => ({
     suite: `res://tests/${name}_test.gd`,
@@ -64,7 +63,12 @@ export function testAnUntimedSuiteIsNeverBatchedWithTimedOnes(): void {
     accessible: false,
     headless: true,
   });
-  const units = [unit('others_b', 27, true), unit('reach', 1, true), unit('desk', 21, true), unit('mouse', 12, false)];
+  const units = [
+    unit('others_b', 27, true),
+    unit('reach', 1, true),
+    unit('desk', 21, true),
+    unit('mouse', 12, false),
+  ];
   const shares = new Shares(units, new Map(units.map((u) => [u.suite, u.cases])), 2, 1, 40);
   const handed: string[][] = [];
   for (let plan = shares.next(0); plan !== null; plan = shares.next(0, 'headless')) {
@@ -75,6 +79,14 @@ export function testAnUntimedSuiteIsNeverBatchedWithTimedOnes(): void {
     `the untimed suite is a share of its own: ${JSON.stringify(handed)}`,
   );
   assert.equal(handed.flat().length, 4, 'and every suite is handed out once');
+
+  const guessed = ['a', 'b', 'c', 'd'].map((name) => unit(name, 1, false));
+  const together = new Shares(guessed, new Map(guessed.map((u) => [u.suite, u.cases])), 2, 1, 40);
+  assert.equal(
+    together.next(0)?.suites.length,
+    4,
+    'a run with no recorded times keeps its small suites together',
+  );
 }
 
 /**

@@ -798,8 +798,6 @@ async function runStages(context: RunContext): Promise<number> {
   if (importing.exit !== null) {
     return importing.exit;
   }
-  // The scripts are read again after an import, which writes the .import and .uid files beside what a suite loads.
-  // Without one the first read stands, dated from the run's start: a script edited from then on keeps its pass unrecorded.
   const suitesBegan = importing.imported ? Date.now() : startedAt;
   const loaded = importing.imported ? new ProjectScripts(options.projectPath) : context.scripts;
   const always = [

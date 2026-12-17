@@ -58,12 +58,10 @@ const IMPORTABLE = new Set(IMPORTABLE_EXTENSIONS);
  */
 const hashes = new Map<string, { size: number; mtimeMs: number; ctimeMs: number; md5: string }>();
 
-/** Files [method staleImports] hashed or matched on this walk, and whether any needed a fresh hash. */
 let walked: { used: Set<string>; fresh: boolean } | null = null;
 
 const HASH_FILE = join('.godot', 'gdharness', 'source-md5.json');
 
-/** Reads the hashes an earlier process kept, so a new process hashes only what changed since. */
 function loadHashes(projectPath: string): void {
   try {
     const parsed: unknown = JSON.parse(readFileSync(join(projectPath, HASH_FILE), 'utf8'));
@@ -82,11 +80,10 @@ function loadHashes(projectPath: string): void {
       }
     }
   } catch {
-    // No file, or one half written: every hash is taken again, which is only slower.
+    // A missing or half-written file only costs a rehash.
   }
 }
 
-/** Drops the hashes held in this process, as a new process starts without them. */
 export function forgetHashes(): void {
   hashes.clear();
 }
@@ -103,7 +100,7 @@ function saveHashes(projectPath: string, used: ReadonlySet<string>): void {
     mkdirSync(join(projectPath, '.godot', 'gdharness'), { recursive: true });
     writeFileSync(join(projectPath, HASH_FILE), JSON.stringify(kept));
   } catch {
-    // A project that cannot be written to keeps no hashes.
+    // An unwritable project keeps no hashes.
   }
 }
 
