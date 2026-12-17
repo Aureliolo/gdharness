@@ -1,14 +1,9 @@
 @tool
 extends RefCounted
-## The groups a node of a scene is in. This scene's file can add a node to a group and remove it
-## from one it added, but a group put in by the scene that makes the node, its instance source or an
-## inherited scene changes only there.
 
 const GdhSceneFile = preload("../scene_file.gd")
 
 
-## The groups of [param node], sorted, as {groups, groupsHere}. groupsHere, those this scene's file
-## puts it in, appears only where another scene puts it in some.
 static func read(scene: GdhSceneFile, node: Node) -> Dictionary:
 	var all: Array = _sorted(node.get_groups())
 	if all.is_empty():
@@ -20,8 +15,6 @@ static func read(scene: GdhSceneFile, node: Node) -> Dictionary:
 	return answer
 
 
-## The groups of [param node], just added and put in [param adding], in the shape [method read]
-## answers: the file does not hold the node until it is saved.
 static func read_added(node: Node, adding: Array) -> Dictionary:
 	var all: Array = _sorted(node.get_groups())
 	if all.is_empty():
@@ -41,8 +34,6 @@ static func asked(args: Dictionary, key: String) -> Array:
 	return given if given is Array else []
 
 
-## Puts [param node] in each group of [param adding] and out of each of [param removing], or answers
-## why not with nothing changed. [param called] is the node's name before the call's writes.
 static func change(
 	scene: GdhSceneFile, node: Node, adding: Array, removing: Array, called: String
 ) -> String:
@@ -94,7 +85,6 @@ static func change(
 	return ""
 
 
-## Why [param saved], the node as the written file loads it, is not in the groups asked, or "".
 static func unkept(saved: Node, adding: Array, removing: Array) -> String:
 	for group: Variant in adding:
 		if not saved.is_in_group(str(group)):

@@ -1,16 +1,11 @@
 @tool
 extends RefCounted
-## Where else in a scene a resource built into it is held, since such a resource is one object
-## wherever the scene uses it.
 
 const GdhPropertyPaths = preload("../property_paths.gd")
 const GdhRead = preload("../reading.gd")
 const GdhSceneFile = preload("../scene_file.gd")
 
 
-## Every other place in [param scene] holding a resource that [param key] was written through on
-## [param node], as {node, property}. A copy made by duplicate shares its original's resources, so
-## the write changed each of them too.
 static func holders(scene: GdhSceneFile, node: Node, key: String) -> Array[Dictionary]:
 	var found_at: Array[Dictionary] = []
 	var through: Array = GdhPropertyPaths.holder_of(node, key, GdhPropertyPaths.home_of(node))[2]
@@ -35,8 +30,6 @@ static func holders(scene: GdhSceneFile, node: Node, key: String) -> Array[Dicti
 	return found_at
 
 
-## The paths below [param path] at which [param value] holds a resource of [param wanted], by
-## instance id, stepping into lists and into resources built into a scene.
 static func _paths_to(
 	value: Variant, path: String, wanted: Dictionary, seen: Dictionary
 ) -> Array[String]:
