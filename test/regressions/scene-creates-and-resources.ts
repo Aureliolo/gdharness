@@ -28,19 +28,11 @@ import {
 import { delay } from '../support/regression/waiting.js';
 import { reservePort, ServerProcess } from '../support/server.js';
 
-/**
- * Headless write cases use scripts that are not tool scripts, yet the engine runs every script as it
- * loads, so _init and setters would save values the write never asked for. Each write is read
- * back from the file, line by line.
- */
 const writeProjectFile =
   'config_version=5\n\n[application]\n\nconfig/name="Write"\n\n[autoload]\n\nScore="*res://score.gd"\n';
 
 const scoreScript = 'extends Node\n\nvar total: int = 0\n';
 
-// A class the tools make by its name. _init renames the node and sets speed, whose setter tints
-// it, so putting speed back tints it again. And _ready names an autoload, which a script compiled
-// before the autoloads start does not know.
 const heroScript =
   'class_name Hero\nextends Node2D\n\n@export var speed: float = 100.0:\n\tset(value):\n\t\tspeed = value\n\t\tmodulate = Color(1, 1, value / 200.0)\n\n\n' +
   'func _init() -> void:\n\tname = "RenamedByInit"\n\tspeed = 120.0\n\n\nfunc _ready() -> void:\n\tScore.total += 1\n';
@@ -59,8 +51,6 @@ const holderScene =
   '[node name="Holder" type="Node"]\nscript = ExtResource("2_keeps")\nstats = SubResource("Resource_stats")\n\n' +
   '[node name="Other" type="Node2D" parent="."]\n';
 
-// The same scripted resource kept as a map's value and inside a nested array, which a binary
-// save has to see as plainly as one held directly.
 const keepsManyScript = 'extends Node\n\n@export var held: Dictionary = {}\n@export var listed: Array = []\n';
 
 const keepsManyScenes: Record<string, string> = Object.fromEntries(
@@ -80,7 +70,6 @@ const keepsManyScenes: Record<string, string> = Object.fromEntries(
 const mainWithAPlainNode =
   '[gd_scene format=3]\n\n[node name="Main" type="Node2D"]\n\n[node name="Plain" type="Node2D" parent="."]\nposition = Vector2(7, 8)\n';
 
-/** A scene made through a headless engine carries its script and a uid, and a class name makes the node. */
 export async function testASceneIsCreatedWithAScriptOrAClassWithNoEditor(): Promise<void> {
   await withASceneProject(
     'scene create',
@@ -110,15 +99,11 @@ export async function testASceneIsCreatedWithAScriptOrAClassWithNoEditor(): Prom
         'a new scene gets a uid',
       );
 
-      // A node class a script declares, made with that script. What _init did is not saved, its
-      // rename included, and the setter putting speed back runs again, so modulate is put back after.
       const hero = await written('scene_create', {
         op: 'create',
         scenePath: 'hero.tscn',
         rootNodeType: 'Hero',
       });
-      // Named as a read names the node, since the file holds a Node2D carrying the script and no Hero
-      // node.
       assert.deepEqual(
         [get(hero, 'rootNodeType'), get(hero, 'scriptClass'), get(hero, 'rootNodeName')],
         ['Node2D', 'Hero', 'Hero'],
@@ -134,10 +119,6 @@ export async function testASceneIsCreatedWithAScriptOrAClassWithNoEditor(): Prom
   );
 }
 
-/**
- * A node of a class a script declares is added as the engine class carrying that script, and a
- * name already taken is answered with the free one.
- */
 export async function testANodeIsAddedByClassNameWithNoEditor(): Promise<void> {
   await withASceneProject(
     'node add by class',
@@ -169,14 +150,12 @@ export async function testANodeIsAddedByClassNameWithNoEditor(): Promise<void> {
         [get(bossRead, 'nodeType'), get(bossRead, 'scriptClass')],
         `the add names the node as the read does: ${JSON.stringify(boss)}`,
       );
-      // The root by its name: its path is ".", and ". already has a child" read as a typo.
       assert.equal(
         textOf(
           await call('scene_node', { op: 'add', scenePath: 'made.tscn', nodeName: 'Boss', nodeType: 'Node' }),
         ),
         'The root, Node2D, already has a child named Boss. Boss2 is free there.',
       );
-      // The name offered is free, past a numbered one already taken, and a numbered name counts on.
       await written('scene_node', { op: 'add', scenePath: 'made.tscn', nodeName: 'Boss2', nodeType: 'Node' });
       for (const [inUse, free] of [
         ['Boss', 'Boss3'],
@@ -195,8 +174,6 @@ export async function testANodeIsAddedByClassNameWithNoEditor(): Promise<void> {
         );
       }
       await written('scene_node', { op: 'delete', scenePath: 'made.tscn', nodePath: 'Boss2' });
-      // A scene that is not there is refused before anything loads it, so no engine error and
-      // backtrace lie beneath the refusal, and the nearest scenes are offered.
       const orc = await call('scene_node', {
         op: 'add',
         scenePath: 'made.tscn',
@@ -212,10 +189,6 @@ export async function testANodeIsAddedByClassNameWithNoEditor(): Promise<void> {
   );
 }
 
-/**
- * Writes made one on another, each loading the file the one before saved: the uid, the root's script
- * and each earlier write stay, and what _init sets stays out.
- */
 export async function testAWriteOnASceneAWriteSavedKeepsWhatItHeldWithNoEditor(): Promise<void> {
   await withASceneProject(
     'chained writes',
@@ -274,10 +247,6 @@ export async function testAWriteOnASceneAWriteSavedKeepsWhatItHeldWithNoEditor()
   );
 }
 
-/**
- * A scene_create that cannot be done says why before anything loads, and writes nothing. A path
- * with a folder in it makes the folder.
- */
 export async function testASceneCreateThatCannotBeDoneIsRefusedWithNoEditor(): Promise<void> {
   await withASceneProject(
     'refused scene create',
@@ -300,8 +269,6 @@ export async function testASceneCreateThatCannotBeDoneIsRefusedWithNoEditor(): P
         'res://hero.tscn already exists, and scene_create op=create would replace everything in it. Edit it with scene_node (op=change_type changes its root class), or create the scene under another path.',
       );
       assert.equal(readFileSync(join(project, 'hero.tscn'), 'utf8'), heroKept, 'the scene is left as it was');
-      // Offered from the classes the editor's Create Node dialog lists, which holds none of the
-      // editor's own nodes.
       const resourceRoot =
         textOf(
           await call('scene_create', { op: 'create', scenePath: 'resource.tscn', rootNodeType: 'Resource' }),
@@ -312,7 +279,6 @@ export async function testASceneCreateThatCannotBeDoneIsRefusedWithNoEditor(): P
         resourceRoot,
       );
       assert.doesNotMatch(resourceRoot, /Editor/, resourceRoot);
-      // A script that is not there is refused as one, with no engine load errors beneath it.
       const scriptless = await call('scene_create', {
         op: 'create',
         scenePath: 'scripted.tscn',
@@ -325,8 +291,6 @@ export async function testASceneCreateThatCannotBeDoneIsRefusedWithNoEditor(): P
         JSON.stringify(scriptless),
       );
       assert.equal(asArray(get(scriptless, 'result', 'content')).length, 1, JSON.stringify(scriptless));
-      // A resource given an extension the engine cannot save it as is told the ones it can, before
-      // anything is written.
       const picture =
         textOf(
           await call('resource_edit', { op: 'create', resourcePath: 'picture.png', resourceType: 'Image' }),
@@ -337,7 +301,6 @@ export async function testASceneCreateThatCannotBeDoneIsRefusedWithNoEditor(): P
         picture,
       );
       assert.ok(!existsSync(join(project, 'picture.png')), 'and nothing is written');
-      // A folder the path names is made, and said to be.
       const mapped = await written('scene_create', {
         op: 'create',
         scenePath: 'maps/one.tscn',
@@ -366,7 +329,6 @@ export async function testASceneCreateThatCannotBeDoneIsRefusedWithNoEditor(): P
         clash,
       );
 
-      // A read loads the scene's scripts, so it waits for the autoloads as a write does.
       const tree = parseTextContent(
         await call('scene_tree', { scenePath: 'hero.tscn', includeProperties: true }),
       );
@@ -376,7 +338,6 @@ export async function testASceneCreateThatCannotBeDoneIsRefusedWithNoEditor(): P
   );
 }
 
-/** A move keeps the node owned by the scene without the engine warning that it was not. */
 export async function testAMovedNodeStaysOwnedByItsSceneWithNoEditor(): Promise<void> {
   await withASceneProject(
     'node move write',
@@ -416,11 +377,6 @@ export async function testAMovedNodeStaysOwnedByItsSceneWithNoEditor(): Promise<
   );
 }
 
-/**
- * A resource is made and changed through its script's class_name, and a class declared after the
- * import is put in the class cache before the write that names it. The scripts keep their own
- * defaults out of the save.
- */
 export async function testAScriptedResourceIsWrittenByClassNameWithNoEditor(): Promise<void> {
   await withASceneProject(
     'write by class name',
@@ -444,8 +400,6 @@ export async function testAScriptedResourceIsWrittenByClassNameWithNoEditor(): P
         script: 'res://stats.gd',
         properties: { max_hp: 30 },
       });
-      // tags has no default the engine reports, so a headless save writes it, and is left out as the
-      // editor's stand-in for the script leaves it out.
       assert.deepEqual(sets('made.tres', '[resource]'), ['script = ExtResource', 'max_hp = 30']);
       const modified = await written('resource_edit', {
         op: 'modify',
@@ -458,7 +412,6 @@ export async function testAScriptedResourceIsWrittenByClassNameWithNoEditor(): P
         `a modify says what it wrote: ${JSON.stringify(modified)}`,
       );
       assert.deepEqual(sets('stats.tres', '[resource]'), ['script = ExtResource', 'max_hp = 40']);
-      // Made by its class_name, as the editor's create dialog offers it.
       const made = await written('resource_edit', {
         op: 'create',
         resourcePath: 'named.tres',
@@ -490,8 +443,6 @@ export async function testAScriptedResourceIsWrittenByClassNameWithNoEditor(): P
         /^Statz is neither an engine class nor a class_name in the project's class list\./,
         notAClass,
       );
-      // Declared in scripts written after the import, so the class cache the engine starts from has
-      // neither class, and each create has to put it there first.
       const uncachedReason = (type: string, script: string): RegExp =>
         new RegExp(
           `^${type} is declared in res://${script} and \\.godot/global_script_class_cache\\.cfg did not list it, which is where an engine resolves a class name from, so the cache was rebuilt from the declarations on disk before the write\\.$`,
@@ -574,8 +525,6 @@ export async function testAScriptedResourceIsWrittenByClassNameWithNoEditor(): P
         ['script = ExtResource', 'max_hp = 20'],
         'an embedded resource of a resource file keeps what it held too',
       );
-      // Reached by a slash path, the scripted resource built into the file keeps what was written to
-      // it, which the check for what its script changed would otherwise put back.
       const reached = await written('resource_edit', {
         op: 'modify',
         resourcePath: 'pack.tres',
@@ -595,7 +544,6 @@ export async function testAScriptedResourceIsWrittenByClassNameWithNoEditor(): P
   );
 }
 
-/** A scripted resource built into a scene keeps what its file held through a write to the scene. */
 export async function testAResourceBuiltIntoASceneKeepsWhatItHeldWithNoEditor(): Promise<void> {
   await withASceneProject(
     'built-in scripted resource write',
@@ -632,7 +580,6 @@ export async function testAResourceBuiltIntoASceneKeepsWhatItHeldWithNoEditor():
         ['_type', 'hp', 'max_hp'],
         `and only what it holds away from its script's defaults: ${JSON.stringify(heldStats)}`,
       );
-      // The class a read names is one a write builds, so the read goes back as the resource it was.
       await written('scene_node', {
         op: 'set',
         scenePath: 'holder.tscn',
@@ -641,7 +588,6 @@ export async function testAResourceBuiltIntoASceneKeepsWhatItHeldWithNoEditor():
       });
       assert.deepEqual(
         sets('holder.tscn', '[sub_resource type="Resource"'),
-        // Built by the call, it is written whole, as the engine holds it.
         ['script = ExtResource', 'max_hp = 20', 'hp = 20', 'tags = PackedStringArray()'],
         'what a read gave of a scripted resource writes back as the resource it was',
       );
@@ -649,10 +595,6 @@ export async function testAResourceBuiltIntoASceneKeepsWhatItHeldWithNoEditor():
   );
 }
 
-/**
- * A shape or an environment built into a scene is read in the form a write builds one from, so what
- * a read gives can be written to another node or made a file of its own.
- */
 export async function testABuiltInResourceIsReadAsAWriteBuildsItWithNoEditor(): Promise<void> {
   await withASceneProject(
     'built-in resource write',
@@ -672,7 +614,6 @@ export async function testABuiltInResourceIsReadAsAWriteBuildsItWithNoEditor(): 
         '[node name="Loop" type="Node"]\nmetadata/loop = SubResource("Resource_loop")\n',
     },
     async ({ call, written, fileOf }) => {
-      // Read in the form a write builds one from, so what a read gives can be written to another node.
       const shaped = await written('scene_node', {
         op: 'set',
         scenePath: 'shapes.tscn',
@@ -684,7 +625,6 @@ export async function testABuiltInResourceIsReadAsAWriteBuildsItWithNoEditor(): 
         { _type: 'CircleShape2D', radius: 8 },
         JSON.stringify(shaped),
       );
-      // A resource's name is what it holds, unlike the rest of its resource_ properties.
       await written('scene_node', {
         op: 'add',
         scenePath: 'shapes.tscn',
@@ -708,7 +648,6 @@ export async function testABuiltInResourceIsReadAsAWriteBuildsItWithNoEditor(): 
         'shape',
       );
       assert.deepEqual(shapeRead, { _type: 'CircleShape2D', radius: 8 }, JSON.stringify(shapeRead));
-      // includeDefaults reaches into the resources a scene builds in, in both reads that take it.
       const whole = { _type: 'CircleShape2D', radius: 8, custom_solver_bias: 0, resource_name: '' };
       const node = parseTextContent(
         await call('scene_node', {
@@ -728,8 +667,6 @@ export async function testABuiltInResourceIsReadAsAWriteBuildsItWithNoEditor(): 
       );
       const one = asArray(get(shapes, 'tree', 'children')).find((child) => get(child, 'name') === 'One');
       assert.deepEqual(get(one, 'properties', 'shape'), whole, JSON.stringify(shapes));
-      // A resource built into a scene becomes a file of its own from what a read answers for it, as
-      // resource_edit's create says, with the resources built into it.
       const day = asObject(
         get(
           parseTextContent(await call('scene_node', { op: 'get', scenePath: 'sky.tscn', nodePath: '.' })),
@@ -786,10 +723,6 @@ export async function testABuiltInResourceIsReadAsAWriteBuildsItWithNoEditor(): 
   );
 }
 
-/**
- * A whole number past 2^53 goes into the file as the digits sent, and sent as a number it is
- * refused, since a JSON number that large may already be a neighbour of the one meant.
- */
 export async function testAnIntegerPastTwoToThe53IsWrittenAsSentWithNoEditor(): Promise<void> {
   await withASceneProject(
     'integer write',
@@ -823,12 +756,10 @@ export async function testAnIntegerPastTwoToThe53IsWrittenAsSentWithNoEditor(): 
   );
 }
 
-/** A script that does not compile stops a write that would save its node without it. */
 export async function testAScriptThatDoesNotCompileRefusesAWriteWithNoEditor(): Promise<void> {
   await withASceneProject(
     'write beside a broken script',
     {
-      // Does not compile, so the engine instances the scene without it, where the editor keeps it.
       'broken.gd': 'extends Node\n\n\nfunc _init() -> void:\n\tnot_declared_anywhere()\n',
       'broken.tscn':
         '[gd_scene format=3]\n\n[ext_resource type="Script" path="res://broken.gd" id="1_broken"]\n\n' +
@@ -852,8 +783,6 @@ export async function testAScriptThatDoesNotCompileRefusesAWriteWithNoEditor(): 
       );
       assert.match(broken, /editor_launch with hidden: true/, broken);
       assert.equal(fileOf('broken.tscn'), before, 'and the file is as it was');
-      // A headless engine compiles the script from its file, so no copy of a class can be behind and
-      // the editor's remedy for one is not offered.
       const attached =
         textOf(
           await call('scene_create', {
@@ -874,10 +803,6 @@ export async function testAScriptThatDoesNotCompileRefusesAWriteWithNoEditor(): 
   );
 }
 
-/**
- * A binary scene has no text to compare after the save, so one embedding a resource whose script
- * ran is refused.
- */
 export async function testABinarySceneEmbeddingARunScriptIsRefusedWithNoEditor(): Promise<void> {
   await withASceneProject(
     'binary scene write',
@@ -890,8 +815,6 @@ export async function testABinarySceneEmbeddingARunScriptIsRefusedWithNoEditor()
       ...keepsManyScenes,
     },
     async ({ call, written, project }) => {
-      // A binary scene has no text to compare after the save, so one embedding a resource whose
-      // script ran is refused, wherever in its values that resource is kept.
       const calm = await written('scene_create', {
         op: 'save_as',
         scenePath: 'calm.tscn',
@@ -927,10 +850,6 @@ export async function testABinarySceneEmbeddingARunScriptIsRefusedWithNoEditor()
   );
 }
 
-/**
- * An editor of the project that has not reached the server holds its own copy of what it has
- * open, so a write waits for it. A stand-in process with the editor's command line plays it.
- */
 export async function testAnEditorNotYetReachedHoldsAWriteWithNoEditor(): Promise<void> {
   await withASceneProject(
     'write held by an editor',
@@ -939,8 +858,6 @@ export async function testAnEditorNotYetReachedHoldsAWriteWithNoEditor(): Promis
       const sets = setsOf(fileOf);
       let standIn: ChildProcess | null = null;
       try {
-        // An editor of the project that has not reached this server holds its own copy of what it has
-        // open, so a write waits for it. Once it has gone, the same write goes through.
         const runtime = join(project, `godot-standin${process.platform === 'win32' ? '.exe' : ''}`);
         try {
           linkSync(process.execPath, runtime);
@@ -982,10 +899,6 @@ export async function testAnEditorNotYetReachedHoldsAWriteWithNoEditor(): Promis
   );
 }
 
-/**
- * What a node's script that is not a tool changes inside a sub-resource as the scene is instanced
- * is not saved, a tool script's change is, and so is what the call itself writes there.
- */
 export async function testWhatAScriptChangesInASubResourceIsNotSaved(): Promise<void> {
   const grower = (tool: boolean): string =>
     `${tool ? '@tool\n' : ''}extends Node2D\n\n\nfunc _notification(what: int) -> void:\n` +
@@ -1000,7 +913,6 @@ export async function testWhatAScriptChangesInASubResourceIsNotSaved(): Promise<
     '[node name="Plain" type="Node2D" parent="." unique_id=102]\n';
   const curveOf = (file: string): string =>
     file.split('\n\n').find((part) => part.startsWith('[sub_resource')) ?? '';
-  // The point the script adds ends the curve's points.
   const scripted = '10, 0)';
   const filed = '5, 5)';
   await withASceneProject(
@@ -1049,11 +961,6 @@ const connectionLines = (file: string): string[] =>
     .filter((line) => line.startsWith('[connection'))
     .toSorted();
 
-/**
- * A write keeps every connection the file held that the engine could not make, whether for a
- * signal the source lacks or a node the scene lacks, and says so. One the engine makes and a scene
- * with none are untouched.
- */
 export async function testAWriteKeepsConnectionsWhoseSignalOrNodeIsMissing(): Promise<void> {
   const header =
     '[gd_scene format=3]\n\n[node name="Root" type="Node"]\n\n[node name="B" type="Button" parent="."]\n\n';
@@ -1101,10 +1008,6 @@ export async function testAWriteKeepsConnectionsWhoseSignalOrNodeIsMissing(): Pr
   );
 }
 
-/**
- * A connection a write keeps is written with the escapes the engine's saver uses, so a quote, a
- * backslash and a line break in its names read back as the same names.
- */
 export async function testAKeptConnectionIsWrittenWithTheEnginesEscapes(): Promise<void> {
   const kept = [
     '[connection signal="pressed" from="a\\\\b" to="." method="nope" binds= [1]]',
@@ -1140,10 +1043,6 @@ export async function testAKeptConnectionIsWrittenWithTheEnginesEscapes(): Promi
   );
 }
 
-/**
- * A scene's file reference is judged as the engine loads it: a path with no scheme is read from the
- * scene's own folder, a uid finds a moved file, and only a file that is nowhere refuses the write.
- */
 export async function testAWriteJudgesAFileReferenceAsTheEngineLoadsIt(): Promise<void> {
   const scene = (reference: string): string =>
     `[gd_scene format=3]\n\n[ext_resource type="Script" ${reference} id="1_ref"]\n\n` +
@@ -1198,10 +1097,6 @@ export async function testAWriteJudgesAFileReferenceAsTheEngineLoadsIt(): Promis
   );
 }
 
-/**
- * A binary scene naming a file that is gone is refused a write, as its text twin is, since the
- * engine loads it without the file and a save would drop the reference.
- */
 export async function testABinarySceneNamingAGoneFileIsRefusedAWrite(): Promise<void> {
   await withASceneProject(
     'binary scene with a gone file',
@@ -1237,10 +1132,6 @@ export async function testABinarySceneNamingAGoneFileIsRefusedAWrite(): Promise<
   );
 }
 
-/**
- * Runs [script], a SceneTree script, in a project holding the editor addon and [files], and answers
- * the JSON it prints after RESULT, or null when there is no engine to run it on.
- */
 function runASceneProbe(label: string, files: Record<string, string>, script: string): unknown {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -1276,9 +1167,6 @@ function runASceneProbe(label: string, files: Record<string, string>, script: st
   }
 }
 
-/**
- * A write refuses a scene file that someone else changed after it was read, and leaves their change.
- */
 export function testAWriteRefusesAFileChangedSinceItWasRead(): void {
   const result = runASceneProbe(
     'file changed since read',
@@ -1372,11 +1260,6 @@ export function testTheCachedSceneHoldsTheUniqueIdsTheFileKeeps(): void {
   assert.equal(get(result, 'same'), true, 'in the object that was held');
 }
 
-/**
- * A headless write leaves out what an editor's save leaves out: a property a non-tool script
- * initialises through a function. The engine reports no default for it, so a headless pack would
- * write it as a change the scripts made. The editor's stand-in for the script holds no value for it.
- */
 export async function testAHeadlessWriteLeavesOutWhatAnEditorWould(): Promise<void> {
   const godotPath = process.env['GODOT_PATH'];
   if (godotPath === undefined || !existsSync(godotPath)) {
@@ -1393,7 +1276,6 @@ export async function testAHeadlessWriteLeavesOutWhatAnEditorWould(): Promise<vo
     'project.godot': 'config_version=5\n\n[application]\n\nconfig/name="LeaveOut"\n',
     'page.gd': 'extends Window\n\n@export var least: Vector2i = Vector2i.ZERO\n',
     'tip.gd': `extends Control\n\n${delayed}`,
-    // A tool script runs in the editor, whose save writes what the initializer gave as it does here.
     'tool_tip.gd': `@tool\nextends Control\n\n${delayed}`,
     'page.tscn':
       '[gd_scene format=3]\n\n[ext_resource type="Script" path="res://page.gd" id="1_page"]\n' +
@@ -1405,7 +1287,6 @@ export async function testAHeadlessWriteLeavesOutWhatAnEditorWould(): Promise<vo
     'page_child.tscn':
       '[gd_scene format=3]\n\n[ext_resource type="PackedScene" path="res://page.tscn" id="1_page"]\n\n' +
       '[node name="Page" instance=ExtResource("1_page")]\n',
-    // A connection from the tip, which names its entry by its place in the file.
     'page_wired.tscn':
       '[gd_scene format=3]\n\n[ext_resource type="PackedScene" path="res://page.tscn" id="1_page"]\n\n' +
       '[node name="Page" instance=ExtResource("1_page")]\n\n' +
@@ -1563,11 +1444,6 @@ export async function testAHeadlessWriteLeavesOutWhatAnEditorWould(): Promise<vo
   }
 }
 
-/**
- * scene_node's groups, copies, moves and deletes with no editor, through the server and a real engine.
- * A move keeps the node where it is drawn, and the file keeps it on a node whose script is not a tool
- * without what that script did as it loaded. A set and an add answer that under setByScript.
- */
 export async function testANodeKeepsItsGroupsAndItsPlace(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -1903,9 +1779,6 @@ export async function testANodeKeepsItsGroupsAndItsPlace(): Promise<void> {
       undefined,
       `a move under a square parent shears nothing: ${JSON.stringify(hand)}`,
     );
-    // Kept in place out from under a parent scaled along one axis while it is turned about another,
-    // two of the node's axes stop being square, which position, rotation and scale cannot say. One
-    // node for each pair of axes, since each pair is a check of its own.
     for (const [path, name] of [
       ['Squash/Turned', 'Turned'],
       ['Squash/Leaned', 'Leaned'],
@@ -1949,8 +1822,6 @@ export async function testANodeKeepsItsGroupsAndItsPlace(): Promise<void> {
       },
       `a top-level parent places its children by itself: ${JSON.stringify(finger)}`,
     );
-    // A headless write puts a node whose script is not a tool back as the file held it wherever the
-    // call did not ask for the change, so these moved in the answer and not in the file.
     for (const [path, saved] of [
       [
         'Flat/Walker',
@@ -1975,8 +1846,6 @@ export async function testANodeKeepsItsGroupsAndItsPlace(): Promise<void> {
       assert.match(fileOf('scripted.tscn'), saved, `${path}: ${fileOf('scripted.tscn')}`);
     }
     assert.doesNotMatch(fileOf('scripted.tscn'), /modulate|visible/, fileOf('scripted.tscn'));
-    // A container lays out its children itself, so the engine gives a Control moved under one the
-    // container's layout mode, and the file saves it.
     for (const [name, kept] of [
       ['Close', true],
       ['Open', false],
@@ -1999,8 +1868,6 @@ export async function testANodeKeepsItsGroupsAndItsPlace(): Promise<void> {
         fileOf('panel.tscn'),
       );
     }
-    // A copy's connections keep the arguments the original's bind and unbind, and one aimed inside
-    // the copied nodes is aimed at the copy.
     await node({
       scenePath: 'panel.tscn',
       op: 'set',
@@ -2013,8 +1880,6 @@ export async function testANodeKeepsItsGroupsAndItsPlace(): Promise<void> {
       nodePath: 'Rows',
       newName: 'Shelf',
     });
-    // The answer named neither the connections the copy got nor the unique name the engine kept for
-    // the original.
     assert.deepEqual(
       [get(shelf, 'connectionsCopied'), get(shelf, 'notUnique')],
       [
@@ -2059,8 +1924,6 @@ export async function testANodeKeepsItsGroupsAndItsPlace(): Promise<void> {
       ],
       fileOf('panel.tscn'),
     );
-    // A scene naming a file that is gone loads without it, and a save would drop the reference and
-    // the value set from it, so a write is refused until the file is back.
     const trailBefore = fileOf('trail.tscn');
     assert.equal(
       await refusal({ scenePath: 'trail.tscn', op: 'set', nodePath: 'Line', properties: { width: 4 } }),
@@ -2071,7 +1934,6 @@ export async function testANodeKeepsItsGroupsAndItsPlace(): Promise<void> {
     await node({ scenePath: 'trail.tscn', op: 'set', nodePath: 'Line', properties: { width: 4 } });
     assert.match(fileOf('trail.tscn'), /^gradient = ExtResource\("[^"]+"\)$/m, fileOf('trail.tscn'));
     assert.match(fileOf('trail.tscn'), /^width = 4\.0$/m, fileOf('trail.tscn'));
-    // An entry whose uid names a file the project has loads by the uid, whatever its path says.
     const panelUid = readFileSync(join(project, 'panel.gd.uid'), 'utf8').trim();
     writeFileSync(
       join(project, 'moved.tscn'),
@@ -2079,8 +1941,6 @@ export async function testANodeKeepsItsGroupsAndItsPlace(): Promise<void> {
     );
     await node({ scenePath: 'moved.tscn', op: 'set', nodePath: '.', properties: { visible: false } });
     assert.match(fileOf('moved.tscn'), /^script = ExtResource\("[^"]+"\)$/m, fileOf('moved.tscn'));
-    // A delete names each connection the file loses with the node: from it, from a node under it,
-    // and to it from outside.
     const shelved = await node({ scenePath: 'panel.tscn', op: 'delete', nodePath: 'Rows' });
     assert.deepEqual(
       get(shelved, 'connectionsRemoved'),
@@ -2103,8 +1963,6 @@ export async function testANodeKeepsItsGroupsAndItsPlace(): Promise<void> {
       connections.slice(3),
       fileOf('panel.tscn'),
     );
-    // What such a script changes as a write runs is put back before the file is saved, so the
-    // answer says so rather than giving it as a change the file holds.
     const paced = await node({
       scenePath: 'scripted.tscn',
       op: 'set',
@@ -2134,9 +1992,6 @@ export async function testANodeKeepsItsGroupsAndItsPlace(): Promise<void> {
     );
     assert.match(fileOf('scripted.tscn'), /\nspeed = 400\.0\n/, fileOf('scripted.tscn'));
     assert.doesNotMatch(fileOf('scripted.tscn'), /modulate/, fileOf('scripted.tscn'));
-    // The text is saved before the script and count, so count's setter replaces it as the scene
-    // loads: the copy the write checks loads with x3, which the editor, running no such script, saves
-    // over just as this does.
     const retitled = await node({
       scenePath: 'scripted.tscn',
       op: 'set',
@@ -2157,15 +2012,12 @@ export async function testANodeKeepsItsGroupsAndItsPlace(): Promise<void> {
       /\[node name="Tally"[^\]]*\]\ntext = "new"\n/,
       fileOf('scripted.tscn'),
     );
-    // What the script declares and the scene does not store is still refused: the file cannot hold it.
     const unkept = fileOf('scripted.tscn');
     assert.match(
       await refusal({ scenePath: 'scripted.tscn', op: 'set', nodePath: 'Tally', properties: { kept: 5 } }),
       /Nothing was written: Tally\.kept would load from the file as 0: the scene does not keep it/,
     );
     assert.equal(fileOf('scripted.tscn'), unkept, 'and the file was left as it was');
-    // A tool script runs as the scene loads in the editor too, so the file holds what was given there
-    // as well, and both load what the setter makes of it.
     const dialled = await node({
       scenePath: 'scripted.tscn',
       op: 'set',
@@ -2247,11 +2099,6 @@ export async function testANodeKeepsItsGroupsAndItsPlace(): Promise<void> {
   }
 }
 
-/**
- * scene_node change_type makes a node another class as the editor's Change Type does: the root and
- * a child keep their unique_id, children, groups, script, connections and node values. A narrower
- * class answers what it could not keep, and a script, an instance or the same class is refused.
- */
 export async function testANodeChangesItsType(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -2479,7 +2326,6 @@ export async function testANodeChangesItsType(): Promise<void> {
       /^Body is made by res:\/\/main\.tscn, a scene res:\/\/child\.tscn inherits/,
     );
 
-    // A Control holds arrays typed to NodePath, which a node held in an untyped value walks past.
     const panel = await changed({ nodePath: 'Body', nodeType: 'Control' });
     assert.deepEqual(
       [get(panel, 'nodeType'), get(panel, 'engine_messages')],
