@@ -1,5 +1,3 @@
-/** Starting a game with run_project, and the checks and answers around the start. */
-
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -95,7 +93,6 @@ function bootLimits(args: OperationParams): { readonly frames: number; readonly 
   };
 }
 
-/** Each is named with the call that ends it, since this server did not start them. */
 export function leftRunningNote(
   stranded: readonly { pid: number; protocol: number | null }[],
   project?: string,
@@ -106,7 +103,6 @@ export function leftRunningNote(
   const pids = stranded
     .map((one) => (one.protocol === null ? `pid ${one.pid}` : `pid ${one.pid} on protocol ${one.protocol}`))
     .join(', ');
-  // A project the editor does not have open is named, since a stop naming none looks among the editor's project's games.
   const withProject = project === undefined ? '' : ` and projectPath ${project}`;
   const [only] = stranded;
   return stranded.length === 1 && only !== undefined
@@ -114,10 +110,6 @@ export function leftRunningNote(
     : ` ${stranded.length} games of this project were already running and still are: ${pids}. Starting this one did not end them, because this server did not start them. editor_run stop with the pid of each${withProject} ends it and leaves this run going.`;
 }
 
-/**
- * Flags after the `--` are not read by the engine, so a run given --verbose that way gave no hint the flag had
- * gone to the game. Said rather than refused, since a game can read a flag of that name.
- */
 function engineFlagsNote(args: readonly string[]): string | undefined {
   const among = engineFlagsAmongGameArgs(args);
   if (among.length === 0) {
@@ -127,7 +119,6 @@ function engineFlagsNote(args: readonly string[]): string | undefined {
   return `${flags} ${among.length === 1 ? 'is a flag' : 'are flags'} the engine reads, and args goes to the game after --, where the engine does not read ${among.length === 1 ? 'it' : 'them'}. engineArgs hands the engine its own flags. ${among.length === 1 ? 'Leave it' : 'Leave them'} in args only for a game that reads ${among.length === 1 ? 'that flag' : 'those flags'} itself.`;
 }
 
-/** Without the clock held, a headless game ran 447,692 frames in one second, so waiting 30 frames for an animation found it long over. */
 function racingNote(headless: boolean, engineArgs: readonly string[]): string | undefined {
   const at = engineArgs.indexOf('--fixed-fps');
   if (!headless || at === -1) {
@@ -149,10 +140,6 @@ function mainSceneOf(projectFile: string): string | null {
   return typeof scene === 'string' && scene !== '' ? scene : null;
 }
 
-/**
- * The editor appends `editor/run/main_run_args` to the game it starts, so `--headless` there means it plays headless.
- * That is what lets a headless request still go through the editor, the only route with a debugger.
- */
 function editorPlaysHeadless(projectFile: string): boolean {
   const runArgs = parseProjectGodot(readFileSync(projectFile, 'utf8'))['editor']?.['run/main_run_args'];
   return typeof runArgs === 'string' && /(?:^|\s)--headless(?:\s|$)/.test(runArgs);
@@ -267,7 +254,6 @@ export async function handleRunProject(
   if (!project.ok) {
     return project.response;
   }
-  // Before the engine is looked for, so a scene the server will not run is not reported as a missing Godot.
   const suites = suitesToPlay(server, args, project.value.path);
   if (!suites.ok) {
     return suites.response;
@@ -284,8 +270,6 @@ export async function handleRunProject(
 async function runBuildChecks(server: GodotServer, base: RunBase): Promise<ToolResponse> {
   const { args, project, scene, sceneToRun } = base;
   const build = readNonEmptyString(args, 'executable');
-  // A missing scene makes the engine put up a modal alert, headless on Windows too. An exported build carries its
-  // scenes in its pack, so the project folder is no measure.
   if (build === undefined && sceneToRun?.ok && !existsSync(sceneToRun.absolutePath)) {
     return server.createErrorResponse(
       `No scene at res://${sceneToRun.relativePath} in the project at ${project.value.path}.`,
@@ -301,7 +285,6 @@ async function runBuildChecks(server: GodotServer, base: RunBase): Promise<ToolR
       'An exported build runs the main scene its pack holds, and takes no scene: leave scene out, or run the project without executable.',
     );
   }
-  // A release build refuses the debugger's flags and quits, and the profiler is the debugger.
   if (exported !== null && readBoolean(args, 'profile') === true) {
     return server.createErrorResponse(
       'An exported build is started without the debugger, because a release build quits on --remote-debug. A profile needs the debugger, so leave out executable to profile the project.',
@@ -340,14 +323,12 @@ async function runEnvironmentAndEngine(server: GodotServer, run: RunOptions): Pr
   if (!asked.ok) {
     return asked.response;
   }
-  // With no main scene the engine puts up a modal box and waits for a click, even headless on Windows.
   if (exported === null && !sceneToRun && mainSceneOf(project.value.file) === null) {
     return server.createErrorResponse('The project sets no main scene, so there is nothing to run.', [
       'Pass scene to run one scene',
       'Choose the main scene with project_settings set_main_scene',
     ]);
   }
-  // Before anything ends or starts, so a refused start leaves the run that was going alone.
   const anotherRuntime =
     exported === null && op !== 'check' ? runtimeAddonOfAnotherRelease(project.value.path) : null;
   if (anotherRuntime !== null) {
@@ -362,7 +343,6 @@ async function runEnvironmentAndEngine(server: GodotServer, run: RunOptions): Pr
       'An exported build is its own engine, and takes no godot: leave godot out, or run the project without executable.',
     );
   }
-  // An exported build is its own engine, so it needs no Godot here to start.
   const engine =
     exported?.ok === true
       ? { ok: true as const, value: exported.absolutePath, note: null }
@@ -377,15 +357,11 @@ async function runEnvironmentAndEngine(server: GodotServer, run: RunOptions): Pr
 
 async function runAfterTheEngine(server: GodotServer, run: RunEngine): Promise<ToolResponse> {
   const { args, op, project, sceneToRun, given, flags, asked, engine, exported } = run;
-  // The engine fixes its global class list at start and the editor writes its list back over the cache, so a game
-  // launched after a `class_name` was written dies on "Could not find type". Rebuilt from the declarations on disk.
-  // After any scan the editor has written its own list, which would land over the rebuild.
   const waited = await untilTheEditorsScanIsWritten(server, project.value.path);
   const refreshed = await refreshStaleClasses(server, project.value.path);
   if (!refreshed.ok) {
     return refreshed.response;
   }
-  // After the classes, so refreshedClasses still names what the cache lacked. An exported build carries its own imports.
   const imported = exported === null ? await importWhatChanged(server, project.value.path) : undefined;
   const scanned = await afterTheImport(server, project.value.path, waited, imported);
 
@@ -409,18 +385,13 @@ async function runAfterTheEngine(server: GodotServer, run: RunEngine): Promise<T
 
 async function startAfterTheCheck(server: GodotServer, run: RunReady): Promise<ToolResponse> {
   const { args, project } = run;
-  // Asked of the record as well as of this server, since a run started before a reconnect is unknown here and a
-  // second engine beside it would leave the first held by nothing. Kept so the answer can say it, since a
-  // silently ended run reads as one that died. The editor is asked what it is playing first, as every answer about a run asks.
   await pickUpWhatTheEditorIsPlaying(server, project.value.path);
   await adoptRecordedRuns(server);
-  // The note of a place holds one run, so a start would replace another live server's note there.
   const placeTaken = readRunRecord(project.value.path, undefined, run.asked.savesIn);
   if (placeTaken !== null && anotherServersGameGoing(placeTaken)) {
     return anotherServersGameRefusal(server, placeTaken, true);
   }
   let ended: EndedRun | null = null;
-  // Only a run of this start's own place (same project, same `user://`) is ended. One of another place goes on beside it.
   const before = server.runs.find((one) => isOfPlace(server, one, project.value.path, run.asked.savesIn));
   const going = before !== undefined && (await runStillGoing(server, before));
   if (going) {
@@ -452,26 +423,18 @@ async function startFreshRun(
   ended: EndedRun | null,
 ): Promise<ToolResponse> {
   const { args, project, sceneArgument } = run;
-  // Taken before anything starts, since a game just ended can still be dying with its announcement on disk.
   const alreadyPlaying = new Set(discoverRuntimes().map((endpoint) => endpoint.pid));
-  // Games here before the start that ending the previous run did not take. Read now, since the new game announces too.
   const started = project.value.path;
-  // Less the runs this server holds, which are its own.
   const wereHereFirst = everyRuntimeOfOurs(server, anotherProjectThanOurs(server, started)).filter(
     (one) => !server.runs.some((held) => stillRunning(held) && isTheProcessOf(server, held, one.pid)),
   );
 
-  // The editor when it is there, as its debugger is the only session the debug tools reach. Headless, an environment
-  // or game arguments mean a spawn, since the editor reads `editor/run/main_run_args` only when it opens the
-  // project (measured on 4.7.2). The choice is the debugger or the arguments, not this server's to guess.
   const headless = resolveHeadless(args['headless'], {
     platform: process.platform,
     variables: process.env,
   });
   const runtimeWaitMs = await announceBudget(args, project.value.path, sceneArgument);
   const editorWouldPlay = !headless || editorPlaysHeadless(project.value.file);
-  // A silent run is spawned as one with arguments is: `--audio-driver Dummy` is an engine flag the editor takes none of.
-  // Only a windowed one, since a headless run is silent already.
   const silent = resolveSilent(args['silent']) && !headless;
   const silentOnlyHere = silent && !editorPlaysHeadless(project.value.file);
   const profiled = readBoolean(args, 'profile') === true;
@@ -547,7 +510,6 @@ async function playOrSpawn(server: GodotServer, run: RunPlayed): Promise<ToolRes
       needsItsOwnProcess(asked)
         ? environmentFor({ ...asked, runtimeDirectory: runtimeDirectory() })
         : undefined,
-      // A window on a desktop of its own, unless the caller asked to see it.
       onTheHiddenDesktop ? HIDDEN_DESKTOP : undefined,
       profiled,
       exported === null,
@@ -572,21 +534,14 @@ async function playOrSpawn(server: GodotServer, run: RunPlayed): Promise<ToolRes
 }
 
 function holdTheStart(server: GodotServer, started: GodotProcess, run: RunPlayed): void {
-  // For a game announcing under a number the run's does not have (the Windows console build): the tie falls to freshness.
   started.announcedBefore = run.alreadyPlaying;
   started.bootScene = run.runtimeWaitMs.scene;
   if (run.headless || (run.args['visible'] !== true && process.platform === 'win32')) {
     started.outOfSight = true;
   }
-  // Kept after it exits, since a run that quits on its own is the point of a headless one and dropping it threw its output away.
-  // Whether a run is active is exitCode === null.
   holdRun(server, started);
 }
 
-/**
- * A still-running start, or one ending after the call answered, is left alone: the run note and editor_output say how it ended.
- * The dead one's transcript and profile go, since its run note is replaced.
- */
 async function startedAfterADeath(
   server: GodotServer,
   dead: GodotProcess,
@@ -624,7 +579,6 @@ async function startedAfterADeath(
   return next;
 }
 
-/** A start that died within the wait is started again whole, so the answer names the start that lives. */
 async function runtimeOfTheStart(
   server: GodotServer,
   run: RunPlayed,
@@ -664,7 +618,6 @@ function theEditorPlaysIt(server: GodotServer, run: RunPlayed): boolean {
   );
 }
 
-/** A caller with an editor open who asked for arguments gets a game the editor is not holding, so the debug tools will not answer about it. */
 function spawnedInsteadNote(server: GodotServer, run: RunPlayed): string {
   const { exported, given, flags, asked, otherGodot, editorWouldPlay, silentOnlyHere } = run;
   if (exported !== null) {
@@ -717,16 +670,12 @@ async function spawnedStartAnswer(
     headless,
     profiled,
   } = run;
-  // Not waited for: a release export ships without the runtime addon, and one that keeps it announces its own folder.
   const { started, runtime } =
     exported !== null
       ? { started: first, runtime: undefined }
       : await runtimeOfTheStart(server, run, first, launch);
   const spawnedInstead = spawnedInsteadNote(server, run);
   const endedForThis = endedToStartThis(ended);
-  // A game of this project that was running and this server cannot read. It is not in `ended`, since ending goes
-  // through the sweep that drops these, so it is said here. A game announced for this project that this server did not
-  // start is not replaced by a spawned start, whether unreachable by protocol gap or simply not held.
   const stranded = wereHereFirst.filter((one) => one.pid !== ended?.pid && alive(one.pid));
   const handed = dapHoldingBreakpointsOf(server, project.value.path).breakpointsHeld();
   const alsoRunning = leftRunningNote(stranded, anotherProjectThanOurs(server, project.value.path));
@@ -746,9 +695,7 @@ async function spawnedStartAnswer(
     arguments: cmdArgs,
     argsNote: engineFlagsNote(own),
     framesNote: racingNote(headless, flags),
-    // Named here, since a tail on a reconstructed path that does not exist reads like a run that has not printed yet.
     transcript: started.transcript,
-    // What the game was handed to stop on, so the caller learns it may already be held.
     breakpoints:
       started.keeper === undefined || handed.length === 0
         ? undefined
@@ -756,7 +703,6 @@ async function spawnedStartAnswer(
     profile: profileOnStart(profiled, 'gdharness', runtimeAddonRegistered(project.value.path)),
     refreshedClasses: refreshed,
     ...scanWaitAnswer(scanned),
-    // On macOS the engine reads user:// off HOME, so a run asked to save elsewhere saved where the player does.
     savesNote: asked.savesIn !== undefined && savesStayPut() ? SAVES_NOT_MOVED_NOTE : undefined,
     endedPreviousRun: endedPreviousRun(ended),
     previousRunLeft: previousRunLeft(ended),
@@ -809,7 +755,6 @@ async function bootOnce(
   return { boot: started, hung: hungUp };
 }
 
-/** A project that will not quit is killed and reported as hung rather than waited on. */
 async function checkBoot(
   server: GodotServer,
   godotPath: string,
@@ -842,9 +787,7 @@ async function checkBoot(
 
   const errors = boot.log.count('error');
   const warnings = boot.log.count('warning');
-  // What verbose adds is printed as ordinary lines, read nowhere but here, so keeping only problems would drop it.
   const floor: Severity = engineArgs.includes('--verbose') ? 'info' : 'warning';
-  // Apart from the problems, so a chatty boot never pushes an error out. A check's run is kept nowhere else.
   const ordinary = boot.log.all.filter((entry) => entry.severity === 'info');
   const printed = floor === 'warning' ? foldedRepeats(ordinary).slice(-MOST_PRINTED_LINES) : [];
   const shown = printed.reduce((sum, entry) => sum + (entry.times ?? 1), 0);
@@ -864,7 +807,6 @@ async function checkBoot(
     ...scanWaitAnswer(scanned),
     savesNote: asked.savesIn !== undefined && savesStayPut() ? SAVES_NOT_MOVED_NOTE : undefined,
     printed: printed.length > 0 ? printed : undefined,
-    // Counted, since a list of the newest lines reads as a run that printed only those.
     printedLinesNotShown:
       floor === 'warning' && ordinary.length > shown ? ordinary.length - shown : undefined,
     ...foldedEntriesAnswer(boot.log, floor),

@@ -1,5 +1,3 @@
-/** Spawning a game the server owns, holding it, and keeping its transcript. */
-
 import { closeSync, fstatSync, openSync, readSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -30,7 +28,6 @@ import { noteTheLatestRun, servedBy } from './run-identity.js';
 
 const STREAMS_GRACE_MS = 2_000;
 
-/** Off Windows null. Without [param onDesktop] it runs on the desktop in use with a scratch folder, returned as `ownScratch` to remove. */
 function startedByHelper(
   godotPath: string,
   cmdArgs: string[],
@@ -77,7 +74,6 @@ function startedByHelper(
   }
 }
 
-/** Ended before it began, with the reason in its log, so callers answer it as any failed start. */
 function refusedStart(
   said: string,
 ): SpawnedGame & { readonly settled: Promise<void>; readonly stop: () => void } {
@@ -104,10 +100,6 @@ function refusedStart(
 
 const ENGINE_PID_WAIT_MS = 10;
 
-/**
- * For runs a caller is waiting on. They are held rather than detached on purpose: the answer belongs to the call
- * that asked, and an engine outliving its only reader would never be ended.
- */
 export async function spawnGame(
   server: GodotServer,
   godotPath: string,
@@ -122,8 +114,6 @@ export async function spawnGame(
       throw new Error(`the engine could not be started: ${compiled}`);
     }
   }
-  // In one of the machine's engine slots, given back once the log is whole, so the caller's limit counts the
-  // engine's time and not the wait.
   const held = await slotForCall();
   try {
     const run = spawnHeld(
@@ -175,8 +165,6 @@ function spawnHeld(
   readonly stop: () => void;
   readonly engineFiles?: HelperFiles;
 } {
-  // Through the helper the child is the helper, so ending it would leave the engine running on a desktop
-  // nobody sees. The helper is asked to end the engine instead.
   const { helped, ownScratch } = startedByHelper(godotPath, cmdArgs, env, onDesktop);
   const exitFile = helped?.files.exit;
   const child =
@@ -194,7 +182,6 @@ function spawnHeld(
       helped.stop();
     }
   };
-  // A caller who cancelled is no longer the reader this run is held for, so it ends with the call.
   const cancelled = callSignal();
   if (cancelled !== undefined) {
     const end = (): void => {
@@ -253,8 +240,6 @@ function spawnHeld(
     log.append('stderr', `${err.message}\n`);
     started.exitCode = -1;
   });
-  // The log is whole only once both streams close, which `exit` does not promise: the last lines are the
-  // summary or the boot error. Two seconds past the exit at most, since a child the engine left running holds the pipe.
   const settled = new Promise<void>((resolve) => {
     let open = 2;
     const done = (): void => {
@@ -296,11 +281,6 @@ function spawnHeld(
   });
 }
 
-/**
- * For `editor_run start`: the run keeps going and printing while the server is restarted, which kills an ordinary
- * child. Output goes to a file, since a pipe with no reader fills and blocks the writer, and the file is read by
- * offset by the next server.
- */
 export async function launchKeptGame(
   server: GodotServer,
   godotPath: string,
@@ -315,18 +295,13 @@ export async function launchKeptGame(
   savesIn?: string,
   engineVersion?: string,
 ): Promise<GodotProcess | { error: string; readonly busy?: true }> {
-  // In an engine slot like every engine started for a call. The keeper takes the lock over once it has handed the
-  // pid back and frees it when the run ends. One the keeper never took over names this server, which frees it.
   const slot = await slotForStart(slotWaitMs);
   if ('busy' in slot) {
     return { error: slot.busy, busy: true };
   }
-  // From the slot rather than the call, since the wait to announce is counted from here.
   const startedAt = Date.now();
   const transcript = openTranscript(startedAt);
   closeSync(transcript.fd);
-  // Through a launcher and a keeper, since the harness kills this server's process tree at every reconnect,
-  // however detached. The keeper is the game's parent and writes its record and exit.
   const profile = profiled ? profilePath(transcript.path) : undefined;
   const gameEnv = onTheSlot(
     profiled ? { ...(env ?? process.env), [PROFILE_FROM_START]: '1' } : (env ?? process.env),
@@ -408,7 +383,6 @@ function keeperOfTheLaunch(
     : undefined;
 }
 
-/** By offset, since the file may be written by a process this server did not start, before it was running. */
 export function drainTranscript(game: GodotProcess): void {
   if (game.transcript === null) {
     return;
@@ -417,7 +391,6 @@ export function drainTranscript(game: GodotProcess): void {
   try {
     handle = openSync(game.transcript, 'r');
   } catch {
-    // A missing or swept transcript answers as a run that printed nothing.
     return;
   }
   try {

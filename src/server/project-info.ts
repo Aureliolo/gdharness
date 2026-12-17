@@ -1,5 +1,3 @@
-/** The project_info sections and the project search. */
-
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { ToolResponse } from '../answer-json.js';
@@ -33,7 +31,6 @@ interface Section {
   params: (args: OperationParams, detailed: boolean) => OperationParams;
 }
 
-/** `satisfies` against the schema's list keeps the two agreeing: a section in one and not the other is unreachable or refused. */
 const PROJECT_INFO_SECTIONS: Readonly<Record<string, Section>> = dictionary<Section>({
   autoloads: { operation: 'list_autoloads', params: () => ({}) },
   classes: { operation: 'list_script_classes', params: () => ({}) },
@@ -70,7 +67,6 @@ function classesSectionOf(
 }
 
 function nothingToSearchAt(projectPath: string, relativePath: string): string {
-  // The folders inside the deepest part of the path that is a folder, so a typo names something near it.
   const parts = relativePath.split('/').filter((part) => part !== '');
   let kept = parts.length - 1;
   while (kept > 0 && !isDirectory(join(projectPath, ...parts.slice(0, kept)))) {
@@ -96,10 +92,8 @@ function sectionParamsOf(
   };
 }
 
-/** A section that fails says so without hiding the rest. */
 export async function handleProjectInfo(server: GodotServer, args: OperationParams): Promise<ToolResponse> {
   const include = readStringArray(args, 'include') ?? [];
-  // Read by the validation section alone, so without it they would change nothing.
   const forValidation = ['preset', 'detail'].filter((name) => args[name] !== undefined);
   if (forValidation.length > 0 && !include.includes('validation')) {
     return server.createErrorResponse(
@@ -157,8 +151,6 @@ async function projectInfoSections(
   };
 
   const detailed = args['detail'] === 'full';
-  // Both sections judge the scripts, and an engine stops reading at the first script that fails, so
-  // they are compiled once for both.
   const compiledScripts =
     include.includes('health') || include.includes('validation')
       ? await compiledForProjectInfo(server, project.value.path)
@@ -223,7 +215,6 @@ export function handleSearchProject(server: GodotServer, args: OperationParams):
   if (!project.ok) {
     return project.response;
   }
-  // Each line is searched on its own, so a query spanning two could never match.
   if (/[\r\n]/.test(readString(args, 'query') ?? '')) {
     return server.createErrorResponse(
       'query holds a line break, and project_search matches one line at a time: search for one of its lines.',

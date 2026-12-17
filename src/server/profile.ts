@@ -1,5 +1,3 @@
-/** Profiling a played game. */
-
 import { readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { ToolResponse } from '../answer-json.js';
@@ -42,16 +40,11 @@ import { runStillGoing } from './run-polling.js';
 
 const PROFILE_FUNCTIONS = 30;
 
-/** Registered rather than on disk: the addon's files can be there with nothing bringing it up. */
 export function runtimeAddonRegistered(projectPath: string): boolean {
   const registered = inspectProject(projectPath);
   return registered.runtimeAutoloadPath !== null || registered.runtimeLoaderAutoload !== null;
 }
 
-/**
- * Said on the start because nothing else is until `editor_run profile` answers, so a caller can
- * tell an armed profiler from an argument that went unread.
- */
 export function profileOnStart(profiled: boolean, through: 'gdharness' | 'editor', runtimeAddon: boolean) {
   if (!profiled) {
     return undefined;
@@ -75,7 +68,6 @@ interface ProfileReading {
   readonly running: boolean;
   readonly totals: ProfileTotals | null;
   readonly coveredMs: number;
-  /** Null when the project is no longer there to say. */
   readonly runtimeAddon: boolean | null;
   readonly sourceOf?: SourceOf;
   readonly callersOf?: { readonly name: string; readonly scripts: () => Iterable<readonly [string, string]> };
@@ -108,7 +100,6 @@ const PROPERTY_PLACES =
 const CALLERS_FOUND_BY_NAME =
   "Found by name in the project's scripts, since the engine's profiler counts calls and time per function and records nothing about who made them: a method of the same name on another class is listed too, unless one class was asked about and the engine would send the use to another class's own function of that name, read off the class it is written in, a class named before the dot or a class variable typed as one. A receiver named like a local anywhere in its script is kept. Each place carries the profile's numbers for the function it is written in.";
 
-/** Null for a path that is not a file inside the project: missing, inside a scene (`::`), or outside it. */
 export function projectSourceOf(projectPath: string): SourceOf {
   const read = new Map<string, string | null>();
   return (script) => {
@@ -119,7 +110,6 @@ export function projectSourceOf(projectPath: string): SourceOf {
         try {
           source = readFileSync(inside.absolutePath, 'utf8');
         } catch {
-          // Missing or unreadable: the row keeps the name the engine gave it.
         }
       }
       read.set(script, source);
@@ -128,10 +118,6 @@ export function projectSourceOf(projectPath: string): SourceOf {
   };
 }
 
-/**
- * Every way of holding less than the whole run is said, because a short table reads as a run that
- * spent its time in those functions.
- */
 export function profileAnswer(reading: ProfileReading, limit: number): Record<string, unknown> {
   const { totals } = reading;
   if (totals === null) {
@@ -207,7 +193,6 @@ function profileRunStateNotes(
       `The engine's totals arrived while the game is still running, which it sends only when the profiler is switched off, so ${reading.through === 'editor' ? "the editor's Profiler tab or the game itself, through EngineDebugger," : 'the game itself, through EngineDebugger,'} switched it off before the game ended. They cover the run up to then and nothing after.`,
     );
   } else if (totals.complete) {
-    // Nothing to add: these are the engine's own totals since the profiler went on.
   } else if (reading.running && totals.frames === 0) {
     notes.push(
       `The profiler is on and the game has not finished its first frame yet: a frame is sent as it ends, so a scene doing its work in _ready shows nothing until that returns, and the engine's own totals arrive when the game quits.${addonNote}`,
@@ -231,7 +216,6 @@ function endedProfileNote(reading: ProfileReading, totals: ProfileTotals, totals
 
 function profileFrameNotes(reading: ProfileReading, totals: ProfileTotals): string[] {
   const notes: string[] = [];
-  // The engine numbers frames from 0, so a first frame above that means the profile missed the start.
   const unprofiled = totals.firstFrame ?? 0;
   if (reading.through === 'gdharness' && unprofiled > 0) {
     notes.push(
@@ -349,12 +333,7 @@ function unnamedFunctionNotes(totals: ProfileTotals): string[] {
 
 function totalCappedNotes(totals: ProfileTotals, most: number, why: string): string[] {
   const notes: string[] = [];
-  // The engine sends totals busiest first (measured on 4.7.2) and lists every compiled function, so when the
-  // last one kept took no measurable time, nothing left out took any: no time is missing, only the
-  // calls of functions too quick for the clock.
   const leastKept = Math.min(...Object.values(totals.functions).map((one) => one.totalSeconds));
-  // Counted, since never-run functions tie with too-quick ones and the engine's order among them decides
-  // how many of each are kept. That differs by platform.
   const unrun = Object.values(totals.functions).filter((one) => one.calls === 0).length;
   notes.push(
     leastKept > 0
@@ -423,10 +402,6 @@ function callersAnswer(totals: ProfileTotals, asked: NonNullable<ProfileReading[
   };
 }
 
-/**
- * A run this server started with profile: true is profiled by its keeper, which writes a file the
- * run's record names. A run the editor plays is profiled by the addon through the editor's session.
- */
 export async function handleRunProfile(server: GodotServer, args: OperationParams): Promise<ToolResponse> {
   await pickUpWhatTheEditorIsPlaying(server, readNonEmptyString(args, 'projectPath'));
   const picked = await currentRun(server, runCallOf(args));
@@ -455,7 +430,6 @@ export async function handleRunProfile(server: GodotServer, args: OperationParam
   };
   const going = await runStillGoing(server, run);
   const projectPath = run.projectPath;
-  // The profile outlives its project: a removed worktree leaves the run's note and profile behind.
   const projectGone = projectPath !== null && !isGodotProject(projectPath);
   if (projectGone && callersName !== undefined) {
     return server.createErrorResponse(
@@ -556,7 +530,6 @@ async function profileOfThePlayedGame(
   );
 }
 
-/** A game that is over cannot be profiled from its start any more. */
 async function switchTheEditorsProfilerOn(
   server: GodotServer,
   projectPath: string | null,
@@ -580,8 +553,6 @@ async function switchTheEditorsProfilerOn(
       ['Ask again in a moment, once the game is up'],
     );
   }
-  // Answered once the first profiled frame arrives, not once the switch is sent: the game applies it at
-  // its next poll, so answering at once let the first calls go uncounted.
   const on = await firstProfiledFrame(server);
   const unmarked =
     asked.mark || asked.since
@@ -630,7 +601,6 @@ function playedTotals(held: OperationParams): ProfileTotals {
   };
 }
 
-/** Since is read first, so one call with both answers for the span just ended and starts the next. */
 async function profileReply(
   server: GodotServer,
   run: GodotProcess,

@@ -1,5 +1,3 @@
-/** Choosing which held run a call means and saying when there is none. */
-
 import type { ToolResponse } from '../answer-json.js';
 import { MAIN_SCENE } from '../boot-note.js';
 import type { GodotProcess } from '../godot-process.js';
@@ -12,19 +10,11 @@ export class CheckState {
   lastCheckAt: number | null = null;
 }
 
-/**
- * Asked before every answer about a run, since a reconnect is invisible from here and the only
- * sign of a run is the record the previous server left.
- */
 export async function currentRun(server: GodotServer, call: RunCall = {}): Promise<RunPick> {
   await adoptRecordedRuns(server);
   return pickRun(server, call);
 }
 
-/**
- * The run whose process the call names by pid, else the only run going, else a refusal listing them.
- * A call naming a project picks among that folder's runs. With none going, the newest held is meant.
- */
 export function pickRun(server: GodotServer, call: RunCall = {}): RunPick {
   if (call.pid !== undefined) {
     return { run: server.runs.findLast((one) => isTheProcessOf(server, one, call.pid)) ?? null };

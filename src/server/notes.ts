@@ -1,5 +1,3 @@
-/** Notes a tool answer carries, read from the state of the server. */
-
 import { configDisagrees } from '../config-pin.js';
 import type { RuntimeEndpoint } from '../runtime-client.js';
 import type { GodotServer } from '../server.js';
@@ -16,7 +14,6 @@ export function nonEmpty<T extends Record<string, readonly unknown[]>>(lists: T)
   return kept;
 }
 
-/** Read from disk, so it is true whether or not an editor is open. */
 export function projectHasMovedOn(server: GodotServer): string | null {
   if (server.ownProject === null) {
     return null;
