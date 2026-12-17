@@ -37,8 +37,6 @@ func add_animation_track(args: Dictionary) -> Dictionary:
 	if not keyed[0]:
 		return { "ok": false, "error": keyed[1] }
 
-	# Asked of the player, which knows every library: looking only in the default one refused
-	# "moves/walk" as missing.
 	var opened: Array = _animation_at(scene_path, player_node_path, animation_name)
 	var scene: GdhSceneFile = opened[0]
 	if opened[1] == null:
@@ -108,8 +106,6 @@ static func _missing_track_argument(
 		return "Missing animationName"
 	if track.is_empty():
 		return "Missing track"
-	# The schema leaves keyframes out of what track requires, since remove_track finds a track
-	# without them.
 	if not track.has("keyframes"):
 		return "Missing track.keyframes"
 	return ""
@@ -117,7 +113,6 @@ static func _missing_track_argument(
 
 static func _split_node_path(track: Dictionary) -> Array:
 	var target_path: String = str(track.get("nodePath", ""))
-	# Godot writes a property track's path as "Sprite2D:position", the node and then the property.
 	var colon: int = target_path.find(":")
 	if colon >= 0:
 		var after: String = target_path.substr(colon + 1)
@@ -179,7 +174,6 @@ static func _track_answer(
 		answer["keysAdded"] = keyframes.size() - replaced.size()
 	if built[2] != null:
 		answer["methodFound"] = built[2]
-		# Written all the same, as a missing method is: the method may be changed next.
 		if built[2]:
 			answer["argumentsFit"] = str(built[4]).is_empty()
 	if not str(built[4]).is_empty():
@@ -187,8 +181,6 @@ static func _track_answer(
 	return answer
 
 
-## Only the keys this call wrote: one left past the end by an earlier call would be named again on
-## every later one.
 static func _written_past_the_end(
 	anim: Animation, track_idx: int, keyframes: Array
 ) -> PackedStringArray:
@@ -202,8 +194,6 @@ static func _written_past_the_end(
 	return written
 
 
-## Keys go into the track the animation already has for that path, as the editor does: two tracks
-## for one path both play.
 func _add_track(
 	player: AnimationPlayer,
 	anim: Animation,
@@ -264,7 +254,6 @@ func _plan_property(
 	if prop_name.is_empty():
 		plan.refusal = "track.property is required for property track"
 		return
-	# The server has refused any name but these.
 	var named: Variant = GdhAnimationReads.UPDATE_MODE_NAMES.find_key(str(track.get("update", "")))
 	if named != null:
 		plan.update = GdhRead.as_int(named)
@@ -307,7 +296,6 @@ func _plan_method(
 			plan.misfit = _key_misfit(target, method_name, arguments, index)
 	plan.method_found = target.has_method(method_name)
 	plan.kind = Animation.TYPE_METHOD
-	# A method key is called at its time and never blended, so neither has anything to set.
 	for blending: String in ["interpolation", "loopWrap"]:
 		if track.has(blending):
 			plan.refusal = (
@@ -316,8 +304,6 @@ func _plan_method(
 			return
 
 
-## Checked before any key goes in, since track_insert_key replaces a key at the same time without a
-## word.
 func _replaced_keys(
 	anim: Animation, track_idx: int, path: NodePath, keyframes: Array, replacing: bool
 ) -> Array:
@@ -341,9 +327,7 @@ func _replaced_keys(
 				),
 				replaced,
 			]
-		# A method key's value is its call, {"method": ..., "args": [...]}. The time is as
-		# asked: the key's own, read back from a scene's 32-bit times, puts 0.1 at
-		# 0.100000001490116.
+		# The time is as asked: reading 32-bit times back from a scene puts 0.1 at 0.100000001490116.
 		(
 			replaced
 			.append(
@@ -376,8 +360,6 @@ func _insert_keys(
 	return ""
 
 
-## As the RESET animation's track for the path if there is one, otherwise discrete unless the editor
-## blends the type, so a bool or an int changes at its key.
 static func _as_the_editor_makes(
 	anim: Animation, index: int, player: AnimationPlayer, target: Node
 ) -> void:
@@ -403,8 +385,7 @@ static func _as_the_editor_makes(
 
 
 static func _declared_type(target: Node, path: NodePath) -> int:
-	# Node.get_node_and_resource takes a resource's parameter, as material:shader_parameter/flash,
-	# into the resource it reached and leaves nothing over, so the float read as no type.
+	# Node.get_node_and_resource takes a resource's parameter into the resource and leaves nothing over.
 	var count: int = path.get_subname_count()
 	if target == null or count == 0:
 		return TYPE_NIL
@@ -425,8 +406,6 @@ static func _not_added(why: String) -> Array:
 	return [-1, why, null, false, "", []]
 
 
-## Arguments arrive as untyped values, so a whole number is fitted to a parameter declaring int or
-## float alone: step(by: int) with 3 is saved as 3.
 static func _fitted(target: Node, method: String, arguments: Array) -> Array:
 	var parameters: Array = []
 	for info: Dictionary in target.get_method_list():
@@ -453,8 +432,6 @@ static func _fitted(target: Node, method: String, arguments: Array) -> Array:
 	return fitted
 
 
-## Only what fails every time is named: a wrong argument count, or an object where the method takes
-## a value or the reverse.
 static func _key_misfit(target: Node, method: String, arguments: Array, index: int) -> String:
 	var taken: Dictionary = {}
 	for info: Dictionary in target.get_method_list():
@@ -578,7 +555,6 @@ static func _removed_track(shape: Array, method: String) -> Dictionary:
 	return removed
 
 
-## Every track of that shape goes, since two for one path both play.
 func remove_animation_track(args: Dictionary) -> Dictionary:
 	var scene_path: String = GdhSceneFile.res_path(str(args.get("scenePath", "")))
 	var player_node_path: String = str(args.get("playerNodePath", "."))
@@ -745,7 +721,6 @@ static func _track_shape(anim: Animation, index: int) -> Array:
 	]
 
 
-## Each needs its own time: one without would go in at 0 and replace the next such key.
 func _keyframes(track: Dictionary) -> Array:
 	var given: Variant = track.get("keyframes", [])
 	if not given is Array:
@@ -769,7 +744,6 @@ func _keyframes(track: Dictionary) -> Array:
 	return [true, keyframes]
 
 
-## Read without it, "10" keyed on Label.text would be a number.
 func _key_values(target: Node, prop_name: String, keyframes: Array) -> Array:
 	var base: String = prop_name.get_slice(":", 0)
 	var declared: Dictionary = _properties.declaration(target, base)
@@ -780,7 +754,6 @@ func _key_values(target: Node, prop_name: String, keyframes: Array) -> Array:
 		var keyframe: Dictionary = keyframes[index]
 		var raw: Variant = keyframe.get("value")
 		if base != prop_name:
-			# A subname such as position:x keys one component, which is a number.
 			var component: Variant = _properties.parse(raw, TYPE_FLOAT)
 			if not component is float:
 				return [

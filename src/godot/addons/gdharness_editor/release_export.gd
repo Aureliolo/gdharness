@@ -1,7 +1,5 @@
 @tool
 extends EditorExportPlugin
-## Leaves gdharness out of a release export. A debug export keeps it, since the runtime serves a
-## debug build.
 
 const LOADER: String = "res://gdharness/loader.gd"
 const LEFT_OUT: Array[String] = [
@@ -17,8 +15,7 @@ var _orders: Dictionary[String, int] = {}
 var _release: bool = false
 
 
-## Before "GDScript", by which the export orders its plugins: a file stops at the first that skips
-## or replaces it, and that one turns every script into tokens, so a later skip leaves them in.
+# Before "GDScript": the export stops at the first plugin that skips a file, and that one tokenises every script.
 func _get_name() -> String:
 	return "GDHarness"
 
@@ -31,8 +28,7 @@ func _export_begin(
 	_orders.clear()
 	if not _release:
 		return
-	# The export writes project.binary from the settings as they stand once this returns, and the
-	# editor saves project.godot only for an edit made in its settings dialog.
+	# The export writes project.binary from the settings as they stand, and the editor saves project.godot only from its dialog.
 	for property: Dictionary in ProjectSettings.get_property_list():
 		var setting: String = property["name"]
 		if not setting.begins_with("autoload/"):

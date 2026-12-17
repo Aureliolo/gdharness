@@ -1,7 +1,5 @@
 @tool
 extends Node
-## Preloaded rather than looked up at runtime, so a missing module fails to parse instead of leaving
-## a command silently unanswered.
 
 const GdhSceneFile = preload("scene_file.gd")
 const GdhShownScene = preload("shown_scene.gd")
@@ -133,7 +131,6 @@ func _init_tools() -> void:
 		"global_classes": [_class_tools, "global_classes"],
 		"reload_script": [_class_tools, "reload_script"],
 		"scripts_behind": [_class_tools, "scripts_behind"],
-		# Settings, for a caller that asked the editor rather than the file on disk
 		"get_project_setting": [_settings_tools, "get_project_setting"],
 		"adopt_project_settings": [_settings_tools, "adopt_project_settings"],
 		"adopt_audio_bus_layout": [_settings_tools, "adopt_audio_bus_layout"],
@@ -187,7 +184,6 @@ func execute_tool(tool_name: String, args: Dictionary) -> Dictionary:
 		return { "ok": false, "error": "Tool method not found: %s.%s" % [node.name, method] }
 
 	GdhSceneFile.clear_call_notes()
-	# Awaited for the tools that give the editor frames.
 	var result: Variant = await node.call(method, args)
 	if result is Dictionary:
 		var answered: Dictionary = result
