@@ -41,10 +41,7 @@ import { reservePort, ServerProcess } from '../support/server.js';
 import { leftInSlots, slotCountForEngines } from '../support/slots.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * A wait answers once the game has printed a crash report, though its process lives on. Windows
- * holds a crashed engine while it reports it, so the game here prints a report and keeps running.
- */
+// Windows holds a crashed engine while it reports it, so the game prints a report and keeps running.
 export async function testAWaitAnswersOnceTheGameHasCrashed(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -111,10 +108,6 @@ export async function testAWaitAnswersOnceTheGameHasCrashed(): Promise<void> {
   }
 }
 
-/**
- * The flags reach the engine. A leaked object tells them apart, since the engine names the leaked
- * instance only when verbose.
- */
 export async function testEngineFlagsReachTheEngine(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -146,7 +139,6 @@ export async function testEngineFlagsReachTheEngine(): Promise<void> {
         .join('\n');
     await withStdioServer(
       async (call) => {
-        // A started run is read back whole, prints included, so verbosity shows in the same answer.
         const run = async (asked: Record<string, unknown>): Promise<{ started: unknown; said: string }> => {
           const started: unknown = JSON.parse(
             await call(
@@ -179,8 +171,6 @@ export async function testEngineFlagsReachTheEngine(): Promise<void> {
         assert.match(verbose.said, /Leaked instance: Object/, 'given as an engine flag, it is read');
         assert.equal(get(verbose.started, 'argsNote'), undefined, JSON.stringify(verbose.started));
 
-        // A check's answer keeps only the problems, except for a verbose run, whose additions are
-        // ordinary lines.
         const check = async (asked: Record<string, unknown>): Promise<unknown> =>
           JSON.parse(
             await call(
@@ -204,7 +194,6 @@ export async function testEngineFlagsReachTheEngine(): Promise<void> {
         );
         assert.equal(get(verboseCheck, 'booted'), true, JSON.stringify(verboseCheck));
         assert.equal(get(verboseCheck, 'argsNote'), undefined, JSON.stringify(verboseCheck));
-        // The command line the check ran, so a caller sees where each flag went.
         const ran = asArray(get(verboseCheck, 'arguments')).map(text);
         assert.deepEqual(
           ran.slice(ran.indexOf('--quit-after')),
@@ -230,10 +219,6 @@ export async function testEngineFlagsReachTheEngine(): Promise<void> {
   }
 }
 
-/**
- * A played run whose errors reach nothing here gives no verdict on them: the editor's debugger relays
- * what a game prints, not what it reports, so with no runtime report `clean` stays out of the answer.
- */
 export async function testAPlayedRunWithNoReportGivesNoVerdict(): Promise<void> {
   let playing = false;
   await withAPlayingEditor(
@@ -297,7 +282,6 @@ export async function testAPlayedRunWithNoReportGivesNoVerdict(): Promise<void> 
   );
 }
 
-/** A play waits a minute at most for a slot, and asks the editor to play nothing when none comes free. */
 export async function testAPlayOnAFullMachineAnswersInsideItsWait(): Promise<void> {
   const slots = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-played-busy-'));
   const taken = tryOsLock(join(slots, '0.held'));
@@ -310,7 +294,6 @@ export async function testAPlayOnAFullMachineAnswersInsideItsWait(): Promise<voi
         return { ok: true };
       },
       async ({ start }) => {
-        // Shorter than the minute a start waits for a slot, which is the wait it gets.
         const { answer, waitedMs } = await start(45_000);
         const refused = text(get(answer, 'refused'));
         assert.ok(
@@ -452,7 +435,6 @@ export async function testAPlayedGameIsToldFromItsWorkers(): Promise<void> {
               return { ok: true, playing: true, scenePath: 'res://main.tscn', debugPort: adapter };
             }
             if (tool === 'stop_playing') {
-              // Ended by the stop, as a real editor's game is, so the stop does not wait it out.
               const was = playing;
               playing = false;
               held.game?.kill();
@@ -549,11 +531,6 @@ function announcementOfAGameAndItsWorker(
   };
 }
 
-/**
- * A start through the editor does not sit out its announce budget on a game that died on boot.
- * The first start is the positive: while the editor says it is playing, the wait runs its budget out.
- * A scripted adapter stands in, since the test is which source the wait reads.
- */
 export async function testAPlayedStartStopsWaitingForAGameThatIsOver(): Promise<void> {
   let playing = false;
   let diesOnBoot = false;
@@ -562,7 +539,6 @@ export async function testAPlayedStartStopsWaitingForAGameThatIsOver(): Promise<
     ({ adapter }) =>
       (tool) => {
         if (tool === 'play_scene') {
-          // Answered as the editor answers, with the game just spawned.
           playing = !diesOnBoot;
           return { ok: true, playing: true, scenePath: 'res://main.tscn', debugPort: adapter };
         }
@@ -577,8 +553,6 @@ export async function testAPlayedStartStopsWaitingForAGameThatIsOver(): Promise<
         return { ok: true };
       },
     async ({ server, start }) => {
-      // The editor plays a game this server has never heard of, as after a reconnect. A start ends it
-      // and says so, since a played run that announced no runtime has no number of any kind.
       playing = true;
       const going = await start(1_500);
       assert.equal(get(going.answer, 'through'), 'editor', JSON.stringify(going.answer));
@@ -622,7 +596,6 @@ export async function testAPlayedStartStopsWaitingForAGameThatIsOver(): Promise<
         /no longer running/,
         JSON.stringify(over.answer),
       );
-      // Printed on every run, so a slow one can be read against the passing ones.
       console.log(`played start over: the start answered after ${over.waitedMs}ms`);
       for (const line of server.stderr.split('\n')) {
         if (
@@ -637,15 +610,12 @@ export async function testAPlayedStartStopsWaitingForAGameThatIsOver(): Promise<
         over.waitedMs < 5_000,
         `and the answer does not wait out the budget: ${over.waitedMs}ms of 10000\nthe server said:\n${server.stderr.slice(-4000)}`,
       );
-      // Two plays through one adapter connection, asking who holds its port once: the answer cannot
-      // change while the connection lasts, and asking starts a process.
       assert.equal(
         server.stderr.split('\n').filter((line) => line.includes('Asked who holds debug adapter port'))
           .length,
         1,
         `the port's holder is asked once per connection:\n${server.stderr.slice(-4000)}`,
       );
-      // With an adapter that answers everything, so the refusal can only come from the editor's word.
       const stack =
         textOf(await server.request('tools/call', { name: 'debug_state', arguments: { op: 'stack' } })) ?? '';
       assert.match(
@@ -653,7 +623,6 @@ export async function testAPlayedStartStopsWaitingForAGameThatIsOver(): Promise<
         /The last run has already ended, so there is no debug session/,
         `a stack read on the run that died is refused as a run that is over: ${stack}`,
       );
-      // Its output says it ended before it announced, with its code left with the editor.
       const output = parseTextContent(
         await server.request('tools/call', { name: 'editor_output', arguments: {} }),
       );
@@ -663,7 +632,6 @@ export async function testAPlayedStartStopsWaitingForAGameThatIsOver(): Promise<
         /The editor stopped playing this run before its game announced a runtime, so the game ended while it was starting or was closed in the editor\./,
         `the output says the game went while it was starting: ${JSON.stringify(output)}`,
       );
-      // A start after a game that died ends nothing and says nothing about ending one.
       const afterOver = await start(1_500);
       assert.equal(get(afterOver.answer, 'through'), 'editor', JSON.stringify(afterOver.answer));
       assert.equal(stops, 2, 'a start after a game that died has nothing to have the editor stop');
@@ -676,16 +644,10 @@ export async function testAPlayedStartStopsWaitingForAGameThatIsOver(): Promise<
   );
 }
 
-/**
- * The announce wait is not held up by an editor slow to say whether it is playing. The editor here
- * holds `playing_status` after the play, and the game announces while that question is still open.
- * Both lengths are read from the server's clock and the file's timestamp, so a stall here moves neither.
- */
 export async function testTheAnnounceWaitIsNotHeldByASlowEditor(): Promise<void> {
   const answersBeforeThePlayAfterMs = 700;
   const announcesAfterTheAskMs = 100;
   const holdsAfterThePlayForMs = 3_000;
-  // Fifty-millisecond looks find an announcement within a look or two. Slower ones do not.
   const findsWithinMs = 400;
   const asksWithinMs = 400;
   let playedAt = 0;
@@ -717,7 +679,6 @@ export async function testTheAnnounceWaitIsNotHeldByASlowEditor(): Promise<void>
           }
           if (askedAfterThePlayAt === 0 && endSaidAt === 0) {
             askedAfterThePlayAt = Date.now();
-            // From a live process: a dead one is swept by the reader.
             announcing = setTimeout(() => {
               writeFileSync(
                 join(runtimeDir, `runtime-${game.pid}.json`),
@@ -757,10 +718,8 @@ export async function testTheAnnounceWaitIsNotHeldByASlowEditor(): Promise<void>
       });
       startReturned = true;
       release();
-      // The lines from the play on, since a question before it is answered against the same patience.
       const lines = server.stderr.split('\n').map((line) => line.trim());
       const played = lines.findIndex((line) => line.includes('Tool play_scene'));
-      // Printed on every run, so a slow one can be read against the passing ones.
       const account = lines
         .slice(Math.max(played, 0))
         .filter((line) =>
@@ -808,7 +767,6 @@ export async function testTheAnnounceWaitIsNotHeldByASlowEditor(): Promise<void>
       );
       assert.ok(writtenAt > 0 && announcedAt > 0, `the announcement should have been written: ${moments}`);
       const foundMs = Math.round(Number(waited[4]) - announcedAt);
-      // A file's modification time can run about a millisecond ahead of Date.now on the same machine.
       assert.ok(
         foundMs >= -5,
         `the wait should end after the write: ${String(foundMs)}ms; ${moments}; ${told}`,
@@ -831,10 +789,6 @@ export async function testTheAnnounceWaitIsNotHeldByASlowEditor(): Promise<void>
   });
 }
 
-/**
- * A live process for a game the fake editor plays, which [method end] ends. A played game's slot
- * is handed to the pid that announces, so announcing under this process would hold it.
- */
 function aPlayedStandIn(): { readonly pid: number; readonly end: () => void } {
   const game = spawnHidden(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
   assert.ok(typeof game.pid === 'number', 'the fixture needs a live game to announce');
@@ -846,10 +800,6 @@ function aPlayedStandIn(): { readonly pid: number; readonly end: () => void } {
   };
 }
 
-/**
- * The arithmetic of a sized wait: half as long again as the last boot, within the usual budget and a
- * minute. The note names the boot it was sized to, and a missing or rubbish note reads as none.
- */
 export function testTheWaitSizedToABootIsSaid(): void {
   assert.equal(waitSizedTo(null), ANNOUNCE_BUDGET_MS, 'no boot known is the usual budget');
   assert.equal(waitSizedTo(1_000), ANNOUNCE_BUDGET_MS, 'a quick boot is still given the usual');
@@ -870,8 +820,6 @@ export function testTheWaitSizedToABootIsSaid(): void {
     /within 12300ms, half as long again as the 8200ms the slowest of its last boots took, and the game is still running/,
     `the note names the boot the wait was sized to: ${JSON.stringify(said)}`,
   );
-  // A boot the ceiling cut short is named as the ceiling and given whole, so a caller can size their
-  // own runtimeWaitMs to it.
   const capped = runtimeVerdict(null, {
     addon: true,
     budgetMs: LONGEST_SIZED_WAIT_MS,
@@ -888,7 +836,6 @@ export function testTheWaitSizedToABootIsSaid(): void {
     ),
     `a capped wait is named as the ceiling, not as half as long again: ${JSON.stringify(capped)}`,
   );
-  // A boot whose half as long again is the ceiling exactly is both, and is said the usual way.
   const exact = runtimeVerdict(null, {
     addon: true,
     budgetMs: LONGEST_SIZED_WAIT_MS,
@@ -930,7 +877,6 @@ export function testTheWaitSizedToABootIsSaid(): void {
       [8_200, 900, null],
       'each scene its own, a second written beside the first',
     );
-    // The slowest of the last five: one quiet boot does not undo a busy one, and the oldest goes.
     writeBootNote(project, MAIN_SCENE, 20_100);
     writeBootNote(project, MAIN_SCENE, 11_600);
     assert.equal(readBootNote(project, MAIN_SCENE), 20_100, 'a quiet boot after a busy one');
@@ -955,11 +901,6 @@ export function testTheWaitSizedToABootIsSaid(): void {
   }
 }
 
-/**
- * The wait a start gives its game is sized to how long the project's last game took to announce,
- * noted per scene in the project's `.godot`. The second start names no wait and is given 9.75 s for a
- * game announcing at 6.5 s. Another scene is given the usual wait and noted under its own name.
- */
 export async function testTheWaitIsSizedToTheLastBoot(): Promise<void> {
   let announcesAfterMs = 6_500;
   const games: ChildProcess[] = [];
@@ -970,8 +911,6 @@ export async function testTheWaitIsSizedToTheLastBoot(): Promise<void> {
     return game.pid;
   };
   let playing = false;
-  // When the stand-in took the play and when its announcement was written, since a loaded runner
-  // fires timers late.
   let playedAt = 0;
   let announcedAt = 0;
   try {
@@ -1029,7 +968,6 @@ export async function testTheWaitIsSizedToTheLastBoot(): Promise<void> {
           );
         const stop = (): Promise<unknown> =>
           server.request('tools/call', { name: 'editor_run', arguments: { op: 'stop' } }, 60_000);
-        // The status call ties a run to the game that announced after the wait, and writes the note.
         const tieTheLast = async (): Promise<void> => {
           const pid = games.at(-1)?.pid;
           assert.ok(
@@ -1039,7 +977,6 @@ export async function testTheWaitIsSizedToTheLastBoot(): Promise<void> {
             ),
             'the game announces',
           );
-          // Tied well after the announcement, so a note read from the tie would be too long.
           await delay(2_000);
           const seen = parseTextContent(
             await server.request('tools/call', { name: 'editor_status', arguments: {} }, 60_000),
@@ -1051,7 +988,6 @@ export async function testTheWaitIsSizedToTheLastBoot(): Promise<void> {
           );
         };
         const notedFor = (scene: string): number | null => readBootNote(project, scene);
-        // The run starts once the play is answered, so the note is at most the time from play to write.
         const fromThePlay = (took: number): boolean =>
           took <= announcedAt - playedAt + 100 && took >= announcedAt - playedAt - 1_500;
 
@@ -1075,7 +1011,6 @@ export async function testTheWaitIsSizedToTheLastBoot(): Promise<void> {
         );
         await stop();
 
-        // The second start names no wait, so it is given what the last boot says it needs.
         const began = Date.now();
         const second = await startWith({});
         const waitedMs = Date.now() - began;
@@ -1088,8 +1023,6 @@ export async function testTheWaitIsSizedToTheLastBoot(): Promise<void> {
         console.log(`sized wait: the second start found the game after ${waitedMs}ms`);
         await stop();
 
-        // Another scene's first start has nothing noted, so it waits the usual 5 s and misses a game at 7 s.
-        // Its boot is then noted under its own name.
         announcesAfterMs = 7_000;
         const mainBefore = notedFor(MAIN_SCENE);
         const other = await startWith({ scene: 'other.tscn' });
@@ -1119,11 +1052,6 @@ function killTheGames(games: readonly ChildProcess[]): void {
   }
 }
 
-/**
- * A play the editor has not started yet is not a game that has gone. Until the editor has reported the
- * run playing once, its "not playing" is the play on its way, and the start keeps waiting. Once it
- * reported playing and then not, the answer is "gone" at once.
- */
 export async function testAPlayTheEditorHasNotStartedIsNotAGameThatHasGone(): Promise<void> {
   const startsPlayingAfterMs = 600;
   let playedAt = 0;
@@ -1179,10 +1107,6 @@ export async function testAPlayTheEditorHasNotStartedIsNotAGameThatHasGone(): Pr
   });
 }
 
-/**
- * A cancelled editor_run wait stops waiting and leaves the run alone. The editor's answers are counted,
- * so the wait is seen asking before the cancel and not after. editor_output still answers about the run.
- */
 export async function testACancelledWaitStopsAskingTheEditor(): Promise<void> {
   let asked = 0;
   await withAPlayingEditor(
@@ -1223,20 +1147,13 @@ export async function testACancelledWaitStopsAskingTheEditor(): Promise<void> {
   );
 }
 
-/**
- * A game that announces after the start's wait is tied to its run when it does. The cpu reading is
- * absent with a note until then and a number after, from a real process.
- */
 export async function testALateAnnouncementIsTiedToThePlayedRun(): Promise<void> {
-  // A game of its own for the run to be tied to, ended by the editor's stop as a real one's is.
   const played: { game: ChildProcess | null } = { game: null };
   let gamePid = 0;
   try {
     await withAPlayingEditor(
       ({ adapter }) =>
         (tool) => {
-          // The announcement is written from the body once the untied reading is taken, not on a timer, which
-          // a loaded runner can outrun.
           if (tool === 'play_scene') {
             played.game = spawnHidden(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
               stdio: 'ignore',
@@ -1298,8 +1215,6 @@ export async function testALateAnnouncementIsTiedToThePlayedRun(): Promise<void>
           gamePid,
           `once the game has announced, the run is named by that number: ${JSON.stringify(tied)}`,
         );
-        // Asked by it. The reading is best effort (a PowerShell start on Windows can be slow), so the test
-        // holds that the question reached that process: a number, or the note that it would not answer.
         const cpuSeconds = get(tied, 'cpuSeconds');
         assert.ok(
           (typeof cpuSeconds === 'number' && cpuSeconds >= 0) ||
@@ -1307,7 +1222,6 @@ export async function testALateAnnouncementIsTiedToThePlayedRun(): Promise<void>
           `and asked by it: ${JSON.stringify(tied)}`,
         );
 
-        // The stop names the same number, since a played run has no pid here.
         const stopped = parseTextContent(
           await server.request('tools/call', { name: 'editor_run', arguments: { op: 'stop' } }, 60_000),
         );
@@ -1325,11 +1239,6 @@ export async function testALateAnnouncementIsTiedToThePlayedRun(): Promise<void>
   }
 }
 
-/**
- * The editor's game is told apart from another game of the same project announced beside it, by the
- * editor id its addon puts in the environment. Two rounds, since the tie is made in the start's wait and
- * after it. Real processes stand in, since an announcement of a gone process is swept.
- */
 export async function testTheEditorsGameIsToldFromAnotherOfTheSameProject(): Promise<void> {
   const games: ChildProcess[] = [];
   const aGame = (): number => {
@@ -1366,14 +1275,11 @@ export async function testTheEditorsGameIsToldFromAnotherOfTheSameProject(): Pro
             theirs = aGame();
             ours = aGame();
             if (round === 1) {
-              // Theirs first and unmarked, ours 300 ms later: both inside the first wait.
               announce(runtimeDir, project, theirs);
               setTimeout(() => {
                 announce(runtimeDir, project, ours, FAKE_EDITOR_PID);
               }, 300);
             }
-            // The second round announces from the body once the start has answered, not on a timer, which a
-            // loaded runner can outrun.
             return { ok: true, playing: true, scenePath: 'res://main.tscn', debugPort: adapter };
           }
           if (tool === 'playing_status') {
@@ -1401,7 +1307,6 @@ export async function testTheEditorsGameIsToldFromAnotherOfTheSameProject(): Pro
           true,
           `the second wait should run out before either announces: ${JSON.stringify(second.answer)}`,
         );
-        // Both after the second wait, theirs naming an editor that is not this one.
         announce(runtimeDir, project, theirs, FAKE_EDITOR_PID + 1);
         announce(runtimeDir, project, ours, FAKE_EDITOR_PID);
         assert.ok(
@@ -1417,7 +1322,6 @@ export async function testTheEditorsGameIsToldFromAnotherOfTheSameProject(): Pro
           `the run is tied to the game the editor played, not the one naming another editor: ${JSON.stringify(output)}`,
         );
       },
-      // The first round's game is still up when the second starts.
       { realAddon: true, env: { [SLOT_COUNT_VARIABLE]: slotCountForEngines(2) } },
     );
   } finally {
@@ -1429,10 +1333,6 @@ export async function testTheEditorsGameIsToldFromAnotherOfTheSameProject(): Pro
   }
 }
 
-/**
- * A game this server spawned beside a connected editor is still its own, though it names no editor.
- * Runs a real engine, since the announcement has to come from the addon in a spawned game's environment.
- */
 export async function testASpawnedGameBesideAnEditorIsStillItsOwn(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -1494,11 +1394,6 @@ export async function testASpawnedGameBesideAnEditorIsStillItsOwn(): Promise<voi
   );
 }
 
-/**
- * The renderer a run draws with is chosen through engineArgs and its GPU memory read through metrics.
- * The dummy driver holds nothing on the GPU, which is the contrast with the project's own. Windowed,
- * since a headless run draws with the dummy driver whatever it is asked.
- */
 export async function testTheRendererIsChosenAndItsMemoryRead(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -1596,7 +1491,7 @@ export async function testTheRendererIsChosenAndItsMemoryRead(): Promise<void> {
     await server.initialize('regression-test');
     stopped = false;
     const own = await runWith([]);
-    // Any OpenGL driver: a runner with no GPU falls back to ANGLE, which is still the project's renderer.
+    // Any OpenGL driver: a runner with no GPU falls back to ANGLE.
     assert.match(
       own.drawnBy,
       /^opengl3[a-z_]*, gl_compatibility$/,
@@ -1634,10 +1529,6 @@ export async function testTheRendererIsChosenAndItsMemoryRead(): Promise<void> {
   }
 }
 
-/**
- * A game this server started is debugged by the keeper holding it, though no editor plays it. The game
- * stops on a breakpoint set before it started, then spins, and is broken into, read, stepped and let go.
- */
 export async function testAStartHeldBeforeItsRuntimeSaysWhere(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -1649,7 +1540,6 @@ export async function testAStartHeldBeforeItsRuntimeSaysWhere(): Promise<void> {
   }
   const project = mkdtempSync(join(tmpdir(), 'gdharness-held-boot-'));
   const runtimeDir = mkdtempSync(join(tmpdir(), 'gdharness-held-boot-rt-'));
-  // Boot loads before the runtime, so a breakpoint in its _ready holds the game before it announces.
   writeFileSync(
     join(project, 'project.godot'),
     '; Engine configuration file.\nconfig_version=5\n\n[application]\nconfig/name="HeldBoot"\n' +
@@ -1721,11 +1611,6 @@ export async function testAStartHeldBeforeItsRuntimeSaysWhere(): Promise<void> {
   }
 }
 
-/**
- * An engine run that does one job and quits is turned away by a real server, and an editor opened by
- * hand is not. The server reads the process's command line, since the engine hands an editor plugin
- * none of its options. The import is checked too, since it can finish before it greets.
- */
 export async function testAOneShotEngineRunIsNotTheEditor(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -1755,7 +1640,6 @@ export async function testAOneShotEngineRunIsNotTheEditor(): Promise<void> {
   });
   const env = { ...process.env, GDHARNESS_BRIDGE_PORT: String(port), GDHARNESS_RUNTIME_DIR: runtimeDir };
   const engines: ChildProcess[] = [];
-  // What each engine printed, so a failure says what the engine said.
   const printed = new Map<number, string[]>();
   const engine = (args: string[]): ChildProcess => {
     const started = spawnHidden(godotPath, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -1772,10 +1656,8 @@ export async function testAOneShotEngineRunIsNotTheEditor(): Promise<void> {
       parseTextContent(await server.request('tools/call', { name: 'editor_status', arguments: {} })),
       'editor',
     );
-  // Ended where the number ends, so pid 908 does not match pid 9088.
   const identified = (pid: number | undefined): boolean =>
     new RegExp(`Godot editor identified: pid ${pid}(?!\\d)`).test(server.stderr);
-  // Bounded, and the whole tree after the handle, since an engine can ignore its kill.
   const end = async (child: ChildProcess): Promise<void> => {
     if (child.exitCode !== null || child.pid === undefined) {
       return;
@@ -1794,7 +1676,6 @@ export async function testAOneShotEngineRunIsNotTheEditor(): Promise<void> {
   try {
     await server.initialize('regression-test');
 
-    // An editor opened by hand, headless and unmarked: looked up, and served.
     const editor = engine(['-e', '--headless', '--path', project]);
     for (let waited = 0; waited < 90_000 && !identified(editor.pid); waited += 250) {
       await delay(250);
@@ -1808,7 +1689,6 @@ export async function testAOneShotEngineRunIsNotTheEditor(): Promise<void> {
     assert.equal(get(served, 'editorPid'), editor.pid, JSON.stringify(served));
     await end(editor);
 
-    // The same editor told to quit after more frames than it will draw: one job that quits.
     const quitting = engine(['-e', '--headless', '--path', project, '--quit-after', '100000000']);
     for (let waited = 0; waited < 90_000; waited += 250) {
       const away = get(await editorStatus(), 'turnedAway');
@@ -1822,13 +1702,11 @@ export async function testAOneShotEngineRunIsNotTheEditor(): Promise<void> {
     assert.equal(get(away, 'turnedAway', 'option'), '--quit-after', JSON.stringify(away));
     assert.equal(get(away, 'connected'), false, 'and is not the editor');
     assert.equal(identified(quitting.pid), false, `and was never served:\n${server.stderr}`);
-    // Told once, it stops dialling in: the addon backs off from three seconds.
     await delay(8_000);
     const told = server.stderr.split(`Turning away an engine run: pid ${quitting.pid} `).length - 1;
     assert.equal(told, 1, `a run turned away stops dialling in:\n${server.stderr}`);
     await end(quitting);
 
-    // The run reported: an import, and a start for another project while it runs.
     const importing = engine(['--headless', '--path', project, '--import']);
     const elsewhere = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-one-shot-other-'));
     try {
@@ -1846,7 +1724,6 @@ export async function testAOneShotEngineRunIsNotTheEditor(): Promise<void> {
         ENGINE_CALL_TIMEOUT_MS,
       );
       const answered = textOf(start) ?? '';
-      // Said of a start made beside an editor that has another project open.
       assert.doesNotMatch(
         answered,
         /editor on this bridge/,

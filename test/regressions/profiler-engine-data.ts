@@ -23,11 +23,6 @@ import { profileAnswer, profileOnStart, projectSourceOf } from '../../src/server
 import { get } from '../support/json.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * The profiler's reading of the engine's wire format, its sums and its answer, without an engine. The
- * bytes are built as `core/io/marshalls.cpp` writes them, in the shapes the engine uses and this server
- * does not: StringName names, 32-bit floats, flagged big ints, NUL-counted string arrays.
- */
 export function testTheProfilerReadsWhatTheEngineSends(): void {
   const bytes: number[] = [];
   const u32 = (value: number): void => {
@@ -74,8 +69,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     { kind: 'Vector2', values: [1, 2] },
   ]);
 
-  // A game's own value, decoded to be shown: an Array[String], a float that is whole, a StringName
-  // and a NodePath, each kept as what it is, and a Dictionary[StringName, Variant].
   bytes.length = 0;
   u32(28);
   u32(5);
@@ -126,8 +119,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     'and as plain numbers and strings when it is not to be shown',
   );
 
-  // A RefCounted's id, which runs past what a number holds, a script's int as large, a RID and a
-  // signal's object, each to its last digit.
   bytes.length = 0;
   const put64 = (value: bigint): void => {
     wide.setBigUint64(0, BigInt.asUintN(64, value), true);
@@ -157,7 +148,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     ['<RefCounted#9223372063916427397>', '1152921504606846977'],
   );
 
-  // The command decodes back to what the game checks: a String name, thread 1, then the data.
   const command = profilerOn(1536);
   assert.equal(
     new DataView(command.buffer).getUint32(0, true),
@@ -171,8 +161,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     [true, [1536, true]],
   ]);
 
-  // The most functions a frame may carry, kept below the game's debugger queue, which drops the
-  // messages naming functions past its size: the engine's default queue, and a project's own.
   assert.deepEqual(
     [
       queuedMessagesOf(null),
@@ -188,7 +176,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     [1536, 3584, 64],
   );
 
-  // Messages however the reads cut them, and one this reader cannot take skipped on its own.
   const unknownType = Uint8Array.of(12, 0, 0, 0, 28, 0, 0, 0, 1, 0, 0, 0, 99, 0, 0, 0, 0, 0, 0, 0);
   const joined = Uint8Array.from([
     ...framedCommand('first', [1]),
@@ -204,7 +191,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     JSON.stringify(read),
   );
 
-  // Frames summed per function past the servers' section, and the engine's totals replacing them.
   const aggregate = new ProfileAggregate(1000, 3);
   const take = (message: string, data: GodotValue[]): void => {
     aggregate.take({ message, thread: 1, data }, 2000);
@@ -251,7 +237,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     [2, false, 1, 150],
     JSON.stringify(summed),
   );
-  // The game's own numbers for the frames read, which the unreadable one does not move.
   assert.deepEqual([summed.firstFrame, summed.lastFrame], [7, 9], JSON.stringify(summed));
   take('servers:profile_total', [9, 0, 0, 0, 0, 0, 0, 5, 0, 200, 0.5, 0.5, 0]);
   const whole = aggregate.snapshot();
@@ -266,8 +251,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     'two functions a frame is under three',
   );
 
-  // A frame carrying as many as were asked for is counted, since the engine left out the rest. A
-  // function whose naming message never came is kept under its number.
   const tight = new ProfileAggregate(1000, 2);
   const into = (message: string, data: GodotValue[]): void => {
     tight.take({ message, thread: 1, data }, 2000);
@@ -284,9 +267,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
   into('servers:profile_total', [9, 0, 0, 0, 0, 0, 0, 10, 0, 2, 0.5, 0.5, 0, 1, 1, 0.1, 0.1, 0]);
   assert.equal(tight.snapshot().totalCapped, true, 'and totals at the cap are said to be');
 
-  // What the game's debugger queue dropped, as the engine reports it once the queue has room: an
-  // error message whose fields are the engine's OutputError, the count in its description. Another
-  // error the game reported is not a drop.
   const overflow = (count: number): GodotValue[] => [
     0,
     0,
@@ -379,7 +359,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     /engineCalls: true/,
     'a profile written without the field reads as untimed',
   );
-  // Where the frames begin and whether any between them went missing, from the game's own numbers.
   const numbered = (firstFrame: number, lastFrame: number, frames: number, runtimeAddon = false): string =>
     say({ runtimeAddon, totals: { ...totals({}), complete: false, firstFrame, lastFrame, frames } });
   assert.match(
@@ -405,8 +384,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     /^These are the 30 frames that arrived, summed/,
     'which still says what it is',
   );
-  // Totals with the game still going: something switched the profiler off early, and what can have
-  // depends on who is the game's debugger.
   assert.match(
     say({ running: true, totals: totals({}) }),
     /^The engine's totals arrived while the game is still running, which it sends only when the profiler is switched off, so the game itself, through EngineDebugger, switched it off before the game ended\. They cover the run up to then and nothing after\.$/,
@@ -422,8 +399,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
   );
   assert.match(say({ running: true, totals: partial, through: 'editor' }), /summed so far\.$/);
   assert.match(say({ totals: { ...partial, frames: 1 } }), /^These are the one frame that arrived, summed/);
-  // An ended run without totals: why they did not come, and what that leaves out, which is told
-  // apart from data lost because it can be nothing at all.
   assert.match(
     say({ totals: partial }),
     /^These are the 3 frames that arrived, summed, without the engine's own totals, which it sends only when the profiler is switched off\. The runtime addon switches the profiler off as the game quits, and did not here, for one of three reasons\. It may no longer have been running in this game by then, which a project can arrange for some scenes\. The game may have ended without taking its tree down, as a crash or a kill does\. Or the totals did not reach the debugger before the game exited, which the game then says in its output\. Not in them is any script time after the last frame sent: a frame still queued as the game exited, .* and what scripts did as it quit, such as in _exit_tree\. That can be nothing: a scene that does its work in _ready and quits has all of it in its first frame\.$/,
@@ -433,7 +408,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     /setup installs it|no gdharness runtime addon/,
     'a project with the addon is not told to install it',
   );
-  // The engine said its queue dropped messages, which is then the reason rather than three guesses.
   for (const [dropped, said] of [
     [1, 'one message'],
     [40, '40 messages'],
@@ -466,16 +440,12 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     say({ totals: { ...totals({}), unreadable: 2 } }),
     /^2 messages from the game could not be read/,
   );
-  // A run still inside the frame its work is in, which has sent nothing and is not a profiler that
-  // failed. And a run past it, whose frames are summed so far.
   assert.match(
     say({ running: true, totals: { ...partial, frames: 0 } }),
     /^The profiler is on and the game has not finished its first frame yet: .*the engine's own totals arrive when the game quits\.$/,
   );
   assert.match(say({ running: true, totals: { ...partial, frames: 1 } }), /one frame summed so far/);
 
-  // What the cap leaves out, said for each way it can: some frames, every frame, the totals. And
-  // nothing for a profile that never reached it or one read off a keeper older than the cap.
   const atCap = { ...partial, frameFunctions: 1536, cappedFrames: 1, totalCapped: false };
   assert.match(
     say({ running: true, totals: atCap }),
@@ -490,8 +460,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     say({ totals: { ...totals({}), frameFunctions: 1536, cappedFrames: 0, totalCapped: true } }),
     /^The engine's totals carried the most functions the profiler asks for, 1536, so the functions with the least time are not in them/,
   );
-  // At the cap with the last function kept timed, something with time can be past it. With it
-  // untimed, nothing past it took any.
   const atTheCap = (lastSeconds: number): ProfileTotals => ({
     ...totals({
       'res://squads.gd::4::Squads.busy': { calls: 10, selfSeconds: 0.4, totalSeconds: 0.4 },
@@ -538,9 +506,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     /through the process that keeps the run\. .*which takes the runtime addon: without it the frames that arrived before the exit are what is kept\.$/,
   );
 
-  // Where a lambda is written and who names a function, off source shaped like a real project's: a
-  // lambda whose body is on lines of its own, a string holding a line that begins with func, a
-  // function written on one line, an inner class, and lambdas at a class's own level.
   const teams = [
     'class_name Lineup',
     'extends Node',
@@ -685,8 +650,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     withCallers('_strength', scripts),
     /The profile counts no call of _strength, so none of these places ran it while the profiler was on: withinCalls says the function a place is in ran, not that the line did\.$/,
   );
-  // Places in functions that ran, and still no row: the line did not run, or the function fell past
-  // the cap, or its name never arrived, each said only when this profile could have done it.
   const noted = (shaped: Partial<ProfileTotals>): string =>
     String(
       get(
@@ -738,9 +701,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     /the line did, or its calls took too little time to be among the 64 functions a frame carried, or it is the function whose name never arrived\.$/,
   );
 
-  // A property's get and set blocks, as the compiler names them, which no script calls by name: a place
-  // naming the property runs them. Asked by either block's name or the property's, the rows are both
-  // blocks' and the places are the property's.
   assert.deepEqual(
     [
       '@tempo_getter',
@@ -752,8 +712,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     ].map(propertyOf),
     ['tempo', 'tempo', 'drains_and_floods', null, null, null],
   );
-  // The blocks name the property itself: inside them that is the stored value, which the engine accesses
-  // without running them, so those lines are not places. Each place says whether it writes or reads.
   const clock = [
     'class_name Metronome',
     '',
@@ -803,7 +761,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     assert.deepEqual(
       [
         ofTheClock.property,
-        // The rows as the table has them, the profiler's share included.
         ofTheClock.target.map((one) => [one.function, one.overheadMs]),
         ofTheClock.sites.map((one) => [
           one.script,
@@ -835,8 +792,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     [],
     "another class's property of that name is not this one",
   );
-  // Every compound assignment writes, and a comparison does not. Inside the block, the name on
-  // another object is that object's property and runs its set block, so it is a place.
   const assigned = [
     'var level: int = 0:',
     '\tset(value):',
@@ -863,7 +818,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
       [21, 'read'],
     ],
   );
-  // And a function asked about is still called or passed on, with no access.
   assert.deepEqual(
     callSitesOf('func a() -> void:\n\tb()\n\tvar c := b\n\n\nfunc b() -> void:\n\tpass\n', 'b').map((one) => [
       one.line,
@@ -889,8 +843,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
   );
   assert.doesNotMatch(noteFor('beat'), /It is a property/, 'a function is not said to be one');
 
-  // A super call is in its caller's self time as well as in the overridden function's row, so the
-  // rows calling super are marked: each way of writing one, and the places that only look like one.
   const overrides = [
     'class_name Run',
     'extends Stowed',
@@ -991,9 +943,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     'and a place in such a function says so beside its numbers',
   );
 
-  // A name that is something else where it is written is not the function: a parameter, a local, a for
-  // variable, a match binding, a lambda parameter, a class variable. A call through another declared
-  // class is that class's method when one class is asked about.
   const lifting = [
     'class_name Lifts',
     'extends RefCounted',
@@ -1103,9 +1052,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     ],
     'and with no class asked about, the call through another class is listed as the note says',
   );
-  // A class variable declared as another class is that class's object. A local of any kind is kept,
-  // typed or not, since its scope is not read. So is a receiver that is a member of something else,
-  // and a variable declared as the class asked about.
   const paying = [
     'class_name Prize',
     'extends RefCounted',
@@ -1150,9 +1096,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     [10, 12, 14, 15, 16, 17, 18, 20, 22],
     'and asked by bare name, every one is listed',
   );
-  // A bare, self or super use runs the function its class dispatches to. With one class asked about, a
-  // bare or self use counts in that class, above it and below it unless a class on the way redeclares
-  // it. A super use counts where the nearest class above declaring it is the one asked about.
   const harbour = [
     'class_name Harbour',
     'extends Node',
@@ -1321,8 +1264,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     'asked about Inn, its own bare call, self call and Callable are listed, and no Harbour line',
   );
   assert.equal(mooredAt('_moor').length, 15, 'and with no class asked about, every use is listed');
-  // A bare call to a static function is bound to the class it is written in, and one through self
-  // runs on whatever the object is.
   const maker = [
     'class_name Maker',
     'extends RefCounted',
@@ -1376,9 +1317,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     ],
     "Maker's is reached by its own bare call and through self",
   );
-  // A use through a class by name or a variable declared as one runs what that class dispatches to.
-  // Names are looked up as the engine does: a local, the class it is written in, its parents and outer
-  // class, then globals. A receiver with no class from the text is kept.
   const yardTool = [
     'class_name Tool',
     'extends RefCounted',
@@ -1567,9 +1505,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     ],
     'asked about a function the class does not declare, a use through a class above it, below it or past a missing script counts, and one through an unrelated class does not',
   );
-  // A name the script declares as a local may be that local, so its uses are kept. new() makes exactly
-  // the class named. A class constant holds the class it preloads or names. An inner class sees its
-  // outer class's constants, never its variables.
   const laneUser = [
     'class_name User',
     'extends Node',
@@ -1673,9 +1608,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     [[5], []],
     "a name is looked up in the class around the class extended, as the engine's analyser does",
   );
-  // A local declared in a lambda, a lambda's parameter or a match binding used in its own guard may
-  // be the receiver, so the use is kept for either class. So is a use above the typed var of the
-  // same name. A script's own class_name is read before a member it inherits by that name.
   const coveClass = (name: string, base = 'RefCounted'): string =>
     [
       `class_name ${name}`,
@@ -1781,9 +1713,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     [[18], []],
     "a script's own class_name is read before the constant of that name it inherits",
   );
-  // A function's constant is a local like any other. A local outside any function keeps its name's uses.
-  // A line at column 0 inside brackets or after a backslash does not end its inner class. A class
-  // variable has a class only where it is typed or ends its line with new().
   const reef = [
     ['res://reef/other.gd', coveClass('Other')],
     ['res://reef/kid.gd', coveClass('Kid')],
@@ -1911,7 +1840,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     [[17], [17]],
     'a typed local is kept for either class, also when a constant of the function names its type',
   );
-  // A property the profile has no row for is asked about as the class declares it.
   const hull = [
     'class_name Hull',
     'extends Node',
@@ -1953,9 +1881,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     "Hull's own reads and writes and its subclass's, as a property, and not Mast's speed",
   );
 
-  // The profiler's own cost per call, read off the empty function the runtime addon calls: it and its
-  // caller are the addon's, so they are left out of the rows, count and scriptMs. The overhead goes with
-  // the profiler whether or not a function is inlined, which removes only the call.
   const calibrated = totals({
     'res://addons/gdharness_runtime/runtime_autoload.gd::310::_profiler_probe': {
       calls: 10_000,
@@ -2003,8 +1928,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     undefined,
     'and without the runtime addon there is no measurement to report',
   );
-  // The runtime addon answering runtime_invoke inside the game: its argument check sits above the press,
-  // so a limit of one returned gdharness and not the game. Summed apart, the game's rows are its own.
   const served = totals({
     'res://addons/gdharness_runtime/runtime_changes.gd::565::_argument_count_refused': {
       calls: 3,
@@ -2018,10 +1941,7 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     },
     'res://main.gd::15::press': { calls: 3, selfSeconds: 0.003, totalSeconds: 0.0035 },
     'res://main.gd::11::step': { calls: 3, selfSeconds: 0.0005, totalSeconds: 0.0005 },
-    // The loader setup writes outside addons/ and compiles the runtime in its _ready, so it must not read
-    // as the game's costliest function.
     'res://gdharness/loader.gd::27::_ready': { calls: 1, selfSeconds: 0.779, totalSeconds: 0.78 },
-    // A script of the game's own beside the loader, which is not gdharness's for sharing its folder.
     'res://gdharness/loader_menu.gd::4::open': { calls: 1, selfSeconds: 0.0002, totalSeconds: 0.0002 },
   });
   const servedTable = profiledFunctions(served, 1);
@@ -2046,8 +1966,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     undefined,
     'the calibration rows are the profiler measuring itself, not the addon serving a tool',
   );
-  // Named in the note, since a limit can return none of them: two by name, and seven as the five with
-  // the most self time and how many more.
   const hot = (count: number): ProfileTotals =>
     totals({
       'res://addons/gdharness_runtime/runtime_autoload.gd::310::_profiler_probe': {
@@ -2070,8 +1988,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     String(answer({ totals: hot(7) })['note']),
     /7 functions have at least half their selfMs in it: Squads\.hot6, Squads\.hot5, Squads\.hot4, Squads\.hot3, Squads\.hot2 and 2 more\. Their rows carry/,
   );
-  // And where those rows are, since the field the note speaks of goes with any row a limit leaves out.
-  // A limit can return none, some or all of them.
   const heavy = (count: number): ProfileTotals => ({
     ...hot(count),
     functions: {
@@ -2100,7 +2016,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     limited(1, 1),
     /One function has at least half its selfMs in it: Squads\.hot0\. Its row, which carries that share as overheadMs, comes after the one row returned\. limit 2 returns it\. That much of its time/,
   );
-  // One row returned and it one of several: not "none of the 1 returned".
   assert.match(
     String(
       profileAnswer(
@@ -2111,8 +2026,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     / and 2 more\. Their rows carry that share as overheadMs, and the one row returned is one of them\. limit 7 returns them all\./,
   );
 
-  // Every thread's time is added to the same function, so script time beyond the time covered is
-  // threads at work, which the note says, and a super call can be some of it.
   const squadsWithSuper = [
     'class_name Squads',
     'extends Base',
@@ -2140,8 +2053,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
     /is more than the 100ms the profile covers\. The super calls above, counted twice, can account for some or all of that\. Whatever they do not is functions running on several threads at once/,
   );
 
-  // A script path comes from the game, so it is read only inside the project: a path climbing out of
-  // it reads nothing, though the file it names is there, and nor does one built into a scene.
   const holder = mkdtempSync(join(tmpdir(), 'gdharness-sources-'));
   try {
     const inside = join(holder, 'project');
@@ -2163,10 +2074,6 @@ export function testTheProfilerReadsWhatTheEngineSends(): void {
   }
 }
 
-/**
- * A frame the profiler reader cannot finish adds nothing to the totals. It is counted unreadable
- * and not as a frame, beside a readable one that is summed.
- */
 export function testAFrameReadHalfwayAddsNothingToTheTotals(): void {
   const aggregate = new ProfileAggregate(1000, 64);
   const frame = (number: number, rows: GodotValue[]): Parameters<ProfileAggregate['take']>[0] => ({
@@ -2184,11 +2091,6 @@ export function testAFrameReadHalfwayAddsNothingToTheTotals(): void {
   );
 }
 
-/**
- * A call site is given the numbers of the function it is written in, and not of another function
- * of the same name in another class of the script. The path the profile spells with another case
- * than the project's listing is the same script.
- */
 export function testACallSiteTakesTheNumbersOfItsOwnFunction(): void {
   const source = [
     'class_name Outer',
@@ -2249,10 +2151,6 @@ export function testACallSiteTakesTheNumbersOfItsOwnFunction(): void {
   );
 }
 
-/**
- * A game's own reals are shown as the engine holds them: a 32-bit one as the fewest digits that read
- * back as the same float32, negative zero and floats past 1e21 keeping sign and exponent.
- */
 export function testARealIsShownAsTheEngineHoldsIt(): void {
   const bytes: number[] = [];
   const view = new DataView(new ArrayBuffer(8));
@@ -2304,7 +2202,6 @@ export function testARealIsShownAsTheEngineHoldsIt(): void {
     assert.equal(shown(), expected, `a 64-bit float ${expected}`);
   }
 
-  // Inside another container a packed array reads as a list unless it names itself.
   u32(28);
   u32(5);
   u32(30);
@@ -2345,10 +2242,6 @@ export function testARealIsShownAsTheEngineHoldsIt(): void {
   );
 }
 
-/**
- * A command carries a number as the number it is: past 2^53, or a negative zero, it is a float, and
- * only a bigint is an int that large.
- */
 export function testACommandCarriesANumberAsItIs(): void {
   const read = new DebuggerStream().push(
     framedCommand('m', [
@@ -2385,10 +2278,6 @@ export function testACommandCarriesANumberAsItIs(): void {
   );
 }
 
-/**
- * A length no message has ends the stream, and the messages read before it in the same chunk are
- * still taken: the error one of them carried was lost with the throw.
- */
 export function testABadLengthKeepsTheMessagesBeforeIt(): void {
   const names = (read: ReturnType<DebuggerStream['push']>): (string | undefined)[] =>
     read.map((one) => ('message' in one ? one.message : undefined));
@@ -2409,7 +2298,6 @@ export function testABadLengthKeepsTheMessagesBeforeIt(): void {
   assert.throws(() => alone.push(Uint8Array.of(1)), /more than the engine sends/);
 }
 
-/** Every way the variant reader refuses a message names what was wrong with it. */
 export function testTheVariantReaderRefusesWithItsReason(): void {
   const word = (value: number): number[] => [
     value & 0xff,
