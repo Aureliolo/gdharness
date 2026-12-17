@@ -40,10 +40,6 @@ import { delay } from '../support/regression/waiting.js';
 import { reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * Runs [param run] with a bridge port held by something else. A reserved port, not 6505, which
- * would hold the default against another project's real server.
- */
 async function withOccupiedBridgePort<T>(run: (port: number) => Promise<T>): Promise<T> {
   const port = await reservePort();
   const blocker = createServer();
@@ -81,10 +77,6 @@ export function testStaleDisconnectRegression(): void {
   assert.equal(bridge.getStatus().connected, false, 'active socket close should disconnect bridge');
 }
 
-/**
- * A connection nobody closed does not hold its process open: the bridge pings an open socket on a
- * timer, and a case that left one connected kept the run alive after its summary.
- */
 export async function testAnOpenConnectionDoesNotHoldItsProcess(): Promise<void> {
   const scratch = mkdtempSync(join(tmpdir(), 'gdharness-held-open-'));
   try {
@@ -125,12 +117,7 @@ export async function testAnOpenConnectionDoesNotHoldItsProcess(): Promise<void>
   }
 }
 
-/**
- * A server that knows its project serves that project's editor and turns away every other one,
- * since the addon falls back to the default port when its project holds no announcement.
- */
 export function testOneServerOneProjectRegression(): void {
-  // Short enough that a reason naming both fits a close frame. The long pair is checked below.
   const mine = resolve('/gdharness-one-server-mine');
   const theirs = resolve('/gdharness-one-server-theirs');
 
@@ -149,8 +136,6 @@ export function testOneServerOneProjectRegression(): void {
     'and a reason naming both projects, since neither side can see the other',
   );
 
-  // Paths long enough that naming both overruns a close frame: the refusal is still made, with a
-  // reason that fits and ends with this project.
   const longMine = join(tmpdir(), `gdharness-one-server-${'mine'.repeat(30)}`);
   const long = createBridge(0, 1000, '127.0.0.1', longMine);
   const farAway = new FakeSocket('far away');
@@ -165,44 +150,32 @@ export function testOneServerOneProjectRegression(): void {
     'cut from the front, so the folder is kept',
   );
   assert.equal(closeReason('short enough', 'start'), 'short enough', 'and a short reason goes as it is');
-  // A character outside the basic plane is four bytes and two UTF-16 units, and is never split.
   const astral = closeReason('\u{1F3B2}'.repeat(40), 'start');
   assert.ok(Buffer.byteLength(astral) <= 123 && !astral.includes('�'), astral);
   assert.equal(astral, `${'\u{1F3B2}'.repeat(30)}...`);
 
-  // The same project as Godot spells it: forward slashes and a trailing one, against a config
-  // holding a Windows path. A comparison that failed this would refuse the editor it exists for.
   const own = new FakeSocket('own');
   connectFake(bridge, own);
   saysHello(own, `${mine.replaceAll('\\', '/')}/`);
   assert.equal(bridge.getStatus().connected, true, "its own project's editor is served");
   assert.equal(own.closedWith, null, 'and is not closed on the way');
 
-  // A project inside another project is a different project, so containment is not the question.
   const nested = createBridge(0, 1000, '127.0.0.1', mine);
   const inside = new FakeSocket('inside');
   connectFake(nested, inside);
   saysHello(inside, join(mine, 'demo'));
   assert.equal(nested.getStatus().connected, false, 'a project under this one is still another one');
 
-  // Nothing said which project, which is every hand-written config: the port stays the contract.
   const anywhere = createBridge(0, 1000, '127.0.0.1');
   const guest = new FakeSocket('guest');
   connectFake(anywhere, guest);
   saysHello(guest, theirs);
   assert.equal(anywhere.getStatus().connected, true, 'a server with no project takes whoever comes');
 
-  // Every socket the bridge took holds a keepalive timer that keeps the run alive. Only the two
-  // served ones: a refused one was closed by the bridge.
   own.close();
   guest.close();
 }
 
-/**
- * A process that greets without a server's mark is looked up before it is taken as the editor, and
- * one whose command line makes it one job that quits is turned away. The reader is handed in, so
- * each answer, and the wait for one, can be put to the bridge on purpose.
- */
 export async function testAOneShotEngineRunIsTurnedAwayAtTheBridge(): Promise<void> {
   const mine = join(tmpdir(), 'gdharness-one-shot-bridge');
   const hello = (socket: FakeSocket, pid: number, opened = false): void => {
@@ -233,7 +206,6 @@ export async function testAOneShotEngineRunIsTurnedAwayAtTheBridge(): Promise<vo
     return answer;
   });
   const settled = (): Promise<void> => delay(20);
-  // Each socket holds a keepalive timer, so each is closed however the case ends.
   const opened: FakeSocket[] = [];
   const socket = (name: string): FakeSocket => {
     const made = new FakeSocket(name);
@@ -251,11 +223,6 @@ export async function testAOneShotEngineRunIsTurnedAwayAtTheBridge(): Promise<vo
   }
 }
 
-/**
- * A one-shot run of another project (a gate's `--import`) is turned away quietly as a one-shot, so
- * the addon stops dialling and does not warn. An editor of another project is still told whose
- * server this is after its command line is read, and one that sends no pid is told at once.
- */
 export async function testAOneShotRunOfAnotherProjectIsTurnedAwayQuietly(): Promise<void> {
   const mine = resolve('/gdharness-one-shot-mine');
   const worktree = resolve('/gdharness-one-shot-worktree');
@@ -305,10 +272,6 @@ export async function testAOneShotRunOfAnotherProjectIsTurnedAwayQuietly(): Prom
   }
 }
 
-/**
- * A one-shot run that dials in while an editor is held is turned away as a one-shot, not as a
- * second editor. A second editor is still told so, and one that never greets is refused as one.
- */
 export async function testAOneShotRunBesideAHeldEditorIsTurnedAwayQuietly(): Promise<void> {
   const mine = resolve('/gdharness-one-shot-held');
   const bridge = createBridge(0, 1000, '127.0.0.1', mine);
@@ -365,7 +328,6 @@ async function turnedAwayAtTheBridge(
   asked: number[],
   released: () => ((option: string | null) => void) | null,
 ): Promise<void> {
-  // An import: turned away with its own code, and named.
   const importing = socket('import');
   connectFake(bridge, importing);
   hello(importing, 101);
@@ -381,19 +343,15 @@ async function turnedAwayAtTheBridge(
   assert.equal(bridge.getStatus().turnedAway?.pid, 101, 'and status names it');
   assert.equal(bridge.getStatus().turnedAway?.option, '--import');
 
-  // The same process dialling in again is told at once, without another look at the machine.
   const again = socket('import again');
   connectFake(bridge, again);
   hello(again, 101);
   assert.equal(again.closedWith?.code, 4002, 'a known one-shot run is turned away at once');
   assert.deepEqual(asked, [101], 'without its command line being read again');
 
-  // While the answer is coming the process is not counted, and once it says editor, it is. Before
-  // its greeting and while it is looked up it is arriving, which is what a call waits out.
   const waiting = socket('waiting');
   connectFake(bridge, waiting);
   assert.equal(bridge.isArriving(), true, 'a socket that has not greeted is arriving');
-  // Not connected yet either, or editor_status would see connected go true, false and true again.
   assert.deepEqual(
     [bridge.getStatus().connected, bridge.getStatus().identifying],
     [false, true],
@@ -414,7 +372,6 @@ async function turnedAwayAtTheBridge(
   assert.equal(waiting.closedWith, null, 'and is not closed on the way');
   waiting.close();
 
-  // A plain editor, and one whose command line could not be read, are served as before.
   for (const pid of [102, 103]) {
     const editor = socket(`editor ${pid}`);
     connectFake(bridge, editor);
@@ -424,7 +381,6 @@ async function turnedAwayAtTheBridge(
     editor.close();
   }
 
-  // An editor a server opened is that server's, and is not looked up at all.
   const marked = socket('opened');
   connectFake(bridge, marked);
   hello(marked, 105, true);
@@ -433,11 +389,6 @@ async function turnedAwayAtTheBridge(
   marked.close();
 }
 
-/**
- * A `connected: false` says whether it is final. The editor dials in with backoff up to thirty
- * seconds, so early on "nothing connected" and "no editor" are one answer to two questions.
- * Judged apart from a clock, so no fixture waits half a minute.
- */
 export async function testAnEditorNotReachedYetIsNotAnEditorThatIsGone(): Promise<void> {
   const started = new Date(1_000_000);
   assert.equal(
@@ -461,9 +412,6 @@ export async function testAnEditorNotReachedYetIsNotAnEditorThatIsGone(): Promis
     'past it, nothing having connected is an editor that is not there',
   );
 
-  // An editor this server started is the other reason the answer can be true. The window runs from
-  // the bridge taking its port, so a late launch read as final at once, though an editor imports
-  // the project before it loads any plugin.
   const longAfter = started.getTime() + CONNECT_WINDOW_MS * 20;
   assert.equal(
     anEditorIsStillComing(started, true, longAfter),
@@ -475,15 +423,12 @@ export async function testAnEditorNotReachedYetIsNotAnEditorThatIsGone(): Promis
     false,
     'and with nothing launched and the window closed, the answer is still final',
   );
-  // Either reason alone is enough, so a window that is still open does not depend on a launch.
   assert.equal(
     anEditorIsStillComing(started, false, started.getTime() + 1_000),
     true,
     'inside the window it answers as the window does, with nothing launched',
   );
 
-  // And the answer carries it. On a bridge port of its own: the default is held by whatever else
-  // this suite runs, and a server with no listening bridge has nothing to time from.
   const server = new ServerProcess({
     env: { GDHARNESS_BRIDGE_PORT: String(await reservePort()) },
   });
@@ -499,7 +444,6 @@ export async function testAnEditorNotReachedYetIsNotAnEditorThatIsGone(): Promis
       true,
       `a bridge this new cannot say otherwise: ${text(payload)}`,
     );
-    // Spelled like connectedAt beside it.
     assert.match(
       text(get(payload, 'listeningSince')),
       /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/,
@@ -533,11 +477,6 @@ export async function testEditorStatusPortConflict(): Promise<void> {
   });
 }
 
-/**
- * The bridge takes its port the moment whoever held it lets go, with nothing restarted. A
- * replacement starts while the server it replaces is still leaving, and one bind at startup left
- * the loser without editor tools for good. Its own port, so the handover is proved, not 6505.
- */
 export async function testTheBridgeTakesThePortWhenItIsFreed(): Promise<void> {
   const port = await reservePort();
   const blocker = createServer();
@@ -574,8 +513,6 @@ export async function testTheBridgeTakesThePortWhenItIsFreed(): Promise<void> {
 
     await letGo();
 
-    // Asked over several of the retry's own intervals rather than once: what is proved here is
-    // that it comes back by itself, not how quickly.
     let live = false;
     for (let attempt = 0; attempt < 15 && !live; attempt += 1) {
       await delay(1000);
@@ -588,10 +525,6 @@ export async function testTheBridgeTakesThePortWhenItIsFreed(): Promise<void> {
   }
 }
 
-/**
- * A project upgraded under a running server is said, rather than answered over. `upgrade` replaces
- * the addons while the stdio server goes on running, and `addonIsStale` checks the other direction.
- */
 export async function testAProjectUpgradedUnderTheServerIsSaid(): Promise<void> {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-moved-'));
   const addon = join(project, 'addons', 'gdharness_editor');
@@ -602,8 +535,6 @@ export async function testAProjectUpgradedUnderTheServerIsSaid(): Promise<void> 
   try {
     await server.initialize('regression-test');
 
-    // Read as text: an answer carrying a notice is two content blocks, which joined are not one
-    // JSON document.
     const said = textOf(await server.request('tools/call', { name: 'editor_status', arguments: {} }));
     assert.match(
       said ?? '',
@@ -611,15 +542,12 @@ export async function testAProjectUpgradedUnderTheServerIsSaid(): Promise<void> 
       'editor_status should say what the project has moved on to',
     );
 
-    // And unasked: the agent is acting on answers from a version the project has left behind.
     assert.match(said ?? '', /project_upgraded_under_this_server/, 'and say so on the answer');
     assert.match(said ?? '', /reconnect/i, 'and say what replaces it');
   } finally {
     await server.stop();
   }
 
-  // The other direction: addons older than the server, as after a teammate moved the pin in a
-  // committed config. Reconnecting and an editor restart both load the same old code.
   writeFileSync(join(addon, '.gdharness-version'), '0.0.1\n');
   const behind = new ServerProcess({ env: { GDHARNESS_PROJECT: project } });
   try {
@@ -642,10 +570,6 @@ export async function testAProjectUpgradedUnderTheServerIsSaid(): Promise<void> 
   }
 }
 
-/**
- * The editor's stale note names the remedy that works for the code a restart would load: when the
- * project's addons are as old as the editor's, a restart loads them again, so upgrade first.
- */
 export function testAStaleNoteKnowsWhatARestartLoads(): void {
   const onDiskOld = addonMismatch('1.1.0', '1.1.5', 'old-digest', 'new-digest', 'old-digest');
   assert.ok(
@@ -654,7 +578,6 @@ export function testAStaleNoteKnowsWhatARestartLoads(): void {
     ),
     String(onDiskOld),
   );
-  // Whoever runs the server is the one told how to run it, so a Bun user is never sent to npx.
   assert.equal(
     (onDiskOld ?? '').includes('npx'),
     currentRunner() === 'npx',
@@ -668,23 +591,16 @@ export function testAStaleNoteKnowsWhatARestartLoads(): void {
   assert.doesNotMatch(noProject ?? '', /hidden: false/, 'an editor a server opened needs no argument');
 }
 
-/** The stale note of an editor no server opened says what its restart needs, since a plain one is refused without a window. */
 export function testAStaleNoteOfAnEditorOpenedElsewhereNamesHiddenFalse(): void {
   const note = addonMismatch('1.1.0', '1.1.5', 'old-digest', 'new-digest', undefined, true);
   assert.match(note ?? '', /editor_launch restart.*pass hidden: false to accept one\./, String(note));
 }
 
-/**
- * A bridge that moved off its configured port says so, and which port that was, so a pin in
- * `.mcp.json` does not look ignored. A server on a free port reports neither field.
- */
 export async function testABridgeThatMovedSaysFromWhere(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-moved-bridge-'));
   const wanted = await reservePort();
   const holder = createServer();
   await once(holder.listen(wanted, '127.0.0.1'), 'listening');
-  // Each server is spawned after the announcement it is meant to meet, once the one before has
-  // answered: a server reads the announcement at process start and claims the project then.
   const servers: ServerProcess[] = [];
   const spawn = (bridgePort: number): ServerProcess => {
     const started = new ServerProcess({
@@ -705,8 +621,6 @@ export async function testABridgeThatMovedSaysFromWhere(): Promise<void> {
       join(project, 'project.godot'),
       '; Engine configuration file.\nconfig_version=5\n\n[application]\nconfig/name="MovedBridge"\n',
     );
-    // What a crashed server leaves: an announcement naming a gone process. Nothing will let go of
-    // the port, so it is not waited on.
     const gone = spawnSyncHidden(process.execPath, ['-e', ''], { encoding: 'utf8' });
     mkdirSync(dirname(announcementPath(project)), { recursive: true });
     writeFileSync(
@@ -738,8 +652,6 @@ export async function testABridgeThatMovedSaysFromWhere(): Promise<void> {
       said,
     );
 
-    // A live server of this project announced on another port is not the one holding this one, so
-    // it is neither waited on nor named.
     writeFileSync(
       announcementPath(project),
       JSON.stringify({
@@ -780,8 +692,6 @@ export async function testABridgeThatMovedSaysFromWhere(): Promise<void> {
     );
     assert.equal(get(plain, 'portNote'), undefined, JSON.stringify(plain));
 
-    // A bridge asked for port 0 asked for whichever port is free, so the one it lands on is not a
-    // move away from anything.
     const anyPort = createBridge(0, 1000, '127.0.0.1', project);
     await anyPort.start();
     try {
@@ -799,10 +709,6 @@ export async function testABridgeThatMovedSaysFromWhere(): Promise<void> {
   }
 }
 
-/**
- * The restart note is replaced whole, so a successor never reads half of it. A write that cannot
- * finish leaves the old note, and a finished one leaves no temporary file.
- */
 export async function testTheRestartNoteIsReplacedWholeOrNotAtAll(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-restart-note-'));
   const note = (editorPid: number): Parameters<typeof noteRestartBegun>[0] => ({
@@ -823,7 +729,6 @@ export async function testTheRestartNoteIsReplacedWholeOrNotAtAll(): Promise<voi
       'and leaves no temporary file',
     );
 
-    // The temporary name taken by a folder, so the write cannot even begin.
     mkdirSync(`${restartNotePath(project)}.${process.pid}.partial`);
     const logged: unknown[][] = [];
     const error = console.error;
@@ -842,13 +747,7 @@ export async function testTheRestartNoteIsReplacedWholeOrNotAtAll(): Promise<voi
   }
 }
 
-/**
- * An editor of this project that is running and has not reached this server is coming, whoever
- * opened it. The stand-in is the runtime under a name with "godot" in it, given a waiting script and
- * the editor's arguments. A restart note from a gone server beside it says nothing is coming.
- */
 export async function testAnEditorStillArrivingIsNotOpenedBeside(): Promise<void> {
-  // Which processes read as this project's editors, without starting any.
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-arriving-editor-'));
   const godot =
     process.platform === 'win32' ? 'C:\\godot\\Godot_v4.7.2-stable_win64.exe' : '/opt/godot/godot';
@@ -878,7 +777,6 @@ export async function testAnEditorStillArrivingIsNotOpenedBeside(): Promise<void
       'config_version=5\n\n[application]\nconfig/name="Arriving"\n\n[editor_plugins]\nenabled=PackedStringArray("res://addons/gdharness_editor/plugin.cfg")\n',
     );
     mkdirSync(join(project, 'addons', 'gdharness_editor'), { recursive: true });
-    // A server that has gone, so the note reads as a restart left unfinished rather than one under way.
     const ended = spawnSyncHidden(process.execPath, ['-e', '0']).pid;
     await noteRestartBegun({
       projectPath: project,
@@ -936,7 +834,6 @@ export async function testAnEditorStillArrivingIsNotOpenedBeside(): Promise<void
       refused,
     );
 
-    // Gone, nothing is arriving: the note's own answer stands again and an open goes ahead.
     standIn.kill();
     for (let waited = 0; waited < 10_000 && alive(pid); waited += 100) {
       await delay(100);

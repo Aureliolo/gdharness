@@ -33,7 +33,6 @@ import { userDataLeftBy } from '../support/regression/test-command-projects.js';
 import { reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
-/** A line printed without a newline, in many small reads, costs time in proportion to its length. */
 export function testALongUnfinishedLineIsHeldInLinearTime(): void {
   const log = new GameLog();
   const chunk = Buffer.from('x'.repeat(4096));
@@ -48,17 +47,12 @@ export function testALongUnfinishedLineIsHeldInLinearTime(): void {
   assert.ok(took < 1500, `8 MB in 4 KB reads took ${Math.round(took)} ms`);
 }
 
-/** How long [run] takes, in milliseconds. */
 function timedMs(run: () => void): number {
   const began = performance.now();
   run();
   return performance.now() - began;
 }
 
-/**
- * The runner's console lines are read in time in proportion to their length, and only its own
- * statistics lines count orphans.
- */
 export function testConsoleLinesOfTheTestRunnerAreReadInLinearTime(): void {
   const hookLine = (blanks: number): string[] => [
     'finalize() Report:',
@@ -130,7 +124,6 @@ export function testConsoleLinesOfTheTestRunnerAreReadInLinearTime(): void {
   assert.ok(namedTook < 2000, `100,000 named cases took ${Math.round(namedTook)} ms`);
 }
 
-/** A report is read whole or refused, and an ignore entry or a path is read the way gdUnit4 writes it. */
 export function testAReportIsReadWholeOrRefusedAndRowsAreKnown(): void {
   const suite = (name: string, body: string, attributes = ''): string =>
     `<testsuite name="${name}" package="t"${attributes}>${body}</testsuite>`;
@@ -203,10 +196,6 @@ export function testAReportIsReadWholeOrRefusedAndRowsAreKnown(): void {
   assert.ok(cut?.detail?.isWellFormed(), 'a detail cut at its limit does not end on half a character');
 }
 
-/**
- * A test run's engine entries are folded, so a recursion's repeated `Stack underflow` shows once. Script
- * errors are told from other errors: only `SCRIPT ERROR` says the code under test faulted.
- */
 export function testEngineEntriesFoldAndScriptErrorsAreKnown(): void {
   const log = new GameLog();
   log.append(
@@ -253,7 +242,6 @@ export function testEngineEntriesFoldAndScriptErrorsAreKnown(): void {
   assert.equal('detail' in (folded[5] ?? {}), false, 'an entry with no detail carries none');
   assert.equal(log.count('error'), 9, 'the count is of every entry, folded or not');
 
-  // A backtrace of one frame per call down to the limit is written once per run of identical frames.
   const deep = new GameLog();
   deep.append(
     'transcript',
@@ -277,8 +265,6 @@ export function testEngineEntriesFoldAndScriptErrorsAreKnown(): void {
     '[1016] depth (res://overflow_test.gd:5)',
   ]);
 
-  // Functions calling one another repeat a cycle of frames: an
-  // eight-function cycle after the frames it started from, ending part-way round, then its caller.
   const cycle = [
     'step_one',
     'step_two',
@@ -315,7 +301,6 @@ export function testEngineEntriesFoldAndScriptErrorsAreKnown(): void {
     '[1003] step_three (res://core/x.gd:2)',
     '[1004] test_steps (res://tests/steps_test.gd:30)',
   ]);
-  // A cycle holding one frame twice in a row is the cycle, not that frame twice and the rest apart.
   const doubled = new GameLog();
   doubled.append(
     'transcript',
@@ -336,8 +321,6 @@ export function testEngineEntriesFoldAndScriptErrorsAreKnown(): void {
     '  y (a:2)',
   ]);
 
-  // The engine writes a headline and its detail down one pipe. gdUnit4 indents its progress lines on
-  // stdout, and one landing after an error on stderr is a line of its own, not that error's detail.
   const piped = new GameLog();
   piped.append('stderr', 'ERROR: Stack underflow! (Engine Bug)\n');
   piped.append('stdout', '  res://tests/overflow_test.gd > test_runs_away PASSED 87ms\n');
@@ -357,9 +340,6 @@ export function testEngineEntriesFoldAndScriptErrorsAreKnown(): void {
     JSON.stringify(piped.all),
   );
 
-  // An error message of several lines, as Godot's exporter prints it: the lines after the headline
-  // are unindented, and only the `at:` line ends the message. A message not ending in a colon takes
-  // no line after it, a line after the `at:` is the run's own, and stdout never continues a message.
   const multiline = new GameLog();
   for (const said of [
     'ERROR: Cannot export project with preset "Penguin" due to configuration errors:',
@@ -398,9 +378,6 @@ export function testEngineEntriesFoldAndScriptErrorsAreKnown(): void {
     JSON.stringify(multiline.all),
   );
 
-  // Every answer listing a run's entries folds them before its limit, so the limit and the count of
-  // what it left out are of distinct entries: a per-frame warning does not push the rest out. Warnings
-  // rather than errors, so the export below is judged exported and answers with its entries.
   const busy = new GameLog();
   busy.append(
     'transcript',
@@ -445,11 +422,6 @@ export function testEngineEntriesFoldAndScriptErrorsAreKnown(): void {
   assert.equal(get(exported, 'warnings'), 303, 'and counts every one');
 }
 
-/**
- * A test run in a project with neither tests nor gdUnit4 says both, and one whose gdUnit4 predates 6.0
- * gets the upgrade where the other gets the install. The installed-but-no-folder case is held by the
- * engine-backed test run case.
- */
 export async function testATestRunWithNothingToRunNamesTheRunnerToo(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-no-runner-'));
   writeFileSync(join(project, 'project.godot'), '; Engine configuration file.\nconfig_version=5\n');
@@ -474,7 +446,6 @@ export async function testATestRunWithNothingToRunNamesTheRunnerToo(): Promise<v
       JSON.stringify(json),
     );
 
-    // A gdUnit4 from before 6.0 has no GdUnitTestCIRunner for the shipped runner to extend.
     mkdirSync(join(project, 'addons', 'gdUnit4', 'bin'), { recursive: true });
     writeFileSync(
       join(project, 'addons', 'gdUnit4', 'plugin.cfg'),
@@ -514,11 +485,6 @@ export async function testATestRunWithNothingToRunNamesTheRunnerToo(): Promise<v
   }
 }
 
-/**
- * With GDHARNESS_SUITE_FILES_ONLY set, project_test refuses a directory, the default included, naming
- * its suite files, and runs a named suite file or case. Without gdUnit4 a run past the refusal meets
- * the runner's refusal instead.
- */
 export async function testASuiteFilesOnlyServerRefusesADirectory(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-files-only-'));
   writeFileSync(join(project, 'project.godot'), '; Engine configuration file.\nconfig_version=5\n');
@@ -583,10 +549,6 @@ export async function testASuiteFilesOnlyServerRefusesADirectory(): Promise<void
   }
 }
 
-/**
- * Cases a run counted and never ran are put down to failFast only when failFast was set: a run
- * without it was told to leave it out, which it already had.
- */
 export function testNotRunIsPutDownToFailFastOnlyWhenSet(): void {
   assert.equal(notRunNote(0, true), undefined);
   assert.match(
@@ -602,10 +564,6 @@ export function testNotRunIsPutDownToFailFastOnlyWhenSet(): void {
   assert.doesNotMatch(without, /Leave failFast out/, without);
 }
 
-/**
- * A run gdUnit4 exits 100 for is named for what its report counts, since the one code covers failed
- * assertions and script-error cases. A failed before() or after() is named apart from the cases.
- */
 export function testAFailedRunIsNamedForWhatFailed(): void {
   const counts = (failures: number, errors: number, hookFailures = 0, hookErrors = 0) => ({
     failures,
@@ -637,11 +595,6 @@ export function testAFailedRunIsNamedForWhatFailed(): void {
   );
 }
 
-/**
- * A test run the timeout ends is called hung only when it had stopped printing. The rule is rendered
- * at both sides of its line, then held against steady printing, going quiet, and a script error
- * repeated in a loop.
- */
 export async function testATestRunCutShortIsNamedForWhatItWasDoing(): Promise<void> {
   const running = timedOutVerdict(25_000, 40);
   assert.equal(running.hung, false, JSON.stringify(running));
@@ -663,8 +616,6 @@ export async function testATestRunCutShortIsNamedForWhatItWasDoing(): Promise<vo
     'a long timeout waits thirty seconds of silence',
   );
   assert.equal(timedOutVerdict(600_000, 30_000).hung, true);
-  // Killed before the engine printed anything, under a limit an engine may not start in, it was
-  // perhaps still starting. Given thirty seconds and still saying nothing, it had stopped.
   const unstarted = timedOutVerdict(1, 3, null, false);
   assert.deepEqual(
     unstarted,
@@ -678,7 +629,6 @@ export async function testATestRunCutShortIsNamedForWhatItWasDoing(): Promise<vo
   assert.equal(timedOutVerdict(30_000, 30_000, null, false).hung, true, 'silent at the boundary is hung');
   assert.equal(timedOutVerdict(29_999, 29_999, null, false).hung, false, 'and just under it may be starting');
 
-  // A run repeating one script error to the kill is named for it, whatever else it printed before.
   const log = new GameLog();
   log.append('stdout', 'Run Test Suite: res://looping/looping_test.gd\n');
   const failing = (times: number, at: string): string =>
@@ -696,7 +646,6 @@ export async function testATestRunCutShortIsNamedForWhatItWasDoing(): Promise<vo
     where: '_fails (res://looping/looping_test.gd:6)',
     times: 100,
   });
-  // The kill landing partway through one more copy, which arrives without its `at` line.
   const cut = new GameLog();
   cut.append('stderr', failing(100, '_fails (res://looping/looping_test.gd:6)'));
   cut.append('stderr', "SCRIPT ERROR: Cannot call method 'get_class' on a null value.\n");
@@ -739,7 +688,6 @@ export async function testATestRunCutShortIsNamedForWhatItWasDoing(): Promise<vo
     );
     cpSync(gdunit, join(projectDir, 'addons', 'gdUnit4'), { recursive: true });
     mkdirSync(join(projectDir, 'steady'));
-    // Four hundred cases of a twentieth of a second, twenty seconds in all, each printed as it goes.
     writeFileSync(
       join(projectDir, 'steady', 'steady_test.gd'),
       [
@@ -769,7 +717,6 @@ export async function testATestRunCutShortIsNamedForWhatItWasDoing(): Promise<vo
         '',
       ].join('\n'),
     );
-    // A case waiting in a loop for a call that fails on every pass.
     mkdirSync(join(projectDir, 'quick'));
     writeFileSync(
       join(projectDir, 'quick', 'quick_test.gd'),
@@ -806,12 +753,10 @@ export async function testATestRunCutShortIsNamedForWhatItWasDoing(): Promise<vo
           },
           ENGINE_CALL_TIMEOUT_MS,
         );
-        // The answer is a sentence and then the JSON when a report was written, or the JSON alone.
         const blocks = asArray(get(response, 'result', 'content')).map((block) => String(get(block, 'text')));
         const json = blocks.find((block) => block.trimStart().startsWith('{')) ?? '{}';
         return JSON.parse(json) as unknown;
       };
-      // A run that wrote its report says how long the whole call took beside gdUnit4's own seconds.
       const quick = await run('res://quick');
       assert.equal(get(quick, 'passed'), true, JSON.stringify(quick));
       assert.equal(
@@ -820,8 +765,6 @@ export async function testATestRunCutShortIsNamedForWhatItWasDoing(): Promise<vo
         `a run that passed names no log: ${JSON.stringify(quick)}`,
       );
       const quickTook = Number(get(quick, 'tookMs'));
-      // gdUnit4 is copied in unimported, so the first run imports its pictures, which the limit
-      // does not cover and importTookMs counts.
       const quickImport = Number(get(quick, 'importTookMs') ?? 0);
       assert.ok(
         quickTook > 0 &&
@@ -831,8 +774,6 @@ export async function testATestRunCutShortIsNamedForWhatItWasDoing(): Promise<vo
           quickTook > Number(get(quick, 'time')) * 1000,
         `tookMs covers the whole call and so more than the cases' own time, and the run without its import stays under its limit: ${JSON.stringify(quick)}`,
       );
-      // And says which step the time went to: the parts add up to the whole, the import step holds
-      // the import, and the engine step holds the cases' own time.
       const by = (answer: unknown, step: string): number => Number(get(answer, 'tookMsBy', step));
       assert.ok(
         ['classes', 'import', 'engine'].every((step) => by(quick, step) >= 0) &&
@@ -841,7 +782,6 @@ export async function testATestRunCutShortIsNamedForWhatItWasDoing(): Promise<vo
           by(quick, 'engine') > Number(get(quick, 'time')) * 1000,
         `tookMsBy splits tookMs into its steps: ${JSON.stringify(quick)}`,
       );
-      // Within the engine step, what it spent before its first suite, the suites' compile part of it.
       assert.ok(
         by(quick, 'engineStart') > 0 &&
           by(quick, 'engineCompile') >= 0 &&
@@ -865,15 +805,12 @@ export async function testATestRunCutShortIsNamedForWhatItWasDoing(): Promise<vo
         /^timed out after 12000 ms while still running/,
         JSON.stringify(steady),
       );
-      // A run killed before its report asked for its lines as well: the answer without a report
-      // carries them too, each holding the words asked for.
       const passedLines =
         get(steady, 'printed') === undefined ? [] : asArray(get(steady, 'printed')).map(text);
       assert.ok(
         passedLines.length > 10 && passedLines.every((line) => /passed/i.test(line)),
         `a run cut off before its report answers with the lines asked for: ${JSON.stringify(passedLines.slice(0, 3))}`,
       );
-      // A limit no engine starts in kills the run before it prints a line, which is not a hang.
       const unstartedRun = await run('res://steady', 1);
       assert.deepEqual(
         [get(unstartedRun, 'timedOut'), get(unstartedRun, 'hung')],
@@ -892,7 +829,6 @@ export async function testATestRunCutShortIsNamedForWhatItWasDoing(): Promise<vo
         /^hung: killed after 12000 ms, having printed nothing/,
         JSON.stringify(stuck),
       );
-      // A run that did not pass keeps its engine log, which holds what a crash printed, and names it.
       const keptLog = String(get(stuck, 'engineLog'));
       assert.ok(
         keptLog !== 'undefined' && existsSync(keptLog),
@@ -907,7 +843,6 @@ export async function testATestRunCutShortIsNamedForWhatItWasDoing(): Promise<vo
         /^timed out after 12000 ms repeating one script error, printed \d+ times: .*'get_class'.* \(_fails \(res:\/\/looping\/looping_test\.gd:6\)\)\. A line that fails on every pass of a loop does this, and a longer timeoutMs would not end it$/,
         JSON.stringify(loop),
       );
-      // All the runs were killed, which is when an engine still holds its log as the removal comes.
       assert.deepEqual(
         await userDataLeftBy('CutShort', began),
         [],
@@ -919,11 +854,6 @@ export async function testATestRunCutShortIsNamedForWhatItWasDoing(): Promise<vo
   }
 }
 
-/**
- * A test run whose autoload did not compile is stopped and named for the script that did not. The
- * suite passes steadily past the limit, so an answer without timedOut is the stop's. The autoload is
- * a scene, whose script is read off it.
- */
 export async function testATestRunWhoseAutoloadDidNotCompileStops(): Promise<void> {
   const errors = foldedScriptErrors([
     {
@@ -957,8 +887,6 @@ export async function testATestRunWhoseAutoloadDidNotCompileStops(): Promise<voi
     two,
   );
 
-  // A script autoload by its own path and a scene by the scripts it names, with or without the star
-  // that makes it a global, since the engine loads both. A scene that is not there names nothing.
   const named = mkdtempSync(join(tmpdir(), 'gdharness-autoloads-named-'));
   try {
     writeFileSync(
@@ -1051,8 +979,6 @@ export async function testATestRunWhoseAutoloadDidNotCompileStops(): Promise<voi
       const { answer, blocks, shown } = await ran();
       assert.equal(get(answer, 'timedOut'), undefined, `stopped before its timeout: ${shown}`);
       const took = Number(get(answer, 'tookMs'));
-      // The import that comes first is outside the limit, and importTookMs says how much of the
-      // call it was.
       const imported = Number(get(answer, 'importTookMs') ?? 0);
       assert.ok(
         took > 0 && imported >= 0 && imported < took && took - imported < 12_000,
@@ -1076,8 +1002,6 @@ export async function testATestRunWhoseAutoloadDidNotCompileStops(): Promise<voi
         shown,
       );
 
-      // The autoload's own script with the error, which the engine reports as a parse error rather
-      // than as a compilation that failed through a dependency.
       writeFileSync(
         join(projectDir, 'boot', 'guard.gd'),
         'extends Node\n\n\nfunc greet() -> String:\n\treturn elsewhere\n',
@@ -1100,11 +1024,6 @@ export async function testATestRunWhoseAutoloadDidNotCompileStops(): Promise<voi
   }
 }
 
-/**
- * A second test run over files nothing has touched starts no class cache engine, and a run after a
- * script gained or changed a class_name rebuilds and sees it. The skipped rebuild says so in
- * classes.rebuildSkipped.
- */
 export async function testASecondTestRunOverUnchangedScriptsSkipsTheClassRebuild(): Promise<void> {
   const godotPath = resolveGodotPath();
   const gdunit = process.env['GDUNIT4_PATH'];
@@ -1148,13 +1067,11 @@ export async function testASecondTestRunOverUnchangedScriptsSkipsTheClassRebuild
       const second = await run();
       assert.equal(get(second, 'passed'), true, JSON.stringify(second));
       assert.equal(skipped(second), true, `nothing changed, so no rebuild: ${JSON.stringify(second)}`);
-      // A class_name changed in an existing script, and the suite using the new name.
       writeFileSync(helperPath, declare('SkipRenamed'));
       writeFileSync(suitePath, suite('SkipRenamed'));
       const renamed = await run();
       assert.equal(get(renamed, 'passed'), true, JSON.stringify(renamed));
       assert.equal(skipped(renamed), undefined, `a changed script rebuilds: ${JSON.stringify(renamed)}`);
-      // A new script with a class_name, used by the suite.
       writeFileSync(join(projectDir, 'another.gd'), declare('SkipAnother'));
       writeFileSync(suitePath, suite('SkipAnother'));
       const added = await run();

@@ -16,19 +16,11 @@ import { errorMessage } from './errors.js';
 import { fileNoCaseCompare } from './file-order.js';
 import { walkProject } from './project-walk.js';
 
-/**
- * A project's uid cache, `.godot/uid_cache.bin`, set right before an engine starts: an entry naming a gone file is pointed at the file declaring its uid now, or dropped.
- * An engine that does not scan knows no file for a dropped uid, so pointing it at the new file is needed. Format is `ResourceUID::save_to_cache`, little-endian:
- * a u32 count, then per entry the id as 8 bytes, a u32 path length and the UTF-8 path. Appended entries can leave one id twice, and the engine keeps the later.
- */
-
 export type UidEntry = readonly [id: bigint, path: string];
 
-/** What setting a cache right came to: each entry pointed at its file's new place, and each dropped. */
 interface UidMend {
   readonly moved: readonly (readonly [id: bigint, from: string, to: string])[];
   readonly dropped: readonly UidEntry[];
-  /** The entries put in for a uid a file declares and the cache lacked. */
   readonly added: readonly UidEntry[];
 }
 
@@ -38,7 +30,6 @@ const UID = 'uid://';
 const NOTHING: UidMend = { moved: [], dropped: [], added: [] };
 const CLASS_LIST = join('.godot', 'global_script_class_cache.cfg');
 
-/** Each id's last entry, in the order each id first stood, or null when [param data] is not a cache. */
 export function uidCacheEntries(data: Buffer): UidEntry[] | null {
   if (data.length < 4) {
     return null;
@@ -62,7 +53,6 @@ export function uidCacheEntries(data: Buffer): UidEntry[] | null {
   return [...paths];
 }
 
-/** [param entries] in the form `ResourceUID::save_to_cache` writes. */
 export function encodedUidCache(entries: readonly UidEntry[]): Buffer {
   const parts = [Buffer.alloc(4)];
   parts[0]?.writeUInt32LE(entries.length, 0);
@@ -76,9 +66,6 @@ export function encodedUidCache(entries: readonly UidEntry[]): Buffer {
   return Buffer.concat(parts);
 }
 
-/**
- * The id a `uid://` text names, as `ResourceUID::text_to_id` reads it: base 34 with letters from `a` and digits worth 25 more, kept to 63 bits. Null for a text that is not one.
- */
 function uidOfText(text: string): bigint | null {
   if (!text.startsWith(UID) || text.length === UID.length) {
     return null;
@@ -99,7 +86,6 @@ function uidOfText(text: string): bigint | null {
   return id & 0x7fff_ffff_ffff_ffffn;
 }
 
-/** Whether the file a `res://` path names is there, by its exact name, each folder listed once. */
 function presenceIn(projectPath: string): (path: string) => boolean {
   const listed = new Map<string, ReadonlySet<string>>();
   return (path) => {
@@ -123,13 +109,7 @@ const HEAD_BYTES = 4096;
 const IMPORT_UID = /^uid="(uid:\/\/[^"]*)"/m;
 const HEADER_UID = /^\[gd_(?:scene|resource)\b[^\]\n]*\buid="(uid:\/\/[^"]*)"/;
 
-/**
- * The uid a file declares and the `res://` path it declares it for: a `.uid` beside a script or a
- * shader, an `.import` beside an imported file, or a text scene's or resource's own header.
- */
 function declared(path: string, name: string): readonly [text: string, owner: string] | null {
-  // Only the head, which holds the uid in each of these forms, since every file of the project is
-  // asked and a scene can be megabytes.
   const read = (): string | null => {
     try {
       const file = openSync(path, 'r');
@@ -165,10 +145,8 @@ function declared(path: string, name: string): readonly [text: string, owner: st
   return [text, name.endsWith('.import') ? name.slice(0, -'.import'.length) : name];
 }
 
-/**
- * The `res://` path of the file declaring each of [param wanted], as the engine's scan settles it: dot-named folders and files and folders holding a `.gdignore` or a `project.godot` are skipped.
- * The later of two files declaring one id wins in the scan, so the walk goes in reverse and keeps the first, ending once every id is found.
- */
+// The engine's scan skips dot-named folders and files and folders holding a `.gdignore` or a
+// `project.godot`, and the later of two files declaring one id wins, so the walk goes in reverse.
 function declaringFiles(projectPath: string, wanted: ReadonlySet<bigint> | null): Map<bigint, string> {
   const found = new Map<bigint, string>();
   for (const folder of walkProject(projectPath, { withOurs: true, reversed: true }).folders) {
@@ -186,7 +164,6 @@ function declaringFiles(projectPath: string, wanted: ReadonlySet<bigint> | null)
   return found;
 }
 
-/** The name of the file [param name] declares a uid for, which is where the engine's scan meets it. */
 function declaredFor(name: string): string {
   for (const sidecar of ['.uid', '.import']) {
     if (name.endsWith(sidecar)) {
@@ -196,7 +173,6 @@ function declaredFor(name: string): string {
   return name;
 }
 
-/** Notes [param path] in [param found] when it declares a wanted id that no file walked before declared. */
 function recordDeclaration(
   path: string,
   spelled: string,
@@ -210,10 +186,6 @@ function recordDeclaration(
   }
 }
 
-/**
- * The `res://` path of the file declaring each `uid://` text of [param texts], by the same walk the
- * cache mend uses. A text no file declares, or that is not a uid, has no entry.
- */
 export function uidTargets(projectPath: string, texts: readonly string[]): Map<string, string> {
   const ids = new Map<bigint, string[]>();
   for (const text of texts) {
@@ -234,11 +206,6 @@ export function uidTargets(projectPath: string, texts: readonly string[]): Map<s
   return targets;
 }
 
-/**
- * Sets [param projectPath]'s cache right and answers what changed. A sound cache, a missing one or
- * one not in Godot's form is left byte for byte. The new cache is written beside the old and renamed
- * over it, so an engine never reads half of one.
- */
 export function mendUidCache(projectPath: string): UidMend {
   const cache = join(projectPath, CACHE);
   let data: Buffer;
@@ -253,8 +220,6 @@ export function mendUidCache(projectPath: string): UidMend {
   }
   const present = presenceIn(projectPath);
   const gone = entries.filter(([, path]) => path.startsWith(RES) && !present(path));
-  // Every uid a file declares, since a cache older than a file lacks the entry, and an engine that
-  // does not scan then knows no file for the uid and warns at each load that names it.
   const now = declaringFiles(projectPath, null);
   const known = new Set(entries.map(([id]) => id));
   const added: UidEntry[] = [...now]
@@ -292,13 +257,8 @@ export function mendUidCache(projectPath: string): UidMend {
   return { moved, dropped, added };
 }
 
-/** One class of the class list that names a file gone: its name and the `res://` path it is listed at. */
 type GoneClass = readonly [name: string, path: string];
 
-/**
- * Sets [param projectPath]'s class list, `.godot/global_script_class_cache.cfg`, right: an entry naming a gone file is dropped and answered, since compiling every script then fails on `Could not find script for class`. An entry whose file is there stays.
- * The form is Godot's, `list=[`, entries joined by `, `, then `]`. A sound list is left byte for byte, and one naming a gone file in another form is left too, with the mend throwing to say why. The new list is written beside and renamed over.
- */
 export function mendClassList(projectPath: string): readonly GoneClass[] {
   const file = join(projectPath, CLASS_LIST);
   const entries = cachedEntries(projectPath);
@@ -333,9 +293,6 @@ export function mendClassList(projectPath: string): readonly GoneClass[] {
   return gone;
 }
 
-/**
- * The arguments of the program [param command] runs, past the Linux wrappers `taskset -c <cores>` and `setpriv <options> --`, each of which runs the command after it.
- */
 export function programArgumentsOf(command: string, args: readonly string[]): readonly string[] {
   const name = basename(command);
   const inner = args[2];
@@ -350,7 +307,6 @@ export function programArgumentsOf(command: string, args: readonly string[]): re
   return args;
 }
 
-/** The project a Godot command line starts on, by its `--path`, or null when it names none. */
 function projectStarted(args: readonly string[], cwd: string | URL | undefined): string | null {
   const at = args.indexOf('--path');
   const named = at < 0 ? undefined : args[at + 1];
@@ -362,11 +318,6 @@ function projectStarted(args: readonly string[], cwd: string | URL | undefined):
   return existsSync(join(project, 'project.godot')) ? project : null;
 }
 
-/**
- * Sets right the cache of the project [param args] start an engine on. A cache that cannot be
- * rewritten, as when a running editor holds it on Windows, is left for the engine to meet as it
- * would have. What changed, or why nothing could, is said on stderr, where the server's log goes.
- */
 export function mendBeforeStart(args: readonly string[], cwd: string | URL | undefined): void {
   const project = projectStarted(args, cwd);
   if (project === null) {
@@ -394,7 +345,6 @@ export function mendBeforeStart(args: readonly string[], cwd: string | URL | und
   mendClassListBeforeStart(project);
 }
 
-/** Says on stderr which classes were dropped from [param project]'s class list, or why none could be. */
 function mendClassListBeforeStart(project: string): void {
   const where = join(project, CLASS_LIST);
   try {

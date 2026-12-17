@@ -17,8 +17,6 @@ func add_animation_state(args: Dictionary) -> Dictionary:
 	var scene: GdhSceneFile = machine[0]
 	var sm: AnimationNodeStateMachine = machine[1]
 	var anim_tree: AnimationTree = machine[4]
-	# add_node fails with nothing but a line in the editor's log on a name in use, and Start and End
-	# are in use in every state machine.
 	if sm.has_node(StringName(state_name)):
 		return scene.refuse("The state machine already has a state named %s." % state_name)
 	var reached: Node = anim_tree.get_node_or_null(anim_tree.anim_player)
@@ -27,8 +25,6 @@ func add_animation_state(args: Dictionary) -> Dictionary:
 
 	var anim_node: AnimationNodeAnimation = AnimationNodeAnimation.new()
 	anim_node.animation = StringName(animation_name)
-	# Beside the rightmost state: add_node puts a state at the origin, where the editor's graph
-	# draws it over whatever is already there, Start included.
 	var rightmost: Vector2 = Vector2.ZERO
 	for state: StringName in sm.get_node_list():
 		var held: Vector2 = sm.get_node_position(state)
@@ -43,12 +39,9 @@ func add_animation_state(args: Dictionary) -> Dictionary:
 		"ok": true,
 		"stateName": state_name,
 		"animationName": animation_name,
-		# False when the tree has no player, or its player lacks the animation.
 		"animationFound": found,
 		"position": GdhSerialisation.new().serialize_value(position),
 	}
-	# Written all the same, as the editor does: a state machine is often laid out before its
-	# animations exist.
 	if player == null:
 		answer["animationMissing"] = GdhAnimationReads.no_player(
 			str(anim_tree.anim_player), reached
@@ -66,8 +59,6 @@ func connect_animation_states(args: Dictionary) -> Dictionary:
 	var to_state: String = str(args.get("toState", ""))
 	var transition_type: String = str(args.get("transitionType", "immediate"))
 	var advance_condition: String = str(args.get("advanceCondition", ""))
-	# Auto where it is the only mode that works: a condition is checked only on an auto transition,
-	# and a machine leaves Start only through one.
 	var auto: bool = not advance_condition.is_empty() or from_state == "Start"
 	var advance_mode: String = str(args.get("advanceMode", "auto" if auto else "enabled"))
 
@@ -139,13 +130,10 @@ func connect_animation_states(args: Dictionary) -> Dictionary:
 	return _finish(scene, Callable(), files, made)
 
 
-## Adding or removing a transition does not say the tree changed, so the save kept the old
-## parameters.
 static func _tell_the_tree(sm: AnimationNodeStateMachine) -> void:
 	var _told: Error = sm.emit_signal(&"tree_changed")
 
 
-## Each is a case add_transition fails on with only a line in the editor's log.
 func _transition_problem(
 	sm: AnimationNodeStateMachine, from_state: String, to_state: String
 ) -> String:

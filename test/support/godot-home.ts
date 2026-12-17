@@ -1,8 +1,3 @@
-/**
- * Points this test process and every engine it starts at a Godot data home of its own, as a side
- * effect of import, so a suite's editors never rewrite the editor settings others read. Set on the
- * process because fixtures start engines in a dozen ways. macOS reads only HOME, so it is left alone.
- */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

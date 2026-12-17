@@ -1,13 +1,8 @@
 @tool
 extends RefCounted
-## Bakes a NavigationRegion2D or NavigationRegion3D in a scene file and saves it where the region
-## keeps it. Source geometry is read only off the scene tree, so a script-free copy is added for the
-## call, with its source group renamed so the edited scene is not read too.
 
 const GdhSceneFile = preload("../scene_file.gd")
 const GdhSceneUids = preload("../scene_uids.gd")
-## Both SourceGeometryMode enums share these values, and a set of source_geometry_mode takes the
-## constants.
 const SOURCE_MODES: Array[String] = [
 	"SOURCE_GEOMETRY_ROOT_NODE_CHILDREN",
 	"SOURCE_GEOMETRY_GROUPS_WITH_CHILDREN",
@@ -15,8 +10,6 @@ const SOURCE_MODES: Array[String] = [
 ]
 
 
-## Bakes [param region] of [param scene], answering what it now holds or why not. A region's own
-## file behind a link of [param links_out] that leads out of the project is refused first.
 static func bake(scene: GdhSceneFile, region: Node, links_out: PackedStringArray) -> Dictionary:
 	var at: String = scene.path_of(region)
 	var flat: bool = region is NavigationRegion2D
@@ -75,8 +68,6 @@ static func bake(scene: GdhSceneFile, region: Node, links_out: PackedStringArray
 	return answer
 
 
-## The refusal for a [param region] that is no navigation region, naming the regions [param scene]
-## has.
 static func _not_a_region(scene: GdhSceneFile, region: Node, at: String) -> Dictionary:
 	var regions: PackedStringArray = []
 	for node: Node in _all_under(scene.root):
@@ -101,8 +92,6 @@ static func _not_a_region(scene: GdhSceneFile, region: Node, at: String) -> Dict
 	)
 
 
-## The refusal when [param held] is built into [param file], a file other than the scene that a bake
-## cannot save.
 static func _foreign_file(
 	scene: GdhSceneFile, held: Resource, at: String, file: String, embedded: bool
 ) -> Dictionary:
@@ -122,8 +111,6 @@ static func _foreign_file(
 	)
 
 
-## The notes a bake adds to its answer, from [param polygons] and whether geometry was [param
-## parsed].
 static func _bake_notes(
 	scene: GdhSceneFile, region: Node, held: Resource, polygons: int, parsed: bool
 ) -> Dictionary:
@@ -156,8 +143,6 @@ static func _save_to_file(
 	return answer
 
 
-## Reads source geometry off a copy of the region and bakes it into [param held], answering whether
-## the copy gave any: in 2D, any obstacle.
 static func _parse_and_bake(scene: GdhSceneFile, at: String, held: Resource, flat: bool) -> bool:
 	var copy: Node = scene.root.duplicate(Node.DUPLICATE_GROUPS)
 	var reading: Resource = held.duplicate()
@@ -178,8 +163,8 @@ static func _parse_and_bake(scene: GdhSceneFile, at: String, held: Resource, fla
 		var outline: NavigationPolygon = reading
 		var geometry: NavigationMeshSourceGeometryData2D = NavigationMeshSourceGeometryData2D.new()
 		NavigationServer2D.parse_source_geometry_data(outline, geometry, region)
-		# has_data() counts only traversable outlines, so a bake carving every obstacle would still
-		# say it read nothing.
+		# has_data() counts only traversable outlines, so a bake carving every obstacle would say it
+		# read nothing.
 		found = (
 			not geometry.get_obstruction_outlines().is_empty()
 			or not geometry.get_projected_obstructions().is_empty()
@@ -198,8 +183,6 @@ static func _parse_and_bake(scene: GdhSceneFile, at: String, held: Resource, fla
 	return found
 
 
-## Whether a bake reads the mesh of any node, which only a NavigationMesh reading mesh instances
-## does.
 static func _reads_meshes(region: Node, held: Resource) -> bool:
 	var mesh: NavigationMesh = held
 	if mesh.geometry_parsed_geometry_type == NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS:
@@ -294,9 +277,6 @@ static func _why_empty(held: Resource, flat: bool, parsed: bool) -> String:
 	)
 
 
-## Why a 2D bake left the whole outline walkable: no obstacle was read, and which obstacle-giving
-## nodes sit under no region. A tile layer beside the region rather than under it is the usual
-## cause.
 static func _nothing_read(scene: GdhSceneFile, held: Resource) -> String:
 	var polygon: NavigationPolygon = held
 	var said: String = (

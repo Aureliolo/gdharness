@@ -27,10 +27,6 @@ import { slotHeldElsewhere } from '../support/regression/test-command-projects.j
 import { leftInSlots } from '../support/slots.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * The engine compiling every script together fails on any error it printed and on not saying it had
- * compiled them, and an engine fault naming no suite keeps every suite of that engine from passing.
- */
 export function testTheCompileCheckAndUnattributedFaultsAreJudged(): void {
   const compiled = (lines: readonly string[], code = 0): string[] =>
     judgeCompile(readRun(`${lines.join('\n')}\n`), { code, signal: null, ended: null });
@@ -86,7 +82,6 @@ export function testTheCompileCheckAndUnattributedFaultsAreJudged(): void {
   assert.equal(outside.unattributed, true, `but the error names no suite: ${outside.faults.join(' | ')}`);
 }
 
-/** `gdharness test` reads its own options, and refuses what it does not know before anything runs. */
 export function testTheTestCommandReadsItsOwnOptions(): void {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-test-options-'));
   try {
@@ -153,7 +148,6 @@ export function testTheTestCommandReadsItsOwnOptions(): void {
       [['--cores', '0'], /whole number above 0/],
       [['--bogus'], /Unknown option --bogus/],
       [['--engines'], /--engines needs a value/],
-      // An empty value must not read as the directory the command ran in.
       [['--result', ''], /--result needs a value/],
       [['--times', ''], /--times needs a value/],
       [['--slots', ''], /--slots needs a value/],
@@ -228,10 +222,6 @@ export function testTheTestCommandReadsItsOwnOptions(): void {
   }
 }
 
-/**
- * `--engine-arg` gives `gdharness test` the flags project_test's engineArgs takes, judged by the same
- * list, and each refusal reads as project_test's does.
- */
 export function testTheTestCommandTakesEngineArgsAsProjectTestDoes(): void {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-test-engine-arg-'));
   try {
@@ -252,7 +242,6 @@ export function testTheTestCommandTakesEngineArgsAsProjectTestDoes(): void {
       return 'read';
     };
     const each = (...entries: string[]): string[] => entries.flatMap((entry) => ['--engine-arg', entry]);
-    // The same list and rule as project_test, each refusal in this command's own words.
     assert.equal(
       refusal(each('--headless')),
       '--headless is set by gdharness test, which starts each engine headless unless its suites need a window, rather than through --engine-arg.',
@@ -279,11 +268,6 @@ export function testTheTestCommandTakesEngineArgsAsProjectTestDoes(): void {
   }
 }
 
-/**
- * A flag that leaves a test run unjudgeable or crashes its engine is refused before any engine
- * starts, as project_test refuses it: `--quiet` silences the lines the verdict is read from, and
- * `--write-movie` needs a renderer the headless engines do not have.
- */
 export function testATestRunRefusesFlagsItCannotBeJudgedUnder(): void {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-test-engine-arg-judged-'));
   try {
@@ -305,7 +289,6 @@ export function testATestRunRefusesFlagsItCannotBeJudgedUnder(): void {
   }
 }
 
-/** `gdharness help` lists `--engine-arg` on the test command's usage line and in its description. */
 export function testTheTestHelpListsTheEngineArgOption(): void {
   const helped = spawnSyncHidden(process.execPath, ['build/cli.js', 'help'], { encoding: 'utf8' });
   assert.equal(helped.status, 0, helped.stderr);
@@ -313,7 +296,6 @@ export function testTheTestHelpListsTheEngineArgOption(): void {
   assert.equal(lines.length, 2, `the usage line and its description: ${helped.stdout}`);
 }
 
-/** `--keep-slower-than` takes seconds above 0 and is refused otherwise, before any engine starts. */
 export function testTheKeepSlowerThanOptionTakesPositiveSeconds(): void {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-test-keep-slower-'));
   try {
@@ -375,7 +357,6 @@ export function testTheKeepSlowerThanOptionTakesPositiveSeconds(): void {
   }
 }
 
-/** `gdharness help` lists `--keep-slower-than` on the test command's usage line and in its description. */
 export function testTheTestHelpListsTheKeepSlowerThanOption(): void {
   const helped = spawnSyncHidden(process.execPath, ['build/cli.js', 'help'], { encoding: 'utf8' });
   assert.equal(helped.status, 0, helped.stderr);
@@ -383,11 +364,6 @@ export function testTheTestHelpListsTheKeepSlowerThanOption(): void {
   assert.equal(lines.length, 2, `the usage line and its description: ${helped.stdout}`);
 }
 
-/**
- * A slow case is read from the time gdUnit4 prints on its verdict line, a row of a parameterised case
- * by its own time. A line with no time, as an older gdUnit4 or a cut run leaves, is never slow, and a
- * case exactly at the limit is not past it.
- */
 export function testASlowCaseIsReadFromGdUnitsOwnTime(): void {
   const printed = readRun(
     cannedRun([
@@ -448,10 +424,6 @@ export function testASlowCaseIsReadFromGdUnitsOwnTime(): void {
   );
 }
 
-/**
- * A passing run's logs go but those of the engines that ran a slow case, the rest of what an engine
- * wrote with them. Beside a main checkout the kept logs are copied there too, and no others.
- */
 export function testARunKeepsOnlyTheLogsItIsToldTo(): void {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-test-run-logs-'));
   try {
@@ -491,7 +463,6 @@ export function testARunKeepsOnlyTheLogsItIsToldTo(): void {
   }
 }
 
-/** A priority is named as its platform names it: a class on Windows, a nice value elsewhere. */
 export function testAnEnginesPriorityIsNamedAsItsPlatformNamesIt(): void {
   assert.equal(priorityNamed(10, 'win32'), 'below normal');
   assert.equal(priorityNamed(0, 'win32'), 'normal');
@@ -500,7 +471,6 @@ export function testAnEnginesPriorityIsNamedAsItsPlatformNamesIt(): void {
   assert.equal(priorityNamed(7, 'win32'), 'priority 7', 'a value no class has');
   assert.equal(priorityNamed(10, 'linux'), 'nice 10');
   assert.equal(priorityNamed(0, 'darwin'), 'nice 0');
-  // A child set to each priority in turn, so the read does not depend on the priority this test runs at.
   const child = spawnHidden(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { stdio: 'ignore' });
   try {
     assert.ok(child.pid !== undefined, 'the child started');
@@ -514,16 +484,10 @@ export function testAnEnginesPriorityIsNamedAsItsPlatformNamesIt(): void {
   assert.equal(priorityOf(2 ** 22 - 1), null, 'a process that is gone has none');
 }
 
-/**
- * A failed run's logs stay until five later runs have failed, and a run that kept only slow logs
- * stays until five later such runs have been kept. Neither kind pushes out the other, and a
- * directory with no mark, as an older release left, counts as a failed run.
- */
 export function testFailedAndSlowRunsAreSweptApart(): void {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-test-sweep-kinds-'));
   try {
     const made = (start: number, slow: boolean): string => {
-      // A pid no process has, so every run here has ended.
       const directory = join(root, `${String(start)}-${String(2 ** 22 - 1)}`);
       writeTree(directory, { 'engine-0/engine.log': 'x\n', ...(slow ? { [SLOW_RUN_MARK]: '' } : {}) });
       return directory;
@@ -561,11 +525,6 @@ export function testFailedAndSlowRunsAreSweptApart(): void {
   }
 }
 
-/**
- * A windowed engine on Windows is started with the flags the run gives it: a frame cap of its own
- * stops the 60 a second the hidden desktop would otherwise hold it to, and the other platforms add
- * none of them.
- */
 export function testAWindowedEngineIsStartedWithTheRunsEngineFlags(): void {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-test-display-flags-'));
   try {
@@ -590,11 +549,6 @@ export function testAWindowedEngineIsStartedWithTheRunsEngineFlags(): void {
   }
 }
 
-/**
- * A passing run keeps the log of each engine that ran a case past `--keep-slower-than`, and no other,
- * and names the case, time, slot, priority and log in its report. A failing run keeps every log, and
- * the kept run's directory ages out like a failed run's.
- */
 export async function testAPassingRunKeepsTheLogOfAnEngineThatRanASlowCase(): Promise<void> {
   const godotPath = resolveGodotPath();
   const gdunit = process.env['GDUNIT4_PATH'];
@@ -622,8 +576,6 @@ export async function testAPassingRunKeepsTheLogOfAnEngineThatRanASlowCase(): Pr
     const env = { ...process.env, GODOT_PATH: godotPath };
     const resultFile = join(project, 'result.json');
     const testRuns = join(project, '.godot', 'gdharness', 'test-runs');
-    // Every suite is recorded at 40 s, rewritten before each run since a run records what it took, so
-    // each is dealt an engine's share whatever memory is free.
     const pinned = join(project, 'pinned-times.json');
     const pinnedTimes = JSON.stringify(
       Object.fromEntries(
@@ -699,7 +651,6 @@ export async function testAPassingRunKeepsTheLogOfAnEngineThatRanASlowCase(): Pr
     );
     assert.match(
       slow.said,
-      // A priority's name holds only letters, digits, spaces and a minus sign, none special here.
       new RegExp(
         `^ {2}res://tests/slow_test\\.gd > test_slow \\d+\\.\\d{3} s, engine \\d, slot \\d+, priority ${priorityNamed(getPriority())}: .*engine\\.log$`,
         'm',
@@ -707,8 +658,6 @@ export async function testAPassingRunKeepsTheLogOfAnEngineThatRanASlowCase(): Pr
       slow.said,
     );
     assert.match(slow.said, /^Passed: /m, slow.said);
-    // The run's directory is an ordinary one for the sweep, which keeps it among the five most
-    // recent and removes it once more have been left.
     assert.deepEqual(sweepRunDirectories(testRuns), [], 'a sweep keeps it');
     assert.ok(existsSync(one.log), 'among the five most recent');
     assert.deepEqual(sweepRunDirectories(testRuns, 0), [], 'and removes it by the same rule');
@@ -750,13 +699,10 @@ export async function testAPassingRunKeepsTheLogOfAnEngineThatRanASlowCase(): Pr
     assert.match(failing.said, /^--- cases slower than 1 s:$/m, 'a failed run keeps them anyway');
     assert.deepEqual(leftInSlots(slots), [], 'every slot given back');
 
-    // With slot 0 held by another process, one engine takes slot 1 and is handed the suites a share
-    // at a time, so a slow case in each share still carries the slot and priority that engine had.
     const slowSuite = (name: string): string =>
       `extends GdUnitTestSuite\n\nfunc ${name}() -> void:\n\tawait get_tree().create_timer(1.3).timeout\n\tassert_bool(true).is_true()\n`;
     const names = ['test_slow_a', 'test_slow_b', 'test_slow_c'];
     const suiteOf = (name: string): string => `tests/${name.replace('test_', '')}_test.gd`;
-    // Suites recorded at 40 s each are dealt a share apiece.
     const dealtTimes = join(project, 'dealt-times.json');
     writeTree(project, {
       ...Object.fromEntries(names.map((name) => [suiteOf(name), slowSuite(name)])),
@@ -780,7 +726,6 @@ export async function testAPassingRunKeepsTheLogOfAnEngineThatRanASlowCase(): Pr
       );
     } finally {
       holder.kill();
-      // The system frees its lock as the process ends, which is after the kill is sent.
       if (holder.exitCode === null && holder.signalCode === null) {
         await new Promise((settle) => {
           holder.once('exit', settle);
@@ -816,11 +761,6 @@ export async function testAPassingRunKeepsTheLogOfAnEngineThatRanASlowCase(): Pr
   }
 }
 
-/**
- * A fixed frame step reaches the engines of a test run: a case reading the step of the frame after a
- * load finds 1/60 s with `--fixed-fps 60` and the clock's own step without it. A headless engine
- * given the flag races, so the run says so, and a run without it says nothing of the kind.
- */
 export function testATestRunHoldsItsFramesToAFixedStepWhenGivenFixedFps(): void {
   const godotPath = resolveGodotPath();
   const gdunit = process.env['GDUNIT4_PATH'];
@@ -869,11 +809,6 @@ export function testATestRunHoldsItsFramesToAFixedStepWhenGivenFixedFps(): void 
   }
 }
 
-/**
- * Every engine a test run starts takes the flags it was given, and an engine given none starts as it
- * did. A case awaiting two frames while a node acts after 0.25 s of game time fails only when the
- * flags make a frame last longer than that.
- */
 export function testATestRunStartsEveryEngineWithTheEngineArgsItIsGiven(): void {
   const godotPath = resolveGodotPath();
   const gdunit = process.env['GDUNIT4_PATH'];
@@ -913,7 +848,6 @@ export function testATestRunStartsEveryEngineWithTheEngineArgsItIsGiven(): void 
       );
       return { said: `${ran.stdout}${ran.stderr}`, status: ran.status };
     };
-    // A frame of 1/60 s at twenty times the speed is 0.33 s of game time, past the node's 0.25 s.
     const faster = [
       '--engine-arg',
       '--fixed-fps',
@@ -936,8 +870,6 @@ export function testATestRunStartsEveryEngineWithTheEngineArgsItIsGiven(): void 
       plain.said,
     );
 
-    // Both suites passed without the flags, which does not make them pass with them: a changed-only
-    // run under the flags runs them again, and one without the flags still leaves them out.
     const changed = test('--changed-only', ...faster);
     assert.equal(changed.status, 1, changed.said);
     assert.deepEqual(

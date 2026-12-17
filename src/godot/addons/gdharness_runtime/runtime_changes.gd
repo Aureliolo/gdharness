@@ -1,6 +1,4 @@
 extends RefCounted
-## What the server changes in the running game: a property written, a method called. Both fit wire
-## values to what the game declares, refuse what cannot fit, and read back what the engine did.
 
 const GdhCallErrors = preload("call_errors.gd")
 const GdhDeclared = preload("declared_values.gd")
@@ -8,15 +6,12 @@ const GdhPaths = preload("runtime_paths.gd")
 const GdhRead = preload("reading.gd")
 const GdhShapes = preload("value_shapes.gd")
 const GdhValues = preload("runtime_values.gd")
-## The most errors a call's answer carries.
 const ERRORS_KEPT: int = 20
 
 var _host: Node
 var _values: GdhValues
 
 
-## The host is the autoload, which is how the tree is reached. It is not in the tree when modules
-## are built.
 func _init(host: Node, values: GdhValues) -> void:
 	_host = host
 	_values = values
@@ -36,9 +31,6 @@ func set_property(params: Dictionary) -> Dictionary:
 	var node: Node = standing["node"]
 	var target: Object = standing["object"]
 
-	# Through a path as well, for the reason [method GdhPaths.walk_to] gives, and read back off the
-	# same holder: a set that does not take answers with the old value, which tells a typed
-	# container's refusal from an accepted write.
 	var reached: Dictionary = GdhPaths.walk_to(target, node_path, property)
 	if reached.has("message"):
 		return reached
@@ -54,16 +46,12 @@ func set_property(params: Dictionary) -> Dictionary:
 	if fitting.has("message"):
 		return fitting
 	var given: Variant = fitting["value"]
-	# A component of a vector or a transform is written into a copy, put back where it was read
-	# from, setter and all. The read back is taken off the game again.
 	var chain: Array[Dictionary] = reached["chain"]
 	var copied: bool = GdhPaths.composite(holder)
 	if copied:
 		var unwritable: String = GdhPaths.unwritable_copy(chain)
 		if not unwritable.is_empty():
 			return { "type": "error", "message": unwritable }
-	# The write alone, setter included, which is where a property's cost is. Listened to, since a
-	# setter refusing a value says why only in what it reports.
 	var caught: GdhCallErrors = GdhCallErrors.new()
 	OS.add_logger(caught)
 	var began: int = Time.get_ticks_usec()
@@ -79,9 +67,7 @@ func set_property(params: Dictionary) -> Dictionary:
 			return again
 		var reread: Variant = again["holder"]
 		now = GdhPaths.read_under(reread, named) if GdhPaths.can_read(reread, named) else null
-	# Read back rather than trusted: the engine drops a write it will not take without a word,
-	# showing the old value as a success. Only a write that left the property as it was is refused,
-	# said as what was seen, since a refusal and a clamping setter look the same.
+	# Read back: the engine drops a write it will not take without a word, showing the old value.
 	var already: bool = held_already(given, old_value)
 	var unmoved: bool = GdhValues.comparable(now, old_value) and now == old_value
 	if unmoved and not already:
@@ -108,9 +94,6 @@ func set_property(params: Dictionary) -> Dictionary:
 	return answer
 
 
-## Notes in [param answer] a value [param now] outside what [param slot] of [param owner] declares.
-## The engine stores a number past an export range as given, and only the inspector holds a property
-## to it.
 func _note_outside(answer: Dictionary, owner: Object, slot: Dictionary, now: Variant) -> void:
 	var shown: String = JSON.stringify(_values.serialize(now), "", false)
 	var declaration: Dictionary = slot["declared"]
@@ -122,8 +105,6 @@ func _note_outside(answer: Dictionary, owner: Object, slot: Dictionary, now: Var
 static func _no_place(reached: Dictionary) -> String:
 	var holder: Variant = reached["holder"]
 	var named: String = reached["name"]
-	# A call can be walked through and read, and is not a place: writing into it would set nothing
-	# the game keeps.
 	if not GdhPaths.method_of(named).is_empty():
 		return (
 			"%s:%s is a call, and a call is not a place to write: name a property"
@@ -139,8 +120,6 @@ static func _no_place(reached: Dictionary) -> String:
 	return ""
 
 
-## The refusal of a write of [param given] that left the end of [param reached] reading [param now].
-## [param raised] is what the game reported while it was written.
 func _left_as_it_was(
 	reached: Dictionary, given: Variant, now: Variant, slot: Dictionary, raised: Array
 ) -> String:
@@ -177,8 +156,6 @@ func _left_as_it_was(
 	return refused
 
 
-## What [param sent] becomes as argument [param index] of [param named] on the holder
-## [param reached] ends at, as `{"value": ...}`, or the refusal saying why it cannot become one.
 func _argument_for(
 	sent: Variant, index: int, reached: Dictionary, named: String, node: Node, node_path: String
 ) -> Dictionary:
@@ -198,8 +175,6 @@ func _argument_for(
 				),
 			}
 		return { "value": chosen }
-	# A packed list's elements are fitted one by one and the one that cannot become what the list
-	# holds is named: converted whole, a word or a fraction became 0 or was cut.
 	var packed: Variant = GdhValues.packed_template(wants)
 	if packed != null and sent is Array:
 		var elements: Dictionary = _values.typed_like(
@@ -256,8 +231,8 @@ func _argument_for(
 				]
 			),
 		}
-	# A typed list or map is built as one, since a plain one handed to such a parameter raises
-	# inside the game.
+	# A typed list or map is built as one: a plain one handed to such a parameter raises inside the
+	# game.
 	var container: Variant = _values.parameter_container(holder, named, index)
 	if container == null:
 		return { "value": given }
@@ -276,9 +251,6 @@ func _argument_for(
 	return { "value": typed["value"] }
 
 
-## What [param value] becomes written into the slot [param reached] ends on, as `{"value": ...}`, or
-## the refusal. A value that cannot become what the property holds is refused, since the engine
-## would pick zero for a word. A slot declaring nothing takes anything. The text null empties it.
 func _value_for(
 	value: Variant,
 	slot: Dictionary,
@@ -381,9 +353,6 @@ func _value_for(
 	return { "value": typed["value"] }
 
 
-## Whether [param given] is the value [param held] already is, at the precision the property keeps.
-## A float arrives as 64 bits and most properties keep 32, so both are rounded to 32 bits, which is
-## exact for a 32-bit property. A 64-bit setter ignoring a sub-32-bit change reads as unchanged.
 static func held_already(given: Variant, held: Variant) -> bool:
 	if not GdhValues.comparable(given, held):
 		return false
@@ -394,9 +363,6 @@ static func held_already(given: Variant, held: Variant) -> bool:
 	return PackedFloat32Array([given])[0] == PackedFloat32Array([held])[0]
 
 
-## What to do instead of the call [param method] makes on [param sort], the list or map
-## [param reached] ends on, which a path does not make. A method of the list itself is the likelier
-## aim than one of its elements.
 static func _instead_of_a_call(reached: Dictionary, method: String, sort: String) -> String:
 	var own: String = GdhPaths.method_of(str(reached["name"]))
 	if own.is_empty():
@@ -442,7 +408,6 @@ static func _instead_of_a_call(reached: Dictionary, method: String, sort: String
 
 
 func call_method(params: Dictionary) -> Dictionary:
-	# Held across the method's awaits, after which another request may be the one reads add to.
 	var request_errors: GdhCallErrors.GdhCollected = GdhCallErrors.bound()
 	var node_path: String = str(params.get("path", ""))
 	var method: String = str(params.get("method", ""))
@@ -457,15 +422,10 @@ func call_method(params: Dictionary) -> Dictionary:
 	var node: Node = standing["node"]
 	var target: Object = standing["object"]
 
-	# Through a path as well, for the reason [method GdhPaths.walk_to] gives: what a game does hangs
-	# off its nodes as much as its state does.
 	var reached: Dictionary = GdhPaths.walk_to(target, node_path, method)
 	if reached.has("message"):
 		return reached
 
-	# A list or a map answers the calls a path makes on one, and nothing else. Said in those terms
-	# rather than as "has no method", which reads as a misspelt method, with the element spelled
-	# out.
 	if not reached["holder"] is Object:
 		return _called_on_value(reached, params)
 	var holder: Object = reached["holder"]
@@ -476,9 +436,7 @@ func call_method(params: Dictionary) -> Dictionary:
 	if not GdhPaths.method_of(named).is_empty():
 		named = GdhPaths.method_of(named)
 
-	# Checked before the call: `callv` raises inside the game on an argument that cannot be
-	# converted, which holds a played game at a debugger break and makes every later call report it
-	# as not responding.
+	# Checked before the call: callv raises inside the game on an argument that cannot be converted.
 	var count: String = _argument_count_refused(holder, named, args.size())
 	if not count.is_empty():
 		return { "type": "error", "message": "%s.%s %s" % [reached["called"], named, count] }
@@ -490,16 +448,11 @@ func call_method(params: Dictionary) -> Dictionary:
 	var deserialized_args: Array = given.values
 	var outside: PackedStringArray = PackedStringArray(given.outside)
 
-	# Timed around the call alone, since the bridge's round trip swamps one click's work. The frame
-	# metrics read the last frame, not this one. Listened to, because a refused call returns null
-	# like one that ran.
 	var caught: GdhCallErrors = GdhCallErrors.new()
 	OS.add_logger(caught)
 	var began: int = Time.get_ticks_usec()
 	var result: Variant = holder.callv(named, deserialized_args)
 	OS.remove_logger(caught)
-	# A method that awaits hands back its state at the first await and its value when it ends, so
-	# the answer waits for the value. A slow one is collected by its requestId.
 	var awaited: bool = _awaiting(result)
 	if awaited:
 		var state: Object = result
@@ -519,7 +472,6 @@ func call_method(params: Dictionary) -> Dictionary:
 		"result": _values.serialize(result),
 		"elapsed_usec": elapsed,
 	}
-	# A holder the call freed has no methods left to read.
 	if is_instance_valid(holder):
 		var named_result: String = _values.returned_enum_name(holder, named, result)
 		if not named_result.is_empty():
@@ -533,8 +485,6 @@ func call_method(params: Dictionary) -> Dictionary:
 	return answer
 
 
-## Whether [param result] is the state a method that awaits hands back. A flag, since the engine
-## refuses a script function returning the state itself.
 static func _awaiting(result: Variant) -> bool:
 	if not result is Object:
 		return false
@@ -542,9 +492,6 @@ static func _awaiting(result: Variant) -> bool:
 	return state != null and state.get_class() == "GDScriptFunctionState"
 
 
-## Why [param named] on [param holder] is not a method to call, or "". The method a call ends on is
-## the one being called with or without brackets: "get_viewport():gui_get_focus_owner()" is the same
-## call as without the last pair.
 func _not_callable(holder: Object, named: String, called: String) -> String:
 	var method: String = GdhPaths.method_of(named)
 	var not_called: String = _instance_method(
@@ -568,13 +515,10 @@ static func _note_call(
 		answer["outside_declared"] = " ".join(outside)
 	_keep_reported(answer, "errors", caught.raised)
 	_keep_reported(answer, "warnings", caught.warned)
-	# Result 0 from a call ended at a null reads as a real count.
 	if caught.ended_at.has(named):
 		answer["ended_by_error_at"] = caught.ended_at[named]
 
 
-## The node or class [param node_path] names for a call of [param method], or the refusal. A name no
-## node answers to is looked for as a global class, whose static functions a call reaches.
 func _call_target(node_path: String, method: String) -> Dictionary:
 	var root: Node = _host.get_tree().root
 	var standing: Dictionary = GdhValues.class_at(root, node_path)
@@ -601,9 +545,6 @@ func _call_target(node_path: String, method: String) -> Dictionary:
 	return standing
 
 
-## The call [param params] ask for on a value the walk [param reached] ended on, answered as a read
-## of what the path names there. A list or a map answers the calls a path makes on one, and nothing
-## else, said in those terms with the element spelled out.
 func _called_on_value(reached: Dictionary, params: Dictionary) -> Dictionary:
 	var args: Array = params.get("args", [])
 	var called_on: Variant = reached["holder"]
@@ -631,8 +572,6 @@ func _called_on_value(reached: Dictionary, params: Dictionary) -> Dictionary:
 		if answers
 		else GdhPaths.nothing_there(called_on, spelled, str(reached["called"]))
 	)
-	# A vector or a transform has no element to call a method on, so a call it does not answer is
-	# refused without the advice about elements.
 	if GdhPaths.composite(called_on) or GdhPaths.textual(called_on):
 		return { "type": "error", "message": why }
 	var sort: String = "a list"
@@ -686,9 +625,6 @@ func _take_argument(
 	return {}
 
 
-## Why the engine refused a call of [param named] at the end of [param reached], from what it
-## reported. An object argument checked only against the engine class, in [param by_engine_class],
-## may be the one.
 static func _call_refused(
 	reached: Dictionary, named: String, refused: String, by_engine_class: Dictionary
 ) -> String:
@@ -720,9 +656,6 @@ static func _keep_reported(answer: Dictionary, field: String, reported: Array[St
 		answer[field + "_not_shown"] = reported.size() - ERRORS_KEPT
 
 
-## Why [param named], the last step of a call's method, names no method of [param holder], or "".
-## Brackets holding arguments are refused: arguments are taken from args alone, so a call is never
-## made with them split or dropped.
 static func _not_a_method_to_call(holder: Object, named: String, called: String) -> String:
 	var method: String = named
 	if not GdhPaths.method_of(named).is_empty():
@@ -742,8 +675,6 @@ static func _not_a_method_to_call(holder: Object, named: String, called: String)
 	return GdhPaths.with_methods_offered("%s has no method %s" % [called, method], holder, method)
 
 
-## Why [param method] cannot be called on [param holder], a script named by its class or path, or
-## "": a non-static function runs on an instance, which the script is not.
 static func _instance_method(holder: Object, method: String, called: String) -> String:
 	if not holder is Script:
 		return ""
@@ -768,9 +699,6 @@ static func _reads_the_result(asked: Variant) -> bool:
 	return asked is Array or (asked is bool and asked)
 
 
-## What [param asked] reads off the object a call answered with: every variable its script declares
-## when true, or the properties a list names, each a path. Off each object of a list or dictionary
-## too. A name that is not there is listed, not refused, since the call has run.
 func _read_off_result(result: Variant, asked: Variant) -> Dictionary:
 	var missing: Array[String] = []
 	if result is Array:
@@ -781,8 +709,6 @@ func _read_off_result(result: Variant, asked: Variant) -> Dictionary:
 		return _read_off_many(read_each, list, "Array", missing)
 	if result is Dictionary:
 		var map: Dictionary = result
-		# In the shape result gives the dictionary: keyed by text only when every key is text, since
-		# a key 7 and a key "7" are one key as text.
 		var texts: bool = map.keys().all(
 			func(key: Variant) -> bool: return key is String or key is StringName
 		)
@@ -896,11 +822,7 @@ static func _walk_from(object: Object, path: String) -> Dictionary:
 	return { "value": holder }
 
 
-## Why [param given] arguments are the wrong number for [param method], or "". Asked before the
-## call, because `callv` given the wrong number refuses inside the game and returns null.
 static func _argument_count_refused(holder: Object, method: String, given: int) -> String:
-	# A node's method list runs to hundreds of entries, and walking it costs milliseconds of the
-	# game's frame. A call giving exactly the declared arguments needs no walk.
 	if given == holder.get_method_argument_count(method):
 		return ""
 	for entry: Dictionary in GdhValues.methods_of(holder):
@@ -923,8 +845,6 @@ static func _argument_count_refused(holder: Object, method: String, given: int) 
 	return ""
 
 
-## [method _object_named] with the path first, the order [method GdhValues.typed_like] calls an
-## element resolver in.
 func _element_object(
 	given: Variant, declared: String, script: Script, node: Node, node_path: String
 ) -> Dictionary:
@@ -935,9 +855,6 @@ static func _sort_of(container: Variant) -> String:
 	return "list" if container is Array else "map"
 
 
-## The object [param given] names for a slot or parameter declared as [param declared], as
-## `{"object": ...}` or `{"message": ...}`. JSON cannot carry an object, so one the game holds is
-## named by its path and handed over as that instance.
 func _object_named(
 	node: Node,
 	node_path: String,
@@ -964,8 +881,6 @@ func _object_named(
 			"message": "%s is %s, not %s" % [str(given), GdhValues.class_of(instance), wanted],
 		}
 	if script == null and not declared.replace(",", "").strip_edges().is_empty():
-		# A resource hint lists every class it takes, as Sky.sky_material lists four materials, and
-		# the inspector takes each.
 		var allowed: PackedStringArray = declared.split(",", false)
 		for index: int in allowed.size():
 			allowed[index] = allowed[index].strip_edges()
@@ -981,9 +896,6 @@ func _object_named(
 	return found
 
 
-## Whether [param given] is {"_type": a class, and its properties} for an engine class that
-## [method _built] makes: a RefCounted that is no resource, or a resource inside such an object
-## unless the record has a "path".
 static func buildable(given: Variant, inside_built: bool = false) -> bool:
 	if not given is Dictionary:
 		return false
@@ -1000,9 +912,6 @@ static func buildable(given: Variant, inside_built: bool = false) -> bool:
 	return true
 
 
-## The object [param record] describes, made and given each property through the conversion a write
-## takes, as `{"object": ...}`, or `{"message": ...}` naming the property that cannot take its
-## value.
 func _built(given: Variant, node: Node, node_path: String) -> Dictionary:
 	var record: Dictionary = given
 	var tag: String = str(record["_type"])
@@ -1026,8 +935,6 @@ func _built(given: Variant, node: Node, node_path: String) -> Dictionary:
 	return { "object": made }
 
 
-## Whether [param given] is the text null, which is how a caller's null arrives. Public because a
-## wait reads it the same way.
 static func names_no_object(given: Variant) -> bool:
 	return given is String and str(given).strip_edges() == "null"
 
@@ -1037,10 +944,7 @@ class GdhArguments:
 	var node: Node
 	var node_path: String
 	var values: Array = []
-	## The object arguments checked only against the engine class, by position from 1, for the
-	## refusal the engine may still make.
 	var by_engine_class: Dictionary = {}
-	## The enum arguments given a number none of their values has, said beside the answer.
 	var outside: Array[String] = []
 
 	func _init(p_named: String, p_node: Node, p_node_path: String) -> void:

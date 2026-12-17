@@ -55,7 +55,6 @@ import { howItExited } from './run-facts.js';
 import { MOST_ENGINE_ENTRIES } from './run-output.js';
 import type { scanWaitAnswer } from './scan-wait.js';
 
-/** About how many characters of JSON `project_test` gives the failing cases before it names the rest without detail. Every case is still named. */
 const FAILED_BUDGET = 1_000_000;
 
 function skippedVerdict(skipped: readonly unknown[]): string | undefined {
@@ -66,7 +65,6 @@ function skippedVerdict(skipped: readonly unknown[]): string | undefined {
   return `${count === 1 ? 'one case' : `${String(count)} cases`} skipped with do_skip, so ${count === 1 ? 'it' : 'they'} never ran`;
 }
 
-/** Names failFast only when it was set, since it is the only reason with a remedy. */
 export function notRunNote(notRun: number, failFast: boolean): string | undefined {
   if (notRun <= 0) {
     return undefined;
@@ -77,17 +75,10 @@ export function notRunNote(notRun: number, failFast: boolean): string | undefine
     : `${cases} counted in ${notRun === 1 ? 'its suite' : 'their suites'} never ran and count as neither passed nor failed. failFast was not set, so it was not that: the suites below with notRun are the ones to read.`;
 }
 
-/** Half the timeout, never more than this. A run silent longer is hung. */
 const STALLED_AFTER_MS = 30_000;
 
-/** Kept in step with `DEPENDED_FAILED` in src/godot/operations/script_check.gd. */
 const DEPENDED_FAILED = 'Failed to compile depended scripts';
 
-/**
- * Own errors in full, and scripts that failed only on a dependency as paths alone. Errors from an
- * unresolved class go under `followFromUnresolved`, since the engine reads it as Variant and they
- * go with the fault.
- */
 export function foldedScriptErrors(errors: readonly ScriptError[]): {
   scriptErrors: ScriptError[];
   failedThroughDependency: string[];
@@ -119,7 +110,6 @@ export function foldedScriptErrors(errors: readonly ScriptError[]): {
   };
 }
 
-/** Empty for a run that never started a suite. */
 export function finishedBeforeTheEnd(finished: number, failing: number, running: string | null): string {
   if (finished === 0 && running === null) {
     return '';
@@ -141,10 +131,6 @@ function suitesListedSaid(finished: number, failing: number): string {
     : `. ${finished === 1 ? 'It is' : 'They are'} under suitesFinished${failing === 0 ? '' : ', with the failing cases under suitesFailing'}, so a run of the rest need not repeat ${finished === 1 ? 'it' : 'them'}`;
 }
 
-/**
- * Says the suites that did load did not run, since "script errors" read as the rest passing. Own
- * errors come first, dependants after. `origins` declare a class gdUnit4 never names.
- */
 export function scriptErrorsNote(
   errors: readonly ScriptError[],
   {
@@ -167,7 +153,6 @@ export function scriptErrorsNote(
     }
   }
   const scripts = causes.size + dependents.length;
-  // A declaring script that itself could not resolve a class is a step on the way, so the other one is named first.
   const first = [...new Map(origins.map((origin) => [origin.path, origin])).values()].toSorted(
     (a, b) => Number(unresolvedClassIn(a.message) !== null) - Number(unresolvedClassIn(b.message) !== null),
   );
@@ -177,7 +162,6 @@ export function scriptErrorsNote(
     causeCount: causes.size,
     ownCount: own.length,
     consequenceCount: consequences.length,
-    // Counted with the declaring scripts gdUnit4 did not name, so head and verdict give one number.
     unnamed: first.length,
     scripts,
   });
@@ -267,7 +251,6 @@ function scriptsNotLoadedSaid(counts: ScriptErrorCounts): string {
     : `No tests ran: ${scripts + unnamed} scripts did not compile, and gdUnit4 runs no suite at all when one fails to load. It could not load ${scripts === 1 ? 'one' : scripts} of them while looking for suites, and ${unnamed === 1 ? 'the one it did not name comes' : `the ${unnamed} it did not name come`} first.`;
 }
 
-/** `stoppedEarly` is whether the run was stopped on reading the error, or had ended before it was read. */
 export function autoloadNotCompiledNote(
   at: { readonly name: string; readonly path: string },
   errors: ReturnType<typeof foldedScriptErrors>,
@@ -291,18 +274,12 @@ export function autoloadNotCompiledNote(
   const ended = stoppedEarly
     ? 'The run was stopped as soon as the engine said so rather than left to its timeout'
     : 'The run ended before that was read, and what its suites said is set aside';
-  // The engine ends most of its messages with a full stop of its own, some inside a parenthesis.
   const stop = /[.!?]\)?$/.test(where) ? '' : '.';
   return `No result counts: the autoload ${at.name} (${at.path}) did not compile${where}${stop}${more}${dependents} Every suite runs with the autoloads, so a case calling into a script that did not compile fails the same way on every pass, and one waiting in a loop for the call to succeed never ends. ${ended}. script_diagnostics checks a script without running anything.`;
 }
 
 const LOOPING_AFTER = 100;
 
-/**
- * The last entry the run printed, when it is a script error at the same place at least
- * [constant LOOPING_AFTER] times. The kill can land mid-print, and a Windows copy came with no `at`
- * line, so the place is read off the last whole copy.
- */
 export function repeatingScriptError(
   entries: readonly LogEntry[] | ScriptErrorRepeats,
   byScript: (entry: LogEntry) => boolean = () => false,
@@ -322,11 +299,7 @@ export function repeatingScriptError(
     : null;
 }
 
-/**
- * gdUnit4 exits 100 alike for a failed assertion and a case a script error ended, so a run whose
- * only fault was a script error is named for that. A failed before() or after() is named on its
- * own, since the counts are of cases.
- */
+// gdUnit4 exits 100 alike for a failed assertion and a case a script error ended.
 export function failedVerdict(
   report: Pick<TestReport, 'failures' | 'errors' | 'hookFailures' | 'hookErrors'> | null,
 ): string {
@@ -342,11 +315,6 @@ export function failedVerdict(
   return last === undefined ? 'failures' : parts.length === 0 ? last : `${parts.join(', ')} and ${last}`;
 }
 
-/**
- * Hung claims a stopped run and sends a reader after a deadlock, so it is kept for a run silent for
- * half the timeout, or thirty seconds of a long one. A run ending on a repeated script error is
- * named for that, since longer would never finish it. Under thirty seconds the engine may still start.
- */
 export function timedOutVerdict(
   timeoutMs: number,
   silentForMs: number,
@@ -379,7 +347,6 @@ export function timedOutVerdict(
 
 const MOST_UNDECLARED_ERRORS = 20;
 
-/** True unless `report/godot/script_error` is turned off. */
 function gdUnitFailsOnScriptErrors(projectPath: string): boolean {
   try {
     return (
@@ -392,10 +359,7 @@ function gdUnitFailsOnScriptErrors(projectPath: string): boolean {
   }
 }
 
-/**
- * gdUnit4's GDScript logger cannot be called at a stack overflow's depth, so a case passes beside
- * thousands of engine errors and the run exits 0.
- */
+// gdUnit4's logger cannot run at a stack overflow's depth, so such a case passes and the run exits 0.
 function uncaughtNote(uncaught: TestRunTally['uncaught'] | null): string | undefined {
   const first = uncaught?.first;
   if (uncaught === null || first === null || first === undefined) {
@@ -412,7 +376,6 @@ function uncaughtNote(uncaught: TestRunTally['uncaught'] | null): string | undef
 
 const MOST_UNCAUGHT_ERRORS = 20;
 
-/** Nothing when no bound was reached. `uncaughtOmitted` and `errorsDropped` are the counts the answer holds but does not list. */
 function printedCapped(
   tally: TestRunTally,
   uncaughtOmitted = 0,
@@ -607,12 +570,10 @@ interface TestAnswer extends TestErrorsJudged {
   declaredAs: string;
   rowsMismatched: { test: string; reason: string }[];
   casesUnrunnable: { test: string; reason: string }[];
-  /** `cut` where the reason was cut off. */
   casesSkipped: { test: string; reason: string }[];
   engineEntriesShown: ReturnType<typeof foldedRepeats>;
 }
 
-/** A run that did not pass keeps its engine log in a folder of its own and names it, since a crash's backtrace is nowhere else. */
 export function withoutPassedLog(answered: ToolResponse, userData: string, engineLog: string): ToolResponse {
   const texts = answered.content.filter((part) => part.type === 'text');
   const shown = texts.at(-1);
@@ -621,7 +582,7 @@ export function withoutPassedLog(answered: ToolResponse, userData: string, engin
     const parsed: unknown = shown === undefined ? null : JSON.parse(shown.text);
     payload = isRecord(parsed) ? parsed : null;
   } catch {
-    // Not an answer with fields: nothing to name the log in.
+    // Nothing to name the log in.
   }
   if (shown === undefined || payload === null || payload['passed'] === true || !existsSync(engineLog)) {
     discard(userData);
@@ -645,7 +606,6 @@ async function declaringOrigins(
   projectPath: string,
   engine: string,
 ): Promise<Awaited<ReturnType<typeof originsOf>>> {
-  // So the engine is not started again for nothing on any other answer.
   if (!printedErrors.some((error) => unresolvedClassIn(error.message) !== null)) {
     return { origins: [], unconfirmed: [] };
   }
@@ -661,14 +621,11 @@ function cutShortBy(read: TestReadOut): { readonly verdict: string; readonly hun
 
 export async function testJudged(server: GodotServer, read: TestReadOut): Promise<ToolResponse> {
   const { run, asked, timedOut, capped, engine, project, notCompiled, report, tally } = read;
-  // An engine ended for printing too much is judged as one cut off by the limit.
   const cutOff = timedOut || capped !== null;
-  // A verbose run's leaked instances and open resources are ordinary lines, and are what the flag was for.
   const engineEntries = tally.engine.result();
   const verdicts: Readonly<Record<number, string>> = {
     0: 'passed',
     100: failedVerdict(report),
-    // Named, since "warnings" alone sent sessions rerunning a long tier to learn which kind.
     101: 'warnings: orphan nodes',
     103: 'headless not supported by this gdUnit4',
     104: 'Godot version not supported by this gdUnit4',
@@ -679,7 +636,7 @@ export async function testJudged(server: GodotServer, read: TestReadOut): Promis
     report !== null && exitCode === 0 && !cutOff && gdUnitFailsOnScriptErrors(project.value.path)
       ? tally.uncaught
       : null;
-  // Before the exit code, since gdUnit4 leaves it at zero for a run that found nothing to do. Read off every line, as the counts are.
+  // gdUnit4 leaves the exit code at zero for a run that found nothing.
   const endedEarly = cutOff;
   const nothingRan = endedEarly || notCompiled !== null ? null : tally.noReport.result()(asked.join(' and '));
   const cutShort = notCompiled === null ? cutShortBy(read) : null;
@@ -720,7 +677,6 @@ export async function testJudged(server: GodotServer, read: TestReadOut): Promis
 function testVerdict(server: GodotServer, judged: TestJudged): ToolResponse {
   const { project, asked, missing, tally, nothingRan, ranAs } = judged;
   const nothingAt = missing.join(' and ');
-  // gdUnit4's passed is about the paths that were there, and a run of fewer is not called one.
   const verdict =
     missing.length === 0
       ? ranAs
@@ -731,9 +687,7 @@ function testVerdict(server: GodotServer, judged: TestJudged): ToolResponse {
     missing.length === 0
       ? undefined
       : `Nothing at ${nothingAt}, so ${missing.length === 1 ? 'it was' : 'they were'} left out and only ${asked.join(', ')} ran. A run of fewer paths than were asked for is not called a pass.${elsewhereIn(project.value.path, missing[0] ?? '')}`;
-  // Said on every answer from a run whose saves could not be moved, except one that never started a game.
   const savesNote = savesStayPut() && nothingRan === null ? SAVES_NOT_MOVED_NOTE : undefined;
-  // Asked for by name on a pass as much as a failure, since a probe suite had to fail to carry its numbers back.
   const echoed = tally.echoed?.result();
   const printedLines =
     echoed === undefined
@@ -777,7 +731,6 @@ function testWithoutReport(server: GodotServer, worded: TestWorded): ToolRespons
     tookMsBy,
     verdict,
   } = worded;
-  // Only the console holds what finished before a run without a report ended.
   if (report === null) {
     const { finished, running } = tally.suites.result();
     const entries = tally.entriesWithout(scriptErrors, 60);
@@ -808,7 +761,6 @@ function testWithoutReport(server: GodotServer, worded: TestWorded): ToolRespons
       running,
     });
     const note = missingNote === undefined ? why : `${why} ${missingNote}`;
-    // Kept in the project for the next run to hand back, since the client that cut this call off will ask again.
     if (callSignal()?.aborted === true) {
       keepCutTestRun(project.value.path, { cutAt: new Date().toISOString(), paths: asked, ...atTheEnd });
     }
@@ -858,7 +810,7 @@ function testWithoutReport(server: GodotServer, worded: TestWorded): ToolRespons
 export function testReported(server: GodotServer, reported: TestWithReport): ToolResponse {
   const { tally, casePrinted, uncaught, report } = reported;
   const { failed, briefed } = failedWithin(failedCases(report), FAILED_BUDGET);
-  // gdUnit4 writes orphan nodes into its state and not its XML, so read off what it printed.
+  // gdUnit4 writes orphan nodes into its state, not its XML.
   const orphans = tally.orphans.result();
   const leftBehind = new Map(orphans.suites.map((suite) => [suite.path, suite.orphans]));
   const orphansIn = (path: string | null): number => (path === null ? 0 : (leftBehind.get(path) ?? 0));
@@ -875,12 +827,8 @@ export function testReported(server: GodotServer, reported: TestWithReport): Too
         ? suite.left.map(orphansLeftSaid).join(' ')
         : `${suite.orphans === 1 ? '1 node' : `${String(suite.orphans)} nodes`} built during this suite ${suite.orphans === 1 ? 'was' : 'were'} neither freed nor in the tree when it finished, which gdUnit4 counts as orphans. Free each one, or make it with auto_free(), which frees it once the case is over.`,
   }));
-  // Clean suites are counted, so the answer is the size of what went wrong.
-  // Judged as gdharness test judges them: an undeclared engine error fails a suite, and so does a declared one never printed.
   const judgedErrors = casePrinted.judged;
-  // Less those under uncaughtScriptErrors, and folded with how often each printed: a stack overflow prints one per frame.
   const uncaughtTexts = uncaught?.texts ?? new Set<string>();
-  // Less the script errors a case erred on, which are that case's failure under failed. One null call was counted twice.
   const erredOn = new Set(
     failed.filter((entry) => entry.status === 'error').map((entry) => `${entry.path ?? ''}\n${entry.name}`),
   );
@@ -914,7 +862,6 @@ export function testReported(server: GodotServer, reported: TestWithReport): Too
       seen.times += 1;
     }
   }
-  // By suite, each in the order printed, since suites do not run in the same order on every platform.
   const bySuite = (a: { suite: string | undefined }, b: { suite: string | undefined }): number => {
     const [left, right] = [a.suite ?? '', b.suite ?? ''];
     return left < right ? -1 : left > right ? 1 : 0;
@@ -924,14 +871,11 @@ export function testReported(server: GodotServer, reported: TestWithReport): Too
     times: error.times > 1 ? error.times : undefined,
   }));
   const undeclaredErrors = undeclaredAll.slice(0, MOST_UNDECLARED_ERRORS);
-  // Off the piped streams, since the engine's log file has stopped taking lines by the time it reports what it holds at exit.
+  // Read from the piped streams, since the engine's log file stops taking lines before it reports what it holds at exit.
   const leakedAtExit = [...tally.leaked];
-  // Listed all the same, and not counted: the engine's shutdown stopped before freeing them.
   const walkStopped = leakedAtExit.length > 0 && tally.walk.result();
   const countedLeaks = walkStopped ? [] : leakedAtExit;
-  // Named in a sentence, since engineEntries keeps only the newest lines and a verbose engine prints one per object.
   const heldNamed = countedLeaks.length > 0 ? tally.held.result() : undefined;
-  // A declared text matches the whole line, so a declared message start ending in a number reads as both unprinted and undeclared.
   const declaredNotPrinted = judgedErrors.neverPrinted.map((unprinted) => ({
     suite: unprinted.suite,
     case: unprinted.during,
@@ -985,9 +929,7 @@ function testReportAnswer(server: GodotServer, judged: TestErrorsJudged): ToolRe
     undeclaredErrors,
   } = judged;
   const engineEntriesShown = engineEntries.slice(-MOST_ENGINE_ENTRIES);
-  // Errors only, since what this is taken from is the log's count of errors.
   const declaredAndPrinted = casePrinted.declaredErrors;
-  // Read off the console, which prints an inherited case under the inheriting suite. The report writes it under the declaring one.
   const ranIn = (suite: TestReport['suites'][number]): number =>
     suite.path === null ? suite.tests : (casePrinted.suites.get(suite.path)?.cases.length ?? suite.tests);
   const notRunIn = (suite: TestReport['suites'][number]): number =>
@@ -1002,7 +944,6 @@ function testReportAnswer(server: GodotServer, judged: TestErrorsJudged): ToolRe
       orphansIn(suite.path) > 0 ||
       erring(suite.path).undeclared + erring(suite.path).notPrinted > 0,
   );
-  // A failed hook is counted on its suite and named nowhere in the report, so it is read off what the run printed.
   const hooksPrinted = tally.hooks.result();
   const hookFailures = report.suites
     .filter((suite) => suite.hookFailures + suite.hookErrors > 0)
@@ -1019,28 +960,22 @@ function testReportAnswer(server: GodotServer, judged: TestErrorsJudged): ToolRe
             },
           ];
     });
-  // gdUnit4 stops a suite at its first failing case unless told otherwise. The counts are then of
-  // what ran, and unsaid it reads as one more fault found on each rerun.
+  // gdUnit4 stops a suite at its first failing case unless told otherwise.
   const notRun = report.suites.reduce((sum, suite) => sum + notRunIn(suite), 0);
-  // Folded as engineEntries is, from a subset of the same entries, so each has the first index its counterpart has.
   const uncaughtFolded = uncaught?.folded.result() ?? [];
   const listedAsUncaught = new Set(uncaughtFolded.slice(0, MOST_UNCAUGHT_ERRORS).map((entry) => entry.index));
   const notApplied = ignoredYetRan(report, ignored);
   const rowsIgnored = tally.rowsIgnored.result();
   const ignoreAt = ignoredLeftOutAt(report, ignored, declaredUnder, rowsIgnored);
   const ignoreRead = leftOutNamed(ignoreAt);
-  // By the suite's path: two suites of one file name are two suites.
   const leftOutByPath = new Set([...ignoreAt.leftOut.keys(), ...(selection.value?.ignore ?? [])]);
   const leftOutWhole = (suite: string, func: string): boolean =>
     leftOutByPath.has(`${suite}:${func}`) ||
     [...leftOutByPath].some((one) => one.startsWith(`${suite}:${func}:`));
-  // gdUnit4 opens a suite whenever discovery leaves it a row. A loaded suite that never opened holds only cases with no row to run.
   const loadedYetUnopened = (suite: { path: string }): boolean =>
     casePrinted.suites.get(suite.path) === undefined &&
     [...rowsIgnored].some((row) => row.startsWith(`${suite.path} > `));
-  // A bare case name is already answered under ignoreNotApplied, with the form that would work.
   const unmatched = ignoreRead.unmatched.filter((entry) => !notApplied.some((one) => one.entry === entry));
-  // A case read from its file that gdUnit4 never reported. A parameterised case is reported under its name and parameters.
   const testsNotRun = [
     ...new Set(
       (selection.value?.selected ?? [])
@@ -1057,7 +992,6 @@ function testReportAnswer(server: GodotServer, judged: TestErrorsJudged): ToolRe
         .map((one) => `${basename(one.suite, '.gd')}:${one.test}`),
     ),
   ];
-  // gdUnit4 says nothing of a case left unrun inside a passing suite, such as a parameterised case with no rows. Read off the console.
   const casesNotRun =
     selection.value === null
       ? asked
@@ -1076,29 +1010,23 @@ function testReportAnswer(server: GodotServer, judged: TestErrorsJudged): ToolRe
               .map((func) => `${basename(suite.path, '.gd')}:${func}`);
           })
       : [];
-  // The constant's shape is documented only, which a caller does not see.
   const firstUndeclared = undeclaredErrors[0];
   const declaredAs =
     firstUndeclared?.case === undefined
       ? ''
       : ` A suite declaring none yet does it as const ${firstUndeclared.warning === true ? 'GDHARNESS_EXPECTED_WARNINGS' : 'GDHARNESS_EXPECTED_ERRORS'}: Dictionary = ${JSON.stringify({ [funcOf(firstUndeclared.case)]: [firstUndeclared.text] })}, keyed by case function, or by before and after for the suite's own hooks.`;
-  // gdUnit4 prints such a row passed, then skips it.
   const rowsMismatched = casePrinted.mismatched.map((row) => ({
     test: `${row.suite} > ${row.name}`,
     reason: row.reason,
   }));
-  // The same for a case gdUnit4 cannot run as declared, which it counts skipped beside a pass.
   const casesUnrunnable = casePrinted.unrunnable.map((one) => ({
     test: `${one.suite} > ${one.name}`,
     reason: one.reason,
   }));
-  // A case or row skipped with do_skip never ran either.
   const casesSkipped = casePrinted.skipped.map((one) => ({
     test: `${one.suite} > ${one.name}`,
     reason: one.reason,
   }));
-  // A suite handed to the runner that printed no start or no end exits 0 beside the suites that ran. A case counts
-  // as left out by its rows when the runner said it left out any.
   const suitesNotRun = (selection.value?.suites ?? asked)
     .flatMap((path) => (path.endsWith('.gd') ? (scripts.suite(path) ?? []) : scripts.suitesUnder([path])))
     .filter(
@@ -1163,7 +1091,6 @@ function reportPassed(s: TestAnswer): Record<string, unknown> {
   } = s;
   return {
     engineNote: s.engine.note ?? undefined,
-    // A report with no cases means nothing ran, which exits 0.
     passed:
       !timedOut &&
       capped === null &&
@@ -1206,7 +1133,6 @@ function reportVerdict(s: TestAnswer): Record<string, unknown> {
   } = s;
   return {
     verdict: [
-      // gdUnit4's word for the exit, which is not the run's when something below fails it.
       verdict === 'passed' &&
       undeclaredPrinted.length +
         declaredNotPrinted.length +
@@ -1330,7 +1256,6 @@ function reportCounts(s: TestAnswer): Record<string, unknown> {
         : undefined,
     declaredNotPrinted: declaredNotPrinted.length > 0 ? declaredNotPrinted : undefined,
     leakedAtExit: leakedAtExit.length > 0 ? leakedAtExit : undefined,
-    // Alongside `failed` rather than in it: a suite that left nodes behind failed nothing.
     warnings: warnings.length > 0 ? warnings : undefined,
     orphans: orphans.total > 0 ? orphans.total : undefined,
     notRun: notRun > 0 ? notRun : undefined,
@@ -1346,7 +1271,6 @@ function reportCounts(s: TestAnswer): Record<string, unknown> {
 
 function reportNote(s: TestAnswer): Record<string, unknown> {
   return {
-    // The word alone named neither what was warned nor where.
     note:
       [...notRunNotes(s), ...ignoredNotes(s), ...engineNotes(s)]
         .filter((part) => part !== undefined)
@@ -1458,7 +1382,6 @@ function reportSuites(s: TestAnswer): Record<string, unknown> {
       name: suite.name,
       path: suite.path,
       tests: ranIn(suite),
-      // Only when they differ: a suite that stopped has cases that are neither passes nor failures.
       notRun: notRunIn(suite) > 0 ? notRunIn(suite) : undefined,
       undeclaredErrors: erring(suite.path).undeclared > 0 ? erring(suite.path).undeclared : undefined,
       declaredNotPrinted: erring(suite.path).notPrinted > 0 ? erring(suite.path).notPrinted : undefined,
@@ -1471,10 +1394,8 @@ function reportSuites(s: TestAnswer): Record<string, unknown> {
       time: suite.time,
     })),
     suitesPassed: report.suites.length - unclean.length,
-    // Less the ones a suite declared and printed, and the lines of skip reasons.
     engineErrors: Math.max(0, run.log.count('error') - declaredAndPrinted),
     engineWarnings: run.log.count('warning'),
-    // An entry already under uncaughtScriptErrors is named without its detail, since a backtrace is most of an answer.
     engineEntries: engineEntriesShown.map((entry) =>
       listedAsUncaught.has(entry.index)
         ? { ...entry, detail: undefined, detailUnder: 'uncaughtScriptErrors' }
@@ -1495,10 +1416,6 @@ function reportSuites(s: TestAnswer): Record<string, unknown> {
 
 export const TEST_TIMEOUT_MS = 600_000;
 
-/**
- * A path not there is usually one letter off one that is, as `test` against `tests`, and a clean exit
- * read as green. Only directories that exist are named, and only when the one asked for does not.
- */
 export function elsewhereIn(projectPath: string, asked: string): string {
   const wanted = asked.replace(/^res:\/\//, '').replace(/\/+$/, '');
   if (wanted === '' || existsSync(join(projectPath, wanted))) {

@@ -19,17 +19,11 @@ import { delay } from '../support/regression/waiting.js';
 import { ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * Every call whose client asked for progress hears from the server while it runs, whichever tool it
- * is, so a long `editor_run wait` is not cut off by Claude Code's idle limit.
- */
 export async function testEveryLongCallIsHeardFrom(): Promise<void> {
   assert.equal(stillGoingSaid('editor_run', 'wait', 125_400), 'editor_run wait is still going, 2m 5s in.');
   assert.equal(stillGoingSaid('editor_status', null, 3200), 'editor_status is still going, 3s in.');
   const still = { everyMs: 60, said: (elapsedMs: number) => `still ${String(elapsedMs)}` };
 
-  // A call that says nothing is sent the heartbeat, again and again, and nothing once it has answered.
-  // The call runs until it has heard three, so a tick a busy event loop delays cannot fail the case.
   const quiet: { number: number; message: string }[] = [];
   await withCallSignal(
     undefined,
@@ -48,7 +42,6 @@ export async function testEveryLongCallIsHeardFrom(): Promise<void> {
   await delay(200);
   assert.equal(quiet.length, heard, `and stops when the call answers: ${JSON.stringify(quiet)}`);
 
-  // A call that reports for itself more often than the interval is never sent the heartbeat on top.
   const busy: string[] = [];
   await withCallSignal(
     undefined,
@@ -69,7 +62,6 @@ export async function testEveryLongCallIsHeardFrom(): Promise<void> {
     'a call reporting for itself is left to say its own',
   );
 
-  // And one that falls silent after reporting is heard from again an interval after its last word.
   const lapsed: string[] = [];
   await withCallSignal(
     undefined,
@@ -95,7 +87,6 @@ export async function testEveryLongCallIsHeardFrom(): Promise<void> {
     console.log('long call regression: engine half skipped (Godot not found)');
     return;
   }
-  // Through a real server: a wait on a game that runs past the interval, which says nothing of its own.
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-long-call-'));
   const server = new ServerProcess({ env: { GODOT_PATH: godotPath, GDHARNESS_HEARTBEAT_MS: '2000' } });
   try {
@@ -148,11 +139,6 @@ export async function testEveryLongCallIsHeardFrom(): Promise<void> {
   }
 }
 
-/**
- * The tests addon's waits, tween steps and input events, in a real engine: `past` gives a stepped
- * tween one frame more, a wait asks once a frame and gives up on its bound, and each event reaches
- * what it is built for.
- */
 export function testTheTestHelpersWaitStepAndPress(): void {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -294,7 +280,6 @@ export function testTheTestHelpersWaitStepAndPress(): void {
   }
 }
 
-/** The frame wait a test engine on Windows is given, from the measurements beside it in listed.gd. */
 const WINDOWS_FRAME_SLEEP_USEC = 6000;
 
 const FRAME_SLEEP_USEC = 1000;
@@ -304,7 +289,6 @@ interface SleepProbe {
   readonly status: number | null;
   readonly start: { pid: number; at: number; frames: number } | null;
   readonly end: { pid: number; at: number; frames: number } | null;
-  /** The engine's processor seconds read between the two stamps, with the clock time of each reading. */
   readonly readings: { at: number; seconds: number }[];
 }
 
@@ -316,11 +300,6 @@ function stampOf(file: string): { pid: number; at: number; frames: number } | nu
   return pid === undefined || at === undefined || frames === undefined ? null : { pid, at, frames };
 }
 
-/**
- * Runs one gdUnit4 case through the test command and reads what it stamped: the engine's pid, and
- * the time and frame count at the wait's start and end. [param sampling] reads processor time in
- * between. Null where no engine is available and none is required.
- */
 async function runSleepProbe(
   body: string,
   options: { args?: string[]; settings?: string; sampling?: boolean } = {},
@@ -407,10 +386,6 @@ async function runSleepProbe(
   }
 }
 
-/**
- * A test engine sleeps after each frame for the wait its system sleeps through: the measured one on
- * Windows, where a short delay spins, and 1 ms elsewhere. Read through the shipped script.
- */
 export async function testATestEngineGetsTheFrameWaitItsSystemSleepsThrough(): Promise<void> {
   const wanted = process.platform === 'win32' ? WINDOWS_FRAME_SLEEP_USEC : FRAME_SLEEP_USEC;
   const probe = await runSleepProbe(
@@ -431,7 +406,6 @@ export async function testATestEngineGetsTheFrameWaitItsSystemSleepsThrough(): P
   }
 }
 
-/** A case waiting on a thread keeps its engine under half a core, where a spinning wait used most of one. */
 export async function testACaseWaitingOnAThreadUsesUnderHalfACore(): Promise<void> {
   const probe = await runSleepProbe(
     [
@@ -455,15 +429,12 @@ export async function testACaseWaitingOnAThreadUsesUnderHalfACore(): Promise<voi
     `the engine was read across the wait: ${JSON.stringify(probe.readings)}`,
   );
   const cores = (last.seconds - first.seconds) / (last.at - first.at);
-  // A spinning engine held 0.73 to 0.97 of a core, and a sleeping one 0.07 here and 0.25 on a
-  // shared CI runner, so half a core tells the two apart on either.
   assert.ok(
     cores < 0.5,
     `the engine used ${cores.toFixed(2)} of a core over the wait: ${JSON.stringify(probe.readings)}`,
   );
 }
 
-/** A case awaiting 300 frames ends within a few seconds, whatever the frame wait. */
 export async function testACaseAwaitingThreeHundredFramesEndsInSeconds(): Promise<void> {
   const probe = await runSleepProbe(
     ['\tfor i: int in 300:', '\t\tawait get_tree().process_frame', ''].join('\n'),
@@ -478,7 +449,6 @@ export async function testACaseAwaitingThreeHundredFramesEndsInSeconds(): Promis
   assert.ok(took < 8, `300 frames took ${took.toFixed(2)} s`);
 }
 
-/** A suite naming its own frame cap, by flag or by project setting, keeps it and the 1 ms wait. */
 export async function testASuiteNamingItsOwnFrameCapKeepsIt(): Promise<void> {
   const body = (cap: number): string =>
     [
@@ -515,11 +485,6 @@ export async function testAProjectSettingItsOwnLowProcessorWaitGetsTheRunnersWai
   }
 }
 
-/**
- * A headless suite run starts the engine with the same flags through project_test as through
- * gdharness test. Read off the process table, since OS.get_cmdline_args() omits --headless and
- * --audio-driver.
- */
 export async function testASuiteRunHasNoSoundWhicheverWayItStarts(): Promise<void> {
   const engines = commandTestEngines();
   if (engines === null) {
@@ -546,7 +511,6 @@ export async function testASuiteRunHasNoSoundWhicheverWayItStarts(): Promise<voi
         '',
       ].join('\n'),
     });
-    // The engine command line of the run [param running] starts, read once its suite says its pid.
     const commandOfTheSuite = async (running: Promise<unknown>): Promise<string> => {
       rmSync(pidFile, { force: true });
       rmSync(seenFile, { force: true });

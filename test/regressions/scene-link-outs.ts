@@ -33,11 +33,6 @@ import { LINKED_DESK, linkTo, writeTree } from '../support/regression/scene-tree
 import { reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * An inherited scene finds its base as the engine does with no editor: by the uid the import kept,
- * when a copy carries the same one, and a value entry by the unique_id of a node renamed in the
- * scene it comes from.
- */
 export async function testAnInheritedSceneFindsItsBaseAsTheEngineDoes(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -48,8 +43,6 @@ export async function testAnInheritedSceneFindsItsBaseAsTheEngineDoes(): Promise
     return;
   }
   await withAKinProject(godotPath, {}, async ({ project, files, call, written, fileOf }) => {
-    // A scene copied whole carries the uid of the one it was copied from, so one of the two names a
-    // uid the loader resolves to the other, whichever the import kept.
     writeFileSync(
       join(project, 'parts', 'crate_copy.tscn'),
       `${files['parts/crate.tscn']}\n[node name="Lid" type="Sprite2D" parent="."]\n`,
@@ -71,8 +64,6 @@ export async function testAnInheritedSceneFindsItsBaseAsTheEngineDoes(): Promise
       );
     }
 
-    // The engine finds a value entry whose node carries a new name in the scene it comes from by its
-    // unique_id, and so must a read of the file.
     const renamed = await written('scene_node', {
       op: 'set',
       scenePath: 'parts/plank.tscn',
@@ -112,11 +103,6 @@ export async function testAnInheritedSceneFindsItsBaseAsTheEngineDoes(): Promise
   });
 }
 
-/**
- * A node renamed or moved in a scene is followed into the scenes naming it by path. Godot finds a moved
- * node's values by unique_id but editable children only by path, so room.tscn saved after the rename
- * would drop the light it keeps inside DeskB's lamp.
- */
 export async function testAMovedNodeIsFollowedIntoTheScenesNamingIt(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -159,7 +145,6 @@ export async function testAMovedNodeIsFollowedIntoTheScenesNamingIt(): Promise<v
       `[gd_scene format=3]\n\n${desk}\n\n[node name="Desk" instance=ExtResource("1_desk")]\n\n` +
       '[node name="Top" parent="."]\nvisible = false\n',
     'crowd.tscn': `[gd_scene format=3]\n\n[node name="Crowd" type="Node"]\n${Array.from({ length: 14 }, (_, at) => `\n[node name="N${at + 1}" type="Node" parent="."]\n`).join('')}`,
-    // Names desk.tscn but does not load, so where its instances are cannot be read.
     'broken.tscn':
       `[gd_scene format=3]\n\n${desk}\n\n[node name="Broken" type="Node3D"]\n\n` +
       '[node name="D" parent="." instance=ExtResource("9_gone")]\n\n[editable path="D/Top/DeskLamp"]\n',
@@ -169,12 +154,9 @@ export async function testAMovedNodeIsFollowedIntoTheScenesNamingIt(): Promise<v
       '[node name="Bulb" parent="Top/DeskLamp"]\nlight_energy = 3.0\n\n[editable path="Top/DeskLamp"]\n',
     'export/.gdignore': '',
   };
-  // Copies of room.tscn the engine never sees: one in a folder holding a .gdignore, as a build
-  // writes, and one inside a project of its own.
   files['export/room.tscn'] = files['room.tscn'] ?? '';
   files['nested/project.godot'] = 'config_version=5\n';
   files['nested/room.tscn'] = files['room.tscn'] ?? '';
-  // A scene in an addon gdharness installed, which the engine loads and the walk takes in.
   files['addons/ours/.gdharness-version'] = '0.0.0\n';
   files['addons/ours/hall.tscn'] = files['long_desk.tscn'] ?? '';
   for (const [path, content] of Object.entries(files)) {
@@ -252,7 +234,6 @@ export async function testAMovedNodeIsFollowedIntoTheScenesNamingIt(): Promise<v
       assert.equal(fileOf(copy), files[copy], `${copy} is left as it was, since the engine never sees it`);
     }
 
-    // The effect: the next save of each scene keeps the lights, which a lost editable path drops.
     await call('scene_node', {
       op: 'set',
       scenePath: 'room.tscn',
@@ -275,8 +256,6 @@ export async function testAMovedNodeIsFollowedIntoTheScenesNamingIt(): Promise<v
       `after saving again: ${fileOf('room.tscn')}\n${fileOf('study.tscn')}`,
     );
 
-    // The save wrote the unique_ids along each path, which a reparent leaves running through the old
-    // parent: the loader follows them when a path has vanished, and Surface is still there to find.
     const lineOf = (scene: string, start: string): string =>
       fileOf(scene)
         .split('\n')
@@ -290,8 +269,6 @@ export async function testAMovedNodeIsFollowedIntoTheScenesNamingIt(): Promise<v
       / parent_id_path=PackedInt32Array\(/,
       fileOf('study.tscn'),
     );
-    // The saver writes them on a connection only for some sources, so the lamp's own chain, the same
-    // path's, is put on this one's.
     writeFileSync(
       join(project, 'room.tscn'),
       fileOf('room.tscn').replace(
@@ -331,7 +308,6 @@ export async function testAMovedNodeIsFollowedIntoTheScenesNamingIt(): Promise<v
     });
     assert.equal(await energy('room.tscn', 'DeskB/Leg/DeskLamp/Bulb'), 4, fileOf('room.tscn'));
 
-    // A rename keeps every node's id, so the ids along a renamed path stay as they were.
     const ids = / parent_id_path=PackedInt32Array\([^)]*\)/.exec(lineOf('room.tscn', bulb))?.[0];
     assert.ok(ids !== undefined, `the save wrote ids again: ${fileOf('room.tscn')}`);
     const stood = await call('scene_node', {
@@ -349,7 +325,6 @@ export async function testAMovedNodeIsFollowedIntoTheScenesNamingIt(): Promise<v
     assert.ok(lineOf('room.tscn', bulb).includes(ids), `the ids are kept: ${fileOf('room.tscn')}`);
     assert.equal(await energy('room.tscn', 'DeskB/Stand/DeskLamp/Bulb'), 4, fileOf('room.tscn'));
 
-    // A path from before the moves is told what is there instead.
     const refusal = async (args: Record<string, unknown>): Promise<string | null> =>
       textOf(
         await server.request(
@@ -390,7 +365,6 @@ export async function testAMovedNodeIsFollowedIntoTheScenesNamingIt(): Promise<v
       JSON.stringify(copy),
     );
 
-    // Neither lamp.tscn nor desk.tscn has a uid the cache holds, as hand-written scenes with none.
     const both = await call('scene_node', {
       op: 'add',
       scenePath: 'unrelated.tscn',
@@ -410,11 +384,6 @@ export async function testAMovedNodeIsFollowedIntoTheScenesNamingIt(): Promise<v
   }
 }
 
-/**
- * A scene naming the changed one by a path relative to its own folder is followed too: den.tscn and
- * study.tscn use `../desk.tscn`, far.tscn names another desk.tscn, and hall.tscn and annex.tscn name
- * it by uid beside a stale path, which the engine loads first.
- */
 export async function testASceneNamingItByARelativePathIsFollowed(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -521,10 +490,6 @@ export async function testASceneNamingItByARelativePathIsFollowed(): Promise<voi
   }
 }
 
-/**
- * A scene behind a junction out of the project, in a folder other projects may share, is neither
- * read nor rewritten by the follower, which names the link instead. room.tscn inside is followed.
- */
 export async function testASceneBehindALinkOutIsNotFollowed(): Promise<void> {
   const kin = deskKin('Kin');
   await withLinksOut(
@@ -552,10 +517,6 @@ export async function testASceneBehindALinkOutIsNotFollowed(): Promise<void> {
   );
 }
 
-/**
- * Each of the four commands that follow a node names the link out and leaves the scene behind it:
- * a rename, a reparent, a branch saved as its own scene and a delete.
- */
 export async function testEachCommandThatFollowsANodeNamesALinkOut(): Promise<void> {
   const kin = deskKin('Kin');
   await withLinksOut(
@@ -601,7 +562,6 @@ export async function testEachCommandThatFollowsANodeNamesALinkOut(): Promise<vo
   );
 }
 
-/** Two junctions to the same outside folder are each named, and the scene there is left. */
 export async function testASecondLinkToTheSameFolderOutIsNamedToo(): Promise<void> {
   const kin = deskKin('Kin');
   await withLinksOut(
@@ -617,7 +577,6 @@ export async function testASecondLinkToTheSameFolderOutIsNamedToo(): Promise<voi
   );
 }
 
-/** A file link to a scene outside the project is named as a link and the scene is left. */
 export async function testAFileLinkOutIsNotFollowed(): Promise<void> {
   const kin = deskKin('Kin');
   await withLinksOut(
@@ -637,11 +596,6 @@ export async function testAFileLinkOutIsNotFollowed(): Promise<void> {
   );
 }
 
-/**
- * A junction to a folder of the project is no link out: the scene it reaches is followed and no
- * link is named. So is one to a folder under a .gdignore, which the engine reaches only through
- * the junction.
- */
 export async function testASceneReachedByALinkInsideTheProjectIsFollowed(): Promise<void> {
   await withLinksOut(
     'link inside',
@@ -669,7 +623,6 @@ export async function testASceneReachedByALinkInsideTheProjectIsFollowed(): Prom
   );
 }
 
-/** A junction out of the project below a folder the follower walks is named by its whole path. */
 export async function testALinkOutInsideAWalkedFolderIsNamed(): Promise<void> {
   const kin = deskKin('Kin');
   await withLinksOut(
@@ -685,7 +638,6 @@ export async function testALinkOutInsideAWalkedFolderIsNamed(): Promise<void> {
   );
 }
 
-/** Scenes outside that name desk.tscn by relative paths, which resolve only through the link, are left. */
 export async function testRelativePathsBehindALinkOutAreLeft(): Promise<void> {
   const outside = {
     'kin.tscn': deskKin('Kin', '../desk.tscn'),
@@ -706,10 +658,6 @@ export async function testRelativePathsBehindALinkOutAreLeft(): Promise<void> {
   );
 }
 
-/**
- * A junction whose target is gone leaves the follower working. It holds no scene, so only the live
- * link beside it is named.
- */
 export async function testADanglingLinkOutLeavesTheFollowerWorking(): Promise<void> {
   await withLinksOut(
     'dangling link out',
@@ -725,10 +673,6 @@ export async function testADanglingLinkOutLeavesTheFollowerWorking(): Promise<vo
   );
 }
 
-/**
- * Where names keep their case, a link out named `Shared` leaves the project's own `shared` folder
- * followed. Where they do not, the platform refuses the second name and the case skips.
- */
 export async function testALinkOutInAnotherCaseLeavesTheFolderInside(): Promise<void> {
   await withLinksOut(
     'link out in another case',
@@ -749,11 +693,6 @@ export async function testALinkOutInAnotherCaseLeavesTheFolderInside(): Promise<
   );
 }
 
-/**
- * Only a link that can hold a scene is named: a folder, or a file with a scene's extension. A file
- * link to a text file is not. A delete in a scene nothing inside names still names the scene link,
- * since the scene behind it may.
- */
 export async function testALinkOutThatHoldsNoSceneIsNotNamed(): Promise<void> {
   const kin = deskKin('Kin');
   await withLinksOut(
@@ -776,7 +715,6 @@ export async function testALinkOutThatHoldsNoSceneIsNotNamed(): Promise<void> {
   );
 }
 
-/** Junctions that lead round in a ring neither hang nor break the follower's walk. */
 export async function testARingOfJunctionsDoesNotHangTheFollower(): Promise<void> {
   await withLinksOut(
     'junction ring',
@@ -793,7 +731,6 @@ export async function testARingOfJunctionsDoesNotHangTheFollower(): Promise<void
   );
 }
 
-/** Each scene [answer] names both as followed and as not followed, which none may be. */
 function followedAndNot(answer: unknown): string[] {
   const followed = new Set(followedOf(answer));
   return asArray(get(answer, 'notFollowed') ?? [])
@@ -801,7 +738,6 @@ function followedAndNot(answer: unknown): string[] {
     .filter((path) => followed.has(path));
 }
 
-/** A scene inheriting desk.tscn, named [root]. */
 function deskHeir(root: string): string {
   return (
     '[gd_scene format=3]\n\n[ext_resource type="PackedScene" path="res://desk.tscn" id="1_desk"]\n\n' +
@@ -809,10 +745,6 @@ function deskHeir(root: string): string {
   );
 }
 
-/**
- * A scene inheriting desk.tscn behind a junction inside the project is one scene by either path:
- * a scene instancing it by the junction and one instancing it by its own folder are both followed.
- */
 export async function testAnHeirNamedByEitherPathOfALinkInsideIsFollowed(): Promise<void> {
   await withLinksOut(
     'heir by either path',
@@ -835,10 +767,6 @@ export async function testAnHeirNamedByEitherPathOfALinkInsideIsFollowed(): Prom
   );
 }
 
-/**
- * An edit asked by either path of a scene behind a junction inside the project follows the scenes
- * naming it by either path.
- */
 export async function testAnEditAskedByEitherPathOfALinkInsideFollowsBoth(): Promise<void> {
   await withLinksOut(
     'edit by either path',
@@ -872,10 +800,6 @@ export async function testAnEditAskedByEitherPathOfALinkInsideFollowsBoth(): Pro
   );
 }
 
-/**
- * A scene the engine reaches only through a link out that leads back into a folder under a
- * .gdignore is left as it was, and the only row is the link's, which says so.
- */
 export async function testASceneOnlyALinkOutReachesIsLeftAndSaidSo(): Promise<void> {
   const kin = deskKin('Kin');
   await withLinksOut(
@@ -896,10 +820,6 @@ export async function testASceneOnlyALinkOutReachesIsLeftAndSaidSo(): Promise<vo
   );
 }
 
-/**
- * A link out that leads back to the project's own folder reaches the same files, so an edit asked
- * by either path follows the scenes naming the scene by either path.
- */
 export async function testALinkOutBackToTheProjectFollowsTheSameScenes(): Promise<void> {
   await withLinksOut(
     'link out back to the project',
@@ -937,10 +857,6 @@ export async function testALinkOutBackToTheProjectFollowsTheSameScenes(): Promis
   );
 }
 
-/**
- * A scene file that is a link out of the project is not read: its one row is the link's, though
- * the scene there names a scene through a junction inside.
- */
 export async function testAFileLinkOutIsNotRead(): Promise<void> {
   const kin = deskKin('Kin').replace(
     '[node name="Kin"',
@@ -971,7 +887,6 @@ export async function testAFileLinkOutIsNotRead(): Promise<void> {
   );
 }
 
-/** A scene naming another through a junction inside, with no tie to the edited scene, gets no row. */
 export async function testASceneWithNoTieToTheEditGetsNoRow(): Promise<void> {
   const hall =
     '[gd_scene format=3]\n\n[ext_resource type="PackedScene" path="res://inner/lamp.tscn" id="1_lamp"]\n\n' +
@@ -995,10 +910,6 @@ export async function testASceneWithNoTieToTheEditGetsNoRow(): Promise<void> {
   );
 }
 
-/**
- * A scene the engine reaches by two paths through a junction inside is followed once, under the
- * path with no link on it, and no row names a scene that was followed.
- */
 export async function testEachSceneIsFollowedOnceUnderOnePath(): Promise<void> {
   await withLinksOut(
     'followed once',
@@ -1024,7 +935,6 @@ export async function testEachSceneIsFollowedOnceUnderOnePath(): Promise<void> {
   );
 }
 
-/** A reparent and a delete asked by a junction's path follow a scene naming the other path. */
 export async function testAMoveAndADeleteAskedThroughALinkInsideAreFollowed(): Promise<void> {
   await withLinksOut(
     'move and delete through a link',
@@ -1055,18 +965,10 @@ export async function testAMoveAndADeleteAskedThroughALinkInsideAreFollowed(): P
   );
 }
 
-/**
- * Files the file system holds apart are followed apart, though lowering their names joins them: k
- * and the Kelvin sign, i and the dotted capital I. Where the platform joins them itself, it skips.
- */
 export async function testFilesWhoseNamesOnlyLoweringJoinsAreEachFollowed(): Promise<void> {
   await eachFollowedApart('names lowering joins', ['k.tscn', 'K.tscn', 'i.tscn', 'İ.tscn']);
 }
 
-/**
- * Files the file system holds apart are followed apart, though upper-casing their names joins
- * them: s and the long s, i and the dotless i, the micro sign and mu, and the two sigmas.
- */
 export async function testFilesWhoseNamesOnlyUpperCasingJoinsAreEachFollowed(): Promise<void> {
   await eachFollowedApart('names upper-casing joins', [
     's.tscn',
@@ -1080,10 +982,6 @@ export async function testFilesWhoseNamesOnlyUpperCasingJoinsAreEachFollowed(): 
   ]);
 }
 
-/**
- * Renames desk.tscn's Top in a project holding [scenes], each keeping a value below it, and checks
- * each is followed on its own. Where the platform keeps fewer files than were written, it skips.
- */
 async function eachFollowedApart(label: string, scenes: readonly string[]): Promise<void> {
   await withLinksOut(
     label,
@@ -1110,11 +1008,6 @@ async function eachFollowedApart(label: string, scenes: readonly string[]): Prom
   );
 }
 
-/**
- * A project given by a path in another case than the disk holds, a lower-case drive letter or an
- * upper-case folder, still follows a scene reached through a junction inside once. Linux keeps
- * case, so there it skips, and the drive letter is tried on Windows only.
- */
 export async function testAProjectGivenInAnotherCaseFollowsALinkedSceneOnce(): Promise<void> {
   const spellings: [string, (real: string) => string][] = [
     ['upper-case folder', (real) => join(dirname(real), basename(real).toUpperCase())],
@@ -1149,7 +1042,6 @@ export async function testAProjectGivenInAnotherCaseFollowsALinkedSceneOnce(): P
   }
 }
 
-/** The short 8.3 spelling Windows gives [path], or [path] where the volume makes none. */
 function shortPathOf(path: string): string {
   if (process.platform !== 'win32') {
     return path;
@@ -1162,11 +1054,6 @@ function shortPathOf(path: string): string {
   return said === '' ? path : said;
 }
 
-/**
- * A project given by its short 8.3 path, whose links read back by the long names, still takes a
- * scene reached through a junction inside as one file and saves through a file link to its
- * target. It skips where the volume gives no short names.
- */
 export async function testAProjectGivenByItsShortNameFollowsLinkedScenesOnce(): Promise<void> {
   let long = '';
   let short = '';
@@ -1207,10 +1094,6 @@ export async function testAProjectGivenByItsShortNameFollowsLinkedScenesOnce(): 
   );
 }
 
-/**
- * An edit asked by a path in another case than the disk holds is refused with the stored spelling,
- * since a save under the asked spelling renames the file. Linux keeps case, so there it skips.
- */
 export async function testAnEditAskedInAnotherCaseIsRefusedAndKeepsTheName(): Promise<void> {
   await withLinksOut(
     'edit asked in another case',
@@ -1231,10 +1114,6 @@ export async function testAnEditAskedInAnotherCaseIsRefusedAndKeepsTheName(): Pr
   );
 }
 
-/**
- * Runs [body] on a project holding desk.tscn and [files], told whether the file system takes a path in
- * another case for the file. Where [apart] is given, the case skips unless each name is its own file.
- */
 async function withCaseFolding(
   label: string,
   files: Record<string, string>,
@@ -1256,7 +1135,6 @@ async function withCaseFolding(
   );
 }
 
-/** The rename of the Top of [scene] to Surface, a scene of the case-folding cases. */
 async function renameTopIn(at: LinkedProject, scene: string): Promise<unknown> {
   return await at.call('scene_node', {
     op: 'set',
@@ -1266,11 +1144,6 @@ async function renameTopIn(at: LinkedProject, scene: string): Promise<unknown> {
   });
 }
 
-/**
- * A scene naming desk.tscn as res://DESK.tscn is followed where the file system takes that for
- * desk.tscn, and not where it keeps them apart. res://DESKS.tscn, a missing file, is left as it was.
- * A uid beside a path in another case is followed everywhere, since the engine loads the uid first.
- */
 export async function testAScenePathInAnotherCaseIsFollowedWhereTheFileSystemJoinsIt(): Promise<void> {
   const heir =
     deskHeir('Heir').replace('res://desk.tscn', 'res://DESK.tscn') +
@@ -1328,7 +1201,6 @@ export async function testAScenePathInAnotherCaseIsFollowedWhereTheFileSystemJoi
   );
 }
 
-/** A folder named in another case than the disk holds it is taken for that folder as a file is. */
 export async function testAFolderInAnotherCaseIsFollowedWhereTheFileSystemJoinsIt(): Promise<void> {
   await withCaseFolding(
     'a folder in another case',
@@ -1344,11 +1216,6 @@ export async function testAFolderInAnotherCaseIsFollowedWhereTheFileSystemJoinsI
   );
 }
 
-/**
- * A spelling the file system holds apart from the one asked is left alone: s and the long s are two
- * files, and res://S.tscn is the first, which inherits desk.tscn, never the second, which does not.
- * Where the platform keeps fewer files than were written, it skips.
- */
 export async function testASpellingGodotJoinsToAnotherFileFollowsTheFileTheDiskPicks(): Promise<void> {
   const unrelated = '[gd_scene format=3]\n\n[node name="Other" type="Node3D"]\n';
   await withCaseFolding(
@@ -1368,11 +1235,6 @@ export async function testASpellingGodotJoinsToAnotherFileFollowsTheFileTheDiskP
   );
 }
 
-/**
- * A reference to a scene that is not there costs the disk one answer however many there are. A
- * reference the disk joins to a file that is there costs one question about its stored spelling. The
- * count is the number of paths the follower asked the stored spelling of.
- */
 export function testReferencesToMissingScenesAskTheDiskNothing(): void {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -1398,7 +1260,6 @@ export function testReferencesToMissingScenesAskTheDiskNothing(): void {
       ...filler,
       ...art,
     });
-    // A file that is there but is no scene asks nothing either, in its own case or another.
     const missing = Array.from({ length: 100 }, (_unused, at) => [
       `res://ghost${at}.tscn`,
       `res://gone/g${at}.tscn`,

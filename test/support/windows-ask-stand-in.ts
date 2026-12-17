@@ -1,9 +1,3 @@
-/**
- * Runs `src/windows-ask.ts` against stand-in helpers and prints what happened as one JSON line. The module asks
- * through `powershell.exe`, which a case must never start, so this replaces `src/spawn.ts` before it loads and
- * refuses to ask if the stand-in did not load.
- */
-
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
@@ -104,8 +98,6 @@ async function run(): Promise<void> {
 
   const result: Record<string, unknown> = {};
 
-  // A helper that has answered once is ended on a timeout, and the tail of its half-written answer
-  // arriving later must not join the line the next helper answers on.
   {
     const before = children.length;
     const warm = told(askWindows('warm', 5000));
@@ -131,7 +123,6 @@ async function run(): Promise<void> {
     finishAll();
   }
 
-  // A helper that needs 400 ms to start must answer questions of 300 ms, and is not replaced.
   {
     const before = children.length;
     onStart = (child) => {
@@ -157,7 +148,6 @@ async function run(): Promise<void> {
     finishAll();
   }
 
-  // A helper that has answered and then goes quiet is still ended at the budget, and replaced.
   {
     const before = children.length;
     const warm = told(askWindows('warm', 5000));
@@ -176,7 +166,6 @@ async function run(): Promise<void> {
     finishAll();
   }
 
-  // A helper left with nothing to answer is ended once idle, and the next question starts another.
   {
     helperIdle.ms = 100;
     const before = children.length;

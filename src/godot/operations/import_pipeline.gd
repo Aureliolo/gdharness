@@ -4,8 +4,6 @@ const GdhRead = preload("reading.gd")
 const GdhSerialisation = preload("serialisation.gd")
 const GdhFileWalk = preload("file_walk.gd")
 const GdhLog = preload("logger.gd")
-## What the engine imports with no tool outside it, for finding what has not been imported yet.
-## Everything imported already is found by its sidecar whatever its extension.
 const IMPORTABLE_EXTENSIONS: Array[String] = [
 	"png",
 	"jpg",
@@ -39,23 +37,12 @@ const IMPORTABLE_EXTENSIONS: Array[String] = [
 	"csv",
 	"glsl",
 ]
-## What the engine imports through Blender, which it finds only through an editor setting. With the
-## setting unset, a headless import stops at the first of these and imports nothing after it.
 const BLENDER_EXTENSIONS: Array[String] = ["blend"]
 const BLENDER_SETTING: String = "filesystem/import/blender/blender_path"
 const BLENDER_ENABLED: String = "filesystem/import/blender/enabled"
-## The format version each importer writes as `importer_version` where above 0, which the editor
-## reimports anything older than. Read off sidecars 4.7.2 writes: scene and animation_library write
-## 1, the texture importers none.
 const IMPORTER_VERSIONS: Dictionary[String, int] = { "scene": 1, "animation_library": 1 }
-## The VRAM compression formats a project can ask for, each behind its
-## `rendering/textures/vram_compression/import_<format>` setting.
 const VRAM_FORMATS: Array[String] = ["s3tc_bptc", "etc2_astc"]
-## Options keyed by OpenType tags, by the importer that holds them. The engine keys them by the tag
-## as an int, which a caller can also name, as "liga" for ligatures.
 const OPENTYPE_OPTIONS: Dictionary[String, Array] = { "font_data_dynamic": ["opentype_features"] }
-## Options holding resources, by the importer that holds them, as declared in editor/import. A path
-## given there is the resource it names.
 const RESOURCE_OPTIONS: Dictionary[String, Array] = {
 	"font_data_dynamic": ["fallbacks"],
 	"font_data_bmfont": ["fallbacks"],
@@ -101,8 +88,6 @@ func get_import_status(params: Dictionary) -> Dictionary:
 		if not full_path.begins_with("res://"):
 			full_path = "res://" + full_path
 
-		# missing_source is a sidecar whose source has gone. With neither, the path names nothing
-		# the engine ever imported.
 		if (
 			not FileAccess.file_exists(full_path)
 			and not FileAccess.file_exists(full_path + ".import")
@@ -116,8 +101,6 @@ func get_import_status(params: Dictionary) -> Dictionary:
 		resources.append(status)
 		_tally(summary, status)
 	else:
-		# Sources by extension, for what has never been imported, and sidecars, for what was
-		# imported from a type the list does not name and for a sidecar whose source is gone.
 		var found: Dictionary[String, bool] = {}
 		for res_path: String in _files.find_files_with_extensions("res://", IMPORTABLE_EXTENSIONS):
 			found[res_path] = true
@@ -135,8 +118,6 @@ func get_import_status(params: Dictionary) -> Dictionary:
 			_tally(summary, status)
 
 	var answer: Dictionary = { "resources": resources, "summary": summary }
-	# A total of none reads as a walk that found nothing, when scripts and scenes are loaded as they
-	# are and never imported.
 	if resource_path.is_empty() and summary["total"] == 0:
 		answer["note"] = (
 			"Nothing in this project is imported: the engine imports images, audio, fonts, models "
@@ -172,8 +153,6 @@ func get_import_options(params: Dictionary) -> Dictionary:
 		"params": {},
 	}
 
-	# Through the serialiser, as every other read answers: an engine type written straight into JSON
-	# is its own text, and writing it back would put a string where the importer reads a vector.
 	for section: String in ["remap", "deps", "params"]:
 		if config.has_section(section):
 			var values: Dictionary = result[section]
@@ -196,7 +175,6 @@ func set_import_options(params: Dictionary) -> Dictionary:
 
 	if not FileAccess.file_exists(import_file_path):
 		return _log.failure(_no_sidecar(resource_path))
-	# A sidecar left by a source that has gone takes options nothing will apply.
 	if not FileAccess.file_exists(resource_path):
 		return _log.failure(
 			resource_path + " is not on disk, so there is nothing its import options apply to"
@@ -211,7 +189,6 @@ func set_import_options(params: Dictionary) -> Dictionary:
 	var switching: String = str(params.get("importer", "")).strip_edges()
 	if options.is_empty() and switching.is_empty():
 		return _log.failure("set_options takes options, importer or both, and was given neither")
-	# Every option checked before any is written, so a refused one leaves the sidecar as it was.
 	var importer: String = str(config.get_value("remap", "importer", ""))
 	var was_importer: String = importer
 	importer = _switch_importer(config, switching, importer)
@@ -224,7 +201,6 @@ func set_import_options(params: Dictionary) -> Dictionary:
 	if not refused.is_empty():
 		return _log.failure("Nothing was written: " + "; ".join(refused))
 
-	# One already holding the value given changes nothing and is not listed as updated.
 	var updated_keys: Array[String] = []
 	var unchanged_keys: Array[String] = []
 	var changes: Dictionary = {}
@@ -246,11 +222,7 @@ func set_import_options(params: Dictionary) -> Dictionary:
 	return answer
 
 
-## Moves [param config] to the importer [param switching] when it names another than
-## [param importer], and answers the importer it holds now.
 static func _switch_importer(config: ConfigFile, switching: String, importer: String) -> String:
-	# Switched as the Import dock's Import As switches it: the new importer starts from its own
-	# defaults, which the reimport writes.
 	if switching.is_empty() or switching == importer:
 		return importer
 	config.set_value("remap", "importer", switching)
@@ -259,8 +231,6 @@ static func _switch_importer(config: ConfigFile, switching: String, importer: St
 	return switching
 
 
-## Fits [param raw], the value given for the option [param name], to what [param config] holds for
-## it and stores it in [param fitted_values]. Answers why it cannot be written, or "".
 func _fit_option(
 	config: ConfigFile, name: String, raw: Variant, importer: String, fitted_values: Dictionary
 ) -> String:
@@ -287,8 +257,6 @@ func _fit_option(
 		if keyed.has("refused"):
 			return str(keyed["refused"])
 		value = keyed["value"]
-	# A number the option cannot hold whole is refused rather than truncated: 2.5 fitted to an enum
-	# option would become 2, which is another setting.
 	var lossy: bool = (
 		(given is int or given is float)
 		and (value is int or value is float)
@@ -302,9 +270,6 @@ func _fit_option(
 	return ""
 
 
-## Sets each of [param fitted_values] in [param config]'s params, sorting the names into
-## [param updated_keys] and [param unchanged_keys], and records in [param changes] what each updated
-## one was and is now.
 func _apply_options(
 	config: ConfigFile,
 	fitted_values: Dictionary,
@@ -321,24 +286,18 @@ func _apply_options(
 		config.set_value("params", name, value)
 		updated_keys.append(name)
 		var change: Dictionary = { "now": _values.serialize_value(value) }
-		# The file held none, as after a switch of importer, which a null would read as a value.
 		if held != null:
 			change["was"] = _values.serialize_value(held)
 		changes[name] = change
 		_log.debug("Set " + name + " = " + str(value))
 
 
-## What the option [param name] holds in [param config]'s params, or null when it holds none. Asked
-## with a default of null, the engine prints an error for a key the file does not have.
 static func _held(config: ConfigFile, name: String) -> Variant:
 	if not config.has_section_key("params", name):
 		return null
 	return config.get_value("params", name)
 
 
-## [param given] with each resource it names loaded, as {value, loaded}, or {refused} naming one
-## that does not load. A resource is named by {"_type": "Resource", "path"} anywhere, and by its
-## path where [param takes_paths].
 static func _with_resources(given: Variant, takes_paths: bool) -> Dictionary:
 	if given is Array:
 		var items: Array = given
@@ -369,9 +328,6 @@ static func _with_resources(given: Variant, takes_paths: bool) -> Dictionary:
 	return { "value": resource, "loaded": true }
 
 
-## [param given] as the option holds it. Every JSON number arrives as a float, and the import keeps
-## an enum option written as 1.0 that way, so a whole number becomes an int unless the option holds
-## a float.
 static func _as_option(given: Variant, held: Variant) -> Variant:
 	if given is float and not held is float:
 		var number: float = given
@@ -380,9 +336,6 @@ static func _as_option(given: Variant, held: Variant) -> Variant:
 	return given
 
 
-## [param given] with a dictionary option's keys and values made ints again. JSON makes every key a
-## string, but the importer keys by tag as an int, so the call would succeed and change nothing.
-## Answers value, or why under refused.
 static func _keyed_as_option(
 	name: String, given: Dictionary, held: Variant, importer: String
 ) -> Dictionary:
@@ -417,8 +370,6 @@ static func _keyed_as_option(
 	return { "value": keyed }
 
 
-## [param key] as an int key, or null when it is not one: a whole number, written as a number or as
-## a string of digits, or where [param tagged], an OpenType tag's four characters.
 static func _int_key(key: Variant, tagged: bool) -> Variant:
 	if key is int:
 		return key
@@ -432,8 +383,6 @@ static func _int_key(key: Variant, tagged: bool) -> Variant:
 	var text: String = key
 	if text.is_valid_int():
 		return text.to_int()
-	# Exactly four printable characters, since the engine reads a longer name by its first four and
-	# "ligatures" would become "liga".
 	if tagged and text.length() == 4 and _printable(text):
 		return TextServerManager.get_primary_interface().name_to_tag(text)
 	return null
@@ -447,7 +396,6 @@ static func _printable(text: String) -> bool:
 	return true
 
 
-## Whether [param held] is a dictionary that is not empty and whose keys, or values, are all ints.
 static func _all_ints(held: Variant, keys: bool) -> bool:
 	if not held is Dictionary:
 		return false
@@ -479,8 +427,6 @@ func _import_status_of(resource_path: String, import_file_path: String) -> Dicti
 
 	var import_file_exists: bool = FileAccess.file_exists(import_file_path)
 	if not import_file_exists:
-		# A file with no sidecar has not been imported only if it is something the engine imports. A
-		# scene is not: a reimport of it would report it as not reimported.
 		var never: String = _never_imported(resource_path)
 		return {
 			"path": resource_path,
@@ -497,9 +443,6 @@ func _import_status_of(resource_path: String, import_file_path: String) -> Dicti
 		"source_exists": true,
 	}
 
-	# The checks are EditorFileSystem::_test_for_reimport's, in its order, so a resource reads as
-	# needing an import when the editor's next scan would import it. The importer's own two cannot
-	# be asked here, so they are made from what was measured of the built-in ones.
 	var sidecar: ConfigFile = ConfigFile.new()
 	var stale: Dictionary = (
 		_stale("its import file cannot be read")
@@ -528,8 +471,6 @@ func _no_sidecar(resource_path: String) -> String:
 	)
 
 
-## [param paths], files the engine imports and never has, as health and validation say it: at most
-## five named, since a project never opened in an editor has every one of its assets here.
 static func never_imported_line(paths: Array[String]) -> String:
 	var named: String = ", ".join(paths.slice(0, 5))
 	if paths.size() > 5:
@@ -549,7 +490,6 @@ static func never_imported_line(paths: Array[String]) -> String:
 	)
 
 
-# Why the engine will never import [param resource_path], or empty when it would.
 func _never_imported(resource_path: String) -> String:
 	var folder: String = resource_path.get_base_dir()
 	while folder.begins_with("res://"):
@@ -584,7 +524,6 @@ func _never_imported(resource_path: String) -> String:
 			+ BLENDER_ENABLED
 			+ " to false has the engine leave them unimported"
 		)
-	# Loadable without a sidecar is what a scene, a script or a saved resource is: read as it is.
 	if ResourceLoader.exists(resource_path):
 		return "the engine loads ." + extension + " files as they are, without importing them"
 	return (
@@ -599,19 +538,13 @@ static func _stale(reason: String) -> Dictionary:
 	return { "status": "needs_reimport", "reason": reason }
 
 
-## What the editor reads off the sidecar before looking at the import: an answer for a stale or
-## failed resource, empty otherwise.
 func _sidecar_staleness(
 	resource_path: String, import_file_path: String, sidecar: ConfigFile
 ) -> Dictionary:
-	# The editor compares the sidecar with the one it last imported from before reading it, so an
-	# option set without a reimport is imported on the next scan, and not before.
 	var imported_from: String = _imported_sidecar_md5s().get(resource_path, "")
 	if not imported_from.is_empty() and FileAccess.get_md5(import_file_path) != imported_from:
 		return _stale("its import file changed after it was imported, as setting an option does")
 
-	# A failed import is never retried on its own: the editor skips it to avoid a reimport loop, so
-	# it stays failed until something asks for a reimport.
 	var valid: Variant = sidecar.get_value("remap", "valid", true)
 	if valid is bool and not valid:
 		return {
@@ -622,16 +555,11 @@ func _sidecar_staleness(
 	return {}
 
 
-## Whether the import itself is still the one its sidecar and source describe: an answer for a
-## stale resource, empty for a current one.
 static func _import_staleness(resource_path: String, sidecar: ConfigFile) -> Dictionary:
 	var by_importer: Dictionary = _importer_staleness(sidecar)
 	if not by_importer.is_empty():
 		return by_importer
 
-	# A tool that writes a sidecar for the engine to import from leaves out what the import writes,
-	# so every load fails. The engine's scan without its cache takes such a sidecar as imported
-	# while the last import's record matches the source.
 	var outputs: Array[String] = _outputs_of(sidecar)
 	if outputs.is_empty() and not _names_a_path(sidecar):
 		return _stale(
@@ -641,8 +569,6 @@ static func _import_staleness(resource_path: String, sidecar: ConfigFile) -> Dic
 			)
 		)
 
-	# The sidecar alone does not say the import is there: deleting the outputs under .godot/imported
-	# is the ordinary way to force one.
 	var missing: Array[String] = []
 	for output: String in outputs:
 		if not FileAccess.file_exists(output):
@@ -658,12 +584,7 @@ static func _import_staleness(resource_path: String, sidecar: ConfigFile) -> Dic
 	return _imported_without_images(resource_path, sidecar)
 
 
-## Whether the importer or the project's settings have moved on from the import [param sidecar]
-## describes, or its file lacks a uid: an answer for a stale import, empty for a current one.
 static func _importer_staleness(sidecar: ConfigFile) -> Dictionary:
-	# The importer is asked first, as the editor asks it: whether it still writes this format, and
-	# whether the settings the import was made under still hold. Both hold for an import whose files
-	# are all current.
 	var importer: String = str(sidecar.get_value("remap", "importer", ""))
 	var version: int = GdhRead.as_int(sidecar.get_value("remap", "importer_version", 0))
 	var current: int = GdhRead.as_int(IMPORTER_VERSIONS.get(importer, 0))
@@ -692,8 +613,6 @@ static func _importer_staleness(sidecar: ConfigFile) -> Dictionary:
 	return {}
 
 
-## Whether the source or the outputs [param outputs] differ from what the import recorded, or the
-## sidecar was written for another source: an answer for a stale import, empty for a current one.
 static func _changed_since_import(
 	resource_path: String, sidecar: ConfigFile, outputs: Array[String]
 ) -> Dictionary:
@@ -701,8 +620,6 @@ static func _changed_since_import(
 	if not source_file.is_empty() and source_file != resource_path:
 		return _stale("its import file was written for " + source_file)
 
-	# By content, as the editor judges it: the recorded hash of the source against the file. By
-	# time, a rewrite that kept bytes would read as changed.
 	var recorded: Dictionary = _recorded_md5s(resource_path)
 	var recorded_source: String = recorded.get("source_md5", "")
 	if recorded_source.is_empty():
@@ -720,12 +637,7 @@ static func _changed_since_import(
 	return {}
 
 
-## Whether the scene [param resource_path] was imported without images it uses: an answer for a
-## stale import, empty for a current one.
 static func _imported_without_images(resource_path: String, sidecar: ConfigFile) -> Dictionary:
-	# A scene is built without an image imported after it, so read its dependencies, not file times.
-	# Followed through its resources, since a post-import script swapping materials leaves only the
-	# material depending on the image. Not held against a scene an import script shaped.
 	var without: Array[String] = []
 	var images: Array[String] = _images_of(resource_path)
 	if not images.is_empty() and not _shaped_by_a_script(sidecar):
@@ -742,9 +654,6 @@ static func _imported_without_images(resource_path: String, sidecar: ConfigFile)
 	return built
 
 
-## The VRAM formats the project asks for that an import recorded in [param metadata] did not write.
-## Measured on 4.7.2: turning a format on reimports every VRAM texture without it, turning one off
-## reimports nothing.
 static func _vram_formats_lacking(metadata: Variant) -> Array[String]:
 	var lacking: Array[String] = []
 	if not metadata is Dictionary:
@@ -765,9 +674,6 @@ static func _vram_formats_lacking(metadata: Variant) -> Array[String]:
 	return lacking
 
 
-## The hashes [param resource_path]'s last import recorded, [code]source_md5[/code] of its source
-## and [code]dest_md5[/code] of its outputs, empty when there is no record: the editor keeps them
-## beside the outputs, under the same base name with [code].md5[/code].
 static func _recorded_md5s(resource_path: String) -> Dictionary:
 	var record: String = (
 		"res://.godot/imported/%s-%s.md5" % [resource_path.get_file(), resource_path.md5_text()]
@@ -781,8 +687,6 @@ static func _recorded_md5s(resource_path: String) -> Dictionary:
 	}
 
 
-## One md5 over the contents of [param paths] in turn, as [code]FileAccess::get_multiple_md5[/code]
-## computes the [code]dest_md5[/code] an import records.
 static func _md5_of_all(paths: Array[String]) -> String:
 	var hashing: HashingContext = HashingContext.new()
 	if hashing.start(HashingContext.HASH_MD5) != OK:
@@ -800,8 +704,6 @@ static func _md5_of_all(paths: Array[String]) -> String:
 	return hashing.finish().hex_encode()
 
 
-## The md5 of each resource's sidecar as the editor last imported it, keyed by path, from the cache
-## the editor writes under .godot/editor. Empty when there is no cache or it cannot be read.
 func _imported_sidecar_md5s() -> Dictionary:
 	if _sidecar_md5s != null:
 		return _sidecar_md5s
@@ -811,9 +713,6 @@ func _imported_sidecar_md5s() -> Dictionary:
 	var file: FileAccess = null if cache.is_empty() else FileAccess.open(cache, FileAccess.READ)
 	if file == null:
 		return found
-	# Line one is the import settings version, then a "::<dir>::<time>" line opens each directory. A
-	# file line is nine "::" fields, the last holding dependencies, which may contain the splitter.
-	# The eighth is "<>"-separated, with the sidecar's md5 sixth.
 	var directory: String = "res://"
 	var first: bool = true
 	while not file.eof_reached():
@@ -837,11 +736,8 @@ func _imported_sidecar_md5s() -> Dictionary:
 	return found
 
 
-## The editor's filesystem cache, the newest when an engine upgrade left an older one beside it, or
-## "" when none. Its name carries a format version, filesystem_cache10 on 4.7.2.
 static func _editor_cache_path() -> String:
 	var newest: int = -1
-	# Opened rather than checked then listed, so a folder removed in between prints nothing.
 	var at: DirAccess = DirAccess.open(EDITOR_DIRECTORY)
 	if at == null:
 		return ""
@@ -854,19 +750,14 @@ static func _editor_cache_path() -> String:
 	return "" if newest < 0 else EDITOR_DIRECTORY.path_join(EDITOR_CACHE_PREFIX + str(newest))
 
 
-## The path of one entry [method ResourceLoader.get_dependencies] lists, past any uid and type.
 static func _path_of(entry: String) -> String:
 	var at: int = entry.rfind("::")
 	return entry if at < 0 else entry.substr(at + 2)
 
 
-## Every path [param resource_path] depends on, through the resources it depends on in turn. A set,
-## keyed by path.
 static func _depended_on(resource_path: String) -> Dictionary[String, bool]:
 	var found: Dictionary[String, bool] = {}
 	var pending: Array[String] = [resource_path]
-	# Every path is followed once, which ends the walk and survives a cycle. A cap or an extension
-	# list would miss a material behind a long chain.
 	while not pending.is_empty():
 		var next: String = pending.pop_back()
 		for entry: String in ResourceLoader.get_dependencies(next):
@@ -877,12 +768,10 @@ static func _depended_on(resource_path: String) -> Dictionary[String, bool]:
 	return found
 
 
-## Whether the import [param sidecar] describes runs a post-import script.
 static func _shaped_by_a_script(sidecar: ConfigFile) -> bool:
 	return not str(sidecar.get_value("params", "import_script/path", "")).is_empty()
 
 
-## The files an import wrote, from its sidecar's [code]dest_files[/code]. Empty when it lists none.
 static func _outputs_of(sidecar: ConfigFile) -> Array[String]:
 	var outputs: Array[String] = []
 	var listed: Variant = sidecar.get_value("deps", "dest_files", [])
@@ -892,8 +781,6 @@ static func _outputs_of(sidecar: ConfigFile) -> Array[String]:
 	return outputs
 
 
-## Whether [param sidecar]'s remap names where a load finds the import, as [code]path[/code] or a
-## [code]path.<feature>[/code] key.
 static func _names_a_path(sidecar: ConfigFile) -> bool:
 	if not sidecar.has_section("remap"):
 		return false
@@ -903,8 +790,6 @@ static func _names_a_path(sidecar: ConfigFile) -> bool:
 	return false
 
 
-## The image files a glTF scene refers to by path, resolved against the scene's own directory.
-## Embedded images and every other scene format answer nothing.
 static func _images_of(scene_path: String) -> Array[String]:
 	var images: Array[String] = []
 	var text: String = ""
@@ -912,7 +797,6 @@ static func _images_of(scene_path: String) -> Array[String]:
 		"gltf":
 			text = FileAccess.get_file_as_string(scene_path)
 		"glb":
-			# A 12-byte header, then the first chunk: its length, its type, and for "JSON" the text.
 			var bytes: PackedByteArray = FileAccess.get_file_as_bytes(scene_path)
 			if bytes.size() >= 20 and bytes.decode_u32(16) == 0x4e4f534a:
 				var length: int = bytes.decode_u32(12)

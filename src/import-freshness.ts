@@ -1,8 +1,3 @@
-/**
- * Whether a project's imports are behind its files, read off the files with no engine, so a run can bring them up to date
- * before it starts. An editor an agent drives never takes in a changed file (it needs window focus), so a game would read the old import.
- */
-
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -15,7 +10,6 @@ interface StaleImport {
   readonly reason: string;
 }
 
-/** The extensions the engine imports without a plugin, equal to `IMPORTABLE_EXTENSIONS` in `import_pipeline.gd`. */
 export const IMPORTABLE_EXTENSIONS: readonly string[] = [
   'png',
   'jpg',
@@ -52,10 +46,6 @@ export const IMPORTABLE_EXTENSIONS: readonly string[] = [
 
 const IMPORTABLE = new Set(IMPORTABLE_EXTENSIONS);
 
-/**
- * Hashes kept by the size and modification time they were taken at, so a later run hashes only what changed. The judgement
- * stays the content's: a file rewritten byte for byte is current, as the editor takes it.
- */
 const hashes = new Map<string, { size: number; mtimeMs: number; ctimeMs: number; md5: string }>();
 
 let walked: { used: Set<string>; fresh: boolean } | null = null;
@@ -80,7 +70,7 @@ function loadHashes(projectPath: string): void {
       }
     }
   } catch {
-    // A missing or half-written file only costs a rehash.
+    // Costs only a rehash.
   }
 }
 
@@ -100,7 +90,7 @@ function saveHashes(projectPath: string, used: ReadonlySet<string>): void {
     mkdirSync(join(projectPath, '.godot', 'gdharness'), { recursive: true });
     writeFileSync(join(projectPath, HASH_FILE), JSON.stringify(kept));
   } catch {
-    // An unwritable project keeps no hashes.
+    // Keeps no hashes.
   }
 }
 
@@ -112,7 +102,6 @@ function md5Of(file: string): string | null {
     return null;
   }
   const known = hashes.get(file);
-  // The change time too, which a program setting the modification time back does not move, so a same-size rewrite is read again.
   if (
     known !== undefined &&
     known.size === stats.size &&
@@ -161,10 +150,6 @@ function listed(value: string | undefined): string[] {
   return [...(value ?? '').matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((match) => match[1] ?? '');
 }
 
-/**
- * What the import of each of [param resPaths] wrote into the project itself rather than under `.godot`, by source. A CSV's
- * import writes one `.translation` per language beside it, which internationalization/locale/translations has to name.
- */
 export function importedIntoTheProject(
   projectPath: string,
   resPaths: readonly string[],
@@ -191,10 +176,6 @@ function onDisk(projectPath: string, resPath: string): string {
   return join(projectPath, resPath.slice('res://'.length));
 }
 
-/**
- * The md5 of each sidecar as the editor last imported it, from the newest filesystem cache under `.godot/editor`, read as
- * `import_pipeline.gd` reads it, or empty without one.
- */
 function importedSidecarMd5s(projectPath: string): Map<string, string> {
   const editor = join(projectPath, '.godot', 'editor');
   const newest = newestFilesystemCache(editor);
@@ -258,10 +239,6 @@ function sidecarMd5Of(fields: readonly string[]): string | undefined {
   return slices.length >= 7 && md5 !== undefined && md5 !== '' ? md5 : undefined;
 }
 
-/**
- * Why the import of [param resPath] is behind it, or null. The checks are `project_import status`'s that need no importer,
- * in its order and words. A failed import records its source's hash and writes no output, so it is behind only once its source changes.
- */
 function behind(
   projectPath: string,
   resPath: string,
@@ -322,10 +299,6 @@ function recordedSourceMd5(projectPath: string, resPath: string): string {
   }
 }
 
-/**
- * Every file whose import is behind it, walked as the engine's scan walks, less the installed addons, as `project_import status`
- * does. A file with an importable extension and no import file is not imported. A sidecar whose source has gone is left to status.
- */
 export function staleImports(projectPath: string): StaleImport[] {
   const stale: StaleImport[] = [];
   const importedFrom = importedSidecarMd5s(projectPath);

@@ -1,7 +1,4 @@
 extends SceneTree
-## Refusals for a control or 3D node that is not visible, or whose pointer an overlay turned off,
-## naming what hides it, since the node's own visible reads true when only an ancestor is hidden.
-## Everything sits in the 64 by 64 viewport a script run with no window has.
 
 const Checked = preload("checked.gd")
 const GdhInputCommands = preload("res://addons/gdharness_runtime/runtime_input.gd")
@@ -172,9 +169,6 @@ func _check_a_tab_under_a_hidden_screen() -> void:
 	await process_frame
 
 
-## A visible outer screen with a hidden screen inside it, and a menu beside it drawn where the tab
-## was. The topmost thing there is named: the menu's button. The menu comes first in the tree, so
-## only the outer screen's holding the tab keeps it from being named.
 func _check_a_screen_drawn_over_a_hidden_one() -> void:
 	var shown: Control = _control("Shown", root)
 	shown.size = Vector2(64, 64)
@@ -248,8 +242,6 @@ func _check_a_button_on_a_hidden_layer() -> void:
 	await process_frame
 
 
-## Words only a hidden control says: the refusal offers the on-screen ones a player could press,
-## not a disabled or covered one.
 func _check_buttons_offered_for_words_nobody_shows() -> void:
 	var panel: Control = _control("Panel", root)
 	panel.visible = false
@@ -343,9 +335,6 @@ func _check_a_node_in_a_hidden_world() -> void:
 	await process_frame
 
 
-## A card on its way out turns the pointer off for itself and its children through
-## mouse_behavior_recursive. By words the next card's button is meant, not a tie. By path the
-## leaving one is refused with the node that turned it off, and pressed once turned back on.
 func _check_a_card_that_turned_the_pointer_off() -> void:
 	var leaving: Panel = Panel.new()
 	leaving.name = "Leaving"

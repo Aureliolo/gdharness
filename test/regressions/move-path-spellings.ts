@@ -31,10 +31,6 @@ import { resolveGodotPath } from '../support/regression/scene-projects.js';
 import { LINKED_DESK, linkTo, tmpDir, writeTree } from '../support/regression/scene-trees.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * A project holding [files] and an empty newdir, with whether its file system takes [probe], a
- * spelling of a file or folder it holds in another case, for that file or folder.
- */
 function caseMoveProject(files: Record<string, string>, probe: string): { project: string; folds: boolean } {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-move-case-'));
   writeTree(project, { 'project.godot': 'config_version=5\n', ...files });
@@ -42,11 +38,6 @@ function caseMoveProject(files: Record<string, string>, probe: string): { projec
   return { project, folds: existsSync(join(project, probe)) };
 }
 
-/**
- * A move of desk.tscn rewrites each string naming it in another case where the file system takes
- * that for the file: ext_resource (also with the extension in capitals), preload, load and a
- * resource. Where the spellings are kept apart, as on Linux, they stay.
- */
 export function testAMoveRewritesWhatTheFileSystemTakesForTheMovedFile(): void {
   const named = (path: string): string =>
     `[gd_scene format=3]\n\n[ext_resource type="PackedScene" path="${path}" id="1_desk"]\n\n[node name="N" type="Node3D"]\n`;
@@ -99,7 +90,6 @@ export function testAMoveRewritesWhatTheFileSystemTakesForTheMovedFile(): void {
   }
 }
 
-/** That the scene at [scene] loads with [names], where an engine is there to load it. */
 function assertLoads(project: string, scene: string, names: readonly string[]): void {
   const loaded = loadedNames(project, scene);
   if (loaded !== null) {
@@ -107,10 +97,6 @@ function assertLoads(project: string, scene: string, names: readonly string[]): 
   }
 }
 
-/**
- * What a headless engine prints running [param runner], a `SceneTree` script, in [param project],
- * or null where no engine is there to run it.
- */
 function headlessOutput(project: string, runner: string): string | null {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -128,7 +114,6 @@ function headlessOutput(project: string, runner: string): string | null {
   return `${run.stdout}\n${run.stderr}`;
 }
 
-/** The names of the root and the children of the scene at [scene], loaded by a headless engine. */
 function loadedNames(project: string, scene: string): string[] | null {
   const output = headlessOutput(
     project,
@@ -157,11 +142,6 @@ function loadedNames(project: string, scene: string): string[] | null {
   return asArray(JSON.parse(answered)).map(String);
 }
 
-/**
- * That each script of [param scripts] loads in a headless engine and can make an instance, which a
- * `preload` naming no file prevents, where an engine is there. A path of [param absent] must name
- * no file to the engine.
- */
 function assertScriptsLoad(
   project: string,
   scripts: readonly string[],
@@ -196,11 +176,6 @@ function assertScriptsLoad(
   }
 }
 
-/**
- * A folder named in another case than the disk holds it is followed by a move of that folder, and
- * the files in it are rewritten. A string naming the folder or something below it is not listed.
- * The moved scene still loads with its parent="." kept. Where spellings are kept apart, none is touched.
- */
 export function testAFolderMoveRewritesAFolderSpeltInAnotherCase(): void {
   const named = (path: string): string =>
     `[gd_scene format=3]\n\n[ext_resource type="PackedScene" path="${path}" id="1_hero"]\n\n[node name="N" type="Node3D"]\n`;
@@ -241,11 +216,6 @@ export function testAFolderMoveRewritesAFolderSpeltInAnotherCase(): void {
   }
 }
 
-/**
- * A folder move leaves every string that only resolves to the folder, on every platform: a node
- * named like the folder, a group, the project's name, a resource's name, and the "." of a scene
- * directly inside it, which a rewrite turned into an empty parent the engine crashes on.
- */
 export function testAFolderMoveLeavesStringsThatOnlyResolveToTheFolder(): void {
   const { project } = caseMoveProject(
     {
@@ -279,11 +249,6 @@ export function testAFolderMoveLeavesStringsThatOnlyResolveToTheFolder(): void {
   }
 }
 
-/**
- * Each entry is looked at once: a moved file and each distinct spelling a reference gives, however
- * many files move or names have a character the disk must judge. Asking per reference would grow
- * with the project.
- */
 export function testAMoveLooksAtEachEntryOnce(): void {
   const names = Array.from({ length: 300 }, (_unused, at) => `res://bühne/f${at}.gd`);
   const texts: ProjectText[] = names.map((path, at) => ({
@@ -312,11 +277,6 @@ export function testAMoveLooksAtEachEntryOnce(): void {
   assert.ok(asked <= 300 + 300 + 2, `the disk was asked ${asked} times`);
 }
 
-/**
- * A second name of the moved file, a hard link, is another directory entry and keeps pointing at
- * the file it is. The exact spelling and, where the file system takes it for the file, another
- * case are rewritten.
- */
 export function testAMoveLeavesAHardLinkedSecondNameAlone(): void {
   const named = (path: string): string =>
     `[gd_scene format=3]\n\n[ext_resource type="PackedScene" path="${path}" id="1_desk"]\n\n[node name="N" type="Node3D"]\n`;
@@ -348,10 +308,6 @@ export function testAMoveLeavesAHardLinkedSecondNameAlone(): void {
   }
 }
 
-/**
- * A relative string in another case that names no file the move touches stays as it was: a file
- * of its own, a word that is no file and a name nothing holds.
- */
 export function testAMoveLeavesARelativeStringNamingAFileItDoesNotMove(): void {
   const script =
     'extends Node\n\nconst A := "OTHER.tscn"\nconst B := "desk"\nconst C := "NOPE.tscn"\nconst D := "sub/OTHER.tscn"\n';
@@ -367,10 +323,6 @@ export function testAMoveLeavesARelativeStringNamingAFileItDoesNotMove(): void {
   }
 }
 
-/**
- * The text a scene holds is no path: a label, a tooltip, a node name and a group naming the moved
- * file in another case stay as written, beside a code string and an absolute path that follow.
- */
 export function testAMoveLeavesASceneTextInAnotherCaseBesideCodeThatFollows(): void {
   const label = [
     '[gd_scene format=3]',
@@ -410,7 +362,6 @@ export function testAMoveLeavesASceneTextInAnotherCaseBesideCodeThatFollows(): v
   }
 }
 
-/** A scene with a root that instances each of [param paths], as nodes N1, N2 and so on. */
 function sceneInstancing(paths: readonly string[]): string {
   const resources = paths.map(
     (path, at) => `[ext_resource type="PackedScene" path="${path}" id="${at + 1}_s"]\n`,
@@ -421,11 +372,6 @@ function sceneInstancing(paths: readonly string[]): string {
   return `[gd_scene format=3]\n\n${resources.join('')}\n[node name="Root" type="Node3D"]\n${nodes.join('')}`;
 }
 
-/**
- * A relative string in another case follows a moved file where the file system joins it, in a
- * script and in a scene's ext_resource: `DESK.tscn`, `./DESK.tscn` and `SUB/desk.tscn`, each in the
- * style written. A load reads from the root. The scene still loads.
- */
 export function testAMoveFollowsARelativePathInAnotherCase(): void {
   const up = caseMoveProject(
     {
@@ -488,11 +434,6 @@ export function testAMoveFollowsARelativePathInAnotherCase(): void {
   }
 }
 
-/**
- * A spelling the file system reaches the moved file by is rewritten whatever it is spelt like, not
- * only one in another case: a trailing slash and an NTFS stream suffix reach the file on Windows,
- * and Godot loads the first. Where the file system refuses a spelling, as Linux does, it stays.
- */
 export function testAMoveRewritesAnyAbsoluteSpellingTheFileSystemReaches(): void {
   const spellings = ['res://desk.tscn/', 'res://DESK.tscn/', 'res://desk.tscn::$DATA'];
   const files: Record<string, string> = { 'desk.tscn': LINKED_DESK };
@@ -515,11 +456,6 @@ export function testAMoveRewritesAnyAbsoluteSpellingTheFileSystemReaches(): void
   }
 }
 
-/**
- * A path through another link to the file a link carries away is no spelling of the moved path,
- * though both reach one entry and have as many parts: `pack/lnk` leads to `q/zz`, and the folder
- * `pack` moves, so `res://q/zz/a.gd` stays where it is.
- */
 export function testAFolderMoveLeavesAPathThroughAnotherLinkOfTheSameDepth(): void {
   const root = tmpDir();
   const project = join(root, 'project');
@@ -544,16 +480,10 @@ export function testAFolderMoveLeavesAPathThroughAnotherLinkOfTheSameDepth(): vo
   }
 }
 
-/** A scene with one ext_resource at [param path], written as it is, and a root N. */
 function sceneNaming(path: string): string {
   return `[gd_scene format=3]\n\n[ext_resource type="PackedScene" path="${path}" id="1_desk"]\n\n[node name="N" type="Node3D"]\n`;
 }
 
-/**
- * A backslash is a separator in a path Godot reads on every platform, so a move follows
- * `res://sub\..\desk.tscn` and `res://SUB\desk.tscn` as it follows slashes, keeping the separator
- * written. A scene and a script write it doubled, a raw string single. Both still load.
- */
 export function testABackslashIsASeparatorInAPathGodotReads(): void {
   const up = caseMoveProject(
     {
@@ -597,10 +527,6 @@ export function testABackslashIsASeparatorInAPathGodotReads(): void {
   }
 }
 
-/**
- * A scene's `\\\\` is two backslashes once read, which Godot folds into one separator: a move
- * follows `res://sub\\\\desk.tscn` and writes the new path with the same two, as the scene loads.
- */
 export function testADoubledBackslashInASceneIsOneSeparator(): void {
   const { project } = caseMoveProject(
     { 'sub/desk.tscn': LINKED_DESK, 'use.tscn': sceneNaming('res://sub\\\\\\\\desk.tscn') },
@@ -618,10 +544,6 @@ export function testADoubledBackslashInASceneIsOneSeparator(): void {
   }
 }
 
-/**
- * A folder move leaves a moved script's own `"sub\\b.tres"` and `r"sub\b.tres"` as written: they
- * name the same file beside it afterwards. The script still loads.
- */
 export function testAFolderMoveKeepsABackslashPathBetweenItsFiles(): void {
   const script = 'extends Node\n\nconst S := preload("sub\\\\b.tres")\nconst R := preload(r"sub\\b.tres")\n';
   const { project } = caseMoveProject(
@@ -637,11 +559,6 @@ export function testAFolderMoveKeepsABackslashPathBetweenItsFiles(): void {
   }
 }
 
-/**
- * A relative `"ART\\desk.tscn"` in another case follows a move of `art/desk.tscn` as the slash
- * spelling does, with the backslash it was written with, and the script still loads. Where the
- * file system keeps case, the other case stays.
- */
 export function testAMoveFollowsABackslashPathInAnotherCase(): void {
   const { project, folds } = caseMoveProject(
     {
@@ -665,11 +582,6 @@ export function testAMoveFollowsABackslashPathInAnotherCase(): void {
   }
 }
 
-/**
- * An absolute `"res://\tdesk.tscn"` reads a tab where a name starts and names no file, though the
- * disk would take its backslash for a separator and reach `tdesk.tscn`. It stays when that file
- * moves, and Godot finds nothing at the path.
- */
 export function testAMoveLeavesAnAbsoluteStringReadWithATab(): void {
   const use = 'extends Node\n\nconst A := "res://\\tdesk.tscn"\nconst B := "\\tdesk.tscn"\n';
   const { project } = caseMoveProject({ 'tdesk.tscn': LINKED_DESK, 'use.gd': use }, 'TDESK.tscn');
@@ -682,10 +594,6 @@ export function testAMoveLeavesAnAbsoluteStringReadWithATab(): void {
   }
 }
 
-/**
- * A raw string has no escapes, so `r"levels\tutorial.tscn"` is `levels/tutorial.tscn` and follows a
- * move, while `"levels\tutorial.tscn"` beside it holds a tab and stays. The script still loads.
- */
 export function testAMoveFollowsARawStringAndLeavesTheEscapeBesideIt(): void {
   const { project } = caseMoveProject(
     {
@@ -707,10 +615,6 @@ export function testAMoveFollowsARawStringAndLeavesTheEscapeBesideIt(): void {
   }
 }
 
-/**
- * A class rename that moves its script reads a path written with backslashes as Godot does: the
- * raw `r"sub\..\player.gd"` follows, and the string naming a tab before `player.gd` stays.
- */
 export async function testARenameThatMovesItsScriptReadsBackslashesAsGodotDoes(): Promise<void> {
   const { project } = caseMoveProject(
     {
@@ -732,10 +636,6 @@ export async function testARenameThatMovesItsScriptReadsBackslashesAsGodotDoes()
   }
 }
 
-/**
- * The texts of [param files], by project-relative name, once [param moves] are planned, with no
- * disk behind them. A relative path of a moved file names a file wherever [param exists] says so.
- */
 function plannedTexts(
   files: Readonly<Record<string, string>>,
   moves: readonly (readonly [string, string])[],
@@ -772,7 +672,6 @@ function plannedTexts(
   );
 }
 
-/** That a headless engine finds a resource at each of [param paths] in [param project], where one is there. */
 function assertResourcesExist(project: string, paths: readonly string[]): void {
   const output = headlessOutput(
     project,
@@ -801,11 +700,6 @@ function assertResourcesExist(project: string, paths: readonly string[]): void {
   }
 }
 
-/**
- * A path starting with a slash or a backslash is absolute to Godot, not relative to the project or
- * the file: `"\\sub\\desk.tscn"`, `"/sub/desk.tscn"` and `r"\sub\desk.tscn"` name the root of the
- * disk's drive. A move of the project's `sub/desk.tscn` leaves all three as they are, and unlisted.
- */
 export function testAStringStartingWithASlashNamesNoFileOfTheProject(): void {
   const use =
     'extends Node\n\nconst A := "\\\\sub\\\\desk.tscn"\nconst B := "/sub/desk.tscn"\nconst C := r"\\sub\\desk.tscn"\n';
@@ -827,11 +721,6 @@ export function testAStringStartingWithASlashNamesNoFileOfTheProject(): void {
   }
 }
 
-/**
- * A path written from the disk's root that leads into the project is the file's `res://` path to
- * Godot (`ProjectSettings.localize_path`), so a move follows it in the form written, including the
- * other case of the drive letter. Godot finds the file at each new path.
- */
 export function testAnAbsolutePathInsideTheProjectFollowsAMove(): void {
   const { project } = caseMoveProject({ 'sub/desk.tscn': LINKED_DESK }, 'SUB');
   const slash = project.replaceAll('\\', '/');
@@ -870,11 +759,6 @@ export function testAnAbsolutePathInsideTheProjectFollowsAMove(): void {
   }
 }
 
-/**
- * An absolute disk path into the project, written in another letter case than the file and folder
- * on disk, follows a file move and a rename that moves its script where the file system joins the
- * spellings, and stays where it keeps them apart.
- */
 export async function testAnAbsolutePathInAnotherCaseFollowsWhereTheFileSystemJoinsIt(): Promise<void> {
   const move = caseMoveProject({ 'sub/desk.tscn': LINKED_DESK }, 'SUB/DESK.tscn');
   const rename = caseMoveProject(
@@ -905,11 +789,6 @@ export async function testAnAbsolutePathInAnotherCaseFollowsWhereTheFileSystemJo
   }
 }
 
-/**
- * A raw string cannot hold its own quote, so a move to a folder named `it's` writes `r'...'` with
- * the other quote, and drops the `r` and escapes where the path holds both quotes. The script
- * loads, nothing is listed as left alone, and a string that was not raw keeps its escapes.
- */
 export function testARawStringThatCannotHoldTheNewPathIsRewrittenToLoad(): void {
   const use =
     'extends Node\n\nconst S := preload(r\'res://desk.tscn\')\nconst D := preload(r"res://desk.tscn")\nconst C := preload("res://desk.tscn")\n';
@@ -936,10 +815,6 @@ export function testARawStringThatCannotHoldTheNewPathIsRewrittenToLoad(): void 
   );
 }
 
-/**
- * A class rename that moves its script into a folder named `it's` rewrites a raw `r'...'` preload of
- * the script so that it still loads, and lists nothing as left alone.
- */
 export async function testARenameThatMovesItsScriptRewritesARawStringThatCannotHoldThePath(): Promise<void> {
   const { project } = caseMoveProject(
     {
@@ -962,11 +837,6 @@ export async function testARenameThatMovesItsScriptRewritesARawStringThatCannotH
   }
 }
 
-/**
- * Godot takes a file's kind from its extension in any case: a `.TSCN` scene's backslash path
- * follows a move and a `.GD` script is read as GDScript. A `;` comment in `.TRES` and a relative
- * string in `.IMPORT` name no file.
- */
 export function testAnExtensionInCapitalsIsReadAsTheEngineReadsIt(): void {
   const { project } = caseMoveProject(
     {
@@ -1004,11 +874,6 @@ export function testAnExtensionInCapitalsIsReadAsTheEngineReadsIt(): void {
   assert.deepEqual(plannedTexts(files, [['res://sub/desk.tscn', 'res://newdir/desk.tscn']]), files);
 }
 
-/**
- * A `.UID` file beside a script is the script's uid sidecar as `.uid` is, so a scene naming the
- * script only by that uid is followed by a member rename, and a move of the sidecar is refused as
- * a move of the script's own file is.
- */
 export async function testAUidSidecarInCapitalsIsReadLikeOneInLowerCase(): Promise<void> {
   const scene =
     '[gd_scene format=3]\n\n[ext_resource type="Script" uid="uid://kidscript" id="1"]\n\n[node name="Kid" type="Node"]\nscript = ExtResource("1")\nlevel = 9\n';
@@ -1043,7 +908,6 @@ export async function testAUidSidecarInCapitalsIsReadLikeOneInLowerCase(): Promi
   }
 }
 
-/** A class rename that moves its script to `hero.GD` is taken, and the script is among those written. */
 export async function testARenameMayMoveItsScriptToACapitalExtension(): Promise<void> {
   const { project } = caseMoveProject(
     { 'player.gd': 'class_name Player\nextends Node\n', 'user.gd': '' },
@@ -1058,11 +922,6 @@ export async function testARenameMayMoveItsScriptToACapitalExtension(): Promise<
   }
 }
 
-/**
- * A rewrite changes only the part of the path that moves. A `\u` or `\U` escape and a line
- * continuation outside it stay as written, and the new part takes the separator the path used, so
- * `"..\\c.tres"` of a script one folder down reads `"..\\..\\c.tres"`. The scripts load.
- */
 export function testARewriteLeavesWhatIsOutsideTheMovedPartAsWritten(): void {
   const resource = '[gd_resource type="Resource" format=3]\n\n[resource]\n';
   const escapes =
@@ -1098,10 +957,6 @@ export function testARewriteLeavesWhatIsOutsideTheMovedPartAsWritten(): void {
   }
 }
 
-/**
- * New text takes the separator the changed part of the path used most, the first of those that tie,
- * and where that part held none, the one the whole path used most.
- */
 export function testANewPathTakesTheSeparatorTheOldOneUsedMost(): void {
   const preloading = (path: string): string => `const A := preload("${path}")\n`;
   const moved = (file: string, written: string, from: string, to: string): string | undefined =>
@@ -1120,11 +975,6 @@ export function testANewPathTakesTheSeparatorTheOldOneUsedMost(): void {
   );
 }
 
-/**
- * A control character is no part of a path: `"res://a\tb.tscn"` and `"a\nb.tscn"` name no file, so a
- * move of a file whose name holds the tab or the newline leaves both the absolute and the relative
- * string as written.
- */
 export function testAControlCharacterInAStringNamesNoFile(): void {
   const use =
     'const A := "res://a\\tb.tscn"\nconst B := "a\\tb.tscn"\nconst C := "res://a\\nb.tscn"\nconst D := "a\\nb.tscn"\n';
@@ -1135,10 +985,6 @@ export function testAControlCharacterInAStringNamesNoFile(): void {
   assert.equal(after['use.gd'], use);
 }
 
-/**
- * A target is asked of the disk only when its folder is where a moved file is: 500 references in
- * fifty other folders cost one question per folder, not one per reference.
- */
 export function testReferencesInOtherFoldersCostOneQuestionEachFolder(): void {
   const texts: ProjectText[] = Array.from({ length: 500 }, (_unused, at) => ({
     path: `res://user${at}.gd`,
@@ -1166,11 +1012,6 @@ export function testReferencesInOtherFoldersCostOneQuestionEachFolder(): void {
   assert.equal(entries, 0, 'no target in another folder is looked at');
 }
 
-/**
- * The native realpath, which the move asks, gives one answer for a path in another case and the
- * stored one where the file system takes them for one entry, and none where it does not: on
- * Windows always, on macOS on a default volume, never on Linux.
- */
 export function testTheNativeRealpathAnswersWithTheStoredSpelling(): void {
   const { project, folds } = caseMoveProject({ 'Stored/Desk.tscn': LINKED_DESK }, 'STORED/desk.tscn');
   try {
@@ -1192,11 +1033,6 @@ export function testTheNativeRealpathAnswersWithTheStoredSpelling(): void {
   }
 }
 
-/**
- * A reference through a link spelt in another case is rewritten where the file system joins it to
- * the moved file, as the exact link spelling is. inner is a junction to real, and real/mid.tscn
- * moves. Where the platform refuses a junction, or keeps case, it skips or leaves them.
- */
 export function testAMoveRewritesAReferenceThroughALinkSpeltInAnotherCase(): void {
   const named = (path: string): string =>
     `[gd_scene format=3]\n\n[ext_resource type="PackedScene" path="${path}" id="1_mid"]\n\n[node name="N" type="Node3D"]\n`;
@@ -1226,10 +1062,6 @@ export function testAMoveRewritesAReferenceThroughALinkSpeltInAnotherCase(): voi
   }
 }
 
-/**
- * Renames `Player` of player.gd to `Hero` in [param project] and moves the script to [param target],
- * writing the rewrites. The words searched are those of `player.gd` and `user.gd`.
- */
 async function renamePlayerAndMoveItsScript(
   project: string,
   target = 'hero.gd',
@@ -1265,10 +1097,6 @@ async function renamePlayerAndMoveItsScript(
   return outcome;
 }
 
-/**
- * A class rename that moves its script rewrites a preload of the script in another case where the
- * file system joins it, as a move of the file does, and leaves it where the disk keeps it apart.
- */
 export async function testARenameThatMovesItsScriptRewritesWhatTheFileSystemJoins(): Promise<void> {
   const { project, folds } = caseMoveProject(
     {
@@ -1288,10 +1116,6 @@ export async function testARenameThatMovesItsScriptRewritesWhatTheFileSystemJoin
   }
 }
 
-/**
- * A class rename that moves its script follows a relative preload in another case, in the style it
- * was written, and keeps a word in a scene's text.
- */
 export async function testARenameThatMovesItsScriptFollowsARelativePathInAnotherCase(): Promise<void> {
   const label = '[gd_scene format=3]\n\n[node name="L" type="Label"]\ntext = "PLAYER.gd"\n';
   const { project, folds } = caseMoveProject(
@@ -1316,11 +1140,6 @@ export async function testARenameThatMovesItsScriptFollowsARelativePathInAnother
   }
 }
 
-/**
- * A folder move takes the relative strings in another case between the files it carries to the
- * new place, never to the folder that is gone: `B.tscn` beside, and `../LIB/b.tscn` and
- * `../lib/B.tscn` back into the folder, from a scene in it. The moved scene still loads.
- */
 export function testAFolderMoveFollowsRelativePathsInAnotherCaseBetweenItsFiles(): void {
   const { project, folds } = caseMoveProject(
     {
@@ -1345,11 +1164,6 @@ export function testAFolderMoveFollowsRelativePathsInAnotherCaseBetweenItsFiles(
   }
 }
 
-/**
- * A string GDScript reads with an escape names no file of the disk's: `levels\tutorial.tscn` is a
- * tab inside a name, and `\tdesk.tscn` is a tab before one, though the disk takes the backslash
- * for a separator and so reaches `tdesk.tscn`. Both stay as written.
- */
 export function testAMoveLeavesAStringReadWithAnEscape(): void {
   const levels = 'extends Node\n\nconst A := "levels\\tutorial.tscn"\n';
   const tab = 'extends Node\n\nconst A := "\\tdesk.tscn"\n';
@@ -1369,11 +1183,6 @@ export function testAMoveLeavesAStringReadWithAnEscape(): void {
   }
 }
 
-/**
- * A moved script's own relative strings follow it as they always have, a backslash among them: a
- * raw string has no escapes, and Godot on every platform reads a backslash in a path as a
- * separator, so `r"sub\b.tres"` still reaches `sub/b.tres` once the script moves.
- */
 export function testAMovedScriptKeepsItsRawStringReaching(): void {
   const { project } = caseMoveProject(
     {
@@ -1394,11 +1203,6 @@ export function testAMovedScriptKeepsItsRawStringReaching(): void {
   }
 }
 
-/**
- * A reference to a file that only Godot's case folding joins to the moved one stays: s and the long
- * s are two files, and the move of s.tscn rewrites res://S.tscn and leaves res://ſ.tscn. Where the
- * platform keeps fewer files than were written, it skips.
- */
 export function testAMoveLeavesAFileOnlyGodotsFoldJoins(): void {
   const named = (path: string): string =>
     `[gd_scene format=3]\n\n[ext_resource type="PackedScene" path="${path}" id="1_s"]\n\n[node name="N" type="Node3D"]\n`;
@@ -1426,14 +1230,9 @@ export function testAMoveLeavesAFileOnlyGodotsFoldJoins(): void {
   }
 }
 
-/**
- * A path from the project's root without res://, the way a build script or a note names a file, is
- * answered under leftAlone. Nothing is changed or named.
- */
 export function testAMoveNamesAPathFromTheRootItLeftAlone(): void {
   const project = moveProject();
   try {
-    // In a folder of its own, where it does not resolve as a path relative to the file holding it.
     mkdirSync(join(project, 'tools'));
     writeFileSync(
       join(project, 'tools', 'gate.py'),
@@ -1461,7 +1260,6 @@ export function testAMoveNamesAPathFromTheRootItLeftAlone(): void {
       true,
       'left as it was',
     );
-    // A folder is named the same way, in prose too.
     const folder = planFileMove(project, join(project, 'scenes'), join(project, 'stage'));
     assert.ok(folder.ok, JSON.stringify(folder));
     assert.ok(
@@ -1475,11 +1273,6 @@ export function testAMoveNamesAPathFromTheRootItLeftAlone(): void {
   }
 }
 
-/**
- * A file moved is named by its new path everywhere a path the engine reads names it, in the style
- * it was written in. A relative path is worked out again from the file holding it. A note in prose
- * and a scene saved in binary keep the old path and say so.
- */
 export function testAMovedFileIsNamedByItsNewPathEverywhere(): void {
   const project = moveProject();
   const read = (path: string): string => readFileSync(join(project, path), 'utf8');

@@ -1,8 +1,3 @@
-/**
- * project_test's run of a named set mixing windowed and headless suites. They run in two engines,
- * since a headless suite measures a different engine once a window is there. Their answers merge here.
- */
-
 import { isRecord } from './records.js';
 
 const TWO_ENGINES_NOTE =
@@ -19,10 +14,6 @@ export function notSuitesVerdict(count: number): string {
 export const NOT_SUITES_NOTE =
   'What notSuites names declares cases gdUnit4 never runs, so the run is not called passed, as gdharness test judges it.';
 
-/**
- * Whether an ignore list leaves out the case [param test] of the suite at [param path], by file name,
- * a piece of its path, or `suite:test`. An entry naming one row leaves out the case's other rows.
- */
 export function caseIgnored(path: string, test: string, ignore: readonly string[]): boolean {
   const name = path.slice(path.lastIndexOf('/') + 1).replace(/\.gd$/, '');
   return ignore.some((entry) => {
@@ -42,14 +33,12 @@ export function timeLeft(limit: number, began: number, now: number): number {
   return Math.max(0, limit - (now - began));
 }
 
-/** The least milliseconds an engine is worth starting for, since it spends seconds before its first suite. */
 export const ENGINE_START_FLOOR_MS = 5000;
 
 export function notRunSaid(notRun: readonly string[]): string {
   return `${notRun.join(', ')} ${notRun.length === 1 ? 'was' : 'were'} asked for and not run, so the run is not called passed: gdUnit4 runs a test_ function only in a script that extends GdUnitTestSuite, and leaves out a suite whose script does not load.`;
 }
 
-/** The answer for an engine of [param kind] never started because [param limit] was spent. */
 export function notStartedAnswer(
   kind: string,
   paths: readonly string[],
@@ -168,7 +157,6 @@ export function mergedTestAnswers(
           : mergedValue(key, merged[key], value);
     }
   }
-  // An entry matched by one engine's suites left something out, so only entries every engine lacked stay.
   const unmatched = [
     ...new Set(
       answers

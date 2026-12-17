@@ -1,8 +1,3 @@
-/**
- * A headless operation: the engine run on a project with the operations script, one JSON object written to a file
- * as the answer. Parameters cross as snake_case in a file, and a run that wrote no answer failed, with the reason in what it printed.
- */
-
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { cachedClasses, cachedClassesAsync } from './class-cache.js';
@@ -27,14 +22,8 @@ export interface HeadlessEngine {
   readonly godotPath: string;
   readonly script: string;
   readonly debug: boolean;
-  /** Start the engine as an editor, the only engine that can make an exporter or leave a non-tool script a placeholder. */
   readonly editor?: boolean;
-  /**
-   * The project the run is for where its engine runs on another folder, which gives its slot that project's
-   * repository and priority.
-   */
   readonly project?: string;
-  /** How long an operation's engine may run before it is ended. Ten minutes when not given. */
   readonly ceiling?: { readonly ms: number; readonly said: string };
   readonly sample?: () => Promise<Sample>;
 }
@@ -42,13 +31,8 @@ export interface HeadlessEngine {
 interface Reported {
   readonly messages: readonly LogEntry[];
   readonly messagesOmitted?: number;
-  /** What was reported once the answer was written, which is not the operation's. */
   readonly afterAnswerMessages?: readonly LogEntry[];
   readonly afterAnswerOmitted?: number;
-  /**
-   * What those messages mean when the default note is wrong: a class list rebuild compiles the autoloads against the
-   * list the engine started with, so one failing to compile is not broken.
-   */
   readonly afterAnswerNote?: string;
   readonly exitLeakNote?: string;
   readonly beforeOperationMessages?: readonly LogEntry[];
@@ -69,7 +53,6 @@ export type HeadlessOutcome =
       readonly scriptsChanged?: true;
     });
 
-/** The script reads snake_case, the tools take camelCase. Only parameter names are renamed: what they hold crosses as written. */
 function snakeCased(params: OperationParams): OperationParams {
   const result: OperationParams = emptyRecord();
   for (const [key, value] of Object.entries(params)) {
@@ -79,16 +62,11 @@ function snakeCased(params: OperationParams): OperationParams {
   return result;
 }
 
-/**
- * What an answer carries of [param outcome] besides its payload: the problems reported, how many older were left out,
- * and an engine that did not exit cleanly.
- */
 export function engineExtras(
   outcome: Reported & { readonly afterAnswer?: string | undefined },
 ): Record<string, unknown> {
   const after = outcome.afterAnswerMessages ?? [];
   const before = outcome.beforeOperationMessages ?? [];
-  // Beside whichever list holds the report at exit: after the answer when there is one, else among the operation's own.
   const leakIn = (entries: readonly LogEntry[]): string | undefined =>
     entries.some((entry) => EXIT_LEAK.test(entry.text)) ? outcome.exitLeakNote : undefined;
   const notes = (...parts: (string | undefined)[]): string | undefined =>
@@ -124,17 +102,9 @@ export function engineExtras(
   };
 }
 
-/**
- * Why messages printed after an operation answered are kept apart: Godot starts the autoloads in every script run,
- * after `_init`, with no switch to leave them out. Mixed in, their errors read as the operation's.
- */
 const AFTER_ANSWER_NOTE =
   "Printed after this operation had written its answer, while the engine ran the project's autoloads and shut down: Godot starts a project's autoloads in every script run and cannot be told not to. An error raised in a project script here is that autoload's own, and none of these changes the answer.";
 
-/**
- * [param note] with what a script the autoloads could not compile means for the project. The note says no message changes
- * the answer, which left a caller who registered a broken autoload with `saved: true` to guess its effect.
- */
 export function withNotCompiled(note: string, entries: readonly LogEntry[]): string {
   const path = entries.map(notCompiledIn).find((found) => found !== undefined);
   return path === undefined
@@ -142,10 +112,6 @@ export function withNotCompiled(note: string, entries: readonly LogEntry[]): str
     : `${note} ${path} did not compile, so every run of this project starts its autoloads without it until it is fixed. Its errors are among these.`;
 }
 
-/**
- * What "No loader found" means for a file the engine imports: it is loaded from its import, so until first imported
- * the engine has no loader and a scene using it reports a resource that is on disk as non-existent.
- */
 export function notImportedNote(entries: readonly LogEntry[]): string | undefined {
   const paths = [
     ...new Set(
@@ -170,23 +136,13 @@ const BEFORE_OPERATION_NOTE =
 
 const OWN_ERROR = '[ERROR] ';
 
-/** What the operations script prints once its answer is written. Mirrors `ANSWERED` in godot_operations.gd. */
 export const ANSWERED = '[gdharness] answered';
 
-/**
- * What the script prints in `_init` for an operation that waits for the autoloads, and when it begins. Mirrors
- * godot_operations.gd.
- */
 export const WAITING = '[gdharness] waiting for the autoloads';
 export const BEGUN = '[gdharness] begun';
 
-/** What the script prints before an operation when the engine could not read the class list. Mirrors godot_operations.gd. */
 const UNREADABLE_CLASS_LIST = '[gdharness] the class list could not be read';
 
-/**
- * What the script prints around engine output it provokes for a question of its own, such as whether a script parsed.
- * Those errors are about a file the answer does not describe, so they are left out. Mirrors logger.gd.
- */
 export const ASIDE = '[gdharness] aside';
 export const RESUMED = '[gdharness] resumed';
 
@@ -209,10 +165,6 @@ const OPERATION_CEILING = { ms: 600_000, said: 'ten minutes' } as const;
 
 const ERRORS_NAMED = 3;
 
-/**
- * Every problem [param log] holds: the engine's warnings and errors, and the script's own `[ERROR]` lines as errors,
- * which as ordinary lines were dropped from an answer that went on to say it had succeeded.
- */
 function problemsIn(log: GameLog): LogEntry[] {
   return problemsAmong(log.everything());
 }
@@ -236,10 +188,6 @@ function reported(problems: readonly LogEntry[]): Reported {
     : { messages: problems.slice(omitted), messagesOmitted: omitted };
 }
 
-/**
- * The reason a run failed: the script's own refusals first, then the engine's first errors, which are the cause more
- * often than what they set off, then stdout's last words for a run that reported nothing.
- */
 function reason(log: GameLog, problems: readonly LogEntry[]): string {
   const own = refusalsIn(log);
   if (own.length > 0) {
@@ -264,11 +212,6 @@ function refusalsIn(log: GameLog): LogEntry[] {
     );
 }
 
-/**
- * The first runtime error raised inside the operations script itself. The engine aborts only the function that raised
- * it, so the operation still answers and exits 0 with part missing. Read from the error's location, not its backtrace,
- * since a failing project script an operation calls has operation frames further down.
- */
 export function scriptFault(
   problems: readonly LogEntry[],
   script: string,
@@ -296,16 +239,10 @@ export type ImportOutcome = (
   readonly librariesRetried?: readonly string[];
   readonly librariesNotLoaded?: readonly string[];
   readonly extensionNote?: string;
-  /** Present when a pass crashed on its way out over a stale class reference cache: see {@link docCacheCrash}. */
   readonly docCacheNote?: string;
   readonly extensionsListed?: readonly string[];
 };
 
-/**
- * The GDExtension libraries an engine could not load because it could not make its own copy. On Windows an editor-hint
- * engine loads each from a `~` copy beside the library, which a running editor holds. Measured on 4.7.2: the import printed
- * "Error copying library" and ran without it, and a rerun loaded it, since each pass moves the copy aside ({@link freeLibraryCopies}).
- */
 export function librariesNotCopied(messages: readonly LogEntry[]): string[] {
   const found = new Set<string>();
   for (const entry of messages) {
@@ -331,17 +268,10 @@ function extensionRetryNote(libraries: readonly string[], stillNotLoaded: readon
   );
 }
 
-/**
- * The engine's own import pass, which mints a missing `.uid`, run a second time when the first could not copy an
- * extension library or crashed over a stale class reference cache. Not an operation: no script or answer. It uses the scratch
- * log file of other headless calls, since the project's `user://logs/godot.log` is rotated on start. [param options].engine keeps it in its slot.
- */
 export async function runImport(
   godotPath: string,
   projectPath: string,
   options: {
-    /** `res://` paths every pass reimports. Armed for the second pass too, since a resource the first imported reads as
-     * up to date to it. */
     readonly forcing?: readonly string[];
     readonly engine?: ImportEngine;
   } = {},
@@ -422,7 +352,6 @@ function defaultImportEngine(godotPath: string, projectPath: string): ImportEngi
 export function judgeImport(ran: EngineRun, docCacheNote: string | null): ImportOutcome {
   const problems = problemsIn(ran.log);
   const crash = docCacheNote;
-  // The engine exits 0 having imported nothing, the files before the .blend included, so it is a failure.
   if (problems.some((entry) => entry.text.startsWith(NO_BLENDER))) {
     return {
       ok: false,
@@ -442,18 +371,12 @@ export function judgeImport(ran: EngineRun, docCacheNote: string | null): Import
   };
 }
 
-/**
- * [param operation] run by the operations script on [param projectPath], with the scripts the engine never frees named
- * when it reported at exit what it still held.
- */
 export async function runOperation(
   engine: HeadlessEngine,
   operation: string,
   params: OperationParams,
   projectPath: string,
 ): Promise<HeadlessOutcome> {
-  // Read before the engine starts, since every start drops the entries whose script is gone, and the rebuild could then
-  // answer them neither as removed nor, moved to another declarer, as changed.
   const listedBefore = operation === REFRESH_CLASS_LIST ? await cachedClassesAsync(projectPath) : null;
   const run = await operationOutcome(engine, operation, params, projectPath);
   const outcome = listedBefore === null ? run : answeredAgainst(run, listedBefore, projectPath);
@@ -466,19 +389,10 @@ export async function runOperation(
 
 const REFRESH_CLASS_LIST = 'refresh_class_cache';
 
-/**
- * The operations of project_import, the class rebuild among them, which take no engine slot: short steps that every other
- * call waits behind.
- */
 const SLOTLESS_OPERATIONS: ReadonlySet<string> = new Set(
   Object.values(HEADLESS_OPERATIONS['project_import'] ?? {}),
 );
 
-/**
- * [param outcome] of a class list rebuild against [param listedBefore], the list before the start dropped what names a
- * gone script: `removed` is every class it held that the list no longer does, a class at another path is `changed`. A list
- * the engine could not read gave it no class, so each class it wrote stays `added`.
- */
 function answeredAgainst(
   outcome: HeadlessOutcome,
   listedBefore: ReadonlyMap<string, string>,
@@ -532,8 +446,8 @@ async function operationOutcome(
   const args = [
     '--headless',
     ...(engine.editor === true ? ['--editor'] : []),
-    // Away from the project's `user://logs/godot.log`: the engine rotates that file at start, so a boot here would rotate a
-    // running bench's log out from under it, and the bench kept writing at its old offset, leaving a zero-filled gap.
+    // Away from the project's `user://logs/godot.log`: the engine rotates that file at start, which would
+    // rotate a running log out from under its writer.
     '--log-file',
     join(paramsDir, 'engine.log'),
     '--path',
@@ -549,7 +463,6 @@ async function operationOutcome(
   let ran: EngineRun;
   let answer: ReturnType<typeof answerIn>;
   try {
-    // One that never finishes holds an engine slot and a core for as long as the server lives.
     ran = await runEngine(engine.godotPath, args, {
       timeout: engine.ceiling ?? OPERATION_CEILING,
       project: engine.project ?? projectPath,
@@ -584,7 +497,6 @@ function judgedOutcome(
       ...afterAnswered,
     };
   }
-  // No answer is a refusal or an engine that never reached the script, whatever the exit status says.
   if (answer.kind === 'none') {
     return unansweredOutcome(operation, ran, seen);
   }
@@ -628,10 +540,6 @@ type Asides = Pick<
   'afterAnswerMessages' | 'afterAnswerOmitted' | 'beforeOperationMessages' | 'beforeOperationOmitted'
 >;
 
-/**
- * What an engine started as the editor says as it ends: it aborts its file scan and reports its windowless servers and
- * held objects as leaked. None of it is about the operation or the project.
- */
 const EDITOR_EXIT_NOISE =
   /^Scan thread aborted\.\.\.$|^\d+ RID allocations of type .* were leaked at exit\.$|^\d+ RIDs of type ".*" were leaked\.$|^\d+ ObjectDB instances were leaked at exit/;
 
@@ -645,7 +553,6 @@ function operationLogOf(ran: EngineRun, editor: boolean): OperationLog {
   const waiting = marked(WAITING);
   const begun = marked(BEGUN);
   const ended = answered === -1 ? everything.length : answered;
-  // An operation that waited ran between the two marks. Before the first is its own start, between them the autoloads'.
   const problems =
     waiting === -1
       ? problemsAmong(everything.slice(0, ended))
@@ -680,8 +587,6 @@ function unansweredOutcome(operation: string, ran: EngineRun, seen: OperationLog
       ...afterAnswered,
     };
   }
-  // A refusal the script made is the whole message. Prefixed with the script and exit status it read as a crash in
-  // something the caller never called, and came back again under engine_messages.
   const refusals = refusalsIn(ran.log);
   if (refusals.length > 0) {
     const said = new Set(refusals.map((entry) => entry.index));
@@ -701,7 +606,6 @@ function unansweredOutcome(operation: string, ran: EngineRun, seen: OperationLog
 }
 
 function unclean(ran: EngineRun, seen: OperationLog): string | undefined {
-  // The answer is written before the engine shuts down and the autoloads run, so a later failure did not undo it.
   const onTheWayOut = seen.answered === -1 ? seen.problems : seen.after;
   return ran.exitCode === 0 && ran.failure === null
     ? undefined

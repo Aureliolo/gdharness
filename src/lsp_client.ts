@@ -16,10 +16,6 @@ import { Turns } from './turns.js';
 
 export const DEFAULT_LSP_PORT = 6005;
 
-/**
- * One socket and the requests that went out on it. A request is ended only by its own socket, so an
- * earlier socket's late close cannot end one on its successor.
- */
 interface Connection {
   readonly socket: Socket;
   readonly requests: PendingRequests<number, unknown>;
@@ -32,18 +28,8 @@ const DIAGNOSTICS_TIMEOUT_MS = 5000;
 
 const REQUEST_TIMEOUT_MS = 10_000;
 
-/**
- * Godot answers a references request by finding the name's text in every script and resolving each
- * match, so cost grows with how often the word is written, not how often the symbol is used. A
- * common local name ran past ten seconds where a rarer one in the same class answered in a few.
- */
 const REFERENCES_TIMEOUT_MS = 180_000;
 
-/**
- * Godot reads every script in the project while answering the first initialize after its editor
- * starts, and later ones at once. On 4.7.2, 3000 small scripts took 7.3 s the first time and 1 ms
- * the second. A project whose server reads longer sets GDHARNESS_LSP_INITIALIZE_TIMEOUT_MS.
- */
 function initializeTimeoutMs(): number {
   return waitFromEnv('GDHARNESS_LSP_INITIALIZE_TIMEOUT_MS', 180_000);
 }
@@ -66,16 +52,8 @@ export class LSPTimeout extends Error {
   }
 }
 
-/**
- * How long a refused connection is retried while the editor on the bridge says it serves the port.
- * The editor reaches the bridge a few seconds before its language server listens.
- */
 const LANGUAGE_SERVER_START_MS = 30_000;
 const LANGUAGE_SERVER_RETRY_MS = 250;
-/**
- * How long one connection attempt is given. An unanswered connect otherwise waits for the OS to
- * give up (21 seconds on Windows, about two minutes on Linux).
- */
 const LANGUAGE_SERVER_CONNECT_MS = 3_000;
 
 class LanguageServerNotListening extends Error {
@@ -88,10 +66,6 @@ class LanguageServerNotListening extends Error {
 
 class ArgumentRefusal extends Refusal {}
 
-/**
- * A server that took a file in and published nothing for it in time. This is about that file, not
- * the server, so a call asking about several goes on to the next.
- */
 class NoDiagnosticsPublished extends Error {}
 
 class AnotherProjectsServer extends Refusal {
@@ -105,11 +79,6 @@ class AnotherProjectsServer extends Refusal {
   }
 }
 
-/**
- * Normalises a file URI so one file gives one key. Windows spells a path several ways (Godot's
- * `file:///C%3A/...`, Node's `file:///C:/...`, 8.3 `RUNNER~1`). Decoding, resolving and lowercasing
- * settle them.
- */
 function diagnosticsKey(uri: string): string {
   let decoded: string;
   try {
@@ -125,8 +94,6 @@ function diagnosticsKey(uri: string): string {
   try {
     return realpathSync.native(fileURLToPath(decoded)).toLowerCase();
   } catch {
-    // A URI for a file that is gone, or not a file URI at all. Both sides still agree on the
-    // string, which is all a key needs.
     return decoded.toLowerCase();
   }
 }
@@ -136,7 +103,6 @@ export class GodotLSPClient {
   private connected = false;
   readonly port: number;
   private readonly host: string;
-  /** Ids run on across connections, so a request's number names it for the client's life. */
   private readonly nextRequestId = numbering();
   private requests = new PendingRequests<number, unknown>();
   private diagnostics = new PendingRequests<string, unknown[]>();
@@ -146,7 +112,6 @@ export class GodotLSPClient {
   private rootPath: string | null = null;
   private servedWorkspace: string | null = null;
   private readonly documentVersions = new Map<string, number>();
-  /** The last ask queued on each file, which the next one waits behind. See [withDocument]. */
   private readonly documentTurns = new Turns<string>();
 
   private readonly timeouts: LSPTimeouts;
@@ -169,11 +134,6 @@ export class GodotLSPClient {
     this.servedHere = servedHere;
   }
 
-  /**
-   * Connects, waiting out a language server that is not listening yet when the editor on the bridge
-   * says it serves this port. The editor reaches the bridge a few seconds before its language
-   * server listens.
-   */
   async connect(): Promise<void> {
     const until = Date.now() + this.timeouts.listenMs;
     for (;;) {
@@ -293,8 +253,6 @@ export class GodotLSPClient {
     }
 
     const socketToClose = this.socket;
-    // The closing connection's own tables. A request sent on a connection made during the close
-    // wait is not this call's to end.
     const { requests, diagnostics } = this;
     this.socket = null;
     this.connected = false;
@@ -302,7 +260,6 @@ export class GodotLSPClient {
     this.forgetOpenDocuments();
 
     await new Promise<void>((resolveClose) => {
-      // A socket that closes cleanly leaves no timer, since a pending one keeps the process alive.
       const forceClose = setTimeout(() => {
         if (!socketToClose.destroyed) {
           socketToClose.destroy();
@@ -384,8 +341,6 @@ export class GodotLSPClient {
       return;
     }
 
-    // A message with a method is the server's own request or notification. Its id comes from the
-    // server's count, which starts at 0, and answers nothing of ours.
     if (typeof message['id'] === 'number' && typeof message['method'] !== 'string') {
       this.settleRequest(connection, message['id'], message);
     }
@@ -426,25 +381,15 @@ export class GodotLSPClient {
         : [];
     if (typeof uri === 'string') {
       const key = diagnosticsKey(uri);
-      // Godot also publishes a list unasked, so a list nobody waits for is not worth a line.
       connection.diagnostics.answer(key, diagnostics);
     }
   }
 
-  /**
-   * Drops a connection whose framing has run away, naming the size that did it. Waiting quietly for
-   * a body that never comes looks like an idle server.
-   */
   private failOversizedStream(connection: Connection, detail: string): void {
     connection.socket.destroy();
     this.endConnection(connection, new Error(`Godot LSP ${detail}. The connection was dropped.`));
   }
 
-  /**
-   * Ends every request that went out on [param connection] with [param error], and changes the
-   * client's state only when it is still the held one. Diagnostics waiters fail too: a lost
-   * connection is not a file without problems.
-   */
   private endConnection(connection: Connection, error: Error): void {
     connection.requests.drop(error);
     connection.diagnostics.drop(error);
@@ -457,11 +402,6 @@ export class GodotLSPClient {
     this.forgetOpenDocuments();
   }
 
-  /**
-   * Forgets which documents the server has been told about. A restarted editor has no record of a
-   * document, and Godot publishes nothing for a didChange naming one it never opened, so every file
-   * asked about before the restart went silent. This client outlives the editor.
-   */
   private forgetOpenDocuments(): void {
     this.documentVersions.clear();
   }
@@ -502,11 +442,6 @@ export class GodotLSPClient {
     return uri;
   }
 
-  /**
-   * Closes the document once its answer is in. An open one keeps its parse and its dependencies',
-   * so an externally edited `class_name` script stays frozen and `editor_rescan` cannot clear it. A
-   * closed file is read from disk and the engine declines to cache that parse.
-   */
   private closeDocument(uri: string): void {
     if (!this.documentVersions.delete(uri)) {
       return;
@@ -514,8 +449,7 @@ export class GodotLSPClient {
     try {
       this.sendNotification('textDocument/didClose', { textDocument: { uri } });
     } catch {
-      // A connection that has gone holds no documents to give back, and throwing here would bury
-      // whatever actually went wrong.
+      // The connection has gone.
     }
   }
 
@@ -560,9 +494,8 @@ export class GodotLSPClient {
       this.timeouts.initializeMs,
     );
 
-    // Godot serves one project, its editor's, and answers an initialize naming another root by
-    // telling the client to change to its own. Anything it said after that would be read against
-    // the other project's `res://`.
+    // Godot serves one project and answers an initialize naming another root by telling the client
+    // to change to its own, so later answers would be read against the wrong `res://`.
     const served = this.servedWorkspace;
     if (served !== null && !isSameDirectory(served, resolvedRootPath)) {
       throw new AnotherProjectsServer(this.port, served, resolvedRootPath);
@@ -576,11 +509,6 @@ export class GodotLSPClient {
     return result;
   }
 
-  /**
-   * Runs [work] on one file with no other ask on it in flight. Two at once share the open, answer
-   * and close: the second sent a change, the first closed the document under it, and a diagnostics
-   * waiter was replaced and never settled.
-   */
   private async withDocument<T>(filePath: string, work: () => Promise<T>): Promise<T> {
     const key = diagnosticsKey(this.toFileUri(filePath));
     return await this.documentTurns.run(work, key);
@@ -595,7 +523,6 @@ export class GodotLSPClient {
 
       const opened = this.syncDocument(filePath, content);
       try {
-        // Nothing awaits between the open and the wait, so no publish can arrive before it.
         return await this.diagnostics.wait(
           key,
           DIAGNOSTICS_TIMEOUT_MS,
@@ -659,11 +586,6 @@ export class GodotLSPClient {
     });
   }
 
-  /**
-   * Every place the language server resolves to the symbol at a position, declaration included, as
-   * file paths and zero-based positions. Godot matches by name, so the answer also holds the word
-   * in comments and strings: a caller renaming from it must tell those apart.
-   */
   async getReferences(
     filePath: string,
     content: string,
@@ -693,11 +615,6 @@ export class GodotLSPClient {
     return locationsIn(result);
   }
 
-  /**
-   * Where the language server says the symbol is declared. More than one place means the analyser
-   * does not know the type and offers every declaration of the name, a guess rather than a
-   * resolution.
-   */
   async getDefinitions(
     filePath: string,
     content: string,
@@ -782,10 +699,6 @@ function asToolResponse(payload: unknown): ToolResponse {
   };
 }
 
-/**
- * The port is the client's rather than the default's, since an editor moved off 6005 is the case
- * where the caller needs the tried port.
- */
 export function normalizeLSPError(error: unknown, port: number): string {
   if (error instanceof Error) {
     if (
@@ -803,11 +716,6 @@ export function normalizeLSPError(error: unknown, port: number): string {
 
   return String(error);
 }
-
-/*
- * The language server's answers as the editor shows them: lines and columns from one, kinds and
- * severities as words. The protocol counts lines from zero.
- */
 
 const SEVERITIES = ['error', 'warning', 'information', 'hint'];
 
@@ -894,10 +802,6 @@ function shownRange(range: unknown): Record<string, number> {
 
 const WARNING_NAME = /^[A-Z][A-Z0-9_]*$/;
 
-/**
- * A warning's name leads its message as "(NAME): ". Godot 4.7 sends it there, and 4.8 sends it as the
- * diagnostic's code with the prefix dropped, so both are shown the 4.7 way.
- */
 function shownDiagnostic(entry: unknown): JsonRecord {
   const { range, severity, message, code } = asRecord(entry);
   const namedInCode = typeof code === 'string' && WARNING_NAME.test(code);
@@ -909,7 +813,6 @@ function shownDiagnostic(entry: unknown): JsonRecord {
     ...shownRange(range),
     severity: named(severity, SEVERITIES),
     message: text,
-    // Godot sends 0 for every diagnostic, which tells a reader nothing the message does not.
     ...(code === undefined || code === null || code === 0 || code === '' || namedInCode ? {} : { code }),
   };
 }
@@ -919,11 +822,6 @@ function linesIn(content: string): number {
   return Math.max(1, content.endsWith('\n') ? lines.length - 1 : lines.length);
 }
 
-/**
- * The last line [param whole], a protocol range, covers, counted from one, and no later than [param
- * lastOfDocument]. The end is exclusive, so a range ending at a line start ends on the line before.
- * Godot ends a script's own class a line past the file.
- */
 function lastLineOf(whole: JsonRecord, lastOfDocument: number): number | null {
   const end = shownPosition(whole['end']);
   if (end === null) {
@@ -934,11 +832,6 @@ function lastLineOf(whole: JsonRecord, lastOfDocument: number): number | null {
   return Math.min(exclusive ? end.line - 1 : end.line, lastOfDocument);
 }
 
-/**
- * A symbol where its name is, the position hover and completion are asked at, with the last line of
- * its declaration. Godot also sends an empty documentation and a native class for every symbol,
- * left out when they say nothing.
- */
 function shownSymbol(entry: unknown, lastOfDocument: number): JsonRecord {
   const symbol = asRecord(entry);
   const whole = asRecord(symbol['range'] ?? asRecord(symbol['location'])['range']);
@@ -961,11 +854,6 @@ function shownSymbol(entry: unknown, lastOfDocument: number): JsonRecord {
 
 const MOST_COMPLETIONS = 100;
 
-/**
- * The part of a name written just before [param character] on [param line]. Godot answers with
- * every candidate in scope and leaves narrowing to the editor, so passed through whole a completion
- * after "pow" was 239 thousand characters.
- */
 export function typedBefore(content: string, line: number, character: number): string {
   const text = content.split(/\r?\n/)[line] ?? '';
   return /[\p{L}\p{N}_]*$/u.exec(text.slice(0, character))?.[0] ?? '';
@@ -1026,10 +914,6 @@ function protocolPosition(args: JsonRecord): { line: number; character: number }
   return { line: line - 1, character: character - 1 };
 }
 
-/**
- * The refusal for [param relativePath] when it is no .gd file, or null. Anything else would come
- * back as a script with nothing wrong in it.
- */
 export function notAScript(relativePath: string): string | null {
   if (relativePath.toLowerCase().endsWith('.gd')) {
     return null;
@@ -1061,7 +945,6 @@ async function resolveLSPPaths(
     );
   }
 
-  // The project's own reader, so `res://scripts/a.gd` names the same file as everywhere else.
   const contained = resolveWithinProject(projectPath, scriptPathValue);
   if (!contained.ok) {
     throw new ArgumentRefusal(contained.reason);

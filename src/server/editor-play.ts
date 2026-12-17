@@ -53,10 +53,6 @@ function bytesBetween(path: string, from: number, to: number): string {
   }
 }
 
-/**
- * The run of a game an editor plays, with no process of its own. Its box verdict is read from the
- * editor's helper output from where the play begins.
- */
 export function gameTheEditorPlays(
   game: Omit<
     GodotProcess,
@@ -75,10 +71,6 @@ export function gameTheEditorPlays(
   };
 }
 
-/**
- * The editor plays the game, with the debug adapter connected first: its console comes from the
- * adapter, and connecting before the start keeps the first lines and registered breakpoints.
- */
 export async function playThroughEditor(
   server: GodotServer,
   scene: string | null,
@@ -93,14 +85,10 @@ export async function playThroughEditor(
   outOfSight: boolean,
 ): Promise<ToolResponse> {
   const log = new GameLog();
-  // Each step before the play says how long it took, so a start that sat for seconds can be placed.
   const connectingFrom = Date.now();
   try {
     await dap(server).connect();
     server.logDebug(`The debug adapter was connected after ${Date.now() - connectingFrom}ms`);
-    // Whatever the adapter still holds belongs to the play before this one: its buffer survives the
-    // run, and the first drain took the lot, reporting a finished bench's table as the new run's.
-    // Dropped before the editor plays, so none of the new run's own is lost.
     server.dapClient?.getOutput(true);
   } catch (error) {
     return server.createErrorResponse(
@@ -122,20 +110,14 @@ export async function playThroughEditor(
     ]);
   }
 
-  // Every breakpoint held, sent again: the editor keeps one set through the adapter for a
-  // single play, measured, so the second play through a breakpoint ran straight past it.
   const sendingFrom = Date.now();
   const breakpoints = await dapHoldingBreakpointsOf(server, projectPath).reapplyBreakpoints();
   server.logDebug(`Breakpoints were sent again after ${Date.now() - sendingFrom}ms`);
 
-  // In one of the machine's engine slots, like every engine started for a call, taken before the
-  // play so a full machine holds the play rather than the game.
   const slot = await slotForStart(runtimeWaitMs.ms);
   if ('busy' in slot) {
     return server.createErrorResponse(`The game could not be played: ${slot.busy}`, SLOTS_BUSY_SOLUTIONS);
   }
-  // Armed before the play rather than switched on after it, so the profiler goes on as the game's
-  // debugger session starts, which is before any of its scripts have run.
   if (profiled) {
     const armed = await handleViaBridge(server, 'profile_start', {
       arm: true,
@@ -157,11 +139,7 @@ export async function playThroughEditor(
     return answer;
   }
 
-  // A file of its own for a run the editor plays, written as the console is drained, so the run
-  // survives its server as a spawned one does.
   const startedAt = Date.now();
-  // The steps between the play and the announce wait say how long each took: two rename over a file
-  // and wait out a process holding it open, which blocks for up to a second.
   const steps: string[] = [];
   let stepFrom = startedAt;
   const step = (name: string): void => {
@@ -201,12 +179,7 @@ export async function playThroughEditor(
   step('sweep');
   server.logDebug(`After the play: ${steps.join(', ')}`);
 
-  // No arguments, by construction: a run carrying any is started by this server rather than played
-  // by the editor, so the editor path cannot be the one that bought itself a long boot.
   const runtime = await runtimeUp(server, played, projectPath, alreadyPlaying, runtimeWaitMs, false);
-  // A game that did not announce inside the wait is tied later or never, and nothing ends a lock
-  // naming this server until it goes, so the slot is given back rather than held for a run it
-  // cannot see end.
   settledRunSlot(played);
   return server.jsonTextResponse({
     started: true,
@@ -215,15 +188,10 @@ export async function playThroughEditor(
     profile: profileOnStart(profiled, 'editor', runtimeAddonRegistered(projectPath)),
     refreshedClasses,
     ...scanWaitAnswer(scanned),
-    // Which port the editor's debugger took, since it is the one port Godot has no command
-    // line option for and the addon moves itself off when another editor is holding it.
     debugPort: readNumber(playAnswer, 'debugPort'),
     endedPreviousRun: endedPreviousRun(ended),
     previousRunLeft: previousRunLeft(ended),
     ...previousRunHow(ended),
-    // What the game was told to stop on before it started, so a play that runs through a line
-    // the caller asked for is checked against this rather than against memory. Absent when
-    // nothing is held, and the refusals only when there were any.
     breakpoints:
       breakpoints.applied.length === 0
         ? undefined
@@ -243,11 +211,6 @@ export async function playThroughEditor(
   });
 }
 
-/**
- * Moves what the debug adapter heard into the game's log. Pulled on request, not pushed, so its one
- * buffer is read in order and nothing is counted twice. A spawned game has a pipe and nothing to
- * drain.
- */
 export function drainEditorOutput(server: GodotServer, game: GodotProcess): void {
   if (!game.throughEditor) {
     return;
@@ -256,9 +219,6 @@ export function drainEditorOutput(server: GodotServer, game: GodotProcess): void
   if (!server.dapClient) {
     return;
   }
-  // With a file, the adapter has already written the lines there and the transcript read fills the
-  // log, so draining as well would double them. Without one the buffer is the only copy, as for a
-  // run picked up after a reconnect. Emptied and dropped when the report is the console.
   if (game.transcript === null) {
     const heard = server.dapClient.getOutput(true);
     if (game.consoleFromReport !== true) {
@@ -267,20 +227,12 @@ export function drainEditorOutput(server: GodotServer, game: GodotProcess): void
       }
     }
   }
-  // A gone adapter was the only source of an editor-played run's prints before the report, and
-  // getOutput then answers the same nothing as a run between prints, so the loss is recorded as
-  // such. A run whose report is its console loses nothing.
   if (!server.dapClient.isConnected() && game.consoleFromReport !== true) {
     game.consoleLost = true;
   }
   recordWhatItBrokeOn(server, game);
 }
 
-/**
- * An evaluate of the game the editor plays, with its error breaks held off. It loads every global
- * class script, and one that does not parse breaks the held game before the engine prints it,
- * leaving the adapter waiting. Held off, the error goes into the report marked as the evaluate's.
- */
 export async function evaluateInAPlayedGame(
   server: GodotServer,
   game: GodotProcess | null,
@@ -321,11 +273,6 @@ export async function evaluateInAPlayedGame(
   };
 }
 
-/**
- * What the errors an evaluate raised say of it: [param failed] is the text of those it raised
- * itself, [param notes] what the answer tells besides, [param back] the answer of putting the
- * breaks back.
- */
 function whatAnEvaluateRaised(
   server: GodotServer,
   evaluated: OperationParams,
@@ -337,7 +284,6 @@ function whatAnEvaluateRaised(
     .filter((error) => error.file === RAISED_FROM['debug_state evaluate'])
     .map((error) => error.text)
     .join(' ');
-  // The adapter's note says a null may be a failure nobody can tell apart, and the report tells it.
   const unsure = readString(evaluated, 'note');
   if (unsure !== undefined && failed === '') {
     notes.push(unsure);
@@ -379,11 +325,6 @@ function raisedByAnEvaluate(
   return raised;
 }
 
-/**
- * The error the editor broke the game on, written into the log as a printed one would be. Godot
- * names it only in the `stopped` event, so a game dead at a script error answered `clean`. Not when
- * the game has a report: the engine logs the error first, and the halt would count it twice.
- */
 function recordWhatItBrokeOn(server: GodotServer, game: GodotProcess): void {
   const halt = server.dapClient?.whereItStopped() ?? null;
   if (

@@ -30,7 +30,6 @@ import { exitedWithin, killTheHelper, settledWithin } from '../support/regressio
 import { answeredWithin, delay } from '../support/regression/waiting.js';
 import { sweep } from '../support/sweep.js';
 
-/** What [param start]'s helper prints, as far as it has: the stand-in's one line. */
 function standInSaid(start: DesktopStart): () => string {
   let heard = '';
   start.child.stdout?.on('data', (chunk: Buffer) => {
@@ -39,11 +38,6 @@ function standInSaid(start: DesktopStart): () => string {
   return () => heard;
 }
 
-/**
- * One call starts a process on a desktop: its files in the scratch folder, the stop and exit files
- * where they are named, the desktop in the environment only when one is named, and a stop that goes
- * through the helper. A stand-in prints the desktop it is told of and waits.
- */
 export async function testADesktopStartIsOneCall(): Promise<void> {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-one-call-'));
   const kept = join(root, 'kept');
@@ -60,8 +54,6 @@ export async function testADesktopStartIsOneCall(): Promise<void> {
   const noDesktop = { ...process.env };
   delete noDesktop['GDHARNESS_DESKTOP'];
   try {
-    // Every platform: the files are named inside the scratch folder, the stop and exit files as
-    // handed, and a helper that is not there is an error of the child.
     const missing = join(root, 'no-helper');
     const beside = spawnOnDesktop(
       {
@@ -110,7 +102,6 @@ export async function testADesktopStartIsOneCall(): Promise<void> {
       return pid;
     };
 
-    // Stopped through the helper, with the scratch folder gone as a keeper's is once the pid is read.
     const first = begin(
       {
         desktop: HIDDEN_DESKTOP,
@@ -139,11 +130,9 @@ export async function testADesktopStartIsOneCall(): Promise<void> {
       true,
       'and the process with it',
     );
-    // 257 has the low byte of the code a stop leaves, 1, so only a code the helper wrote is whole.
     assert.equal(helperExit(first.files.exit, 257), 1, 'the exit file is in the folder that outlives it');
     mkdirSync(scratch);
 
-    // A crash is told whole where an exit file is named and no stop file is.
     const crashed = begin(
       {
         desktop: HIDDEN_DESKTOP,
@@ -159,7 +148,6 @@ export async function testADesktopStartIsOneCall(): Promise<void> {
     assert.ok(await exitedWithin(crashed.child, 60_000), 'the crashing stand-in ends');
     assert.equal(helperExit(crashed.files.exit, 5), 0xc0000005, 'its whole code is read from the exit file');
 
-    // Neither file: the helper's end ends the process.
     const bare = begin(
       { desktop: HIDDEN_DESKTOP, directory: root, scratch, endsWithHelper: true },
       process.execPath,
@@ -176,7 +164,6 @@ export async function testADesktopStartIsOneCall(): Promise<void> {
       'and the process goes with it',
     );
 
-    // A start in a folder holding the last start's pid does not read it.
     assert.ok(existsSync(bare.files.pid), "the case needs the last start's pid file in place");
     const absent = begin(
       { desktop: HIDDEN_DESKTOP, directory: root, scratch, endsWithHelper: true },
@@ -191,7 +178,6 @@ export async function testADesktopStartIsOneCall(): Promise<void> {
       'and says which command it could not start',
     );
 
-    // A start that names the first start's stop path, whose file was written, is not ended by it.
     assert.ok(existsSync(first.files.stop), "the case needs the first start's stop file written");
     const third = begin(
       {
@@ -212,7 +198,6 @@ export async function testADesktopStartIsOneCall(): Promise<void> {
     const thirdPid = await named(third);
     assert.ok(alive(thirdPid), 'so the new process is running');
 
-    // Named no desktop, it is told of none.
     const plain = begin(
       { noActivate: true, directory: root, scratch, endsWithHelper: true },
       process.execPath,
@@ -252,10 +237,6 @@ export async function testADesktopStartIsOneCall(): Promise<void> {
   }
 }
 
-/**
- * A helper whose program is not there tells only its error, never an exit. Its end still arrives,
- * so retiring it, and the wait of a start it failed, do not hang.
- */
 export async function testAHelperThatNeverRanHasEnded(): Promise<void> {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-never-ran-'));
   const settled = async (what: Promise<void>): Promise<boolean> => {
@@ -294,10 +275,6 @@ export async function testAHelperThatNeverRanHasEnded(): Promise<void> {
   }
 }
 
-/**
- * A stand-in engine that holds the file named by its first argument open, as an engine holds its
- * log, then writes the file named by its second and runs until it is ended.
- */
 function heldLogEngineScript(): string {
   return [
     "const fs = require('node:fs');",
@@ -308,11 +285,6 @@ function heldLogEngineScript(): string {
   ].join('\n');
 }
 
-/**
- * A stopped test run started through the desktop helper is waited on until its engine has gone,
- * and no longer. The run's process stands for the helper, which serves every start and outlives
- * this one, so a wait on its pid lasts the whole stop wait.
- */
 export async function testAStoppedRunThroughTheHelperWaitsOnlyForItsEngine(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -323,7 +295,6 @@ export async function testAStoppedRunThroughTheHelperWaitsOnlyForItsEngine(): Pr
   let start: DesktopStart | undefined;
   try {
     assert.equal(await ensureHelperCompiled(), null, 'the helper is compiled');
-    // As a headless test run is started on Windows, on the desktop in use.
     start = spawnOnDesktop(
       { directory: root, endsWithHelper: true, separateErrors: true, scratch: root },
       process.execPath,
@@ -334,7 +305,6 @@ export async function testAStoppedRunThroughTheHelperWaitsOnlyForItsEngine(): Pr
     const engine = await answeredWithin(() => begun.pid(), 60_000);
     assert.ok(engine !== undefined, `the helper names the engine: ${helperStep(begun.files.step)}`);
     assert.ok(await answeredWithin(() => existsSync(ready) || undefined, 60_000), 'the engine runs');
-    // The run's pid is the engine's, read from the helper's file, as a test run's is.
     const run = { process: begun.child, pid: engine };
     begun.stop();
     const began = Date.now();
@@ -349,11 +319,6 @@ export async function testAStoppedRunThroughTheHelperWaitsOnlyForItsEngine(): Pr
   }
 }
 
-/**
- * A stopped test run on the hidden desktop knows only the helper's pid. The wait still lasts until
- * the engine the helper reported has gone, since the engine holds its log until then, and the
- * removal of its user data directory after the wait would meet it.
- */
 export async function testAStoppedRunOnTheHiddenDesktopWaitsForItsEngine(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -385,7 +350,6 @@ export async function testAStoppedRunOnTheHiddenDesktopWaitsForItsEngine(): Prom
     const engine = await answeredWithin(() => begun.pid(), 60_000);
     assert.ok(engine !== undefined, `the helper names the engine: ${helperStep(begun.files.step)}`);
     assert.ok(await answeredWithin(() => existsSync(ready) || undefined, 60_000), 'the engine runs');
-    // A run on the hidden desktop is given no other pid than its child's, which is the helper's.
     const run = { process: begun.child, pid: begun.child.pid ?? null };
     assert.notEqual(run.pid, engine, 'the pid the run holds is not the engine');
     begun.stop();
@@ -402,7 +366,6 @@ export async function testAStoppedRunOnTheHiddenDesktopWaitsForItsEngine(): Prom
   }
 }
 
-/** A stand-in engine started through the helper in [param root], once the helper has said it runs. */
 async function runningThroughTheHelper(
   root: string,
   name: string,
@@ -430,7 +393,6 @@ async function runningThroughTheHelper(
   return { start, engine, helper };
 }
 
-/** How [param child] ended, or null when it has not within [param ms]. */
 async function endWithin(child: DesktopStart['child'], ms: number): Promise<string | null> {
   if (!(await exitedWithin(child, ms))) {
     return null;
@@ -438,10 +400,6 @@ async function endWithin(child: DesktopStart['child'], ms: number): Promise<stri
   return `${String(child.exitCode)}/${String(child.signalCode)}`;
 }
 
-/**
- * A run on the hidden desktop whose helper died after it started the engine is still stopped by its
- * stop file, and ends as one its own helper stopped, with the engine's code 1.
- */
 export async function testARunOnTheHiddenDesktopIsStoppedAfterItsHelperDied(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -470,10 +428,6 @@ export async function testARunOnTheHiddenDesktopIsStoppedAfterItsHelperDied(): P
   }
 }
 
-/**
- * A stop asked of a helper that dies before it acts on it still ends the run, through the stop file
- * on the hidden desktop and through the request on the desktop in use.
- */
 export async function testAStopTheDeadHelperNeverActedOnStillEndsTheRun(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -491,7 +445,6 @@ export async function testAStopTheDeadHelperNeverActedOnStillEndsTheRun(): Promi
 
     const inUse = await runningThroughTheHelper(root, 'inuse', false);
     engines.push(inUse.engine);
-    // In one turn, so the request reaches only a helper that is already being ended.
     process.kill(inUse.helper);
     inUse.start.stop();
     assert.equal(
@@ -508,7 +461,6 @@ export async function testAStopTheDeadHelperNeverActedOnStillEndsTheRun(): Promi
   }
 }
 
-/** The helper that takes over a dead one's run still starts and stops runs of its own. */
 export async function testAStartAfterItsHelperDiedIsStillStopped(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -520,8 +472,6 @@ export async function testAStartAfterItsHelperDiedIsStillStopped(): Promise<void
     const first = await runningThroughTheHelper(root, 'first', true);
     engines.push(first.engine);
     await killTheHelper(first.helper);
-    // Until this process has heard the exit, which hands the first run to a new helper: a start
-    // given to a helper that is dying fails.
     assert.ok(
       await answeredWithin(
         () => (helperFor(helperAssembly()).process.pid === first.helper ? undefined : true),
@@ -570,10 +520,6 @@ export async function testARunOnTheDesktopInUseIsStoppedAfterItsHelperDied(): Pr
   }
 }
 
-/**
- * A test run cut off by its limit after its helper died is stopped, waited on and settled as a
- * timed-out test run is, within the stop wait, and leaves no engine.
- */
 export async function testATimedOutRunWhoseHelperDiedEndsWithinTheStopWait(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -593,7 +539,6 @@ export async function testATimedOutRunWhoseHelperDiedEndsWithinTheStopWait(): Pr
         }),
     );
     const settled = Promise.all([exitedWithin(child, 60_000), ...closed]);
-    // The run's limit, then what a timed-out test run does: stop, wait for the engine, settle.
     await delay(1000);
     const began = Date.now();
     start.stop();
@@ -610,10 +555,6 @@ export async function testATimedOutRunWhoseHelperDiedEndsWithinTheStopWait(): Pr
   }
 }
 
-/**
- * A run whose helper died where no helper can take it over is still stopped, by the engine's pid
- * the dead helper reported.
- */
 export async function testARunNoHelperCanTakeOverIsStillStopped(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -646,11 +587,6 @@ export async function testARunNoHelperCanTakeOverIsStillStopped(): Promise<void>
   }
 }
 
-/**
- * Starts a stand-in in [param root], gives it a start time that is not its own, kills its helper,
- * stops the run as [param how] says and checks the stand-in is left running. [param adopted] says
- * whether a new helper can take the run over. The stand-in's pid is added to [param engines].
- */
 async function stoppingAProcessThatOnlySharesThePid(
   root: string,
   adopted: boolean,
@@ -669,7 +605,6 @@ async function stoppingAProcessThatOnlySharesThePid(
     // A running program can be renamed but not removed, so the next helper of this path cannot start.
     renameSync(assembly, `${assembly}.gone`);
   }
-  // In one turn, so a kill reaches only a helper that is already being ended.
   process.kill(run.helper);
   if (how === 'stop') {
     run.start.stop();
@@ -677,15 +612,10 @@ async function stoppingAProcessThatOnlySharesThePid(
     child.kill();
   }
   assert.ok(await endWithin(child, 10_000), `the ${name} run ends`);
-  // Several looks of the watch, and of an adopting helper's.
   await delay(1000);
   assert.ok(alive(run.engine), `the ${name} process is left running`);
 }
 
-/**
- * A process under a dead helper's engine pid that began at another time than the helper said is
- * not the engine, so a stop leaves it running, whether a new helper takes the run over or none can.
- */
 export async function testAProcessThatOnlySharesTheEnginesPidIsNeverEnded(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -707,10 +637,6 @@ export async function testAProcessThatOnlySharesTheEnginesPidIsNeverEnded(): Pro
   }
 }
 
-/**
- * A stop file whose path is longer than MAX_PATH still stops a run on the hidden desktop, by its
- * live helper and by one that took the run over from a dead one.
- */
 export async function testAStopFileWithALongPathStillStopsTheRun(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -770,7 +696,6 @@ export async function testAStopFileWithALongPathStillStopsTheRun(): Promise<void
   }
 }
 
-/** A folder under [param root] whose path is longer than MAX_PATH, made. */
 function aLongFolder(root: string): string {
   let deep = root;
   while (deep.length < 300) {
@@ -780,10 +705,6 @@ function aLongFolder(root: string): string {
   return deep;
 }
 
-/**
- * The helper writes a start's lane file, and the reason a start failed, at paths longer than
- * MAX_PATH.
- */
 export async function testTheHelperWritesItsLaneAndErrorFilesThroughLongPaths(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -834,10 +755,6 @@ export async function testTheHelperWritesItsLaneAndErrorFilesThroughLongPaths():
   }
 }
 
-/**
- * An exit file the helper cannot write leaves the run its engine's own code, as the helper's exit
- * says it.
- */
 export async function testAnExitFileThatCannotBeWrittenStillLeavesTheEnginesCode(): Promise<void> {
   if (process.platform !== 'win32') {
     return;

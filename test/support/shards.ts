@@ -1,8 +1,3 @@
-/**
- * Seconds each regression of five or more takes, from the engine legs' "took" lines, largest kept. The rest count as
- * `UNMEASURED_SECONDS`. Only the split reads these, so a stale figure costs balance and not coverage. A few
- * regressions take two minutes each, which is why the table stays.
- */
 export const REGRESSION_SECONDS: Readonly<Record<string, number>> = {
   testTheTestCommandDealsAndReportsARun: 198,
   testAReimportReimportsThroughTheEngine: 181,
@@ -366,10 +361,6 @@ export const REGRESSION_SECONDS: Readonly<Record<string, number>> = {
 
 export const UNMEASURED_SECONDS = 1;
 
-/**
- * The [param part]th of [param parts] parts of [param names], counted from one: heaviest first, each to the part
- * carrying least. Every machine computes from the same list, so the parts cover it exactly once.
- */
 export function regressionPart(
   names: readonly string[],
   part: number,

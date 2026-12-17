@@ -29,11 +29,7 @@ async function main(): Promise<void> {
   }
 
   const failed: string[] = [];
-  // A regression that hangs fails by name: a job ended by its own limit uploads no log. Five minutes is room for a
-  // loaded runner, and a regression near it is split. The variable shortens it to check the deadline.
   const deadlineMs = Number(process.env['GDHARNESS_REGRESSION_DEADLINE_MS'] ?? 5 * 60_000);
-  // The time the whole run has, which CI sets below the job's limit: a hung test's full deadline plus the tests
-  // after it would run into the limit and leave no log.
   const budget = process.env['GDHARNESS_REGRESSION_BUDGET_MS'];
   const budgetMs = budget === undefined ? Number.POSITIVE_INFINITY : Number(budget);
   if (!(budgetMs > 0)) {
@@ -65,16 +61,9 @@ async function main(): Promise<void> {
   } else {
     console.log(`regression tests passed (${chosen.length})`);
   }
-  // Whatever a test left referenced would keep this process, and the job waiting on it, alive past
-  // the last line. The handles are named above, so the exit costs the next reader nothing.
   process.exit(process.exitCode ?? 0);
 }
 
-/**
- * Names what is still open once every test is done and fails each test that left a timer, since a
- * timer nobody cleared holds the process after the last line and the job after it. Children the
- * run started are named too, without failing anyone.
- */
 async function failTheTestsThatLeftTimers(failed: string[]): Promise<void> {
   const timers = openTimers();
   const children = await openChildren();
@@ -101,7 +90,6 @@ interface RegressionRun {
   runEnds: number;
 }
 
-/** The tests the command line names, all of them when it names none, or null after saying none match. */
 function regressionsNamedOnTheCommandLine(): RegressionCase[] | null {
   const wanted = process.argv.slice(2).map((argument) => argument.toLowerCase());
   const named =
@@ -116,9 +104,7 @@ function regressionsNamedOnTheCommandLine(): RegressionCase[] | null {
   return named;
 }
 
-/** The tests of the part GDHARNESS_REGRESSION_SHARD names, or null after refusing it. */
 function regressionsOfThisPart(named: RegressionCase[]): RegressionCase[] | null {
-  // One part of the list, for CI to run the parts on several machines at once. Split by measured weight, so the parts finish together.
   const shard = process.env['GDHARNESS_REGRESSION_SHARD'];
   const part = shard === undefined ? null : /^(\d+)\/(\d+)$/.exec(shard);
   if (shard !== undefined && (part === null || Number(part[1]) < 1 || Number(part[1]) > Number(part[2]))) {
@@ -143,10 +129,6 @@ function regressionsOfThisPart(named: RegressionCase[]): RegressionCase[] | null
   return chosen;
 }
 
-/**
- * Fails each fixture that left an engine running, since it takes a core from every fixture after it and skews frame rate cases.
- * Looked for at once after a failure or a directory left behind, and once over the whole run, since Linux and macOS remove a held directory anyway.
- */
 function recordEnginesLeftRunning(
   engines: { pid: number; under: string; during: string | null }[],
   failed: string[],
@@ -161,7 +143,6 @@ function recordEnginesLeftRunning(
 }
 
 function saidOfAFailure(error: unknown): string | undefined {
-  // A thrown event is not an Error and prints as "[object ErrorEvent]", so its message is added.
   return error instanceof Error
     ? error.stack
     : typeof error === 'object' && error !== null && 'message' in error
@@ -169,13 +150,10 @@ function saidOfAFailure(error: unknown): string | undefined {
       : String(error);
 }
 
-/** Runs one test against its deadline, then sweeps the engines and servers it left. */
 async function runOneRegression(test: RegressionCase, run: RegressionRun): Promise<void> {
   const { failed, ranPast, deadlineMs, budgetMs, runEnds } = run;
   withTheSuitesOwnSlotVariables();
   sweepingFor(test.name);
-  // Said before the test runs, since a job that never ends keeps no log and the live page is all
-  // that names the test it was in.
   console.log(`start ${test.name}`);
   const endWindow = beginWindow(test.name);
   let passed = true;
@@ -183,7 +161,6 @@ async function runOneRegression(test: RegressionCase, run: RegressionRun): Promi
   const allowedMs = Math.min(deadlineMs, runEnds - began);
   let deadline: NodeJS.Timeout | undefined;
   const running = Promise.resolve().then(() => test());
-  // A test that settles after its deadline has nobody waiting on it any more.
   running.catch(() => undefined);
   try {
     await Promise.race([
@@ -210,26 +187,19 @@ async function runOneRegression(test: RegressionCase, run: RegressionRun): Promi
     clearTimeout(deadline);
     endWindow();
   }
-  // Said for the slow ones, so a leg creeping towards its limit shows which tests are growing,
-  // and so the weights the parts are split by (test/support/shards.ts) can be read off a run.
   const took = Date.now() - began;
   if (took >= 5_000) {
     console.log(`${test.name} took ${(took / 1000).toFixed(1)}s`);
   }
   if (ranPast.includes(test.name)) {
-    // Still running, it never reached its own stops and sweeps.
     lookUnder(test.name, await stopServersOf(test.name));
   }
   if (!passed || leftBehindBy(test.name)) {
     recordEnginesLeftRunning(await endEnginesLeft(test.name), failed);
   }
-  // The runner's own process shares one desktop helper across engine runs. It ends after the
-  // sweeps, since a test past its deadline may still be using it, and a test that ended it
-  // itself leaves nothing to end.
   await retireHelper();
 }
 
-/** Names every failed and unreached test and sets the exit code. */
 function reportRegressionFailures(report: {
   run: RegressionRun;
   unreached: string[];
@@ -251,8 +221,6 @@ function reportRegressionFailures(report: {
     }
   }
   process.exitCode = 1;
-  // A test past its deadline is still running and holds whatever it opened, which would keep
-  // this process, and the job waiting on it, alive until the job's own limit.
   if (run.ranPast.length > 0) {
     process.exit(1);
   }

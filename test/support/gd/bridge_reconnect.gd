@@ -1,12 +1,7 @@
 extends SceneTree
-## The editor's end of the bridge over two connections: it keeps asking for a server not listening
-## yet, and announces the version it loaded with. A refused connection reaches CLOSED without the
-## disconnect path, and an upgrade rewrites the marker, so reading it at connect time is wrong.
 
 const GdhBridgeClient = preload("res://addons/gdharness_editor/bridge_client.gd")
 const MARKER: String = "res://addons/gdharness_editor/.gdharness-version"
-## Past where the socket gives up. On Windows a peer dialling a dead port sits in CONNECTING for
-## thirty seconds before CLOSED, and until then there is no defect to catch.
 const SILENCE_MSEC: int = 33000
 const DEADLINE_MSEC: int = 120000
 const LATE: String = "the client never reached the bridge in %d ms"
@@ -48,7 +43,6 @@ func _process(_delta: float) -> bool:
 
 func _initialize() -> void:
 	_marker_was = FileAccess.get_file_as_string(MARKER).strip_edges()
-	# The suite reserves this number, so no other listener is handed it during the silence.
 	_port = GdhBridgeClient._asked_for("GDHARNESS_TEST_SHUT_PORT")
 	if _port == 0:
 		_stop(
@@ -80,7 +74,6 @@ func _open_the_door() -> bool:
 
 
 func _take_the_connection() -> void:
-	# The client checks the port answers before it dials, and that check never speaks.
 	if _peer != null and _peer.get_ready_state() == WebSocketPeer.STATE_CLOSED:
 		_peer = null
 	if not _listening or _peer != null or not _server.is_connection_available():
@@ -147,8 +140,6 @@ func _finish(code: int) -> void:
 	if _client != null:
 		_client.disconnect_from_server()
 	_server.stop()
-	# Put back as found: the suite's operations step over this addon only while the marker is
-	# there.
 	_write_marker(_marker_was)
 	if not failures.is_empty():
 		printerr("\n".join(failures))

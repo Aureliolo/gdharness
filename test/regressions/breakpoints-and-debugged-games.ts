@@ -26,7 +26,6 @@ import { delay } from '../support/regression/waiting.js';
 import { reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
-/** A project with a script that spins on line 7, which a breakpoint stops on. */
 function writeSpinningProject(prefix: string): string {
   const path = mkdtempSync(join(realpathSync(tmpdir()), prefix));
   writeFileSync(
@@ -45,17 +44,11 @@ function writeSpinningProject(prefix: string): string {
   return path;
 }
 
-/** The debug adapter connections a fixture's server made, and what it sent down them. */
 interface AdapterTraffic {
   connections: number;
   sent: string;
 }
 
-/**
- * A fixture for breakpoints of a project beside an editor of another: the editor has project A open
- * and the calls name B. [param body] gets each call's parsed answer and the traffic the editor's
- * adapter saw.
- */
 async function withAnEditorBesideABreakpointProject(
   body: (stage: {
     readonly editorProject: string;
@@ -113,10 +106,6 @@ async function withAnEditorBesideABreakpointProject(
   }
 }
 
-/**
- * A breakpoint naming a project other than the connected editor's is held here, as with no editor,
- * since the editor refuses a path outside its own project with wrong_path.
- */
 export async function testABreakpointOnAnotherProjectIsHeldBesideAnEditor(): Promise<void> {
   await withAnEditorBesideABreakpointProject(async ({ otherProject, traffic, toolsAsked, call }) => {
     const set = await call('debug_breakpoint', {
@@ -141,10 +130,6 @@ export async function testABreakpointOnAnotherProjectIsHeldBesideAnEditor(): Pro
   });
 }
 
-/**
- * A class created in a project other than the connected editor's is not scanned for in that editor,
- * which cannot scan a project it has not open.
- */
 export async function testAClassCreatedBesideAnotherProjectsEditorIsNotScannedThere(): Promise<void> {
   await withAnEngineBesideAnEditorOfAnotherProject(async ({ otherProject, toolsAsked, call, openEditor }) => {
     await openEditor();
@@ -169,10 +154,6 @@ export async function testAClassCreatedBesideAnotherProjectsEditorIsNotScannedTh
   });
 }
 
-/**
- * A class renamed in a project other than the connected editor's is settled on disk, as with no editor:
- * its class list rebuilt and its changed scripts compiled.
- */
 export async function testAClassRenamedBesideAnotherProjectsEditorIsSettledOnDisk(): Promise<void> {
   await withAnEngineBesideAnEditorOfAnotherProject(async ({ otherProject, toolsAsked, call, openEditor }) => {
     await openEditor();
@@ -206,10 +187,6 @@ export async function testAClassRenamedBesideAnotherProjectsEditorIsSettledOnDis
   });
 }
 
-/**
- * A class that left the cache of a project other than the connected editor's is put back without a word on that editor,
- * which has another project open.
- */
 export async function testAClassLostBesideAnotherProjectsEditorIsNotLaidOnThatEditor(): Promise<void> {
   await withAnEngineBesideAnEditorOfAnotherProject(async ({ otherProject, toolsAsked, call, openEditor }) => {
     await openEditor();
@@ -269,10 +246,6 @@ export async function testBreakpointRemoveAndListBesideAnEditorActOnTheNamedProj
   });
 }
 
-/**
- * A set naming the editor's own project is handed to the editor's adapter, and so is a remove,
- * with the project spelt in every way that names the same folder.
- */
 export async function testABreakpointOnTheEditorsProjectStillGoesToTheEditor(): Promise<void> {
   await withAnEditorBesideABreakpointProject(async ({ editorProject, traffic, call }) => {
     const spellings: string[] = [
@@ -306,15 +279,10 @@ export async function testABreakpointOnTheEditorsProjectStillGoesToTheEditor(): 
   });
 }
 
-/**
- * What a fixture with a real engine and a fake editor of another project is handed. The editor can
- * be opened and closed while the server runs.
- */
 interface EditorBesideStage {
   readonly otherProject: string;
   readonly editorProject: string;
   readonly traffic: AdapterTraffic;
-  /** The tools the editor was asked for since it greeted. */
   readonly toolsAsked: string[];
   readonly call: (name: string, args: Record<string, unknown>) => Promise<{ said: string; answer: unknown }>;
   readonly openEditor: () => Promise<void>;
@@ -426,7 +394,6 @@ async function withAnEngineBesideAnEditorOfAnotherProject(
   }
 }
 
-/** The stack of the held game, read until the game has stopped, or null. */
 async function stackOfTheHeldGame(
   call: EditorBesideStage['call'],
 ): Promise<{ said: string; answer: unknown }> {
@@ -438,10 +405,6 @@ async function stackOfTheHeldGame(
   return stopped;
 }
 
-/**
- * A breakpoint set on another project's script beside an editor is handed to the next game this
- * server starts on that project while the editor stays connected, and stops it on its line.
- */
 export async function testABreakpointHeldBesideAnEditorStopsTheNextGameOfItsProject(): Promise<void> {
   await withAnEngineBesideAnEditorOfAnotherProject(async (stage) => {
     await stage.openEditor();
@@ -474,10 +437,6 @@ export async function testABreakpointHeldBesideAnEditorStopsTheNextGameOfItsProj
   });
 }
 
-/**
- * A game of a project already running here through its keeper is told a breakpoint set on that
- * project beside an editor of another, and stops on it.
- */
 export async function testABreakpointSetBesideAnEditorReachesTheRunningGameOfItsProject(): Promise<void> {
   await withAnEngineBesideAnEditorOfAnotherProject(async (stage) => {
     const start = await stage.call('editor_run', {
@@ -506,10 +465,6 @@ export async function testABreakpointSetBesideAnEditorReachesTheRunningGameOfIts
   });
 }
 
-/**
- * A line clicked off in the editor's gutter leaves the editor project's note even after a breakpoint call named another project,
- * whose own note keeps its line.
- */
 export async function testAGutterRemovalAfterACallOnAnotherProjectLeavesTheEditorsNote(): Promise<void> {
   const other = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-gutter-other-'));
   writeFileSync(join(other, 'project.godot'), 'config_version=5\n\n[application]\nconfig/name="Other"\n');
@@ -583,10 +538,6 @@ export async function testAGutterRemovalAfterACallOnAnotherProjectLeavesTheEdito
   }
 }
 
-/**
- * A breakpoint set on one project is not told to a running game of another, which has a script of
- * the same name and would stop on it.
- */
 export async function testABreakpointIsNotToldToARunningGameOfAnotherProject(): Promise<void> {
   await withAnEngineBesideAnEditorOfAnotherProject(async (stage) => {
     const start = await stage.call('editor_run', {
@@ -613,11 +564,6 @@ export async function testABreakpointIsNotToldToARunningGameOfAnotherProject(): 
   });
 }
 
-/**
- * Held breakpoints belong to the project that set them. A list or a game start naming another
- * project answers that project's own note, in either order, and the first project's lines come
- * back when it is named again.
- */
 export async function testHeldBreakpointsBelongToTheirProject(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -683,7 +629,6 @@ export async function testHeldBreakpointsBelongToTheirProject(): Promise<void> {
       [{ scriptPath: 'res://main.gd', lines: [7] }],
       'and the second keeps its own in the other order',
     );
-    // A game on the second project is handed the second project's lines and none of the first's.
     const again = await call('debug_breakpoint', {
       projectPath: a,
       op: 'set',
@@ -717,11 +662,6 @@ export async function testHeldBreakpointsBelongToTheirProject(): Promise<void> {
   }
 }
 
-/**
- * Setting a breakpoint here never takes away the ones set in the editor by hand, and one of this side's clicked off there is not held here.
- * The adapter takes a file's whole list and removes what is not in it, so the list sent is the union of both, less the one being removed.
- * With syncing on, the editor names every breakpoint as it opens and echoes every toggle as `breakpoint` events.
- */
 export async function testABreakpointSetHereKeepsTheEditorsOwn(): Promise<void> {
   const sent: { path: string; lines: number[] }[] = [];
   let peer: Socket | null = null;
@@ -754,7 +694,6 @@ export async function testABreakpointSetHereKeepsTheEditorsOwn(): Promise<void> 
         body: {},
       }),
     );
-    // Echoed the way Godot echoes a toggle, after the answer.
     for (const line of lines) {
       socket.write(toggled(path, line, 'new'));
     }
@@ -800,8 +739,6 @@ export async function testABreakpointSetHereKeepsTheEditorsOwn(): Promise<void> 
       );
       assert.deepEqual(session.breakpointsInEditor(), [{ scriptPath: '/game/main.gd', lines: [5] }]);
 
-      // The user clicks this side's breakpoint off in the gutter: the editor says so, and it is
-      // not held here any more, which the note is told.
       assert.ok(peer !== null, 'the adapter holds the connection it will send the event on');
       peer.write(toggled('/game/main.gd', 12, 'removed'));
       assert.ok(
@@ -825,10 +762,6 @@ export async function testABreakpointSetHereKeepsTheEditorsOwn(): Promise<void> 
   );
 }
 
-/**
- * A breakpoint the adapter refuses is refused about the editor and the file, not about a game.
- * It is set with no game running, so the failure must not say to start one with editor_run. The stack tools keep that sentence.
- */
 export async function testABreakpointRefusalNamesTheEditor(): Promise<void> {
   const respond: FramedPeerHandler = (message, socket) => {
     const command = String(message['command']);
@@ -874,14 +807,7 @@ export async function testABreakpointRefusalNamesTheEditor(): Promise<void> {
   });
 }
 
-/**
- * The breakpoint note round-trips through the project: kept relative, read back resolved as the adapter wants it, taken down when nothing is held.
- * A script written into it from outside the project, or by hand, is not one a play is told to stop on.
- */
 export function testTheBreakpointNoteIsTheProjects(): void {
-  // Spelt the way the adapter spells them, with every symlink and short name resolved, which on a
-  // Windows runner turns RUNNER~1 into the account's name: the note compares against that spelling
-  // and hands it back, and a fixture comparing against the other one is testing its own temp dir.
   const project = realpathSync.native(mkdtempSync(join(tmpdir(), 'gdharness-breakpoints-')));
   const elsewhere = realpathSync.native(mkdtempSync(join(tmpdir(), 'gdharness-elsewhere-')));
   try {
@@ -902,8 +828,6 @@ export function testTheBreakpointNoteIsTheProjects(): void {
       'and reads back spelt for the adapter',
     );
 
-    // Hand-written, or written by something else: a path that leaves the project is dropped, and
-    // so is a line that is not one.
     writeFileSync(
       breakpointNotePath(project),
       JSON.stringify({
@@ -932,10 +856,6 @@ export function testTheBreakpointNoteIsTheProjects(): void {
   }
 }
 
-/**
- * Completions are narrowed to the part of a name written before the position, and capped, since Godot's language server offers the whole scope.
- * The branches a live editor case does not reach: narrowing by filterText, letters outside ASCII, case, and more matches than one answer carries.
- */
 export function testCompletionsAreNarrowedToWhatWasTyped(): void {
   const source = 'extends Node\n\nfunc go() -> void:\n\tvar größe := 1\n\tprint(grö\n\tPOW\n';
   assert.equal(typedBefore(source, 4, 10), 'grö', 'a name in any letters');
@@ -974,10 +894,6 @@ export function testCompletionsAreNarrowedToWhatWasTyped(): void {
   assert.equal(capped['typed'], undefined, 'and nothing said to be typed when nothing was');
 }
 
-/**
- * A breakpoint line is one Godot's compiler marks: a statement's first line, a match branch, or a member variable with a type or a value.
- * The engine stops only on marked lines, so a set on a func line must be refused.
- */
 export function testABreakpointLineIsOneTheEngineMarks(): void {
   const source = [
     '@tool',
@@ -1089,7 +1005,6 @@ export function testABreakpointLineIsOneTheEngineMarks(): void {
   for (const [line, kind] of expected) {
     assert.equal(read(line), kind, `line ${line}: ${source.split('\n')[line - 1]}`);
   }
-  // The class's own line is marked for a call of _static_init.
   const initialised = 'extends Node\n\n\nstatic func _static_init() -> void:\n\tpass\n';
   assert.equal(neverStopsOn(initialised, 1), null, 'extends with a _static_init');
   assert.equal(neverStopsOn(initialised, 4)?.kind, 'declaration', 'and its header still never stops');
@@ -1110,8 +1025,6 @@ export async function testAGameThisServerStartedIsDebugged(): Promise<void> {
     join(project, 'project.godot'),
     '; Engine configuration file.\nconfig_version=5\n\n[application]\nconfig/name="Debugged"\nrun/main_scene="res://main.tscn"\n',
   );
-  // Line 8 is the breakpoint, lines 9 to 11 the loop the game never leaves, and lines 2 and 4 hold no
-  // code.
   writeFileSync(
     join(project, 'main.gd'),
     [
@@ -1149,9 +1062,6 @@ export async function testAGameThisServerStartedIsDebugged(): Promise<void> {
   let started = false;
   try {
     await server.initialize('regression-test');
-    // A line past the end of the script, or a script that is not there, is held and kept in the
-    // project's set without ever stopping anything, so it is refused. The last line is a line, and
-    // a breakpoint on a script that has gone can still be taken off.
     const beyond = await call('debug_breakpoint', {
       projectPath: project,
       op: 'set',
@@ -1159,7 +1069,6 @@ export async function testAGameThisServerStartedIsDebugged(): Promise<void> {
       line: 12,
     });
     assert.equal(beyond.said, 'res://main.gd has 11 lines, so there is no line 12 to stop on.');
-    // A comment or a blank line has nothing the engine stops on.
     for (const [line, next] of [
       [2, 3],
       [4, 7],
@@ -1175,7 +1084,6 @@ export async function testAGameThisServerStartedIsDebugged(): Promise<void> {
         `res://main.gd line ${line} holds no code, so nothing stops there. The next line it stops on is ${next}.`,
       );
     }
-    // Nor does the engine stop on a declaration.
     for (const [line, next] of [
       [1, 3],
       [6, 7],
@@ -1235,7 +1143,6 @@ export async function testAGameThisServerStartedIsDebugged(): Promise<void> {
       ],
       `a second remove is not a second success: ${again.said}`,
     );
-    // A script deleted since its breakpoint was set can still have the breakpoint taken off.
     writeFileSync(join(project, 'gone.gd'), 'extends Node\nvar kept: int = 0\n');
     const toGo = await call('debug_breakpoint', {
       projectPath: project,
@@ -1298,7 +1205,6 @@ export async function testAGameThisServerStartedIsDebugged(): Promise<void> {
       [8, 'res://main.gd', 'Breakpoint'],
       `the breakpoint set before the start stops the game on its line: ${stopped.said}`,
     );
-    // A held game cannot end, so a wait answers where it is held rather than sitting out its time.
     const waitAsked = Date.now();
     const heldWait = await call('editor_run', { op: 'wait', timeoutMs: 60_000 });
     const heldWaitMs = Date.now() - waitAsked;
@@ -1313,7 +1219,6 @@ export async function testAGameThisServerStartedIsDebugged(): Promise<void> {
       /The wait answered after \d+ms because the game is held by its debugger/,
       heldWait.said,
     );
-    // And the run's output says where it is held, as it does for a game the editor plays.
     const heldOutput = await call('editor_output', { projectPath: project, op: 'run' });
     assert.equal(get(heldOutput.answer, 'heldAt', 'reason'), 'breakpoint', heldOutput.said);
     assert.match(
@@ -1328,7 +1233,6 @@ export async function testAGameThisServerStartedIsDebugged(): Promise<void> {
       [['path', 'res://never.tres', 'String']],
       `the frame's locals with their values: ${scopes.said}`,
     );
-    // Values inside a container are shown as the engine prints them, and a typed array by its declared type: the engine sends both.
     const shown = await call('debug_state', {
       op: 'evaluate',
       expression: '[1.0, StringName("sn"), NodePath("a/b"), "4", {"4": 2, 4: 3}]',
@@ -1336,7 +1240,6 @@ export async function testAGameThisServerStartedIsDebugged(): Promise<void> {
     assert.equal(get(shown.answer, 'value'), '[1.0, &"sn", ^"a/b", "4", {"4": 2, 4: 3}]', shown.said);
     const typed = await call('debug_state', {
       op: 'evaluate',
-      // 4 is TYPE_STRING, which an expression cannot name.
       expression: 'Array(["ash"], 4, StringName(), null)',
     });
     assert.deepEqual(
@@ -1360,7 +1263,6 @@ export async function testAGameThisServerStartedIsDebugged(): Promise<void> {
       /The game is running, not held/,
       `a game let go has no stack: ${running.said}`,
     );
-    // Each refusal names what was asked for.
     const unheldReads = [
       await call('debug_state', { op: 'stack' }),
       await call('debug_state', { op: 'variables' }),
@@ -1378,10 +1280,8 @@ export async function testAGameThisServerStartedIsDebugged(): Promise<void> {
       goingOutput.said,
     );
 
-    // The hang itself: a main thread that never returns from _ready, broken into where it spins.
     const paused = await call('debug_control', { op: 'pause' });
     assert.equal(get(paused.answer, 'paused'), true, paused.said);
-    // The engine reports the stop after its step as a breakpoint, the one just removed.
     assert.equal(get(paused.answer, 'held', 'reason'), 'Paused', paused.said);
     assert.ok(
       [9, 10, 11].includes(Number(lineOf(paused.answer))) &&
@@ -1403,8 +1303,6 @@ export async function testAGameThisServerStartedIsDebugged(): Promise<void> {
       `the member the loop counts in has counted: ${JSON.stringify(members)}`,
     );
 
-    // Set and removed while it runs, on a line the loop passes every millisecond. Set, it stops the
-    // game there. Removed, the game runs on and stops nowhere.
     const live = await call('debug_breakpoint', {
       projectPath: project,
       op: 'set',
@@ -1433,8 +1331,6 @@ export async function testAGameThisServerStartedIsDebugged(): Promise<void> {
       `and removed, it lets the game run: ${free.said}`,
     );
 
-    // The console lives in the game's debugger. Once the game has ended, a read must not fall through to the editor's
-    // adapter, which holds nothing of this run.
     const kept = await call('debug_state', { op: 'output' });
     assert.ok(asArray(get(kept.answer, 'output')).includes('waiting for res://never.tres'), kept.said);
     const stop = await call('editor_run', { projectPath: project, op: 'stop' });

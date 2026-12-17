@@ -1,5 +1,3 @@
-/** Taking the bridge port over from an older server, retrying it, and standing down for a newer one. */
-
 import { setTimeout as delay } from 'node:timers/promises';
 import { alive } from '../alive.js';
 import type { ToolResponse } from '../answer-json.js';
@@ -18,38 +16,24 @@ export class HandoverState {
   notHandedOverBy: number | null = null;
 }
 
-/** A hidden editor quits as unused otherwise, while calls go to tools that never ask it anything. GDHARNESS_ACTIVITY_MS sets another. */
 function activityMs(): number {
   return waitFromEnv('GDHARNESS_ACTIVITY_MS', 30_000);
 }
 
-/** The wait is nearly always a server on its way out, and a failed bind costs nothing. */
 export const BRIDGE_RETRY_MS = 2_000;
 
-/**
- * A poll rather than a watch, since a watch that misses its event never stands the server down, while a torn read
- * is asked again. Ten seconds because a superseded server holds the default bridge port, which editors fall into.
- */
 const SUCCESSOR_CHECK_MS = 10_000;
 
-/** One full check by the predecessor plus its shutdown. It lets go of the port as it begins to stand down. */
 export const HANDOVER_MS = SUCCESSOR_CHECK_MS + 5_000;
 
-/** A call already sent when it began reaches it within this. */
 const STAND_DOWN_MS = 3000;
 
 function replacedSaid(successor: number): string {
   return `This gdharness server was replaced by a newer one on the same project, pid ${String(successor)}, so call again.`;
 }
 
-/** The editor retries a second after its socket closes, so the port has to be taken well inside that. */
 const HANDOVER_POLL_MS = 250;
 
-/**
- * A replacement that took a free port left the configured one empty, so it claims the announcement first, on the
- * same port. Only this project's own predecessor: anything else, or one that does not stand down in time, makes
- * the bridge move and announce where it went.
- */
 export async function takeOverFromAPredecessor(server: GodotServer): Promise<void> {
   if (server.ownProject === null) {
     return;
@@ -84,10 +68,6 @@ export async function takeOverFromAPredecessor(server: GodotServer): Promise<voi
   server.handover.notHandedOverBy = taken ? null : announced.pid;
 }
 
-/**
- * Binding once made a busy port permanent for the session, usually after a harness reconnect. It runs until it
- * succeeds or the server stops, and unref'd so it never holds the process open.
- */
 export function keepTryingTheBridge(server: GodotServer): void {
   const state = server.handover;
   if (state.bridgeRetry !== null || server.shutdownInitiated) {
@@ -119,7 +99,6 @@ async function tryTheBridgeAgain(server: GodotServer): Promise<void> {
   await announceTheBridge(server);
 }
 
-/** Written after every start, so the newest server is the one the editor ends up on and an older announcement is moved off. */
 export async function announceTheBridge(server: GodotServer): Promise<void> {
   if (server.ownProject === null) {
     return;
@@ -147,7 +126,6 @@ export function stopTryingTheBridge(server: GodotServer): void {
   }
 }
 
-/** A hidden editor counts idle minutes from what it last heard, and calls to other tools never reach it. */
 export function tellTheEditorItIsInUse(server: GodotServer): void {
   const tell = setInterval(() => {
     const editorProject = server.godotBridge.getStatus().projectPath;
@@ -163,11 +141,6 @@ export function tellTheEditorItIsInUse(server: GodotServer): void {
   tell.unref();
 }
 
-/**
- * A stdio server's end-of-stdin never arrives when a harness reconnects and leaves this process as the child holding
- * the pipe, and such servers took the default bridge port that editors fall back to. The announcement is the signal
- * because both sides read it. A successor has to still be running to count, so one that died does not take this down.
- */
 function watchForASuccessor(server: GodotServer): void {
   if (server.ownProject === null || server.handover.successorWatch !== null) {
     return;
@@ -193,10 +166,6 @@ function supersededBy(server: GodotServer): number | null {
   return alive(announced.pid) ? announced.pid : null;
 }
 
-/**
- * The bridge port goes first, so the successor takes its configured port. Calls running or arriving within
- * `STAND_DOWN_MS` are answered with the replacement, since each caller waits on this pipe.
- */
 async function standDown(server: GodotServer, successor: number): Promise<void> {
   if (server.handover.replacedAnswer !== null) {
     return;

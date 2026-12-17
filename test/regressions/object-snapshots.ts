@@ -28,7 +28,6 @@ import { delay } from '../support/regression/waiting.js';
 import { ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
-/** [param value] in Godot's binary Variant format, for the values a stand-in snapshot holds. */
 function encodedSnapshotValue(value: unknown): Buffer {
   const word = (number: number): Buffer => {
     const out = Buffer.alloc(4);
@@ -49,7 +48,6 @@ function encodedSnapshotValue(value: unknown): Buffer {
   }
   assert.ok(isRecord(value), 'a stand-in snapshot holds numbers, strings, lists and records');
   if (typeof value['objectId'] === 'bigint') {
-    // An object as the debugger sends one, as its id.
     const id = Buffer.alloc(8);
     id.writeBigUInt64LE(value['objectId']);
     return Buffer.concat([word(24 | (1 << 16)), id]);
@@ -62,11 +60,6 @@ function encodedSnapshotValue(value: unknown): Buffer {
   ]);
 }
 
-/**
- * A snapshot as the engine's collector deflates it: a header, then each object's id, engine class,
- * properties and the extra the collector adds. Each object holds a random text, so the snapshot
- * does not deflate below the size [param count] objects make.
- */
 function standInSnapshot(count: number, script: string, kind: 'ref_count' | 'node_name'): Buffer {
   const all: unknown[] = [{ mem_usage: 1234 }];
   for (let at = 0; at < count; at += 1) {
@@ -83,10 +76,6 @@ function standInSnapshot(count: number, script: string, kind: 'ref_count' | 'nod
   return deflateSync(encodedSnapshotValue(all));
 }
 
-/**
- * An object whose script has no file and that no script declares as an inner class is counted under
- * its native class, and the answers of every snapshot holding such objects say how many.
- */
 export function testAnUndeclaredScriptWithNoFileIsCountedUnderItsNativeClass(): void {
   const snapshotOf = (inner: number): Buffer => {
     const all: unknown[] = [
@@ -127,11 +116,6 @@ export function testAnUndeclaredScriptWithNoFileIsCountedUnderItsNativeClass(): 
   );
 }
 
-/**
- * A stand-in game dialled into a new keeper, returned once the keeper has taken the connection,
- * which can come after the game's own `connect`. [param beforeDialling] asks the keeper with no
- * game yet. `taken` settles once the keeper has taken the next message of that name.
- */
 async function aStandInGame(
   beforeDialling: (peer: GameDebugger) => Promise<void> = () => Promise.resolve(),
 ): Promise<{ peer: GameDebugger; game: Socket; taken: (message: string) => Promise<void> }> {
@@ -166,11 +150,6 @@ async function aStandInGame(
   return { peer, game, taken };
 }
 
-/**
- * Two snapshots asked together each get their own, and a snapshot that takes several slices comes
- * back whole. Only the id tells two apart, so the stand-in answers the second request first and
- * slices them in turns.
- */
 export async function testObjectSnapshotsAskedTogetherGetTheirOwnAnswers(): Promise<void> {
   const big = standInSnapshot(5000, 'res://item.gd', 'ref_count');
   const small = standInSnapshot(3, 'res://mob.gd', 'node_name');
@@ -227,11 +206,6 @@ export async function testObjectSnapshotsAskedTogetherGetTheirOwnAnswers(): Prom
   }
 }
 
-/**
- * Each reason the keeper gives for no snapshot comes with its own fix. A game that never connected,
- * or that exited part way through sending, is started again. Neither is told to change its engine,
- * which a game that had begun to send plainly has the snapshot in.
- */
 export async function testEachSnapshotRefusalNamesItsOwnFix(): Promise<void> {
   const { peer, game } = await aStandInGame(async (keeper) => {
     const unconnected = await keeper.ask({ op: 'snapshot' });
@@ -257,18 +231,12 @@ export async function testEachSnapshotRefusalNamesItsOwnFix(): Promise<void> {
   }
 }
 
-/**
- * Why a game gave no snapshot is told from its answers: an engine without the snapshot answers the
- * inspection then sends a frame with no answer to the request. A break, a missing or stopped frame
- * stream and a silent game each get their own refusal. Frames sent before the request was read do not count.
- */
 export async function testASnapshotTellsAnEngineWithoutItFromABusyGame(): Promise<void> {
   type Game = 'inspects' | 'breaks' | 'silent' | 'stops' | 'frames' | 'busy';
   const answerOf = async (kind: Game): Promise<{ answer: DebugAnswer; ms: number }> => {
     const { peer, game } = await aStandInGame();
     const frame = (): boolean => game.write(framedCommand('performance:profile_frame', [[1, 2, 3]]));
     let asked = false;
-    // What each game without the snapshot sends after its answer to the inspection.
     const afterInspection: Partial<Record<Game, () => unknown>> = {
       inspects: frame,
       breaks: () => game.write(framedCommand('debug_enter', [true, 'Breakpoint', true])),
@@ -282,7 +250,6 @@ export async function testASnapshotTellsAnEngineWithoutItFromABusyGame(): Promis
         game.write(framedCommand('scene:inspect_object', []));
         after();
       }
-      // What was sent before the request was read, still on its way as the request goes out.
       if (kind === 'busy' && message === 'snapshot:request_prepare_snapshot') {
         for (let sent = 0; sent < 5; sent += 1) {
           frame();
@@ -352,11 +319,6 @@ export async function testASnapshotTellsAnEngineWithoutItFromABusyGame(): Promis
   });
 }
 
-/**
- * A game still preparing a snapshot answers the inspection sent after the request, since the engine
- * answers waiting messages every 2048 lines of script. The snapshot is taken all the same, after a
- * continue in flight or a gap over three seconds. A main thread held at a breakpoint is refused at once.
- */
 export async function testASnapshotPreparedAfterItsInspectionIsTaken(): Promise<void> {
   const prepared = standInSnapshot(3, 'res://mob.gd', 'node_name');
   type Game = 'running' | 'held' | 'continued' | 'continuedLate' | 'slow';
@@ -380,8 +342,6 @@ export async function testASnapshotPreparedAfterItsInspectionIsTaken(): Promise<
       },
       'snapshot:request_prepare_snapshot': ([asked = 0]) => {
         id = asked;
-        // Its break was left as the continue came, and that news reaches the keeper only now, with
-        // the frame its main loop sends before it reads the request.
         if (goesOn) {
           game.write(
             Buffer.concat([framedCommand('debug_exit', []), ...(kind === 'continuedLate' ? [frame] : [])]),
@@ -416,7 +376,6 @@ export async function testASnapshotPreparedAfterItsInspectionIsTaken(): Promise<
       if (kind === 'slow') {
         game.write(frame);
       }
-      // Past the three seconds in which a game with its profiler on sends a frame.
       await delay({ slow: 3500, continuedLate: 3500 }[kind as string] ?? 0);
       const going = goesOn ? peer.ask({ op: 'resume', how: 'continue' }) : undefined;
       if (going !== undefined) {
@@ -457,11 +416,6 @@ export async function testASnapshotPreparedAfterItsInspectionIsTaken(): Promise<
   assert.ok(held.ms < 2000, `a held main thread is known from the order: ${held.ms} ms`);
 }
 
-/**
- * A pause asked beside a snapshot of a running game stops it inside the prepare, after it answered
- * the inspection. The snapshot is refused for the break, with the resume that lets the prepare
- * finish, and the pause still gets the break it asked for.
- */
 export async function testAPauseAskedBesideASnapshotGetsItsBreak(): Promise<void> {
   const { peer, game } = await aStandInGame();
   const replies: Record<string, () => void> = {
@@ -491,13 +445,8 @@ export async function testAPauseAskedBesideASnapshotGetsItsBreak(): Promise<void
   }
 }
 
-/** The thread a stand-in game holds at a breakpoint. */
 const HELD_WORKER = 5;
 
-/**
- * A stand-in game with thread [constant HELD_WORKER] held at a breakpoint. Each message the keeper
- * sends goes to [param reply] with the thread it was addressed to, and is tallied by name.
- */
 async function aGameWithAHeldWorker(
   reply: (message: string, data: number[], thread: number) => void,
 ): Promise<{ peer: GameDebugger; game: Socket; got: Map<string, number> }> {
@@ -518,11 +467,6 @@ async function aGameWithAHeldWorker(
   return { peer, game, got };
 }
 
-/**
- * A snapshot asked while a worker is held is asked once, even when the answer to it, the answer to
- * the inspection after it and the worker leaving its break all arrive in one read. A request sent
- * twice is answered twice, and the spare answers make the next snapshot read as refused.
- */
 export async function testASnapshotAskedOnceAsAHeldWorkerLeaves(): Promise<void> {
   const taken = standInSnapshot(3, 'res://mob.gd', 'node_name');
   const prepared: number[] = [];
@@ -555,7 +499,6 @@ export async function testASnapshotAskedOnceAsAHeldWorkerLeaves(): Promise<void>
     };
     assert.deepEqual(await peer.ask({ op: 'snapshot' }), counts, 'the snapshot is taken');
     assert.deepEqual(await peer.ask({ op: 'snapshot' }), counts, 'the next snapshot is taken too');
-    // Whatever the first sent reached the game before the second's answers came back.
     assert.deepEqual(
       [got.get('snapshot:request_prepare_snapshot'), got.get('scene:inspect_object')],
       [2, 2],
@@ -567,11 +510,6 @@ export async function testASnapshotAskedOnceAsAHeldWorkerLeaves(): Promise<void>
   }
 }
 
-/**
- * A command is taken once the thread it went to answers the inspection sent after it. Another
- * thread's answer is not that one. A worker that leaves its break drops the inspections it never
- * read, so the next one sent to it after it is held again is its first.
- */
 export async function testACommandIsTakenWhenTheThreadItWentToAnswers(): Promise<void> {
   let answerOn: number | null = null;
   const { peer, game } = await aGameWithAHeldWorker((message, _data, thread) => {
@@ -603,11 +541,6 @@ export async function testACommandIsTakenWhenTheThreadItWentToAnswers(): Promise
   }
 }
 
-/**
- * Two snapshots asked together of an engine without the snapshot, while a worker is held, are both
- * refused as soon as the inspections are answered. The worker leaves its break with what was asked
- * of it unread, which must not leave either waiting the full 20 s.
- */
 export async function testSnapshotsOfAnEngineWithoutItAreRefusedWhileAWorkerIsHeld(): Promise<void> {
   let toWorker = 0;
   const { peer, game } = await aGameWithAHeldWorker((message, _data, thread) => {
@@ -638,10 +571,6 @@ export async function testSnapshotsOfAnEngineWithoutItAreRefusedWhileAWorkerIsHe
   }
 }
 
-/**
- * A main loop waiting on a held worker answers nothing. The refusal names the worker and the resume
- * that lets the main loop go on, since asking again changes nothing while the worker stays held.
- */
 export async function testASnapshotStalledByAHeldWorkerNamesTheResume(): Promise<void> {
   const { peer, game } = await aGameWithAHeldWorker(() => undefined);
   try {
@@ -655,11 +584,6 @@ export async function testASnapshotStalledByAHeldWorkerNamesTheResume(): Promise
   }
 }
 
-/**
- * A snapshot asked as soon as a large one is answered is taken too. The game sends a frame each
- * second while the keeper reads and counts the first, and those frames are still unread as the
- * second request goes out. Counted as frames past it, they read as an engine without the snapshot.
- */
 export async function testASnapshotRightAfterALargeOneIsTaken(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -731,11 +655,6 @@ export async function testASnapshotRightAfterALargeOneIsTaken(): Promise<void> {
   }
 }
 
-/**
- * A snapshot asked while a worker thread is held at a breakpoint comes back whole when the worker
- * leaves its break before the first slice is asked. A worker drops what it has not read as it
- * leaves, so every snapshot message goes to the main loop, which never does.
- */
 export async function testASnapshotOfAThreadLetGoMidFetchComesBackWhole(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -812,7 +731,6 @@ export async function testASnapshotOfAThreadLetGoMidFetchComesBackWhole(): Promi
             seen.worker = received.thread;
             heldNow();
           }
-          // Let go as the size arrives, before the snapshot's first slice is asked.
           if (received.message === 'snapshot:snapshot_prepared' && !seen.letGo) {
             seen.letGo = true;
             send('continue', [], seen.worker);
@@ -845,9 +763,6 @@ export async function testASnapshotOfAThreadLetGoMidFetchComesBackWhole(): Promi
   }
 }
 
-/**
- * A snapshot with no game running says how to start one, and a diff names the ids it does have.
- */
 export async function testAnObjectSnapshotNeedsAGameThisServerStarted(): Promise<void> {
   await withStdioServer(async (call) => {
     assert.match(
@@ -861,10 +776,6 @@ export async function testAnObjectSnapshotNeedsAGameThisServerStarted(): Promise
   });
 }
 
-/**
- * A game the editor plays is refused with why and with the start that makes one this server can
- * snapshot: the editor is its debugger, and its own profiler takes the snapshot messages.
- */
 export async function testAnObjectSnapshotOfAPlayedGameIsRefused(): Promise<void> {
   await withAPlayingEditor(
     ({ adapter }) =>
@@ -885,11 +796,6 @@ export async function testAnObjectSnapshotOfAPlayedGameIsRefused(): Promise<void
   );
 }
 
-/**
- * Every start a snapshot refusal names is spawned by this server, even in a project whose run
- * arguments already make the editor's games headless. There the editor plays a start asking only
- * for headless or silent itself, and its debugger is the editor's.
- */
 export async function testTheStartASnapshotRefusalNamesIsSpawnedHere(): Promise<void> {
   const tools: string[] = [];
   await withAPlayingEditor(
@@ -906,7 +812,6 @@ export async function testTheStartASnapshotRefusalNamesIsSpawnedHere(): Promise<
       const named = await asked('debug_objects', { op: 'snapshot' });
       const spawning = /editor_run start with headless: true and any of args, engineArgs, env or savesIn\./;
       assert.match(named, new RegExp(`^No game is running[\\s\\S]*${spawning.source}`));
-      // The keeper's fix for a game whose debugger is gone names the same start.
       const keeper = await GameDebugger.open([]);
       try {
         assert.match(String((await keeper.ask({ op: 'snapshot' }))['next']), spawning);
@@ -934,7 +839,6 @@ export async function testTheStartASnapshotRefusalNamesIsSpawnedHere(): Promise<
         );
         await asked('editor_run', { op: 'stop' });
       }
-      // The two the editor does play here, which a refusal must not name on their own.
       for (const start of [{ headless: true }, { headless: false, silent: true }]) {
         tools.length = 0;
         await asked('editor_run', { projectPath: project, op: 'start', runtimeWaitMs: 300, ...start });
@@ -945,11 +849,6 @@ export async function testTheStartASnapshotRefusalNamesIsSpawnedHere(): Promise<
   );
 }
 
-/**
- * A hundred Resources kept by one call show as +100 of their class_name in a diff and other classes
- * do not move, and an earlier run's snapshot is refused. The root's getter runs over 2048 lines,
- * so the engine answers the inspection while it still prepares.
- */
 export async function testObjectSnapshotsShowWhatAnActionKept(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -1084,8 +983,6 @@ export async function testObjectSnapshotsShowWhatAnActionKept(): Promise<void> {
     await server.initialize('regression-test');
     await play();
 
-    // A fresh game: the scripted root under its script's path, the plain node under its class,
-    // and RefCounted and Node totalled apart.
     const fresh = await call('debug_objects', { op: 'snapshot' });
     assert.equal(get(fresh.answer, 'snapshot'), 's1', fresh.said);
     assert.deepEqual(
@@ -1105,8 +1002,6 @@ export async function testObjectSnapshotsShowWhatAnActionKept(): Promise<void> {
     assert.ok(counted('nodes') >= 3 && counted('refCounted') > 0, fresh.said);
     assert.ok(counted('objects') > counted('nodes') + counted('refCounted'), fresh.said);
 
-    // A game that exits and one whose debugger frame is too large both read as a closed debugger
-    // connection, and only how the run ended tells them apart.
     const told = async (said: string): Promise<string> => {
       const output = await call('editor_output', {});
       return `${said}\nThe run's output: ${output.said.slice(-3000)}\nServer stderr tail:\n${server.stderr.slice(-2000)}`;
@@ -1139,8 +1034,6 @@ export async function testObjectSnapshotsShowWhatAnActionKept(): Promise<void> {
     }
     assert.ok(Number(get(kept.answer, 'unchangedClasses')) > 10, kept.said);
 
-    // An inner class's script has no file, so the snapshot names it by an id. The outer script's
-    // constants name it, so it is counted apart under the outer script's name and its own.
     await call('runtime_invoke', { op: 'call', nodePath: '/root/Main', method: 'keep_inners', args: [40] });
     const inner = await call('debug_objects', { op: 'diff', before: 's2' });
     const changeOf = (name: string): unknown =>
@@ -1154,7 +1047,6 @@ export async function testObjectSnapshotsShowWhatAnActionKept(): Promise<void> {
       inner.said,
     );
 
-    // The same for a script with a class_name, and for a count of one class apart from another's.
     const keptGaits = await call('runtime_invoke', {
       op: 'call',
       nodePath: '/root/Main',
@@ -1179,7 +1071,6 @@ export async function testObjectSnapshotsShowWhatAnActionKept(): Promise<void> {
       gaits.said,
     );
 
-    // Thousands of objects, each with text that does not deflate, come back whole over slices.
     await call('runtime_invoke', { op: 'call', nodePath: '/root/Main', method: 'keep_notes', args: [6000] });
     const [many, alongside] = await Promise.all([
       call('debug_objects', { op: 'snapshot' }),
@@ -1209,7 +1100,6 @@ export async function testObjectSnapshotsShowWhatAnActionKept(): Promise<void> {
       refused.said,
       /^s1 was taken in an earlier run of the game than s7 \(process \d+, then \d+\)\.[\s\S]*in the same run/,
     );
-    // Two snapshots of one earlier run still compare, since both counts are of the same objects.
     const earlier = await call('debug_objects', { op: 'diff', before: 's1', after: 's2' });
     assert.equal(get(earlier.answer, 'changed', 0, 'class'), 'Item', earlier.said);
   } finally {

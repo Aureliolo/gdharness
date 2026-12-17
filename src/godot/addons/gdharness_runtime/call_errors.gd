@@ -1,10 +1,6 @@
 extends Logger
-## What the engine reports on the main thread while one call runs. A refused
-## `callv` returns null and the reason goes only to the game's output. Each refusal's text begins
-## with [constant REFUSED].
 
 const REFUSED: String = "Error calling method from 'callv': "
-## The most errors an answer lists.
 const ERRORS_KEPT: int = 20
 
 static var _bound: GdhCollected = null
@@ -12,13 +8,9 @@ static var _bound: GdhCollected = null
 var refused: String = ""
 var raised: Array[String] = []
 var warned: Array[String] = []
-## Where a script error first ended each function, as "res://path:line" by function name. The VM
-## gives back the return type's default for such a function and its caller goes on with it.
 var ended_at: Dictionary = {}
 var raised_in: Array[String] = []
 var refused_in: String = ""
-## The collector bound when this began listening. A signal the call emits can resume another
-## request's code, whose reads go to its own collector.
 var _listening_for: GdhCollected = null
 
 
@@ -26,9 +18,6 @@ func _init() -> void:
 	_listening_for = _bound
 
 
-## Makes [param collector] the one reads add their errors to, and answers the one it replaced. Code
-## that resumes after an await binds the request's again, since another request may have run in
-## between, and undoes every bind before it awaits or returns.
 static func bind(collector: GdhCollected) -> GdhCollected:
 	var before: GdhCollected = _bound
 	_bound = collector
@@ -44,9 +33,6 @@ static func note(text: String) -> void:
 		_bound.add(text)
 
 
-## Puts what [param found] gathered in [param answer], after the errors it holds, cut to
-## [constant ERRORS_KEPT] with the rest counted under errors_not_shown. A refusal reaches the caller
-## as its message alone, so the errors go into the message.
 static func attach(answer: Dictionary, found: GdhCollected) -> void:
 	if found.is_empty():
 		return
@@ -75,8 +61,6 @@ func errors() -> Array[String]:
 	return all
 
 
-## Prints a line for each error, naming [param by]. The server takes these out of the game's own
-## errors when it reads the log, so a read the game never asked for does not make the run unclean.
 func announce(by: String) -> void:
 	if not refused.is_empty():
 		print_mark(by, refused_in, REFUSED + refused)
@@ -105,7 +89,6 @@ func _log_error(
 	error_type: int,
 	_script_backtraces: Array[ScriptBacktrace],
 ) -> void:
-	# Another thread's report in the same moment is not the call's.
 	if OS.get_thread_caller_id() != OS.get_main_thread_id():
 		return
 	if _bound != _listening_for:

@@ -1,8 +1,3 @@
-/**
- * Properties over the readers that take input nobody here wrote, over the order a run's waits come in, and over the port walk.
- * A failure is reported with the seed and the shrunken input that reproduce it.
- */
-
 import { jest } from 'bun:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
@@ -110,7 +105,6 @@ function chunked(bytes: Buffer, cuts: readonly number[]): Buffer[] {
   return chunks;
 }
 
-/** What JSON can carry of a value: -0 and the like arrive as what they serialise to. */
 function carried(value: unknown): unknown {
   return JSON.parse(JSON.stringify(value)) as unknown;
 }
@@ -268,7 +262,6 @@ function theCeilingHoldsOnBothSides(): void {
   const headerless = new FrameReader();
   assert.throws(() => headerless.push(Buffer.alloc(MAX_MESSAGE_BYTES + 1, 0x20)), OversizedStreamError);
 
-  // A body of exactly the ceiling is a message, however it is cut.
   const largest = frame('a'.repeat(MAX_MESSAGE_BYTES - 2));
   const patient = new FrameReader();
   const half = Math.floor(largest.length / 2);
@@ -344,7 +337,6 @@ const writtenValue: fc.Arbitrary<WrittenValue> = fc.oneof(
     .map((n) => ({ text: (n / 1000).toString(), value: n / 1000 })),
   fc.boolean().map((flag) => ({ text: String(flag), value: flag })),
   fc.constant({ text: 'null', value: null }),
-  // Escaped as Godot writes a setting, which escapes a backslash and a quote and nothing else.
   fc
     .string({ unit: 'grapheme', maxLength: 30 })
     .filter((text) => !/[\r\n]/.test(text))
@@ -363,7 +355,6 @@ const writtenValue: fc.Arbitrary<WrittenValue> = fc.oneof(
       value: `{\n${inner.join('\n')}\n}`,
     };
   }),
-  // Written past what a double holds, so the text is what must come back.
   fc.stringMatching(/^-?[1-9][0-9]{16,40}$/).map((text) => ({ text, value: text })),
 );
 
@@ -393,8 +384,6 @@ const writtenProject: fc.Arbitrary<WrittenProject> = fc
     let noiseAt = 0;
     const filler = (): string => noiseLines[noiseAt++ % noiseLines.length] ?? '';
 
-    // Defined rather than assigned: assigning `__proto__` on a plain object sets the prototype,
-    // and the parser keeps it as an own key, so the model had no such key to compare.
     const write = (
       into: Record<string, IniValue>,
       pairs: readonly (readonly [string, WrittenValue])[],
@@ -434,7 +423,6 @@ function projectFilesRoundTrip(): void {
     { numRuns: 500 },
   );
 
-  // Held on purpose: a setting, a section, or a setting in a section named `__proto__` reads back as that key.
   const named = plain(parseProjectGodot('__proto__=1\n[a]\n__proto__="x"\n[__proto__]\nb=2\n'));
   assert.deepEqual(
     named,
@@ -564,7 +552,6 @@ function absoluteFormsAreRefusedEverywhere(): void {
   );
 }
 
-/** Names Windows reads as devices whatever directory they are written in. */
 const DEVICE_NAMES = new Set([
   'con',
   'prn',
@@ -577,7 +564,6 @@ const DEVICE_NAMES = new Set([
 const plainName = fc.stringMatching(/^[a-z]{1,4}$/).filter((name) => !DEVICE_NAMES.has(name));
 const directoryNames = fc.array(plainName, { maxLength: 2 });
 
-/** Files end in .txt and directories never do, so no archive can name one as the other. */
 const fileEntry: fc.Arbitrary<ZipEntrySpec> = fc
   .tuple(
     directoryNames,
@@ -609,10 +595,6 @@ function filesUnder(dir: string): string[] {
     .map((entry) => join(entry.parentPath, entry.name));
 }
 
-/**
- * Runs whose pids and starts repeat, on two projects and two runtime directories. The model keeps one note
- * per project and directory: a start replaces it whole, and an amend or an ending of another run leaves it alone.
- */
 function aRunNoteHoldsOnlyItsOwnRun(): void {
   const aRun = fc.record({
     pid: fc.constantFrom(1111, 2222),
@@ -693,7 +675,6 @@ function normal<Note extends RunRecord | null>(note: Note): Note | RunRecord {
   return note?.endedAt === undefined ? note : { ...note, endedAt: 0 };
 }
 
-// A note as text with its fields in a fixed order, since a note read back orders them its own way.
 function keyed(note: RunRecord): string {
   return JSON.stringify(Object.entries(normal(note)).toSorted(([one], [other]) => one.localeCompare(other)));
 }
@@ -872,8 +853,6 @@ function hasControlCharacter(text: string, allowed: readonly number[] = []): boo
 }
 
 const logLine = fc.oneof(
-  // Line endings are the property's own to add, and colour codes are what the reader strips,
-  // so neither may sit inside a line that is counted.
   fc.string({ unit: 'grapheme', maxLength: 40 }).filter((line) => !hasControlCharacter(line, [0x09])),
   fc.constantFrom('ERROR: x', 'SCRIPT ERROR: y', 'WARNING: z', 'USER ERROR: w', 'USER WARNING: v'),
   fc.constantFrom('   at: here (res://a.gd:1)', '\tGDScript backtrace', '       [0] _init'),
@@ -883,10 +862,6 @@ const logText = fc
   .tuple(fc.array(logLine, { maxLength: 24 }), fc.constantFrom('\n', '\r\n'))
   .map(([lines, ending]) => ({ text: lines.map((line) => `${line}${ending}`).join(''), ending }));
 
-/**
- * The pipe may cut the bytes anywhere, inside a character too, and the entries are the same as if the text
- * had arrived whole. Every non-blank line lands in one entry.
- */
 function logsReadTheSameInAnyPieces(): void {
   fc.assert(
     fc.property(logText, cuts, ({ text, ending }, points) => {
@@ -909,7 +884,6 @@ function logsReadTheSameInAnyPieces(): void {
   );
 }
 
-/** Text as XML may carry it: no control characters, which XML 1.0 has no spelling for. */
 const xmlText = fc
   .string({ unit: 'grapheme', maxLength: 30 })
   .filter((text) => !hasControlCharacter(text, [0x09, 0x0a, 0x0d]) && text.trim() === text);
@@ -1002,7 +976,6 @@ function junkIsNeverAReport(): void {
     fc.property(fc.string({ unit: 'binary', maxLength: 200 }), (text) => {
       try {
         const report = parseJUnit(text);
-        // Only a document with a real suite element parses, and one with none has no cases.
         assert.ok(/<testsuites?[\s/>]/.test(text), `read a report out of ${JSON.stringify(text)}`);
         assert.ok(report.suites.every((suite) => suite.cases.length === 0 || text.includes('<testcase')));
       } catch (error) {
@@ -1014,8 +987,6 @@ function junkIsNeverAReport(): void {
     }),
     { numRuns: 1000 },
   );
-  // Random text almost never holds a suite element, so the reading of one is held apart: a report
-  // with a suite in it is read as that suite whatever plain text lies inside it.
   fc.assert(
     fc.property(
       fc.string({ maxLength: 80 }).filter((text) => !text.includes('<') && !text.includes('&')),
@@ -1099,7 +1070,6 @@ interface StartedRun {
   readonly ran: () => Ran[] | undefined;
 }
 
-/** Suites of one 40 s case each, which `unitsOf` keeps whole, so each is a share of its own or a part of one. */
 function suitesOf(count: number): {
   units: ReturnType<typeof unitsOf>;
   declared: CasesBySuite;
@@ -1183,10 +1153,6 @@ function advanceToNextTimer(): void {
   }
 }
 
-/**
- * One await so the lanes a slot woke run on, then the scheduler's next task.
- * Answers whether the run ended before 100 steps in a row had nothing to run.
- */
 async function stepUntilEnded(s: fc.Scheduler, started: StartedRun): Promise<boolean> {
   let idle = 0;
   while (!started.settled() && idle < IDLE_STEPS_BEFORE_HUNG) {
@@ -1329,14 +1295,12 @@ interface Writer {
   readonly fails: boolean;
 }
 
-/** Writers to a path run one at a time per file in the order they asked, and a writer that throws gives its turn back. */
 async function writersTakeTurnsInTheOrderTheyAsked(): Promise<void> {
   await fc.assert(
     fc.asyncProperty(
       fc.array(
         fc.record({
           file: fc.constantFrom<0 | 1>(0, 1),
-          // A hold past the waiters' 100 ms look is what makes them compete for the turn.
           holdMs: fc.constantFrom(0, 0, 1, 3, 130),
           fails: fc.boolean(),
         }),
@@ -1430,10 +1394,6 @@ function byCodeUnit(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-/**
- * Units are dealt slowest first and each engine runs its suites cheapest first, ties by path then case, all by code unit.
- * The plan depends on the units alone, not on their listed order or the locale.
- */
 function aPlanDependsOnItsUnitsAlone(): void {
   fc.assert(
     fc.property(
@@ -1496,13 +1456,10 @@ function aPlanDependsOnItsUnitsAlone(): void {
   );
 }
 
-/** Runs that finish together each keep their cache, and the union of their files stays whichever process swaps last. */
 async function theLargerKeptCacheSurvivesConcurrentKeeps(): Promise<void> {
   const child = resolve(import.meta.dir, 'support', 'keep-cache.ts');
   await fc.assert(
     fc.asyncProperty(
-      // At least two files each, so every keep adds to the first and takes the lock: a keep
-      // with nothing to add never looks at it, and the dead keep's lock would rightly stay.
       fc.array(fc.integer({ min: 2, max: 80 }), { minLength: 2, maxLength: 4 }),
       async (counts) => {
         const root = mkdtempSync(join(tmpdir(), 'gdharness-fuzz-keep-'));
@@ -1511,8 +1468,6 @@ async function theLargerKeptCacheSurvivesConcurrentKeeps(): Promise<void> {
           const project = join(root, 'project');
           mkdirSync(project);
           const start = join(root, 'start');
-          // One small cache is kept first, and a lock left by a keep that died sits where the swap looks:
-          // the keeps that follow take it over and still leave the largest cache.
           const first = join(root, 'user-first', 'Godot', 'app_userdata', 'game', 'shader_cache');
           mkdirSync(first, { recursive: true });
           writeFileSync(join(first, '0.bin'), 'x'.repeat(100));
@@ -1572,7 +1527,6 @@ async function theLargerKeptCacheSurvivesConcurrentKeeps(): Promise<void> {
   );
 }
 
-/** However many takers meet one lock whose holder has gone, exactly one ends up holding it, and the lock names that one. */
 async function exactlyOneTakerHoldsAStaleLock(): Promise<void> {
   await fc.assert(
     fc.asyncProperty(
@@ -1609,7 +1563,6 @@ type InstallFailure =
 
 const MARKINGS = ['plugin.cfg', 'runtime_autoload.gd', 'plugin.cfg', 'share.gd'];
 
-/** A package of the four addons, each with its marking file and one more, holding [param content]. */
 function fakePackage(root: string, content: string, failure: InstallFailure): string {
   const from = join(root, `package-${content}-${failure.at}`);
   for (const [index, name] of ADDONS.entries()) {
@@ -1629,7 +1582,6 @@ function fakePackage(root: string, content: string, failure: InstallFailure): st
   return from;
 }
 
-/** Every folder and file under [param folder], with its content, so two trees can be compared. */
 function treeOf(folder: string): string[] {
   if (!existsSync(folder)) {
     return ['(absent)'];
@@ -1644,10 +1596,6 @@ function treeOf(folder: string): string[] {
     .toSorted();
 }
 
-/**
- * An install puts all four addons in with their markers or leaves the addons as found, whichever step fails.
- * A half install is read as current by one reader and refused by another.
- */
 function aFailedInstallLeavesTheProjectAsItWas(): void {
   const failures = fc.oneof(
     fc.constant<InstallFailure>({ at: 'none' }),
@@ -1714,10 +1662,6 @@ function aFailedInstallLeavesTheProjectAsItWas(): void {
   );
 }
 
-/**
- * A whole install whose removal of the replaced addons was cut short is kept by the next install, which only finishes
- * that removal. A refused rerun leaves the whole install.
- */
 function aWholeInstallOutlivesItsCutShortCleanup(): void {
   fc.assert(
     fc.property(fc.integer({ min: 0, max: ADDONS.length }), (reached) => {
@@ -1747,7 +1691,6 @@ function aWholeInstallOutlivesItsCutShortCleanup(): void {
   );
 }
 
-/** The folder an install killed midway leaves: the reached addon set aside, and with [param partial] the start of the new copy. */
 function killAnInstallAt(project: string, addon: number, partial: boolean): void {
   const name = ADDONS[addon] ?? ADDONS[0];
   const addons = join(project, 'addons');
@@ -1815,10 +1758,6 @@ function retryTriesBy(failures: number, calls: readonly number[], until: number)
   }
 }
 
-/**
- * The tries a removal gets, by the clock: the first at once, then after each wait of the schedule. A second call for
- * a waiting path adds a try and no second schedule, and none follow a success.
- */
 function theRetryScheduleHoldsWhateverFails(): void {
   fc.assert(
     fc.property(
@@ -1880,7 +1819,6 @@ const streamText = fc
     text: `${lines.map((line) => `${line}${ending}`).join('')}${tail}`,
   }));
 
-/** One read of [param log] at [param floor], checked against the entries not yet [param covered]. A search names the whole run and moves no mark. */
 function readsAsShown(
   log: GameLog,
   floor: Severity,
@@ -1907,10 +1845,6 @@ function readsAsShown(
   }
 }
 
-/**
- * Three streams interleaved and cut anywhere each read as if they arrived whole, and every non-blank line is in one entry.
- * Reads between the writes show each entry once, and a search never moves a mark.
- */
 function aGameLogReadsTheSameWhenInterleavedAndRead(): void {
   const streams = ['stdout', 'stderr', 'transcript'] as const;
   const steps = fc.array(
@@ -1995,10 +1929,6 @@ function aGameLogReadsTheSameWhenInterleavedAndRead(): void {
   );
 }
 
-/**
- * An error of two lines printed every frame folds at the same cost each frame: 20,000 frames take about 0.15 s, where a fold
- * that scans the whole log took 11 s. The bound is checked as the frames go, so a slow fold fails after seconds.
- */
 function aFoldedErrorCostsTheSameAtEveryFrame(): void {
   const frames = 20_000;
   const bound = 4000;
@@ -2024,11 +1954,6 @@ function aFoldedErrorCostsTheSameAtEveryFrame(): void {
   ]);
 }
 
-/**
- * A headline followed by tens of thousands of loose prints folds them without spreading the list into one call.
- * Node's stack takes about 120,000 arguments, so a spread passes under Bun and crashes under Node.
- * Calls given more than a thousand arguments throw while the log folds.
- */
 function aWideFoldSpreadsNoList(): void {
   const count = 20_000;
   const limit = 1000;
@@ -2067,10 +1992,8 @@ const sentValue: fc.Arbitrary<SentValue> = fc.letrec<{ value: SentValue }>((tie)
     fc.boolean(),
     fc.integer({ min: Number.MIN_SAFE_INTEGER, max: Number.MAX_SAFE_INTEGER }),
     fc.double(),
-    // A whole double past what it holds exactly is a float still, and so is one a 64-bit int could hold.
     fc.double({ min: 2 ** 53, max: 2 ** 63, noNaN: true }),
     fc.double({ min: -(2 ** 63), max: -(2 ** 53), noNaN: true }),
-    // A bigint is an int whatever its size, and reads back as digits once a double cannot hold it.
     fc.bigInt({ min: -(2n ** 63n), max: 2n ** 63n - 1n }),
     fc.string({ unit: 'grapheme', maxLength: 12 }),
     fc.array(tie('value'), { maxLength: 4 }),
@@ -2083,7 +2006,6 @@ const sentCommand = fc.record({
   data: fc.array(sentValue, { maxLength: 4 }),
 });
 
-/** What the reader makes of a sent value: a bigint as a number while one holds it, else its digits. */
 function readBack(value: SentValue): unknown {
   if (typeof value === 'bigint') {
     return Number.isSafeInteger(Number(value)) ? Number(value) : { kind: 'int', values: [value.toString()] };
@@ -2091,7 +2013,6 @@ function readBack(value: SentValue): unknown {
   return Array.isArray(value) ? value.map(readBack) : value;
 }
 
-/** Every message a stream gives for [param pieces], and whether it was out of step after them. */
 function streamed(pieces: readonly Uint8Array[]): { messages: DebuggerMessage[]; lost: boolean } {
   const stream = new DebuggerStream();
   const messages: DebuggerMessage[] = [];
@@ -2108,10 +2029,6 @@ function streamed(pieces: readonly Uint8Array[]): { messages: DebuggerMessage[];
   return { messages, lost };
 }
 
-/**
- * Commands of any values, cut anywhere down to single bytes, come out as the commands that went in.
- * Arbitrary bytes, with lengths at the engine's limit, read the same whole or in pieces and fail only with a RangeError.
- */
 function theDebuggerStreamIsCutProof(): void {
   fc.assert(
     fc.property(fc.array(sentCommand, { maxLength: 4 }), cuts, fc.boolean(), (commands, points, bytewise) => {
@@ -2201,10 +2118,6 @@ function keysOf(units: readonly Unit[]): string[] {
   return units.map((unit) => `${unit.suite}:${unit.cases.join(',')}`).toSorted(byCodeUnit);
 }
 
-/**
- * Every order keeps every unit once. A seed names one order whatever the listed order or locale. Reversed runs from the last
- * path to the first by code unit, and named runs them as the entries name them.
- */
 function aSuiteOrderKeepsEveryUnitAndRepeats(): void {
   const entriesOf = fc.array(
     fc.oneof(
@@ -2263,7 +2176,6 @@ function suitesFollowTheOrder(order: RunOrder, suites: readonly string[], select
 
 type SlotOffer = { readonly kind: 'give'; readonly lock: string } | { readonly kind: 'ended' };
 
-/** The compile check takes the first slot offered while it wants one. A later offer, or one after the check ended, is refused. */
 async function theCompileCheckTakesOnlyTheFirstSlotOffered(): Promise<void> {
   const offer: fc.Arbitrary<SlotOffer> = fc.oneof(
     fc.record({ kind: fc.constant('give' as const), lock: fc.constantFrom('0.lock', '1.lock', '2.lock') }),
@@ -2295,7 +2207,6 @@ async function theCompileCheckTakesOnlyTheFirstSlotOffered(): Promise<void> {
   );
 }
 
-/** The slot an engine's parent holds is lent to one engine of this process at a time, however many takes begin together. */
 function anInheritedSlotServesOneTakeAtATime(): void {
   const round = fc.record({
     takes: fc.integer({ min: 1, max: 4 }),
@@ -2370,7 +2281,6 @@ function applySlotStep(takers: readonly EngineSlots[], held: string[][], count: 
   }
 }
 
-/** Two takers of one directory never hold one lock, a take finds a slot exactly when fewer than the count are held, and a given-back slot is taken again. */
 function twoTakersNeverHoldOneSlot(): void {
   const step: fc.Arbitrary<SlotStep> = fc.oneof(
     fc.record({ kind: fc.constant('take' as const), taker: fc.constantFrom<0 | 1>(0, 1) }),
@@ -2482,7 +2392,6 @@ async function fakeGame(mode: GameMode, pid: number): Promise<FakeGame> {
 
 const DEAD_PID = 2 ** 31 - 1;
 const SHORT_WAIT_MS = 80;
-/** A wait no answer is expected to outlast, for a request the game or the refused port settles itself. */
 const SETTLED_WAIT_MS = 10_000;
 
 type Ended = 'answers' | 'closes' | 'errors';
@@ -2551,10 +2460,6 @@ async function aStalledProcessGetsTheSameReplies(): Promise<void> {
   }
 }
 
-/**
- * A port nobody listens on is a game that has ended once its process is gone, told at the first refusal, and is dialled for the wait
- * while it lives. The clocks are fake and move by hand, so scheduling speed changes nothing.
- */
 async function aClosedPortIsSaid(processLives: boolean, stallMs: number): Promise<void> {
   const game = await fakeGame('silent', processLives ? process.pid : DEAD_PID);
   await game.close();
@@ -2565,7 +2470,6 @@ async function aClosedPortIsSaid(processLives: boolean, stallMs: number): Promis
       got.reply = reply;
     });
     stallTheLoop(stallMs);
-    // The wait's own timer is the one pending until a refusal has been dialled again.
     await realTick(() => got.reply !== undefined || jest.getTimerCount() > 1);
     if (processLives) {
       assert.equal(got.reply, undefined, 'a live process is dialled again rather than told as ended');
@@ -2594,10 +2498,6 @@ function stallTheLoop(ms: number): void {
   }
 }
 
-/**
- * A request whose wait runs out on a game that holds it. The timer is advanced by hand once the game has read
- * the request, so the wait cannot end before the connect.
- */
 async function askUntilTheWaitRuns(
   game: FakeGame,
   command: string,
@@ -2728,8 +2628,6 @@ async function onlyTheFiftyLastLateAnswersAreKept(): Promise<void> {
       async (answerOrder) => {
         const game = await fakeGame('silent', process.pid);
         try {
-          // The waits run out together once the game holds every request, however long the four
-          // places the dial cap gives take to pass them on, so no wait races the machine's load.
           jest.useFakeTimers();
           const asking = answerOrder.map(() => runtimeRequest(game.endpoint, 'slow', {}, 250, 'keep'));
           await realTick(() => game.held.length === answerOrder.length);
@@ -2770,7 +2668,6 @@ function answeredTo(address: string, pieces: readonly string[], cutOffAfterMs: n
     }, cutOffAfterMs);
     socket.setEncoding('utf8');
     socket.on('connect', () => {
-      // A gap between pieces makes each its own read at the keeper.
       void (async (): Promise<void> => {
         for (const piece of pieces) {
           socket.write(piece);
@@ -2787,14 +2684,12 @@ function answeredTo(address: string, pieces: readonly string[], cutOffAfterMs: n
       clearTimeout(timer);
       settle(read);
     };
-    // Held open for every piece, so the answer is read when the keeper ends its side.
     socket.on('end', () => {
       over();
       socket.destroy();
     });
     socket.on('close', over);
     socket.on('error', (error: NodeJS.ErrnoException) => {
-      // A piece written after the keeper has answered and gone has nowhere to land.
       if (error.code !== 'EPIPE' && error.code !== 'ECONNRESET') {
         read += `error ${error.message}`;
       }
@@ -2803,10 +2698,6 @@ function answeredTo(address: string, pieces: readonly string[], cutOffAfterMs: n
   });
 }
 
-/**
- * The keeper answers each connection once, to its first whole line, however the line is cut.
- * A peer that sends half a line and stops gets no answer and holds up nobody.
- */
 async function theKeeperAnswersEachConnectionOnce(): Promise<void> {
   const connection = fc.record({
     line: fc.constantFrom('stop', 'stop', 'nope', 'debug {"op":"nothing"}', 'debug nonsense', ''),
@@ -2950,7 +2841,6 @@ async function holdingGame(): Promise<{
   };
 }
 
-/** However many requests go to one game together, no more than four connections wait to be taken, the rest dial as places free, and every request is answered. */
 async function noMoreThanFourConnectionsWaitForOneGame(): Promise<void> {
   await fc.assert(
     fc.asyncProperty(fc.integer({ min: 1, max: 11 }), async (requests) => {
@@ -2984,7 +2874,6 @@ async function noMoreThanFourConnectionsWaitForOneGame(): Promise<void> {
 }
 
 async function realTick(done: () => boolean): Promise<void> {
-  // Counted in turns of the event loop, since fake timers hold every clock still.
   for (let tick = 0; tick < 5_000_000 && !done(); tick += 1) {
     await new Promise((settle) => {
       setImmediate(settle);
@@ -3020,10 +2909,6 @@ async function theHalfHourEnds(
   assert.equal(handed.length, how === 'keep' ? 0 : 1, 'an answer after the end is not taken');
 }
 
-/**
- * A request the wait ran out on is still listened for until its answer, a close, or half an hour after the wait ended,
- * which ends it as never answered. A later answer is ignored.
- */
 async function aLateWaitEndsAfterHalfAnHour(): Promise<void> {
   const LATE = 30 * 60_000;
   const scene = fc.record({
@@ -3115,10 +3000,6 @@ function platformSaying(
   };
 }
 
-/**
- * Whether an announced process is its game is asked once an announcement is a minute old, one judgement at a time.
- * A verdict counts for the file as written, a confirmed one is asked again after a minute, and a stranger never.
- */
 async function aStrangerIsJudgedOnceAndForTheFileAsWritten(): Promise<void> {
   const ask = fc.record({
     kind: fc.constantFrom('ask', 'ask', 'land'),
@@ -3445,7 +3326,6 @@ function dropBridgeSocket(model: BridgeModel): void {
   });
 }
 
-/** The socket errors as it closes, which ws does when the peer resets it. */
 function faultBridgeSocket(model: BridgeModel): void {
   endBridgeSocket(model, (sock) => {
     sock.readyState = 2;
@@ -3459,7 +3339,6 @@ function endBridgeSocket(model: BridgeModel, end: (sock: StandInEditor) => void)
     return;
   }
   end(sock);
-  // A call held when an editor that wrote its idle record goes was turned away, not run.
   const outcome = model.greeted && model.idle ? 'closing' : 'dropped';
   for (const call of model.calls) {
     if (call.state === 'sent') {
@@ -3599,7 +3478,6 @@ async function everyBridgeRequestSettlesOnceWithItsOwnAnswer(): Promise<void> {
 
 type FramedKind = 'lsp' | 'dap';
 
-/** A request is long enough to outlast a run, so only an end the model draws settles it. */
 const FRAMED_WAIT_MS = 60_000;
 const FRAMED_SHORT_WAIT_MS = 60;
 
@@ -3741,10 +3619,6 @@ interface FramedModel {
   readonly requests: FramedRequest[];
 }
 
-/**
- * The way a request of either client ended, in the words the model draws its ends in. A language server's end is read
- * as its tools word it, so an end that names no next step is not a close.
- */
 function framedOutcome(kind: FramedKind, error: unknown): string {
   const said = error instanceof Error ? error.message : String(error);
   if (error instanceof LSPTimeout || said.startsWith('DAP request timed out')) {
@@ -3880,7 +3754,6 @@ function framedAnswersNothingAsked(model: FramedModel, step: FramedStep): Promis
   return Promise.resolve();
 }
 
-/** The language server's own request, which carries a number of its own count: one a waiting request may share. */
 function framedServerAsks(model: FramedModel, step: FramedStep): Promise<void> {
   const waiting = framedWaiting(model);
   const request = waiting[step.at % Math.max(waiting.length, 1)];
@@ -3923,10 +3796,6 @@ function framedPeerEnds(end: 'closed' | 'reset' | 'oversized'): (model: FramedMo
   };
 }
 
-/**
- * The client lets go of its connection and a request is made beside it. The peer closes its half when the client ends,
- * so a waiting request reads as a close.
- */
 async function framedClientCloses(model: FramedModel): Promise<void> {
   const closing = model.client.close();
   for (const request of framedWaiting(model)) {
@@ -3936,7 +3805,6 @@ async function framedClientCloses(model: FramedModel): Promise<void> {
   await closing;
 }
 
-/** The client lets go and the peer answers a request before it reads the end, as a busy Godot does. That answer still reaches its request. */
 async function framedAnswerAsLetGo(model: FramedModel, step: FramedStep): Promise<void> {
   const held = framedHeldBy(model);
   const onHeld = framedWaiting(model).filter((request) => request.connection === held?.number);
@@ -3952,10 +3820,6 @@ async function framedAnswerAsLetGo(model: FramedModel, step: FramedStep): Promis
   await closing;
 }
 
-/**
- * The held debug adapter connection says the game stopped as the client lets go. The client reads it during the close,
- * and the connection it dials next was never told of that stop.
- */
 async function framedStopAsLetGo(model: FramedModel): Promise<void> {
   const held = framedHeldBy(model);
   if (model.kind === 'dap' && held !== undefined && model.client.held() !== null) {
@@ -3976,7 +3840,6 @@ async function framedDialLetGo(model: FramedModel): Promise<void> {
   if (model.kind === 'dap') {
     settleFramed(dialling, 'unopened');
   } else {
-    // A language server client has no socket until it connects, so there is nothing to let go of.
     await arrivedFramed(model, dialling);
   }
   await askFramed(model, FRAMED_WAIT_MS);
@@ -4453,7 +4316,6 @@ const classStep: fc.Arbitrary<ClassStep> = fc.record({
       of: fc.integer({ min: 0, max: 3 }),
     }),
   ),
-  // Folders a code point sort orders otherwise than the editor: letter case, a leading `_`, digits.
   folder: fc.constantFrom('', 'a/', 'b/c/', 'C/', '_d/', 'd9/', 'd10/'),
 });
 
@@ -4479,7 +4341,6 @@ function classSource(scripts: readonly ClassScript[], slot: number): string {
   return `${[...(script.nameFirst ? [...named, ...extending] : [...extending, ...named]), 'var x := 1'].join('\n')}\n`;
 }
 
-/** What a script extends, as a reader of the project would work it out: through scripts with no class_name. */
 function classBaseOf(scripts: readonly ClassScript[], slot: number, seen: readonly number[]): string {
   const base = scripts[slot]?.base ?? { kind: 'none' as const };
   if (base.kind === 'none') {
@@ -4540,14 +4401,12 @@ function writeClassScripts(root: string, scripts: readonly ClassScript[]): void 
   }
 }
 
-/** The editor's order of two model names: a leading `_` first, then letter case ignored and digits read as numbers, as FileNoCaseComparator does. */
 function editorNameOrder(a: string, b: string): number {
   const key = (name: string): string =>
     `${name.startsWith('_') ? '0' : '1'}${name.toLowerCase().replace(/\d+/g, (digits) => digits.padStart(6, '0'))}`;
   return key(a) < key(b) ? -1 : 1;
 }
 
-/** The engine's scan order of two model paths: a folder's subfolders before its own files, each by name. */
 function scanOrder(a: string, b: string): number {
   const left = a.split('/');
   const right = b.split('/');
@@ -4559,7 +4418,6 @@ function scanOrder(a: string, b: string): number {
   return editorNameOrder(left[at] ?? '', right[at] ?? '');
 }
 
-/** Where two scripts declare one class_name, the engine keeps the one its scan registers last. */
 function theScanHoldsTheClasses(root: string, scripts: readonly ClassScript[], when: string): void {
   const declared = new Map<string, string>();
   const lines = new Map<string, { path: string; extends: string }>();

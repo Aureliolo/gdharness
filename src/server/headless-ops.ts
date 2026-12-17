@@ -1,5 +1,3 @@
-/** Running one headless engine operation and turning its outcome into an answer. */
-
 import { join } from 'node:path';
 import { answerJson, type ToolResponse } from '../answer-json.js';
 import { callNotes } from '../call-signal.js';
@@ -13,11 +11,9 @@ import { checkedProject, chosenEngine, containProjectFiles } from './project-che
 import { untilTheEditorsScanIsWritten, withEngineNote, withScanWait } from './scan-wait.js';
 
 export class HeadlessState {
-  /** Tried again once the list file changes. */
   readonly failedListRebuilds = new Map<string, { file: string; failure: string }>();
 }
 
-/** The engine's stderr comes back under `engine_messages`. */
 export async function runHeadless(
   server: GodotServer,
   operation: string,
@@ -27,7 +23,6 @@ export async function runHeadless(
   if (!project.ok) {
     return project.response;
   }
-  // Before the engine is looked for, so a path the server will not open is not reported as a missing Godot.
   const contained = containProjectFiles(server, args);
   if (!contained.ok) {
     return contained.response;
@@ -47,17 +42,13 @@ export async function headlessOperation(
 ): Promise<HeadlessOutcome> {
   const engine = await chosenEngine(server, projectPath);
   if (!engine.ok) {
-    // The refusal as built, since it names the path and its advice.
     return {
       ok: false,
       message: engine.response.content.map((block) => block.text).join(' '),
       messages: [],
     };
   }
-  // An engine resolves classes from the cache as it starts, so one started while the editor rewrites it
-  // fails on correct scripts.
   const scanned = await untilTheEditorsScanIsWritten(server, projectPath);
-  // A class_name written by anything but script_edit reads as a missing base class until the cache is rebuilt.
   const rebuilt =
     operation === REFRESH_CLASS_CACHE
       ? { ok: true as const, listed: [] }
@@ -79,8 +70,6 @@ export async function headlessOperation(
       projectPath,
     );
   let outcome = await run(false);
-  // The plain engine runs every script of a scene, an editor only tool scripts. A write refused for that
-  // is run once more by an engine started as the editor.
   if (operation === 'run_editor_tool' && !outcome.ok && outcome.scriptsChanged === true) {
     outcome = await run(true);
   }
@@ -92,10 +81,6 @@ export async function headlessOperation(
   return withScanWait(withEngineNote(mended, engine.note), scanned);
 }
 
-/**
- * No reading of the files tells an unreadable list from a sound one, so only an engine that started on it can.
- * The note goes on the answer of the call being answered.
- */
 async function withAnUnreadableClassListRebuilt(
   server: GodotServer,
   operation: string,
@@ -122,7 +107,6 @@ async function withAnUnreadableClassListRebuilt(
     : { ...outcome, message: `${outcome.message} ${classListNote}` };
 }
 
-/** A failed rebuild is not run again until the list file changes, so one list costs one engine. */
 async function rebuildAnUnreadableClassList(
   server: GodotServer,
   projectPath: string,
@@ -162,16 +146,11 @@ export const REFRESH_CLASS_CACHE = 'refresh_class_cache';
 
 export type ClassRebuild = { ok: true; listed: string[] } | { ok: false; outcome: HeadlessOutcome };
 
-/**
- * A rebuild leaves some classes out, such as a script extending itself, and those are not rebuilt for
- * again until the set changes. [param unreadable] rebuilds whatever the files say.
- */
 export async function rebuildStaleClasses(
   server: GodotServer,
   projectPath: string,
   unreadable = false,
 ): Promise<ClassRebuild> {
-  // Calls sent together find the same classes missing, so they share one rebuild.
   const running = server.classCache.classRebuilds.get(projectPath);
   if (running !== undefined) {
     const joined = await running;

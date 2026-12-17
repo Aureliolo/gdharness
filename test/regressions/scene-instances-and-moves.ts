@@ -15,11 +15,6 @@ import {
 import { reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * An inherited scene made with no editor names the scene it inherits as the uid cache allows, takes
- * a script of its own, and sends a write about a node another scene makes to the scene that makes
- * it, past a base that only sets values on it.
- */
 export async function testAnInheritedSceneIsMadeWithNoEditor(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -63,8 +58,6 @@ export async function testAnInheritedSceneIsMadeWithNoEditor(): Promise<void> {
     );
     const bigger = fileOf('parts/bigger_crate.tscn');
     const bigUid = /uid="(uid:\/\/[a-y0-8]+)"/.exec(fileOf('parts/big_crate.tscn'))?.[1] ?? 'no header uid';
-    // A scene made since the import gets a uid-cache entry from the engine start. Naming it by path
-    // happens only for a file made and referred to inside one engine run, which no tool call does.
     assert.ok(
       bigger.includes(`[ext_resource type="PackedScene" uid="${bigUid}" path="res://parts/big_crate.tscn"`),
       `big_crate.tscn is named by its own uid: ${bigger}`,
@@ -183,8 +176,6 @@ export async function testAnInheritedSceneIsMadeWithNoEditor(): Promise<void> {
       assert.ok(!existsSync(join(project, 'parts', 'refused.tscn')), `and nothing is written for ${refusal}`);
     }
 
-    // Each node an inherited scene is given names the file that makes it, past a base that only
-    // sets values on it, and a node of the scene's own names none.
     await written('scene_node', {
       op: 'add',
       scenePath: 'parts/big_crate.tscn',
@@ -241,8 +232,6 @@ export async function testAnInheritedSceneIsMadeWithNoEditor(): Promise<void> {
       `and the nodes an instance brings are named by instanceOf alone: ${JSON.stringify(mainTree)}`,
     );
 
-    // A node inside an instance is sent to the file that makes it, which for an inherited scene can
-    // be a scene it inherits. Editable children would let this scene keep values and no more.
     writeFileSync(
       join(project, 'yard.tscn'),
       '[gd_scene format=3]\n\n[ext_resource type="PackedScene" path="res://parts/bigger_crate.tscn" id="1_bigger"]\n\n' +
@@ -280,11 +269,6 @@ export async function testAnInheritedSceneIsMadeWithNoEditor(): Promise<void> {
   });
 }
 
-/**
- * An instance whose children are made editable with no editor keeps values of its own for them,
- * which a value built into the scene it instances cannot take, and a value set back to what the node
- * has without it is left out of the file.
- */
 export async function testAnInstanceKeepsItsOwnValuesWithNoEditor(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -334,7 +318,6 @@ export async function testAnInstanceKeepsItsOwnValuesWithNoEditor(): Promise<voi
       `a read says what this scene sets and where the rest comes from: ${JSON.stringify(lookRead)}`,
     );
 
-    // The shape and the mesh are built into crate.tscn, and main.tscn would be saved without them.
     const crateBefore = fileOf('parts/crate.tscn');
     const intoTheirs = [
       [
@@ -382,8 +365,6 @@ export async function testAnInstanceKeepsItsOwnValuesWithNoEditor(): Promise<voi
       'Crate2/Look is inside the scene instanced at Crate2 (res://parts/crate.tscn), which creates it again on load. No scene can delete a node another scene makes: set its visible to false here to hide it in this scene alone, or delete it in res://parts/crate.tscn, which removes it from every scene using that one.',
     );
 
-    // A value set back to what the node has without it is left out of the file, and the answer
-    // says so, with what the node follows from then on.
     const moved = await written('scene_node', {
       op: 'set',
       scenePath: 'main.tscn',
@@ -422,7 +403,6 @@ export async function testAnInstanceKeepsItsOwnValuesWithNoEditor(): Promise<voi
   });
 }
 
-/** The lines of the section of [file] whose header starts with [head], up to the next header. */
 const linesUnder = (file: string, head: string): string[] => {
   const lines = file.split('\n');
   const at = lines.findIndex((line) => line.startsWith(head));
@@ -431,15 +411,9 @@ const linesUnder = (file: string, head: string): string[] => {
   return lines.slice(at + 1, end < 0 ? undefined : end).filter((line) => line !== '');
 };
 
-/** A shader whose two uniforms declare defaults, for the unset cases. */
 const FROST_SHADER =
   'shader_type canvas_item;\n\nuniform vec4 tint : source_color = vec4(0.86, 0.92, 0.98, 1.0);\nuniform float amount = 0.5;\n';
 
-/**
- * scene_node set unset drops a stored line as the inspector's revert arrow does, so the value is
- * what the scene the node comes from, its script, class or shader declares. A shader parameter
- * stored as null could not be written away, and writing the default stored it as a value.
- */
 export async function testASceneNodeUnsetDropsTheStoredLine(): Promise<void> {
   const files = {
     'frost.gdshader': FROST_SHADER,
@@ -455,8 +429,6 @@ export async function testASceneNodeUnsetDropsTheStoredLine(): Promise<void> {
       '[node name="Main" type="Node2D"]\n\n' +
       '[node name="Frost" type="Sprite2D" parent="."]\nmodulate = Color(0, 1, 0, 1)\nmaterial = SubResource("ShaderMaterial_1")\n\n' +
       '[node name="Crate" parent="." instance=ExtResource("3_base")]\nmodulate = Color(0, 0, 1, 1)\n',
-    // Apart, since any write saves the whole scene as the packer does, which drops a line holding
-    // the default or a null shader parameter.
     'scripted.tscn':
       '[gd_scene format=3]\n\n[ext_resource type="Script" path="res://crate.gd" id="1_script"]\n\n' +
       '[node name="Scripted" type="Sprite2D"]\nscript = ExtResource("1_script")\nspeed = 4.0\nlabel = "moved"\n',
@@ -471,7 +443,6 @@ export async function testASceneNodeUnsetDropsTheStoredLine(): Promise<void> {
     const read = async (nodePath: string, scenePath = 'main.tscn'): Promise<unknown> =>
       parseTextContent(await call('scene_node', { op: 'get', scenePath, nodePath, includeDefaults: true }));
 
-    // A script variable stored at its default and one stored away from it.
     const scripted = await written('scene_node', set('.', ['speed', 'label'], 'scripted.tscn'));
     assert.deepEqual(get(scripted, 'unset'), { speed: 4, label: 'crate' }, JSON.stringify(scripted));
     assert.equal(get(scripted, 'unsetNote'), undefined, 'a node this scene makes follows no other scene');
@@ -487,7 +458,6 @@ export async function testASceneNodeUnsetDropsTheStoredLine(): Promise<void> {
       JSON.stringify(scriptedRead),
     );
 
-    // The shader parameter stored as null, the one stored at a value, and a plain engine property.
     const frost = await written(
       'scene_node',
       set('Frost', ['material/shader_parameter/tint', 'material/shader_parameter/amount', 'modulate']),
@@ -516,14 +486,12 @@ export async function testASceneNodeUnsetDropsTheStoredLine(): Promise<void> {
       `Frost keeps only its material: ${after}`,
     );
     const frostRead = await read('Frost');
-    // A headless engine's renderer gives a uniform no default, so the shader's own reads as null.
     assert.deepEqual(
       [get(frostRead, 'setHere'), get(frostRead, 'properties', 'modulate')],
       [['material'], { _type: 'Color', r: 1, g: 1, b: 1, a: 1 }],
       JSON.stringify(frostRead),
     );
 
-    // A value this scene keeps on an instance goes back to what the instanced scene gives.
     const crate = await written('scene_node', set('Crate', ['modulate']));
     const red = { _type: 'Color', r: 1, g: 0, b: 0, a: 1 };
     assert.deepEqual(
@@ -542,7 +510,6 @@ export async function testASceneNodeUnsetDropsTheStoredLine(): Promise<void> {
       JSON.stringify(crateRead),
     );
 
-    // A path naming no line is refused with the lines there are, and the file is left as it was.
     const kept = fileOf('main.tscn');
     assert.equal(
       textOf(await call('scene_node', set('Frost', ['material/shader_parameter/tint']))),
@@ -552,7 +519,6 @@ export async function testASceneNodeUnsetDropsTheStoredLine(): Promise<void> {
       textOf(await call('scene_node', set('Frost', ['modulate']))),
       'res://main.tscn holds no line for modulate, so there is nothing to unset. It sets material.',
     );
-    // A value another scene gives is that scene's to unset.
     assert.equal(
       textOf(await call('scene_node', set('Crate', ['rotation']))),
       'res://main.tscn holds no line for rotation on Crate: its value comes from res://base.tscn, so it is unset there, with scene_node set on that scene.',
@@ -561,10 +527,6 @@ export async function testASceneNodeUnsetDropsTheStoredLine(): Promise<void> {
   });
 }
 
-/**
- * A set that renames its node still reads the file where it holds the node, so an unset or a removed
- * group beside a rename is not refused.
- */
 export async function testASetThatRenamesItsNodeReadsTheFileUnderTheOldName(): Promise<void> {
   const files = {
     'base.tscn': '[gd_scene format=3]\n\n[node name="Base" type="Node2D"]\nrotation = 1.0\n',
@@ -608,7 +570,6 @@ export async function testASetThatRenamesItsNodeReadsTheFileUnderTheOldName(): P
       /\[node name="Gem" type="Area2D" parent="\."[^\]]* groups=\["loot"\]\]/,
     );
 
-    // A value the instanced scene gives is refused under the name the file holds.
     const kept = fileOf('main.tscn');
     assert.equal(
       textOf(await call('scene_node', set('Crate', 'Box', { unset: ['rotation'] }))),
@@ -626,11 +587,6 @@ export async function testASetThatRenamesItsNodeReadsTheFileUnderTheOldName(): P
   });
 }
 
-/**
- * A set that renames a node and changes its groups, and is refused over a group, names the node by
- * the name it has: the refusal writes nothing, so the rename did not happen. The same engine code
- * answers headless and through an editor.
- */
 export async function testAGroupRefusalBesideARenameNamesTheNodeItHas(): Promise<void> {
   const files = {
     'base.tscn': '[gd_scene format=3]\n\n[node name="Base" type="Node2D" groups=["coins"]]\n',
@@ -671,10 +627,6 @@ export async function testAGroupRefusalBesideARenameNamesTheNodeItHas(): Promise
   });
 }
 
-/**
- * resource_edit modify unset drops a stored line of a .tres file, so the value is what the shader,
- * the script or the class declares.
- */
 export async function testAResourceUnsetDropsTheStoredLine(): Promise<void> {
   const files = {
     'frost.gdshader': FROST_SHADER,
@@ -717,7 +669,6 @@ export async function testAResourceUnsetDropsTheStoredLine(): Promise<void> {
       fileOf('frost.tres'),
     );
     const frostRead = await read('res://frost.tres');
-    // A headless engine's renderer gives a uniform no default, so the shader's own reads as null.
     assert.deepEqual(
       [
         get(frostRead, 'properties', 'resource_name'),
@@ -750,11 +701,6 @@ export async function testAResourceUnsetDropsTheStoredLine(): Promise<void> {
   });
 }
 
-/**
- * Editable children opened and closed with no editor: an instance nested in an editable one opened
- * in turn, which instances are editable read back through an inherited scene and an instancing one,
- * the refusals for nodes no editable children reach, and closing them dropping what they kept.
- */
 export async function testEditableChildrenAreOpenedAndClosedWithNoEditor(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -764,8 +710,6 @@ export async function testEditableChildrenAreOpenedAndClosedWithNoEditor(): Prom
     console.log('editable children without an editor regression skipped (Godot not found)');
     return;
   }
-  // main.tscn as the writes giving Crate2 values of its own leave it: its children editable, Look
-  // scaled, and Hit given a shape of this scene's own, all of which closing them drops.
   const files = {
     'main.tscn':
       '[gd_scene format=3]\n\n[ext_resource type="PackedScene" uid="uid://dcratehw2x" path="res://parts/crate.tscn" id="1_crate"]\n\n' +
@@ -939,10 +883,6 @@ export async function testEditableChildrenAreOpenedAndClosedWithNoEditor(): Prom
   });
 }
 
-/**
- * A delete drops what a scene instancing this one kept for the node or below it: values, a node it
- * added, a connection and an editable mark. The engine skips each with a warning on every load.
- */
 export async function testADeleteDropsWhatOtherScenesKeptBelowIt(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -1076,8 +1016,6 @@ export async function testAMovedNodeKeepsThePathsNamingIt(): Promise<void> {
       '[gd_resource type="AnimationLibrary" format=3]\n\n[sub_resource type="Animation" id="Animation_dip"]\n' +
       `resource_name = "dip"\nlength = 1.0\n${track(0, 'Bucket:scale', '[Vector2(1, 1), Vector2(2, 2)]')}\n` +
       '[resource]\n_data = {\n&"dip": SubResource("Animation_dip")\n}\n',
-    // Its track leads out of the node that moves from a root inside it, so the copy square.tscn
-    // reaches is in the new terms already and is not carried twice.
     'aim.gd': 'extends Resource\n',
     'swing.gd': 'extends Animation\n',
     'hand.tres':
@@ -1093,17 +1031,13 @@ export async function testAMovedNodeKeepsThePathsNamingIt(): Promise<void> {
       track(0, 'Bucket:rotation', '[0.0, 0.5]') +
       track(1, 'Bucket/Rope:position', '[Vector2(0, 0), Vector2(0, 4)]') +
       track(2, 'Post:position', '[Vector2(0, 0), Vector2(1, 1)]') +
-      // A node square.tscn adds inside its instance, which this scene does not have.
       track(3, 'Bucket/Bell:visible', '[true, false]', 1) +
       '\n[sub_resource type="AnimationLibrary" id="AnimationLibrary_well"]\n_data = {\n&"swing": SubResource("Animation_swing")\n}\n\n' +
-      // With a script that is not a tool, whose changes a headless save puts back unless told otherwise.
       '[sub_resource type="Resource" id="Resource_aim"]\nscript = ExtResource("3_aim")\nmetadata/aim = NodePath("../Bucket/Rope")\n\n' +
-      // Played from inside Bucket: Hand's and Grip's tracks start at Bucket, Crank's at the root above it.
       `[sub_resource type="Animation" id="Animation_pull"]\nresource_name = "pull"\nlength = 1.0\n${track(0, '../Post:position', '[Vector2(0, 0), Vector2(3, 3)]')}\n` +
       '[sub_resource type="AnimationLibrary" id="AnimationLibrary_grip"]\n_data = {\n&"pull": SubResource("Animation_pull")\n}\n\n' +
       `[sub_resource type="Animation" id="Animation_turn"]\nresource_name = "turn"\nlength = 1.0\n${track(0, 'Post:rotation', '[0.0, 1.0]')}\n` +
       '[sub_resource type="AnimationLibrary" id="AnimationLibrary_crank"]\n_data = {\n&"turn": SubResource("Animation_turn")\n}\n\n' +
-      // Names a node square.tscn adds, as the track below does, from the root an instance takes over.
       '[node name="Well" type="Node2D"]\nmetadata/bell = NodePath("Bucket/Bell")\n\n' +
       '[node name="Bucket" type="Sprite2D" parent="."]\nunique_name_in_owner = true\n\n' +
       '[node name="Rope" type="Node2D" parent="Bucket"]\nmetadata/post = NodePath("../../Post")\n\n' +
@@ -1123,17 +1057,14 @@ export async function testAMovedNodeKeepsThePathsNamingIt(): Promise<void> {
       '\n[sub_resource type="AnimationLibrary" id="AnimationLibrary_square"]\n_data = {\n&"look": SubResource("Animation_look")\n}\n\n' +
       '[node name="Square" type="Node2D"]\n\n[node name="Well1" parent="." instance=ExtResource("1_well")]\n\n' +
       '[node name="Bell" type="Node2D" parent="Well1/Bucket"]\nmetadata/post = NodePath("../../Post")\n\n' +
-      // A value of square.tscn's own for a node of the instance, in square.tscn's terms.
       '[node name="Follow" parent="Well1"]\nremote_path = NodePath("../Bucket/Rope")\n\n' +
       '[node name="Tie" type="RemoteTransform2D" parent="."]\nremote_path = NodePath("../Well1/Bucket/Rope")\n\n' +
       '[node name="Show" type="AnimationPlayer" parent="."]\nlibraries = {\n&"": SubResource("AnimationLibrary_square")\n}\n\n' +
       '[editable path="Well1"]\n',
-    // Holds nothing a move rewrites but a node path, so only the paths bring it into the follow.
     'plaza.tscn':
       `[gd_scene format=3]\n\n${well}\n\n[node name="Plaza" type="Node2D"]\n\n` +
       '[node name="W" parent="." instance=ExtResource("1_well")]\n\n' +
       '[node name="Tie" type="RemoteTransform2D" parent="."]\nremote_path = NodePath("../W/Bucket")\n',
-    // Every node path and track each scene holds that names no node, as an engine loads the scene.
     'check.gd': [
       'extends SceneTree',
       '',
@@ -1206,7 +1137,6 @@ export async function testAMovedNodeKeepsThePathsNamingIt(): Promise<void> {
     assert.ok(said.includes('checked'), `the check ran: ${said.join(' | ')}`);
     return said.filter((line) => line.startsWith('unresolved ')).toSorted();
   };
-  // Each entry an answer lists, in one line: where, what, and the path from and to.
   const lines = (answer: unknown, field: string): string[] => {
     const listed = get(answer, field);
     assert.ok(Array.isArray(listed), `${field} in ${JSON.stringify(answer)}`);
@@ -1232,7 +1162,6 @@ export async function testAMovedNodeKeepsThePathsNamingIt(): Promise<void> {
     const imported = await runImport(godotPath, project);
     assert.ok(imported.ok, `the fixture's first import failed: ${JSON.stringify(imported)}`);
     await server.initialize('paths-engine');
-    // Only the track naming a node square.tscn adds is unresolved where it is not added, as written.
     const asWritten = [
       'unresolved res://plaza.tscn W metadata/bell Bucket/Bell',
       'unresolved res://plaza.tscn W/Anim swing/3 Bucket/Bell:visible',
@@ -1297,7 +1226,6 @@ export async function testAMovedNodeKeepsThePathsNamingIt(): Promise<void> {
       'after the rename only the track notRetargeted names is lost',
     );
 
-    // Pail goes under Post: paths from inside it to outside change, and the unique name still holds.
     const moved = await call('scene_node', {
       op: 'reparent',
       scenePath: 'well.tscn',
@@ -1331,7 +1259,6 @@ export async function testAMovedNodeKeepsThePathsNamingIt(): Promise<void> {
     assert.ok(fileOf('well.tscn').includes('metadata/unique = NodePath("%Pail/Rope")'), fileOf('well.tscn'));
     assert.deepEqual(await unresolved(), lostInSquare, 'after the reparent');
 
-    // A delete names every path left pointing at nothing and drops what another scene kept below it.
     const square = fileOf('square.tscn');
     const plaza = fileOf('plaza.tscn');
     const deleted = await call('scene_node', { op: 'delete', scenePath: 'well.tscn', nodePath: 'Post/Pail' });
@@ -1355,8 +1282,6 @@ export async function testAMovedNodeKeepsThePathsNamingIt(): Promise<void> {
       JSON.stringify(deleted),
     );
     assert.equal(get(deleted, 'retargeted'), undefined, JSON.stringify(deleted));
-    // The node square.tscn added under Pail goes with it, since the engine skips it with a warning
-    // on every load. Every other entry square.tscn keeps stays as it was.
     const bell = /\[node name="Bell"[^\n]*\]\n[^\n]*\n\n/;
     assert.match(square, bell, 'square.tscn adds Bell under Pail before the delete');
     assert.deepEqual(
@@ -1382,8 +1307,6 @@ export async function testAMovedNodeKeepsThePathsNamingIt(): Promise<void> {
       fileOf('well.tscn'),
     );
 
-    // A scene a headless engine cannot write, since a script replaces a resource it names: its paths
-    // are named as left, and the library it plays is put back rather than saved without it.
     const lane = {
       'swap.gd':
         'extends Resource\n\n@export var other: Resource:\n\tset(value):\n\t\tother = Resource.new()\n',
@@ -1436,11 +1359,6 @@ export async function testAMovedNodeKeepsThePathsNamingIt(): Promise<void> {
   }
 }
 
-/**
- * A script's export typed as a node holds the node itself, and the pack writes the path to it as it
- * saves, so a rename hands the file a path the tool never set. Deleting the node it held logged errors
- * from a freed instance.
- */
 export async function testAPropertyHoldingANodeFollowsIt(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -1464,7 +1382,6 @@ export async function testAPropertyHoldingANodeFollowsIt(): Promise<void> {
       'marks = [NodePath("Box/Title"), NodePath("Box")]\nnamed = {\n"title": NodePath("Box/Title")\n}\n\n' +
       '[node name="Box" type="Node2D" parent="."]\n\n[node name="Title" type="Node2D" parent="Box"]\n\n' +
       '[node name="Side" type="Node2D" parent="."]\n\n' +
-      // A NodePath, which a delete leaves naming the node rather than clears.
       '[node name="Pointer" type="RemoteTransform2D" parent="."]\nremote_path = NodePath("../Box/Title")\n',
   };
   for (const [path, content] of Object.entries(files)) {

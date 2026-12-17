@@ -1,5 +1,3 @@
-/** Class cache rebuilds, imports ahead of a run, and waiting for the editor's scan to be written. */
-
 import { staleImports } from '../import-freshness.js';
 import { scriptsWithoutUid } from '../project-scan.js';
 import type { GodotServer } from '../server.js';
@@ -14,7 +12,6 @@ export class ClassCacheState {
   readonly classRebuilds = new Map<string, Promise<ClassRebuild>>();
 }
 
-/** The staleness is read from files, so a current cache costs a directory walk and no engine. */
 export async function refreshStaleClasses(
   server: GodotServer,
   projectPath: string,
@@ -25,11 +22,6 @@ export async function refreshStaleClasses(
     : { ok: false, response: headlessOutcomeAnswer(server, rebuilt.outcome) };
 }
 
-/**
- * An editor imports a changed file only when its window regains focus, which a driven editor never does,
- * and an engine started without one never imports. The check starts no engine. A run is not refused for
- * an import that failed: the answer says which files it shows as before.
- */
 export async function importWhatChanged(
   server: GodotServer,
   projectPath: string,
@@ -37,7 +29,6 @@ export async function importWhatChanged(
   if (staleImports(projectPath).length === 0) {
     return undefined;
   }
-  // The import gives every script without a uid one, as the editor's scan does.
   const unminted = scriptsWithoutUid(projectPath);
   const began = Date.now();
   const done = await reimport(server, projectPath, undefined, false, scanWaitMs());
@@ -67,7 +58,6 @@ export async function importWhatChanged(
   return { imported, notImported, uidsWritten, tookMs, ...(note === undefined ? {} : { note }) };
 }
 
-/** A game booted while the editor rewrites the cache after its scan would read it half written. */
 export async function afterTheImport(
   server: GodotServer,
   projectPath: string,

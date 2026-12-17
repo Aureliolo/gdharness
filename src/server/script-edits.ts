@@ -1,5 +1,3 @@
-/** Creating and modifying scripts and renaming symbols. */
-
 import { existsSync } from 'node:fs';
 import type { ToolResponse } from '../answer-json.js';
 import { cachedClassesAsync, isToolScript } from '../class-cache.js';
@@ -41,12 +39,10 @@ import {
   sourceOfClass,
 } from './script-diagnostics.js';
 
-/** The reasons are written with and without a full stop of their own. */
 export function staleCopyNote(problem: string): string {
   return `The editor serving the project still holds the copy of the script it compiled before, since reloading it failed: ${problem.replace(/\.$/, '')}.`;
 }
 
-/** The engine resolves a `class_name` from the list, not the file, so the list is rebuilt before it counts as registered. */
 export async function handleCreateScript(server: GodotServer, args: OperationParams): Promise<ToolResponse> {
   const project = checkedProject(server, args);
   if (!project.ok) {
@@ -66,10 +62,11 @@ export async function handleCreateScript(server: GodotServer, args: OperationPar
   if (!created.ok || declared === '') {
     return headlessOutcomeAnswer(server, created);
   }
+  // The engine resolves class_name from the class list, not the file, so rebuild the list first.
   const rebuilt = await rebuildClassCache(server, project.value.path);
   const fullPath = readString(created.payload, 'full_path');
   const registered = (await cachedClassesAsync(project.value.path))?.get(declared) === fullPath;
-  // The engine that wrote the script compiled it against the list from before, so a script naming its own class would not parse.
+  // The engine that wrote the script compiled it against the old list.
   const parsesOnTheList =
     registered &&
     created.payload['parses'] === false &&
@@ -91,8 +88,6 @@ export async function handleCreateScript(server: GodotServer, args: OperationPar
   if (!server.godotBridge.isConnected()) {
     return answered;
   }
-  // The editor takes its class list in at a scan, so the class stays unresolvable until one runs.
-  // Skipped when this editor's scans write a short list, which loses classes, or when another project is open.
   const scanned =
     answered.isError === true ||
     !editorHasOpen(server, project.value.path) ||
@@ -151,10 +146,7 @@ function withEditorScan(server: GodotServer, answered: ToolResponse, scanned: To
   });
 }
 
-/**
- * script_edit modify, and the editor serving the project given the script it now is. A hidden
- * editor keeps its compiled copy, since Godot rereads a script only when its window takes focus.
- */
+// Godot rereads a script only when the editor window takes focus.
 export async function handleModifyScript(server: GodotServer, args: OperationParams): Promise<ToolResponse> {
   const project = checkedProject(server, args);
   if (project.ok) {
@@ -254,7 +246,7 @@ async function renameInTheProject(
   },
 ): Promise<ToolResponse> {
   const { projectPath, scriptAbsolute, newScriptAbsolute, symbol, newName } = rename;
-  // An object, since a narrowed `let` set inside the calls below would be typed as never set.
+  // An object, so TypeScript does not narrow a let to never.
   const languageServer: { problem: string | null; initialized: boolean } = {
     problem: null,
     initialized: false,
@@ -416,7 +408,6 @@ async function answerTheRename(
               : {}),
           },
         };
-  // ok covers the compile too, so a false one beside changed files must say the files were written.
   const leftChanged = noteOfASettling(
     settled,
     'The rename was written: every file under changed now reads as shown there and is left that way. ok is false for what came after the write, said under editor or compiled.',

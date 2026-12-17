@@ -1,11 +1,6 @@
 import { cpSync, existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-/**
- * A copy of the engine marked self-contained, so its editor data lives in `home/editor_data`.
- * A macOS bundle is copied whole with the marker beside it, and the Windows console executable
- * with the one it starts.
- */
 export function containedEngine(godotPath: string, home: string): string {
   const bundle = /^(.*\.app)[\\/]Contents[\\/]MacOS[\\/][^\\/]+$/.exec(godotPath)?.[1];
   let engine: string;

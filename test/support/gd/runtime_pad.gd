@@ -1,7 +1,4 @@
 extends SceneTree
-## A controller button and a stick moved through the runtime, as the events a pad sends: a node
-## reading the pad in _unhandled_input sees InputEventJoypadButton and InputEventJoypadMotion, not
-## an action. Each refusal is checked beside the event that is sent.
 
 const Checked = preload("checked.gd")
 const Runtime = preload("res://addons/gdharness_runtime/runtime_autoload.gd")
@@ -12,7 +9,6 @@ var recorder: Recorder
 
 
 func _init() -> void:
-	# Announced somewhere private, so a server on this machine does not mistake it for a game.
 	OS.set_environment(
 		"GDHARNESS_RUNTIME_DIR",
 		OS.get_temp_dir().path_join("gdharness-pad-%d" % OS.get_process_id())
@@ -36,7 +32,6 @@ func _run() -> void:
 	await _check_what_is_refused()
 
 	node._cleanup()
-	# Not checked: the directory is gone either way at teardown.
 	var _removed: Error = DirAccess.remove_absolute(OS.get_environment("GDHARNESS_RUNTIME_DIR"))
 	if failures.is_empty():
 		print(JSON.stringify({ "ok": true }))

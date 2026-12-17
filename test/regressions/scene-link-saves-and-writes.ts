@@ -68,15 +68,10 @@ function linkedTrack(path: string): string {
   );
 }
 
-/** An Animation kept in a .tres of its own, named [name], with one track on [path]. */
 function animationFile(name: string, path: string): string {
   return `[gd_resource type="Animation" format=3]\n\n[resource]\nresource_name = "${name}"\nlength = 1.0\n${linkedTrack(path)}`;
 }
 
-/**
- * A scene holding Body and Body/Arm, the second unique when [unique], and an AnimationPlayer playing
- * each of [animations], a res:// path to an Animation file, from one library.
- */
 function playingScene(animations: readonly string[], unique = false): string {
   const resources = animations
     .map((path, at) => `[ext_resource type="Animation" path="${path}" id="${at + 1}_anim"]\n`)
@@ -90,26 +85,14 @@ function playingScene(animations: readonly string[], unique = false): string {
   );
 }
 
-/**
- * An edit asked through a file link inside the project writes the file the link leads to and
- * leaves the link a link, so the scenes naming either path are followed.
- */
 export async function testAnEditThroughAFileLinkKeepsTheLinkAndFollowsBothPaths(): Promise<void> {
   await editThroughAFileLink('edit through a file link', false);
 }
 
-/**
- * With the project opened through a junction to its folder, a file link naming its target by the
- * real folder is still written through, so the link stays a link and both scenes are followed.
- */
 export async function testAFileLinkSpeltByTheRealFolderKeepsItsLinkThroughAJunction(): Promise<void> {
   await editThroughAFileLink('file link through a junction', true);
 }
 
-/**
- * Renames desk.tscn's Top through copy.tscn, a file link to desk.tscn by the project's real
- * folder, with the project opened through a junction when [through], and checks what is left.
- */
 async function editThroughAFileLink(label: string, through: boolean): Promise<void> {
   await withLinksOut(
     label,
@@ -137,10 +120,6 @@ async function editThroughAFileLink(label: string, through: boolean): Promise<vo
   );
 }
 
-/**
- * A scene saved through a file link to a file not named as a scene is saved in the asked format
- * into that file. The link stays one, the file keeps its uid and nothing else is left beside it.
- */
 export async function testASaveThroughAFileLinkToAnotherNameKeepsTheLink(): Promise<void> {
   const room = LINKED_DESK.replace('[gd_scene format=3]', '[gd_scene format=3 uid="uid://droomhw2x"]');
   await withLinksOut(
@@ -149,7 +128,6 @@ export async function testASaveThroughAFileLinkToAnotherNameKeepsTheLink(): Prom
     (real) => linkTo(join(real, 'room.txt'), join(real, 'room.tscn'), 'file'),
     async (at) => {
       const before = readdirSync(at.real).toSorted();
-      // The text, so that a refusal says why.
       const said = await at.say('scene_node', {
         op: 'set',
         scenePath: 'room.tscn',
@@ -165,7 +143,6 @@ export async function testASaveThroughAFileLinkToAnotherNameKeepsTheLink(): Prom
   );
 }
 
-/** A project the server is given through a junction still names its own link out and follows inside. */
 export async function testAProjectReachedThroughAJunctionNamesItsLinkOut(): Promise<void> {
   const kin = deskKin('Kin');
   await withLinksOut(
@@ -185,7 +162,6 @@ function behindTheLink(file: string, link: string): string {
   return `${file} leads out of the project through the link ${link}, and only what is inside the project is written here.`;
 }
 
-/** Writes outside/stride.res, a binary Animation with one track on Body/Arm:position, by an engine. */
 async function binaryAnimationInto(outside: string): Promise<void> {
   const godotPath = resolveGodotPath() ?? '';
   const making = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-kinlink-res-'));
@@ -206,10 +182,6 @@ async function binaryAnimationInto(outside: string): Promise<void> {
   }
 }
 
-/**
- * The follower's save leaves each animation or library kept in a file of its own behind a link out,
- * a .tres and a binary .res alike, puts its track back, and says why. home.tres inside is saved.
- */
 export async function testAnAnimationBehindALinkOutIsNotSaved(): Promise<void> {
   const walk = animationFile('walk', 'Body/Arm:position');
   const moves =
@@ -267,7 +239,6 @@ export async function testAnAnimationBehindALinkOutIsNotSaved(): Promise<void> {
   );
 }
 
-/** A branch saved as its own scene leaves an animation behind a link out the same way. */
 export async function testABranchSavedOutLeavesAnAnimationBehindALinkOut(): Promise<void> {
   const walk = animationFile('walk', '%Arm:position');
   await withLinksOut(
@@ -292,7 +263,6 @@ export async function testABranchSavedOutLeavesAnAnimationBehindALinkOut(): Prom
   );
 }
 
-/** An animation file a junction to a folder of the project reaches is saved, since it is inside. */
 export async function testAnAnimationReachedByALinkInsideIsSaved(): Promise<void> {
   await withLinksOut(
     'animation through a link inside',
@@ -324,7 +294,6 @@ export async function testAnAnimationReachedByALinkInsideIsSaved(): Promise<void
   );
 }
 
-/** The follower saves an animation reached through a link out and then a link back into the project. */
 export async function testAnAnimationReachedByALinkBackInIsSaved(): Promise<void> {
   await withLinksOut(
     'animation through a link back in',
@@ -357,10 +326,6 @@ export async function testAnAnimationReachedByALinkBackInIsSaved(): Promise<void
   );
 }
 
-/**
- * The addon judges a path under a link out by where it ends: back inside the project is inside,
- * and out again, a ring, and a link whose target is gone are judged as the server's gate judges them.
- */
 export function testTheAddonJudgesALinkChainByWhereItEnds(): void {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -429,7 +394,6 @@ export function testTheAddonJudgesALinkChainByWhereItEnds(): void {
     assert.ok(answered !== undefined, said);
     assert.deepEqual(
       JSON.parse(answered),
-      // The dangling link inside the chain (hole) is refused: the engine cannot read where it points.
       [false, true, true, true, true, true, false, true],
       `${paths.join(' ')}: ${said}`,
     );
@@ -438,11 +402,6 @@ export function testTheAddonJudgesALinkChainByWhereItEnds(): void {
   }
 }
 
-/**
- * The project is opened through one spelling of its folder (a substituted drive here, a short 8.3
- * name on a runner whose temp folder has one) while the engine reads a link's target in another. A
- * path out through a link and back into the project is inside, and one that stays out is outside.
- */
 export function testTheAddonJudgesALinkChainWhereTheProjectIsSpeltAnotherWay(): void {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -487,10 +446,6 @@ export function testTheAddonJudgesALinkChainWhereTheProjectIsSpeltAnotherWay(): 
   }
 }
 
-/**
- * Which of [paths], res:// paths below the link `res://shared/`, the addon of the project at
- * [project] refuses, run in an engine opened on [project] as it is spelt there.
- */
 function chainJudged(godotPath: string, project: string, paths: readonly string[]): boolean[] {
   writeFileSync(
     `${project}/runner.gd`,
@@ -521,7 +476,6 @@ function chainJudged(godotPath: string, project: string, paths: readonly string[
   return asArray(JSON.parse(answered)).map(Boolean);
 }
 
-/** A project to judge link chains in: the addon, a.tres in real/, and outside/ beside it. */
 function chainSandbox(): string {
   const sandbox = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-spelling-'));
   writeTree(join(sandbox, 'project'), { 'project.godot': 'config_version=5\n', 'real/a.tres': '' });
@@ -532,10 +486,6 @@ function chainSandbox(): string {
   return sandbox;
 }
 
-/**
- * The project is opened through a link to its folder, as a temp folder reached through /private is
- * on macOS, and the links name the project by that spelling. Back into the project is inside.
- */
 export function testTheAddonJudgesALinkChainWhereTheProjectIsOpenedThroughALink(): void {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -561,10 +511,6 @@ export function testTheAddonJudgesALinkChainWhereTheProjectIsOpenedThroughALink(
   }
 }
 
-/**
- * A link whose target does not exist is a chain that cannot be followed, whether or not the platform
- * names the missing target when asked where the link points.
- */
 export function testALinkToAMissingTargetIsAChainThatCannotBeFollowed(): void {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -594,10 +540,6 @@ export function testALinkToAMissingTargetIsAChainThatCannotBeFollowed(): void {
   }
 }
 
-/**
- * A path that runs through more links than the addon follows is refused for that reason, not as one
- * that leads out, whether it would have ended inside the project or outside. At the limit it is judged.
- */
 export function testALinkChainTooLongToFollowIsNotSaidToLeadOut(): void {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -616,7 +558,6 @@ export function testALinkChainTooLongToFollowIsNotSaidToLeadOut(): void {
     });
     writeTree(project, { 'project.godot': 'config_version=5\n', 'real/a.tres': '' });
     writeTree(outside, { 'c.tres': '' });
-    // shared leads out, and self in outside leads back to the project, so each pair is two links.
     symlinkSync(outside, join(project, 'shared'), 'junction');
     symlinkSync(project, join(outside, 'self'), 'junction');
     symlinkSync(project, join(project, 'loopback'), 'junction');
@@ -654,7 +595,6 @@ export function testALinkChainTooLongToFollowIsNotSaidToLeadOut(): void {
     const answered = /LONG (\[.*\])/.exec(output)?.[1];
     assert.ok(answered !== undefined, output);
     const said = asArray(JSON.parse(answered)).map(String);
-    // 40 links ending inside: judged and kept. 41 ending inside: too long, and not said to lead out.
     assert.equal(said[0], '', output);
     assert.match(said[1] ?? '', /cannot be followed to the end/, `41 links ending inside: ${said[1]}`);
     assert.doesNotMatch(said[1] ?? '', /leads out of the project through/, said[1] ?? '');
@@ -669,10 +609,6 @@ export function testALinkChainTooLongToFollowIsNotSaidToLeadOut(): void {
   }
 }
 
-/**
- * A scene that links give two paths, one through a link out that comes back in, is followed once
- * under the path that passes through no link: named once in followed, its dropped value listed once.
- */
 export async function testASceneReachedByTwoPathsThroughALinkBackInIsFollowedOnce(): Promise<void> {
   await withLinksOut(
     'scene reached by two paths',
@@ -707,10 +643,6 @@ function reasonsFor(answer: unknown, scenePath: string): string[] {
     .map((row) => String(get(row, 'reason')));
 }
 
-/**
- * One animation file named by two spellings in one library is saved, and the follower reads no
- * scene behind the link out, which keeps its sentence.
- */
 export async function testOneAnimationUnderTwoSpellingsIsSavedAndTheLinkOutKeepsItsSentence(): Promise<void> {
   await withLinksOut(
     'animation under two spellings',
@@ -743,10 +675,6 @@ export async function testOneAnimationUnderTwoSpellingsIsSavedAndTheLinkOutKeeps
   );
 }
 
-/**
- * A node renamed or deleted in a scene is followed into a scene instancing one that inherits it,
- * where the instance's root is the changed scene's root under another scene's name.
- */
 export async function testAMoveIsFollowedThroughAnInheritedInstance(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -827,8 +755,6 @@ export async function testAMoveIsFollowedThroughAnInheritedInstance(): Promise<v
     assert.ok(!level().includes('Hitbox'), level());
     assert.ok(level().includes('[node name="Body" parent="Second" index="0"]'), level());
 
-    // Arm becomes an instance of its own scene, whose children level.tscn keeps a value on only
-    // while that instance is editable there too.
     const saved = await call('scene_node', {
       op: 'save_branch',
       scenePath: 'base.tscn',
@@ -844,7 +770,6 @@ export async function testAMoveIsFollowedThroughAnInheritedInstance(): Promise<v
   }
 }
 
-/** A project beside a folder of `o.gd` and `b.res` that a junction `shared` and a file link reach. */
 function projectLinkedOut(project: string): { outside: string; fileLinked: boolean } {
   const outside = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-outside-'));
   writeTree(outside, {
@@ -862,7 +787,6 @@ function projectLinkedOut(project: string): { outside: string; fileLinked: boole
   return { outside, fileLinked };
 }
 
-/** What a rename and a move do about a link out of the project: read nothing behind it, change nothing, name it. */
 export async function testARenameLeavesAloneWhatLiesBehindALinkOutOfTheProject(): Promise<void> {
   const project = renameProject();
   const moving = moveProject();
@@ -956,7 +880,6 @@ export async function testARenameLeavesAloneWhatLiesBehindALinkOutOfTheProject()
   }
 }
 
-/** A project with a folder, a file and a gone-target link out, and one that stays inside. */
 function namedPathProject(): { project: string; outside: string; fileLinks: boolean } {
   const sandbox = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-named-'));
   const project = join(sandbox, 'project');
@@ -980,7 +903,6 @@ function namedPathProject(): { project: string; outside: string; fileLinks: bool
   junction(join(project, 'real'), 'my link');
   junction(outside, 'out link');
   symlinkSync(join(project, 'real'), join(outside, 'back'), 'junction');
-  // The project named through a link of its own.
   symlinkSync(project, join(sandbox, 'alias'), 'junction');
   mkdirSync(join(project, 'addons'));
   junction(join(outside, 'tool'), join('addons', 'tool'));
@@ -994,7 +916,6 @@ function namedPathProject(): { project: string; outside: string; fileLinks: bool
   return { project, outside, fileLinks };
 }
 
-/** A path the server's own code names is refused where it leads out through a link, and one for the engine is not. */
 export async function testANamedPathBehindALinkOutIsRefused(): Promise<void> {
   const { project, outside, fileLinks } = namedPathProject();
   try {
@@ -1035,7 +956,6 @@ export async function testANamedPathBehindALinkOutIsRefused(): Promise<void> {
     assert.equal(resolveWithinProject(project, 'res://my link/r.gd').ok, true, 'a link with a space');
     assert.equal(reasonOf('res://out link/o.gd'), refusal('res://out link/o.gd', 'res://out link/'));
 
-    // The project named through a link, and on Windows in another case, answers as under its real path.
     const named = [join(dirname(project), 'alias')];
     if (process.platform === 'win32') {
       named.push(project.toUpperCase());
@@ -1090,7 +1010,6 @@ export async function testANamedPathBehindALinkOutIsRefused(): Promise<void> {
         for (const answer of answers) {
           assert.ok(answer.includes(through), answer);
         }
-        // A ring of links under a project named through a link has no file to search, and no fault.
         const inARing = await call('project_search', {
           projectPath: join(dirname(project), 'alias'),
           query: 'extends',
@@ -1149,7 +1068,6 @@ export async function testANamedPathBehindALinkOutIsRefused(): Promise<void> {
           fromBehind[1]?.includes('Rename it in the project that holds the script.'),
           String(fromBehind[1]),
         );
-        // Nothing is there through a link whose target is gone, so no remedy points at it.
         const fromGone = [
           await call('resource_edit', {
             op: 'move',
@@ -1179,7 +1097,6 @@ export async function testANamedPathBehindALinkOutIsRefused(): Promise<void> {
           scriptPath: 'res://shared/o.gd',
           line: 1,
         });
-        // The engine loads the script, so a breakpoint on one is held, with its line unchecked.
         assert.equal(
           get(JSON.parse(breakpoint) as unknown, 'lineNotChecked'),
           'Line 1 of res://shared/o.gd was not checked, since the script lies behind the link res://shared/, which leads out of the project.',
@@ -1215,7 +1132,6 @@ export async function testANamedPathBehindALinkOutIsRefused(): Promise<void> {
   }
 }
 
-/** A value that makes an argument of the type [parameter] present, for a call refused before it is read. */
 function placeholderFor(parameter: object | undefined): unknown {
   const choices: unknown = parameter === undefined ? undefined : Reflect.get(parameter, 'enum');
   if (Array.isArray(choices)) {
@@ -1223,7 +1139,6 @@ function placeholderFor(parameter: object | undefined): unknown {
   }
   switch (parameter === undefined ? undefined : Reflect.get(parameter, 'type')) {
     case 'object': {
-      // With the fields its schema requires, which the argument check asks for first.
       const fields = schemaOf(schemaOf(parameter)['properties']);
       return Object.fromEntries(
         requiredOf(schemaOf(parameter)).map((field) => [field, placeholderFor(schemaOf(fields[field]))]),
@@ -1241,7 +1156,6 @@ function placeholderFor(parameter: object | undefined): unknown {
   }
 }
 
-/** What an `outside` folder holds, file by file, to compare before and after a refused write. */
 function holdingOf(folder: string): string {
   return JSON.stringify(
     readdirSync(folder, { recursive: true })
@@ -1271,7 +1185,6 @@ function writingCallsBehindTheLink(scene: string, resource: string): [string, Re
   return calls;
 }
 
-/** The value a call gives the required argument [name]: the file it writes, or a placeholder. */
 function valueOfARequiredArgument(
   name: string,
   parameter: object | undefined,
@@ -1283,7 +1196,6 @@ function valueOfARequiredArgument(
   return name === 'resourcePath' ? files.resource : placeholderFor(parameter);
 }
 
-/** A scene file that is itself a link out, and a project named through a link or in another case, are refused alike. */
 async function theSameRefusalForAFileLinkAndANamedProject(
   call: ToolCall,
   where: { sandbox: string; project: string; fileLink: boolean },
@@ -1311,10 +1223,6 @@ async function theSameRefusalForAFileLinkAndANamedProject(
   }
 }
 
-/**
- * Calls that name a file behind a link out only to read it, or a link back into the project, reach
- * the engine, which the stand-in engine's own refusal shows.
- */
 async function theGatePassesWhatIsOnlyRead(call: ToolCall, project: string): Promise<void> {
   const add = { op: 'add', nodeName: 'N', nodeType: 'Node3D' };
   const passed: [string, Record<string, unknown>][] = [
@@ -1331,11 +1239,6 @@ async function theGatePassesWhatIsOnlyRead(call: ToolCall, project: string): Pro
   }
 }
 
-/**
- * Every op that writes a scene or a resource, and the script and import writes, are refused for a
- * file behind a link out of the project with no editor serving it, and every file outside is left
- * as it was. What a write only reads, and a link back into the project, pass.
- */
 export async function testAWriteBehindALinkOutIsRefused(): Promise<void> {
   const sandbox = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-write-link-'));
   const project = join(sandbox, 'project');
@@ -1400,8 +1303,6 @@ export async function testAWriteBehindALinkOutIsRefused(): Promise<void> {
           { op: 'save_as', scenePath: 'res://a.tscn', newPath: 'res://shared/copy.tscn' },
           'res://shared/',
         );
-        // The same file named another way: relative, through a space, a file link, and a project named
-        // through a link or in another case.
         await refused(
           'scene_create',
           { op: 'create', scenePath: 'shared/../shared/s.tscn' },
@@ -1423,15 +1324,12 @@ export async function testAWriteBehindALinkOutIsRefused(): Promise<void> {
   }
 }
 
-/** An AnimationLibrary kept in a .tres of its own, holding the animation walk. */
 const WALK_LIBRARY =
   '[gd_resource type="AnimationLibrary" format=3]\n\n[sub_resource type="Animation" id="Animation_walk"]\n' +
   'resource_name = "walk"\nlength = 1.0\n\n[resource]\n_data = {\n&"walk": SubResource("Animation_walk")\n}\n';
 
-/** An AnimationNodeStateMachine kept in a .tres of its own. */
 const STATE_MACHINE = '[gd_resource type="AnimationNodeStateMachine" format=3]\n\n[resource]\n';
 
-/** A plain absolute path inside the project is spelt as the folders list it, as one named through an alias is. */
 export function testAnAbsolutePathInsideTheProjectIsSpeltAsTheDiskSpellsIt(): void {
   const project = tmpDir();
   try {
@@ -1453,16 +1351,11 @@ export function testAnAbsolutePathInsideTheProjectIsSpeltAsTheDiskSpellsIt(): vo
   }
 }
 
-/**
- * A plain absolute path is respelt as the folders list it only where the platform names files in
- * any case. Elsewhere another case is another file, so a folder that is not there keeps the path as given.
- */
 export function testAnAbsolutePathIsRespeltOnlyWhereCaseIsIgnored(): void {
   const project = tmpDir();
   try {
     writeTree(project, { 'project.godot': 'config_version=5\n', 'Real/r.gd': 'extends Node\n' });
     const folderIgnoresCase = existsSync(join(project, 'real'));
-    // Present with exactly this case: the same answer on both branches.
     for (const ignoring of [true, false]) {
       assert.equal(insideProject(project, join(project, 'Real', 'r.gd'), ignoring), 'Real/r.gd');
     }
@@ -1481,7 +1374,6 @@ export function testAnAbsolutePathIsRespeltOnlyWhereCaseIsIgnored(): void {
   }
 }
 
-/** A scene whose AnimationPlayer Player plays the library kept at [library]. */
 function playerOf(library: string): string {
   return (
     `[gd_scene format=3]\n\n[ext_resource type="AnimationLibrary" path="${library}" id="1_lib"]\n\n` +
@@ -1490,11 +1382,6 @@ function playerOf(library: string): string {
   );
 }
 
-/**
- * A file the scene keeps beside it is not saved behind a link out, whether it is an animation
- * library or a navigation mesh, and the scene and the file are left as they were. Behind a link
- * into the project it is saved.
- */
 export async function testAFileBesideTheSceneBehindALinkOutIsNotWritten(): Promise<void> {
   const nav =
     '[gd_scene format=3]\n\n[ext_resource type="NavigationMesh" path="res://shared/mesh.tres" id="1_mesh"]\n\n' +
@@ -1589,7 +1476,6 @@ export async function testAFileBesideTheSceneBehindALinkOutIsNotWritten(): Promi
       assert.equal(get(inside, 'trackIndex'), 0, JSON.stringify(inside));
       assert.ok(at.fileOf('real/anims.tres').includes('tracks/0/path'), at.fileOf('real/anims.tres'));
 
-      // Out through shared and back in through its link to real is inside, and out again is not.
       const back = await at.call('scene_animation', trackOn('res://c.tscn'));
       assert.equal(get(back, 'trackIndex'), 0, JSON.stringify(back));
       assert.ok(at.fileOf('real/anims2.tres').includes('tracks/0/path'), at.fileOf('real/anims2.tres'));
@@ -1606,7 +1492,6 @@ export async function testAFileBesideTheSceneBehindALinkOutIsNotWritten(): Promi
   );
 }
 
-/** With no editor, the headless engine reads a scene and a resource behind a link out, by the path as written. */
 async function aFileBehindALinkIsReadByTheEngine(project: string, outside: string): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -1651,7 +1536,6 @@ async function aFileBehindALinkIsReadByTheEngine(project: string, outside: strin
     const tree = parseTextContent(await call('scene_tree', { scenePath: 'res://shared/s.tscn' }));
     assert.equal(get(tree, 'tree', 'name'), 'S', JSON.stringify(tree));
     if (process.platform === 'win32') {
-      // The disk keeps its own case, and the engine warns of a path opened in another one.
       const cased = parseTextContent(await call('scene_tree', { scenePath: 'res://REAL/level.tscn' }));
       assert.equal(get(cased, 'tree', 'name'), 'L', JSON.stringify(cased));
       assert.equal(get(cased, 'engine_messages'), undefined, JSON.stringify(cased));

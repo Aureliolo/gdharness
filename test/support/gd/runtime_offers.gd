@@ -1,7 +1,4 @@
 extends SceneTree
-## What the runtime offers beside an input or a refusal: the Control a key, action or pad event
-## reached first, and the methods a node has when the one asked for is not among them. Each
-## absence is checked beside the case that fills it.
 
 const GdhInputCommands = preload("res://addons/gdharness_runtime/runtime_input.gd")
 const GdhPad = preload("res://addons/gdharness_runtime/runtime_pad.gd")
@@ -44,7 +41,6 @@ func _run() -> void:
 	quit(1)
 
 
-## A key the focused field keeps from the game, and typing at a focus that is no field.
 func _check_keys_a_field_keeps(input: GdhInputCommands, typing: GdhTyping) -> void:
 	var field: LineEdit = LineEdit.new()
 	root.add_child(field)
@@ -61,8 +57,6 @@ func _check_keys_a_field_keeps(input: GdhInputCommands, typing: GdhTyping) -> vo
 		_fail("a field no longer edited takes nothing and says nothing: %s" % JSON.stringify(again))
 	field.queue_free()
 
-	# A key that frees the focused field with its panel, as Escape closing a dialog does: the
-	# field is read before the key is handed on.
 	var panel: PanelContainer = PanelContainer.new()
 	var named: LineEdit = LineEdit.new()
 	panel.add_child(named)
@@ -117,8 +111,6 @@ func _check_keys_a_field_keeps(input: GdhInputCommands, typing: GdhTyping) -> vo
 	await process_frame
 
 
-## A key or action goes to the focused Control before the game's own handler. The answer names it,
-## and nothing when none has the focus.
 func _check_focus(input: GdhInputCommands) -> void:
 	var button: Button = Button.new()
 	root.add_child(button)
@@ -158,8 +150,6 @@ func _check_focus(input: GdhInputCommands) -> void:
 	button.queue_free()
 
 
-## ui_down on a focused button hands the focus to its neighbour, named under focused_after, and
-## null when nothing is left focused.
 func _check_focus_moves(input: GdhInputCommands) -> void:
 	var upper: Button = Button.new()
 	var lower: Button = Button.new()
@@ -191,8 +181,6 @@ func _check_focus_moves(input: GdhInputCommands) -> void:
 	lower.queue_free()
 
 
-## A stick or dpad goes to the focused Control first too, so the game's _unhandled_input never
-## hears it. The answer names that Control and the actions pressed.
 func _check_pad_focus(host: Node) -> void:
 	var pad: GdhPad = GdhPad.new(host)
 	var list: ItemList = ItemList.new()
@@ -252,8 +240,6 @@ func _check_pad_focus(host: Node) -> void:
 	list.queue_free()
 
 
-## The nearest methods an object has, or the script's own when none is near, never the engine's
-## hundreds.
 func _check_methods_offered(scripted: GdhInputCommands) -> void:
 	var plain: Node = Node.new()
 	var near: String = GdhPaths.with_methods_offered(
@@ -279,7 +265,6 @@ func _check_methods_offered(scripted: GdhInputCommands) -> void:
 	var bare: String = GdhPaths.with_methods_offered("N has no method nobody", plain, "nobody")
 	if bare != "N has no method nobody":
 		_fail("an object with no script and nothing near is refused as it was: %s" % bare)
-	# A property with a setter gives the script a method called @asked_setter, which nobody means.
 	var accessed: GDScript = GDScript.new()
 	accessed.source_code = (
 		"extends Node\nvar asked: int:\n\tset(value):\n\t\tasked = value\n\n\nfunc own() -> void:\n"

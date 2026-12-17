@@ -37,7 +37,6 @@ const RESOURCE_TEMPLATES = [
   },
 ];
 
-/** Counted, since the README states this number and nothing generates it. */
 export const RESOURCE_COUNT = STATIC_RESOURCES.length + RESOURCE_TEMPLATES.length;
 
 type ParsedGodotUri =
@@ -54,10 +53,6 @@ function ensureProjectPath(getProjectPath: () => string | null): string {
   return resolve(projectPath);
 }
 
-/**
- * Only the shape is settled here: a Windows client writes the other separators and `URL` puts a leading
- * slash on the pathname. It is stripped only here, since `resolveWithinProject` refuses anything absolute.
- */
 function uriPathToProjectPath(inputPath: string): string {
   const normalized = inputPath.replace(/\\/g, '/').trim();
   if (normalized.replace(/\//g, '') === '') {
@@ -67,7 +62,6 @@ function uriPathToProjectPath(inputPath: string): string {
   return normalized.replace(/^\/+/, '');
 }
 
-/** Through links, since a read follows them. `resolveWithinProject` refused a link out, so the answer lies inside. */
 function resolveProjectFile(projectPath: string, resourcePath: string): string {
   const contained = resolveWithinProject(projectPath, resourcePath);
   if (!contained.ok) {
@@ -119,10 +113,8 @@ function ensureAllowedExtension(kind: 'scene' | 'script' | 'resource', filePath:
   }
 }
 
-/** The most values one completion answer may carry, which the protocol sets. */
 const COMPLETION_LIMIT = 100;
 
-/** Paths holding what was typed in any case, ranked: path start, then file name start, then the rest. */
 function completeResourcePath(
   uriTemplate: string,
   typed: string,
@@ -143,7 +135,6 @@ function completeResourcePath(
     if (lower.startsWith(wanted)) return 0;
     return (lower.split('/').at(-1) ?? '').startsWith(wanted) ? 1 : 2;
   };
-  // Sorted already, and a stable sort keeps that order within each rank.
   const ordered = matching.toSorted((a, b) => rank(a) - rank(b));
   return {
     values: ordered.slice(0, COMPLETION_LIMIT),
@@ -152,8 +143,6 @@ function completeResourcePath(
   };
 }
 
-// Godot writes dictionaries, arrays and Object(...) values across several lines, so a
-// value is only finished once its brackets balance outside of a string.
 function isValueComplete(value: string): boolean {
   const { depth, inString } = scanValue(value);
   return depth <= 0 && !inString;
@@ -192,13 +181,8 @@ function scanValue(value: string): { depth: number; inString: boolean } {
 
 type IniValue = string | number | boolean | null;
 
-/** Named as Godot's ConfigFile names it, so a `[root]` header opens a section of its own. */
 const TOP_LEVEL = '';
 
-/**
- * Keys, not values, because a line that has gone is sought: Godot drops a key set at its default on
- * the next save, and nothing says the line went.
- */
 export function settingKeys(content: string): Map<string, IniValue> {
   const named = new Map<string, IniValue>();
   for (const [section, entries] of Object.entries(parseProjectGodot(content))) {
@@ -209,15 +193,10 @@ export function settingKeys(content: string): Map<string, IniValue> {
   return named;
 }
 
-/**
- * What an editor saved away between two readings, with each key's value, since the key alone leaves
- * the caller hunting in a file that no longer has the line. One home for restart and open.
- */
 export function settingsDroppedReport(
   before: ReadonlyMap<string, unknown> | null,
   after: ReadonlyMap<string, unknown> | null,
 ): { settingsDropped?: { setting: string; was: unknown }[]; settingsNote?: string } {
-  // Three answers: keys went, none went, and nobody could look. An unreadable file must not read as none went.
   if (before === null || after === null) {
     return {
       settingsNote:
@@ -239,7 +218,6 @@ export function settingsDroppedReport(
 
 export function parseProjectGodot(content: string): Record<string, Record<string, IniValue>> {
   const result: Record<string, Record<string, IniValue>> = emptyRecord();
-  // Held, not looked up again per key, so the value lands in the section the header created.
   let section: Record<string, IniValue> = emptyRecord();
   result[TOP_LEVEL] = section;
 
@@ -257,8 +235,6 @@ export function parseProjectGodot(content: string): Record<string, Record<string
       continue;
     }
 
-    // Whitespace after the line's last character stays until the value is whole, because a string
-    // carried over to the next line holds it.
     const named = splitKeyAndValue((lines[index] ?? '').trimStart());
     if (named === null) {
       continue;
@@ -281,7 +257,6 @@ function completeValue(
   let rawValue = first;
   while (index + 1 < lines.length && !isValueComplete(rawValue)) {
     index += 1;
-    // Inside a string the indentation is content, and between a dictionary's entries it is not.
     const next = lines[index] ?? '';
     const carried = scanValue(rawValue).inString;
     rawValue += `\n${carried ? next : next.trimStart()}`;
@@ -292,7 +267,6 @@ function completeValue(
   return { value: rawValue, last: index };
 }
 
-/** Godot quotes a key holding a space, `=`, `;`, a bracket, a quote or non-ASCII, so a quoted key ends at its closing quote. */
 function splitKeyAndValue(line: string): { key: string; value: string } | null {
   if (line.startsWith('"')) {
     for (let at = 1; at < line.length; at += 1) {
@@ -327,8 +301,6 @@ function parseIniLikeValue(value: string): IniValue {
     return false;
   }
 
-  // Past 2^53, or past what a double holds at all, the number no longer says what was written
-  // and the text is the only faithful copy.
   if (/^-?\d+$/.test(value)) {
     const parsed = Number.parseInt(value, 10);
     return Number.isSafeInteger(parsed) ? parsed : value;
@@ -350,7 +322,6 @@ function parseIniLikeValue(value: string): IniValue {
   return value;
 }
 
-/** What Godot reads a value's escapes as, so a name saved as `Probe \"Q\"` reads as `Probe "Q"`. */
 const STRING_ESCAPES: Readonly<Record<string, string>> = {
   b: '\b',
   t: '\t',
@@ -359,10 +330,6 @@ const STRING_ESCAPES: Readonly<Record<string, string>> = {
   r: '\r',
 };
 
-/**
- * Escapes as Godot's VariantParser reads them: \u takes four hex digits, \U six, any other stands for
- * itself. A malformed \u or a \U past the last code point is left as written.
- */
 function godotStringText(inner: string): string {
   return inner.replace(/\\(u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{6}|[\s\S])/g, (whole, escaped: string) => {
     if (escaped.length > 1) {
@@ -402,7 +369,6 @@ function readResourceText(
 }
 
 export function setupResourceHandlers(server: ProtocolServer, getProjectPath: () => string | null): void {
-  // On the low-level server: the godot:// space is hand-rolled URI templates, not a static list.
   server.setRequestHandler('resources/list', () => ({
     resources: STATIC_RESOURCES,
   }));
@@ -436,8 +402,6 @@ export function setupResourceHandlers(server: ProtocolServer, getProjectPath: ()
         ],
       };
     } catch (error) {
-      // The cause carries the errno and the stack: ENOENT, EACCES and a symlink loop are
-      // otherwise the same sentence by the time they reach the client.
       if (error instanceof Error) {
         throw new Refusal(`Failed to read resource '${uri}': ${error.message}`, { cause: error });
       }

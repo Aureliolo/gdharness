@@ -1,14 +1,8 @@
-/**
- * What a test run had finished when its client stopped waiting, kept in the project for the next
- * run to hand back. A cut call ends the engine, so finished suites would be lost. Kept in the project,
- * not the process, since the client may restart the server first.
- */
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { isRecord, isStringList } from './records.js';
 import { writeWhole, writeWholeAsync } from './whole-file.js';
 
-/** A suite that finished with cases that did not pass, and which ones. */
 interface FailingSuite {
   readonly path: string;
   readonly errors: number;
@@ -34,7 +28,7 @@ export function keepCutTestRun(projectPath: string, run: CutTestRun): void {
     mkdirSync(dirname(path), { recursive: true });
     writeWhole(path, `${JSON.stringify(run, null, 2)}\n`);
   } catch {
-    // A project that cannot be written to keeps nothing, and the call it was for has no reader.
+    // Nothing kept.
   }
 }
 
@@ -44,7 +38,7 @@ export async function keepCutTestRunAsync(projectPath: string, run: CutTestRun):
     mkdirSync(dirname(path), { recursive: true });
     await writeWholeAsync(path, `${JSON.stringify(run, null, 2)}\n`);
   } catch {
-    // A project that cannot be written to keeps nothing, and the call it was for has no reader.
+    // Nothing kept.
   }
 }
 
@@ -73,10 +67,6 @@ function isFailingSuite(value: unknown): value is FailingSuite {
   );
 }
 
-/**
- * The run [param kept] describes, or null when it is not one. A part that is not the shape this
- * writes is left out rather than handed on, since the answer quotes what is here as the run's.
- */
 function cutTestRunOf(kept: unknown): CutTestRun | null {
   if (!isRecord(kept)) {
     return null;

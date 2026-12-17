@@ -30,11 +30,6 @@ import { delay } from '../support/regression/waiting.js';
 import { ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * The exported build editor_run starts is a file inside the project, judged where it really is.
- * A junction leading outside must not pass for the game, as it does the plain containment check,
- * which does not follow links.
- */
 export function testAnExportedBuildIsFoundInsideTheProject(): void {
   const sandbox = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-exported-'));
   const project = join(sandbox, 'project');
@@ -58,8 +53,6 @@ export function testAnExportedBuildIsFoundInsideTheProject(): void {
     };
     assert.match(reason('export/missing.exe'), /^There is no export\/missing\.exe in the project to start/);
     assert.match(reason('export'), /^export is not a file/);
-    // A link inside the project that leads out of it is refused as for any file there, while a path
-    // climbing out of it names a program outside, as its absolute path does.
     assert.match(reason('linked/game.exe'), /leads out of the project through the link res:\/\/linked\//);
     const climbing = exportedBuild(project, '../outside/game.exe');
     assert.equal(climbing.ok && climbing.absolutePath, realpathSync.native(join(outside, 'game.exe')));
@@ -68,11 +61,6 @@ export function testAnExportedBuildIsFoundInsideTheProject(): void {
   }
 }
 
-/**
- * A project is judged as a project wherever it is opened from, and a link inside it that leads out
- * is refused however the program is spelt: the volume path of the project starts its export, and a
- * link to a share is answered as a link out of the project. Needs the right to make links.
- */
 function projectsAreJudgedWhereTheyAreOpened(at: {
   project: string;
   builds: string;
@@ -98,21 +86,16 @@ function projectsAreJudgedWhereTheyAreOpened(at: {
   }
 }
 
-/** How a Windows path is judged by its spelling alone. */
 function windowsProgramPathsAreJudged(at: { project: string; builds: string; there: string }): void {
   const { project, builds, there } = at;
   const reason = (candidate: string, folder = project): string => {
     const judged = exportedBuild(folder, candidate);
     return judged.ok ? `accepted ${judged.absolutePath}` : judged.reason;
   };
-  // A rooted path with no drive is the project's when it lands inside it, and is refused with the
-  // project's own suggestion when it does not, never looked up on the server's current drive.
   const rooted = reason('/export/game.exe');
   assert.match(rooted, /^Path '\/export\/game\.exe' is absolute and outside the project/, rooted);
   assert.match(rooted, /such as 'export\/game\.exe'/, rooted);
   assert.match(reason('\\export\\game.exe'), /such as 'export\/game\.exe'/);
-  // A path with no drive resolves on the drive of the working directory, so this runs from the
-  // project's own drive.
   const startedIn = process.cwd();
   process.chdir(project);
   try {
@@ -155,11 +138,6 @@ function windowsProgramPathsAreJudged(at: { project: string; builds: string; the
   projectsAreJudgedWhereTheyAreOpened({ project, builds, onShare });
 }
 
-/**
- * An executable names a program to run, so one kept outside the project is taken, as one inside is.
- * A path that is not there, a folder and a file the platform cannot run are refused by what is
- * wrong with them, never by the rule for files inside the project.
- */
 export function testAnExecutableOutsideTheProjectIsJudgedAsAProgram(): void {
   const sandbox = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-exported-outside-'));
   const project = join(sandbox, 'project');
@@ -196,15 +174,11 @@ export function testAnExecutableOutsideTheProjectIsJudgedAsAProgram(): void {
     for (const refused of [missing, folder]) {
       assert.doesNotMatch(refused, /outside the project/, refused);
     }
-    // Any existing file is a build to start, inside the project or outside it: whether it can run
-    // is the start's to report.
     const notes = exportedBuild(project, join(builds, 'notes.txt'));
     assert.equal(notes.ok && notes.absolutePath, realpathSync.native(join(builds, 'notes.txt')));
     const climbing = exportedBuild(project, `../builds/${program}`);
     assert.equal(climbing.ok && climbing.absolutePath, real, JSON.stringify(climbing));
     assert.match(reason('../builds/missing'), /^There is no file at .*builds[\\/]missing to start/);
-    // Each guard of "outside": a res:// path is the project's even when it climbs, and the project's
-    // own directory and its named streams are answered as the project answers them.
     assert.match(
       reason('res://../../builds/game.exe'),
       /^Path 'res:\/\/\.\.\/\.\.\/builds\/game\.exe' resolves outside/,
@@ -212,7 +186,6 @@ export function testAnExecutableOutsideTheProjectIsJudgedAsAProgram(): void {
     assert.match(reason('.'), /is the project directory itself/);
     assert.equal(exportedBuild(project, join(project, 'export', `${program}.bin`)).ok, true);
     assert.match(reason(`${join(project, 'export', program)}:inner.exe`), /contains ':'/);
-    // Only the refusal for lying outside is lifted. Every other one keeps the project's text and cause.
     for (const spelling of [
       'uid://abc',
       'user://save.dat',
@@ -232,11 +205,9 @@ export function testAnExecutableOutsideTheProjectIsJudgedAsAProgram(): void {
       assert.equal(reason(spelling), refusal.reason, spelling);
     }
     if (process.platform === 'win32') {
-      // Windows opens a colon a ".." step cancels as the folder it leaves, so it names no stream.
       const cancelled = exportedBuild(project, `${builds}\\x:y\\..\\${program}`);
       assert.equal(cancelled.ok && cancelled.absolutePath, real, JSON.stringify(cancelled));
     } else {
-      // A colon is an ordinary character elsewhere, and a backslash is part of a relative name.
       mkdirSync(join(builds, 'night:ly'));
       writeFileSync(join(builds, 'night:ly', program), 'a build', { mode: 0o755 });
       const colonDir = exportedBuild(project, join(builds, 'night:ly', program));
@@ -259,10 +230,6 @@ export function testAnExecutableOutsideTheProjectIsJudgedAsAProgram(): void {
   }
 }
 
-/**
- * An exported build kept in a folder beside the project is started and stopped as one inside it is.
- * It is a copy of Node, which starts no window and writes where it is told.
- */
 export async function testAnExportedBuildOutsideTheProjectIsStarted(): Promise<void> {
   const node = spawnSyncHidden('node', ['-p', 'process.execPath'], { encoding: 'utf8' });
   const nodePath = node.status === 0 ? node.stdout.trim() : '';
@@ -321,26 +288,15 @@ export async function testAnExportedBuildOutsideTheProjectIsStarted(): Promise<v
   }
 }
 
-/**
- * A build kept outside the project, started by a server that has since gone, is still its run to the
- * server that took the project over: it reads as running, and a stop ends it. An export runs with no
- * `--path`, so the run is told by its absolute path and its start, not by the project.
- */
 export async function testAnOutsideBuildStartedByAnEarlierServerIsStoppedByTheNext(): Promise<void> {
   await anOutsideBuildAcrossAReconnect('next');
 }
 
-/**
- * The same with the keeper gone too, so the stop has only the process to go on: it ends the build by
- * signal, once the run's note, its absolute path and its start show the process to be the build.
- * Asked of the server that started it as well, whose own record of the run says the same.
- */
 export async function testAnOutsideBuildWhoseKeeperIsGoneIsStoppedBySignal(): Promise<void> {
   await anOutsideBuildAcrossAReconnect('keeperGone');
   await anOutsideBuildAcrossAReconnect('sameServer');
 }
 
-/** Starts an outside build from one server and stops it through the next or the same, with or without its keeper. */
 async function anOutsideBuildAcrossAReconnect(mode: 'next' | 'keeperGone' | 'sameServer'): Promise<void> {
   const node = spawnSyncHidden('node', ['-p', 'process.execPath'], { encoding: 'utf8' });
   const nodePath = node.status === 0 ? node.stdout.trim() : '';
@@ -426,10 +382,6 @@ async function anOutsideBuildAcrossAReconnect(mode: 'next' | 'keeperGone' | 'sam
   }
 }
 
-/**
- * A build inside the project starts on a machine where no process can be asked about its path:
- * PowerShell is not on the server's PATH, and nothing is spawned to judge the path.
- */
 export async function testAnExportedBuildInsideTheProjectStartsWithNoPowerShell(): Promise<void> {
   const node = spawnSyncHidden('node', ['-p', 'process.execPath'], { encoding: 'utf8' });
   const nodePath = node.status === 0 ? node.stdout.trim() : '';
@@ -492,11 +444,6 @@ export async function testAnExportedBuildInsideTheProjectStartsWithNoPowerShell(
   }
 }
 
-/**
- * An exported build is started on its own, with no project, Godot or debugger, and stopped.
- * The build is Node running a script, so no template is needed. It would refuse --remote-debug and
- * never write, which shows none was given. The project names no main scene, as a project run needs.
- */
 export async function testAnExportedBuildIsStartedAndStopped(): Promise<void> {
   const node = spawnSyncHidden('node', ['-p', 'process.execPath'], { encoding: 'utf8' });
   const nodePath = node.status === 0 ? node.stdout.trim() : '';
@@ -508,8 +455,6 @@ export async function testAnExportedBuildIsStartedAndStopped(): Promise<void> {
   const runtimeDir = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-exported-run-rt-'));
   const saves = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-exported-run-saves-'));
   const build = process.platform === 'win32' ? 'export/game.exe' : 'export/game';
-  // Named after the build, so the process the script becomes still names it on its command line, as
-  // a real export does and as the check before a stop signals it asks.
   const script = join(project, 'export', 'game-stand-in.js');
   const said = join(project, 'export', 'said.json');
   writeFileSync(
@@ -517,9 +462,7 @@ export async function testAnExportedBuildIsStartedAndStopped(): Promise<void> {
     'config_version=5\n\n[application]\nconfig/name="Exported"\n',
   );
   mkdirSync(join(project, 'export'));
-  // A real executable on Windows, which starts no script. Elsewhere a script handing on to Node,
-  // since a copy of Node was no build: Homebrew's finds its library beside where it was installed,
-  // and the copy on macOS exited at once without a word.
+  // A copy of Node is no build off Windows: Homebrew's finds its library beside its install and the macOS copy exits at once.
   if (process.platform === 'win32') {
     cpSync(nodePath, join(project, ...build.split('/')));
   } else {
@@ -532,7 +475,6 @@ export async function testAnExportedBuildIsStartedAndStopped(): Promise<void> {
     "const { renameSync, writeFileSync } = require('node:fs');\n" +
       'const [, , saves, out] = process.argv;\n' +
       'const holding = Object.entries(process.env).filter(([, value]) => value.includes(saves)).map(([name]) => name);\n' +
-      // Renamed into place, as the wait below is for the file and it exists before its content.
       "writeFileSync(out + '.part', JSON.stringify({ argv: process.argv.slice(2), holding }));\n" +
       "renameSync(out + '.part', out);\n" +
       'setInterval(() => {}, 1000);\n',
@@ -563,9 +505,6 @@ export async function testAnExportedBuildIsStartedAndStopped(): Promise<void> {
       /^An exported build is started without the debugger, because a release build quits on --remote-debug\. A profile needs the debugger/,
     );
 
-    // Silent unless asked otherwise, as every run is: the engine flag goes before the build's own
-    // arguments. The stand-in is Node, which refuses the flag, so the build that has to run below is
-    // given sound instead.
     const silentStart = parseTextContent(
       await call({
         op: 'start',
@@ -574,7 +513,7 @@ export async function testAnExportedBuildIsStartedAndStopped(): Promise<void> {
         args: [script, saves, `${said}.silent`],
       }),
     );
-    // On Windows a window goes on the hidden desktop, which has no refresh for vsync to wait on.
+    // On Windows the window goes on the hidden desktop, which has no refresh for vsync to wait on.
     assert.deepEqual(
       get(silentStart, 'arguments'),
       [
@@ -592,7 +531,6 @@ export async function testAnExportedBuildIsStartedAndStopped(): Promise<void> {
     );
     await call({ op: 'stop' });
 
-    // Visible as well, so nothing goes before the build's own arguments on Windows either.
     const answered = await call({
       op: 'start',
       executable: build,
@@ -647,10 +585,6 @@ export async function testAnExportedBuildIsStartedAndStopped(): Promise<void> {
   }
 }
 
-/**
- * An export that could not copy an extension library says which and why, for one and for two.
- * The open editor's copies of the libraries are the usual cause.
- */
 export function testAnExportThatCouldNotCopyALibrarySaysSo(): void {
   const ran = (...libraries: string[]): unknown => {
     const log = new GameLog();
@@ -664,7 +598,6 @@ export function testAnExportThatCouldNotCopyALibrarySaysSo(): void {
       null,
       null,
     );
-    // An export that wrote nothing says so in prose first and gives its verdict after.
     return JSON.parse(String(answer.content.at(-1)?.text)) as unknown;
   };
   const one = ran('D:/game/bin/game.dll');
@@ -689,11 +622,6 @@ export function testAnExportThatCouldNotCopyALibrarySaysSo(): void {
   assert.equal(get(none, 'errors'), 0, JSON.stringify(none));
 }
 
-/**
- * Before an engine runs as the editor, each Windows library's ~ copy is moved aside and what is
- * named after it is swept, for the libraries the project's extensions list and no others.
- * A Linux library and a dependency are left alone, and nothing is touched when asked as Linux.
- */
 export function testLibraryCopiesAreMovedAsideAndSwept(): void {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-library-copies-'));
   try {
@@ -759,11 +687,6 @@ export function testLibraryCopiesAreMovedAsideAndSwept(): void {
   }
 }
 
-/**
- * A copy an engine has loaded is moved aside, kept while it is held, and swept once it is not.
- * The open editor's copy is a mapped image, which Windows lets be renamed and not deleted, so a child
- * loads it with LoadLibrary as the engine does. Still there while held shows the hold was real.
- */
 export async function testAHeldLibraryCopyIsSetAsideAndSweptLater(): Promise<void> {
   if (process.platform !== 'win32') {
     console.log(
@@ -837,11 +760,6 @@ export async function testAHeldLibraryCopyIsSetAsideAndSweptLater(): Promise<voi
   }
 }
 
-/**
- * The note on a scan still running names what started and where its complaints are.
- * A headless operation's answer must not carry the game's note, which sends the caller to editor_output.
- * The engine's own complaints are in the answer under engine_messages.
- */
 export function testTheScanNoteNamesWhatStarted(): void {
   const running = { waitedMs: 30_000, stillScanning: true };
   const game = scanWaitAnswer(running).scanNote ?? '';

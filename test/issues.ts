@@ -1,8 +1,3 @@
-/**
- * What the harness says when the answer is "tell the maintainer": the defect report for a call that fell through every modelled failure,
- * and the invitation to name a missing tool. Asserted: what the agent is told about retrying, that filing is left to the user, and that the link opens.
- */
-
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -24,20 +19,16 @@ import { asObject } from './support/json.js';
 
 const report = defectReport('editor_scene op=open', new TypeError('Cannot read properties of undefined'));
 
-// Version and platform: the first question on any bug, which an agent cannot answer from a message alone.
 assert.match(report, /editor_scene op=open/, 'the report should say which call failed');
 assert.match(report, /Cannot read properties of undefined/, 'the report should carry the error');
 assert.match(report, new RegExp(`gdharness ${pkg.version.replaceAll('.', '\\.')}`), 'and the version');
 assert.match(report, new RegExp(process.platform), 'and the platform it happened on');
 
-// The two sentences that decide what the agent does: without the first it loops or walks away, without the second it files unasked.
 assert.match(report, /Send the call once more before anything else/, 'a first sighting is worth a retry');
 assert.match(report, /Do not open an issue on your own initiative/, 'and hand the decision over');
 assert.match(report, /ask whether you may report it/, 'by asking the user first');
 assert.match(report, /no way to open an issue yourself/, 'with the case where it cannot file at all');
 
-// Retry advice depends on how often the report was already said, since the two states behind an unmodelled failure need opposite advice.
-// Both branches are asserted for what they offer, so a new wording that says nothing about retrying fails.
 const twice = defectReport('editor_scene op=open', new Error('EBUSY: locked'), { seenBefore: 1 });
 assert.match(twice, /Sending the call again will not change it/, 'a repeat says the retry is spent');
 assert.match(twice, /this exact failure once in this session already/, 'and counts what it has seen');
@@ -48,7 +39,6 @@ assert.match(
   'and counts more than one as a number rather than as "once"',
 );
 
-// The counting as the server calls it, since the catch-all it comes from only runs when something is already wrong.
 const seen = new DefectsSeen();
 assert.equal(seen.before('editor_scene op=open', 'EBUSY: locked'), 0, 'the first sighting is the first');
 assert.equal(seen.before('editor_scene op=open', 'EBUSY: locked'), 1, 'and the second knows about it');
@@ -69,7 +59,6 @@ assert.equal(
   'and a fresh server has seen nothing, which is what makes this per session',
 );
 
-// The engine's version is a template field the server knows once the engine was asked. Unpassed, it read "not known".
 assert.match(
   defectReport('editor_scene op=open', new Error('EBUSY: locked'), { godotVersion: '4.7.2.stable' }),
   /Godot +4\.7\.2\.stable/,
@@ -77,14 +66,12 @@ assert.match(
 );
 assert.match(report, /Godot +not known at the point this failed/, 'and an unknown one says so');
 
-// A failure the program anticipates arriving as one it does not is a misclassification that sends callers after a bug that is not there.
 assert.match(
   report,
   /Report it even when the cause was the project, the environment or the call, and say so/,
   'a misfiled failure should invite its own report',
 );
 
-// A link that does not open is worse than no link: the agent hands it over and the user is stuck.
 const link = /(https:\/\/github\.com\/\S+)/.exec(report)?.[1];
 assert.ok(link !== undefined, 'the report should carry a link');
 const url = new URL(link);
@@ -104,8 +91,6 @@ assert.match(
   'the title should name the signature and the call',
 );
 
-// A report goes into a public tracker, so the folders above the project are written as <project>
-// and the home folder as ~, while the files inside it stay named.
 const machine = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-report-'));
 try {
   const project = join(machine, 'checkout', 'secret-game');
@@ -147,8 +132,6 @@ try {
   rmSync(machine, { recursive: true, force: true });
 }
 
-// The signature is a dedupe aid: the same defect from two machines has to arrive as one. Paths
-// and numbers are what differ between those machines, so they are what it must not see.
 const windows = defectSignature('editor_scene op=open', 'ENOENT: C:\\Users\\ana\\game\\main.tscn line 42');
 const linux = defectSignature('editor_scene op=open', 'ENOENT: /home/bo/game/main.tscn line 7');
 assert.equal(windows, linux, 'one defect on two machines should sign the same');
@@ -164,15 +147,12 @@ assert.notEqual(
   'the same message from two calls should not sign the same',
 );
 
-// The feedback block rides on an ordinary answer, so it has to parse as one more field rather
-// than as prose a reader has to guess the shape of.
 const notice: unknown = JSON.parse(feedbackNotice(250));
 assert.ok(
   typeof notice === 'object' && notice !== null && 'gdharness_feedback' in notice,
   'the feedback notice should be a JSON block under one named key',
 );
 const feedback = asObject(notice.gdharness_feedback, 'the feedback block');
-// Why it is on this answer at all, since on a plain success it read as something the call caused.
 assert.match(
   String(feedback['why_here']),
   /once every 250 answers, whatever the call was\. It is not about the answer it comes with/,
@@ -196,7 +176,6 @@ assert.match(
   'and say what does not count as a gap, since everything else here invites reporting',
 );
 
-// An anticipated failure must carry its type, or the boundary in server.ts reads it as unmodelled and answers a misconfigured environment with a bug report.
 process.env['GDHARNESS_TEST_PORT'] = 'banana';
 assert.throws(
   () => portFromEnv('GDHARNESS_TEST_PORT', 6005),
@@ -206,7 +185,6 @@ assert.throws(
 delete process.env['GDHARNESS_TEST_PORT'];
 assert.ok(new Refusal('x') instanceof Error, 'a refusal is still an Error wherever one is caught');
 
-// The same at the command line, where a class draws it: a mistyped command is the caller's and gets no bug report.
 const mistyped = spawnSyncHidden(process.execPath, ['src/cli.ts', 'nonsense-command'], {
   cwd: join(import.meta.dirname, '..'),
 });
@@ -219,8 +197,6 @@ const nearly = spawnSyncHidden(process.execPath, ['src/cli.ts', 'doctr'], {
 }).stderr.toString();
 assert.match(nearly, /Unknown command: doctr\. Did you mean doctor\? Run gdharness help\./, nearly);
 
-// A full disk is the machine's state with a known fix. Shaped as Node's fs errors are, with the
-// code and the path the write failed on.
 const log = join(tmpdir(), 'run', 'engine.log');
 const noRoom = (code: string, path?: string): Error =>
   Object.assign(new Error(`${code}: no space left on device, rename '${log}' -> '${log}.whole'`), {

@@ -10,11 +10,6 @@ import { FAKE_EDITOR_PID, withAPlayingEditor } from '../support/regression/playi
 import { resolveGodotPath } from '../support/regression/scene-projects.js';
 import { delay } from '../support/regression/waiting.js';
 
-/**
- * A find by className reaches the nodes whose script extends that class, at any distance, the way a
- * typed `is` reads it. Under the engine, since the matching is the addon's. The scripts extend by
- * path so the fixture does not need the class cache an editor would have written.
- */
 export async function testAFindByClassReachesWhatExtendsIt(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -101,11 +96,6 @@ export async function testAFindByClassReachesWhatExtendsIt(): Promise<void> {
   );
 }
 
-/**
- * A line break written as a backslash and an n finds a label with the break in it, and the same
- * words on a `runtime_wait until` are met. Nothing on a screen says a backslash and an n, so the
- * two characters mean the break. Under the engine, since the matching is the addon's.
- */
 export async function testAWrittenLineBreakMatchesATwoLineLabel(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -143,7 +133,6 @@ export async function testAWrittenLineBreakMatchesATwoLineLabel(): Promise<void>
           parseTextContent(
             await server.request('tools/call', { name, arguments: args }, ENGINE_CALL_TIMEOUT_MS),
           );
-        // The two characters, which is what a caller writing the break one escape short sends.
         const written = await call('runtime_inspect', { op: 'find', says: 'GLOW\\nshines 3' });
         assert.equal(
           asArray(get(written, 'nodes'))
@@ -152,7 +141,6 @@ export async function testAWrittenLineBreakMatchesATwoLineLabel(): Promise<void>
           '/root/Main/Glow',
           `the break written as two characters finds the two-line button: ${JSON.stringify(written)}`,
         );
-        // And the break itself, which the two characters are read as.
         const broken = await call('runtime_inspect', { op: 'find', says: 'GLOW\nshines 3' });
         assert.equal(
           asArray(get(broken, 'nodes'))
@@ -168,14 +156,12 @@ export async function testAWrittenLineBreakMatchesATwoLineLabel(): Promise<void>
           timeoutMs: 2_000,
         });
         assert.equal(get(waited, 'met'), true, `a wait on the same words is met: ${JSON.stringify(waited)}`);
-        // The skill waits for words with no node named. With none, the whole game is searched.
         const anywhere = await call('runtime_wait', {
           op: 'until',
           says: 'glow\\nSHINES',
           timeoutMs: 2_000,
         });
         assert.equal(get(anywhere, 'met'), true, `and with no nodePath at all: ${JSON.stringify(anywhere)}`);
-        // A property still needs its node, since it belongs to one.
         const unnamed = textOf(
           await server.request(
             'tools/call',
@@ -206,11 +192,6 @@ export async function testAWrittenLineBreakMatchesATwoLineLabel(): Promise<void>
   );
 }
 
-/**
- * A word drawn with outline and glow copies is one sign: every match stays listed and each copy names
- * its label, while `text` reads the word once. A copy of a copy names the outermost, and a copy
- * whose original is out of view is read. `rect` on a Node2D answers the extent it covers.
- */
 export async function testALayeredWordIsOneSignAndAShapeHasExtent(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -247,7 +228,6 @@ export async function testALayeredWordIsOneSignAndAShapeHasExtent(): Promise<voi
           label('Deep', 'Again/Help', 'Zurück', 0, 0) +
           label('Away', '.', 'Weiter', -3000, 200) +
           label('Peek', 'Away', 'Weiter', 3010, 0) +
-          // A page named for a screen reader by the title its heading draws, which it does not draw.
           '[node name="Page" type="Control" parent="."]\noffset_left = 10.0\noffset_top = 300.0\n' +
           'offset_right = 400.0\noffset_bottom = 400.0\naccessibility_name = "Titel"\n\n' +
           label('Title', 'Page', 'Titel', 0, 0) +
@@ -373,11 +353,6 @@ export async function testALayeredWordIsOneSignAndAShapeHasExtent(): Promise<voi
   );
 }
 
-/**
- * What a game the editor plays reports reaches editor_output and the transcript, since a `push_error`
- * there reaches neither otherwise. A real engine stands in, started on `play_scene` with the editor's
- * mark. One error and one warning at boot, and an error raised later through a runtime call.
- */
 export async function testAPlayedGamesReportsReachTheOutput(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -446,8 +421,6 @@ export async function testAPlayedGamesReportsReachTheOutput(): Promise<void> {
         asArray(get(answer, 'entries')).map(
           (entry) => `${text(get(entry, 'severity'))}: ${text(get(entry, 'text'))}`,
         );
-      // The boot's error and warning, with the engine's own `at:` line. Given a moment to arrive, since
-      // the two are written as two lines a frame after the announcement and an instant read misses them.
       const deadline = Date.now() + 10_000;
       let first = await output({});
       while (
@@ -487,8 +460,6 @@ export async function testAPlayedGamesReportsReachTheOutput(): Promise<void> {
         "and the transcript carries the report in the engine's own line",
       );
 
-      // An error raised later, through a runtime call, is in the next read and nothing is read
-      // twice.
       const refused = parseTextContent(
         await server.request(
           'tools/call',
@@ -521,20 +492,13 @@ export async function testAPlayedGamesReportsReachTheOutput(): Promise<void> {
   );
 }
 
-/** What a read-path regression asks of the played game, and how it reads the run's verdict. */
 interface ReadingGame {
   readonly ask: (name: string, args: Record<string, unknown>) => Promise<string>;
-  /** The errors the run counts, once the report has settled: none, or at least [param expected]. */
   readonly counted: (expected?: number) => Promise<{ errors: number; clean: unknown }>;
   readonly stderr: () => string;
-  /** The run's error output as it stands, without waiting for it to settle. */
   readonly errorOutput: () => Promise<unknown>;
 }
 
-/**
- * A headless game with three labels under `Rows`: `When` and `Pad` have no children, `Who` has one,
- * `Kid`. Its method `fail` raises an error of the game's own.
- */
 async function withAReadingGame(skipped: string, body: (game: ReadingGame) => Promise<void>): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -708,16 +672,11 @@ async function withAReadingGame(skipped: string, body: (game: ReadingGame) => Pr
   );
 }
 
-/** The nodes of a find answer by name, with what each says of the property asked. */
 function foundByName(answer: string): Map<string, unknown> {
   const parsed: unknown = JSON.parse(answer);
   return new Map(asArray(get(parsed, 'nodes')).map((node) => [text(get(node, 'name')), node]));
 }
 
-/**
- * A find whose `property` path takes an index step past a node's children says the step is not
- * there, and the engine is never asked, so its out-of-bounds error never reaches the game's log.
- */
 export async function testAFindIndexStepPastTheChildrenIsNotThere(): Promise<void> {
   await withAReadingGame('find index step regression', async ({ ask, counted }) => {
     const found = foundByName(
@@ -746,10 +705,6 @@ export async function testAFindIndexStepPastTheChildrenIsNotThere(): Promise<voi
   });
 }
 
-/**
- * A find whose path takes a step that makes the engine report an error carries that error in the
- * match's answer, and the run stays clean.
- */
 export async function testAFindStepThatErrorsReturnsTheErrorAndStaysClean(): Promise<void> {
   await withAReadingGame('find erroring step regression', async ({ ask, counted }) => {
     const found = foundByName(
@@ -773,10 +728,6 @@ export async function testAFindStepThatErrorsReturnsTheErrorAndStaysClean(): Pro
   });
 }
 
-/**
- * Every op that walks a `property` path says what a step made the engine report, or that the step
- * is not there, and leaves nothing in the game's log.
- */
 export async function testEveryPathOpSaysWhatAReadStepReported(): Promise<void> {
   await withAReadingGame('path op regression', async ({ ask, counted }) => {
     const label = '/root/Main/Rows/When';
@@ -820,11 +771,6 @@ export async function testEveryPathOpSaysWhatAReadStepReported(): Promise<void> 
   });
 }
 
-/**
- * A path given as a call's argument takes the same steps a property path does. An index past the
- * children is refused as not there, and an engine error a step makes comes back in the refusal and
- * stays out of the run's errors.
- */
 export async function testACallArgumentPathSaysWhatItsStepsReported(): Promise<void> {
   await withAReadingGame('call argument path regression', async ({ ask, counted }) => {
     const take = (path: string): Promise<string> =>
@@ -842,10 +788,6 @@ export async function testACallArgumentPathSaysWhatItsStepsReported(): Promise<v
   });
 }
 
-/**
- * A path given as the value of a write to an object slot takes the same steps a property path
- * does, with the same answers.
- */
 export async function testAnObjectTargetPathSaysWhatItsStepsReported(): Promise<void> {
   await withAReadingGame('object target path regression', async ({ ask, counted }) => {
     const hold = (path: string): Promise<string> =>
@@ -863,7 +805,6 @@ export async function testAnObjectTargetPathSaysWhatItsStepsReported(): Promise<
   });
 }
 
-/** A second argument of get_child that is not a bool is the engine's to read, not the addon's fault. */
 export async function testAChildStepWithAnOddSecondArgumentRaisesNoScriptError(): Promise<void> {
   await withAReadingGame('child step argument regression', async ({ ask, counted }) => {
     const who = '/root/Main/Rows/Who';
@@ -906,7 +847,6 @@ export async function testAWaitOnAChildStepWaitsForTheChild(): Promise<void> {
   });
 }
 
-/** Every refusal after a successful walk carries the errors the walk's steps made. */
 export async function testARefusalAfterAWalkCarriesTheWalksErrors(): Promise<void> {
   await withAReadingGame('refusal after walk regression', async ({ ask, counted }) => {
     const game = '/root/Main';
@@ -952,7 +892,6 @@ export async function testARefusalAfterAWalkCarriesTheWalksErrors(): Promise<voi
   });
 }
 
-/** Two paths in one request each keep the errors their steps made. */
 export async function testTwoPathsInOneRequestKeepBothSetsOfErrors(): Promise<void> {
   await withAReadingGame('two paths regression', async ({ ask, counted }) => {
     const first = '/root/Main:noisy()';
@@ -976,11 +915,6 @@ export async function testTwoPathsInOneRequestKeepBothSetsOfErrors(): Promise<vo
   });
 }
 
-/**
- * What a call left pending says about where the time went: its late answer and when it came, and how
- * many error lines the run held at the timeout. Only `pending: true` keeps the poll going. Words in
- * place of JSON are a refusal or a lost game, which no later poll changes.
- */
 async function saidOfAPendingCall(
   { ask, stderr, errorOutput }: ReadingGame,
   sentAt: number,
@@ -994,7 +928,7 @@ async function saidOfAPendingCall(
     try {
       pending = get(JSON.parse(late), 'pending') === true;
     } catch {
-      // Words in place of JSON end the poll.
+      // already gone
     }
     if (!pending) {
       cameAfter = `came after ${Date.now() - sentAt} ms: ${late.slice(0, 300)}`;
@@ -1005,13 +939,8 @@ async function saidOfAPendingCall(
   return `the late answer ${cameAfter}. The run held ${steps} 'noisy step' lines at the timeout. Server stderr tail:\n${stderr().slice(-2000)}`;
 }
 
-/**
- * How long a step that raises 25 errors is given. An error costs about 0.1 ms in the engine, and the
- * call and the read took under 300 ms locally on Windows. Five seconds is about 17 times the slowest.
- */
 const NOISY_STEP_MS = 5000;
 
-/** The answer of a step given [param NOISY_STEP_MS], or the error saying where its time went. */
 async function noisyAnswer(game: ReadingGame, said: string, sentAt: number, what: string): Promise<unknown> {
   let answer: unknown;
   try {
@@ -1026,7 +955,6 @@ async function noisyAnswer(game: ReadingGame, said: string, sentAt: number, what
   return answer;
 }
 
-/** The errors of the call itself come first, and a cut counts what it leaves out. */
 export async function testWalkErrorsDoNotPushOutTheCallsOwn(): Promise<void> {
   await withAReadingGame('walk error cut regression', async (game) => {
     const { ask } = game;
@@ -1055,7 +983,6 @@ export async function testWalkErrorsDoNotPushOutTheCallsOwn(): Promise<void> {
   });
 }
 
-/** The errors of reading a call's result with `properties` come back in the call's answer. */
 export async function testAResultReadWithPropertiesReportsItsStepErrors(): Promise<void> {
   await withAReadingGame('result properties regression', async ({ ask, counted }) => {
     const answer: unknown = JSON.parse(
@@ -1072,10 +999,6 @@ export async function testAResultReadWithPropertiesReportsItsStepErrors(): Promi
   });
 }
 
-/**
- * A tree read with named properties puts the errors a node's property steps made on that node, and
- * on no other node.
- */
 export async function testATreeReadPutsAPropertyStepsErrorsOnItsNode(): Promise<void> {
   await withAReadingGame('tree property errors regression', async ({ ask, counted }) => {
     const answer: unknown = JSON.parse(
@@ -1101,7 +1024,6 @@ export async function testATreeReadPutsAPropertyStepsErrorsOnItsNode(): Promise<
   });
 }
 
-/** A call on a list or a map that is refused still carries the errors of the path's steps. */
 export async function testAListCallRefusalCarriesTheStepErrors(): Promise<void> {
   await withAReadingGame('list call refusal regression', async ({ ask, counted }) => {
     for (const [method, args] of [
@@ -1116,7 +1038,6 @@ export async function testAListCallRefusalCarriesTheStepErrors(): Promise<void> 
   });
 }
 
-/** A wait keeps the errors of every look it took, not only the last. */
 export async function testAWaitKeepsTheErrorsOfEveryLook(): Promise<void> {
   await withAReadingGame('wait looks regression', async ({ ask, counted }) => {
     for (const args of [{ compare: '>=', value: 5 }, { value: 5 }]) {
@@ -1135,7 +1056,6 @@ export async function testAWaitKeepsTheErrorsOfEveryLook(): Promise<void> {
   });
 }
 
-/** A watch pushed out by newer ones stops reading, so its errors are not marked and shown nowhere. */
 export async function testAnEvictedWatchStopsReading(): Promise<void> {
   await withAReadingGame('evicted watch regression', async ({ ask }) => {
     const readCount = async (): Promise<unknown> =>
@@ -1156,15 +1076,8 @@ export async function testAnEvictedWatchStopsReading(): Promise<void> {
   });
 }
 
-/**
- * Requests that overlap in the game each answer with their own errors. A wait on a getter that
- * errors is in flight while an awaiting call that reads its result, a find and a property read
- * each make errors of their own.
- */
 export async function testOverlappingRequestsKeepTheirOwnErrors(): Promise<void> {
   await withAReadingGame('overlap regression', async ({ ask, counted }) => {
-    // The order matters: the call awaits, so a request that starts after it and is still waiting
-    // when the call resumes is the one the game last bound.
     const waiting = ask('runtime_wait', {
       op: 'until',
       nodePath: '/root/Main',
@@ -1218,11 +1131,6 @@ export async function testOverlappingRequestsKeepTheirOwnErrors(): Promise<void>
   });
 }
 
-/**
- * Two awaiting calls that a read's step resumes, inside that read, each keep their own errors, and
- * the read keeps its own. Each call's end must restore the collector bound when it began, and the
- * read's listener must not hear what the calls' own reads raised.
- */
 export async function testCallsEndedInsideAReadKeepTheirOwnErrors(): Promise<void> {
   await withAReadingGame('ended inside a read regression', async ({ ask, counted }) => {
     const first = ask('runtime_invoke', {
@@ -1258,7 +1166,6 @@ export async function testCallsEndedInsideAReadKeepTheirOwnErrors(): Promise<voi
   });
 }
 
-/** A property watch reports the errors its readings made when its recording is collected. */
 export async function testAPropertyWatchReportsItsReadingsErrors(): Promise<void> {
   await withAReadingGame('watch errors regression', async ({ ask, counted }) => {
     await ask('runtime_invoke', { op: 'call', nodePath: '/root/Main', method: 'reset_flaky' });
@@ -1273,7 +1180,6 @@ export async function testAPropertyWatchReportsItsReadingsErrors(): Promise<void
   });
 }
 
-/** A property step whose getter errors is reported in the answer and kept out of the verdict. */
 export async function testAPropertyStepWhoseGetterErrorsIsReported(): Promise<void> {
   await withAReadingGame('getter step regression', async ({ ask, counted }) => {
     const answer: unknown = JSON.parse(
@@ -1286,7 +1192,6 @@ export async function testAPropertyStepWhoseGetterErrorsIsReported(): Promise<vo
   });
 }
 
-/** An error the game makes on its own while reads run still counts against the run. */
 export async function testAGamesOwnErrorStillCountsBesideReads(): Promise<void> {
   await withAReadingGame('own error regression', async ({ ask, counted }) => {
     await ask('runtime_inspect', {

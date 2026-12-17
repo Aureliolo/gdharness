@@ -1,11 +1,6 @@
 extends RefCounted
-## Input handed to the running game as if a player had given it: actions, keys, the mouse, and a
-## whole click on a Control or a 3D node found by path. Typing and menu choices are in
-## runtime_typing.gd.
 
 const GdhValues = preload("runtime_values.gd")
-## Where a 3D node is drawn, asked of the query module so the place a click aims at and the place a
-## rect reports are the same by construction.
 const GdhQueries = preload("runtime_queries.gd")
 const GdhRead = preload("reading.gd")
 const GdhHover = preload("runtime_hover.gd")
@@ -15,8 +10,6 @@ const GdhTargets = preload("runtime_targets.gd")
 const GdhMouse = preload("runtime_mouse.gd")
 const GdhTyping = preload("runtime_typing.gd")
 const GdhSays = preload("runtime_says.gd")
-## Set, to the desktop's name, for a process gdharness started on a desktop of its own and
-## everything it starts. Kept in step with `DESKTOP_VARIABLE` in src/desktop.ts.
 const DESKTOP_VARIABLE: String = "GDHARNESS_DESKTOP"
 
 static var _pointer_explained: bool = false
@@ -25,16 +18,10 @@ static var _hover_explained: bool = false
 var _host: Node
 var _values: GdhValues
 var _hover: GdhHover = GdhHover.new()
-## Where the last injected pointer event put the pointer, once one has. The root's
-## get_mouse_position reads the operating system's pointer, which an injected event never moves.
-## Only a headless run follows injected events.
 var _pointer: Vector2 = Vector2.ZERO
 var _pointer_placed: bool = false
-## When the pointer last arrived, and how long it took over the arrival before that, in seconds:
-## what turns a distance into a speed.
 var _pointer_at_usec: int = 0
 var _arrival_seconds: float = 1.0 / 60.0
-## The buttons a press pushed into a window other than the game's holds, which Input never hears of.
 var _pushed_held: int = 0
 
 
@@ -43,14 +30,9 @@ func _init(host: Node, values: GdhValues) -> void:
 	_values = values
 
 
-## [param answer], saying what a desktop of gdharness's own does to the game's reading of the
-## pointer: GetCursorPos fails on a desktop not in use and the engine does not check, so
-## get_mouse_position() reads garbage.
 static func _pointer_noted(answer: Dictionary) -> Dictionary:
 	if OS.get_environment(DESKTOP_VARIABLE) == "":
 		return answer
-	# The fact on every answer and the explanation on the first of the run: the same four hundred
-	# characters on each pointer call was most of the reply.
 	answer["pointer_on_hidden_desktop"] = true
 	if not _pointer_explained:
 		_pointer_explained = true
@@ -84,17 +66,11 @@ static func _hover_noted(answer: Dictionary, supplied: bool) -> Dictionary:
 	return answer
 
 
-## Hovers what is under [param position] when the engine cannot: see runtime_hover.gd. The path of
-## the Control holding [param gui]'s keyboard focus, or "" when none does. A path, so a click that
-## frees the control is still compared.
 static func _focus_of(gui: Viewport) -> String:
 	var holding: Control = gui.gui_get_focus_owner()
 	return "" if holding == null else str(holding.get_path())
 
 
-## [param answer] with focused_after when a click moved [param gui]'s focus from [param before].
-## [param gui] is a Variant because the click can free it, and a parameter typed Viewport refuses a
-## freed object before the check runs.
 static func _focus_moved(answer: Dictionary, gui: Variant, before: String) -> Dictionary:
 	if not is_instance_valid(gui):
 		return answer
@@ -111,9 +87,6 @@ func _follow_in(viewport: Viewport, position: Vector2) -> bool:
 	return _hover.follow(viewport, viewport.get_final_transform().affine_inverse() * position)
 
 
-## Sends one event of a mouse_click, mouse_motion or mouse_drag into [param viewport]: through Input
-## for the game's window, pushed into any other, since Input reaches only the game's window.
-## [param viewport] is a Variant because a press can close its window.
 func _send(viewport: Variant, event: InputEventMouse) -> void:
 	if not is_instance_valid(viewport):
 		return
@@ -126,14 +99,10 @@ func _send(viewport: Variant, event: InputEventMouse) -> void:
 	(held as Viewport).push_input(event)
 
 
-## The buttons held in [param viewport] before the next event sent there. A Variant for the reason
-## [method _send] gives.
 func _held_in(viewport: Variant) -> int:
 	return Input.get_mouse_button_mask() if viewport == _host.get_tree().root else _pushed_held
 
 
-## The viewport whose GUI says what is under the pointer: the named node's own, which for an
-## embedded window is not [param viewport]. Read before the events, since they may free the node.
 static func _own_of(aim: Dictionary, viewport: Viewport) -> Viewport:
 	if not aim.has("node"):
 		return viewport
@@ -141,8 +110,6 @@ static func _own_of(aim: Dictionary, viewport: Viewport) -> Viewport:
 	return named.get_viewport()
 
 
-## The path of the control under the pointer in [param own], or null, read once the events are
-## handled. A Variant for the reason [method _send] gives.
 func _hovered_path(own: Variant) -> Variant:
 	if not is_instance_valid(own):
 		return null
@@ -153,8 +120,6 @@ func _hovered_path(own: Variant) -> Variant:
 	return str(hovered.get_path())
 
 
-## The movement a pointer arriving at [param position] carries: the distance from where the last
-## injected event put it, none for the first. Recorded with how long it took, at least a frame.
 func _arrive(position: Vector2) -> Vector2:
 	var now: int = Time.get_ticks_usec()
 	var relative: Vector2 = position - _pointer if _pointer_placed else Vector2.ZERO
@@ -166,9 +131,6 @@ func _arrive(position: Vector2) -> Vector2:
 	return relative
 
 
-## Presses [param params].action and lets go unless asked to hold it. Whole by default, as
-## [method click] is: an action left down is a press that never ends. `pressed` true holds it down,
-## false lets go of one being held.
 func inject_action(params: Dictionary) -> Dictionary:
 	var action: String = str(params.get("action", ""))
 	var held: bool = GdhRead.as_bool(params.get("pressed", true), true)
@@ -192,8 +154,6 @@ func inject_action(params: Dictionary) -> Dictionary:
 		shortcuts = await GdhValues.press_shortcuts(_host.get_tree().root, action)
 	var lasted: Variant = GdhValues.split_half("action %s" % action, held) if not whole else null
 	if whole:
-		# A frame between the halves at least, as a click has, so a press listener and a release
-		# listener each get a frame.
 		lasted = await GdhValues.hold(_host.get_tree(), frames)
 		_say_action(action, false, strength)
 	# The engine hands a parsed event on at the next frame, so the focus is read after one.
@@ -249,8 +209,7 @@ func inject_key(params: Dictionary) -> Dictionary:
 		}
 
 	# A real key event carries keycode, physical_keycode and key_label, and InputMap consults
-	# whichever the bound event declares. With only keycode set, an action bound by physical key
-	# would never match.
+	# whichever the bound event declares.
 	event.physical_keycode = event.keycode
 	event.key_label = event.keycode
 
@@ -258,9 +217,7 @@ func inject_key(params: Dictionary) -> Dictionary:
 	event.ctrl_pressed = GdhRead.as_bool(params.get("ctrl", false))
 	event.alt_pressed = GdhRead.as_bool(params.get("alt", false))
 
-	# The fourth thing a real event carries, and the only one a text field reads: LineEdit and
-	# TextEdit insert `unicode` and ignore the keycode. Godot's keycodes for printable keys are the
-	# code points.
+	# LineEdit and TextEdit insert `unicode` and ignore the keycode.
 	event.unicode = GdhValues.glyph_of(event.keycode, event.shift_pressed)
 
 	var focused: String = GdhValues.focus_path(_host)
@@ -295,9 +252,6 @@ func inject_key(params: Dictionary) -> Dictionary:
 	return GdhTyping.field_noted(GdhValues.focus_noted(answer, focused, _host), field, before)
 
 
-## Clicks a mouse button at a position and lets go unless asked to hold it. Whole by default,
-## because much of a UI acts on the release: a rich label opens its link then. `pressed` asks for
-## one half, true holding the button down, false letting go of one being held.
 func inject_mouse_click(params: Dictionary) -> Dictionary:
 	var aimed: Variant = GdhMouse.aim_of(params, _host.get_tree().root)
 	if aimed is String:
@@ -315,9 +269,8 @@ func inject_mouse_click(params: Dictionary) -> Dictionary:
 		return GdhMouse.no_such_button(params.get("button"))
 	var held: bool = GdhRead.as_bool(params.get("pressed", true), true)
 	var double: bool = GdhRead.as_bool(params.get("doubleClick", false))
-	# A wheel step is a press and a release together, as a mouse sends one. A lone wheel press left
-	# the viewport's mouse focus on the control with the wheel's bit in the mask, so every later
-	# click landed on it.
+	# A lone wheel press left the viewport's mouse focus on the control, so every later click landed
+	# on it.
 	var notch: bool = held and GdhMouse.mask_of(button) == 0
 	var whole: bool = notch or not params.has("pressed")
 	var holding: Variant = GdhValues.held_for(params)
@@ -330,18 +283,13 @@ func inject_mouse_click(params: Dictionary) -> Dictionary:
 			"message": "A wheel step is pressed and let go at once, so holdFrames cannot hold one.",
 		}
 
-	# A button pressed somewhere puts the pointer there: the motion after a held press measures its
-	# drag from the press.
 	var _moved: Vector2 = _arrive(position)
 	var supplied: bool = _follow_in(viewport, position)
 	var at: Array[Vector2] = [position]
 	var where: Dictionary = GdhMouse.where(aim, viewport, at)
 	var own: Viewport = _own_of(aim, viewport)
 	var pressing: Dictionary = _hover.press_of(aim, viewport, position) if held else {}
-	# Read in the viewport the click lands in, since a click into a SubViewport moves that one's
-	# focus and leaves the root's alone.
 	var focus_before: String = _focus_of(viewport)
-	# A double click's first click goes whole before it, as [method _click_button] sends one.
 	if double and held and not notch:
 		_send(viewport, GdhMouse.button_event(position, button, true, false, _held_in(viewport)))
 		await _host.get_tree().process_frame
@@ -355,11 +303,8 @@ func inject_mouse_click(params: Dictionary) -> Dictionary:
 	if notch:
 		_send(viewport, GdhMouse.button_event(position, button, false, false, _held_in(viewport)))
 	elif whole:
-		# A frame between the halves at least, as inject_action has.
 		lasted = await GdhValues.hold(_host.get_tree(), frames)
 		_send(viewport, GdhMouse.button_event(position, button, false, false, _held_in(viewport)))
-	# Input hands the events on at the next frame, so the control under the pointer is read after
-	# it.
 	await _host.get_tree().process_frame
 	var hovered_path: Variant = _hovered_path(own)
 
@@ -381,9 +326,6 @@ func inject_mouse_click(params: Dictionary) -> Dictionary:
 	return _pointer_noted(_hover_noted(_focus_moved(answer, viewport, focus_before), supplied))
 
 
-## Moves the pointer to a position, with the movement taken from where the last injected event put
-## it unless the caller says otherwise. A real pointer never arrives without a `relative`, and a
-## control that drags reads it rather than the position.
 func inject_mouse_motion(params: Dictionary) -> Dictionary:
 	var aimed: Variant = GdhMouse.aim_of(params, _host.get_tree().root)
 	if aimed is String:
@@ -421,9 +363,6 @@ func inject_mouse_motion(params: Dictionary) -> Dictionary:
 	return _pointer_noted(_hover_noted(answer, supplied))
 
 
-## Drags with a mouse button from one point to another through any points between: the press, one
-## motion each process frame along the stroke, and the release a frame after. One motion a frame
-## because the engine merges the motions of one frame into a single event.
 func inject_mouse_drag(params: Dictionary) -> Dictionary:
 	var aimed: Variant = GdhMouse.aim_of(params, _host.get_tree().root)
 	if aimed is String:
@@ -469,8 +408,6 @@ func inject_mouse_drag(params: Dictionary) -> Dictionary:
 	var sent: int = 0
 	for step: int in range(1, frames + 2):
 		await _host.get_tree().process_frame
-		# A window other than the game's can be closed by what the stroke moves, leaving nothing for
-		# the rest to go to.
 		if not is_instance_valid(viewport):
 			return {
 				"type": "error",
@@ -509,9 +446,6 @@ func inject_mouse_drag(params: Dictionary) -> Dictionary:
 	return _pointer_noted(_hover_noted(answer, supplied))
 
 
-## A whole click on a Control: the pointer moves onto its centre, the button goes down, a frame
-## passes, the button comes up, since BaseButton fires on the release. A control out of sight in a
-## ScrollContainer is scrolled to first. `says` finds and presses in one frame.
 func click(params: Dictionary) -> Dictionary:
 	var target: Dictionary = _click_target(params)
 	if target.has("message"):
@@ -541,7 +475,6 @@ func click(params: Dictionary) -> Dictionary:
 		return aiming
 	var aim: Vector2 = aiming["aim"]
 
-	# In the control's own viewport first, which is the space its scrolling happens in.
 	var own: Viewport = control.get_viewport()
 	var item_scrolled: bool = aiming["scrolled"]
 	var at_centre: bool = aiming["at_centre"]
@@ -551,8 +484,6 @@ func click(params: Dictionary) -> Dictionary:
 	var scrolled: bool = scrolling["scrolled"]
 	var local: Vector2 = scrolling["local"]
 
-	# A control taller or wider than what shows it has its centre out of sight at every scroll, and
-	# a player clicks the part they can see.
 	var on_part: bool = false
 	var middle: Variant = _middle_of_shown_part(control, own, local, at_centre)
 	if middle != null:
@@ -563,9 +494,6 @@ func click(params: Dictionary) -> Dictionary:
 	var viewport: Viewport = reached["viewport"]
 	var centre: Vector2 = reached["point"]
 	var position: Vector2 = viewport.get_final_transform() * centre
-	# The GUI only delivers to what is inside the viewport, so a centre outside the viewport it is
-	# drawn in, the one showing that on the screen, or clipped by a ScrollContainer would reach
-	# nothing. Said of the one at fault, with its rect and the point in it.
 	var aimed: String = (
 		"its centre" if named_point == null else "the point %s clicked" % [named_point]
 	)
@@ -582,13 +510,9 @@ func click(params: Dictionary) -> Dictionary:
 	var focus_before: String = _focus_of(gui)
 	var watch: GdhClickWatch = GdhClickWatch.new(control)
 	var press: InputEventMouseButton = await _click_button(viewport, position, button, double)
-	# The release is what a button acts on, and a queue_free it causes lands at the end of this
-	# frame, so a frame passes first.
 	await _host.get_tree().process_frame
 	watch.stop()
 
-	# What became of the control: still in the tree, taken out of it, or freed. A button that opened
-	# another screen is the second or third.
 	var afterwards: String = GdhValues.afterwards(control)
 
 	var answer: Dictionary = {
@@ -612,8 +536,6 @@ func click(params: Dictionary) -> Dictionary:
 	return _pointer_noted(_hover_noted(_focus_moved(answer, gui, focus_before), supplied))
 
 
-## Who a click is for: `{"path", "found", "item"}`, or the refusal when there is none or the path is
-## missing.
 func _click_target(params: Dictionary) -> Dictionary:
 	var node_path: String = str(params.get("path", ""))
 	var wanted: String = str(params.get("says", ""))
@@ -646,8 +568,6 @@ func _click_refusal(node: Node, node_path: String) -> String:
 	return GdhMouse.takes_no_click(control, node_path, _host.get_tree().paused)
 
 
-## Where in [param control] a click goes: `{"aim", "at_centre", "scrolled"}`, or the refusal from
-## placing an item of a list.
 func _click_aim(
 	control: Control,
 	node_path: String,
@@ -656,8 +576,6 @@ func _click_aim(
 	found: Variant,
 	wanted: String
 ) -> Dictionary:
-	# Words that are part of a rich label are pressed where they are drawn, since its middle can be
-	# on other words, a link among them.
 	var aim: Vector2 = control.size * 0.5
 	var at_centre: bool = true
 	var item_scrolled: bool = false
@@ -688,17 +606,12 @@ func _click_aim(
 	return { "aim": aim, "at_centre": at_centre, "scrolled": item_scrolled }
 
 
-## Brings [param control] into sight when it is not, and answers `{"scrolled", "local"}`. The
-## refusal when the control left the tree while it scrolled.
 func _click_scrolled(
 	control: Control, node_path: String, aim: Vector2, item_scrolled: bool
 ) -> Dictionary:
 	var own: Viewport = control.get_viewport()
 	var local: Vector2 = control.get_global_transform_with_canvas() * aim
 
-	# A control out of sight inside a ScrollContainer is one scroll away. Out of sight is judged
-	# against what it is clipped to, not the viewport: a row scrolled off the top of its container
-	# is inside the viewport behind whatever is drawn there.
 	var scrolled: bool = item_scrolled
 	if not GdhScreen.in_sight(control, own, local):
 		scrolled = await GdhScreen.scroll_into_view(control, _host.get_tree()) or item_scrolled
@@ -716,8 +629,6 @@ func _click_scrolled(
 	return { "scrolled": scrolled, "local": local }
 
 
-## The middle of the part of [param control] on screen, in the viewport [param own], when the click
-## is at its centre, the centre is out of sight and that middle lies on the control. Null otherwise.
 func _middle_of_shown_part(
 	control: Control, own: Viewport, local: Vector2, at_centre: bool
 ) -> Variant:
@@ -737,23 +648,15 @@ func _middle_of_shown_part(
 func _click_arrival(
 	control: Control, node_path: String, viewport: Viewport, position: Vector2, centre: Vector2
 ) -> Dictionary:
-	# Pushed into the viewport rather than through Input, which flushes at the next frame, so the
-	# hovered control read below would be the one from before the move.
+	# Pushed into the viewport rather than through Input, which flushes at the next frame.
 	viewport.push_input(_motion(position, _arrive(position)))
 	var supplied: bool = _hover.follow(viewport, centre)
-	# What the engine thinks is under the pointer, read before the press and in full, path included:
-	# a button that opens the next screen takes the menu out of the tree. Asked of the control's own
-	# viewport, since for an embedded window the window keeps the GUI state.
 	var hovered: Control = _hover.hovered_in(control.get_viewport())
 	var hovered_path: Variant = null
 	if hovered != null:
 		hovered_path = str(hovered.get_path())
 	var landed: bool = hovered == control or (hovered != null and control.is_ancestor_of(hovered))
-	# Why a miss missed, said before the press: the press can free the control and what covers it,
-	# and restacks windows.
 	var why_not_landed: String = ""
-	# A Label and a TextureRect ignore the pointer unless told otherwise, so the click goes to what
-	# is under them.
 	if not landed and control.mouse_filter == Control.MOUSE_FILTER_IGNORE:
 		why_not_landed = (
 			"%s's mouse_filter is ignore, so the pointer passes through it to what is under it"
@@ -787,9 +690,6 @@ func _click_noted(
 		answer["found"] = found
 
 
-## Why a click at [param control]'s centre, or at the point [param aimed] names, would reach
-## nothing, or "": the point is outside its viewport, outside the one showing that on screen, or
-## clipped by a ScrollContainer. A refusal names the one at fault with the point in its own space.
 func _out_of_reach(
 	control: Control,
 	node_path: String,
@@ -840,9 +740,6 @@ func _no_window_note(viewport: Viewport) -> String:
 	return GdhTargets.no_window_note(viewport, _host.get_tree().root)
 
 
-## Sends a click's press or release into [param viewport], through Input for the game's own window
-## so Input knows a button is held: a PopupMenu lets the release go by only then. Any other viewport
-## is pushed into directly. A double click is a whole click, then a second press marked double.
 func _click_button(
 	viewport: Viewport, position: Vector2, button: int, double: bool
 ) -> InputEventMouseButton:
@@ -858,23 +755,17 @@ func _click_button(
 	return press
 
 
-## A Variant for the reason [method _send] gives.
 func _press_button(viewport: Variant, event: InputEventMouseButton) -> void:
 	if not is_instance_valid(viewport):
 		return
 	if viewport == _host.get_tree().root:
 		Input.parse_input_event(event)
-		# Delivered now, as a push is: the answer is read a frame after the release, and a button
-		# that frees itself has to be gone by then.
 		Input.flush_buffered_events()
 	else:
 		var held: Object = viewport
 		(held as Viewport).push_input(event)
 
 
-## A whole click aimed at where a 3D node is drawn, for a game that picks with a ray out of the
-## cursor. It says where the click went and whether the interface took it. Whether the game's own
-## picking chose this node is the game's rule and is not claimed.
 func _click_in_the_world(node_path: String, item: Node3D, params: Dictionary) -> Dictionary:
 	if not item.is_visible_in_tree():
 		return {
@@ -918,8 +809,6 @@ func _click_in_the_world(node_path: String, item: Node3D, params: Dictionary) ->
 	var out: Array[Dictionary] = GdhScreen.steps_out(viewport, aim)
 	var arriving: Viewport = out.back()["viewport"]
 	var reached_point: Vector2 = out.back()["point"]
-	# Checked where the pointer arrives as well as where the node is drawn: a room in a SubViewport
-	# larger than its container has points outside everything on screen.
 	if arriving != viewport and not arriving.get_visible_rect().has_point(reached_point):
 		return {
 			"type": "error",
@@ -946,8 +835,6 @@ func _click_in_the_world(node_path: String, item: Node3D, params: Dictionary) ->
 
 	arriving.push_input(_motion(position, _arrive(position)))
 	var supplied: bool = _hover.follow(arriving, reached_point)
-	# Read before the press, for the reason the Control click reads it: a panel may sit over the
-	# room, and the press can change that.
 	var through: Dictionary = GdhScreen.through_the_interface(out, _hover)
 	var hovered_path: Variant = through["hovered"]
 
@@ -963,8 +850,6 @@ func _click_in_the_world(node_path: String, item: Node3D, params: Dictionary) ->
 				"button": button,
 				"double": double,
 				"hovered": hovered_path,
-				# The interface did not take it, so it reached the game's own input: as near to
-				# "landed" as anything outside the game can say.
 				"landed": through["landed"],
 				"camera": found["camera"],
 			},
@@ -973,9 +858,6 @@ func _click_in_the_world(node_path: String, item: Node3D, params: Dictionary) ->
 	)
 
 
-## The buttons a real pointer event carries are those held as it happens, so a motion between a held
-## click and its release is a drag to a control reading the mask. Also the speed, which only the
-## platform fills in: a menu ignores a motion with none.
 func _motion(position: Vector2, relative: Vector2, held: int = -1) -> InputEventMouseMotion:
 	var event: InputEventMouseMotion = InputEventMouseMotion.new()
 	event.position = position
@@ -988,8 +870,6 @@ func _motion(position: Vector2, relative: Vector2, held: int = -1) -> InputEvent
 	return event
 
 
-## What a click on one control heard: a rich label link, a toggle's state either side of the press
-## and its pressed signal. It listens from construction until [method stop].
 class GdhClickWatch:
 	extends RefCounted
 
@@ -1001,17 +881,13 @@ class GdhClickWatch:
 	var _on_rich_text: bool = false
 
 	func _init(control: Control) -> void:
-		# The link a rich label says was pressed.
 		_rich = control as RichTextLabel
 		_on_rich_text = _rich != null
 		if _on_rich_text:
 			var _listening: int = _rich.meta_clicked.connect(_heard_link)
-		# A toggle's state either side of the press, since landing says nothing of it. A click the
-		# game undid reads the same before and after.
 		_toggle = control as BaseButton
 		if _toggle != null and _toggle.toggle_mode:
 			_was_pressed = _toggle.button_pressed
-		# Whether the button's own pressed signal came, which landing does not say either.
 		if _toggle != null:
 			var _hearing: int = _toggle.pressed.connect(_heard_press)
 
@@ -1041,7 +917,5 @@ class GdhClickWatch:
 			answer["pressed"] = { "before": _was_pressed, "after": now_pressed }
 		if _toggle != null:
 			answer["pressed_signal"] = _fired
-		# Whether a link was pressed apart from what it carries: a bare [url] reports an empty meta,
-		# which would read like a press that reached no link.
 		if _on_rich_text:
 			answer["link_pressed"] = not links.is_empty()

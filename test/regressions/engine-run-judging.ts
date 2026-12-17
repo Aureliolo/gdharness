@@ -43,8 +43,6 @@ export function testAnEngineRunIsJudgedOnEverythingItPrinted(): void {
     ]);
   const declaredRows = handed(['test_a', 'test_p'], { test_p: ['row said'] });
 
-  // An engine that printed nothing says so, and one that died on a Windows exception says how much
-  // memory was free as it ended, which tells a machine that ran out from a fault in the engine.
   const mute = judgeEngine(readRun('\n\n'), handed(['test_a']), clean).faults;
   assert.deepEqual(
     mute,
@@ -69,7 +67,6 @@ export function testAnEngineRunIsJudgedOnEverythingItPrinted(): void {
   assert.deepEqual(passing.passedSuites, [S_TEST], 'and the suite passed whole');
   assert.deepEqual(passing.shown, [], 'a passing run shows nothing');
 
-  // Under the function, which is what the constant is keyed by, and not the row that printed it.
   const declareIt = `. If the suite prints it on purpose, list its text under "test_p" in the suite's GDHARNESS_EXPECTED_ERRORS`;
   const twice = judgeEngine(readRun(rows([1, 2, 1])), declaredRows, clean);
   assert.deepEqual(
@@ -94,8 +91,6 @@ export function testAnEngineRunIsJudgedOnEverythingItPrinted(): void {
     'an error nothing declared fails a passing case',
   );
 
-  // A windowed engine on a Windows runner without a Vulkan surface: Godot probes the driver, says
-  // so in two errors and a fallback, and runs its cases on the next one.
   const probed = (fallback: boolean, after: readonly string[] = []): string =>
     rows([1]).replace(
       'https://godotengine.org',
@@ -142,8 +137,6 @@ export function testAnEngineRunIsJudgedOnEverythingItPrinted(): void {
     'a notice printed once the suites run excuses nothing',
   );
 
-  // A warning a case prints is judged as an error is, against its own declarations: Godot answers
-  // some refused changes with nothing else.
   const refused =
     'Can\'t change "gui_embed_subwindows" while a child window is displayed. Consider hiding all child windows before changing this value.';
   const warnedRun = (body: readonly string[]): string =>
@@ -190,9 +183,6 @@ export function testAnEngineRunIsJudgedOnEverythingItPrinted(): void {
     [`an engine warning in ${S_TEST} > test_a: pushed from the case${warnIt}`],
     'a warning a script pushes',
   );
-  // Outside every suite a warning is the project's, from an autoload or a session hook, unless the
-  // engine's platform layer or a driver raised it, which is the machine: a macOS runner's virtual
-  // GPU warns as the display server starts.
   const machineWarned = [
     'WARNING: Virtual Machine detected, switching to ANGLE.',
     '     at: DisplayServerMacOS (platform/macos/display_server_macos.mm:3837)',
@@ -232,7 +222,6 @@ export function testAnEngineRunIsJudgedOnEverythingItPrinted(): void {
     [`an engine warning in ${S_TEST} > test_a: Virtual Machine detected, switching to ANGLE. ${warnAdvice}`],
     "a case's own warning is judged wherever the engine raised it",
   );
-  // The import engine opens no suite, so everything it warns is outside one.
   const imported = (lines: readonly string[]): string =>
     ['Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org', ...lines].join('\n');
   assert.equal(importFault(readRun(imported(['[ 100% ] first_scan_filesystem']))), null, 'a clean import');
@@ -258,8 +247,6 @@ export function testAnEngineRunIsJudgedOnEverythingItPrinted(): void {
     'it printed 2 engine errors and an engine warning, the first warning "first"',
     'both, counted apart',
   );
-  // The reports are turned off by marking their hooks, and only a file in the reports folder shows
-  // that gdUnit4 stopped reading the mark.
   const reports = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-reports-'));
   try {
     assert.equal(reportsFault(join(reports, 'none')), null, 'a folder never made');
@@ -281,7 +268,6 @@ export function testAnEngineRunIsJudgedOnEverythingItPrinted(): void {
   } finally {
     sweep(reports);
   }
-  // Credited as an error is: one printed after a case's verdict is that case's while another follows.
   const afterVerdict = cannedRun([
     caseLine(S_TEST, 'test_a', 'STARTED'),
     caseLine(S_TEST, 'test_a', 'PASSED', '5ms'),
@@ -377,8 +363,6 @@ export function testAnEngineRunIsJudgedOnEverythingItPrinted(): void {
     ],
     'leaks at exit, each once and not again as an engine error',
   );
-  // As the engine words them now, one instance in the singular. A RID made through a server and
-  // never freed is reported by the server alone, with no object counted beside it.
   for (const said of [
     'WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details).',
     'ERROR: 1 resources still in use at exit (run with --verbose for details).',
@@ -412,8 +396,6 @@ export function testAnEngineRunIsJudgedOnEverythingItPrinted(): void {
     [],
     'and a run that reported nothing held at exit says nothing of it',
   );
-  // A verbose engine names what it held: objects counted by class, most first, and the resources
-  // still in use with the project's own before its addons', eight named and the rest counted.
   const addonScripts = Array.from({ length: 8 }, (_, at) => `res://addons/kit/part_${String(at)}.gd`);
   const REFCOUNTED_SAID =
     'A RefCounted alive at exit is held by a cycle of references (two holding each other, or one holding a lambda that captures it) or by an Object never freed, rather than by a node left out of the tree. A WeakRef on one side of the cycle, or clearing the reference once done, frees it.';
@@ -439,7 +421,6 @@ export function testAnEngineRunIsJudgedOnEverythingItPrinted(): void {
     ],
     'a verbose run names what was held after the last count',
   );
-  // The one RefCounted a threaded load still running at quit leaves is no fault, alone or named.
   for (const said of [
     'WARNING: 1 ObjectDB instance was leaked at exit (run with `--verbose` for details).',
     'WARNING: 1 ObjectDB instance was leaked at exit (run with `--verbose` for details).\nLeaked instance: RefCounted:1 - Reference count: 1',
@@ -471,9 +452,6 @@ export function testAnEngineRunIsJudgedOnEverythingItPrinted(): void {
     'and says what holds a RefCounted only when one was left',
   );
 
-  // Below 4.8 the runner's markers say whether the engine's shutdown cleared every script. One that
-  // stopped part way reports what it never reached, so its leaks are noted and not counted. A walk
-  // that went whole, or a run without the markers, as on 4.8, counts them.
   const leakLines =
     'WARNING: 1331 ObjectDB instances were leaked at exit (run with `--verbose` for details).\nERROR: 391 resources still in use at exit (run with --verbose for details).';
   const stopped = judgeEngine(readRun(`${rows([1])}\n${WALK_BEGAN}\n${leakLines}`), declaredRows, clean);
@@ -581,8 +559,6 @@ export function testAnEngineRunIsJudgedOnEverythingItPrinted(): void {
     "gdUnit4's 100 beside a failed case adds nothing to the case's own failure",
   );
 
-  // No suite opened, as an engine handed none prints: one that opened a suite it was not handed
-  // is a fault of its own.
   const nothing = judgeEngine(
     readRun(
       [
@@ -630,11 +606,6 @@ export function testAnEngineRunIsJudgedOnEverythingItPrinted(): void {
   assert.match(ended.shown.join('\n'), /test_a STARTED$/, 'a run cut short shows how it ended');
 }
 
-/**
- * The judge names what went wrong where no reading of the handed suites reaches it: a suite the
- * engine ran unasked, a row tried again, a case the engine ended in, a line of a size that stalled
- * the reader, and a project error quoting the engine's leak report.
- */
 export function testAJudgedRunNamesWhatNoHandedSuiteShows(): void {
   const clean = { code: 0, signal: null, ended: null };
   const header = 'Godot Engine v4.7.2.stable.official - https://godotengine.org';
@@ -735,8 +706,6 @@ export function testAJudgedRunNamesWhatNoHandedSuiteShows(): void {
     );
     return { printed, ms: performance.now() - began };
   };
-  // Seconds where each took the better part of a minute, and far inside them on any machine.
-  // Blanks with a letter after them: the pattern that stalled tried every blank as the text's end.
   const spaced = `said${' '.repeat(200_000)}x`;
   const blanks = long(`ERROR: ${spaced}   `);
   assert.deepEqual(
@@ -814,7 +783,6 @@ export function testACrashIsReadFromTheCrashHandlersReport(): void {
     '-- END OF C++ BACKTRACE --',
     '================================================================',
   ];
-  // Cut off in its second case, as a crash leaves it: no suite statistics and no summary.
   const ran = (...after: string[]): string =>
     [
       'Godot Engine v4.7.2.stable.official - https://godotengine.org',
@@ -837,7 +805,6 @@ export function testACrashIsReadFromTheCrashHandlersReport(): void {
     ),
     inTheReport.join('\n'),
   );
-  // The report is the crash, whatever code reached the judge: one cut to its low byte can read 0.
   const exited0 = { code: 0, signal: null, ended: null };
   const reportedBesideZero = judgeEngine(readRun(ran(...report(official, queueFrames))), handed, exited0);
   assert.ok(
@@ -854,7 +821,6 @@ export function testACrashIsReadFromTheCrashHandlersReport(): void {
     inTheReport.join('\n'),
   );
   assert.ok(!inTheReport.some((fault) => fault.includes('quit(5)')), inTheReport.join('\n'));
-  // Windows' handler for an exception names no signal.
   const unsignalled = report(official, []).map((line) =>
     line.replace('Program crashed with signal 11', 'Program crashed'),
   );
@@ -865,19 +831,15 @@ export function testACrashIsReadFromTheCrashHandlersReport(): void {
     exception.join('\n'),
   );
 
-  // The same frames under another build are other code, so only the crash is said.
   const elsewhere = judgeEngine(readRun(ran(...report('0'.repeat(40), queueFrames))), handed, exited5).faults;
   assert.ok(
     elsewhere.some((fault) => fault.startsWith(`the engine crashed ${during}`)),
     elsewhere.join('\n'),
   );
   assert.ok(!elsewhere.some((fault) => fault.includes('call queue')), elsewhere.join('\n'));
-  // And one of the two frames alone is a crash somewhere else in the build.
   const oneFrame = judgeEngine(readRun(ran(...report(official, ['main+3e0f4aa']))), handed, exited5).faults;
   assert.ok(!oneFrame.some((fault) => fault.includes('call queue')), oneFrame.join('\n'));
 
-  // A queue of callables the report does not crash on overflows for ever, printing the line only
-  // that report prints, until the engine is ended for it.
   const silence = 'the engine printed nothing for 60 s';
   const endless = judgeEngine(readRun(ran('Object was deleted while awaiting a callback.')), handed, {
     code: null,
@@ -888,10 +850,6 @@ export function testACrashIsReadFromTheCrashHandlersReport(): void {
   assert.ok(endless.includes(overflow), endless.join('\n'));
 }
 
-/**
- * A row gdUnit4 skips because its data does not fit the case fails the run.
- * The lines are gdUnit4's own, captured from a real run of rows a function returned.
- */
 export function testARowSkippedForItsDataIsNoPass(): void {
   const clean = { code: 0, signal: null, ended: null };
   const handed = {
@@ -944,8 +902,6 @@ export function testARowSkippedForItsDataIsNoPass(): void {
   );
   assert.deepEqual(skipped.passedSuites, [], 'and the suite did not pass');
 
-  // A case gdUnit4 cannot run as declared is printed the same way with its reason on one line, and
-  // a case skipped with do_skip prints its own reason there, which is no pass either.
   const declaredRun = (skipReason: string): string =>
     cannedRun([
       caseLine(S_TEST, 'test_a', 'STARTED'),
@@ -971,8 +927,6 @@ export function testARowSkippedForItsDataIsNoPass(): void {
     'a case skipped with do_skip',
   );
 
-  // The reason belongs to the case it is printed under. After the suite's statistics line no case is
-  // open, so the same lines are no one's skip, and the line is read as the stray it is.
   const afterClose = readRun(
     [
       `Run Test Suite: ${S_TEST}`,
@@ -991,10 +945,6 @@ export function testARowSkippedForItsDataIsNoPass(): void {
   );
 }
 
-/**
- * The console lines of gdUnit4 and the engine's crash handler are known once, and every reader of
- * one answers alike: the judge, the progress reader and the game log.
- */
 export function testEveryReaderOfTheConsoleKnowsALineAlike(): void {
   const clean = { code: 0, signal: null, ended: null };
   const lines: readonly [string, string, string | null][] = [
@@ -1091,10 +1041,6 @@ export function testEveryReaderOfTheConsoleKnowsALineAlike(): void {
   );
 }
 
-/**
- * A Windows exit status is named once. The judge names it in hex with its name, and a sentence about
- * an engine that ended with it says what it means, whichever side of the pair knew it first.
- */
 export function testAWindowsExitStatusIsNamedTheSameEverywhere(): void {
   const statuses: readonly [number, string, string][] = [
     [0xc0000005, 'STATUS_ACCESS_VIOLATION', 'a crash on an access violation'],
@@ -1125,10 +1071,6 @@ export function testAWindowsExitStatusIsNamedTheSameEverywhere(): void {
   );
 }
 
-/**
- * How an engine's end is told: by the signal that ended it, by what stopped it, by the orphans the
- * runner named and by the version it printed, in the run and in the compile check alike.
- */
 export function testAnEnginesEndIsJudgedByItsSignalItsOrphansAndItsVersion(): void {
   const handed = {
     suites: [{ path: S_TEST, cases: ['test_a'] }],
@@ -1230,10 +1172,6 @@ export function testAnEnginesEndIsJudgedByItsSignalItsOrphansAndItsVersion(): vo
   );
 }
 
-/**
- * The errors Godot raised while printing another reach the verdict from the log of the streams, and
- * the errors a suite declares are read from the file the runner wrote.
- */
 export function testNestedErrorsAndDeclaredErrorsAreRead(): void {
   const entry = (severity: LogEntry['severity'], said: string, index: number): LogEntry => ({
     index,

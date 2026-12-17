@@ -1,7 +1,4 @@
 extends SceneTree
-## Modules that answer commands compile on a loading thread from a served game's first frame, one
-## at a time, never at runtime start. A command whose module is not ready finishes it in its own
-## frame, left out of the frame time. Once ready, a module's first command holds no frame.
 
 const Checked = preload("checked.gd")
 const Runtime = preload("res://addons/gdharness_runtime/runtime_autoload.gd")
@@ -23,8 +20,6 @@ var threaded_before: String = ""
 
 func _init() -> void:
 	ResourceLoader.add_resource_format_loader(watch, true)
-	# Announced somewhere private, so a server on this machine does not mistake it for a game.
-	# Served although it is a script run, so its frames are timed as a game's are.
 	OS.set_environment(
 		"GDHARNESS_RUNTIME_DIR",
 		OS.get_temp_dir().path_join("gdharness-lazy-%d" % OS.get_process_id())
@@ -53,8 +48,6 @@ func _loaded() -> PackedStringArray:
 	return held
 
 
-## The module a loading thread has, part way or finished and not yet taken, or "". A fast machine
-## can finish one between two frame readings. A compile on the main thread never sets _in_flight.
 func _on_a_thread() -> String:
 	var path: String = node._in_flight
 	if path.is_empty():
@@ -93,7 +86,6 @@ func _check_every_module_was_seen() -> void:
 			)
 
 
-## The thread runs beside this code, so the cache is read once a frame and compared with the last.
 func _next_frame() -> void:
 	if not threaded_before.is_empty():
 		var counted: int = seen.get(threaded_before, 0)
@@ -102,7 +94,6 @@ func _next_frame() -> void:
 	frames += 1
 	var cached_after: PackedStringArray = _loaded()
 	var threaded_after: String = _on_a_thread()
-	# A module another preloads compiles inside that one's load, so either end counts.
 	for file: String in waiting:
 		if not cached_before.has(file) and cached_after.has(file):
 			timeline.append(
@@ -147,7 +138,6 @@ func _check_no_load_beside_a_thread() -> void:
 		watch.seen.clear()
 
 
-## A module asked for while the thread compiles another is compiled only once that one is taken.
 func _check_a_module_asked_for_beside_a_loading_thread() -> void:
 	await _next_frame()
 	var until: int = Time.get_ticks_msec() + 20000
@@ -155,8 +145,6 @@ func _check_a_module_asked_for_beside_a_loading_thread() -> void:
 		await _next_frame()
 	var busy: String = node._in_flight
 	var target: String = ""
-	# Modules built with the values module would take the thread's module for it, so only those
-	# built on their own show whether a module asked for first does.
 	for file: String in [Runtime.TYPING, Runtime.PAD, Runtime.TOUCH]:
 		var path: String = Runtime.ADDON_DIR + file
 		if path != busy and not ResourceLoader.has_cached(path):
@@ -172,8 +160,6 @@ func _check_a_module_asked_for_beside_a_loading_thread() -> void:
 	_check_no_load_beside_a_thread()
 
 
-## A module compiled already is returned at once while the thread compiles another: waiting held a
-## timed frame some 150 ms.
 func _check_a_compiled_module_asked_for_beside_a_loading_thread() -> void:
 	var left_to_them: PackedStringArray = [Runtime.VALUES, Runtime.QUERIES, Runtime.ACCESSIBILITY]
 	var cached_earlier: PackedStringArray = _loaded()
@@ -212,8 +198,6 @@ func _check_the_last_module_asked_for_early() -> void:
 		if not Runtime.MODULES.has(file):
 			failures.append("%s answers a command and is compiled on a loading thread" % file)
 
-	# The last module the thread compiles, asked for early: finished in this frame, which the
-	# frame time leaves out. Two frames first, so the runtime is timing frames.
 	await _next_frame()
 	await _next_frame()
 	if ResourceLoader.has_cached(Runtime.ADDON_DIR + Runtime.ACCESSIBILITY):
@@ -237,8 +221,6 @@ func _check_the_last_module_asked_for_early() -> void:
 
 
 func _check_the_modules_compile_beside_frames() -> void:
-	# Seen from the main thread, where a module compiled in a frame is never caught part done.
-	# Frame times cannot tell it, since a macOS runner's idle frames reached 67 ms.
 	var until: int = Time.get_ticks_msec() + 20000
 	var frames_from: int = frames
 	while (
@@ -279,7 +261,6 @@ func _check_the_modules_compile_beside_frames() -> void:
 	_check_no_load_beside_a_thread()
 	ResourceLoader.remove_resource_format_loader(watch)
 	node._cleanup()
-	# Not checked: the directory is gone either way at teardown.
 	var _removed: Error = DirAccess.remove_absolute(OS.get_environment("GDHARNESS_RUNTIME_DIR"))
 	if failures.is_empty():
 		print(
@@ -300,9 +281,6 @@ func _check_the_modules_compile_beside_frames() -> void:
 	quit(1)
 
 
-## Records each runtime script loaded on one thread while a module's threaded load runs on
-## another, since two loads at once have deadlocked Godot's loader. A module's own preloads
-## compile inside its load.
 class LoadsBesideAThread:
 	extends ResourceFormatLoader
 

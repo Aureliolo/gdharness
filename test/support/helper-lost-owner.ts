@@ -1,9 +1,3 @@
-/**
- * Starts an engine through the helper, ends the helper while the engine runs with the helper
- * program made unrunnable, and prints how the start ended and the processor time this process used
- * meanwhile, as one line of JSON. Run with its own TEMP, since it changes the helper program.
- * Arguments: the folder to work in, and `move` or `acl` for how the program is made unrunnable.
- */
 import { mkdirSync, renameSync } from 'node:fs';
 import { join, resolve as resolvePath } from 'node:path';
 import type { Readable } from 'node:stream';
@@ -39,7 +33,6 @@ function isDesktopModule(value: unknown): value is DesktopModule {
   );
 }
 
-// The built module, which Node loads as well as Bun does.
 const loaded: unknown = await import(pathToFileURL(resolvePath('build', 'desktop.js')).href);
 if (!isDesktopModule(loaded)) {
   throw new Error('build/desktop.js has no spawnOnDesktop');

@@ -1,9 +1,3 @@
-/**
- * Which suites a project has, what each case cost last time, and how they are dealt to engines.
- * Read from the scripts on disk because the plan exists before any engine starts, and the case list
- * is what each engine's run is held to afterwards.
- */
-
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
 import { declaredClassOf, eachScript } from './class-cache.js';
@@ -18,7 +12,6 @@ const SUITE_BASE = 'GdUnitTestSuite';
 const CASE_PREFIX = 'test_';
 const NEEDS_WINDOW = 'GDHARNESS_NEEDS_WINDOW';
 const TOGETHER = 'GDHARNESS_TOGETHER';
-/** Godot builds the accessibility tree only with a window and a screen reader or `--accessibility always`. */
 const ACCESSIBILITY = 'GDHARNESS_ACCESSIBILITY';
 
 function constantIn(code: string, name: string): string | undefined {
@@ -26,12 +19,9 @@ function constantIn(code: string, name: string): string | undefined {
 }
 export const TEST_DIRECTORIES = ['tests', 'test'];
 
-/** gdUnit4's scene runner, whose input goes nowhere headless. A guess, overridden by a suite's declaration. */
 const SCENE_RUNNER = /\bscene_runner\s*\(/;
 
-/** `res://` folders no search goes into, such as benches written as suites. Naming one, or a path inside, still runs it. */
 export const NOT_SEARCHED_SETTING = 'gdharness/tests/not_searched';
-/** Whether a suite calling scene_runner and declaring nothing gets a window. Set false to turn the guess off. */
 export const GUESS_WINDOW_SETTING = 'gdharness/tests/scene_runner_needs_window';
 
 function within(path: string, folder: string): boolean {
@@ -39,7 +29,6 @@ function within(path: string, folder: string): boolean {
   return one === other || (one ?? '').startsWith(`${other ?? ''}/`);
 }
 
-/** Windows finds a file under any letter case, so paths compare there without one. */
 function foldCase(path: string): string {
   return process.platform === 'win32' ? path.toLowerCase() : path;
 }
@@ -49,13 +38,8 @@ export interface DeclaredSuite {
   readonly cases: readonly string[];
   readonly windowed: boolean;
   readonly headless: boolean;
-  /**
-   * Whether its cases belong in one engine. A suite memoising setup in a variable recomputes it per
-   * engine, so dealing it out cost more than keeping it whole (measured 394 s whole against 612 s split).
-   */
   readonly together: boolean;
   readonly accessible: boolean;
-  /** The rows of a case dealt by rows that an earlier run kept as passed, so this run leaves them out. */
   readonly keptRows?: Readonly<Record<string, readonly number[]>>;
 }
 
@@ -127,7 +111,7 @@ export class ProjectScripts {
       settings =
         parseProjectGodot(readFileSync(join(projectPath, 'project.godot'), 'utf8'))['gdharness'] ?? {};
     } catch {
-      // A project with no readable project.godot has no settings to read. Whatever runs it says so.
+      // No settings to read.
     }
     const [section, key] = [NOT_SEARCHED_SETTING, GUESS_WINDOW_SETTING].map((setting) =>
       setting.slice('gdharness/'.length),
@@ -201,11 +185,6 @@ export class ProjectScripts {
     return declaring === undefined ? { name } : { path: declaring };
   }
 
-  /**
-   * What [param at] declares the constant [param name] as: a literal true or false, or a literal
-   * constant of a project class. Anything else is refused, since reading it as undeclared would run
-   * the suite in the wrong engine silently.
-   */
   private declared(suite: string, at: string, code: string, name: string): boolean | undefined {
     const value = constantIn(code, name);
     if (value === undefined || value === 'true' || value === 'false') {
@@ -236,7 +215,6 @@ export class ProjectScripts {
 
   suite(path: string): DeclaredSuite | null {
     const cases = new Set<string>();
-    // The nearest declaration in the chain decides, as GDScript reads constants.
     const declared: SuiteConstants = {
       said: undefined,
       together: undefined,
@@ -315,10 +293,6 @@ export class ProjectScripts {
     return this.searched(roots).flatMap((path) => this.suite(path) ?? []);
   }
 
-  /**
-   * The scripts under [param roots] that declare a case and are no suite, with their cases. gdUnit4
-   * runs none of them and says nothing, so a suite extending the wrong class passes with no case run.
-   */
   uncollectedUnder(roots: readonly string[]): { readonly path: string; readonly cases: readonly string[] }[] {
     const named = roots
       .filter((root) => root.endsWith('.gd'))
@@ -343,7 +317,6 @@ export class ProjectScripts {
       .toSorted();
   }
 
-  /** [param paths] with each directory holding a folder [constant NOT_SEARCHED_SETTING] names replaced by the suites in it. */
   searchedAsTold(paths: readonly string[]): string[] {
     return [
       ...new Set(
@@ -361,7 +334,6 @@ export class ProjectScripts {
 interface SuiteTime {
   readonly seconds: number;
   readonly cases: Readonly<Record<string, number>>;
-  /** Each row's time by index, for a parameterised case whose rows a run printed. */
   readonly rows?: Readonly<Record<string, readonly number[]>>;
 }
 
@@ -407,15 +379,10 @@ function isNumberList(value: unknown): value is number[] {
   return Array.isArray(value) && value.every(isSeconds);
 }
 
-/** JSON reads `1e999` as a number, and an endless time hands no engine anything. */
 function isSeconds(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0;
 }
 
-/**
- * Writes [param value] as JSON to [param file] whole, since other tools read these files while a
- * run writes them. A write a reader held off, or to an uncreatable place, leaves what was there.
- */
 export function writeJson(file: string, value: unknown): boolean {
   try {
     mkdirSync(dirname(file), { recursive: true });
@@ -434,7 +401,6 @@ export async function writeJsonAsync(file: string, value: unknown): Promise<bool
   return await writeWholeAsync(file, `${JSON.stringify(value, null, 1)}\n`);
 }
 
-/** [param times] with [param runs] put in and the suites and cases [param now] no longer finds removed. */
 export function timesAfter(
   times: SuiteTimes,
   suites: readonly DeclaredSuite[],
@@ -535,7 +501,6 @@ function addPrinted(
   }
   const inCases = [...own.values()].reduce((sum, seconds) => sum + seconds, 0);
   entry.around = Math.max(entry.around, closedSeconds - inCases);
-  // Added rather than set: a case dealt by its rows ran some of them in each of several engines.
   for (const [func, seconds] of own) {
     entry.cases.set(func, (entry.cases.get(func) ?? 0) + seconds);
   }
@@ -548,7 +513,6 @@ function caseTimeAfter(
   ended: RowsEnded,
 ): { readonly keptRows: readonly number[] | undefined; readonly seconds: number | undefined } {
   const measuredRows = entry.rows.get(func);
-  // A case that ran and printed no row is not parameterised now, so its old rows would deal it out to engines that run nothing.
   const keptRows =
     measuredRows === undefined
       ? entry.cases.has(func)
@@ -587,18 +551,11 @@ function suiteTimeAfter(
   };
 }
 
-/** How an engine holding a case's rows ended: stopped early, and the row count one that closed found. */
 interface RowsEnded {
   readonly cutShort: boolean;
   readonly found: number | undefined;
 }
 
-/**
- * A case's row times after a run that printed [param measured] of its rows. When cut short, an
- * engine stopped early, so printed rows replace their old times and the rest keep theirs: the rows
- * never reached may be the last ones, which cannot be told from a case that shrank, unless another
- * engine closed and found the count.
- */
 function rowsAfter(
   before: readonly number[] | undefined,
   measured: ReadonlyMap<number, number>,
@@ -617,18 +574,12 @@ function round(seconds: number): number {
 const UNTIMED_CASE = 0.02;
 export const SPLIT_PAST_SECONDS = 10;
 
-/** About what starting an engine and loading gdUnit4 costs, so a few quick suites stay in one engine. */
 const ENGINE_START_SECONDS = 5;
 
-/** The lower middle of [param readings], or null with none. */
 function lowerMiddle(readings: readonly number[]): number | null {
   return readings.toSorted((a, b) => a - b)[Math.floor((readings.length - 1) / 2)] ?? null;
 }
 
-/**
- * What a project's engines last took to start, kept beside [param timesFile], or null when none is kept.
- * A quicker start than the constant counts the constant, so a small project keeps its quick suites together.
- */
 export function readStart(timesFile: string): number | null {
   try {
     const parsed: unknown = JSON.parse(readFileSync(startFileOf(timesFile), 'utf8'));
@@ -639,7 +590,6 @@ export function readStart(timesFile: string): number | null {
   }
 }
 
-/** Keeps the lower middle of [param starts] as what an engine start costs, and leaves what was kept when none is given. */
 export function writeStart(timesFile: string, starts: readonly number[]): boolean {
   const seconds = lowerMiddle(starts.filter((start) => Number.isFinite(start) && start > 0));
   return seconds === null || writeJson(startFileOf(timesFile), { seconds: round(seconds) });
@@ -649,11 +599,6 @@ function startFileOf(timesFile: string): string {
   return join(dirname(timesFile), 'engine-start.json');
 }
 
-/**
- * What a suite must cost to be dealt over [param engines] engines: an even share, never below
- * [constant SPLIT_PAST_SECONDS]. Splitting a suite within its share gains nothing and every extra
- * engine pays its shared setup again.
- */
 export function splitPastFor(suites: readonly DeclaredSuite[], times: SuiteTimes, engines: number): number {
   const whole = unitsOf(suites, times, Number.POSITIVE_INFINITY).reduce((sum, unit) => sum + unit.cost, 0);
   return Math.max(SPLIT_PAST_SECONDS, whole / Math.max(1, engines));
@@ -662,10 +607,8 @@ export function splitPastFor(suites: readonly DeclaredSuite[], times: SuiteTimes
 export interface Unit {
   readonly suite: string;
   readonly cases: readonly string[];
-  /** `kept` rides on the unit taking the rest: the rows it must leave out besides those dealt to other engines. */
   readonly row?: { readonly index: number; readonly rest: boolean; readonly kept?: readonly number[] };
   readonly cost: number;
-  /** What a case unit's cost holds of its suite's set-up, which one engine pays once however many of the suite's units it runs. */
   readonly around?: number;
   readonly timed: boolean;
   readonly windowed: boolean;
@@ -682,10 +625,6 @@ function median(values: readonly number[]): number | undefined {
   return sorted.length % 2 === 1 ? sorted[middle] : ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
 }
 
-/**
- * [param suites] as units: whole, or case by case (rows for a parameterised case) above
- * [param splitPast] seconds. A windowed suite stays whole, as does one declaring GDHARNESS_TOGETHER.
- */
 export function unitsOf(
   suites: readonly DeclaredSuite[],
   times: SuiteTimes,
@@ -695,7 +634,6 @@ export function unitsOf(
   const caseCost = median(known.flatMap((time) => Object.values(time.cases))) ?? UNTIMED_CASE;
   const aroundCost =
     median(known.map((time) => time.seconds - Object.values(time.cases).reduce((sum, s) => sum + s, 0))) ?? 0;
-  // A suite never measured costs the measured average, as one whole unit.
   const meanSuite =
     known.length === 0 ? undefined : known.reduce((sum, time) => sum + time.seconds, 0) / known.length;
   return suites.flatMap((suite) => {
@@ -738,7 +676,6 @@ export function unitsOf(
       const rows = time?.rows?.[func] ?? [];
       const kept = keptRows[func] ?? [];
       if (kept.length > 0) {
-        // Past the last row timed, since the engine taking the rest runs whatever no other was dealt.
         const left = Array.from(
           { length: Math.max(rows.length, ...kept.map((row) => row + 1)) },
           (_, row) => row,
@@ -792,18 +729,11 @@ export interface EnginePlan {
   readonly cost: number;
   readonly windowed: boolean;
   readonly accessible: boolean;
-  /** The engines of one lane run one after another in the slot, so a headless engine follows the windowed one. */
   readonly lane: number;
 }
 
 export type CasesBySuite = ReadonlyMap<string, readonly string[]>;
 
-/**
- * [param units] dealt to at most [param most] lanes, slowest first, each to the lane with least.
- * Windowed units get windowed engines of their own, at most [param windowedMost], since sharing a
- * display runs about a tenth slower. A headless engine follows a windowed one in its lane.
- * [param start] is what an engine start costs.
- */
 export function dealt(
   units: readonly Unit[],
   declared: CasesBySuite,
@@ -816,7 +746,6 @@ export function dealt(
   }
   const windowed = units.filter((unit) => unit.windowed);
   const headless = units.filter((unit) => !unit.windowed).toSorted(slowestFirst);
-  // Summed in sorted order, since a float sum differs by order and a plan depends on its units alone.
   const sorted = windowed.toSorted(slowestFirst);
   const together = sorted.reduce((sum, unit) => sum + unit.cost, 0);
   const windowedCount =
@@ -874,11 +803,6 @@ export function dealt(
   ];
 }
 
-/**
- * [param units] as one engine runs them: each suite's units in declared case order, then rows by
- * index, suites cheapest first by total, ties by path. A case can memoise setup for later ones, so
- * a suite's own order is never touched.
- */
 export function cheapestFirst(units: readonly Unit[], declared: CasesBySuite): Unit[] {
   const suites = new Map<string, Unit[]>();
   for (const unit of units) {
@@ -915,19 +839,10 @@ function slowestFirst(a: Unit, b: Unit): number {
   );
 }
 
-/** The least work a windowed share holds, in engine starts, since a windowed share is an engine started. */
 const SHARE_FLOOR_STARTS = 6;
 
-/** The least work a headless share holds while that is no more than the run's longest share, in engine starts. */
 const HEADLESS_FLOOR_STARTS = 2;
 
-/**
- * [param units] handed out a share at a time, since dealing once leaves nothing for a lane whose
- * slot frees later. A lane takes the slowest windowed share while fewer than the most windowed
- * engines run, else the slowest headless unit with cheaper ones that fit its cost. A windowed
- * share is one kind's slowest unit with cheaper ones that fit it, never below the floor. A windowed
- * engine takes the next share of its own kind in the same process, and [method ended] frees its place.
- */
 export class Shares {
   private windowed: readonly Unit[];
   private headless: readonly Unit[];
@@ -972,11 +887,6 @@ export class Shares {
     }
   }
 
-  /**
-   * What starting an engine costs as this run's engines showed: the remembered start, or the constant,
-   * counts as one more reading and the lower middle one is taken. Nothing moves before two engines
-   * have shown a start.
-   */
   startSeconds(): number {
     if (this.starts.length < 2) {
       return this.start;
@@ -988,10 +898,6 @@ export class Shares {
     return this.windowed.length === 0 && this.headless.length === 0;
   }
 
-  /**
-   * Drops the rows of [param func] in [param suite] from [param count] on, which an engine found the
-   * case no longer has. A share holding only those would start an engine that runs nothing.
-   */
   rowsFound(suite: string, func: string, count: number): void {
     const kept = (unit: Unit): boolean =>
       unit.suite !== suite || unit.cases[0] !== func || unit.row === undefined || unit.row.index < count;
@@ -999,18 +905,12 @@ export class Shares {
     this.all = this.all.filter(kept);
   }
 
-  /** Frees the windowed place of [param plan], once its engine has ended. */
   ended(plan: EnginePlan): void {
     if (plan.windowed) {
       this.windowedRunning = Math.max(0, this.windowedRunning - 1);
     }
   }
 
-  /**
-   * The next share for [param lane]. An engine already started passes what it may run as [param reuse]:
-   * 'headless', or the accessibility kind of a windowed engine, which keeps its windowed place and
-   * takes none of the other kind. Without it the lane starts an engine and takes a windowed place if one is free.
-   */
   next(lane: number, reuse?: 'headless' | { readonly accessible: boolean }): EnginePlan | null {
     if (typeof reuse === 'object') {
       return this.windowedShare(lane, reuse.accessible);
@@ -1049,7 +949,6 @@ export class Shares {
     );
   }
 
-  /** What the times expect [param plan] to take, or null when any of its units has no recorded time. */
   expected(plan: EnginePlan): number | null {
     const share = this.dealtTo.get(plan) ?? [];
     return share.length === 0 || share.some((unit) => !unit.timed)
@@ -1062,10 +961,6 @@ export class Shares {
     return plan;
   }
 
-  /**
-   * Takes the suites [param paths] of [param plan] back into the deal, since the engine ended before it
-   * started them, and answers those taken. A suite goes back once: one already given back stays where it is.
-   */
   giveBack(plan: EnginePlan, paths: readonly string[]): string[] {
     const share = this.dealtTo.get(plan) ?? [];
     const taken: string[] = [];
@@ -1089,10 +984,6 @@ export class Shares {
     return this.windowed.length > 0 && this.windowedRunning < Math.min(this.windowedMost, this.lanes);
   }
 
-  /**
-   * The windowed units a share takes, all of one kind: [param accessible], or the kind holding the slowest unit
-   * left. Cut like a headless share, but never below the floor.
-   */
   private windowedSplit(accessible?: boolean): { share: Unit[]; rest: Unit[] } {
     const kinds = byAccessibility(this.windowed).map((kind) => kind.toSorted(slowestFirst));
     const slowest = (kind: readonly Unit[]): number => kind[0]?.cost ?? 0;
@@ -1107,9 +998,6 @@ export class Shares {
 
   private headlessSplit(): { share: Unit[]; rest: Unit[] } {
     const longest = this.headless[0]?.cost ?? 0;
-    // Small suites fill a share up to the floor, so the cost every share pays is paid once for several. Never past
-    // what the run's first share held, so no share runs longer than before.
-    // Case by case, a suite is cut into no more shares than lanes, so its set-up is not paid for every few cases.
     const split = this.caseSplit;
     const even = split ? Shares.work(this.headless) / Math.max(1, this.lanes - this.headlessHanded) : 0;
     const most = Math.max(this.longestHeadless, this.startSeconds(), even);
@@ -1121,7 +1009,6 @@ export class Shares {
     );
   }
 
-  /** What [param units] cost an engine running them all, each suite's set-up counted once. */
   private static work(units: readonly Unit[]): number {
     const suites = new Set<string>();
     let cost = 0;
@@ -1137,7 +1024,6 @@ export class Shares {
     const rest: Unit[] = [];
     const suites = new Set<string>();
     let cost = 0;
-    // The head's suite first, since its other units pay no set-up again.
     const first = units[0]?.suite;
     const ordered = [...units.filter((u) => u.suite === first), ...units.filter((u) => u.suite !== first)];
     const taken = new Set<Unit>();
@@ -1158,11 +1044,8 @@ export class Shares {
   }
 }
 
-/**
- * How many windowed engines may run at once on [param platform]. Elsewhere than Windows one, since
- * windows share the one display and contend for focus. On Windows each has a hidden desktop but
- * they share the GPU: twelve at once left GPU copies unfinished after 10 s.
- */
+// Elsewhere the windows share one display and contend for focus, so one runs. On Windows each has a hidden
+// desktop but they share the GPU: twelve at once left GPU copies unfinished.
 export function windowedEnginesFor(platform: NodeJS.Platform = process.platform): number {
   return platform === 'win32' ? 3 : 1;
 }
@@ -1188,7 +1071,6 @@ export function windowedSaid(plans: readonly EnginePlan[]): string {
     : ', one of them windowed';
 }
 
-/** The suites saying they run headless that a windowed engine holds, only when they need the accessibility tree too. */
 export function headlessInAWindow(plans: readonly EnginePlan[], units: readonly Unit[]): string[] {
   const said = new Set(units.filter((unit) => unit.headless).map((unit) => unit.suite));
   return plans
@@ -1197,10 +1079,6 @@ export function headlessInAWindow(plans: readonly EnginePlan[], units: readonly 
     .filter((path) => said.has(path));
 }
 
-/**
- * Every unit in the order given: windowed units in one engine, or two when only some build the accessibility tree,
- * and the rest in another, which follows them in the slot.
- */
 export function inEngines(units: readonly Unit[], declared: CasesBySuite): EnginePlan[] {
   const headless = units.filter((unit) => !unit.windowed);
   return [
@@ -1211,10 +1089,6 @@ export function inEngines(units: readonly Unit[], declared: CasesBySuite): Engin
   ];
 }
 
-/**
- * [param windowed] as the engines they need: those building the accessibility tree, then the rest, leaving out an empty
- * one. --accessibility always is the whole engine's, and changes what a suite that never asked for it prints.
- */
 function byAccessibility(windowed: readonly Unit[]): Unit[][] {
   return [windowed.filter((unit) => unit.accessible), windowed.filter((unit) => !unit.accessible)].filter(
     (kind) => kind.length > 0,
@@ -1230,10 +1104,6 @@ export function splitByWindow<T extends { readonly windowed: boolean }>(
   };
 }
 
-/**
- * The engine [param bin] makes, among [param all] the units dealt. A case dealt by rows runs only
- * its rows, unless it holds the last known row, then it runs every row no other engine was dealt.
- */
 function planOf(
   bin: readonly Unit[],
   declared: CasesBySuite,

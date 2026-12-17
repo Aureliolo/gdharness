@@ -9,7 +9,6 @@ const ENTITIES: Readonly<Record<string, string>> = {
 };
 
 function textOf(html: string): string {
-  // Until none is left, since removing one tag can join the pieces of another: <<b>i>.
   let bare = html;
   let before = '';
   while (bare !== before) {
@@ -30,10 +29,6 @@ function textOf(html: string): string {
   );
 }
 
-/**
- * The ids the headings of one page get, following GitHub's rule so a link that works there and in
- * markdownlint works on the site. A repeat gets `-1`, `-2` added.
- */
 export class HeadingIds {
   private readonly taken = new Set<string>();
   private readonly repeats = new Map<string, number>();

@@ -6,7 +6,6 @@ import { type SceneWriteProject, withASceneProject } from '../support/regression
 
 const EMPTY_THEME = '[gd_resource type="Theme" format=3]\n\n[resource]\n';
 
-/** Runs [run] against a headless server over a project holding an empty theme and a style box. */
 async function withAThemeProject(
   label: string,
   run: (
@@ -33,7 +32,6 @@ async function withAThemeProject(
   );
 }
 
-/** The properties a read of a resource answers. */
 async function propertiesOf(scenes: SceneWriteProject, resourcePath = 'res://theme.tres'): Promise<unknown> {
   return get(
     parseTextContent(await scenes.call('resource_edit', { op: 'read', resourcePath })),
@@ -41,20 +39,16 @@ async function propertiesOf(scenes: SceneWriteProject, resourcePath = 'res://the
   );
 }
 
-/** A refusal's own text, without the engine's messages that follow it. */
 const ownRefusal = (answer: string): string => answer.split(/\s*\{\s*"engine_messages/)[0] ?? answer;
 
 const emptyBaseRefusal = (holder: string, property: string, held: string, steps: string): string =>
   `${holder}.${property} was given "" and holds ${held} after it was set: the engine takes no empty base. ${steps}Nothing was written.`;
 
-/** The steps an empty base's refusal names for a Theme file that holds a base. */
 const BASE_OUT_OF_A_THEME_FILE =
   'unset takes a base out, and remove_theme_item without item takes it out with its type. ';
 
-/** The step an empty base's refusal names for a Theme built into what the call writes. */
 const BASE_OUT_THROUGH_A_HOLDER = 'unset takes a base out. ';
 
-/** What an empty base's refusal says where no base is held. */
 const NO_BASE_TO_TAKE_OUT = 'No base is held, so there is none to take out. ';
 
 export async function testAThemeTakesATypeVariationsBaseWithNoEditor(): Promise<void> {
@@ -159,7 +153,6 @@ export async function testAnEmptyVariationBaseIsRefusedWhetherOrNotOneIsHeld(): 
       bare,
     );
     assert.equal(scenes.fileOf('theme.tres'), before);
-    // An unset of a base never held is refused as one of any other theme item not held.
     const neverHeld =
       textOf(
         await scenes.call('resource_edit', {
@@ -178,7 +171,6 @@ export async function testAnEmptyVariationBaseIsRefusedWhetherOrNotOneIsHeld(): 
       emptied,
     );
     assert.equal(scenes.fileOf('theme.tres'), held);
-    // Each step the refusal names, as written, takes the base out of the file.
     await scenes.written('resource_edit', {
       op: 'modify',
       resourcePath: 'res://theme.tres',
@@ -239,7 +231,6 @@ export async function testAVariationBaseThatIsNoClassAndNoHeldTypeIsWrittenAsGiv
   });
 }
 
-/** A scene whose root Control holds a built-in Theme with [lines] under its section. */
 const sceneWithABuiltInTheme = (lines = ''): string =>
   `[gd_scene load_steps=2 format=3]\n\n[sub_resource type="Theme" id="Theme_1"]\n${lines}\n[node name="Root" type="Control"]\ntheme = SubResource("Theme_1")\n`;
 
@@ -265,7 +256,6 @@ export async function testAVariationBaseTheEngineRefusesThroughAControlsThemeIsR
         emptiedHeld,
       );
       assert.equal(scenes.fileOf('held.tscn'), heldBefore);
-      // The step it names, as written, takes the base out of the Theme the scene holds.
       await scenes.written('scene_node', {
         op: 'set',
         scenePath: 'held.tscn',

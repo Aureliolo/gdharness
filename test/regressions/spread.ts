@@ -28,10 +28,6 @@ import { writeTree } from '../support/regression/scene-trees.js';
 import { slotHeldElsewhere } from '../support/regression/test-command-projects.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * `gdharness spread` reads its command line strictly: no empty value for a valued option, and a
- * scene that is a file.
- */
 export function testSpreadRefusesAnEmptyValueAndASceneThatIsNoFile(): void {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-spread-options-'));
   try {
@@ -107,12 +103,7 @@ export function testASpreadRunNamesHowEachEngineEndedAndHowFarEachWorkerIs(): vo
   }
 }
 
-/**
- * `gdharness spread` against the same bench played alone: the same table to the last digit, then
- * each way a fan-out can half work, refused with the fault named.
- */
 export async function testASpreadBenchGathersTheTableItPlaysAlone(): Promise<void> {
-  // The share each worker plays and the faults read from what they say they played, without an engine.
   assert.deepEqual(
     [0, 1, 2].map((index) => shareOf(10, index, 3)),
     [4, 3, 3],
@@ -261,8 +252,6 @@ export async function testASpreadBenchGathersTheTableItPlaysAlone(): Promise<voi
     );
     assert.match(spread.said, /^\[spread\] 3 of 3 workers done, worker \d in \d+\.\d s$/m, spread.said);
 
-    // Held up by a slot someone else holds, a spread says so once for all its workers, and says
-    // nothing while they queue behind each other in the one slot.
     const holder = await slotHeldElsewhere(join(slots, '0.held'), 8000);
     const queued = cli(
       'spread',
@@ -321,7 +310,6 @@ export async function testASpreadBenchGathersTheTableItPlaysAlone(): Promise<voi
       return ran.said;
     };
     const none = broken('none');
-    // Each worker's folder names the lane it ran in and its engine's pid.
     const kept = join(project, '.godot', 'gdharness', 'spread-runs');
     const workers = readdirSync(kept).flatMap((run) =>
       readdirSync(join(kept, run))

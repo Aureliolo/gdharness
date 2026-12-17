@@ -1,8 +1,4 @@
 extends RefCounted
-## Calls made for their effect whose answer must not be dropped.
-##
-## The fixture project makes `return_value_discarded` an error, and a failure said through
-## push_error reaches stderr, where assertNoEngineErrors fails the fixture.
 
 
 static func done(status: Error, what: String) -> void:

@@ -39,7 +39,6 @@ import { answeredWithin, delay, isAlive } from '../support/regression/waiting.js
 import { slotCountForEngines, suiteSlotCount, TEST_ENGINES_VARIABLE } from '../support/slots.js';
 import { sweep } from '../support/sweep.js';
 
-/** What the launcher is sent and what it answers are read strictly: a malformed spec is refused whole, and the first line it prints is its answer. */
 export async function testALauncherSpecIsReadBackAsSentAndAnAnswerByItsFirstLine(): Promise<void> {
   const sent: SentSpec = {
     command: 'godot',
@@ -137,10 +136,6 @@ export async function testALauncherSpecIsReadBackAsSentAndAnAnswerByItsFirstLine
   assert.deepEqual(readLaunched('pid abc'), { error: 'pid abc' }, 'a pid that is no number is an error');
 }
 
-/**
- * A keeper that cannot write its run's note goes on holding the run, since the note is written after
- * the game starts. The note's path is made a directory, which no write can replace.
- */
 export async function testAKeeperHoldsARunWhoseNoteItCannotWrite(): Promise<void> {
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-unwritable-note-'));
   const runtime = join(scratch, 'runtime');
@@ -185,7 +180,6 @@ export async function testAKeeperHoldsARunWhoseNoteItCannotWrite(): Promise<void
   }
 }
 
-/** A run whose server has gone and which no other server took over is ended by its keeper, freeing its engine slot. */
 export async function testAKeeperEndsARunWhoseServerHasGone(): Promise<void> {
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-orphaned-run-'));
   const runtime = join(scratch, 'runtime');
@@ -288,11 +282,6 @@ export function testAnOrphanedRunIsEndedOnlyAfterTheLimit(): void {
   assert.deepEqual(orphanedSince(undefined, null, 5_000, gone), { since: null, orphaned: false });
 }
 
-/**
- * The command line a run on its own desktop is started with reads back as the arguments given.
- * CreateProcessW takes one string, so spaces, quotes and trailing backslashes need the C runtime's
- * quoting. A real process reads it back, since the rule is the runtime's.
- */
 export function testAWindowsCommandLineReadsBackAsItsArguments(): void {
   const awkward = [
     'plain',
@@ -321,11 +310,6 @@ export function testAWindowsCommandLineReadsBackAsItsArguments(): void {
   assert.deepEqual(JSON.parse(run.stdout) as unknown, awkward, `read back: ${run.stdout} ${run.stderr}`);
 }
 
-/**
- * A launch asked to start without activation is started with SW_SHOWNOACTIVATE, so opening the
- * visible editor does not take the keyboard. A compiled probe reads the startup information back,
- * and a launch without it is the control.
- */
 export async function testALaunchWithoutActivationSaysSo(): Promise<void> {
   if (process.platform !== 'win32') {
     console.log('no-activate regression skipped (a Windows show state)');
@@ -354,7 +338,6 @@ export async function testALaunchWithoutActivationSaysSo(): Promise<void> {
         timeout: 90_000,
       });
       const launched: unknown = existsSync(answer) ? JSON.parse(readFileSync(answer, 'utf8')) : null;
-      // The pid rather than the absence of an error: a launcher that wrote no answer has no error either.
       const pid = get(launched, 'pid');
       assert.ok(
         typeof pid === 'number',
@@ -386,10 +369,6 @@ export async function testALaunchWithoutActivationSaysSo(): Promise<void> {
   }
 }
 
-/**
- * The desktop helper is compiled once, apart from any start, and a compile that died leaves nothing
- * holding the next one. A real Windows PowerShell compiles into a directory of the case's own.
- */
 export async function testTheDesktopHelperIsCompiledOnce(): Promise<void> {
   if (process.platform !== 'win32') {
     console.log('desktop helper regression skipped (Windows only)');
@@ -403,7 +382,6 @@ export async function testTheDesktopHelperIsCompiledOnce(): Promise<void> {
     const assembly = helperAssembly(directory);
     const lock = `${assembly}.compiling`;
 
-    // Held by a running process: a starting server goes on without it, and a start waits until its budget runs out.
     writeFileSync(lock, String(process.pid));
     assert.equal(await ensureHelperCompiled(directory, 5_000, false), null, 'a server starting goes on');
     assert.equal(existsSync(assembly), false, 'without compiling beside the one holding the lock');
@@ -442,7 +420,6 @@ export async function testTheDesktopHelperIsCompiledOnce(): Promise<void> {
   }
 }
 
-/** A suite's engine slots are capped by its own variable and not by the machine's slot count, read by a fresh process. */
 export function testTheSuiteTakesNoMoreEngineSlotsThanItsCallerAllows(): void {
   assert.equal(suiteSlotCount('2', 32), 2, 'a caller allowing 2 caps the suite below its own most');
   assert.equal(suiteSlotCount('1', 32), 1);
@@ -478,7 +455,6 @@ export function testTheSuiteTakesNoMoreEngineSlotsThanItsCallerAllows(): void {
   assert.equal(slotCountIn('1', '1'), 1);
 }
 
-/** Two directories asking for one shipped helper compile it once between them, shown by the assemblies' bytes. */
 export async function testAHelperIsCompiledOnceForEveryDirectoryThatAsksForIt(): Promise<void> {
   if (process.platform !== 'win32') {
     console.log('compiled helper cache regression skipped (Windows only)');
@@ -506,7 +482,6 @@ export async function testAHelperIsCompiledOnceForEveryDirectoryThatAsksForIt():
     assert.deepEqual(readFileSync(helper.assembly(second)), compiled, 'from the cache, compiled once');
     assert.deepEqual(readdirSync(second), [basename(helper.assembly(second))], 'with nothing left beside it');
 
-    // A cached assembly that is not the one compiled there, or has no digest, is never handed on.
     const digestFile = `${stored}.sha256`;
     for (const [damage, bad, undigested] of [
       ['junk', Buffer.from('not an assembly'), false],
@@ -590,7 +565,6 @@ export async function testCleanupEndsTheProcessesNamingAFixtureDirectoryAndNoOth
   }
 }
 
-/** What [param lines] print in a fresh process with temp [param root]/temp and cache [param root]/cache, [param imports] naming the modules each may use. */
 function printedInAFreshTemp(
   root: string,
   temp: string,
@@ -657,7 +631,6 @@ export function testABadProcessTableInTheCacheStillAnswers(): void {
   }
 }
 
-/** Cleanup still ends the processes naming a fixture directory where the process table cannot be read, and says so once. */
 export async function testCleanupEndsAFixturesProcessesWhenTheTableCannotBeRead(): Promise<void> {
   if (process.platform !== 'win32') {
     console.log('unreadable process table cleanup regression skipped (Windows only)');

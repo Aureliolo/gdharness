@@ -2,9 +2,7 @@ import { readFileSync } from 'node:fs';
 import process from 'node:process';
 import { describeStackSamples, sampleStacks } from './stack-samples.js';
 
-/** A quarter second, so a stall of a second or more shows as several samples. */
 const SAMPLE_MS = 250;
-/** The last forty seconds, which reaches back past any one tool's wait to where it began. */
 const KEPT = 160;
 
 interface Sample {
@@ -16,11 +14,6 @@ interface Sample {
   majflt: number;
 }
 
-/**
- * What a process's main thread was doing, sampled from /proc on Linux, for a case that fails on an engine that stopped
- * answering. Growing user or system time is computing, a kernel function name is a wait, climbing major faults are paging.
- * On Windows it samples call stacks (stack-samples.ts) and ends with every thread's stack. Elsewhere it samples nothing.
- */
 export function sampleThread(pid: number | undefined): {
   account: () => Promise<string>;
   stop: () => Promise<void>;
@@ -58,10 +51,8 @@ export function sampleThread(pid: number | undefined): {
   };
 }
 
-/** How a Windows account that has no stacks begins, so a fixture can tell a sampler that never ran. */
 export const NO_STACKS = 'no stacks:';
 
-/** How many frames of each sample the account shows, which reaches from a wait up past the save. */
 const STACK_DEPTH = 40;
 const ALL_THREADS_MS = 10_000;
 
@@ -104,7 +95,6 @@ function sampleWindowsThread(pid: number): {
 function read(pid: number, at: number): Sample | null {
   try {
     const stat = readFileSync(`/proc/${pid}/task/${pid}/stat`, 'utf8');
-    // The command name is in brackets and may hold spaces, so the fields are counted after it.
     const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
     return {
       at,
@@ -138,9 +128,6 @@ function changeSince(
   return { user, system, faults, gap, same };
 }
 
-/**
- * One line per change, in clock ticks since the sample before: a run in the same state and call using nothing folds into its first.
- */
 function describe(samples: Sample[]): string {
   const lines: string[] = [];
   let quiet = 0;

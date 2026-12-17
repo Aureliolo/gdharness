@@ -1,8 +1,3 @@
-/**
- * The tool reference as markdown, rendered from the tool definitions, so the documentation site and the project skill
- * cannot describe a tool the server lacks or miss one it has.
- */
-
 import { ENGINE_PASSES, HEADLESS_OPERATIONS, HEADLESS_TOOLS } from './headless-operations.js';
 import { isRecord } from './records.js';
 import {
@@ -19,7 +14,6 @@ import {
   WITHOUT_AN_EDITOR,
 } from './tool-definitions.js';
 
-/** What a schema's `type` is called in prose, for the one argument or two that take either. */
 export function namedType(declared: unknown): string {
   if (typeof declared === 'string') {
     return declared;
@@ -30,11 +24,9 @@ export function namedType(declared: unknown): string {
   return 'any';
 }
 
-/** What an argument takes, in prose: its type, with what an array holds. */
 export function argumentShape(schema: Readonly<Record<string, unknown>>): string {
   const named = namedType(schema['type']);
   const values = schema['enum'];
-  // Half the enums leave a value out of their description, and a caller cannot guess the spelling.
   if (
     named === 'string' &&
     Array.isArray(values) &&
@@ -51,10 +43,6 @@ export function argumentShape(schema: Readonly<Record<string, unknown>>): string
     .join(' or ');
 }
 
-/**
- * Which calls a CI job can make, rendered from the dispatch table so it cannot go stale.
- * An editor is a person's window, so anything that talks to one cannot be part of an automatic check.
- */
 export function headlessSection(): string[] {
   const everyOp = new Map<string, string[]>();
   const tables = [
@@ -95,10 +83,6 @@ export function headlessSection(): string[] {
   ];
 }
 
-/**
- * Paragraphs several tools' descriptions share, each stated once under its own heading. The tool list has no headings, so each
- * description there carries the paragraph whole, and on this page each copy becomes a link. `detail` is what the section adds.
- */
 export const SHARED_PARAGRAPHS: readonly {
   readonly heading: string;
   readonly text: string;
@@ -124,16 +108,12 @@ export const SHARED_PARAGRAPHS: readonly {
   },
 ];
 
-/** The tools whose description or answer carries [shared], by name. */
 function toolsSharing(shared: string): string[] {
   return TOOL_SPECS.filter((tool) => `${tool.description}${tool.answer}`.includes(shared)).map(
     (tool) => tool.name,
   );
 }
 
-/**
- * [text] with each shared paragraph taken out, since its section says it once and names the tools it applies to.
- */
 export function withoutSharedParagraphs(text: string): string {
   return SHARED_PARAGRAPHS.reduce(
     (left, { text: shared }) =>
@@ -157,10 +137,6 @@ function sharedSections(): string[] {
   ]);
 }
 
-/**
- * The sentence behind the hints a client is sent, naming the ops that make a tool destructive:
- * the hint is per tool, and `scene_node get` is not the call a client asks about.
- */
 function whatItCanChange(tool: ToolSpec): string {
   if (tool.changes !== undefined) {
     return tool.changes;
@@ -171,16 +147,12 @@ function whatItCanChange(tool: ToolSpec): string {
   const operations = Object.entries(tool.operations ?? {});
   const destroying = operations.filter(([, op]) => op.effect === 'destructive').map(([name]) => name);
   const sparing = operations.filter(([, op]) => op.effect !== 'destructive').map(([name]) => name);
-  // Whichever list is shorter says the same, and thirteen ops of sixteen read as a wall of names.
   if (sparing.length > 0 && sparing.length < destroying.length) {
     return `Can overwrite, remove or end what is there, through every op but ${coded(sparing)}.`;
   }
   return `Can overwrite, remove or end what is there, through ${coded(destroying)}.`;
 }
 
-/**
- * The tool reference as markdown, which is what an agent gets pointed at: every page of the site has a plain twin without chrome.
- */
 export function renderToolsMarkdown(): string {
   const lines: string[] = [
     '# Tools',
@@ -208,7 +180,6 @@ export function renderToolsMarkdown(): string {
   return lines.join('\n');
 }
 
-/** The markdown lines of one tool: description, effect, ops, arguments, then its answer. */
 export function toolSection(tool: ToolSpec): string[] {
   const description = withoutSharedParagraphs(tool.description);
   const lines = [
@@ -237,7 +208,6 @@ export function toolSection(tool: ToolSpec): string[] {
     lines.push('Arguments:', '');
     for (const [name, schema] of parameters) {
       const type = argumentShape(schema);
-      // The colon goes with the description rather than the name, so an argument with no description renders no trailing colon.
       const note = typeof schema['description'] === 'string' ? `: ${schema['description']}` : '';
       lines.push(`- \`${name}\` (${type})${note}`);
     }
@@ -255,9 +225,6 @@ function coded(names: readonly string[]): string {
   return listed(names.map((name) => `\`${name}\``));
 }
 
-/**
- * What every op of [tool] needs and takes, said once so the op lines carry only what tells one op from another.
- */
 function sharedArgumentsLine(tool: ToolSpec): string {
   const { needs, takes } = sharedArguments(tool);
   const count = Object.keys(tool.operations ?? {}).length;
@@ -271,7 +238,6 @@ function sharedArgumentsLine(tool: ToolSpec): string {
   return takes.length > 0 ? `${subject} takes ${coded(takes)}.` : '';
 }
 
-/** The arguments every op of [tool] needs, and the others every op takes, in declared order. */
 function sharedArguments(tool: ToolSpec): { needs: string[]; takes: string[] } {
   const ops = Object.values(tool.operations ?? {});
   const neededByAll = (name: string): boolean =>
@@ -290,7 +256,6 @@ function sharedArguments(tool: ToolSpec): { needs: string[]; takes: string[] } {
   return { needs, takes };
 }
 
-/** The bullet for op [param op] of [param tool], in the tool list's own form. */
 function operationLine(
   tool: ToolSpec,
   op: string,
@@ -299,9 +264,6 @@ function operationLine(
   const shared = sharedArguments(tool);
   const needs = spec.requires.filter((name) => !shared.needs.includes(name));
   const sets = spec.requiresOneOf ?? [];
-  // What else the op will take, because an argument meant for another op is refused. The
-  // list below says which ops each argument belongs to. This says it the way round somebody
-  // writing one call wants it.
   const spare = argumentsOf(tool, op).filter(
     (name) =>
       !needs.includes(name) &&
@@ -319,7 +281,6 @@ function operationLine(
     ...(needed.length > 0 ? [`needs ${needed.join(', and ')}`] : []),
     ...(spare.length > 0 ? [`takes ${coded(spare)}`] : []),
   ];
-  // Commas, since the page is prose and the words needs and takes already part the lists.
   const bracket = marks.length > 0 ? ` (${marks.join(', ')})` : '';
   const what = spec.summary === '' ? '' : `: ${spec.summary}`;
   return `- \`${op}\`${bracket}${what}.`;

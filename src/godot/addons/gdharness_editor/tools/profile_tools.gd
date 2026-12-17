@@ -1,30 +1,18 @@
 @tool
 extends Node
-## The engine's script profiler on a game the editor plays, summed for the server. The editor takes
-## the `servers:*` messages before any EditorDebuggerPlugin (4.7.2), so they are read from the
-## `debug_data` signal of each ScriptEditorDebugger, found by class.
 
 const GdhRead = preload("../reading.gd")
-## The most functions a frame may carry when the server does not say. The engine names a function
-## once, and the game's debugger queue drops those messages past its size.
 const FRAME_FUNCTIONS: int = 1536
 const DEBUGGER_CLASS: String = "ScriptEditorDebugger"
-## The tooltip of the debugger's button that switches error breaks, as Godot 4.7 words it.
 const IGNORE_ERROR_BREAKS: String = "Ignore Error Breaks"
-## What a quitting game sends after its profile's totals, and the answer it waits for. Kept in step
-## with the runtime addon's runtime_autoload.gd.
 const PROFILE_CAPTURE: String = "gdharness"
 const PROFILE_SENT: String = "gdharness:profile_sent"
 const PROFILE_RECEIVED: String = "gdharness:profile_received"
-## Set in the environment a played game inherits, when the play is to be profiled from its start.
-## Kept in step with the runtime addon's runtime_autoload.gd.
 const PROFILE_FROM_START: String = "GDHARNESS_PROFILE_FROM_START"
 
 var _editor_plugin: EditorPlugin = null
 var _sessions: GdhSessions = null
-## The debugger tabs connected to, by instance id, so none is connected twice.
 var _hooked: Dictionary[int, bool] = {}
-## A play asked to be profiled before its session started.
 var _armed: bool = false
 var _session: int = -1
 var _started_msec: int = 0
@@ -32,14 +20,10 @@ var _last_frame_msec: int = -1
 var _frames: int = 0
 var _complete: bool = false
 var _frame_functions: int = FRAME_FUNCTIONS
-## Whether native calls are timed, which the server asks for. Off by default, because the engine
-## reads an object's class after a dynamic call to free() has destroyed it.
 var _engine_calls: bool = false
-## Frames that carried as many functions as were asked for, and whether the totals did.
 var _capped_frames: int = 0
 var _total_capped: bool = false
 var _names: Dictionary[int, String] = {}
-## Per signature: calls, self seconds, total seconds.
 var _totals: Dictionary[String, PackedFloat64Array] = {}
 
 
@@ -58,9 +42,6 @@ func set_editor_plugin(plugin: EditorPlugin) -> void:
 	plugin.add_debugger_plugin(_sessions)
 
 
-## Switches the profiler on for the game being played, or with [code]arm[/code] for the next one,
-## never the one playing: a start ends the game before it, which can still be going. What was summed
-## before is dropped.
 func profile_start(args: Dictionary) -> Dictionary:
 	if _hook() == 0:
 		return {
@@ -81,9 +62,6 @@ func profile_start(args: Dictionary) -> Dictionary:
 	_engine_calls = GdhRead.as_bool(args.get("engineCalls", false))
 	if GdhRead.as_bool(args.get("arm", false)):
 		_armed = true
-		# The next game inherits the editor's environment, which tells its runtime addon to hold its
-		# start until the profiler is on, as the session's start switches it on with a message the
-		# game reads on a later poll.
 		OS.set_environment(PROFILE_FROM_START, "1")
 		return { "ok": true, "started": false, "armed": true, "session": -1 }
 	var active: int = _active_session()
@@ -114,9 +92,6 @@ func profile_read(_args: Dictionary) -> Dictionary:
 	}
 
 
-## Holds the played game's error breaks off with [code]ignore[/code], else gives them back to the
-## editor's button. A parse error inside an evaluate would break and hold the game with the evaluate
-## unanswered. The button's state is unreadable, so it is given back by pressing it twice.
 func error_breaks(args: Dictionary) -> Dictionary:
 	var active: int = _active_session()
 	if active < 0:
@@ -178,18 +153,14 @@ func _switch_on(session_id: int) -> void:
 	_session = session_id
 	_started_msec = Time.get_ticks_msec()
 	var session: EditorDebuggerSession = _sessions.get_session(session_id)
-	# With native calls timed, a call through an engine method leaves the caller's self time.
 	session.toggle_profiler("servers", true, [_frame_functions, _engine_calls])
 
 
-## A play asked to be profiled is switched on as it starts. Any other play drops what is held, since
-## the next game runs in the same session.
 func _on_session_started(session_id: int) -> void:
 	if not _armed:
 		_reset()
 		return
 	_armed = false
-	# The game has started with it by now, and a later play must not.
 	OS.unset_environment(PROFILE_FROM_START)
 	if _hook() > 0:
 		_switch_on(session_id)
@@ -222,7 +193,6 @@ func _on_debug_data(message: String, data: Array, session_id: int) -> void:
 			_capped_frames += 1 if carried >= _frame_functions else 0
 			_last_frame_msec = Time.get_ticks_msec()
 	elif message == "servers:profile_total":
-		# The engine's own count since the profiler started, so it replaces the frames' sum.
 		var whole: Dictionary[String, PackedFloat64Array] = {}
 		var carried: int = _add(data, whole)
 		if carried >= 0:
@@ -239,9 +209,6 @@ func _on_debug_data(message: String, data: Array, session_id: int) -> void:
 			_last_frame_msec = Time.get_ticks_msec()
 
 
-## Adds one frame's functions into [param into], reading past the servers' section: six frame times,
-## the server count, each server's name and fields, then five numbers per function. Answers how many
-## it carried, or -1 for an unreadable frame.
 func _add(data: Array, into: Dictionary[String, PackedFloat64Array]) -> int:
 	var at: int = 6
 	if data.size() <= at:
@@ -274,7 +241,6 @@ func _add(data: Array, into: Dictionary[String, PackedFloat64Array]) -> int:
 	return carried
 
 
-## The editor's debugger sessions, numbered as the editor numbers its debugger tabs.
 class GdhSessions:
 	extends EditorDebuggerPlugin
 
@@ -282,7 +248,6 @@ class GdhSessions:
 
 	func _setup_session(session_id: int) -> void:
 		var session: EditorDebuggerSession = get_session(session_id)
-		# int rather than Error: Signal.connect answers with a plain int.
 		var joined: int = session.started.connect(func() -> void: session_started.emit(session_id))
 		if joined != OK:
 			push_error(
@@ -292,7 +257,6 @@ class GdhSessions:
 	func _has_capture(capture: String) -> bool:
 		return capture == PROFILE_CAPTURE
 
-	## Answers a quitting game that its totals arrived, which it waits for before exiting.
 	func _capture(message: String, _data: Array, session_id: int) -> bool:
 		if message != PROFILE_SENT:
 			return false

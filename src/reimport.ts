@@ -2,11 +2,6 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
-/**
- * Makes the next import pass reimport `resourcePath`. A sidecar rewritten in the second of its import
- * keeps the cached time, since file times count whole seconds, so its time is moved on. The import
- * record goes, and so does `valid=false`, which would stop the pass before it reached the record.
- */
 export function forceNextImport(projectPath: string, resourcePath: string): void {
   const relative = resourcePath.replace(/^res:\/\//, '');
   const sidecar = join(projectPath, `${relative}.import`);

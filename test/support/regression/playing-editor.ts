@@ -29,10 +29,6 @@ import { delay } from './waiting.js';
 
 let standInEngineBuilt: string | null = null;
 
-/**
- * A program a server accepts as an engine without a real Godot: it prints a version for `--version`, runs a
- * script named first, and exits 1 on any other arguments. Compiled, since the locator starts a path with no shell.
- */
 export function standInEngine(): string {
   if (standInEngineBuilt !== null) {
     return standInEngineBuilt;
@@ -66,7 +62,7 @@ export function standInEngine(): string {
     try {
       rmSync(directory, { recursive: true, force: true });
     } catch {
-      // A stand-in still running holds its file, so the folder is left for the temp sweep.
+      // A running stand-in holds its file, so the folder is left to the temp sweep.
     }
   });
   standInEngineBuilt = program;
@@ -86,17 +82,8 @@ type EditorToolAnswer = (
   args: Record<string, unknown>,
 ) => Record<string, unknown> | Promise<Record<string, unknown>>;
 
-/**
- * This process, because the server checks that the debug adapter port the editor names is held by the editor's
- * process, and the scripted adapter is served from here.
- */
 export const FAKE_EDITOR_PID = process.pid;
 
-/**
- * A server with a fake editor on its bridge and a scripted adapter, for a project with the runtime addon on disk.
- * The addon is a stub unless [param options.realAddon], which also registers it as an autoload for [param options.engine].
- * [param answer] is the editor: it gets each tool the server invokes, and its result is sent back.
- */
 export async function withAPlayingEditor(
   answer: (where: Pick<PlayingEditorStage, 'adapter' | 'project' | 'runtimeDir'>) => EditorToolAnswer,
   body: (stage: PlayingEditorStage) => Promise<void>,
@@ -131,8 +118,6 @@ export async function withAPlayingEditor(
       GDHARNESS_BRIDGE_PORT: String(port),
       GDHARNESS_RUNTIME_DIR: runtimeDir,
       GODOT_PATH: options.engine ?? standInEngine(),
-      // The server's own account of a start, kept in its stderr so a fixture that fails on timing shows
-      // where the time went.
       GDHARNESS_DEBUG: '1',
       ...options.env,
     },
@@ -146,7 +131,6 @@ export async function withAPlayingEditor(
           options.realAddon === true
             ? '\n[autoload]\n\nGdharnessRuntime="*res://addons/gdharness_runtime/runtime_autoload.gd"\n'
             : '';
-        // Headless, as the editor's games would be with these arguments, which lets a silent start be played through the editor.
         const playsHeadless =
           options.playsWindowed === true ? '' : '\n[editor]\n\nrun/main_run_args="--headless"\n';
         writeFileSync(
@@ -155,7 +139,6 @@ export async function withAPlayingEditor(
             `run/main_scene="res://main.tscn"\n${registered}${playsHeadless}`,
         );
         writeFileSync(join(project, 'main.tscn'), '[gd_scene format=3]\n\n[node name="Main" type="Node"]\n');
-        // The wait happens only for a project that could announce, one with the addon on disk.
         const addon = join(project, 'addons', 'gdharness_runtime');
         if (options.realAddon === true) {
           cpSync(join('src', 'godot', 'addons', 'gdharness_runtime'), addon, { recursive: true });
@@ -169,8 +152,6 @@ export async function withAPlayingEditor(
 
         const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
         editor.socket = socket;
-        // Reject with an Error that says so: the bare event read as "[object ErrorEvent]" and hid the port
-        // and what the server said.
         await new Promise<void>((settle, reject) => {
           socket.once('open', () => {
             settle();
@@ -183,8 +164,6 @@ export async function withAPlayingEditor(
             );
           });
         });
-        // Kept for the rest of the case: a socket error with nobody listening is thrown out of the event loop
-        // and hid the failed assertion. Written to the log.
         socket.on('error', (error: Error) => {
           console.error(`the fake editor's socket: ${error.message}`);
         });
@@ -196,7 +175,6 @@ export async function withAPlayingEditor(
           }
           const asked = isRecord(message['args']) ? message['args'] : {};
           void Promise.resolve(answers(String(message['tool']), asked)).then((result) => {
-            // As the addon's plugin does: an answer of ok false goes back as a failure carrying its error.
             const failed = result['ok'] === false;
             socket.send(
               JSON.stringify(
@@ -212,8 +190,6 @@ export async function withAPlayingEditor(
             greeting(project, { dap_port: adapter, editor_pid: options.editorPid ?? FAKE_EDITOR_PID }),
           ),
         );
-        // The server reads the editor's command line before counting it, which on a cold runner compiles the
-        // process table first, then asks.
         const identifyingBudgetMs = HELPER_COMPILE_MS + ASK_TIMEOUT_MS;
         let greeted = false;
         for (let waited = 0; waited < identifyingBudgetMs && !greeted; waited += 100) {
@@ -225,11 +201,8 @@ export async function withAPlayingEditor(
         }
         assert.ok(greeted, 'the fake editor should have been greeted, or nothing below is reached');
 
-        // Windowed, said outright: a start on a host with no display is headless unless told otherwise,
-        // and a headless start is spawned rather than played.
         const start = async (runtimeWaitMs: number): Promise<{ answer: unknown; waitedMs: number }> => {
           const began = Date.now();
-          // The request outlives the wait it asks for, so a slow boot reports as not announced, not as a timeout.
           const response = await server.request(
             'tools/call',
             {
@@ -238,7 +211,6 @@ export async function withAPlayingEditor(
             },
             runtimeWaitMs + 30_000,
           );
-          // A refusal is plain text, and a fixture reading fields off null learns nothing from it.
           const answered = parseTextContent(response) ?? { refused: textOf(response) };
           return { answer: answered, waitedMs: Date.now() - began };
         };
@@ -260,9 +232,6 @@ export async function withAPlayingEditor(
   );
 }
 
-/**
- * The suite's slot and project locks that name this process, removed as found, so a case that left one fails alone.
- */
 function slotsLeftUnderThisProcess(): string[] {
   const slots = process.env[SLOTS_VARIABLE];
   if (slots === undefined || !existsSync(slots)) {
@@ -289,7 +258,6 @@ function slotsLeftUnderThisProcess(): string[] {
     });
 }
 
-/** Ends [param game] and waits for it to be gone, so nothing it held open is still held. */
 export async function endGame(game: ChildProcess | null | undefined): Promise<void> {
   if (game?.exitCode !== null || game.signalCode !== null) {
     return;

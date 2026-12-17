@@ -1,15 +1,9 @@
 @tool
 extends "resource_tools.gd"
-## TileSets and the cells of tile maps, beside the resource files the script it extends writes,
-## whose helpers it shares.
 
-## Enough for a level's worth and not a whole world's.
 const CELLS_SHOWN: int = 1000
 
 
-## A pair of whole numbers given as {"x": 1, "y": 2} or [1, 2], answered [true, Vector2i] or [false,
-## why]. The server does not check inside arguments, and the other shape failed as "Invalid tool
-## result".
 func _xy(value: Variant, label: String) -> Array:
 	var x: Variant = null
 	var y: Variant = null
@@ -41,7 +35,6 @@ func create_tileset(args: Dictionary) -> Dictionary:
 	var tileset_path: String = _ensure_res_path(str(args.get("resourcePath", "")))
 	if tileset_path == "res://":
 		return { "ok": false, "error": "resourcePath is required" }
-	# modify sets properties and builds no atlas, so the other path is the only way on offered.
 	var taken: String = (
 		""
 		if not FileAccess.file_exists(tileset_path)
@@ -71,7 +64,6 @@ func create_tileset(args: Dictionary) -> Dictionary:
 		if not built[0]:
 			return { "ok": false, "error": built[1] }
 		var atlas: TileSetAtlasSource = built[1]
-		# The first source sets the tile set's tile size, which a TileMapLayer draws cells at.
 		if index == 0:
 			tileset.tile_size = atlas.texture_region_size
 		var added: int = tileset.add_source(atlas)
@@ -103,7 +95,6 @@ func create_tileset(args: Dictionary) -> Dictionary:
 		}
 
 	_written(tileset_path)
-	# The size cells are drawn at, which the file leaves out when it is the default 16 by 16.
 	return {
 		"ok": true,
 		"tilesetPath": tileset_path,
@@ -112,9 +103,6 @@ func create_tileset(args: Dictionary) -> Dictionary:
 	}
 
 
-## One atlas source from its description, as [true, source, transparent cells left without a tile, a
-## sentence on the pixels no tile covers or ""] or [false, why]. Makes a tile in every cell with a
-## non-transparent pixel, as the editor does for a new atlas texture.
 func _atlas(entry: Variant, index: int) -> Array:
 	if not entry is Dictionary:
 		return [false, "sources[%d] must be an object with texture and tileSize" % index]
@@ -160,18 +148,13 @@ func _atlas(entry: Variant, index: int) -> Array:
 	return [true, atlas, blank, spare]
 
 
-## The texture of the atlas source [param source], entry [param index] of the sources, as
-## [texture, "", its path] or [null, why not].
 func _texture_for(source: Dictionary, index: int) -> Array:
 	var texture_path: String = str(source.get("texture", ""))
 	if not texture_path.begins_with("res://") and not texture_path.begins_with("uid://"):
 		texture_path = _ensure_res_path(texture_path)
-	# Contained here as well as on the server: a relative path could climb out as res://../../.
 	if texture_path.split("/").has(".."):
 		return [null, "sources[%d].texture leaves the project: %s" % [index, texture_path]]
 	if not ResourceLoader.exists(texture_path):
-		# An image the engine has not imported loads as nothing, where "no texture" would send a
-		# caller looking for a file that is there.
 		if (
 			FileAccess.file_exists(texture_path)
 			and not FileAccess.file_exists(texture_path + ".import")
@@ -222,8 +205,6 @@ func _make_tiles(atlas: TileSetAtlasSource, image: Image, grid: Vector2i) -> Arr
 	return blank
 
 
-## The sentence on the pixels of [param texture], at [param texture_path], that the [param grid] of
-## tiles of [param atlas] does not cover, or "" when it covers them all.
 func _spare_said(
 	texture: Texture2D, texture_path: String, atlas: TileSetAtlasSource, grid: Vector2i
 ) -> String:
@@ -268,8 +249,6 @@ func _sources_of(tile_set: TileSet) -> String:
 	return ("source " if ids.size() == 1 else "sources ") + ", ".join(ids)
 
 
-## Checks each of [param placed] against [param tile_set], as the cells [method _cell] answers and
-## the refusals of the ones that failed.
 func _checked_cells(placed: Array, tile_set: TileSet) -> Array:
 	var checked: Array = []
 	var refusals: PackedStringArray = []
@@ -281,9 +260,6 @@ func _checked_cells(placed: Array, tile_set: TileSet) -> Array:
 	return [checked, refusals]
 
 
-## Sets each of [param checked] on [param layered], at [param layer], or on [param single] when
-## there is no TileMap, and answers what each cell was set to, by cell. A cell named twice ends as
-## its last entry, so that one alone is what the file must hold.
 static func _place_checked(
 	layered: TileMap, single: TileMapLayer, layer: int, checked: Array
 ) -> Dictionary[Vector2i, Array]:
@@ -308,8 +284,6 @@ func set_tilemap_cells(args: Dictionary) -> Dictionary:
 		return { "ok": false, "error": "scenePath is required" }
 
 	var cells: Variant = args.get("cells", [])
-	# Refused rather than skipped: placing nothing and answering success is indistinguishable
-	# from placing everything, and the caller only finds out by opening the scene.
 	if typeof(cells) != TYPE_ARRAY:
 		return { "ok": false, "error": "cells must be an array of cells to place" }
 	var placed: Array = cells
@@ -329,12 +303,9 @@ func set_tilemap_cells(args: Dictionary) -> Dictionary:
 	var layered: TileMap = node as TileMap
 	var single: TileMapLayer = node as TileMapLayer
 
-	# set_cell stores a cell naming no tile, which draws nothing, so the source, tile and
-	# alternative are checked here.
 	var tile_set: TileSet = layered.tile_set if layered != null else single.tile_set
 
 	scene.asked(node, ["layer_%d/tile_data" % layer if layered != null else "tile_map_data"])
-	# Every cell is checked before any is placed, and every refused one is named.
 	var checking: Array = _checked_cells(placed, tile_set)
 	var refusals: PackedStringArray = checking[1]
 	if not refusals.is_empty():
@@ -374,8 +345,6 @@ func set_tilemap_cells(args: Dictionary) -> Dictionary:
 	}
 
 
-## The node at [param node_path] cells are painted on, with a TileSet, as [node, why not].
-## TileMapLayer is the node since 4.3, and TileMap the one it replaced, which keeps its layers.
 func _tile_node(scene: GdhSceneFile, node_path: String, layer: int) -> Array:
 	var node: Node = (
 		scene.root
@@ -417,9 +386,6 @@ func _tile_node(scene: GdhSceneFile, node_path: String, layer: int) -> Array:
 	return [node, ""]
 
 
-## One cell from its description, checked against [param tile_set], as
-## [true, coords, source id, atlas coords, alternative] or [false, why]. A source of -1 erases the
-## cell, as set_cell takes it, and needs no atlasCoords.
 func _cell(entry: Variant, index: int, tile_set: TileSet) -> Array:
 	if not entry is Dictionary:
 		return [false, "cells[%d] must be an object with coords, sourceId and atlasCoords" % index]
@@ -473,8 +439,6 @@ func _cell(entry: Variant, index: int, tile_set: TileSet) -> Array:
 	return [true, coords, source_id, atlas_coords, alternative]
 
 
-## The atlas coordinates [param source] has tiles at, the first twelve and how many more, or that it
-## has none.
 static func _tiles_of(source: TileSetSource) -> String:
 	var count: int = source.get_tiles_count()
 	if count == 0:
@@ -486,8 +450,6 @@ static func _tiles_of(source: TileSetSource) -> String:
 	return "tiles at " + ", ".join(PackedStringArray(named)) + more
 
 
-## The cells a TileMapLayer or a TileMap holds, as {"cellCount", "cells"} in the form
-## set_tilemap_cells takes, or {} for any other node. At most CELLS_SHOWN are listed.
 static func cells_of(node: Node) -> Dictionary:
 	var listed: Array[Dictionary] = []
 	var count: int = 0

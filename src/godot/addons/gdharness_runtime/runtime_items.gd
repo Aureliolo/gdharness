@@ -1,15 +1,10 @@
 extends RefCounted
-## Where a control drawing a list draws one of its items, for a click by words: a tab, a list entry,
-## a tree row or a menu bar title. These are drawn by the control, not held as nodes.
 
 const GdhSays = preload("runtime_says.gd")
 const GdhValues = preload("runtime_values.gd")
 const GdhWords = preload("runtime_words.gd")
 
 
-## Where [param control] draws [param item], in the control's own space, or an empty rectangle while
-## it draws it nowhere a pointer reaches, such as a tab scrolled off its bar. Checked against the
-## control's own answer to which item is under a point.
 static func item_rect(control: Control, item: Variant, wanted: String) -> Rect2:
 	var bounds: Rect2 = Rect2(Vector2.ZERO, control.size)
 	var bar: TabBar = control as TabBar
@@ -47,8 +42,6 @@ static func item_rect(control: Control, item: Variant, wanted: String) -> Rect2:
 	return Rect2()
 
 
-## The column of [param row] whose cell says [param wanted], or -1 when only the row as a whole
-## does.
 static func tree_column(tree: Tree, row: TreeItem, wanted: String) -> int:
 	for column: int in tree.columns:
 		if GdhSays.matches(GdhWords.cell_says(tree, row, column), wanted):
@@ -63,9 +56,6 @@ static func item_named(control: Control, item: Variant, says: String) -> Diction
 	return { "kind": kind, "index": item, "says": says }
 
 
-## Where in [param control] to press for [param item], as {"point", "scrolled"}, or a refusal.
-## Scrolled into view first when drawn nowhere yet. A disabled item is refused. A tree row is
-## pressed on the cell saying the words, whose column goes into [param found].
 static func in_view(
 	scene: SceneTree,
 	control: Control,
@@ -95,7 +85,6 @@ static func in_view(
 	if placed.size == Vector2.ZERO:
 		scrolled = _scroll_to(control, item)
 		if scrolled:
-			# A tree places its rows by the scroll it last drew with.
 			await scene.process_frame
 			var left: String = GdhValues.afterwards(control)
 			if left != "in_tree" or (typeof(item) == TYPE_OBJECT and not is_instance_valid(item)):
@@ -124,8 +113,6 @@ static func in_view(
 	return { "point": placed.get_center(), "scrolled": scrolled }
 
 
-## Where [param menus] draws the title of [param menu], worked out as the engine does since the bar
-## keeps it to itself.
 static func _menu_title_rect(menus: MenuBar, menu: int) -> Rect2:
 	var style: StyleBox = menus.get_theme_stylebox("normal")
 	var separation: int = menus.get_theme_constant("h_separation")
@@ -149,8 +136,6 @@ static func _menu_title_size(menus: MenuBar, menu: int, style: StyleBox) -> Vect
 	return line.get_size() + style.get_minimum_size()
 
 
-## Scrolls [param control] until it draws [param item], and answers whether it asked anything to
-## move.
 static func _scroll_to(control: Control, item: Variant) -> bool:
 	var index: int = item if item is int else -1
 	var bar: TabBar = control as TabBar

@@ -1,6 +1,4 @@
 extends RefCounted
-## Animations and state machines read off a scene node or, headless, a bare node built from the
-## file, so a read answers the same either way.
 
 const GdhFileReads = preload("file_reads.gd")
 const GdhRead = preload("reading.gd")
@@ -22,7 +20,6 @@ const INTERPOLATION_NAMES: Dictionary[int, String] = {
 	Animation.INTERPOLATION_LINEAR_ANGLE: "linear_angle",
 	Animation.INTERPOLATION_CUBIC_ANGLE: "cubic_angle",
 }
-## Track types whose keys blend, so loop wrap affects how the track moves.
 const INTERPOLATED_TYPES: Array[int] = [
 	Animation.TYPE_VALUE,
 	Animation.TYPE_POSITION_3D,
@@ -72,8 +69,6 @@ static func scene_states(
 	if made[0] == null:
 		return made[1]
 	var tree: AnimationTree = made[0]
-	# A bare tree has no siblings, so its player is read from the file. A path above the root finds
-	# none.
 	var player: AnimationPlayer = null
 	var player_path: String = ""
 	if not str(tree.anim_player).is_empty():
@@ -95,7 +90,6 @@ static func scene_states(
 	return answer
 
 
-## Returns [node, null] or [null, refusal]. The caller frees the node.
 static func _bare(scene_path: String, node_path: String, kind: String) -> Array:
 	var read: Dictionary = GdhFileReads.scene_node_of_kind(scene_path, node_path, kind)
 	if not read.get("ok", false):
@@ -109,7 +103,6 @@ static func _bare(scene_path: String, node_path: String, kind: String) -> Array:
 	return [bare, null]
 
 
-## A track comes back in the shape add_track takes, so a read can be written to another animation.
 static func animations(player: AnimationPlayer, animation_name: String) -> Dictionary:
 	if animation_name.is_empty():
 		var listed: Array[Dictionary] = []
@@ -150,7 +143,6 @@ static func _summary(anim: Animation) -> Dictionary:
 	}
 
 
-## An animation keeps times as 32-bit floats, so 0.7 would read back as 0.699999988079071.
 static func held_seconds(seconds: float) -> float:
 	var held: float = PackedFloat32Array([seconds])[0]
 	for places: int in range(0, 10):
@@ -196,7 +188,6 @@ static func _track(anim: Animation, track: int, values: GdhSerialisation) -> Dic
 			if eased != 1.0:
 				keyframe["transition"] = eased
 		keyframes.append(keyframe)
-	# Keys calling different methods, which add_track cannot make, keep their own.
 	if methods.size() == 1:
 		shaped["method"] = methods.keys()[0]
 		for keyframe: Dictionary in keyframes:
@@ -205,7 +196,6 @@ static func _track(anim: Animation, track: int, values: GdhSerialisation) -> Dic
 	return shaped
 
 
-## Every node in a tree of state machines is a state machine, so each step refuses anything else.
 static func state_machine(
 	tree: AnimationTree, state_machine_path: String
 ) -> AnimationNodeStateMachine:
@@ -272,7 +262,6 @@ static func no_player(anim_player: String, reached: Node) -> String:
 	)
 
 
-## anim_player is relative to the tree ("../Anim"), which no argument takes.
 static func missing_animation(
 	player: AnimationPlayer, player_path: String, animation_name: String
 ) -> String:
@@ -289,8 +278,6 @@ static func missing_animation(
 	return said + " The nearest it has %s." % GdhRead.are_named(close)
 
 
-## A state naming an animation the player lacks plays nothing and says so only in a log, so each
-## state reports it.
 static func states(
 	tree: AnimationTree,
 	state_machine_path: String,
@@ -331,8 +318,6 @@ static func states(
 		var condition: String = str(transition.advance_condition)
 		if not condition.is_empty():
 			shaped["advanceCondition"] = condition
-		# A condition is checked only on an auto transition, so otherwise a machine would stay put
-		# silently.
 		if not condition.is_empty() and transition.advance_mode != transition.ADVANCE_MODE_AUTO:
 			shaped["conditionNote"] = (
 				(

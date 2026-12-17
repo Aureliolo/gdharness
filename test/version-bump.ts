@@ -51,7 +51,6 @@ try {
     assert.match(content, /releases\/download\/v0\.2\.0\/gdharness-0\.2\.0\.tgz/);
     assert.match(content, /gdharness-0\.2\.0\.tgz\.sha256/);
     assert.match(content, /\$PWD\/gdharness-0\.2\.0\.tgz/);
-    // The line a reader copies to install it, which is the one that matters most.
     assert.match(content, /npx -y gdharness@0\.2\.0 setup \./);
   }
 } finally {
@@ -60,10 +59,6 @@ try {
 
 console.log('version bump synchronization checks passed');
 
-/**
- * The refs a release is built on, asked through a stand-in API that answers in the order given. A 503 must not
- * read as "absent", which would call a taken tag free.
- */
 async function refsAreAskedUntilAnswered(): Promise<void> {
   const scripted = (...answers: (Answer | Error)[]): { ask: Ask; asked: string[] } => {
     const asked: string[] = [];

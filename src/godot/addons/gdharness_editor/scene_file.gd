@@ -1,16 +1,10 @@
 @tool
 extends RefCounted
-## A scene file opened for a tool, read past the resource cache (a cached copy made a second write
-## save over the first) and written only once checked. A headless engine runs every script on
-## instancing, so node values go back to the file's unless asked. See [GdhHeadlessCheck].
 
 const GdhHeadlessCheck = preload("headless_check.gd")
 const PUTTING_BACK_PASSES: int = 4
-## packed_scene.h FLAG_PROP_NAME_MASK.
 const PROPERTY_NAME_MASK: int = (1 << 30) - 1
-## packed_scene.h TYPE_INSTANTIATED.
 const NODE_MADE_ELSEWHERE: int = 0x7fffffff
-## packed_scene.h FLAG_ID_IS_PATH.
 const NAMED_BY_PATH: int = 1 << 30
 const GdhFileReads = preload("file_reads.gd")
 const GdhFileWalk = preload("file_walk.gd")
@@ -26,8 +20,6 @@ static var operating: bool = false
 static var scripts_changed: bool = false
 static var also_saved: Array[Dictionary] = []
 static var unmade_note: String = ""
-## Godot keeps the editor's progress dialog for the editor's whole life and exposes no other way to
-## it.
 static var _progress: Node = null
 static var _progress_sought: bool = false
 
@@ -48,41 +40,29 @@ var _was_at: Dictionary = {}
 var _copied_from: Dictionary = {}
 var _reached: Dictionary = {}
 var _text: String = ""
-## Lets a write notice a file changed since it was opened. A write to another path has none to
-## compare.
 var _opened_sha: String = ""
 var _opened_at: String = ""
-## The file's unique_id of each placeholder put back, by object id. Scripts cannot set one, and a
-## scene inheriting this one finds a moved node by it.
 var _held_ids: Dictionary = {}
 var _retyped_ids: Dictionary = {}
-## Engine-derived properties a put back did not take, as "id:name", such as layout_mode under a
-## container.
 var _engine_kept: Dictionary = {}
-## Connections the engine refused as it loaded. A pack saves only those made, so [method write] puts
-## these back.
 var _unmade: Array[Dictionary] = []
 var _loaded: Dictionary = {}
 var _removed: Dictionary = {}
 
 
-## Assigned here, not from another script: an outside assignment marks this script changed in the
-## editor, and every scene save then writes it back and reloads it.
+# Assigned here: an outside assignment marks this script changed in the editor, and every save then
+# reloads it.
 static func clear_call_notes() -> void:
 	also_saved.clear()
 	unmade_note = ""
 
 
-## [member unmade_note], emptied for the next call.
 static func take_unmade_note() -> String:
 	var note: String = unmade_note
 	unmade_note = ""
 	return note
 
 
-## A write is refused while the editor holds unsaved changes to the scene, since the reload after a
-## write discards them without a prompt, and while the scene names a file that is gone ([method
-## missing_said]).
 func open(scene_path: String, for_writing: bool) -> Dictionary:
 	path = scene_path
 	if not FileAccess.file_exists(path):
@@ -94,8 +74,6 @@ func open(scene_path: String, for_writing: bool) -> Dictionary:
 		var barred: String = _barred_from_writing()
 		if not barred.is_empty():
 			return { "ok": false, "error": barred }
-	# A script the scene's scripts load that fails to compile names no node, so nothing else sees
-	# it.
 	var failed: GdhHeadlessCheck.GdhParseErrors = GdhHeadlessCheck.GdhParseErrors.new()
 	var packed: PackedScene = _load_packed(for_writing, failed)
 	if packed == null:
@@ -167,7 +145,6 @@ func _load_packed(for_writing: bool, failed: GdhHeadlessCheck.GdhParseErrors) ->
 
 
 func _note_filed(for_writing: bool) -> void:
-	# On a read as well, which would otherwise answer what the scripts set as what the file holds.
 	if for_writing or not Engine.is_editor_hint():
 		for index: int in _state.get_node_count():
 			var node: Node = _node_at(str(_state.get_node_path(index)))
@@ -185,8 +162,6 @@ func _missing_on_open() -> PackedStringArray:
 	return moved
 
 
-## How a scene's nodes came to be missing, for the engine that instanced it. An editor's engine runs
-## the scripts that are tools only, so its answer names that script as the thing to change.
 func _instanced_said() -> String:
 	if Engine.is_editor_hint():
 		return (
@@ -196,9 +171,6 @@ func _instanced_said() -> String:
 	return "a headless engine instanced it"
 
 
-## Why a node can be missing from a scene a headless engine instanced, and the way round it, or ""
-## in an editor and for a scene none of whose scripts an editor would not run. [param always] says
-## it anyway.
 func _scripts_ran_said(always: bool = false) -> String:
 	if Engine.is_editor_hint() or not (always or GdhHeadlessCheck.runs_untooled(_state, {})):
 		return ""
@@ -224,7 +196,6 @@ func removed(top: Node) -> void:
 
 func _dropped() -> PackedStringArray:
 	var held: Dictionary = { root.get_instance_id(): true }
-	# A node under one the scene does not own is not saved, so it is as good as gone.
 	for node: Node in root.find_children("*", "", true, true):
 		var above: Node = node.get_parent()
 		var in_instance: bool = above.owner != null and above.owner != root
@@ -239,9 +210,6 @@ func _dropped() -> PackedStringArray:
 	return gone
 
 
-## The instances inside this scene that hold nodes the scene adds but are not marked editable, as
-## paths from the root, with the paths of those nodes. Godot's save stops at an instance that is not
-## editable here, so it leaves everything the scene adds beneath it out. Such a file loads whole.
 func _under_closed_instances() -> Dictionary:
 	var closed: Dictionary = {}
 	for node: Node in root.find_children("*", "", true, true):
@@ -286,9 +254,6 @@ func _unsettled_on_open(for_writing: bool, failed: GdhHeadlessCheck.GdhParseErro
 	return unsettled
 
 
-## Puts back each placeholder this scene places as the instance itself, as an editor opens it. An
-## engine with no editor opens one as an InstancePlaceholder, and the pack then saves it as a plain
-## node, losing the mark.
 func _unhold_placeholders() -> void:
 	var held: Array[InstancePlaceholder] = []
 	_placeholders_under(root, held)
@@ -356,7 +321,6 @@ func _ids_to_keep() -> Dictionary:
 	return keep
 
 
-## Keeps the unique_id the file gave the node, which a scene inheriting this one finds it by.
 func replace(was: Node, now: Node) -> Array[Dictionary]:
 	var text: String = FileAccess.get_file_as_string(path) if path.ends_with(".tscn") else ""
 	var header: String = _typed_header(was, was.get_class())
@@ -387,7 +351,6 @@ static func _keep_ids(file_path: String, keep: Dictionary) -> Error:
 	for index: int in lines.size():
 		for header: Variant in keep:
 			var opening: String = str(header)
-			# The root's header names no parent, and so begins a child's of the same name and type.
 			if not opening.contains(" parent=") and lines[index].contains(" parent="):
 				continue
 			if lines[index].begins_with(opening + " ") or lines[index].begins_with(opening + "]"):
@@ -499,7 +462,6 @@ static func _gone_in_text(scene_path: String, text: String) -> Dictionary:
 	return gone
 
 
-## A binary scene has no entries to read, but the engine lists what it loads.
 static func _gone_in_binary(scene_path: String) -> Dictionary:
 	var gone: Dictionary = {}
 	for dependency: String in ResourceLoader.get_dependencies(scene_path):
@@ -540,8 +502,6 @@ static func _lines_using(text: String, gone: Dictionary) -> PackedStringArray:
 	return uses
 
 
-## The engine loads the scene without an [ext_resource] naming no file, so a save would drop the
-## entry and every value set from it.
 static func missing_said(scene_path: String, text: String, for_writing: bool) -> String:
 	var gone: Dictionary = (
 		_gone_in_text(scene_path, text)
@@ -614,7 +574,7 @@ func held_connections() -> Array[Dictionary]:
 	return held
 
 
-## Object.connect refuses a callable that binds or unbinds unless its target has the method.
+# Object.connect refuses a callable that binds or unbinds unless its target has the method.
 func _unmade_connections(state: SceneState) -> Array[Dictionary]:
 	var unmade: Array[Dictionary] = []
 	for index: int in state.get_connection_count():
@@ -667,7 +627,6 @@ func drop_unmade(from: String, signal_name: String, to: String, method: String) 
 	return {}
 
 
-## Read before the write frees [member root].
 func _unmade_lines() -> PackedStringArray:
 	var lines: PackedStringArray = []
 	var still: Array[Dictionary] = []
@@ -701,7 +660,6 @@ func _unmade_lines() -> PackedStringArray:
 func _unmade_ends(held: Dictionary, ends: Array[Node], paths: Array[String]) -> bool:
 	for end: String in ["source", "target"]:
 		if held[end + "Gone"]:
-			# No node to follow, so the path stays as the file gave it.
 			ends.append(null)
 			paths.append(str(held["from" if end == "source" else "to"]))
 			continue
@@ -846,7 +804,6 @@ func settle() -> String:
 	return _settled(packed)[1]
 
 
-## Call before the tool sets them.
 func asked(node: Node, names: Array) -> void:
 	var id: int = node.get_instance_id()
 	var on: Dictionary = _asked.get_or_add(id, {})
@@ -950,7 +907,6 @@ static func links_out_in(args: Dictionary) -> PackedStringArray:
 	return links
 
 
-## Case is ignored: a scene may spell a file in another case where the file system ignores it.
 static func out_through_link(file: String, links_out: PackedStringArray) -> String:
 	var link: String = link_out_over(file, links_out)
 	if link.is_empty():
@@ -991,7 +947,6 @@ static func link_out_over(file: String, links_out: PackedStringArray) -> String:
 	return ""
 
 
-## "unknown" when a ring, over [constant MOST_LINKS] links or an unreadable link stops it.
 static func _ends_at(file: String, any_case: bool) -> String:
 	var inside: String = _followed(ProjectSettings.globalize_path("res://")).trim_suffix("/")
 	var led: String = _followed(ProjectSettings.globalize_path(file))
@@ -1038,7 +993,6 @@ static func _followed(given: String) -> String:
 			return ""
 		var rest: PackedStringArray = parts.slice(index)
 		var target: String = _target_of(disk, next, current)
-		# A link the engine cannot read leads somewhere unknown, which is not inside.
 		if target.is_empty():
 			return ""
 		parts = target.split("/")
@@ -1048,8 +1002,6 @@ static func _followed(given: String) -> String:
 	return current
 
 
-## A link's target is read in the disk's own spelling, such as a lower-case drive or a short 8.3
-## name.
 static func disk_project() -> String:
 	return _disk_spelt(_followed(ProjectSettings.globalize_path("res://")).trim_suffix("/"))
 
@@ -1078,8 +1030,6 @@ static func _as_listed(folder: String, names: PackedStringArray) -> PackedString
 	return listed
 
 
-## Tries entries of the same letters in any case, then a short 8.3 name's letters before the tilde,
-## then all.
 static func _same_entry(
 	listing: DirAccess, at: String, name: String, entries: PackedStringArray
 ) -> String:
@@ -1098,8 +1048,6 @@ static func _same_entry(
 	return name
 
 
-## A save renames a new file over the old one under the spelling it is given, so a write asked in
-## another case would rename the file.
 static func stored_as(file: String) -> String:
 	if not OS.get_name() in ["Windows", "macOS"] or not file.begins_with("res://"):
 		return ""
@@ -1109,7 +1057,6 @@ static func stored_as(file: String) -> String:
 	return "" if stored == file else stored
 
 
-## Only the last part is asked about, so a walk pays one look per entry.
 static func disk_entry(disk: DirAccess, folder: String, name: String) -> String:
 	if folder.is_empty():
 		return ""
@@ -1117,13 +1064,9 @@ static func disk_entry(disk: DirAccess, folder: String, name: String) -> String:
 	if not disk.is_link(there):
 		return there
 	var target: String = _target_of(disk, there, folder)
-	# A link may name its target by another spelling than the listing's, such as a short name,
-	# which would key one file twice.
 	return "" if target.is_empty() else _disk_spelt(_followed(target))
 
 
-## A save renames a new file over the old one, which over a link left a copy cut off from the file
-## it led to.
 static func written_at(file_path: String) -> String:
 	var at: String = ProjectSettings.globalize_path(file_path)
 	var disk: DirAccess = DirAccess.open(at.get_base_dir())
@@ -1133,8 +1076,6 @@ static func written_at(file_path: String) -> String:
 	var inside: String = disk_project()
 	if led.is_empty() or inside.is_empty():
 		return file_path
-	# The disk says which folder above the target is the project's, so neither a junction to the
-	# project nor another spelling of its folder hides the target.
 	var disk_root: DirAccess = DirAccess.open(inside.get_slice("/", 0) + "/")
 	var above: String = led.get_base_dir()
 	while disk_root != null:
@@ -1151,14 +1092,12 @@ static func _target_of(disk: DirAccess, at: String, folder: String) -> String:
 	var target: String = disk.read_link(at).replace("\\", "/")
 	if target.is_empty():
 		return ""
-	# A junction's target may carry the prefix Windows gives a path that skips its own parsing.
 	for prefix: String in ["//?/", "/??/"]:
 		target = target.trim_prefix(prefix)
 	if not target.is_absolute_path():
 		target = folder.path_join(target)
 	target = target.simplify_path()
-	# Linux and macOS name the target of a dangling link and Windows does not, so a target that is
-	# not there is unreadable everywhere.
+	# Linux and macOS name the target of a dangling link and Windows does not.
 	return target if disk.dir_exists(target) or disk.file_exists(target) else ""
 
 
@@ -1236,8 +1175,6 @@ static func node_at(top: Node, at: String) -> Node:
 	return top.get_node_or_null(at)
 
 
-## A script that does not compile leaves the editor holding a placeholder with no properties or
-## signals.
 static func missing_on(node: Node, missing: String) -> String:
 	var script: Script = node.get_script()
 	if script == null or not str(script.get_instance_base_type()).is_empty():
@@ -1299,8 +1236,6 @@ func fixed(node: Node, deleting: bool = false) -> String:
 	if node.owner == null:
 		return foreign(node)
 	if node.owner != root:
-		# Editable children keep values here and no more. The scene instanced may have the node from
-		# a scene it inherits, which is the one to edit.
 		var instanced: String = node.owner.scene_file_path
 		var packed: PackedScene = load(instanced) as PackedScene
 		var made_by: Dictionary = makers(packed.get_state()) if packed != null else {}
@@ -1353,7 +1288,6 @@ static func _deleted_elsewhere(node: Node, maker: String) -> String:
 	)
 
 
-## The engine makes no folder when it saves.
 static func make_folder_for(file_path: String) -> String:
 	var folder: String = file_path.get_base_dir()
 	if DirAccess.dir_exists_absolute(folder):
@@ -1362,7 +1296,6 @@ static func make_folder_for(file_path: String) -> String:
 	return "" if made == OK else "Could not make the folder %s: %s" % [folder, error_string(made)]
 
 
-## A path nothing is at still loads, answering with the engine's own load errors.
 static func script_at(script_path: String) -> Variant:
 	if not ResourceLoader.exists(script_path):
 		var missing: String = GdhFileWalk.new().with_nearest_files(
@@ -1375,8 +1308,6 @@ static func script_at(script_path: String) -> Variant:
 	return script
 
 
-## A script that did not compile has no base type, so the refusal read "extends , " about a good
-## script.
 static func uncompiled(script: Script, script_path: String) -> String:
 	if not str(script.get_instance_base_type()).is_empty():
 		return ""
@@ -1399,7 +1330,6 @@ static func uncompiled(script: Script, script_path: String) -> String:
 	)
 
 
-## ClassDB knows only the engine's classes.
 static func script_class(type_name: String, kind: String) -> Dictionary:
 	for entry: Dictionary in ProjectSettings.get_global_class_list():
 		if str(entry.get("class", "")) != type_name:
@@ -1469,15 +1399,12 @@ static func unfit_name(node_name: String) -> String:
 	return ""
 
 
-## Godot renames a node whose name is taken or holds a character a path cannot, so the next call
-## naming it would reach another node.
 func unusable_name(parent: Node, child_name: String, moving: Node = null) -> String:
 	var unfit: String = unfit_name(child_name)
 	if not unfit.is_empty():
 		return unfit
 	var taken: Node = parent.get_node_or_null(NodePath(child_name))
 	if taken != null and taken != moving and taken.get_parent() == parent:
-		# The root by its name, since its path is ".", and ". already has a child" read as a typo.
 		var holder: String = "The root, %s," % parent.name if parent == root else path_of(parent)
 		return (
 			"%s already has a child named %s. %s is free there."
@@ -1486,7 +1413,6 @@ func unusable_name(parent: Node, child_name: String, moving: Node = null) -> Str
 	return ""
 
 
-## Numbered as Godot numbers a duplicate: Crate2 after Crate.
 static func _free_name(parent: Node, taken: String) -> String:
 	var digits: int = 0
 	while digits < taken.length() and taken[taken.length() - 1 - digits] in "0123456789":
@@ -1502,7 +1428,6 @@ func set_here(node: Node) -> Dictionary:
 	return set_at(filed_path(node))
 
 
-## A set that renames the node moves it, so this is the path before any set.
 func filed_path(node: Node) -> String:
 	return str(_was_at.get(node.get_instance_id(), path_of(node)))
 
@@ -1539,7 +1464,6 @@ func set_at(at: String) -> Dictionary:
 	return held
 
 
-## A node is compared by where it sits in each: the copy's nodes are others with the same places.
 func kept(saved: Node, loaded: Variant, given: Variant) -> bool:
 	if loaded is Node and given is Node:
 		var loaded_node: Node = loaded
@@ -1569,8 +1493,6 @@ func stores(at: String, property: String, given: Variant) -> bool:
 	return false
 
 
-## Frees [member root] either way. Unmade connections are written back after the save, since a pack
-## saves only those made.
 func write(check: Callable = Callable()) -> Dictionary:
 	var unmade_lines: PackedStringArray = _unmade_lines()
 	if not unmade_lines.is_empty() and not path.ends_with(".tscn"):
@@ -1659,7 +1581,6 @@ func _write(check: Callable) -> Dictionary:
 	return written
 
 
-## The engine lists only declared shader parameters, so a save leaves out the others.
 func _keep_stale_parameters(previous: Variant, carried: Dictionary) -> String:
 	if not path.ends_with(".tscn") or not previous is PackedByteArray:
 		return ""
@@ -1781,7 +1702,6 @@ func _headless_packed(packed: PackedScene) -> Array:
 
 
 func _failed_check(packed: PackedScene, check: Callable) -> String:
-	# The copy holds the scene's own embedded resources, and its scripts run on them once more.
 	var held: Array[Array] = GdhHeadlessCheck.embedded_held(packed)
 	var saved: Node = packed.instantiate(PackedScene.GEN_EDIT_STATE_MAIN)
 	GdhHeadlessCheck.hold_embedded(held)
@@ -1823,8 +1743,6 @@ func _settled_write(
 	}
 
 
-## One property can set others as it loads (anchors_preset gives a Control its grow directions), so
-## a foreign file gains lines.
 func _also_saved(state: SceneState) -> Array[Dictionary]:
 	var noted: Array[Dictionary] = []
 	var values: GdhSerialisation = GdhSerialisation.new()
@@ -1835,10 +1753,7 @@ func _also_saved(state: SceneState) -> Array[Dictionary]:
 		var id: int = node.get_instance_id()
 		if not _opened_with.has(id):
 			continue
-		# What the call set on it, and what the engine moved as it did, which the answer gives as
-		# alsoChanged.
 		var on: Dictionary = _asked.get(id, {})
-		# A node inside an instance that the file kept nothing for gains an entry of its own.
 		var filed: Dictionary = _filed.get(id, {})
 		var stored: Dictionary = _stored_at(state, index)
 		var restated: Dictionary = _restated_in_parts(filed, stored)
@@ -1866,8 +1781,6 @@ func _note_opened(node: Node) -> void:
 		_note_opened(child)
 
 
-## The engine writes an AnimationPlayer's libraries as one property per key, so a file holding them
-## as one dictionary saves the same libraries under other names, which read as lost.
 static func _restated_in_parts(filed: Dictionary, stored: Dictionary) -> Dictionary:
 	var restated: Dictionary = {}
 	for key: Variant in filed:
@@ -1939,8 +1852,6 @@ static func refresh(scene_path: String) -> void:
 		EditorInterface.reload_scene_from_path(scene_path)
 
 
-## A scan's thread ends by writing the editor's file list while each save updates an entry on the
-## main thread, so a scan started at the end of the frame follows every save of the call.
 static func scan_later() -> void:
 	if scan_due:
 		return
@@ -1948,8 +1859,6 @@ static func scan_later() -> void:
 	_start_scan.call_deferred()
 
 
-## It waits out a task of the progress dialog too, whose steps run editor frames and register the
-## classes a scan found.
 static func _start_scan() -> void:
 	var filesystem: EditorFileSystem = EditorInterface.get_resource_filesystem()
 	var tree: SceneTree = Engine.get_main_loop()
@@ -1959,8 +1868,6 @@ static func _start_scan() -> void:
 	scan_due = false
 
 
-## Counts the frames after a scan stops reporting itself and before the editor registers the classes
-## it found. A save in those frames crashed.
 static func scan_unfinished(filesystem: EditorFileSystem) -> bool:
 	return filesystem.is_scanning() or filesystem.is_processing()
 
@@ -2037,7 +1944,6 @@ func _settled(packed: PackedScene) -> Array:
 	if first[1] is Array:
 		var names: Array = first[1]
 		named = str(names[0])
-	# A script that did not start is not one an editor would run either way, so it stays refused.
 	scripts_changed = named != "script"
 	return [null, _stray_text(stray_node, named)]
 
@@ -2054,7 +1960,6 @@ func _moved_by_scripts() -> Array[Array]:
 			continue
 		var before: Dictionary = _before[id]
 		var changed: Array[String] = GdhHeadlessCheck.differing(node, before, on)
-		# What an editor's save leaves out is taken out of the pack, so it is not written at all.
 		changed = changed.filter(func(name: String) -> bool: return not _unsaved(node, name))
 		if not changed.is_empty():
 			moved.append([node, changed])
@@ -2071,9 +1976,6 @@ func _strays(state: SceneState) -> Array[Array]:
 		if _asked.has(id):
 			continue
 		var filed: Dictionary = _filed.get(id, _filed.get(_copied_from.get(id, 0), {}))
-		# A node is instanced before it is added to its parent, which is before its children, so
-		# what a script does as a scene loads stays on the script's own node. Anything else a pack
-		# changes is Godot's doing and the editor's pack does it too.
 		if (
 			not GdhHeadlessCheck.untooled(node.get_script())
 			and not GdhHeadlessCheck.untooled(filed.get("script"))
@@ -2089,9 +1991,6 @@ func _strays(state: SceneState) -> Array[Array]:
 				continue
 			if not held and (GdhHeadlessCheck.at_default(node, name) or _unsaved(node, name)):
 				continue
-			# Set in the file to what the node would have anyway, such as an instance naming the
-			# script its own scene gives it. The pack leaves it out, as the editor's does, and the
-			# node loads the same.
 			if held and not stored.has(name) and GdhSame.same(node.get(name), filed[name]):
 				continue
 			if _engine_kept.has("%d:%s" % [id, name]):
@@ -2100,7 +1999,6 @@ func _strays(state: SceneState) -> Array[Array]:
 	return stray
 
 
-## Left in, the line keeps the scene at what the script gave, whatever it gives later.
 func _unsaved(node: Node, name: String) -> bool:
 	var id: int = node.get_instance_id()
 	var on: Dictionary = _asked.get(id, {})
@@ -2112,8 +2010,6 @@ func _unsaved(node: Node, name: String) -> bool:
 	)
 
 
-## A script cannot remove one from a scene's state, so it comes out of the bundle the state is built
-## from (packed_scene.cpp).
 func _leave_out_unsaved(packed: PackedScene) -> String:
 	var bundled: Dictionary = packed.get("_bundled")
 	var names: PackedStringArray = bundled["names"]

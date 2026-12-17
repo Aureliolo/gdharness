@@ -25,18 +25,10 @@ export interface LinkedProject {
   real: string;
   outside: string;
   call: (name: string, args: Record<string, unknown>) => Promise<unknown>;
-  /**
-   * The text of the answer, which a refusal is, where `call` reads the JSON of one that is not.
-   */
   say: (name: string, args: Record<string, unknown>) => Promise<string>;
   fileOf: (file: string) => string;
 }
 
-/**
- * Runs [param body] on a project holding desk.tscn and [param files], beside `outside` holding [param outsideFiles].
- * [param link] makes the links after import and answers false when the platform refuses one, which skips the case.
- * [param through] gives the server a junction to the project, [param spelt] the path it answers for it.
- */
 export async function withLinksOut(
   label: string,
   fixture: {

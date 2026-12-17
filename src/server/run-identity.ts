@@ -1,5 +1,3 @@
-/** Which game belongs to this server, and which run an answer is about. */
-
 import { alive } from '../alive.js';
 import type { ToolResponse } from '../answer-json.js';
 import { handedRunSlot } from '../engine-slots.js';
@@ -30,7 +28,6 @@ import { editorHasAnotherThan } from './editor-connection.js';
 import { noteBootOf } from './game-boot.js';
 import { beganBy, stillRunning } from './run-facts.js';
 
-/** The announced game the boundary line [param line] names, tied to [param run] when it could be its own. */
 export function announcedPidNamedBy(
   server: GodotServer,
   run: GodotProcess,
@@ -49,11 +46,6 @@ export function announcedPidNamedBy(
   }
   return run.announcedPid;
 }
-/**
- * The process the game of a run announced itself as, tied to the run when it has not been yet: to
- * the process it holds when that announced, else to the one game of the project not seen before
- * the play (never the first of several, since a bench opens many workers). A game naming another editor is not the one.
- */
 export function announcedPidOf(
   server: GodotServer,
   run: GodotProcess,
@@ -62,7 +54,6 @@ export function announcedPidOf(
   if (run.announcedPid !== undefined) {
     return run.announcedPid;
   }
-  // The caller's sweep when it has one, so a bench of thirty workers does not read the directory thirty times.
   const ours = announcedOfTheRunsProject(server, run, announced ?? runtimesAnnounced().running);
   const own = ours.find((one) => one.pid === run.pid);
   if (own !== undefined) {
@@ -78,27 +69,17 @@ export function announcedPidOf(
   return run.announcedPid;
 }
 
-/**
- * Ties [param run] to the game that announced as [param endpoint], and notes the boot for the next
- * start. The one place a tie is made, so a tie by the wait, a status call or the process tree is
- * noted alike.
- */
 export function tie(server: GodotServer, run: GodotProcess, endpoint: RuntimeEndpoint): void {
   run.announcedPid = endpoint.pid;
   noteBootOf(server, run, endpoint);
   handedRunSlot(run, endpoint.pid);
 }
 
-/** Whether an announced game could be the connected editor's: it names this editor, or ours is unknown. */
 function playedByOurEditor(server: GodotServer, endpoint: RuntimeEndpoint): boolean {
   const editor = server.godotBridge.getStatus().editorPid;
   return editor === undefined || endpoint.editorPid === editor;
 }
 
-/**
- * Whether an announced game could be [param run]'s own: the editor's for a played run, and for a
- * run started here one that names no editor. No run at all is nothing's game.
- */
 export function isTheGameOf(
   server: GodotServer,
   run: GodotProcess | null,
@@ -126,7 +107,6 @@ export async function noteTheLatestRun(server: GodotServer, latest: LatestRun): 
   }
 }
 
-/** A run started here names its project, which a server with no project and no editor cannot know otherwise. */
 export function announcedOfTheRunsProject<T extends { project: { path: string } }>(
   server: GodotServer,
   run: GodotProcess,
@@ -152,17 +132,11 @@ export function allAnnouncedForOurProject<T extends { project: { path: string } 
   return announced.filter((one) => isSameDirectory(mine, one.project.path));
 }
 
-/**
- * Whether a run left on disk belongs to the project this server serves, else the editor's. The note
- * directory is shared by every server, so with neither the answer is no: "mine" for an unknown
- * run once adopted and killed another project's bench.
- */
 export function couldBeOurs(server: GodotServer, project: string): boolean {
   const mine = ourProject(server);
   if (mine === null) {
     return false;
   }
-  // A note without a recorded project cannot be shown to be ours, and the cost of being wrong lands elsewhere.
   return isSameDirectory(mine, project);
 }
 
@@ -196,7 +170,6 @@ export function isOfPlace(
 
 const ENDED_RUNS_KEPT = 16;
 
-/** The project a call names when it is not this server's own, or the connected editor's. */
 export function anotherProjectThanOurs(server: GodotServer, asked: string | undefined): string | undefined {
   if (asked === undefined) {
     return undefined;
@@ -206,7 +179,6 @@ export function anotherProjectThanOurs(server: GodotServer, asked: string | unde
   return ours !== null && ours !== '' && isSameDirectory(ours, asked) ? undefined : asked;
 }
 
-/** Holds [param started] in place of the runs of its place, since a start ends the run it replaces. */
 export function holdRun(server: GodotServer, started: GodotProcess): void {
   const place = started.projectPath ?? ourProject(server);
   const replaced = server.runs.filter(
@@ -250,11 +222,6 @@ export async function noRunToAnswer(server: GodotServer, args: OperationParams):
   return server.createErrorResponse(nothingOfOursIsRunning(server, readNonEmptyString(args, 'projectPath')));
 }
 
-/**
- * Whether [param pid]'s command line is [param run]'s project's engine: `--path` resolving to the
- * project, no editor flag, and an executable named as one of [param engines] or as the engine the
- * Windows `X_console.exe` wrapper starts. The reading when it is, null otherwise.
- */
 export function theProjectsEngine(
   run: GodotProcess,
   tree: ProcessTree,
@@ -282,11 +249,6 @@ export function theProjectsEngine(
   return names.some((name) => sameName(name, read.executable)) ? read : null;
 }
 
-/**
- * The process doing [param run]'s work when the run does not hold it and nothing announced it,
- * found by command line under the handle or the editor. The wrapper and the editor are not the
- * game. Not asked when the handle is the game itself, whose one worker would be the only candidate.
- */
 export function gameByCommandLineIn(
   server: GodotServer,
   run: GodotProcess,
@@ -312,11 +274,6 @@ export function gameByCommandLineIn(
   return outermostEngines.length === 1 ? outermostEngines[0] : undefined;
 }
 
-/**
- * The refusal for a stop or wait whose `projectPath` names another project than the run's. It is
- * checked rather than ignored, since a call copied from the start carries it and ending another
- * project's run would be the worse answer.
- */
 export function anotherProjectsRun(
   server: GodotServer,
   runsProject: string | null,
@@ -332,21 +289,16 @@ export function anotherProjectsRun(
   );
 }
 
-/**
- * Whether the run [param record] notes is another server's: its starting process still runs. A
- * note with no server process reads as a server gone, whose games the next server takes over.
- */
 export function heldByAnotherServer(record: RunRecord): boolean {
   const { serverPid } = record;
   return serverPid !== undefined && serverPid !== process.pid && alive(serverPid);
 }
 
-/** A note keeps the pid of an ended game and Windows reuses the number, so an ended game names nothing. */
+// Windows reuses an ended game's pid, so a note's pid names nothing once the game ended.
 export function anotherServersGameGoing(record: RunRecord): boolean {
   return record.endedAt === undefined && heldByAnotherServer(record) && alive(record.pid);
 }
 
-/** The note of a live other server's game among those under [param pids]. The tree is read once. */
 async function recordOfAnotherServersGame(pids: readonly number[]): Promise<RunRecord | null> {
   if (pids.length === 0) {
     return null;
@@ -361,7 +313,6 @@ async function recordOfAnotherServersGame(pids: readonly number[]): Promise<RunR
   if (direct !== undefined) {
     return direct;
   }
-  // A process keeps its ancestors for its life, and walking the process table costs a query per call.
   const asked = `${pids.join(',')}|${going.map((one) => one.pid).join(',')}`;
   const clearAt = notDescendants.get(asked);
   if (clearAt !== undefined && Date.now() - clearAt < DESCENDANT_CLEAR_FOR_MS) {
@@ -384,7 +335,6 @@ async function recordOfAnotherServersGame(pids: readonly number[]): Promise<RunR
 
 const DESCENDANT_CLEAR_FOR_MS = 60_000;
 
-/** The pids asked about and the other servers' games going then, each with when the process tree last showed no descent. */
 const notDescendants = new Map<string, number>();
 
 export async function refusedForAnotherServersGame(
@@ -417,23 +367,14 @@ export function anotherServersGameRefusal(
   );
 }
 
-/**
- * What to say when this server has no run to answer about. "No game is running" is two situations,
- * nothing anywhere or somebody else's game, and the second must be spelled out.
- */
 function nothingOfOursIsRunning(server: GodotServer, aboutProject?: string): string {
   const status = server.godotBridge.getStatus();
   const about = anotherProjectThanOurs(server, aboutProject);
-  // The editor's played game is reached by asking the editor, and a reconnect can take half a minute,
-  // so while none is connected a live game is invisible here. Said first as the one a caller can wait out.
   const noEditor = !status.connected
     ? ' No editor is connected, so a game the editor is playing cannot be seen from here at all:' +
       ' editor_status says whether one is on its way, and a run of yours that is still up is' +
       ' reachable again once it is.'
     : '';
-  // A game this server did not start that has announced: neither source above sees it but the runtime
-  // directory does. A start here spawns a second process and replaces nothing, which holds only for
-  // the editor's own game, a case this branch cannot be about.
   const withProject = about === undefined ? '' : ` and projectPath ${about}`;
   const live = aRuntimeOfOursIsAnswering(server, about);
   if (live !== null) {
@@ -445,9 +386,6 @@ function nothingOfOursIsRunning(server: GodotServer, aboutProject?: string): str
       ' this game running as well.'
     );
   }
-  // The same game announced in a protocol this server cannot speak, which the sweep drops. That follows
-  // an upgrade moving the protocol while a spawned server stays old. The runtime_* tools are not
-  // offered, since they cannot reach it, and a start spawns a separate process that leaves it running.
   const unreadable = aRuntimeOfOursIsTooFarOff(server, about);
   if (unreadable !== null) {
     const behind = whichHalfIsBehind([unreadable]);
@@ -477,12 +415,10 @@ function nothingOfOursIsRunning(server: GodotServer, aboutProject?: string): str
   return `No game of this server's is running.${noEditor} A run started from ${record.projectPath} is recorded on this machine, and ${ours}, so it is not this server's to answer for or to end. Start one with editor_run.`;
 }
 
-/** An announced runtime for the project this server serves. It reports rather than acts, and declines to speak for a run it cannot show is its own. */
 function aRuntimeOfOursIsAnswering(server: GodotServer, project?: string): RuntimeEndpoint | null {
   return announcedForOurProject(server, discoverRuntimes(), project);
 }
 
-/** An announced runtime for this project that this server cannot read, which the answer names with the half behind. */
 function aRuntimeOfOursIsTooFarOff(server: GodotServer, project?: string): UnspokenRuntime | null {
   return announcedForOurProject(server, runtimesAnnounced().unspoken, project);
 }
@@ -495,7 +431,6 @@ function announcedForOurProject<T extends { project: { path: string } }>(
   return allAnnouncedForOurProject(server, announced, project)[0] ?? null;
 }
 
-/** Every game announced for this project, readable or not, since a start leaves behind any that runs. */
 export function everyRuntimeOfOurs(
   server: GodotServer,
   project?: string,

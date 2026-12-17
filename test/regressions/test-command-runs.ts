@@ -23,11 +23,6 @@ import {
 import { leftInSlots } from '../support/slots.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * Has a process of its own wait for the slot at [param lock] to be seen held and then free, and take
- * it for [param ms], as another run waiting on the machine's slots would. It looks every 2 ms, so it
- * takes a slot given back before a take polling every second does.
- */
 function slotTakenWhenFreed(lock: string, ms: number): ReturnType<typeof spawnHidden> {
   return spawnHidden(
     process.execPath,
@@ -55,13 +50,9 @@ export async function testTheTestCommandRunsAndJudgesAProject(): Promise<void> {
   }
   const { project, slots, checkouts, env, test } = commandTestProject(engines.godotPath, engines.gdunit);
   try {
-    // Without --import: a project with no class cache is imported whatever the switches say, since
-    // gdUnit4's runner extends classes only the cache names.
     const first = test('tests/ok_test.gd', 'tests/declared_test.gd');
     assert.equal(first.status, 0, first.said);
     assert.match(first.said, /^The project has never been imported, so it is imported first\.$/m, first.said);
-    // Nothing is timed yet, so each suite has an engine of its own unless the machine's room holds
-    // the run back, which the run then says: held by memory, the first share is all of it.
     assert.match(
       first.said,
       /asked for, since|at a time, since|^Memory had room for /m.test(first.said)
@@ -104,7 +95,6 @@ export async function testTheTestCommandRunsAndJudgesAProject(): Promise<void> {
       'a passing run keeps no logs',
     );
 
-    // Nothing changed since, so nothing to import. Then a new file to import, then one that fails.
     const unchanged = test('--import', 'tests/ok_test.gd');
     assert.match(
       unchanged.said,
@@ -120,8 +110,6 @@ export async function testTheTestCommandRunsAndJudgesAProject(): Promise<void> {
     assert.doesNotMatch(changed.said, /The import was skipped/, changed.said);
     assert.equal(changed.status, 0, changed.said);
     assert.ok(existsSync(join(project, 'dot.svg.import')), `the new file was imported: ${changed.said}`);
-    // A sidecar naming no output, as a tool writes one, in a checkout without the editor's cache:
-    // the engine's own scan passes over it, so the run has to mark it for the import.
     const dotSidecar = join(project, 'dot.svg.import');
     writeFileSync(
       dotSidecar,
@@ -153,7 +141,6 @@ export async function testTheTestCommandRunsAndJudgesAProject(): Promise<void> {
     );
     assert.equal(failing.status, 1, failing.said);
 
-    // A class the cache lacks has the run import first without --import, as setup's cache leaves it.
     writeTree(project, { 'helper_thing.gd': 'class_name HelperThing\nextends Node\n' });
     const uncached = test('tests/ok_test.gd');
     rmSync(join(project, 'helper_thing.gd'));
@@ -221,8 +208,6 @@ export async function testTheTestCommandRunsAndJudgesAProject(): Promise<void> {
       noisy.said,
     );
 
-    // A suite loading a path worked out at run time is left out until what its engine loaded changes,
-    // and a change to a resource nothing loaded leaves it out still.
     const resource = (word: string): string =>
       `[gd_resource type="Resource" format=3]\n\n[resource]\nmetadata/word = "${word}"\n`;
     writeTree(project, {
@@ -244,8 +229,6 @@ export async function testTheTestCommandRunsAndJudgesAProject(): Promise<void> {
     );
     assert.match(loadsFirst.said, /^Passed: 1 case in 1 suite across 1 engine, /m, loadsFirst.said);
     assert.doesNotMatch(loadsFirst.said, SKIPPED_COMPILE, `a new suite is compiled: ${loadsFirst.said}`);
-    // With nothing to run and the scripts as they last compiled together, no engine starts, so the
-    // run takes no slot and does not wait for one.
     const loadsHolder = await slotHeldElsewhere(join(slots, '0.held'), 8000);
     const loadsAgain = test('tests/ok_test.gd', 'tests/loads_test.gd', '--changed-only', '--slot-count', '1');
     loadsHolder.kill();
@@ -260,9 +243,6 @@ export async function testTheTestCommandRunsAndJudgesAProject(): Promise<void> {
       /^Nothing has changed since every suite last passed\.$/m,
       `a resource no engine loaded: ${unusedChanged.said}`,
     );
-    // A class no suite loads that no longer compiles fails the run with every suite left out, since
-    // the scripts are still compiled together. The import puts it in the class cache. It first
-    // compiles, so the break changes the class's file and nothing the cache lists.
     writeTree(project, {
       'broken_thing.gd': 'class_name BrokenThing\nextends Node\n\n\nfunc said() -> void:\n\tpass\n',
     });
@@ -298,8 +278,6 @@ export async function testTheTestCommandRunsAndJudgesAProject(): Promise<void> {
       `the suite that loaded it runs again: ${wordChanged.said}`,
     );
     assert.match(wordChanged.said, /^Passed: 1 case in 1 suite across 1 engine, /m, wordChanged.said);
-    // A suite that runs while the compile check is left out gives its slot back to the machine, not
-    // to the check. Its pass is forgotten, so it runs on the files the check last compiled.
     const passedFile = join(project, '.godot', 'gdharness', 'suite-passed.json');
     writeFileSync(
       passedFile,
@@ -316,8 +294,6 @@ export async function testTheTestCommandRunsAndJudgesAProject(): Promise<void> {
     assert.match(besideSkipped.said, SKIPPED_COMPILE, besideSkipped.said);
     assert.match(besideSkipped.said, /^Passed: 1 case in 1 suite across 1 engine, /m, besideSkipped.said);
     assert.deepEqual(leftInSlots(slots), [], `its slot given back: ${besideSkipped.said}`);
-    // A pass kept in one checkout is a pass in another of the same files lying deeper, with the
-    // records copied as a game's tools copy them and the pins in a cache outside both.
     const pins = join(checkouts, 'cache', 'pins.json');
     mkdirSync(dirname(pins), { recursive: true });
     writeFileSync(pins, '{"uv.lock": "1"}\n');
@@ -354,10 +330,6 @@ export async function testTheTestCommandRunsAndJudgesAProject(): Promise<void> {
   }
 }
 
-/**
- * A suite an editor plugin rewrites during the import keeps its pass against what the new text
- * loads, so a change to a file only the new text names runs it again.
- */
 export function testAScriptEditedDuringTheImportIsFollowedAsTheEngineLoadedIt(): void {
   const engines = commandTestEngines();
   if (engines === null) {
@@ -420,10 +392,6 @@ export function testAScriptEditedDuringTheImportIsFollowedAsTheEngineLoadedIt():
   }
 }
 
-/**
- * A case's time is its own: compile time goes under the engine's start and before() under the
- * suite, in the result and in the printed line.
- */
 export function testATestRunTimesStartAndSetUpApartFromItsCases(): void {
   const engines = commandTestEngines();
   if (engines === null) {
@@ -459,8 +427,6 @@ export function testATestRunTimesStartAndSetUpApartFromItsCases(): void {
       'tests/ok_test.gd',
       '--engines',
       '1',
-      // Reversed by path, so the suite with the slow before() runs first and the other one's load
-      // would hold it, were a load timed from anything but the end of the suite before.
       '--order',
       'reversed',
       '--result',
@@ -504,11 +470,6 @@ export function testATestRunTimesStartAndSetUpApartFromItsCases(): void {
   }
 }
 
-/**
- * A run of one case of a suite says nothing of the cases it left out, so it keeps no pass for the
- * suite: kept, the next `--changed-only` run skipped a case no run had ever passed. A failing case
- * still drops the pass its suite had.
- */
 export function testARunOfSomeCasesKeepsNoPassForTheSuite(): void {
   const engines = commandTestEngines();
   if (engines === null) {
@@ -544,7 +505,6 @@ export function testARunOfSomeCasesKeepsNoPassForTheSuite(): void {
     assert.equal(unchanged.status, 0, unchanged.said);
     assert.match(unchanged.said, /^Nothing has changed since every suite last passed\.$/m, unchanged.said);
 
-    // The case fails on a file the suite never loads, so the suite's own script is as it passed.
     writeTree(project, {
       'tests/switch_test.gd': [
         'extends GdUnitTestSuite',
@@ -577,10 +537,6 @@ export function testARunOfSomeCasesKeepsNoPassForTheSuite(): void {
   }
 }
 
-/**
- * A result file holds the run that wrote it and no other. A refused run replaces the earlier result,
- * and a result that cannot be written fails the run.
- */
 export function testAResultFileHoldsTheRunThatWroteIt(): void {
   const engines = commandTestEngines();
   if (engines === null) {
@@ -632,7 +588,6 @@ export function testAResultFileHoldsTheRunThatWroteIt(): void {
       untimed.said,
     );
 
-    // A directory where the passes are kept, so the run cannot drop or add one.
     const passedFile = join(state, 'suite-passed.json');
     rmSync(passedFile);
     mkdirSync(passedFile);
@@ -650,10 +605,6 @@ export function testAResultFileHoldsTheRunThatWroteIt(): void {
   }
 }
 
-/**
- * The test command's windows, results, deals, engines and slots, on a project of their own: one
- * regression holding every case of the command ran near its deadline on a loaded runner.
- */
 export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
   const engines = commandTestEngines();
   if (engines === null) {
@@ -665,7 +616,6 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
     const state = join(project, '.godot', 'gdharness');
     const resultFile = join(checkouts, 'result.json');
     const resultOf = (): RunResult => readRunResult(resultFile);
-    // Passed once first, so the window suites below are kept as passed beside them.
     const first = test('tests/ok_test.gd', 'tests/declared_test.gd');
     assert.equal(first.status, 0, first.said);
 
@@ -698,8 +648,6 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
       'a failing suite is not kept as passed, so the next run asks it again',
     );
 
-    // A directory searched with a script in it declaring a case and extending the wrong class: the
-    // suite beside it runs, and the run fails naming the script.
     writeTree(project, {
       'tests/stray/kept_test.gd':
         'extends GdUnitTestSuite\n\nfunc test_kept() -> void:\n\tassert_int(1).is_equal(1)\n',
@@ -754,8 +702,6 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
         passedResult.engines.filter((one) => one.log !== null),
       ],
       [true, [], null, true, []],
-      // However many engines the suites' last times dealt them to: two quick suites go to two once
-      // they took more than 5 s together, and a slow runner's earlier runs here can measure that.
       `a passing run removes its logs, and its result says so: ${JSON.stringify(passedResult.engines)} ${JSON.stringify(passedResult.suites)}`,
     );
     assert.deepEqual(
@@ -773,8 +719,6 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
     );
     assert.doesNotMatch(everything.said, /are not run/, 'without the flag, every suite runs');
     assert.doesNotMatch(everything.said, /Dealt out case by case/, 'nothing took long enough to split');
-    // The same result is kept beside the suite times, with the deal it printed and when each engine
-    // started, so a passing run in a gate that keeps none of its output can be read afterwards.
     const lastRunFile = join(state, 'last-run.json');
     assert.deepEqual(
       JSON.parse(readFileSync(lastRunFile, 'utf8')),
@@ -797,9 +741,7 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
       'and the suites each was handed',
     );
 
-    /** A benchmark suite reports by printing, the engine is held to its version, and a broken autoload ends the run. */
     const aBenchmarkSuiteTheEngineVersionAndAnAutoloadThatCannotStart = (): ReturnType<typeof test> => {
-      // A benchmark written as a suite reports by printing, which a passing run otherwise throws away.
       writeTree(project, {
         'tests/says_test.gd':
           'extends GdUnitTestSuite\n\nfunc test_says() -> void:\n\tprint("frames per second: 4f2a")\n\tassert_bool(true).is_true()\n',
@@ -813,7 +755,6 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
       );
       assert.match(quiet.said, /^Passed: 1 case in 1 suite across 1 engine, /m, quiet.said);
       assert.ok(!quiet.said.includes('frames per second: 4f2a'), quiet.said);
-      // The failed runs above keep their logs, so what this one leaves is read against them.
       const runsOf = (): string[] =>
         existsSync(join(state, 'test-runs')) ? readdirSync(join(state, 'test-runs')).toSorted() : [];
       const before = runsOf();
@@ -838,7 +779,6 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
         /over 1 engine, shuffled by 7\.$/m,
         'the seed, so the order can be had again',
       );
-      // Neither the order of path, its reverse nor a shuffle by 0, which a number not read gives.
       const replayed = ['res://tests/says_test.gd', 'res://tests/declared_test.gd', 'res://tests/ok_test.gd'];
       const named = test(...replayed.map((path) => path.slice('res://'.length)), '--order', 'named');
       assert.match(named.said, /over 1 engine, in the order named\.$/m, named.said);
@@ -857,8 +797,6 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
       writeFileSync(timesFile, slowTimes);
       const split = test('tests/ok_test.gd', 'tests/declared_test.gd', '--engines', '2');
       assert.equal(split.status, 0, split.said);
-      // Dealt over two engines whatever the memory. Two engines need about seven gigabytes free, which
-      // the macOS runner does not have, so there the run says memory had room for one at once.
       assert.match(
         split.said,
         /^3 test functions in 2 suites over 2 engines\.\nDealt out case by case, since it took more than an engine's share of this run \(\d+ s\) last time: res:\/\/tests\/ok_test\.gd\.$/m,
@@ -871,9 +809,6 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
           split.said,
         );
       }
-      // The same run held to one processor starts one engine and says so. A machine short of memory
-      // for even one engine names that instead, since memory is what the room is checked against first.
-      // The split run kept what the suite took, so it is made slow again to want two engines.
       writeFileSync(timesFile, slowTimes);
       const cored = test('tests/ok_test.gd', 'tests/declared_test.gd', '--engines', '2', '--cores', '1');
       assert.equal(cored.status, 0, cored.said);
@@ -888,7 +823,6 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
         cored.said,
       );
 
-      // The engine named on the command line, held to the version asked for by what it prints.
       const version = spawnSyncHidden(godotPath, ['--version'], { encoding: 'utf8' }).stdout.trim();
       const minor = version.split('.').slice(0, 2).join('.');
       assert.match(minor, /^\d+\.\d+$/, version);
@@ -918,8 +852,6 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
         folderEngine.said,
       );
 
-      // An autoload that cannot start makes every suite after it meaningless, so the run ends there
-      // rather than reporting cases that ran without it.
       const godotFile = join(project, 'project.godot');
       const projectText = readFileSync(godotFile, 'utf8');
       writeTree(project, { 'broken.gd': 'extends RefCounted\n' });
@@ -933,7 +865,6 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
       );
       assert.equal(noAutoload.status, 1, noAutoload.said);
 
-      // gdUnit4 failing the noisy case on its push_error, which it does only under its own setting.
       writeFileSync(godotFile, `${projectText}\n[gdunit4]\n\nreport/godot/push_error=true\n`);
       const pushed = test('tests/noisy_test.gd');
       writeFileSync(godotFile, projectText);
@@ -948,8 +879,6 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
         pushed.said,
       );
 
-      // A suite standing a scene up through the scene runner and saying it runs headless is run
-      // headless, where the root viewport takes the size the suite gives it in the next frame.
       writeTree(project, {
         'stood.tscn': '[gd_scene format=3]\n\n[node name="Stood" type="Control"]\n',
         'tests/stood_test.gd': [
@@ -969,17 +898,13 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
       });
       const stood = test('tests/stood_test.gd');
       assert.equal(stood.status, 0, stood.said);
-      // One suite needs one engine, so even a runner short of memory has nothing to say of its room.
       assert.match(stood.said, /^1 test function in 1 suite over 1 engine\.$/m, stood.said);
       assert.doesNotMatch(stood.said, /windowed|with a window/, stood.said);
 
       return pushed;
     };
     const pushed = aBenchmarkSuiteTheEngineVersionAndAnAutoloadThatCannotStart();
-    /** A suite asking for the accessibility tree runs with it on, and its controls are sent updates. */
     const theAccessibilityTreeIsBuilt = (): void => {
-      // On Linux a window alone builds no tree, so the same case fails there. A GitHub Windows
-      // runner built it for a window alone.
       writeTree(project, {
         'tests/tree_test.gd': accessibilityTreeSuite('GDHARNESS_ACCESSIBILITY'),
         'tests/bare_test.gd': accessibilityTreeSuite('GDHARNESS_NEEDS_WINDOW'),
@@ -992,7 +917,6 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
       if (process.platform === 'linux') {
         assert.equal(bare.status, 1, `a window alone builds no tree: ${bare.said}`);
         assert.match(bare.said, /no accessibility element/, bare.said);
-        // The flag is the whole engine's, so a suite run beside one asking for it still gets an engine without it.
         const both = test('--engines', '1', 'tests/tree_test.gd', 'tests/bare_test.gd');
         assert.equal(both.status, 1, `the window-only suite ran without the tree: ${both.said}`);
         assert.match(both.said, /no accessibility element/, both.said);
@@ -1000,8 +924,6 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
       rmSync(join(project, 'tests', 'tree_test.gd'));
       rmSync(join(project, 'tests', 'bare_test.gd'));
       if (process.platform === 'win32') {
-        // The engine sends a control its updates only once a client has asked for the tree, which
-        // the run does on Windows as a screen reader would.
         writeTree(project, { 'tests/updates_test.gd': accessibilityUpdatesSuite() });
         const updates = test('tests/updates_test.gd');
         assert.equal(updates.status, 0, updates.said);
@@ -1009,13 +931,9 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
         rmSync(join(project, 'tests', 'updates_test.gd'));
       }
     };
-    /** A windowed suite and the accessibility tree, on a desktop that has one. */
     const theWindowedRuns = (): void => {
       const windowed = windowedRunRefused();
       if (windowed === null) {
-        // gdUnit4 minimises the window at its start and after every suite, and a minimised window draws
-        // nothing, so the second suite meets the window as the first left it. On the small macOS runner
-        // Godot reads the default window as maximised even once minimised.
         const drawing = (name: string): string =>
           [
             'extends GdUnitTestSuite',
@@ -1029,11 +947,9 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
             `func test_${name}() -> void:`,
             '\tassert_str(DisplayServer.get_name()).is_not_equal("headless")',
             '\tassert_str(AudioServer.get_driver_name()).is_equal("Dummy")',
-            // On Windows the engine is on the hidden desktop, which has no refresh for vsync to wait on.
             '\tif OS.get_name() == "Windows":',
             '\t\tassert_int(DisplayServer.window_get_vsync_mode()).is_equal(DisplayServer.VSYNC_DISABLED)',
             `\t\tassert_int(Engine.max_fps).is_equal(${String(HIDDEN_WINDOW_FPS)})`,
-            // In seconds rather than frames: on macOS the minimise and the way back are animations.
             '\tvar waiting: Callable = func() -> void: drawn_waiting += 1',
             '\tRenderingServer.frame_post_draw.connect(waiting)',
             '\tawait get_tree().create_timer(1.5).timeout',
@@ -1041,8 +957,6 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
             '\tassert_int(DisplayServer.window_get_mode()).is_not_equal(DisplayServer.WINDOW_MODE_MINIMIZED)',
             '\tvar counted: Callable = func() -> void: drawn += 1',
             '\tRenderingServer.frame_post_draw.connect(counted)',
-            // Godot skips drawing while the desktop reports none of its windows can be seen, so a
-            // failure names the window's state.
             '\tvar until: int = Time.get_ticks_msec() + 500',
             '\twhile Time.get_ticks_msec() < until:',
             '\t\tawait get_tree().process_frame',
@@ -1070,9 +984,6 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
         assert.equal(both.status, 0, both.said);
         assert.match(both.said, /^Passed: \d+ cases in 2 suites/m, both.said);
         rmSync(join(project, 'tests', 'window_again_test.gd'));
-        // The windowed engine runs only the suite needing it, and a headless engine follows it in its
-        // slot with the rest, one declaring nothing or one saying it runs headless alike, and with one
-        // slot as with four. stood_test.gd fails in a window, which shows the follower ran headless.
         for (const args of [['--engines', '1'], []]) {
           for (const other of ['tests/ok_test.gd', 'tests/stood_test.gd']) {
             const run = test(...args, 'tests/window_test.gd', other);
@@ -1086,8 +997,6 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
             assert.doesNotMatch(run.said, /runs with a window here/, run.said);
           }
         }
-        // An ordered run keeps its order within each kind and runs the two kinds in two engines, so
-        // the suite saying it runs headless is not given the window.
         for (const order of [
           ['--order', 'reversed'],
           ['--order', '7'],
@@ -1108,10 +1017,7 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
       }
     };
     theWindowedRuns();
-    /** A gate in a worktree, and runs meeting slots someone else holds. */
     const theLogsAndTheSlotsOfRunsInWorktrees = async (): Promise<void> => {
-      // A gate running in a worktree of the commit removes it once the run ends, and the logs with it,
-      // so a failed run's logs are copied beside the main checkout and named there.
       const entry = join(checkouts, 'main', '.git', 'worktrees', 'gate');
       mkdirSync(entry, { recursive: true });
       writeFileSync(join(entry, 'commondir'), '../..\n');
@@ -1133,8 +1039,6 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
       assert.equal(dirname(keptUnder ?? ''), mainRuns, `named beside the main checkout: ${gateSaid}`);
       const namedLog = /^everything it printed: (.+)$/m.exec(gateSaid)?.[1] ?? '';
       assert.ok(namedLog.startsWith(keptUnder ?? '\0'), `and so is the engine's log: ${gateSaid}`);
-      // The worktree's own logs are named too, so the copy is not taken for logs written to the
-      // wrong project.
       const wroteUnder =
         /^That is a copy beside the main checkout\. The run wrote them under (.+) in this worktree, and they go with it when the worktree is removed\.$/m.exec(
           gateSaid,
@@ -1166,7 +1070,6 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
         'only the logs and lane.json are copied, not the engine user folder or the reports',
       );
 
-      // A run held up by a slot someone else holds says so once, whatever its engines.
       const holder = await slotHeldElsewhere(join(slots, '0.held'), 8000);
       const heldUp = test('--slot-count', '1', 'tests/ok_test.gd', 'tests/declared_test.gd');
       holder.kill();
@@ -1182,9 +1085,6 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
         heldUp.said,
       );
 
-      // A run of two lanes meeting one of its two slots held elsewhere is handed out a share at a time.
-      // It needs room for two engines. A machine short of memory deals one lane, which has nothing to
-      // share, and the run line says why.
       const timedAs = (seconds: number, suites: Record<string, readonly string[]>): void => {
         writeFileSync(
           join(state, 'suite-times.json'),
@@ -1212,14 +1112,11 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
           '\tassert_bool(true).is_true()',
           '',
         ].join('\n'),
-        // Passes only beside the first suite's engine, so only when the late slot ran it.
         'tests/lane_b_test.gd':
           'extends GdUnitTestSuite\n\n\nfunc test_meets_a() -> void:\n\tassert_bool(FileAccess.file_exists("res://lane_marker.txt")).is_true()\n',
       });
       const roomHeld = /asked for, since|at a time, since/m;
 
-      // Everything in one share: the run ends without waiting on a slot it no longer needs, though the
-      // one its engine gives back goes to another run waiting, as one would on a busy machine.
       timedAs(10, {
         'res://tests/ok_test.gd': ['test_one', 'test_two'],
         'res://tests/declared_test.gd': ['test_rows'],
@@ -1232,7 +1129,6 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
       keeper.kill();
       taker.kill();
       assert.equal(oneShare.status, 0, oneShare.said);
-      // A killed holder frees its lock a moment after the signal.
       await cameTrue(() => leftInSlots(slots).length === 0, 30_000);
       assert.deepEqual(
         leftInSlots(slots),
@@ -1245,7 +1141,6 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
         );
       } else {
         assert.ok(oneShare.said.includes(sharesSaid(1, 2)), oneShare.said);
-        // Each suite is its own share, and the one engine the run's one slot holds is handed both in turn.
         assert.match(
           oneShare.said,
           /^Passed: 4 cases in 2 suites across 1 engine over 2 shares, /m,
@@ -1253,7 +1148,6 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
         );
         assert.ok(stillKept, `the run ended while the other slot was still held: ${oneShare.said}`);
 
-        // Two shares: the second goes to the slot given back while the first runs.
         timedAs(40, {
           'res://tests/lane_a_test.gd': ['test_holds'],
           'res://tests/lane_b_test.gd': ['test_meets_a'],
@@ -1274,10 +1168,6 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
   }
 }
 
-/**
- * A suite dealt over two engines keeps the share that passed when the other fails, so the next
- * `--changed-only` run runs only the failed share, and once that passes the suite is kept whole.
- */
 export function testAFailedShareOfADealtSuiteIsTheOnlyOneRunAgain(): void {
   const engines = commandTestEngines();
   if (engines === null) {
@@ -1286,7 +1176,6 @@ export function testAFailedShareOfADealtSuiteIsTheOnlyOneRunAgain(): void {
   const { project, slots, checkouts, test } = commandTestProject(engines.godotPath, engines.gdunit);
   try {
     const suite = 'res://tests/dealt_test.gd';
-    // The failing case fails on a file outside the project, which is no input of the suite, so the share holding test_one stays valid.
     const marker = join(slots, 'marker.txt').replaceAll('\\', '/');
     writeFileSync(marker, '');
     writeTree(project, {
@@ -1303,7 +1192,6 @@ export function testAFailedShareOfADealtSuiteIsTheOnlyOneRunAgain(): void {
         '',
       ].join('\n'),
     });
-    // Outside the project: a run rewriting it there would move the project folder's time past the run's start.
     const times = join(slots, 'dealt-times.json');
     writeFileSync(times, JSON.stringify({ [suite]: { seconds: 30, cases: { test_one: 15, test_two: 15 } } }));
     const run = (...args: string[]) =>
@@ -1348,7 +1236,6 @@ export function testAFailedShareOfADealtSuiteIsTheOnlyOneRunAgain(): void {
   }
 }
 
-/** Every run names its heaviest engine, and a run with a --memory-budget ends an engine past it. */
 export function testTheTestCommandNamesAnEnginesPeakAndEndsOneOverItsBudget(): void {
   const engines = commandTestEngines();
   if (engines === null) {

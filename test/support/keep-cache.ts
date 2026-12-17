@@ -1,8 +1,3 @@
-/**
- * Keeps a pipeline cache from a process of its own once a start file appears, so several runs
- * finish at the same moment. Usage: user folder, project, engine, cache home, start file.
- */
-
 import { existsSync } from 'node:fs';
 import { keepPipelineCache } from '../../src/pipeline-cache.js';
 
@@ -17,6 +12,6 @@ if (
   throw new Error('keep-cache needs a user folder, project, engine, home and start file');
 }
 while (!existsSync(start)) {
-  // Spins until the parent says go, so every child leaves its start at the same moment.
+  // Spins until the parent says go.
 }
 await keepPipelineCache(user, project, godot, home);

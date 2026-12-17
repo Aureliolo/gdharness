@@ -1,10 +1,3 @@
-/*
- * Slate and signal.
- *
- * One accent, and it means this is live or the thing you came for. Archivo sets the prose and IBM
- * Plex Mono every name the engine knows, so a monospaced word is always something you can type.
- */
-
 :root {
   color-scheme: dark;
 
@@ -27,10 +20,6 @@
   --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   --gutter: clamp(20px, 4vw, 40px);
-  /*
-   * One width for every page. Not `ch`, which resolves against each element's own font size and put
-   * rules, tables and paragraphs in different places. Narrow enough that a line of prose stays readable.
-   */
   --frame: 880px;
 }
 
@@ -98,8 +87,6 @@ a:hover {
   outline: 2px solid var(--signal);
   outline-offset: 2px;
 }
-
-/* ------------------------------------------------------------------ chrome */
 
 .top {
   border-bottom: 1px solid var(--rule);
@@ -197,8 +184,6 @@ main {
   }
 }
 
-/* ------------------------------------------------------------------ prose */
-
 h1,
 h2,
 h3,
@@ -283,8 +268,6 @@ blockquote {
   color: var(--muted);
 }
 
-/* ------------------------------------------------------------------ code */
-
 code {
   font-family: var(--mono);
   font-size: 0.875em;
@@ -293,16 +276,13 @@ code {
   border: 1px solid var(--rule-soft);
   border-radius: 3px;
   padding: 0.08em 0.34em;
-  /* Never broken across lines: a split flag or path reads as two things. */
   white-space: nowrap;
 }
 
-/* A figure, which browsers indent by 40px of their own, so the reset keeps blocks level with the prose. */
 figure {
   margin: 0 0 18px;
 }
 
-/* One label for anything small and quiet that names the thing under it. */
 figcaption,
 th,
 .card .kicker,
@@ -334,18 +314,14 @@ figure > pre {
 
 pre code {
   font-size: 13px;
-  /* Tight, so the verticals of a character diagram join up. At the prose line height they come apart. */
   line-height: 1.4;
   background: none;
   border: 0;
   padding: 0;
   color: var(--body);
-  /* Wrapped, never scrolled: a block that slides sideways hides half of itself behind a gesture nobody makes. */
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-
-/* ------------------------------------------------------------------ tables */
 
 .scroll {
   overflow-x: auto;
@@ -376,12 +352,6 @@ th:last-child {
   padding-right: 0;
 }
 
-/* ------------------------------------------------------------------ the flow */
-
-/*
- * One command in, three ways out, one thing at the end. Drawn in elements, not characters: the
- * box-drawing glyphs are not in the mono face, and verticals cannot join across the code line height.
- */
 .flow {
   display: flex;
   flex-direction: column;
@@ -420,7 +390,6 @@ code.cmd {
   padding: 24px 0;
 }
 
-/* The two bars, drawn centre to centre of the outer lanes rather than edge to edge. */
 .flow .fan::before,
 .flow .fan::after {
   content: "";
@@ -491,7 +460,6 @@ code.cmd {
     gap: 24px;
   }
 
-  /* Stacked, the bars have nothing to span and each lane hangs off the one above it. */
   .flow .lane::before {
     top: -24px;
     height: 24px;
@@ -507,8 +475,6 @@ code.cmd {
     display: none;
   }
 }
-
-/* ------------------------------------------------------------------ the tool reference */
 
 .tool {
   margin: 0 0 34px;
@@ -607,8 +573,6 @@ summary:hover {
   }
 }
 
-/* The front page is looked at rather than read, so it opens on a hero. Same width as every other page. */
-
 .home main {
   padding: 0 var(--gutter) 64px;
 }
@@ -691,7 +655,6 @@ summary:hover {
   text-decoration: none;
 }
 
-/* The escape rather than the character: a literal arrow was once mangled into a control byte. */
 .card .go::after {
   content: " \2192";
 }
@@ -706,11 +669,6 @@ summary:hover {
   color: var(--faint);
   margin: 0;
 }
-
-/*
- * The install picker: radio inputs and sibling selectors, no script. The inputs sit before the chips and
- * panels so :checked reaches both, and are out of the flow, not display:none, to stay in the keyboard order.
- */
 
 .picker {
   border: 1px solid var(--rule);
@@ -752,7 +710,6 @@ summary:hover {
   padding: 16px;
 }
 
-/* The same code block in the accent: the command the reader came for. Its shape stays shared. */
 .picker .panel pre {
   margin: 0 0 10px;
 }

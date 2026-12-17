@@ -1,11 +1,7 @@
 @tool
 extends RefCounted
-## The editor lays a scene out and runs its @tool scripts over the frames after it opens, and can
-## switch tabs of its own, so each step waits and the scene is confirmed in front before it is used.
 
 const GdhSceneFile = preload("scene_file.gd")
-## The first frame lays the screen out, the next run the redraws and layouts the @tool scripts
-## queued.
 const SETTLING_FRAMES: int = 3
 const OPEN_ATTEMPTS: int = 3
 
@@ -58,8 +54,6 @@ static func doing() -> String:
 	return _hold().label
 
 
-## A scene [method show] opened is closed in the frame that confirms it in front, since closing any
-## other tab would drop its unsaved edits without a prompt.
 static func leave() -> bool:
 	var held: GdhHeld = _hold()
 	await settled()
@@ -80,7 +74,6 @@ static func leave() -> bool:
 	return not still_open
 
 
-## The editor answers a scene that does not load with a dialog that stays up, so it is not asked.
 static func loads(scene_path: String, for_writing: bool) -> Dictionary:
 	if EditorInterface.get_open_scenes().has(scene_path):
 		return {}

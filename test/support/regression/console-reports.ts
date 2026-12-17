@@ -3,7 +3,6 @@ import type { TestReport } from '../../../src/junit.js';
 import { parseJUnit } from '../../../src/junit.js';
 import { readRun as readRunOf, secondsOf } from '../../../src/suite-judge.js';
 
-/** A suite as the console shows it, its cases already as report elements. */
 interface ConsoleSuite {
   readonly path: string;
   readonly cases: string[];
@@ -16,7 +15,6 @@ interface ConsoleSuite {
 const xmlText = (value: string): string =>
   value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 
-/** A case's report element: passed, or failed, or skipped with [param reason]. */
 function caseElement(
   suite: string,
   printed: { readonly name: string; readonly verdict: string; readonly time: string },
@@ -32,7 +30,6 @@ function caseElement(
   return `${head}</testcase>`;
 }
 
-/** The console's lines read into suites, the skip a case's reason lines say it is included. */
 class ConsoleReport {
   readonly suites: ConsoleSuite[] = [];
   private skipping = false;
@@ -121,11 +118,6 @@ class ConsoleReport {
   }
 }
 
-/**
- * The report a run of [param console] would have written, as far as the console shows it: a case per
- * verdict line, a suite closed by its statistics line, and a skip's reason from the lines after it.
- * No statistics line anywhere is a run that wrote no report.
- */
 export function reportsFromConsole(console: string): TestReport[] | undefined {
   const read = new ConsoleReport();
   for (const source of console.split(/\r?\n/)) {
@@ -145,19 +137,16 @@ export function reportsFromConsole(console: string): TestReport[] | undefined {
   return [parseJUnit(`<testsuites>${closed.map(element).join('')}</testsuites>`)];
 }
 
-/** {@link readRunOf} over the report [param console] implies, unless one is handed. */
 export function readRun(console: string, reports?: readonly TestReport[]): ReturnType<typeof readRunOf> {
   return readRunOf(console, reports ?? reportsFromConsole(console));
 }
 
 export const S_TEST = 'res://tests/s_test.gd';
 
-/** One case line as gdUnit4's console prints it, coloured the way it colours the path. */
 export function caseLine(suite: string, name: string, verdict: string, time = ''): string {
   return `  \u001b[38;2;250;235;215m${suite}\u001b[0m\u001b[38;2;128;128;128m > \u001b[0m${name}\u001b[38;2;34;139;34m ${verdict}\u001b[0m${time === '' ? '' : `\u001b[38;2;100;149;237m ${time}\u001b[0m`}`;
 }
 
-/** A whole run's console around [param body], one suite's lines, closed with the given verdict. */
 export function cannedRun(body: readonly string[], verdict = 'PASSED', executed = 4): string {
   return [
     'Godot Engine v4.7.2.stable.official - https://godotengine.org',

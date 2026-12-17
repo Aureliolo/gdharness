@@ -1,6 +1,4 @@
 extends SceneTree
-## A step written as a call in a path is a read. The engine marks its reading methods const, and a
-## game's own methods are judged by what they declare they return.
 
 const Checked = preload("checked.gd")
 const Runtime = preload("res://addons/gdharness_runtime/runtime_autoload.gd")
@@ -80,7 +78,6 @@ var game: Node
 
 
 func _init() -> void:
-	# Announced somewhere private, so a server on this machine does not mistake it for a game.
 	OS.set_environment(
 		"GDHARNESS_RUNTIME_DIR",
 		OS.get_temp_dir().path_join("gdharness-calls-%d" % OS.get_process_id())
@@ -178,9 +175,6 @@ func _read(path: String, property: String) -> Dictionary:
 	return await node._execute_command("get_property", { "path": path, "property": property })
 
 
-## An engine method that reads takes literal arguments in a path. A game's method is given none,
-## since nothing marks it as reading. Some reads go unmarked (get_tree_string()), so the refusal
-## claims only the missing mark and names the tool that calls it anyway.
 func _check_reading_calls_take_literal_arguments() -> void:
 	var card: PanelContainer = PanelContainer.new()
 	card.name = "Card"
@@ -249,7 +243,6 @@ func _check_reading_calls_take_literal_arguments() -> void:
 	await process_frame
 
 
-## A call answering an object reads it in the same answer, and says what it could not read.
 func _check_a_returned_object_is_read() -> void:
 	var whole: Dictionary = await node._execute_command(
 		"call_method",
@@ -291,8 +284,6 @@ func _check_a_returned_object_is_read() -> void:
 		_fail("arguments in the brackets of the method called are refused: %s" % str(bracketed))
 
 
-## A call answering a list or dictionary of records reads each record, and the id beside a
-## returned object is its instance id, whatever the record calls id.
 func _check_each_returned_object_is_read() -> void:
 	var listed: Dictionary = await node._execute_command(
 		"call_method", { "path": "/root/Game", "method": "records", "properties": ["id"] }
@@ -336,7 +327,6 @@ func _check_each_returned_object_is_read() -> void:
 				% str(keyed)
 			)
 		)
-	# Keys 7 and "7" are one key as text, so a dictionary with non-text keys is read as entries.
 	var mixed: Dictionary = await node._execute_command(
 		"call_method", { "path": "/root/Game", "method": "priced", "properties": ["worth", "nope"] }
 	)

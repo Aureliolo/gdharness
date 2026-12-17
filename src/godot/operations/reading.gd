@@ -1,16 +1,12 @@
 extends RefCounted
 
-# A value out of JSON, as the type the caller wants. `int(value)` and the like take a Variant, which
-# a project holding `unsafe_call_argument` at error will not compile, so the type is first
-# established on a typed local. `fallback` answers a JSON null.
+# `int(value)` takes a Variant, which a project with `unsafe_call_argument` at error
+# will not compile, so the type is first established on a typed local.
 
-## How many of a node's children a refusal for a path missing below it names.
 const NAMED_CHILDREN: int = 12
-## 2^63, the first float that is no 64-bit whole number.
 const INT_LIMIT: float = 9_223_372_036_854_775_808.0
 const INT_MAX: int = 9_223_372_036_854_775_807
 const INT_MIN: int = -9_223_372_036_854_775_807 - 1
-## The types holding their floats as the engine's real numbers, 32-bit unless it was built for 64.
 const SHAPES_OF_REALS: Array[int] = [
 	TYPE_VECTOR2,
 	TYPE_VECTOR3,
@@ -29,8 +25,6 @@ const SHAPES_OF_REALS: Array[int] = [
 ]
 
 
-## Text and numbers that are no whole number in 64 bits answer [param fallback] rather than a
-## wrapped or cut-off value.
 static func as_int(value: Variant, fallback: int = 0) -> int:
 	if value is int:
 		var already: int = value
@@ -49,13 +43,9 @@ static func as_int(value: Variant, fallback: int = 0) -> int:
 	return fallback
 
 
-## [param text] as a whole number, which may be written with an exponent or a fraction, or
-## [param fallback] when it is none or does not fit in 64 bits.
 static func _int_in(text: String, fallback: int) -> int:
 	if text.is_valid_int():
 		var whole: int = text.to_int()
-		# to_int stops at the ends of the range, so an end that the text does not spell is an
-		# overflow.
 		if (whole == INT_MAX or whole == INT_MIN) and str(whole) != text.trim_prefix("+"):
 			return fallback
 		return whole
@@ -91,8 +81,6 @@ static func as_float(value: Variant, fallback: float = 0.0) -> float:
 	return fallback
 
 
-## The float a non-finite tag names, "inf", "-inf" or "nan", or [param fallback] for anything else.
-## JSON has no spelling for these, so the serialiser tags them rather than let them arrive as null.
 static func non_finite(word: String, fallback: float = 0.0) -> float:
 	match word:
 		"inf":
@@ -104,8 +92,6 @@ static func non_finite(word: String, fallback: float = 0.0) -> float:
 	return fallback
 
 
-## Text answers true for "true" and false for "false" and the empty text, in any case, and a number
-## in text is true unless it is zero. Any other text answers [param fallback], as does NaN.
 static func as_bool(value: Variant, fallback: bool = false) -> bool:
 	if value is bool:
 		var already: bool = value
@@ -129,9 +115,6 @@ static func as_bool(value: Variant, fallback: bool = false) -> bool:
 	return fallback
 
 
-## [param text] read as JSON, or null when it does not parse, without printing anything. [method
-## JSON.parse_string] prints an engine error into the log of whatever runs it, so a refusal would
-## leave the game's own log reading `clean: false`.
 static func json_or_null(text: String) -> Variant:
 	var json: JSON = JSON.new()
 	if json.parse(text) != OK:
@@ -139,9 +122,6 @@ static func json_or_null(text: String) -> Variant:
 	return json.data
 
 
-## [param said], the refusal for [param node_path] found nowhere in a scene whose root is called
-## [param root_name], with how paths are read when the path starts with that name and the root has
-## no child called that. Paths go from the root, so its own name there names a child of it.
 static func from_the_root(said: String, node_path: String, root_name: String) -> String:
 	var first: String = node_path.get_slice("/", 0)
 	if first != root_name:
@@ -153,9 +133,6 @@ static func from_the_root(said: String, node_path: String, root_name: String) ->
 	return "%s%s %s." % [said, "" if said.ends_with(".") else ".", how]
 
 
-## [param said], the refusal for a path a scene does not have, with where it leaves the scene: the
-## last node it has, [param reached] from the root, called [param root_name] when empty, the missing
-## name below it, and [param children], that node's names, up to [constant NAMED_CHILDREN].
 static func missing_below(
 	said: String,
 	root_name: String,
@@ -183,9 +160,6 @@ static func missing_below(
 	)
 
 
-## [param name] as a refusal writes it: bare, unless that would read as something else. A name with
-## a comma, an edge space, a quote or a leading or trailing dot is quoted, so a list of names stays
-## a list and a sentence's full stop is not taken for part of a name.
 static func _spelt(name: String) -> String:
 	var plain: bool = (
 		not name.is_empty()
@@ -198,14 +172,10 @@ static func _spelt(name: String) -> String:
 	return name if plain else '"%s"' % name.replace('"', '\\"')
 
 
-## [param said] with a full stop at its end, so another sentence can follow it.
 static func ended(said: String) -> String:
 	return said if said.ends_with(".") else said + "."
 
 
-## [param said], the refusal for a [param kind] the scene does not have at [param node_path], with
-## what is there when a node is, [param found] its class, and [param holders], the paths of the
-## nodes that are one. Names up to [constant NAMED_CHILDREN] of them.
 static func not_of_kind(
 	said: String, node_path: String, found: String, kind: String, holders: PackedStringArray
 ) -> String:
@@ -234,9 +204,6 @@ static func not_of_kind(
 	return told + " The scene's %ss are at %s." % [kind, shown]
 
 
-## Up to three of [param names] closest to [param word], closest first, ignoring case: the names a
-## refusal offers for one not there. Names that add to the word come beyond the three, up to
-## [constant NAMED_CHILDREN] in all. Equally near names keep the given order.
 static func nearest(word: String, names: PackedStringArray) -> PackedStringArray:
 	var wanted: String = word.to_lower()
 	var close: Array[String] = []
@@ -249,15 +216,12 @@ static func nearest(word: String, names: PackedStringArray) -> PackedStringArray
 	var order: Array[int] = []
 	for at: int in close.size():
 		order.append(at)
-	# The index breaks a tie, since the engine's sort keeps the given order only for a short list.
 	order.sort_custom(
 		func(
 			a: int,
 			b: int,
 		) -> bool: return scores[a] > scores[b] or (scores[a] == scores[b] and a < b)
 	)
-	# Every name that only adds to the word stays, since cutting at three would leave out the fourth
-	# corner of corner_radius.
 	var named: PackedStringArray = []
 	for at: int in order:
 		if (
@@ -268,19 +232,14 @@ static func nearest(word: String, names: PackedStringArray) -> PackedStringArray
 	return named
 
 
-## "is" and the one name of [param close], or "are" and all of them, to end a sentence that offers
-## the names nearest a word.
 static func are_named(close: PackedStringArray) -> String:
 	return "%s %s" % ["is" if close.size() == 1 else "are", ", ".join(close)]
 
 
-## [param said] with the sentence that offers [param close], the names it has nearest the one asked.
 static func nearest_told(said: String, close: PackedStringArray) -> String:
 	return "%s The nearest it has %s" % [ended(said), are_named(close)]
 
 
-## [param said], the refusal for [param word], which is not among [param names], with those nearest
-## it when any are, or else every one of them, so the caller has the name to send instead.
 static func offered(said: String, word: String, names: Array) -> String:
 	var every: PackedStringArray = PackedStringArray(names)
 	var close: PackedStringArray = nearest(word, every)
@@ -291,9 +250,6 @@ static func offered(said: String, word: String, names: Array) -> String:
 	return nearest_told(said, close)
 
 
-## [param said], the refusal for [param property], which [param target] does not declare, with the
-## names it declares nearest it when any are, or else the variables its script declares: an object
-## has a hundred engine ones, and a script's are the few a caller likely meant.
 static func near_property(said: String, target: Object, property: String) -> String:
 	var headings: int = PROPERTY_USAGE_CATEGORY | PROPERTY_USAGE_GROUP | PROPERTY_USAGE_SUBGROUP
 	var names: Array[String] = []
@@ -308,8 +264,6 @@ static func near_property(said: String, target: Object, property: String) -> Str
 			names.append(str(declared.get("name", "")))
 		if usage & PROPERTY_USAGE_SCRIPT_VARIABLE and not usage & headings:
 			scripted.append(str(declared.get("name", "")))
-	# A name that differs only by case is the likelier meaning, and the engine classes below the
-	# node that declare the lower-case one are not.
 	var wanted: String = property.to_lower()
 	for name: String in names:
 		if name != property and name.to_lower() == wanted:
@@ -320,8 +274,6 @@ static func near_property(said: String, target: Object, property: String) -> Str
 	var close: PackedStringArray = nearest(property, PackedStringArray(names))
 	if not close.is_empty():
 		return nearest_told(said, close)
-	# With a script that declares nothing readable, as one that does not compile, the name is
-	# likelier the script's than the class's, so the class's list would point the wrong way.
 	if scripted.is_empty() and target.get_script() != null:
 		return said
 	if scripted.is_empty():
@@ -336,9 +288,6 @@ static func near_property(said: String, target: Object, property: String) -> Str
 	return "%s Its script declares %s" % [ended(said), ", ".join(PackedStringArray(scripted))]
 
 
-## Which engine classes inheriting [param type] declare [param property], or empty when none does.
-## Only the highest declaring classes are named, since every class under one has it too, and the
-## editor's own classes are left out, as no scene or resource holds one.
 static func _declared_below(type: String, property: String) -> String:
 	var declaring: Array[String] = []
 	for inheriting: String in ClassDB.get_inheriters_from_class(type):
@@ -377,9 +326,6 @@ static func _declared_below(type: String, property: String) -> String:
 	)
 
 
-## How [param target] keeps the list [param property] names, when that is the label of one of the
-## engine's numbered lists, such as an OptionButton's Items. Empty when it is not. The engine has no
-## property by that name, only a count and numbered fields.
 static func _list_called(target: Object, count: Dictionary, property: String) -> String:
 	var parts: PackedStringArray = str(count.get("class_name", "")).split(",")
 	if parts.size() != 2 or _bare(parts[0]) != _bare(property):
@@ -418,9 +364,6 @@ static func _bare(word: String) -> String:
 	return word.to_lower().replace("_", "").replace(" ", "")
 
 
-## The signals [param object] has that a caller can connect, its script's first as declared, then
-## the engine's from the class down to Object, which the engine lists from Object down. The engine's
-## names starting with an underscore are left out, a script's not.
 static func signals_of(object: Object) -> Array:
 	var declared: Array = []
 	var script: Script = object.get_script()
@@ -437,14 +380,10 @@ static func signals_of(object: Object) -> Array:
 	return declared + names
 
 
-## [param word] after the article it takes, "an AnimationTree" or "a Node2D".
 static func with_article(word: String) -> String:
 	return ("an " if word.left(1).to_upper() in ["A", "E", "I", "O", "U"] else "a ") + word
 
 
-## [param value], which the engine holds as a 32-bit float, as the shortest decimal that is still
-## that float. A 32-bit 0.2 widens to the double 0.200000002980232, which would read as different
-## from what was set. A plain float is left alone, as nothing says whether it is 32 bits or 64.
 static func single(value: float) -> float:
 	if not is_finite(value) or value == 0.0:
 		return value
@@ -454,22 +393,15 @@ static func single(value: float) -> float:
 		var tried: float = _rounded_to(held, magnitude, digits)
 		if PackedFloat32Array([tried])[0] == held:
 			return tried
-	# Nine digits always name a 32-bit float.
 	return _rounded_to(held, magnitude, 9)
 
 
-## [param value] to [param digits] significant digits, as the double nearest that decimal.
 static func _rounded_to(value: float, magnitude: int, digits: int) -> float:
 	var shift: int = digits - 1 - magnitude
-	# Only the whole number of digits comes from this scale, which is a step off past 10^22 and so
-	# decides nothing but which whole number is tried.
 	var scale: float = pow(10.0, absi(shift))
 	return _decimal(roundf(value * scale if shift >= 0 else value / scale), -shift)
 
 
-## [param whole] times ten to the [param power], rounded once. The power of ten is not exact past
-## 10^22 and a product or quotient with it lands a step off the nearest double, so it is carried as
-## a high and a low double and the rounding happens last.
 static func _decimal(whole: float, power: int) -> float:
 	var ten: PackedFloat64Array = _ten_to(absi(power))
 	var high: float = ten[0]
@@ -482,7 +414,6 @@ static func _decimal(whole: float, power: int) -> float:
 	return quotient + (((whole - back[0]) - back[1]) - quotient * low) / high
 
 
-## Ten to the [param power] as {high, low}, which add up to it far past a double's precision.
 static func _ten_to(power: int) -> PackedFloat64Array:
 	var high: float = 1.0
 	var low: float = 0.0
@@ -495,8 +426,6 @@ static func _ten_to(power: int) -> PackedFloat64Array:
 	return PackedFloat64Array([high, low])
 
 
-## [param a] times [param b] as {product, error}, exactly: Dekker's product, which splits each
-## factor in halves whose products are exact.
 static func _product(a: float, b: float) -> PackedFloat64Array:
 	var product: float = a * b
 	var split_a: float = 134_217_729.0 * a
@@ -511,8 +440,6 @@ static func _product(a: float, b: float) -> PackedFloat64Array:
 	return PackedFloat64Array([product, error])
 
 
-## Whether a value of [param type] holds its floats in 32 bits: a colour always, and the vectors and
-## the shapes built of them unless the engine was built for 64.
 static func holds_singles(type: int) -> bool:
 	if type in [TYPE_COLOR, TYPE_PACKED_COLOR_ARRAY, TYPE_PACKED_FLOAT32_ARRAY]:
 		return true

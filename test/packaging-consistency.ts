@@ -16,9 +16,7 @@ const archiveName = `${pkg.name}-${pkg.version}.tgz`;
 const archivePath = path.join(root, 'dist', archiveName);
 const checksumPath = `${archivePath}.sha256`;
 
-// GNU tar reads an absolute Windows path as a remote host spec, since "C:\..." looks like
-// "host:path" to it, and then fails trying to reach a machine called C. Hand it a relative
-// posix path instead, which every tar on every platform reads the same way.
+// GNU tar reads "C:\..." as a remote host spec, so it is handed a relative posix path.
 const archiveArg = `dist/${archiveName}`;
 
 assert.equal(
@@ -46,9 +44,7 @@ const tarList = spawnSyncHidden('tar', ['-tzf', archiveArg], { cwd: root });
 assert.equal(tarList.status, 0, tarList.stderr.toString());
 const archiveEntries = tarList.stdout.toString().trim().split('\n');
 
-// The exec bit has to be asserted against what the archive records, not against an
-// extracted file: a Windows filesystem cannot represent it and reports 0o666 whatever the
-// archive said.
+// A Windows filesystem cannot hold the exec bit, so it is read from the archive.
 const tarVerbose = spawnSyncHidden('tar', ['-tvzf', archiveArg], { cwd: root });
 assert.equal(tarVerbose.status, 0, tarVerbose.stderr.toString());
 const cliListing = tarVerbose.stdout
@@ -69,8 +65,6 @@ assert.equal(
   'release archive should contain bundles instead of a node_modules tree',
 );
 
-// The operations entry point dispatches to sibling modules it preloads by relative path, so
-// one missing from the archive is a tool that fails only once somebody asks for it.
 const operationsModules = [
   'godot_operations.gd',
   'animation_reads.gd',
@@ -125,8 +119,6 @@ for (const requiredFile of [
   assert.ok(packedFiles.has(requiredFile), `release archive should include ${requiredFile}`);
 }
 
-// Every addon script, read off the source tree rather than listed here: a hand-written list goes stale on exactly
-// the file added beside the others, and one left out of the archive is a parse error in the installer's editor.
 const addonScripts: string[] = [];
 const walkAddons = async (directory: string): Promise<void> => {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
@@ -147,16 +139,12 @@ for (const script of addonScripts) {
   );
 }
 
-// The walk above reads the source tree, which cannot tell a tree without the helper copies from an
-// archive without them, so each copy and its identity is asked for by name.
 for (const { copy } of sharedCopies()) {
   const packed = `package/build/${copy.replaceAll('\\', '/').replace(/^src\//, '')}`;
   assert.ok(packedFiles.has(packed), `release archive should include the helper copy ${packed}`);
   assert.ok(packedFiles.has(`${packed}.uid`), `release archive should include ${packed}.uid`);
 }
 
-// A module added to the source directory and left out of the list above would otherwise be
-// packed and never checked, which is the half of this that a list alone cannot hold.
 const packedOperations = archiveEntries
   .filter((entry) => entry.startsWith('package/build/godot/operations/') && entry.endsWith('.gd'))
   .map((entry) => entry.slice('package/build/godot/operations/'.length))
@@ -167,8 +155,6 @@ assert.deepEqual(
   'the packed operations directory should be exactly the modules listed here',
 );
 
-// Godot 4.4 keeps each script's UID in a `.uid` beside it. A shipped addon without one is re-identified by every
-// editor that opens it, with a warning per script. The operations scripts are exempt: nothing scans them.
 const packedAddonScripts = archiveEntries.filter(
   (entry) =>
     (entry.startsWith('package/build/godot/addons/') || entry.startsWith('package/build/godot/loader/')) &&
@@ -197,8 +183,7 @@ try {
 
   const packedRoot = path.join(extractionRoot, 'package');
 
-  // Bun reads a file carrying its `// @bun` pragma as Latin-1, so every character past ASCII arrives as two or three.
-  // A shebang naming bun gave cli.js that pragma.
+  // Bun reads a file with a `// @bun` pragma as Latin-1, so non-ASCII arrives as several characters.
   const bundles = (await readdir(path.join(packedRoot, 'build'), { recursive: true })).filter((entry) =>
     entry.endsWith('.js'),
   );
@@ -220,8 +205,6 @@ try {
   }
 
   const packedPackage: unknown = JSON.parse(await readFile(path.join(packedRoot, 'package.json'), 'utf8'));
-  // The marker the MCP registry reads out of the published package. pack-release.ts rebuilds package.json field by
-  // field, so a dropped one is dropped from npm unnoticed.
   assert.equal(
     get(packedPackage, 'mcpName'),
     pkg.mcpName,
@@ -267,8 +250,6 @@ try {
     'packed scripts should use Bun, not npm or npx commands',
   );
 
-  // The shebang is what a package runner hands the file to, so it decides whether the documented line runs at all:
-  // `bun` fails on every machine without Bun.
   const cliPath = path.join(packedRoot, 'build', 'cli.js');
   for (const executable of ['cli.js']) {
     const bundle = await readFile(path.join(packedRoot, 'build', executable), 'utf8');
@@ -288,7 +269,6 @@ try {
     );
   }
 
-  // Some archive tools on Windows do not restore executable mode. Bun can still run the prebuilt bin.
   await chmod(cliPath, 0o755);
   const cli = spawnSyncHidden(process.execPath, [cliPath, 'version'], { cwd: packedRoot });
   assert.equal(cli.status, 0, cli.stderr.toString());

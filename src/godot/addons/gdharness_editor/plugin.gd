@@ -1,7 +1,5 @@
 @tool
 extends EditorPlugin
-## The editor half of gdharness: a client holding a socket to the server and an executor that does
-## what the server asks, with a toolbar label saying whether the two are connected.
 
 const GdhBridgeClient = preload("bridge_client.gd")
 const GdhToolExecutor = preload("tool_executor.gd")
@@ -24,15 +22,11 @@ const ANSWERED_DURING_A_TASK: Array[String] = [
 	"profile_read",
 	"error_breaks",
 ]
-## Kept in step with `UNTIL_MARK` in src/launch.ts.
 const UNTIL_MARK: String = "--gdharness-until="
-## Kept in step with `QUITS_FOLDER` in src/editor-open.ts.
 const QUITS_FOLDER: String = "res://.godot/gdharness-editor-quits/"
 const QUIT_LOOK_S: float = 1.0
-## Kept in step with `IDLE_CLOSE_SETTING` in src/idle-close.ts.
 const IDLE_SETTING: String = "gdharness/editor/idle_close_minutes"
 const IDLE_MINUTES: float = 10.0
-## Kept in step with `IDLE_RECORD` in src/idle-close.ts.
 const IDLE_RECORD: String = "res://.godot/gdharness-editor-idle.json"
 const IDLE_LOOK_S: float = 30.0
 
@@ -95,8 +89,8 @@ func _exit_tree() -> void:
 		_status_label = null
 
 
-## Godot cannot watch the process itself, since `OS.is_process_running` answers false for any pid it
-## did not start, so a gdharness holder outside the editor watches it and writes the request.
+# OS.is_process_running answers false for any pid Godot did not start, so a holder outside the
+# editor watches it.
 func _look_for_a_quit_request() -> void:
 	var held: bool = false
 	for arg: String in OS.get_cmdline_user_args():
@@ -111,7 +105,6 @@ func _look_for_a_quit_request() -> void:
 	add_child(_quit_look)
 
 
-## One written before this addon loaded was for an earlier process with this pid.
 func _on_quit_look() -> void:
 	var request: String = ProjectSettings.globalize_path(QUITS_FOLDER + str(OS.get_process_id()))
 	if not FileAccess.file_exists(request) or FileAccess.get_modified_time(request) < _loaded_at:
@@ -197,13 +190,11 @@ func _on_idle_look() -> void:
 		)
 
 
-# A failed connect is a mistake in this plugin rather than anything the editor did, so it goes to
-# the error stream instead of being dropped: a project holding return_value_discarded at error level
-# refuses to compile a script that throws the answer away.
+# Printed, not dropped: return_value_discarded at error level refuses a script that discards the
+# answer.
 func _listen(source: Signal, handler: Callable) -> void:
-	# int rather than Error: Signal.connect answers with a plain int, where Object.connect answers
-	# with the enum, and a project holding int_as_enum_without_cast at error level refuses the
-	# assignment that conflates them.
+	# int, not Error: Signal.connect answers a plain int, and int_as_enum_without_cast refuses the
+	# mix.
 	var joined: int = source.connect(handler)
 	if joined != OK:
 		push_error("gdharness: could not listen to " + source.get_name())
@@ -229,9 +220,8 @@ func _on_disconnected() -> void:
 		_status_label.add_theme_color_override("font_color", Color.RED)
 
 
-## A save during a scan updates the file list the scan's thread writes out (see
-## SceneFile.scan_later), and a task runs editor frames from inside itself, where a save crashed
-## class registration.
+# A save during a scan crashed class registration, since a task runs editor frames from inside
+# itself.
 func turned_away(tool_name: String) -> bool:
 	if _tool_executor != null and not _tool_executor.showing().is_empty():
 		return true
@@ -244,8 +234,6 @@ func turned_away(tool_name: String) -> bool:
 	)
 
 
-## The server keeps asking while the mark changes, since registering classes in a hidden editor can
-## take over thirty seconds.
 func busy_with() -> Array[String]:
 	if _tool_executor != null and not _tool_executor.showing().is_empty():
 		return [_tool_executor.showing(), ""]
@@ -266,8 +254,6 @@ func _on_tool_requested(request_id: String, tool_name: String, args: Dictionary)
 		_client.send_closing(request_id, tool_name)
 		return
 
-	# Turned away rather than held, so the server asks again: a call held here could run after the
-	# server had given up on it.
 	if turned_away(tool_name):
 		var busy: Array[String] = busy_with()
 		_client.send_busy(request_id, tool_name, busy[0], busy[1])

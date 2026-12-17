@@ -1,7 +1,4 @@
 extends SceneTree
-## project.godot stores an input action as an engine expression. ConfigFile writes a String quoted
-## and escaped, which loads back as a String and leaves InputMap without the action. So each
-## action is saved, loaded back as the engine loads it, and asserted on the events that came out.
 
 const GdhInputActions = preload("res://operations/input_actions.gd")
 const GdhRead = preload("res://operations/reading.gd")
@@ -157,7 +154,6 @@ func _check_joypad() -> void:
 		_fail("joypad motion axis value: %f" % motion.axis_value)
 
 
-## Pins the shape on disk too, since a human opens that file.
 func _check_written_form() -> void:
 	var path: String = "user://input_action_written.cfg"
 	var config: ConfigFile = ConfigFile.new()

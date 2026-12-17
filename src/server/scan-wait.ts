@@ -1,5 +1,3 @@
-/** Waiting for the scan of the editor and for its class list to be written. */
-
 import { cacheWrittenAt, withAddonPathsCounted } from '../class-cache.js';
 import { withTheSlotFree } from '../engine-slots.js';
 import type { HeadlessOutcome } from '../headless.js';
@@ -8,14 +6,9 @@ import type { GodotServer } from '../server.js';
 import { asParams, type OperationParams, readNumber } from '../tool-args.js';
 import { editorHasOpen } from './editor-connection.js';
 
-/** The editor writes the cache a frame after the scan, so a read the instant it goes idle gets the file about to be replaced. */
+// The editor writes the class cache a frame after the scan goes idle.
 export const CACHE_WRITE_MS = 2_000;
 
-/**
- * How long a start waits for a scan before starting anyway and saying so. The rescan tool's default.
- * A caller who asked for a game is better served by one with a note than by a refusal.
- * GDHARNESS_SCAN_WAIT_MS sets another.
- */
 export function scanWaitMs(): number {
   return waitFromEnv('GDHARNESS_SCAN_WAIT_MS', 30_000);
 }
@@ -30,7 +23,6 @@ export interface ImportedFirst {
   readonly imported: readonly string[];
   readonly notImported: readonly unknown[];
   readonly uidsWritten: readonly string[];
-  /** Outside a run's own limit, so this says where the rest of a longer call went. */
   readonly tookMs: number;
   readonly note?: string;
 }
@@ -80,11 +72,6 @@ export function withScanWait(outcome: HeadlessOutcome, scanned: ScanWait): Headl
     : { ...outcome, message: `${outcome.message} ${said.scanNote}` };
 }
 
-/**
- * What a caller is told about the wait for the editor's scan. A game's complaints are in
- * `editor_output` and a headless engine's in `engine_messages`, and a headless engine can write the
- * class cache that a running scan overwrites.
- */
 export function scanWaitAnswer(
   scanned: ScanWait,
   started: 'game' | 'engine' = 'game',
@@ -130,10 +117,6 @@ function editorIsScanning(status: OperationParams): boolean {
   return status['scanning'] === true || status['importing'] === true || status['pending'] === true;
 }
 
-/**
- * Waits out the scan of an editor on this project and the class cache write after it, so a game
- * is not started against a cache being rewritten. An editor that cannot answer is not waited for.
- */
 export async function untilTheEditorsScanIsWritten(
   server: GodotServer,
   projectPath: string,
@@ -166,9 +149,6 @@ async function untilTheScanIsWritten(server: GodotServer, projectPath: string): 
       });
       continue;
     }
-    // Measured from when the answer came back, never earlier than the addon's clock read. From the
-    // question's send, a slow answer would move the end back and a cache written just before the scan
-    // would read as the editor's write after it. Placed late costs at most the window.
     const since = readNumber(status, 'sinceScanFinishedMs');
     scanEndedAt = scanEndFrom(since, answered, sawAScan);
     break;

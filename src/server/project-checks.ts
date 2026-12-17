@@ -1,5 +1,3 @@
-/** Choosing the engine and checking the project path and file arguments of a call. */
-
 import { extname, isAbsolute, join } from 'node:path';
 import type { ToolResponse } from '../answer-json.js';
 import { GodotLocator } from '../godot-path.js';
@@ -17,10 +15,6 @@ import {
 } from '../tool-args.js';
 import { PATH_SOLUTIONS, writtenFileRefusal } from './refusals.js';
 
-/**
- * Movie Maker reads every frame back from the renderer and a headless run has none: Godot 4.7.2 crashed on
- * the first frame. A `.png` path is a sequence with a `.wav` beside it, so those must not already exist.
- */
 export function movieRefusal(
   engineArgs: readonly string[],
   projects: readonly string[],
@@ -48,7 +42,6 @@ export function movieRefusal(
   });
 }
 
-/** The way offered is through what holds the resource, since moving it would leave it where it was. */
 function keptSolutions(file: string): string[] {
   return /\.t?scn$/.test(file)
     ? [
@@ -61,14 +54,12 @@ function keptSolutions(file: string): string[] {
 
 const DESTINATION_ARGUMENTS: ReadonlySet<string> = new Set(['newPath', 'newScriptPath']);
 
-/** Pointing projectPath elsewhere cannot help, since the file moved or copied is in this project. */
 function destinationSolutions(key: string): string[] {
   return [
     `Give ${key} inside the project, relative to it, such as "scenes/main.tscn" or "res://scenes/main.tscn". The file goes only where the project is, so copy it elsewhere by hand afterwards`,
   ];
 }
 
-/** Each is judged before the engine or editor sees it: both read `../outside.tscn` as a file to open. */
 const PROJECT_FILE_ARGUMENTS = [
   'scenePath',
   'instancePath',
@@ -82,10 +73,6 @@ const PROJECT_FILE_ARGUMENTS = [
   'script',
 ];
 
-/**
- * Searched at any depth, since a Resource tag inside a dictionary, list or keyframe reaches the loader too.
- * Only res:// and uid:// paths are judged: a node path such as "../Player" climbs with `..` legitimately.
- */
 function escapingPropertyValue(value: unknown): string | undefined {
   if (typeof value === 'string') {
     return /^(res|uid):\/\//.test(value) && value.split(/[/\\]/).includes('..')
@@ -114,10 +101,6 @@ export interface RunEnvironment {
   readonly env?: Readonly<Record<string, string>>;
 }
 
-/**
- * A project other than this server's own runs the engine its harness config names. A record that is no
- * engine is refused. The note names the engine whenever it is not this server's.
- */
 export async function chosenEngine(server: GodotServer, projectPath?: string): Promise<EngineChoice> {
   const located = await server.locator.find();
   const theirs =
@@ -203,10 +186,6 @@ export function engineArguments(
   return { ok: true, value: given };
 }
 
-/**
- * Refused rather than trimmed. A relative `savesIn` depends on where this server was started, and a
- * `GDHARNESS_` variable is this server's contract with the addon.
- */
 export function runEnvironment(server: GodotServer, args: OperationParams): Checked<RunEnvironment> {
   const savesIn = readNonEmptyString(args, 'savesIn');
   if (savesIn !== undefined && !isAbsolute(savesIn)) {
@@ -289,9 +268,6 @@ function containNestedFiles(
   projectPath: string,
   contained: OperationParams,
 ): Checked<OperationParams> {
-  // A Resource-typed property takes a path, so `properties` carries paths no argument name announces. Only
-  // the engine knows which are paths, so what is judged here is leaving the project. The engine refuses the
-  // rest.
   const escaping = escapingPropertyValue([args['properties'], args['track']]);
   if (escaping !== undefined) {
     return {
@@ -302,7 +278,6 @@ function containNestedFiles(
       ),
     };
   }
-  // Tile set textures are project files one level down, where no argument name announces them.
   const sources = args['sources'];
   if (Array.isArray(sources)) {
     const listed: readonly unknown[] = sources;

@@ -1,8 +1,5 @@
 @tool
 extends RefCounted
-## What a headless write puts back so the file holds what an editor would have written. The editor
-## gives every non-tool script a placeholder while a headless engine runs them all, so loading runs
-## each script's _init and setters, and what those change is saved unless put back.
 
 const GdhPropertyPaths = preload("property_paths.gd")
 const GdhRead = preload("reading.gd")
@@ -54,8 +51,6 @@ static func through_script(object: Object, names: Dictionary) -> bool:
 	return false
 
 
-## A metadata entry set to null through its property stays as an entry holding null, and the saver
-## writes a line that erases what the node's script sets on load.
 static func restore(object: Object, name: String, value: Variant) -> void:
 	if value == null and name.begins_with("metadata/"):
 		object.remove_meta(name.trim_prefix("metadata/"))
@@ -63,8 +58,6 @@ static func restore(object: Object, name: String, value: Variant) -> void:
 	object.set(name, value)
 
 
-## As layout_mode stays Container under a container. No script ran for the set, and an editor saves
-## the same.
 static func kept_by_engine(object: Object, name: String, wanted: Variant, held: Variant) -> bool:
 	return (
 		not GdhSame.same(object.get(name), wanted)
@@ -99,7 +92,6 @@ static func default_of(object: Object, name: String) -> Variant:
 	return ClassDB.class_get_property_default_value(object.get_class(), name)
 
 
-## The engine folds no constructor call into a default, so the saver writes it whatever it holds.
 static func _initialised(script: Script, name: String, type: int) -> Variant:
 	var declaration: RegEx = RegEx.create_from_string(
 		"(?m)^[ \\t]*(?:@[^\\n]*?\\s)?var\\s+" + name + "\\b[^=\\n]*?=\\s*(.+?)\\s*:?[ \\t]*$"
@@ -116,8 +108,6 @@ static func _initialised(script: Script, name: String, type: int) -> Variant:
 	return null
 
 
-## The saver writes a property whose default the engine cannot report whatever it holds, the
-## editor's save as well.
 static func at_default(object: Object, name: String) -> bool:
 	return GdhSame.same(object.get(name), default_of(object, name))
 
@@ -166,7 +156,6 @@ static func holds_scripted_embedded(object: Object, seen: Dictionary) -> bool:
 	return false
 
 
-## A file embeds a resource kept as a map's value, as an AnimationLibrary keeps its animations.
 static func resources_in(value: Variant) -> Array[Resource]:
 	var found: Array[Resource] = []
 	if value is Resource:
@@ -229,7 +218,6 @@ static func _section_key(head: String) -> String:
 	return ""
 
 
-## A value running over several lines is kept whole.
 static func entries_of(section: Dictionary) -> Dictionary:
 	var lines: PackedStringArray = section.get("lines", PackedStringArray())
 	return entries(lines)
@@ -263,8 +251,6 @@ static func main_changes(before: String, after: String, asked: Dictionary) -> Ar
 	return changed
 
 
-## A file written by hand spells a value its own way, 1 for 1.0, and may set a default, which the
-## saver leaves out.
 static func reads_the_same(was: Variant, now: Variant, default: Variant) -> bool:
 	var values: Array = []
 	for text: Variant in [was, now]:
@@ -338,8 +324,6 @@ static func embedded_changes(
 	return changed
 
 
-## An id is compared only where the resource holding it after the save held it before: ids can be
-## reused.
 static func settle_saved(
 	saved: GdhSaved,
 	values: Array,
@@ -440,7 +424,6 @@ static func _put_back_all(
 	return ""
 
 
-## The editor runs a stand-in, a headless engine ran the initializer.
 static func left_out_by_editor(object: Object, name: String) -> bool:
 	var held: Variant = object.get_script()
 	if not untooled(held):
@@ -516,7 +499,6 @@ static func runs_untooled(state: SceneState, seen: Dictionary) -> bool:
 	return runs_untooled(state.get_base_scene_state(), seen)
 
 
-## A resource with a non-tool script is left out: the file's text settles it.
 static func embedded_held(packed: PackedScene) -> Array[Array]:
 	var held: Array[Array] = []
 	var state: SceneState = packed.get_state()
@@ -557,7 +539,6 @@ static func put_back_value(object: Object, name: String, was_set: bool, held: St
 	return ""
 
 
-## An editor runs no setter and saves the value given: a setter clamping stock to 0 refused -5 here.
 static func setter_ran(object: Object, property: String, refused: String) -> String:
 	if Engine.is_editor_hint() or property.is_empty():
 		return refused
@@ -643,7 +624,7 @@ class GdhParseErrors:
 	func _log_message(_message: String, _error: bool) -> void:
 		pass
 
-	# The engine's own signature for a Logger, eight parameters and not this project's to shape.
+	# The engine's own Logger signature has eight parameters.
 	# gdstyle:ignore=quality/max-parameters
 	func _log_error(
 		_function: String,

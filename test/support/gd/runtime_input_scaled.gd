@@ -1,8 +1,4 @@
 extends SceneTree
-## A window whose content scale is not 1 is told a point missed only when it missed.
-##
-## A point is in window pixels and the viewport's visible rect in canvas units, which differ by
-## the content scale. Both directions are drawn, since the headless window is 64 pixels square.
 
 const Checked = preload("checked.gd")
 const GdhInputCommands = preload("res://addons/gdharness_runtime/runtime_input.gd")

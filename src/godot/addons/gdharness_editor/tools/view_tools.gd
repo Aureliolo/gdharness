@@ -1,8 +1,5 @@
 @tool
 extends Node
-## Pictures of a scene as the editor draws it, with what its @tool scripts draw only there. A game
-## never runs a script's editor branch and a headless engine draws nothing, so the editor's own 2D
-## and 3D views are the one place it is drawn.
 
 const GdhRead = preload("../reading.gd")
 const GdhSceneFile = preload("../scene_file.gd")
@@ -26,8 +23,6 @@ func _on_main_screen_changed(screen_name: String) -> void:
 	_screen = screen_name
 
 
-## The scene at scenePath as the editor's 2D or 3D view draws it, saved at output_path. The editor
-## is left showing the scene and the screen it showed before.
 func capture_editor_view(args: Dictionary) -> Dictionary:
 	var output_path: String = str(args.get("output_path", ""))
 	var scene_path: String = GdhSceneFile.res_path(str(args.get("scenePath", "")))
@@ -99,8 +94,6 @@ static func _restore_screen(screen_before: String, view: String) -> void:
 		EditorInterface.set_main_screen_editor(screen_before)
 
 
-## Scales [param image] to the size in [param args] and saves it. [param shown] holds the scene path
-## and view captured, [param unsaved] whether the editor held edits to the scene.
 static func _save_capture(
 	image: Image, args: Dictionary, output_path: String, shown: Array[String], unsaved: bool
 ) -> Dictionary:
@@ -115,7 +108,6 @@ static func _save_capture(
 	)
 	if target != drawn:
 		image.resize(target.x, target.y)
-	# The server makes the folder for each capture and takes it away when it stops waiting.
 	if not DirAccess.dir_exists_absolute(output_path.get_base_dir()):
 		return {
 			"ok": false,

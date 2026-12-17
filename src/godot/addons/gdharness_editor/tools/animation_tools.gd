@@ -122,15 +122,11 @@ func _parse_method_args(raw_args: Array) -> Array:
 	return parsed_args
 
 
-## A resource in the scene or in a .tres of its own is saved. One inside another file or behind a
-## link of [param links_out] is refused: nothing written would keep the edit.
 func _homes(scene: GdhSceneFile, held: Array, links_out: PackedStringArray) -> Array:
 	var homes: Dictionary = {}
 	for entry: Array in held:
 		var resource: Resource = entry[0]
 		var at: String = resource.resource_path
-		# Built into the scene, or into a file saved beside it here: an animation inside a library
-		# kept in its own .tres goes with the library.
 		if at.is_empty() or at.get_slice("::", 0) == scene.path or homes.has(at.get_slice("::", 0)):
 			continue
 		if (
@@ -156,7 +152,6 @@ func _homes(scene: GdhSceneFile, held: Array, links_out: PackedStringArray) -> A
 	return [true, homes]
 
 
-## One the player lacks is made, since no other op makes a library.
 func _library_for(player: AnimationPlayer, animation_name: String) -> Array:
 	var library: String = ""
 	if animation_name.contains("/"):
@@ -202,7 +197,6 @@ func _animated(player: AnimationPlayer, track_path: String) -> Node:
 	return from.get_node_or_null(NodePath(track_path))
 
 
-## A track comes back in the shape add_track takes, so one read can be written to another animation.
 func read_animations(args: Dictionary) -> Dictionary:
 	var scene_path: String = GdhSceneFile.res_path(str(args.get("scenePath", "")))
 	var player_node_path: String = str(args.get("playerNodePath", "."))
@@ -267,7 +261,6 @@ func create_animation(args: Dictionary) -> Dictionary:
 	var player: AnimationPlayer = opened[1]
 	if player.has_animation(StringName(animation_name)):
 		return scene.refuse("Animation already exists: " + animation_name)
-	# The library the animation goes in is this call's own change, made or not.
 	var library_name: String = animation_name.get_slice(
 		"/",
 		0,
@@ -290,7 +283,6 @@ func create_animation(args: Dictionary) -> Dictionary:
 	var called: String = (
 		animation_name.get_slice("/", 1) if animation_name.contains("/") else animation_name
 	)
-	# As the editor names a new one: the file keeps it as resource_name, which the inspector shows.
 	anim.resource_name = called
 	var add_err: Error = anim_lib.add_animation(StringName(called), anim)
 	if add_err != OK:
@@ -333,8 +325,6 @@ static func _create_refusal(
 	return _timing_refusal(args)
 
 
-## The player refuses : , and [ in an animation's or a library's name, and reads one slash as the
-## end of the library's.
 static func _name_refusal(animation_name: String) -> String:
 	if animation_name.count("/") > 1:
 		return (
@@ -353,7 +343,6 @@ static func _name_refusal(animation_name: String) -> String:
 	return ""
 
 
-## The engine keeps such a key, as the editor does, so a longer length plays it again.
 static func _past_length(anim: Animation, animation_name: String) -> String:
 	var past: PackedStringArray = []
 	for track: int in anim.get_track_count():
@@ -393,7 +382,6 @@ static func _seconds(seconds: float) -> String:
 	return str(int(rounded)) if rounded == floorf(rounded) else str(rounded)
 
 
-## The engine raises a length below a thousandth of a second to that without a word.
 static func _timing_refusal(args: Dictionary) -> String:
 	if args.has("length"):
 		var length: Variant = args["length"]
@@ -529,7 +517,6 @@ static func _new_name_refusal(new_name: String, library_name: String) -> String:
 	return ""
 
 
-## A state naming an animation the player lacks plays nothing and says so only in the editor's log.
 func rename_animation(args: Dictionary) -> Dictionary:
 	var scene_path: String = GdhSceneFile.res_path(str(args.get("scenePath", "")))
 	var player_node_path: String = str(args.get("playerNodePath", "."))
@@ -567,14 +554,10 @@ func rename_animation(args: Dictionary) -> Dictionary:
 	if not homes[0]:
 		return scene.refuse(str(homes[1]))
 
-	# Read before the rename, since the player moves its autoplay to the new name on its own. It
-	# does not clear one when an animation is removed.
 	var autoplayed: bool = str(player.autoplay) == animation_name
 	library.rename_animation(StringName(animation_name.trim_prefix(prefix)), StringName(new_name))
 	if not player.has_animation(StringName(new_full)):
 		return scene.refuse("The library did not take the name %s." % new_full)
-	# As the editor's rename sets it: the library's key alone left the file's resource_name, which
-	# the inspector shows, on the old name.
 	player.get_animation(StringName(new_full)).resource_name = new_name
 	var answer: Dictionary = { "ok": true, "animationName": new_full, "was": animation_name }
 	if autoplayed:

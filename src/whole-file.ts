@@ -1,9 +1,3 @@
-/**
- * A file written whole or not at all, for notes one process writes while others read them.
- * Written in place, a note is empty between truncate and write, and a reader landing there reads no note and may start a second game beside a running one.
- * So the text goes to a file of its own and is renamed over the note, which a reader sees as one step.
- */
-
 import { readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -11,14 +5,8 @@ import { alive } from './alive.js';
 import { errorCode } from './errors.js';
 import { isSameDirectory } from './paths.js';
 
-/** The notes whose folder has been looked through for a dead writer's partial file. */
 const sweptNotes = new Set<string>();
 
-/**
- * Removes the partial files beside [param path] that a writer left when it died between writing and
- * renaming. Once per note and process, because a folder can hold thousands of files and a live
- * writer's partial is never touched: only a name carrying the pid of a process that has gone.
- */
 function sweepDeadPartials(path: string): void {
   if (sweptNotes.has(path)) {
     return;
@@ -34,14 +22,10 @@ function sweepDeadPartials(path: string): void {
       }
     }
   } catch {
-    // A folder that cannot be listed has no partials to find, and the write says what it needs to.
+    // Nothing to list.
   }
 }
 
-/**
- * Whether [param path] refuses a rename over it for good rather than while a reader holds it: a
- * folder, or a file marked read-only. Windows answers both with the code a held file gets.
- */
 function refusesForGood(path: string): boolean {
   try {
     const found = statSync(path);
@@ -51,39 +35,21 @@ function refusesForGood(path: string): boolean {
   }
 }
 
-/** How long a write waits out a reader holding the file, and how long it sleeps between tries. */
 const HELD_FILE_MS = 1000;
 const HELD_FILE_RETRY_MS = 10;
 
-/**
- * The codes Windows answers a rename, a removal or an open with while another process holds the
- * file in a way that shuts the call out.
- */
 const HELD_BY_A_READER = new Set(['EPERM', 'EACCES', 'EBUSY']);
 
-/**
- * The text of [param path], waiting out a moment in which another process holds it shut, or null when there is no such file.
- * The editor rewrites the class cache at the end of every scan, and on Windows an open landing on that write is refused with EBUSY.
- */
 export function readWhole(path: string): string | null {
   return waitedOutSync(() => readAttempt(path));
 }
 
-/** {@link readWhole} for a caller on the event loop: the wait between tries is a timer. */
 export async function readWholeAsync(path: string): Promise<string | null> {
   return await waitedOut(() => readAttempt(path));
 }
 
-/**
- * One try at a call that a reader holding the file can refuse for a moment: its answer, or what to
- * answer once the wait is spent. Both ways of waiting judge a refusal by it, so they cannot differ.
- */
 type Attempt<T> = { readonly done: T } | { readonly held: () => T };
 
-/**
- * Tries [param attempt] until it answers or [constant HELD_FILE_MS] has passed, sleeping the thread between tries, for a caller that must answer at once.
- * [param began] lets a caller that finished other calls first share one wait with them.
- */
 function waitedOutSync<T>(attempt: () => Attempt<T>, began = Date.now()): T {
   const until = began + HELD_FILE_MS;
   for (;;) {
@@ -102,10 +68,6 @@ function sleepBetweenTries(): void {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, HELD_FILE_RETRY_MS);
 }
 
-/**
- * Tries [param attempt] as {@link waitedOutSync} does, with a timer between tries so the event loop
- * keeps running while a reader holds the file.
- */
 async function waitedOut<T>(attempt: () => Attempt<T>): Promise<T> {
   const until = Date.now() + HELD_FILE_MS;
   for (;;) {
@@ -139,10 +101,6 @@ function readAttempt(path: string): Attempt<string | null> {
   }
 }
 
-/**
- * Writes [param text] to [param path] whole, and answers whether it did. A write that did not leaves the file as it was.
- * Windows refuses to rename over a file another process has open, so a refusal is waited out. A failure is answered rather than thrown, because a throw would end the keeper.
- */
 export function writeWhole(path: string, text: string): boolean {
   const began = Date.now();
   finishTurnsOn(path);
@@ -150,18 +108,10 @@ export function writeWhole(path: string, text: string): boolean {
   return partial !== null && waitedOutSync(() => renameAttempt(partial, path), began);
 }
 
-/**
- * {@link writeWhole} for a caller on the event loop: the wait between tries is a timer, and the
- * write takes its turn behind every call made on the note before it ({@link inTurnOn}).
- */
 export function writeWholeAsync(path: string, text: string): Promise<boolean> {
   return inTurnOn(path, () => stagedStep(path, text));
 }
 
-/**
- * Replaces [param path] with what [param change] makes of its text, read once the call's turn has come. Null from [param change] leaves the file as it is.
- * Read ahead of its turn, the text would miss what a waiting call goes on to write, and the write would put the older note back.
- */
 export function changeWholeAsync(
   path: string,
   change: (text: string | null) => string | null,
@@ -176,39 +126,19 @@ export function changeWholeAsync(
   });
 }
 
-/**
- * One try of a call in its turn: an {@link Attempt}, or the tries that follow once its first part
- * is done, which get the whole wait again as they do in a call of their own.
- */
 type Step<T> = Attempt<T> | { readonly next: () => Attempt<T> };
 
-/** A call on a note, being tried or waiting behind the ones made before it. */
 interface Turn {
-  /** Tries the call once, and answers whether it has its answer. */
   readonly tried: () => boolean;
-  /**
-   * Fixes the call's deadline where it stands, counted from when the call was made if its turn has
-   * not come, so a caller finishing it by hand waits no longer than the call would have.
-   */
   readonly fixDeadline: () => void;
 }
 
-/**
- * The calls on each note that are being tried or waiting, in the order they were made. The first is
- * the one being tried. A note's entry goes with its last call, so a server that runs for days keeps
- * nothing for a note no call is waiting on.
- */
 const turns = new Map<string, Turn[]>();
 
-/** How many notes have a call being tried or waiting, for a test of the entries being dropped. */
 export function notesInTurn(): number {
   return turns.size;
 }
 
-/**
- * Runs the call that begins with [param first] once every call made on [param path] before it has its answer, tried on a timer until it answers or its wait is spent.
- * Without the order, a write that waited on a reader could land after a later call, bringing back a cleared note or a given-back lock.
- */
 function inTurnOn<T>(path: string, first: () => Step<T>): Promise<T> {
   return new Promise<T>((answer, refuse) => {
     const turn = turnOf(first, answer, refuse);
@@ -224,10 +154,6 @@ function inTurnOn<T>(path: string, first: () => Step<T>): Promise<T> {
   });
 }
 
-/**
- * The key the calls waiting on [param path] are held under, however the first of them spelled it, or undefined when none is waiting.
- * Two spellings of one file are judged as two spellings of one project are.
- */
 function waitingKeyOf(path: string): string | undefined {
   if (turns.has(path)) {
     return path;
@@ -276,7 +202,6 @@ function turnOf<T>(first: () => Step<T>, answer: (value: T) => void, refuse: (er
   return { tried, fixDeadline };
 }
 
-/** Tries each call of [param line] in turn, on a timer, until none is left. */
 async function served(key: string, line: Turn[]): Promise<void> {
   for (let turn = line[0]; turn !== undefined; turn = line[0]) {
     if (turn.tried()) {
@@ -290,11 +215,6 @@ async function served(key: string, line: Turn[]): Promise<void> {
   }
 }
 
-/**
- * Brings every call waiting on [param path] to its answer before a call that cannot wait on a timer
- * goes ahead, sleeping the thread between tries. Each answers what it did by the deadline it had, so
- * the caller's write or removal lands after them and the thread sleeps about one wait in all.
- */
 function finishTurnsOn(path: string): void {
   const key = waitingKeyOf(path);
   const line = key === undefined ? undefined : turns.get(key);
@@ -312,10 +232,6 @@ function finishTurnsOn(path: string): void {
   }
 }
 
-/**
- * Writes [param text] to the partial file beside [param path], and answers its name, or null when it
- * cannot be written. One name serves every write of this process, since no two are under way at once.
- */
 function stagedBeside(path: string, text: string): string | null {
   const partial = `${path}.${process.pid}.partial`;
   sweepDeadPartials(path);
@@ -327,13 +243,11 @@ function stagedBeside(path: string, text: string): string | null {
   }
 }
 
-/** The first try of a write in its turn: the text staged, then the renames over [param path]. */
 function stagedStep(path: string, text: string): Step<boolean> {
   const partial = stagedBeside(path, text);
   return partial === null ? { done: false } : { next: () => renameAttempt(partial, path) };
 }
 
-/** One try at renaming [param partial] over [param path], which a refusal for good ends at once. */
 function renameAttempt(partial: string, path: string): Attempt<boolean> {
   try {
     renameSync(partial, path);
@@ -343,7 +257,7 @@ function renameAttempt(partial: string, path: string): Attempt<boolean> {
       try {
         rmSync(partial, { force: true });
       } catch {
-        // Left behind, and swept with the transcripts once it is old enough.
+        // Left behind.
       }
       return false;
     };
@@ -352,20 +266,12 @@ function renameAttempt(partial: string, path: string): Attempt<boolean> {
   }
 }
 
-/**
- * Removes [param path], waiting out a reader that holds it open, and answers whether it is gone.
- * Python opens a file without delete sharing and Windows will not remove one so opened, and a lock left by a failed removal keeps its slot for the whole run.
- */
 export function removeWhole(path: string): boolean {
   const began = Date.now();
   finishTurnsOn(path);
   return waitedOutSync(() => removeAttempt(path), began);
 }
 
-/**
- * {@link removeWhole} for a caller on the event loop: the wait between tries is a timer, and the
- * removal takes its turn behind every call made on the note before it ({@link inTurnOn}).
- */
 export function removeWholeAsync(path: string): Promise<boolean> {
   return inTurnOn(path, () => removeAttempt(path));
 }

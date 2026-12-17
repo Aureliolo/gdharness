@@ -1,7 +1,5 @@
 @tool
 extends RefCounted
-## What a property declares beyond its type: its enum values and export range, for taking a value by
-## name and flagging a value outside them.
 
 const GdhRead = preload("reading.gd")
 const LAYER_NAMES: Dictionary[int, String] = {
@@ -31,8 +29,6 @@ static func layers_in(hint: int, mask: int) -> Array[Dictionary]:
 	return layers
 
 
-## Takes "SWORD:0,SHIELD:1" or "Add,Subtract", where each bare name takes the number after the one
-## before.
 static func enum_values(hint_string: String) -> Dictionary:
 	var values: Dictionary = {}
 	var next: int = 0
@@ -45,8 +41,6 @@ static func enum_values(hint_string: String) -> Dictionary:
 	return values
 
 
-## The engine's hint capitalises names ("Sword"), so the script's own spelling is used when it
-## declares the enum.
 static func enum_of(target: Object, declared: Dictionary) -> Dictionary:
 	var hinted: Dictionary = enum_values(str(declared.get("hint_string", "")))
 	var attached: Variant = target.get_script()
@@ -78,8 +72,6 @@ static func enum_named(choices: Dictionary, word: String) -> Variant:
 	return null
 
 
-## The hint gives only the inspector's word (Add), the script spells BLEND_MODE_ADD. The enum comes
-## from the setter's argument, as the property list gives an engine enum no class.
 static func engine_constants(target: Object, property: String) -> Dictionary:
 	var values: Dictionary = {}
 	var engine_class: String = target.get_class()
@@ -101,8 +93,6 @@ static func engine_constants(target: Object, property: String) -> Dictionary:
 	return values
 
 
-## ClassDB lists no global enum and Expression reads no global constant, so a spelt word is compiled
-## and taken only when it reads as the hint's value.
 static func _global_constant(target: Object, declared: Dictionary, word: String) -> Variant:
 	var engine_class: String = target.get_class()
 	var setter: String = str(
@@ -125,7 +115,6 @@ static func _global_constant(target: Object, declared: Dictionary, word: String)
 		)
 		if constant != wanted:
 			continue
-		# Typed, as a project making untyped declarations errors compiles this line too.
 		var reader: GDScript = GDScript.new()
 		reader.source_code = "extends RefCounted\nconst READ: int = %s\n" % constant
 		if (reader.reload() == OK
@@ -134,8 +123,6 @@ static func _global_constant(target: Object, declared: Dictionary, word: String)
 	return null
 
 
-## Returns [true, number] or [false, why], [false, ""] for a numeric word. Tried as the script
-## spells it, then as the hint does, then as the engine's constant.
 static func enum_by_name(
 	target: Object, declared: Dictionary, word: String, holder: String
 ) -> Array:
@@ -193,7 +180,6 @@ static func enum_argument_refusal(
 	return said + ". The nearest %s." % GdhRead.are_named(close)
 
 
-## The engine passes any number on.
 static func outside_enum_argument(
 	index: int, named: String, value: Variant, choices: Dictionary
 ) -> String:
@@ -245,7 +231,6 @@ static func _script_named_as(owner: String) -> Script:
 	return inner_script
 
 
-## A range marked or_greater or or_less is open on that side.
 static func outside(target: Object, declared: Dictionary, value: Variant, shown: String) -> String:
 	var hint: int = GdhRead.as_int(declared.get("hint", PROPERTY_HINT_NONE))
 	var hint_string: String = str(declared.get("hint_string", ""))
@@ -375,7 +360,6 @@ static func _outside_range(
 	)
 
 
-## A name with no number takes the bit of its place, as @export_flags("A", "B") does.
 static func flags_of(hint_string: String) -> Dictionary:
 	var flags: Dictionary = {}
 	var parts: PackedStringArray = hint_string.split(",", false)
@@ -395,15 +379,10 @@ static func _listed(choices: Dictionary) -> String:
 	return ", ".join(listed)
 
 
-## The engine's hint gives @export_range(0, 10) as 0.0 and 10.0, so the script's spelling is
-## restored.
 static func _bound(end: float) -> String:
 	return str(int(end)) if end == floorf(end) and absf(end) < 1e15 else str(end)
 
 
-## Attaching a script runs its _init, which the editor skips for a non-tool script, so what _init
-## set is put back to defaults.
-## A property whose default the engine cannot report is left as made.
 static func unmade(built: Resource, wanted: Dictionary) -> void:
 	var attached: Variant = built.get_script()
 	if Engine.is_editor_hint() or not attached is Script:
@@ -425,8 +404,6 @@ static func unmade(built: Resource, wanted: Dictionary) -> void:
 			built.set(name, declared)
 
 
-## Read from the declaration because the value cannot say: on 4.7.2 the editor's placeholder for an
-## exported Array[int] stores [1.5, 2.0] as given, which the game then fails to load.
 static func elements_of(declared: Dictionary) -> Array:
 	var type: int = GdhRead.as_int(declared.get("type", TYPE_NIL), TYPE_NIL)
 	var hint: int = GdhRead.as_int(declared.get("hint", PROPERTY_HINT_NONE))
@@ -510,8 +487,6 @@ static func runs_script_code(target: Object, name: String) -> bool:
 	return false
 
 
-## A text property with a list of names holds only one of them. A player's bus list is filled only
-## in the inspector, so the buses are read from the AudioServer.
 static func not_held(
 	holder: String,
 	engine_class: String,
@@ -554,7 +529,6 @@ static func not_held(
 	var close: PackedStringArray = GdhRead.nearest(str(value), names)
 	var nearest: String = GdhRead.are_named(close) if not close.is_empty() else ""
 	if bus:
-		# The getter answers the first bus for any name the layout lacks, and nothing was kept.
 		return (
 			(
 				"%s.bus takes the name of one of the project's audio buses, and %s is none of "
@@ -586,8 +560,6 @@ static func not_held(
 	)
 
 
-## A property of a helper node set on its body, as navigation_layers on a CharacterBody2D, is named
-## here.
 static func held_by_children(node: Node, property: String) -> String:
 	var root: Node = node.owner if node.owner != null else node
 	var holders: PackedStringArray = []
@@ -604,13 +576,11 @@ static func held_by_children(node: Node, property: String) -> String:
 	return " The nodes at %s and %s have it." % [", ".join(holders.slice(0, -1)), last]
 
 
-## A path is written whatever it names, as the inspector does, since the node may be added next.
 static func naming_nothing(node: Node, given: Dictionary) -> Dictionary:
 	var said: Dictionary = {}
 	for property: String in given:
 		if "/" in property or ":" in property:
 			continue
-		# A path given as text is held as text until the engine stores it.
 		var path: Variant = node.get(property)
 		if not path is NodePath:
 			continue
@@ -627,8 +597,6 @@ static func naming_nothing(node: Node, given: Dictionary) -> Dictionary:
 	return said
 
 
-## A ShaderMaterial's parameters are its shader's uniforms, so the shader lacks it, not the
-## material.
 static func no_uniform(material: ShaderMaterial, property: String) -> String:
 	var uniform: String = property.trim_prefix("shader_parameter/")
 	if material.shader == null:
@@ -647,7 +615,6 @@ static func no_uniform(material: ShaderMaterial, property: String) -> String:
 	return GdhRead.offered(said, uniform, uniforms) + "."
 
 
-## The class's property list holds no shader parameter.
 static func bare_uniform(material: ShaderMaterial, property: String) -> String:
 	if material.shader == null or "/" in property:
 		return ""

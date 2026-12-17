@@ -1,5 +1,3 @@
-/** What a project directory shows with no engine: its kinds of file and where text occurs. */
-
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { errorMessage } from './errors.js';
@@ -14,10 +12,6 @@ function extensionOf(name: string): string {
   return extname(name).slice(1).toLowerCase();
 }
 
-/**
- * gdharness marks the addon it installs with its version. The engine loads it, but the next
- * upgrade replaces it.
- */
 export function installedByUs(directory: string): boolean {
   return existsSync(join(directory, VERSION_MARKER));
 }
@@ -31,7 +25,6 @@ interface ProjectStructure {
 
 const SCENE_EXTENSIONS = new Set(['tscn', 'scn']);
 
-/** What the engine writes beside a file it imports or gives a uid, which is no file of the project's own. */
 const SIDECAR_EXTENSIONS = new Set(['import', 'uid']);
 
 const ASSET_EXTENSIONS = new Set([
@@ -93,14 +86,12 @@ export function projectStructure(projectPath: string): ProjectStructure {
   return structure;
 }
 
-/** Project-relative, forward slashes, sorted. The walk steps over what the engine steps over. */
 export function projectFiles(projectPath: string, extensions: readonly string[]): string[] {
   return filesIn(walkProject(projectPath, { inside: projectPath }), (name) =>
     extensions.includes(extname(name).toLowerCase()),
   );
 }
 
-/** The sorted paths, relative to the walk's start, of the files [param wanted] takes that no twin stands for. */
 function filesIn(walk: ReturnType<typeof walkProject>, wanted: (name: string) => boolean): string[] {
   const found: string[] = [];
   for (const folder of walk.folders) {
@@ -113,7 +104,6 @@ function filesIn(walk: ReturnType<typeof walkProject>, wanted: (name: string) =>
   return found.toSorted();
 }
 
-/** Naming a folder asks for it, even when the scan would leave it out. */
 function leftOutItself(projectPath: string, directory: string): LeftOut | null {
   const inside = relativeWithin(projectPath, directory);
   if (inside === null || inside === '') {
@@ -123,9 +113,6 @@ function leftOutItself(projectPath: string, directory: string): LeftOut | null {
   return own === undefined || own.why === 'gdharness' ? null : own;
 }
 
-/**
- * A named folder is walked even when gdharness installed it. Below it the usual steps-over apply.
- */
 export function folderFiles(projectPath: string, directory: string, extensions: readonly string[]): string[] {
   if (leftOutItself(projectPath, directory) !== null) {
     return [];
@@ -135,7 +122,6 @@ export function folderFiles(projectPath: string, directory: string, extensions: 
   );
 }
 
-/** The topmost left-out folders, so a folder with no script it walks can say where its scripts are. */
 export function steppedOverIn(projectPath: string, directory: string): LeftOut[] {
   const itself = leftOutItself(projectPath, directory);
   if (itself !== null) {
@@ -148,10 +134,6 @@ export function steppedOverIn(projectPath: string, directory: string): LeftOut[]
 
 const CARRIES_A_UID = new Set(['gd', 'shader', 'gdshader']);
 
-/**
- * A new file has no sidecar until the engine walks the project. Answered from the directory
- * rather than by booting an engine.
- */
 export function scriptsWithoutUid(projectPath: string): string[] {
   const found: string[] = [];
   for (const folder of walkProject(projectPath, { inside: projectPath }).folders) {
@@ -168,7 +150,6 @@ export function scriptsWithoutUid(projectPath: string): string[] {
   return found.toSorted();
 }
 
-/** A headless write looks a path's uid up here. Null when there is no readable cache. */
 export function pathsInUidCache(projectPath: string): Set<string> | null {
   let data: Buffer;
   try {
@@ -193,16 +174,10 @@ interface SearchMatch {
   readonly line: number;
   readonly content: string;
   readonly match: string;
-  /** Set on a line cut to [SHOWN_OF_A_LINE]: the column the shown part starts at, from 1. */
   readonly shownFrom?: number;
-  /** Set on a line cut to [SHOWN_OF_A_LINE]: how long the whole line is. */
   readonly lineLength?: number;
 }
 
-/**
- * A scene keeps a tile map's cells on one line and minified JSON is one line, so a long line is cut
- * around its match.
- */
 export const SHOWN_OF_A_LINE = 400;
 
 function shownMatch(line: string, at: number, length: number, match: string, number: number): SearchMatch {
@@ -231,11 +206,9 @@ export interface SearchResult {
     truncated: boolean;
   };
   not_searched?: string[];
-  /** Why nothing was searched, and that the place asked for is one the engine steps over. */
   note?: string;
 }
 
-/** Naming such a folder searches it all the same. */
 function steppedOverAround(projectPath: string, place: string): { folder: string; why: string } | null {
   let at = projectPath;
   const steps = relative(projectPath, place)
@@ -270,7 +243,6 @@ function whyAWholeSearchSkips(why: LeftOut['why']): string {
   return SEARCH_SKIPS[why];
 }
 
-/** A NUL in the first eight thousand bytes, as git judges. */
 function isBinary(bytes: Buffer): boolean {
   return bytes.subarray(0, 8000).includes(0);
 }
@@ -279,13 +251,10 @@ export interface ProjectText {
   readonly path: string;
   readonly absolute: string;
   readonly text: string;
-  /** Set where the text is kept under a link's path and the real place is inside the project. */
   readonly realPath?: string;
 }
 
-/** A move of a file takes every path along, since a reference may name it by any. */
 export interface Reach {
-  /** [param path] with every other path to the same file, its real place included. */
   readonly pathsOf: (path: string) => readonly string[];
   readonly paths: () => Iterable<string>;
 }
@@ -295,7 +264,6 @@ export interface IgnoredText extends ProjectText {
   readonly folder: string;
 }
 
-/** Never text, so never opened: reading every texture for a NUL made a large walk read gigabytes. */
 const BINARY_EXTENSIONS = new Set([
   ...[...ASSET_EXTENSIONS].filter(
     (extension) => !['svg', 'gltf', 'gdshader', 'gdshaderinc', 'shader', 'fnt'].includes(extension),
@@ -365,7 +333,6 @@ function textOf(file: Reached, realPath: string | undefined): ProjectText | null
   return text;
 }
 
-/** A path in another case is reached only where the file system ignores case. */
 function pathNamedBy(projectPath: string, named: string, files: readonly Reached[]): Reached | undefined {
   if (!named.startsWith('res://')) {
     return undefined;
@@ -413,7 +380,6 @@ function reachOf(realProject: string, files: readonly Reached[]): Reach {
   };
 }
 
-/** Each real file once. None behind a link out of the project. */
 export function projectTexts(projectPath: string, named: readonly string[] = []): ProjectText[] {
   return scanProject(projectPath, named).texts;
 }
@@ -477,7 +443,6 @@ function ignoredStartsIn(
   return starts;
 }
 
-/** 0 for no link in the path, 1 for none below the left-out folder, else 2. */
 function plainness(realProject: string, top: string, file: Reached): number {
   const folder = top.slice('res://'.length, -1);
   const realTop = realAsFarAsItExists(join(realProject, ...folder.split('/')));
@@ -488,10 +453,6 @@ function plainness(realProject: string, top: string, file: Reached): number {
   return file.real === join(realProject, ...file.spelled.split('/')) ? 0 : 1;
 }
 
-/**
- * Copies the engine never loads, such as a mod kit's sources, still name the project's classes and
- * break on a rename. Each real file once, under the plainest path.
- */
 export function ignoredTexts(projectPath: string): IgnoredText[] {
   const project = reachedFrom(projectPath, projectPath, '');
   const reached = new Set(project.files.map((file) => file.real));
@@ -526,7 +487,6 @@ export function ignoredTexts(projectPath: string): IgnoredText[] {
   return texts;
 }
 
-/** A link below a left-out folder is not among them. */
 export function linksOut(projectPath: string): string[] {
   const walk = walkProject(projectPath, { inside: projectPath });
   Array.from(walk.folders);
@@ -538,10 +498,6 @@ export function linksOut(projectPath: string): string[] {
     });
 }
 
-/**
- * The text found, not the query: a search for "Item" answered `match: "Item"` on a line holding only
- * `item.gd`.
- */
 function plainMatch(
   line: string,
   needle: string,
@@ -556,14 +512,11 @@ function plainMatch(
   if (at < 0) {
     return null;
   }
-  // Lowering can change a line's length ("İ" becomes two characters), so such a line is answered as
-  // lowered.
   return lowered.length === line.length
     ? { text: line.slice(at, at + needle.length), at }
     : { text: needle, at: Math.min(at, line.length) };
 }
 
-/** The engine's own refusal names flags the caller never gave and does not say a bracket wants a backslash. */
 function compiledQuery(query: string, caseSensitive: boolean): RegExp {
   try {
     return new RegExp(query, caseSensitive ? '' : 'i');
@@ -576,10 +529,6 @@ function compiledQuery(query: string, caseSensitive: boolean): RegExp {
   }
 }
 
-/**
- * Built from the two paths rather than by cutting a length, so a trailing separator, the other slash
- * or `..` still match. Folders compare by identity: a macOS temp folder is `/var` and `/private/var`.
- */
 function stepsBelow(projectPath: string, place: string): string[] | null {
   const inside = relativeWithin(projectPath, place);
   if (inside !== null) {
@@ -603,7 +552,6 @@ interface SearchRun {
   readonly result: SearchResult;
   shown: number;
   readonly notSearched: string[];
-  /** So a search whose fileTypes matched none of them can say so. */
   readonly met: Set<string>;
   readonly projectPath: string;
   readonly within: string;
@@ -614,7 +562,6 @@ function resPathOf(run: SearchRun, place: string): string {
   return [...run.start, ...relative(run.within, place).split(sep)].filter((step) => step !== '').join('/');
 }
 
-/** Found or not, never by what matched: a lookahead matches the empty string. */
 function matchInLine(run: SearchRun, line: string): { text: string; at: number } | null {
   if (run.regex === null) {
     return plainMatch(line, run.needle, run.options.caseSensitive);
@@ -656,7 +603,6 @@ function searchFile(run: SearchRun, entryPath: string, name: string): void {
     return;
   }
   const bytes = bytesOf(entryPath);
-  // Told by content, not an extension list: a list left out project.godot and C#.
   if (bytes === null || (run.extensions === null && isBinary(bytes))) {
     return;
   }
@@ -668,7 +614,6 @@ function searchFile(run: SearchRun, entryPath: string, name: string): void {
   }
 }
 
-/** In the editor's order, so the matches shown at the limit are the same on every file system. */
 function searchDirectory(run: SearchRun, directory: string): void {
   const walk = walkProject(directory, { inside: run.projectPath });
   for (const folder of walk.folders) {
@@ -699,8 +644,6 @@ function startSearch(projectPath: string, options: SearchOptions): SearchRun {
   const needle = options.caseSensitive ? options.query : options.query.toLowerCase();
   const within = options.within ?? projectPath;
   const start = stepsBelow(projectPath, within) ?? relative(projectPath, within).split(sep);
-  // The search goes on past the limit and only stops answering lines, so the summary and not_searched
-  // describe the whole project. Truncated only once a match past the limit has been seen.
   return {
     options,
     extensions,

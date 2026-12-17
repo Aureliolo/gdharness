@@ -1,10 +1,6 @@
 import { closeSync, fstatSync, openSync, readSync, renameSync, rmSync, writeSync } from 'node:fs';
 import { stripVTControlCharacters } from 'node:util';
 
-/**
- * The most of an engine's log that is read, and how much it may print before it is ended. An engine
- * once printed 2 GB and the server reading it whole ran out of memory.
- */
 export const LOG_LIMIT_BYTES = 128 * 1024 * 1024;
 
 export function logLimitBytes(): number {
@@ -19,13 +15,7 @@ export function pastTheLogLimit(suite: string | null, limit = logLimitBytes()): 
   return `the engine printed more than the ${size} a log may hold, so it was ended${running}`;
 }
 
-/**
- * The lines of the log at [param path] as the whole text would split them, colour codes removed and
- * CRLF one line end. Read [param chunkBytes] at a time, so nothing holds more than a chunk and a
- * line.
- */
 export function* eachLogLine(path: string, chunkBytes = 1024 * 1024): Generator<string, void, undefined> {
-  // Cut in bytes and decoded per line. No byte of a multi-byte UTF-8 character is a line feed.
   let carry: Buffer[] = [];
   const fd = openSync(path, 'r');
   try {
@@ -57,18 +47,12 @@ export function* eachLogLine(path: string, chunkBytes = 1024 * 1024): Generator<
   yield stripVTControlCharacters(Buffer.concat(carry).toString('utf8'));
 }
 
-/** [param text] in a string of its own: a line cut from a larger text keeps that text in memory. */
 export function owned(text: string): string {
   return Buffer.from(text, 'utf16le').toString('utf16le');
 }
 
-/** Of a log read in part, how much comes from its start. The rest is its end, where a run stops. */
 const HEAD_SHARE = 4;
 
-/**
- * [param path] as text, whole within [param limit] bytes, else its first quarter and last three
- * quarters cut at line ends, with a line saying how much was not read.
- */
 export function readLog(path: string, limit = LOG_LIMIT_BYTES): string {
   const fd = openSync(path, 'r');
   try {

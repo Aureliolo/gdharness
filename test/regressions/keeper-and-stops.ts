@@ -47,8 +47,6 @@ import { answeredWithin, delay, isAlive, sweepAKeeperCase } from '../support/reg
 import { ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- /** What an exiting game sent last is read before its keeper finishes: the keeper waits for the connection to close, which comes after everything sent. */
 export async function testAnExitedGamesLastMessagesAreRead(): Promise<void> {
   const seen: string[] = [];
   let accepted: () => void = () => undefined;
@@ -72,7 +70,6 @@ export async function testAnExitedGamesLastMessagesAreRead(): Promise<void> {
   );
   try {
     const game = createConnection({ host: '127.0.0.1', port: peer.port });
-    // Accepted on the debugger's side, which the game's side can learn of first: a game that exits that early never connected.
     await taken;
     for (let frame = 0; frame < 50; frame += 1) {
       game.write(framedCommand('servers:profile_frame', [frame]));
@@ -89,11 +86,6 @@ export async function testAnExitedGamesLastMessagesAreRead(): Promise<void> {
   }
 }
 
-/**
- * A kept game's stack and values read as the debugger sends them. A stack dump is its size and then
- * three entries a frame, and a value is shown as text a caller can read: an object by the class the
- * game named it with, a long list cut with how much more there was.
- */
 export function testAKeptGamesStackAndValuesRead(): void {
   assert.deepEqual(framesOf([6, 'res://a.gd', 12, 'inner', 'res://b.gd', 3, '_ready']), [
     { id: 0, name: 'inner', line: 12, script: 'res://a.gd' },
@@ -113,7 +105,6 @@ export function testAKeptGamesStackAndValuesRead(): void {
     }),
     '{"hp": 3, "name": "Ada"}',
   );
-  // Text inside a container is quoted as the engine prints it, so the key "4" is not the key 4.
   assert.equal(
     shownValue({
       kind: 'dictionary',
@@ -142,16 +133,11 @@ export function testAKeptGamesStackAndValuesRead(): void {
   assert.equal(shownValue(null), 'null');
 }
 
-/**
- * A pause answers with the game's own script, and a step from where no script runs stops at the next
- * line. The runtime addon's _process runs first every frame and the engine pauses every 2048 lines.
- */
 export async function testAPauseAnswersWithTheGamesOwnScript(): Promise<void> {
   const addon = 'res://addons/gdharness_runtime/runtime_autoload.gd';
   const moved: string[] = [];
   let stops: SentValue[][] = [];
   let now: SentValue[] = [0];
-  // The addon's last line in a frame, found by its text: a continue with a breakpoint there stops on it.
   const frameEnd =
     readFileSync('src/godot/addons/gdharness_runtime/runtime_autoload.gd', 'utf8')
       .split('\n')
@@ -293,7 +279,6 @@ export async function testAPauseAnswersWithTheGamesOwnScript(): Promise<void> {
     assert.deepEqual(moved, ['step', 'next'], 'held on a line, a step over is sent as asked');
     assert.equal(top(again), 'res://main.gd:8', JSON.stringify(again));
 
-    // A step off a function's last line goes on through as many addon frames as the game takes to run a line of its own.
     stops = [
       ...Array.from({ length: 8 }, () => [3, addon, 362, '_process']),
       [3, 'res://main.gd', 23, '_on_customer'],
@@ -361,7 +346,6 @@ function answerAsAPausedGame(received: GameMessage, game: Socket, view: PausedGa
   }
 }
 
-/** A keeper without a debugger says so, and an answer that is not one is quoted rather than taken as one. */
 export async function testTheKeeperAnswersItsDebuggersQuestions(): Promise<void> {
   const asked: unknown[] = [];
   const debugged = await listenForTheServer(
@@ -414,9 +398,7 @@ export async function testTheKeeperAnswersItsDebuggersQuestions(): Promise<void>
   }
 }
 
-/** A request is checked field by field against the one table that the type, the keeper's listener and its sender all read. */
 export async function testADebugRequestIsCheckedAgainstItsTable(): Promise<void> {
-  // `how` takes the table's four values, not any string.
   const narrowed: { op: 'resume'; how: string } extends DebugRequest ? false : true = true;
   assert.equal(narrowed, true);
   const valid: Readonly<Record<string, unknown>> = {
@@ -517,10 +499,6 @@ async function saidToPieces(address: string, pieces: readonly string[]): Promise
   });
 }
 
-/**
- * Two servers asking one keeper to end its game are told once that it was signalled, and the game is
- * signalled once. A stop that threw is no answer, so the next stop still ends the game.
- */
 export async function testTwoStopsOfOneKeeperSignalItsGameOnce(): Promise<void> {
   let signals = 0;
   let throws = true;
@@ -633,7 +611,6 @@ export async function testTheKeepersListenerAnswersTheFirstLineOnly(): Promise<v
   }
 }
 
-/** A process the real launcher starts with no run to keep runs on after the launcher has gone, in its named job. */
 export async function testAProcessTheLauncherStartsOutlivesItAndKeepsItsJob(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -676,7 +653,6 @@ export async function testAProcessTheLauncherStartsOutlivesItAndKeepsItsJob(): P
   }
 }
 
-/** The launcher says why a run could not be started, in one line, whichever step failed. */
 export function testTheLauncherSaysWhyARunDidNotStart(): void {
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-launch-failures-'));
   try {
@@ -727,10 +703,6 @@ export function testTheLauncherSaysWhyARunDidNotStart(): void {
   }
 }
 
-/**
- * A keeper answers a stop with what it did, and a keeper that cannot be reached says why: an address
- * nothing listens on, or a peer that stays silent. Off Windows the socket's directory is private.
- */
 export async function testTheKeeperAnswersAStop(): Promise<void> {
   for (const answer of ['signalled', 'gone'] as const) {
     let asked = 0;
@@ -752,7 +724,6 @@ export async function testTheKeeperAnswersAStop(): Promise<void> {
     const closed = await askTheKeeperToStop(listening.address, 5_000);
     assert.ok(typeof closed !== 'string', `a keeper that has gone is not reached: ${JSON.stringify(closed)}`);
   }
-  // A stop that throws is answered with why, which the server reads as a keeper it could not reach.
   let tries = 0;
   const failing = await listenForTheServer(() => {
     tries += 1;
@@ -792,10 +763,6 @@ export async function testTheKeeperAnswersAStop(): Promise<void> {
   }
 }
 
-/**
- * The fixtures' record of processes follows a number to the process now under it, since Windows hands
- * a freed number out again within seconds. A process met without a start is called unsaid, not gone.
- */
 export async function testAMetNumberIsTheProcessUnderItNow(): Promise<void> {
   const pid = process.pid;
   const answering = (answers: (number | undefined)[]): MetProcesses => {
@@ -830,11 +797,6 @@ export async function testAMetNumberIsTheProcessUnderItNow(): Promise<void> {
   assert.equal(await neverSaid.gone(pid), false, 'and is not taken for gone while its number runs');
 }
 
-/**
- * A stop ends a run through the keeper holding it, whichever server asks, and does without it when
- * the keeper does not answer. This avoids the pid proof, which needs PowerShell and `tasklist` and
- * failed on a loaded Windows runner.
- */
 export async function testAStopGoesThroughTheKeeper(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -878,7 +840,6 @@ export async function testAStopGoesThroughTheKeeper(): Promise<void> {
     );
   const stop = async (server: ServerProcess, game: number, logged: string): Promise<void> => {
     const asked = Date.now();
-    // Not asked to close first: a close would end the game before the keeper or the signal were reached.
     const answered = await server.request(
       'tools/call',
       { name: 'editor_run', arguments: { op: 'stop', graceful: false } },
@@ -993,7 +954,6 @@ export async function testAStopGoesThroughTheKeeper(): Promise<void> {
     await games.meet(replacement);
     await stop(third, replacement, `gdharness ended pid ${replacement} through the keeper holding it.`);
 
-    // A keeper answering that the game has gone while it runs must not make a running game read as ended.
     const misled = await start(third, true);
     await replace(third);
     const liar = await listenForTheServer(() => 'gone', null);
@@ -1038,11 +998,6 @@ export async function testAStopGoesThroughTheKeeper(): Promise<void> {
   }
 }
 
-/**
- * A stop asks the game to close the way a player's close does, and ends it otherwise only when the
- * close does not. A game holding a crash mark until its close must get the chance to clear it, even
- * when a frame holds it for seconds.
- */
 export async function testAStopAsksTheGameToCloseFirst(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -1091,7 +1046,6 @@ export async function testAStopAsksTheGameToCloseFirst(): Promise<void> {
       `the game should announce: ${JSON.stringify(started)}`,
     );
     await games.meet(asNumber(get(started, 'runtime', 'pid')));
-    // The runtime is an autoload that can announce before the scene's _ready, so a kill at once may meet a game that had not reached it.
     const ready = join(notes, name, 'ready');
     for (const deadline = Date.now() + ENGINE_CALL_TIMEOUT_MS; !existsSync(ready); ) {
       assert.ok(
@@ -1220,7 +1174,6 @@ export async function testAStopAsksTheGameToCloseFirst(): Promise<void> {
     );
     assert.deepEqual(noted('killed'), ['ready'], 'no close reached it');
 
-    // A runtime announced under the game's number for another project is not asked: a close ends a game as surely as a kill.
     const disowned = asNumber(get(await start('disowned'), 'runtime', 'pid'));
     const announcement = readdirSync(runtime, { recursive: true, encoding: 'utf8' })
       .map((name) => join(runtime, name))
@@ -1268,7 +1221,6 @@ export async function testAStopAsksTheGameToCloseFirst(): Promise<void> {
   }
 }
 
-/** A headless run that quits on its own, like a bench or a one-shot tool scene, still has its output read back. */
 export async function testAFinishedRunCanStillBeRead(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -1357,7 +1309,6 @@ export async function testAFinishedRunCanStillBeRead(): Promise<void> {
           `and the note says so: ${JSON.stringify(output)}`,
         );
 
-        // The start names the file it is writing, and both calls name the same one: a tail on a guessed path reads as a run that has not printed.
         const named = text(get(started, 'transcript'));
         assert.equal(named, text(get(output, 'transcript')), JSON.stringify(started));
         assert.ok(
@@ -1365,7 +1316,6 @@ export async function testAFinishedRunCanStillBeRead(): Promise<void> {
           `and the file it named holds what the run printed: ${named}`,
         );
 
-        // A stop after it quit ends nothing, and marking it would claim an exit this server had no part in.
         const late: unknown = JSON.parse(await call('editor_run', { op: 'stop' }, ENGINE_CALL_TIMEOUT_MS));
         assert.equal(get(late, 'exitedBeforeStop'), true, JSON.stringify(late));
         const afterStop: unknown = JSON.parse(
@@ -1385,7 +1335,6 @@ export async function testAFinishedRunCanStillBeRead(): Promise<void> {
   }
 }
 
-/** The sweep before a run keeps the logs of the most recent runs that ended without passing. */
 export async function testAFailedRunsLogsOutlastTheNextRun(): Promise<void> {
   const runs = mkdtempSync(join(tmpdir(), 'gdharness-kept-runs-'));
   try {
@@ -1440,11 +1389,6 @@ export async function testAFailedRunsLogsOutlastTheNextRun(): Promise<void> {
   }
 }
 
-/**
- * A run of a scene under a folder the project lists as quiet neither serves nor announces, nor do
- * the engines it starts. A run started to be profiled from its start does. Quiet runs are paired
- * with their scene saying it ran.
- */
 export async function testAQuietSceneIsNotServed(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {

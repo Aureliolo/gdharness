@@ -15,7 +15,6 @@ import {
 } from '../support/regression/fake-language-server.js';
 import { delay } from '../support/regression/waiting.js';
 
-/** Calls on one key run in the order made, a failure holds up none, and a settled key is forgotten. */
 export async function testTurnsRunInOrderAFailureBlocksNoneAndASettledKeyIsForgotten(): Promise<void> {
   const turns = new Turns<string>();
   const seen: string[] = [];
@@ -118,10 +117,6 @@ export async function testATimerATestLeavesRunningIsNamedWithTheTestThatSetIt():
   );
 }
 
-/**
- * A disconnected language client leaves no timer. A socket that ends at once must take the close's
- * one-second wait with it, since a ref'd timer holds the run and a busy run blames the test.
- */
 export async function testADisconnectedLanguageClientLeavesNoTimer(): Promise<void> {
   const mine = 'testADisconnectedLanguageClientLeavesNoTimer';
   await withFakeLanguageServer(
@@ -139,10 +134,6 @@ export async function testADisconnectedLanguageClientLeavesNoTimer(): Promise<vo
   );
 }
 
-/**
- * An abandoned debug client leaves no timer. A socket that ends at once must take the close's
- * half-second wait with it.
- */
 export async function testAnAbandonedDebugClientLeavesNoTimer(): Promise<void> {
   const mine = 'testAnAbandonedDebugClientLeavesNoTimer';
   const respond: FramedPeerHandler = (message, socket) => {
@@ -173,8 +164,6 @@ export async function testAProcessATestLeavesRunningIsListedWithTheTestThatStart
   const mine = 'testAProcessATestLeavesRunningIsListedWithTheTestThatStartedIt';
   const child = spawnHidden(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
   try {
-    // The listing leaves out what started in the second before it asked, and POSIX dates a start
-    // to the whole second.
     await delay(2_500);
     const listed = (await openChildren()).filter((open) => open.what.startsWith(`process ${child.pid} `));
     assert.equal(listed.length, 1, 'the process left running is listed');
@@ -184,10 +173,6 @@ export async function testAProcessATestLeavesRunningIsListedWithTheTestThatStart
   }
 }
 
-/**
- * A test that starts the shared desktop helper and does not end it leaves nothing open, because the
- * runner ends the helper after each test. The run is a real one, which never retires the helper.
- */
 export async function testATestThatLeavesTheDesktopHelperRunningLeavesItNoLongerThanItsOwnRun(): Promise<void> {
   if (process.platform !== 'win32') {
     console.log('desktop helper retire regression skipped (the helper is Windows only)');

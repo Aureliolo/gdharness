@@ -25,11 +25,6 @@ import { resolveGodotPath } from '../support/regression/scene-projects.js';
 import { reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * The stand-in server publishes one error for every file but the quiet one, and one listed script is
- * missing: both are named with why and the rest are answered. With nobody listening the call is
- * refused once.
- */
 export async function testDiagnosticsAnswerSeveralScripts(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-diagnose-several-'));
   const outside = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-diagnose-outside-'));
@@ -52,20 +47,14 @@ export async function testDiagnosticsAnswerSeveralScripts(): Promise<void> {
     writeFileSync(join(project, 'scripts', 'ignored', '.gdignore'), '');
     writeFileSync(join(project, 'scripts', 'notes.txt'), 'not a script\n');
     mkdirSync(join(project, 'empty'));
-    // An addon gdharness installed is stepped over as every other walk steps over it, and read when
-    // it is the folder named.
     script('addons/gdharness_editor/plugin.gd');
     script('addons/gdharness_editor/tools/scene_tools.gd');
     writeFileSync(join(project, 'addons', 'gdharness_editor', VERSION_MARKER), '1.0.0\n');
     script('addons/theirs/thing.gd');
-    // A folder holding only what the walk steps over, as a project's addons folder holding only
-    // gdharness's addons does.
     script('kit/gdharness_runtime/runtime.gd');
     writeFileSync(join(project, 'kit', 'gdharness_runtime', VERSION_MARKER), '1.0.0\n');
     script('kit/old/legacy.gd');
     writeFileSync(join(project, 'kit', 'old', '.gdignore'), '');
-    // A folder holding a project of its own, a link back up the tree and a link out of the project,
-    // each with a script the walk must not take in.
     script('nests/inner/x.gd');
     writeFileSync(join(project, 'nests', 'inner', 'project.godot'), 'config_version=5\n');
     writeFileSync(join(outside, 'away.gd'), 'extends Node\n');
@@ -73,7 +62,6 @@ export async function testDiagnosticsAnswerSeveralScripts(): Promise<void> {
     symlinkSync(join(project, 'links'), join(project, 'links', 'up'), 'junction');
     symlinkSync(outside, join(project, 'links', 'away'), 'junction');
 
-    // Which scripts a call names, without a language server.
     assert.deepEqual(
       scriptsToDiagnose(project, 'scripts/a.gd'),
       { ok: true, value: null },
@@ -88,7 +76,6 @@ export async function testDiagnosticsAnswerSeveralScripts(): Promise<void> {
       ok: true,
       value: ['res://scripts/a.gd', 'res://scripts/quiet.gd', 'res://scripts/sub/b.gd'],
     });
-    // The project itself is a folder too, which is how a caller asks for every script in it.
     const everyScript = [
       'res://addons/theirs/thing.gd',
       'res://scripts/a.gd',
@@ -150,11 +137,9 @@ export async function testDiagnosticsAnswerSeveralScripts(): Promise<void> {
     for (let at = 0; at < 301; at += 1) {
       writeFileSync(join(project, 'many', `s${String(at).padStart(3, '0')}.gd`), 'extends Node\n');
     }
-    // No count is refused, since a flat folder has no narrower folders to name instead.
     const many = scriptsToDiagnose(project, 'many');
     assert.equal(many.ok && many.value?.length, 301, JSON.stringify(many).slice(0, 300));
 
-    // And a folder with nothing to report is answered by its paths, not by an entry each saying so.
     await withFakeLanguageServer(
       (uri) => uri,
       async (lspPort) => {
@@ -200,8 +185,6 @@ export async function testDiagnosticsAnswerSeveralScripts(): Promise<void> {
             JSON.stringify(folder).slice(0, 600),
           );
           assert.equal(get(folder, 'underGdignore'), undefined, 'none of these is under a .gdignore');
-          // A script under a .gdignore named on purpose is checked, and said to be one the engine
-          // never loads, alone and among others.
           for (const scriptPath of ['scripts/ignored/c.gd', ['ui/shop.gd', 'res://scripts/ignored/c.gd']]) {
             const named = parseTextContent(
               await server.request('tools/call', {
@@ -216,8 +199,6 @@ export async function testDiagnosticsAnswerSeveralScripts(): Promise<void> {
             );
             assert.match(text(get(named, 'underGdignoreNote')), /^The engine never loads a script under/);
           }
-          // One in a nested project is listed under its own name, and one in an installed addon,
-          // which the engine loads, under neither.
           for (const scriptPath of ['nests/inner/x.gd', ['ui/shop.gd', 'res://nests/inner/x.gd']]) {
             const named = parseTextContent(
               await server.request('tools/call', {
@@ -266,7 +247,6 @@ export async function testDiagnosticsAnswerSeveralScripts(): Promise<void> {
         let editor: WebSocket | null = null;
         try {
           await server.initialize('regression-test');
-          // An editor of the project on the bridge, as there is when its language server answers.
           editor = await greetAsAStandInEditor(server, bridgePort, project);
           const several = parseTextContent(
             await server.request(
@@ -331,7 +311,6 @@ export async function testDiagnosticsAnswerSeveralScripts(): Promise<void> {
             'told as each script is asked about',
           );
 
-          // One script is answered in the single-script shape.
           const one = parseTextContent(
             await server.request('tools/call', {
               name: 'script_diagnostics',
@@ -350,8 +329,6 @@ export async function testDiagnosticsAnswerSeveralScripts(): Promise<void> {
       },
     );
 
-    // Nobody listening and no engine to compile the scripts instead: refused once, with both reasons,
-    // as the call for one script is.
     const closed = new ServerProcess({
       env: {
         GDHARNESS_BRIDGE_PORT: String(await reservePort()),
@@ -387,7 +364,6 @@ export async function testDiagnosticsAnswerSeveralScripts(): Promise<void> {
   }
 }
 
-/** With no language server, a headless engine compiles the scripts and the answer says so. */
 export async function testDiagnosticsWithoutAnEditorComeFromTheEngine(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -399,7 +375,6 @@ export async function testDiagnosticsWithoutAnEditorComeFromTheEngine(): Promise
   }
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-engine-diagnostics-'));
   const runtimeDir = mkdtempSync(join(tmpdir(), 'gdharness-engine-diagnostics-rt-'));
-  // One warning raised to an error by the project, so the engine reports it while compiling.
   writeFileSync(
     join(project, 'project.godot'),
     'config_version=5\n\n[application]\n\nconfig/name="Checked"\n\n[debug]\n\ngdscript/warnings/integer_division=2\n',
@@ -422,7 +397,6 @@ export async function testDiagnosticsWithoutAnEditorComeFromTheEngine(): Promise
       '',
     ].join('\n'),
   );
-  // Warnings at warn level only, so it compiles, and so does what loads it, until a warning is raised.
   writeFileSync(
     join(project, 'warned', 'mild.gd'),
     'extends Node\n\n\nfunc spare(unused: int) -> void:\n\tpass\n',
@@ -440,7 +414,6 @@ export async function testDiagnosticsWithoutAnEditorComeFromTheEngine(): Promise
     join(project, 'checked', 'dependent.gd'),
     'extends Node\n\nconst Broken = preload("res://checked/broken.gd")\n',
   );
-  // It compiles, and loads by path what is not there: a load() of each, and none of the others.
   writeFileSync(
     join(project, 'checked', 'fine.gd'),
     [
@@ -458,19 +431,16 @@ export async function testDiagnosticsWithoutAnEditorComeFromTheEngine(): Promise
       '\tvar _read: Error = settings.load("res://settings.cfg")',
       '\tvar _folder: String = "res://levels/"',
       '\t# load("res://in/a/comment.ogg")',
-      // A load( inside a string is no call, alone on its line or with a quote further on.
       '\tvar _said: String = \'load("res://said/only.ogg")\'',
       '\tif "load(" in _said:',
       '\t\t_said = _said.to_lower()',
       '\tprint("done")',
-      // Written before it is loaded, so the script looks after it.
       '\tvar _made: FileAccess = FileAccess.open("res://made/here.tres", FileAccess.WRITE)',
       '\tvar _back: Resource = load("res://made/here.tres")',
       '',
     ].join('\n'),
   );
-  // The project has never been opened, so no class cache lists the class it declares, which is
-  // the state a fresh clone is in.
+  // A project never opened has no class cache listing its classes, as in a fresh clone.
   writeFileSync(join(project, 'checked', 'stash.gd'), 'class_name FixtureStash\nextends Node\n');
   writeFileSync(join(project, 'checked', 'holder.gd'), 'extends Node\n\nvar held: FixtureStash\n');
   writeFileSync(
@@ -519,8 +489,6 @@ export async function testDiagnosticsWithoutAnEditorComeFromTheEngine(): Promise
       `each error at its line: ${shown}`,
     );
     assert.equal(get(answered, 'checkedBy'), 'engine', shown);
-    // The class the cache lacks is put in it before the engine compiles anything, so what uses it
-    // compiles, and the answer names it.
     assert.deepEqual(get(answered, 'classesRebuiltFirst'), ['FixtureStash'], shown);
     assert.match(text(get(answered, 'languageServer')), /^Godot LSP is unavailable on port \d+/, shown);
     assert.match(
@@ -528,14 +496,8 @@ export async function testDiagnosticsWithoutAnEditorComeFromTheEngine(): Promise
       /^No editor of this project is open to ask, so a headless engine compiled the scripts .* A second engine reports the warnings, at the levels the project sets, .* warnings is null when that engine could not answer\. editor_launch with hidden: true .* reports both with their columns\.$/,
       shown,
     );
-    // A warning the project sets to warn comes back as a warning at its line, in the editor's words.
-    // One the project raises to an error comes back once, as the error the compile reported. One
-    // the script ignores does not come back.
     const warned = parseTextContent(await diagnose('warned/warned.gd'));
-    // What a script loads is read on the way, and its warnings are its own, not the loader's. Nor
-    // does the compile failure raising them give the loader a warning of its own.
     const user = parseTextContent(await diagnose('warned/user.gd'));
-    // Taken out again, since the project's own checks below count its scripts.
     rmSync(join(project, 'warned'), { recursive: true });
     assert.deepEqual(
       [get(user, 'clean'), get(user, 'warnings'), get(user, 'diagnostics')],
@@ -571,8 +533,7 @@ export async function testDiagnosticsWithoutAnEditorComeFromTheEngine(): Promise
       ],
       `the engine's warnings at the project's levels: ${JSON.stringify(warned)}`,
     );
-    // Three syntax errors, of which the engine reads only the first. Taken out again after, since
-    // the project's own checks below count its scripts.
+    // The engine reads only the first of three syntax errors.
     writeFileSync(
       join(project, 'checked', 'unfinished.gd'),
       'extends Node\n\n\nfunc broken(:\n\tvar x = \n\tif x\n\t\tpass\n',
@@ -615,8 +576,6 @@ export async function testDiagnosticsWithoutAnEditorComeFromTheEngine(): Promise
     const entryFor = (scriptPath: string): unknown =>
       asArray(get(all, 'scripts')).find((entry) => get(entry, 'scriptPath') === scriptPath);
 
-    // A language server that answers the first script and is gone before the second: the rest are
-    // compiled by the engine, and the answer says which checked how many rather than naming one.
     await withFakeLanguageServer(
       (uri) => uri,
       async (lspPort) => {
@@ -676,9 +635,6 @@ export async function testDiagnosticsWithoutAnEditorComeFromTheEngine(): Promise
       undefined,
       `a cache already current is left alone: ${said}`,
     );
-    // A class the rebuild cannot list, a script extending itself, is named as the cache's fault for
-    // the script using it, and the cache is not rebuilt for it again on the next call. A script
-    // failing for anything else is told nothing of the cache.
     mkdirSync(join(project, 'looped'));
     writeFileSync(
       join(project, 'looped', 'loop.gd'),
@@ -715,14 +671,10 @@ export async function testDiagnosticsWithoutAnEditorComeFromTheEngine(): Promise
       said,
     );
 
-    // A script that is not there is named by its res:// path with the nearest the project holds,
-    // and one outside the project is told how to name one inside it.
     assert.equal(
       textOf(await diagnose('checked/brokn.gd')),
       'Script file does not exist: res://checked/brokn.gd. The nearest .gd file is res://checked/broken.gd.',
     );
-    // In a list it is named so too, with the rest compiled, rather than answered by the engine as
-    // a script it could not load.
     const withMissing = parseTextContent(await diagnose(['checked/broken.gd', 'checked/brokn.gd']));
     assert.deepEqual(
       {
@@ -744,8 +696,6 @@ export async function testDiagnosticsWithoutAnEditorComeFromTheEngine(): Promise
       },
       JSON.stringify(withMissing),
     );
-    // A file that is not a script is refused as that, alone or in a list, rather than read as one
-    // with nothing wrong in it.
     writeFileSync(
       join(project, 'checked', 'stage.tscn'),
       '[gd_scene format=3]\n\n[node name="Stage" type="Node"]\n',
@@ -792,9 +742,6 @@ export async function testDiagnosticsWithoutAnEditorComeFromTheEngine(): Promise
       textOf(info) ?? '',
     );
 
-    // Input actions read by a name the input map lacks: jump on two lines and move_left are named,
-    // and none of a project action, an engine ui_ action, one a script adds itself, a name built at
-    // run time, one in a comment and one inside a string.
     mkdirSync(join(project, 'controls'));
     writeFileSync(
       join(project, 'controls', 'player.gd'),
@@ -826,7 +773,6 @@ export async function testDiagnosticsWithoutAnEditorComeFromTheEngine(): Promise
       `${readFileSync(join(project, 'project.godot'), 'utf8')}\n[input]\n\nmove_right={"deadzone": 0.5, "events": []}\n`,
     );
 
-    // The health and validation sections compile what script_diagnostics does and follow every reference.
     const projectInfo = await server.request(
       'tools/call',
       { name: 'project_info', arguments: { projectPath: project, include: ['health', 'validation'] } },
@@ -841,8 +787,6 @@ export async function testDiagnosticsWithoutAnEditorComeFromTheEngine(): Promise
         get(scriptsCheck, 'compiled'),
         asArray(get(scriptsCheck, 'details')).length,
       ],
-      // Six scripts, two of which fail: compiled counts the four that compiled, the one using the
-      // class the cache was rebuilt for among them.
       [false, 4, 2],
       `the scripts that compiled, each failure a detail: ${shownInfo}`,
     );
@@ -879,7 +823,6 @@ export async function testDiagnosticsWithoutAnEditorComeFromTheEngine(): Promise
     );
     assert.equal(get(judged, 'validation', 'valid'), false, shownInfo);
 
-    // A cache emptied since, as a branch switch can leave it, is rebuilt the same way.
     writeFileSync(join(project, '.godot', 'global_script_class_cache.cfg'), 'list=[]\n');
     const behind = parseTextContent(await diagnose('checked/holder.gd'));
     assert.deepEqual(
@@ -941,18 +884,12 @@ export async function testCallsSentTogetherShareOneClassRebuild(): Promise<void>
   }
 }
 
-/**
- * The stand-in server publishes a stale enum member's message and its follow-on. The class cache and
- * declaring file are the project's own, so what is checked is the answer a caller reads.
- */
 export async function testDiagnosticsNameAStaleEnumMember(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-stale-enum-'));
   try {
     writeFileSync(join(project, 'project.godot'), 'config_version=5\n');
     mkdirSync(join(project, '.godot'), { recursive: true });
     mkdirSync(join(project, 'core'), { recursive: true });
-    // Token depends on Rope and Bell on nothing, so a lever offered for Bell's stale method must not
-    // name Rope, which only the enum member's script depends on.
     writeFileSync(
       join(project, 'core', 'token.gd'),
       'class_name Token\nextends RefCounted\n\nenum Kind { LUCK, ZZ_PROBE }\n\nvar rope: Rope = null\n',
@@ -1031,11 +968,6 @@ export async function testDiagnosticsNameAStaleEnumMember(): Promise<void> {
   }
 }
 
-/**
- * A member the type inherits from a project base class is found in the base, and a diagnostic naming
- * only the member is read against its line. PartKinds reaches its base by a relative path and Store
- * by name. A member nothing in the chain declares is passed on, and a looping chain ends.
- */
 export async function testDiagnosticsFindAMemberInAProjectBase(): Promise<void> {
   const classes = new Map([
     ['A', 'res://a.gd'],

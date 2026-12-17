@@ -1,8 +1,3 @@
-/**
- * Godot's editor order for a folder's names, `String.filenocasecmp_to`: leading underscores below all but
- * dot-leading names, then leading dots, digit runs by number, digits before other characters, and the
- * rest without case.
- */
 export function fileNoCaseCompare(a: string, b: string): number {
   const names = new Names(a, b);
   return names.underscores() ?? names.dots() ?? names.rest();
@@ -18,7 +13,6 @@ function isDigit(point: number): boolean {
   return point >= ZERO && point <= NINE;
 }
 
-/** A code point's capital, where the capital is one code point, as the engine's own table gives. */
 function upper(point: number): number {
   const capital = Array.from(String.fromCodePoint(point).toUpperCase());
   return capital.length === 1 ? (capital[0]?.codePointAt(0) ?? point) : point;
@@ -57,7 +51,6 @@ class Names {
     return null;
   }
 
-  /** The leading dots, where the name with more sorts first. */
   dots(): number | null {
     while (this.l === DOT || this.r === DOT) {
       const leftDot = this.l === DOT;
@@ -100,7 +93,6 @@ class Names {
     return order;
   }
 
-  /** Two runs of digits, by their length without leading zeros, then digit by digit. */
   private numbers(): number {
     if (!isDigit(this.l)) {
       return 1;

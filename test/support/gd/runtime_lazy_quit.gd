@@ -1,6 +1,4 @@
 extends SceneTree
-## A game that quits while a loading thread compiles leaves nothing behind. An untaken threaded
-## request keeps its load token, which the engine reports at exit as a leaked instance.
 
 const Checked = preload("checked.gd")
 const Runtime = preload("res://addons/gdharness_runtime/runtime_autoload.gd")

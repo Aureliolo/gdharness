@@ -1,9 +1,3 @@
-/**
- * A launcher as a keeper is: it starts a process meant to outlive it through the desktop helper and
- * prints the process's pid and the helper's. Arguments: the scratch folder, the program the process
- * is, its arguments as one JSON list, and whether this launcher then exits ("exit") or goes on
- * running ("stay"), which lets a test end it from outside.
- */
 import { ensureHelperCompiled, helperPid, spawnOnDesktop } from '../../src/desktop.js';
 
 const [scratch, program, argumentList, after] = process.argv.slice(2);

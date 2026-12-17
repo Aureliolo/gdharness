@@ -69,11 +69,6 @@ import { linkTo, tmpDir, writeTree } from '../support/regression/scene-trees.js'
 import { withStdioServer } from '../support/regression/stdio-server.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * Section names and keys come out of project.godot, a file the project supplies. A parser indexing
- * its result with `constructor` or `__proto__` writes the keys onto Object, and the section asked
- * for becomes a function that JSON.stringify drops.
- */
 export function testProjectGodotResistsPrototypeKeys(): void {
   const parsed = parseProjectGodot(
     [
@@ -120,8 +115,6 @@ export function testProjectGodotResistsPrototypeKeys(): void {
     'yes',
     'a [constructor] section must keep its own keys',
   );
-  // Through the descriptor rather than the accessor: reading it as a property would answer
-  // with whatever prototype is behind the object when the section is not there as data.
   const protoSection: unknown = Object.getOwnPropertyDescriptor(parsed, '__proto__')?.value;
   assert.equal(get(protoSection, 'polluted'), 'yes', 'a [__proto__] section must keep its own keys');
   assert.equal(
@@ -136,8 +129,6 @@ export function testProjectGodotResistsPrototypeKeys(): void {
     'ordinary sections must be unaffected',
   );
 
-  // What the resource handler returns. JSON.stringify drops a function value outright, so a
-  // section parsed onto the Object constructor leaves the client a project with a hole in it.
   const serialised: unknown = JSON.parse(JSON.stringify(parsed));
   assert.equal(
     get(serialised, 'constructor', 'polluted'),
@@ -146,7 +137,6 @@ export function testProjectGodotResistsPrototypeKeys(): void {
   );
 }
 
-/** A folder named project.godot is no project, and every entry point refuses it as one. */
 export async function testAFolderNamedProjectGodotIsNoProject(): Promise<void> {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-folder-project-'));
   try {
@@ -243,7 +233,6 @@ export function testProjectGodotMultilineValues(): void {
   assert.equal(typeof get(unterminated, 's', 'broken'), 'string', 'an unterminated value should not hang');
 }
 
-/** A quoted value reads as Godot's VariantParser reads it, so a name saved with quotes keeps them. */
 export function testProjectGodotStringEscapes(): void {
   const escaped = parseProjectGodot(
     [
@@ -269,7 +258,6 @@ export function testProjectGodotStringEscapes(): void {
   );
 }
 
-/** Indentation inside a multi-line string is content, so a later line comes back as it was written. */
 export function testProjectGodotKeepsIndentInsideMultilineStrings(): void {
   const parsed = parseProjectGodot(
     '[application]\nconfig/description="first\n    indented\n\n  [not a section]\nkey=1"\nrun/x=2\n',
@@ -329,7 +317,6 @@ export function testProjectGodotReadsQuotedKeys(): void {
   );
 }
 
-/** The keys above the first header are their own section, apart from one a file calls `[root]`. */
 export function testProjectGodotKeepsTopLevelKeysApartFromARootSection(): void {
   const file = 'config_version=5\n\n[root]\nconfig_version=9\nx=1\n\n[a]\nx=2\n';
   assert.deepEqual(
@@ -348,7 +335,6 @@ export function testProjectGodotKeepsTopLevelKeysApartFromARootSection(): void {
   );
 }
 
-/** A float Godot wrote with an exponent is a number, and one past a double stays text. */
 export function testProjectGodotReadsExponentFloats(): void {
   const physics = parseProjectGodot(
     '[physics]\na=1e-05\nb=1.5e+10\nc=1.0\nd=inf\ne=-0.5\nf=2E3\ng=-4.5E-2\nh=1e999\ni=1e\n',
@@ -359,7 +345,6 @@ export function testProjectGodotReadsExponentFloats(): void {
   );
 }
 
-/** File ids past 2^53 that a plain number cannot tell apart are still told apart. */
 export function testTwoFilesWhoseIdsCollideAsPlainNumbersAreNotOne(): void {
   const near = 2n ** 53n;
   assert.equal(Number(near), Number(near + 1n), 'the two ids are one plain number');
@@ -379,10 +364,6 @@ export function testTwoFilesWhoseIdsCollideAsPlainNumbersAreNotOne(): void {
   }
 }
 
-/**
- * A path read as a location inside the project has to land inside it. The hostile spellings are
- * platform-shaped: a drive letter and a UNC share are absolute on Windows and filenames on Linux.
- */
 export function testProjectPathsAreContained(): void {
   const onWindows = process.platform === 'win32';
   const root = onWindows ? 'C:\\game' : '/srv/game';
@@ -395,7 +376,6 @@ export function testProjectPathsAreContained(): void {
   assertASiblingSharingTheProjectNameIsOutside(root, onWindows);
 }
 
-/** Every hostile spelling of a path, for each platform, is refused with a reason. */
 function assertHostilePathsAreRefused(root: string, onWindows: boolean): void {
   const refused = [
     '../../../../etc/passwd',
@@ -404,9 +384,6 @@ function assertHostilePathsAreRefused(root: string, onWindows: boolean): void {
     'user://savegame.dat',
     '',
     '.',
-    // Refused on both platforms, not on whichever one node:path happens to call absolute. A
-    // leading `/` is absolute to node:path on POSIX and a leading `\` is on Windows, so a rule
-    // leaning on isAbsolute alone would judge the same argument by which machine read it.
     '/etc/shadow/../passwd',
     '/../etc/passwd',
     '/etc/passwd',
@@ -415,8 +392,6 @@ function assertHostilePathsAreRefused(root: string, onWindows: boolean): void {
     ...(onWindows
       ? ['C:\\Windows\\win.ini', 'C:/Windows/win.ini', 'D:\\other\\payload.gd', '\\\\server\\share\\x.gd']
       : []),
-    // An absolute path is taken only inside the project: not the project itself, not a sibling
-    // whose name begins with the project's, and not one that climbs out of it.
     root,
     `${root}-old${onWindows ? '\\' : '/'}player.gd`,
     `${root}${onWindows ? '\\' : '/'}..${onWindows ? '\\' : '/'}outside.gd`,
@@ -433,10 +408,7 @@ function assertHostilePathsAreRefused(root: string, onWindows: boolean): void {
   }
 }
 
-/** A UID is refused for the engine to judge, and not as a place outside the project. */
 function assertAUidIsRefusedForTheEngineToJudge(root: string): void {
-  // A UID names a file in this project, so it is not refused as somewhere else: it is refused because
-  // where it is on disk is the engine's to say, and the remedy is the path.
   for (const uid of ['uid://bsrmp7ti1112c', 'res://uid://bsrmp7ti1112c']) {
     const answer = resolveWithinProject(root, uid);
     assert.ok(!answer.ok, `${uid} should not be contained without the engine`);
@@ -448,15 +420,12 @@ function assertAUidIsRefusedForTheEngineToJudge(root: string): void {
   }
 }
 
-/** An absolute path outside the project is refused with an example made from the end of the path given. */
 function assertAnAbsolutePathIsOfferedTheEndOfItsOwn(root: string, onWindows: boolean): void {
-  // The example offered is the end of the path given, so an export's .exe is not offered a scene.
   for (const [candidate, example] of [
     ['/home/me/builds/game.exe', 'builds/game.exe'],
     ['\\Windows\\none.ini', 'Windows/none.ini'],
     ['/game.pck', 'game.pck'],
     ['/', 'scenes/main.tscn'],
-    // Beside the project, its folder holds the project and is no folder inside it.
     ...(onWindows ? [] : [['/srv/escape.png', 'escape.png']]),
     ['/srv/other/x.png', 'other/x.png'],
     ...(onWindows ? [['C:\\Users\\me\\out\\game.exe', 'out/game.exe']] : []),
@@ -471,8 +440,6 @@ function assertAnAbsolutePathIsOfferedTheEndOfItsOwn(root: string, onWindows: bo
 }
 
 function assertPathsBesideTheProjectAreRefused(): void {
-  // Beside the project, with its folder given through a link: a macOS temporary directory is given
-  // under /var and holds a project whose real path is under /private/var.
   const holding = realpathSync(mkdtempSync(join(tmpdir(), 'gdharness-beside-')));
   try {
     const real = join(holding, 'real');
@@ -484,8 +451,6 @@ function assertPathsBesideTheProjectAreRefused(): void {
       beside.ok ? 'contained' : beside.reason,
       `Path '${given}' is absolute and outside the project. Give a path inside it, such as 'escape.png'.`,
     );
-    // A file that is there, such as a game's save, is offered no project path made of its name,
-    // beside the project or anywhere else.
     const saves = join(holding, 'app_userdata', 'Game');
     mkdirSync(saves, { recursive: true });
     for (const there of [join(saves, 'save.json'), join(real, 'notes.txt')]) {
@@ -501,9 +466,7 @@ function assertPathsBesideTheProjectAreRefused(): void {
   }
 }
 
-/** The other half of the refusals: ordinary paths resolve to a project-relative path and an absolute one. */
 function assertOrdinaryPathsAreContained(root: string, onWindows: boolean): void {
-  // The other half, or the fixture above passes against a function that refuses everything.
   const accepted: [string, string][] = [
     ['scenes/main.tscn', 'scenes/main.tscn'],
     ['res://scenes/main.tscn', 'scenes/main.tscn'],
@@ -512,8 +475,6 @@ function assertOrdinaryPathsAreContained(root: string, onWindows: boolean): void
     ['archive..old.gd', 'archive..old.gd'],
     ['..config/player.gd', '..config/player.gd'],
     ...(onWindows ? [['scenes\\main.tscn', 'scenes/main.tscn'] as [string, string]] : []),
-    // The file's absolute path, which a caller holding the project's path writes, in both
-    // separators where the platform has two.
     [`${root}${onWindows ? '\\' : '/'}scenes${onWindows ? '\\' : '/'}main.tscn`, 'scenes/main.tscn'],
     ...(onWindows ? [['C:/game/scenes/main.tscn', 'scenes/main.tscn'] as [string, string]] : []),
   ];
@@ -534,10 +495,7 @@ function assertOrdinaryPathsAreContained(root: string, onWindows: boolean): void
   }
 }
 
-/** A sibling whose path begins with the project's text is outside it, and a file under the root is inside. */
 function assertASiblingSharingTheProjectNameIsOutside(root: string, onWindows: boolean): void {
-  // A sibling directory whose path merely begins with the project's text is not inside it,
-  // which is what a prefix comparison gets wrong and `relative` does not.
   assert.equal(
     isWithinRoot(root, `${root}-old${onWindows ? '\\' : '/'}player.gd`),
     false,
@@ -550,11 +508,6 @@ function assertASiblingSharingTheProjectNameIsOutside(root: string, onWindows: b
   );
 }
 
-/**
- * A file of the project named through another spelling of its folder is a file of the project: a
- * `\\?\` prefix, a link above the project, the other slash, the other letter case, a `..` step and
- * a folder with a space. A neighbour with the same start is still outside.
- */
 export function testAFileInsideTheProjectIsContainedWhateverWayItsFolderIsSpelled(): void {
   const holding = realpathSync(mkdtempSync(join(tmpdir(), 'gdharness-spelled-')));
   try {
@@ -578,12 +531,10 @@ export function testAFileInsideTheProjectIsContainedWhateverWayItsFolderIsSpelle
           ]
         : []),
     ];
-    // The project itself given through the link, and as written.
     for (const given of [project, join(link, 'my game')]) {
       for (const spelled of spellings) {
         const answer = resolveWithinProject(given, spelled);
         assert.deepEqual(
-          // A Windows path keeps the case it was given in, so only the letters are compared loosely.
           answer.ok ? answer.relativePath.toLowerCase() : answer.reason,
           'scenes/main.tscn',
           `${spelled} inside ${given}`,
@@ -595,8 +546,6 @@ export function testAFileInsideTheProjectIsContainedWhateverWayItsFolderIsSpelle
     const above = resolveWithinProject(project, join(link, 'my game', '..', 'main.tscn'));
     assert.equal(above.ok, false, 'a file one step above the project is outside');
 
-    // The one containment rule every caller shares: a folder that merely starts with two dots is
-    // inside, a step up, a sibling and another share or drive are outside.
     const root = join(holding, 'my game');
     assert.deepEqual(
       [
@@ -638,17 +587,12 @@ export function testAFileInsideTheProjectIsContainedWhateverWayItsFolderIsSpelle
   }
 }
 
-/**
- * The same, through the tools, because the check is only worth anything where it is called. The
- * operations script prefixes `res://` and the export path is a destination the engine writes.
- */
 export async function testToolsRefusePathsOutsideTheProject(): Promise<void> {
   const sandbox = mkdtempSync(join(tmpdir(), 'gdharness-containment-'));
   const projectPath = join(sandbox, 'project');
   mkdirSync(projectPath, { recursive: true });
   writeFileSync(join(projectPath, 'project.godot'), 'config_version=5\n');
   writeFileSync(join(projectPath, 'inside.gd'), 'extends Node\n');
-  // A preset for the accepted export to name, which is checked before the engine is started.
   writeFileSync(join(projectPath, 'export_presets.cfg'), '[preset.0]\n\nname="Linux"\nplatform="Linux"\n');
   writeFileSync(join(sandbox, 'outside.gd'), 'extends Node\n');
   writeFileSync(join(sandbox, 'outside.png'), 'not a png');
@@ -674,12 +618,8 @@ export async function testToolsRefusePathsOutsideTheProject(): Promise<void> {
     ['project_export', { op: 'run', preset: 'Linux', outputPath: '../escaped.bin' }],
     ['project_settings', { op: 'enable_plugin', pluginName: '../../outsideplugin' }],
     ['project_settings', { op: 'disable_plugin', pluginName: '../../outsideplugin' }],
-    // The editor-side tools are judged here before the editor is even asked for.
     ['scene_tree', { scenePath: '../outside.tscn' }],
     ['scene_node', { op: 'get', scenePath: '../outside.tscn', nodePath: '.' }],
-    // A path inside `properties`, which no argument name announces as one. The server cannot know
-    // which properties hold a Resource, so what it judges is the one thing a caption never does:
-    // walk out of the project.
     [
       'scene_node',
       {
@@ -698,8 +638,6 @@ export async function testToolsRefusePathsOutsideTheProject(): Promise<void> {
     ],
   ];
 
-  // An absolute destination is the one that matters most for the export: the engine writes it,
-  // and no amount of looking for `..` in it finds anything.
   const absoluteOutput = process.platform === 'win32' ? 'C:\\Windows\\Temp\\pwn.exe' : '/tmp/pwn.bin';
 
   try {
@@ -725,9 +663,6 @@ export async function testToolsRefusePathsOutsideTheProject(): Promise<void> {
           'project_export should refuse an absolute destination outside the project',
         );
 
-        // The accepting half reaches the engine, which is not Godot here, so each answer is that run
-        // failing, named after the operation asked for. Any other refusal would look the same as a
-        // crash or a timeout.
         const accepted: [string, Record<string, unknown>, RegExp][] = [
           ['script_edit', { op: 'create', scriptPath: 'scripts/player.gd' }, /create_script failed \(exit/],
           ['project_import', { op: 'uid', resourcePath: 'inside.gd' }, /get_uid failed \(exit/],
@@ -746,25 +681,17 @@ export async function testToolsRefusePathsOutsideTheProject(): Promise<void> {
           );
         }
 
-        // The export makes the directory it was told to write into. Godot's command-line exporter
-        // does not, and says "The given export path doesn't exist", which reads as a wrong preset
-        // path. The directory is made before the engine is asked, so a stand-in engine shows it.
         assert.ok(
           existsSync(join(projectPath, 'builds')),
           'project_export should create the directory its outputPath names',
         );
 
-        // The LSP tools ask the same question of the same helper, before they open a socket, so
-        // the refusal is observable with no language server anywhere. Only the refusal: the
-        // accepting side would connect to whatever editor is serving 6005 on this machine.
         assert.match(
           await call('script_diagnostics', { projectPath, scriptPath: '../outside.gd' }),
           /resolves outside the project directory/,
           'script_diagnostics should refuse a script outside the project',
         );
 
-        // The resource handler reads the same kind of path out of a URI. The URL parser folds
-        // away a plain `..`, so the traversal that reaches it is the encoded one.
         const escaped = await request('resources/read', {
           uri: 'godot://script/..%2f..%2foutside.gd',
         });
@@ -781,11 +708,6 @@ export async function testToolsRefusePathsOutsideTheProject(): Promise<void> {
   }
 }
 
-/**
- * A debug tool with nothing to debug refuses, rather than answering with an empty stack.
- * An empty array answered no game, a game with no debugger and a free-running game alike. The
- * console is the exception: its buffer outlives the game.
- */
 export async function testDebugToolsRefuseWithoutASession(): Promise<void> {
   await withStdioServer(async (call) => {
     for (const [tool, args] of [
@@ -804,7 +726,6 @@ export async function testDebugToolsRefuseWithoutASession(): Promise<void> {
       );
     }
 
-    // The buffer answers with itself, empty, rather than with a refusal.
     assert.match(
       await call('debug_state', { op: 'output' }),
       /"lines": 0[\s\S]*"output": \[\]/,
@@ -813,11 +734,6 @@ export async function testDebugToolsRefuseWithoutASession(): Promise<void> {
   });
 }
 
-/**
- * The two walks over a project directory answer about the same set of files.
- * `project_info` and `project_search` must skip the same directories and honour `.gdignore`. The
- * match to find is asserted beside the two to skip, since a search that read nothing passes them.
- */
 export function testTheProjectWalksAgreeAboutWhatIsInIt(): void {
   const sandbox = mkdtempSync(join(tmpdir(), 'gdharness-walks-'));
   try {
@@ -825,28 +741,21 @@ export function testTheProjectWalksAgreeAboutWhatIsInIt(): void {
     mkdirSync(join(sandbox, 'scripts'), { recursive: true });
     writeFileSync(join(sandbox, 'scripts', 'hero.gd'), needle);
 
-    // Hidden, so the engine's own scanner never looks inside it either.
     mkdirSync(join(sandbox, '.tools', 'godot'), { recursive: true });
     writeFileSync(join(sandbox, '.tools', 'godot', 'vendored.gd'), needle);
 
-    // Marked, which is the project saying the same thing about a directory that is not hidden.
     mkdirSync(join(sandbox, 'export'), { recursive: true });
     writeFileSync(join(sandbox, 'export', '.gdignore'), '');
     writeFileSync(join(sandbox, 'export', 'shipped.gd'), needle);
     mkdirSync(join(sandbox, 'lib', 'vendor'), { recursive: true });
     writeFileSync(join(sandbox, 'lib', 'vendor', '.gdignore'), '');
-    // A file spelled with a dot, which the engine steps over as it does such a directory.
     writeFileSync(join(sandbox, 'scripts', '.draft.gd'), needle);
 
-    // An addon gdharness installed, which nobody on the project wrote, beside the project's own
-    // addon under a name the package also uses: only the marker setup writes tells them apart.
     mkdirSync(join(sandbox, 'addons', 'gdharness_editor'), { recursive: true });
     writeFileSync(join(sandbox, 'addons', 'gdharness_editor', VERSION_MARKER), '1.2.15\n');
     writeFileSync(join(sandbox, 'addons', 'gdharness_editor', 'tooling.gd'), needle);
     mkdirSync(join(sandbox, 'addons', 'auto_reload'), { recursive: true });
     writeFileSync(join(sandbox, 'addons', 'auto_reload', 'theirs.gd'), needle);
-    // And one inside a project kept for reference under the ignored directory, which is the only
-    // place an installed addon could pass for one of the ignored copies a rename mentions.
     const kept = join(sandbox, 'export', 'reference', 'addons', 'gdharness_runtime');
     mkdirSync(kept, { recursive: true });
     writeFileSync(join(kept, VERSION_MARKER), '1.2.15\n');
@@ -865,8 +774,6 @@ export function testTheProjectWalksAgreeAboutWhatIsInIt(): void {
       'the search should read the project and nothing standing beside it',
     );
     assert.equal(found.summary.files_searched, 2, 'and should not have opened the other three');
-    // Named, because an answer missing a copy the caller can see on disk reads as a search fault.
-    // A hidden directory and our own addon are not the project's to have marked.
     assert.deepEqual(
       [...(found.not_searched ?? [])].toSorted(),
       ['res://export/', 'res://lib/vendor/'],
@@ -880,9 +787,6 @@ export function testTheProjectWalksAgreeAboutWhatIsInIt(): void {
     });
     assert.equal(plain.summary.files_with_matches, 1, 'a project with nothing kept out is still searched');
     assert.equal(plain.not_searched, undefined, 'and says nothing was kept out');
-    // A folder the whole-project search steps over, named as the place to search, is searched as
-    // asked, and the note says why the whole search leaves it out. What it holds that the walk steps
-    // over, the reference project's installed addon, stays out.
     const inside = (place: string[]): ReturnType<typeof searchProject> =>
       searchProject(sandbox, {
         query: 'findable',
@@ -924,8 +828,6 @@ export function testTheProjectWalksAgreeAboutWhatIsInIt(): void {
       'an installed addon is not one of the ignored copies a rename mentions either',
     );
 
-    // What the structure counts as scenes and assets: binary scenes, models and video count. The
-    // .import and .uid files the engine writes beside a file are not files of their own.
     for (const file of [
       'level.tscn',
       'baked.scn',
@@ -949,11 +851,6 @@ export function testTheProjectWalksAgreeAboutWhatIsInIt(): void {
   }
 }
 
-/**
- * A search with no fileTypes reads every text file, and says what it found as it found it.
- * Guards the default list that skipped project.godot and C#, a lookahead matching the empty
- * string, `$` missing a CRLF line's end, and a match count at the limit called truncated.
- */
 export function testASearchReadsWhatItSaysItReads(): void {
   const sandbox = mkdtempSync(join(tmpdir(), 'gdharness-search-'));
   const search = (query: string, more: Partial<SearchOptions> = {}): ReturnType<typeof searchProject> =>
@@ -961,7 +858,6 @@ export function testASearchReadsWhatItSaysItReads(): void {
   try {
     writeFileSync(join(sandbox, 'project.godot'), '[autoload]\n\nGameState="*res://state.gd"\n');
     writeFileSync(join(sandbox, 'Hero.cs'), 'public partial class Hero : Node { } // GameState\n');
-    // The word in it, after a NUL, so reading a binary file as text would find it.
     writeFileSync(
       join(sandbox, 'icon.png'),
       Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00]), Buffer.from('GameState')]),
@@ -992,7 +888,6 @@ export function testASearchReadsWhatItSaysItReads(): void {
       ['res://crlf.gd'],
       `$ meets the end of a CRLF line: ${JSON.stringify(ending)}`,
     );
-    // The runtime's own reason sits between the two, and Node and Bun word it differently.
     assert.throws(
       () => search('(', { regex: true }),
       {
@@ -1019,7 +914,6 @@ export function testASearchReadsWhatItSaysItReads(): void {
       ['res://Hero.cs'],
       'a cut search shows the first file by name, whichever order the file system lists them in',
     );
-    // Cut in what it answers, not in what it counts or where it looked.
     assert.deepEqual(
       [
         cut.results.flatMap((entry) => entry.matches).length,
@@ -1033,9 +927,6 @@ export function testASearchReadsWhatItSaysItReads(): void {
     );
     rmSync(join(sandbox, 'zz_vendor'), { recursive: true });
 
-    // The text found, as the line spells it, rather than the query: a search ignoring case
-    // answered "GameState" on a line holding "gamestate". Spelled unlike both the query and its
-    // lowered form, since the search compares the lowered one.
     writeFileSync(join(sandbox, 'shouted.gd'), 'var label := "GAMESTATE ready"\n');
     const spelled = search('GameState', { fileTypes: ['gd'] });
     assert.deepEqual(
@@ -1051,9 +942,6 @@ export function testASearchReadsWhatItSaysItReads(): void {
       'a search heeding case finds the query itself',
     );
 
-    // A line too long to answer whole, as a scene keeps a tile map's cells, is answered as the part
-    // around its first match. The answer says where that part starts and how long the line is. A
-    // match near the end of a line is shown with the end, and a line at the limit is whole.
     const cells = `tile_map_data = PackedByteArray(${'0, '.repeat(3000)}GameState, ${'1, '.repeat(3000)})`;
     const tail = `${'x'.repeat(5000)} GameState`;
     const atLimit = `${'y'.repeat(SHOWN_OF_A_LINE - 'GameState'.length)}GameState`;
@@ -1091,10 +979,8 @@ export function testASearchReadsWhatItSaysItReads(): void {
     );
     rmSync(join(sandbox, 'cells.tscn'));
 
-    // A folder or one file, answered by the file's place in the project rather than in the folder.
     mkdirSync(join(sandbox, 'scripts', 'empty'), { recursive: true });
     writeFileSync(join(sandbox, 'scripts', 'state.gd'), 'var GameState := 1\n');
-    // The one file asked for is judged by its own extension when fileTypes is given too.
     for (const [within, fileTypes, expected] of [
       [join(sandbox, 'scripts'), undefined, ['res://scripts/state.gd']],
       [join(sandbox, 'Hero.cs'), undefined, ['res://Hero.cs']],
@@ -1109,7 +995,6 @@ export function testASearchReadsWhatItSaysItReads(): void {
       assert.equal(scoped.note, undefined, 'and a search that read files carries no note');
     }
 
-    // An extension nothing has, which answered as a search where nothing held the query.
     const unmatched = search('GameState', { fileTypes: ['nosuchext'] });
     assert.deepEqual(unmatched.summary.files_searched, 0);
     assert.equal(
@@ -1133,8 +1018,6 @@ export function testASearchReadsWhatItSaysItReads(): void {
       undefined,
       `a type that matched files is no note, found or not: ${JSON.stringify(matched)}`,
     );
-    // Names that order differently by letter case and by character code, which a Windows listing
-    // does and a Linux one does not.
     writeFileSync(join(sandbox, 'alpha.txt'), 'cutword\n');
     writeFileSync(join(sandbox, 'Zed.txt'), 'cutword\n');
     assert.deepEqual(
@@ -1147,10 +1030,6 @@ export function testASearchReadsWhatItSaysItReads(): void {
   }
 }
 
-/**
- * A project path spelled with a trailing separator, the other slash or a `..` names the same
- * res:// files, a file named like an extension is no file of that kind, and a search needs a query.
- */
 export function testASearchNamesFilesWhateverWayTheProjectPathIsSpelled(): void {
   const sandbox = mkdtempSync(join(tmpdir(), 'gdharness-spelled-'));
   try {
@@ -1199,7 +1078,6 @@ export function testASearchNamesFilesWhateverWayTheProjectPathIsSpelled(): void 
       'and so is an empty expression',
     );
 
-    // Names that are an extension and nothing more, which are files of no kind.
     for (const name of ['gd', 'shader', 'png', 'tscn']) {
       writeFileSync(join(project, name), '');
     }
@@ -1214,10 +1092,6 @@ export function testASearchNamesFilesWhateverWayTheProjectPathIsSpelled(): void 
   }
 }
 
-/**
- * No project named means the one you are standing in, and only if it is one.
- * `doctor` proves it: it starts no engine, so this holds with no Godot on the machine.
- */
 export function testProjectDefaultsToTheWorkingDirectory(): void {
   const sandbox = mkdtempSync(join(tmpdir(), 'gdharness-cwd-'));
   const project = join(sandbox, 'game');
@@ -1243,15 +1117,11 @@ export function testProjectDefaultsToTheWorkingDirectory(): void {
       `doctor with no argument should report on the directory it ran in: ${here.output}`,
     );
 
-    // A flag in place of the path, which is the natural thing to type and what the install guide runs.
     const flagged = spawnSyncHidden(
       process.execPath,
       [join(process.cwd(), 'build', 'cli.js'), 'doctor', '--json'],
       { encoding: 'utf8', cwd: project, timeout: 60000, env: withHome(process.env, join(sandbox, 'home')) },
     );
-    // Parsing at all is half the assertion: a flag taken as the path refuses with a sentence. The
-    // directory is compared by name, because the platform spells a temporary directory its own way:
-    // macOS resolves /var/folders to /private/var/folders and Windows reports Temp as an 8.3 name.
     const report: unknown = JSON.parse(flagged.stdout);
     assert.equal(
       basename(text(get(report, 'projectPath'))),
@@ -1263,9 +1133,6 @@ export function testProjectDefaultsToTheWorkingDirectory(): void {
       'and the report is about that project, not an empty answer',
     );
 
-    // A flag nobody recognises stops the command before it starts, not after the addons are
-    // installed. The refusal names the two commands that list flags between them, since
-    // `gdharness harnesses` lists no `--no-skill`, `--yes` or `--json`.
     const run = (line: readonly string[]) =>
       spawnSyncHidden(process.execPath, [join(process.cwd(), 'build', 'cli.js'), ...line], {
         encoding: 'utf8',
@@ -1278,7 +1145,6 @@ export function testProjectDefaultsToTheWorkingDirectory(): void {
       assert.ok(help.includes(flag), `gdharness help, which the refusal names, lists ${flag}: ${help}`);
     }
     assert.match(run(['harnesses']).stdout, /--cursor/, 'and gdharness harnesses lists the harness flags');
-    // A typo is offered the flag it is nearest, and one near none is offered nothing.
     for (const [typo, offered] of [
       [['setup', '--curser'], ' Did you mean --cursor?'],
       [['doctor', '--jsonn'], ' Did you mean --json?'],
@@ -1297,7 +1163,6 @@ export function testProjectDefaultsToTheWorkingDirectory(): void {
         `${typo.join(' ')} should have written nothing before refusing`,
       );
     }
-    // Asking a command for its help prints the help rather than refusing an unknown option.
     for (const asked of [
       ['doctor', '--help'],
       ['setup', '-h'],
@@ -1309,7 +1174,6 @@ export function testProjectDefaultsToTheWorkingDirectory(): void {
       assert.equal(answered.stdout, help, `${asked.join(' ')} should print gdharness help`);
       assert.ok(!existsSync(join(project, 'addons')), `${asked.join(' ')} should have written nothing`);
     }
-    // A runtime with no state is told what it takes, and a wrong word is named back.
     assert.equal(
       run(['runtime']).stderr.trim(),
       'gdharness: gdharness runtime takes on or off. Example: gdharness runtime on path/to/project',
@@ -1325,19 +1189,12 @@ export function testProjectDefaultsToTheWorkingDirectory(): void {
       /Not a Godot project/,
       `and refuse where there is no project.godot: ${nowhere.output}`,
     );
-    // 2 is what a usage error exits with, as against 1 for a project that has problems: telling
-    // the two apart is the point, because only one of them means "you are in the wrong place".
     assert.equal(nowhere.status, 2, 'as a usage error rather than a project with problems');
   } finally {
     sweep(sandbox);
   }
 }
 
-/**
- * An autoload naming a file the repository does not carry.
- * Three states: ignored, never added, and ignored but added anyway. Only never added is a fault,
- * since an ignored file is the project's install step to supply, so it is said not failed.
- */
 export function testAnAutoloadGitWillNotCarry(): void {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-ignored-'));
   // A git hook in a linked worktree exports these, and git reads them before the working
@@ -1389,7 +1246,6 @@ export function testAnAutoloadGitWillNotCarry(): void {
       'the one nobody added is the fault, and neither the ignored nor the committed one is',
     );
     assert.deepEqual(ignoredOf(project), [{ name: 'Ignored', path: 'addons/thing/autoload.gd' }]);
-    // Said in the text doctor prints, and in none of the problems that fail the report setup ends on.
     const read = doctor(project);
     assert.match(
       read.stdout,
@@ -1403,17 +1259,12 @@ export function testAnAutoloadGitWillNotCarry(): void {
       problems.join(' | '),
     );
 
-    // And a rule matching a file somebody added anyway is not the question either: -f puts it in
-    // the index, a clone gets it, and doctor has nothing to say about it.
     assert.equal(git('add', '-f', 'addons/thing/autoload.gd').status, 0);
     const forced = troubles(project);
     assert.equal(forced.length, 1, `only the one nobody added is left: ${forced.join(' | ')}`);
     assert.match(forced[0] ?? '', /NeverAdded/);
     assert.deepEqual(ignoredOf(project), [], 'a file in the index is not one git ignores');
 
-    // Outside a repository there is no answer, and doctor says nothing rather than reporting every
-    // autoload as lost. Every named file is put on disk first, since an absent file is reported
-    // with or without a repository.
     const elsewhere = mkdtempSync(join(tmpdir(), 'gdharness-nogit-'));
     try {
       const outside = spawnSyncHidden('git', ['rev-parse', '--git-dir'], {
@@ -1439,11 +1290,6 @@ export function testAnAutoloadGitWillNotCarry(): void {
   }
 }
 
-/**
- * An autoload naming a file that is not there is reported, and the loader line says so too.
- * A loader is recognised by its filename whether or not the file exists. Our own addon's script is
- * the exception, since the addon line covers it: asserted as an absence beside the positives.
- */
 export function testAnAutoloadNamingAFileThatIsNotThere(): void {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-gone-'));
   const doctor = (...more: string[]): SpawnSyncReturns<string> =>
@@ -1498,8 +1344,6 @@ export function testAnAutoloadNamingAFileThatIsNotThere(): void {
       'the status line says so as well, rather than naming a file as though it could be opened',
     );
 
-    // The positive: put the loader back and the loader line is clean, so the sentence above is
-    // this check and not the whole command going quiet.
     mkdirSync(join(project, 'tools'), { recursive: true });
     writeFileSync(
       join(project, 'tools', 'gdharness_loader.gd'),
@@ -1522,7 +1366,6 @@ export function testAnAutoloadNamingAFileThatIsNotThere(): void {
   }
 }
 
-/** Writes the class cache so that its absence is not among the problems. */
 function inspectedFrom(projectGodot: string, files: Record<string, string> = {}): ProjectReport {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-inspect-'));
   try {
@@ -1539,11 +1382,6 @@ function inspectedFrom(projectGodot: string, files: Record<string, string> = {})
   }
 }
 
-/**
- * Whether the runtime counts as registered is read from the autoloads by what each one names, in
- * every shape project.godot takes. An entry naming the addon's script or the shipped loader is
- * ours, and a file with gdharness merely in its name is not.
- */
 export function testTheRuntimeAutoloadIsFoundByWhatItNames(): void {
   const head = 'config_version=5\n\n';
   const loader = `res://${RUNTIME_AUTOLOAD.path}`;
@@ -1606,10 +1444,6 @@ export function testTheRuntimeAutoloadIsFoundByWhatItNames(): void {
   );
 }
 
-/**
- * An autoload the project names by uid is read through the file that declares the uid. One that no
- * file declares boots with a missing script and is reported like a path with no file.
- */
 export function testAnAutoloadNamedByUidIsResolvedOrReported(): void {
   const uid = readFileSync(`${shippedLoader()}.uid`, 'utf8').trim();
   const report = inspectedFrom(
@@ -1634,10 +1468,6 @@ export function testAnAutoloadNamedByUidIsResolvedOrReported(): void {
   );
 }
 
-/**
- * The note beside a "No loader found" for a file the engine imports, which the engine's words
- * leave reading as a file that is not there.
- */
 export function testANeverImportedFileIsSaidToBeOne(): void {
   const entry = (line: string): LogEntry => ({
     index: 0,
@@ -1658,7 +1488,6 @@ export function testANeverImportedFileIsSaidToBeOne(): void {
     ]),
     'res://art/hero.png, res://sound/step.ogg have no import the engine can load, which is how a file it imports stands before it is first imported, so what uses them reads them as missing although they are on disk: project_import reimport imports them.',
   );
-  // A file the engine reads as it is has no import to be missing, so its missing loader is another fault.
   assert.equal(
     notImportedNote([entry('No loader found for resource: res://data/table.json (expected type: JSON)')]),
     undefined,
@@ -1666,7 +1495,6 @@ export function testANeverImportedFileIsSaidToBeOne(): void {
   assert.equal(notImportedNote([]), undefined);
 }
 
-/** A never-imported file is named whole when its path holds a space, in a folder or in its name. */
 export function testANeverImportedFileWithASpaceIsSaidToBeOne(): void {
   const entry = (line: string): LogEntry => ({
     index: 0,
@@ -1762,7 +1590,6 @@ export function testOneWalkStepsOverWhatTheEngineDoes(): void {
       [visible.scripts.includes('godot/x.gd'), visible.leftOut.some((left) => left.folder === 'godot')],
       [false, false],
     );
-    // The data folder is the project's own, so a godot folder lower down is walked like any other.
     assert.ok(visible.scripts.includes('deep/godot/y.gd'), JSON.stringify(visible.scripts));
 
     writeTree(project, { 'folders/Zeta/z.gd': gd, 'folders/alpha/a.gd': gd, 'folders/b.gd': gd });
@@ -2008,7 +1835,6 @@ export function testASearchStepsOverAFolderHoldingAProject(): void {
   });
 }
 
-/** The class cache holds no class a nested project declares, and holds the project's own. */
 export function testTheClassCacheStepsOverAFolderHoldingAProject(): void {
   inNested(
     {
@@ -2021,7 +1847,6 @@ export function testTheClassCacheStepsOverAFolderHoldingAProject(): void {
   );
 }
 
-/** A uid a nested project's files declare is declared by nothing, and the project's own still is. */
 export function testTheUidCacheStepsOverAFolderHoldingAProject(): void {
   inNested(
     {
@@ -2048,14 +1873,12 @@ export function testTheUidCacheStepsOverAFolderHoldingAProject(): void {
   );
 }
 
-/** The import check leaves a nested project's files out, and still names the project's own. */
 export function testTheImportCheckStepsOverAFolderHoldingAProject(): void {
   inNested({ 'raw.png': 'R', 'game_copy/raw.png': 'R' }, (project) => {
     assert.deepEqual(staleImports(project), [{ path: 'res://raw.png', reason: 'it has not been imported' }]);
   });
 }
 
-/** A native extension manifest in a nested project is not listed as the project's. */
 export function testTheExtensionListStepsOverAFolderHoldingAProject(): void {
   inNested(
     { 'native/b.gdextension': '[configuration]\n', 'game_copy/c.gdextension': '[configuration]\n' },

@@ -13,17 +13,11 @@ import { isRecord } from './support/json-rpc.js';
 import { ServerProcess, serverIdentity } from './support/server.js';
 
 assert.equal(serverManifest.version, pkg.version, 'server.json version should match package.json');
-// How the registry decides this repository owns the name it is publishing: it reads `mcpName`
-// out of the package npm serves and refuses anything that is not exactly the server's name. The
-// two sit in different files, so without this they drift and the release job is where it shows.
 assert.equal(
   pkg.mcpName,
   serverManifest.name,
   'package.json mcpName should be the name server.json publishes under',
 );
-// The registry entry is installable only if it names a package, and correct only if that package
-// is the npm one at this exact version. A manifest pointing at a version nobody published is
-// worse than no manifest: a client believes it and fails at install.
 const registryPackages: unknown = (serverManifest as { packages?: unknown }).packages;
 assert.ok(
   Array.isArray(registryPackages) && registryPackages.length === 1,
@@ -63,10 +57,6 @@ assert.equal(
 
 assert.match(pkg.description, /godot/i, 'package description should say what the harness is for');
 
-/**
- * The numbers the README states about itself, against the tables they are about.
- * Nothing generates the README, so a count in it is typed once and drifts.
- */
 const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
 const claimed = (pattern: RegExp, what: string): number => {
   const found = pattern.exec(readme);
@@ -93,8 +83,6 @@ assert.equal(
   HARNESSES.length,
   'the README harness count should match the harness table',
 );
-// The row above says what a reader must install first, and nothing held it: a minimum raised in package.json and not here
-// would tell somebody their runtime is enough.
 assert.equal(
   `>=${claimed(/Node (\d+) or newer/, 'the Node version it needs')}.0.0`,
   pkg.engines.node,
@@ -105,10 +93,6 @@ assert.equal(
   pkg.engines.bun,
   'the README Bun version should be the one package.json names',
 );
-/**
- * The same, for the counts the documentation writes out in words, such as `three addons`.
- * Only counts something here can compute: a count of anything else is better written as its list.
- */
 const WRITTEN_COUNTS: readonly [string, RegExp, number][] = [
   [
     'docs/install.md',
@@ -120,8 +104,6 @@ const WRITTEN_COUNTS: readonly [string, RegExp, number][] = [
     /read by all but (\w+) harnesses/,
     HARNESSES.filter((harness) => harness.skills !== undefined && !harness.skills.shared).length,
   ],
-  // The same number again, one line below, for the copy those harnesses read instead: two sentences on one count let
-  // a change correct one and leave the other stale, with the check satisfied.
   [
     'docs/architecture.md',
     /a copy for each of the (\w+) that do not/,
@@ -139,8 +121,6 @@ for (const [file, pattern, actual] of WRITTEN_COUNTS) {
     `${file} states a count the repository no longer has`,
   );
 }
-// Every count of the addons written in words, wherever it is: the held sentence said four while the skill,
-// the install page and the site said three.
 const addonCount = readdirSync(new URL('../src/godot/addons', import.meta.url)).length;
 const addonCounts = [
   'README.md',
@@ -197,7 +177,6 @@ assert.equal(
     const result = isRecord(init.result) ? init.result : {};
     const capabilities = isRecord(result['capabilities']) ? result['capabilities'] : {};
     const tools = isRecord(capabilities['tools']) ? capabilities['tools'] : {};
-    // The list never changes, so a client is not told to expect it to.
     assert.equal(tools['listChanged'], undefined, 'the opening should not advertise a changing tool list');
   } finally {
     await server.stop();

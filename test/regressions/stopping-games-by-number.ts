@@ -40,10 +40,6 @@ import { reservePort, ServerProcess } from '../support/server.js';
 import { slotCountForEngines } from '../support/slots.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * A stop that signalled nothing says so in the fields a caller reads, and so does a start. A refusal
- * needs a recycled pid, which no fixture can arrange, so the verdict is rendered for every ending.
- */
 export function testAStopThatSignalsNothingSaysSo(): void {
   const refused = stopVerdict({
     wasRunning: true,
@@ -75,7 +71,6 @@ export function testAStopThatSignalsNothingSaysSo(): void {
   }).note;
   assert.ok(said.includes(`(${why})`), `a refusal names the property the pid failed on: ${said}`);
 
-  // A start that ends the run before it says the same two things a stop does.
   assert.deepEqual(previousRunHow({ pid: 7, ending: 'gone', through: 'keeper' }), {
     endedPreviousRunThrough: 'keeper',
   });
@@ -145,7 +140,6 @@ export function testAStopThatSignalsNothingSaysSo(): void {
     played.note,
   );
 
-  // The start that tried to end the run before it.
   const left = { pid: 4242, ending: 'refused' } as const;
   assert.equal(endedPreviousRun(left), undefined, 'a start that ended nothing says it ended nothing');
   assert.equal(previousRunLeft(left), 4242, 'and names the run it left going');
@@ -175,10 +169,6 @@ export function testAStopThatSignalsNothingSaysSo(): void {
   );
 }
 
-/**
- * A game given `-e` or `--editor` as its own argument is not an editor. The identity check reads the
- * whole command line, where the engine puts the game's args after `--`.
- */
 export function testAGamesOwnArgumentsDoNotMakeItAnEditor(): void {
   const project = join(tmpdir(), 'identity-project');
   const record = {
@@ -197,8 +187,6 @@ export function testAGamesOwnArgumentsDoNotMakeItAnEditor(): void {
   assert.equal(judgeRun(record, line(' -e'), 'confirmed'), false, 'the engine given -e is the editor');
   assert.equal(judgeRun(record, line(' --editor -- x'), 'confirmed'), false, 'before the separator too');
 
-  // The project as a path rather than as text: as globalize_path spells it, which is how a game that
-  // restarts itself names it, and not a project whose name merely begins with this one's.
   const named = (path: string) =>
     ({ kind: 'commandLine', text: `${record.command} --path ${path}` }) as const;
   const forward = `${project.replaceAll('\\', '/')}/`;
@@ -213,7 +201,6 @@ export function testAGamesOwnArgumentsDoNotMakeItAnEditor(): void {
     'a line without --path is still searched',
   );
 
-  // The same reading where a command line is taken apart rather than searched.
   assert.equal(
     readCommandLine(`godot --path ${project} -- -e`).editor,
     false,
@@ -231,7 +218,6 @@ export function testAGamesOwnArgumentsDoNotMakeItAnEditor(): void {
     'the editor writes a space in the project path as %20, and the engine reads it back as a space',
   );
 
-  // Whether the run is one job that quits, which is what tells a gate's import from an editor.
   assert.equal(readCommandLine(`godot --headless --path ${project} --import`).oneShot, '--import');
   assert.equal(
     readCommandLine(`godot -e --headless --path ${project} --quit-after 600`).oneShot,
@@ -249,11 +235,6 @@ export function testAGamesOwnArgumentsDoNotMakeItAnEditor(): void {
   );
 }
 
-/**
- * A game a stop is asked to end by its number is judged from its announcement and its command line.
- * With no record of its start the judgement is stricter than a run's, since the number may belong
- * to something else.
- */
 export function testAnAnnouncedGameIsJudgedBeforeItIsEnded(): void {
   const project = join(tmpdir(), 'announced-project');
   const announcedAt = Date.now();
@@ -302,10 +283,6 @@ export function testAnAnnouncedGameIsJudgedBeforeItIsEnded(): void {
   assert.equal(judgeAnnouncedGame(null, project, announcedAt), null, 'nor does no answer');
 }
 
-/**
- * Another project's run leaves ours stoppable, by the server that started it and by the next. Runs
- * once shared one note, so another project's run overwrote ours and the pid check signalled nothing.
- */
 export async function testAnotherProjectsRunLeavesOursStoppable(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -401,8 +378,6 @@ export async function testAnotherProjectsRunLeavesOursStoppable(): Promise<void>
     theirRunStarts();
     const ours = runRecordPath(project, runtime);
     assert.ok(existsSync(ours), `the run should have left its note at ${ours}`);
-    // When its pid came back, which the judging cases all hand in: a keeper that stopped writing it
-    // would leave every stop of a slow launch refusing its own game, and pass all of them.
     const note: unknown = JSON.parse(readFileSync(ours, 'utf8'));
     const asked = asNumber(get(note, 'startedAt'));
     const by = asNumber(get(note, 'startedBy'));
@@ -426,11 +401,6 @@ export async function testAnotherProjectsRunLeavesOursStoppable(): Promise<void>
   }
 }
 
-/**
- * A run can be started on an engine other than the server's, named by godot, so a patched engine
- * can be proved on a game. editor_run took none, and changing GODOT_PATH swapped the whole server.
- * The other engine here is the same binary at another path, which only that run's process can have.
- */
 export async function testARunCanBeStartedOnAnotherEngine(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -544,10 +514,6 @@ export async function testARunCanBeStartedOnAnotherEngine(): Promise<void> {
   }
 }
 
-/**
- * A game of this project that no note names is ended by its number, and nothing else is. A stop
- * without the number is refused naming it, as is a number that is not this project's engine.
- */
 export async function testAGameNoNoteNamesIsStoppedByItsNumber(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -560,12 +526,9 @@ export async function testAGameNoNoteNamesIsStoppedByItsNumber(): Promise<void> 
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-by-number-'));
   const runtime = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-by-number-runtime-'));
   const env = { GODOT_PATH: godotPath, GDHARNESS_PROJECT: project, GDHARNESS_RUNTIME_DIR: runtime };
-  // Something alive whose number is not a game of this project, to be refused.
   const bystander = spawnHidden(process.execPath, ['--eval', 'setTimeout(() => {}, 120_000)', project], {
     stdio: 'ignore',
   });
-  // The first server is started as one started from an editor's terminal would be, with that
-  // editor's pid in its environment. A game it starts is not that editor's, and announced as its.
   const first = new ServerProcess({ env: { ...env, GDHARNESS_EDITOR_PID: String(bystander.pid ?? 0) } });
   let second: ServerProcess | null = null;
   let game: number;
@@ -605,9 +568,7 @@ export async function testAGameNoNoteNamesIsStoppedByItsNumber(): Promise<void> 
       'res://main.tscn',
       `a start that names no scene says which the project started in: ${textOf(started)}`,
     );
-    // The number the game announced, which is the engine. The run's own number is the process the
-    // server launched, and under the Windows console build that is a wrapper whose child is the
-    // engine: taken from the run, this case expected a number the next server has no way to know.
+    // Under the Windows console build the run's own pid is a wrapper, so take the pid the game announced.
     game = asNumber(get(startedAnswer, 'runtime', 'pid'));
     await met.meet(game);
     const announced: unknown = JSON.parse(readFileSync(join(runtime, `runtime-${game}.json`), 'utf8'));
@@ -621,7 +582,6 @@ export async function testAGameNoNoteNamesIsStoppedByItsNumber(): Promise<void> 
       undefined,
       `a game this server started names no editor: ${JSON.stringify(announced)}`,
     );
-    // Copied without the markers an install writes, so the game can say only that it cannot say.
     assert.equal(get(announced, 'addon_version'), '', JSON.stringify(announced));
     assert.equal(get(announced, 'addon_digest'), '', JSON.stringify(announced));
     const serverPid = first.child.pid;
@@ -654,9 +614,6 @@ export async function testAGameNoNoteNamesIsStoppedByItsNumber(): Promise<void> 
     );
     assert.ok(isAlive(stranger), 'and left alone');
 
-    // Announced for this project under the bystander's number, which is what a game that went and
-    // had its number taken leaves behind until a sweep notices: the announcement says it is ours
-    // and only the process can say it is not.
     writeFileSync(
       join(runtime, `runtime-${stranger}.json`),
       JSON.stringify({
@@ -707,11 +664,6 @@ export async function testAGameNoNoteNamesIsStoppedByItsNumber(): Promise<void> 
   }
 }
 
-/**
- * A server of one project, with no editor connected, reaches the games of another project a call
- * names. A stop without a number names it, a start says the game was already running, and the number
- * with the project ends it.
- */
 export async function testAStopByNumberReachesAnotherProjectsGameWithNoEditor(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -724,7 +676,6 @@ export async function testAStopByNumberReachesAnotherProjectsGameWithNoEditor():
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-other-number-'));
   const own = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-other-number-own-'));
   const runtime = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-other-number-runtime-'));
-  // Each project's game is up at once.
   const shared = {
     GODOT_PATH: godotPath,
     GDHARNESS_RUNTIME_DIR: runtime,
@@ -824,11 +775,6 @@ export async function testAStopByNumberReachesAnotherProjectsGameWithNoEditor():
   }
 }
 
-/**
- * A stop by the number of this project's own game that names another project says the number is
- * this project's game and the call names another one. Checked with no editor, with an editor of
- * this project and with one and no project of the server's own.
- */
 export async function testAStopByNumberNamingAnotherProjectSaysWhoseGameItIs(): Promise<void> {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-number-names-'));
   const projectOf = (name: string): string => {

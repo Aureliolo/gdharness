@@ -3,12 +3,7 @@ extends RefCounted
 
 const GdhRead = preload("reading.gd")
 
-# The suffix walk matches whole names in every visible directory. The extension walk skips
-# dot entries, including .import sidecars that would answer for their resource. Both stop at
-# a `.gdignore` and at a nested project.godot, as the engine imports nothing under either.
 
-
-# A uid:// path resolves through the cache an import writes, so a miss is a gone file or no import.
 static func missing_reason(path: String) -> String:
 	if path.begins_with("uid://"):
 		var id: int = ResourceUID.text_to_id(path)
@@ -28,10 +23,7 @@ static func missing_reason(path: String) -> String:
 	return "" if FileAccess.file_exists(path) else path + " does not exist"
 
 
-## Files of the same name come first, as a misspelt extension has no file of its own extension to be
-## near.
 func with_nearest_files(said: String, path: String) -> String:
-	# Word by word, since res://brain.gd is inside res://brain.gdd.
 	var named: Array[String] = []
 	for word: String in said.replace("\n", " ").replace(",", " ").replace(";", " ").split(
 		" ", false
@@ -56,7 +48,6 @@ func with_nearest_files(said: String, path: String) -> String:
 	if extension.is_empty():
 		return said
 	var files: Array[String] = find_files_with_extensions("res://", [extension])
-	# Sorted, as the filesystem's order differs between platforms.
 	files.sort()
 	if files.is_empty():
 		return "%s. The project holds no .%s file." % [said, extension]
@@ -84,7 +75,6 @@ func with_nearest_files(said: String, path: String) -> String:
 static func _namesakes(path: String) -> Array[String]:
 	var found: Array[String] = []
 	var folder: String = path.get_base_dir()
-	# Opened rather than checked then listed, so a folder removed in between prints nothing.
 	var at: DirAccess = DirAccess.open(folder)
 	if at == null:
 		return found
@@ -101,19 +91,14 @@ func is_stepped_over(path: String) -> bool:
 	return FileAccess.file_exists(path + ".gdignore")
 
 
-# Asked of directories below the start only, as the start res:// holds a project.godot too.
 func holds_a_project(path: String) -> bool:
 	return FileAccess.file_exists(path + "project.godot")
 
 
-# The engine loads an addon gdharness installed, but nobody on the project wrote it, so counts step
-# over it.
 func is_installed_by_gdharness(path: String) -> bool:
 	return FileAccess.file_exists(path + ".gdharness-version")
 
 
-# An addon gdharness installed is walked into when [param with_ours] is set, for a caller rebuilding
-# what the engine lists.
 func find_files(path: String, extension: String, with_ours: bool = false) -> Array[String]:
 	var files: Array[String] = []
 	if is_stepped_over(path) or (not with_ours and is_installed_by_gdharness(path)):
@@ -123,7 +108,6 @@ func find_files(path: String, extension: String, with_ours: bool = false) -> Arr
 	var at: DirAccess = DirAccess.open(path)
 	if at == null:
 		return files
-	# Folders then files, each in DirAccess order, so a walk answers in one order on every platform.
 	for folder: String in at.get_directories():
 		var inner: String = path + folder + "/"
 		if not folder.begins_with(".") and not holds_a_project(inner):

@@ -30,10 +30,6 @@ import { delay } from '../support/regression/waiting.js';
 import { reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * A run imports what changed on disk since its last import before it starts, and names it. Held to
- * agree with status both ways. A rewrite byte for byte is current, as the editor judges it.
- */
 export async function testARunImportsWhatChangedFirst(): Promise<void> {
   const godotPath = resolveGodotPath();
   const gdunit = process.env['GDUNIT4_PATH'];
@@ -52,14 +48,11 @@ export async function testARunImportsWhatChangedFirst(): Promise<void> {
     );
     writeFileSync(join(project, 'main.tscn'), '[gd_scene format=3]\n\n[node name="Main" type="Node"]\n');
     writeFileSync(join(project, 'picture.png'), solidPng(40, 160, 40));
-    // Walked past by both: never imported, and never counted as behind.
     mkdirSync(join(project, 'ignored'));
     writeFileSync(join(project, 'ignored', '.gdignore'), '');
     writeFileSync(join(project, 'ignored', 'raw.png'), solidPng(1, 2, 3));
     mkdirSync(join(project, '.hidden'));
     writeFileSync(join(project, '.hidden', 'raw.png'), solidPng(1, 2, 3));
-    // An import that fails: behind only once its source changes, since importing the same bytes
-    // again fails again.
     writeFileSync(join(project, 'broken.png'), 'not an image');
     cpSync(gdunit, join(project, 'addons', 'gdUnit4'), { recursive: true });
     mkdirSync(join(project, 'test'));
@@ -112,8 +105,6 @@ export async function testARunImportsWhatChangedFirst(): Promise<void> {
         flagged,
         'the check and status name the same files, for the same reasons',
       );
-      // An addon's own files are counted rather than named: a first run after gdUnit4 was copied in
-      // named every one of its two hundred scripts.
       writeFileSync(join(project, 'addons', 'gdUnit4', 'probe_icon.png'), solidPng(40, 160, 40));
       writeFileSync(join(project, 'addons', 'gdUnit4', 'probe_extra.gd'), 'extends RefCounted\n');
 
@@ -133,12 +124,10 @@ export async function testARunImportsWhatChangedFirst(): Promise<void> {
         [{ gdUnit4: 1 }, { gdUnit4: 1 }, undefined],
         `and counted the addon's picture and script by addon: ${JSON.stringify(checked)}`,
       );
-      // An engine's import pass takes seconds, and a reading of none would say the time was not taken.
       assert.ok(
         Number(get(checked, 'importTookMs')) > 0,
         `and says how long the import took: ${JSON.stringify(checked)}`,
       );
-      // The import retries the failed one too, as project_import reimport does, and says it stayed.
       assert.deepEqual(
         asArray(get(checked, 'notImportedFirst', 0, 'paths')),
         ['res://broken.png'],
@@ -155,7 +144,6 @@ export async function testARunImportsWhatChangedFirst(): Promise<void> {
       writeFileSync(join(project, 'picture.png'), same);
       assert.deepEqual(staleImports(project), [], 'a rewrite byte for byte is current');
 
-      // The failed one mended, alone, which is the change that lets its import succeed.
       writeFileSync(join(project, 'broken.png'), solidPng(160, 40, 160));
       const mended = await answer('editor_run', { op: 'check' });
       assert.deepEqual(
@@ -165,8 +153,6 @@ export async function testARunImportsWhatChangedFirst(): Promise<void> {
       );
       assert.equal(get(mended, 'notImportedFirst'), undefined, JSON.stringify(mended));
 
-      // Translations, which the engine imports from a CSV as it does a picture, and alone: anything
-      // else changed would start the import pass that takes the CSV in with it.
       writeFileSync(join(project, 'lines.csv'), 'keys,en\nHELLO,Hello\n');
       const translated = await answer('project_test', { path: 'res://test' });
       assert.deepEqual(
@@ -176,7 +162,6 @@ export async function testARunImportsWhatChangedFirst(): Promise<void> {
       );
 
       writeFileSync(join(project, 'picture.png'), solidPng(160, 160, 40));
-      // A suite with no .uid yet, which the import gives it, as the editor's scan would.
       writeFileSync(
         join(project, 'test', 'second_test.gd'),
         'extends GdUnitTestSuite\n\n\nfunc test_true() -> void:\n\tassert_bool(true).is_true()\n',
@@ -196,9 +181,6 @@ export async function testARunImportsWhatChangedFirst(): Promise<void> {
       assert.equal(get(tested, 'uidsMissing'), undefined, JSON.stringify(tested));
       assert.deepEqual(await behindByStatus(), [], 'and status reads it current after the test run');
 
-      // Issue #1361: the sidecar changed and the source did not, first as setting an option does,
-      // then as a tool writes one for the engine to import from, with no output named, in a
-      // checkout without the editor's cache, where the record of the last import still matches.
       const sidecar = join(project, 'picture.png.import');
       const sidecarShapes = [
         {
@@ -250,7 +232,6 @@ export async function testARunImportsWhatChangedFirst(): Promise<void> {
         assert.deepEqual(staleImports(project), [], `and it reads current after: ${reason}`);
       }
 
-      // Asked for directly, the reimport writes the same sidecars, and names them as the run does.
       writeFileSync(join(project, 'picture.png'), solidPng(40, 160, 160));
       writeFileSync(join(project, 'helper.gd'), 'extends Node\n');
       const reimported = await answer('project_import', { op: 'reimport' });
@@ -266,11 +247,6 @@ export async function testARunImportsWhatChangedFirst(): Promise<void> {
   }
 }
 
-/**
- * Each reason a source's import is behind it, read off the files with no engine. Current, kept,
- * skipped and failed-on-unchanged-bytes are not behind. Dot names, `.gdignore` folders and addons
- * gdharness installed are not walked.
- */
 export function testStaleImportsNameEachReason(): void {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-stale-reasons-'));
   try {
@@ -321,7 +297,6 @@ export function testStaleImportsNameEachReason(): void {
     rmSync(project, { recursive: true, force: true });
   }
 
-  // A sidecar changed after the editor read it, by the hash the editor's cache keeps of it.
   const edited = mkdtempSync(join(tmpdir(), 'gdharness-stale-sidecar-'));
   try {
     writeImported(edited, 'a.png', 'A');
@@ -346,7 +321,6 @@ export function testStaleImportsNameEachReason(): void {
     rmSync(edited, { recursive: true, force: true });
   }
 
-  // What an import wrote into the project itself, apart from what it kept under .godot.
   const wrote = mkdtempSync(join(tmpdir(), 'gdharness-imported-into-'));
   try {
     writeFileSync(
@@ -365,11 +339,6 @@ export function testStaleImportsNameEachReason(): void {
   }
 }
 
-/**
- * A source rewritten at the same size, with its modification time put back, is read again: the
- * hash kept for a file is kept by the change time too, which only a write moves. On a volume that
- * stamps whole seconds a second write inside the step leaves the modification time as it was.
- */
 export async function testASourceRewrittenInTheSameClockStepIsSeen(): Promise<void> {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-stale-clock-'));
   try {
@@ -396,10 +365,6 @@ export async function testASourceRewrittenInTheSameClockStepIsSeen(): Promise<vo
   }
 }
 
-/**
- * The walk finds what the engine's walk finds: a source whose sidecar the file system opens under
- * another spelling has one, and a folder behind a link is walked, a link back up the tree once.
- */
 export function testStaleImportsWalkLinksAndSpellingsAsTheFileSystemDoes(): void {
   const root = mkdtempSync(join(tmpdir(), 'gdharness-stale-walk-'));
   try {
@@ -438,11 +403,6 @@ export function testStaleImportsWalkLinksAndSpellingsAsTheFileSystemDoes(): void
   }
 }
 
-/**
- * A project other than the server's own runs the engine its own harness config names, and the answer
- * names it. An empty file named as the engine is refused naming the config and the file, while the
- * server's own project naming it is still run on the server's engine.
- */
 export async function testAnotherCheckoutRunsTheEngineItsConfigNames(): Promise<void> {
   const godotPath = resolveGodotPath();
   const gdunit = process.env['GDUNIT4_PATH'];
@@ -553,10 +513,6 @@ export async function testAnotherCheckoutRunsTheEngineItsConfigNames(): Promise<
   }
 }
 
-/**
- * project_import uid answers the uid a resource holds and the file it was read from, for each place
- * the engine keeps one. Each answer is compared with that file's text, so a made-up uid fails.
- */
 export async function testTheUidOfAResourceIsWhatItsFileHolds(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -611,10 +567,6 @@ export async function testTheUidOfAResourceIsWhatItsFileHolds(): Promise<void> {
   }
 }
 
-/**
- * project_import reimport reimports without an editor. Each case is one the pass skips on its own:
- * a failed import since fixed, and a current resource forced. The output's time is read before and after.
- */
 export async function testAReimportReimportsThroughTheEngine(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -652,7 +604,6 @@ export async function testAReimportReimportsThroughTheEngine(): Promise<void> {
         return join(project, path);
       };
 
-      // Nothing imported yet: the pass imports what it has never seen, and says what failed.
       const first = await call({ op: 'reimport' });
       assert.equal(get(first, 'via'), 'engine', JSON.stringify(first));
       assert.deepEqual(asArray(get(first, 'reimported')), ['res://good.png'], JSON.stringify(first));
@@ -662,7 +613,6 @@ export async function testAReimportReimportsThroughTheEngine(): Promise<void> {
         `the image that is not one should be reported failed: ${JSON.stringify(first)}`,
       );
 
-      // Fixed, which the editor never retries on its own.
       writeFileSync(join(project, 'broken.png'), solidPng(160, 40, 40));
       const fixed = await call({ op: 'reimport' });
       assert.deepEqual(
@@ -671,7 +621,6 @@ export async function testAReimportReimportsThroughTheEngine(): Promise<void> {
         `a failed import whose source was fixed should be reimported: ${JSON.stringify(fixed)}`,
       );
       assert.deepEqual(asArray(get(fixed, 'notReimported')), [], JSON.stringify(fixed));
-      // Said empty rather than left out, so a project with none reads as looked at.
       assert.deepEqual(get(fixed, 'missingSource'), [], JSON.stringify(fixed));
 
       const nothing = await call({ op: 'reimport' });
@@ -679,8 +628,6 @@ export async function testAReimportReimportsThroughTheEngine(): Promise<void> {
       assert.match(String(get(nothing, 'note')), /Nothing needed reimporting/, JSON.stringify(nothing));
       assert.deepEqual(get(nothing, 'missingSource'), [], JSON.stringify(nothing));
 
-      // A sidecar whose source is gone is named when nothing needs reimporting too, which was the
-      // one answer that left it off.
       writeFileSync(join(project, 'gone.png.import'), '[remap]\n\nimporter="texture"\n');
       try {
         const orphaned = await call({ op: 'reimport' });
@@ -694,11 +641,8 @@ export async function testAReimportReimportsThroughTheEngine(): Promise<void> {
         rmSync(join(project, 'gone.png.import'), { force: true });
       }
 
-      // Current, with and then without the cache.
       await assertAForcedReimportOfACurrentResourceRewritesItsOutput(project, call, outputOf('good.png'));
 
-      // Two new files and one asked for: the engine's pass imports both, so the answer names the
-      // other, which the next reimport of it answered as current with nothing to show what had.
       writeFileSync(join(project, 'hero.png'), solidPng(40, 40, 160));
       writeFileSync(join(project, 'villain.png'), solidPng(160, 160, 40));
       const one = await call({ op: 'reimport', resourcePath: 'hero.png' });
@@ -706,16 +650,12 @@ export async function testAReimportReimportsThroughTheEngine(): Promise<void> {
       assert.deepEqual(get(one, 'alsoImported'), ['res://villain.png'], JSON.stringify(one));
       const villain = await call({ op: 'status', resourcePath: 'villain.png' });
       assert.equal(get(villain, 'resources', 0, 'status'), 'up_to_date', JSON.stringify(villain));
-      // With nothing else behind, nothing is named beside it.
       writeFileSync(join(project, 'lone.png'), solidPng(90, 90, 90));
       const alone = await call({ op: 'reimport', resourcePath: 'lone.png' });
       assert.deepEqual(asArray(get(alone, 'reimported')), ['res://lone.png'], JSON.stringify(alone));
       assert.equal(get(alone, 'alsoImported'), undefined, JSON.stringify(alone));
-      // A texture's import goes under .godot, so nothing is named as written into the project.
       assert.equal(get(one, 'wroteInProject'), undefined, JSON.stringify(one));
 
-      // A translation's import writes one file per language beside its CSV (probe 186), which
-      // version control sees and the translations setting has to name.
       writeFileSync(join(project, 'strings.csv'), 'keys,en,de\nGREETING,Hello,Hallo\n');
       const translated = await call({ op: 'reimport', resourcePath: 'strings.csv' });
       assert.deepEqual(
@@ -732,7 +672,6 @@ export async function testAReimportReimportsThroughTheEngine(): Promise<void> {
         assert.ok(existsSync(join(project, made)), `and ${made} is there`);
       }
 
-      // An option, applied by the reimport that follows it.
       const set = await call({
         op: 'set_options',
         resourcePath: 'good.png',
@@ -744,7 +683,6 @@ export async function testAReimportReimportsThroughTheEngine(): Promise<void> {
       assert.match(kept, /^compress\/mode=1$/m, `the import should keep the option it was given:\n${kept}`);
       const current = await call({ op: 'status', resourcePath: 'good.png' });
       assert.equal(get(current, 'resources', 0, 'status'), 'up_to_date', JSON.stringify(current));
-      // The same value again changes nothing, and was answered as updated and reimported.
       const again = await call({
         op: 'set_options',
         resourcePath: 'good.png',
@@ -761,9 +699,6 @@ export async function testAReimportReimportsThroughTheEngine(): Promise<void> {
       );
       assert.equal(readFileSync(join(project, 'good.png.import'), 'utf8'), kept);
 
-      // A name the importer has no option for is said to be one, after the reimport that left it
-      // out: a probe gave a texture `filter`, was told it was updated, and the texture filtered as
-      // before. The option beside it that is real is said to have been applied, which it was.
       const unknownOption = await server.request(
         'tools/call',
         {
@@ -787,8 +722,6 @@ export async function testAReimportReimportsThroughTheEngine(): Promise<void> {
       const after = readFileSync(join(project, 'good.png.import'), 'utf8');
       assert.match(after, /^compress\/mode=0$/m, `the real option was applied:\n${after}`);
       assert.doesNotMatch(after, /^filter=/m, `and the import file holds no filter:\n${after}`);
-      // With no reimport there is nothing to judge it by, and a probe's misspelt option was
-      // answered as written like the real one beside it.
       const unjudged = await call({
         op: 'set_options',
         resourcePath: 'good.png',
@@ -806,8 +739,6 @@ export async function testAReimportReimportsThroughTheEngine(): Promise<void> {
         JSON.stringify(unjudged),
       );
 
-      // importer is no option: written under params, it changed nothing and was called updated.
-      // The importer argument switches it, as the Import dock's Import As does.
       const said = async (args: Record<string, unknown>): Promise<string> =>
         textOf(
           await server.request(
@@ -848,8 +779,6 @@ export async function testAReimportReimportsThroughTheEngine(): Promise<void> {
         /^compress\/mode=/m,
         `the texture's options went with it:\n${sidecar()}`,
       );
-      // From another importer than the default, the refusal names both: the one the engine fell
-      // back to and the one the file is back on.
       const fellBack = await said({ op: 'set_options', resourcePath: 'good.png', importer: 'nonsense' });
       assert.match(
         fellBack,
@@ -870,7 +799,6 @@ export async function testAReimportReimportsThroughTheEngine(): Promise<void> {
         timeout: 120_000,
       });
       assert.match(loaded.stdout, /^Image$/m, `${loaded.stdout}\n${loaded.stderr}`);
-      // The switch cleared the options, so the file held none to have been anything.
       const back = await call({
         op: 'set_options',
         resourcePath: 'good.png',
@@ -879,8 +807,6 @@ export async function testAReimportReimportsThroughTheEngine(): Promise<void> {
       });
       assert.deepEqual(get(back, 'changed'), { 'compress/mode': { now: 1 } }, JSON.stringify(back));
 
-      // A font's fallbacks hold fonts. Written as the path given, the import could not convert it,
-      // printed an error and made a font with none, while the answer called the option updated.
       writeFileSync(join(project, 'glyphs.png'), solidPng(200, 200, 200));
       writeFileSync(join(project, 'plain.tres'), '[gd_resource type="SystemFont" format=3]\n\n[resource]\n');
       await call({ op: 'reimport', resourcePath: 'glyphs.png' });
@@ -922,8 +848,6 @@ export async function testAReimportReimportsThroughTheEngine(): Promise<void> {
       });
       assert.match(fell.stdout, /^SystemFont$/m, `${fell.stdout}\n${fell.stderr}`);
 
-      // A scene is loaded as it is and never imported. Asked for by name, it ran a pass and came
-      // back as not reimported, which reads as its import failing.
       writeFileSync(join(project, 'main.tscn'), '[gd_scene format=3]\n\n[node name="Main" type="Node"]\n');
       const scene = await server.request(
         'tools/call',
@@ -946,7 +870,6 @@ export async function testAReimportReimportsThroughTheEngine(): Promise<void> {
   }
 }
 
-/** A current resource reimported with force rewrites its output, with the filesystem cache there and then removed. */
 async function assertAForcedReimportOfACurrentResourceRewritesItsOutput(
   project: string,
   call: (args: Record<string, unknown>) => Promise<unknown>,

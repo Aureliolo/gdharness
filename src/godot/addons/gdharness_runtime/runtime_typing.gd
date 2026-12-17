@@ -1,13 +1,10 @@
 extends RefCounted
-## What reaches the running game the way a keyboard reaches it: text typed into the field that has
-## the focus, and an item chosen out of a menu the way a keyboard chooses one.
 
 const GdhMenus = preload("runtime_menus.gd")
 const GdhRead = preload("reading.gd")
 const GdhTargets = preload("runtime_targets.gd")
 const GdhValues = preload("runtime_values.gd")
 const GdhWords = preload("runtime_words.gd")
-## The two characters a field reads as keys rather than as text.
 const NEWLINE: int = 10
 const TAB: int = 9
 
@@ -18,9 +15,6 @@ func _init(host: Node) -> void:
 	_host = host
 
 
-## Types [param text] wherever the focus is, one key event per character. A newline and a tab go
-## as keys, which is how a field reads them. [code]replace[/code] selects all first. The answer
-## reads the field back.
 func inject_text(params: Dictionary) -> Dictionary:
 	var text: String = str(params.get("text", ""))
 	var over: bool = GdhRead.as_bool(params.get("replace", false))
@@ -35,16 +29,12 @@ func inject_text(params: Dictionary) -> Dictionary:
 	if not shut.is_empty():
 		return { "type": "error", "message": shut }
 
-	# Read before the keys: a field that swaps its panel out on Enter has left the tree by the end,
-	# and a node out of the tree has no path. Null is a game reading keys with nothing focused.
 	var into: Variant = null
 	if focused != null:
 		into = str(focused.get_path())
 
 	var before: Dictionary = field_before(focused)
 	var replaced: bool = over and _select_everything(focused)
-	# Emptying a field types no characters. The selection is standing, so the key a player presses
-	# over one clears it.
 	if replaced and text.is_empty():
 		_press(viewport, _held_down(KEY_DELETE))
 	for index: int in text.length():
@@ -64,8 +54,6 @@ func inject_text(params: Dictionary) -> Dictionary:
 	}
 	if ended_editing(focused, before):
 		answer["editing_ended"] = true
-	# A control drawing its own field takes characters in its gui_input, so typing at one is not
-	# refused, but a focused button answered that the text went into it.
 	if into != null and before.is_empty():
 		answer["note"] = (
 			(
@@ -79,8 +67,6 @@ func inject_text(params: Dictionary) -> Dictionary:
 	return answer
 
 
-## What [param focused] says and whether it is being edited, read before keys go in. A [TextEdit]
-## has no editing state and counts as always edited.
 static func field_before(focused: Control) -> Dictionary:
 	var field: LineEdit = focused as LineEdit
 	if field != null:
@@ -91,9 +77,8 @@ static func field_before(focused: Control) -> Dictionary:
 	return {}
 
 
-## Whether [param focused], read as [param before], stopped being edited, as a [LineEdit] does on
-## submit: it keeps the focus and drops every later key. [param focused] is a Variant because a key
-## can free it, and a Control-typed parameter refuses a freed object.
+# focused is a Variant because a key can free it, and a Control-typed parameter refuses
+# a freed object.
 static func ended_editing(focused: Variant, before: Dictionary) -> bool:
 	var was: bool = before.get("editing", false)
 	if not was or not is_instance_valid(focused):
@@ -103,9 +88,6 @@ static func ended_editing(focused: Variant, before: Dictionary) -> bool:
 	return field != null and not field.is_editing()
 
 
-## [param said] with what a key did to [param focused], read before as [param before]: typed_into
-## and holds where its text changed, editing_ended where it stopped being edited. A Variant for the
-## reason [method ended_editing] gives.
 static func field_noted(said: Dictionary, focused: Variant, before: Dictionary) -> Dictionary:
 	if before.is_empty() or not is_instance_valid(focused):
 		return said
@@ -121,9 +103,6 @@ static func field_noted(said: Dictionary, focused: Variant, before: Dictionary) 
 	return said
 
 
-## The control keys pushed into [param viewport] go to: its focus, or that of the embedded window
-## holding the focus, followed down. The game's viewport keeps the control it had focused when a
-## dialog took the focus, and keys pushed at it go on to the dialog.
 static func focus_owner(viewport: Viewport) -> Control:
 	var at: Viewport = viewport
 	var deeper: bool = true
@@ -137,9 +116,6 @@ static func focus_owner(viewport: Viewport) -> Control:
 	return at.gui_get_focus_owner()
 
 
-## Selects everything in [param focused] so the next character writes over it. Done through the
-## control rather than Ctrl+A, which is Cmd+A on macOS and an [InputMap] action a project can
-## unbind.
 static func _select_everything(focused: Control) -> bool:
 	var field: LineEdit = focused as LineEdit
 	if field != null:
@@ -152,9 +128,6 @@ static func _select_everything(focused: Control) -> bool:
 	return true
 
 
-## What the field says now, or null where the focus is no field. A spin box rewrites its text from
-## the number it parsed, so this says whether what was typed became what the field means. A secret
-## field answers with its mask.
 static func _what_it_holds(focused: Control) -> Variant:
 	var field: LineEdit = focused as LineEdit
 	if field != null:
@@ -165,9 +138,6 @@ static func _what_it_holds(focused: Control) -> Variant:
 	return box.text
 
 
-## Why nothing typed would reach [param focused], or "". A read-only field takes no characters.
-## A focused [LineEdit] can also be shut until a click opens it, and drops every key. [TextEdit]
-## has no such state.
 static func _shut_to_typing(focused: Control) -> String:
 	var field: LineEdit = focused as LineEdit
 	var box: TextEdit = focused as TextEdit
@@ -216,9 +186,6 @@ static func _typed(glyph: int) -> InputEventKey:
 	return event
 
 
-## Chooses an item out of a menu by what it says or its index. Its items are drawn, so a click
-## cannot reach one: the item takes the focus and `ui_accept` presses it, which needs no geometry.
-## [param path] may be the menu or the button in front of it, since the menu's name is generated.
 func choose(params: Dictionary) -> Dictionary:
 	var node_path: String = str(params.get("path", ""))
 	if node_path.is_empty():
@@ -249,9 +216,7 @@ func choose(params: Dictionary) -> Dictionary:
 			),
 		}
 
-	# A button a player cannot use is refused, as a click refuses one: the engine opens the menu of
-	# a
-	# disabled or hidden OptionButton when asked to.
+	# The engine opens the menu of a disabled or hidden OptionButton when asked to.
 	var holder: BaseButton = node as BaseButton
 	if holder != null and holder.disabled:
 		return {
@@ -267,8 +232,6 @@ func choose(params: Dictionary) -> Dictionary:
 			),
 		}
 
-	# Opened before the item is looked up, since a game fills a menu as it opens (about_to_popup).
-	# An OptionButton opens its own and a bare PopupMenu is popped where it sits.
 	var opened: bool = GdhMenus.open_the_menu(node, menu)
 	await _host.get_tree().process_frame
 
@@ -300,8 +263,6 @@ func choose(params: Dictionary) -> Dictionary:
 		await _shut(menu, opened)
 		return { "type": "error", "message": refused }
 
-	# Read before the press, which can take the menu away: a game rebuilding its settings screen on
-	# item_selected frees the button and its menu inside the pick.
 	var answer: Dictionary = {
 		"type": "chosen",
 		"path": node_path,
@@ -311,15 +272,13 @@ func choose(params: Dictionary) -> Dictionary:
 		"opened": opened,
 		"menu": str(menu.get_path()),
 	}
-	# Heard rather than assumed: an item pressed is the only evidence the menu took it.
 	var fired: Array[int] = []
 	var hear: Callable = func(at: int) -> void: fired.append(at)
 	var _listening: int = menu.index_pressed.connect(hear)
 	menu.scroll_to_item(index)
 	menu.set_focused_item(index)
-	# Through Input, as a keyboard reaches an open menu: a popup is a Window that takes the focus,
-	# and
-	# an event pushed straight at the menu did nothing.
+	# Pushed through Input: a popup is a Window that takes the focus, and an event pushed
+	# straight at the menu did nothing.
 	Input.parse_input_event(_accept(true))
 	await _host.get_tree().process_frame
 	Input.parse_input_event(_accept(false))
@@ -342,9 +301,6 @@ func choose(params: Dictionary) -> Dictionary:
 		}
 
 	answer["control_afterwards"] = GdhValues.afterwards(node)
-	# What the button in front of the menu reads now. A button the pick took away has nothing to
-	# read,
-	# and that it went is the answer.
 	if answer["control_afterwards"] == "in_tree" and node is OptionButton:
 		var chooser: OptionButton = node
 		answer["selected"] = chooser.get_selected()
@@ -352,9 +308,7 @@ func choose(params: Dictionary) -> Dictionary:
 	return answer
 
 
-## Shuts a menu this call opened and lets the frame pass in which the engine finishes shutting it.
-## A choice asked for in the frame a refusal shut the menu found it half shut. [param menu] is a
-## Variant because the press can free it.
+# menu is a Variant because the press can free it.
 func _shut(menu: Variant, opened: bool) -> void:
 	if not opened or not is_instance_valid(menu):
 		return
@@ -381,8 +335,6 @@ static func _not_a_choice(node_path: String, menu: PopupMenu, index: int) -> Str
 	return ""
 
 
-## The press or release of `ui_accept`, which [PopupMenu] takes its focused item on. The action
-## rather than Enter, which a project can unbind.
 static func _accept(pressed: bool) -> InputEventAction:
 	var event: InputEventAction = InputEventAction.new()
 	event.action = "ui_accept"

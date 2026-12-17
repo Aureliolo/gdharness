@@ -1,11 +1,4 @@
 #!/usr/bin/env bun
-/**
- * The skill gdharness writes into a project.
- *
- * Two things have to hold. It has to satisfy the Agent Skills format, because a skill whose
- * frontmatter is wrong is one every harness silently ignores. And it has to land where the
- * harnesses actually being set up will look, which for three of them is not the shared directory.
- */
 
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -30,11 +23,6 @@ function project(): string {
   return mkdtempSync(join(tmpdir(), 'gdharness-skill-'));
 }
 
-/**
- * The frontmatter's top-level text fields, parsed as the YAML the format says it is. A reader
- * splitting each line at its first colon passed a description holding a colon, which a YAML parser
- * refuses.
- */
 function frontmatter(text: string): Record<string, string> {
   assert.ok(text.startsWith('---\n'), 'the file opens with frontmatter');
   const end = text.indexOf('\n---\n', 4);
@@ -64,14 +52,9 @@ function testTheSkillMeetsTheFormat(): void {
   );
   assert.match(description, /\bUse\b/, 'and it says when to use the skill, not only what it does');
 
-  // Progressive disclosure only pays if the entry file stays small: it is loaded whole on any task
-  // that matches, while the references are read when they are needed.
   const lines = skill.split('\n').length;
   assert.ok(lines < 500, `SKILL.md is ${lines} lines, and the format asks for under 500`);
 
-  // A blank line between two bullets ends the list and starts another, which reads as two
-  // unrelated lists to anything that renders markdown. One got in here by editing around a
-  // bullet, and it is invisible in the source.
   const rows = skill.split('\n');
   for (const [index, line] of rows.entries()) {
     if (line.trim() !== '' || !rows[index - 1]?.startsWith('- ') || !rows[index + 1]?.startsWith('- ')) {
@@ -80,8 +63,6 @@ function testTheSkillMeetsTheFormat(): void {
     assert.fail(`a blank line splits the list at line ${index + 1}: ${rows[index - 1]}`);
   }
 
-  // The project directory is the one you are standing in, so a command here should not carry a
-  // placeholder for it.
   assert.doesNotMatch(skill, /<project>/, 'no command in the skill should ask for a path to fill in');
 }
 
@@ -91,17 +72,12 @@ function testTheReferenceIsTheServersOwnToolList(): void {
   for (const tool of TOOL_SPECS) {
     assert.ok(reference.includes(`## ${tool.name}`), `${tool.name} is in the reference`);
   }
-  // What the description a client is sent leaves out for room, the reference carries whole, under
-  // a heading of the tool's own.
   for (const tool of TOOL_SPECS) {
     assert.ok(
       reference.includes(`### ${tool.name} answer\n\n${withoutSharedParagraphs(tool.answer)}\n`),
       `${tool.name}'s answer is in the reference`,
     );
   }
-  // A paragraph several tools share is written once, under its own heading, which names every tool
-  // it applies to. Counted whole, so a copy left behind in one tool's text fails as surely as a
-  // missing one.
   for (const { heading, text, detail } of SHARED_PARAGRAPHS) {
     assert.equal(
       reference.split(text).length - 1,
@@ -125,10 +101,6 @@ function testTheReferenceIsTheServersOwnToolList(): void {
   );
 }
 
-/**
- * The shared directory always, and a harness's own only when it needs one. Claude Code, Kiro and
- * Cline do not read `.agents/skills`, so a skill written only there would never be seen by them.
- */
 function testItLandsWhereTheChosenHarnessesLook(): void {
   const root = project();
   try {
@@ -152,7 +124,6 @@ function testItLandsWhereTheChosenHarnessesLook(): void {
       'so the shared directory is the whole answer',
     );
 
-    // Unless this project already keeps skills there, which is where its author will look.
     mkdirSync(join(root, cursor.skills.dir), { recursive: true });
     assert.deepEqual(skillDirectories([cursor], root, existsSync), [
       shared,
@@ -174,7 +145,6 @@ function testEveryHarnessThatNeedsItsOwnDirectoryHasOne(): void {
   }
 }
 
-/** A reference left over from an older version describes a server nobody is running. */
 function testRewritingLeavesNothingStaleBehind(): void {
   const root = project();
   try {
@@ -197,10 +167,6 @@ function testRewritingLeavesNothingStaleBehind(): void {
   }
 }
 
-/**
- * Uninstalling has to leave the project as it found it. The shared directory is one gdharness
- * creates, so its husk goes too. A harness's own directory is that harness's, and stays.
- */
 function testRemovingTakesOurDirectoriesAndNobodyElses(): void {
   const root = project();
   try {
@@ -228,7 +194,6 @@ function testRemovingTakesOurDirectoriesAndNobodyElses(): void {
   }
 }
 
-/** A skills directory holding somebody else's skill is not ours to tidy away. */
 function testAnotherSkillBesideOursSurvives(): void {
   const root = project();
   try {

@@ -1,6 +1,5 @@
 @tool
 extends Node
-## Resource files, shaders and themes, written through the open editor.
 
 const GdhFileReads = preload("../file_reads.gd")
 const GdhHeadlessCheck = preload("../headless_check.gd")
@@ -12,7 +11,6 @@ const GdhSceneFile = preload("../scene_file.gd")
 const GdhSceneUids = preload("../scene_uids.gd")
 const GdhSerialisation = preload("../serialisation.gd")
 const GdhUnset = preload("../unset_values.gd")
-# The minimal shader of a type: its declaration and the one function the engine calls for it.
 const SHADER_EMPTY: String = """shader_type %s;
 
 void %s() {
@@ -46,8 +44,6 @@ func _ensure_res_path(path: String) -> String:
 	return "res://" + path
 
 
-## Brings the editor up to date with a resource file written under it. The cached copy is reloaded
-## in place, since open scenes hold it and the next edit through it would save the old values.
 func _written(path: String) -> void:
 	if ResourceLoader.has_cached(path):
 		var _replaced: Resource = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_REPLACE)
@@ -55,7 +51,6 @@ func _written(path: String) -> void:
 		GdhSceneFile.scan_later()
 
 
-## Why a tool that creates [param path] must not write there, or "".
 func _taken(path: String, op: String, remedy: String = "Change it with op=modify") -> String:
 	if not FileAccess.file_exists(path):
 		return ""
@@ -80,9 +75,6 @@ func _parse_properties_dict(raw: Variant) -> Dictionary:
 	return {}
 
 
-## The theme on disk at this path, or null. Read past the cache, since the caller saves it and the
-## cached copy may hold an earlier call's edit. A miss is null, not a blank Theme, which would
-## invent a resource.
 func _load_theme(theme_path: String) -> Theme:
 	if not ResourceLoader.exists(theme_path, "Theme"):
 		return null
@@ -94,9 +86,6 @@ func _load_theme(theme_path: String) -> Theme:
 	return null
 
 
-## Saves [param resource] to [param path] and reads it back, answering "" when each of [param names]
-## loads as held, or why not, restoring [param previous] on a mismatch. Values the script changes on
-## load go under loadsAs in [param answer], those left out at their default under notStored.
 func _save_checked(
 	resource: Resource,
 	path: String,
@@ -134,8 +123,6 @@ func _save_checked(
 			var given: Variant = _properties.read_at(resource, property)
 			if GdhSame.same(read, given):
 				continue
-			# The file holds it and the resource's own script set it again on load, as it will
-			# wherever the file loads.
 			if resource.get_script() != null and _file_gives(resource, saved, property, given):
 				loads_as[property] = _values.serialize_value(read)
 				continue
@@ -159,8 +146,6 @@ func _save_checked(
 	return ""
 
 
-## Into [param into], the path of each property given inside [param value], at [param prefix], such
-## as "items/0/stack". Only paths reaching a resource built into the file name a property of one.
 static func _given_inside(prefix: String, value: Variant, into: Array) -> void:
 	if value is Dictionary:
 		var fields: Dictionary = value
@@ -176,9 +161,6 @@ static func _given_inside(prefix: String, value: Variant, into: Array) -> void:
 			_given_inside("%s/%d" % [prefix, at], elements[at], into)
 
 
-## Whether [param entries], the lines of [param resource]'s section, give [param property] [param
-## value], as a line or by omitting a default. A value naming a resource of the file is left
-## unmatched, since its text reads as nothing.
 static func _file_gives(
 	resource: Resource, entries: Dictionary, property: String, value: Variant
 ) -> bool:
@@ -189,8 +171,6 @@ static func _file_gives(
 	return GdhSame.same(str_to_var(str(entries[property])), value)
 
 
-## Puts under loadsAs in [param answer] each given value the file holds and the script of [param
-## resource] changes on load.
 static func _note_loads_as(
 	answer: Dictionary, resource: Resource, path: String, loads_as: Dictionary
 ) -> void:
@@ -218,9 +198,6 @@ static func _note_loads_as(
 		)
 
 
-## Notes under notStored in [param answer] each of [param names] that is a stored property of [param
-## resource] or a built-in resource it reaches, and that the saved [param text] does not set: it
-## holds its default, so the saver leaves it out.
 static func _note_not_stored(
 	answer: Dictionary, resource: Resource, names: Array, text: String
 ) -> void:
@@ -251,9 +228,6 @@ static func _note_not_stored(
 	)
 
 
-## Outside the editor, puts back in the file just saved what a non-tool script changed and the call
-## did not ask for. [param carried] is what each embedded id named before the save. See
-## [GdhHeadlessCheck].
 func _unkept_headless(
 	resource: Resource, path: String, names: Array, previous: Variant, carried: Dictionary
 ) -> String:
@@ -299,7 +273,6 @@ func _unkept_headless(
 	)
 
 
-## Why [param resource_type] is no class resource_edit can create a resource of, or "".
 static func _class_refusal(resource_type: String) -> String:
 	if not ClassDB.class_exists(resource_type):
 		return (
@@ -314,8 +287,6 @@ static func _class_refusal(resource_type: String) -> String:
 	return ""
 
 
-## Puts the script at [param script_path] on [param resource] when there is one, answering "" or why
-## it cannot.
 func _attach_script(resource: Resource, resource_type: String, script_path: String) -> String:
 	if script_path == "":
 		return ""
@@ -334,8 +305,6 @@ func _attach_script(resource: Resource, resource_type: String, script_path: Stri
 	return ""
 
 
-## Why the engine cannot save [param resource] at [param res_path], or "". The engine names the
-## extensions it can save, and any other fails with only "File unrecognized".
 static func _extension_refusal(
 	resource: Resource, resource_type: String, res_path: String
 ) -> String:
@@ -398,8 +367,6 @@ func create_resource(args: Dictionary) -> Dictionary:
 	var folder: String = GdhSceneFile.make_folder_for(res_path)
 	if not folder.is_empty():
 		return { "ok": false, "error": folder }
-	# As a read names it: the engine class under resourceType and the script's class beside it, so a
-	# create answers what it made as a read of the same file does.
 	var answer: Dictionary = { "ok": true, "resourcePath": res_path, "resourceType": resource_type }
 	var scripted: Variant = resource.get_script()
 	if scripted is Script:
@@ -438,12 +405,9 @@ func modify_resource(args: Dictionary) -> Dictionary:
 			),
 		}
 
-	# Past the cache, so a refusal leaves the copy open scenes hold as it was.
 	var resource: Resource = ResourceLoader.load(res_path, "", ResourceLoader.CACHE_MODE_IGNORE)
 	if resource == null:
 		return { "ok": false, "error": "%s did not load as a resource." % res_path }
-	# A scene's own properties are its packed bundle, so a property named for a scene is one of its
-	# nodes'.
 	if resource is PackedScene:
 		return {
 			"ok": false,
@@ -494,8 +458,6 @@ func modify_resource(args: Dictionary) -> Dictionary:
 	return answer
 
 
-## Takes each of [param paths] on [param resource], saved at [param path], back to its default with
-## no line of the file setting it, or answers why not with nothing taken back.
 func _unset_on(
 	resource: Resource, path: String, paths: Array[String], given: Dictionary
 ) -> String:
@@ -516,9 +478,6 @@ func _unset_on(
 	return ""
 
 
-## Each line of the main resource the save changed or dropped that the call did not ask for, as
-## {property, was, saved} in the file's text. The engine saves only what it loaded, so a line it
-## does not load, such as a renamed uniform's parameter, goes with the first save.
 func _also_saved(
 	resource: Resource, path: String, names: Array, previous: Variant, answer: Dictionary
 ) -> Array[Dictionary]:
@@ -551,8 +510,6 @@ func _also_saved(
 	return noted
 
 
-## Moves to setByScript each property alsoChanged in [param answer] whose value the saved [param
-## resource] no longer holds: its script put it back.
 func _note_put_back(answer: Dictionary, resource: Resource, path: String) -> void:
 	var noted: Dictionary = answer.get("alsoChanged", {})
 	var restored: Array = []
@@ -564,9 +521,6 @@ func _note_put_back(answer: Dictionary, resource: Resource, path: String) -> voi
 	GdhHeadlessCheck.move_script_set(answer, restored, path)
 
 
-## Why [param resource], saved at [param path], cannot hold what [param names] were given, or "": a
-## resource cannot hold the file it is saved as. Godot saves the reference as null with only a log
-## warning.
 func _holding_itself(resource: Resource, path: String, names: Array) -> String:
 	for key: Variant in names:
 		var property: String = str(key)
@@ -584,8 +538,6 @@ func _holding_itself(resource: Resource, path: String, names: Array) -> String:
 	return ""
 
 
-## What [param resource] holds at each property or path in [param asked], once the save has been
-## checked against it.
 func _held(resource: Resource, asked: Array) -> Dictionary:
 	var held: Dictionary = {}
 	for key: Variant in asked:
@@ -593,12 +545,10 @@ func _held(resource: Resource, asked: Array) -> Dictionary:
 	return held
 
 
-## What a resource file holds, read as a headless engine reads it with no editor connected.
 func read_resource(args: Dictionary) -> Dictionary:
 	var res_path: String = _ensure_res_path(str(args.get("resourcePath", "")))
 	if res_path == "res://":
 		return { "ok": false, "error": "resourcePath is required" }
-	# The server takes a resource kept inside a file apart, so the boundary judges the file alone.
 	var inner: String = str(args.get("subResource", ""))
 	if not inner.is_empty():
 		res_path += "::" + inner
@@ -674,8 +624,6 @@ func set_theme_color(args: Dictionary) -> Dictionary:
 	if theme == null:
 		return { "ok": false, "error": "No Theme at %s. Create one there first." % theme_path }
 
-	# Read as a property write reads a colour, html code included, so a value scene_node takes for a
-	# modulate is taken for a theme colour too.
 	var parsed: Array = _properties.colour_from(args.get("color", {}), "color")
 	if not parsed[0]:
 		return { "ok": false, "error": parsed[1] }
@@ -774,8 +722,6 @@ func set_theme_font_size(args: Dictionary) -> Dictionary:
 	)
 
 
-## Takes one item, such as `"colors/font_color"`, or with none every item of a theme type, out of a
-## Theme. A type is any name, so a misspelt one is written as given, and this is the way back.
 func remove_theme_item(args: Dictionary) -> Dictionary:
 	var theme_path: String = _ensure_res_path(str(args.get("resourcePath", "")))
 	var control_type: String = str(args.get("controlType", ""))
@@ -799,7 +745,6 @@ func remove_theme_item(args: Dictionary) -> Dictionary:
 				theme.clear_theme_item(kind as Theme.DataType, called, control_type)
 	var base: String = theme.get_type_variation_base(control_type)
 	if item.is_empty():
-		# A variation's base is stored apart from its items and would outlive them in the file.
 		if not base.is_empty():
 			removed.append("%s/base_type" % control_type)
 		theme.remove_type(control_type)
@@ -825,9 +770,6 @@ func remove_theme_item(args: Dictionary) -> Dictionary:
 	}
 
 
-## [param answer] with a note when its controlType is a class the engine's theme styles and [param
-## item] is no item of [param kind] it gives. Any name is an item, so a misspelt one is saved and
-## draws nothing.
 func _noting_item(answer: Dictionary, kind: Theme.DataType, item: String) -> Dictionary:
 	var type: String = str(answer.get("controlType", ""))
 	var engine_theme: Theme = ThemeDB.get_default_theme()
@@ -852,9 +794,6 @@ func _noting_item(answer: Dictionary, kind: Theme.DataType, item: String) -> Dic
 	return answer
 
 
-## [param answer] with a note when its controlType names no class a theme styles. Any name is a
-## theme type, so a non-class is a type variation, which styles only a control naming it as its
-## theme_type_variation.
 func _noting_variation(answer: Dictionary) -> Dictionary:
 	var type: String = str(answer.get("controlType", ""))
 	if (
@@ -869,8 +808,6 @@ func _noting_variation(answer: Dictionary) -> Dictionary:
 		)
 		% [type, type]
 	)
-	# A variation is any name, so a misspelt class is written all the same, and the nearest classes
-	# tell a caller which was meant.
 	var themed: PackedStringArray = []
 	for known: String in ClassDB.get_class_list():
 		if ClassDB.is_parent_class(known, "Control") or ClassDB.is_parent_class(known, "Window"):

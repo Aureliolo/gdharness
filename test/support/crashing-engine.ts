@@ -3,13 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CompiledHelper } from '../../src/compiled-helper.js';
 
-/** The first line Godot prints, as the stand-in prints it. */
 export const ENGINE_BANNER_LINE = 'Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org';
 
-/**
- * C# rather than a Bun program, since Bun keeps only the low byte of an exit code and the status of
- * the race is a whole one. The one start it makes passes `CreateNoWindow`.
- */
 const SOURCE = `using System;
 using System.Diagnostics;
 using System.IO;
@@ -112,13 +107,8 @@ public static class CrashingEngine {
 }
 `;
 
-/** The source the check of hidden starts reads. */
 export const CRASHING_ENGINE_SOURCE = SOURCE;
 
-/**
- * The POSIX stand-in for a start that crashes after the real engine ran. Exit statuses there are one
- * byte, so GDH_CRASH_STATUS is a number below 256.
- */
 const POSIX_SOURCE = `#!/bin/sh
 case " $* " in
   *"$GDH_CRASH_WHEN"*)
@@ -132,11 +122,6 @@ esac
 exec "$GDH_REAL_ENGINE" "$@"
 `;
 
-/**
- * A stand-in whose first start matching GDH_CRASH_WHEN runs the real engine at GDH_REAL_ENGINE to its
- * end and then exits with GDH_CRASH_STATUS, whichever platform this is. Every other start is the real
- * engine's. On Windows it is the compiled stand-in, which also needs GDH_CRASH_AFTER_REAL set.
- */
 export async function crashingAfterTheRealEngine(): Promise<string> {
   if (process.platform === 'win32') {
     return await crashingEngine();
@@ -152,10 +137,6 @@ export async function crashingAfterTheRealEngine(): Promise<string> {
 
 let built: string | null = null;
 
-/**
- * A stand-in engine driven by GDH_* variables: GDH_CRASH_WHEN picks the start that crashes with
- * GDH_CRASH_STATUS, GDH_CRASH_MARKER logs every start. The other GDH_* names are read in the code.
- */
 export async function crashingEngine(): Promise<string> {
   if (built !== null) {
     return built;
@@ -170,7 +151,7 @@ export async function crashingEngine(): Promise<string> {
     try {
       rmSync(directory, { recursive: true, force: true });
     } catch {
-      // A stand-in still running holds its file, so the folder is left for the temp sweep.
+      // left for the temp sweep
     }
   });
   built = helper.assembly(directory);

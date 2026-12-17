@@ -9,10 +9,6 @@ const WINDOWS_CLASSES = new Map<number, string>([
   [constants.priority.PRIORITY_HIGHEST, 'realtime'],
 ]);
 
-/**
- * [param value], a priority as Node reads it, named as the platform names it: a class such as
- * `normal` on Windows, `nice 0` elsewhere.
- */
 export function priorityNamed(value: number, platform: NodeJS.Platform = process.platform): string {
   return platform === 'win32'
     ? (WINDOWS_CLASSES.get(value) ?? `priority ${String(value)}`)

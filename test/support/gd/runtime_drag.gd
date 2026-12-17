@@ -1,7 +1,4 @@
 extends SceneTree
-## A drag in one call, read off a node as a hand's would be: press, one motion a frame with the
-## button held, release last, the relatives adding up to the stroke. Every check reads the events
-## the game got, since the answer's count says only what was sent.
 
 const GdhInputCommands = preload("res://addons/gdharness_runtime/runtime_input.gd")
 const GdhValues = preload("res://addons/gdharness_runtime/runtime_values.gd")
@@ -76,7 +73,6 @@ func _check_a_stroke_through_a_point(input: GdhInputCommands, stroke: Stroke) ->
 		_fail("a stroke through a point ends at its end: %s %s" % [stroke.last, stroke.travelled])
 	if answer.get("relative_total", []) != [10.0, 10.0]:
 		_fail("the answer adds up the relatives it sent: %s" % JSON.stringify(answer))
-	# Fractions, where working the end out along the stroke lands a rounding short.
 	stroke.clear()
 	var _fine: Dictionary = await input.inject_mouse_drag(
 		{ "x": 0.1, "y": 0.7, "via": [[0.2, 0.3]], "toX": 0.3, "toY": 0.9, "frames": 3 }

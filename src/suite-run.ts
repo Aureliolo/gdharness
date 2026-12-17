@@ -1,9 +1,3 @@
-/**
- * `gdharness test`: a project's gdUnit4 suites over several engines, judged on everything they
- * printed rather than on exit codes. Games run their suites one way through it. docs/test-runs.md
- * describes it for the games, the slot scheme included.
- */
-
 import {
   copyFileSync,
   existsSync,
@@ -119,7 +113,6 @@ import {
 } from './suite-plan.js';
 import { getLocalVersion } from './version.js';
 
-/** The order `--order` runs suites in within an engine. A number is the shuffle seed. */
 export type RunOrder = 'reversed' | 'named' | number;
 
 interface TestOptions {
@@ -130,7 +123,6 @@ interface TestOptions {
   readonly slotCount: number | null;
   readonly silenceSeconds: number;
   readonly deadlineSeconds: number | null;
-  /** Gigabytes of private memory past which an engine is ended, or null for no limit. */
   readonly memoryBudgetGb: number | null;
   readonly godotPath: string | null;
   readonly cores: number | null;
@@ -140,19 +132,15 @@ interface TestOptions {
   readonly wholeTree: boolean;
   readonly reachAlso: readonly string[];
   readonly importFirst: boolean;
-  /** `reversed`, as `named`, or shuffled by the seed. The windowed engine runs first. */
   readonly order: RunOrder | null;
   readonly printOutput: boolean;
   readonly verbose: boolean;
   readonly engineArgs: readonly string[];
-  /** Seconds a case may take before its engine's log is kept even in a passing run. */
   readonly keepSlowerThanSeconds: number | null;
   readonly resultFile: string | null;
-  /** A gate keeping a record of its runs alone names its file, so hand runs never skew how it deals. */
   readonly timesFile: string | null;
 }
 
-/** A run's result as `--result` writes it, for a gate that acts on more than the exit code. */
 export interface RunResult {
   readonly passed: boolean;
   readonly seconds: number;
@@ -170,7 +158,6 @@ export interface RunResult {
     readonly lane: number;
     readonly startedAfter: number;
     readonly seconds: number;
-    /** Null when it never opened a session or ran in an engine started for an earlier share. */
     readonly startSeconds: number | null;
     readonly compiledSeconds: number | null;
     readonly dealt: number;
@@ -178,16 +165,12 @@ export interface RunResult {
     readonly windowed: boolean;
     readonly suites: readonly string[];
     readonly log: string | null;
-    /** The most private memory the engine was sampled holding, or null when it was never read. */
     readonly peakBytes: number | null;
-    /** The suite the engine was running as it held {@link peakBytes}. */
     readonly peakSuite: string | null;
   }[];
   readonly logs: string | null;
-  /** Each case slower than `--keep-slower-than`, slowest first. Its engine's log is kept in a passing run too. */
   readonly slowCases?: readonly SlowCase[] | undefined;
   readonly enginesAsked: number;
-  /** How many of its lanes' slots were free as it began. Fewer than the lanes is a shared run. */
   readonly slotsFree: number;
   readonly dealing: readonly string[];
 }
@@ -198,12 +181,10 @@ export interface SlowCase {
   readonly seconds: number;
   readonly engine: number;
   readonly slot: number | null;
-  /** A Windows priority class such as `normal`, or `nice 0` elsewhere. Null when it ended before it was read. */
   readonly priority: string | null;
   readonly log: string;
 }
 
-/** Written beside the kept suite times by every run, whatever --result says, so a gate keeping no output can read it. */
 const LAST_RUN_FILE = 'last-run.json';
 
 const COMPILED_FILE = 'compiled-together.json';
@@ -220,11 +201,6 @@ interface ResultTargets {
 const SLOWEST_NAMED = 5;
 const SILENCE_TIMES_TAKEN = 4;
 
-/**
- * How long an engine may print nothing while in [param running], at least [param floorSeconds]:
- * four times the case's last time (the row's for a row), or the suite's time outside its cases. Read
- * from what is running, so one long suite does not leave its neighbours hanging that long.
- */
 export function silenceWhile(
   running: RunPrinted['running'],
   times: SuiteTimes,
@@ -265,10 +241,6 @@ const VALUED = new Set([
 ]);
 const ENGINE_ARG = '--engine-arg';
 
-/**
- * [param given] as the engine flags every engine starts with, judged by project_test's engineArgs
- * rules. A window may be shared by shards, so a movie is never written.
- */
 function engineFlagsNamed(given: readonly string[] | undefined): readonly string[] {
   const flags = given ?? [];
   const refusal = engineFlagsRefusal(flags, {
@@ -285,7 +257,6 @@ function engineFlagsNamed(given: readonly string[] | undefined): readonly string
   return flags;
 }
 
-/** Told when --fixed-fps meets a headless engine: the flag stops frames following the clock and a headless engine has no refresh. */
 function racingSaid(engineArgs: readonly string[], plans: readonly EnginePlan[]): readonly string[] {
   if (!engineArgs.includes('--fixed-fps') || plans.every((plan) => plan.windowed)) {
     return [];
@@ -303,7 +274,6 @@ interface SortedArguments {
   readonly positional: readonly string[];
 }
 
-/** The value of the option at [param at]. Only `--engine-arg` may take a value beginning with `--`, such as --time-scale. */
 function valueAfter(args: readonly string[], at: number): string {
   const value = args[at + 1];
   if (value === undefined || value === '' || (value.startsWith('--') && args[at] !== ENGINE_ARG)) {
@@ -539,7 +509,6 @@ export function ordered(units: readonly Unit[], order: RunOrder, selected: reado
     return sorted.toReversed();
   }
   if (order === 'named') {
-    // A suite comes where the first entry naming it stands, the suites of one folder by path.
     const rank = (suite: string): number =>
       selected.findIndex((entry) => {
         const path = /^(.+\.gd):[^/]*$/.exec(entry)?.[1] ?? entry;
@@ -547,7 +516,6 @@ export function ordered(units: readonly Unit[], order: RunOrder, selected: reado
       });
     return sorted.toSorted((a, b) => rank(a.suite) - rank(b.suite));
   }
-  // mulberry32, so a seed names the same order on every machine and every run.
   let state = order >>> 0;
   const next = (): number => {
     state = (state + 0x6d2b79f5) >>> 0;
@@ -575,7 +543,6 @@ interface EngineRan {
   readonly log: string;
   readonly began: number;
   readonly seconds: number;
-  /** True for a share an engine started for an earlier share ran, which paid no engine start. */
   readonly handedOn: boolean;
   readonly reached: string;
   readonly slot: number | null;
@@ -588,11 +555,6 @@ function slotOf(lock: string): number | null {
   return number === undefined ? null : Number(number);
 }
 
-/**
- * Where a run's logs are read once it is over. Engines write them inside the project, since gdUnit4
- * takes its reports folder as a `res://` path. A worktree's failed run is also copied beside the
- * main checkout. A passing run keeps only logs past `--keep-slower-than`, marked {@link SLOW_RUN_MARK}.
- */
 export class RunLogs {
   readonly directory: string;
   private readonly kept: string | null;
@@ -610,7 +572,6 @@ export class RunLogs {
     return this.kept === null ? path : join(this.kept, relative(this.directory, path));
   }
 
-  /** Copies the logs beside the main checkout when they go there: each engine's own, not its user folder. Only [param only] when given. */
   keep(only?: ReadonlySet<string>): void {
     if (this.kept === null) {
       return;
@@ -628,7 +589,6 @@ export class RunLogs {
     }
   }
 
-  /** Keeps the logs in [param only], removes the rest and marks the run's directories as holding slow logs alone. */
   keepOnly(only: ReadonlySet<string>): void {
     this.keep(only);
     removeExcept(this.directory, withLaneFiles(only));
@@ -666,11 +626,9 @@ interface Launch extends EngineLaunch {
   readonly verbose: boolean;
   readonly engineArgs: readonly string[];
   readonly failsOnPushErrors: boolean;
-  /** Given each engine and share as it is judged. */
   readonly judged?: (engine: EngineRan) => void;
 }
 
-/** What `--whole-tree` prints: scripts whose reads make suites depend on every file, and how many suites reach each. */
 export function wholeTreeSaid(options: TestOptions): string[] {
   const scripts = new ProjectScripts(options.projectPath);
   const suites = selectedSuites(scripts, options).map((suite) => suite.path);
@@ -695,7 +653,6 @@ export async function runTestCommand(options: TestOptions, godotPath: string): P
   const state = join(home, '.godot', 'gdharness');
   const suites = selectedSuites(scripts, options);
   const uncollected = uncollectedSaid(scripts.uncollectedUnder(searchedRoots(options)));
-  // Whole, whatever the selection asked of them: the cases an engine is to leave out are the rest.
   const wholeSuites = suites.map((suite) => scripts.suite(suite.path) ?? suite);
   const declared: CasesBySuite = new Map(wholeSuites.map((suite) => [suite.path, suite.cases]));
   const { launch, interrupted } = openedRun(options, godotPath, scripts, state, startedAt);
@@ -737,7 +694,6 @@ interface RunContext {
   readonly launch: Launch;
 }
 
-/** Opens a run: sweeps old runs' folders, makes its own, takes the slots' directory and answers the launch and its interrupt handler. */
 function openedRun(
   options: TestOptions,
   godotPath: string,
@@ -805,7 +761,6 @@ async function runStages(context: RunContext): Promise<number> {
     readFileSync(shippedListedRunner(), 'utf8'),
     engineSaid(godotPath),
     ...reachedAlsoSaid(options.reachAlso),
-    // A pass holds for the flags its engine ran with, since a frame step or a speed decides it.
     ...(launch.engineArgs.length > 0 ? [`engine flags ${JSON.stringify(launch.engineArgs)}`] : []),
   ];
   const compileKept = options.changedOnly
@@ -816,7 +771,6 @@ async function runStages(context: RunContext): Promise<number> {
     return await nothingChanged(context, compileKept);
   }
   const deal = dealtRun(context, suites);
-  // Kept with the outcome, since a gate keeps a passing step's output nowhere.
   const dealing: string[] = [];
   const say = (line: string): void => {
     dealing.push(line);
@@ -834,13 +788,10 @@ async function runStages(context: RunContext): Promise<number> {
     },
     say,
   );
-  // The lanes hold what slots were free, so the check takes one only beside them.
   const handed = new HandedSlot();
   const compiling = compileUnlessUnchanged(launch, context.suites, compileKept, handed);
-  // Awaited after the suites. A run failing before then reports its own error, not this one too.
   compiling.catch(() => undefined);
   const recording = new SuiteInputs(loaded, always);
-  // A suite asked for in part keeps main's rule, since a pass of some cases says nothing of the rest.
   const inFull = new Set(
     context.suites
       .filter((suite) => (context.declared.get(suite.path) ?? []).every((func) => suite.cases.includes(func)))
@@ -1026,7 +977,6 @@ function dealtRun(context: RunContext, suites: readonly DeclaredSuite[]): Deal {
 function dealSaid(context: RunContext, suites: readonly DeclaredSuite[], deal: Deal): string {
   const { options, declared } = context;
   const { times, room, plans } = deal;
-  // Cut for the engines asked: held to fewer, the share grows and keeps whole what they would split.
   const asked = unitsOf(suites, times, splitPastFor(suites, times, options.engines));
   const how =
     options.order === null
@@ -1057,13 +1007,11 @@ function announceDeal(
     );
   }
   sayWhatWasCutUp(deal, say);
-  // Said beside the deal, so a suite past the split in one engine reads as asked for, not missed.
   const keptWhole = units.flatMap((unit) =>
     unit.cost > splitPast && !unit.windowed && suites.some((s) => s.path === unit.suite && s.together)
       ? [unit.suite]
       : [],
   );
-  // By the engines there was room for rather than those used: kept whole, it may need only one.
   if (options.order === null && room.engines > 1 && keptWhole.length > 0) {
     const one = keptWhole.length === 1;
     say(
@@ -1128,7 +1076,6 @@ export function takenLanes<P extends { readonly lane: number }>(
   const lanes = [...new Set(plans.map((plan) => plan.lane))].map((lane) =>
     plans.flatMap((plan, index) => (plan.lane === lane ? [{ plan, index }] : [])),
   );
-  // Taken only where free now. Suites are handed out a share at a time, since the kept times may overstate some suites and a fixed part would run on alone.
   const taken = slotsFreeNow(run.slots, lanes.length);
   const shared = !run.ordered && lanes.length > 1;
   if (shared && taken.length < lanes.length) {
@@ -1147,8 +1094,6 @@ async function ranEngines(
   keepShare: (engine: EngineRan) => void,
 ): Promise<EngineRan[]> {
   const { declared } = context;
-  // A gate's clock can end the run with a kill no handler sees, so each engine's times are kept as it ends.
-  // Every case counts as cut short until then, so rows another engine still runs keep their old times.
   const everyCase = new Set(
     context.wholeSuites.flatMap((suite) => suite.cases.map((func) => `${suite.path}:${func}`)),
   );
@@ -1215,12 +1160,10 @@ function timesWritten(
   );
 }
 
-/** What a run says when only [param free] of its [param lanes] lanes' slots were free, so engines are handed shares. */
 export function sharesSaid(free: number, lanes: number): string {
   return `${free === 0 ? 'None' : String(free)} of the ${String(lanes)} slots this run uses ${free === 1 ? 'was' : 'were'} free as it began, so its engines are handed the suites a share at a time as each starts, and an engine starts as each slot comes free.`;
 }
 
-/** What the announcing line says of the machine's room: nothing unless something [param held] kept [param lanes] below [param unheld]. */
 export function roomSaid(
   engines: number,
   lanes: number,
@@ -1244,11 +1187,6 @@ function readPassed(file: string): Record<string, KeptEntry> {
   }
 }
 
-/**
- * Keeps what one engine passed as it ends, so a run cut before its last engine ends still keeps the shares
- * that passed. A share that failed, went unrecorded or changed its inputs after [param began] keeps nothing,
- * and takes the suite's whole keeping with it. Answers whether written.
- */
 function recordShare(
   file: string,
   projectPath: string,
@@ -1269,7 +1207,6 @@ function recordShare(
     const failed = !passing.has(path) || reached.length === 0 || inputs.modifiedAfter(reached, began);
     const full = inFull.has(path);
     if (failed) {
-      // A suite asked for in part keeps main's rule: a failure drops its entry, and a pass says nothing of the rest.
       setKept(passed, path, full ? withoutShare(entry, handed) : undefined);
       continue;
     }
@@ -1285,10 +1222,6 @@ function recordShare(
   return writeKept(file, projectPath, passed);
 }
 
-/**
- * Drops the suites whose file is gone and those a failure across engines names, which no engine's own verdict
- * shows. Answers whether written.
- */
 function settlePassed(
   file: string,
   projectPath: string,
@@ -1339,22 +1272,16 @@ function writeKept(file: string, projectPath: string, passed: Record<string, Kep
   );
 }
 
-/** The problem of a run that could not write [param file], which still holds earlier passes, so a failed suite would be left out of a `--changed-only` run. */
 function unkeptSaid(file: string): string {
   return `what passed could not be written to ${file}, which still keeps a suite that failed here as passed for a --changed-only run`;
 }
 
-/** The engine at [param godotPath] as the build it is, past every link, so checkouts reaching one install through junctions key suites alike. */
 export function engineSaid(godotPath: string): string {
   const engine = realpathSync.native(godotPath);
   const stat = statSync(engine);
   return `${engine}\n${String(stat.size)}\n${String(stat.mtimeMs)}`;
 }
 
-/**
- * The files at [param paths] a run's suites depend on, keyed by content and never by location, since
- * checkouts sit at different depths. A file held shut by another process reads as a key no later run matches.
- */
 export function reachedAlsoSaid(paths: readonly string[]): string[] {
   const textOf = (file: string): string => {
     try {
@@ -1389,7 +1316,6 @@ interface Compiled {
 
 const COMPILE_CHECK = 'compiling every script together';
 
-/** The compile check's slot: one free as it asks, else the first a lane finishes, handed over so another run cannot take it. */
 export class HandedSlot {
   private wanted = true;
   private handOver: (lock: string) => void = () => undefined;
@@ -1417,10 +1343,6 @@ function doneWith(slots: Pick<EngineSlots, 'release'>, lock: string, handed: Han
   }
 }
 
-/**
- * Compiles [param suites] together beside every class of the game in an engine of its own, so the
- * suites' engines load only what their suites do. Beside a run it uses the slot [param handed] settles on.
- */
 async function compileCheck(
   launch: CheckLaunch,
   suites: readonly DeclaredSuite[],
@@ -1492,10 +1414,6 @@ function compiledPrint(
   return { inputs, read, print: inputs.printOf(read) };
 }
 
-/**
- * Compiles [param suites] together as [method compileCheck] does, unless [param kept] holds the print of the
- * same files from a clean compile: then no engine starts. Kept only when nothing it read changed meanwhile.
- */
 async function compileUnlessUnchanged(
   launch: CheckLaunch,
   suites: readonly DeclaredSuite[],
@@ -1558,7 +1476,6 @@ function printCompiled(compiled: Compiled, logs: RunLogs): void {
   console.log(`everything it printed: ${logs.named(compiled.log)}`);
 }
 
-/** Why the import engine failed, from its errors and warnings. Godot's import exits 0 whatever it printed. */
 export function importFault(printed: RunPrinted): string | null {
   const first = printed.errors[0];
   if (first === undefined) {
@@ -1573,11 +1490,6 @@ export function importFault(printed: RunPrinted): string | null {
   return `it printed ${counted}, the first ${first.warning ? 'warning' : 'error'} ${JSON.stringify(first.text)}`;
 }
 
-/**
- * Why no suite can run before the project is imported, or null. gdUnit4's runner extends only classes
- * the class cache names, and a project with no extension list fails every script using an extension
- * class. A file behind its import runs against the old import.
- */
 export function importNeeded(projectPath: string): string | null {
   const cached = cachedClasses(projectPath);
   if (cached === null) {
@@ -1602,7 +1514,6 @@ export function importNeeded(projectPath: string): string | null {
   return null;
 }
 
-/** Imports the project once before the suites in a slot of its own. Skipped when imports are current and the class cache lists every class. */
 async function importProject(launch: Launch, known = false): Promise<string | null> {
   if (!known && importNeeded(launch.projectPath) === null) {
     console.log('The import was skipped: every imported file and the class cache are current.');
@@ -1629,7 +1540,7 @@ async function importProject(launch: Launch, known = false): Promise<string | nu
     if (end !== null) {
       return `${end}, ${where}`;
     }
-    // Godot's import exits 0 whatever it printed. The whole log is read, since an outcome keeps the newest messages alone.
+    // Godot's import exits 0 whatever it printed, so the whole log is read.
     const printed = readRun(readLog(log));
     const wrongEngine =
       launch.godotVersion === null ? null : versionFault(printed.engineVersion, launch.godotVersion);
@@ -1646,7 +1557,6 @@ async function importProject(launch: Launch, known = false): Promise<string | nu
   }
 }
 
-/** The import pass's engine start: a crash stays an exit code or signal, and only an engine gdharness ended is a failure. */
 export function importStartOf(
   watched: (args: readonly string[]) => Promise<EngineEnd>,
   log: string,
@@ -1660,7 +1570,6 @@ export function importStartOf(
   };
 }
 
-/** The import pass in a suite run's slot. Every file found behind is marked for import, since the scan passes over a sidecar naming no output. */
 export function suiteImport(
   godotPath: string,
   projectPath: string,
@@ -1672,7 +1581,6 @@ export function suiteImport(
   });
 }
 
-/** What an import failed on, or null when the engine exited 0 itself. A signal-ended engine has no exit code. */
 export function importEnd(ended: EngineEnd): string | null {
   if (ended.ended !== null) {
     return ended.ended;
@@ -1683,7 +1591,6 @@ export function importEnd(ended: EngineEnd): string | null {
   return ended.code === 0 ? null : `the engine exited ${exitNamed(ended.code)}`;
 }
 
-/** Runs one lane's engines in a single slot, taken before the first and kept after the last so another run cannot slip in. */
 async function runLane(
   launch: Launch,
   lane: ReadonlyArray<{ readonly plan: EnginePlan; readonly index: number }>,
@@ -1703,11 +1610,8 @@ async function runLane(
   }
 }
 
-/** Some engines' cases run slower the longer the process has lived, so past this age one is retired once it has slowed. */
 const ENGINE_AGE_LIMIT_SECONDS = 300;
-/** How far past its best pace an old engine's last share must run for it to count as slowed. */
 const ENGINE_SLOWED_RATIO = 1.3;
-/** A share expected to take less than this is noise, so its pace is not counted. */
 const ENGINE_PACE_MIN_EXPECTED_SECONDS = 10;
 
 function kindOf(
@@ -1716,11 +1620,6 @@ function kindOf(
   return plan.windowed ? { accessible: plan.accessible } : 'headless';
 }
 
-/**
- * Runs [param units] over [param lanes] lanes handed shares (see [class Shares]), those in [param taken]
- * holding slots at once. A lane still waiting once every share is handed out stops waiting. An
- * engine finishing a share is handed the next through [param run]'s reuse, paying no engine start.
- */
 export async function runShares<
   T extends {
     readonly index: number;
@@ -1777,7 +1676,6 @@ export async function runShares<
     engines += 1;
     return { plan, index };
   };
-  // A case cut down since its times were kept leaves shares holding only rows it no longer has.
   const learned = (one: T): void => {
     const { plan, printed } = one;
     if (plan === undefined || printed?.suites === undefined || printed.leftOut === undefined) {
@@ -1803,7 +1701,6 @@ export async function runShares<
     const redealt: string[] = [];
     const bornAt = clock();
     const paces: number[] = [];
-    // Suite seconds as gdUnit4 printed them over the seconds the times record expected for the same suites.
     const paceOf = (ended: T): number | null => {
       const { plan, printed } = ended;
       const expected = plan === undefined ? null : shares.expected(plan);
@@ -1819,13 +1716,11 @@ export async function runShares<
       );
       return took / expected;
     };
-    // Null when nothing can be measured: then an old engine is retired as soon as it is old.
     const slowedBy = (ended: T): number | null => {
       const pace = paceOf(ended);
       if (pace !== null) {
         paces.push(pace);
       }
-      // A share that cannot be measured, such as a small one near the run's end, leaves the last measure standing.
       const last = paces.at(-1);
       const earlier = paces.slice(0, -1);
       if (last === undefined || earlier.length === 0) {
@@ -1834,7 +1729,6 @@ export async function runShares<
       const ratio = last / Math.min(...earlier);
       return Number.isFinite(ratio) ? ratio : null;
     };
-    // What each engine took to start sizes the shares after it. A share in an already started engine has no start.
     const noted = (one: T): void => {
       learned(one);
       const started = one.printed?.started?.seconds;
@@ -1865,7 +1759,6 @@ export async function runShares<
         return back;
       },
     };
-    // A windowed engine's display flags suit only windowed shares of its accessibility kind, so it ends once none is left.
     try {
       noted(await run(first.plan, first.index, lock, reuse));
     } finally {
@@ -2078,7 +1971,6 @@ async function runEngine(
   if (!foundNothingReused(running.share, last)) {
     return last;
   }
-  // Something an earlier share left in the engine hid this share's cases, so it runs again in an engine of its own.
   const kept = join(running.share.directory, 'found-nothing.log');
   renameSync(last.log, kept);
   return await runEngine(
@@ -2096,7 +1988,6 @@ export function foundNothingReused(
   share: Pick<ShareRun, 'from' | 'plan'>,
   judged: Pick<EngineRan, 'printed'>,
 ): boolean {
-  // A row left out shows the engine found its case: it was dealt only rows the case has lost since.
   return (
     share.from > 0 &&
     share.plan.suites.length > 0 &&
@@ -2125,14 +2016,11 @@ interface DrawnShare {
 }
 
 export interface ShareReuse<T> {
-  /** Takes the suites [param paths] of [param plan], which its engine never started, back into the deal, and answers those taken. */
   readonly unreached: (plan: EnginePlan, paths: readonly string[]) => readonly string[];
-  /** The share after [param ended], which the engine just finished, or null when none is left. */
   readonly next: (ended: T) => Promise<DrawnShare | null>;
   readonly done: (ran: T) => void;
 }
 
-/** Judges the share [param ended] closed and answers what the engine runs next, or null when no share follows. */
 async function handedOn(
   launch: Launch,
   reuse: ShareReuse<EngineRan>,
@@ -2167,7 +2055,6 @@ async function handedOn(
   return { args: shareArguments(drawn.plan, files) };
 }
 
-/** The result of [param share], read from [param log] up to byte [param to]. A share cut from a longer log has its lines written beside its files. */
 function judgedShare(
   launch: Launch,
   share: ShareRun,
@@ -2220,7 +2107,6 @@ function judgedShare(
   return ran;
 }
 
-/** The JUnit reports gdUnit4 wrote into [param reports] since [param known]. One that does not parse is left out. */
 function reportedBy(
   reports: string,
   known: ReadonlyMap<string, string>,
@@ -2258,11 +2144,6 @@ function reportFiles(reports: string): ReadonlyMap<string, string> {
 
 const REPORT_FILES_NAMED = 3;
 
-/**
- * What fails an engine that wrote a file into [param reports]. The runner turns off the HTML report
- * by marking its session hook, so a file there means the installed gdUnit4 no longer reads that
- * mark. Files in [param known], the JUnit reports, are not counted.
- */
 export function reportsFault(reports: string, known: ReadonlyMap<string, string> = new Map()): string | null {
   const files = [...reportFiles(reports)]
     .filter(([file, seen]) => known.get(file) !== seen)
@@ -2311,7 +2192,6 @@ function report(
   printOutput: boolean,
   targets: ResultTargets,
 ): number {
-  // Ahead of the verdict, so the last lines are still how the run went.
   if (printOutput) {
     printWhatEnginesPrinted(ran);
   }
@@ -2387,7 +2267,6 @@ function printFailedEngines(failed: readonly EngineRan[], logs: RunLogs): void {
     for (const fault of engine.verdict.faults) {
       console.log(`  ${fault}`);
     }
-    // At the top of the kept log, so the file says why on its own, even when the engine printed nothing.
     const verdict = [`gdharness: ${heading.slice(4)}`, ...engine.verdict.faults.map((fault) => `  ${fault}`)];
     prependTo(engine.log, `${verdict.join('\n')}\n---\n`);
     if (engine.verdict.shown.length > 0) {
@@ -2442,7 +2321,6 @@ function closedSuitesOf(ran: readonly EngineRan[]) {
     .toSorted((a, b) => b.seconds - a.seconds);
 }
 
-/** The cases of [param ran] past [param limit] seconds by gdUnit4's own time, slowest first. A line with no time reads as 0 s and is never slow. */
 export function slowCasesOf(
   ran: readonly Pick<EngineRan, 'index' | 'printed' | 'slot' | 'priority' | 'log'>[],
   limit: number,
@@ -2466,7 +2344,6 @@ export function slowCasesOf(
     .toSorted((a, b) => b.seconds - a.seconds);
 }
 
-/** [param seconds] in whole milliseconds, which gdUnit4 prints, so a case just past its limit never reads as at it. */
 export function slowTimeSaid(seconds: number): string {
   return seconds.toFixed(3);
 }
@@ -2541,7 +2418,6 @@ function engineRecordsOf(
   }));
 }
 
-/** One line naming the heaviest engine of [param ran], or null when no engine's memory was read. */
 export function peakSaid(ran: readonly Pick<EngineRan, 'index' | 'peak'>[]): string | null {
   let heaviest: { readonly index: number; readonly peak: EnginePeak } | null = null;
   for (const engine of ran) {
@@ -2581,10 +2457,6 @@ function writeEarlyResult(
   });
 }
 
-/**
- * How many engine processes [param ran] took. An engine can run several shares one after another, so the shares are
- * said beside the engines when more, and the most that ran at once when fewer than the engines.
- */
 export function acrossSaid(
   ran: ReadonlyArray<
     Pick<EngineRan, 'began' | 'seconds' | 'handedOn'> & { readonly plan: Pick<EnginePlan, 'windowed'> }
@@ -2625,7 +2497,6 @@ function writeResult(
   return files.filter((file) => !writeJson(file, result));
 }
 
-/** The exit code of a run that came to [param code]. A run that could not write its result files fails, since a reader would take the earlier result for this one. */
 function exitAfter(code: number, unwritten: readonly string[]): number {
   for (const file of unwritten) {
     console.log(

@@ -1,10 +1,3 @@
-/**
- * The changelog half of a release's notes, split by whether an entry reaches the reader's machine.
- *
- * The split is computed from the files each pull request touched, not from a title or label.
- * Dependency updates stay in. The version-bump pull request is dropped through `IS_THE_RELEASE_ITSELF`.
- */
-
 import { isRecord } from '../src/records.js';
 import { isNewer } from '../src/update-check.js';
 
@@ -12,20 +5,10 @@ function version(tag: string): string {
   return tag.startsWith('v') ? tag.slice(1) : tag;
 }
 
-/** Everything `package.json`'s `files` ships, plus what decides how the bundle is built. */
-const SHIPPED = [
-  'src/',
-  'package.json',
-  'README.md',
-  'LICENSE',
-  // Not shipped itself, but it is what assembles the thing that is.
-  'scripts/build-release.ts',
-];
+const SHIPPED = ['src/', 'package.json', 'README.md', 'LICENSE', 'scripts/build-release.ts'];
 
-/** The label `release-prepare.yml` puts on the pull request that only raises the version. */
 const IS_THE_RELEASE_ITSELF = 'release';
 
-/** Whether a change reaches somebody who installs this. One shipped file is enough. */
 export function shipsToUsers(files: readonly string[]): boolean {
   return files.some((file) =>
     SHIPPED.some((shipped) => (shipped.endsWith('/') ? file.startsWith(shipped) : file === shipped)),
@@ -73,11 +56,6 @@ export function pullRequestNumbers(subjects: readonly string[]): readonly number
   return [...seen];
 }
 
-/**
- * The commit in `history` whose subject is `subject`, newest first, so a release's own commit can
- * be found on a history rewritten under it. The tags up to 1.3.6 point into a history no later tag
- * descends from, and the rewrite kept every subject.
- */
 export function counterpart(
   subject: string,
   history: readonly { readonly sha: string; readonly message: string }[],
@@ -134,9 +112,6 @@ async function main(): Promise<void> {
     throw new Error('Usage: bun scripts/release-notes.ts <tag>, with GITHUB_REPOSITORY set.');
   }
 
-  // The releases list, since tags come back out of order. Take the newest release below this tag, not
-  // the newest that is not it: for an already published tag the latter compares against something
-  // newer, and the notes say nothing changed.
   const releases = list(await gh(`repos/${repository}/releases?per_page=30`), 'the releases');
   const previous = releases
     .map((release) => text(release, 'tag_name', 'a release'))

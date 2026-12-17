@@ -1,13 +1,9 @@
 extends RefCounted
-## Project settings read the same way headless and from the open editor, so the two cannot
-## disagree.
 
 const GdhRead = preload("reading.gd")
 const GdhSerialisation = preload("serialisation.gd")
 
 
-## One setting: whether the engine knows it, its value, whether that is its default, and feature
-## overrides.
 static func one(setting_path: String, values: GdhSerialisation) -> Dictionary:
 	var result: Dictionary = {
 		"setting_path": setting_path, "exists": ProjectSettings.has_setting(setting_path),
@@ -23,20 +19,15 @@ static func one(setting_path: String, values: GdhSerialisation) -> Dictionary:
 				"file": laid["file"], "value": values.serialize_value(laid["value"]),
 			}
 		result["value"] = values.serialize_value(value)
-		# A registered setting exists whether or not the project sets it. At its default
-		# project.godot has no line for it, since the engine drops such a key on save.
 		var default_value: Variant = ProjectSettings.property_get_revert(setting_path)
 		if default_value != null:
 			result["at_default"] = value == default_value
-			# Otherwise only an unset says the default, and an unset changes the file.
 			if value != default_value:
 				result["default_value"] = values.serialize_value(default_value)
 	else:
 		result["value"] = null
 		result["message"] = "Setting does not exist"
 
-	# An override exists only while project.godot sets it, else the build reads the base setting
-	# instead.
 	var base: String = override_base(setting_path)
 	if not base.is_empty():
 		result["override_of"] = base
@@ -44,7 +35,6 @@ static func one(setting_path: String, values: GdhSerialisation) -> Dictionary:
 			result["holds"] = values.serialize_value(ProjectSettings.get_setting(base))
 			result["message"] = overridden_by_none(setting_path, values)
 
-	# `name.windows` replaces the plain value on Windows and `name.editor` in the editor.
 	var overrides: Dictionary = overrides_of(setting_path, values)
 	if not overrides.is_empty():
 		result["overrides"] = overrides
@@ -52,8 +42,6 @@ static func one(setting_path: String, values: GdhSerialisation) -> Dictionary:
 	return result
 
 
-## Every setting starting with [param prefix], with its registered type, which a name hides: a
-## level in a family can be a bool, and 2 is as true as true.
 static func under(prefix: String, values: GdhSerialisation) -> Dictionary:
 	var found: Array[Dictionary] = []
 	var overrides: Array[Dictionary] = override_files()
@@ -75,8 +63,6 @@ static func under(prefix: String, values: GdhSerialisation) -> Dictionary:
 			described["overridden_in"] = {
 				"file": laid["file"], "value": values.serialize_value(laid["value"]),
 			}
-		# As a single get says it, so a family read tells project values from engine defaults
-		# ("input/" is ninety).
 		var default_value: Variant = ProjectSettings.property_get_revert(name)
 		if default_value != null:
 			described["at_default"] = value == default_value
@@ -85,16 +71,11 @@ static func under(prefix: String, values: GdhSerialisation) -> Dictionary:
 		var base: String = override_base(name)
 		if not base.is_empty():
 			described["override_of"] = base
-		# The engine's order: its own settings as registered, then the project's as project.godot
-		# lists them.
 		found.append(described)
 
 	return { "prefix": prefix, "count": found.size(), "settings": found }
 
 
-## The files a run lays over project.godot, in the engine's order, as {"file", "config"}:
-## res://override.cfg, then the file application/config/project_settings_override names. The
-## editor lays neither, so headless answers differ from the editor's.
 static func override_files() -> Array[Dictionary]:
 	var files: Array[Dictionary] = []
 	var named: String = str(
@@ -107,9 +88,6 @@ static func override_files() -> Array[Dictionary]:
 	return files
 
 
-## What the last of [param overrides] sets [param setting_path] to, as {"file", "value",
-## "project"}, project being project.godot's value or the default when it has no line. Empty when
-## none sets it.
 static func laid_over(setting_path: String, overrides: Array[Dictionary]) -> Dictionary:
 	var at: int = setting_path.find("/")
 	if at <= 0:
@@ -132,8 +110,6 @@ static func laid_over(setting_path: String, overrides: Array[Dictionary]) -> Dic
 	return {}
 
 
-## The type [param kind] names, with the element types of a typed array or dictionary as
-## project.godot writes it.
 static func type_named(kind: int, value: Variant) -> String:
 	if kind == TYPE_ARRAY and value is Array:
 		var list: Array = value
@@ -171,8 +147,6 @@ static func _held(builtin: int, named: StringName, script: Variant) -> String:
 	return str(named)
 
 
-## The setting [param setting_path] overrides for one feature, as `max_fps.mobile` does `max_fps`,
-## or "".
 static func override_base(setting_path: String) -> String:
 	var dot: int = setting_path.find(".", setting_path.rfind("/") + 1)
 	return "" if dot == -1 else setting_path.substr(0, dot)
@@ -189,8 +163,6 @@ static func overrides_of(setting_path: String, values: GdhSerialisation) -> Dict
 	return overrides
 
 
-## What a build with the feature of [param setting_path], which project.godot does not override,
-## reads instead.
 static func overridden_by_none(setting_path: String, values: GdhSerialisation) -> String:
 	var base: String = override_base(setting_path)
 	var feature: String = setting_path.substr(base.length() + 1)

@@ -1,7 +1,4 @@
 extends SceneTree
-## A click on a control only part of which is on screen: a button taller than the list has its
-## centre out of sight at every scroll, yet a player presses the part they see. Everything sits in
-## the 64 by 64 viewport a script run with no window has.
 
 const Checked = preload("checked.gd")
 const GdhInputCommands = preload("res://addons/gdharness_runtime/runtime_input.gd")
@@ -68,8 +65,6 @@ func _button(named: String, at: Vector2, parent: Node) -> Button:
 func _check_a_control_taller_than_its_scroll() -> void:
 	var scroll: ScrollContainer = ScrollContainer.new()
 	scroll.name = "Tall"
-	# Below the viewport's top edge, so a centre scrolled out of the list is still inside the
-	# viewport.
 	scroll.position = Vector2(0, 20)
 	scroll.size = Vector2(30, 20)
 	root.add_child(scroll)

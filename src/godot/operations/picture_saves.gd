@@ -1,16 +1,8 @@
 extends RefCounted
 
-# How a captured picture is sized and saved, for the game's captures and the editor's alike. The
-# build copies this file into each addon, which is installed as a directory and cannot preload out
-# of one.
-
-## Chosen so interface text and pixel art read in the JPEG as they do in the PNG, at a fifth of its
-## size.
 const JPEG_QUALITY: float = 0.8
 
 
-## The size a capture drawn at [param drawn] is scaled to, from the width and height asked for, 0
-## being not asked. One side alone keeps the picture's proportions.
 static func scaled_to(drawn: Vector2i, width: int, height: int) -> Vector2i:
 	if width > 0 and height > 0:
 		return Vector2i(width, height)
@@ -21,8 +13,6 @@ static func scaled_to(drawn: Vector2i, width: int, height: int) -> Vector2i:
 	return drawn
 
 
-## [param image] saved as a PNG at [param png_path], and as a JPEG beside it, which the server sends
-## instead when smaller. Not for a picture with transparency, which a JPEG would flatten.
 static func saved(image: Image, png_path: String) -> Dictionary:
 	var save_error: Error = image.save_png(png_path)
 	if save_error != OK:

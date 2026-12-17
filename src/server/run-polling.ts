@@ -1,5 +1,3 @@
-/** Polling a run until it is up or has exited. */
-
 import { setTimeout as delay } from 'node:timers/promises';
 import { alive } from '../alive.js';
 import type { GodotProcess } from '../godot-process.js';
@@ -9,18 +7,9 @@ import { editorPlayingState } from './editor-connection.js';
 import { exited, followTheRestart, playedSince, stillRunning } from './run-facts.js';
 import { announcedPidOf } from './run-identity.js';
 
-/**
- * How long after a play the editor may take to report the game playing. A restarted editor
- * answers "not playing" until its scan is over, so until it first says playing that word is the
- * play still on its way. After this its word stands.
- */
+// A restarted editor answers "not playing" until its scan is over.
 export const PLAY_STARTS_WITHIN_MS = 30_000;
 
-/**
- * Whether a run is still up, taking the editor's word for a run it plays, since such a run has no
- * handle and its record alone reads "still going" for a game that died in boot. [param editorSays]
- * and [param editorPlay] are null when the editor will not say, and [param now] dates the question.
- */
 export function runIsUp(
   run: GodotProcess | null,
   editorSays: boolean | null,
@@ -30,14 +19,13 @@ export function runIsUp(
   if (run?.throughEditor !== true) {
     return stillRunning(run);
   }
-  // Stopped here: the grace below would otherwise read the editor's "not playing" as a play on its way.
   if (typeof run.endedHere === 'string') {
     return false;
   }
   if (playedSince(run, editorPlay)) {
     return false;
   }
-  // A gone process settles it first: the editor went on reporting a game ended from outside for fifteen seconds.
+  // The editor can keep reporting an externally ended game as running for fifteen seconds.
   if (run.announcedPid !== undefined && !alive(run.announcedPid)) {
     return false;
   }
@@ -47,19 +35,13 @@ export function runIsUp(
   return editorSays ?? stillRunning(run);
 }
 
-/** Every answer about the run waits on this, so it is bounded. */
 const EXIT_REPORTED_WITHIN_MS = 2_000;
 
-/** One process listing, which a loaded Windows machine may take fifteen seconds for, plus PowerShell. */
+// One process listing can take fifteen seconds on a loaded Windows machine.
 const SUCCESSOR_SOUGHT_WITHIN_MS = 20_000;
 
 export const RUN_POLL_MS = 250;
 
-/**
- * Whether a run is still going: `runIsUp` with the editor asked when the operating system has not
- * settled it. Every answer comes through here so no two fields disagree. [param editorSays] is null
- * when the editor would not say.
- */
 export async function runStillGoing(
   server: GodotServer,
   run: GodotProcess,
@@ -86,7 +68,6 @@ export async function runStillGoing(
 
 async function spawnedRunStillGoing(run: GodotProcess): Promise<boolean> {
   const going = stillRunning(run);
-  // The keeper writes the exit a moment after the process has gone, and answering then leaves no code.
   if (
     !going &&
     run.pid !== null &&
@@ -100,7 +81,6 @@ async function spawnedRunStillGoing(run: GodotProcess): Promise<boolean> {
   return going || stillRunning(run);
 }
 
-/** The exit a run's keeper wrote, taken into [param run], waited for as long as an exit takes. False when never. */
 export async function untilTheExitIsRecorded(run: GodotProcess): Promise<boolean> {
   const asked = Date.now();
   let until = asked + EXIT_REPORTED_WITHIN_MS;

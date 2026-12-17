@@ -1,14 +1,4 @@
 #!/usr/bin/env bun
-/**
- * Reads and makes the git refs a release is built on.
- *
- * Asked through the REST API with retries, since one failed `gh api` call read as "absent" lets a 503
- * pass a taken tag as free. Only a 404 is absent. Creating a ref that already exists at the commit is fine.
- *
- * Usage:
- *   bun scripts/github-ref.ts state tags/v1.0.26            prints present or absent
- *   bun scripts/github-ref.ts create heads/release/v1.0.27 <sha>
- */
 
 import process from 'node:process';
 
@@ -24,7 +14,6 @@ export type Pause = (ms: number) => Promise<void>;
 const ATTEMPTS = 5;
 const FIRST_PAUSE_MS = 5_000;
 
-/** [param ask] until it answers with something other than a server error. The last failure is thrown. */
 async function answered(ask: () => Promise<Answer>, pause: Pause, doing: string): Promise<Answer> {
   let last = '';
   for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
@@ -75,7 +64,6 @@ export async function refState(
   throw new Error(`Reading ${ref} got HTTP ${answer.status}: ${JSON.stringify(answer.body)}`);
 }
 
-/** Makes [param ref] point at [param sha], or finds it already does. A ref at another commit is refused. */
 export async function createRef(
   ask: Ask,
   repository: string,
@@ -123,7 +111,7 @@ function askGitHub(token: string): Ask {
     try {
       parsed = JSON.parse(text);
     } catch {
-      // Kept as text: an error page from a proxy is still worth printing.
+      // Kept as text.
     }
     return { status: response.status, body: parsed };
   };

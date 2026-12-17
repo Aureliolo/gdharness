@@ -1,9 +1,3 @@
-/**
- * The agent harnesses gdharness can wire itself into, and how each spells a stdio server.
- * A table rather than an integration per harness. Every path and shape was read from the harness's own
- * documentation, since a guessed one fails silently. JSON, TOML and YAML are all written, never printed.
- */
-
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
@@ -32,10 +26,6 @@ export interface Launch {
   readonly env: Readonly<Record<string, string>>;
 }
 
-/**
- * Pinned, not `latest`: the server and the installed addons must match, and `editor_status` reports a
- * mismatch as `addonIsStale`.
- */
 export function launchFor(
   version: string,
   godotPath: string,
@@ -43,8 +33,6 @@ export function launchFor(
   runner: Runner = currentRunner(),
 ): Launch {
   const spawn = spawnFor(runner, version);
-  // The project too, so the server can announce its editor bridge inside it. Without it two open projects
-  // race for one port and the second editor gets no bridge.
   return {
     command: spawn.command,
     args: spawn.args,
@@ -52,10 +40,6 @@ export function launchFor(
   };
 }
 
-/**
- * The shape of one server entry. `plain` is what most took from Claude Desktop, `typed` names the transport
- * (VS Code and Factory), and opencode differs in every key.
- */
 export type Shape = 'plain' | 'typed' | 'opencode';
 
 interface PlatformPaths {
@@ -64,28 +48,19 @@ interface PlatformPaths {
   readonly linux: HomePath;
 }
 
-/** Relative to the home directory, or to roaming application data where Windows keeps it. */
 type HomePath = string | { readonly appData: string };
 
 export interface Harness {
   readonly id: string;
   readonly name: string;
-  /** Project wherever the harness has a project file, since gdharness carries that project's Godot path. */
   readonly scope: 'project' | 'home';
   readonly file: string | PlatformPaths;
   readonly container: string;
   readonly shape: Shape;
-  /**
-   * A home directory showing the harness is installed, for a project-scoped one not yet used here. Read only,
-   * and set only where documented, since a wrong marker offers a harness nobody has.
-   */
   readonly home?: string;
-  /** The harness's own directory, for one whose config sits at the project or home root with no parent to look for. */
   readonly marker?: string;
-  /** Where it looks for skills when the shared `.agents/skills` is not all. Absent means the shared one only. */
   readonly skills?: {
     readonly dir: string;
-    /** Whether it reads the shared directory as well. False means its own is the only one. */
     readonly shared: boolean;
   };
   readonly toml?: TomlEntry;
@@ -93,9 +68,7 @@ export interface Harness {
     readonly path: readonly string[];
     readonly entry: (launch: Launch) => Record<string, unknown>;
   };
-  /** What the reader must still do themselves, such as a trust prompt, which would otherwise look done and answer nothing. */
   readonly manual?: string;
-  /** What to put in the file by hand, when the file is documented but its shape is not. A guessed key parses and does nothing. */
   readonly snippet?: (launch: Launch) => string;
 }
 
@@ -103,7 +76,6 @@ function tomlArray(values: readonly string[]): string {
   return `[${values.map((value) => `"${value}"`).join(', ')}]`;
 }
 
-/** Inline, not a `[x.env]` header, so our entry stays one contiguous block that can be replaced without touching others. */
 function tomlEnv(launch: Launch): string {
   const pairs = Object.entries(launch.env).map(([name, value]) => `${name} = "${value}"`);
   return `env = { ${pairs.join(', ')} }`;
@@ -114,7 +86,6 @@ function jsonSnippet(launch: Launch, container: string, shape: Shape): string {
 }
 
 export const HARNESSES: readonly Harness[] = [
-  // Four harnesses read this one file, so writing it once serves all of them.
   {
     id: 'claude-code',
     name: 'Claude Code',
@@ -135,8 +106,6 @@ export const HARNESSES: readonly Harness[] = [
     shape: 'plain',
     home: '.copilot',
     skills: { dir: join('.github', 'skills'), shared: true },
-    // It walks from the working directory up to the repository root loading each .mcp.json it
-    // passes, and the first launch in a folder asks whether to trust it before any of that.
     manual: 'Trust the folder when Copilot CLI first asks, or it reads no config here.',
   },
   {
@@ -255,7 +224,6 @@ export const HARNESSES: readonly Harness[] = [
     shape: 'plain',
   },
   {
-    // Amp hangs its servers off a dotted key at the top level rather than a nested object.
     id: 'amp',
     name: 'Amp',
     scope: 'project',
@@ -319,7 +287,6 @@ export const HARNESSES: readonly Harness[] = [
     home: '.pi',
   },
 
-  // Project-scoped, but the file is TOML or YAML, so it is printed rather than written.
   {
     id: 'mistral-vibe',
     name: 'Mistral Vibe',
@@ -377,8 +344,6 @@ export const HARNESSES: readonly Harness[] = [
     },
   },
 
-  // Machine-wide: these harnesses have no project-level config at all, so the only way to wire
-  // one up is outside the project. Never written without a flag or an answered prompt.
   {
     id: 'codex',
     name: 'Codex CLI',
@@ -399,7 +364,6 @@ export const HARNESSES: readonly Harness[] = [
     },
   },
   {
-    // Cline keeps rules, skills, hooks and agents per project but not servers.
     id: 'cline',
     name: 'Cline',
     scope: 'home',
@@ -510,7 +474,6 @@ export const HARNESSES: readonly Harness[] = [
     shape: 'plain',
   },
   {
-    // The file is documented, the key it holds servers under is not, so it is printed.
     id: 'nanobot',
     name: 'nanobot',
     scope: 'home',
@@ -528,8 +491,6 @@ export const HARNESSES: readonly Harness[] = [
     shape: 'plain',
     snippet: (launch) => jsonSnippet(launch, 'mcpServers', 'plain'),
   },
-  // bub is deliberately absent: neither its config path nor its `bub mcp add` flags are
-  // documented well enough to write or to print, and a guess would fail in a file nobody can find.
 ];
 
 function appDataRoot(): string {
@@ -570,13 +531,8 @@ export function displayPath(harness: Harness, platform: NodeJS.Platform = proces
   return `${harness.scope === 'home' ? '~/' : ''}${file.replaceAll('\\', '/')}`;
 }
 
-/** The two variables the install decides. Everything else in an entry belongs to somebody else. */
 const OURS: ReadonlySet<string> = new Set(['GODOT_PATH', 'GDHARNESS_PROJECT']);
 
-/**
- * The entry's environment: what was there, with the two variables the install owns written over it. Keeping the
- * rest matters most for the port variables, which nobody sets until they have a conflict.
- */
 function environmentFor(launch: Launch, held: unknown): Record<string, string> {
   const kept: Record<string, string> = {};
   if (isRecord(held)) {
@@ -589,10 +545,6 @@ function environmentFor(launch: Launch, held: unknown): Record<string, string> {
   return { ...kept, ...launch.env };
 }
 
-/**
- * The server entry in the harness's shape, built onto [param held]. The command and arguments carry the version
- * and are written over. Everything else stays, as in [method merged].
- */
 export function entryFor(shape: Shape, launch: Launch, held?: unknown): Record<string, unknown> {
   const before: Record<string, unknown> = isRecord(held) ? { ...held } : {};
   if (shape === 'opencode') {
@@ -604,7 +556,6 @@ export function entryFor(shape: Shape, launch: Launch, held?: unknown): Record<s
       enabled: true,
     };
   }
-  // Naming the transport leaves no guessing, and both harnesses on this shape document it.
   return {
     ...before,
     ...(shape === 'typed' ? { type: 'stdio' } : {}),
@@ -614,7 +565,6 @@ export function entryFor(shape: Shape, launch: Launch, held?: unknown): Record<s
   };
 }
 
-/** The harness's config with gdharness in it. Anything already there stays, other servers and unknown keys included. */
 function merged(existing: unknown, harness: Harness, launch: Launch): Record<string, unknown> {
   const root: Record<string, unknown> = isRecord(existing) ? { ...existing } : {};
   const held = root[harness.container];
@@ -628,26 +578,14 @@ export function harnessById(id: string): Harness | undefined {
   return HARNESSES.find((harness) => harness.id === id);
 }
 
-/**
- * The harnesses already set up inside this project, the only ones written unasked, since everything they write
- * is in the project directory. Their own directory counts too, since one opened once may have no config yet.
- */
 export function detect(projectPath: string): readonly Harness[] {
   return HARNESSES.filter((harness) => harness.scope === 'project' && present(harness, projectPath));
 }
 
-/**
- * The machine-wide harnesses on this computer, named and never written to unasked, since wiring them means writing
- * outside the project.
- */
 export function detectGlobal(projectPath: string): readonly Harness[] {
   return HARNESSES.filter((harness) => harness.scope === 'home' && present(harness, projectPath));
 }
 
-/**
- * Whether the harness is set up where its config would go: the config file, or its own directory, which exists
- * before any server is written. A project-root config's parent is the project itself, which is no evidence.
- */
 function present(harness: Harness, projectPath: string): boolean {
   const path = configPath(harness, projectPath);
   if (existsSync(path)) {
@@ -661,23 +599,13 @@ function present(harness: Harness, projectPath: string): boolean {
   return harness.marker !== undefined && existsSync(join(root, harness.marker));
 }
 
-type Reason =
-  /** Already configured in this project, so writing it is finishing what is there. */
-  | 'configured'
-  /** On this machine, but this project has not used it yet. */
-  | 'installed'
-  /** On this machine, and has nowhere but the machine to be configured. */
-  | 'machine-wide';
+type Reason = 'configured' | 'installed' | 'machine-wide';
 
 export interface Candidate {
   readonly harness: Harness;
   readonly reason: Reason;
 }
 
-/**
- * Every harness worth offering, and why. Config alone misses the installed harness in a new project, so its home
- * directory is read too.
- */
 export function candidates(projectPath: string): readonly Candidate[] {
   const found: Candidate[] = [];
   for (const harness of HARNESSES) {
@@ -699,11 +627,9 @@ export function candidates(projectPath: string): readonly Candidate[] {
 export interface Group {
   readonly path: string;
   readonly harnesses: readonly Harness[];
-  /** The one whose container and shape the write uses. The rest of the group agree with it. */
   readonly writer: Harness;
 }
 
-/** The harnesses collapsed to one entry per file they share, so `.mcp.json` is written once and reported for all. */
 export function groupByFile(harnesses: readonly Harness[], projectPath: string): readonly Group[] {
   const groups = new Map<string, { path: string; harnesses: Harness[]; writer: Harness }>();
   for (const harness of harnesses) {
@@ -722,19 +648,10 @@ export function groupByFile(harnesses: readonly Harness[], projectPath: string):
 export interface Removed {
   readonly harness: Harness;
   readonly path: string;
-  /**
-   * `removed` took our entry out, `deleted` took the file too since nothing else was in it, `absent` found nothing,
-   * `manual` is a file we cannot edit.
-   */
   readonly action: 'removed' | 'deleted' | 'absent' | 'manual';
-  /** For `manual`, the command that removes it, when the harness documents one. */
   readonly command?: readonly string[];
 }
 
-/**
- * Whether the harness already has a gdharness entry, whatever version it pins: what an upgrade goes by. A file we
- * can only print a snippet for cannot be read back, so it answers false.
- */
 export function registered(harness: Harness, projectPath: string): boolean {
   const path = configPath(harness, projectPath);
   if (harness.snippet !== undefined || !existsSync(path)) {
@@ -760,18 +677,12 @@ export function registered(harness: Harness, projectPath: string): boolean {
   return isRecord(held) && SERVER_KEY in held;
 }
 
-/**
- * The engine path the project's own configuration already records, or null. A vendored engine kept off PATH is
- * recorded nowhere else. Project-scoped JSON configs only: a machine-wide one may be another project's, and
- * TOML and YAML are never re-read.
- */
 export function recordedEnginePath(projectPath: string): string | null {
   for (const harness of HARNESSES) {
     if (harness.scope !== 'project') {
       continue;
     }
     const named = reach(entryEnvironment(harness, projectPath), 'GODOT_PATH');
-    // Relative to the project, where the harness starts the server. An absolute one as written, as for GODOT_PATH.
     const path =
       typeof named !== 'string' || named === ''
         ? null
@@ -785,17 +696,12 @@ export function recordedEnginePath(projectPath: string): string | null {
   return null;
 }
 
-/**
- * The main checkout of [param projectPath] when it is in a linked git worktree, or null. A worktree's untracked
- * files are its own, so a vendored engine is not there. Its `.git` file points at an entry whose `commondir` is the main `.git`.
- */
 export function mainCheckoutOf(projectPath: string): string | null {
   const found = gitCheckoutOf(projectPath);
   if (found === null || !found.linked || found.separate === true) {
     return null;
   }
   const { top, common } = found;
-  // A bare repository has no checkout to read a config from.
   if (basename(common) !== '.git') {
     return null;
   }
@@ -803,17 +709,11 @@ export function mainCheckoutOf(projectPath: string): string | null {
   return isSameDirectory(main, projectPath) || !isGodotProject(main) ? null : main;
 }
 
-/**
- * Every linked git worktree of the main checkout [param projectPath] is in, or none. Each worktree's untracked addons
- * are its own, so an upgrade of the main checkout never reaches them. Git lists them under `worktrees`, each with a
- * `gitdir` naming its `.git` file, absolute or relative to that entry.
- */
 export function worktreeCheckoutsOf(projectPath: string): string[] {
   const top = gitTopOf(projectPath);
   if (top === null) {
     return [];
   }
-  // Only whether `.git` is a folder is asked, so a linked worktree's unreadable `.git` file answers none.
   const listed = join(top, '.git', 'worktrees');
   if (!statSync(join(top, '.git')).isDirectory() || !existsSync(listed)) {
     return [];
@@ -830,7 +730,6 @@ export function worktreeCheckoutsOf(projectPath: string): string[] {
   });
 }
 
-/** The environment block of our entry, or undefined when there is none or it cannot be read back. */
 function entryEnvironment(harness: Harness, projectPath: string): unknown {
   if (harness.toml || harness.yaml || harness.snippet) {
     return undefined;
@@ -849,10 +748,6 @@ function entryEnvironment(harness: Harness, projectPath: string): unknown {
   return reach(entry, harness.shape === 'opencode' ? 'environment' : 'env');
 }
 
-/**
- * The project our entry serves, or null. Asked of a machine-wide config before rewriting it, since an entry written
- * for another project would send that project's sessions to a server serving this one.
- */
 export function servedProject(harness: Harness, projectPath: string): string | null {
   const named = reach(entryEnvironment(harness, projectPath), 'GDHARNESS_PROJECT');
   return typeof named === 'string' && named !== '' ? named : null;
@@ -862,14 +757,11 @@ function reach(held: unknown, key: string): unknown {
   return isRecord(held) ? held[key] : undefined;
 }
 
-/** Takes gdharness out of one harness's config. Only our key is touched, and a file left empty is removed. */
 export function disconnect(harness: Harness, projectPath: string): Removed {
   const path = configPath(harness, projectPath);
   if (!existsSync(path)) {
     return { harness, path, action: 'absent' };
   }
-  // A file we could not write we cannot read our way out of either, so the most this can say is
-  // that the file is there and that our entry has to come out of it by hand.
   if (harness.snippet !== undefined) {
     return { harness, path, action: 'manual' };
   }
@@ -886,7 +778,6 @@ export function disconnect(harness: Harness, projectPath: string): Removed {
   try {
     existing = JSON.parse(readFileSync(path, 'utf8'));
   } catch {
-    // A config we cannot parse is one we never wrote to either, so there is nothing of ours in it.
     return { harness, path, action: 'absent' };
   }
   if (!isRecord(existing)) {
@@ -918,43 +809,27 @@ export function disconnect(harness: Harness, projectPath: string): Removed {
 export interface Written {
   readonly harness: Harness;
   readonly path: string;
-  /** `written` and `replaced` touched the file. The other two leave it to the reader. */
   readonly action: 'written' | 'replaced' | 'command' | 'snippet';
-  /** For `command`, what to run. For `snippet`, what to put in the file. */
   readonly command?: readonly string[];
   readonly snippet?: string;
-  /**
-   * What launched gdharness before this write, when the write moved it. An install overwrites a command set by hand,
-   * so the success message would hide a session running a different server than chosen.
-   */
   readonly wasLaunchedBy?: string;
 }
 
 interface Repinned {
   readonly moved: readonly string[];
   readonly written: number;
-  /** How many harnesses were handed back a command or a snippet, because this cannot write them. */
   readonly byHand: number;
 }
 
-/**
- * The note after an upgrade, said off [param repinned].moved, the launch lines this install replaced, not off the
- * previous addon version: a hand-set command makes that version say nothing about the spawned server. An empty
- * `moved` is three states (already this line, only commands printed, no config here), so it says less than it could.
- */
 export function harnessNote(
   repinned: Repinned,
   now: string,
   running: { readonly server: AnnouncedServer; readonly isThisVersion: boolean } | null = null,
 ): string {
-  // Carried into the first two answers rather than branching again: a project can hold a config this
-  // writes and a harness it cannot, and the config's own answer is still the true one.
   const alsoByHand =
     repinned.byHand === 0
       ? ''
       : `\n     ${repinned.byHand === 1 ? 'One harness above was' : `${repinned.byHand} harnesses above were`} handed a command to run instead. Run it too.`;
-  // Read from the server's own announcement when a live one exists: the config's previous line is what would spawn
-  // next, not what ran.
   const serving =
     running === null
       ? '     No gdharness server is announcing itself for this project, so which one your harness\n' +
@@ -1000,7 +875,6 @@ function launchedBy(entry: unknown): string | undefined {
   if (!isRecord(entry)) {
     return undefined;
   }
-  // opencode carries the whole line in `command`. Everything else splits it across two keys.
   const whole = entry['command'];
   const args: unknown[] = Array.isArray(entry['args']) ? (entry['args'] as unknown[]) : [];
   const parts: unknown[] = Array.isArray(whole) ? (whole as unknown[]) : [whole, ...args];
@@ -1008,7 +882,6 @@ function launchedBy(entry: unknown): string | undefined {
   return said.length === 0 ? undefined : said.join(' ');
 }
 
-/** gdharness put into one harness's config. A malformed config is left alone, since the file belongs to the harness. */
 export function connect(harness: Harness, projectPath: string, launch: Launch): Written {
   const path = configPath(harness, projectPath);
   if (harness.snippet !== undefined) {
@@ -1054,7 +927,6 @@ function put(harness: Harness, path: string, contents: string, already: boolean)
   return { harness, path, action: already ? 'replaced' : 'written' };
 }
 
-/** One entry taken out of a non-JSON file. Emptied means the file held only our entry. */
 function taken(harness: Harness, path: string, held: string, stripped: string): Removed {
   if (stripped === held) {
     return { harness, path, action: 'absent' };

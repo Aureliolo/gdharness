@@ -1,7 +1,5 @@
 extends SceneTree
-## An announcement that does not answer is set aside, and the editor falls back to its configured
-## port. `OS.is_process_running` is a Windows answer only, since on Unix it reports on children of
-## the caller, so the test is to try the address, which here accepts and never handshakes.
+# OS.is_process_running reports only children of the caller on Unix, so the test dials the address.
 
 const GdhBridgeClient = preload("res://addons/gdharness_editor/bridge_client.gd")
 const ANNOUNCEMENT: String = "res://.godot/gdharness-bridge.json"
@@ -13,7 +11,6 @@ var failures: Array[String] = []
 var _client: GdhBridgeClient
 var _stuck: TCPServer = TCPServer.new()
 var _configured: TCPServer = TCPServer.new()
-## Held open so the client waits on a handshake rather than seeing its connection dropped.
 var _holding: Array[StreamPeerTCP] = []
 var _peer: WebSocketPeer = null
 var _arrived: bool = false
@@ -28,7 +25,6 @@ func _process(_delta: float) -> bool:
 	while _stuck.is_connection_available():
 		_holding.append(_stuck.take_connection())
 
-	# The client checks the port answers before it dials, and that check never speaks.
 	if _peer != null and _peer.get_ready_state() == WebSocketPeer.STATE_CLOSED:
 		_peer = null
 	if _peer == null and _configured.is_connection_available():
@@ -126,7 +122,6 @@ func _finish(code: int) -> void:
 	_configured.stop()
 	_holding.clear()
 	OS.unset_environment("GDHARNESS_BRIDGE_PORT")
-	# Not checked: the announcement is gone either way by now.
 	var _removed: Error = DirAccess.remove_absolute(ProjectSettings.globalize_path(ANNOUNCEMENT))
 	if not failures.is_empty():
 		printerr("\n".join(failures))

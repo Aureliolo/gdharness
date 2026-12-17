@@ -6,8 +6,8 @@ const GdhSceneFile = preload("scene_file.gd")
 static var by_path: PackedStringArray = []
 
 
-## Read from the file itself, since the loader does not answer it for a text scene in a headless
-## engine that has not imported the project, and a resave dropped the uid.
+# The loader does not answer a text scene's uid in a headless engine that has not imported the
+# project.
 static func save_keeping_uid(resource: Resource, asked_path: String) -> Error:
 	var file_path: String = GdhSceneFile.written_at(asked_path)
 	if file_path.get_extension().to_lower() != asked_path.get_extension().to_lower():
@@ -27,8 +27,6 @@ static func save_keeping_uid(resource: Resource, asked_path: String) -> Error:
 	return _as_the_editor_writes(file_path)
 
 
-## The extension picks the saver, so the save is made beside it under the asked one. The copy starts
-## with a dot, so the editor neither lists nor scans it.
 static func _saved_beside(resource: Resource, asked_path: String, file_path: String) -> Error:
 	var beside: String = ProjectSettings.globalize_path(file_path.get_base_dir()).path_join(
 		".%s.gdharness-save.%s" % [file_path.get_file(), asked_path.get_extension()]
@@ -60,8 +58,8 @@ static func _written_into(file_path: String, bytes: PackedByteArray) -> Error:
 	return OK
 
 
-## A headless renderer gives a ShaderMaterial's uniforms no default, so unset ones were written as
-## null: they are dropped.
+# A headless renderer gives a ShaderMaterial's uniforms no default, so unset ones would be written
+# as null.
 static func _as_the_editor_writes(file_path: String) -> Error:
 	if not (file_path.ends_with(".tscn") or file_path.ends_with(".tres")):
 		return OK
@@ -113,8 +111,6 @@ static func note_by_path(named: String) -> void:
 		var _noted: bool = by_path.append(named)
 
 
-## Only a uid the cache gives that path: an unknown uid warns on every load, and one given to
-## another file loads that file.
 static func uid_attribute(named: String) -> String:
 	var id: int = ResourceLoader.get_resource_uid(named)
 	if (

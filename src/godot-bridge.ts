@@ -43,12 +43,10 @@ function replyFaults(message: Readonly<Record<string, unknown>>): string[] {
 
 const MOST_CLOSE_REASON_BYTES = 123;
 
-/** `ws` throws past 123 bytes of reason rather than trimming, and it threw inside the message handler where nothing catches it. */
 export function closeReason(text: string, keep: 'start' | 'end'): string {
   if (Buffer.byteLength(text) <= MOST_CLOSE_REASON_BYTES) {
     return text;
   }
-  // By code point, so a character outside the basic plane is never split in half.
   const characters = Array.from(text);
   const marker = '...';
   while (Buffer.byteLength(characters.join('')) + marker.length > MOST_CLOSE_REASON_BYTES) {
@@ -61,10 +59,8 @@ export function closeReason(text: string, keep: 'start' | 'end'): string {
   return keep === 'end' ? `${marker}${characters.join('')}` : `${characters.join('')}${marker}`;
 }
 
-/** Its own code because the addon answers it differently: no retrying reaches a server that is not this project's, so the reason is put in front of a person once. */
 const OTHER_PROJECT_CLOSE_CODE = 4001;
 
-/** Its own code so the addon stops dialling in: the run is no editor however often it tries. */
 const ONE_SHOT_CLOSE_CODE = 4002;
 
 const SECOND_GREETING_WAIT_MS = 5000;
@@ -92,10 +88,8 @@ interface TurnedAway {
   readonly at: Date;
 }
 
-/** Null for none, undefined when it cannot be told. A bridge without it takes every editor that greets. */
 type OneShotReader = (pid: number) => Promise<string | null | undefined>;
 
-/** The editor addon reads GDHARNESS_BRIDGE_PORT too, so the two agree by construction. */
 function resolveDefaultBridgePort(): number {
   return portFromEnv('GDHARNESS_BRIDGE_PORT', DEFAULT_PORT);
 }
@@ -139,18 +133,15 @@ interface PongMessage {
 interface GodotReadyMessage {
   type: 'godot_ready';
   project_path: string;
-  /** Empty for a copy of the addon gdharness did not install, which carries no markers. */
   addon_version: string;
   addon_digest: string;
   editor_pid: number;
-  /** The three ports this editor serves, so a server talks to this one and not another, or 0 when it could not find out. */
   lsp_port: number;
   dap_port: number;
   debug_port: number;
   syncs_breakpoints: boolean;
   hidden: boolean;
   opened_by_a_server: boolean;
-  /** Whether another editor started this one, and so none of the arguments it was given reached it. */
   started_by_an_editor: boolean;
 }
 
@@ -199,7 +190,6 @@ function noteBusy(wait: BusyWait, error: EditorBusy, waitMs: number): string | n
   return busyGiveUpReason(error.doing, { now, began: wait.began, stillAt: wait.stillAt, waitMs });
 }
 
-/** The editor either has not moved on in [param waits].waitMs, or has been busy ten times as long. */
 function busyGiveUpReason(
   doing: string,
   waits: { now: number; began: number; stillAt: number; waitMs: number },
@@ -227,9 +217,7 @@ interface WaitingCall {
 }
 
 interface InvokeOptions {
-  /** False for a question the caller waits on only briefly, such as editor_status's: an editor busy importing answers it late, and two outstanding read as two calls stuck. */
   readonly counted?: boolean;
-  /** Each call's work gets the whole answer wait: a request naming 64 scripts to reload waits 64 times as long as one. */
   readonly calls?: number;
 }
 
@@ -242,38 +230,22 @@ interface GodotConnectionInfo {
   projectPath?: string;
   connectedAt: Date;
   lastPongAt?: Date;
-  // The fields below are set from the greeting, and absent until it arrives.
-  /** The addon version this editor loaded, which an install under it does not change. */
   addonVersion?: string;
   addonDigest?: string | undefined;
   editorPid?: number | undefined;
-  /**
-   * Undefined when the editor could not find out. Godot keeps one of each per machine rather than per editor, so a
-   * second editor has to be moved off them.
-   */
   lspPort?: number | undefined;
   dapPort?: number | undefined;
   debugPort?: number | undefined;
   openedByAServer?: boolean | undefined;
-  /** Godot's own restart or the project manager opening a project: such an editor has the environment and none of the arguments of the one before it. */
   startedByAnEditor?: boolean | undefined;
-  /**
-   * Godot clears every script editor breakpoint on a session's `initialize` unless `network/debug_adapter/sync_breakpoints`
-   * is on. The addon turns it on, so false is the setting turned off by hand.
-   */
   syncsBreakpoints?: boolean | undefined;
   hidden?: boolean | undefined;
-  /** True while the command line of a process that greeted without a server's mark is read. Until then it is not counted as connected. */
   identifying?: boolean;
   greeted?: boolean;
 }
 
 interface BridgeStatus {
   host: string;
-  /**
-   * Null while it listens on none: before it binds, while it waits for a predecessor to let go, and between a held port
-   * refusing it and a free one taking it. The configured port would read as a bridge listening where it is not.
-   */
   port: number | null;
   connected: boolean;
   projectPath?: string | undefined;
@@ -294,22 +266,15 @@ interface BridgeStatus {
   pendingRequests: number;
   queuedResources: number;
   listeningSince?: Date | undefined;
-  /** Present only when on another port because that was held. Beside a pinned `GDHARNESS_BRIDGE_PORT`, a different `port` otherwise looks like the pin being ignored. */
   portWanted?: number | undefined;
 }
 
-/**
- * The addon dials in itself and doubles its wait between tries up to thirty seconds, so an editor that talked to the
- * server this one replaced can be most of that away from noticing. Measured at thirty seconds to be taken.
- */
 export const CONNECT_WINDOW_MS = 35_000;
 
-/** True while the bridge is young or not listening, since nothing arrives at a port nobody holds. False means an editor would have reached it by now. */
 export function mayYetConnect(listeningSince: Date | undefined, now: number = Date.now()): boolean {
   return listeningSince === undefined || now - listeningSince.getTime() < CONNECT_WINDOW_MS;
 }
 
-/** A connection newer than the restart counts only once the editor has greeted, so its version, pid and ports are there to read. */
 export function theEditorHasComeBack(
   status: { connected: boolean; connectedAt?: Date | undefined },
   startedAt: number,
@@ -317,7 +282,6 @@ export function theEditorHasComeBack(
   return status.connected && (status.connectedAt?.getTime() ?? 0) > startedAt;
 }
 
-/** The editor reports its project as `ProjectSettings.globalize_path("res://")`, which ends in a separator, and answers then carried it as another path. */
 export function withoutTrailingSeparator(path: string): string {
   if (path.length <= 1 || !/[\\/]$/.test(path) || /^[A-Za-z]:[\\/]$/.test(path)) {
     return path;
@@ -325,10 +289,6 @@ export function withoutTrailingSeparator(path: string): string {
   return path.slice(0, -1);
 }
 
-/**
- * Either the bridge is young, or the server launched an editor that is alive without having dialled in: an editor loads
- * no plugin until the project is imported, which on a large project takes minutes rather than the half-minute window.
- */
 export function anEditorIsStillComing(
   listeningSince: Date | undefined,
   launchedEditorIsAlive: boolean,
@@ -337,7 +297,6 @@ export function anEditorIsStillComing(
   return mayYetConnect(listeningSince, now) || launchedEditorIsAlive;
 }
 
-/** Apart from a refusal or a dropped connection, because it usually means the editor is busy: a hidden editor runs the import a scan sets off on the thread that answers requests. */
 export class BridgeTimeout extends Error {
   readonly toolName: string;
   readonly waitedMs: number;
@@ -349,25 +308,18 @@ export class BridgeTimeout extends Error {
   }
 }
 
-/** Not sent to an editor on another release's addon, whose answer would be that release's. The message is the remedy. */
 export class AddonOfAnotherRelease extends Error {}
 
 export class EditorClosing extends Error {}
 
 export class EditorDisconnected extends Error {}
 
-/** Kept in step with `ANSWER_BYTES` in the editor addon's bridge_client.gd, which sends a larger answer as an error saying its size. */
 const EDITOR_ANSWER_BYTES = 64 * 1024 * 1024;
 
-/** The editor reserves twice this as its socket opens and closes the socket on a larger message. Kept in step with `REQUEST_BYTES` in bridge_client.gd. */
 export const EDITOR_REQUEST_BYTES = 4 * 1024 * 1024;
 
 const QUIT_UNANSWERED = 'The editor quit after going unused before it answered, so the call was not run.';
 
-/**
- * The editor writes the idle record before it quits and turns every call away from then on. Its turning-away reply can
- * be lost, since Godot sends what it queued on a later frame and the quit can come first.
- */
 function quitUnused(gone: GodotConnectionInfo | null): boolean {
   if (gone?.projectPath === undefined || gone.editorPid === undefined) {
     return false;
@@ -375,7 +327,6 @@ function quitUnused(gone: GodotConnectionInfo | null): boolean {
   return idleClosed(gone.projectPath)?.pid === gone.editorPid;
 }
 
-/** Only an editor's own addon can end it: the quit editor_launch close and a server's restart send, and the restart an editor opened by hand does itself. */
 const ASKED_OF_ANY_RELEASE: ReadonlySet<string> = new Set(['quit_editor', 'restart_editor']);
 
 class EditorBusy extends Error {
@@ -389,15 +340,10 @@ class EditorBusy extends Error {
   }
 }
 
-/**
- * The scan wait a game start is given, since it is the same scan: a few seconds covers a few hundred scripts. A task
- * that keeps stepping is waited for up to ten times as long. GDHARNESS_SCAN_WAIT_MS sets another.
- */
 function busyWaitMs(): number {
   return waitFromEnv('GDHARNESS_SCAN_WAIT_MS', 30_000);
 }
 
-/** How long a call waits for the editor's answer. GDHARNESS_ANSWER_WAIT_MS sets another. */
 function answerWaitMs(): number {
   return waitFromEnv('GDHARNESS_ANSWER_WAIT_MS', 30_000);
 }
@@ -405,7 +351,6 @@ function answerWaitMs(): number {
 const BUSY_RETRY_MS = 100;
 
 export class GodotBridge extends EventEmitter {
-  /** The addon backs off between attempts, so "nothing has connected" means different things by how long it has been true. Null until the port is taken. */
   private listeningSince: Date | null = null;
   private httpServer: http.Server | null = null;
   private godotWss: WebSocketServer | null = null;
@@ -423,7 +368,6 @@ export class GodotBridge extends EventEmitter {
   private readonly host: string;
   private readonly timeoutMs: number;
 
-  /** Null for a config written by hand: an editor is taken on the port alone, since the port is the whole contract when there is nowhere to announce. */
   private readonly ownProject: string | null;
   private readonly alsoServing: string[] = [];
 
@@ -440,16 +384,10 @@ export class GodotBridge extends EventEmitter {
     this.ownProject = ownProject;
   }
 
-  /**
-   * A one-shot run such as a gate's `godot --headless --import` loads the editor addon, which connected as the editor
-   * and blocked a start for another project. The engine hands a plugin none of its options, so the bridge reads them
-   * from the process. An editor a server opened is marked and not looked up.
-   */
   public identifyEditorsWith(reader: OneShotReader): void {
     this.oneShotReader = reader;
   }
 
-  /** Only when the editor can be told where to look, which is when this server knows its project and can announce there. */
   private get mayMove(): boolean {
     return this.ownProject !== null;
   }
@@ -458,7 +396,6 @@ export class GodotBridge extends EventEmitter {
     return this.boundPort ?? this.wantedPort;
   }
 
-  /** Folders an editor is let in for besides the served project: only ones an open named. */
   public alsoServe(projectPath: string): void {
     if (!this.serves(projectPath)) {
       this.alsoServing.push(projectPath);
@@ -481,10 +418,6 @@ export class GodotBridge extends EventEmitter {
     return this.wantedPort;
   }
 
-  /**
-   * Two projects open at once want the same port since nothing varies it per project. A server that can announce where
-   * it landed need not take the agreed one. [param moveIfHeld] false refuses a held port, for a holder about to let go.
-   */
   public async start(moveIfHeld = true): Promise<void> {
     if (this.httpServer) {
       return;
@@ -503,8 +436,6 @@ export class GodotBridge extends EventEmitter {
 
   private listenOn(port: number): Promise<void> {
     return new Promise((resolve, reject) => {
-      // The HTTP server exists only for the /godot WebSocket upgrade: no page, health endpoint or CORS, every other
-      // request is a 404 and any other upgrade is closed.
       const server = http.createServer((_req, res) => {
         res.writeHead(404);
         res.end();
@@ -540,9 +471,6 @@ export class GodotBridge extends EventEmitter {
       server.once('error', (error) => {
         if (!settled) {
           settled = true;
-          // Closed before the rejection, because a start that failed is tried again: the port is
-          // usually held by a server on its way out, and an attempt per retry left behind would
-          // be a leak that grows for as long as the wait lasts.
           server.close();
           godotWss.close();
           reject(error);
@@ -566,8 +494,6 @@ export class GodotBridge extends EventEmitter {
     this.resourceQueues.clear();
     const closeTasks: Promise<void>[] = [];
 
-    // A close that half-fails must not look like one that worked: a bridge still holding its
-    // port is the failure that costs a whole session to find, and silence is what hides it.
     if (this.socket) {
       try {
         GodotBridge.closeWithin(this.socket);
@@ -603,13 +529,11 @@ export class GodotBridge extends EventEmitter {
     this.log('info', 'WebSocket bridge stopped');
   }
 
-  /** A socket that has only opened is not served, since its greeting can still start a lookup or turn it away: editor_status saw connected go true, false and true. */
   public isConnected(): boolean {
     const info = this.connectionInfo;
     return this.socket?.readyState === WebSocket.OPEN && info?.greeted === true && info.identifying !== true;
   }
 
-  /** A call waits this out rather than being refused as not connected while the editor is a moment from being served. */
   public isArriving(): boolean {
     const info = this.connectionInfo;
     return (
@@ -627,9 +551,6 @@ export class GodotBridge extends EventEmitter {
   }
 
   public getStatus(): BridgeStatus {
-    // A process still being looked up is not yet the editor, so nothing it said about itself is
-    // reported as the editor's: a project named before it is served read as an editor that had
-    // that project open, and anything waiting on the name went on to act on it.
     const identifying = this.isArriving();
     const editor = identifying ? null : this.connectionInfo;
     return {
@@ -654,7 +575,6 @@ export class GodotBridge extends EventEmitter {
       pendingRequests: this.requestsInFlight().length,
       queuedResources: this.resourceQueues.waiting,
       listeningSince: this.listeningSince ?? undefined,
-      // Not for port 0, which asks for whichever port is free and so is never moved off.
       portWanted:
         this.wantedPort !== 0 && this.boundPort !== null && this.boundPort !== this.wantedPort
           ? this.wantedPort
@@ -662,7 +582,6 @@ export class GodotBridge extends EventEmitter {
     };
   }
 
-  /** Undefined when it runs this server's addon or has not greeted yet. */
   public anotherRelease(): string | undefined {
     const info = this.connectionInfo;
     if (info?.greeted !== true || info.addonVersion === undefined || info.addonDigest === undefined) {
@@ -696,7 +615,6 @@ export class GodotBridge extends EventEmitter {
     return this.enqueueResourceRequest(resourceKey, () => this.invokeUntilTaken(toolName, args, asked));
   }
 
-  /** A turned-away call did nothing, so asking again cannot run it twice, and one given up on cannot run later. */
   private async invokeUntilTaken(
     toolName: string,
     args: Record<string, unknown>,
@@ -708,7 +626,6 @@ export class GodotBridge extends EventEmitter {
       began,
       stillAt: began,
       lastProgress: null,
-      // A wait can run minutes, so the client hears what it is waiting on, not only that the call goes on.
       progress: callProgress(),
       toldDoing: null,
     };
@@ -734,7 +651,6 @@ export class GodotBridge extends EventEmitter {
   }
 
   private getRequestPathname(url: string | undefined): string {
-    // Only the path is read, so the base names no host. An IPv6 host such as ::1 is no valid one.
     try {
       return new URL(url ?? '/', 'http://localhost').pathname;
     } catch {
@@ -742,7 +658,6 @@ export class GodotBridge extends EventEmitter {
     }
   }
 
-  /** An editor busy importing answers nothing, and `ws` would wait thirty seconds for its close frame, which held the server's exit as long. */
   private static closeWithin(socket: WebSocket): void {
     socket.close();
     if (socket.readyState === WebSocket.CLOSED) {
@@ -789,13 +704,9 @@ export class GodotBridge extends EventEmitter {
     };
 
     this.startKeepalive();
-    // godot_connected waits for the greeting: a process turned away once it greets, such as a
-    // gate's --import, is no editor that came.
     this.log('info', 'Godot editor connected');
 
     nextSocket.on('message', (data) => {
-      // A socket already turned away or replaced can still deliver a frame while it closes, and it
-      // speaks for its own process, not the live one.
       if (nextSocket !== this.socket) {
         return;
       }
@@ -819,10 +730,6 @@ export class GodotBridge extends EventEmitter {
     });
   }
 
-  /**
-   * As one job that quits when its command line says so, which is quiet, and as a second editor otherwise, which the
-   * addon warns of. The pid comes with the greeting, so the answer waits for it and one that never greets is refused.
-   */
   private refuseSecondConnection(second: WebSocket): void {
     const reader = this.oneShotReader;
     if (reader === null) {
@@ -879,8 +786,6 @@ export class GodotBridge extends EventEmitter {
     let parsed: unknown;
 
     try {
-      // The server keeps ws's default binaryType, under which every message, however it was
-      // fragmented, arrives as one Buffer. The other shapes come only with another binaryType.
       parsed = JSON.parse(Buffer.isBuffer(data) ? data.toString('utf8') : '');
     } catch (error) {
       this.log('error', `Invalid JSON from Godot: ${errorMessage(error)}`);
@@ -912,12 +817,9 @@ export class GodotBridge extends EventEmitter {
     info.projectPath = withoutTrailingSeparator(message.project_path);
     const faults = greetingFaults(message);
     if (faults.length > 0) {
-      // Another release's addon, which this server asks nothing but to quit. The connection is
-      // kept for that: closed, the addon dials straight back, and only it can quit its editor.
       this.log('info', `Godot ready from another release's addon, which sent no ${faults.join(', ')}`);
       info.addonVersion = typeof message.addon_version === 'string' ? message.addon_version : '';
       info.addonDigest = '';
-      // Read when it is one, so editor_launch close and restart can wait on its process.
       info.editorPid = typeof message.editor_pid === 'number' ? message.editor_pid : undefined;
       info.greeted = true;
       this.emit('godot_connected');
@@ -1039,7 +941,6 @@ export class GodotBridge extends EventEmitter {
     this.stopKeepalive();
 
     this.pingInterval = setInterval(() => {
-      // Every open socket, greeted or not, so one that goes quiet before greeting is still found.
       if (this.socket?.readyState !== WebSocket.OPEN) {
         return;
       }
@@ -1051,7 +952,6 @@ export class GodotBridge extends EventEmitter {
         this.log('warn', `Failed to send ping: ${errorMessage(error)}`);
       }
     }, KEEPALIVE_INTERVAL_MS);
-    // The ping must not keep the process alive on its own: the socket and the server already do while open.
     this.pingInterval.unref();
   }
 
@@ -1064,10 +964,6 @@ export class GodotBridge extends EventEmitter {
     this.pingInterval = null;
   }
 
-  /**
-   * The addon falls back to the default port when its project has no announcement, so any server holding that port
-   * served an editor showing another project. Only when this server knows its own: otherwise the port is the whole contract.
-   */
   private belongsElsewhere(theirProject: string): boolean {
     if (this.ownProject === null || theirProject.trim() === '') {
       return false;
@@ -1075,7 +971,6 @@ export class GodotBridge extends EventEmitter {
     return !this.serves(theirProject);
   }
 
-  /** The socket goes rather than the connection being left half made: a reply of any kind would answer for a project it cannot see. */
   private sendElsewhere(theirProject: string): void {
     const said = `this server serves ${this.ownProject ?? ''}, and that editor has ${theirProject} open`;
     this.log('warn', `Turning away an editor from another project: ${said}`);
@@ -1083,8 +978,6 @@ export class GodotBridge extends EventEmitter {
     this.socket = null;
     this.connectionInfo = null;
     this.stopKeepalive();
-    // Both projects when they fit. When they do not, whose server this is, which the editor cannot
-    // see for itself, cut from the front so the project's folder survives a long path.
     const fits = closeReason(said, 'start') === said;
     stranger?.close(
       OTHER_PROJECT_CLOSE_CODE,
@@ -1092,10 +985,6 @@ export class GodotBridge extends EventEmitter {
     );
   }
 
-  /**
-   * A gate's `--import` of a fresh worktree has no announcement and dials the shared default port. Told it was another
-   * project's editor it prints a warning gates refuse a push on, so the command line is read first.
-   */
   private elsewhereUnlessOneShot(
     theirProject: string,
     pid: number | undefined,
@@ -1129,7 +1018,6 @@ export class GodotBridge extends EventEmitter {
       });
   }
 
-  /** Until the answer comes the connection is not counted. A command line that cannot be read is taken as an editor's: the bridge errs towards serving a real editor. */
   private identify(pid: number, info: GodotConnectionInfo, reader: OneShotReader): void {
     const known = this.oneShots.get(pid);
     if (known !== undefined) {
@@ -1226,7 +1114,6 @@ export class GodotBridge extends EventEmitter {
     return replyFaults(message).length === 0;
   }
 
-  /** Dropped, the caller waited out its whole timeout and was told the editor was busy. */
   private refusedUnreadable(message: unknown): boolean {
     if (!isRecord(message) || message['type'] !== 'tool_result' || typeof message['id'] !== 'string') {
       return false;

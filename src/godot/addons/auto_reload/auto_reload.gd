@@ -1,13 +1,8 @@
 @tool
 extends EditorPlugin
-## Reloads the open scene and its scripts when they change on disk, without the editor's popup.
-## Every edit gdharness makes lands on disk, and the editor's own watcher only fires on window
-## focus. The files are polled once a second.
 
 const GdhShownScene = preload("../gdharness_editor/shown_scene.gd")
 const CHECK_INTERVAL_SECONDS: float = 1.0
-## The time is in whole seconds, so a second write inside the same second changes only the contents.
-## Contents are compared within this window.
 const SAME_SECOND_SECONDS: int = 5
 
 var _timer: Timer
@@ -17,13 +12,11 @@ var _watched_files: Dictionary = {}
 func _enter_tree() -> void:
 	_timer = Timer.new()
 	_timer.wait_time = CHECK_INTERVAL_SECONDS
-	# int rather than Error: Signal.connect answers a plain int, and a project with
-	# int_as_enum_without_cast at error level refuses the Error assignment.
+	# int rather than Error: a project with int_as_enum_without_cast at error level refuses the
+	# Error assignment.
 	var watching: int = _timer.timeout.connect(_check_for_changes)
 	if watching != OK:
 		push_error("gdharness: could not start watching for changes on disk")
-	# Watched from the moment a scene opens: found at the next poll, a file written in between
-	# was first seen already changed and never reloaded.
 	var opening: int = scene_changed.connect(_on_scene_changed)
 	if opening != OK:
 		push_error("gdharness: could not start watching the scenes the editor opens")
@@ -81,8 +74,6 @@ func _md5_of(path: String) -> String:
 
 
 func _check_for_changes() -> void:
-	# A call holds a scene in front over several frames, and a reload between them would change
-	# it under the call.
 	if not GdhShownScene.doing().is_empty():
 		return
 	_update_watched_files()
@@ -92,8 +83,6 @@ func _check_for_changes() -> void:
 	var scripts_to_reload: Array[String] = []
 	for path: String in _watched_files.keys():
 		var last: GdhSeen = _watched_files[path]
-		# A file gone is a move or a delete, with nothing to read. Reloading from the old path
-		# would close the tab.
 		if not FileAccess.file_exists(ProjectSettings.globalize_path(path)):
 			var _dropped: bool = _watched_files.erase(path)
 			continue
@@ -109,7 +98,6 @@ func _check_for_changes() -> void:
 		else:
 			scenes_to_reload.append(path)
 
-	# Scripts first, so a scene reloaded after them instantiates the new code.
 	for path: String in scripts_to_reload:
 		_reload_script(path)
 	for path: String in scenes_to_reload:
@@ -127,8 +115,6 @@ func _reload_scene(path: String) -> void:
 	var edited_scene: Node = EditorInterface.get_edited_scene_root()
 	if not edited_scene or edited_scene.scene_file_path != path:
 		return
-	# A reload drops the edits the editor holds, without a prompt. gdharness refuses to write
-	# over them, so what is seen here is somebody else's write, not worth the edit.
 	if EditorInterface.get_unsaved_scenes().has(path):
 		push_warning(
 			(

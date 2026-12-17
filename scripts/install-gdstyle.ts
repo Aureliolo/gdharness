@@ -1,10 +1,3 @@
-/**
- * Installs the pinned gdstyle, which lints and formats the shipped GDScript, and says where it landed.
- *
- * Pinned as the engine is: one release, one digest per platform archive, a hard failure on anything
- * else. Renovate cannot compute the digests, so a raise fails until each is rewritten.
- */
-
 import { createHash } from 'node:crypto';
 import { appendFileSync, chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

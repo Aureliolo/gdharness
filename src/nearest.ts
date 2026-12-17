@@ -1,9 +1,3 @@
-/**
- * The names a refusal offers for one that is not there, read the way the engine reads them. The
- * same measure as Godot's `String.similarity`, used through `GdhRead.nearest`, so both halves offer
- * the same files.
- */
-
 function similarity(one: string, other: string): number {
   if (one === other) {
     return 1;
@@ -21,11 +15,6 @@ function similarity(one: string, other: string): number {
 
 const LISTED_FILES = 12;
 
-/**
- * [param said], the refusal for [param wanted], with the nearest of [param files] named, or all
- * when few and none is near. [param beside] (other extension) come first, since a misspelt
- * extension has no near file of its own. Wording is `GdhFileWalk.with_nearest_files`'s.
- */
 export function withNearestFiles(
   said: string,
   wanted: string,
@@ -33,8 +22,6 @@ export function withNearestFiles(
   beside: readonly string[],
 ): string {
   const stem = (path: string): string => (path.split('/').pop() ?? path).replace(/\.[^.]*$/, '');
-  // A file the refusal names is the file it refuses. Word by word, since res://brain.gd is inside
-  // res://brain.gdd.
   const named = new Set(said.split(/[\s,;]+/).map((word) => word.replace(/[.:]+$/, '')));
   const namesakes = beside
     .filter((file) => file !== wanted && stem(file) === stem(wanted) && !named.has(file))
@@ -64,11 +51,6 @@ export function withNearestFiles(
   return `${said}. None of the project's ${files.length} .${extension} files is named like it.`;
 }
 
-/**
- * Three of [param names] closest to [param word], closest first, and every further name that only
- * adds to the word (cutting at three left out a fourth `corner_radius` name), up to [constant
- * LISTED_FILES]. Case is ignored. The engine's `GdhRead.nearest` keeps the same names.
- */
 export function nearest(word: string, names: readonly string[]): string[] {
   const wanted = word.toLowerCase();
   const score = (name: string): number => similarity(name.toLowerCase(), wanted);

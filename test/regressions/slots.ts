@@ -59,7 +59,6 @@ import { reservePort, ServerProcess } from '../support/server.js';
 import { leftInSlots, SLOT_VARIABLES } from '../support/slots.js';
 import { sweep } from '../support/sweep.js';
 
-/** Where the slots live, how many there are, and what a wait says of them. */
 async function checksTheMachineSlotsAndTheirWaitMessages(): Promise<void> {
   const machine = (env: NodeJS.ProcessEnv, platform: NodeJS.Platform, processors = 32) => ({
     env,
@@ -124,7 +123,6 @@ async function checksTheMachineSlotsAndTheirWaitMessages(): Promise<void> {
       counted,
     );
   }
-  // The suites take slots of their own, which every server and command they start inherits.
   assert.deepEqual(machineSlots().directory, join(tmpdir(), 'gdharness-test-slots'));
   assert.equal(
     slotWaitSaid(41_400, 6, 'slots'),
@@ -141,8 +139,6 @@ async function checksTheMachineSlotsAndTheirWaitMessages(): Promise<void> {
       'This call waited 1 s for an engine slot in all. When it first waited, the one engine slot on this machine (slots) was in use.',
     ],
   );
-  // A wait reports from its own start and so does the run after it, and the client is sent numbers
-  // that rise all the same.
   const sent: number[] = [];
   await withCallSignal(
     undefined,
@@ -159,10 +155,7 @@ async function checksTheMachineSlotsAndTheirWaitMessages(): Promise<void> {
   assert.deepEqual(sent, [5, 6, 7, 8]);
 }
 
-/** A command hears a wait past two seconds once, a short wait is unsaid, and a run behind its own engine says nothing. */
 async function checksALongWaitIsHeardOnce(): Promise<void> {
-  // A command hears a wait past two seconds once, however many of its lanes wait, and a take with a
-  // listener of its own says nothing to the command.
   const lined = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-slot-lines-'));
   const lineHeld = join(lined, '0.held');
   const oneSlot = `the one engine slot on this machine (${lined}) is in use, and the engine starts when it is given back.`;
@@ -241,15 +234,9 @@ async function checksALongWaitIsHeardOnce(): Promise<void> {
   }
 }
 
-/**
- * A slot is a lock of the operating system. Two takers never hold one file, a held slot is free once
- * its process is killed, the count is read from the folder's count file at each take, and a take that
- * waits gets the first slot freed.
- */
 export async function testASlotIsAnOsLockHeldForAsLongAsItsProcessLives(): Promise<void> {
   const directory = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-os-slots-'));
   try {
-    // Two takers of one folder hold different files, and a slot given back is taken again.
     const first = new EngineSlots(directory, 2);
     const second = new EngineSlots(directory, 2);
     const one = first.takeFree();
@@ -264,7 +251,6 @@ export async function testASlotIsAnOsLockHeldForAsLongAsItsProcessLives(): Promi
     second.releaseAll();
     assert.deepEqual(leftInSlots(directory), [], 'every slot is free once given back');
 
-    // Killing the process that holds a slot frees it, whatever its holder was doing.
     const holder = await slotHeldElsewhere(join(directory, '0.held'), 600_000);
     assert.ok(isHeld(join(directory, '0.held')), 'the other process holds it');
     holder.kill();
@@ -273,7 +259,6 @@ export async function testASlotIsAnOsLockHeldForAsLongAsItsProcessLives(): Promi
       'the slot is free once its process has been killed',
     );
 
-    // The count is read at every take: the file lowers and raises it, and its removal restores the count the take was made with.
     const counted = new EngineSlots(directory, 4);
     const countFile = join(directory, 'count');
     writeFileSync(countFile, '1\n');
@@ -301,7 +286,6 @@ export async function testASlotIsAnOsLockHeldForAsLongAsItsProcessLives(): Promi
     );
     counted.releaseAll();
 
-    // A count lowered under the slots already held caps the engines, whatever numbers are held.
     const high = new EngineSlots(directory, 8);
     const heldHigh = [3, 4, 5, 6, 7].map((n) => {
       const lock = tryOsLock(join(directory, `${String(n)}.held`));
@@ -333,7 +317,6 @@ export async function testASlotIsAnOsLockHeldForAsLongAsItsProcessLives(): Promi
     high.releaseAll();
     rmSync(countFile);
 
-    // A take that finds every slot held waits, and gets the first one freed.
     const holders = new EngineSlots(directory, 2);
     const both = [holders.takeFree(), holders.takeFree()];
     assert.deepEqual(both, [join(directory, '0.held'), join(directory, '1.held')]);
@@ -354,11 +337,6 @@ export async function testASlotIsAnOsLockHeldForAsLongAsItsProcessLives(): Promi
   }
 }
 
-/**
- * Releases up to 1.4.0 read the content of every `<n>.lock` in the slots folder, and Windows fails a
- * read of a byte-locked file. So the files this version locks carry other names, and a file named as
- * a released version names it sits beside them, whole and readable, while a slot and a project lock are held.
- */
 export async function testTheLocksOfTheOsAreFilesNoReleasedVersionReads(): Promise<void> {
   const directory = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-apart-slots-'));
   const before = { slots: process.env[SLOTS_VARIABLE], held: process.env['GODOT_ENGINE_HELD'] };
@@ -419,7 +397,6 @@ export async function testTheLocksOfTheOsAreFilesNoReleasedVersionReads(): Promi
   }
 }
 
-/** Slotless engines wait for a place in their own pool, and the wait is counted as a slot wait. */
 export async function testSlotlessOperationsWaitWhenTheirPoolIsFull(): Promise<void> {
   const directory = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-slotless-pool-'));
   const before = { slots: process.env[SLOTS_VARIABLE], held: process.env['GODOT_ENGINE_HELD'] };
@@ -515,7 +492,6 @@ export async function testSlotlessOperationsStartWhileEveryLongSlotIsHeld(): Pro
   }
 }
 
-/** One project's slotless operations still run one at a time, whatever room the pool has. */
 export async function testSlotlessOperationsOfOneProjectRunOneAtATime(): Promise<void> {
   const directory = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-slotless-project-'));
   const before = { slots: process.env[SLOTS_VARIABLE], held: process.env['GODOT_ENGINE_HELD'] };
@@ -553,10 +529,6 @@ export async function testSlotlessOperationsOfOneProjectRunOneAtATime(): Promise
   }
 }
 
-/**
- * A lent slot named by something that is no file, such as a bare slot number, lends nothing and
- * leaves no file behind: the take holds a slot of its own.
- */
 export function testALentSlotNamingNoFileMakesNone(): void {
   const directory = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-lent-nothing-'));
   const before = process.env['GODOT_ENGINE_HELD'];
@@ -578,7 +550,6 @@ export function testALentSlotNamingNoFileMakesNone(): void {
   }
 }
 
-/** The Python snippet docs/test-runs.md gives for taking a slot as another program, as written there. */
 function documentedSlotRecipe(): string {
   const docs = readFileSync(join('docs', 'test-runs.md'), 'utf8');
   const recipe = /```python\n([\s\S]*?)```/.exec(docs)?.[1];
@@ -586,7 +557,6 @@ function documentedSlotRecipe(): string {
   return recipe ?? '';
 }
 
-/** A Python that runs here, or null where none is installed. */
 function pythonHere(): string | null {
   for (const name of ['python3', 'python']) {
     const probe = spawnSyncHidden(name, ['-c', 'import sys; print(sys.version_info[0])'], {
@@ -599,10 +569,6 @@ function pythonHere(): string | null {
   return null;
 }
 
-/**
- * A program that takes a slot by the recipe in docs/test-runs.md and gdharness exclude each other, in
- * both directions, on every system the tests run on.
- */
 export async function testAPythonProcessAndGdharnessExcludeEachOnTheSameSlot(): Promise<void> {
   const python = pythonHere();
   if (python === null) {
@@ -641,7 +607,6 @@ export async function testAPythonProcessAndGdharnessExcludeEachOnTheSameSlot(): 
       };
     };
 
-    // Python holds the file: a gdharness take refuses it, and takes it once Python has ended.
     const holding = runPython();
     try {
       assert.ok(
@@ -656,7 +621,6 @@ export async function testAPythonProcessAndGdharnessExcludeEachOnTheSameSlot(): 
     }
     assert.ok(await cameTrue(() => !isHeld(lock), 30_000), 'the file is free once Python has ended');
 
-    // gdharness holds the file: the recipe is refused, and takes it once gdharness lets go.
     const ours = tryOsLock(lock);
     assert.ok(ours, 'gdharness takes the free file');
     const refused = runPython();
@@ -692,7 +656,6 @@ export async function testEveryEngineWaitsForAMachineSlot(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-machine-slot-'));
   const slots = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-machine-slots-'));
   const ours = join(slots, '0.held');
-  // The suite takes the one slot as another program would, and gives it back.
   const mine: { lock: OsLock | null } = { lock: null };
   const hold = (): void => {
     mine.lock = tryOsLock(ours);
@@ -702,7 +665,6 @@ export async function testEveryEngineWaitsForAMachineSlot(): Promise<void> {
     mine.lock?.release();
     mine.lock = null;
   };
-  // Whether another process holds the one slot, looked at every 20 ms until one does or the time runs out.
   const heldByAnother = async (withinMs: number): Promise<boolean> =>
     await cameTrue(() => isHeld(ours), withinMs);
   const env = { GODOT_PATH: godotPath, GODOT_ENGINE_SLOTS: slots, GODOT_ENGINE_SLOT_COUNT: '1' };
@@ -732,7 +694,6 @@ export async function testEveryEngineWaitsForAMachineSlot(): Promise<void> {
   }
 }
 
-/** What the machine slot checks share: the project, the one slot and how to hold and watch it. */
 interface MachineSlotFixture {
   project: string;
   slots: string;
@@ -743,10 +704,6 @@ interface MachineSlotFixture {
   heldByAnother: (withinMs: number) => Promise<boolean>;
 }
 
-/**
- * The classes command starts at once with the one slot held, since a class rebuild takes no slot,
- * and leaves the slot folder as it found it.
- */
 async function checksTheClassesCommandStartsOnAFullMachine(fixture: MachineSlotFixture): Promise<void> {
   const { project, slots, ours, env, hold, giveBack } = fixture;
   hold();
@@ -781,7 +738,6 @@ async function checksTheClassesCommandStartsOnAFullMachine(fixture: MachineSlotF
   giveBack();
 }
 
-/** The boot check waits for the slot held, tells a client asking for progress, and runs once it is given back. */
 async function checksTheServerWaitsBehindTheSlotHeld(
   fixture: MachineSlotFixture,
   server: ServerProcess,
@@ -801,11 +757,7 @@ async function checksTheServerWaitsBehindTheSlotHeld(
   for (let looked = 0; looked < 600 && !progressed(); looked += 1) {
     await delay(100);
   }
-  // A second past its first word, which is as long as a wait lasts before its answer reports it.
   await delay(1000);
-  // A client that asked for progress is told why nothing has started, rather than left silent.
-  // Told at the first look that finds the slot held, which on a loaded machine reads the holder's
-  // start for a second or more first, and then says so.
   const told = server.notifications
     .filter((message) => message.method === 'notifications/progress')
     .map((message) => text(get(message, 'params', 'message')).replace(/^Waiting \d s so far /, 'Waiting '));
@@ -822,7 +774,6 @@ async function checksTheServerWaitsBehindTheSlotHeld(
   const checked = JSON.parse(textOf(answered) ?? '{}') as unknown;
   assert.equal(get(checked, 'booted'), true, JSON.stringify(checked));
   assert.deepEqual(leftInSlots(slots), [], 'and the server gives it back once the run is read');
-  // The answer says it too, since a caller reading only the answer saw a slow step and no reason.
   const waits = (contentOf(answered) ?? []).map(slotWaitOf).filter((block) => block !== null);
   assert.equal(waits.length, 1, JSON.stringify(answered));
   assert.ok(asNumber(get(waits[0], 'waitedMs')) >= 1000, JSON.stringify(waits));
@@ -848,9 +799,6 @@ async function checksTheStartWaitCountsAfterTheSlot(
   server: ServerProcess,
 ): Promise<void> {
   const { slots, hold, giveBack } = fixture;
-  // The announce wait counts from the engine's start, after the slot. Counted from the call, a
-  // start that waited for a slot had too little wait left: the slot is held until less of it is left
-  // than the game takes to announce, which an autoload ahead of the runtime holds to three seconds.
   const announcing = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-slot-announce-'));
   try {
     writeTree(announcing, {
@@ -876,7 +824,6 @@ async function checksTheStartWaitCountsAfterTheSlot(
       },
       ENGINE_CALL_TIMEOUT_MS,
     );
-    // A slot is looked for once a second, so it is taken inside the wait, with less than three seconds of it left.
     const heldMs = budgetMs - 2000;
     await delay(heldMs);
     giveBack();
@@ -900,10 +847,6 @@ async function checksTheStartWaitCountsAfterTheSlot(
   }
 }
 
-/**
- * A start answers after a minute when every slot stays in use, since a client may show no progress and a start held
- * behind a test run sat silent for ten minutes.
- */
 async function checksAStartOnAFullMachineAnswersInsideItsWait(
   fixture: MachineSlotFixture,
   server: ServerProcess,
@@ -911,7 +854,6 @@ async function checksAStartOnAFullMachineAnswersInsideItsWait(
   const { project, slots, hold, giveBack } = fixture;
   hold();
   try {
-    // runtimeWaitMs 0 asks for no wait to announce, and the start still waits its minute for a slot.
     const from = Date.now();
     const answer = await server.request(
       'tools/call',
@@ -935,13 +877,11 @@ async function checksAStartOnAFullMachineAnswersInsideItsWait(
   }
 }
 
-/** A started game outlives the server, so its keeper holds the slot for as long as the run lasts. */
 async function checksTheKeeperHoldsTheSlot(
   fixture: MachineSlotFixture,
   server: ServerProcess,
 ): Promise<void> {
   const { project, slots, heldByAnother } = fixture;
-  // A started game outlives the server, so its keeper holds the slot for as long as the run lasts.
   const started = await server.request(
     'tools/call',
     { name: 'editor_run', arguments: { op: 'start', projectPath: project, headless: true } },
@@ -952,7 +892,6 @@ async function checksTheKeeperHoldsTheSlot(
     JSON.stringify(started),
   );
   assert.ok(await heldByAnother(10_000), 'the slot is held for the game');
-  // The server hands the slot to the keeper, and the keeper takes it over: it is never free for long.
   await delay(1500);
   assert.ok(isHeld(fixture.ours), 'and stays held once the keeper has taken it over');
   assert.deepEqual(leftInSlots(slots), ['0.held'], "one slot, the game's");
@@ -971,7 +910,6 @@ async function checksTheKeeperHoldsTheSlot(
   );
 }
 
-/** The engines of one stand-in machine whose only slot is held, and a program run on it. */
 interface FullMachine {
   readonly directory: string;
   readonly root: string;
@@ -980,11 +918,6 @@ interface FullMachine {
   readonly program: (body: string, env?: Record<string, string>) => ReturnType<typeof spawnHidden>;
 }
 
-/**
- * A slot folder whose every slot is held, and a stand-in engine, for [param body]. [param program]
- * runs the text it is given in a process of its own on that folder, after its import of the engine
- * modules as `run`, `slots` and `headless`, with `engine`, `project` and `directory` set.
- */
 async function onAFullMachine(body: (machine: FullMachine) => Promise<void>): Promise<void> {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-full-machine-'));
   const directory = join(root, 'slots');
@@ -1033,7 +966,6 @@ async function onAFullMachine(body: (machine: FullMachine) => Promise<void>): Pr
   }
 }
 
-/** Whether [param printed] holds the line a program's wait for a slot says, which it prints after two seconds. */
 function waitSaid(printed: string): boolean {
   return /^said Waiting/m.test(printed);
 }
@@ -1043,14 +975,12 @@ async function lateAfter(ms: number): Promise<'late'> {
   return 'late';
 }
 
-/** What the program of [param machine] with [param body] printed once it ended, or null if it never did. */
 async function ranToTheEnd(machine: FullMachine, body: string): Promise<string | null> {
   const printed = sayingOf(machine.program(body));
   const ended = await Promise.race([printed.exited, lateAfter(40_000)]);
   return ended === 'late' ? null : printed.text();
 }
 
-/** An import on a machine whose every slot is held answers at once, writes no lock and waits for none. */
 export async function testAnImportTakesNoSlotOnAFullMachine(): Promise<void> {
   await onAFullMachine(async (machine) => {
     const before = slotEntries(machine.directory);
@@ -1065,10 +995,6 @@ export async function testAnImportTakesNoSlotOnAFullMachine(): Promise<void> {
   });
 }
 
-/**
- * A call that imports first starts its import at once on a full machine. Its own engine afterwards
- * waits for a slot as on main. The server's import callers hand in no engine of their own.
- */
 export async function testACallThatImportsFirstStartsItsImportAtOnce(): Promise<void> {
   await onAFullMachine(async (machine) => {
     const printed = sayingOf(
@@ -1092,7 +1018,6 @@ export async function testACallThatImportsFirstStartsItsImportAtOnce(): Promise<
   });
 }
 
-/** The class cache rebuild an import or an operation runs first takes no slot. */
 export async function testAClassCacheRebuildTakesNoSlot(): Promise<void> {
   await onAFullMachine(async (machine) => {
     const before = slotEntries(machine.directory);
@@ -1110,7 +1035,6 @@ export async function testAClassCacheRebuildTakesNoSlot(): Promise<void> {
   });
 }
 
-/** gdharness setup, runtime, upgrade and uninstall run their engines on a full machine with no slot. */
 export async function testSetupTakesNoSlotOnAFullMachine(): Promise<void> {
   await onAFullMachine(async (machine) => {
     const before = slotEntries(machine.directory);
@@ -1148,7 +1072,6 @@ export async function testATestRunsEnginesAndScriptDiagnosticsStillTakeSlots(): 
   }
 }
 
-/** An import inside another engine's slot runs on the slot lent to that one engine, as on any engine. */
 export async function testAnImportInsideAHeldSlotRunsOnIt(): Promise<void> {
   await onAFullMachine(async (machine) => {
     const lent = join(machine.root, 'lent.lock');
@@ -1179,7 +1102,6 @@ export async function testAnImportInsideAHeldSlotRunsOnIt(): Promise<void> {
   });
 }
 
-/** One engine the memory engine logged, from its start to its end, or Infinity while it runs. */
 interface EngineSpan {
   readonly kind: string;
   readonly held: string;
@@ -1187,7 +1109,6 @@ interface EngineSpan {
   readonly end: number;
 }
 
-/** The engines the memory engine logged to [param log] (GDH_ENGINE_LOG), in the order they started. */
 function engineSpans(log: string): EngineSpan[] {
   if (!existsSync(log)) {
     return [];
@@ -1210,7 +1131,6 @@ function engineSpans(log: string): EngineSpan[] {
   return spans.toSorted((one, other) => one.start - other.start);
 }
 
-/** The most of [param spans] running at one time. An end at the time of a start comes first. */
 function mostAtOnce(spans: readonly EngineSpan[]): number {
   const marks = spans
     .flatMap((span) => [
@@ -1227,17 +1147,12 @@ function mostAtOnce(spans: readonly EngineSpan[]): number {
   return most;
 }
 
-/**
- * What [param directory] holds outside its projects folder and the slotless pool: the slot locks and
- * the waiting marks.
- */
 function slotEntries(directory: string): string[] {
   return (folderListing(directory) ?? []).filter(
     (entry) => !entry.startsWith(PROJECTS_FOLDER) && !entry.startsWith(SLOTLESS_FOLDER),
   );
 }
 
-/** The project locks of [param directory] still held by some process. A lock file stays once it is free. */
 function projectLocksIn(directory: string): string[] {
   const folder = join(directory, PROJECTS_FOLDER);
   return existsSync(folder)
@@ -1245,7 +1160,6 @@ function projectLocksIn(directory: string): string[] {
     : [];
 }
 
-/** Servers on the memory engine whose machine has one slot, held by this process. */
 interface FullServers {
   readonly directory: string;
   readonly log: string;
@@ -1255,11 +1169,6 @@ interface FullServers {
   readonly call: (server: ServerProcess, name: string, args: Record<string, unknown>) => Promise<unknown>;
 }
 
-/**
- * [param count] servers on the memory engine, which stays up [param stayMs] and logs each engine,
- * and two memory projects, on a slot folder whose one slot this process holds. [param extra] goes
- * into each server's environment.
- */
 async function withServersOnAFullMachine(
   count: number,
   stayMs: number,
@@ -1268,7 +1177,6 @@ async function withServersOnAFullMachine(
 ): Promise<void> {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-full-servers-'));
   const directory = join(root, 'slots');
-  // Two projects' imports run at once whatever the runner's processors make the pool.
   mkdirSync(join(directory, SLOTLESS_FOLDER), { recursive: true });
   writeFileSync(join(directory, SLOTLESS_FOLDER, 'count'), '2');
   const log = join(root, 'engines.log');
@@ -1315,14 +1223,11 @@ async function withServersOnAFullMachine(
   }
 }
 
-/** What the memory engine's get_import_status answers with GDH_IMPORT_STATUS: behind.png behind its import. */
 const BEHIND_STATUS = JSON.stringify({ resources: [{ path: 'res://behind.png', status: 'changed' }] });
 
-/** A one-pixel PNG, an importable file with no .import beside it. */
 const TINY_PNG_HEX =
   '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c63000100000500010d0a2db40000000049454e44ae426082';
 
-/** project_import reimport answers on a machine whose every slot is held, and writes no slot lock. */
 export async function testProjectImportReimportAnswersWithoutASlotWait(): Promise<void> {
   await withServersOnAFullMachine(
     1,
@@ -1383,7 +1288,6 @@ export async function testProjectTestsImportFirstStartsAtOnceAndItsEngineTakesAS
         await untilTrue(() => engineSpans(machine.log).some((span) => span.kind === 'import'), 60_000),
         `the import starts at once: ${JSON.stringify(engineSpans(machine.log))}`,
       );
-      // Past the import the test engine asks for a slot, which is held.
       await delay(1500);
       const beforeTheSlot = engineSpans(machine.log);
       assert.ok(
@@ -1409,10 +1313,6 @@ export async function testProjectTestsImportFirstStartsAtOnceAndItsEngineTakesAS
   );
 }
 
-/**
- * Slotless engines of one project run one at a time across servers. Those of two projects run at
- * once.
- */
 export async function testSlotlessEnginesOfOneProjectRunOneAtATime(): Promise<void> {
   await withServersOnAFullMachine(2, 2500, async (machine) => {
     const [first, second] = machine.servers;
@@ -1443,13 +1343,7 @@ export async function testSlotlessEnginesOfOneProjectRunOneAtATime(): Promise<vo
   });
 }
 
-/**
- * A project_import call behind another engine of its project is told who holds the project and how
- * long it waited, as a slot wait is. A call that did not wait is told neither.
- */
 export async function testAWaitForTheProjectsLockIsToldAsASlotWait(): Promise<void> {
-  // The engine stays long enough that the second call, asked once the first has started on a busy
-  // machine, still has more than the second a wait must last to be counted.
   await withServersOnAFullMachine(2, 9000, async (machine) => {
     const [first, second] = machine.servers;
     const [project] = machine.projects;
@@ -1501,7 +1395,6 @@ export async function testAWaitForTheProjectsLockIsToldAsASlotWait(): Promise<vo
   });
 }
 
-/** A project lock file a dead process left behind, whatever it holds, is taken at once and given back. */
 export async function testALeftProjectLockFileIsTakenAtOnce(): Promise<void> {
   await onAFullMachine(async (machine) => {
     const gone = spawnSyncHidden(process.execPath, ['-e', ''], { timeout: 30_000 });
@@ -1573,10 +1466,6 @@ export async function testTheClassesCommandSaysItWaitsForItsProjectsLock(): Prom
   });
 }
 
-/**
- * A wait for a project's lock says a line, and another while the lock is still held, on a command's
- * own output and in a call's progress alike.
- */
 export async function testAProjectWaitSaysALineAndAnotherOnACommandsOutputAndInACallsProgress(): Promise<void> {
   await onAFullMachine(async (machine) => {
     machine.holder.releaseAll();
@@ -1626,10 +1515,6 @@ export async function testAProjectWaitSaysALineAndAnotherOnACommandsOutputAndInA
   });
 }
 
-/**
- * Inside inOneSlot every engine step runs on the one slot, which stays held between the steps and
- * is given back at the end, and withTheSlotFree gives it back for the length of its wait.
- */
 export async function testInOneSlotHoldsOneSlotAndAWaitGivesItBack(): Promise<void> {
   await onAFullMachine(async (machine) => {
     machine.holder.releaseAll();
@@ -1662,7 +1547,6 @@ export async function testInOneSlotHoldsOneSlotAndAWaitGivesItBack(): Promise<vo
   });
 }
 
-/** What a folder holds, names only and all the way down, or null where it is not there. */
 function folderListing(directory: string | undefined): string[] | null {
   if (directory === undefined || !existsSync(directory)) {
     return null;
@@ -1672,11 +1556,6 @@ function folderListing(directory: string | undefined): string[] | null {
 
 let operationStandInBuilt: string | null = null;
 
-/**
- * A stand-in engine for check_scripts, check_warnings and create_script, logging each start and end
- * to GDH_STAND_IN_LOG. A script path holding "broken" fails to compile. GDH_STAND_IN_PAUSE_MS and
- * GDH_STAND_IN_CRASH hold or end an engine.
- */
 function operationStandIn(): string {
   if (operationStandInBuilt !== null) {
     return operationStandInBuilt;
@@ -1735,7 +1614,7 @@ function operationStandIn(): string {
     try {
       rmSync(directory, { recursive: true, force: true });
     } catch {
-      // A stand-in still running holds its file, so the folder is left for the temp sweep.
+      // Left for the temp sweep.
     }
   });
   operationStandInBuilt = program;
@@ -1749,7 +1628,6 @@ interface StandInEntry {
   readonly held?: string;
 }
 
-/** The starts and ends the stand-in engine logged to [param logFile], in order. */
 function standInEntries(logFile: string): StandInEntry[] {
   return readFileSync(logFile, 'utf8')
     .split('\n')
@@ -1767,20 +1645,13 @@ function standInEntries(logFile: string): StandInEntry[] {
     });
 }
 
-/** What a script_diagnostics call over three scripts, the second of which does not compile, did to the slots. */
 interface DiagnosticsBesideACompetitor {
   readonly answer: string | null;
   readonly entries: StandInEntry[];
-  /** When a competitor queued behind the call, taking a slot of its own, got it. */
   readonly competitorTookAt: number | null;
   readonly slotsAfter: string[];
 }
 
-/**
- * Runs that call on one engine slot with a stand-in engine, a competitor for the slot started while
- * the call runs, and optionally the slot held by another taker first. The competitor takes the slot
- * at the first moment the call lets it go.
- */
 async function diagnosticsBesideACompetitor(options: {
   readonly foreignHolder: boolean;
   readonly pauseMs: number;
@@ -1844,7 +1715,6 @@ async function diagnosticsBesideACompetitor(options: {
         assert.ok(await cameTrue(() => entries().some((entry) => entry.event === 'start'), 30_000));
         server.notify('notifications/cancelled', { requestId: id, reason: 'the caller stopped waiting' });
       }
-      // A cancelled call is never answered, so only the slot it frees is waited for.
       const said = options.cancelAfterTheFirstEngine === true ? null : await call;
       await Promise.race([competitor, delay(60_000)]);
       const answer = said === null ? null : (textOf(said)?.replaceAll(/port \d+/g, 'port N') ?? null);
@@ -1863,16 +1733,10 @@ async function diagnosticsBesideACompetitor(options: {
   }
 }
 
-/** The engines a call started, as "operation" in order. */
 function enginesStarted(ran: DiagnosticsBesideACompetitor): string[] {
   return ran.entries.filter((entry) => entry.event === 'start').map((entry) => entry.operation);
 }
 
-/**
- * script_diagnostics with no language server starts check_scripts, check_warnings and one more
- * engine for a script that fails to compile, and takes one slot for all three: another taker queued
- * behind it gets the slot only after the last engine ended, and the slot is free at the end.
- */
 export async function testScriptDiagnosticsTakesOneSlotForAllItsEngines(): Promise<void> {
   const ran = await diagnosticsBesideACompetitor({ foreignHolder: false, pauseMs: 500 });
   assert.deepEqual(
@@ -1890,10 +1754,6 @@ export async function testScriptDiagnosticsTakesOneSlotForAllItsEngines(): Promi
   assert.deepEqual(ran.slotsAfter, [], 'and nothing is held at the end');
 }
 
-/**
- * With every slot taken the call waits in line once, for all its engines, and answers as it does
- * on a free machine.
- */
 export async function testScriptDiagnosticsWaitsOnceOnABusyMachine(): Promise<void> {
   const free = await diagnosticsBesideACompetitor({ foreignHolder: false, pauseMs: 0 });
   const busy = await diagnosticsBesideACompetitor({ foreignHolder: true, pauseMs: 300 });
@@ -1903,10 +1763,6 @@ export async function testScriptDiagnosticsWaitsOnceOnABusyMachine(): Promise<vo
   assert.match(busy.answer ?? '', /Parse Error: stand-in/);
 }
 
-/**
- * A call that ends midway gives its slot back, whether an engine fails to answer or the caller
- * cancels it.
- */
 export async function testScriptDiagnosticsGivesItsSlotBackWhenItEndsMidway(): Promise<void> {
   const crashed = await diagnosticsBesideACompetitor({
     foreignHolder: false,
@@ -1926,10 +1782,6 @@ export async function testScriptDiagnosticsGivesItsSlotBackWhenItEndsMidway(): P
   assert.deepEqual(cancelled.slotsAfter, []);
 }
 
-/**
- * A call made inside a slot an engine above the server holds takes none of its own: its engines
- * run on that slot, which is left with its holder.
- */
 export async function testScriptDiagnosticsInsideAHeldSlotTakesNone(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-diagnose-held-'));
   const slots = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-diagnose-held-slots-'));
@@ -1985,19 +1837,13 @@ export async function testScriptDiagnosticsInsideAHeldSlotTakesNone(): Promise<v
   }
 }
 
-/** The answers of two script_diagnostics calls that meet at one class rebuild, and what the engines did. */
 interface TwoCallsAtOneRebuild {
   readonly first: string | null;
   readonly second: string | null;
   readonly entries: StandInEntry[];
-  /** When the slot another process held from the first engine on was given back, if one was. */
   readonly foreignGivenBackAt: number | null;
 }
 
-/**
- * Three scripts, then a second call once the first's engine started, after a class_name script was
- * written. The second starts the class rebuild, which takes no slot, and the first joins it.
- */
 async function twoDiagnosticsAtOneRebuild(slotCount: 1 | 2): Promise<TwoCallsAtOneRebuild> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-diagnose-rebuild-'));
   const slots = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-diagnose-rebuild-slots-'));
@@ -2060,10 +1906,6 @@ async function twoDiagnosticsAtOneRebuild(slotCount: 1 | 2): Promise<TwoCallsAtO
   }
 }
 
-/**
- * Two calls on one slot, one joining the class rebuild the other started, both answer: the rebuild
- * takes no slot, so the joiner's hold on the only one does not stop it.
- */
 export async function testDiagnosticsJoiningAClassRebuildOnOneSlotBothAnswer(): Promise<void> {
   const ran = await twoDiagnosticsAtOneRebuild(1);
   const engines = ran.entries.filter((entry) => entry.event === 'start').map((entry) => entry.operation);
@@ -2072,10 +1914,6 @@ export async function testDiagnosticsJoiningAClassRebuildOnOneSlotBothAnswer(): 
   assert.match(ran.second ?? '', /"clean": true/, `the second call answers: ${engines.join(', ')}`);
 }
 
-/**
- * With two slots, one held by the joiner and one by another process, the rebuild the joiner waits
- * for starts at once, since it takes no slot.
- */
 export async function testDiagnosticsJoiningAClassRebuildHoldNoIdleSlot(): Promise<void> {
   const ran = await twoDiagnosticsAtOneRebuild(2);
   const rebuild = ran.entries.find(
@@ -2091,10 +1929,6 @@ export async function testDiagnosticsJoiningAClassRebuildHoldNoIdleSlot(): Promi
   assert.match(ran.second ?? '', /"clean": true/);
 }
 
-/**
- * script_diagnostics over several scripts through the server keeps one slot from its first engine
- * to its answer: a taker queued behind its first engine gets the slot only once it has answered.
- */
 export async function testScriptDiagnosticsKeepsOneSlotForAllItsEngines(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-diagnose-one-slot-'));
   const slots = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-diagnose-one-slot-slots-'));
@@ -2158,10 +1992,6 @@ export async function testScriptDiagnosticsKeepsOneSlotForAllItsEngines(): Promi
   }
 }
 
-/**
- * script_edit create with the project's editor open holds no slot through its exchange with the
- * editor: another taker queued behind its engine gets the slot before the call answers.
- */
 export async function testScriptCreateHoldsNoSlotWhileItAsksTheEditor(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-create-slot-'));
   const slots = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-create-slot-slots-'));
@@ -2282,10 +2112,6 @@ export async function testScriptCreateHoldsNoSlotWhileItAsksTheEditor(): Promise
   }
 }
 
-/**
- * script_diagnostics holds no slot while it waits for an editor that connected mid-call to finish
- * scanning: another taker queued behind its engine gets the slot before the call's next engine.
- */
 export async function testScriptDiagnosticsHoldsNoSlotWhileTheEditorScans(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-diagnose-scan-'));
   const slots = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-diagnose-scan-slots-'));
@@ -2391,7 +2217,6 @@ export async function testScriptDiagnosticsHoldsNoSlotWhileTheEditorScans(): Pro
   }
 }
 
-/** A call's wait for engine slots, run by a program of its own: it prints what it ran and how long it waited. */
 function waitingCall(limitMs: number | null, slotless: boolean): string {
   const callModule = JSON.stringify(pathToFileURL(resolve('src', 'call-signal.ts')).href);
   return [
@@ -2413,7 +2238,6 @@ function waitingCall(limitMs: number | null, slotless: boolean): string {
 const SLOT_WAIT_ADVICE =
   'Call again when the machine is less busy, or give a longer timeoutMs to wait longer.';
 
-/** A call with a limit stops waiting for a held slot at the limit, answers what happened and takes no slot afterwards. */
 export async function testACallWaitsForSlotsNoLongerThanItsTimeoutMs(): Promise<void> {
   await onAFullMachine(async (machine) => {
     const printed = sayingOf(machine.program(waitingCall(3000, false)));
@@ -2435,7 +2259,6 @@ export async function testACallWaitsForSlotsNoLongerThanItsTimeoutMs(): Promise<
   });
 }
 
-/** The limit is over all the waits of the call: time spent behind the project's lock is gone from what its place may wait. */
 export async function testTheLimitCountsTheWaitForTheProjectsLockToo(): Promise<void> {
   await onAFullMachine(async (machine) => {
     const lock = projectLockOf(machine.project, machine.directory);
@@ -2468,7 +2291,6 @@ export async function testTheLimitCountsTheWaitForTheProjectsLockToo(): Promise<
   });
 }
 
-/** A call with no limit, as a command's is, waits until a slot is given back. */
 export async function testACallWithoutALimitWaitsUntilASlotFrees(): Promise<void> {
   await onAFullMachine(async (machine) => {
     const printed = sayingOf(machine.program(waitingCall(null, false)));
@@ -2483,7 +2305,6 @@ export async function testACallWithoutALimitWaitsUntilASlotFrees(): Promise<void
   });
 }
 
-/** A project made by [param setup] and a server on [param engine], on a slot folder whose one slot is held. */
 async function withATestRunOnAFullMachine(
   engine: string,
   setup: (project: string) => void,
@@ -2540,7 +2361,6 @@ async function withATestRunOnAFullMachine(
 const QUICK_SLOT_WAIT_MS = 2000;
 const TEST_ONE = 'func test_one() -> void:\n\tpass\n';
 
-/** What the run looks for before it starts gdUnit4, so a test call reaches its script check. */
 function withGdUnitFound(project: string): void {
   const runners = join(project, 'addons', 'gdUnit4', 'src', 'core', 'runners');
   mkdirSync(runners, { recursive: true });
@@ -2555,11 +2375,6 @@ function withGdUnitFound(project: string): void {
   );
 }
 
-/**
- * A script gdUnit4 would fail to load answers a project_test call at once with the file and line,
- * with the machine's only slot held by another: the check takes the short-step place the class
- * rebuild takes, and no run is started.
- */
 export async function testAScriptThatDoesNotLoadAnswersWithNoRunSlotTaken(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -2612,7 +2427,6 @@ export async function testAScriptThatDoesNotLoadAnswersWithNoRunSlotTaken(): Pro
   );
 }
 
-/** A set of scripts found loading is not compiled again until a script or project.godot changes. */
 export async function testScriptsFoundLoadingAreNotCheckedAgainUntilTheyChange(): Promise<void> {
   await withATestRunOnAFullMachine(
     operationStandIn(),
@@ -2623,7 +2437,6 @@ export async function testScriptsFoundLoadingAreNotCheckedAgainUntilTheyChange()
       writeFileSync(join(project, 'tests', 'a_test.gd'), `extends GdUnitTestSuite\n\n\n${TEST_ONE}`);
     },
     async (ask, _slots, project, logFile) => {
-      // A call whose scripts load goes on to wait for the held slot, so it is given up on soon.
       const checks = (): number =>
         standInEntries(logFile).filter(
           (entry) => entry.event === 'start' && entry.operation === 'check_scripts',

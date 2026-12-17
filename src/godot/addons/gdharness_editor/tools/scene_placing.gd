@@ -1,18 +1,13 @@
 @tool
 extends RefCounted
-## What a new node in a scene is made or copied from, what the scene owns of it, and where among its
-## siblings a node may go.
 
 const GdhFileWalk = preload("../file_walk.gd")
 const GdhRead = preload("../reading.gd")
 const GdhSame = preload("../same_values.gd")
-## Control's layout modes, which the engine does not expose to scripts.
 const POSITION_MODE: int = 0
 const ANCHORS_MODE: int = 1
 
 
-## The scene to instance for an add, or null for a node of a class, beside why neither can be made
-## ("" when one can), as [PackedScene, String].
 static func what_to_add(node_type: String, instance_path: String, scene_path: String) -> Array:
 	if node_type.is_empty() == instance_path.is_empty():
 		return [
@@ -21,8 +16,6 @@ static func what_to_add(node_type: String, instance_path: String, scene_path: St
 			+ "them only.",
 		]
 	if not instance_path.is_empty():
-		# Asked before the cycle walk, which reads the file's dependencies and so would load a
-		# missing file and print the engine's error under the refusal.
 		if not ResourceLoader.exists(instance_path, "PackedScene"):
 			var said: String = "No scene at %s to instance" % instance_path
 			var offered: String = GdhFileWalk.new().with_nearest_files(said, instance_path)
@@ -52,8 +45,6 @@ static func what_to_add(node_type: String, instance_path: String, scene_path: St
 	return [null, ""]
 
 
-## The refusal for [param given], sent as [param argument], which names no node class, with the
-## nearest node classes. A name that is no engine class may be a class_name, which is taken too.
 static func not_a_node_class(argument: String, given: String) -> String:
 	var said: String = "%s must be a node class, and %s is not one" % [argument, given]
 	if not ClassDB.class_exists(given):
@@ -61,8 +52,7 @@ static func not_a_node_class(argument: String, given: String) -> String:
 			"%s must be a node class or a class_name in the project's class list, and %s is neither"
 			% [argument, given]
 		)
-	# The classes the editor's Create Node dialog offers, which leaves out the editor's own nodes
-	# and any it cannot make: a game scene holding an editor node fails to load once exported.
+	# Editor-only nodes are left out: a game scene holding one fails to load once exported.
 	var classes: PackedStringArray = ["Node"]
 	for inheriter: String in ClassDB.get_inheriters_from_class("Node"):
 		if not inheriter.begins_with("Editor") and ClassDB.can_instantiate(inheriter):
@@ -73,9 +63,6 @@ static func not_a_node_class(argument: String, given: String) -> String:
 	return "%s. The nearest %s." % [said, GdhRead.are_named(close)]
 
 
-## A new node of [param node_type], or an instance of [param packed]. The instance is made in the
-## editor's edit state so the pack writes it as an instance, and owning its root leaves its own
-## nodes to the instanced scene.
 static func made(packed: PackedScene, node_type: String) -> Node:
 	if packed != null:
 		return packed.instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE)
@@ -83,14 +70,11 @@ static func made(packed: PackedScene, node_type: String) -> Node:
 	return node as Node
 
 
-## A copy of [param source] and the nodes under it that [param root] owns, each copy recorded in
-## [param copies] against its source, or null when an instance in it no longer loads.
 static func copied(source: Node, root: Node, copies: Dictionary) -> Node:
 	var copy: Node = null
 	if not source.scene_file_path.is_empty():
-		# An instanced scene made again from its file: Node.duplicate makes a plain node of the
-		# instance's class, which the pack would save with the root's properties frozen into this
-		# scene.
+		# Node.duplicate makes a plain node of an instance's class, which would freeze its
+		# properties into this scene.
 		var packed: PackedScene = (
 			ResourceLoader.load(source.scene_file_path, "PackedScene") as PackedScene
 		)
@@ -114,7 +98,6 @@ static func copied(source: Node, root: Node, copies: Dictionary) -> Node:
 			child.free()
 	copy.name = source.name
 	copies[source] = copy
-	# Only what this scene owns: an instance's own nodes come with the instance.
 	for child: Node in source.get_children():
 		if child.owner == root:
 			var under: Node = copied(child, root, copies)
@@ -124,9 +107,6 @@ static func copied(source: Node, root: Node, copies: Dictionary) -> Node:
 	return copy
 
 
-## Gives each copy in [param copies] the persistent connections its source has, with flags, bound
-## arguments and unbinds, to the copy of the target when it was copied too. A connection an instance
-## makes inside itself is skipped, as the instance made again already has it.
 static func reconnect(copies: Dictionary, top: Node) -> void:
 	for key: Variant in copies:
 		var source: Node = key
@@ -159,8 +139,6 @@ static func reconnect(copies: Dictionary, top: Node) -> void:
 					)
 
 
-## [param callable] aimed at [param to], unbound and bound again as Node.duplicate does: a callable
-## made from the method alone would drop the original's arguments.
 static func aimed(callable: Callable, to: Object) -> Callable:
 	var aimed_at: Callable = Callable(to, callable.get_method())
 	var unbound: int = callable.get_unbound_arguments_count()
@@ -171,9 +149,6 @@ static func aimed(callable: Callable, to: Object) -> Callable:
 	return aimed_at
 
 
-## Owns [param node] to [param root], and under it the nodes the root owns already and [param
-## placed]. A node nothing owns is a script's _init product, which only a headless engine runs, so
-## owning it would save it into the scene. An instanced scene's own nodes stay its own.
 static func own(node: Node, root: Node, placed: Dictionary = {}) -> void:
 	node.owner = root
 	for child: Node in node.get_children():
@@ -181,8 +156,6 @@ static func own(node: Node, root: Node, placed: Dictionary = {}) -> void:
 			own(child, root, placed)
 
 
-## Why [param asked] is not a position [param node] can take among [param parent]'s children, or ""
-## when it is, or when none was asked for. [param node] is null for a node not yet added.
 static func unplaceable(parent: Node, node: Node, asked: Variant) -> String:
 	if asked == null:
 		return ""
@@ -203,9 +176,6 @@ static func unplaceable(parent: Node, node: Node, asked: Variant) -> String:
 	return ""
 
 
-## Whether [param node], an instance of [param packed] just added, would load at its parent's
-## top-left corner rather than where its scene places it: a Control its scene stores as uncontrolled
-## takes position mode under a non-Container, and the file omits its offsets.
 static func cornered(node: Node, packed: PackedScene) -> bool:
 	var control: Control = node as Control
 	if control == null or packed == null:
@@ -229,9 +199,6 @@ static func place(node: Node, asked: Variant) -> void:
 		node.get_parent().move_child(node, GdhRead.as_int(asked))
 
 
-## Whether [param basis] has axes that are not at right angles, which a node kept in place under an
-## unevenly scaled parent ends up with. A Node2D says so through skew. A Node3D has no property for
-## it.
 static func sheared(basis: Basis) -> bool:
 	var x: Vector3 = basis.x.normalized()
 	var y: Vector3 = basis.y.normalized()
@@ -239,8 +206,6 @@ static func sheared(basis: Basis) -> bool:
 	return absf(x.dot(y)) > 0.0001 or absf(x.dot(z)) > 0.0001 or absf(y.dot(z)) > 0.0001
 
 
-## The properties that hold where [param node] is drawn, which a reparent keeping it in place
-## changes: a Control keeps only its position, as Node.reparent keeps it.
 static func placing(node: Node) -> Array[String]:
 	if node is Node3D:
 		return ["position", "rotation", "scale"]
@@ -251,8 +216,6 @@ static func placing(node: Node) -> Array[String]:
 	return []
 
 
-## The stored properties [param node] keeps what [method placing] names in: a Control's position
-## is its offsets, and a Node3D's position, rotation and scale its transform.
 static func placed_in(node: Node) -> Array[String]:
 	if node is Node3D:
 		return ["transform"]
@@ -261,9 +224,6 @@ static func placed_in(node: Node) -> Array[String]:
 	return placing(node)
 
 
-## Gives [param node], just moved from under [param was], the transform that keeps it where it was
-## drawn, as Node.reparent does. Worked out from local transforms, since the engine answers global
-## ones only for a node in the tree, and a tool's scene never is.
 static func keep_in_place(node: Node, was: Node) -> void:
 	if node is Node3D:
 		var spatial: Node3D = node
@@ -286,8 +246,6 @@ static func keep_in_place(node: Node, was: Node) -> void:
 			flat.transform = held
 
 
-## Where the children of [param parent] are drawn in 3D: the transforms of it and the Node3Ds
-## above it, up to the first that is top-level or whose parent is no Node3D.
 static func _spatial_space(parent: Node) -> Transform3D:
 	var space: Transform3D = Transform3D.IDENTITY
 	var at: Node = parent
@@ -300,8 +258,6 @@ static func _spatial_space(parent: Node) -> Transform3D:
 	return space
 
 
-## Where the children of [param parent] are drawn in 2D, as [method _spatial_space] works it out in
-## 3D.
 static func _canvas_space(parent: Node) -> Transform2D:
 	var space: Transform2D = Transform2D.IDENTITY
 	var at: Node = parent
@@ -314,9 +270,6 @@ static func _canvas_space(parent: Node) -> Transform2D:
 	return space
 
 
-## Why [param instanced] cannot be instanced into [param scene_path], or "": a scene inside itself,
-## directly or through the scenes it instances, which Godot's dialog refuses and which never
-## finishes loading.
 static func _instancing_cycle(scene_path: String, instanced: String) -> String:
 	var seen: Dictionary[String, bool] = {}
 	var waiting: Array[String] = [instanced]
@@ -331,7 +284,6 @@ static func _instancing_cycle(scene_path: String, instanced: String) -> String:
 			continue
 		seen[at] = true
 		for dependency: String in ResourceLoader.get_dependencies(at):
-			# Slices joined by "::", the UID, the type and the path, some of them empty.
 			for part: String in dependency.split("::"):
 				if part.begins_with("res://") and part.get_extension() in ["tscn", "scn"]:
 					waiting.append(part)

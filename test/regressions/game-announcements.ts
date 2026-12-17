@@ -49,11 +49,6 @@ import { delay } from '../support/regression/waiting.js';
 import { listenOnAReservedPort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * A server set up for a project answers about that project's game and no other.
- * Two sessions announce two games on one machine, and an answer about another's project would not say so.
- * A caller naming a project still wins. This is only the default.
- */
 export async function testAServerOnlyAnswersAboutItsOwnGame(): Promise<void> {
   const root = mkdtempSync(join(tmpdir(), 'gdharness-own-'));
   const announced = join(root, 'announced');
@@ -96,11 +91,6 @@ export async function testAServerOnlyAnswersAboutItsOwnGame(): Promise<void> {
   }
 }
 
-/**
- * A runtime call naming no project reaches the game this server started from a git worktree.
- * A worktree is another folder than the project the server was set up for. The main checkout's game here is
- * an announcement nobody answers, so reaching it fails. Naming the worktree is the positive.
- */
 export async function testARuntimeCallReachesTheGameStartedFromAWorktree(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -184,11 +174,6 @@ export async function testARuntimeCallReachesTheGameStartedFromAWorktree(): Prom
   }
 }
 
-/**
- * A game is found wherever it announced itself, not only where this server would have.
- * A game started by the editor inherits its variables, not the server's, so the sides can disagree:
- * an editor opened without TMP or TEMP puts its games in the Windows directory.
- */
 export function testAGameIsFoundWhereverItAnnounced(): void {
   const withOverride = runtimeDirectories({ GDHARNESS_RUNTIME_DIR: join(tmpdir(), 'chosen') });
   assert.equal(withOverride[0], resolve(join(tmpdir(), 'chosen')), 'an explicit directory leads');
@@ -233,18 +218,11 @@ export function testAGameIsFoundWhereverItAnnounced(): void {
   }
 }
 
-/**
- * A game that announced and went is not a project that never had one.
- * The sweep deletes the announcement of a gone process, so the going is remembered as it happens.
- * A dead pid is the whole setup: no engine, and nothing that could still be running.
- */
 export function testAGameThatAnnouncedAndWentIsSaidSo(): void {
   const root = mkdtempSync(join(tmpdir(), 'gdharness-went-'));
   try {
     const directory = join(root, 'gdharness');
     mkdirSync(directory, { recursive: true });
-    // A process that has certainly ended: spawned to exit at once and waited for right here, so the
-    // number names nothing by the time the sweep reads it.
     const ended: SpawnSyncReturns<string> = spawnSyncHidden(process.execPath, ['--eval', ''], {
       encoding: 'utf8',
     });
@@ -265,8 +243,6 @@ export function testAGameThatAnnouncedAndWentIsSaidSo(): void {
     );
 
     const announced = runtimesAnnounced([directory]);
-    // The instrument: the sweep ran and did its job. Without this the refusal below could be the
-    // one for an announcement nobody ever wrote.
     assert.deepEqual(announced.running, [], 'a game whose process is gone is not one to talk to');
     assert.equal(existsSync(announcement), false, 'and its announcement is swept');
 
@@ -282,9 +258,6 @@ export function testAGameThatAnnouncedAndWentIsSaidSo(): void {
     assert.match(problem, /editor_output/, `with where its output is: ${problem}`);
     assert.doesNotMatch(problem, /earlier/, `one gone game is reported as one: ${problem}`);
 
-    // A second and a third that went the same way are counted, so a game crashing three times in a
-    // minute is not answered as one crash. The most recent is still the one named, because its
-    // output is the one worth reading, and the count is what says the others happened.
     const again: SpawnSyncReturns<string> = spawnSyncHidden(process.execPath, ['--eval', ''], {
       encoding: 'utf8',
     });
@@ -316,8 +289,6 @@ export function testAGameThatAnnouncedAndWentIsSaidSo(): void {
     );
     assert.match(thrice, /2 earlier ones went the same way/, `and the others are counted: ${thrice}`);
 
-    // The other project's game is not this project's answer. These directories are shared, and a
-    // refusal about somebody else's crash would be the right shape about the wrong game.
     const elsewhere = chooseRuntime([], join(root, 'another'), []);
     const other = 'problem' in elsewhere ? elsewhere.problem : '';
     assert.match(
@@ -330,11 +301,6 @@ export function testAGameThatAnnouncedAndWentIsSaidSo(): void {
   }
 }
 
-/**
- * An announcement whose number has come round again is not a running game: a game's process began
- * before its file was written. The operating system's answer is handed in, and the rest is held too:
- * rounded seconds, a silent platform, fresh files unasked, confirmations ageing, verdicts kept per file.
- */
 export async function testAnAnnouncementIsItsOwnProcess(): Promise<void> {
   const now = Date.now();
   const asked: number[][] = [];
@@ -348,15 +314,10 @@ export async function testAnAnnouncementIsItsOwnProcess(): Promise<void> {
   const anHourAgo = now - 60 * 60 * 1000;
   const twoMinutesAgo = now - 2 * JUDGED_AFTER_MS;
   const candidates = [
-    // Ended an hour ago. The number now belongs to something that started ten minutes ago.
     { file: file(101), pid: 101, writtenAt: anHourAgo },
-    // Booted five seconds before it announced, the ordinary shape.
     { file: file(102), pid: 102, writtenAt: twoMinutesAgo },
-    // Rounded to a second after its own announcement by a platform that rounds starts.
     { file: file(103), pid: 103, writtenAt: twoMinutesAgo },
-    // A platform that will not say when it started.
     { file: file(104), pid: 104, writtenAt: twoMinutesAgo },
-    // Announced ten seconds ago, by a process the platform would call a stranger if asked.
     { file: file(105), pid: 105, writtenAt: now - 10_000 },
   ];
   began.set(101, now - 10 * 60 * 1000);
@@ -364,7 +325,6 @@ export async function testAnAnnouncementIsItsOwnProcess(): Promise<void> {
   began.set(103, twoMinutesAgo + STARTED_AFTER_ANNOUNCING_MS - 500);
   began.set(105, now - 1_000);
 
-  // The look answers from what is decided and does not wait for the question, which is a query on Windows.
   assert.deepEqual(
     [...strangersAmong(candidates, now, startTimes)],
     [],
@@ -383,14 +343,10 @@ export async function testAnAnnouncementIsItsOwnProcess(): Promise<void> {
     'every aged announcement is asked about in one question, and the fresh one is not asked about at all',
   );
 
-  // Believed for a while: the same sweep a second later asks nobody, and the stranger is still one.
   const again = strangersAmong(candidates, now + 1_000, startTimes);
   assert.deepEqual([...again], [file(101)], 'a verdict holds without being asked again');
   assert.equal(asked.length, 1, 'nobody is asked again inside the window');
 
-  // Once the confirmation has aged, the confirmed ones are asked again and the stranger is not: a
-  // number that was somebody else's does not become the game's by waiting. The fresh one has aged
-  // into the question by now, and is judged the moment it is.
   strangersAmong(candidates, now + CONFIRMED_FOR_MS + 1_000, startTimes);
   await untilJudged();
   const later = strangersAmong(candidates, now + CONFIRMED_FOR_MS + 1_000, startTimes);
@@ -406,14 +362,9 @@ export async function testAnAnnouncementIsItsOwnProcess(): Promise<void> {
   );
   assert.equal(asked.length, 2, JSON.stringify(asked));
 
-  // A file written again is a new announcement, whatever was decided about the old one: the game
-  // that took the number back is asked about afresh, and it is the game.
   began.set(101, now - 30_000);
   const rewritten = [{ file: file(101), pid: 101, writtenAt: now - 20_000 }];
   const afterwards = now + CONFIRMED_FOR_MS + 2_000;
-  // Not a stranger while its own question is out: the old file's verdict is not the new file's, and
-  // the sweep deletes a stranger's announcement, which the game that took its number back would not
-  // write again.
   assert.deepEqual(
     [...strangersAmong(rewritten, afterwards, startTimes)],
     [],
@@ -428,11 +379,6 @@ export async function testAnAnnouncementIsItsOwnProcess(): Promise<void> {
   assert.deepEqual(asked[2], [101], JSON.stringify(asked));
 }
 
-/**
- * The platform says when a process started, and the sweep acts on it.
- * This case requires a real answer on this platform, since every judgement above passes on a platform
- * that never answers. One live run shows the sweep drops a file older than its process, not the process.
- */
 export async function testAStaleAnnouncementWhoseNumberCameRoundIsSwept(): Promise<void> {
   const before = Date.now();
   const newcomer = spawnHidden(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
@@ -452,9 +398,7 @@ export async function testAStaleAnnouncementWhoseNumberCameRoundIsSwept(): Promi
       at >= before - STARTED_AFTER_ANNOUNCING_MS && at <= Date.now() + STARTED_AFTER_ANNOUNCING_MS,
       `and the start it gives is the one just seen, to the second the platform rounds to: ${at} against ${before}`,
     );
-    // And within what the platform's reading can be early by, never late: ps on Linux dates a start from
-    // the boot time in whole seconds, up to two seconds early, and /proc's is cut to the second and the
-    // tick (1008 ms early on a runner). macOS's ps cuts to the second.
+    // ps on Linux dates a start from the boot time in whole seconds, up to 2 s early, and /proc's is cut to the tick. macOS's ps cuts to the second.
     const after = Date.now();
     const early =
       process.platform === 'win32' ? 50 : process.platform === 'linux' ? await linuxStartEarliest() : 1000;
@@ -485,11 +429,9 @@ export async function testAStaleAnnouncementWhoseNumberCameRoundIsSwept(): Promi
         'utf8',
       );
     };
-    // The announcement of a game ended an hour ago, whose number the process above then took.
     announce();
     const anHourAgo = new Date(Date.now() - 60 * 60 * 1000);
     utimesSync(announcement, anHourAgo, anHourAgo);
-    // Believed on the look that asks, and swept on the first look after the answer.
     assert.equal(
       runtimesAnnounced([directory]).running.length,
       1,
@@ -510,8 +452,6 @@ export async function testAStaleAnnouncementWhoseNumberCameRoundIsSwept(): Promi
       `the game that went is reported as gone: ${JSON.stringify(choice)}`,
     );
 
-    // The same process announced now is a game: the sweep dropped the file for its age against the
-    // process, not for the process or the file.
     announce();
     const listed = runtimesAnnounced([directory]);
     assert.deepEqual(
@@ -525,11 +465,6 @@ export async function testAStaleAnnouncementWhoseNumberCameRoundIsSwept(): Promi
   }
 }
 
-/**
- * An announcement on this protocol that does not say which addon wrote it is not a game.
- * The addon always names its version and digest, so a file without them was written by something else.
- * The same file with both fields is the positive.
- */
 export function testAnAnnouncementWithoutItsAddonIsNotAGame(): void {
   const root = mkdtempSync(join(tmpdir(), 'gdharness-addonless-'));
   try {
@@ -573,11 +508,6 @@ export function testAnAnnouncementWithoutItsAddonIsNotAGame(): void {
   }
 }
 
-/**
- * An announcement that is still being written is left for the next look.
- * The game opens its announcement empty and fills it at once, so a file that will not parse under a
- * live number is kept. An unreadable file under a number nobody holds still goes, showing the look ran.
- */
 export function testAnAnnouncementBeingWrittenIsNotSwept(): void {
   const root = mkdtempSync(join(tmpdir(), 'gdharness-being-written-'));
   try {
@@ -626,9 +556,6 @@ export function testAnAnnouncementBeingWrittenIsNotSwept(): void {
   }
 }
 
-/**
- * The game's parent, or on Windows its grandparent, since the desktop helper starts the game.
- */
 function keeperAbove(
   tree: NonNullable<Awaited<ReturnType<typeof processTree>>>,
   game: number,
@@ -637,11 +564,6 @@ function keeperAbove(
   return parent?.command.includes('keeper.js') === true ? parent : tree.get(parent?.parent ?? 0);
 }
 
-/**
- * The environment a run is started with goes to it without passing through any command line.
- * A secret is put in the server's environment and a variable in the run's own, and the game prints both.
- * While the game is up, no keeper command line on the machine carries either value, raw or in base64.
- */
 export async function testARunsEnvironmentStaysOffCommandLines(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -714,7 +636,6 @@ export async function testARunsEnvironmentStaysOffCommandLines(): Promise<void> 
       tree !== undefined,
       `the platform should list its processes for this to prove anything: ${whyTheProcessTreeFailed() ?? 'no reason recorded'}`,
     );
-    // The keeper holding this run: other keepers on the machine belong to other sessions' runs.
     const keeper = keeperAbove(tree, game);
     assert.ok(
       keeper?.command.includes('keeper.js') === true,
@@ -733,8 +654,6 @@ export async function testARunsEnvironmentStaysOffCommandLines(): Promise<void> 
         );
       }
     }
-    // Base64 of JSON does not line up with base64 of one value, so the spec's own shape is looked for
-    // too: any long base64 run on the keeper's line is a spec being carried there.
     assert.doesNotMatch(
       keeper.command,
       /[A-Za-z0-9_-]{200,}/,
@@ -747,11 +666,6 @@ export async function testARunsEnvironmentStaysOffCommandLines(): Promise<void> 
   }
 }
 
-/**
- * A project's note is named the same before its directory exists and after, through a link.
- * The name must resolve links in a path that does not exist yet, since the server creates the project's
- * directory as it starts, and a macOS temporary directory runs through `/var`.
- */
 export function testANoteIsNamedTheSameBeforeAndAfterItsProjectExists(): void {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'gdharness-note-name-')));
   try {
@@ -776,11 +690,6 @@ export function testANoteIsNamedTheSameBeforeAndAfterItsProjectExists(): void {
   }
 }
 
-/**
- * A runtime call with no pid reaches the game this server holds when several are running.
- * A bench fans out to workers of one project. The run this server started or plays is meant when nothing
- * says otherwise, and `answeredBy` says so. A pid still picks a worker. Fake games hold a socket each.
- */
 export async function testARuntimeCallReachesThisServersOwnGame(): Promise<void> {
   const processes: ChildProcess[] = [];
   const sockets: Server[] = [];
@@ -802,7 +711,6 @@ export async function testARuntimeCallReachesThisServersOwnGame(): Promise<void>
           buffered = buffered.slice(newline + 1);
           newline = buffered.indexOf('\n');
           const asked: unknown = JSON.parse(line);
-          // A capture is answered through the file the server named, as the addon answers it.
           const into = get(asked, 'params', 'output_path');
           if (get(asked, 'command') === 'capture_screenshot' && typeof into === 'string') {
             writeFileSync(into, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
@@ -843,9 +751,6 @@ export async function testARuntimeCallReachesThisServersOwnGame(): Promise<void>
       ({ adapter, project, runtimeDir }) =>
         async (tool) => {
           if (tool === 'play_scene') {
-            // The bench announces inside the wait and is tied to the run. Its worker, with the same mark, announces
-            // once the start has answered: on a timer both could announce before the wait began, and which was
-            // tied would then depend on directory order.
             bench = await aGame('bench');
             worker = await aGame('worker');
             const ours = bench;
@@ -891,8 +796,6 @@ export async function testARuntimeCallReachesThisServersOwnGame(): Promise<void>
           undefined,
           `and a game the caller named is not reported as chosen for them: ${JSON.stringify(named)}`,
         );
-        // A capture answers with an image and a sentence rather than a record, so the sentence
-        // says which game it came from when that was a choice.
         const captured = await server.request(
           'tools/call',
           { name: 'runtime_capture', arguments: { op: 'screenshot' } },
@@ -904,7 +807,6 @@ export async function testARuntimeCallReachesThisServersOwnGame(): Promise<void>
           `a capture names the game it came from: ${textOf(captured)}`,
         );
 
-        // The picture saved as a file for somebody to open later, outside the project.
         const kept = mkdtempSync(join(tmpdir(), 'gdharness-kept-capture-'));
         try {
           const saveAt = join(kept, 'screen.png');

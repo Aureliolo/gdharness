@@ -1,5 +1,4 @@
 extends SceneTree
-## The global classes this engine process read from the class cache at startup and nothing else.
 
 
 func _init() -> void:

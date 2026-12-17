@@ -2,17 +2,11 @@ import { copyFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { CompiledHelper } from '../../src/compiled-helper.js';
 
-/** What the stand-in prints once it has run its time out, which only a process left alone gets to. */
 export const BOX_GAME_RAN_ON = 'the game ran on';
 
-/** The title and text of the box the stand-in opens for `text`, which hold letters outside ASCII. */
 export const BOX_GAME_TITLE = 'Fehler bei der Türöffnung';
 export const BOX_GAME_TEXT = 'Grafiktreiber fehlt: Größe 日本語';
 
-/**
- * A Windows program standing in for a game that opens a message box, where its first argument says:
- * `main`, `text` (non-ASCII), `worker`, `child` or `wrapper`. Without an end, `worker` and `child` exit after five seconds.
- */
 const SOURCE = `using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -67,7 +61,6 @@ public static class BoxGame {
 }
 `;
 
-/** [param text] as C# escapes, so the source holds ASCII only. */
 function escaped(text: string): string {
   let written = '';
   for (let at = 0; at < text.length; at += 1) {
@@ -79,7 +72,6 @@ function escaped(text: string): string {
 
 const GAME = new CompiledHelper('box game stand-in', 'gdharness-box-game', SOURCE, { program: true });
 
-/** The compiled stand-in's path, or why it could not be compiled. */
 export async function boxGame(): Promise<string> {
   const failed = await GAME.ensure();
   if (failed !== null) {
@@ -88,7 +80,6 @@ export async function boxGame(): Promise<string> {
   return GAME.assembly(tmpdir());
 }
 
-/** The stand-in under the name of Godot's console build, which starts the engine as its child and waits for it. */
 export async function boxGameConsole(): Promise<string> {
   const program = await boxGame();
   const wrapper = program.replace(/\.exe$/, '_console.exe');

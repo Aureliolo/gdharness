@@ -43,7 +43,6 @@ export async function testTwoWritesToOneSceneAtOnceBothLand(): Promise<void> {
   const runtimeDir = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-at-once-rt-'));
   const files: Record<string, string> = {
     'project.godot': 'config_version=5\n\n[application]\n\nconfig/name="AtOnce"\n',
-    // Every engine loading the scene runs this, which holds each write open long enough to overlap.
     'slow.gd': 'extends Node2D\n\n\nfunc _init() -> void:\n\tOS.delay_msec(3000)\n',
     'floor.tscn':
       '[gd_scene format=3]\n\n[ext_resource type="Script" path="res://slow.gd" id="1_slow"]\n\n' +
@@ -117,10 +116,6 @@ export async function testTwoWritesToOneSceneAtOnceBothLand(): Promise<void> {
   }
 }
 
-/**
- * A write's turn holds across processes: a lock another live process holds makes the write wait,
- * and one whose holder has gone is taken over at once.
- */
 export async function testAWriteWaitsForAnotherProcesssTurn(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-turns-'));
   const file = join(project, 'floor.tscn');
@@ -166,16 +161,11 @@ export async function testAWriteWaitsForAnotherProcesssTurn(): Promise<void> {
   }
 }
 
-/**
- * A turn that cannot be given back is reported, since later writes would wait on its lock for good.
- * A refused give-back is retried, and a write that threw keeps its own error.
- */
 export async function testAWriteReportsATurnItCouldNotGiveBack(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-turns-'));
   const file = join(project, 'floor.tscn');
   const lock = writeLockOf(project, file);
   try {
-    // Refused for good: the lock path is a folder, which a removal of a file never takes.
     await assert.rejects(
       inTurnFor(project, file, () => {
         rmSync(lock, { force: true });
@@ -190,7 +180,6 @@ export async function testAWriteReportsATurnItCouldNotGiveBack(): Promise<void> 
     );
     rmSync(lock, { recursive: true, force: true });
 
-    // Refused once and then free: tried again, and the write's answer is returned.
     const answer = await inTurnFor(project, file, () => {
       rmSync(lock, { force: true });
       mkdirSync(join(lock, 'held'), { recursive: true });
@@ -202,7 +191,6 @@ export async function testAWriteReportsATurnItCouldNotGiveBack(): Promise<void> 
     assert.equal(answer, 'written', 'a give-back that succeeds on a later try is not an error');
     assert.equal(existsSync(lock), false, 'and the lock is gone');
 
-    // A write that throws keeps its own error, and gives its turn back.
     await assert.rejects(
       inTurnFor(project, file, () => Promise.reject(new Error('the write failed'))),
       /the write failed/,
@@ -218,14 +206,9 @@ export async function testAWriteReportsATurnItCouldNotGiveBack(): Promise<void> 
   }
 }
 
-/**
- * A whole-file write answers at once for a target that refuses for good, and clears a dead writer's
- * partial file, never one a live process may be writing.
- */
 export async function testAWholeFileWriteAnswersAtOnceWhereTheTargetRefusesAndSweepsDeadPartials(): Promise<void> {
   const folder = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-whole-'));
   try {
-    // A file that does not exist, and one that does.
     const note = join(folder, 'note.json');
     assert.equal(writeWhole(note, 'first'), true);
     assert.equal(readFileSync(note, 'utf8'), 'first', 'a new file is written');
@@ -233,8 +216,6 @@ export async function testAWholeFileWriteAnswersAtOnceWhereTheTargetRefusesAndSw
     assert.equal(readFileSync(note, 'utf8'), 'second', 'an existing file is replaced whole');
     assert.deepEqual(readdirSync(folder), ['note.json'], 'with no partial file left');
 
-    // A folder that does not exist, and a target that is a folder or read-only: each answers false
-    // without waiting out a reader that is not there, and leaves no partial file.
     const timed = (run: () => boolean): { answer: boolean; ms: number } => {
       const from = Date.now();
       return { answer: run(), ms: Date.now() - from };
@@ -248,7 +229,7 @@ export async function testAWholeFileWriteAnswersAtOnceWhereTheTargetRefusesAndSw
       [false, true],
       `a folder answers false at once: ${String(asFolder.ms)} ms`,
     );
-    // Only Windows refuses a rename over a read-only file, so elsewhere there is nothing to refuse.
+    // Only Windows refuses a rename over a read-only file.
     const refusedNames = ['a-directory', 'note.json'];
     if (process.platform === 'win32') {
       const locked = join(folder, 'read-only.json');
@@ -270,7 +251,6 @@ export async function testAWholeFileWriteAnswersAtOnceWhereTheTargetRefusesAndSw
       'no refused write leaves a partial file',
     );
 
-    // A dead writer's partial goes at the next write to that note, a live process's stays.
     const gone = spawnHidden(process.execPath, ['-e', ''], { stdio: 'ignore' });
     const live = spawnHidden(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
     try {
@@ -294,10 +274,7 @@ export async function testAWholeFileWriteAnswersAtOnceWhereTheTargetRefusesAndSw
   }
 }
 
-/**
- * editor_capture shows what a @tool script draws only in the editor. runtime_capture never runs that
- * branch and a headless editor draws nothing, so on Windows a hidden editor opened with draws is used.
- */
+// A headless editor draws nothing and runtime_capture skips the editor-only branch, so on Windows a hidden editor is used.
 export async function testTheEditorsViewShowsWhatToolScriptsDrawThere(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -318,8 +295,7 @@ export async function testTheEditorsViewShowsWhatToolScriptsDrawThere(): Promise
   const project = realpathSync.native(mkdtempSync(join(tmpdir(), 'gdharness-editor-view-')));
   const home = join(project, 'home');
   mkdirSync(home);
-  // Kept out of the editor's scans, which would otherwise import the editor's own settings and
-  // caches as it writes them, for seconds at a time.
+  // Kept out of the editor's scans, which would import its own settings and caches as it writes them.
   writeFileSync(join(home, '.gdignore'), '');
   const saved = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-editor-view-out-'));
   installAddons(project);
@@ -328,7 +304,6 @@ export async function testTheEditorsViewShowsWhatToolScriptsDrawThere(): Promise
     'config_version=5\n\n[application]\n\nconfig/name="EditorView"\n\n[editor_plugins]\n\n' +
       'enabled=PackedStringArray("res://addons/gdharness_editor/plugin.cfg")\n',
   );
-  // Red in the editor only. A game, or a capture that read the view before the script drew, has none.
   writeFileSync(
     join(project, 'sample.gd'),
     '@tool\nextends Node2D\n\n\nfunc _draw() -> void:\n\tif Engine.is_editor_hint():\n' +
@@ -339,14 +314,12 @@ export async function testTheEditorsViewShowsWhatToolScriptsDrawThere(): Promise
     '[gd_scene format=3]\n\n[ext_resource type="Script" path="res://sample.gd" id="1_sample"]\n\n' +
       '[node name="Sample" type="Node2D"]\nscript = ExtResource("1_sample")\n',
   );
-  // A scene of broken text, which the editor answers with a dialog that stays up.
+  // The editor answers a scene of broken text with a dialog that stays up.
   writeFileSync(
     join(project, 'broken.tscn'),
     '[gd_scene format=3]\n\n[node name="Broken" type="Node"\nthis line is no scene text\n',
   );
-  // The scene the editor shows when the capture is asked for, which it shows again after.
   writeFileSync(join(project, 'other.tscn'), '[gd_scene format=3]\n\n[node name="Other" type="Node3D"]\n');
-  // Open beside it, so closing the captured scene's tab alone lands on a scene other than the one shown.
   writeFileSync(join(project, 'third.tscn'), '[gd_scene format=3]\n\n[node name="Third" type="Node3D"]\n');
   const server = new ServerProcess({
     env: {
@@ -370,7 +343,6 @@ export async function testTheEditorsViewShowsWhatToolScriptsDrawThere(): Promise
   try {
     const imported = await runImport(godotPath, project);
     assert.ok(imported.ok, `the fixture's first import failed: ${JSON.stringify(imported)}`);
-    // The editor reopens the scenes its layout names, as it does after a quit.
     mkdirSync(join(project, '.godot', 'editor'), { recursive: true });
     writeFileSync(
       join(project, '.godot', 'editor', 'editor_layout.cfg'),
@@ -403,7 +375,6 @@ export async function testTheEditorsViewShowsWhatToolScriptsDrawThere(): Promise
       get(said, 'editor', 'editedScene'),
       get(said, 'editor', 'openScenes'),
     ];
-    // The editor greets before it reopens the scenes of its layout.
     for (let waited = 0; waited < 60_000 && get(status, 'editor', 'editedScene') === null; waited += 500) {
       await delay(500);
       status = parseTextContent(await call('editor_status', {}));
@@ -443,7 +414,6 @@ export async function testTheEditorsViewShowsWhatToolScriptsDrawThere(): Promise
   }
 }
 
-/** A scene of broken text is refused on every platform, before the editor is asked to open it. */
 async function theEditorsViewRefusesABrokenScene(fixture: {
   call: (name: string, args: Record<string, unknown>) => Promise<JsonRpcMessage>;
   project: string;
@@ -535,10 +505,7 @@ async function theEditorsViewIsScaledAndAWrongFolderNamesTheScene(fixture: {
   );
 }
 
-/**
- * A headless write saves what the editor would: the saver omits a parameter at the renderer's default
- * and a headless renderer gives none, so unset ShaderMaterial parameters must not be written as null.
- */
+// The saver omits a parameter at the renderer's default and a headless renderer gives none, so an unset ShaderMaterial parameter must not be written as null.
 export async function testAHeadlessWriteSavesWhatTheEditorWould(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -563,7 +530,7 @@ export async function testAHeadlessWriteSavesWhatTheEditorWould(): Promise<void>
     'room.tscn':
       '[gd_scene format=3]\n\n[ext_resource type="PackedScene" path="res://panel.tscn" id="1_panel"]\n\n' +
       '[node name="Room" type="Node2D"]\n\n[node name="PanelA" parent="." instance=ExtResource("1_panel")]\n',
-    // A script that builds a child of its own, which a headless engine runs and the editor does not.
+    // A headless engine runs a script's _init that builds a child, and the editor does not.
     'shaded.gd':
       'class_name Shaded\nextends Node\n\n\nfunc _init() -> void:\n\tvar shade := Panel.new()\n\tshade.name = "Shade"\n\tadd_child(shade)\n',
     'layer.tscn': '[gd_scene format=3]\n\n[node name="Layer" type="CanvasLayer"]\n',
@@ -571,8 +538,6 @@ export async function testAHeadlessWriteSavesWhatTheEditorWould(): Promise<void>
       '[gd_scene format=3]\n\n[ext_resource type="Script" path="res://shaded.gd" id="1_shaded"]\n\n' +
       '[node name="Hall" type="Node"]\n\n[node name="Held" type="Node" parent="."]\nscript = ExtResource("1_shaded")\n\n' +
       '[node name="Shelf" type="Node" parent="."]\n\n[node name="Book" type="Node" parent="Shelf"]\n',
-    // An instance of a scene whose root has a script that is not a tool, the instancing scene
-    // naming that same script again, which a save leaves out since the instanced scene gives it.
     'inner.gd': 'class_name Inner\nextends Node2D\n',
     'outer.gd': 'extends Control\n',
     'inner.tscn':
@@ -644,7 +609,6 @@ export async function testAHeadlessWriteSavesWhatTheEditorWould(): Promise<void>
       `and at the default nothing does: ${JSON.stringify(back)}`,
     );
 
-    // The children a script's _init builds are its own, made again at run time, and never saved.
     const node = async (args: Record<string, unknown>): Promise<unknown> => {
       const result = await server.request(
         'tools/call',
@@ -674,7 +638,6 @@ export async function testAHeadlessWriteSavesWhatTheEditorWould(): Promise<void>
     });
     assert.equal(get(moved2, 'newNodePath'), 'Shelf/Held', JSON.stringify(moved2));
     assert.deepEqual(nodesIn('hall.tscn'), ['Hall', 'Shelf', 'Book', 'Held'], fileOf('hall.tscn'));
-    // A duplicate still owns the children the scene holds, and not those the copy's script builds.
     const copied = await node({
       op: 'duplicate',
       scenePath: 'hall.tscn',
@@ -705,10 +668,6 @@ export async function testAHeadlessWriteSavesWhatTheEditorWould(): Promise<void>
   }
 }
 
-/**
- * A headless write of a node whose script sets its own properties as it is made saves what the
- * editor would, and the saved scene can be written again.
- */
 export async function testAHeadlessWriteOfScriptedNodesSavesWhatTheEditorWould(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -933,8 +892,7 @@ export async function testAHeadlessWriteOfScriptedNodesSavesWhatTheEditorWould()
       assert.equal(fileOf('note.tscn'), before, 'and nothing written');
     });
 
-    // A class declared since the class cache was written is put in it before the engine loads the
-    // scene, so a script needing it, or loading one that does, compiles and the write lands.
+    // A class declared after the class cache was written must be added to it before the engine loads the scene, or the script does not compile.
     await check('a scene whose script needs a class missing from the class cache', async () => {
       writeFileSync(join(project, 'late_helper.gd'), 'class_name LateHelper\nextends RefCounted\n');
       writeFileSync(join(project, 'late_note.gd'), 'extends BaseNote\n\nvar helper: LateHelper\n');
@@ -1018,11 +976,6 @@ export async function testAHeadlessWriteOfScriptedNodesSavesWhatTheEditorWould()
   assert.deepEqual(failures, [], 'every case writes as the editor would');
 }
 
-/**
- * Code reading a node by path breaks when the node is renamed, moved or deleted, so each such line
- * is named with the path that now reaches it. Lines naming nothing (strings, comments, a % remainder,
- * get_node on another node) are not named. An instance root's script is read in both scenes, once.
- */
 export async function testAMovedNodeNamesTheScriptLinesReadingIt(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -1079,7 +1032,7 @@ export async function testAMovedNodeNamesTheScriptLinesReadingIt(): Promise<void
     'base.gd': 'extends Node\n\n\nfunc toast() -> Node:\n\treturn $Toast\n',
     'hud.tscn':
       '[gd_scene format=3]\n\n[ext_resource type="Script" path="res://hud.gd" id="1_hud"]\n\n' +
-      // The root's own unique path, which the engine's get_path_to gives only from a node it owns.
+      // The engine's get_path_to gives a root's unique path only from a node it owns.
       '[node name="Hud" type="CanvasLayer"]\nscript = ExtResource("1_hud")\nmetadata/day = NodePath("%Day")\n\n' +
       '[node name="Bar" type="HBoxContainer" parent="."]\n\n' +
       '[node name="Gold" type="Label" parent="Bar"]\n\n' +
@@ -1095,7 +1048,6 @@ export async function testAMovedNodeNamesTheScriptLinesReadingIt(): Promise<void
   for (const [path, content] of Object.entries(files)) {
     writeFileSync(join(project, path), content);
   }
-  // The line of a script holding a fragment, counted from 1, so the cases below say what they mean.
   const at = (script: string[], fragment: string): number => {
     const index = script.findIndex((line) => line.includes(fragment));
     assert.ok(index >= 0, fragment);
@@ -1219,10 +1171,6 @@ export async function testAMovedNodeNamesTheScriptLinesReadingIt(): Promise<void
   }
 }
 
-/**
- * A hand-written value in a resource whose script is not a tool, a default set outright or 3 for
- * 3.0, is no change of the script's, so it does not refuse the write.
- */
 export async function testAHandWrittenValueIsNoChangeOfAScripts(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -1239,7 +1187,6 @@ export async function testAHandWrittenValueIsNoChangeOfAScripts(): Promise<void>
     'project.godot': 'config_version=5\n\n[application]\n\nconfig/name="Spelt"\n',
     'note.gd': 'extends Resource\n\n@export var reach: float = 2.0\n@export var tag: String = ""\n',
     'note.tres': `[gd_resource type="Resource" format=3]\n\n${note}\n\n[resource]\nscript = ExtResource("1_note")\nreach = 3\nresource_local_to_scene = false\ntag = ""\n`,
-    // Only a default set outright, which the saver leaves out.
     'plain.tres': `[gd_resource type="Resource" format=3]\n\n${note}\n\n[resource]\nscript = ExtResource("1_note")\ntag = ""\n`,
     'room.tscn':
       `[gd_scene format=3]\n\n${note}\n\n[sub_resource type="Resource" id="Resource_note"]\nscript = ExtResource("1_note")\nreach = 3\ntag = ""\n\n` +
@@ -1314,10 +1261,7 @@ export async function testAHandWrittenValueIsNoChangeOfAScripts(): Promise<void>
   }
 }
 
-/**
- * A control is laid out as the editor lays it out: Godot applies an anchor preset only in Anchors
- * mode, a container places its children, and a size flag with unknown bits is reported.
- */
+// Godot applies an anchor preset only in Anchors mode.
 export async function testAControlIsLaidOutAsTheEditorLaysItOut(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -1344,7 +1288,6 @@ export async function testAControlIsLaidOutAsTheEditorLaysItOut(): Promise<void>
       '[node name="Spell" type="Node" parent="."]\nscript = ExtResource("1_spell")\n',
   );
   writeFileSync(join(project, 'strip.gd'), 'extends Panel\n\n@export var title: String = ""\n');
-  // Flags named without their values take the bit of their place.
   writeFileSync(
     join(project, 'spell.gd'),
     'extends Node\n\n@export_flags("Fire", "Water") var elements: int = 0\n',
@@ -1376,14 +1319,10 @@ export async function testAControlIsLaidOutAsTheEditorLaysItOut(): Promise<void>
       hud(),
     );
 
-    // Anchors written one by one put the control in Anchors mode too, where they read as a preset.
     await set('Corner', { anchor_left: 1, anchor_top: 1, anchor_right: 1, anchor_bottom: 1 });
     const corner = parseTextContent(await node({ op: 'get', nodePath: 'Corner' }));
     assert.equal(get(corner, 'properties', 'anchors_preset'), 3, JSON.stringify(corner));
 
-    // Given with a script that is not a tool. A headless write puts back what such a script changed
-    // and the call did not name, and the Anchors mode the preset needs was taken for its doing: the
-    // panel went back to Position mode, where none of its anchors is stored.
     const striped = await set('Strip', { script: 'res://strip.gd', anchors_preset: 12 });
     assert.equal(get(parseTextContent(striped), 'notStored'), undefined, textOf(striped) ?? '');
     assert.match(
@@ -1392,8 +1331,7 @@ export async function testAControlIsLaidOutAsTheEditorLaysItOut(): Promise<void>
       hud(),
     );
 
-    // Added under a container with a script that is not a tool. The engine keeps a container's child in
-    // Container mode and the editor saves it so, so putting back what the script did must not refuse.
+    // The engine keeps a container's child in Container mode and the editor saves it so.
     writeFileSync(
       join(project, 'cell.tscn'),
       '[gd_scene format=3]\n\n[ext_resource type="Script" path="res://strip.gd" id="1_strip"]\n\n' +

@@ -9,8 +9,6 @@ const GdhProjectFile = preload("project_file.gd")
 const GdhSerialisation = preload("serialisation.gd")
 const GdhSettingReads = preload("setting_reads.gd")
 const GdhShapes = preload("value_shapes.gd")
-## The words GDScript reserves, which no script could reach an autoload by.
-## The settings beside the autoloads whose file the engine loads at boot.
 const BOOT_LOADED: Array[String] = [
 	"internationalization/locale/translations",
 	"application/boot_splash/image",
@@ -104,9 +102,6 @@ func set_project_setting(params: Dictionary) -> Dictionary:
 		old_value = (
 			ProjectSettings.get_setting(setting_path) if laid.is_empty() else laid["project"]
 		)
-	# A setting the engine registers is there with its default whether or not project.godot sets it,
-	# so has_setting cannot say it is new: one at its default has a line only where the project
-	# wrote it on purpose.
 	var default_value: Variant = ProjectSettings.property_get_revert(setting_path)
 	var was_default: bool = had_value and default_value != null and old_value == default_value
 	var in_file: bool = GdhProjectFile.sets(setting_path)
@@ -115,8 +110,6 @@ func set_project_setting(params: Dictionary) -> Dictionary:
 	var fitted: Array = _fitted_value(setting_path, value, wanted)
 	if fitted[0] and not had_value and wanted == TYPE_NIL:
 		fitted[1] = _whole_if_whole(fitted[1])
-	# A typed list or map is written back with its type, since a script reading the setting into a
-	# typed variable fails on an untyped one.
 	if fitted[0] and had_value:
 		fitted = _typed_like(old_value, fitted[1], setting_path)
 	if not fitted[0]:
@@ -133,8 +126,6 @@ func set_project_setting(params: Dictionary) -> Dictionary:
 	}
 	if not laid.is_empty():
 		_note_laid_over(answer, laid)
-	# The same value in the same type is no change, and the file is left alone, as a save rewrites
-	# it whole. The type is compared too, so an int setting held as 50.0 is put right.
 	if had_value and typeof(old_value) == typeof(final_value) and old_value == final_value:
 		answer["saved"] = false
 		answer["unchanged"] = true
@@ -159,15 +150,10 @@ func set_project_setting(params: Dictionary) -> Dictionary:
 	return answer
 
 
-## [code][true, value][/code] with [param value] fitted to the type [param wanted], or
-## [code][false, refusal][/code] for a value the setting cannot hold as given.
 func _fitted_value(setting_path: String, value: Variant, wanted: int) -> Array:
-	# A value of fields or a colour's html code is fitted as a property write fits it. A number is
-	# left to the check below, which refuses what the setting would cut.
 	var final_value: Variant = _values.deserialize_value(value)
 	if final_value is Dictionary or (wanted == TYPE_COLOR and final_value is String):
 		final_value = _values.fitted(value, wanted)
-	# An enum setting takes the name the editor's menu shows, as a property write does.
 	if wanted == TYPE_INT and final_value is String:
 		var by_name: Array = _enum_named(setting_path, str(final_value))
 		if by_name[0]:
@@ -178,8 +164,6 @@ func _fitted_value(setting_path: String, value: Variant, wanted: int) -> Array:
 		if not _converts_faithfully(final_value, wanted):
 			return [false, _cannot_hold(setting_path, wanted, final_value)]
 		final_value = type_convert(final_value, wanted)
-	# A tag that could not be built is still the dictionary it arrived as, and a setting nothing
-	# declares would take it as one.
 	if final_value is Dictionary:
 		var held: Dictionary = final_value
 		if held.has("_type"):
@@ -187,9 +171,6 @@ func _fitted_value(setting_path: String, value: Variant, wanted: int) -> Array:
 	return [true, final_value]
 
 
-## The enum value [param named] stands for in the setting's menu, as
-## [method GdhDeclared.enum_by_name] answers it. [code][false, ""][/code] for a setting that is no
-## enum.
 func _enum_named(setting_path: String, named: String) -> Array:
 	var declared: Dictionary = _declared(setting_path)
 	if GdhRead.as_int(declared.get("hint", PROPERTY_HINT_NONE)) != PROPERTY_HINT_ENUM:
@@ -197,8 +178,6 @@ func _enum_named(setting_path: String, named: String) -> Array:
 	return GdhDeclared.enum_by_name(ProjectSettings, declared, named, "ProjectSettings")
 
 
-## [param value] as an int when it is a whole float: JSON carries every number as a float and a new
-## setting has no declared type to fit one to.
 static func _whole_if_whole(value: Variant) -> Variant:
 	if not value is float:
 		return value
@@ -208,7 +187,6 @@ static func _whole_if_whole(value: Variant) -> Variant:
 	return value
 
 
-## Notes in [param answer] the value a run reads from the override file [param laid] names.
 func _note_laid_over(answer: Dictionary, laid: Dictionary) -> void:
 	var read: Variant = _values.serialize_value(laid["value"])
 	answer["overridden_in"] = { "file": laid["file"], "value": read }
@@ -221,7 +199,6 @@ func _note_laid_over(answer: Dictionary, laid: Dictionary) -> void:
 	)
 
 
-## Notes in [param answer] the settings named nearest a new one, which may be the one meant.
 func _note_near(answer: Dictionary, setting_path: String) -> void:
 	var near: PackedStringArray = _settings_near(setting_path)
 	if near.is_empty():
@@ -235,14 +212,10 @@ func _note_near(answer: Dictionary, setting_path: String) -> void:
 	)
 
 
-## Adds [param said] to the note in [param answer], after any note already there.
 static func _add_note(answer: Dictionary, said: String) -> void:
 	answer["note"] = (str(answer["note"]) + " " if answer.has("note") else "") + said
 
 
-## Notes in [param answer] the files [param final_value] names that are not there, and what makes
-## each. The value is written as given, since a file can be made after the setting names it, as an
-## import makes a translation.
 func _note_missing(answer: Dictionary, setting_path: String, final_value: Variant) -> void:
 	var translating: bool = setting_path == "internationalization/locale/translations"
 	var missing: Array[String] = _missing_files(final_value)
@@ -277,9 +250,6 @@ func _note_missing(answer: Dictionary, setting_path: String, final_value: Varian
 			)
 
 
-## Notes in [param answer] the feature overrides of [param setting_path]. An override still
-## replaces what was written wherever its feature is, and a write of the base value read as if it
-## reached every build.
 func _note_overrides(answer: Dictionary, setting_path: String) -> void:
 	var overrides: Dictionary = GdhSettingReads.overrides_of(setting_path, _values)
 	if overrides.is_empty():
@@ -302,16 +272,10 @@ func _note_overrides(answer: Dictionary, setting_path: String) -> void:
 	)
 
 
-## Whether the engine loads what [param setting_path] names as it boots, and so prints an error for
-## a file that is not there. Measured on a headless boot: the icon, the bus layout and a setting
-## only a tool reads print nothing.
 static func _loaded_at_boot(setting_path: String) -> bool:
 	return setting_path.begins_with("autoload/") or setting_path in BOOT_LOADED
 
 
-## What the engine says of the .tres translations [param value] names, or "" for none. It loads
-## the translations as the game starts, before it can read a text resource, so each .tres one is
-## "No loader found" and the game runs untranslated, while the same translation as .res loads.
 static func text_translations_line(value: Variant) -> String:
 	var texts: Array[String] = []
 	if value is PackedStringArray or value is Array:
@@ -330,15 +294,12 @@ static func text_translations_line(value: Variant) -> String:
 	)
 
 
-## [method text_translations_line] for the project's own translations setting.
 static func project_text_translations() -> String:
 	return text_translations_line(
 		ProjectSettings.get_setting("internationalization/locale/translations", [])
 	)
 
 
-## The res:// files [param value] names that are not on disk: a path, an autoload's starred path, or
-## a list or dictionary of them.
 static func _missing_files(value: Variant) -> Array[String]:
 	var items: Array = []
 	if value is String or value is StringName:
@@ -363,8 +324,6 @@ static func _missing_files(value: Variant) -> Array[String]:
 	return missing
 
 
-## The CSV files an import makes the translations among [param missing] from: strings.en.translation
-## from strings.csv beside it.
 static func _translations_made_by(missing: Array[String]) -> Array[String]:
 	var sources: Array[String] = []
 	for path: String in missing:
@@ -376,8 +335,6 @@ static func _translations_made_by(missing: Array[String]) -> Array[String]:
 	return sources
 
 
-# Takes a setting's line out of project.godot, so the engine's default holds again, or nothing for
-# one the engine does not declare: the way back from a set, which writes a misspelt name as given.
 func unset_project_setting(params: Dictionary) -> Dictionary:
 	var setting_path: String = str(params.get("setting", ""))
 	if setting_path.is_empty():
@@ -394,8 +351,6 @@ func unset_project_setting(params: Dictionary) -> Dictionary:
 		"setting_path": setting_path,
 		"default_value": _values.serialize_value(default_value) if default_value != null else null,
 	}
-	# Read off the file rather than the value: a setting at its default usually has no line, as the
-	# engine leaves it out, but a project can hold one written out on purpose.
 	if not held or not GdhProjectFile.sets(setting_path):
 		answer["removed"] = false
 		answer["saved"] = false
@@ -410,8 +365,6 @@ func unset_project_setting(params: Dictionary) -> Dictionary:
 			)
 		return _with_what_holds(answer, setting_path)
 	answer["old_value"] = _values.serialize_value(value)
-	# The default rather than null for a setting the engine declares: null takes the declaration
-	# away as well, and a value at its default is left out of the file all the same.
 	ProjectSettings.set_setting(setting_path, default_value)
 	var err: Error = GdhProjectFile.save([setting_path])
 	if err != OK:
@@ -421,8 +374,6 @@ func unset_project_setting(params: Dictionary) -> Dictionary:
 	return _with_what_holds(answer, setting_path)
 
 
-# An override has no default of its own: with it gone, a build with its feature reads the base
-# setting, and default_value, null, said nothing of that.
 func _with_what_holds(answer: Dictionary, setting_path: String) -> Dictionary:
 	var base: String = GdhSettingReads.override_base(setting_path)
 	if base.is_empty() or not ProjectSettings.has_setting(base):
@@ -434,9 +385,6 @@ func _with_what_holds(answer: Dictionary, setting_path: String) -> Dictionary:
 	return answer
 
 
-# The settings in the same section as [param setting_path] named nearest it, for a new one that is
-# likely a misspelt one: a setting nothing declares is written all the same, and is never read. None
-# for an override of a setting the engine has, which its feature's builds read in the base's place.
 static func _settings_near(setting_path: String) -> PackedStringArray:
 	var base: String = GdhSettingReads.override_base(setting_path)
 	if not base.is_empty() and ProjectSettings.has_setting(base):
@@ -450,9 +398,6 @@ static func _settings_near(setting_path: String) -> PackedStringArray:
 	return GdhRead.nearest(setting_path, names)
 
 
-# The type a setting wants, or TYPE_NIL where the engine names none. Asked of the engine's property
-# list, not the value held: JSON numbers arrive as floats, so a setting once written as "50.0" would
-# read back as a float and never be set right.
 func _wanted_type(setting_path: String, current: Variant) -> int:
 	var info: Dictionary = _declared(setting_path)
 	if info.is_empty():
@@ -460,8 +405,6 @@ func _wanted_type(setting_path: String, current: Variant) -> int:
 	return GdhRead.as_int(info.get("type", TYPE_NIL), TYPE_NIL)
 
 
-## How the engine declares [param setting_path], as get_property_list gives it, or {} for a setting
-## it does not declare.
 static func _declared(setting_path: String) -> Dictionary:
 	for info: Dictionary in ProjectSettings.get_property_list():
 		if str(info.get("name", "")) == setting_path:
@@ -469,14 +412,10 @@ static func _declared(setting_path: String) -> Dictionary:
 	return {}
 
 
-# What separates a narrowing from a guess: 50.0 through int and back is 50.0, so it was an int,
-# while 50.5 and "loud" change. Those are refused rather than written as whatever the cast produced.
 func _converts_faithfully(value: Variant, to: int) -> bool:
 	return type_convert(type_convert(value, to), typeof(value)) == value
 
 
-## [param given] typed as [param current] is, when that is a typed Dictionary or Array, as
-## [ok, value], or [false, why] naming the type when a member does not fit it.
 func _typed_like(current: Variant, given: Variant, setting_path: String) -> Array:
 	if current is Dictionary and given is Dictionary:
 		var held: Dictionary = current
@@ -526,8 +465,6 @@ func _typed_like(current: Variant, given: Variant, setting_path: String) -> Arra
 	return [true, given]
 
 
-## [param value] as a member of the built-in [param type], as [ok, value]. An object type takes no
-## value from the wire, since nothing names which object.
 func _fit_member(value: Variant, type: int) -> Array:
 	if type == TYPE_NIL or typeof(value) == type:
 		return [true, value]
@@ -555,9 +492,6 @@ static func _shown(value: Variant) -> Variant:
 	return str(value) if value is Object else value
 
 
-# Why [param value] cannot be written to a setting declared as [param wanted], in the editor's
-# property-write wording for the same two cases. A word given for a number is not a loss: it cannot
-# become one.
 static func _cannot_hold(setting_path: String, wanted: int, value: Variant) -> String:
 	var numbers: Array[int] = [TYPE_INT, TYPE_FLOAT]
 	var declared: String = "%s is declared as %s" % [setting_path, type_string(wanted)]
@@ -574,8 +508,6 @@ static func _cannot_hold(setting_path: String, wanted: int, value: Variant) -> S
 	return "%s, and %s (%s) cannot become one.%s" % [declared, JSON.stringify(value), given, remedy]
 
 
-## Why [param tagged], a value whose tag could not be built, was not written to
-## [param setting_path], and how a value of that tag is written.
 static func _unbuilt(setting_path: String, tagged: Dictionary) -> String:
 	var tag: String = str(tagged["_type"])
 	var refused: String = (
@@ -599,8 +531,6 @@ func add_autoload(params: Dictionary) -> Dictionary:
 	var path: String = str(params.get("path", ""))
 	var global: bool = GdhRead.as_bool(params.get("global", true), true)
 
-	# There is no disabled autoload in Godot 4: every entry in the list is loaded under the root at
-	# every start. An entry without its asterisk is one whose name is not global, and it still runs.
 	if not GdhRead.as_bool(params.get("enabled", true), true):
 		return (
 			_log
@@ -635,8 +565,6 @@ func add_autoload(params: Dictionary) -> Dictionary:
 	var setting: String = "autoload/" + name
 	var was_updated: bool = ProjectSettings.has_setting(setting)
 
-	# An asterisk in front of the path makes the autoload's name a global variable. Without it the
-	# node still comes up under the root.
 	var entry: String = ("*" if global else "") + path
 	if was_updated and str(ProjectSettings.get_setting(setting)) == entry:
 		return {
@@ -647,8 +575,6 @@ func add_autoload(params: Dictionary) -> Dictionary:
 			"action": "unchanged",
 			"saved": false,
 		}
-	# The editor's Add replaces an entry of the same name too. Said in the answer, since the
-	# replaced script is no longer loaded.
 	var held: String = str(ProjectSettings.get_setting(setting)) if was_updated else ""
 	ProjectSettings.set_setting(setting, entry)
 	var err: Error = GdhProjectFile.save([setting])
@@ -668,9 +594,6 @@ func add_autoload(params: Dictionary) -> Dictionary:
 	return answer
 
 
-## Why the file at [param path] cannot be an autoload, or empty: a scene, or a script whose
-## instances are nodes. A script extending RefCounted saves fine and fails to instantiate at every
-## start. A script that does not compile is let through, as it may be one being written.
 static func _not_an_autoload(path: String) -> String:
 	var refused: String = "%s is %s, and an autoload is a scene or a script extending Node"
 	if not ResourceLoader.exists(path):
@@ -698,9 +621,6 @@ static func _not_an_autoload(path: String) -> String:
 	)
 
 
-## Why [param name] cannot name an autoload, or empty. The editor's Autoload tab refuses the same
-## names and a global constant's too: an autoload named after an engine class or built-in type takes
-## that name in every script.
 static func _autoload_name_refusal(name: String) -> String:
 	var reason: String = ""
 	var declaring: String = str(GdhGdscriptAuthoring.declared_classes().get(name, ""))
@@ -762,8 +682,6 @@ func list_autoloads(_params: Dictionary) -> Dictionary:
 		var value: String = str(ProjectSettings.get_setting(setting))
 		var path: String = value.trim_prefix("*")
 
-		# Enabled whatever the asterisk says, because every autoload listed is loaded. The asterisk
-		# is whether its name is a global variable.
 		var autoload_info: Dictionary = {
 			"name": setting.trim_prefix("autoload/"),
 			"path": path,
@@ -791,8 +709,6 @@ func set_main_scene(params: Dictionary) -> Dictionary:
 			)
 		)
 
-	# The engine starts the game by instancing the main scene, so a script or other resource there
-	# would stop it starting.
 	if not ResourceLoader.exists(scene_path, "PackedScene"):
 		var loaded: Resource = ResourceLoader.load(scene_path, "", ResourceLoader.CACHE_MODE_IGNORE)
 		var kind: String = loaded.get_class() if loaded != null else ""

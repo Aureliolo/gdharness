@@ -8,10 +8,6 @@ import { HIDDEN_DESKTOP, spawnOnDesktop } from '../../../src/desktop.js';
 import { spawnSyncHidden } from '../../../src/spawn.js';
 import { answeredWithin } from './waiting.js';
 
-/**
- * A console program compiled into [param scratch] that writes the startup information Windows
- * gave it to the path it is given. Compiled because detached Windows PowerShell runs nothing.
- */
 export function startupProbe(scratch: string): string {
   const probe = join(scratch, 'probe.exe');
   const source = [
@@ -19,8 +15,7 @@ export function startupProbe(scratch: string): string {
     'using System.IO;',
     'using System.Runtime.InteropServices;',
     'public static class Probe {',
-    // Pointers rather than strings: the structure is the system's, and a marshalled string would be
-    // freed on the way back, which corrupts the heap.
+    // Pointers, not strings: a marshalled string is freed on the way back and corrupts the heap.
     '  [StructLayout(LayoutKind.Sequential)]',
     '  struct StartupInfo {',
     '    public int cb; public IntPtr reserved, desktop, title;',
@@ -35,8 +30,7 @@ export function startupProbe(scratch: string): string {
     '    info.cb = Marshal.SizeOf(typeof(StartupInfo));',
     '    GetStartupInfoW(ref info);',
     '    string console = GetConsoleWindow() == IntPtr.Zero ? "0" : "1";',
-    // Written beside and moved into place, because the wait below is for the file to exist and
-    // WriteAllText creates it before it writes: a Windows runner read it empty in between.
+    // Written beside and moved into place: WriteAllText creates the file first, and a Windows runner read it empty.
     '    File.WriteAllText(args[0] + ".part", "flags=" + info.flags + " show=" + info.show + " console=" + console + " desktop=" + Marshal.PtrToStringUni(info.desktop));',
     '    File.Move(args[0] + ".part", args[0]);',
     '  }',
@@ -56,7 +50,6 @@ export function startupProbe(scratch: string): string {
   return probe;
 }
 
-/** Whether [param child] has exited within [param ms]. */
 export async function exitedWithin(child: DesktopStart['child'], ms: number): Promise<boolean> {
   if (child.exitCode !== null || child.signalCode !== null) {
     return true;
@@ -80,13 +73,11 @@ export async function exitedWithin(child: DesktopStart['child'], ms: number): Pr
   }
 }
 
-/** Kills [param helper], and waits until it has gone. */
 export async function killTheHelper(helper: number): Promise<void> {
   process.kill(helper);
   assert.ok(await answeredWithin(() => (alive(helper) ? undefined : true), 30_000), 'the helper is killed');
 }
 
-/** An engine that prints one line, waits [param ms] and exits with [param code]. */
 export function lineThenExit(index: number, ms: number, code: number): string[] {
   return [
     '-e',
@@ -94,7 +85,6 @@ export function lineThenExit(index: number, ms: number, code: number): string[] 
   ];
 }
 
-/** A start of [param command] through the helper in a folder of its own under [param root], its output collected. */
 export function collectedStart(
   root: string,
   name: string,
@@ -133,7 +123,6 @@ export function collectedStart(
   return { start, text: () => collected, outputEnded };
 }
 
-/** Whether [param promise] settles within [param ms]. */
 export async function settledWithin(promise: Promise<unknown>, ms: number): Promise<boolean> {
   let timer: NodeJS.Timeout | undefined;
   try {
@@ -150,7 +139,6 @@ export async function settledWithin(promise: Promise<unknown>, ms: number): Prom
   }
 }
 
-/** What a launch of [param spec] through the launcher and keeper the server uses answers. */
 export function launchedThroughTheKeeper(folder: string, runtime: string, spec: object): unknown {
   mkdirSync(folder, { recursive: true });
   const answer = join(folder, 'answer.json');

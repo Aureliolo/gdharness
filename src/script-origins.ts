@@ -1,9 +1,3 @@
-/**
- * The script whose parse error the others could not get past, which gdUnit4 never names. A parse
- * error in a `class_name` script stops discovery, so only its dependents fail and none names it.
- * The class is mapped to its file from the sources, and that script is put to the engine's own
- * check.
- */
 import { join } from 'node:path';
 import { howItEnded, runEngine } from './engine-run.js';
 import type { LogEntry } from './game-log.js';
@@ -30,10 +24,6 @@ export type CheckScript = (path: string) => Promise<{ errors: ScriptError[]; fai
 
 const MOST_CHECKED = 8;
 
-/**
- * The longest chain of classes followed back. Each step is an engine start, so a longer one is a
- * cycle or not worth following.
- */
 export async function originsOf(
   errors: readonly ScriptError[],
   declared: ReadonlyMap<string, string>,
@@ -71,11 +61,6 @@ function whyNothingFound(failure: string | null): string {
     : `the engine's check of it did not finish (${failure})`;
 }
 
-/**
- * The scripts declaring a class [param errors] could not resolve: `origins` holds each error the
- * engine's check found in one, `unconfirmed` those it found nothing in. A script already among
- * [param errors] is not checked again. A class [param declared] does not hold is left unnamed.
- */
 function queueDeeperClass(error: ScriptError, waiting: string[]): void {
   const deeper = unresolvedClassIn(error.message);
   if (deeper !== null) {
@@ -88,9 +73,6 @@ const RELOADED_AT = /GDScript::reload \((res:\/\/.+):(\d+)\)$/;
 const NOT_COMPILED =
   /^Failed to load script "(res:\/\/[^"]+)" with error "(?:Parse error|Compilation failed)"/;
 
-/**
- * The script [param entry] says the engine could not load because it did not compile, or undefined.
- */
 export function notCompiledIn(entry: LogEntry): string | undefined {
   return NOT_COMPILED.exec(entry.text)?.[1];
 }
@@ -143,10 +125,6 @@ export function checkWithEngine(godotPath: string, projectPath: string): CheckSc
   };
 }
 
-/**
- * The engine's own check of the script at [param path]. Away from the project log, which a running
- * game may still write.
- */
 export function withoutListed(entries: readonly LogEntry[], errors: readonly ScriptError[]): LogEntry[] {
   if (errors.length === 0) {
     return [...entries];
@@ -159,10 +137,6 @@ export function withoutListed(entries: readonly LogEntry[], errors: readonly Scr
   );
 }
 
-/**
- * [param entries] without what the answer already says under `scriptErrors`, which would otherwise
- * run it past fifteen kilobytes.
- */
 export interface ListedMarks {
   readonly text: string;
   readonly reloaded: { readonly path: string; readonly line: number | null } | null;

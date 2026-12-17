@@ -1,8 +1,3 @@
-/**
- * The game log read as the engine writes it: a headline and the indented lines under it are
- * one entry, whatever chunks the pipe made of them, and the filters answer by entry.
- */
-
 import assert from 'node:assert/strict';
 import { forAnswer, GameLog } from '../src/game-log.js';
 import { suitesPrinted } from '../src/junit.js';
@@ -51,7 +46,6 @@ function testChunksAndLineEndingsDoNotMatter(): void {
 
   assert.deepEqual(pieces.all, whole.all, 'the pipe may split anywhere and the entries are the same');
 
-  // The pipe cuts bytes, not characters: a chunk boundary inside "é" must not show as garbage.
   const bytes = Buffer.from('WARNING: café\n', 'utf8');
   const cut = bytes.indexOf(0xa9);
   const halves = new GameLog();
@@ -93,8 +87,6 @@ function testSelectionAnswersByEntry(): void {
     'the floor is inclusive of everything above it',
   );
 
-  // The two reads above asked for errors and for warnings, so neither offered the info lines and
-  // neither has consumed them: "since the last call" is measured per floor.
   log.append('stdout', 'later\n');
   const since = log.select({ severity: 'info', sinceLastCall: true, limit: 10 });
   assert.deepEqual(
@@ -119,7 +111,6 @@ function testSelectionAnswersByEntry(): void {
   assert.equal(tail.omitted, 3);
 }
 
-/** A read consumes what it reported and nothing else, so a filtered poll never hides entries from a later call that asks for them. */
 function testAFilteredReadDoesNotConsumeWhatItDidNotReport(): void {
   const log = new GameLog();
   log.append('stdout', 'one\n');
@@ -157,10 +148,6 @@ function testAFilteredReadDoesNotConsumeWhatItDidNotReport(): void {
   );
 }
 
-/**
- * A crash is an error, with its report as its detail. The crash handler's report is unindented, so it must not read as info lines.
- * The Windows text is what Godot 4.7.2 printed for `OS.crash`, cut to three native frames.
- */
 function testACrashIsAnErrorWithItsReport(): void {
   const windows = new GameLog();
   windows.append(
@@ -233,7 +220,6 @@ function testACrashIsAnErrorWithItsReport(): void {
     'a frame that names its library is kept',
   );
 
-  // Windows' handler for an exception names no signal, as for one in Main::cleanup at quit.
   const atQuit = new GameLog();
   atQuit.append(
     'transcript',
@@ -253,16 +239,11 @@ function testACrashIsAnErrorWithItsReport(): void {
     'a crash naming no signal is the one error, its backtrace its detail',
   );
 
-  // The words alone, printed by a game, are not a crash: only the handler's own opening is.
   const quoted = new GameLog();
   quoted.append('stdout', 'the log said: CrashHandlerException: Program crashed with signal 11\n');
   assert.equal(quoted.count('error'), 0, JSON.stringify(quoted.all));
 }
 
-/**
- * An entry answers with the project script and line it points at. A push_error's call is the first backtrace frame,
- * above the frames of whatever called the game, as a headless 4.7.2 game printed them.
- */
 function testAnEntrySaysTheScriptItPointsAt(): void {
   const log = new GameLog();
   log.append(
@@ -306,10 +287,6 @@ function testAnEntrySaysTheScriptItPointsAt(): void {
   assert.equal(engine.detail?.[0], 'at: get_global_transform (scene/2d/node_2d.cpp:415)');
 }
 
-/**
- * A windowed engine on Windows prints a case's script error on stdout, where gdUnit4 prints its
- * indented case lines: the error's backtrace is its detail, and the case lines after it are not.
- */
 function testAScriptErrorDoesNotTakeTheCasesAfterIt(): void {
   const log = new GameLog();
   log.append(
@@ -376,7 +353,6 @@ function aLongRunPrinted(rounds: number): { stream: 'stdout' | 'stderr'; text: s
       },
     );
     if (at % 5 === 0) {
-      // A headline ending in a colon, whose message runs on over unindented lines.
       printed.push({
         stream: 'stderr',
         text: `ERROR: configuration errors:\nmissing template ${String(at)}\nmissing other ${String(at)}\n   at: export (editor/export.cpp:1)\n`,
@@ -419,11 +395,6 @@ function piecesOfText(text: string, size: number): string[] {
   return pieces;
 }
 
-/**
- * A log kept to a bound holds a few times that many entries however long the run, and hands every
- * other entry to its reader whole, in order, each with its full detail and whether a script raised
- * it, as the log holding every entry reads them. Its counts are of every entry.
- */
 function testALogKeptToABoundHandsOverEveryEntryWhole(): void {
   const most = 25;
   const printed = aLongRunPrinted(400);
@@ -481,10 +452,6 @@ function filler(stream: Printed['stream'], name: string, count: number): Printed
   };
 }
 
-/**
- * Past entries handed over, a bounded log places each line as the full log does: a mark claims the error its detail names,
- * a headline takes its loose lines, and a crash report printed beside other output arrives whole.
- */
 function testALogKeptToABoundPlacesLinesAfterEntriesAreHandedOver(): void {
   const printed: Printed[] = [
     filler('stdout', 'before', 100),
@@ -560,10 +527,6 @@ function testALogKeptToABoundPlacesLinesAfterEntriesAreHandedOver(): void {
   );
 }
 
-/**
- * Looks at a log kept to a bound each find the entries printed since the last look that the log
- * still holds, as the whole log has them, also when it let go of some before the look.
- */
 function testALogKeptToABoundIsLookedAtFromWhereTheLastLookEnded(): void {
   const whole = new GameLog();
   const bounded = new GameLog({ most: 5, retired: () => undefined });

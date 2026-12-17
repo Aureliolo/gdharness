@@ -1,7 +1,3 @@
-/**
- * Opening a project's editor, shared by `editor_launch open` and `gdharness editor open`,
- * so both open the same editor: same ports, console paired to its pid, and under one turn.
- */
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -40,15 +36,10 @@ import {
 import { isNewer } from './update-check.js';
 import { inTurnFor } from './write-turns.js';
 
-/**
- * Long enough for an editor to save, close, start and rescan a large project. One not back by then is stuck
- * on something a person must see. A longer import sets GDHARNESS_EDITOR_RESTART_TIMEOUT_MS.
- */
 export function editorRestartTimeoutMs(): number {
   return waitFromEnv('GDHARNESS_EDITOR_RESTART_TIMEOUT_MS', 90_000);
 }
 
-/** A note older than the exit wait whose writer's pid answers names a process that reused the number. */
 export function restartUnderway(note: RestartNote, now = Date.now()): boolean {
   return alive(note.byPid) && now - Date.parse(note.quitAt) < editorRestartTimeoutMs() + 30_000;
 }
@@ -75,7 +66,6 @@ export function editorAddonMissing(projectPath: string): { why: string; remedies
   };
 }
 
-/** Opened anyway, the editor connects and every call is then refused until an upgrade. */
 export function editorAddonOfAnotherRelease(projectPath: string): { why: string; remedies: string[] } | null {
   return addonOfAnotherRelease(projectPath, 'editor', {
     onDisk: installedEditorDigest(projectPath),
@@ -84,7 +74,6 @@ export function editorAddonOfAnotherRelease(projectPath: string): { why: string;
   });
 }
 
-/** Started anyway, the game runs and every runtime call is refused. */
 export function runtimeAddonOfAnotherRelease(
   projectPath: string,
 ): { why: string; remedies: string[] } | null {
@@ -119,10 +108,6 @@ function addonOfAnotherRelease(
   };
 }
 
-/**
- * Godot serves one language server and one debug adapter port for the whole machine, so a second editor
- * on the defaults binds neither. A port named in the environment is somebody's decision and is kept.
- */
 export async function portsForAnEditor(): Promise<EditorPorts> {
   const lsp = portFromEnvOrNull('GDHARNESS_LSP_PORT') ?? (await freePort(DEFAULT_LSP_PORT));
   const dap = portFromEnvOrNull('GDHARNESS_DAP_PORT') ?? (await freePort(DEFAULT_DAP_PORT));
@@ -135,7 +120,6 @@ async function editorsOfProject(projectPath: string): Promise<number[] | undefin
   return tree === undefined ? undefined : editorsOfProjectIn(tree, projectPath).filter((pid) => alive(pid));
 }
 
-/** The check for a running editor goes inside the turn, so the second of two opens finds the first's editor. */
 export async function inTurnToOpen<T>(projectPath: string, open: () => Promise<T>): Promise<T> {
   return await inTurnFor(projectPath, join(projectPath, '.godot', 'gdharness-editor-open'), open);
 }
@@ -144,7 +128,6 @@ export interface EditorStart {
   readonly hidden: boolean;
   readonly silent: boolean;
   readonly until: number | null;
-  /** Windows only: the hidden editor has a renderer, which editor_capture needs. */
   readonly draws?: boolean;
 }
 
@@ -155,10 +138,6 @@ export interface EditorOpened {
   readonly arguments: readonly string[];
 }
 
-/**
- * A hidden editor is on its own desktop, because the games it plays are its children and land where it is.
- * A visible one is shown without being activated, so it takes nobody's keyboard.
- */
 export function editorDesktopOf(
   hidden: boolean,
   projectPath: string,
@@ -168,11 +147,6 @@ export function editorDesktopOf(
     : { noActivate: true };
 }
 
-/**
- * Starts through a launcher that exits once the editor is up, so the editor is nobody's child: the harness
- * kills a server's process tree at every reconnect. TMP and the runtime directory are passed down because a game
- * the editor plays inherits the editor's environment. OPENED_BY_A_SERVER decides who may restart the editor.
- */
 export async function openEditorProcess(
   engine: string,
   projectPath: string,
@@ -215,8 +189,6 @@ export async function openEditorProcess(
   if ('error' in launched) {
     return { pid: null, startedAt: null, error: launched.error, arguments: args };
   }
-  // At once, since whoever opened it can end at any moment. Again with the start time, which tells the editor
-  // from a later process holding its pid.
   writeEditorLogNote(projectPath, launched.pid);
   const startedAt = (await startTimesOf([launched.pid])).get(launched.pid) ?? null;
   if (startedAt !== null) {
@@ -296,7 +268,6 @@ function checkOpenable(projectPath: string, until: number | null): void {
   }
 }
 
-/** An editor opened to quit with a process says under [param unheld] why nothing will close it. */
 type EditorOpenOutcome =
   | { readonly opened: number; readonly unheld: string | null }
   | { readonly running: number }
@@ -306,7 +277,6 @@ const QUITS_FOLDER = 'gdharness-editor-quits';
 
 const HOLD_LOOK_MS = 1_000;
 
-/** Kept in step with `QUITS_FOLDER` in the editor addon's plugin.gd. */
 export function editorQuitRequestPath(projectPath: string, editorPid: number): string {
   return join(projectPath, '.godot', QUITS_FOLDER, String(editorPid));
 }
@@ -325,11 +295,6 @@ async function editorsHeldBy(projectPath: string, until: number): Promise<number
   );
 }
 
-/**
- * A process of its own outside every tree, because Godot can ask only after its own children
- * (`OS.is_process_running` answers false for other pids). Editors are found by command line at the end,
- * since a restart replaces one with another carrying the same mark. The request is rewritten while they run.
- */
 export async function holdTheEditors(
   projectPath: string,
   until: number,
@@ -357,7 +322,6 @@ export async function holdTheEditors(
   }
 }
 
-/** Started outside the caller's tree, so a session ending its processes does not take the holder first. */
 async function startTheHolder(
   projectPath: string,
   until: number,
@@ -371,10 +335,6 @@ async function startTheHolder(
   return 'error' in launched ? launched.error : null;
 }
 
-/**
- * An editor opened to quit with a process gets a holder started from [param holderScript], this program's
- * entry point.
- */
 export async function openTheEditor(
   options: EditorOpenOptions,
   engine: string,

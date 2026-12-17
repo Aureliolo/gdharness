@@ -1,14 +1,7 @@
-/**
- * Reading a child's exit code whole. Bun on Windows hands a parent only the low byte of a child's exit code, so an access violation, 0xC0000005, read as 5.
- * Under Bun on Windows a handle opened as the child starts gives the whole code. The runtime holds its own handle until it has told the exit, so the pid still names the child.
- * Node tells the code whole, so there the code told stands, as it does where the handle could not be opened.
- */
-
 import type { Pointer } from 'bun:ffi';
 import process from 'node:process';
 import { type ChildProcess, RelayedChild } from './spawn.js';
 
-/** The child's whole exit code, given the one the runtime told. Asked once, as the child ends. */
 export type WholeExit = (told: number | null) => number | null;
 
 const QUERY_LIMITED_INFORMATION = 0x1000;
@@ -21,7 +14,6 @@ interface Kernel {
 
 let kernel: Kernel | null = null;
 
-/** Loads what reads a code whole, where it is needed and can be: under Bun on Windows. */
 export async function prepareWholeExits(): Promise<void> {
   if (kernel !== null || process.platform !== 'win32' || !('bun' in process.versions)) {
     return;
@@ -49,22 +41,14 @@ export async function prepareWholeExits(): Promise<void> {
       },
     };
   } catch {
-    // Left unloaded, and every code is the one told.
+    // Nothing to load.
   }
 }
 
-/**
- * [method holdExit] for [param child]. A start through the desktop helper is told its whole code by
- * the helper, and its pid is the helper's, whose exit is no engine's.
- */
 export function holdChildExit(child: ChildProcess): WholeExit {
   return holdExit(child instanceof RelayedChild ? undefined : child.pid);
 }
 
-/**
- * How to read the exit code of the child [param pid] whole. Called in the same turn as the child
- * is started, before its exit can be told.
- */
 export function holdExit(pid: number | undefined): WholeExit {
   const held = kernel;
   const handle = held === null || pid === undefined ? null : held.open(pid);
@@ -79,7 +63,6 @@ export function holdExit(pid: number | undefined): WholeExit {
     open = false;
     const whole = held.codeOf(handle);
     held.close(handle);
-    // A code whose low byte is not the one told is not this exit's.
     return told === null || whole === null || (whole & 0xff) !== (told & 0xff) ? told : whole;
   };
 }

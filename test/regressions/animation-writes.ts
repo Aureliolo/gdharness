@@ -9,22 +9,14 @@ import { parseTextContent, textOf } from '../support/json-rpc.js';
 import { resolveGodotPath } from '../support/regression/scene-projects.js';
 import { reservePort, ServerProcess } from '../support/server.js';
 
-/** What `withAnAnimationProject` hands a fixture. */
 interface AnimationStage {
   readonly server: ServerProcess;
   readonly project: string;
-  /** scene_animation on moves.tscn, unless the arguments name another scene. */
   readonly call: (args: Record<string, unknown>) => Promise<JsonRpcMessage>;
-  /** The same call, held to have been written by a headless engine, answered with its payload. */
   readonly written: (args: Record<string, unknown>) => Promise<unknown>;
   readonly fileOf: (file: string) => string;
 }
 
-/**
- * scene_animation's writes with no editor, through the server and a real engine, as the other scene
- * tools write. The project every animation fixture starts from, with [param files] written over
- * its own, is imported and handed to [param body], and removed after it whatever [param body] did.
- */
 async function withAnAnimationProject(
   godotPath: string,
   files: Readonly<Record<string, string>>,
@@ -60,8 +52,6 @@ async function withAnAnimationProject(
       '[resource]\n_data = {\n&"long": SubResource("Animation_long")\n}\n',
     'stretched.tscn': `${player('stretched.tres')}\n[node name="Root" type="Node" parent="."]\n`,
     'lone.tscn': '[gd_scene format=3]\n\n[node name="Lone" type="Node2D"]\n',
-    // A tree two levels from a player that is not its sibling, so the path anim_player holds is
-    // joined to the tree's own before the player is read from the file.
     'treed.tscn':
       '[gd_scene format=3]\n\n[ext_resource type="AnimationLibrary" path="res://library.tres" id="1_library"]\n\n' +
       '[sub_resource type="AnimationNodeAnimation" id="Plays_idle"]\nanimation = &"moves/idle"\n\n' +
@@ -73,8 +63,6 @@ async function withAnAnimationProject(
       '[node name="Player" type="AnimationPlayer" parent="Body"]\nlibraries = {\n&"moves": ExtResource("1_library")\n}\n\n' +
       '[node name="Rig" type="Node2D" parent="."]\n\n[node name="Tree" type="AnimationTree" parent="Rig"]\n' +
       'tree_root = SubResource("StateMachine_1")\nanim_player = NodePath("../../Body/Player")\n',
-    // Says where its machine is before setting the condition and after, as warnings, which a boot
-    // check answers with.
     'machine.gd':
       'extends Node2D\n\nvar _frames: int = 0\n\n\nfunc _process(_delta: float) -> void:\n\t_frames += 1\n' +
       '\tvar tree: AnimationTree = $Tree\n' +
@@ -90,14 +78,12 @@ async function withAnAnimationProject(
       '[node name="Player" type="AnimationPlayer" parent="."]\nlibraries = {\n&"moves": ExtResource("1_library")\n}\n\n' +
       '[node name="Tree" type="AnimationTree" parent="."]\ntree_root = SubResource("StateMachine_1")\n' +
       'anim_player = NodePath("../Player")\n',
-    // A tree whose player is the root, which the joined path names as nothing at all.
     'held.tscn':
       '[gd_scene format=3]\n\n[sub_resource type="AnimationNodeAnimation" id="Plays_gone"]\nanimation = &"gone"\n\n' +
       '[sub_resource type="AnimationNodeStateMachine" id="StateMachine_1"]\n' +
       'states/Gone/node = SubResource("Plays_gone")\nstates/Gone/position = Vector2(300, 100)\n\n' +
       '[node name="Player" type="AnimationPlayer"]\n\n[node name="Tree" type="AnimationTree" parent="."]\n' +
       'tree_root = SubResource("StateMachine_1")\nanim_player = NodePath("..")\n',
-    // Trees whose anim_player reaches nothing, and a node that is no player.
     'astray.tscn':
       '[gd_scene format=3]\n\n[sub_resource type="AnimationNodeAnimation" id="Plays_idle"]\nanimation = &"idle"\n\n' +
       '[sub_resource type="AnimationNodeStateMachine" id="StateMachine_1"]\n' +
@@ -153,10 +139,6 @@ async function withAnAnimationProject(
   }
 }
 
-/**
- * An animation's tracks, keys and length written with no editor: each op lands in the file that
- * keeps it, and root.gd's _init (position) is not saved by a write that never asked for it.
- */
 export async function testAnAnimationsKeysAndLengthAreWrittenWithNoEditor(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -194,7 +176,6 @@ export async function testAnAnimationsKeysAndLengthAreWrittenWithNoEditor(): Pro
     });
     assert.equal(get(track, 'trackIndex'), 0, JSON.stringify(track));
     const scene = fileOf('moves.tscn');
-    // Named in the file as the editor names a new one, which the inspector shows.
     assert.match(
       scene,
       /\[sub_resource type="Animation" id="[^"]+"\]\nresource_name = "spin"\nlength = 0\.5\n/,
@@ -227,9 +208,6 @@ export async function testAnAnimationsKeysAndLengthAreWrittenWithNoEditor(): Pro
     assert.equal(asArray(get(states, 'transitions')).length, 1, JSON.stringify(states));
     assert.doesNotMatch(fileOf('moves.tscn'), /position = Vector2\(9, 9\)/, 'what _init set is not saved');
 
-    // A second add_track on the path keys the track that animates it, as the editor keys a property
-    // it already animates, rather than laying a second track over the first. A key past the end is
-    // written and named, since it never plays.
     assert.equal(get(track, 'pastLength'), undefined, JSON.stringify(track));
     const rotation = (keyframes: unknown[]) => ({
       op: 'add_track',
@@ -262,15 +240,11 @@ export async function testAnAnimationsKeysAndLengthAreWrittenWithNoEditor(): Pro
       /"values": \[0\.0, 1\.5, 3\.14, 6\.0\]/,
       'the refused call wrote nothing',
     );
-    // A property the node lacks is refused with the ones it has nearest, as a misspelt one usually
-    // is among them.
     const rotaton = rotation([{ time: 0.1, value: 1 }]);
     assert.equal(
       textOf(await call({ ...rotaton, track: { ...rotaton.track, property: 'rotaton' } })),
       'Sprite2D has no property rotaton. The nearest it has are rotation, global_rotation.',
     );
-    // Godot's own form for a property track's path names the property after a colon. A property
-    // given beside it that disagrees is refused, and so is a colon on a method track.
     const colonForm = {
       op: 'add_track',
       playerNodePath: 'Player',
@@ -296,15 +270,12 @@ export async function testAnAnimationsKeysAndLengthAreWrittenWithNoEditor(): Pro
       ),
       'track.nodePath names rotation after its colon, and only a property track has a property.',
     );
-    // Only the keys a call writes are judged against the length, not keys named again on later calls.
     const inside = await written(rotation([{ time: 0.1, value: 0.5 }]));
     assert.deepEqual(
       [get(inside, 'keys'), get(inside, 'pastLength')],
       [6, undefined],
       JSON.stringify(inside),
     );
-    // replaceKeys is how one key's value changes: it takes the old key's place, which is named with
-    // what it held, beside a key at a new time.
     const replacedKey = await written({
       ...rotation([
         { time: 0.5, value: 1 },
@@ -360,9 +331,6 @@ export async function testAnAnimationsKeysAndLengthAreWrittenWithNoEditor(): Pro
         refusal,
       );
     }
-    // An animation keeps its length and step as 32-bit floats, as it keeps key times, so each is
-    // answered as the decimal it was written as rather than the nearest double to the float:
-    // neither 0.7 nor 0.3 is one.
     const beat = await written({
       op: 'create',
       playerNodePath: 'Player',
@@ -388,9 +356,6 @@ export async function testAnAnimationsKeysAndLengthAreWrittenWithNoEditor(): Pro
     );
     await written({ op: 'remove', playerNodePath: 'Player', animationName: 'beat' });
 
-    // A new track is made as the editor makes one: discrete unless the editor blends the declared
-    // type of the property's last name, so a bool changes at its key rather than halfway to it, and
-    // as the RESET animation's track for the same property when there is one.
     await written({ op: 'create', playerNodePath: 'Player', animationName: 'show', length: 1.5 });
     const keyed = async (
       property: string,
@@ -416,8 +381,6 @@ export async function testAnAnimationsKeysAndLengthAreWrittenWithNoEditor(): Pro
       await keyed('frame', 0),
       await keyed('z_index', 0, { update: 'continuous' }),
       await keyed('flip_h', false),
-      // A shader parameter's float read as no declared type, since the engine's walk of the path
-      // took the parameter into the material it reached.
       await keyed('material:shader_parameter/flash', 1),
       await keyed('material:resource_local_to_scene', true),
     ];
@@ -471,10 +434,6 @@ export async function testAnAnimationsKeysAndLengthAreWrittenWithNoEditor(): Pro
   });
 }
 
-/**
- * An animation renamed and removed with no editor, in the player's own library and in one kept apart, and a library made for an animation named into it.
- * A library in its own file whose animation carries a script that is not a tool is refused, since that file is saved without being compared with its text.
- */
 export async function testAnAnimationIsRenamedAndRemovedWithNoEditor(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -484,8 +443,6 @@ export async function testAnAnimationIsRenamedAndRemovedWithNoEditor(): Promise<
     console.log('animation rename and removal without an editor regression skipped (Godot not found)');
     return;
   }
-  // The player's own library holds spin, which Tree's Spin state plays, and the library kept apart
-  // holds idle and hop, so a rename has an autoplay, a state and a second library to keep in step.
   const files = {
     'moves.tscn':
       '[gd_scene format=3]\n\n[ext_resource type="AnimationLibrary" path="res://library.tres" id="1_library"]\n' +
@@ -507,8 +464,6 @@ export async function testAnAnimationIsRenamedAndRemovedWithNoEditor(): Promise<
       '[resource]\n_data = {\n&"hop": SubResource("Animation_hop"),\n&"idle": SubResource("Animation_idle")\n}\n',
   };
   await withAnAnimationProject(godotPath, files, async ({ server, project, call, written, fileOf }) => {
-    // A rename takes the player's autoplay and the state that plays it along: a state naming an
-    // animation the player lacks plays nothing.
     const autoplay = await server.request(
       'tools/call',
       {
@@ -544,8 +499,6 @@ export async function testAnAnimationIsRenamedAndRemovedWithNoEditor(): Promise<
     assert.match(afterRename, /&"turn": SubResource/, afterRename);
     assert.match(afterRename, /autoplay = &"turn"/, afterRename);
     assert.match(afterRename, /animation = &"turn"/, afterRename);
-    // The animation's own name too, as the editor's rename sets it: the library's key alone left
-    // resource_name on the old name.
     assert.match(afterRename, /resource_name = "turn"/, afterRename);
     assert.doesNotMatch(afterRename, /"spin"/, afterRename);
     for (const [args, refusal] of [
@@ -562,7 +515,6 @@ export async function testAnAnimationIsRenamedAndRemovedWithNoEditor(): Promise<
     ] as const) {
       assert.equal(textOf(await call({ op: 'rename', playerNodePath: 'Player', ...args })), refusal);
     }
-    // In a library kept apart, the rename is saved in its file, and the library may be named.
     await written({
       op: 'rename',
       playerNodePath: 'Player',
@@ -583,14 +535,12 @@ export async function testAnAnimationIsRenamedAndRemovedWithNoEditor(): Promise<
       textOf(await call({ op: 'remove', playerNodePath: 'Player', animationName: 'turn' })),
       'Player has no animation turn. It has: moves/idle, moves/leap.',
     );
-    // A library named before the slash that the player lacks is made, since no op makes one.
     const kit = await written({ op: 'create', playerNodePath: 'Player', animationName: 'kit/walk' });
     assert.deepEqual(
       [get(kit, 'animationName'), get(kit, 'libraryMade')],
       ['kit/walk', 'kit'],
       JSON.stringify(kit),
     );
-    // The library is the call's own change, so it is not among the lines it did not ask for.
     assert.equal(get(kit, 'alsoSaved'), undefined, JSON.stringify(kit));
     assert.match(
       fileOf('moves.tscn'),
@@ -637,10 +587,6 @@ export async function testAnAnimationIsRenamedAndRemovedWithNoEditor(): Promise<
   });
 }
 
-/**
- * A scene_animation call whose player or tree is not where its path leads, with no editor, is told
- * how paths are read, where the path left the scene, and where the scene keeps the node it wanted.
- */
 export async function testAnAnimationNodeNotFoundIsToldWhereToLook(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -651,8 +597,6 @@ export async function testAnAnimationNodeNotFoundIsToldWhereToLook(): Promise<vo
     return;
   }
   await withAnAnimationProject(godotPath, {}, async ({ server, project, call }) => {
-    // A path from the root's own name, as a tree lists the root, is answered with how paths are read:
-    // by a write, by a read with no editor, and by the scene tools, which share the sentence.
     const fromRoot =
       'AnimationPlayer not found at: Root/Player. Paths go from the root, Root, whose own path is ".", so this one is "Player". The scene\'s AnimationPlayer is at "Player".';
     for (const op of ['create', 'read']) {
@@ -667,7 +611,6 @@ export async function testAnAnimationNodeNotFoundIsToldWhereToLook(): Promise<vo
       'AnimationPlayer not found at: Nowhere/Player. The root, Root, has no Nowhere. Its children are Body, Player, Tree, Bare. The scene\'s AnimationPlayer is at "Player".',
       'and a path that is simply wrong is told where it leaves the scene, with no word of the root',
     );
-    // A root with a child of its own name: there the path names that child, which has no player.
     for (const op of ['create', 'read']) {
       assert.equal(
         textOf(
@@ -682,8 +625,6 @@ export async function testAnAnimationNodeNotFoundIsToldWhereToLook(): Promise<vo
         `${op} under a child named like the root`,
       );
     }
-    // A path that reaches a node of another class is told what is there and where the scene keeps
-    // the kind asked for, by a write and by a read with no editor, which find the node apart.
     for (const op of ['create', 'read']) {
       assert.equal(
         textOf(await call({ op, playerNodePath: 'Body', animationName: 'more' })),
@@ -707,7 +648,6 @@ export async function testAnAnimationNodeNotFoundIsToldWhereToLook(): Promise<vo
         `${op} at a player, where a tree was asked for`,
       );
     }
-    // Each load of a scene prints the engine's warnings about the file again, so a read must not load it repeatedly.
     const warned = await call({ op: 'read', scenePath: 'warned.tscn', playerNodePath: '.' });
     const warnedContent = asArray(get(warned, 'result', 'content'));
     assert.equal(
@@ -743,11 +683,6 @@ export async function testAnAnimationNodeNotFoundIsToldWhereToLook(): Promise<vo
   });
 }
 
-/**
- * A state machine written with no editor: states and transitions in and out, each state saying
- * whether the player its tree points at has the animation it plays, and a tree with no root or no
- * player told what it lacks.
- */
 export async function testAStateMachineIsWrittenWithNoEditor(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -757,8 +692,6 @@ export async function testAStateMachineIsWrittenWithNoEditor(): Promise<void> {
     console.log('state machine without an editor regression skipped (Godot not found)');
     return;
   }
-  // Tree as a rename and a removal leave it: Spin plays turn, which the player no longer has, Idle
-  // plays moves/idle, and Spin goes to Idle. The library kept apart holds idle and leap.
   const files = {
     'moves.tscn':
       '[gd_scene format=3]\n\n[ext_resource type="AnimationLibrary" path="res://library.tres" id="1_library"]\n' +
@@ -787,7 +720,6 @@ export async function testAStateMachineIsWrittenWithNoEditor(): Promise<void> {
       /^The AnimationTree has no tree_root\. Give it one with scene_node set: tree_root \{"_type": "AnimationNodeStateMachine"\} builds one into the scene, and the res:\/\/ path of one made with resource_edit create keeps it in a file of its own\./,
       bare,
     );
-    // The first remedy the refusal offers, taken as it is written.
     const rooted = await server.request(
       'tools/call',
       {
@@ -813,7 +745,6 @@ export async function testAStateMachineIsWrittenWithNoEditor(): Promise<void> {
       'The AnimationTree has no anim_player, so no state plays anything until scene_node set points anim_player at one.';
     assert.deepEqual([get(lone, 'animationFound'), get(lone, 'animationMissing')], [false, playerless]);
 
-    // A state whose animation the player lacks is written, as the editor writes one, and says so.
     const early = await written({
       op: 'add_state',
       animTreePath: 'Tree',
@@ -828,7 +759,6 @@ export async function testAStateMachineIsWrittenWithNoEditor(): Promise<void> {
     const laidOut = parseTextContent(await call({ op: 'read_states', animTreePath: 'Tree' }));
     const stateOf = (read: unknown, name: string): unknown =>
       asArray(get(read, 'states')).find((state) => get(state, 'stateName') === name);
-    // Read says what add_state said, as a state naming an animation the player lacks plays nothing.
     assert.deepEqual(
       stateOf(laidOut, 'Early'),
       {
@@ -905,8 +835,6 @@ export async function testAStateMachineIsWrittenWithNoEditor(): Promise<void> {
     assert.deepEqual([get(found, 'animationFound'), get(found, 'animationMissing')], [true, undefined]);
     assert.match(readFileSync(join(project, 'moves.tscn'), 'utf8'), /^states\/Lone\/node = SubResource\(/m);
 
-    // A transition and a state come out as they went in, a state with every transition leaving or
-    // reaching it, which the engine drops with it and the answer names.
     for (const [fromState, toState] of [
       ['Idle', 'Rest'],
       ['Rest', 'Idle'],
@@ -985,10 +913,6 @@ export async function testAStateMachineIsWrittenWithNoEditor(): Promise<void> {
   });
 }
 
-/**
- * A track, or keys out of one, removed with no editor: by its type, node and property as read
- * gives them, the other tracks and keys kept.
- */
 export async function testATrackAndItsKeysComeOutWithNoEditor(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -999,8 +923,6 @@ export async function testATrackAndItsKeysComeOutWithNoEditor(): Promise<void> {
     return;
   }
   await withAnAnimationProject(godotPath, {}, async ({ call, written, fileOf }) => {
-    // A track comes out by its type, node and property as read gives them, so a track read back is
-    // passed as it stands. The others stay.
     await written({ op: 'create', playerNodePath: 'Player', animationName: 'sway' });
     for (const [property, keyframes] of [
       [
@@ -1041,8 +963,6 @@ export async function testATrackAndItsKeysComeOutWithNoEditor(): Promise<void> {
       ),
       'add_track makes property and method tracks, and track.type is bezier. remove_track takes any.',
     );
-    // How a track blends is written as asked and read back as written, and a track read with it is
-    // still taken out as it stands.
     const stepped = await written({
       op: 'add_track',
       playerNodePath: 'Player',
@@ -1154,7 +1074,6 @@ export async function testATrackAndItsKeysComeOutWithNoEditor(): Promise<void> {
       'moves/idle has no property track on Body:rotation. It has no tracks.',
     );
 
-    // One key out of a track, the others kept. Times read back as given, though the scene keeps them as 32-bit floats.
     const turnTrack = { type: 'property', nodePath: 'Body', property: 'rotation' };
     await written({
       op: 'add_track',
@@ -1232,10 +1151,6 @@ export async function testATrackAndItsKeysComeOutWithNoEditor(): Promise<void> {
   });
 }
 
-/**
- * A method track written with no editor: each key judged against the method root.gd declares, and
- * its keys removed by the method they call.
- */
 export async function testAMethodKeyIsJudgedAgainstItsMethodWithNoEditor(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -1246,8 +1161,6 @@ export async function testAMethodKeyIsJudgedAgainstItsMethodWithNoEditor(): Prom
     return;
   }
   await withAnAnimationProject(godotPath, {}, async ({ call, written, fileOf }) => {
-    // A method key whose arguments the method cannot take is written, as one calling a missing
-    // method is, and says why. add_track puts every method called on a node in one track.
     await written({ op: 'create', playerNodePath: 'Player', animationName: 'calls', length: 2 });
     const calling = (keyframes: unknown[], method = 'cheer') => ({
       op: 'add_track',
@@ -1296,7 +1209,6 @@ export async function testAMethodKeyIsJudgedAgainstItsMethodWithNoEditor(): Prom
         JSON.stringify(misfitting),
       );
     }
-    // JSON gives every number as a float. A whole one is saved as the int the method takes.
     assert.match(fileOf('moves.tscn'), /"args": \["ok", 2\]/, fileOf('moves.tscn'));
     const missing = await written(calling([{ time: 0.6, args: [1] }], 'gone'));
     assert.deepEqual(
@@ -1353,7 +1265,6 @@ export async function testAMethodKeyIsJudgedAgainstItsMethodWithNoEditor(): Prom
   });
 }
 
-/** A state machine written with no editor moves as it was written when the engine runs it. */
 export async function testAStateMachineWrittenWithNoEditorRunsAsWritten(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -1364,7 +1275,6 @@ export async function testAStateMachineWrittenWithNoEditorRunsAsWritten(): Promi
     return;
   }
   await withAnAnimationProject(godotPath, {}, async ({ server, project, call, written, fileOf }) => {
-    // A machine written here is run, since the mode the engine reads decides whether it moves.
     const machine = { scenePath: 'machine.tscn', animTreePath: 'Tree' };
     for (const stateName of ['Idle', 'Hop']) {
       await written({ ...machine, op: 'add_state', stateName, animationName: 'moves/idle' });
@@ -1383,7 +1293,6 @@ export async function testAStateMachineWrittenWithNoEditorRunsAsWritten(): Promi
       ['immediate', 'auto', 'jumped'],
       `the answer says what was written: ${JSON.stringify(conditioned)}`,
     );
-    // The tree lists a parameter for each condition, and the write that made the condition holds it.
     assert.match(
       fileOf('machine.tscn'),
       /^parameters\/conditions\/jumped = false$/m,

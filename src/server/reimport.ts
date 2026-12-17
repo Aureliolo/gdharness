@@ -1,5 +1,3 @@
-/** Refreshing uids, reimporting files and setting import options, through the editor or the engine. */
-
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ToolResponse } from '../answer-json.js';
@@ -35,7 +33,6 @@ export function uidsLeftNote(left: number): string {
   return `${left === 1 ? 'One file' : `${left} files`} still ${left === 1 ? 'has' : 'have'} no .uid, named under stillWithoutUid, which is the engine declining to import ${them} rather than this op skipping ${them}. No scene was written.`;
 }
 
-/** Wide enough for a large glTF project: the editor took 58 s over 211 changed scenes. */
 const REIMPORT_TIMEOUT_MS = 300_000;
 
 function importStatuses(payload: OperationParams): { path: string; status: string; reason?: string }[] {
@@ -54,7 +51,6 @@ function importStatuses(payload: OperationParams): { path: string; status: strin
   });
 }
 
-/** Only the importer knows its options, so an option the sidecar holds no value for is flagged. */
 function unheldNote(changed: unknown): string {
   if (!isRecord(changed)) {
     return '';
@@ -104,10 +100,6 @@ interface ImportOptionsWrite {
   readonly before: string | null;
 }
 
-/**
- * Gives every script and shader a UID through the engine's import pass. It must not load and
- * resave scenes: outside the editor that rewrites headers and drops the scenes' own `uid=`.
- */
 export async function handleRefreshUids(server: GodotServer, args: OperationParams): Promise<ToolResponse> {
   const project = checkedProject(server, args);
   if (!project.ok) {
@@ -119,7 +111,6 @@ export async function handleRefreshUids(server: GodotServer, args: OperationPara
     return engine.response;
   }
 
-  // The import pass writes the class cache itself, so it waits for the open editor's scan.
   const scanned = await untilTheEditorsScanIsWritten(server, projectPath);
   const before = scriptsWithoutUid(projectPath);
   const cachedBefore = pathsInUidCache(projectPath);
@@ -129,7 +120,6 @@ export async function handleRefreshUids(server: GodotServer, args: OperationPara
   }
   const after = scriptsWithoutUid(projectPath);
   const given = before.filter((script) => !after.includes(script));
-  // Read off the cache: a file named by path gains its uid there and nowhere a caller could look.
   const cachedAfter = pathsInUidCache(projectPath);
   const cached =
     cachedAfter === null
@@ -164,11 +154,6 @@ export async function handleRefreshUids(server: GodotServer, args: OperationPara
   );
 }
 
-/**
- * project_import reimport. Through the editor when one serves the project, since an import pass
- * beside it leaves it holding old resources. Otherwise through the engine, which only reimports
- * what it judges stale, so each resource is first made stale.
- */
 export async function handleReimport(server: GodotServer, args: OperationParams): Promise<ToolResponse> {
   const project = checkedProject(server, args);
   if (!project.ok) {
@@ -178,7 +163,6 @@ export async function handleReimport(server: GodotServer, args: OperationParams)
   if (!contained.ok) {
     return contained.response;
   }
-  // The import mints a uid for every script without one, and those sidecars land in version control.
   const unminted = scriptsWithoutUid(project.value.path);
   const outcome = await reimport(
     server,
@@ -284,7 +268,6 @@ async function reimportAfterSetOptions(
     readPositiveNumber(args, 'timeoutMs') ?? REIMPORT_TIMEOUT_MS,
   );
   if (!applied.ok) {
-    // The options are in the sidecar whatever the reimport did, so the refusal must not read as a total failure.
     const listed = written.payload['updated_options'];
     const updated = Array.isArray(listed) ? listed.map(String) : [];
     const which =
@@ -312,7 +295,6 @@ async function checkImporterAfterSetOptions(
 ): Promise<ToolResponse> {
   const { project, args, written, params, given, resource, sidecar, before } = write;
   const asked = readNonEmptyString(args, 'importer');
-  // An importer the engine lacks is passed over for the default, which would lose the cleared options.
   const importerIn = (text: string): string | undefined =>
     /^\[remap\][^[]*?^importer="([^"]*)"/ms.exec(text)?.[1];
   const took = importerIn(readFileSync(sidecar, 'utf8'));
@@ -338,10 +320,6 @@ async function checkImporterAfterSetOptions(
   return server.jsonTextResponse({ ...written.payload, reimport: applied.payload });
 }
 
-/**
- * A refusal naming the options the reimport dropped from the sidecar. Read after the reimport,
- * since a sidecar not yet imported lists only what was written into it by hand.
- */
 async function optionsTheImporterDropped(
   server: GodotServer,
   projectPath: string,
@@ -383,8 +361,6 @@ export async function reimport(
   }
   const listed = importStatuses(before.payload);
   const missingSource = listed.filter((one) => one.status === 'missing_source').map((one) => one.path);
-  // Said on every whole-project answer, empty included, so a clean project differs from a check
-  // that never looked. One resourcePath asks about that file alone.
   const sourceless = resourcePath === undefined ? { missingSource } : {};
   if (resourcePath !== undefined && missingSource.length > 0) {
     return {
@@ -435,7 +411,6 @@ async function reimportTargets(server: GodotServer, start: ImportTargets): Promi
   const extra: OperationParams = {};
   const statusAsk: OperationParams =
     resourcePath === undefined ? { includeUpToDate: true } : { resourcePath };
-  // The import takes in every file that is behind, so the others are named or a second file reads as current.
   let behindElsewhere: string[] = [];
   if (resourcePath !== undefined) {
     const whole = await headlessOperation(server, 'get_import_status', {}, projectPath);
@@ -473,8 +448,6 @@ async function reimportTargets(server: GodotServer, start: ImportTargets): Promi
 
 async function reimportThroughTheEditor(server: GodotServer, run: ImportRun): Promise<ImportAnswer | null> {
   const { projectPath, timeoutMs, sourceless, targets } = run;
-  // A scan first: the editor's reimport silently skips a file its file system has not taken in. The
-  // scan imports what it finds, so only what is still behind is handed on, unless force is set.
   const scan = await handleRescanFilesystem(server, { projectPath, timeoutMs });
   if (scan.isError === true) {
     return { ok: false, response: scan };
@@ -573,7 +546,6 @@ async function readBackReimport(server: GodotServer, run: ImportRun): Promise<Im
   }
   const now = new Map(importStatuses(after.payload).map((one) => [one.path, one]));
   const reimported = targets.filter((path) => now.get(path)?.status === 'up_to_date');
-  // One entry per status and reason, so a folder failing for one reason is not one row per file.
   const groups = new Map<string, { status: string; reason?: string; paths: string[] }>();
   for (const path of targets.filter((one) => now.get(one)?.status !== 'up_to_date')) {
     const status = now.get(path)?.status ?? 'unknown';
@@ -620,11 +592,6 @@ async function readBackReimport(server: GodotServer, run: ImportRun): Promise<Im
   };
 }
 
-/**
- * The editor's reimport of `paths`, waited for. The import outlasts any one command's wait, so
- * the end is read off the addon's count of finished reimports. A status question the busy editor
- * leaves unanswered is asked again.
- */
 async function reimportInTheEditor(
   server: GodotServer,
   paths: readonly string[],
@@ -684,7 +651,7 @@ async function untilTheReimportsAreCounted(
         return { ok: true, finished: true };
       }
     } catch {
-      // Unanswered while the editor imports, so it is asked again.
+      // Asked again.
     }
   }
   return { ok: true, finished: false };

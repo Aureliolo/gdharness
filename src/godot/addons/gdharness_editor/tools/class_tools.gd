@@ -1,8 +1,5 @@
 @tool
 extends Node
-## The global classes the editor holds, read off its filesystem entries. Not
-## `ProjectSettings.get_global_class_list()`, which loads the cache file and cannot witness a cache
-## just rewritten.
 
 const GdhSceneFile = preload("../scene_file.gd")
 
@@ -13,9 +10,6 @@ func set_editor_plugin(plugin: EditorPlugin) -> void:
 	_editor_plugin = plugin
 
 
-## Recompiles a script the editor already holds, in place, and answers the members it now has.
-## `reload` alone reaches the built copy, and `keep_state` keeps live instances' properties.
-## `scriptPaths` reloads a list in order, listing each folder once.
 func reload_script(args: Dictionary) -> Dictionary:
 	var listed: Variant = args.get("scriptPaths")
 	if not listed is Array:
@@ -35,8 +29,8 @@ func _reload(asked: String, listings: Dictionary) -> Dictionary:
 	if not ResourceLoader.exists(path):
 		return { "ok": false, "error": "No script at " + path }
 
-	# The copy the editor holds, else a load that reads the file: load() recompiles a script whose
-	# base was reloaded from the text it holds, which is the text before the file changed.
+	# load() recompiles a script whose base was reloaded from the text it holds, which is the text
+	# before the change.
 	var cached: Resource = ResourceLoader.get_cached_ref(path)
 	var loaded: Resource = (
 		cached
@@ -47,12 +41,11 @@ func _reload(asked: String, listings: Dictionary) -> Dictionary:
 	if script == null:
 		return { "ok": false, "error": path + " is not a GDScript" }
 
-	# Read before anything touches the copy, so a caller can tell a stale copy from a current one.
 	var held: Array[String] = _method_names(script)
 	var held_constants: Array[String] = _constant_names(script)
 
-	# `reload` recompiles from the object's own `source_code`, not the file, so the source is read
-	# off disk and put back first. Without it a stale copy comes back with the members it had.
+	# `reload` recompiles from the object's own source_code, not the file, so the source is read off
+	# disk and put back first.
 	var reader: FileAccess = FileAccess.open(path, FileAccess.READ)
 	if reader == null:
 		return {
@@ -63,16 +56,13 @@ func _reload(asked: String, listings: Dictionary) -> Dictionary:
 	var text: String = reader.get_as_text()
 	reader.close()
 
-	# Compile once with a line more: Godot drops a script's cached parse only when the text differs,
-	# so a parse that failed on an unknown class would outlive every reload. Set through the setter,
-	# since assigning the property marks the resource changed.
+	# Compile once with a line more: Godot drops a cached parse only when the text differs. Set
+	# through the setter.
 	script.set_source_code(text + "\n")
 	var _dropped: Error = script.reload(true)
 	script.set_source_code(text)
 
-	# A failed reload is answered as a call that ran, with the readings, since a bare message cannot
-	# say whether the copy was damaged before or by it. The old text is compiled again, since a
-	# failed reload leaves the object unusable (4.7.2) and the answer says whether that mended it.
+	# A failed reload leaves the object unusable (4.7.2), so the old text is compiled again.
 	var failed: Error = script.reload(true)
 	var answer: Dictionary = {
 		"ok": true,
@@ -94,9 +84,6 @@ func _reload(asked: String, listings: Dictionary) -> Dictionary:
 	return answer
 
 
-## Which of `scriptPaths` the editor holds a compiled copy of whose text is not the file's, without
-## loading anything. Only a copy already held can be behind. One open in a script tab with unsaved
-## edits is answered apart.
 func scripts_behind(args: Dictionary) -> Dictionary:
 	var given: Variant = args.get("scriptPaths", [])
 	if not given is Array:
@@ -127,8 +114,6 @@ func scripts_behind(args: Dictionary) -> Dictionary:
 	return { "ok": true, "behind": behind, "unsavedInEditor": edited }
 
 
-## Makes the script editor's tabs reread what changed on disk, as a focused editor does. A tab with
-## unsaved edits is left alone and named, since rereading would raise a dialog nobody can answer.
 func _reread_open_tabs(path: String, answer: Dictionary) -> void:
 	# The engine fixtures reload outside any editor, where EditorInterface has none of these
 	# methods.
@@ -146,9 +131,6 @@ func _reread_open_tabs(path: String, answer: Dictionary) -> void:
 		scripts.reload_open_files()
 
 
-## [param path] as the files on disk spell it, or as given where a step is missing: the editor holds
-## its copy under the disk spelling, and another spelling loads a second copy. [param listings]
-## keeps directory entries for one call.
 static func _spelled_as_on_disk(path: String, listings: Dictionary) -> String:
 	var local: String = ProjectSettings.localize_path(path)
 	if not local.begins_with("res://"):
@@ -169,8 +151,6 @@ static func _spelled_as_on_disk(path: String, listings: Dictionary) -> String:
 	return spelled
 
 
-## The entries of [param directory] by their spelling and in lower case, the first of those that
-## fold together winning, or null when it cannot be opened.
 static func _entries_by_spelling(directory: String) -> Variant:
 	var listing: DirAccess = DirAccess.open(directory)
 	if listing == null:
@@ -192,9 +172,6 @@ func _method_names(script: GDScript) -> Array[String]:
 	return names
 
 
-## The script's constants, inherited ones included, and each Dictionary constant's keys as
-## `Kind.SHORT`, which is how the copy holds a named enum. A non-enum Dictionary is listed the same
-## way. The engine's map holds only the script's own.
 func _constant_names(script: GDScript) -> Array[String]:
 	var names: Array[String] = []
 	var holder: Script = script
@@ -231,8 +208,8 @@ func global_classes(_args: Dictionary) -> Dictionary:
 	}
 
 
-# Array[String], not PackedStringArray: appending to a packed array answers a bool, which a project
-# holding return_value_discarded at error level refuses.
+# Array[String], not PackedStringArray: appending to a packed array answers a bool, which
+# return_value_discarded refuses.
 func _walk(directory: EditorFileSystemDirectory, into: Array[String]) -> void:
 	if directory == null:
 		return

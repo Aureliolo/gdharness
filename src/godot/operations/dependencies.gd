@@ -5,14 +5,10 @@ const GdhRead = preload("reading.gd")
 const GdhFileWalk = preload("file_walk.gd")
 const GdhLog = preload("logger.gd")
 const GdhResourceFiles = preload("resource_files.gd")
-## "godot" is project.godot, "cfg" is plugin.cfg and export_presets.cfg, and "import" is the
-## sidecars naming import
-## scripts and external materials.
 const PROJECT_FILE: String = "res://project.godot"
 const DEFAULT_USAGE_KINDS: Array[String] = [
 	"tscn", "tres", "gd", "gdshader", "gdshaderinc", "godot", "cfg", "import",
 ]
-## Shader comments are // and /* */, as # starts a preprocessor directive.
 const SHADER_KINDS: Array[String] = ["gdshader", "gdshaderinc"]
 const STRING_LITERAL: String = "\"((?:[^\"\\\\]|\\\\.)*)\"|'((?:[^'\\\\]|\\\\.)*)'"
 const REFERENCE_PATTERNS: Array[String] = [
@@ -20,14 +16,11 @@ const REFERENCE_PATTERNS: Array[String] = [
 	'preload\\("([^"]+)"\\)',
 	'load\\("([^"]+)"\\)',
 	'ext_resource.*path="([^"]+)"',
-	# The shader preprocessor reads a relative include against the including file.
 	'#include\\s+"([^"]+)"',
 ]
 
 var _log: GdhLog
 var _files: GdhFileWalk = GdhFileWalk.new()
-## Read on first use and kept for the call: rereading every script per root made the answer
-## quadratic.
 var _classes_declared: Dictionary = {}
 var _classes_read: bool = false
 var _uids_declared: Dictionary = {}
@@ -68,13 +61,10 @@ func get_dependencies(params: Dictionary) -> Dictionary:
 	var distinct: Dictionary = {}
 	var missing: Dictionary = {}
 	for key: String in dependencies:
-		# Through a typed local, as a project erroring on untyped Variant handoffs would not compile
-		# this script.
 		var walked: Array[Dictionary] = dependencies[key]
 		references += _count_recursive(walked)
 		_gather_paths(walked, key, distinct)
 		_gather_missing(walked, key, missing)
-	# Said in the summary too, which a caller reading only the summary would otherwise miss.
 	var missing_files: Array[Dictionary] = []
 	for path: String in missing:
 		missing_files.append({ "path": path, "referenced_by": missing[path] })
@@ -85,7 +75,6 @@ func get_dependencies(params: Dictionary) -> Dictionary:
 		"summary":
 		{
 			"total_resources": 1,
-			# Distinct files: the tree names a file again under everything that loads it.
 			"total_dependencies": distinct.size(),
 			"total_references": references,
 			"circular_count": circular_references.size(),
@@ -94,8 +83,6 @@ func get_dependencies(params: Dictionary) -> Dictionary:
 	}
 
 
-## Not any path a script names, as one may be asking whether the file exists. A load() of a file the
-## script also asks exists() about is left out. Preloads are the compile's.
 func missing_references() -> Array[Dictionary]:
 	var missing: Dictionary = {}
 	for file: String in _files.find_files("res://", ".gd"):
@@ -124,7 +111,6 @@ func missing_references() -> Array[Dictionary]:
 		var naming: Array = missing.get_or_add(path, [])
 		if not PROJECT_FILE in naming:
 			naming.append(PROJECT_FILE)
-	# Sorted, as the filesystem's listing order differs between platforms.
 	var paths: Array = missing.keys()
 	paths.sort()
 	var found: Array[Dictionary] = []
@@ -135,8 +121,6 @@ func missing_references() -> Array[Dictionary]:
 	return found
 
 
-## Only the bare load and ResourceLoader's count. A path the script also tests, writes or removes is
-## its own. Read across lines, a `load(` in a string would run on.
 func _loaded_and_missing(script: String) -> Array[String]:
 	var loaded: Array[String] = []
 	var named: Dictionary = {}
@@ -163,7 +147,6 @@ func _loaded_and_missing(script: String) -> Array[String]:
 				named[path] = true
 	var missing: Array[String] = []
 	for path: String in loaded:
-		# Left as written by the resolution: a uid the project does not know.
 		if path.begins_with("uid://"):
 			if not named.has(path) and not missing.has(path):
 				missing.append(path)
@@ -179,7 +162,6 @@ func _loaded_and_missing(script: String) -> Array[String]:
 	return missing
 
 
-## Not the main scene, which has a check of its own.
 static func _named_by_settings() -> Array[String]:
 	var named: Array[String] = []
 	for line: String in FileAccess.get_file_as_string(PROJECT_FILE).split("\n"):
@@ -222,8 +204,6 @@ func find_resource_usages(params: Dictionary) -> Dictionary:
 		resource_path = "res://" + resource_path
 	if DirAccess.dir_exists_absolute(resource_path):
 		return _log.failure(_folder_refusal(resource_path))
-	# A gone file is searched all the same, since what still refers to it is the question. Refused
-	# only when nothing does.
 	var exists: bool = FileAccess.file_exists(resource_path)
 
 	_log.info("Finding usages of: " + resource_path)
@@ -233,7 +213,6 @@ func find_resource_usages(params: Dictionary) -> Dictionary:
 	var usages: Array[Dictionary] = []
 	var shares_uid: Array[String] = []
 	for file_path: String in all_files:
-		# Its own sidecar names it as its import source, which is no use.
 		if file_path == resource_path or file_path == resource_path + ".import":
 			continue
 		var references: Array[Dictionary] = _references_in(file_path, sought, shares_uid)
@@ -278,7 +257,6 @@ func _sought(resource_path: String, exists: bool) -> GdhSought:
 		sought.by_class = GdhPatterns.compiled(
 			"\\b" + _regex_escaped(sought.class_named) + "\\b"
 		)
-	# The script of an autoload is used wherever code names the autoload.
 	var autoloads: Dictionary = autoloads_declared()
 	for name: String in autoloads:
 		if str(autoloads[name]) == resource_path:
@@ -290,7 +268,6 @@ func _sought(resource_path: String, exists: bool) -> GdhSought:
 	return sought
 
 
-## A file declaring the target's uid as its own goes to [param shares_uid] instead.
 func _references_in(
 	file_path: String, sought: GdhSought, shares_uid: Array[String]
 ) -> Array[Dictionary]:
@@ -301,14 +278,12 @@ func _references_in(
 	var text: String = file.get_as_text()
 	file.close()
 	var lines: PackedStringArray = text.split("\n")
-	# In a shader # opens a directive, so comments are read as // and /* */.
 	var shader_lines: PackedStringArray = []
 	if file_path.get_extension() in SHADER_KINDS:
 		shader_lines = _shader_code(text).split("\n")
 	var target_uid: String = sought.target["uid"]
 	for i: int in range(lines.size()):
 		var line: String = lines[i]
-		# A copied resource claims the same uid in its header, which is no use by path.
 		if not target_uid.is_empty() and _own_uid(line, i, file_path) == target_uid:
 			shares_uid.append(file_path)
 			continue
@@ -322,12 +297,9 @@ func _references_in(
 	return references
 
 
-## [param shader_line] is the line without a shader's comments, or null outside a shader.
 func _reference_on(
 	line: String, file_path: String, shader_line: Variant, sought: GdhSought
 ) -> Dictionary:
-	# A class is used by name only in a script's code. In a scene or resource the word is a name or
-	# caption.
 	var code: bool = file_path.get_extension() == "gd"
 	var by_its_path: bool = _names_target(line, file_path, sought.target)
 	var by_its_name: bool = false
@@ -344,8 +316,6 @@ func _reference_on(
 		return {}
 	var trimmed: String = line.strip_edges()
 	var found: Dictionary = { "line": 0, "kind": "", "text": trimmed }
-	# A mention in a comment is no use. `##` and `#` are kept apart because a rename breaks Godot's
-	# generated documentation but leaves prose merely stale.
 	if code and trimmed.begins_with("##"):
 		found["kind"] = "doc"
 	elif (code and trimmed.begins_with("#")) or name_in_comment:
@@ -402,13 +372,11 @@ static func _usage_summary(files_searched: int, usages: Array[Dictionary]) -> Di
 		"files_searched": files_searched,
 		"files_with_usages": usages.size(),
 		"total": total,
-		# Counted here, as the caller asking whether a class is dead reads one number.
 		"in_code": in_code,
 		"by_kind": by_kind,
 	}
 
 
-# Empty for any line that is no header or import uid.
 static func _own_uid(line: String, index: int, file_path: String) -> String:
 	var trimmed: String = line.strip_edges()
 	var declares: bool = (
@@ -432,7 +400,6 @@ func _declared_class_name(path: String) -> String:
 	if not file:
 		return ""
 	while not file.eof_reached():
-		# Annotations first, as `@abstract class_name X` is one line.
 		var found: RegExMatch = GdhPatterns.declared_class(
 			GdhPatterns.without_annotations(file.get_line())
 		)
@@ -443,13 +410,9 @@ func _declared_class_name(path: String) -> String:
 	return ""
 
 
-# The settings files are kinds of their own: an autoload, main scene or plugin script is named only
-# there,
-# and leaving them out would call a used file unused.
 func _usage_files(kinds: Array) -> Array[String]:
 	var found: Array[String] = []
 	for kind: Variant in kinds:
-		# Read as project_search reads an extension: ".tscn" would search no file.
 		var named: String = str(kind).trim_prefix(".").to_lower()
 		match named:
 			"godot":
@@ -463,8 +426,6 @@ func _usage_files(kinds: Array) -> Array[String]:
 	return found
 
 
-# Every string on the line is read as a path as the engine reads it: res:// as is, uid:// by what
-# it names, anything else relative to the file, as `preload("sibling.gd")` and `script=` do.
 func _names_target(line: String, file_path: String, target: Dictionary) -> bool:
 	var path: String = target["path"]
 	var uid: String = target["uid"]
@@ -499,7 +460,6 @@ static func _code_lines(content: String) -> String:
 	return "\n".join(code_by_line(content))
 
 
-## A test suite template's example `load("res://folder/my_class.gd")` would read as a missing file.
 static func code_by_line(content: String) -> Array[String]:
 	var lines: Array[String] = []
 	var in_string: bool = false
@@ -559,7 +519,6 @@ static func _placed_kind(line: String, file_path: String) -> String:
 	return ""
 
 
-# By the call its path is handed to, not the line, which can name a second file another way.
 static func _forward_kind(content: String, found: RegExMatch, path: String) -> String:
 	var matched: String = found.get_string()
 	if matched.begins_with("preload("):
@@ -590,7 +549,6 @@ func _regex_escaped(text: String) -> String:
 	return escaped
 
 
-# [param root] is left out: a cycle leads back to it.
 func _gather_paths(deps: Array[Dictionary], root: String, into: Dictionary) -> void:
 	for dep: Dictionary in deps:
 		var path: String = str(dep.get("path", ""))
@@ -645,15 +603,10 @@ func _analyze_resource(
 	return deps
 
 
-# Dependencies are listed at the first entry and every later one says they are above it, as listing
-# in full grew the tree about sixfold a level. A list the depth cut short is listed again where more
-# depth is left.
 func _depend(dep_info: Dictionary, current_depth: int, walk: GdhDependencyWalk) -> bool:
 	var dep_path: String = dep_info["path"]
-	# Marked where the reference closing the cycle is, not inside the file reached again.
 	if dep_path in walk.path_stack:
 		var cycle: Array[String] = walk.path_stack.slice(walk.path_stack.find(dep_path))
-		# Keyed the same wherever the walk entered the cycle, so one met from two files lists once.
 		var key: String = _cycle_key(cycle)
 		if not walk.cycles_seen.has(key):
 			walk.cycles_seen[key] = true
@@ -667,7 +620,6 @@ func _depend(dep_info: Dictionary, current_depth: int, walk: GdhDependencyWalk) 
 	if named == 0:
 		return false
 	if current_depth + 1 >= walk.max_depth:
-		# A file the depth stopped at must not read as one naming nothing.
 		dep_info["beyond_depth"] = named
 		return true
 	var shown: Dictionary = walk.shown.get(dep_path, {})
@@ -701,7 +653,6 @@ func _references(path: String, walk: GdhDependencyWalk) -> Array[Dictionary]:
 	if file:
 		var content: String = file.get_as_text()
 		file.close()
-		# A script's comments name example paths, which are not dependencies.
 		if path.get_extension() == "gd":
 			content = _code_lines(content)
 		elif path.get_extension() in SHADER_KINDS:
@@ -716,18 +667,14 @@ func _references(path: String, walk: GdhDependencyWalk) -> Array[Dictionary]:
 				var dep_path: String = str(moved.get(written, written))
 				var kind: String = _forward_kind(content, m, path)
 
-				# A uid the project does not know names no file, and the game prints "Unrecognized
-				# UID" for it.
 				if dep_path.begins_with("uid://"):
 					_name(deps, path, dep_path, { "kind": kind })
 					continue
 				if not dep_path.begins_with("res://"):
 					continue
-				# A directory or a run-time path start ("res://levels/" + name) names no file.
 				if dep_path.get_extension().is_empty():
 					continue
 
-				# `addons/` is ordinary, often shipping, content, so it is not built-in.
 				if not walk.include_built_in and dep_path.begins_with("res://."):
 					continue
 
@@ -743,8 +690,6 @@ func _references(path: String, walk: GdhDependencyWalk) -> Array[Dictionary]:
 	return deps
 
 
-## A script uses another by class_name as surely as by preload. An autoload's global name is the
-## same kind of use.
 func _name_globals(deps: Array[Dictionary], path: String, content: String) -> void:
 	var classes: Dictionary = classes_declared()
 	for used: String in classes_used_in(content, classes):
@@ -754,15 +699,12 @@ func _name_globals(deps: Array[Dictionary], path: String, content: String) -> vo
 		_name(deps, path, str(autoloads[used]), { "by_autoload": used })
 
 
-# [param named_by] is the class or autoload name, or for a path its kind, with stale_path when the
-# engine loads another.
 func _name(deps: Array[Dictionary], path: String, dep_path: String, named_by: Dictionary) -> void:
 	if dep_path == path:
 		return
 	for existing: Dictionary in deps:
 		if existing.get("path", "") == dep_path:
 			return
-	# A uid still written as one is unknown to the project, and the engine prints an error for it.
 	var dep_info: Dictionary = {
 		"path": dep_path,
 		"exists": not dep_path.begins_with("uid://") and FileAccess.file_exists(dep_path),
@@ -771,7 +713,6 @@ func _name(deps: Array[Dictionary], path: String, dep_path: String, named_by: Di
 	deps.append(dep_info)
 
 
-## One that is not global is no name code can use.
 func autoloads_declared() -> Dictionary:
 	var autoloads: Dictionary = {}
 	for property: Dictionary in ProjectSettings.get_property_list():
@@ -797,7 +738,6 @@ func classes_declared() -> Dictionary:
 	return _classes_declared
 
 
-## Read from the files, as the class cache is rewritten only by a scan.
 func list_script_classes(_params: Dictionary) -> Dictionary:
 	var declared: Dictionary = classes_declared()
 	var names: Array = declared.keys()
@@ -832,9 +772,6 @@ func _resolved(written: String, from: String) -> String:
 	return from.get_base_dir().path_join(written).simplify_path()
 
 
-# Only an import writes the cache, so on a fresh clone the files' declared uids are the fallback. A
-# cached
-# path with no file gives way to a file declaring the uid, and is the answer when none does.
 func _uid_path(text: String) -> String:
 	var id: int = ResourceUID.text_to_id(text)
 	if id == ResourceUID.INVALID_ID:
@@ -864,9 +801,6 @@ func _files_by_uid() -> Dictionary:
 	return _uids_declared
 
 
-# The engine loads an ext_resource by its uid whenever known, whatever the path says. Every pattern
-# reads
-# the old path, so paths are mapped before any runs.
 func _moved_by_uid(content: String) -> Dictionary:
 	var moved: Dictionary = {}
 	for line: RegExMatch in GdhPatterns.compiled("\\[ext_resource[^\\]]*\\]").search_all(content):
@@ -877,7 +811,6 @@ func _moved_by_uid(content: String) -> Dictionary:
 	return moved
 
 
-# The engine warns the uid is invalid and loads the path, so the walk must say so too.
 func _unknown_uids(content: String, from: String) -> Dictionary:
 	var unknown: Dictionary = {}
 	for line: RegExMatch in GdhPatterns.compiled("\\[ext_resource[^\\]]*\\]").search_all(content):
@@ -909,7 +842,6 @@ static func _shader_code(content: String) -> String:
 	while at < length:
 		var pair: String = content.substr(at, 2)
 		if content[at] == '"':
-			# Stepped over whole, since an include's res:// holds the // that opens a comment.
 			var close: int = content.find('"', at + 1)
 			var line_end: int = content.find("\n", at + 1)
 			var ends: int = close + 1 if close != -1 else length
@@ -929,7 +861,6 @@ static func _shader_code(content: String) -> String:
 	return "".join(PackedStringArray(kept))
 
 
-# An ext_resource is read first, since its type or path can hold the word load.
 func _referenced_path(matched: String) -> String:
 	var expression: String = ""
 	if matched.begins_with("ext_resource"):
@@ -943,7 +874,6 @@ func _referenced_path(matched: String) -> String:
 	return inner_match.get_string(1) if inner_match else matched
 
 
-# Carries one object through the recursion rather than six positional arguments.
 class GdhDependencyWalk:
 	var max_depth: int
 
@@ -951,7 +881,6 @@ class GdhDependencyWalk:
 
 	var references: Dictionary = {}
 
-	## The depth left where each list is shown, and whether the depth cut it short.
 	var shown: Dictionary = {}
 
 	var path_stack: Array[String] = []

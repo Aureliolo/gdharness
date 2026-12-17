@@ -7,13 +7,6 @@ import {
 import { runHidden } from '../../src/spawn.js';
 import { fixtureNow } from './sweep.js';
 
-/**
- * What the run still holds open when its last test is done, named by the test that left it. Bun
- * lists no open handles, so timers are found by wrapping the timer calls and child processes by
- * asking the OS for descendants. A leftover holds the job until its limit.
- */
-
-/** One timer that was set and has not fired or been cleared. */
 interface PendingTimer {
   readonly kind: 'timeout' | 'interval';
   readonly delayMs: number;
@@ -21,14 +14,12 @@ interface PendingTimer {
   readonly timer: NodeJS.Timeout;
 }
 
-/** A test's window on the clock, for dating a process against. */
 interface TestWindow {
   readonly name: string;
   readonly began: number;
   ended: number | null;
 }
 
-/** Something the run still holds, with the test that left it where that is known. */
 export interface OpenHandle {
   readonly what: string;
   readonly during: string | null;
@@ -38,7 +29,6 @@ const pending = new Set<PendingTimer>();
 const windows: TestWindow[] = [];
 let tracking = false;
 
-/** Wraps the global timer calls so [function openTimers] can say which are still pending. Once only. */
 export function trackTimers(): void {
   if (tracking) {
     return;
@@ -93,7 +83,6 @@ export function trackTimers(): void {
   });
 }
 
-/** Notes that [param name] has begun, for dating a process against. Returns what ends the window. */
 export function beginWindow(name: string): () => void {
   const window: TestWindow = { name, began: Date.now(), ended: null };
   windows.push(window);
@@ -102,7 +91,6 @@ export function beginWindow(name: string): () => void {
   };
 }
 
-/** The timers still pending that keep the run alive, which an unref'd one does not. */
 export function openTimers(): OpenHandle[] {
   return [...pending]
     .filter((entry) => entry.timer.hasRef())
@@ -112,7 +100,6 @@ export function openTimers(): OpenHandle[] {
     }));
 }
 
-/** The test whose window held [param startedAt], or null where none did. */
 function testAt(startedAt: number | undefined): string | null {
   if (startedAt === undefined) {
     return null;
@@ -123,20 +110,11 @@ function testAt(startedAt: number | undefined): string | null {
   return found?.name ?? null;
 }
 
-/** How far a process's listed start can sit from this process's own clock, either way. */
 const LISTING_SKEW_MS = 1_000;
 
-/**
- * The PowerShell every Windows question of the server is put to (`src/windows-ask.ts`). It stays up
- * between questions until it has been idle a minute and holds nothing, so it is not something a test left.
- */
 const SHARED_POWERSHELL =
   /^powershell\.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand /i;
 
-/**
- * The process table on POSIX with each process's start, which `processTree` does not list there.
- * `etime` is `[[dd-]hh:]mm:ss`, so a start is known to the second, which the skew allows for.
- */
 async function posixTableWithStarts(): Promise<ProcessTree | undefined> {
   try {
     const { stdout } = await runHidden('ps', ['-e', '-o', 'pid=,ppid=,etime=,args='], {
@@ -159,14 +137,12 @@ async function posixTableWithStarts(): Promise<ProcessTree | undefined> {
   }
 }
 
-/** The processes still running under this one, other than the listing that found them. */
 export async function openChildren(): Promise<OpenHandle[]> {
   const asked = Date.now();
   const tree = process.platform === 'win32' ? await processTree() : await posixTableWithStarts();
   if (tree === undefined) {
     return [];
   }
-  // The listing is itself a child of this process, and the only one started after the ask.
   return descendantsIn(tree, process.pid)
     .filter((pid) => (tree.get(pid)?.startedAt ?? 0) < asked - LISTING_SKEW_MS)
     .filter((pid) => !SHARED_POWERSHELL.test(tree.get(pid)?.command ?? ''))
@@ -179,16 +155,10 @@ export async function openChildren(): Promise<OpenHandle[]> {
     });
 }
 
-/** The lines that name each open handle and the test that left it. */
 export function describeOpenHandles(handles: readonly OpenHandle[]): string[] {
   return handles.map((handle) => `  ${handle.what} (${handle.during ?? 'no test'})`);
 }
 
-/**
- * The tests to fail for the [param timers] left pending, each once, and the name of the run's own
- * end for a timer no test set. A child is told but never failed for, since a process that is
- * listed may be one the run does not wait on, and the engines a test leaves are failed elsewhere.
- */
 export function testsThatLeftTimers(timers: readonly OpenHandle[]): string[] {
   return [...new Set(timers.map((timer) => timer.during ?? 'the end of the run'))];
 }

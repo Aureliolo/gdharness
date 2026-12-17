@@ -1,5 +1,3 @@
-/** Rescanning the filesystem and the cache repairs and reloads that follow. */
-
 import type { ToolResponse } from '../answer-json.js';
 import {
   cachedAtMissingPaths,
@@ -27,10 +25,8 @@ import {
   unseenBeforeAnUnfinishedScan,
 } from './script-diagnostics.js';
 
-/** What a scan finds is imported after the scan stops reporting itself, so one idle look is not the end. */
 const SCAN_SETTLED_MS = 500;
 
-/** Past this an idle editor is held up by an earlier request, which is not time a scan took. */
 const SLOW_ANSWER_MS = 1000;
 
 export async function handleRescanFilesystem(
@@ -49,23 +45,14 @@ async function startTheRescan(
   call: RescanCall,
 ): Promise<ToolResponse> {
   const { started, timeoutMs, projectPath } = call;
-  // The cache before the scan, read once the editor's own scan is over: the editor writes the cache
-  // from its own list, so one blind to a class drops it. Read while it still opens, every class
-  // in the project would read as newly seen.
   let before: Map<string, string> | null = null;
   let writtenBefore: number | null = null;
   let blind: Awaited<ReturnType<typeof classesTheEditorCannotSee>> = { unseen: [] };
 
-  // The editor's own scan or import is waited out, since a scan asked for then starts a second
-  // reimport. The addon declines while the editor is busy or still joining its previous scan, so a
-  // declined scan is asked for again.
+  // A scan asked for during the editor's own scan or import starts a second one.
   let waitedForEditorMs = 0;
-  // Time an idle editor took to say so, busy on its main thread. Counted against the wait it would
-  // spend the budget and leave the scan this call started never looked at.
   let answerStalledMs = 0;
   const deadline = (): number => started + timeoutMs + answerStalledMs;
-  // Set when the editor took the start request and did not answer in time. A hidden editor imports on
-  // the thread that answers, so it is at work rather than gone, and is waited for.
   let startUnanswered = false;
   let completedBefore: number | undefined;
   const uidsReread: string[] = [];
@@ -144,11 +131,6 @@ async function waitOutTheEditorsOwnScan(
   return { waitedMs: wasBusy ? Date.now() - busySince : 0, stalledMs };
 }
 
-/**
- * Whether the editor is still scanning or importing at [param deadline], after looking until it has
- * been idle for `SCAN_SETTLED_MS`. [param completedBefore] is the scan count that must be passed.
- * It is looked at once however late, since a scan never looked at is not known to be running.
- */
 async function untilTheScanSettles(
   server: GodotServer,
   args: OperationParams,
@@ -169,8 +151,6 @@ async function untilTheScanSettles(
       idleSince = null;
       continue;
     }
-    // The scan's own end, which neither flag gives: what a threaded scan found is imported when its
-    // thread is joined, a frame or more after the flags go idle.
     const completed = readNumber(status, 'scansCompleted');
     const notYetOver =
       completedBefore !== undefined && completed !== undefined && completed <= completedBefore;
@@ -209,14 +189,11 @@ async function settleTheRescan(
   const deadline = (): number => started + timeoutMs + answerStalledMs;
   const held = before;
   const atRisk = held === null ? [] : blind.unseen.filter((one) => held.has(one.className));
-  // A class the editor still holds for a script that is gone comes back into the cache at a missing
-  // path. Known from the editor's list before the scan, so the write can be waited for and undone.
+  // An editor holding a class for a deleted script writes it back into the cache at a missing path.
   const ghosts = blind.stillHeld ?? [];
 
   const busy = await untilTheScanSettles(server, args, deadline, completedBefore);
 
-  // The write lands after the scan says it finished. Waited for only where a class is at risk, since
-  // an editor holding every cached class writes the same list back.
   if (
     !busy &&
     projectPath !== '' &&
@@ -240,7 +217,6 @@ async function repairTheClassCache(
 ): Promise<ToolResponse> {
   const { projectPath, before, busy } = settled;
   const after = projectPath === '' || busy ? null : await cachedClassesAsync(projectPath);
-  // Only what the files still declare: a class renamed or removed leaves the cache rightly.
   const declaredNow = before === null || after === null ? null : declaredClasses(projectPath);
   const lost =
     before === null || after === null || declaredNow === null
@@ -249,11 +225,8 @@ async function repairTheClassCache(
   if (lost.length > 0) {
     await noteAShortListEditor(server, projectPath);
   }
-  // Read off the cache itself, since an entry naming a path that does not exist is wrong whoever wrote it.
   const atMissingPaths = after === null ? [] : cachedAtMissingPaths(after, projectPath);
 
-  // Put back rather than reported, since refusing on a class the editor has not walked yet refuses the
-  // call that fixes it. The rebuild reads the files, so a deleted class stays deleted.
   const restored =
     lost.length > 0 || atMissingPaths.length > 0
       ? await rebuildCacheAfterLoss(server, projectPath, lost)
@@ -280,7 +253,7 @@ async function reloadAfterTheRescan(
   repaired: RescanRepaired,
 ): Promise<ToolResponse> {
   const { projectPath, busy, blind, lost, restored } = repaired;
-  // After the scan: building from a file the scan has not read yet would recompile the old source.
+  // Building from a file the scan has not read yet recompiles the old source.
   const asked = args['reloadScript'];
   const reloads: { scriptPath: string; reloaded: ScriptReload }[] = [];
   const reloadedFirst: ReloadedFirst[] = [];
@@ -295,8 +268,6 @@ async function reloadAfterTheRescan(
   const unseen = checked.unseen;
   const carried = projectPath === '' ? [] : unseenBeforeAnUnfinishedScan(server, projectPath);
   const unseenBefore = [...new Set([...blind.unseen.map((one) => one.className), ...carried])];
-  // The classes this scan brought in and the scripts naming them, which the editor holds compiled
-  // without them until reloaded. Nothing while the scan is still going, since nothing was checked.
   const broughtIn = busy
     ? []
     : unseenBefore.filter((name) => !unseen.some((still) => still.className === name));
@@ -402,7 +373,6 @@ function cacheFieldsOf(rescan: RescanChecked): Record<string, string[] | undefin
   };
 }
 
-/** The whole member lists of a reload when [param listed] asks, since a large script drowns its change. */
 function memberListsOf(reloaded: ScriptReload, listed: boolean): Record<string, unknown> {
   return listed
     ? {

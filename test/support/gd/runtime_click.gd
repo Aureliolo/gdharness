@@ -1,7 +1,4 @@
 extends SceneTree
-## Clicks, typing and menu choices on controls whose answers were wrong, each refusal checked
-## beside the call that works. Everything sits in the 64 by 64 viewport a script run with no
-## window has.
 
 const Checked = preload("checked.gd")
 const GdhInputCommands = preload("res://addons/gdharness_runtime/runtime_input.gd")
@@ -96,8 +93,6 @@ func _says(answer: Dictionary, words: String) -> bool:
 	return answer.get("type") == "error" and str(answer.get("message", "")).contains(words)
 
 
-## A disabled button or paused game: the pointer reaches the button and nothing happens, which
-## used to answer landed.
 func _check_a_button_that_presses_nothing() -> void:
 	var off: Button = _button("Off", Vector2(2, 2), root, "Go")
 	off.disabled = true
@@ -142,8 +137,6 @@ func _check_a_button_that_presses_nothing() -> void:
 	await process_frame
 
 
-## Keys go to the field a focused dialog holds. A read-only field is refused. A field that leaves
-## the tree on Enter is still named.
 func _check_typing_where_the_keys_go() -> void:
 	var outside: LineEdit = LineEdit.new()
 	outside.name = "Outside"
@@ -185,7 +178,6 @@ func _check_typing_where_the_keys_go() -> void:
 		field.queue_free()
 		await process_frame
 
-	# Named before the keys: its Enter takes it out of the tree.
 	var leaving: LineEdit = LineEdit.new()
 	leaving.name = "Leaving"
 	root.add_child(leaving)
@@ -284,9 +276,6 @@ func _check_choosing() -> void:
 	await process_frame
 
 
-## An item is chosen by the rules every `says` matches words by, after its whole words: a plain
-## word as a contains, whole words ahead of containing ones, enabled ahead of disabled, and a glob
-## or alternatives matching two items equally are refused with both named.
 func _check_choosing_by_what_it_says() -> void:
 	var doors: MenuButton = MenuButton.new()
 	doors.name = "Doors"
@@ -362,7 +351,6 @@ func _check_scrolling_to_a_control() -> void:
 		_fail("and a second click scrolls nothing and says so: %s" % JSON.stringify(shown))
 	root.get_node("Scroll").queue_free()
 
-	# Past the viewport with nothing to scroll: the refusal is about the window the game lacks.
 	var cut: VBoxContainer = _scroller("Cut", Vector2(40, 40), Vector2(40, 40), root)
 	(cut.get_child(0) as Control).custom_minimum_size = Vector2(10, 25)
 	_put("Past", Vector2.ZERO, cut)
@@ -381,8 +369,6 @@ func _check_scrolling_to_a_control() -> void:
 	var inner: VBoxContainer = _scroller("Inner", Vector2.ZERO, Vector2(30, 30), outer)
 	(inner.get_parent() as Control).custom_minimum_size = Vector2(30, 30)
 	_put("Deep", Vector2.ZERO, inner)
-	# Room below the inner list: asked in the same frame, the outer scrolls to where the button
-	# was before the inner moved it.
 	var after: Control = Control.new()
 	after.custom_minimum_size = Vector2(10, 300)
 	outer.add_child(after)
@@ -400,7 +386,6 @@ func _check_scrolling_to_a_control() -> void:
 	var going: VBoxContainer = _scroller("Going", Vector2(0, 0), Vector2(30, 30), root)
 	var doomed: Button = _button("Doomed", Vector2.ZERO, going)
 	var scroll_bar: VScrollBar = (going.get_parent() as ScrollContainer).get_v_scroll_bar()
-	# Held in a map: a lambda capturing a freed node is an engine error on each later scroll.
 	var held: Dictionary = { "node": doomed }
 	var free_it: Callable = func(_value: float) -> void:
 		if is_instance_valid(held["node"]):
@@ -450,8 +435,6 @@ func _check_a_control_in_a_subviewport() -> void:
 	await process_frame
 
 
-## A control outside the engine's own 64 by 64, which a headless script run keeps: a window would
-## reach it, so the refusal says to run with one.
 func _check_a_control_past_the_engine_viewport() -> void:
 	var overhang: Button = _button("Overhang", Vector2(80, 5), root)
 	var corner: Button = _button("Corner", Vector2(5, 5), root)
@@ -544,8 +527,6 @@ func _check_the_world_behind_the_interface() -> void:
 	await process_frame
 
 
-## Words under a hidden layer, off the side of the screen or in a collapsed section are counted
-## apart and not clicked.
 func _check_words_nobody_can_click() -> void:
 	var layer: CanvasLayer = CanvasLayer.new()
 	layer.name = "Paused"
@@ -562,7 +543,6 @@ func _check_words_nobody_can_click() -> void:
 	var fold: Control = Control.new()
 	fold.name = "Fold"
 	fold.clip_contents = true
-	# Only a ScrollContainer is scrolled, so nothing a click does brings this into view.
 	fold.position = Vector2(2, 40)
 	fold.size = Vector2(20, 10)
 	root.add_child(fold)
@@ -581,9 +561,6 @@ func _check_words_nobody_can_click() -> void:
 	await process_frame
 
 
-## Words on a button on a CanvasLayer, a top_level node or a plain Node under a clipping container
-## are on screen above where the container ends, since none is drawn inside it. A button drawn
-## inside the container is still clipped.
 func _check_words_drawn_apart_from_a_clipping_container() -> void:
 	var desk: Control = Control.new()
 	desk.name = "Desk"
@@ -622,9 +599,6 @@ func _check_words_drawn_apart_from_a_clipping_container() -> void:
 	await process_frame
 
 
-## Words that are part of a rich label's line are pressed where drawn, so a link among them is the
-## one pressed. Here the middle is on plain words between two links, so a press there reaches
-## neither.
 func _check_words_in_a_rich_label() -> void:
 	var line: RichTextLabel = RichTextLabel.new()
 	line.name = "Dispatch"
@@ -670,13 +644,11 @@ func _check_words_in_a_rich_label() -> void:
 		or patterned.has("link_meta")
 	):
 		_fail("a pattern is pressed in the middle and says so: %s" % JSON.stringify(patterned))
-	# A link with an empty meta, given as the meta alone, is not read as no link pressed.
 	line.text = "[url=]Ab[/url] and a great deal more [url=second]Cd[/url]"
 	await process_frame
 	var bare: Dictionary = await input.click({ "says": "Ab" })
 	if bare.get("link_pressed") != true or bare.get("link_meta") != "":
 		_fail("a link with an empty meta is said to be pressed: %s" % JSON.stringify(bare))
-	# Words that are the whole text of a wider, left-aligned label: its middle is past their end.
 	line.text = "[url=solo]Ab[/url]"
 	await process_frame
 	var whole: Dictionary = await input.click({ "says": "Ab" })
@@ -691,8 +663,6 @@ func _check_words_in_a_rich_label() -> void:
 	await process_frame
 
 
-## A word inside a sentence is not pressed for a hidden control saying exactly that word. Refused,
-## naming both, and pressed when the caller asks for the sentence by index.
 func _check_a_word_inside_a_sentence() -> void:
 	var tab: Button = _button("Tab", Vector2(2, 2), root, "Away")
 	tab.visible = false
@@ -741,8 +711,6 @@ func _check_a_word_inside_a_sentence() -> void:
 	await process_frame
 
 
-## A screen with no control's text holding the word: the tab was a picture named after it, and
-## cards held the word inside longer text. Pressing the card spent something in the game.
 func _check_a_word_said_inside_other_words() -> void:
 	var drawer: Button = _button("DrawerAway", Vector2(2, 2), root)
 	drawer.accessibility_name = "Away"
@@ -817,8 +785,6 @@ func _check_a_word_said_inside_other_words() -> void:
 		_fail("and pressed when asked for by index: %s" % JSON.stringify(anyway))
 	card.queue_free()
 
-	# A heading letting the pointer through is passed over for the button, as the input fixture
-	# holds.
 	var heading: Label = Label.new()
 	heading.name = "Heading"
 	heading.text = "Away"
@@ -842,8 +808,6 @@ func _check_a_word_said_inside_other_words() -> void:
 	await process_frame
 
 
-## An open menu's item is drawn by the menu, not held as a control, so a click by its words finds
-## no control. The refusal names the menu and the call that chooses the item.
 func _check_an_item_in_an_open_menu() -> void:
 	var shop: MenuButton = MenuButton.new()
 	shop.name = "Shop"
@@ -873,7 +837,6 @@ func _check_an_item_in_an_open_menu() -> void:
 	await process_frame
 
 
-## An empty field draws its placeholder and is found by it.
 func _check_a_field_by_its_placeholder() -> void:
 	var search: LineEdit = LineEdit.new()
 	search.name = "Search"
@@ -894,7 +857,6 @@ func _check_a_field_by_its_placeholder() -> void:
 	await process_frame
 
 
-## Any space a game draws between words is the space a caller types, such as a non-breaking one.
 func _check_words_held_together_by_a_space_that_does_not_break() -> void:
 	for code: int in [0x00a0, 0x1680, 0x2000, 0x2007, 0x200a, 0x202f, 0x205f, 0x3000]:
 		if not GdhSays.matches("Ab%sCd" % String.chr(code), "ab cd"):
@@ -960,9 +922,6 @@ func _check_words_held_together_by_a_space_that_does_not_break() -> void:
 	await process_frame
 
 
-## A dialog a clipping container holds is its own viewport. Its buttons are placed in the dialog's
-## space, so judging them against the container's box in the root's space refused them as off
-## screen. The container scrolls too, and a click inside the dialog must not scroll it.
 func _check_a_dialog_under_a_clipping_container() -> void:
 	var holder: ScrollContainer = ScrollContainer.new()
 	holder.name = "Holder"
@@ -1000,8 +959,6 @@ func _check_a_dialog_under_a_clipping_container() -> void:
 	spacer.custom_minimum_size = Vector2(10, 40)
 	column.add_child(spacer)
 	_put("Further", Vector2.ZERO, column, "Further")
-	# Scrolled already, so a scroll wrongly asked for would move it. At the top it would change
-	# nothing and hide the fault.
 	holder.scroll_vertical = 40
 	await process_frame
 	await process_frame

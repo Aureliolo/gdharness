@@ -1,9 +1,3 @@
-/**
- * A process that begins one engine start through the helper program named by its second argument,
- * says so, and stays running so a test can end it while the start is in flight. The engine's command
- * line ends in the third argument, which a test finds it by. Arguments: the folder to work in, the
- * helper program and the marker.
- */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnOnDesktop } from '../../src/desktop.js';

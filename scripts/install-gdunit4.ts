@@ -1,10 +1,3 @@
-/**
- * Installs the pinned gdUnit4 for the engine fixtures and says where it landed.
- *
- * Pinned as the engine is: one commit, one digest, a hard failure on anything else. It exports
- * GDUNIT4_PATH, the addon directory to copy in as addons/gdUnit4. Renovate cannot compute the digest.
- */
-
 import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -14,7 +7,6 @@ import { download, extract } from './install-godot.js';
 const REPOSITORY = 'godot-gdunit-labs/gdUnit4';
 // renovate: datasource=github-tags depName=godot-gdunit-labs/gdUnit4
 const VERSION = 'v6.2.3';
-// Below master, whose session finds a case by id itself: the games run a gdUnit4 that lists them.
 const COMMIT = 'f2e4f8679ebd28e27ef523a4fb7b09e8337bfce9';
 const DIGEST = '0c0da9141049a79314c43d404b73d25ef6277daface95964495b8a4e2243492b';
 

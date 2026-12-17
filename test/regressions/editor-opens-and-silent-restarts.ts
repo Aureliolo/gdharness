@@ -47,15 +47,8 @@ import { delay } from '../support/regression/waiting.js';
 import { PORT_BAND, reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * How long a superseded server is given to notice and go.
- *
- * Its own figure because it covers a wait this server chooses rather than a shutdown: it asks
- * whether it has been replaced on a timer, so the answer cannot arrive before that comes round.
- */
 const SUPERSEDED_LIMIT_MS = 30_000;
 
-/** A project with the editor addon enabled, a stand-in engine in it and a script that holds a pid. */
 function aProjectToOpen(prefix: string): { project: string; engine: string; hold: string } {
   const project = mkdtempSync(join(realpathSync(tmpdir()), prefix));
   writeFileSync(
@@ -74,7 +67,6 @@ function aProjectToOpen(prefix: string): { project: string; engine: string; hold
   return { project, engine, hold };
 }
 
-/** `gdharness editor` with [param args], its output and its exit code once it ends. */
 function editorCommand(
   args: readonly string[],
   env: NodeJS.ProcessEnv,
@@ -94,10 +86,6 @@ function editorCommand(
   return { child, ended };
 }
 
-/**
- * Two opens of one project's editor at once make one editor. Each takes the project's turn and
- * looks for a running editor inside it. The turn is held while a stand-in editor starts.
- */
 export async function testOpensOfOneEditorTakeTurns(): Promise<void> {
   const { project, engine, hold } = aProjectToOpen('gdharness-open-turn-');
   const env = { ...process.env, GODOT_PATH: engine };
@@ -160,7 +148,6 @@ export async function testOpensOfOneEditorTakeTurns(): Promise<void> {
       `editor_launch open finds the editor the open before it started: ${refused}`,
     );
 
-    // With nothing running, the command opens one, and one held by a process starts its holder.
     await endTheEditors();
     const session = spawnHidden(process.execPath, [hold], { detached: true, stdio: 'ignore' });
     sessionPid = session.pid ?? 0;
@@ -200,11 +187,6 @@ export async function testOpensOfOneEditorTakeTurns(): Promise<void> {
   }
 }
 
-/**
- * The holder of a session's editor asks it to save and quit once the session has gone, and only
- * then. It asks no editor another process holds, and takes its request away once the editor has
- * gone, so a later process given that pid is not asked.
- */
 export async function testAHolderAsksOnlyTheEditorsItHolds(): Promise<void> {
   const { project, engine, hold } = aProjectToOpen('gdharness-editor-hold-');
   const children: ChildProcess[] = [];
@@ -232,7 +214,6 @@ export async function testAHolderAsksOnlyTheEditorsItHolds(): Promise<void> {
       /^Holding the editors of .+ until pid \d+ has gone\.$/m,
       'the holder sees the session running',
     );
-    // Three looks of its own, each of which would ask if it took the session for gone.
     await delay(3500);
     assert.equal(holder.child.exitCode, null, 'the holder waits while the session runs');
     assert.ok(!existsSync(editorQuitRequestPath(project, held)), 'and asks nothing of its editor');
@@ -273,10 +254,6 @@ export async function testAHolderAsksOnlyTheEditorsItHolds(): Promise<void> {
   }
 }
 
-/**
- * An editor opened to quit with a process saves and quits on its holder's request, and ignores a
- * request older than its addon, which was written for an earlier process with its pid.
- */
 export async function testAHeldEditorQuitsOnARequestNewerThanItself(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -351,11 +328,6 @@ export async function testAHeldEditorQuitsOnARequestNewerThanItself(): Promise<v
   }
 }
 
-/**
- * An editor this server opens makes no sound unless the call asks, and a restart comes back hidden
- * and silent as started. One whose command line cannot be read is refused. A visible stand-in on
- * Windows starts through the helper on the desktop in use, so those cases need windows allowed.
- */
 export async function testAnEditorThisServerStartsIsSilentUnlessAsked(): Promise<void> {
   const visibleHere =
     process.platform !== 'win32' ||
@@ -366,11 +338,7 @@ export async function testAnEditorThisServerStartsIsSilentUnlessAsked(): Promise
       'visible editor silence cases skipped: on Windows the stand-in would open on the desktop in use; GDHARNESS_ALLOW_WINDOWS runs them here',
     );
   }
-  // A hidden editor is headless, with no sound to turn off. Only one that draws, on Windows, is on a
-  // desktop of its own and always started silent.
   const hiddenSilent = false;
-  // `was` is what the editor being restarted was started with, which a restart reads off its process
-  // for whatever the call leaves out. null is a process gone before it is read.
   const cases: readonly SilenceCase[] = [
     { how: 'opened visible', act: 'open', args: {}, silent: true, visible: true },
     { how: 'opened visible with sound', act: 'open', args: { silent: false }, silent: false, visible: true },
@@ -480,7 +448,6 @@ export async function testAnEditorThisServerStartsIsSilentUnlessAsked(): Promise
   assert.ok(ran > 0, 'at least the hidden open ran');
 }
 
-/** One case of the silence matrix: what the call asks, what the editor being restarted was started with, and what must come out. */
 interface SilenceCase {
   how: string;
   act: 'open' | 'restart';
@@ -489,13 +456,10 @@ interface SilenceCase {
   silent: boolean;
   visible: boolean;
   refused?: boolean;
-  /** The process the editor quits with, which comes back on the restarted one's command line. */
   until?: number;
-  /** A hidden editor that draws, which only Windows gives a renderer. */
   drawn?: boolean;
 }
 
-/** What a silence case holds while it runs: its server, the process standing for the editor being restarted, and its sockets. */
 interface SilenceRun {
   readonly one: SilenceCase;
   readonly project: string;
@@ -506,7 +470,6 @@ interface SilenceRun {
   quitAsked: boolean;
 }
 
-/** Runs one case of the silence matrix against its own project and server. */
 async function runASilenceCase(one: SilenceCase): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-silent-editor-'));
   writeFileSync(
@@ -548,10 +511,6 @@ async function runASilenceCase(one: SilenceCase): Promise<void> {
   }
 }
 
-/**
- * The editor being restarted: a process that holds its pid until it is asked to go, carrying on
- * its command line the arguments an editor would have been started with.
- */
 function spawnTheEditorBeingRestarted(one: SilenceCase, project: string): ChildProcess | null {
   if (one.act !== 'restart') return null;
   return spawnHidden(
@@ -569,7 +528,6 @@ function spawnTheEditorBeingRestarted(one: SilenceCase, project: string): ChildP
   );
 }
 
-/** A hidden editor asked for sound would play none, so the call is refused before anything starts. */
 function assertRefusedForSound(one: SilenceCase, reply: JsonRpcMessage): void {
   const said = textOf(reply) ?? '';
   assert.equal(get(reply, 'result', 'isError'), true, `${one.how}: refused: ${said}`);
@@ -580,7 +538,6 @@ function assertRefusedForSound(one: SilenceCase, reply: JsonRpcMessage): void {
   );
 }
 
-/** Opens an editor as the case asks. Answers what the launch said, or null once a refusal has been checked. */
 async function openASilentEditor({ one, project, server }: SilenceRun): Promise<unknown> {
   const reply = await server.request('tools/call', {
     name: 'editor_launch',
@@ -603,7 +560,6 @@ async function openASilentEditor({ one, project, server }: SilenceRun): Promise<
   return answer;
 }
 
-/** Dials the server's bridge as an editor would, and keeps the socket for the case to close. */
 async function connectToTheBridgeOf(run: SilenceRun): Promise<WebSocket> {
   const socket = new WebSocket(`ws://127.0.0.1:${run.port}/godot`);
   run.sockets.push(socket);
@@ -616,7 +572,6 @@ async function connectToTheBridgeOf(run: SilenceRun): Promise<WebSocket> {
   return socket;
 }
 
-/** Connects the editor being restarted, which answers the quit it is asked for and is followed by a successor that dials in. */
 async function greetAsTheEditorBeingRestarted(run: SilenceRun): Promise<void> {
   const { one, project, server, holder } = run;
   const first = await connectToTheBridgeOf(run);
@@ -634,8 +589,6 @@ async function greetAsTheEditorBeingRestarted(run: SilenceRun): Promise<void> {
       );
       holder?.kill();
       first.close();
-      // The editor the server starts is a stand-in that never dials in, so this one does, as
-      // the restarted editor would.
       void delay(1000).then(async () => {
         const again = await connectToTheBridgeOf(run);
         again.send(JSON.stringify(greeting(project, { editor_pid: process.pid, opened_by_a_server: true })));
@@ -656,7 +609,6 @@ async function greetAsTheEditorBeingRestarted(run: SilenceRun): Promise<void> {
   assert.ok(greeted, `${one.how}: the editor being restarted greets as one a server opened`);
 }
 
-/** Restarts the editor as the case asks. Answers what the restart said, or null once a refusal has been checked. */
 async function restartASilentEditor(run: SilenceRun): Promise<unknown> {
   const { one, server, holder } = run;
   await greetAsTheEditorBeingRestarted(run);
@@ -687,8 +639,6 @@ async function restartASilentEditor(run: SilenceRun): Promise<unknown> {
   const answer = parseTextContent(reply);
   assert.equal(get(answer, 'restarted'), true, `${one.how}: ${JSON.stringify(answer)}`);
   assert.equal(get(answer, 'hidden'), !one.visible, `${one.how}: saying which way it came back`);
-  // Carried through the quit and the launch: an editor this server opened is started again
-  // here, and its answer to the quit is the only account of what it saved.
   assert.deepEqual(
     get(answer, 'savedScenes'),
     ['res://world.tscn'],
@@ -697,7 +647,6 @@ async function restartASilentEditor(run: SilenceRun): Promise<unknown> {
   return answer;
 }
 
-/** Holds the arguments an editor was started with against what the case expects of silence, headlessness and a held process. */
 function assertWhatASilentEditorWasStartedWith(one: SilenceCase, answer: unknown): void {
   const headless = !one.visible && !(one.drawn === true && process.platform === 'win32');
   const silence = (argv: readonly string[]): boolean => {
@@ -727,18 +676,10 @@ function assertWhatASilentEditorWasStartedWith(one: SilenceCase, answer: unknown
   );
 }
 
-/**
- * A restart another server began and could not finish is said, and settled by an editor arriving.
- *
- * The quit landed and the launch never ran, so the young successor answered `mayYetConnect: true`
- * from its age. Both readings come from a server of the same age, differing only in the note.
- */
 export async function testARestartLeftHalfDoneIsSaid(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-half-restart-'));
   const port = await reservePort();
   let editor: WebSocket | null = null;
-  // The engine is a stand-in that exits at once, so a launch guard that fails to refuse starts
-  // nothing that outlives the case.
   const server = new ServerProcess({
     env: { GDHARNESS_PROJECT: project, GDHARNESS_BRIDGE_PORT: String(port), GODOT_PATH: standInEngine() },
   });
@@ -748,11 +689,8 @@ export async function testARestartLeftHalfDoneIsSaid(): Promise<void> {
   const enabled = `${settings}\n[editor_plugins]\nenabled=PackedStringArray("res://addons/gdharness_editor/plugin.cfg")\n`;
   const addon = join(project, 'addons', 'gdharness_editor');
   try {
-    // With the addon, because a restart is of an editor that was connected, and a project without
-    // it is one no editor can dial in from, which editor_status answers before any restart.
     mkdirSync(addon, { recursive: true });
     writeFileSync(join(project, 'project.godot'), enabled);
-    // What the predecessor wrote before asking its editor to quit.
     await noteRestartBegun({
       projectPath: project,
       editorPid: 27040,
@@ -797,15 +735,12 @@ export async function testARestartLeftHalfDoneIsSaid(): Promise<void> {
       });
     };
 
-    // A writer that answers is not enough: no restart lasts days, so a pid answering under a note
-    // that old is a process that reused the number, and the restart it names is over.
     await begun(process.pid, '2026-09-20T19:39:30.000Z');
     const reused = await editorOf();
     assert.equal(get(reused, 'restartInterrupted', 'byServerPid'), process.pid, JSON.stringify(reused));
     assert.equal(get(reused, 'restartUnderway'), undefined, JSON.stringify(reused));
     assert.equal(get(reused, 'mayYetConnect'), false, JSON.stringify(reused));
 
-    // Nor is a young note: the server that wrote this one has gone, so nothing will launch.
     const ended = spawnSyncHidden(process.execPath, ['-e', ''], { encoding: 'utf8' }).pid;
     assert.ok(ended > 0 && !alive(ended), 'the fixture needs a pid that has gone');
     await begun(ended, new Date().toISOString());
@@ -814,8 +749,6 @@ export async function testARestartLeftHalfDoneIsSaid(): Promise<void> {
     assert.equal(get(orphaned, 'restartUnderway'), undefined, JSON.stringify(orphaned));
     assert.equal(get(orphaned, 'mayYetConnect'), false, JSON.stringify(orphaned));
 
-    // Young and its writer here, which is what a status asked in the gap of a restart reads: the
-    // editor is coming, from the restart, and another launch would be a second editor beside it.
     await begun(process.pid, new Date().toISOString());
     const coming = await editorOf();
     assert.equal(
@@ -831,9 +764,6 @@ export async function testARestartLeftHalfDoneIsSaid(): Promise<void> {
       JSON.stringify(coming),
     );
 
-    // A launch that could never connect is refused before anything starts, each for its own reason.
-    // Each half of the addon check gets the shape only it refuses: enabled with nothing on disk,
-    // which is a project whose addons folder was cleaned, then on disk and not enabled.
     rmSync(join(project, 'addons'), { recursive: true });
     assert.match(
       await launch(project),
@@ -850,7 +780,6 @@ export async function testARestartLeftHalfDoneIsSaid(): Promise<void> {
       'a restart under way',
     );
     assert.ok(existsSync(restartNotePath(project)), 'and the refused launch leaves the restart note alone');
-    // Another project that has everything this one has, so its only fault is not being this one.
     const other = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-other-project-'));
     try {
       mkdirSync(join(other, 'addons', 'gdharness_editor'), { recursive: true });
@@ -866,8 +795,6 @@ export async function testARestartLeftHalfDoneIsSaid(): Promise<void> {
       sweep(other);
     }
 
-    // An editor arriving settles it, whoever opened it: the note is gone from disk, not merely
-    // unreported, so the server after this one does not report a debt that was paid.
     await noteRestartBegun({
       projectPath: project,
       editorPid: 27040,
@@ -911,8 +838,6 @@ export async function testARestartLeftHalfDoneIsSaid(): Promise<void> {
       'and the note is taken down, not just unreported',
     );
 
-    // The contrast from a server just as young with no note. It starts here because a server announces
-    // itself as it starts, and the one it replaces stops at its next successor check ten seconds on.
     uninformed = new ServerProcess({ env: { GDHARNESS_PROJECT: project } });
     await uninformed.initialize('regression-test');
     const plain = parseTextContent(
@@ -932,11 +857,6 @@ export async function testARestartLeftHalfDoneIsSaid(): Promise<void> {
   }
 }
 
-/**
- * A server whose project has a newer server stands down instead of holding a port. The replacement
- * waits for the predecessor to let go and ends on the configured port. The port is the fixture's
- * own, since the default is shared.
- */
 export async function testASupersededServerStandsDown(): Promise<void> {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-superseded-'));
   const announced = announcementPath(project);
@@ -970,7 +890,6 @@ export async function testASupersededServerStandsDown(): Promise<void> {
     );
     assert.equal(second.exited, false, 'while the server that replaced it carries on');
 
-    // On the configured port once the predecessor has let go of it, not moved off it.
     const replacement = second;
     const editorOf = async (): Promise<unknown> =>
       get(
@@ -996,10 +915,6 @@ export async function testASupersededServerStandsDown(): Promise<void> {
   }
 }
 
-/**
- * A server that turns away another project's editor stays up, through a real socket. The reason
- * naming both paths overran a close frame, and ws threw from inside the message handler.
- */
 export async function testATurnedAwayEditorLeavesTheServerUp(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), `gdharness-turned-away-${'mine'.repeat(20)}-`));
   const port = await reservePort();
@@ -1041,10 +956,6 @@ export async function testATurnedAwayEditorLeavesTheServerUp(): Promise<void> {
   }
 }
 
-/**
- * A test server whose fixture names no bridge port is kept off the default, so it cannot take a
- * real editor's port and leave the real server finding it held.
- */
 export async function testATestServerTakesNoRealEditorsPort(): Promise<void> {
   const server = new ServerProcess();
   try {
@@ -1064,7 +975,6 @@ export async function testATestServerTakesNoRealEditorsPort(): Promise<void> {
   } finally {
     await server.stop();
   }
-  // The suite's own pool stays full, so the failing top-ups run in a script with a pool of its own.
   const ran = spawnSyncHidden(process.execPath, [FAILED_TOP_UP], { encoding: 'utf8', timeout: 60_000 });
   assert.equal(ran.status, 0, `the failed top-up script ends cleanly: ${ran.stderr}`);
   const parsed: unknown = JSON.parse(ran.stdout.trim().split('\n').at(-1) ?? '{}');
@@ -1085,10 +995,6 @@ export async function testATestServerTakesNoRealEditorsPort(): Promise<void> {
   assert.equal(told['next'], 1121, 'and a kept failure rejects no later reservation');
 }
 
-/**
- * A bridge stops within a few seconds while a socket that upgraded never answers its close, as an
- * editor busy importing does. ws waits thirty seconds for the close frame.
- */
 export async function testABridgeStopsPromptlyWithASilentEditor(): Promise<void> {
   const bridge = createBridge(0, 1000, '127.0.0.1');
   await bridge.start();
@@ -1119,7 +1025,6 @@ export async function testABridgeStopsPromptlyWithASilentEditor(): Promise<void>
   }
 }
 
-/** A bridge told to listen on an IPv6 host upgrades an editor asking for /godot, as on any other. */
 export async function testABridgeOnAnIpv6HostTakesItsEditors(): Promise<void> {
   const bridge = createBridge(0, 1000, '::1');
   await bridge.start();
@@ -1151,11 +1056,6 @@ export async function testABridgeOnAnIpv6HostTakesItsEditors(): Promise<void> {
   }
 }
 
-/**
- * godot_connected waits for the greeting to be taken. A gate's --import dialling the port is
- * turned away once it greets, and raising the event for it cleared the server's note that the
- * editor it closed is not coming back.
- */
 export async function testAProcessTurnedAwayRaisesNoConnection(): Promise<void> {
   const raised = (bridge: ReturnType<typeof createBridge>): string[] => {
     const seen: string[] = [];
@@ -1184,11 +1084,6 @@ export async function testAProcessTurnedAwayRaisesNoConnection(): Promise<void> 
   assert.deepEqual(editorSeen, ['connected'], 'one event for an editor, once it is connected');
 }
 
-/**
- * A socket turned away stays CLOSING until its peer answers, and a frame it sends then speaks for
- * its own process. Applied to the live connection, a late greeting from another project's editor
- * turned the live editor away.
- */
 export function testAFrameFromASocketBeingClosedLeavesTheLiveEditor(): void {
   const bridge = createBridge(0, 1000, '127.0.0.1', 'D:/projects/mine');
   const theirs = new FakeSocket('theirs', 2);
@@ -1204,7 +1099,6 @@ export function testAFrameFromASocketBeingClosedLeavesTheLiveEditor(): void {
   assert.equal(bridge.isConnected(), true);
 }
 
-/** A tool_result whose fields are the wrong type refuses its call at once, naming the fields. */
 export async function testAReplyOfTheWrongShapeIsRefusedAtOnce(): Promise<void> {
   const bridge = createBridge(0, 20_000, '127.0.0.1');
   const socket = new FakeSocket('editor');
@@ -1240,10 +1134,8 @@ interface Checkouts {
   readonly root: string;
 }
 
-/** A project in a repository, in a linked worktree of it, and in a second repository. Null without git. */
 function aRepositoryWithAWorktree(): Checkouts | null {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-worktrees-'));
-  // A git hook exports these, and git reads them before the working directory.
   const env = { ...process.env };
   for (const name of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR']) {
     delete env[name];
@@ -1295,7 +1187,6 @@ function aRepositoryWithAWorktree(): Checkouts | null {
   };
 }
 
-/** The close code an editor of [param project] is sent on greeting [param port], or null when it stays. */
 async function greetAndSeeTheClose(port: number, project: string): Promise<number | null> {
   const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
   try {
@@ -1324,10 +1215,6 @@ async function editorStatusOf(server: ServerProcess): Promise<unknown> {
   );
 }
 
-/**
- * An editor opened on a worktree of the served project connects to this server, which announces
- * itself in the worktree and routes calls naming it to that editor.
- */
 export async function testAWorktreesEditorIsOpenedAndServed(): Promise<void> {
   const checkouts = aRepositoryWithAWorktree();
   if (checkouts === null) {
@@ -1395,10 +1282,6 @@ export async function testAWorktreesEditorIsOpenedAndServed(): Promise<void> {
   }
 }
 
-/**
- * The main checkout and a worktree take turns on one server, and neither touches the other's restart
- * note, editor log or announcement while the other is connected.
- */
 export async function testTwoCheckoutsTakeTurnsOnOneServer(): Promise<void> {
   const checkouts = aRepositoryWithAWorktree();
   if (checkouts === null) {
@@ -1455,7 +1338,6 @@ export async function testTwoCheckoutsTakeTurnsOnOneServer(): Promise<void> {
     for (const editor of editors) {
       editor.terminate();
     }
-    // Ended by closing its input, since a kill gives it no time to withdraw.
     const ended = new Promise<void>((done) => {
       server.child.once('exit', () => {
         done();
@@ -1477,10 +1359,6 @@ export async function testTwoCheckoutsTakeTurnsOnOneServer(): Promise<void> {
   }
 }
 
-/**
- * A folder that is no worktree of the served project is refused as ever, a worktree another live
- * server serves is refused, and the bridge lets in only folders it was told of.
- */
 export async function testAFolderThatIsNoWorktreeIsStillRefused(): Promise<void> {
   const checkouts = aRepositoryWithAWorktree();
   if (checkouts === null) {

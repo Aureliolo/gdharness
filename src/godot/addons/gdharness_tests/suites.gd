@@ -1,7 +1,5 @@
 extends Node
-## Plays the gdUnit4 runner inside a scene, where the script profiler sees it. `editor_run start`
-## with `suites` plays this scene with [constant RUNNER] naming the runner. The runner loads by
-## path, so a project without gdUnit4 still compiles this addon.
+## Plays the gdUnit4 runner inside a scene, where the script profiler sees it.
 
 const RUNNER: String = "--gdh-runner"
 
@@ -27,6 +25,5 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	var runner: Node = listed.call("started", asked.slice(at + 2))
-	# The runner holds its own script past the engine's shutdown by this path.
 	runner.set("own_path", path)
 	add_child(runner)

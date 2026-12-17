@@ -1,13 +1,7 @@
-/** Refusal wording shared by several jobs. */
-
 import { existsSync, statSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, relative } from 'node:path';
 import { isWithinRoot, realAsFarAsItExists, relativeWithin } from '../paths.js';
 
-/**
- * Why [param path] may not be written, or null when it may. [param rule] names the argument, the
- * extensions it may end in and every file the write makes, which can be more than the one named.
- */
 export function writtenFileRefusal(
   path: string,
   rule: {
@@ -59,10 +53,6 @@ export function withRemedyBehindALink(
   return refused.reached === true ? `${refused.reason} ${remedy}` : refused.reason;
 }
 
-/**
- * A file under the project as the project spells it. A path under the real root keeps its own
- * steps. Any other is resolved on both sides, since macOS /var/folders is really /private/var.
- */
 export function projectSpelling(projectPath: string, absolutePath: string): string {
   const root = realAsFarAsItExists(projectPath);
   const within = relativeWithin(root, absolutePath);

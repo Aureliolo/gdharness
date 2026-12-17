@@ -1,8 +1,3 @@
-/**
- * The workflows offered as prompts, each written as the tool calls it takes, so a test can hold every
- * argument it names against the tool table.
- */
-
 import {
   type GetPromptResult,
   type McpServer,
@@ -126,7 +121,6 @@ function listedPrompts(): Prompt[] {
   }));
 }
 
-/** The one user message `prompts/get` answers with, or why it cannot: a missing or an unknown argument. */
 function renderedPrompt(
   spec: PromptSpec,
   given: Readonly<Record<string, string>>,

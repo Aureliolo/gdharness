@@ -32,10 +32,6 @@ import {
 import { leftInSlots } from '../support/slots.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * The status counts the resources with a call waiting or running, one for each resource however
- * many calls it has, and none once every call is answered.
- */
 export async function testTheStatusCountsTheResourcesWithCallsQueued(): Promise<void> {
   const bridge = createBridge(0, 20_000, '127.0.0.1');
   const socket = new FakeSocket('editor');
@@ -99,11 +95,6 @@ export async function testABridgeOnNoPortSaysSo(): Promise<void> {
   }
 }
 
-/**
- * A predecessor that does not let go of the configured port is not waited on for ever.
- * The replacement waits the handover out, takes a free port, announces it, and says in portNote which process kept the configured one.
- * The holder is a listener plus an announcement naming this live process.
- */
 export async function testAPredecessorThatKeepsThePortIsNotWaitedOnForEver(): Promise<void> {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-held-over-'));
   const port = await reservePort();
@@ -164,14 +155,7 @@ export async function testAPredecessorThatKeepsThePortIsNotWaitedOnForEver(): Pr
   }
 }
 
-/**
- * Who is listening on a port, which is what says a debug adapter is the connected editor's.
- * Godot gives every editor the same adapter port by default, so two editors both answer 6006 and a connect there may read another project's console.
- * Not knowing who holds a port must stay distinct from knowing it is somebody else: the first is no grounds to refuse.
- */
 export async function testWhoIsHoldingAPortIsAskable(): Promise<void> {
-  // The Windows table as netstat prints it, with the header, both address families, a
-  // connection that is not listening on the port asked about, and a UDP line with no state.
   const table = [
     '',
     'Active Connections',
@@ -218,7 +202,6 @@ export async function testWhoIsHoldingAPortIsAskable(): Promise<void> {
     2222,
     'one process on two addresses is still one holder',
   );
-  // A Windows 11 preview build gives some listeners the state 0, which netstat leaves out.
   const rows = [
     { state: 5, localPort: 6006, remotePort: 51000, pid: 4321 },
     { state: 0, localPort: 6006, remotePort: 0, pid: 4321 },
@@ -251,8 +234,6 @@ export async function testWhoIsHoldingAPortIsAskable(): Promise<void> {
     ),
     111,
   );
-  // The table as Windows lays it out: a count, then rows of six DWORDs for IPv4 and fourteen for
-  // IPv6. A port is stored in network byte order in the low two bytes.
   const stored = (port: number): number => ((port & 0xff) << 8) | (port >>> 8);
   const [v4, v6] = LAYOUTS;
   const v4Table = new Uint32Array(1 + v4.width);
@@ -271,7 +252,6 @@ export async function testWhoIsHoldingAPortIsAskable(): Promise<void> {
     [5, 16007, 443, 6666],
   ].entries()) {
     const base = 1 + row * v6.width;
-    // The address and scope fill the DWORDs between the fields, so a wrong index reads them.
     v6Table.fill(0xdeadbeef, base, base + v6.width);
     v6Table[base + v6.at.state] = state ?? 0;
     v6Table[base + v6.at.localPort] = stored(port ?? 0);
@@ -293,8 +273,6 @@ export async function testWhoIsHoldingAPortIsAskable(): Promise<void> {
     const askedAt = Date.now();
     const holder = await listeningPid(port);
     const took = Date.now() - askedAt;
-    // Null is allowed: a platform that will not say must not be read as "somebody else", which would refuse every working setup there.
-    // The time taken is printed, since the ask sits on the first play through each adapter connection.
     if (process.platform === 'win32') {
       assert.equal(holder, process.pid, `Windows names the holder of a port: ${holder}`);
     } else if (holder !== null) {
@@ -312,11 +290,6 @@ export async function testWhoIsHoldingAPortIsAskable(): Promise<void> {
   }
 }
 
-/**
- * A setting the editor dropped on its way out is one the answer names.
- * Godot writes only what differs from its defaults, so a key a project names at its default is stripped on the editor's next save.
- * The comparison is asserted rather than a restart, since a windowless editor refuses to restart.
- */
 export function testASettingTheEditorDroppedIsNamed(): void {
   const named = [
     'config_version=5',
@@ -343,8 +316,6 @@ export function testASettingTheEditorDroppedIsNamed(): void {
     [],
     'and a save that only drops things adds nothing',
   );
-  // The same file twice is the ordinary case and must name nothing, or every restart would report
-  // a loss and the field would stop being read.
   assert.deepEqual(
     [...before].filter(([key]) => !settingKeys(named).has(key)),
     [],
@@ -352,13 +323,7 @@ export function testASettingTheEditorDroppedIsNamed(): void {
   );
 }
 
-/**
- * Whether the editor's language server and debug adapter are listening is asked of their ports, not read off the editor's greeting.
- * Godot reports a failed bind only in the editor's log panel. A fake editor names two ports, one with a listener and one without, then the second gets one.
- */
 export async function testAnEditorsServersAreAskedOfTheirPorts(): Promise<void> {
-  // The note's branches, rendered: one down, both down, an editor still starting, and a port that
-  // neither accepted nor refused, which is not reported as down.
   const up = { port: 6005, listening: true };
   assert.equal(notListeningNote({ lsp: up, dap: { port: 6006, listening: true } }, 60_000), undefined);
   assert.equal(notListeningNote({ lsp: up, dap: { port: 6006, listening: null } }, 60_000), undefined);
@@ -455,11 +420,6 @@ export async function testAnEditorsServersAreAskedOfTheirPorts(): Promise<void> 
   }
 }
 
-/**
- * A server a newer server of its project replaced lets go of its bridge port at once, so the newer
- * one takes the configured port, and answers its call still running, and a call made after, with
- * the one sentence saying so.
- */
 export async function testAReplacedServerAnswersEveryCallAndLetsGoOfItsPort(): Promise<void> {
   const project = memoryProject();
   const runtime = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-memory-runtime-'));
@@ -525,7 +485,6 @@ export async function testAReplacedServerAnswersEveryCallAndLetsGoOfItsPort(): P
         ),
         'editor',
       );
-    // The replaced server stays up three seconds after it stands down, and lets go of the port first.
     assert.ok(
       await untilTrue(async () => get(await status(), 'bridgeHandover') === undefined, 2500),
       'the newer server takes the port over within moments of the stand-down',
@@ -552,11 +511,6 @@ export async function testAReplacedServerAnswersEveryCallAndLetsGoOfItsPort(): P
   }
 }
 
-/**
- * Two reservations are two ports: a source offering one number twice gives a fixture two of something, and the failure shows far away.
- * Forty ports drawn from the band differ whether or not anything deduplicates, so a repeating source is written down.
- * The band is checked against each platform's range for port zero.
- */
 export async function testEveryReservedPortIsItsOwn(): Promise<void> {
   const offers = [1100, 1100, 1101];
   let asked = 0;
@@ -565,8 +519,6 @@ export async function testEveryReservedPortIsItsOwn(): Promise<void> {
   assert.equal(await reservePort(repeating), 1100, 'the first reservation takes what it is offered');
   assert.equal(await reservePort(repeating), 1101, 'and the second is offered 1100 again and declines it');
 
-  // A pool with nothing else to give is an error rather than a duplicate, because handing the same
-  // number to two callers is the outcome this exists to prevent.
   await assert.rejects(
     async () => await reservePort(() => Promise.resolve(1101)),
     /already offered/,
@@ -581,12 +533,9 @@ export async function testEveryReservedPortIsItsOwn(): Promise<void> {
 }
 
 async function theRealReservationsComeFromTheBandAlongTheWalk(): Promise<void> {
-  // The real one still answers, so what is asserted above is not the only thing that runs. Each
-  // number is in the band and a few steps along the walk from the one before.
   followsAlongTheWalk([await reservePort(), await reservePort(), await reservePort()]);
 }
 
-/** Each number is in the band and ahead of the one before along the walk, however many blocks lie between. */
 function followsAlongTheWalk(walked: number[]): void {
   for (const [index, port] of walked.entries()) {
     assert.ok(
@@ -603,8 +552,6 @@ function followsAlongTheWalk(walked: number[]): void {
 }
 
 async function aListenerDeclinesAPortAlreadyHandedOut(): Promise<void> {
-  // A listener takes its port the same way, so it never sits on one a server was given.
-  // 1100 is handed out above, so it is declined here.
   const fresh = await unheldPort();
   const held = await unheldPort();
   const next = await unheldPort();
@@ -618,8 +565,6 @@ async function aListenerDeclinesAPortAlreadyHandedOut(): Promise<void> {
       fresh,
       'a listener declines a port already handed out',
     );
-    // A number held by something that took it before the listener could, as another process can take
-    // a reserved port before it is bound: given up for the next one offered.
     await new Promise<void>((ready) => {
       listeners[1]?.listen(held, '127.0.0.1', ready);
     });
@@ -639,7 +584,6 @@ async function aListenerDeclinesAPortAlreadyHandedOut(): Promise<void> {
   }
 }
 
-/** The proof binds the number itself, passes over what a bind or a dial refuses, and gives up on a band that gives nothing. */
 async function unheldPortProvesFreeTheNumberItReturns(): Promise<void> {
   const draws = (...numbers: number[]): (() => number) => {
     let position = 0;
@@ -659,7 +603,6 @@ async function unheldPortProvesFreeTheNumberItReturns(): Promise<void> {
     await once(holder.listen(port, host), 'listening');
   };
   try {
-    // The proof binds the number itself, so a number a holder has is passed over even when no dial sees it.
     const heldNumber = await reservePort();
     const nextNumber = await reservePort();
     await hold(heldNumber, '127.0.0.1');
@@ -669,8 +612,6 @@ async function unheldPortProvesFreeTheNumberItReturns(): Promise<void> {
       'a number a listener holds is not proved free',
     );
 
-    // A bind refused as a Windows excluded range is, moves on, and a band where every bind is
-    // refused gives up, naming the band and the code.
     const refuseFirst = (port: number): Promise<NodeJS.ErrnoException | null> =>
       Promise.resolve(port === 1115 ? Object.assign(new Error('excluded'), { code: 'EACCES' }) : null);
     assert.equal(
@@ -694,8 +635,6 @@ async function unheldPortProvesFreeTheNumberItReturns(): Promise<void> {
     );
     assert.equal(drawn, 2000, 'after 2,000 draws');
 
-    // A holder on every interface binds beside the proof's own bind on Windows, so the dial is what
-    // sees it.
     const wildHeld = await reservePort();
     const wildNext = await reservePort();
     await hold(wildHeld, '0.0.0.0');
@@ -705,8 +644,6 @@ async function unheldPortProvesFreeTheNumberItReturns(): Promise<void> {
       'a number held on every interface is not proved free',
     );
 
-    // A dial that neither answers nor refuses leaves the number unproven, and only the third in one
-    // call is an error.
     const bindTakes = (): Promise<null> => Promise.resolve(null);
     let tried = 0;
     const counting = (...numbers: number[]): (() => number) => {
@@ -776,7 +713,6 @@ async function thePortWalkWrapsAndEachProcessStartsItsOwn(): Promise<void> {
     assert.ok(start > PORT_BAND.last, `port zero starts above the band: ${kernelStarts.join(', ')}`);
   }
 
-  // Each process starts its walk somewhere of its own, so a run seldom lands on a number an earlier run left dialled.
   const firsts = new Set<string>();
   for (let count = 0; count < 3; count += 1) {
     const printed = childPrints(
@@ -788,7 +724,6 @@ async function thePortWalkWrapsAndEachProcessStartsItsOwn(): Promise<void> {
   }
   assert.ok(firsts.size > 1, `three processes do not all start at one number: ${[...firsts].join(', ')}`);
 
-  // A second process meets the blocks this one holds, so its walk begins in a block of its own.
   const other = await bandWalk(await reservePort())();
   const second = Number(
     childPrints(
@@ -798,7 +733,6 @@ async function thePortWalkWrapsAndEachProcessStartsItsOwn(): Promise<void> {
   assert.ok(second >= PORT_BAND.first && second <= PORT_BAND.last, `from the band: ${second}`);
   assert.notEqual(blockOf(second), blockOf(other), `another process leaves the block of ${other}: ${second}`);
 
-  // A number a fixture shut after listening on it is still in a block this process holds.
   const game = createServer();
   const shut = await listenOnAReservedPort(game);
   game.close();
@@ -813,7 +747,6 @@ async function thePortWalkWrapsAndEachProcessStartsItsOwn(): Promise<void> {
 const blockOf = (port: number): number =>
   PORT_BAND.first + Math.floor((port - PORT_BAND.first) / PORT_BAND.block) * PORT_BAND.block;
 
-/** What a Bun child running [param script] from the repository root prints, which it must leave by itself. */
 function childPrints(script: string): string {
   const printed = spawnSyncHidden(process.execPath, ['-e', script], { encoding: 'utf8', timeout: 30_000 });
   assert.equal(printed.status, 0, `a process prints its port: ${printed.stderr}`);
@@ -821,7 +754,6 @@ function childPrints(script: string): string {
   return printed.stdout.trim();
 }
 
-/** The walk asks a block once, gives only blocks it holds, settles calls made together and gives up on a band that holds nothing. */
 async function aProcessDrawsOnlyFromBlocksItHolds(): Promise<void> {
   const recording = (answer: (first: number) => boolean, after = 0) => {
     const asked: number[] = [];

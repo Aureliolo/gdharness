@@ -1,7 +1,4 @@
 extends SceneTree
-## A property value arrives as a dictionary naming its type, one shaped like the declared type, or
-## a bare array for a vector, tried in that order. A tag naming a type it cannot build must fall
-## through, and a tag that legitimately means nothing must answer null.
 
 const GdhPropertyValues = preload("res://addons/gdharness_editor/property_values.gd")
 
@@ -120,12 +117,10 @@ func _check_positional(tools: GdhPropertyValues) -> void:
 
 
 func _check_gaps(tools: GdhPropertyValues) -> void:
-	# A Resource with no path means nothing, which is not the same as the tag not matching.
 	var empty_resource: Variant = tools.parse({ "_type": "Resource", "path": "" })
 	if empty_resource != null:
 		_fail("a pathless Resource should parse to null, got %s" % str(empty_resource))
 
-	# A tag naming a type it lacks the keys for falls through to the declared type.
 	var incomplete: Variant = tools.parse({ "_type": "Transform2D", "x": 1, "y": 2 }, TYPE_VECTOR2)
 	if incomplete != Vector2(1, 2):
 		_fail(

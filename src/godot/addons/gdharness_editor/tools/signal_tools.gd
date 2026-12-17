@@ -1,18 +1,11 @@
 @tool
 extends Node
-## Signal connections in a scene file, made, removed and listed on a copy of the file as the other
-## scene tools edit one.
 
 const GdhRead = preload("../reading.gd")
 const GdhSceneFile = preload("../scene_file.gd")
 const GdhSerialisation = preload("../serialisation.gd")
-## What every emission meets when a connection cannot call its method.
 const FAILS: String = ", so every emission fails to call it."
-## The engine's CONNECT_INHERITED, which GDScript is not given: on a connection an instanced or
-## inherited scene makes, as a scene holding one loads it.
 const CONNECT_INHERITED: int = 32
-## The names Object.ConnectFlags gives each bit, such as 2 for the persistence every saved
-## connection carries.
 const CONNECT_FLAG_NAMES: Dictionary[int, String] = {
 	Object.CONNECT_DEFERRED: "deferred",
 	Object.CONNECT_PERSIST: "persist",
@@ -21,8 +14,6 @@ const CONNECT_FLAG_NAMES: Dictionary[int, String] = {
 	Object.CONNECT_APPEND_SOURCE_OBJECT: "append_source_object",
 	CONNECT_INHERITED: "inherited",
 }
-## The flags a caller may give: the engine's own CONNECT_INHERITED marks a connection an instanced
-## scene makes, and is never one a scene makes for itself.
 const GIVEN_FLAGS: int = (
 	Object.CONNECT_DEFERRED
 	| Object.CONNECT_PERSIST
@@ -62,9 +53,6 @@ func connect_signal(args: Dictionary) -> Dictionary:
 	var source: Node = ends[0]
 	var target: Node = ends[1]
 
-	# Reconnected when the flags differ, so the saved connection is the one asked for. Found by
-	# object and method, as the engine finds it: a connection carrying binds is another callable, so
-	# comparing callables misses it and is_connected would replace it with a bare one.
 	var before: Dictionary = _held(source, signal_name, target, method_name)
 	var ask: GdhConnectionAsk = GdhConnectionAsk.new()
 	ask.flags = flags
@@ -112,15 +100,12 @@ func connect_signal(args: Dictionary) -> Dictionary:
 		"methodName": method_name,
 		"flags": saved_flags,
 		"flagNames": flag_names(saved_flags),
-		# Connected either way, as the editor's dialog allows, since the method may be written next.
 		"methodFound": method_found,
 	}
-	# Written all the same, for the reason a missing method is: the method may be changed next.
 	if method_found:
 		answer["argumentsFit"] = misfit.is_empty()
 	if not misfit.is_empty():
 		answer["misfit"] = misfit
-	# Says what was already there, so a repeated connect does not read like the first.
 	_bound_into(answer, saved)
 	if not before.is_empty():
 		_already_connected_into(answer, before, saved)
@@ -134,8 +119,6 @@ static func _any_empty(texts: PackedStringArray) -> bool:
 	return false
 
 
-## Fills [param ask] from [param args] and [param before], the connection already there or {}.
-## [param ends] holds the source and the target, and [param names] the signal and the method.
 func _resolve_ask(
 	ask: GdhConnectionAsk, args: Dictionary, before: Dictionary, ends: Array, names: Array[String]
 ) -> void:
@@ -144,8 +127,6 @@ func _resolve_ask(
 	if not before.is_empty():
 		ask.binds = before["binds"]
 		ask.unbinds = before["unbinds"]
-		# Kept as the binds are when the call gives none: read as 0, a connect changing only the
-		# binds would take one_shot and deferred off.
 		if not args.has("flags"):
 			var held_flags: int = before["flags"]
 			ask.flags = (held_flags & GIVEN_FLAGS) | Object.CONNECT_PERSIST
@@ -158,8 +139,6 @@ func _resolve_ask(
 		)
 
 
-## Why a connection that binds or unbinds arguments cannot go to [param method_name], which the
-## [param target] at [param target_node_path] of [param scene] lacks.
 static func _missing_method_said(
 	scene: GdhSceneFile, target: Node, target_node_path: String, method_name: String
 ) -> String:
@@ -175,8 +154,6 @@ static func _missing_method_said(
 	)
 
 
-## Adds to [param answer] what [param before], the connection that was already there, held that
-## [param saved] does not.
 func _already_connected_into(answer: Dictionary, before: Dictionary, saved: Dictionary) -> void:
 	answer["alreadyConnected"] = true
 	var flags_before: int = before["flags"]
@@ -190,8 +167,6 @@ func _already_connected_into(answer: Dictionary, before: Dictionary, saved: Dict
 		answer["unbindsBefore"] = before["unbinds"]
 
 
-## Why [param given_flags] cannot be connected with, or "" when it can: a bit no flag a scene
-## connects with has. The server checks the type of every argument, and nothing knows the bits.
 static func _unasked(given_flags: int) -> String:
 	if given_flags >= 0 and not given_flags & ~GIVEN_FLAGS:
 		return ""
@@ -205,9 +180,6 @@ static func _unasked(given_flags: int) -> String:
 	)
 
 
-## [param given] as the values [param called] is bound with, each number fitted to the parameter it
-## lands on. JSON has one kind of number, so 3 arrives as 3.0, and a whole number for an untyped
-## parameter is an int, as GDScript reads the literal 3.
 func _bound_values(
 	given: Array, source: Node, signal_name: String, called: Callable, unbinds: int, flags: int
 ) -> Array:
@@ -231,7 +203,6 @@ func _bound_values(
 		if passed + at < parameters.size():
 			var parameter: Dictionary = parameters[passed + at]
 			declared = GdhRead.as_int(parameter.get("type", TYPE_NIL))
-		# Only a bare number: a tagged float says it is one, as a read of the binds answers it.
 		if given[at] is float and value is float and declared != TYPE_FLOAT:
 			var number: float = value
 			if (is_finite(number)
@@ -242,8 +213,6 @@ func _bound_values(
 	return values
 
 
-## The connection from [param signal_name] of [param source] to [param method] on [param target],
-## as {callable, flags, binds, unbinds}, or {} when there is none.
 static func _held(source: Node, signal_name: String, target: Object, method: String) -> Dictionary:
 	for conn: Dictionary in source.get_signal_connection_list(signal_name):
 		var callable: Callable = conn.get("callable", Callable())
@@ -257,8 +226,6 @@ static func _held(source: Node, signal_name: String, target: Object, method: Str
 	return {}
 
 
-## [param held]'s binds and unbinds into [param answer], each only when it has any, as the scene
-## file writes them.
 func _bound_into(answer: Dictionary, held: Dictionary) -> void:
 	var binds: Array = held["binds"]
 	if not binds.is_empty():
@@ -268,7 +235,6 @@ func _bound_into(answer: Dictionary, held: Dictionary) -> void:
 		answer["unbinds"] = unbinds
 
 
-## Each bit set in [param flags], a connection's, by name, and any bits left unnamed as one number.
 static func flag_names(flags: int) -> Array[String]:
 	var names: Array[String] = []
 	var rest: int = flags
@@ -281,7 +247,6 @@ static func flag_names(flags: int) -> Array[String]:
 	return names
 
 
-## The two ends of a connection in [param scene], as [source, target], or [null, why not].
 func _connection_ends(
 	scene: GdhSceneFile, source_node_path: String, signal_name: String, target_node_path: String
 ) -> Array:
@@ -308,8 +273,6 @@ func _connection_ends(
 	return [source, target]
 
 
-## The persistent connection from [param from]'s [param signal_name] to [param method] on [param to]
-## in the tree under [param root], as [method _held] answers it, or {} when there is none.
 static func _saved(
 	root: Node, from: String, signal_name: String, to: String, method: String
 ) -> Dictionary:
@@ -323,9 +286,6 @@ static func _saved(
 	return held
 
 
-## Why what [param signal_name] of [param source] passes cannot reach [param callable], or "" when
-## it can or the method is not there to judge. Only what fails on every emission is named. Anything
-## that may convert at run time is left alone.
 static func _misfit(source: Node, signal_name: String, callable: Callable, flags: int) -> String:
 	var target: Object = callable.get_object()
 	var method: String = str(callable.get_method())
@@ -350,8 +310,6 @@ static func _misfit(source: Node, signal_name: String, callable: Callable, flags
 		passed.append({ "name": "bound", "type": typeof(bound), "class_name": bound_class })
 	var binds: int = passed.size() - before_binds
 
-	# What the method is called with, said in its parts: counting the bound arguments among the
-	# signal's would say the signal passed more than it declares.
 	var called: String = "%s passes %s" % [signal_name, _count(emitted)]
 	if unbound > 0 or appended or binds > 0:
 		var changed: Array[String] = _changes_said(unbound, appended, binds)
@@ -366,7 +324,6 @@ static func _misfit(source: Node, signal_name: String, callable: Callable, flags
 	var defaults: Array = taken.get("default_args", [])
 	var needed: int = parameters.size() - defaults.size()
 	if passed.size() < needed:
-		# binds replaces the connection's bound values, so it is given every one the method lacks.
 		var short: int = binds + needed - passed.size()
 		return (
 			"%s needs %d%s Connect it with binds holding %s, passed after the signal's own."
@@ -378,8 +335,6 @@ static func _misfit(source: Node, signal_name: String, callable: Callable, flags
 	return _unrelated_said(passed, parameters, signal_name, method, [from_signal, before_binds])
 
 
-## The engine method [param method] of [param target] as its method list gives it, or {} when
-## [param target] is gone or has none.
 static func _method_info(target: Object, method: String) -> Dictionary:
 	if target == null:
 		return {}
@@ -389,7 +344,6 @@ static func _method_info(target: Object, method: String) -> Dictionary:
 	return {}
 
 
-## The arguments [param signal_name] of [param source] passes, as its signal list gives them.
 static func _signal_arguments(source: Node, signal_name: String) -> Array[Dictionary]:
 	var passed: Array[Dictionary] = []
 	for info: Dictionary in source.get_signal_list():
@@ -400,7 +354,6 @@ static func _signal_arguments(source: Node, signal_name: String) -> Array[Dictio
 	return passed
 
 
-## What a connection does to the arguments the signal passes, in the parts [method _misfit] says.
 static func _changes_said(unbound: int, appended: bool, binds: int) -> Array[String]:
 	var changed: Array[String] = []
 	if unbound > 0:
@@ -412,17 +365,11 @@ static func _changes_said(unbound: int, appended: bool, binds: int) -> Array[Str
 	return changed
 
 
-## Why a method given more arguments than it takes cannot be called, after what the connection
-## [param called]. [param counts] holds the arguments passed, the parameters taken, the arguments
-## the signal passes of those passed and the ones unbound, in that order.
 static func _too_many_said(
 	called: String, target: Object, method: String, counts: Array[int]
 ) -> String:
 	var parameters: int = counts[1]
 	var most: String = "none" if parameters == 0 else "at most %d" % parameters
-	# Said with the misfit, since unbinds is what a connection to a method wanting less is for, and
-	# only when the extra arguments are the signal's: a scene's connection unbinds the signal's
-	# arguments before adding the bound ones.
 	var extra: int = counts[0] - parameters
 	var remedies: Array[String] = []
 	if extra <= counts[2]:
@@ -432,8 +379,6 @@ static func _too_many_said(
 				% [extra + counts[3], "argument" if extra == 1 else "%d arguments" % extra]
 			)
 		)
-	# Only a script's own method can be given room for them, and dropping the signal's last
-	# argument to make room for a bound one hands the method the bound value in its place.
 	if target != null and not ClassDB.class_has_method(target.get_class(), method):
 		remedies.append(
 			"give %s %s" % [
@@ -448,9 +393,6 @@ static func _too_many_said(
 	return "%s takes %s%s%s" % [called, most, FAILS, remedy]
 
 
-## Why the first argument of [param passed] cannot be given to the parameter of [param parameters]
-## it lands on, or "". [param ends] holds how many of them the signal passes and how many are in
-## front of the bound ones.
 static func _unrelated_said(
 	passed: Array[Dictionary],
 	parameters: Array,
@@ -482,7 +424,6 @@ static func _unrelated_said(
 	return ""
 
 
-## Whether a value declared as [param given] can never be passed as [param parameter].
 static func _unrelated(given: Dictionary, parameter: Dictionary) -> bool:
 	var given_type: int = GdhRead.as_int(given.get("type", TYPE_NIL))
 	var taken_type: int = GdhRead.as_int(parameter.get("type", TYPE_NIL))
@@ -512,9 +453,6 @@ static func _type_named(declared: Dictionary) -> String:
 	return type_string(type)
 
 
-## The scene that makes the connection [param source] holds with [param flags], as a path, or "" for
-## one this scene makes: for an instance's connection the scene instanced, for an inherited root's
-## the one it inherits.
 static func _made_in(scene: GdhSceneFile, source: Node, flags: int) -> String:
 	if not flags & CONNECT_INHERITED:
 		return ""
@@ -564,15 +502,11 @@ func disconnect_signal(args: Dictionary) -> Dictionary:
 
 	var from: String = scene.path_of(source)
 	var to: String = scene.path_of(target)
-	# A connection that was never there would save the scene unchanged and answer as removed, so a
-	# typo in either name would read as success.
 	var held: Dictionary = _saved(scene.root, from, signal_name, to, method_name)
-	# One the engine could not make is in the file alone, and the write drops it.
 	var unmade: Dictionary = scene.drop_unmade(from, signal_name, to, method_name)
 	if held.is_empty() and not unmade.is_empty():
 		held = { "flags": unmade["flags"], "binds": unmade["binds"], "unbinds": unmade["unbinds"] }
 	elif held.is_empty():
-		# The root's path is ".", which before ".method" would read as "..method".
 		var said_from: String = str(source.name) if source == scene.root else from
 		var said_to: String = str(target.name) if target == scene.root else to
 		return scene.refuse(
@@ -645,9 +579,6 @@ func list_connections(args: Dictionary) -> Dictionary:
 	var nodes: Array = []
 	_collect_nodes_recursive(root, ".", nodes)
 
-	# Only persistent connections, which are the ones a scene file holds: a Container connects
-	# signals of each child to itself as the child is added. Matched on either end, since the filter
-	# is for connections involving the node.
 	var connections: Array = []
 	for entry: Dictionary in nodes:
 		var path: String = str(entry["path"])
@@ -669,8 +600,6 @@ func list_connections(args: Dictionary) -> Dictionary:
 				if target_obj is Node:
 					target_path = str(root.get_path_to(target_obj as Node))
 					editable = editable and scene.foreign(target_obj as Node).is_empty()
-				# A connection an instanced scene makes on its own root sits on a node this scene
-				# owns, so the ends alone read it as one this scene could change.
 				var made_in: String = _made_in(scene, node, flags)
 				var listed: Dictionary = {
 					"sourceNodePath": path,
@@ -709,8 +638,6 @@ func _collect_nodes_recursive(node: Node, path: String, out_nodes: Array) -> voi
 		_collect_nodes_recursive(child, child_path, out_nodes)
 
 
-## What a connect asks for once the connection it replaces is taken into account: its flags, its
-## binds and the arguments it unbinds.
 class GdhConnectionAsk:
 	var flags: int = 0
 	var binds: Array = []

@@ -11,12 +11,10 @@ import { withStdioServer } from '../support/regression/stdio-server.js';
 import { commandTestProject } from '../support/regression/test-command-projects.js';
 import { sweep } from '../support/sweep.js';
 
-/** What gdUnit4 prints under a case skipped with do_skip, as it printed it. */
 function skipBlock(reason: string): string[] {
   return ['  Report:', '  This test is skipped!', `  Reason: '${reason}'`, '', ''];
 }
 
-/** A case or row skipped with do_skip: printed passed, with the skip under it, and written skipped. */
 function fedSkipped(path: string, name: string, reason: string): FedCase {
   return {
     name,
@@ -25,10 +23,6 @@ function fedSkipped(path: string, name: string, reason: string): FedCase {
   };
 }
 
-/**
- * A run of three suites as gdUnit4 printed it: one with two cases skipped with do_skip, one with
- * every row of a case skipped, and one skipped whole from its before().
- */
 const SKIPS_PRINTED = [
   'Run Test Suite: res://test/one_skip_test.gd',
   '  res://test/one_skip_test.gd > test_a STARTED',
@@ -77,10 +71,6 @@ const SKIPS_PRINTED = [
   'Executed test cases : (3/10), 7 skipped',
 ].join('\n');
 
-/**
- * A case skipped with do_skip fails the run in gdharness test and project_test, listed with its
- * reason, since gdUnit4 prints it passed and exits 0.
- */
 export function testACaseSkippedWithDoSkipFailsTheRunInBothTools(): void {
   const { answer, faults } = fedRunAnswered([
     {
@@ -119,10 +109,6 @@ export function testACaseSkippedWithDoSkipFailsTheRunInBothTools(): void {
   );
 }
 
-/**
- * A suite skipped whole fails the run, named by its path with the reason its before() gave, not
- * the reason gdUnit4 prints under each of its cases.
- */
 export function testASuiteSkippedWholeFailsTheRunWithItsReason(): void {
   const closing = [
     '  whole_a_test > finalize()  Report:',
@@ -162,7 +148,6 @@ export function testASuiteSkippedWholeFailsTheRunWithItsReason(): void {
   );
 }
 
-/** A case whose every row is skipped never ran a row, and the run does not say they passed. */
 export function testACaseWithEveryRowSkippedIsNoPass(): void {
   const rows = Array.from({ length: 324 }, (_unused, row) =>
     fedSkipped(FED_A, `test_rows:${String(row)} (${String(row + 1)})`, 'rows wait'),
@@ -187,10 +172,6 @@ export function testACaseWithEveryRowSkippedIsNoPass(): void {
   assert.equal(casesRan(read), 0, 'none of the 324 rows ran');
 }
 
-/**
- * Read against what gdUnit4 printed for three suites with skips: each skip with the reason it was
- * given, a suite skipped whole once, and the cases that ran counted without the skipped.
- */
 export function testSkipsAreReadFromWhatGdUnitPrinted(): void {
   const printed = readRun(SKIPS_PRINTED);
   assert.deepEqual(
@@ -254,10 +235,6 @@ export function testSkipsAreReadFromWhatGdUnitPrinted(): void {
   );
 }
 
-/**
- * A skip only the report holds is listed too, with the reason the report wrote, so project_test never
- * fails a run with nothing named.
- */
 export function testASkipOnlyTheReportHoldsIsListed(): void {
   const { answer } = fedRunAnswered([
     {
@@ -275,10 +252,6 @@ export function testASkipOnlyTheReportHoldsIsListed(): void {
   );
 }
 
-/**
- * A row skipped for data that does not fit and a case gdUnit4 cannot run are answered as before,
- * under their own lists, and no skip is listed twice.
- */
 export function testARowForItsDataAndAnUnrunnableCaseAreNotListedAsSkips(): void {
   const under = (reason: string[]): string[] => ['  Report:', '  This test is skipped!', ...reason, '', ''];
   const fit = (index: number, value: number): FedCase => ({
@@ -327,10 +300,6 @@ export function testARowForItsDataAndAnUnrunnableCaseAreNotListedAsSkips(): void
   );
 }
 
-/**
- * A case and a suite skipped with do_skip fail a real run of both tools, each skip with its reason,
- * and gdharness test counts the cases that ran: gdUnit4 printed them passed.
- */
 export async function testRealSkipsFailARunOfBothTools(): Promise<void> {
   const engines = commandTestEngines();
   if (engines === null) {
@@ -437,10 +406,6 @@ export async function testRealSkipsFailARunOfBothTools(): Promise<void> {
   }
 }
 
-/**
- * An engine whose only suite was skipped whole says why nothing ran in the skip, so the run adds no
- * "executed no test case" problem. An engine that executed nothing with no skip keeps it.
- */
 export function testAnEngineWhoseCasesAllSkippedAddsNoNothingRanProblem(): void {
   const clean = { code: 0, signal: null, ended: null };
   const wholeSuite = [
@@ -496,10 +461,6 @@ export function testAnEngineWhoseCasesAllSkippedAddsNoNothingRanProblem(): void 
   );
 }
 
-/**
- * A case gdUnit4 cannot run as declared never ran either, so beside a skip, or alone, it is not
- * counted as ran, and the run adds no "executed no test case" problem the listed cases already say.
- */
 export function testAnUnrunnableCaseIsNotCountedAsRan(): void {
   const clean = { code: 0, signal: null, ended: null };
   const typo = `Unknown test case argument's ["value"] found.`;

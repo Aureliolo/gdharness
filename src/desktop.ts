@@ -1,10 +1,3 @@
-/**
- * A process on a Windows desktop of its own, where its windows neither show nor take the user's keyboard.
- * The desktop is in the session's non-interactive window station, where ClipCursor and SetCursorPos are refused, so no
- * game reaches the user's pointer. CreateProcessW is called from C# (`compiled-helper.ts`) by the one helper this process
- * keeps running (`desktop-process.ts`), since Node cannot name a desktop and no native code ships.
- */
-
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,29 +8,16 @@ import { isRecord } from './records.js';
 import type { ChildProcess, SpawnOptions } from './spawn.js';
 import { mendBeforeStart } from './uid-cache.js';
 
-/**
- * The job holds the engine and everything it starts, so a reader opens it with OpenJobObjectW and reads
- * their processor time together.
- * Kept in step with `JobNamePrefix` in the helper's source.
- */
 export function engineJobName(pid: number): string {
   return `gdharness-engine-${String(pid)}`;
 }
 
 export const HIDDEN_DESKTOP = 'gdharness';
 
-/**
- * Lane 0 keeps the shared desktop. Every other lane gets its own on the same window station, so two
- * windowed engines never share a focus or input queue.
- */
 export function windowedDesktop(lane: number): string {
   return lane === 0 ? HIDDEN_DESKTOP : `${HIDDEN_DESKTOP}-${String(lane)}`;
 }
 
-/**
- * Names the desktop to a process and to everything it starts. Kept in step with `DESKTOP_VARIABLE` in the
- * runtime autoload.
- */
 const DESKTOP_VARIABLE = 'GDHARNESS_DESKTOP';
 
 const SOURCE = `using System;
@@ -67,9 +47,8 @@ public static class GdharnessDesktop {
     public IntPtr reservedBytes, input, output, error;
   }
 
-  // The startup information with an attribute list, which names the handles a process inherits. A
-  // start that inherited every inheritable handle of this process would hand an engine the pipe
-  // of another engine started at the same moment, and that pipe would then stay open until both ended.
+  // The attribute list names the handles a process inherits: inheriting every handle would give an engine
+  // the pipe of another engine started at the same moment, held open until both ended.
   [StructLayout(LayoutKind.Sequential)]
   struct StartupInfoEx {
     public StartupInfo startup;
@@ -99,8 +78,8 @@ public static class GdharnessDesktop {
   static extern bool GetUserObjectInformationW(IntPtr handle, int index, StringBuilder into, int size, out int needed);
   const uint WindowStationAllAccess = 0x37F;
   const int ObjectName = 2;
-  // What Windows gives an interactive desktop. A non-interactive station's desktops get a small
-  // fraction of that by default, and one desktop here holds every engine a run starts.
+  // A non-interactive station's desktops get a small fraction of an interactive desktop's heap by default,
+  // and one desktop here holds every engine a run starts.
   const uint DesktopHeapKilobytes = 20480;
 
   [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
@@ -178,8 +157,7 @@ public static class GdharnessDesktop {
   const int ExtendedLimitInformation = 9;
   const uint KillOnJobClose = 0x2000;
   // Godot 4.8 starts a program other than itself with CREATE_BREAKAWAY_FROM_JOB whenever it has no console,
-  // and Windows refuses that unless the job allows it. Such a child leaves the job, so it is neither held to
-  // the priority class nor ended with the engine.
+  // and Windows refuses that unless the job allows it. Such a child would leave the job.
   const uint BreakawayOk = 0x800;
   const uint PriorityClassLimit = 0x20;
   const int ErrorAlreadyExists = 183;
@@ -200,7 +178,6 @@ public static class GdharnessDesktop {
   [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EachWindow each, IntPtr unused);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr window, StringBuilder into, int size);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr window, StringBuilder into, int size);
-  // The class every message box has.
   const string DialogClass = "#32770";
   const string BoxMarker = "[gdharness] desktop-box ";
   const uint BoxLooks = 2;
@@ -276,8 +253,6 @@ public static class GdharnessDesktop {
   [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenThread(uint access, bool inherit, uint threadId);
   [DllImport("kernel32.dll")] static extern bool GetThreadTimes(IntPtr thread, out long created, out long exited, out long kernel, out long user);
 
-  // The thread the process began with, which is the one Godot runs its main loop on, or 0 where none
-  // can be read. A message box blocks only the thread that opened it.
   static uint FirstThreadOf(uint processId) {
     uint first = 0;
     long earliest = long.MaxValue;
@@ -306,7 +281,6 @@ public static class GdharnessDesktop {
     return first;
   }
 
-  // When the process began, or -1 where it cannot be read.
   static long CreatedAt(uint processId) {
     IntPtr handle = OpenProcess(ProcessQueryLimited, false, processId);
     if (handle == IntPtr.Zero) {
@@ -318,8 +292,7 @@ public static class GdharnessDesktop {
     return read ? created : -1;
   }
 
-  // The process and everything it started that is still running. A parent is only a parent when it
-  // began before its child, since Windows hands a pid to a later process once its owner has gone.
+  // A parent is only a parent when it began before its child, since Windows hands a pid to a later process once its owner has gone.
   static Dictionary<uint, ProcessEntry> Processes() {
     Dictionary<uint, ProcessEntry> all = new Dictionary<uint, ProcessEntry>();
     IntPtr snapshot = CreateToolhelp32Snapshot(SnapshotProcesses, 0);
@@ -355,8 +328,6 @@ public static class GdharnessDesktop {
     return family;
   }
 
-  // The engine's own process: the one the helper started, or the engine a console wrapper started
-  // in its place, which is the wrapper's only child.
   static bool IsTheEngine(uint owner, uint root, Dictionary<uint, ProcessEntry> processes) {
     ProcessEntry rootEntry;
     ProcessEntry ownerEntry;
@@ -369,12 +340,6 @@ public static class GdharnessDesktop {
       && rootEntry.exeFile.EndsWith("_console.exe", StringComparison.OrdinalIgnoreCase);
   }
 
-  // A message box the process, or one it started, opened on the desktop, as the marker line a run
-  // reads, or null, with the pid of the process that owns it. Nobody can press it here, so a box on
-  // its main thread stops the process for good. A box on another thread stops that thread only, as a
-  // worker's alert or a file dialog does, and the process runs on. Only a box of this family counts,
-  // since every engine a run starts shares the desktop. The processes are listed only once a dialog
-  // is on the desktop, so a run with none costs next to nothing.
   static string BoxOf(IntPtr desktop, uint processId, out uint boxOwner) {
     string said = null;
     uint found = 0;
@@ -414,7 +379,6 @@ public static class GdharnessDesktop {
     return said;
   }
 
-  // Written as UTF-8 whatever the console's code page is, which is how a run reads it.
   static void Say(IntPtr output, string line) {
     byte[] bytes = new UTF8Encoding(false).GetBytes(Environment.NewLine + line + Environment.NewLine);
     uint written;
@@ -435,10 +399,8 @@ public static class GdharnessDesktop {
     return shown;
   }
 
-  // Keeps the foreground where it is while the process starts: its own call to take it fails while
-  // the foreground is locked, and the user's own Alt+Tab or click still moves it. Released once its
-  // window has been showing for a while, since a program takes the foreground as it shows its window
-  // and not afterwards, or when it exits, or after two minutes whatever happens.
+  // Keeps the foreground where it is while the process starts: its own call to take it fails while the
+  // foreground is locked, and a program takes the foreground as it shows its window.
   static void HoldTheForeground(Started started) {
     DateTime until = DateTime.UtcNow.AddMinutes(2);
     DateTime? shownAt = null;
@@ -455,10 +417,6 @@ public static class GdharnessDesktop {
     }
   }
 
-  // Either the spec, the error file and the step file of one start, by path, which is run and
-  // answered with its exit code, or --serve and the pid of the process it serves, which answers
-  // any number of starts. What stops a start before its pid is written goes to its error file,
-  // since its own streams are the ones the process inherits.
   public static int Main(string[] args) {
     if (args.Length > 1 && args[0] == "--serve") {
       return Serve(int.Parse(args[1]));
@@ -476,13 +434,10 @@ public static class GdharnessDesktop {
     }
   }
 
-  // The process this one serves, which is asked to hold a copy of every job that ends its engine,
-  // so that the engines do not end with this helper alone but only with whatever started it.
   static IntPtr served = IntPtr.Zero;
   static uint servedId = 0;
   static readonly object running = new object();
   static readonly Dictionary<string, IntPtr> processes = new Dictionary<string, IntPtr>();
-  // The starts this process ended on request, so that an engine's own exit code 1 is not taken for it.
   static readonly HashSet<string> stopped = new HashSet<string>();
 
   static string Ending(string id, uint code) {
@@ -505,17 +460,6 @@ public static class GdharnessDesktop {
     return Encoding.UTF8.GetString(Convert.FromBase64String(base64));
   }
 
-  // One line a request, read until the served process closes its end or ends: "start id spec error
-  // step" runs a start on a thread of its own and answers "made id pid began" once its process
-  // exists, "started id pid job" once it runs and "ended id code" once it has ended. "kill id" ends
-  // a start's process. "adopt id pid began job stop killed" waits for a process a helper before this
-  // one started, ends it once its stop file (base64, empty for none) appears or at once when killed
-  // is 1, and answers its end. A process under pid that began at another time is not it, and is
-  // answered as ended. "release pid began" ends the process of a start a helper before this one made
-  // but never answered. "letgo pid job" closes the served process's copy of an ended engine's job,
-  // where no helper took its start over. Each of those two is answered "heard", in the order they
-  // came. The engines of starts still running end with this process
-  // when they are in a job that ends them, and run on when they are not.
   static int Serve(int servedPid) {
     servedId = (uint)servedPid;
     served = OpenProcess(ProcessDuplicateHandle, false, servedId);
@@ -551,12 +495,10 @@ public static class GdharnessDesktop {
         long began = long.Parse(parts[3]);
         IntPtr copy = new IntPtr(long.Parse(parts[4]));
         string stopFile = Decoded(parts[5]);
-        // Opened before the next request is read, so a "kill" that follows finds it.
         IntPtr process = OpenTheOne(pid, began, ProcessTerminate | Synchronize);
         if (process != IntPtr.Zero) {
           lock (running) {
             processes[id] = process;
-            // A stop the dead helper was asked for and may never have acted on.
             if (parts[6] == "1") {
               stopped.Add(id);
               TerminateProcess(process, 1);
@@ -567,9 +509,6 @@ public static class GdharnessDesktop {
         adoption.IsBackground = true;
         adoption.Start();
       } else if (parts[0] == "letgo" && parts.Length == 3) {
-        // The engine of a start no helper could take over has ended, and the served process still
-        // holds its copy of the engine's job, which keeps the job's name taken. Heard once done,
-        // since the copy can be reached only while the served process lives.
         try {
           ReleaseCopyOf(uint.Parse(parts[1]), new IntPtr(long.Parse(parts[2])));
         } finally {
@@ -579,8 +518,6 @@ public static class GdharnessDesktop {
         Reply("heard");
         uint pid = uint.Parse(parts[1]);
         long began = long.Parse(parts[2]);
-        // Counted as a start being made, so that the served process ending meanwhile does not end
-        // this one before the engine is ended.
         lock (running) {
           creating++;
         }
@@ -603,10 +540,6 @@ public static class GdharnessDesktop {
     return 0;
   }
 
-  // The process this one serves has gone. What was to end with it ends now, and this process ends
-  // with it unless a start meant to outlive its starter still runs: the job of such a process is
-  // named, and exists only while a handle to it is open, so this process keeps its handle until the
-  // process has ended.
   static void Leave() {
     lock (running) {
       leaving = true;
@@ -617,9 +550,6 @@ public static class GdharnessDesktop {
     }
   }
 
-  // Called with the lock held. This process ends once its starter has gone, no start meant to outlive
-  // it runs and none is between creating its process and handing it over. Such a process is still in
-  // the job it was made in, which would end it with this process.
   static void ExitWhenIdle() {
     if (leaving && kept == 0 && creating == 0) {
       Environment.Exit(0);
@@ -632,8 +562,6 @@ public static class GdharnessDesktop {
   static readonly Dictionary<string, IntPtr> jobs = new Dictionary<string, IntPtr>();
   [DllImport("kernel32.dll")] static extern bool TerminateJobObject(IntPtr job, uint code);
 
-  // The next request, or null once the served process has closed its end, which reads as a broken
-  // pipe when it was killed.
   static string Next(StreamReader reader) {
     try {
       return reader.ReadLine();
@@ -642,12 +570,6 @@ public static class GdharnessDesktop {
     }
   }
 
-  // Waits for a process a helper before this one started, whose exit code only a handle opened
-  // while it ran can read, and answers it as the start's end. Its job copy is closed once it has
-  // ended and before the process is let go, so that the job's name is free by the time Windows can
-  // hand the pid to a later process. The start's stop file is watched as the helper that started it
-  // did, since it is how its starter, or a keeper, stops the process, and only a helper alive can
-  // act on it.
   static void Adopt(string id, uint pid, IntPtr process, IntPtr copy, string stopFile) {
     uint code = 1;
     if (process != IntPtr.Zero) {
@@ -670,10 +592,6 @@ public static class GdharnessDesktop {
     Reply(Ending(id, code));
   }
 
-  // Ends the process a helper before this one made for a start it never answered, as its job would
-  // have once that helper ended, had the served process not held a copy. That copy is closed too,
-  // wherever it is, since the served process was never told it. A pid is that process's only while
-  // the process there began when the helper said it did.
   static void Release(uint pid, long began) {
     IntPtr process = OpenTheOne(pid, began, ProcessTerminate);
     if (process == IntPtr.Zero) {
@@ -694,9 +612,7 @@ public static class GdharnessDesktop {
     CloseHandle(process);
   }
 
-  // A handle with access to the process under pid, or none where nothing runs there or what does
-  // began at another time than began, since Windows hands a pid to a later process once its owner
-  // has gone.
+  // A pid is that process's only when it began at the stated time, since Windows hands a pid to a later process.
   static IntPtr OpenTheOne(uint pid, long began, uint access) {
     IntPtr process = OpenProcess(access | ProcessQueryLimited, false, pid);
     if (process == IntPtr.Zero) {
@@ -710,8 +626,7 @@ public static class GdharnessDesktop {
     return IntPtr.Zero;
   }
 
-  // Closes every handle the served process holds to job. A copy left there would keep the job's name
-  // taken, and fail the start of a later engine given the same pid.
+  // A copy of the job left in the served process would keep the job's name taken and fail the start of a later engine given the same pid.
   static void CloseCopies(IntPtr job) {
     IntPtr owner = OpenProcess(ProcessQueryInformation | ProcessDuplicateHandle, false, servedId);
     if (owner == IntPtr.Zero) {
@@ -735,8 +650,6 @@ public static class GdharnessDesktop {
       if (status != 0) {
         return;
       }
-      // The table: a count and a reserved field, then one entry a handle, which begins with its value
-      // and two counts, then four 32-bit fields.
       long count = Marshal.ReadIntPtr(table).ToInt64();
       int entry = IntPtr.Size * 3 + 16;
       for (long index = 0; index < count; index++) {
@@ -760,7 +673,6 @@ public static class GdharnessDesktop {
     }
   }
 
-  // Closes the copy of a job held by the served process.
   static void ReleaseCopy(IntPtr copy) {
     IntPtr unused;
     if (copy != IntPtr.Zero) {
@@ -768,10 +680,6 @@ public static class GdharnessDesktop {
     }
   }
 
-  // Closes the copy of an ended engine's job that a helper before this one made, where it still is
-  // the job named for pid. That helper may have closed it before it died, and the served process may
-  // hold something else under the number since, which is not this one's to close. The job's limit is
-  // lifted first, so that what the engine started runs on, as after an end its own helper saw.
   static void ReleaseCopyOf(uint pid, IntPtr copy) {
     if (copy == IntPtr.Zero) {
       return;
@@ -792,9 +700,6 @@ public static class GdharnessDesktop {
     CloseHandle(job);
   }
 
-  // What a process is given for one of its standard streams: this process's own for an empty
-  // target, the null device for "nul", the client end of a named pipe for "pipe:name", and a
-  // file opened for appending for "file:path". Each is inheritable, and closed by the caller.
   sealed class Stdio {
     public IntPtr input, output, error;
     public readonly List<IntPtr> opened = new List<IntPtr>();
@@ -839,12 +744,9 @@ public static class GdharnessDesktop {
     }
   }
 
-  // The windows stations and desktops this process has made, which it holds for as long as it runs:
-  // a desktop goes when the last handle to it does, and every start on it shares the one handle.
   static readonly object desktops = new object();
   static readonly Dictionary<string, KeyValuePair<string, IntPtr>> madeDesktops = new Dictionary<string, KeyValuePair<string, IntPtr>>();
 
-  // The desktop's full name, which starts a process on it, and the handle held for it.
   static KeyValuePair<string, IntPtr> DesktopOf(string desktop, string stepFile) {
     lock (desktops) {
       KeyValuePair<string, IntPtr> made;
@@ -861,7 +763,6 @@ public static class GdharnessDesktop {
       if (!GetUserObjectInformationW(station, ObjectName, stationName, stationName.Capacity * 2, out needed)) {
         throw Failure(Marshal.GetLastWin32Error(), "GetUserObjectInformationW");
       }
-      // A desktop is made in the calling process's station, so this one is the caller's while it is.
       IntPtr own = GetProcessWindowStation();
       if (!SetProcessWindowStation(station)) {
         throw Failure(Marshal.GetLastWin32Error(), "SetProcessWindowStation");
@@ -884,19 +785,7 @@ public static class GdharnessDesktop {
     }
   }
 
-  // Starts the command line, both of its streams on this process's output, writes its pid, and
-  // waits for it: the answer is its exit code, also written whole to exitFile, since Bun hands a
-  // parent on Windows only the low byte of a code. On the named desktop when there is one, whose handle
-  // is held until then, since a desktop goes when the last handle to it does, and on this process's
-  // own otherwise. With noActivate its first window is shown without being activated, which is
-  // what a program's first ShowWindow does whatever it asks for when the start names a show state,
-  // and the foreground is held while it starts, since Godot also asks for it outright. The process
-  // is ended through the handle held here once stopFile appears, which is how a keeper ends a game
-  // it did not start itself: a handle names one process, where a pid can name the next one too. The
-  // process starts in directory rather than in this one's, which is a temporary directory. The spec
-  // is one field a line, each base64 of its UTF-8. A process that opens a message box on the desktop
-  // is ended too, with the box said on this process's output as a marker line, since nobody can
-  // press it there.
+  // The exit code is also written whole to exitFile, since Bun hands a parent on Windows only the low byte.
   public static int RunSpec(string specFile) {
     string[] lines = ReadLines(specFile);
     Func<int, string> field = delegate(int index) { return Encoding.UTF8.GetString(Convert.FromBase64String(lines[index])); };
@@ -906,7 +795,6 @@ public static class GdharnessDesktop {
     bool separateErrors = lines.Length > 10 && field(10) == "1";
     string laneFile = lines.Length > 12 ? field(11) : "";
     string lane = lines.Length > 12 ? field(12) : "";
-    // A trailing empty field is no line of the file, so a field is there only when a later one is.
     bool described = lines.Length > 15;
     string environment = lines.Length > 16 ? field(16) : "";
     Stdio io = new Stdio();
@@ -921,9 +809,7 @@ public static class GdharnessDesktop {
     }
   }
 
-  // The call and what it was given, then the system's own reason for the code. The exception's
-  // message is the given text alone, so the reason is added here. The system leaves the program's
-  // name out of a reason that has a place for it (%1), so it is put there.
+  // The system leaves the program's name out of a reason that has a place for it (%1), so it is put there.
   static Exception Failure(int code, string what, string program) {
     return new Win32Exception(code, what + ": " + new Win32Exception(code).Message.Replace("%1", program));
   }
@@ -932,7 +818,6 @@ public static class GdharnessDesktop {
     return Failure(code, what, "");
   }
 
-  // The program a command line names: what is inside the first quotes, or up to the first space.
   static string ProgramOf(string commandLine) {
     if (commandLine.StartsWith("\\"")) {
       int end = commandLine.IndexOf('"', 1);
@@ -942,7 +827,6 @@ public static class GdharnessDesktop {
     return space < 0 ? commandLine : commandLine.Substring(0, space);
   }
 
-  // Written under a temporary name and renamed, so a reader never sees half of it.
   static void WriteLane(string laneFile, string lane, int processId) {
     string temporary = laneFile + ".tmp";
     WriteText(temporary, "{\\"lane\\": " + lane + ", \\"pid\\": " + processId + "}\\n");
@@ -955,10 +839,7 @@ public static class GdharnessDesktop {
     WriteText(stepFile, step);
   }
 
-  // The path as the system's file calls take it. One of MAX_PATH or more is made whole and given the
-  // prefix that lifts that limit, since the .NET Framework's own file calls here read such a path as
-  // absent. The prefix also turns off the system's tidying of the path, which making it whole does
-  // first. A shorter path is left as it is.
+  // A path of MAX_PATH or more gets the prefix that lifts the limit, since the .NET Framework's file calls read such a path as absent.
   static string Lengthened(string path) {
     StringBuilder full = new StringBuilder(LongestPath);
     uint length = path.Length == 0 ? 0 : GetFullPathNameW(path, (uint)full.Capacity, full, IntPtr.Zero);
@@ -976,7 +857,6 @@ public static class GdharnessDesktop {
     return slashes + "?" + (char)92 + whole;
   }
 
-  // Whether a file, and not a folder, is there.
   static bool FileExists(string path) {
     uint attributes = GetFileAttributesW(Lengthened(path));
     return attributes != NoAttributes && (attributes & DirectoryAttribute) == 0;
@@ -990,7 +870,6 @@ public static class GdharnessDesktop {
     return new FileStream(handle, access == GenericRead ? FileAccess.Read : FileAccess.Write);
   }
 
-  // As File.WriteAllText writes it: UTF-8 with no byte order mark, over whatever was there.
   static void WriteText(string path, string text) {
     byte[] bytes = new UTF8Encoding(false).GetBytes(text);
     using (FileStream file = Opened(path, GenericWrite, CreateAlways)) {
@@ -1008,17 +887,7 @@ public static class GdharnessDesktop {
     return lines.ToArray();
   }
 
-  // The process starts suspended, inside a job of its own that ends it once this process has gone.
-  // So a failure or the end of this process, at any point before it is handed over, ends it unrun.
-  // With an affinity it is held to those processors before its first thread runs, so every thread
-  // it starts afterwards is held to them as well. It then joins a job named after its own pid, made
-  // before it runs so that what it starts is counted in the job too, and a name already taken ends
-  // it unrun. With endsWithThis that job ends it once this process has gone, however it went. A
-  // runner's own job ends this helper with the runner, and the process breaks away from that job, so
-  // an engine of a runner that was killed ran on with no parent and held its run's folder. Without
-  // it the job only counts, so a process meant to outlive whatever started it keeps its lifetime.
-  // Both jobs nest in whatever job this process is in. That needs Windows 8, and a job that forbids
-  // it fails the start with the cause. Making a process in a job needs Windows 10.
+  // Both jobs nest in whatever job this process is in, which needs Windows 8. Making a process in a job needs Windows 10.
   static int Run(string desktop, string commandLine, string pidFile, bool noActivate, string stopFile, string directory, string stepFile, ulong affinity, string exitFile, bool endsWithThis, Stdio io, string environment, string laneFile, string lane) {
     StartupInfoEx extended = new StartupInfoEx();
     extended.startup.cb = Marshal.SizeOf(typeof(StartupInfoEx));
@@ -1033,16 +902,12 @@ public static class GdharnessDesktop {
       extended.startup.flags |= UseShowWindow;
       extended.startup.show = ShowNoActivate;
     }
-    // Both streams on one handle keep their lines in order. A start whose reader tells the two apart
-    // keeps its own error stream.
     extended.startup.input = io.input;
     extended.startup.output = io.output;
     extended.startup.error = io.error;
     Started started = new Started();
-    // Inherited by what it starts: without SEM_NOGPFAULTERRORBOX, Windows Error Reporting runs when
-    // the target crashes and writes its dump, and with the other two no hard-error box can open.
-    // Set outright rather than cleared from this process's own, which is whatever started it chose:
-    // a Windows PowerShell host was seen reading 0x1 here, without the open-file bit.
+    // Set outright rather than cleared, since a Windows PowerShell host was seen reading 0x1 here. Without
+    // SEM_NOGPFAULTERRORBOX Windows Error Reporting writes a dump when the target crashes.
     SetErrorMode(FailCriticalErrors | NoOpenFileErrorBox);
     if (noActivate) {
       LockSetForegroundWindow(LockForeground);
@@ -1057,16 +922,13 @@ public static class GdharnessDesktop {
     try {
     Step(stepFile, "starting the process");
     birth = CreateJobObjectW(IntPtr.Zero, null);
-    // Stock Godot starts each child at the normal class. The job holds the engine and everything it
-    // starts to the class this helper was given, which is the one the runner chose.
     limits.flags = KillOnJobClose | PriorityClassLimit | BreakawayOk;
     limits.priorityClass = GetPriorityClass(GetCurrentProcess());
     if (birth == IntPtr.Zero || !SetInformationJobObject(birth, ExtendedLimitInformation, ref limits, Marshal.SizeOf(typeof(JobLimits)))) {
       throw Failure(Marshal.GetLastWin32Error(), "a job to make the process in");
     }
-    // The process gets a console that is never shown, so a console program it starts joins that one
-    // and opens no window of its own. A process with no console at all gives each such child a new
-    // console, which Windows Terminal shows on the desktop in use, whichever desktop the process is on.
+    // The console is never shown: a process with none gives each console child a new one, which Windows Terminal
+    // shows on the desktop in use.
     uint creation = CreateNoWindow | CreateSuspended | ExtendedStartupInfoPresent;
     lock (running) {
       if (leaving && endsWithThis) {
@@ -1077,7 +939,6 @@ public static class GdharnessDesktop {
     }
     Create(commandLine, ref creation, directory, environment, io, birth, ref extended, out started);
     lock (running) {
-      // A start that was in flight when the process it serves ended, which Leave could not see yet.
       if (leaving && endsWithThis) {
         throw new Win32Exception(0, "the process that started this one has ended");
       }
@@ -1086,10 +947,6 @@ public static class GdharnessDesktop {
       }
     }
     if (requestId != null) {
-      // Said before the served process is handed a copy of the job, which it learns of only from the
-      // answer. A helper that ends after the copy and before it answers leaves the next one the
-      // engine to end and the copy to close. The time the process began tells it from a later one
-      // given the same pid.
       long began, exited, kernel, user;
       GetProcessTimes(started.process, out began, out exited, out kernel, out user);
       Reply("made " + requestId + " " + started.processId + " " + began);
@@ -1101,14 +958,10 @@ public static class GdharnessDesktop {
       }
     }
     Step(stepFile, "putting the process in its job");
-    // With endsWithThis Windows ends the engine once the last handle to the job is closed. This
-    // process holds one until the engine has ended, and the process it serves holds a copy, so the
-    // engine outlives this process alone but not whatever started it.
     string jobName = JobNamePrefix + started.processId;
     job = CreateJobObjectW(IntPtr.Zero, jobName);
     int made = Marshal.GetLastWin32Error();
     if (job == IntPtr.Zero || made == ErrorAlreadyExists) {
-      // A name already taken says it all itself: the system's text for that code speaks of a file.
       throw job == IntPtr.Zero
         ? Failure(made, "CreateJobObjectW " + jobName)
         : new Win32Exception(made, "the job " + jobName + " already exists");
@@ -1119,7 +972,6 @@ public static class GdharnessDesktop {
         || !AssignProcessToJobObject(job, started.process)) {
       throw Failure(Marshal.GetLastWin32Error(), "a job for the process named " + jobName);
     }
-    // From here the named job ends the process with this one, until the served process holds a copy.
     if (endsWithThis) {
       LetGo(ref birth, "the job the process was made in");
     }
@@ -1149,8 +1001,6 @@ public static class GdharnessDesktop {
     }
     ResumeThread(started.thread);
     WriteText(pidFile, started.processId.ToString());
-    // A process meant to outlive its starter is let go only now. A helper that ends before this
-    // still ends it, and one that ends before the answer below leaves the next one to end it.
     if (birth != IntPtr.Zero) {
       LetGo(ref birth, "the job the process was made in");
     }
@@ -1184,7 +1034,6 @@ public static class GdharnessDesktop {
           Say(io.output, box);
           looks = 0;
           lastOwner = 0;
-          // Only the owner of the box is ended: an editor stays up when a game it plays is stuck.
           if (owner == (uint)started.processId) {
             TerminateProcess(started.process, 1);
             stopped = true;
@@ -1198,8 +1047,6 @@ public static class GdharnessDesktop {
         }
       }
     }
-    // The process has ended, so what it started is let run on, as without the job: only a helper
-    // that was ended itself takes them with it.
     if (endsWithThis) {
       limits.flags = 0;
       SetInformationJobObject(job, ExtendedLimitInformation, ref limits, Marshal.SizeOf(typeof(JobLimits)));
@@ -1207,8 +1054,6 @@ public static class GdharnessDesktop {
     uint code;
     GetExitCodeProcess(started.process, out code);
     if (exitFile.Length > 0) {
-      // A file that cannot be written leaves the parent the code this exits with, which says less
-      // but still says it.
       try {
         WriteText(exitFile, code.ToString());
       } catch (IOException) {
@@ -1223,9 +1068,8 @@ public static class GdharnessDesktop {
           jobs.Remove(requestId);
         }
       }
-      // The job gives up its name before the process is let go. Windows hands the pid to a later
-      // process once the last handle to this one is closed, and a start given that pid while the
-      // name is still taken fails.
+      // The job gives up its name before the process is let go: Windows hands the pid to a later process once
+      // the last handle is closed, and a start given that pid while the name is taken fails.
       if (job != IntPtr.Zero) {
         CloseHandle(job);
       }
@@ -1251,7 +1095,6 @@ public static class GdharnessDesktop {
     }
   }
 
-  // Lifts the limit of a job that ends its processes with this one, and closes it.
   static void LetGo(ref IntPtr job, string what) {
     JobLimits none = new JobLimits();
     if (!SetInformationJobObject(job, ExtendedLimitInformation, ref none, Marshal.SizeOf(typeof(JobLimits)))) {
@@ -1261,8 +1104,6 @@ public static class GdharnessDesktop {
     job = IntPtr.Zero;
   }
 
-  // Starts the process in job, with only the handles of io inherited, and with the environment when
-  // there is one.
   static void Create(string commandLine, ref uint creation, string directory, string environment, Stdio io, IntPtr job, ref StartupInfoEx extended, out Started started) {
     List<IntPtr> inherited = new List<IntPtr>();
     foreach (IntPtr handle in new IntPtr[] { io.input, io.output, io.error }) {
@@ -1342,10 +1183,7 @@ export function ensureHelperCompiled(
   return HELPER.ensure(directory, budgetMs, wait);
 }
 
-/**
- * The Microsoft C runtime's quoting: every quote escaped and every run of backslashes before a quote, the
- * closing one included, doubled.
- */
+/** The Microsoft C runtime's quoting: every quote escaped, and every run of backslashes before a quote doubled. */
 function quoted(argument: string): string {
   if (argument !== '' && !/[\s"]/.test(argument)) {
     return argument;
@@ -1395,11 +1233,7 @@ export interface HelperFiles {
   readonly exit: string;
 }
 
-/**
- * Bun on Windows hands a parent only the low byte of a child's code, so the written code stands when its
- * low byte is the one told, and [param told] otherwise, such as when the helper failed or was ended before
- * writing it.
- */
+/** Bun on Windows hands a parent only the low byte of a child's code, so the written code is used when the low bytes agree. */
 export function helperExit(exitFile: string, told: number | null): number | null {
   if (told === null) {
     return null;
@@ -1421,16 +1255,11 @@ export function helperStep(stepFile: string): string {
   try {
     step = readFileSync(stepFile, 'utf8').trim();
   } catch {
-    // Never written: the helper's script had not begun.
+    // Never written.
   }
   return step === null || step === '' ? 'the helper had not begun' : `the helper was ${step}`;
 }
 
-/**
- * The spec goes in a file, since base64 of the JSON inside base64 of the script passed Windows' command line limit.
- * [param assembly] is run as itself: a PowerShell loading it per engine cost an interpreter and an antimalware scan
- * of its script, which no path exclusion skips.
- */
 export function throughHelper(
   how: {
     readonly desktop?: string;
@@ -1440,10 +1269,6 @@ export function throughHelper(
     readonly endsWithHelper?: boolean;
     readonly separateErrors?: boolean;
     readonly lane?: { readonly file: string; readonly number: number };
-    /**
-     * `nul`, `pipe:<name>`, `file:<path>` or `same` for the error stream on the output. Empty is the helper's
-     * own.
-     */
     readonly streams?: readonly [string, string, string];
     readonly environment?: string;
   },
@@ -1478,13 +1303,8 @@ export function throughHelper(
   return { command: assembly, args: [files.spec, files.error, files.step] };
 }
 
-/** Kept in step with `BoxMarker` in the helper's source. */
 const BOX_MARKER = '[gdharness] desktop-box ';
 
-/**
- * Godot's title for the box it opens when its display server cannot start, in
- * `DisplayServerWindows::create_func`.
- */
 const VIDEO_DRIVER_TITLE = 'Unable to initialize video driver';
 
 const QUOTED_ERRORS = 4;
@@ -1518,7 +1338,6 @@ export function isBoxVerdict(text: string): boolean {
   );
 }
 
-/** The engine's own outcome stands, since the box was not its own. */
 export function childBoxNote(printed: readonly LogEntry[]): string | null {
   const box = boxSaid(printed);
   return box === null || box.engine
@@ -1526,11 +1345,6 @@ export function childBoxNote(printed: readonly LogEntry[]): string | null {
     : `a process the engine started opened a message box on the hidden desktop, where nobody can press it, so that process was ended: "${box.title}", ${box.text}`;
 }
 
-/**
- * A box on the hidden desktop is one nobody can press. Godot opens one when it cannot create a renderer, and the helper's
- * marker holds whichever driver failed. A box of a process the engine started ends that process alone ({@link childBoxNote}).
- * The game an editor plays is the helper's child, so there a box of any process is the game's.
- */
 export function desktopBoxEnding(
   printed: readonly LogEntry[],
   engineLines?: readonly LogEntry[],
@@ -1556,21 +1370,12 @@ export function desktopBoxEnding(
 export { HelperRefused, retireHelper };
 
 export interface DesktopStart {
-  /**
-   * Tells its exit with the whole code once the helper has. Its pid is the helper's, which serves every start
-   * of this process.
-   */
   readonly child: ChildProcess;
   readonly files: HelperFiles;
   stop(): void;
   pid(): number | undefined;
 }
 
-/**
- * The stop and exit files are whole paths of the caller's in a folder that outlives the process, since the
- * scratch folder may be deleted once the pid is read. The last start's files are removed first, so a start
- * never reads another's.
- */
 export function spawnOnDesktop(
   how: {
     readonly desktop?: string;

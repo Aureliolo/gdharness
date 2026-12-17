@@ -7,10 +7,6 @@ import { spawnSyncHidden } from '../../src/spawn.js';
 import { CRASHING_ENGINE_SOURCE } from '../support/crashing-engine.js';
 import { writeTree } from '../support/regression/scene-trees.js';
 
-/**
- * The ids the docs site gives headings are the ones GitHub gives them, which markdownlint's link
- * check (MD051) judges: a link to each id passes, and a link to an id no heading has fails.
- */
 export function testDocsHeadingsHaveTheIdsMarkdownlintComputes(): void {
   const markdown = [
     "# A gate's lanes file",
@@ -64,7 +60,6 @@ export function testDocsHeadingsHaveTheIdsMarkdownlintComputes(): void {
   }
 }
 
-/** What one character inside a GDScript string adds to the argument, where the scan goes on, and whether it closed the string. */
 function takeInsideAGdscriptString(
   source: string,
   at: number,
@@ -77,7 +72,6 @@ function takeInsideAGdscriptString(
   return { text: char, at, closed: char === quote };
 }
 
-/** One for an opening bracket, minus one for a closing one, nothing for any other character. */
 function gdscriptBracketDepthChange(char: string): number {
   if (char === '(' || char === '[' || char === '{') {
     return 1;
@@ -85,7 +79,6 @@ function gdscriptBracketDepthChange(char: string): number {
   return char === ')' || char === ']' || char === '}' ? -1 : 0;
 }
 
-/** Where the scan of a GDScript call's arguments stands. */
 interface GdscriptArgumentScan {
   found: string[];
   depth: number;
@@ -93,7 +86,6 @@ interface GdscriptArgumentScan {
   current: string;
 }
 
-/** Takes the character at [param at] into the scan and returns the last index it used, or null when the arguments close. */
 function scanOneGdscriptCharacter(scan: GdscriptArgumentScan, source: string, at: number): number | null {
   const char = source[at] ?? '';
   if (scan.quote !== null) {
@@ -123,10 +115,6 @@ function scanOneGdscriptCharacter(scan: GdscriptArgumentScan, source: string, at
   return at;
 }
 
-/**
- * The top-level arguments of the call whose opening bracket is at [param open] in [param source],
- * GDScript: brackets inside strings and comments are not counted, and neither are commas.
- */
 function gdscriptArguments(source: string, open: number): string[] {
   const scan: GdscriptArgumentScan = { found: [], depth: 0, quote: null, current: '' };
   for (let at = open + 1; at < source.length; at += 1) {
@@ -140,13 +128,7 @@ function gdscriptArguments(source: string, open: number): string[] {
   return scan.found;
 }
 
-/**
- * Nothing starts a process except through `src/spawn.ts`, whose starts pass `windowsHide`, or the
- * prelude that does the same for a test's Node script. Without it a console program opens a window
- * on the desktop in use. Walked, so a later file is covered. Stand-ins started from a string count.
- */
 export function testEveryProcessStartsThroughTheHiddenSpawn(): void {
-  // Built from parts, because this file is one of the files walked.
   const starters = [
     ['child', 'process'].join('_'),
     ['Bun', 'spawn'].join('.'),
@@ -174,9 +156,6 @@ export function testEveryProcessStartsThroughTheHiddenSpawn(): void {
     .toSorted();
   assert.deepEqual(
     starting,
-    // The desktop helper is C# text that starts an engine or a game on a desktop of its own, which
-    // spawn.ts cannot do. The helper itself is started through spawnHidden. The stand-in engine is a
-    // compiled program that cannot import spawn.ts, so each start in its source is checked below.
     [
       join('src', 'desktop.ts'),
       join('src', 'spawn.ts'),
@@ -199,7 +178,6 @@ export function testEveryProcessStartsThroughTheHiddenSpawn(): void {
     [],
     'every start the stand-in engine makes passes windowsHide',
   );
-  // The crashing stand-in is C# text, so its starts pass CreateNoWindow where Node's pass windowsHide.
   const crashingStarts = CRASHING_ENGINE_SOURCE.split(['Process', 'Start('].join('.')).length - 1;
   assert.ok(crashingStarts >= 1, 'the crashing stand-in starts the engine it hands a start to');
   assert.equal(
@@ -208,11 +186,7 @@ export function testEveryProcessStartsThroughTheHiddenSpawn(): void {
     'every start the crashing stand-in makes passes CreateNoWindow',
   );
 
-  // Godot's own: `OS.create_process(path, arguments, open_console)` and
-  // `OS.execute(path, arguments, output, read_stderr, open_console)`.
   const consoleArgument: Record<string, number> = { create_process: 2, execute: 4 };
-  // A comma and a bracket in a string, and a comment holding the argument the walk looks for: each
-  // is skipped by one line of the reading, and the shipped call has none of them.
   const awkward = 'OS.create_process("a, (b", [\'c)\'],  # , true)\n\tfalse)';
   assert.deepEqual(
     gdscriptArguments(awkward, awkward.indexOf('(')),
@@ -230,7 +204,6 @@ export function testEveryProcessStartsThroughTheHiddenSpawn(): void {
   const unchecked: string[] = [];
   for (const script of scripts) {
     const source = readFileSync(script, 'utf8');
-    // The other ways to start a program or open one, which have no console argument to check.
     for (const call of source.matchAll(
       /\bOS\s*\.\s*(execute_with_pipe|create_instance|shell_open|shell_show_in_file_manager)\s*\(/g,
     )) {
@@ -251,10 +224,6 @@ export function testEveryProcessStartsThroughTheHiddenSpawn(): void {
   assert.deepEqual(unchecked, [], 'a script starts programs through create_process or execute alone');
 }
 
-/**
- * The helper's command, its spec and its desktop variable are made in one place. Every other start
- * through the helper is a call to it, which a new caller writing its own would bypass.
- */
 export function testEveryDesktopStartGoesThroughOneCall(): void {
   const files = readdirSync('src', { recursive: true })
     .map(String)

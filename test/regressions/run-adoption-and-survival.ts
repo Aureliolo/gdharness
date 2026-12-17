@@ -49,18 +49,11 @@ import { ServerProcess } from '../support/server.js';
 import { slotCountForEngines } from '../support/slots.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * A pid is not an identity, and the one thing here that kills asks for an identity.
- * The OS hands a pid out again once it is free, so a stale record could name a stranger's process.
- * Driven against a real process, because a mocked asking would pass on all three platforms.
- */
 export async function testAPidIsNotAnIdentity(): Promise<void> {
   const stillTheRecordedRun = async (
     record: Parameters<typeof whyNotStillTheRecordedRun>[0],
   ): Promise<boolean> => (await whyNotStillTheRecordedRun(record)) === null;
   const marker = join(tmpdir(), `gdharness-identity-${process.pid}`);
-  // Something that stays up with the engine's path and the project on its command line, as a real run
-  // has. The long spelling of the eval flag, because `-e` makes a stand-in count as an editor.
   const held = spawnHidden(process.execPath, ['--eval', 'setTimeout(() => {}, 120_000)', marker], {
     stdio: 'ignore',
   });
@@ -76,8 +69,6 @@ export async function testAPidIsNotAnIdentity(): Promise<void> {
     command: process.execPath,
   };
   try {
-    // A pid exists when spawn returns it, but the OS may not answer about it yet on a loaded Windows
-    // runner. Waited for, and the failure says the platform never answered.
     const until = Date.now() + 10_000;
     while ((await runningAs(pid)) === null && Date.now() < until) {
       await delay(100);
@@ -87,16 +78,13 @@ export async function testAPidIsNotAnIdentity(): Promise<void> {
       `this platform never answered about pid ${pid}, so nothing below is askable`,
     );
 
-    // And answered when it started, the part of identity a recycled number cannot carry. Asserted here
-    // because the judging cases hand the start time in and would pass on a platform that never gives one.
     const began = (await runningAs(pid))?.startedAt;
     assert.ok(
       began !== undefined && Date.now() - began >= 0 && Date.now() - began < 120_000,
       `this platform should say when pid ${pid} started; it said ${String(began)}`,
     );
 
-    // macOS's ps prints lstart in the caller's locale, which Date.parse cannot read. Russian, because
-    // no month of it is spelt as in English.
+    // macOS's ps prints lstart in the caller's locale, which Date.parse cannot read.
     const locale = { all: process.env['LC_ALL'], lang: process.env['LANG'] };
     process.env['LC_ALL'] = 'ru_RU.UTF-8';
     process.env['LANG'] = 'ru_RU.UTF-8';
@@ -134,8 +122,6 @@ export async function testAPidIsNotAnIdentity(): Promise<void> {
       false,
       'a pid running something else is not this run, however alive it is',
     );
-    // Only where the whole command line can be read: a Windows process this server cannot open is named
-    // by tasklist alone, and CI runners exist where the interpreter does not answer.
     if ((await runningAs(pid))?.kind === 'commandLine') {
       assert.equal(
         await stillTheRecordedRun({ ...record, projectPath: join(tmpdir(), 'another-project') }),
@@ -149,8 +135,6 @@ export async function testAPidIsNotAnIdentity(): Promise<void> {
       'and a pid nobody holds is nothing to signal',
     );
 
-    // Every answer the OS can give, judged apart from asking it. The image case once confirmed a record
-    // naming a project against an answer carrying none.
     const answers = { image: { kind: 'image', text: basename(process.execPath) } } as const;
     const elsewhere = { ...record, projectPath: join(tmpdir(), 'another-project') };
     assert.equal(
@@ -178,11 +162,6 @@ export async function testAPidIsNotAnIdentity(): Promise<void> {
   assert.equal(await stillTheRecordedRun(record), false, 'a run that has ended is not still the run');
 }
 
-/**
- * A command line PowerShell did not give in time is asked for again, with longer.
- * The first question can spend its budget on the interpreter starting, so the stop had the
- * executable's name alone and refused its own game. The asker is handed in to make it a case.
- */
 export async function testACommandLineNotGivenInTimeIsAskedAgain(): Promise<void> {
   const answer = '1790690400000\nGodot.exe --path C:/game res://main.tscn';
   const budgets: number[] = [];
@@ -221,15 +200,9 @@ export async function testACommandLineNotGivenInTimeIsAskedAgain(): Promise<void
   assert.equal(asked, 1, 'an empty answer is Windows answering, so it is not asked again');
 }
 
-/**
- * The editor holding a project is not a run of that project, however exactly the record fits it.
- * An editor carries the same binary and `--path`, and a restart frees a pid seconds before an
- * editor opens, so a recycled pid lands on one. Judged against command-line strings, not a spawned editor.
- */
 export function testTheEditorHoldingAProjectIsNotARunOfIt(): void {
   const project = join(tmpdir(), 'gdharness-editor-vs-run');
   const engine = join(tmpdir(), 'engines', 'Godot_v4.5-stable_win64.exe');
-  // One moment for both: read twice, a millisecond could fall between them.
   const now = Date.now();
   const record = {
     pid: 4242,
@@ -245,7 +218,6 @@ export function testTheEditorHoldingAProjectIsNotARunOfIt(): void {
     text: line,
   });
 
-  // The positive first, from the same record, so an instrument that judges nothing is caught.
   assert.equal(
     judgeRun(record, asked(`${engine} --path ${project} res://main.tscn`), 'confirmed'),
     true,
@@ -269,23 +241,17 @@ export function testTheEditorHoldingAProjectIsNotARunOfIt(): void {
     );
   }
 
-  // A worker engine of the same project, where a recycled number more often lands: same executable and
-  // `--path`, no `-e`. It has no start at the run's moment, and the gap is at least the run's length.
   const worker = `${engine} --headless --log-file user://slices/slice-7.log --path ${project} res://bench.tscn`;
   assert.equal(
     judgeRun(record, { ...asked(worker), startedAt: record.startedAt + 600_000 }, 'confirmed'),
     false,
     'a worker engine that started ten minutes into this run is not this run, so nothing may be signalled at it',
   );
-  // The same process as the run it is, so the assertion above is not satisfied by a check that
-  // refuses everything.
   assert.equal(
     judgeRun(record, { ...asked(worker), startedAt: record.startedAt + 200 }, 'confirmed'),
     true,
     'and a process that started when this run did is still the run, whatever else it carries',
   );
-  // The weaker question too: a process that began after the record cannot be the run it describes,
-  // so a worker holding a recycled number must not be adopted.
   assert.equal(
     judgeRun(record, { ...asked(worker), startedAt: record.startedAt + 600_000 }, 'possible'),
     false,
@@ -296,7 +262,6 @@ export function testTheEditorHoldingAProjectIsNotARunOfIt(): void {
     true,
     'while the run itself is still one to pick back up',
   );
-  // The short run, which a generous window misses: the gap a recycle leaves is the run's whole length.
   assert.equal(
     judgeRun(record, { ...asked(worker), startedAt: record.startedAt + 30_000 }, 'confirmed'),
     false,
@@ -308,9 +273,6 @@ export function testTheEditorHoldingAProjectIsNotARunOfIt(): void {
     'and a platform that gives no start time is no worse off than before it was asked',
   );
 
-  // A slow launch. startedAt is when the start was asked for, and a windowed run on Windows goes
-  // through a helper compiled on first use, so the engine can begin more than the window after it.
-  // The process's own start is held against the moment the pid came back.
   const slow = { ...record, startedBy: record.startedAt + 14_000 };
   const launchedLate = { ...asked(worker), startedAt: record.startedAt + 13_500 };
   assert.equal(
@@ -334,7 +296,6 @@ export function testTheEditorHoldingAProjectIsNotARunOfIt(): void {
     'and a refusal on the start says that is the property that disagreed',
   );
 
-  // A refusal on an executable-only answer says why the command line was missing.
   assert.match(
     whyNotTheRun(
       record,
@@ -345,7 +306,6 @@ export function testTheEditorHoldingAProjectIsNotARunOfIt(): void {
     'the refusal carries why the command line was not read',
   );
 
-  // The flag as a whole word: a project whose directory spells one is still a project.
   const named = join(tmpdir(), 'gdharness--editor-demo');
   assert.equal(
     judgeRun(
@@ -358,11 +318,6 @@ export function testTheEditorHoldingAProjectIsNotARunOfIt(): void {
   );
 }
 
-/**
- * A successor adopts the run its project's servers started last, not the newest note it can find.
- * A worktree's run left a note naming the project, and a later stop removes only the project's own
- * note, so the older worktree note must not be named as the run.
- */
 export async function testTheRunAdoptedIsTheLatestStarted(): Promise<void> {
   const ended = (): number => {
     const gone: SpawnSyncReturns<string> = spawnSyncHidden(process.execPath, ['-e', ''], {
@@ -428,7 +383,6 @@ export async function testTheRunAdoptedIsTheLatestStarted(): Promise<void> {
       );
     }, env);
 
-    // A server that could not write down a latest run still adopts the newest note.
     clearRunRecord(project);
     rmSync(join(runtimeDir, 'runs'), { recursive: true, force: true });
     mkdirSync(join(runtimeDir, 'runs'), { recursive: true });
@@ -460,10 +414,6 @@ export async function testTheRunAdoptedIsTheLatestStarted(): Promise<void> {
   }
 }
 
-/**
- * A server answers for the games it started and for those of a server that has gone, never for a
- * game another live server started. Each call is refused with the folder of the server that holds it.
- */
 export async function testAServerLeavesAnotherLiveServersGameAlone(): Promise<void> {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-live-server-'));
   const project = join(root, 'project');
@@ -549,10 +499,6 @@ export async function testAServerLeavesAnotherLiveServersGameAlone(): Promise<vo
   }
 }
 
-/**
- * A game another live server started and that has ended names nothing, though its server runs on.
- * Windows hands its pid to a later game, which must not be refused as the other server's.
- */
 export async function testAnEndedGameOfAnotherLiveServerHoldsNothing(): Promise<void> {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-ended-other-'));
   const project = join(root, 'project');
@@ -616,10 +562,6 @@ export async function testAnEndedGameOfAnotherLiveServerHoldsNothing(): Promise<
   }
 }
 
-/**
- * A run noted as started by a gone server is taken over by the next server of its folder, and one
- * noted as started by a running server is not read at all.
- */
 export async function testAGoneServersRunIsTakenOverAndALiveOnesIsNot(): Promise<void> {
   const gone = (): number => {
     const done: SpawnSyncReturns<string> = spawnSyncHidden(process.execPath, ['-e', ''], {
@@ -691,10 +633,6 @@ export async function testAGoneServersRunIsTakenOverAndALiveOnesIsNot(): Promise
   }
 }
 
-/**
- * The pid argument picks among the games this server holds. A second server's start is refused while
- * the first runs a game in the same place, and takes the game over once the first has gone.
- */
 export async function testASecondServerOfAFolderLeavesTheFirstsGameAndTakesItOnceItIsGone(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -777,9 +715,6 @@ export async function testASecondServerOfAFolderLeavesTheFirstsGameAndTakesItOnc
   }
 }
 
-/**
- * A profiled run picked up from its note keeps its profile, since a stop takes the note away.
- */
 export async function testAPickedUpRunKeepsItsProfile(): Promise<void> {
   const gone: SpawnSyncReturns<string> = spawnSyncHidden(process.execPath, ['-e', ''], { encoding: 'utf8' });
   assert.ok(gone.pid > 0, 'the fixture needs a process that has been and gone');
@@ -838,8 +773,6 @@ export async function testAPickedUpRunKeepsItsProfile(): Promise<void> {
           [false, 40, [['Main.each_frame', 40]]],
           `the profile the note named: ${shown}`,
         );
-        // No project.godot, as after a removed git worktree: the profile is still answered and what only
-        // the project could say is said as unknown.
         assert.match(
           String(get(answered, 'note')),
           /These are the 40 frames that arrived, summed, without the engine's own totals, which it sends only when the profiler is switched off\. The run's project is no longer at its path, so whether it had the gdharness runtime addon, .* cannot be read\./,
@@ -857,9 +790,6 @@ export async function testAPickedUpRunKeepsItsProfile(): Promise<void> {
   }
 }
 
-/**
- * The ending another server wrote into the note is the one this server answers with, code or signal.
- */
 export async function testARecordedEndingIsReadBack(): Promise<void> {
   const ended: SpawnSyncReturns<string> = spawnSyncHidden(process.execPath, ['-e', ''], { encoding: 'utf8' });
   assert.ok(ended.pid > 0, 'the fixture needs a process that has been and gone');
@@ -867,8 +797,6 @@ export async function testARecordedEndingIsReadBack(): Promise<void> {
     { recorded: { exitSignal: 'SIGKILL' }, exitCode: null, exitSignal: 'SIGKILL', said: /sent it SIGKILL/ },
     { recorded: { exitCode: 3 }, exitCode: 3, exitSignal: undefined, said: /stopped on its own/ },
   ];
-  // Hours before this server starts: the run stays named after it is over, so the answer must say
-  // when, and elapsedMs must not be counted to now.
   const startedAt = Date.now() - 3 * 60 * 60 * 1000;
   const endedAt = startedAt + 20_000;
   for (const ending of endings) {
@@ -925,11 +853,6 @@ export async function testARecordedEndingIsReadBack(): Promise<void> {
   }
 }
 
-/**
- * A run whose keeper is still looking for the process its game restarted into is waited for.
- * The keeper writes `endingAt` at exit and may take fifteen seconds to list processes on a loaded
- * Windows machine, so the run is not settled in the two seconds an exit takes to be written.
- */
 export async function testARestartBeingLookedForIsWaitedFor(): Promise<void> {
   const ended: SpawnSyncReturns<string> = spawnSyncHidden(process.execPath, ['-e', ''], { encoding: 'utf8' });
   assert.ok(ended.pid > 0, 'the fixture needs a process that has been and gone');
@@ -996,11 +919,6 @@ export async function testARestartBeingLookedForIsWaitedFor(): Promise<void> {
   }
 }
 
-/**
- * A run whose keeper is alive and has not yet written the exit is waited for. One whose keeper has
- * gone is settled after the two seconds an exit takes to be written.
- * A Windows keeper hears of the exit only after the desktop helper's PowerShell has gone.
- */
 export async function testAnExitTheKeeperIsStillWritingIsWaitedFor(): Promise<void> {
   const ended: SpawnSyncReturns<string> = spawnSyncHidden(process.execPath, ['-e', ''], { encoding: 'utf8' });
   assert.ok(ended.pid > 0, 'the fixture needs a process that has been and gone');
@@ -1068,11 +986,6 @@ export async function testAnExitTheKeeperIsStillWritingIsWaitedFor(): Promise<vo
   }
 }
 
-/**
- * A run whose server went away is answered with what it printed, not with "No game is running".
- * Asserted from the disk side with no engine: a fresh server reads the note and the transcript.
- * A run that ended with nobody waiting has no exit code, and saying so beats reporting a zero.
- */
 export async function testARunEndedUnwatchedIsStillReadable(): Promise<void> {
   const runtimeDir = mkdtempSync(join(tmpdir(), 'gdharness-unwatched-'));
   try {
@@ -1084,7 +997,6 @@ export async function testARunEndedUnwatchedIsStillReadable(): Promise<void> {
       'row 1: 42 wins\nERROR: the bench fell over\n   at: res://bench.gd:12\nrow 2: 17 wins\n',
     );
 
-    // A process that has certainly ended, so the number names nothing when the server reads it.
     const ended: SpawnSyncReturns<string> = spawnSyncHidden(process.execPath, ['-e', ''], {
       encoding: 'utf8',
     });
@@ -1115,7 +1027,6 @@ export async function testARunEndedUnwatchedIsStillReadable(): Promise<void> {
         const output: unknown = jsonOf(answered, 'editor_output');
         assert.equal(get(output, 'running'), false, JSON.stringify(output));
         assert.equal(get(output, 'endedUnwatched'), true, JSON.stringify(output));
-        // Nobody saw it end, so how long it ran is left out rather than counted to now.
         assert.deepEqual(
           [typeof get(output, 'startedAt'), get(output, 'endedAt'), get(output, 'elapsedMs')],
           ['string', undefined, undefined],
@@ -1138,11 +1049,8 @@ export async function testARunEndedUnwatchedIsStillReadable(): Promise<void> {
           `the file holding the whole run is named, since the entries are capped and it is not: ${JSON.stringify(output)}`,
         );
 
-        // When the cap drops something, the answer says where the rest is, since every engine start rotates
-        // the engine's own log away.
         const capped: unknown = JSON.parse(await call('editor_output', { limit: 1 }));
         assert.ok(asNumber(get(capped, 'omitted')) > 0, JSON.stringify(capped));
-        // Over, so the file is whole, and the note must not say the transcript is still being written.
         assert.match(
           text(get(capped, 'note')),
           /Everything this run printed is in .*run-1\.log, uncapped and complete, since the run is over\./,
@@ -1167,8 +1075,6 @@ export async function testARunEndedUnwatchedIsStillReadable(): Promise<void> {
       { GDHARNESS_RUNTIME_DIR: runtimeDir, GDHARNESS_PROJECT: join(runtimeDir, 'project') },
     );
 
-    // A server that cannot name a project does not claim this one either: read as "any record is mine"
-    // it would adopt and end another project's bench. The note says whose the run is.
     await withStdioServer(
       async (call) => {
         const said = await call('editor_output', { limit: 200 });
@@ -1177,16 +1083,12 @@ export async function testARunEndedUnwatchedIsStillReadable(): Promise<void> {
           /No game of this server's is running/,
           'a server with no project of its own owns no run it merely found',
         );
-        // And says which of the two it is: "No game is running" is true about this server and false about
-        // the machine.
         assert.match(said, /is recorded on this machine/, `the run that is there is named: ${said}`);
         assert.match(said, /without GDHARNESS_PROJECT/, `and why it is not this server's: ${said}`);
       },
       { GDHARNESS_RUNTIME_DIR: runtimeDir },
     );
 
-    // The note is per machine, not per project, so a server serving something else must not answer about
-    // this run.
     await withStdioServer(
       async (call) => {
         const said = await call('editor_output', { limit: 200 });
@@ -1196,12 +1098,8 @@ export async function testARunEndedUnwatchedIsStillReadable(): Promise<void> {
           'a run recorded against another project is not this server’s to report',
         );
         assert.match(said, /this server serves .*elsewhere/, `naming what it does serve: ${said}`);
-        // Ending it is the half that matters. Without a projectPath, because the refusal comes from whose
-        // the recorded run is, not from what the caller said.
         const refused = await call('editor_run', { op: 'stop' });
         assert.match(refused, /not this server's to answer for or to end/, refused);
-        // A game the editor is playing is reached by asking the editor, so with none connected a live run
-        // is invisible here. The addon takes up to half a minute to dial back in after a reconnect.
         assert.match(refused, /No editor is connected/, `the reason it cannot see one: ${refused}`);
         assert.match(
           refused,
@@ -1216,11 +1114,6 @@ export async function testARunEndedUnwatchedIsStillReadable(): Promise<void> {
   }
 }
 
-/**
- * A live run belonging to somewhere else is still printing after a start that is not its own.
- * A dead pid is refused by every guard, so only a live foreign run proves the ownership guard.
- * Alive is judged by what the bench writes, not by `alive()`, which would answer about itself.
- */
 export async function testAForeignRunSurvivesAStart(): Promise<void> {
   const theirs = await benchThroughAStart('theirs');
   assert.doesNotMatch(
@@ -1234,17 +1127,11 @@ export async function testAForeignRunSurvivesAStart(): Promise<void> {
   );
   assert.equal(theirs.exitCode, null, 'and should not have been signalled');
 
-  // The same instrument against a run this server owns, so the assertions above are not satisfied by
-  // a start that ends nothing at all.
   const ours = await benchThroughAStart('mine');
   assert.match(ours.answer, /endedPreviousRun/, `a start does end this server's own run: ${ours.answer}`);
   assert.equal(ours.keptPrinting, false, 'and the bench standing in for it stops printing');
 }
 
-/**
- * A live bench recorded as belonging to `owner`, put through one `editor_run start` of `mine`.
- * Alive is judged by what the bench writes, since a pid can be a corpse not yet buried.
- */
 async function benchThroughAStart(
   owner: 'mine' | 'theirs',
 ): Promise<{ answer: string; keptPrinting: boolean; exitCode: number | null; said: string }> {
@@ -1254,8 +1141,6 @@ async function benchThroughAStart(
   mkdirSync(join(runtimeDir, 'runs'), { recursive: true });
   mkdirSync(mine, { recursive: true });
   mkdirSync(join(runtimeDir, 'theirs'), { recursive: true });
-  // A runnable project: a start refused for want of a main scene never reaches the block that ends
-  // the recorded run.
   writeFileSync(
     join(mine, 'project.godot'),
     '; Engine configuration file.\nconfig_version=5\n\n[application]\nconfig/name="Mine"\n' +
@@ -1268,17 +1153,12 @@ async function benchThroughAStart(
       '[node name="Main" type="Node"]\nscript = ExtResource("1")\n',
   );
 
-  // It prints as it goes, the only witness to being alive. The recorded project is on its command
-  // line so the identity check does not disown it.
   const recorded = join(runtimeDir, owner);
   const benchErrors = join(runtimeDir, 'bench.err');
   const bench = spawnHidden(
     process.execPath,
     [
-      // The long spelling of the eval flag, since `-e` would get it disowned as an editor.
       '--eval',
-      // A write refused while the file is read or scanned is skipped, since a throw from a timer ends the
-      // bench and reads like a kill.
       "const {appendFileSync}=require('node:fs');" +
         `setInterval(() => { try { appendFileSync(${JSON.stringify(ticks)}, 'tick\\n'); } catch {} }, 25);`,
       recorded,
@@ -1287,8 +1167,6 @@ async function benchThroughAStart(
   );
   const benchPid = bench.pid;
   assert.ok(benchPid !== undefined, 'the fixture needs a live process to stand in for the bench');
-  // The real start time: the identity check reads the gap between a note and its process, so a
-  // backdated note would be disowned for the wrong reason.
   const startedAt = Date.now();
 
   try {
@@ -1311,11 +1189,10 @@ async function benchThroughAStart(
       try {
         lastSize = statSync(ticks).size;
       } catch {
-        // Not written yet, or held by the bench's own write.
+        // Not written yet.
       }
       return lastSize;
     };
-    // Waited for, since a bench that has not yet written would read as dead.
     for (let waited = 0; printed() === 0 && waited < 2000; waited += 25) await delay(25);
     assert.ok(printed() > 0, 'the bench should be printing before anything is asked of the server');
 
@@ -1327,8 +1204,6 @@ async function benchThroughAStart(
       { GDHARNESS_RUNTIME_DIR: runtimeDir, GDHARNESS_PROJECT: mine, GODOT_PATH: standInEngine() },
     );
 
-    // Waited up to three seconds for one more line: a descheduled bench prints within that and a killed
-    // one never does.
     const afterwards = printed();
     for (let waited = 0; printed() <= afterwards && waited < 3000; waited += 25) await delay(25);
     const keptPrinting = printed() > afterwards;
@@ -1344,9 +1219,6 @@ async function benchThroughAStart(
   }
 }
 
-/**
- * The run keeps going when the server that started it is killed, and the next one picks it up.
- */
 export async function testARunOutlivesItsServer(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -1359,7 +1231,6 @@ export async function testARunOutlivesItsServer(): Promise<void> {
 
   const runtimeDir = mkdtempSync(join(tmpdir(), 'gdharness-outlives-runtime-'));
   const projectDir = mkdtempSync(join(tmpdir(), 'gdharness-outlives-'));
-  // The project is named, as every configured server names it, since picking a run up claims whose it is.
   const env = {
     GODOT_PATH: godotPath,
     GDHARNESS_RUNTIME_DIR: runtimeDir,
@@ -1399,9 +1270,7 @@ export async function testARunOutlivesItsServer(): Promise<void> {
       await met.meet(gamePid);
       assert.ok(gamePid > 0, `the run needs a process: ${JSON.stringify(started)}`);
     } finally {
-      // A reconnect as the harness performs one: stdin ends and the server shuts down through the same
-      // path as SIGINT. A kill runs no shutdown, so it could not catch the server ending the game in its
-      // own cleanup. Ending stdin is the only portable graceful stop, as a Windows SIGTERM runs no handlers.
+      // Ending stdin is the only portable graceful stop: a Windows SIGTERM runs no handlers.
       first.child.stdin?.end();
     }
     await new Promise<void>((gone) => {
@@ -1412,7 +1281,6 @@ export async function testARunOutlivesItsServer(): Promise<void> {
       first.child.once('exit', () => {
         gone();
       });
-      // Not left to hang if the shutdown path broke, so the assertions below can say why.
       setTimeout(() => {
         first.child.kill();
         gone();
@@ -1442,8 +1310,6 @@ export async function testARunOutlivesItsServer(): Promise<void> {
       }
 
       assert.equal(get(output, 'running'), true, JSON.stringify(output));
-      // Only a live run has processor time, so only then could an unasked read fetch it. That costs a
-      // PowerShell start on Windows and slowed other calls. A finished run has the field absent either way.
       assert.ok(
         !Object.hasOwn(asObject(output, 'the output read'), 'cpuSeconds'),
         `a read that did not ask for processor time does not go and get it: ${JSON.stringify(output)}`,
@@ -1472,10 +1338,6 @@ export async function testARunOutlivesItsServer(): Promise<void> {
   }
 }
 
-/**
- * A run of another project, started by naming its projectPath, is still the run of the server that
- * replaces the one that started it, since its note is under that project. A third project's server is refused.
- */
 export async function testARunOfAnotherProjectOutlivesItsServer(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {

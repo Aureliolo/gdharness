@@ -34,10 +34,6 @@ import { delay } from '../support/regression/waiting.js';
 import { reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * Whether the engine's class list has fallen behind the scripts, read from files alone. It must
- * cost no engine and must not answer "current" for a cache with the right name at the wrong path.
- */
 export function testStaleClassesAreReadFromDisk(): void {
   const sandbox = mkdtempSync(join(tmpdir(), 'gdharness-class-cache-'));
   const cache = join(sandbox, '.godot', 'global_script_class_cache.cfg');
@@ -58,8 +54,6 @@ export function testStaleClassesAreReadFromDisk(): void {
     writeFileSync(cache, entry('Hero', 'res://scripts/hero.gd'));
     assert.deepEqual(staleClassNames(sandbox), [], 'a cache listing it where it is is current');
 
-    // The half a name check misses: the class was moved, the cache still names it, and the
-    // engine loads the script that is no longer there.
     writeFileSync(cache, entry('Hero', 'res://old/hero.gd'));
     assert.deepEqual(
       staleClassNames(sandbox),
@@ -75,10 +69,6 @@ export function testStaleClassesAreReadFromDisk(): void {
   }
 }
 
-/**
- * The staleness no file records: the editor's own list has fallen behind. A project whose disk is
- * entirely correct must come back with the class named, not empty.
- */
 export function testClassesAnEditorIsNotHolding(): void {
   const sandbox = mkdtempSync(join(tmpdir(), 'gdharness-editor-classes-'));
   try {
@@ -103,9 +93,6 @@ export function testClassesAnEditorIsNotHolding(): void {
       'and one holding only the older class names the newer one, with the script that declares it',
     );
 
-    // A class the cache has lost is the one an editor is likeliest to have lost with it, and
-    // reading the cache first is what kept those out: the file that is wrong decided what could
-    // be reported as wrong, so the worst state of the three was the one that answered clean.
     writeFileSync(
       join(sandbox, '.godot', 'global_script_class_cache.cfg'),
       'list=[{\n"class": &"Hero",\n"path": "res://scripts/hero.gd"\n}]\n',
@@ -120,16 +107,12 @@ export function testClassesAnEditorIsNotHolding(): void {
       'list=[{\n"class": &"Hero",\n"path": "res://scripts/hero.gd"\n}, {\n"class": &"Squire",\n"path": "res://scripts/squire.gd"\n}]\n',
     );
 
-    // A class the editor is not holding because nothing declares it any more is the editor being
-    // ahead rather than behind, and saying so would send somebody after a file that is not there.
     assert.deepEqual(
       unseenByEditor(sandbox, ['Hero', 'Squire', 'Departed']),
       [],
       'a name only the editor has is not a class it cannot see',
     );
 
-    // The engine imports nothing under a .gdignore, so no declaration in there is ever a global
-    // class and no editor will ever hold one. Counted, they make a correct project look blind.
     mkdirSync(join(sandbox, 'vendor'), { recursive: true });
     writeFileSync(join(sandbox, 'vendor', '.gdignore'), '');
     writeFileSync(join(sandbox, 'vendor', 'stowaway.gd'), 'class_name Stowaway\nextends Node\n');
@@ -140,9 +123,6 @@ export function testClassesAnEditorIsNotHolding(): void {
     );
     assert.deepEqual(staleClassNames(sandbox), [], 'and it is not missing from the cache either');
 
-    // What a rescan has to compare to know it has taken something away. The editor writes this
-    // file from the list it holds, so a shorter list writes a shorter file, and the only record
-    // that the longer one existed is the reading taken before the scan.
     const cache = join(sandbox, '.godot', 'global_script_class_cache.cfg');
     const before = cachedClasses(sandbox);
     assert.deepEqual(
@@ -167,10 +147,6 @@ export function testClassesAnEditorIsNotHolding(): void {
   }
 }
 
-/**
- * Everywhere that names the cure for an editor blind to a class names `editor_rescan` before a
- * restart. The skill and tool reference are rendered whole and matched across whitespace.
- */
 export function testTheCureIsWrittenWhole(): void {
   const rescan = toolSpec('editor_rescan')?.description ?? '';
   assert.match(
@@ -180,7 +156,6 @@ export function testTheCureIsWrittenWhole(): void {
   );
   assert.match(rescan, /editor_launch restart/, 'and names the restart for when it is not enough');
 
-  // What a caller receives, as it is written: every file of the installed skill, whole.
   const installed = [...skillFiles('0.0.0-test').entries()].map(([path, content]) => ({
     where: path,
     text: content,
@@ -190,8 +165,6 @@ export function testTheCureIsWrittenWhole(): void {
       installed.some(({ where }) => where.endsWith('tools.md')),
     'the skill renders both of its files',
   );
-  // The paragraph that carried the fourth wrong sentence, held as a positive so the sweep below is
-  // known to be reading the paragraph rather than a skill that stopped mentioning the fault.
   const skill = installed.find(({ where }) => where === 'SKILL.md')?.text ?? '';
   assert.match(skill, /Could not find type/, 'the skill still explains the fault');
   assert.match(
@@ -200,13 +173,8 @@ export function testTheCureIsWrittenWhole(): void {
     'and its Editing paragraph names the cure the rescan description names',
   );
 
-  // Every place that offers a remedy, whichever fault it is about. The claim being held is not
-  // about any one of them: it is that none of them sends a caller to edit source that is already
-  // correct, which is what all three used to do and what a check like this used to require.
   const offered = [
     { where: 'editor_rescan description', text: rescan },
-    // Rendered rather than read out of the file it is built in, because it is built in parts and a
-    // line of source holds no whole sentence. Reading lines would pass it over in silence.
     {
       where: 'staleAnalysisNote',
       text: staleAnalysisNote(
@@ -218,9 +186,6 @@ export function testTheCureIsWrittenWhole(): void {
   ];
   assert.equal(offered.length, 4, `the places offering a remedy should all be found, not ${offered.length}`);
 
-  // Across whitespace, because a rendered file wraps where the source did not and a sentence that
-  // breaks at "the" is the same sentence. Change, edit and touch, because the claim is about what
-  // the caller is told to do to the file and not about one verb for it.
   for (const { where, text: offering } of offered) {
     const found =
       /\b(?:[Cc]hang(?:e|ing)|[Ee]dit(?:ing)?|[Tt]ouch(?:ing)?)\s+the\s+declaring\s+script\b/.exec(offering);
@@ -232,10 +197,6 @@ export function testTheCureIsWrittenWhole(): void {
   }
 }
 
-/**
- * Every place that chooses a remedy for a class the editor cannot see leads with the scan, and says
- * the cache is rebuilt. Which remedy is first is read off where each name first appears.
- */
 export function testEveryRemedyLeadsWithTheScan(): void {
   const remedies = ['editor_rescan', 'editor_launch restart', 'project_import refresh_classes'] as const;
   const skill = skillFiles('0.0.0-test').get('SKILL.md') ?? '';
@@ -243,7 +204,6 @@ export function testEveryRemedyLeadsWithTheScan(): void {
   assert.ok(editing.length > 200, 'the Editing section is found and holds its paragraphs');
 
   const choosing: { where: string; text: string }[] = [
-    // The description names the scan alone, and the answer chooses between the remedies after it.
     {
       where: 'script_diagnostics description and answer',
       text: `${toolSpec('script_diagnostics')?.description ?? ''} ${toolSpec('script_diagnostics')?.answer ?? ''}`,
@@ -256,8 +216,6 @@ export function testEveryRemedyLeadsWithTheScan(): void {
       ),
     },
     { where: 'uncachedClassNote', text: uncachedClassNote(['Bell']) },
-    // Backticks off and whitespace folded, because the rendered skill wraps `editor_launch restart`
-    // across a line and a name split at a line break is the same name.
     { where: 'SKILL.md Editing', text: editing.replaceAll('`', '').replaceAll(/\s+/g, ' ') },
   ];
   for (const { where, text: choice } of choosing) {
@@ -273,13 +231,7 @@ export function testEveryRemedyLeadsWithTheScan(): void {
     );
   }
 
-  // What the scan does to the cache, as the skill tells it. The field is the positive. The absence
-  // beside it is the retracted claim, matched as a claim about who inherits what rather than as the
-  // sentence that carried it.
   assert.match(editing, /cacheRestored/, 'the Editing section names the field that says the cache came back');
-  // Every sentence about a fresh engine, CI run or clone and the short cache has to be the negated
-  // claim. The affirmative and the negation share every word but one, so the check reads the
-  // sentence for the negation rather than looking for the words the two have in common.
   const folded = editing.replaceAll(/\s+/g, ' ');
   const aboutInheriting = folded
     .split(/(?<=\.)\s/)
@@ -297,10 +249,6 @@ export function testEveryRemedyLeadsWithTheScan(): void {
   }
 }
 
-/**
- * The note for an editor reporting against an older copy names the call that rebuilds it and the
- * script to point it at. Held over the rendered note, since the sentence is assembled from parts.
- */
 export function testTheStaleNoteNamesTheCallThatRebuildsTheCopy(): void {
   const bell: Contradicted = {
     kind: 'method',
@@ -315,8 +263,6 @@ export function testTheStaleNoteNamesTheCallThatRebuildsTheCopy(): void {
   assert.match(alone, /methodsAdded and constantsAdded/, 'and the reading that says the rebuild happened');
   assert.match(alone, /editor_launch restart/, 'with the restart kept as the one that always worked');
   assert.match(alone, /depend on no other global class/, 'and no lever invented where there is none');
-  // The reload is offered without being credited with the clearing. The editor tier shows the
-  // analyser resolving a new method while the built copy lacks it, so they are two objects.
   assert.match(alone, /the analyser resolved a call to a newly added method/, 'the divergence is stated');
   assert.match(alone, /is not what clears these\. The scan is/, 'and the reload is not credited with it');
   assert.match(
@@ -324,22 +270,12 @@ export function testTheStaleNoteNamesTheCallThatRebuildsTheCopy(): void {
     /where this turns up/,
     'and the empty lever says why it is empty, since a leaf type is where the fault is easiest to make',
   );
-  // Every figure quoted is of the tool as it is now. An older timing answered the rescan before
-  // the scan had started, so its readings argued the opposite.
   assert.match(alone, /since the scan timing was fixed/, 'the readings are of the tool as it is now');
   assert.doesNotMatch(alone, /one of five/, 'and the count of the old timing is not quoted as the new');
   assert.doesNotMatch(alone, /measured here/, 'nor is anybody else’s reading claimed as this bench’s');
-  // The milliseconds are the scan's own waitedMs. A duration written beside a cure is read as the
-  // duration of the cure, and nobody timed the gap between the scan returning and the re-read, so
-  // the figures are held to the phrasing that says what they timed rather than to their absence.
   assert.match(alone, /the scan returning in 243ms and 275ms/, 'the timing says what it timed');
 
-  // The lever is a dependency of the stale type, never the stale type itself: sending a caller to
-  // edit the file the diagnostics are already wrong about is the retracted cure, and the one thing
-  // every one of these sentences has to keep out. See testTheCureIsWrittenWhole.
   const withLever = staleAnalysisNote([bell], ['Rope', 'Clapper']);
-  // "or" between the levers and "then" before the scan, because "changing Clapper, Rope and
-  // rescanning" read as three things to do, the last of them a file called rescanning.
   assert.match(
     withLever,
     /changing Clapper or Rope and then rescanning/,
@@ -353,8 +289,6 @@ export function testTheStaleNoteNamesTheCallThatRebuildsTheCopy(): void {
   );
   assert.match(pair, /some types/, 'more than one type reads as more than one');
   assert.match(pair, /those copies/, 'and the plural carries through the sentence');
-  // Given as the list reloadScript takes: named in a sentence, a refresh note's five scripts were
-  // sent as one string and looked up as one path.
   assert.match(
     pair,
     /editor_rescan with reloadScript set to \["res:\/\/bell\.gd","res:\/\/rope\.gd"\] recompiles those copies/,
@@ -369,23 +303,14 @@ export function testTheStaleNoteNamesTheCallThatRebuildsTheCopy(): void {
     'and that is what the argument takes, so the sentence above is checkable rather than a habit',
   );
 
-  // Two members missing from one class: two entries, one stale type, one script. This is the shape
-  // the second project reproduced first, and every plural in the note has to count what it is about
-  // rather than how many diagnostics arrived.
   const twoMembers = staleAnalysisNote([bell, { ...bell, member: 'toll' }], []);
   assert.match(twoMembers, /an older copy of a type/, 'one class is one type however many members');
   assert.match(twoMembers, /reloadScript set to res:\/\/bell\.gd recompiles that copy/, 'and one call');
 
-  // Nothing contradicted has nothing to say. The server only builds this when something is, so the
-  // empty answer is unreachable from there and reachable from anywhere else that calls the function.
   assert.equal(staleAnalysisNote([], []), '', 'an empty list gets no sentence rather than a hollow one');
   assert.equal(staleAnalysisNote([], ['Rope']), '', 'and a lever with nothing to apply it to is still none');
 }
 
-/**
- * The note for a class the cache has not got says which remedy starts an engine. The scan is offered
- * with its own limit, since a file another engine already imported reads as settled and is skipped.
- */
 export function testTheUncachedNoteSaysWhichRemedyStartsAnEngine(): void {
   const note = uncachedClassNote(['ProbeStale']);
   assert.match(note, /Try editor_rescan first/, 'the remedy that starts nothing comes first');
@@ -402,11 +327,6 @@ export function testTheUncachedNoteSaysWhichRemedyStartsAnEngine(): void {
   assert.equal(uncachedClassNote([]), '', 'nothing missing from the cache gets no sentence');
 }
 
-/**
- * A restart waits for the editor to say who it is, not merely to connect: the version, pid and ports
- * arrive with `godot_ready` after the socket. Held here, since the editor tier's headless editor
- * refuses to restart.
- */
 export function testARestartWaitsForTheEditorToSayWhoItIs(): void {
   const startedAt = Date.now() - 5_000;
   assert.equal(
@@ -426,8 +346,6 @@ export function testARestartWaitsForTheEditorToSayWhoItIs(): void {
   );
   assert.equal(silent.identifying, true, `it is arriving: ${JSON.stringify(silent)}`);
 
-  // The empty string is an addon with no version marker. Waiting for a non-empty version would hang
-  // on a hand-copied addon.
   socket.emit('message', Buffer.from(JSON.stringify(greeting(process.cwd(), { addon_version: '' }))));
   const greeted = bridge.getStatus();
   assert.equal(theEditorHasComeBack(greeted, startedAt), true, `the greeting is: ${JSON.stringify(greeted)}`);
@@ -435,10 +353,6 @@ export function testARestartWaitsForTheEditorToSayWhoItIs(): void {
   socket.emit('close', 1000, Buffer.from('done'));
 }
 
-/**
- * A version mismatch sends the reader at whichever half is behind. A mid-session upgrade leaves the
- * editor on the newer half, where a restart widens the gap.
- */
 export function testTheStaleHalfIsNamedCorrectly(): void {
   const ours = 'a'.repeat(64);
   const theirs = 'b'.repeat(64);
@@ -457,9 +371,6 @@ export function testTheStaleHalfIsNamedCorrectly(): void {
   assert.match(unversioned, /an addon with no version marker/, 'a hand-copied addon is named as one');
   assert.match(unversioned, /editor_launch restart/, 'and is restarted');
 
-  // Each of these names the addon once. A name ending in "addon" once went into a template that
-  // supplied "addon" itself, and the two met nineteen words apart, so a doubled-word check read it
-  // as clean and a disarm passed. Counting the noun is the thing that bites.
   for (const [what, said] of [
     ['a version', behind],
     ['no version', unversioned],
@@ -474,11 +385,6 @@ export function testTheStaleHalfIsNamedCorrectly(): void {
   }
 }
 
-/**
- * Whether an editor is stale is a question about the code it loaded, not the version number, which
- * moves on releases that change no addon file. The digest covers the two editor plugins only, since
- * a game loads the runtime addon from disk on each start.
- */
 export function testStalenessIsTheEditorCodeNotTheVersion(): void {
   const same = 'a'.repeat(64);
   const other = 'b'.repeat(64);
@@ -491,11 +397,8 @@ export function testStalenessIsTheEditorCodeNotTheVersion(): void {
   assert.match(rebuilt, /different build of the 1\.0\.12 addon/, rebuilt);
   assert.match(rebuilt, /editor_launch restart/, rebuilt);
   assert.equal(rebuilt.match(/\baddon\b/g)?.length, 1, `names the addon once: ${rebuilt}`);
-  // A copy with no digest marker greets with an empty one, which is not this server's code.
   assert.equal(staleAddon('', same), true, 'nor is a copy with no digest');
 
-  // What an install writes: the digest of the shipped editor code, the same one the server compares
-  // against, and the same from one install to the next.
   const source = mkdtempSync(join(tmpdir(), 'gdharness-digest-source-'));
   const projects = [0, 1, 2, 3].map(() => mkdtempSync(join(tmpdir(), 'gdharness-digest-')));
   try {
@@ -506,8 +409,6 @@ export function testStalenessIsTheEditorCodeNotTheVersion(): void {
     assert.equal(written, shippedEditorDigest(), 'which is the one the server holds');
     assert.equal(installedEditorDigest(projects[1] ?? ''), written, 'and every install writes the same one');
 
-    // A copy of the shipped addons with one byte changed in a runtime file, then one in the second
-    // editor plugin: the first is not the editor's code, the second is.
     cpSync('src/godot/addons', source, { recursive: true });
     const runtime = join(source, 'gdharness_runtime', 'runtime_autoload.gd');
     writeFileSync(runtime, `${readFileSync(runtime, 'utf8')}\n`);
@@ -531,11 +432,6 @@ export function testStalenessIsTheEditorCodeNotTheVersion(): void {
   }
 }
 
-/**
- * A server greeted by an editor on an older version and the shipped editor code calls it current.
- * The digest must arrive in the greeting and match this bundle's own copy of the addons. A greeting
- * with another digest is the positive.
- */
 export async function testAnEditorOnTheShippedCodeIsNotCalledStale(): Promise<void> {
   const statusFor = async (addonDigest: string, onDisk?: string): Promise<unknown> => {
     const project = mkdtempSync(join(tmpdir(), 'gdharness-digest-editor-'));
@@ -597,16 +493,11 @@ export async function testAnEditorOnTheShippedCodeIsNotCalledStale(): Promise<vo
     false,
     `the shipped code is current: ${JSON.stringify(current)}`,
   );
-  // And says why the older label is fine, since an older addonVersion beside this server's version
-  // was read as something to fix and an editor was restarted for nothing.
   assert.equal(
     get(current, 'editor', 'addonNote'),
     `The editor loaded the 0.0.1-behind addons, which are the same code this ${SERVER_VERSION} server ships, so nothing needs restarting. addonVersion is the version the editor loaded when it started.`,
     JSON.stringify(current),
   );
-  // #934: the other direction, an editor opened after the project's pin moved and before the
-  // harness reconnected. Its addonVersion is already the newer one and stays so across a restart,
-  // so the note names this server as the half that moves.
   assert.equal(
     sameCodeNote('99.0.0', SERVER_VERSION),
     `The editor loaded the 99.0.0 addons, which are the same code this ${SERVER_VERSION} server ships, so nothing needs restarting. This server is the older of the two, which a reconnect in your harness settles once the project pins 99.0.0.`,
@@ -615,8 +506,6 @@ export async function testAnEditorOnTheShippedCodeIsNotCalledStale(): Promise<vo
   const behind = await statusFor('0'.repeat(64));
   assert.equal(get(behind, 'editor', 'addonIsStale'), true, `other code is stale: ${JSON.stringify(behind)}`);
   assert.match(text(get(behind, 'editor', 'staleNote')), /editor_launch restart/, JSON.stringify(behind));
-  // What a restart would load decides the remedy. With the project's addons as old as the editor's,
-  // a restart loads them again, and the note sent callers round that loop.
   const oldOnDisk = await statusFor('0'.repeat(64), '0'.repeat(64));
   assert.match(
     text(get(oldOnDisk, 'editor', 'staleNote')),
@@ -639,17 +528,10 @@ export async function testAnEditorOnTheShippedCodeIsNotCalledStale(): Promise<vo
     undefined,
     `stale code is not called the same code: ${JSON.stringify(behind)}`,
   );
-  // The branches no greeting above reaches: a matching version has nothing to explain, and neither
-  // does a copy with no version marker, which says no version to explain.
   assert.equal(sameCodeNote(SERVER_VERSION, SERVER_VERSION), undefined);
   assert.equal(sameCodeNote('', SERVER_VERSION), undefined);
 }
 
-/**
- * A diagnostic the file contradicts is read out of the message and checked, not passed on. Adding a
- * method to a `class_name` leaves the language server on the type it analysed at startup. Both
- * directions are asserted, since a genuine finding named as contradicted is worse than silence.
- */
 export function testADiagnosticTheFileContradictsIsNamed(): void {
   const present = missingMemberIn(
     'The method "is_finished()" is not present on the inferred type "Game" (but may be present on a subtype).',
@@ -664,8 +546,6 @@ export function testADiagnosticTheFileContradictsIsNamed(): void {
     member: 'score',
     type: 'Game',
   });
-  // Every other diagnostic goes through untouched, including the one that names a method and is
-  // about something else entirely.
   assert.equal(missingMemberIn('The identifier "foo" is not declared in the current scope.'), null);
   assert.equal(missingMemberIn('Function "is_finished()" has no return value.'), null);
 
@@ -694,9 +574,6 @@ export function testADiagnosticTheFileContradictsIsNamed(): void {
   assert.equal(declaresMember(game, { kind: 'property', member: 'score', type: 'Game' }), true, 'var too');
   assert.equal(declaresMember(game, { kind: 'property', member: 'ROUNDS', type: 'Game' }), true, 'const too');
 
-  // Everything an instance answers by name, which Godot denies as a missing property on an inferred
-  // type (measured on 4.7.2 for a signal read through a typed variable): a variable under any
-  // annotation, one on the line above, a signal, an enum, and a function read as a Callable.
   const annotated = [
     'class_name Hall',
     'extends Node',
@@ -732,15 +609,11 @@ export function testADiagnosticTheFileContradictsIsNamed(): void {
     'and the class itself is not taken to answer an instance function',
   );
 
-  // The direction that must not be got wrong: a member the file does not declare stays unclaimed,
-  // because calling a real finding stale is worse than saying nothing about it.
   assert.equal(
     declaresMember(game, { kind: 'method', member: 'is_started', type: 'Game' }),
     false,
     'a method that is genuinely absent is not reported as contradicted by the file',
   );
-  // And a name that merely occurs in the file is not a declaration of it. `is_finished` appears in
-  // the call inside the body above; `ROUNDS` appears there too.
   assert.equal(
     declaresMember('func other() -> void:\n\tis_finished()\n', present),
     false,
@@ -752,9 +625,6 @@ export function testADiagnosticTheFileContradictsIsNamed(): void {
     'Game.new() in a body is a call, not a declaration',
   );
 
-  // The whole decision, which is otherwise only reachable through a running editor: the cache
-  // lookup, the one read per script however many diagnostics name it, and the three ways a message
-  // is passed over rather than claimed.
   const classes = new Map([
     ['Game', 'res://scripts/game.gd'],
     ['Unreadable', 'res://scripts/gone.gd'],
@@ -792,10 +662,6 @@ export function testADiagnosticTheFileContradictsIsNamed(): void {
   );
 }
 
-/**
- * An enum member or a constant the diagnostics deny and the file declares is named too, with the
- * reload as the remedy. A value only in a comment or another enum is no declaration.
- */
 export function testAStaleEnumMemberIsNamed(): void {
   assert.deepEqual(
     missingMemberIn('Cannot find member "NEVER" in base "Peal.Kind".'),
@@ -807,8 +673,6 @@ export function testAStaleEnumMemberIsNamed(): void {
     { kind: 'member', member: 'NOWHERE', type: 'Peal' },
     'and a name on the class itself as a member of the class',
   );
-  // Godot names an inner class's enum `Peal::Inner.Kind`, measured on 4.7.2, and what an inner
-  // class declares is not looked for, so neither that nor a longer dotted base is read.
   assert.equal(missingMemberIn('Cannot find member "LOW" in base "Peal::Tower.Pitch".'), null);
   assert.equal(missingMemberIn('Cannot find member "LOW" in base "Peal.Tower.Pitch".'), null);
 
@@ -867,13 +731,9 @@ export function testAStaleEnumMemberIsNamed(): void {
     assert.equal(declaresMember(token, classMember(member)), true, `${member} is answered by the class`);
   }
   for (const member of ['MISSING_IN_A_BODY', 'strongest_ever', 'CALM', 'SMALL', 'spent']) {
-    // CALM and SMALL are values of named enums, which the class does not answer by their own names,
-    // and spent is a signal, which the class is not asked for: Godot denies `Token.spent`, rightly.
     assert.equal(declaresMember(token, classMember(member)), false, `${member} is not declared on the class`);
   }
 
-  // Godot 4.7.2 answers correctly about these current files, so none may be called stale: members
-  // read off the class, and constants, functions and enums declared only in an inner class.
   const peal = [
     'class_name Peal',
     'extends RefCounted',
@@ -910,7 +770,6 @@ export function testAStaleEnumMemberIsNamed(): void {
   ] as const) {
     assert.equal(declaresMember(peal, missing), false, `${what} is not declared by Peal`);
   }
-  // The positives beside them: the same file's own top-level members still count.
   assert.equal(
     declaresMember(peal, onPeal('enum member', 'Z', 'Kind')),
     true,
@@ -954,7 +813,6 @@ export function testAStaleEnumMemberIsNamed(): void {
     'the two the file disproves, and not the member it lacks, the class the cache lacks or the follow-on',
   );
 
-  // The remedy the one reproduction measured, led with, and the scan not sent ahead of it.
   const alone = staleAnalysisNote(contradicted, []);
   assert.match(
     alone,
@@ -977,7 +835,6 @@ export function testAStaleEnumMemberIsNamed(): void {
     'the scan-first advice is for methods and properties',
   );
 
-  // Beside a stale method, each gets its own remedy and says which members it is for.
   const bell: Contradicted = { kind: 'method', member: 'silence', type: 'Bell', declaredIn: 'res://bell.gd' };
   const [probe] = contradicted;
   assert.ok(probe !== undefined);
@@ -1016,11 +873,6 @@ export function testAStaleEnumMemberIsNamed(): void {
   );
 }
 
-/**
- * A static function the diagnostics deny and the file declares is named once, as called on the
- * class. Where the unsafe method access warning is an error the same call is also denied as a method
- * of the inferred type, and the two are one member. Both orders are asserted.
- */
 export function testAStaleStaticFunctionIsNamed(): void {
   const staticDenial = 'Static function "first()" not found in base "Parts".';
   const methodDenial =
@@ -1080,9 +932,6 @@ export function testAStaleStaticFunctionIsNamed(): void {
     [{ kind: 'method', member: 'first', type: 'Parts', declaredIn: 'res://parts.gd' }],
     'and the method denial alone is still named as it was',
   );
-  // A call on the class whose file declares the function without `static`: Godot's fresh answer is
-  // "Cannot call non-static function", so the code is wrong. The static reading, refuted by the
-  // file, still decides for that call, and the method reading a plain func satisfies does not claim it.
   const closingOnTheClass = [
     'Static function "closing()" not found in base "Parts".',
     'The method "closing()" is not present on the inferred type "Parts" (but may be present on a subtype). (Warning treated as error.)',
@@ -1107,11 +956,6 @@ export function testAStaleStaticFunctionIsNamed(): void {
   );
 }
 
-/**
- * A reload that did not compile says whether the held copy survived and what it lost. Renders the
- * branches the editor tier cannot reach. Only a copy compiled again is said to be as it was, since a
- * failed compile leaves it unusable while its member lists read as before.
- */
 export function testAFailedReloadSaysWhatItKept(): void {
   const reloaded: FailedReload = {
     script: 'res://lib/shape.gd',
@@ -1131,8 +975,6 @@ export function testAFailedReloadSaysWhatItKept(): void {
     /^res:\/\/lib\/shape\.gd did not compile: Godot answered error 43, Parse error\./,
     gutted,
   );
-  // A copy that changed is not also said to have had nothing reloaded, which the note once opened
-  // with before saying the copy had changed.
   assert.doesNotMatch(gutted, /[Nn]othing was reloaded/, 'a changed copy is not said to be untouched');
   assert.match(
     gutted,
@@ -1154,7 +996,6 @@ export function testAFailedReloadSaysWhatItKept(): void {
     'res://lib/shape.gd did not compile: Godot answered error 43. The copy the editor holds was compiled again from the text it was built from, which puts it back as it was, with the members it held before, which listMembers lists. script_diagnostics on it gives the errors.',
     'an intact copy, no class to name and no name for the error, each said as nothing more than it is',
   );
-  // A member the copy gained is still a change, however unlikely: the claim is sameness.
   assert.match(
     failedReloadNote({
       ...reloaded,
@@ -1165,7 +1006,6 @@ export function testAFailedReloadSaysWhatItKept(): void {
     'a copy that changed without losing anything is not called unchanged',
   );
 
-  // The same members either side and still not as it was: the old text would not compile either.
   const same = { ...reloaded, heldAfter: reloaded.heldBefore, constantsAfter: reloaded.constantsBefore };
   const stuck = failedReloadNote({ ...same, restored: false, restoredAs: 'Parse error' });
   assert.match(
@@ -1176,11 +1016,6 @@ export function testAFailedReloadSaysWhatItKept(): void {
   assert.doesNotMatch(stuck, /as it was/, `a copy not compiled again is not said to be as it was: ${stuck}`);
 }
 
-/**
- * What a stale type depends on is the lever: a held copy is refreshed when one of its dependencies
- * changes, not itself. Read by name against the class list, so a name in a comment can match. That
- * costs one wasted touch, where a miss costs a restart.
- */
 export function testWhatAStaleTypeDependsOnIsNamed(): void {
   const known = new Map([
     ['Clapper', 'res://clapper.gd'],
@@ -1210,8 +1045,6 @@ export function testWhatAStaleTypeDependsOnIsNamed(): void {
     [],
     'a script naming no global class has no lever, which is the case that must not invent one',
   );
-  // Node, RefCounted and the rest are engine types and not in the project's list, so they are not
-  // offered as something to touch. Only a file somebody could edit is worth naming.
   assert.deepEqual(
     classesNamedIn('extends Node\n\nvar timer: Timer = Timer.new()\n', known),
     [],
@@ -1219,18 +1052,11 @@ export function testWhatAStaleTypeDependsOnIsNamed(): void {
   );
 }
 
-/**
- * A class the editor still holds after its script is gone. A rebuild reports it `removed`, then the
- * editor writes its own list back and the entry returns, so the next engine dies on "File not found".
- * A rescan does not drop it. Both directions are asserted, each the other's control.
- */
 export function testAClassTheEditorHoldsAfterItsScriptIsGoneIsNamed(): void {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-held-'));
   try {
     writeFileSync(join(project, 'kept.gd'), 'class_name Kept\nextends Node\n');
     writeFileSync(join(project, 'plain.gd'), 'extends Node\n');
-    // `@abstract class_name X` shares one line. A scanner anchored on `class_name` alone reads it as
-    // no declaration. The engine-side scanner strips annotations first.
     writeFileSync(join(project, 'assert.gd'), '@abstract class_name GdUnitAssert\nextends RefCounted\n');
     writeFileSync(join(project, 'stage.gd'), '@tool @abstract class_name IGdUnitExecutionStage\n');
     writeFileSync(join(project, 'iconed.gd'), '@icon("res://icon.svg") class_name Iconed\nextends Node\n');
@@ -1268,11 +1094,6 @@ export function testAClassTheEditorHoldsAfterItsScriptIsGoneIsNamed(): void {
   }
 }
 
-/**
- * A class the editor cannot resolve is separated from one the cache has not got, since the remedies
- * differ. New classes come back as "Could not find base class" with no inferred type in the message.
- * Asserted as two groups, so the caller need not work out which remedy they need.
- */
 export function testAClassTheEditorHasNotLoadedIsToldApartFromOneTheCacheLacks(): void {
   for (const message of [
     'Could not find base class "ClosingLine".',
@@ -1319,9 +1140,6 @@ export function testAClassTheEditorHasNotLoadedIsToldApartFromOneTheCacheLacks()
     'each declared class once, with the cache answer that picks the remedy',
   );
 
-  // The direction that must not be got wrong. An identifier the project does not declare is an
-  // ordinary undeclared name, and claiming it is a loading problem would send a caller to restart
-  // the editor over their own typo.
   assert.equal(
     found.some((type) => type.type === 'some_local'),
     false,

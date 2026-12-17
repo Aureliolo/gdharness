@@ -6,11 +6,6 @@ import { callSitesOf, Lines, shapeOf as scriptShapeOf } from '../../src/gdscript
 import { framedCommand } from '../../src/godot-variant.js';
 import { delay } from '../support/regression/waiting.js';
 
-/**
- * The debugger names the errors its own calls made the engine print: a pause reaching a game already
- * held, at any time, and an Expression error only while it evaluates, since the game's own
- * expressions raise the same one.
- */
 export async function testTheDebuggerNamesTheErrorsItsCallsRaise(): Promise<void> {
   const told: string[][] = [];
   let accepted: () => void = () => undefined;
@@ -53,10 +48,6 @@ export async function testTheDebuggerNamesTheErrorsItsCallsRaise(): Promise<void
   }
 }
 
-/**
- * An error the runtime addon's read of a `property` path made the engine report is the read's, in
- * whichever order its line and the game's mark of it reach the transcript.
- */
 export function testAPathReadsErrorIsNotTheGames(): void {
   const raised = "Invalid access to property or key 'gone' on a base object of type 'Node'.";
   const printed = [`SCRIPT ERROR: ${raised}`, '   at: get (core/variant/variant.cpp:1)'];
@@ -76,10 +67,6 @@ export function testAPathReadsErrorIsNotTheGames(): void {
   }
 }
 
-/**
- * A caller that has already read a script hands its regions over, and the call sites are taken from
- * those rather than from a second reading: with none blanked, a call in a comment counts.
- */
 export function testCallSitesUseTheReadTheyAreHanded(): void {
   const source = 'func a() -> void:\n\tb()\n\t# b()\n\n\nfunc b() -> void:\n\tpass\n';
   const lines = (found: { line: number }[]): number[] => found.map((one) => one.line);
@@ -88,10 +75,6 @@ export function testCallSitesUseTheReadTheyAreHanded(): void {
   assert.ok(lines(callSitesOf(source, 'b', false, {}, handed)).includes(3), 'the handed regions are used');
 }
 
-/**
- * An error the debugger's own call raised is the caller's, in whichever order its line and the
- * keeper's mark of it reach the transcript, and the game's own failing expression stays its error.
- */
 export function testAnEvaluatesErrorIsNotTheGames(): void {
   const raised = "Invalid named index 'gone' for base type Object";
   const printed = [
@@ -107,7 +90,6 @@ export function testAnEvaluatesErrorIsNotTheGames(): void {
     ALREADY_HELD,
     'core/debugger/remote_debugger.cpp',
   ).trimEnd();
-  // An evaluate loads every global class first, and one that does not parse prints its errors then.
   const unparsed = 'Parse Error: Identifier "undefined_name" not declared in the current scope.';
   const loaded = [
     `SCRIPT ERROR: ${unparsed}`,
@@ -133,7 +115,6 @@ export function testAnEvaluatesErrorIsNotTheGames(): void {
     );
     assert.equal(log.count('error'), 0, order);
   }
-  // A line that only looks like a mark, naming no such call, is what the game printed.
   const lookalike = new GameLog();
   lookalike.append('transcript', `gdharness: runtime_invoke raised from x.cpp: ${raised}\n`);
   assert.deepEqual(
@@ -141,8 +122,6 @@ export function testAnEvaluatesErrorIsNotTheGames(): void {
     [['info', `gdharness: runtime_invoke raised from x.cpp: ${raised}`]],
   );
 
-  // The game's own expression, failing the same way with no mark, and a mark for one whose line
-  // never names the Expression class, leave both errors standing.
   const own = new GameLog();
   own.append(
     'transcript',
@@ -161,11 +140,6 @@ export function testAnEvaluatesErrorIsNotTheGames(): void {
   assert.equal(unmarked.count('error'), 1, 'an expression the game itself ran is its error');
 }
 
-/**
- * An error whose message runs over several lines keeps them, its `at:` line and its backtrace as one
- * entry, however the text is cut, whatever ends its lines and whichever stream carries it. The
- * lines after the headline are unindented, so only the `at:` line after them says they belong to it.
- */
 export function testAnErrorOfSeveralLinesIsOneEntry(): void {
   const where = [
     '   at: push_error (core/variant/variant_utility.cpp:1024)',
@@ -218,7 +192,6 @@ export function testAnErrorOfSeveralLinesIsOneEntry(): void {
       }
     }
   }
-  // The last line of the text, with no line ending after it, or only the carriage return of one.
   for (const tail of ['', '\r']) {
     const ended = new GameLog();
     ended.append('stderr', `ERROR: boom${tail}`);
@@ -229,7 +202,6 @@ export function testAnErrorOfSeveralLinesIsOneEntry(): void {
       `a headline that ends the text with ${JSON.stringify(tail)}`,
     );
   }
-  // A clear-screen sequence on the line is not part of the headline.
   const screen = new GameLog();
   screen.append(
     'stdout',
@@ -239,7 +211,6 @@ export function testAnErrorOfSeveralLinesIsOneEntry(): void {
     screen.all.map((entry) => [entry.severity, entry.text, entry.detail]),
     [['error', 'boom', ['at: f (res://a.gd:1)']]],
   );
-  // A line after a message that no `at:` follows is a print of its own, and stdout never joins one.
   const alone = new GameLog();
   alone.append('stderr', 'ERROR: first\nplain print\n');
   alone.append('stdout', 'ERROR: game text\nits next print\n   at: indented print\n');
@@ -256,10 +227,6 @@ export function testAnErrorOfSeveralLinesIsOneEntry(): void {
   );
 }
 
-/**
- * A call's mark takes an error only when the error's own `at:` line names the file the mark names,
- * wherever the mark lands among the lines and however many lines the message has.
- */
 export function testAMarkTakesOnlyTheErrorOfItsFile(): void {
   const mine = raisedMark(
     'debug_state evaluate',

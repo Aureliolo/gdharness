@@ -49,10 +49,6 @@ export function lockIsHeld(path: string): boolean {
 
 let memoryEngineBuilt: string | null = null;
 
-/**
- * A program a server accepts as an engine that holds memory on request (test/support/memory-engine.ts).
- * Compiled once per run.
- */
 export function memoryEngine(): string {
   if (memoryEngineBuilt !== null) {
     return memoryEngineBuilt;
@@ -69,7 +65,7 @@ export function memoryEngine(): string {
     try {
       rmSync(directory, { recursive: true, force: true });
     } catch {
-      // A stand-in still running holds its file, so the folder is left for the temp sweep.
+      // A running stand-in holds its file, so the folder is left to the temp sweep.
     }
   });
   memoryEngineBuilt = program;

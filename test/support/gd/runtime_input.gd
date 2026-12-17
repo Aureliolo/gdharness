@@ -1,7 +1,4 @@
 extends SceneTree
-## The runtime's input injection, driven as the socket drives it and asserted on what the engine
-## does with the event. All on a host inside the tree, since a press and release are a frame
-## apart, and `_initialize` is too early: the root is not inside the tree there.
 
 const GdhInputCommands = preload("res://addons/gdharness_runtime/runtime_input.gd")
 const GdhTyping = preload("res://addons/gdharness_runtime/runtime_typing.gd")
@@ -20,7 +17,6 @@ func _process(_delta: float) -> bool:
 	if _begun:
 		return false
 	_begun = true
-	# Through a Callable, because this frame's `_process` cannot wait on a coroutine.
 	_everything.call_deferred()
 	return false
 
@@ -58,8 +54,6 @@ func _fail(message: String) -> void:
 	failures.append(message)
 
 
-## An action bound the way a rebinding screen stores one: by physical key or label, with no
-## keycode. A real keyboard event carries all three and matches either.
 func _bind(action: String, physical: Key, label: Key) -> void:
 	InputMap.add_action(action)
 	var event: InputEventKey = InputEventKey.new()
@@ -119,7 +113,6 @@ func _check_keys(input: GdhInputCommands) -> void:
 	if _pressed("fixture_physical"):
 		_fail("releasing the key should release the action")
 
-	# The default: key down then up, so the bound action is not left held for the session.
 	var whole: Dictionary = await input.inject_key({ "keycode": "C" })
 	if not GdhRead.as_bool(whole.get("whole", false)):
 		_fail("a key with no `pressed` should be the whole press: %s" % JSON.stringify(whole))
@@ -165,13 +158,11 @@ func _check_mouse(input: GdhInputCommands) -> void:
 	if GdhMouse.button_of(2) != MOUSE_BUTTON_RIGHT:
 		_fail("a numeric button is taken as it is")
 
-	# An unrecognised spelling used to come back as the left button.
 	var unknown: Dictionary = await input.inject_mouse_click(
 		{ "x": 1, "y": 1, "button": "scroll_up" }
 	)
 	if unknown.get("type", "") != "error":
 		_fail("a button name that is not one should be refused: %s" % JSON.stringify(unknown))
-	# 0 is MOUSE_BUTTON_NONE, which no event carries, and nothing is past the two extra buttons.
 	for number: int in [0, 10, -3]:
 		var none: Dictionary = await input.inject_mouse_click({ "x": 1, "y": 1, "button": number })
 		if none.get("type", "") != "error":
@@ -183,9 +174,6 @@ func _check_mouse(input: GdhInputCommands) -> void:
 			)
 
 
-## A wheel step is a press and a release together, as a mouse sends one. A lone wheel press leaves
-## the viewport's mouse focus on that control, so later clicks go to it. Asserted on what the two
-## controls were handed, since a lone press echoes like a whole step.
 func _check_a_wheel_step(input: GdhInputCommands) -> void:
 	var taker: Counter = Counter.new()
 	taker.position = Vector2(0, 0)
@@ -233,8 +221,6 @@ func _check_a_wheel_step(input: GdhInputCommands) -> void:
 	other.queue_free()
 
 
-## A mouse_click with no `pressed` is the whole click, which a control acting on release needs.
-## The held press and its release show the halves still come apart when asked for.
 func _check_a_whole_click(input: GdhInputCommands) -> void:
 	var button: Button = _small_button(root, "Go", Vector2(4, 4))
 	var link: RichTextLabel = RichTextLabel.new()
@@ -285,13 +271,10 @@ func _check_a_whole_click(input: GdhInputCommands) -> void:
 	link.queue_free()
 
 
-## What a field ends up holding is the only thing that says a key typed anything. LineEdit inserts
-## `unicode` and consults nothing else, so an event with keycode and label can still type nothing.
 func _check_typing(input: GdhTyping) -> void:
 	var field: LineEdit = LineEdit.new()
 	root.add_child(field)
 	field.grab_focus()
-	# The keys the constructor injected are still queued in Input, so they are spent first.
 	Input.flush_buffered_events()
 	field.clear()
 	_field = field
@@ -304,14 +287,11 @@ func _check_typing(input: GdhTyping) -> void:
 	if str(typed.get("into", "")) != str(field.get_path()):
 		_fail("typing should say what it landed in: %s" % JSON.stringify(typed))
 
-	# Read off the field, not echoed from the request: a spin box reading 2.1 typed "0.3" and
-	# parsed itself back to 2.1.
 	if str(typed.get("holds", "")) != "Ash & Marek, 12!":
 		_fail("typing should say what the field holds: %s" % JSON.stringify(typed))
 	if GdhRead.as_bool(typed.get("replaced", true), true):
 		_fail("and should not claim to have replaced anything: %s" % JSON.stringify(typed))
 
-	# Typing lands at the caret, so whatever the field already said stayed.
 	var over: Dictionary = input.inject_text({ "text": "8", "replace": true })
 	if field.text != "8":
 		_fail("replace should write over what the field said: %s" % field.text)
@@ -326,7 +306,6 @@ func _check_typing(input: GdhTyping) -> void:
 	_check_emptying_and_a_secret_field(input, field)
 
 
-## Emptying a field types no characters. Refused as a missing argument.
 func _check_emptying_and_a_secret_field(input: GdhTyping, field: LineEdit) -> void:
 	var cleared: Dictionary = input.inject_text({ "text": "", "replace": true })
 	if field.text != "":
@@ -338,7 +317,6 @@ func _check_emptying_and_a_secret_field(input: GdhTyping, field: LineEdit) -> vo
 	if empty.get("type", "") != "error":
 		_fail("typing nothing over nothing should still be refused: %s" % JSON.stringify(empty))
 
-	# A password field answers with its mask, never the password.
 	field.secret = true
 	field.text = "hunter"
 	field.caret_column = field.text.length()
@@ -365,13 +343,10 @@ func _type_with_keys(input: GdhInputCommands) -> void:
 		)
 
 
-## The submission comes last: a LineEdit stops editing when submitted, so later typing lands
-## nowhere.
 func _check_what_the_keys_typed() -> void:
 	if _field.text != "kK":
 		_fail("a key should carry the character it prints, shifted or not: %s" % _field.text)
 
-	# Enter is a key, so the field takes it as submission and gains no line break.
 	var submitted: Array[String] = []
 	Checked.done(
 		_field.text_submitted.connect(func(said: String) -> void: submitted.append(said)) as Error,
@@ -387,8 +362,6 @@ func _check_what_the_keys_typed() -> void:
 	if _field.text != "kK":
 		_fail("and should leave the text alone: %s" % _field.text)
 
-	# The field keeps the focus and stops being edited, so the next typing reaches nothing. It is
-	# refused with what to do about it.
 	var shut: Dictionary = _typing.inject_text({ "text": "more" })
 	if shut.get("type", "") != "error":
 		_fail("typing into a field that is not being edited is refused: %s" % JSON.stringify(shut))
@@ -412,8 +385,6 @@ func _check_actions(input: GdhInputCommands) -> void:
 	if _pressed("fixture_physical"):
 		_fail("an injected release should read as released")
 
-	# The default leaves no action held, since a press that never ends is a stuck input. Counted,
-	# not sampled, so a press never sent fails.
 	var watcher: Watcher = Watcher.new()
 	watcher.action = "fixture_physical"
 	root.add_child(watcher)
@@ -434,10 +405,6 @@ func _check_actions(input: GdhInputCommands) -> void:
 	watcher.queue_free()
 
 
-## How a dialog is answered, which is not by the action that looks like it.
-##
-## Godot's [AcceptDialog] reads the Escape key itself and never asks the [InputMap], so
-## `ui_cancel` lands and leaves the question standing.
 func _check_a_dialog(input: GdhInputCommands) -> void:
 	var asking: AcceptDialog = AcceptDialog.new()
 	root.add_child(asking)
@@ -569,9 +536,6 @@ func _check_a_click_by_words(input: GdhInputCommands) -> void:
 	await root.get_tree().process_frame
 
 
-## Several controls saying a word, ranked as a person picks one: a button over text, the whole of
-## what a control says over a part, and nothing covered. A dropdown click near the bottom must
-## leave its menu open, since the release used to choose the item under the pointer.
 func _check_a_click_opening_a_menu_over_itself(input: GdhInputCommands) -> void:
 	var dropdown: OptionButton = OptionButton.new()
 	dropdown.position = Vector2(2, 30)
@@ -662,8 +626,6 @@ func _check_a_click_opening_a_menu_over_itself(input: GdhInputCommands) -> void:
 	frame.queue_free()
 	await root.get_tree().process_frame
 
-	# Shrunk: the SubViewport is half the container's size and drawn at twice its own, so the
-	# point reads at twice its coordinates on screen.
 	var halved: SubViewportContainer = SubViewportContainer.new()
 	halved.stretch = true
 	halved.stretch_shrink = 2
@@ -688,8 +650,6 @@ func _check_a_click_opening_a_menu_over_itself(input: GdhInputCommands) -> void:
 
 
 func _check_a_click_by_words_ranked(input: GdhInputCommands) -> void:
-	# A button in the default theme grows to about 31 pixels tall whatever size it is given, so
-	# the centres sit under or below the page as stated.
 	var shop: Control = Control.new()
 	shop.size = Vector2(64, 64)
 	root.add_child(shop)
@@ -784,7 +744,6 @@ func _check_a_click_on_a_card_or_a_moved_cover(input: GdhInputCommands) -> void:
 	shade.queue_free()
 	await root.get_tree().process_frame
 
-	# A cover away from the origin and scaled covers the button only where it is drawn.
 	var aside: Button = _small_button(root, "Aside", Vector2(34, 2))
 	var side: Panel = Panel.new()
 	side.position = Vector2(32, 0)
@@ -811,8 +770,6 @@ func _check_a_click_on_a_card_or_a_moved_cover(input: GdhInputCommands) -> void:
 	await _check_a_click_scrolled_into_view_or_covered(input)
 
 
-## A button scrolled out of its container sits under what is drawn below it, and the click scrolls
-## it into view before pressing, so it is not covered.
 func _check_a_click_scrolled_into_view_or_covered(input: GdhInputCommands) -> void:
 	var scroll: ScrollContainer = ScrollContainer.new()
 	scroll.size = Vector2(64, 32)
@@ -837,8 +794,6 @@ func _check_a_click_scrolled_into_view_or_covered(input: GdhInputCommands) -> vo
 			)
 		)
 
-	# The same container under a page drawn over all of it: the button in view is covered, and so
-	# is the one below the fold, since the scroll brings it under the page too.
 	var near: Button = _small_button(column, "Far", Vector2.ZERO)
 	column.move_child(near, 0)
 	var over_all: Panel = Panel.new()
@@ -869,8 +824,6 @@ func _check_a_click_scrolled_into_view_or_covered(input: GdhInputCommands) -> vo
 	footer.queue_free()
 	await root.get_tree().process_frame
 
-	# Above the view, with a list scrolled to its end: what sits at the top edge is drawn over the
-	# place the button will be scrolled to, and moves away when it is.
 	var tray: ScrollContainer = ScrollContainer.new()
 	tray.size = Vector2(64, 32)
 	root.add_child(tray)

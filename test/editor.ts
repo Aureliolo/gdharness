@@ -1,10 +1,4 @@
 #!/usr/bin/env node
-/**
- * Drives the editor tools against a real headless editor, reading each result back from the file
- * the engine wrote rather than from the answer. The editor gets its own user directory, language
- * server port and debug adapter port, so a run cannot touch the machine's editor settings or an
- * open editor's ports.
- */
 
 import assert from 'node:assert/strict';
 import {
@@ -50,12 +44,9 @@ import { reservePort, ServerProcess } from './support/server.js';
 import { sweep } from './support/sweep.js';
 import { NO_STACKS, sampleThread } from './support/thread-samples.js';
 
-/** Long enough for a cold editor to finish its first filesystem scan on a slow runner. */
 const CONNECT_TIMEOUT_MS = 120_000;
-/** Past the longest a tool waits on its own, so the tool's answer is what a case fails on. */
 const TOOL_TIMEOUT_MS = 120_000;
 const LSP_READY_TIMEOUT_MS = 90_000;
-/** A played game is a second engine starting on a busy runner. */
 const GAME_STOP_TIMEOUT_MS = 90_000;
 const RUNTIME_BOOT_MS = 30_000;
 const SERVER_ACCOUNT_CHARS = 8_000;
@@ -73,25 +64,16 @@ function withTheAccountOf(server: ServerProcess, failure: unknown): Error {
 const SCENE = 'res://fixture.tscn';
 
 const FIXTURE_ACTION = 'fixture_action';
-/** Godot's KEY_SPACE. */
 const SPACE_KEYCODE = 32;
 
-/** What every editor on a machine would hold its debugger on, which is why none may. */
 const SHARED_DEBUGGER_PORT = 6007;
 
-/**
- * Runs until stopped: a game that ends at once can drop its debugger connection before its console
- * output arrives, and the runtime cases need it to answer.
- */
 const MAIN_GD = [
   'extends Node',
   '',
   'signal ticked(at: int)',
   '',
-  // Reached from the main scene's script so the editor holds an analysed copy of Ringer and Bell. A
-  // class only in the cache is parsed fresh on every request and never goes stale.
   'var ringer: Ringer = Ringer.new()',
-  // The same for Peal, so the editor holds a built copy of the type whose enum a case extends.
   'var peal: Peal.Kind = Peal.Kind.SHORT',
   'var pealer: Peal = Peal.new()',
   '',
@@ -217,14 +199,11 @@ const MAIN_GD = [
   '\treturn n * 2',
   '',
   '',
-  // A runtime error, not a parse error, so the project still opens. Called through a missing Node
-  // because a Variant call is a parse error with unsafe-call warnings at error level.
   'func break_on_purpose() -> void:',
   '\tvar nobody: Node = get_node_or_null("NoSuchNode")',
   '\tstash = nobody.get_index()',
   '',
   '',
-  // The game quitting by itself, which a stop from the editor is not: the editor kills its game.
   'func leave() -> void:',
   '\tget_tree().quit()',
   '',
@@ -264,7 +243,6 @@ const TOWER_GD = [
   '',
 ];
 
-/** Found in the script so the line number is not written twice. */
 const BREAK_LINE = MAIN_GD.findIndex((line) => line.includes('print(')) + 1;
 
 interface Editor {
@@ -274,23 +252,13 @@ interface Editor {
     name: string,
     args: Record<string, unknown>,
   ) => Promise<{ ok: boolean; text: string; answer: unknown }>;
-  /**
-   * The tool's own wait for the runtime is five seconds. A loaded runner can boot slower and the
-   * tool then answers `mayYetAnnounce`, so cases go through this budget.
-   */
   play: (args?: Record<string, unknown>) => Promise<unknown>;
   project: string;
-  /** Everything the editor has printed, which editor_output cannot read. */
   printed: () => string;
   godotPath: string;
   lspPort: number;
   dapPort: number;
-  /**
-   * For the one case that ends the server while the editor plays on. Nothing else should use it:
-   * ending it ends the session every later case shares.
-   */
   server: ServerProcess;
-  /** For the one case that starts a replacement server on the same ports and runtime directory. */
   serverEnv: Record<string, string>;
 }
 
@@ -311,10 +279,6 @@ function resolveGodotPath(): string | null {
   );
 }
 
-/**
- * A plugin standing in for a person at the editor: holding a loaded scene, an open tab or unsaved
- * edits, which no tool does. A case writes a request and reads the answer back.
- */
 const HOOKS_GD = [
   '@tool',
   'extends EditorPlugin',
@@ -371,14 +335,11 @@ const HOOKS_GD = [
   '\t\t\treturn {"playing": EditorInterface.is_playing_scene()}',
   '\t\t"playing":',
   '\t\t\treturn {"playing": EditorInterface.is_playing_scene()}',
-  // The addon stopping the play and somebody else starting one in the same frame, which no frame of
-  // the addon looks between.
   '\t\t"stop_then_play":',
   '\t\t\tvar tools: Node = EditorInterface.get_base_control().get_tree().root.find_child("PlayTools", true, false)',
   '\t\t\tvar stopped: Variant = tools.call("stop_playing", {}) if tools != null else null',
   '\t\t\tvar before: Dictionary = tools.call("playing_status", {}) if tools != null else {}',
   '\t\t\tEditorInterface.play_main_scene()',
-  // Asked in the same frame as the play, before the addon has had a frame to look.
   '\t\t\tvar after: Dictionary = tools.call("playing_status", {}) if tools != null else {}',
   '\t\t\treturn {"playing": EditorInterface.is_playing_scene(), "stopped": stopped != null, "playBefore": before.get("play"), "playAfter": after.get("play")}',
   '\t\t"profile_held":',
@@ -425,7 +386,6 @@ const HOOKS_GD = [
   '\t\t"scan_gate":',
   '\t\t\tvar filesystem: EditorFileSystem = EditorInterface.get_resource_filesystem()',
   '\t\t\tvar scene_file: GDScript = load("res://addons/gdharness_editor/scene_file.gd")',
-  // Found before the scan starts: the search walks the whole editor, which outlasts a small scan.
   '\t\t\tvar plugin: Node = EditorInterface.get_base_control().get_tree().root.find_child("GdharnessBridgeClient", true, false).get_parent()',
   '\t\t\tvar idle: bool = not filesystem.is_scanning() and not filesystem.is_importing()',
   '\t\t\tvar _asked: Variant = scene_file.call("scan_later")',
@@ -448,10 +408,8 @@ const HOOKS_GD = [
   '\t\t\t\t"createResource": create_resource,',
   '\t\t\t\t"scanStatus": scan_status,',
   '\t\t\t\t"playingStatus": playing_status,',
-  // The scan thread clears its own flag, and a small project's scan can end between two reads.
   '\t\t\t\t"stillScanning": filesystem.is_scanning(),',
   '\t\t\t}',
-  // A scan alone drops the file and keeps the uid naming it.
   '\t\t"forget":',
   '\t\t\tvar files: EditorFileSystem = EditorInterface.get_resource_filesystem()',
   '\t\t\tvar gone_paths: Array = fields.get("paths", [])',
@@ -501,8 +459,6 @@ const HOOKS_GD = [
   '\t\t\t\tif task != null:',
   '\t\t\t\t\ttask.free()',
   '\t\t\treturn {"inATask": scene_file.call("in_a_task")}',
-  // Called past the server with the editor's frames recorded meanwhile. `from` empty leaves the
-  // argument out.
   '\t\t"save_from_editor":',
   '\t\t\t_begin(path)',
   '\t\t\tvar given: Dictionary = {"scenePath": path}',
@@ -686,10 +642,6 @@ const HOOKS_GD = [
 
 const SHOWN_CARDS = 7;
 
-/**
- * Closed 400 by 300 cards whose Panel's @tool script stores its size at `_ready` and on each
- * resize, plus scenes the cases open over a card.
- */
 function shownScenes(): Record<string, string[]> {
   const card = [
     '[gd_scene load_steps=2 format=3]',
@@ -733,12 +685,10 @@ function shownScenes(): Record<string, string[]> {
 
 const NAMED_CARDS = 7;
 
-/** The size card `number` of `named/` is laid out at, which no other card shares. */
 function namedCardSize(number: number): { width: number; height: number } {
   return { width: 300 + 20 * number, height: 200 + 10 * number };
 }
 
-/** Each card at a size of its own, so a file saved by the wrong card is told apart by its shape. */
 function namedScenes(): Record<string, string[]> {
   const files: Record<string, string[]> = {};
   for (let number = 1; number <= NAMED_CARDS; number += 1) {
@@ -762,7 +712,6 @@ function namedScenes(): Record<string, string[]> {
   return files;
 }
 
-/** Written as text because no tool makes an inherited scene. */
 const SCENE_FILES: Record<string, string[]> = {
   ...shownScenes(),
   ...namedScenes(),
@@ -871,8 +820,6 @@ const SCENE_FILES: Record<string, string[]> = {
     'shape = SubResource("RectangleShape2D_w")',
     '',
   ],
-  // Present from the start as a game's are, so the language server has parsed each before the
-  // rename.
   'renamed/speaker.gd': [
     'class_name Speaker',
     'extends Node',
@@ -917,8 +864,6 @@ const SCENE_FILES: Record<string, string[]> = {
     '\tprint(Echo.new().speak(3))',
     '',
   ],
-  // A scene with a node running the base class, open as in a game's editor, so auto_reload reloads
-  // the base from its file after a rename.
   'renamed/stage.tscn': [
     '[gd_scene load_steps=2 format=3]',
     '',
@@ -938,7 +883,6 @@ const SCENE_FILES: Record<string, string[]> = {
     'script = ExtResource("1_w")',
     '',
   ],
-  // Not exported: kept by no file, which only reading the saved form can tell.
   'layers/tool_node.gd': ['@tool', 'extends Node', '', '@export var target: Node', 'var hidden: int = 0', ''],
   'layers/tool_resource.gd': ['@tool', 'extends Resource', '', 'var hidden: int = 0', ''],
   'moves/library.tres': [
@@ -970,18 +914,11 @@ const SCENE_FILES: Record<string, string[]> = {
   ],
 };
 
-/**
- * Strict is the baseline the README promises, so the fixture is configured as the strictest user's.
- * Everything the cases need is written before the editor starts, since a later file is not in its
- * filesystem until a rescan.
- */
 function createProject(): string {
-  // Resolved because the editor answers with the real path, and the temporary directory is behind a
-  // symlink on macOS and an 8.3 name on Windows.
+  // The editor answers with the real path: the temp directory is a symlink on macOS and an 8.3 name
+  // on Windows.
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'gdharness-editor-')));
 
-  // Installed as setup does, markers and digests included: a copy without them is one gdharness did
-  // not put there.
   installAddons(dir);
   writeLoader(dir);
 
@@ -995,7 +932,6 @@ function createProject(): string {
       'config/name="GdharnessEditorFixture"',
       'run/main_scene="res://main.tscn"',
       '',
-      // Headless so a fixture puts no window on a desktop, and a runner has no display.
       '[editor]',
       '',
       'run/main_run_args="--headless"',
@@ -1010,22 +946,16 @@ function createProject(): string {
       'gdscript/warnings/static_called_on_instance=2',
       '',
       '[editor_plugins]',
-      // Every plugin setup enables: without auto_reload an open scene's scripts are never reloaded
-      // from their files.
       `enabled=PackedStringArray(${[...EDITOR_PLUGINS, 'fixture_hooks'].map((name) => `"res://addons/${name}/plugin.cfg"`).join(', ')})`,
       '',
-      // Not the engine's default, so a profile switched on without the server's number shows it.
       '[network]',
       '',
       'limits/debugger/max_queued_messages=3072',
       '',
-      // Registered through the loader as an install does. The runtime's guard is the debug build,
-      // not the display, so a headless game answers.
       '[autoload]',
       '',
       `${RUNTIME_AUTOLOAD.name}="*res://${RUNTIME_AUTOLOAD.path}"`,
       '',
-      // An action with nothing bound: an injected InputEventAction carries the name, not a key.
       '[input]',
       '',
       `${FIXTURE_ACTION}={`,
@@ -1036,8 +966,6 @@ function createProject(): string {
     ].join('\n'),
   );
 
-  // One script that parses and one that does not, because a diagnostics tool answering "clean" for
-  // everything looks like a working one.
   writeFileSync(
     join(dir, 'sound.gd'),
     [
@@ -1061,15 +989,11 @@ function createProject(): string {
     ['extends Node', '', '', 'func ring( -> int:', '\tpass', ''].join('\n'),
   );
 
-  // Both present before the editor starts: the stale-analysis case needs the language server to
-  // have analysed both already, since a dependent created later is analysed fresh.
   writeFileSync(
     join(dir, 'clapper.gd'),
     ['class_name Clapper', 'extends Node', '', '', 'func weight() -> int:', '\treturn 1', ''].join('\n'),
   );
 
-  // The editor resolves its global classes once at startup, so they must exist before it is
-  // spawned.
   const crowd = Number(process.env['GDHARNESS_EXTRA_CLASSES'] ?? '0');
   if (crowd > 0) {
     mkdirSync(join(dir, 'crowd'), { recursive: true });
@@ -1095,8 +1019,6 @@ function createProject(): string {
       'class_name Bell',
       'extends Node',
       '',
-      // A global class rather than an int, because the fault is on a type with a class_name
-      // dependency of its own.
       'var clapper: Clapper = Clapper.new()',
       'var tolls: int = 0',
       '',
@@ -1111,8 +1033,6 @@ function createProject(): string {
   writeFileSync(
     join(dir, 'ringer.gd'),
     [
-      // A global class itself: global classes are resolved at startup, and a plain script is not in
-      // that list.
       'class_name Ringer',
       'extends Node',
       '',
@@ -1135,8 +1055,6 @@ function createProject(): string {
       '[gd_scene load_steps=3 format=3]',
       '',
       '[ext_resource type="Script" path="res://main.gd" id="1_main"]',
-      // Hung in the main scene because a GDScript with live instances is reloaded differently from
-      // one nothing has made.
       '[ext_resource type="Script" path="res://ringer.gd" id="2_ringer"]',
       '',
       '[node name="Main" type="Node"]',
@@ -1167,7 +1085,6 @@ function createProject(): string {
     mkdirSync(join(dir, name, '..'), { recursive: true });
     writeFileSync(join(dir, name), lines.join('\n'));
   }
-  // Imported by the editor's first scan, which a texture needs before anything can load it.
   writeFileSync(
     join(dir, 'tiles', 'atlas.png'),
     pixelPng(8, 4, (x) => (x < 4 ? [200, 60, 60, 255] : [0, 0, 0, 0])),
@@ -1175,7 +1092,6 @@ function createProject(): string {
   mkdirSync(join(dir, 'pictures'), { recursive: true });
   writeFileSync(join(dir, 'pictures', 'stave.png'), solidPng(40, 160, 40));
 
-  // The state ops need a state machine and no tool makes one.
   writeFileSync(
     join(dir, 'states.tscn'),
     [
@@ -1190,8 +1106,6 @@ function createProject(): string {
       '',
     ].join('\n'),
   );
-  // The player is not a sibling, so the path anim_player holds ("../Body/Player") differs from the
-  // one playerNodePath takes.
   writeFileSync(
     join(dir, 'moves', 'treed.tscn'),
     [
@@ -1232,10 +1146,8 @@ async function exited(child: ChildProcess): Promise<void> {
   });
 }
 
-/**
- * Windows refuses to unlink a directory a process still has open, and the played game closes in its
- * own time.
- */
+// Windows refuses to unlink a directory a process still has open, and the played game closes in
+// its own time.
 async function removeWhenFree(directory: string): Promise<string | null> {
   for (let attempt = 0; attempt < 40; attempt += 1) {
     try {
@@ -1260,14 +1172,13 @@ const noStall = async (): Promise<void> => {
 };
 let noteStall = noStall;
 
-/** The answer can be read part-written, so a failed parse is read again. */
 async function hook(project: string, request: Record<string, unknown>): Promise<unknown> {
   const directory = join(project, '.hook');
   mkdirSync(directory, { recursive: true });
   const answer = join(directory, 'answer.json');
   rmSync(answer, { force: true });
-  // Renamed into place so the editor, which polls every frame, never reads half of it: a half read
-  // on macOS answered with nothing done.
+  // Renamed into place: the editor polls every frame, and a half read on macOS answered with nothing
+  // done.
   const pending = join(directory, 'request.json.part');
   writeFileSync(pending, JSON.stringify(request));
   renameSync(pending, join(directory, 'request.json'));
@@ -1282,7 +1193,6 @@ async function hook(project: string, request: Record<string, unknown>): Promise<
         continue;
       }
       rmSync(answer, { force: true });
-      // The op the editor carried out, which an answer to an unreadable request does not name.
       assert.equal(
         get(parsed, 'op'),
         request['op'],
@@ -1314,32 +1224,23 @@ function nodePaths(tree: unknown): string[] {
   return [asString(get(tree, 'path'), 'path'), ...children].toSorted();
 }
 
-/**
- * The editor connects out to the bridge, so the server goes first and the addon's reconnect covers
- * the gap. editor_status is polled because a cold start varies by runner.
- */
 async function withEditor(godotPath: string, body: (editor: Editor) => Promise<void>): Promise<void> {
   const project = createProject();
   const home = join(project, 'home');
   mkdirSync(home);
-  // Kept out of the editor's scans, which would import its own settings and caches as it writes
-  // them.
   writeFileSync(join(home, '.gdignore'), '');
 
   const bridgePort = await reservePort();
   const lspPort = await reservePort();
   const dapPort = await reservePort();
 
-  // The same user directories the editor gets, so a child of this server never writes the settings
-  // of whoever runs the fixture.
   const own = {
     APPDATA: home,
     LOCALAPPDATA: home,
     XDG_CONFIG_HOME: home,
     XDG_DATA_HOME: home,
     XDG_CACHE_HOME: home,
-    // Named here so the server and the game agree on the directory, which Windows can spell two
-    // ways.
+    // Named here so the server and the game agree on the directory, which Windows can spell two ways.
     GDHARNESS_RUNTIME_DIR: join(home, 'runtime'),
   };
 
@@ -1349,13 +1250,10 @@ async function withEditor(godotPath: string, body: (editor: Editor) => Promise<v
     GDHARNESS_LSP_PORT: String(lspPort),
     GDHARNESS_DAP_PORT: String(dapPort),
     GODOT_PATH: godotPath,
-    // The server's own account in its stderr, the other half of the evidence beside the editor's
-    // output.
     GDHARNESS_DEBUG: '1',
   };
   const server = new ServerProcess({ env: serverEnv });
 
-  // No case expects an unanswered call, so the first one is the stall a failing case is about.
   const invoke = async (name: string, args: Record<string, unknown>) => {
     const response = await server
       .request('tools/call', { name, arguments: args }, TOOL_TIMEOUT_MS)
@@ -1372,7 +1270,6 @@ async function withEditor(godotPath: string, body: (editor: Editor) => Promise<v
     return response;
   };
 
-  // A refusal comes back as a sentence, reported as such rather than as a parse failure.
   const call = async (name: string, args: Record<string, unknown>): Promise<unknown> => {
     const response = await invoke(name, args);
     assert.notEqual(get(response, 'result', 'isError'), true, `${name} was refused: ${textOf(response)}`);
@@ -1387,8 +1284,6 @@ async function withEditor(godotPath: string, body: (editor: Editor) => Promise<v
     return textOf(response) ?? '';
   };
 
-  // A refusal is an answer a case may expect. A protocol error is the server failing to answer,
-  // which has no result and must not read as a success.
   const attempt = async (name: string, args: Record<string, unknown>) => {
     const response = await invoke(name, args);
     const failed = get(response, 'error');
@@ -1397,8 +1292,6 @@ async function withEditor(godotPath: string, body: (editor: Editor) => Promise<v
       undefined,
       `${name} failed in the protocol rather than answering: ${JSON.stringify(failed)}`,
     );
-    // `answer` is the first block parsed, as `call` reads it: an answer sometimes carries a notice
-    // after its own, which the joined text is not JSON with.
     return {
       ok: get(response, 'result', 'isError') !== true,
       text: textOf(response) ?? '',
@@ -1408,8 +1301,6 @@ async function withEditor(godotPath: string, body: (editor: Editor) => Promise<v
 
   const play = async (args: Record<string, unknown> = {}): Promise<unknown> => {
     const run = await call('editor_run', { projectPath: project, runtimeWaitMs: RUNTIME_BOOT_MS, ...args });
-    // What the game printed goes with a start that came back without a runtime, since the next
-    // question is why.
     if (get(run, 'runtime', 'listening') !== true) {
       const said = (await attempt('editor_output', {})).text;
       const what =
@@ -1432,20 +1323,14 @@ async function withEditor(godotPath: string, body: (editor: Editor) => Promise<v
       String(lspPort),
       '--dap-port',
       String(dapPort),
-      // The scene the editor opens decides which scripts it loads and holds. Without it every file
-      // is parsed fresh, so a stale analysed type cannot exist.
       'res://main.tscn',
     ],
     {
       env: {
         ...process.env,
         GDHARNESS_BRIDGE_PORT: String(bridgePort),
-        // The same two as the command line, as editor_launch does: the engine keeps a port from the
-        // command line to itself, so the environment tells the addon.
         GDHARNESS_LSP_PORT: String(lspPort),
         GDHARNESS_DAP_PORT: String(dapPort),
-        // Its own everything, so the fixture never rewrites the settings of an editor someone has
-        // open.
         ...own,
       },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -1494,19 +1379,15 @@ async function withEditor(godotPath: string, body: (editor: Editor) => Promise<v
   } finally {
     noteStall = noStall;
     await thread.stop();
-    // The game first: it is the editor's child and outlives it.
     await invoke('editor_run', { op: 'stop' }).catch(() => undefined);
 
     editor.kill();
     await exited(editor);
     await server.stop();
 
-    // Every engine holding this project, since a restart replaces the process with one nothing here
-    // has a handle to.
     for (const { pid } of await endEnginesUnder(project)) {
       console.log(`ended engine ${pid}, which was still holding the fixture project`);
     }
-    // Reported rather than thrown, so it does not replace what the cases were failing on.
     const held = await removeWhenFree(project);
     if (held !== null) {
       console.warn(held);
@@ -1543,18 +1424,12 @@ async function editorFailure(
   },
 ): Promise<Error> {
   const { editor, engineOutput, thread, server, atStall } = running;
-  // What the engine said, the half of the evidence a tool answer does not carry.
   const said = engineOutput.join('').trim();
-  // Whether the editor is still alive, which separates a restart that never happened from one that
-  // never came back.
   const state =
     editor.exitCode === null && editor.signalCode === null
       ? 'still running'
       : `gone (exit ${editor.exitCode ?? 'none'}, signal ${editor.signalCode ?? 'none'})`;
-  // The tail: the case that failed is the last thing in a long log.
   const sampled = await thread.account();
-  // Taken when a call first went unanswered, because a stall can be over by the time the failure
-  // gets here.
   const stalled =
     atStall === null || atStall === ''
       ? ''
@@ -1565,10 +1440,6 @@ async function editorFailure(
   );
 }
 
-/**
- * Godot looks the viewport path up in the current tab's scene as the addon loads the scene and
- * prints "Path to node is invalid". The editor's console as read leaves that out.
- */
 async function testAWriteBesideAViewportTextureSaysNothingOfItsPath({
   call,
   project,
@@ -1609,7 +1480,7 @@ async function testAWriteBesideAViewportTextureSaysNothingOfItsPath({
   assert.equal(withoutLooksElsewhere(theirs), theirs, "a game's own load of such a scene is left as printed");
 }
 
-/** Godot's socket takes 64 KiB a message unless told otherwise and drops a larger answer. */
+// Godot's socket takes 64 KiB a message unless told otherwise and drops a larger answer.
 async function testALargeValueCrossesTheEditorsSocket({ call, project }: Editor): Promise<void> {
   mkdirSync(join(project, 'large'), { recursive: true });
   writeFileSync(
@@ -1788,7 +1659,6 @@ async function testSceneNodes({ call, project }: Editor): Promise<void> {
   );
   assert.match(fileText(project, 'fixture.tscn'), /\[node name="Copy" type="Button" parent="Panel"/);
 
-  // A node made another class keeps the unique_id the file gave it.
   const panelId = /^\[node name="Panel" type="Node2D" parent="\." unique_id=(\d+)\]$/m.exec(
     fileText(project, 'fixture.tscn'),
   )?.[1];
@@ -1834,8 +1704,6 @@ async function testSceneNodes({ call, project }: Editor): Promise<void> {
     'and a copy should hold the same nodes, in a directory the save made',
   );
 
-  // A centred menu as a hand would write it: the editor saves the grow directions anchors_preset
-  // gives it, on a node the call never touched, and says so.
   writeFileSync(
     join(project, 'menu.tscn'),
     '[gd_scene format=3]\n\n[node name="Main" type="Control"]\nlayout_mode = 3\nanchors_preset = 0\n\n' +
@@ -1872,7 +1740,6 @@ async function testSceneNodes({ call, project }: Editor): Promise<void> {
     `and nothing once the file says them: ${JSON.stringify(again)}`,
   );
 
-  // The set did not move the grow directions, so they are under alsoSaved rather than alsoChanged.
   writeFileSync(
     join(project, 'menu_set.tscn'),
     '[gd_scene format=3]\n\n[node name="Main" type="Control"]\nlayout_mode = 3\nanchors_preset = 0\n\n' +
@@ -1900,10 +1767,6 @@ async function testSceneNodes({ call, project }: Editor): Promise<void> {
   );
 }
 
-/**
- * JSON writes a value it cannot carry as its own text, so a Polygon2D's points came back as a
- * string. A value must survive being written, read and written again.
- */
 async function testValuesSurviveBeingRead({ call, project }: Editor): Promise<void> {
   const scene = { projectPath: project, scenePath: SCENE };
   const points = [
@@ -1929,7 +1792,6 @@ async function testValuesSurviveBeingRead({ call, project }: Editor): Promise<vo
     `and a colour should be a colour: ${text(read)}`,
   );
 
-  // A shape that survives the read and not the write is still lost.
   await call('scene_node', { ...scene, op: 'add', nodeType: 'Polygon2D', nodeName: 'Echo' });
   await call('scene_node', {
     ...scene,
@@ -1947,10 +1809,6 @@ async function testValuesSurviveBeingRead({ call, project }: Editor): Promise<vo
   await call('scene_node', { ...scene, op: 'delete', nodePath: 'Shape' });
 }
 
-/**
- * Object.set converts rather than refuses, silently and wrongly. The write that works is asserted
- * beside each refusal, since a tool that wrote nothing would satisfy the refusals too.
- */
 async function testAValueTheSceneCannotHoldIsRefused({ call, refusal, project }: Editor): Promise<void> {
   const scene = { projectPath: project, scenePath: SCENE };
   await call('scene_node', { ...scene, op: 'add', nodeType: 'Polygon2D', nodeName: 'Guarded' });
@@ -2019,13 +1877,11 @@ async function testAValueTheSceneCannotHoldIsRefused({ call, refusal, project }:
     'and one carrying a field a point has not, naming that field',
   );
 
-  // The file, not the tool: a refusal that saved anyway satisfies every assertion above it.
   const untouched = fileText(project, 'fixture.tscn');
   assert.doesNotMatch(untouched, /z_index = 0/, `no int was stored for the word: ${untouched}`);
   assert.doesNotMatch(untouched, /polygon = PackedVector2Array\(0, 0/, 'and no zero vectors were');
   assert.match(untouched, /\[node name="Guarded" type="Polygon2D"/, 'while the node itself is there');
 
-  // What the guard lets through: a number for a number, and points written the short way.
   await call(
     'scene_node',
     set({
@@ -2049,7 +1905,6 @@ async function testAValueTheSceneCannotHoldIsRefused({ call, refusal, project }:
   await call('scene_node', { ...scene, op: 'delete', nodePath: 'Guarded' });
 }
 
-/** A component is typed as itself, so an integer vector's axis refuses a fraction. */
 async function testAPathWritesOneComponent({ call, refusal, project }: Editor): Promise<void> {
   const scene = { projectPath: project, scenePath: SCENE };
   await call('scene_node', { ...scene, op: 'add', nodeType: 'Sprite2D', nodeName: 'Placed' });
@@ -2083,7 +1938,6 @@ async function testAPathWritesOneComponent({ call, refusal, project }: Editor): 
       ],
       alpha: get(read, 'properties', 'modulate', 'a'),
       red: get(read, 'properties', 'modulate', 'r'),
-      // frame_coords is not stored. The frame it sets is.
       frame: get(read, 'properties', 'frame'),
     },
     { position: [4, -3], size: [30, 12], alpha: 0.5, red: 1, frame: 2 },
@@ -2133,10 +1987,6 @@ async function testAPathWritesOneComponent({ call, refusal, project }: Editor): 
   await call('scene_node', { ...scene, op: 'delete', nodePath: 'Placed' });
 }
 
-/**
- * The file rather than the answer: a connection made without CONNECT_PERSIST is a runtime one,
- * which PackedScene.pack leaves out.
- */
 async function testSceneSignals({ call, project }: Editor): Promise<void> {
   const scene = { projectPath: project, scenePath: SCENE };
   const connection = {
@@ -2185,10 +2035,6 @@ async function testSceneSignals({ call, project }: Editor): Promise<void> {
   assert.equal(asArray(get(await call('scene_signal', { ...scene, op: 'list' }), 'connections')).length, 0);
 }
 
-/**
- * An instance is asserted as the line Instantiate Child Scene writes, without the instanced scene's
- * nodes copied in, since a copy stops following its scene.
- */
 async function testAScenesInstancedAndPlaced({ call, refusal, project }: Editor): Promise<void> {
   mkdirSync(join(project, 'bits'), { recursive: true });
   writeFileSync(
@@ -2260,7 +2106,6 @@ async function testAScenesInstancedAndPlaced({ call, refusal, project }: Editor)
     assert.equal(get(moved, 'index'), 0, text(moved));
     assert.deepEqual(order(), ['Host', 'Second', 'First', 'Badge'], 'a move among siblings is saved');
 
-    // The tree says which node is an instance and of nothing else.
     const tree = await call('scene_tree', host);
     const instancing = (node: unknown): Array<[string, unknown]> => [
       [String(get(node, 'path')), get(node, 'instanceOf')],
@@ -2375,8 +2220,6 @@ async function testASceneKeepsItsOwnValuesInTheEditor({ call, project }: Editor)
     const asked = await call('scene_node', { ...host, op: 'get', nodePath: 'Crate1' });
     assert.equal(get(asked, 'editableChildren'), true, text(asked));
 
-    // A rename is not followed into a scene with unsaved changes in the editor, which writing its
-    // file would discard.
     await hook(project, { op: 'edit', path: 'res://kin/aside.tscn', node: 'ByHand' });
     const renamed = await call('scene_node', {
       projectPath: project,
@@ -2397,7 +2240,6 @@ async function testASceneKeepsItsOwnValuesInTheEditor({ call, project }: Editor)
     assert.equal(get(left[0], 'scenePath'), 'res://kin/aside.tscn', text(renamed));
     assert.match(text(get(left[0], 'reason')), /^res:\/\/kin\/aside\.tscn has unsaved changes in the editor/);
     assert.match(fileText(project, 'kin/aside.tscn'), /\[node name="Look" parent="Crate9"\]/);
-    // The tab was reloaded with the followed file, so the next save keeps the entry.
     await call('scene_node', { ...host, op: 'set', nodePath: 'Crate1', properties: { position: [1, 1] } });
     const after = fileText(project, 'kin/host.tscn');
     assert.match(after, /\[node name="Face" parent="Crate1"[^\]]*\]\nscale = Vector2\(3, 3\)\n/, after);
@@ -2408,8 +2250,6 @@ async function testASceneKeepsItsOwnValuesInTheEditor({ call, project }: Editor)
     const closed = fileText(project, 'kin/host.tscn');
     assert.doesNotMatch(closed, /\[editable|parent="Crate1"/, `closing them drops what was kept: ${closed}`);
 
-    // An editor opens a placeholder as the instance itself, where an engine alone opens an
-    // InstancePlaceholder.
     const marked = await call('scene_node', { ...host, op: 'set', nodePath: 'Crate1', placeholder: true });
     assert.equal(get(marked, 'placeholder'), true, text(marked));
     const held = fileText(project, 'kin/host.tscn');
@@ -2428,9 +2268,6 @@ async function testASceneKeepsItsOwnValuesInTheEditor({ call, project }: Editor)
     const unheld = fileText(project, 'kin/host.tscn');
     assert.doesNotMatch(unheld, /instance_placeholder/, unheld);
 
-    // The editor reads a reference's uid from the file it names, so each base is named by a uid
-    // only where the cache gives it that one. The bases are scenes no open tab instances, since a
-    // rescan does not reload a scene the editor holds.
     writeFileSync(join(project, 'kin', 'box.tscn'), fileText(project, 'kin/crate.tscn'));
     await call('editor_rescan', { projectPath: project });
     writeFileSync(
@@ -2462,10 +2299,6 @@ async function testASceneKeepsItsOwnValuesInTheEditor({ call, project }: Editor)
   }
 }
 
-/**
- * Each was left marked as changed, so the next scene save wrote the editor's copy of every one back
- * over outside edits.
- */
 async function testAReloadedScriptIsNotWrittenBackByTheNextSave({ call, project }: Editor): Promise<void> {
   const script = join(project, 'resaved', 'held.gd');
   const addon = join(project, 'addons', 'gdharness_editor', 'scene_file.gd');
@@ -2478,7 +2311,6 @@ async function testAReloadedScriptIsNotWrittenBackByTheNextSave({ call, project 
   );
   try {
     await call('editor_rescan', { projectPath: project });
-    // Open, so the editor holds the script the reload goes through.
     await hook(project, { op: 'open', path: 'res://resaved/held.tscn' });
     const reloaded = await call('editor_rescan', {
       projectPath: project,
@@ -2497,7 +2329,6 @@ async function testAReloadedScriptIsNotWrittenBackByTheNextSave({ call, project 
     );
     assert.equal(statSync(addon).mtimeMs, addonWritten, "the save left the addon's own script alone");
 
-    // A reload that fails puts the text the script was built from back in the editor.
     writeFileSync(script, 'extends Node2D\n\nfunc ring( -> int:\n\treturn 3\n');
     const broken = await call('editor_rescan', {
       projectPath: project,
@@ -2513,12 +2344,9 @@ async function testAReloadedScriptIsNotWrittenBackByTheNextSave({ call, project 
       'the save kept the edit made outside the editor after a failed reload',
     );
 
-    // A write that keeps a connection the engine cannot make answers with a note, which the call
-    // hands back and empties.
     writeFileSync(
       join(project, 'resaved', 'quitting.tscn'),
       '[gd_scene format=3]\n\n[node name="Menu" type="Control"]\n\n[node name="Quit" type="Button" parent="."]\n\n' +
-        // Binds to a method the root lacks, which the engine refuses as the scene loads.
         '[connection signal="pressed" from="Quit" to="." method="_on_quit" binds= [3]]\n',
     );
     await call('editor_rescan', { projectPath: project });
@@ -2544,10 +2372,6 @@ async function testAReloadedScriptIsNotWrittenBackByTheNextSave({ call, project 
   }
 }
 
-/**
- * The editor's headless renderer gives a parameter it was never given null, which its save wrote as
- * a line.
- */
 async function testAShaderParameterIsUnsetInTheEditor({ call, refusal, project }: Editor): Promise<void> {
   mkdirSync(join(project, 'unset'), { recursive: true });
   writeFileSync(
@@ -2596,7 +2420,6 @@ async function testAShaderParameterIsUnsetInTheEditor({ call, refusal, project }
 const INCLUDE_WITH_LIT = 'float lit() { return 1.0; }\n';
 const INCLUDE_WITHOUT_LIT = 'float other() { return 1.0; }\n';
 
-/** The scene stays open, so the editor holds the include as it was when it opened. */
 async function withAShaderIncludeHeldByTheEditor(
   { call, project }: Editor,
   firstInclude: string,
@@ -2610,8 +2433,6 @@ async function withAShaderIncludeHeldByTheEditor(
     'shader_type canvas_item;\n#include "res://inc/lib.gdshaderinc"\n\nvoid fragment() {\n\tCOLOR = vec4(lit());\n}\n',
   );
   writeFileSync(include, firstInclude);
-  // A scene open in a tab keeps the include alive in the editor, leaving a stale copy in the
-  // resource cache.
   writeFileSync(
     join(project, 'inc', 'holder.tscn'),
     '[gd_scene format=3]\n\n[ext_resource type="Shader" path="res://inc/a.gdshader" id="1_shader"]\n\n' +
@@ -2662,10 +2483,6 @@ async function testAShaderReadSeesALostIncludeFunctionInTheEditor(editor: Editor
   });
 }
 
-/**
- * The editor holds the library for the tab, the same copy the write edits, so a refused write puts
- * its tracks back.
- */
 async function testAMovedNodeKeepsItsPathsInTheEditor({ call, refusal, project }: Editor): Promise<void> {
   mkdirSync(join(project, 'crane'), { recursive: true });
   const track = (path: string): string =>
@@ -2701,8 +2518,6 @@ async function testAMovedNodeKeepsItsPathsInTheEditor({ call, refusal, project }
     const asWritten = await lifted();
     assert.match(JSON.stringify(asWritten), /"Arm"/, JSON.stringify(asWritten));
 
-    // An Arm instanced from a missing file cannot be packed, so the write is refused once the
-    // tracks were carried.
     const refused = await refusal('scene_node', {
       ...crane,
       op: 'set',
@@ -2736,10 +2551,6 @@ async function testAMovedNodeKeepsItsPathsInTheEditor({ call, refusal, project }
   }
 }
 
-/**
- * A script that is not a tool runs nowhere in an editor, and a tool script is not run by a call, so
- * a child its _ready moves stays where the file has it.
- */
 async function testASceneIsEditedAsSavedInTheEditor({ call, refusal, project }: Editor): Promise<void> {
   mkdirSync(join(project, 'page'), { recursive: true });
   const moving = (tool: string): string =>
@@ -2870,8 +2681,6 @@ async function testSceneAnimation({ call, refusal, project }: Editor): Promise<v
   assert.match(saved, /"times": PackedFloat32Array\(0, 2\)/);
   assert.match(saved, /&"fade": SubResource/, 'and be in the player library under its name');
 
-  // A method track keeps none of the same fields: a call with arguments rather than a value to
-  // interpolate.
   const method = await call('scene_animation', {
     ...scene,
     op: 'add_track',
@@ -2890,8 +2699,6 @@ async function testSceneAnimation({ call, refusal, project }: Editor): Promise<v
   assert.match(withMethod, /tracks\/1\/type = "method"/, 'the track type should be in the scene');
   assert.match(withMethod, /"method": &"queue_redraw"/, 'with the method it calls');
 
-  // A Quaternion argument: the tool once stored every tag it did not know as the dictionary it
-  // arrived as.
   await call('scene_animation', {
     ...scene,
     op: 'add_track',
@@ -2917,7 +2724,6 @@ async function testResources({ call, refusal, project }: Editor): Promise<void> 
   await call('resource_edit', { ...label, op: 'modify', properties: { font_size: 24 } });
   assert.match(fileText(project, 'label.tres'), /font_size = 24/, 'the property should be in the file');
 
-  // The same guard the scene write has, since this writes to a file as readily.
   assert.match(
     await refusal('resource_edit', { ...label, op: 'modify', properties: { font_size: 'big' } }),
     /font_size is int and the value given is String, which cannot become one/,
@@ -2934,7 +2740,6 @@ async function testResources({ call, refusal, project }: Editor): Promise<void> 
     'and the file should still say what it said before either of them',
   );
 
-  // A packed array written by hand as pairs.
   const hull = { projectPath: project, resourcePath: 'res://hull.tres' };
   await call('resource_edit', {
     ...hull,
@@ -2967,8 +2772,6 @@ async function testResources({ call, refusal, project }: Editor): Promise<void> 
   });
   assert.match(fileText(project, 'look.gdshader'), /^shader_type canvas_item;/, 'the shader type');
 
-  // Folders not made yet, which the engine does not make when it saves. A sky shader is the minimal
-  // one of its type.
   await call('resource_edit', {
     projectPath: project,
     resourcePath: 'res://fx/deep/sky.gdshader',
@@ -2989,7 +2792,6 @@ async function testResources({ call, refusal, project }: Editor): Promise<void> 
   await call('scene_create', { projectPath: project, scenePath: 'res://levels/one/start.tscn' });
   assert.ok(existsSync(join(project, 'levels', 'one', 'start.tscn')), 'and so does a scene');
 
-  // A theme op on a path with no theme must not load a blank one and save it there.
   const missing = await refusal('resource_edit', {
     projectPath: project,
     resourcePath: 'res://absent.tres',
@@ -3027,7 +2829,6 @@ async function testResources({ call, refusal, project }: Editor): Promise<void> 
   assert.match(written, /Button\/colors\/font_color = Color\(1, 0, 0, 1\)/);
   assert.match(written, /Button\/font_sizes\/font_size = 21/);
 
-  // The round trip a caller copying a look from one resource to another depends on.
   const read = await call('resource_edit', { ...theme, op: 'read' });
   assert.equal(get(read, 'resourceType'), 'Theme', JSON.stringify(read));
   const held = asObject(get(read, 'properties'), 'properties');
@@ -3070,10 +2871,6 @@ async function testResources({ call, refusal, project }: Editor): Promise<void> 
   });
 }
 
-/**
- * A resource built into the scene is read with what it holds. Its script is not a tool, so the read
- * takes defaults from what the script declares, not from an instance its _init would have run.
- */
 async function testABuiltInResourceIsReadWithWhatItHolds({ call, project }: Editor): Promise<void> {
   const scene = { projectPath: project, scenePath: SCENE };
   writeFileSync(
@@ -3115,10 +2912,6 @@ async function testABuiltInResourceIsReadWithWhatItHolds({ call, project }: Edit
   await call('scene_node', { ...scene, op: 'delete', nodePath: 'Tallied' });
 }
 
-/**
- * The engine's own reason is given as a headless engine gives it, and an empty base names only the
- * steps that take it out.
- */
 async function testAThemeBaseTheEngineRefusesIsRefusedWithItsReasonInTheEditor({
   call,
   refusal,
@@ -3159,7 +2952,6 @@ async function testAThemeBaseTheEngineRefusesIsRefusedWithItsReasonInTheEditor({
   await call('resource_edit', { ...themed, op: 'remove_theme_item', controlType: 'NewType' });
   assert.doesNotMatch(fileText(project, 'theme_refused.tres'), /base_type/);
 
-  // Through a Control's built-in Theme, which remove_theme_item cannot reach.
   writeFileSync(
     join(project, 'theme_holder.tscn'),
     '[gd_scene load_steps=2 format=3]\n\n[sub_resource type="Theme" id="Theme_1"]\nNewType/base_type = &"PanelContainer"\nNewType/constants/margin = 4\n\n[node name="Root" type="Control"]\ntheme = SubResource("Theme_1")\n',
@@ -3181,8 +2973,6 @@ async function testAThemeBaseTheEngineRefusesIsRefusedWithItsReasonInTheEditor({
 async function testResourcesOnNodes({ call, refusal, project }: Editor): Promise<void> {
   const scene = { projectPath: project, scenePath: SCENE };
 
-  // A texture resource rather than an image: a headless editor writes the .import file for a PNG as
-  // `valid=false`, so nothing can load one.
   await call('resource_edit', {
     projectPath: project,
     resourcePath: 'res://dot.tres',
@@ -3200,8 +2990,6 @@ async function testResourcesOnNodes({ call, refusal, project }: Editor): Promise
   });
   assert.match(fileText(project, 'fixture.tscn'), /dot\.tres/, 'the texture should be on the sprite');
 
-  // The boundary holds for a path inside `properties`, where no argument name announces it: user://
-  // loads fine and is not a file this project owns.
   assert.match(
     await refusal('scene_node', {
       ...scene,
@@ -3241,8 +3029,6 @@ async function testResourcesOnNodes({ call, refusal, project }: Editor): Promise
   });
   assert.equal(get(placed, 'placed'), 2, 'both cells should be on the map afterwards');
 
-  // set_cell takes any source id and a tile set without it draws nothing, so a missing source must
-  // be refused.
   assert.match(
     await refusal('scene_node', {
       ...scene,
@@ -3285,7 +3071,6 @@ async function testResourcesOnNodes({ call, refusal, project }: Editor): Promise
     stateName: 'walk',
     animationName: 'step',
   });
-  // Each goes right of every state before it, where add_node alone stacked them at the origin.
   const across = (answer: unknown): number => asNumber(get(answer, 'position', 'x'));
   assert.ok(across(idleAdded) > 0, JSON.stringify(idleAdded));
   assert.ok(
@@ -3316,14 +3101,11 @@ async function testResourcesOnNodes({ call, refusal, project }: Editor): Promise
     advanceCondition: 'stopped',
   });
 
-  // Other cases add to this machine too, so each entry is found rather than the lists compared
-  // whole.
   const machine = await call('scene_animation', { ...states, op: 'read_states', animTreePath: 'Tree' });
   const named = (name: string) =>
     asArray(get(machine, 'states'), 'states').find((state) => get(state, 'stateName') === name);
   assert.deepEqual(
     named('walk'),
-    // This tree has no player, so the state says that rather than which animation is missing.
     {
       stateName: 'walk',
       type: 'AnimationNodeAnimation',
@@ -3360,11 +3142,6 @@ async function testResourcesOnNodes({ call, refusal, project }: Editor): Promise
   );
 }
 
-/**
- * The tools edit a copy instantiated without an edit state, which keeps no record of which nodes
- * came from where. pack saves only what the scene owns, so an edit inside an instance would be
- * answered as done and not be in the file.
- */
 async function testAWriteKeepsWhatTheSceneComesFrom({ call, refusal, project }: Editor): Promise<void> {
   const inherited = { projectPath: project, scenePath: 'res://layers/inherited.tscn' };
   await call('scene_node', { ...inherited, op: 'add', nodeType: 'Node2D', nodeName: 'Added' });
@@ -3419,7 +3196,6 @@ async function testAWriteKeepsWhatTheSceneComesFrom({ call, refusal, project }: 
   });
   assert.equal(nodeBody(fileText(project, 'layers/host.tscn'), 'Part'), 'position = Vector2(1, 2)');
 
-  // An instance moved or copied is still an instance: the nodes its scene makes stay that scene's.
   await call('scene_node', { ...host, op: 'reparent', nodePath: 'Part', newParentPath: 'Panel' });
   await call('scene_node', { ...host, op: 'duplicate', nodePath: 'Panel/Part', newName: 'Twin' });
   const moved = fileText(project, 'layers/host.tscn');
@@ -3428,10 +3204,6 @@ async function testAWriteKeepsWhatTheSceneComesFrom({ call, refusal, project }: 
   assert.doesNotMatch(moved, /name="Inner"/, `and neither carries the instance's own node: ${moved}`);
 }
 
-/**
- * `load` answers from the resource cache, so a write that left the cached scene alone made the next
- * write start from a stale copy. The hook holds it as a preload does.
- */
 async function testAHeldSceneIsWrittenFromItsFile({ call, project }: Editor): Promise<void> {
   const held = await hook(project, { op: 'hold', path: 'res://layers/held.tscn' });
   assert.equal(get(held, 'cached'), true, `the editor should hold the scene: ${JSON.stringify(held)}`);
@@ -3444,7 +3216,6 @@ async function testAHeldSceneIsWrittenFromItsFile({ call, project }: Editor): Pr
   assert.match(written, /name="Second"/, `and add its own: ${written}`);
   assert.deepEqual(nodePaths(get(await call('scene_tree', scene), 'tree')), ['.', 'First', 'Second']);
 
-  // The copy the editor holds is brought up to the file.
   const holding = await hook(project, { op: 'held', path: 'res://layers/held.tscn' });
   assert.deepEqual(
     get(holding, 'children'),
@@ -3452,7 +3223,6 @@ async function testAHeldSceneIsWrittenFromItsFile({ call, project }: Editor): Pr
     `the held copy: ${JSON.stringify(holding)}`,
   );
 
-  // A file changed under the editor leaves the held copy behind it, and is written from the file.
   writeFileSync(
     join(project, 'layers', 'held.tscn'),
     `${written}\n[node name="Outside" type="Node2D" parent="."]\n`,
@@ -3463,10 +3233,6 @@ async function testAHeldSceneIsWrittenFromItsFile({ call, project }: Editor): Pr
   assert.match(after, /name="Third"/, `and add its own: ${after}`);
 }
 
-/**
- * Left holding the old paths, the editor saved them back: a saved tab recreated the scene at its
- * old path and a settings save restored the old autoload path.
- */
 async function testAMoveBringsTheEditorAlong({ call, project }: Editor): Promise<void> {
   const dir = join(project, 'moving');
   mkdirSync(dir, { recursive: true });
@@ -3566,17 +3332,11 @@ async function testAMoveBringsTheEditorAlong({ call, project }: Editor): Promise
   await call('project_settings', { projectPath: project, op: 'remove_autoload', name: 'Mover' });
 }
 
-/**
- * Measured on 4.7.2: reloading a scene from its file drops the editor's edits without a prompt,
- * background tab or not. So a write must save the editor's copy, and reload every open tab, not
- * only the current one.
- */
 async function testAnEditInTheEditorIsKept({ call, refusal, project }: Editor): Promise<void> {
   const path = 'res://layers/edited.tscn';
   const edited = { projectPath: project, scenePath: path };
   const opened = await hook(project, { op: 'edit', path, node: 'ByHand' });
   assert.deepEqual(get(opened, 'unsaved'), [path], `the edit should be unsaved: ${JSON.stringify(opened)}`);
-  // The editor of a new project opens with a tab of a scene never saved, which has no path to list.
   const tabsOf = async (): Promise<unknown[]> => {
     const shown = get(await call('editor_status', {}), 'editor');
     const open = asArray(get(shown, 'openScenes'));
@@ -3606,7 +3366,6 @@ async function testAnEditInTheEditorIsKept({ call, refusal, project }: Editor): 
   assert.equal(get(saved, 'unsavedInEditor'), false, 'and leave nothing unsaved');
   assert.match(fileText(project, 'layers/edited.tscn'), /name="ByHand"/, 'so the file holds the edit');
 
-  // A write reaches the scene's tab when it is not the one in front.
   await call('scene_node', { ...edited, op: 'add', nodeType: 'Node', nodeName: 'ByTool' });
   await hook(project, { op: 'open', path: 'res://layers/tab.tscn' });
   await call('scene_node', { ...edited, op: 'add', nodeType: 'Node', nodeName: 'Behind' });
@@ -3618,7 +3377,6 @@ async function testAnEditInTheEditorIsKept({ call, refusal, project }: Editor): 
   );
   assert.equal(get(behind, 'current'), 'res://layers/tab.tscn', 'without being brought to the front');
 
-  // A save of a scene in a tab behind leaves the tab in front in front.
   await hook(project, { op: 'edit', path, node: 'Late' });
   await hook(project, { op: 'open', path: 'res://layers/tab.tscn' });
   await call('scene_create', { ...edited, op: 'save' });
@@ -3632,7 +3390,6 @@ async function testAnEditInTheEditorIsKept({ call, refusal, project }: Editor): 
   assert.deepEqual(get(after, 'unsaved'), [], 'with nothing left unsaved');
   assert.deepEqual(await tabsOf(), [true, false, 'res://layers/tab.tscn', []], 'and editor_status says so');
 
-  // A tab of a scene never saved, which every new project's editor opens with, has no path.
   const closed = await hook(project, { op: 'close_all', path: '' });
   assert.deepEqual(
     get(closed, 'open'),
@@ -3646,19 +3403,11 @@ async function testAnEditInTheEditorIsKept({ call, refusal, project }: Editor): 
     `and editor_status lists no scene: ${JSON.stringify(bare)}`,
   );
 
-  // The main scene back in front, as the later cases expect the editor.
   await hook(project, { op: 'open', path: 'res://main.tscn' });
 }
 
-/**
- * A scan's thread writes the editor's file list as it ends while each save updates that list on the
- * main thread, so a save during a scan is turned away. The hook asks, reads the gate, starts a scan
- * and reads again in one frame, the only way to hold a scan still.
- */
 async function testAWriteWaitsForTheEditorsScan({ call, project }: Editor): Promise<void> {
   let gate: unknown = null;
-  // An earlier scan can still be running or not yet joined, which makes the hook's scan do nothing,
-  // so it is asked again until it caught the editor idle.
   for (let attempt = 0; attempt < 40; attempt += 1) {
     gate = await hook(project, { op: 'scan_gate' });
     if (get(gate, 'idle') === true && get(gate, 'scanning') === true && get(gate, 'stillScanning') === true) {
@@ -3682,7 +3431,6 @@ async function testAWriteWaitsForTheEditorsScan({ call, project }: Editor): Prom
     `while the scan runs, the calls that save are turned away and the ones that wait on it are not: ${JSON.stringify(gate)}`,
   );
 
-  // The scan left due waits out the hook's own scan, then starts.
   let after: unknown = null;
   for (let waited = 0; waited < 10_000; waited += 100) {
     after = await hook(project, { op: 'scan_due' });
@@ -3697,7 +3445,6 @@ async function testAWriteWaitsForTheEditorsScan({ call, project }: Editor): Prom
     `the scan asked for was started once the one running ended: ${JSON.stringify(after)}`,
   );
 
-  // Asked for at once, while that scan may still be running: taken once it is over.
   const scene = { projectPath: project, scenePath: 'res://scan_gate.tscn' };
   await call('scene_create', { ...scene, rootNodeType: 'Node2D' });
   const added = await call('scene_node', { ...scene, op: 'add', nodeType: 'Sprite2D', nodeName: 'Picture' });
@@ -3708,11 +3455,6 @@ async function testAWriteWaitsForTheEditorsScan({ call, project }: Editor): Prom
   );
 }
 
-/**
- * Each step of a progress task runs an editor frame from inside itself, so a scan started from that
- * frame ran beside the end of the previous one and the editor dropped its connection or stayed
- * scanning.
- */
 async function testAScanWaitsOutAProgressTask({ project }: Editor): Promise<void> {
   const state = async (): Promise<unknown> => await hook(project, { op: 'task_state' });
   let before: unknown = null;
@@ -3748,7 +3490,6 @@ async function testAScanWaitsOutAProgressTask({ project }: Editor): Promise<void
       ['running its task "Probing the editor"', 'Probing the editor...\nstep one'],
       `the busy answer names the task, with a mark holding its step: ${JSON.stringify(opened)}`,
     );
-    // Long enough for a scan due at the end of the frame to have started many frames over.
     await delay(1500);
     held = await state();
   } finally {
@@ -3771,11 +3512,6 @@ async function testAScanWaitsOutAProgressTask({ project }: Editor): Promise<void
   assert.equal(get(after, 'due'), false, `and starts once the task is over: ${JSON.stringify(after)}`);
 }
 
-/**
- * Object.set reports nothing. Measured on 4.7.2: a Timer given a wait_time of 0 holds 1, and a
- * ProgressBar clamps a value before a larger max_value in the same call arrives. Each was once
- * answered as set.
- */
 async function testASetIsReadBack({ call, refusal, project }: Editor): Promise<void> {
   const scene = { projectPath: project, scenePath: 'res://checks.tscn' };
   const set = (nodePath: string, properties: Record<string, unknown>) => ({
@@ -3854,10 +3590,8 @@ async function testASetIsReadBack({ call, refusal, project }: Editor): Promise<v
     ),
     /takes a res:\/\/ or uid:\/\/ path, not user:\/\/outside\.png/,
   );
-  // An empty property reads back as an object that is null.
   await call('scene_node', set('Picture', { texture: null }));
 
-  // A script's exports sit behind a placeholder in the editor that takes whatever it is given.
   await call('scene_node', {
     ...scene,
     op: 'add',
@@ -3883,15 +3617,12 @@ async function testASetIsReadBack({ call, refusal, project }: Editor): Promise<v
   );
   await call('scene_node', set('Pointer', { spawns: { a: { _type: 'Vector2', x: 1, y: 2 } } }));
   assert.match(nodeBody(fileText(project, 'checks.tscn'), 'Pointer'), /"a": Vector2\(1, 2\)/);
-  // The engine's JSON writer sorts keys unless told not to. A saved map's own keys cannot show it,
-  // since the scene writer sorts those.
   const ordered = await call('scene_node', { ...scene, op: 'get', nodePath: 'Pointer' });
   assert.deepEqual(
     Object.keys(asObject(get(ordered, 'properties'))),
     ['script', 'target', 'spawns'],
     JSON.stringify(ordered),
   );
-  // Keys that are not text travel as entries, so a number key stays a number.
   const numbered = { _type: 'Dictionary', entries: [[1, 'first']] };
   await call('scene_node', set('Pointer', { spawns: numbered }));
   assert.match(nodeBody(fileText(project, 'checks.tscn'), 'Pointer'), /spawns = \{\r?\n1: "first"/);
@@ -3911,8 +3642,6 @@ async function testASetIsReadBack({ call, refusal, project }: Editor): Promise<v
     nodeName: 'Tooled',
     properties: { script: 'res://layers/tool_node.gd' },
   });
-  // A running script holds a node in a Node export, which a path is not. The scene still saves the
-  // path.
   await call('scene_node', set('Tooled', { target: '../Picture' }));
   assert.match(nodeBody(fileText(project, 'checks.tscn'), 'Tooled'), /target = NodePath\("\.\.\/Picture"\)/);
   const before = fileText(project, 'checks.tscn');
@@ -3922,8 +3651,6 @@ async function testASetIsReadBack({ call, refusal, project }: Editor): Promise<v
   );
   assert.equal(fileText(project, 'checks.tscn'), before, 'and the file was left as it was');
 
-  // A script that does not compile leaves the editor holding a placeholder with nothing declared,
-  // so the refusal must name the script.
   await call('scene_node', {
     ...scene,
     op: 'add',
@@ -3936,17 +3663,12 @@ async function testASetIsReadBack({ call, refusal, project }: Editor): Promise<v
     /Node has no property count\. Its script, res:\/\/broken\.gd, does not compile/,
   );
 
-  // Three numbers are not a Vector2.
   assert.match(
     await refusal('scene_node', set('Picture', { position: [1, 2, 3] })),
     /position is Vector2 and the value given is Array/,
   );
 }
 
-/**
- * A Container connects each child's signals to itself as the child is added, so a UI scene must not
- * list connections its file does not hold.
- */
 async function testSignalsAreTheFilesOwn({ call, refusal, project }: Editor): Promise<void> {
   const scene = { projectPath: project, scenePath: 'res://signals.tscn' };
   await call('scene_create', { ...scene, rootNodeType: 'HBoxContainer' });
@@ -3971,8 +3693,6 @@ async function testSignalsAreTheFilesOwn({ call, refusal, project }: Editor): Pr
   const removed = await call('scene_signal', { ...ends, op: 'disconnect', methodName: 'queue_frees' });
   assert.equal(get(removed, 'removed'), true, `a disconnect says it removed one: ${JSON.stringify(removed)}`);
 
-  // A misspelt signal is offered the nearest the node has, and one nothing is near is offered every
-  // one, its own class's first.
   assert.match(
     await refusal('scene_signal', { ...ends, signalName: 'presed', op: 'connect', methodName: 'queue_free' }),
     /Go has no signal presed\. The nearest it has (?:is|are) pressed\b/,
@@ -4014,7 +3734,6 @@ async function testSignalsAreTheFilesOwn({ call, refusal, project }: Editor): Pr
     await refusal('scene_signal', { ...ends, op: 'disconnect', methodName: 'missing' }),
     /has no connection from Go\.pressed to Sink\.missing/,
   );
-  // The root is named, since its path "." ran into the method's dot.
   assert.match(
     await refusal('scene_signal', { ...ends, op: 'disconnect', targetNodePath: '.', methodName: 'missing' }),
     /has no connection from Go\.pressed to [A-Za-z]\w*\.missing\.$/,
@@ -4029,7 +3748,6 @@ async function testSignalsAreTheFilesOwn({ call, refusal, project }: Editor): Pr
     }),
     /has no connection from [A-Za-z]\w*\.resized to Sink\.missing\.$/,
   );
-  // A copy keeps the connections of what it copies.
   await call('scene_node', { ...scene, op: 'duplicate', nodePath: 'Go', newName: 'Again' });
   assert.match(
     fileText(project, 'signals.tscn'),
@@ -4044,7 +3762,6 @@ async function testSignalsAreTheFilesOwn({ call, refusal, project }: Editor): Pr
   await call('scene_signal', { ...ends, op: 'disconnect', methodName: 'queue_free' });
   assert.doesNotMatch(fileText(project, 'signals.tscn'), /\[connection/, 'and a disconnect removes it');
 
-  // A bit no flag a scene connects with has is refused before anything is written.
   assert.match(
     await refusal('scene_signal', { ...ends, op: 'connect', methodName: 'queue_free', flags: 1024 }),
     /flags 1024 holds bits no flag a scene connects with has: they are deferred 1, persist 2, /,
@@ -4052,10 +3769,6 @@ async function testSignalsAreTheFilesOwn({ call, refusal, project }: Editor): Pr
   assert.doesNotMatch(fileText(project, 'signals.tscn'), /\[connection/, 'and the scene is left as it was');
 }
 
-/**
- * A library in its own .tres, a library-named animation, a keyframe's property type and a keyframe
- * with no time must all land in the file that keeps them.
- */
 async function testAnimationEditsLandWhereKept({ call, refusal, project }: Editor): Promise<void> {
   const scene = { projectPath: project, scenePath: 'res://moves/player.tscn', playerNodePath: 'Player' };
   await call('scene_animation', { ...scene, op: 'create', animationName: 'moves/walk' });
@@ -4083,8 +3796,6 @@ async function testAnimationEditsLandWhereKept({ call, refusal, project }: Edito
   assert.match(library, /NodePath\("Sprite:position"\)/, `the track is in the library file: ${library}`);
   assert.match(library, /Vector2\(1, 2\), Vector2\(3, 4\)/, `each key a Vector2: ${library}`);
 
-  // A track reads back in the shape add_track takes, so one read off idle and added to walk reads
-  // the same.
   await call('scene_animation', {
     ...scene,
     op: 'add_track',
@@ -4150,8 +3861,6 @@ async function testAnimationEditsLandWhereKept({ call, refusal, project }: Edito
   });
   assert.deepEqual(
     [get(untracked, 'removed'), get(untracked, 'keysRemoved'), get(untracked, 'tracks')],
-    // Read gives the track the method all its keys call, so every key goes, and the track with
-    // them.
     [{ type: 'method', nodePath: 'Sprite', method: 'set_visible' }, 1, 1],
     JSON.stringify(untracked),
   );
@@ -4161,7 +3870,6 @@ async function testAnimationEditsLandWhereKept({ call, refusal, project }: Edito
     "and the track goes from the editor's scene",
   );
 
-  // Through the editor, into the library file.
   const later = await call('scene_animation', {
     ...scene,
     op: 'add_track',
@@ -4277,7 +3985,6 @@ async function testAnimationEditsLandWhereKept({ call, refusal, project }: Edito
     String(get(lost, 'animationMissing')),
     /^The AnimationPlayer at Body\/Player has no animation moves\/missing yet, so the state plays nothing until it has one\./,
   );
-  // Read through the editor, the state says the same, the player named from the scene root.
   const treed = await call('scene_animation', {
     projectPath: project,
     scenePath: 'res://moves/treed.tscn',
@@ -4293,7 +4000,6 @@ async function testAnimationEditsLandWhereKept({ call, refusal, project }: Edito
     JSON.stringify(treed),
   );
 
-  // A resource kept inside a file, read through the editor by the path a read answers it with.
   for (const [inner, type] of [
     ['res://moves/library.tres::Animation_idle', 'Animation'],
     ['res://states.tscn::StateMachine_1', 'AnimationNodeStateMachine'],
@@ -4305,8 +4011,6 @@ async function testAnimationEditsLandWhereKept({ call, refusal, project }: Edito
 }
 
 async function testTilesDrawWhatTheyName({ call, refusal, project }: Editor): Promise<void> {
-  // The atlas is imported by the editor's first scan, which can still be running when a case runs
-  // on its own. A rescan waits for it.
   await call('editor_rescan', { projectPath: project });
   const tileset = { projectPath: project, resourcePath: 'res://tiles/set.tres', op: 'create_tileset' };
   const made = await call('resource_edit', {
@@ -4333,7 +4037,6 @@ async function testTilesDrawWhatTheyName({ call, refusal, project }: Editor): Pr
     }),
     /no texture at res:\/\/tiles\/nothing\.png\. .*resource_edit create with resourceType PlaceholderTexture2D and properties \{"size": \{"x": 64, "y": 32\}\} makes a stand-in of that size\./,
   );
-  // The stand-in the refusal offers is one a tile set is built from.
   await call('resource_edit', {
     projectPath: project,
     op: 'create',
@@ -4381,7 +4084,6 @@ async function testTilesDrawWhatTheyName({ call, refusal, project }: Editor): Pr
     await refusal('scene_node', cell({ x: 1, y: 0 })),
     /cells\[0\] at \(0, 0\): source 0 has no tile at \(1, 0\)\. It has tiles at \(0, 0\)\. Nothing was placed\./,
   );
-  // The cells read back in the form set_tilemap_cells takes, not as packed bytes.
   const ground = await call('scene_node', { ...map, op: 'get', nodePath: 'Ground' });
   assert.deepEqual(
     { count: get(ground, 'cellCount'), cells: get(ground, 'cells') },
@@ -4397,11 +4099,6 @@ async function testTilesDrawWhatTheyName({ call, refusal, project }: Editor): Pr
   );
 }
 
-/**
- * The navigation servers read a source group from the whole tree, which holds the scene being
- * edited: a wall in the open scene's copy of the group must not be carved out of a region in
- * another scene.
- */
 async function testABakeReadsOnlyItsOwnScene({ call, project }: Editor): Promise<void> {
   await hook(project, { op: 'open', path: 'res://nav/other.tscn' });
   const baked = await call('scene_node', {
@@ -4415,18 +4112,14 @@ async function testABakeReadsOnlyItsOwnScene({ call, project }: Editor): Promise
   const listed = /^vertices = PackedVector2Array\(([^)]*)\)/m.exec(saved)?.[1] ?? '';
   const numbers = listed.split(',').map(Number);
   const points = numbers.flatMap((x, at) => (at % 2 === 0 ? [[x, numbers[at + 1] ?? Number.NaN]] : []));
-  // The pillar in the baked scene's group is carved, with the agent's radius of 10 around it.
   assert.ok(
     points.some(([x = 0, y = 0]) => Math.hypot(x - 150, y - 150) <= 41),
     `the scene's own pillar is carved out: ${listed}`,
   );
-  // The open scene's wall covers 230 to 270 across and 30 to 70 down, so carving it puts points
-  // from 220 to 280 and 20 to 80.
   const inOthers = points.filter(([x = 0, y = 0]) => x >= 219 && x <= 281 && y >= 19 && y <= 81);
   assert.deepEqual(inOthers, [], `the open scene's wall is not carved: ${listed}`);
 }
 
-/** Nothing outside the project is written. */
 async function testAWriteThroughTheEditorBehindALinkOutIsRefused({
   attempt,
   project,
@@ -4487,7 +4180,6 @@ async function testAWriteThroughTheEditorBehindALinkOutIsRefused({
     assert.equal(readFileSync(join(outside, 'anims.tres'), 'utf8'), library);
     assert.equal(readFileSync(join(project, 'a.tscn'), 'utf8'), before);
   } finally {
-    // The link first, since a recursive delete of the project must not reach what it leads to.
     if (process.platform === 'win32') {
       rmdirSync(shared);
     } else {
@@ -4497,11 +4189,8 @@ async function testAWriteThroughTheEditorBehindALinkOutIsRefused({
   }
 }
 
-/**
- * An editor saves by writing a new file and swapping it in, which on Windows does not carry a write
- * through a link. The folder is taken out afterwards, since a link and its target share a uid and
- * later scans would warn of a duplicate.
- */
+// An editor saves by writing a new file and swapping it in, which on Windows does not carry a write
+// through a link.
 async function withFileLinksIn(
   { call, project }: Editor,
   folder: string,
@@ -4528,13 +4217,8 @@ async function withFileLinksIn(
   }
 }
 
-/**
- * Settles the editor as its own delete does, each gone path read again, since a scan alone keeps
- * the uid of a file it drops.
- */
 async function forgetFolder(call: Editor['call'], project: string, folder: string): Promise<string[]> {
   const at = join(project, folder);
-  // The scans the case's writes asked for, run while the files are still there to be read.
   await call('editor_rescan', { projectPath: project });
   const names = readdirSync(at);
   const uids = new Set<string>();
@@ -4569,7 +4253,6 @@ async function testAKinSceneThatIsAFileLinkKeepsItsLink(editor: Editor): Promise
     'desk.tscn':
       '[gd_scene format=3]\n\n[node name="Desk" type="Node3D"]\n\n[node name="Top" type="Node3D" parent="."]\n\n' +
       '[node name="Lamp" type="Node3D" parent="Top"]\n',
-    // Not a scene's name, so the link is the only path the follower finds the room by.
     'room.txt':
       '[gd_scene format=3]\n\n[ext_resource type="PackedScene" path="res://kinlink/desk.tscn" id="1_desk"]\n\n' +
       '[node name="Room" type="Node3D"]\n\n[node name="Desk" parent="." instance=ExtResource("1_desk")]\n\n' +
@@ -4618,7 +4301,6 @@ async function testAChangeOfTypeThroughAFileLinkKeepsTheLink(editor: Editor): Pr
 
 async function testAConnectionPutBackThroughAFileLinkKeepsTheLink(editor: Editor): Promise<void> {
   const files = {
-    // Binds to a method the root lacks, which the engine refuses as the scene loads.
     'quitting.tscn':
       '[gd_scene format=3]\n\n[node name="Menu" type="Control"]\n\n[node name="Quit" type="Button" parent="."]\n\n' +
       '[connection signal="pressed" from="Quit" to="." method="_on_quit" binds= [3]]\n',
@@ -4669,10 +4351,6 @@ async function testASaveThroughAFileLinkToAnotherNameIsMade(editor: Editor): Pro
   });
 }
 
-/**
- * A create must not replace what is there, and makes what it was asked for or nothing. An imported
- * file is not edited in the editor's cache.
- */
 async function testACreateMakesWhatWasAsked({ call, refusal, project }: Editor): Promise<void> {
   const scene = { projectPath: project, scenePath: 'res://once.tscn' };
   await call('scene_create', { ...scene, rootNodeType: 'Node2D' });
@@ -4689,7 +4367,6 @@ async function testACreateMakesWhatWasAsked({ call, refusal, project }: Editor):
     }),
     /rootNodeType must be a node class, and Resource is not one/,
   );
-  // The root by the name and script asked for, so a scene named for its file is one call.
   const named = { projectPath: project, scenePath: 'res://arena.tscn' };
   const made = await call('scene_create', {
     ...named,
@@ -4708,7 +4385,6 @@ async function testACreateMakesWhatWasAsked({ call, refusal, project }: Editor):
     /script = ExtResource/,
     'the root is saved under its name, carrying the script',
   );
-  // A class a script declares, by its name, as the editor's create dialog offers it.
   const clapped = await call('scene_create', {
     projectPath: project,
     scenePath: 'res://clapped.tscn',
@@ -4762,8 +4438,6 @@ async function testACreateMakesWhatWasAsked({ call, refusal, project }: Editor):
     !existsSync(join(project, 'slash.tscn')) && !existsSync(join(project, 'wrong.tscn')),
     'and a refused create leaves no file',
   );
-  // A script the editor cannot compile has no base type, so its own failure is named with where to
-  // read the errors.
   writeFileSync(
     join(project, 'layers', 'uncompiled.gd'),
     'extends Control\n\n\nfunc _ready() -> void:\n\tNowhereClass.call_me()\n',
@@ -4815,7 +4489,6 @@ async function testACreateMakesWhatWasAsked({ call, refusal, project }: Editor):
   );
   const kept = fileText(project, 'tooled.tres');
   assert.match(
-    // With a property the file does keep, so the save the refusal undoes has changed something.
     await refusal('resource_edit', {
       ...tooled,
       op: 'modify',
@@ -4825,7 +4498,6 @@ async function testACreateMakesWhatWasAsked({ call, refusal, project }: Editor):
   );
   assert.equal(fileText(project, 'tooled.tres'), kept, 'and the file is put back as it was');
 
-  // Imported by the editor's first scan, which a case run on its own can start before.
   await call('editor_rescan', { projectPath: project });
   assert.match(
     await refusal('resource_edit', {
@@ -4837,8 +4509,6 @@ async function testACreateMakesWhatWasAsked({ call, refusal, project }: Editor):
     /res:\/\/tiles\/atlas\.png is imported/,
   );
 
-  // A setter of a script that is not a tool runs in the game, not the editor, so the editor saves
-  // the value given.
   writeFileSync(
     join(project, 'clamped_stock.gd'),
     'extends Resource\n\n@export var stock: int = 0:\n\tset(value):\n\t\tstock = maxi(value, 0)\n',
@@ -4860,12 +4530,9 @@ async function testACreateMakesWhatWasAsked({ call, refusal, project }: Editor):
 }
 
 async function testEditorRescan({ call, project }: Editor): Promise<void> {
-  // A resource script, since it goes on a resource below: a script extending Node cannot be on one.
   writeFileSync(join(project, 'late.gd'), 'extends Resource\n');
   await call('editor_rescan', { projectPath: project });
 
-  // How long ago the scan finished comes from the addon alone, so its absence must fail here rather
-  // than pass as an editor that never scanned.
   const scan = get(await call('editor_status', {}), 'editor', 'scan');
   assert.equal(get(scan, 'scanning'), false, `the scan it waited for is over: ${JSON.stringify(scan)}`);
   const finishedMsAgo = get(scan, 'finishedMsAgo');
@@ -4885,11 +4552,6 @@ async function testEditorRescan({ call, project }: Editor): Promise<void> {
   assert.match(fileText(project, 'custom.tres'), /late\.gd/, 'the script should be on the resource');
 }
 
-/**
- * The addon starts the reimport on the next frame and the server waits for its count, so the
- * output's time is read before and after: a status read alone would pass on an image nothing
- * touched.
- */
 async function testAReimportGoesThroughTheEditor({ call, project }: Editor): Promise<void> {
   writeFileSync(join(project, 'reimport_good.png'), solidPng(40, 160, 40));
   writeFileSync(join(project, 'reimport_broken.png'), 'not an image yet');
@@ -4932,10 +4594,6 @@ async function testAReimportGoesThroughTheEditor({ call, project }: Editor): Pro
   );
 }
 
-/**
- * The editor's reimport passes over files its file system has not taken in. Two of the images are
- * not images, so what is left over shares one reason.
- */
 async function testAReimportTakesInFilesTheEditorHasNotSeen({ call, project }: Editor): Promise<void> {
   const dir = join(project, 'installed_avatars');
   mkdirSync(dir, { recursive: true });
@@ -4983,10 +4641,6 @@ async function testAReimportTakesInFilesTheEditorHasNotSeen({ call, project }: E
   await call('editor_rescan', { projectPath: project });
 }
 
-/**
- * The editor scans only when its window regains focus, which an editor an agent drives never does,
- * so a run must import first what changed on disk behind it.
- */
 async function testARunImportsThroughTheEditorFirst({ call, project }: Editor): Promise<void> {
   const status = async (): Promise<unknown> =>
     get(
@@ -5011,11 +4665,6 @@ async function testARunImportsThroughTheEditorFirst({ call, project }: Editor): 
   assert.deepEqual(staleImports(project), [], 'nothing is left behind for the next run to import');
 }
 
-/**
- * The editor's scan is change-detecting and a headless engine has already recorded the file, so the
- * walk never looks inside. Whether an editor took a new file in before a scan differs by platform,
- * so the answer must be true and the cure must hold everywhere.
- */
 async function testAClassTheEditorCannotSee({ call, project }: Editor): Promise<void> {
   writeFileSync(join(project, 'late_class.gd'), 'class_name LateClass\nextends RefCounted\n');
 
@@ -5029,19 +4678,12 @@ async function testAClassTheEditorCannotSee({ call, project }: Editor): Promise<
     `the only class it could be missing is the one just written: ${text(rebuilt)}`,
   );
 
-  // A scan is the cure, and the half that holds on every platform.
   const seeing = await call('editor_rescan', { projectPath: project });
   assert.equal(get(seeing, 'ok'), true, `a scanned project resolves its own classes: ${text(seeing)}`);
   assert.equal(get(seeing, 'unseenByEditor'), undefined, `with nothing to name: ${text(seeing)}`);
 }
 
-/**
- * The editor takes classes in at a scan, and nothing scanned after a create, so every scene naming
- * the class was refused until editor_rescan.
- */
 async function testACreatedClassIsOneTheEditorSees({ call, project }: Editor): Promise<void> {
-  // Left in the project: an editor holds a class whose script is removed until it restarts, which
-  // would show up in every later rescan's cacheDropped.
   const created = await call('script_edit', {
     projectPath: project,
     scriptPath: 'res://created_class.gd',
@@ -5059,10 +4701,6 @@ async function testACreatedClassIsOneTheEditorSees({ call, project }: Editor): P
   assert.equal(get(rebuilt, 'unseenByEditor'), undefined, `asked again, it holds it: ${text(rebuilt)}`);
 }
 
-/**
- * A scan writes the class cache from the editor's list, so the file on disk cannot disagree with
- * the editor: an emptied one comes back full. `unseenByEditor` is the whole answer.
- */
 async function testAScanWritesTheCacheFromTheEditor({ call, project }: Editor): Promise<void> {
   writeFileSync(join(project, 'parted.gd'), 'class_name PartedClass\nextends RefCounted\n');
   await call('project_import', { projectPath: project, op: 'refresh_classes' });
@@ -5083,15 +4721,8 @@ async function testAScanWritesTheCacheFromTheEditor({ call, project }: Editor): 
   );
 }
 
-/**
- * The sequence is the one `refresh_classes` prints as advice. After the rescan the class must still
- * be in the file, whether the editor picked it up or the rescan was refused. Losing it silently is
- * not an option.
- */
 async function testARescanKeepsWhatTheRebuildWrote({ call, project }: Editor): Promise<void> {
   const cache = join(project, '.godot', 'global_script_class_cache.cfg');
-  // Enough files that the editor's scan takes real time: a scan can report itself finished before
-  // the cache is written, which a three-file project never shows.
   const crowd = join(project, 'crowd');
   mkdirSync(crowd, { recursive: true });
   for (let index = 0; index < 400; index += 1) {
@@ -5099,16 +4730,12 @@ async function testARescanKeepsWhatTheRebuildWrote({ call, project }: Editor): P
   }
   writeFileSync(join(project, 'offered.gd'), 'class_name OfferedClass\nextends RefCounted\n');
 
-  // A headless engine records the file first, which the editor's change-detecting scan goes past,
-  // making the class invisible to the editor while correct on disk.
   const rebuilt = await call('project_import', { projectPath: project, op: 'refresh_classes' });
   assert.ok(
     readFileSync(cache, 'utf8').includes('OfferedClass'),
     `the rebuild should have written it: ${text(rebuilt)}`,
   );
 
-  // Reproduces the state rather than assuming it, or the case below rescans a project where nothing
-  // was at risk.
   const blind = asArray(get(rebuilt, 'unseenByEditor') ?? []).map((one) => asString(get(one, 'className')));
   assert.ok(
     blind.includes('OfferedClass'),
@@ -5118,12 +4745,8 @@ async function testARescanKeepsWhatTheRebuildWrote({ call, project }: Editor): P
   const scanned = await call('editor_rescan', { projectPath: project });
   const after = readFileSync(cache, 'utf8');
   const missing = ['OfferedClass', 'Filler0', 'Filler399'].filter((name) => !after.includes(name));
-  // Whether the editor picked it up or the cache was rebuilt around it, the class is in the file
-  // when the call returns.
   assert.deepEqual(missing, [], `the rescan must not leave the file short: ${text(scanned)}`);
 
-  // A rescan that dropped classes leaves the editor holding the short list, so the next one drops
-  // them again.
   const lost = asArray(get(scanned, 'cacheLost') ?? []).map((one) => asString(one));
   if (lost.length > 0) {
     const restored = new Set(asArray(get(scanned, 'cacheRestored') ?? []).map((one) => asString(one)));
@@ -5140,17 +4763,11 @@ async function testARescanKeepsWhatTheRebuildWrote({ call, project }: Editor): P
   }
 }
 
-/**
- * A renamed `class_name` script leaves the editor holding the old class for the old path, and the
- * scan writes that list over the cache. After a scan every cache entry names a file that exists,
- * and the answer names what it dropped.
- */
 async function testARescanDropsAClassWhoseScriptIsGone({ call, project }: Editor): Promise<void> {
   const cache = join(project, '.godot', 'global_script_class_cache.cfg');
   const ui = join(project, 'ui');
   mkdirSync(ui, { recursive: true });
   writeFileSync(join(ui, 'pace.gd'), 'class_name Pace\nextends RefCounted\n');
-  // The bare name shared by a correct script, which is where the failure lands.
   writeFileSync(
     join(ui, 'settings.gd'),
     'class_name Settings\nextends RefCounted\n\nenum Pace { SLOW, FAST }\n',
@@ -5160,9 +4777,8 @@ async function testARescanDropsAClassWhoseScriptIsGone({ call, project }: Editor
     readFileSync(cache, 'utf8').includes('"Pace"'),
     `the editor should hold Pace first: ${text(picked)}`,
   );
-  // A comment in the editor addon's tool executor begins with the word Settings. Reloading that
-  // script while it served the call took a Linux editor down, so the addons' own scripts are never
-  // reloaded by a rescan.
+  // Reloading the editor addon's tool executor script while it served a call took a Linux editor down,
+  // so the addons' own scripts are never reloaded by a rescan.
   assert.deepEqual(
     asArray(get(picked, 'dependentsReloaded') ?? [])
       .map((one) => asString(one))
@@ -5171,7 +4787,6 @@ async function testARescanDropsAClassWhoseScriptIsGone({ call, project }: Editor
     `a rescan reloads none of the addons' own scripts: ${text(picked)}`,
   );
 
-  // Renamed on disk as a project does it: the file, the class in it, and the sidecar.
   writeFileSync(join(ui, 'tempo.gd'), 'class_name Tempo\nextends RefCounted\n');
   rmSync(join(ui, 'pace.gd'));
   if (existsSync(join(ui, 'pace.gd.uid'))) {
@@ -5185,7 +4800,6 @@ async function testARescanDropsAClassWhoseScriptIsGone({ call, project }: Editor
     !after.includes('res://ui/pace.gd'),
     `and the old path is not, whatever the editor still holds: ${text(scanned)}\n${after}`,
   );
-  // Every entry names a file.
   for (const [, path] of after.matchAll(/"path":\s*"res:\/\/([^"]+)"/g)) {
     assert.ok(existsSync(join(project, path ?? '')), `every cached path exists: res://${path}`);
   }
@@ -5201,8 +4815,6 @@ async function testARescanDropsAClassWhoseScriptIsGone({ call, project }: Editor
   );
   assert.equal(get(scanned, 'ok'), true, `the cache is right when the call comes back: ${text(scanned)}`);
 
-  // A headless engine reading the cache must not parse the script that shares the bare name. What
-  // else this project's boot reports at exit is its own business.
   const checked = await call('editor_run', { projectPath: project, op: 'check' });
   assert.equal(
     get(checked, 'exitCode'),
@@ -5216,10 +4828,6 @@ async function testARescanDropsAClassWhoseScriptIsGone({ call, project }: Editor
   assert.deepEqual(parseFailures, [], `with no ghost class to fail parsing on: ${text(checked)}`);
 }
 
-/**
- * The editor holds the classes of the project it opened, so comparing them with another project's
- * cache makes every class look unseen. A silence here is the comparison never running.
- */
 async function testTheClassCheckKnowsWhichProjectItIsAbout({ call, project }: Editor): Promise<void> {
   const elsewhere = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-other-'));
   try {
@@ -5239,10 +4847,6 @@ async function testTheClassCheckKnowsWhichProjectItIsAbout({ call, project }: Ed
   }
 }
 
-/**
- * Godot reads export_presets.cfg when the editor starts and again only when an export platform
- * comes or goes, and the editor's next Export dialog save writes its own list over the file.
- */
 async function testAPresetAddedBesideTheEditorIsNoted({ call, project }: Editor): Promise<void> {
   const presets = join(project, 'export_presets.cfg');
   assert.equal(existsSync(presets), false, 'the fixture project starts with no presets');
@@ -5270,11 +4874,6 @@ async function testAPresetAddedBesideTheEditorIsNoted({ call, project }: Editor)
   }
 }
 
-/**
- * `from: "editor"` exists because the file and the editor can disagree. The file is changed
- * underneath the editor by hand first, so a server that quietly read the file would fail. A write
- * through project_settings must also be taken up by the editor, or it saves the old value back.
- */
 async function testASettingReadFromTheEditor({ call, refusal, project }: Editor): Promise<void> {
   const named = 'application/config/description';
   const written = 'what only the file says';
@@ -5300,7 +4899,6 @@ async function testASettingReadFromTheEditor({ call, refusal, project }: Editor)
   assert.equal(get(before, 'exists'), true, `the editor should hold the setting: ${text(before)}`);
   assert.equal(asString(get(before, 'value')), '', `and it opened with nothing in it: ${text(before)}`);
 
-  // By hand, so the open editor is never told.
   const file = join(project, 'project.godot');
   const original = readFileSync(file, 'utf8');
   assert.match(
@@ -5329,9 +4927,6 @@ async function testASettingReadFromTheEditor({ call, refusal, project }: Editor)
   assert.equal(await read(), through, 'the write reaches the file');
   assert.equal(await read('editor'), through, 'and the editor holds it too');
 
-  // The file put back to the earlier value as a checkout does, and that value set again: the file
-  // does not change, so the editor, still holding the later value, has to be told anyway or it
-  // saves it back.
   const putBack = readFileSync(file, 'utf8').replace(
     /^config\/description=.*$/m,
     `config/description="${written}"`,
@@ -5351,7 +4946,6 @@ async function testASettingReadFromTheEditor({ call, refusal, project }: Editor)
   );
   assert.equal(await read('editor'), written, 'and holds the value the file holds');
 
-  // An op that writes settings of its own, which the editor takes the same way.
   const action = await call('project_settings', {
     projectPath: project,
     op: 'add_input_action',
@@ -5366,7 +4960,6 @@ async function testASettingReadFromTheEditor({ call, refusal, project }: Editor)
     from: 'editor',
   });
   assert.equal(get(held, 'exists'), true, `the editor should hold the new action: ${text(held)}`);
-  // The editor's read answers what the headless one does, defaults and overrides included.
   const width = await call('project_settings', {
     projectPath: project,
     op: 'get',
@@ -5378,8 +4971,6 @@ async function testASettingReadFromTheEditor({ call, refusal, project }: Editor)
     'boolean',
     `the editor should say at_default: ${text(width)}`,
   );
-  // The editor lays no override file over the project, so its value stands, with the file's beside
-  // it.
   const laid = join(project, 'override.cfg');
   writeFileSync(laid, '[display]\n\nwindow/size/viewport_width=1234\n');
   try {
@@ -5409,7 +5000,6 @@ async function testASettingReadFromTheEditor({ call, refusal, project }: Editor)
     `an override the project does not set reads as its base: ${text(mobile)}`,
   );
 
-  // A setting a write takes out, which the editor has to let go of rather than save back.
   writeFileSync(join(project, 'adopted_autoload.gd'), 'extends Node\n');
   const autoload = 'autoload/AdoptedAutoload';
   await call('project_settings', {
@@ -5434,8 +5024,6 @@ async function testASettingReadFromTheEditor({ call, refusal, project }: Editor)
   });
   assert.equal(get(gone, 'exists'), false, `the editor should let the removed autoload go: ${text(gone)}`);
 
-  // The prefix form comes back with each type, which a name hides: a family of levels can hold a
-  // bool.
   const family = await call('project_settings', {
     projectPath: project,
     op: 'get',
@@ -5448,8 +5036,6 @@ async function testASettingReadFromTheEditor({ call, refusal, project }: Editor)
   assert.ok(kinds.has('int'), `the levels are ints: ${[...kinds].join(', ')}`);
   assert.ok(kinds.has('bool'), `and enable is not: ${[...kinds].join(', ')}`);
 
-  // An op with no editor to ask is refused rather than answered from the file under the editor's
-  // name.
   const refused = await refusal('project_settings', {
     projectPath: project,
     op: 'set',
@@ -5460,10 +5046,6 @@ async function testASettingReadFromTheEditor({ call, refusal, project }: Editor)
   assert.match(refused, /does not take from/, `a write has no editor reading to choose: ${refused}`);
 }
 
-/**
- * The idle waits are the control and not padding: the remedy takes time and so does doing nothing,
- * so without them the case would pass with the rescan removed.
- */
 async function testAClassWrittenUnderTheEditorNeedsARescan({ call, project }: Editor): Promise<void> {
   writeFileSync(
     join(project, 'chime.gd'),
@@ -5487,8 +5069,6 @@ async function testAClassWrittenUnderTheEditorNeedsARescan({ call, project }: Ed
   assert.deepEqual(get(rebuilt, 'added'), ['Chime'], `the cache should gain it: ${JSON.stringify(rebuilt)}`);
 
   const readStriker = async (): Promise<unknown> => {
-    // The language server publishes on its own schedule, so an answer taken straight after a write
-    // reflects timing.
     await delay(2500);
     return await call('script_diagnostics', { projectPath: project, scriptPath: 'res://striker.gd' });
   };
@@ -5513,7 +5093,6 @@ async function testAClassWrittenUnderTheEditorNeedsARescan({ call, project }: Ed
     'and should send the caller to the cheap remedy rather than to a restart',
   );
 
-  // Twice, because one wait as long as the remedy's does not show which of them did the work.
   for (const attemptNumber of [1, 2]) {
     assert.ok(
       namesChime(await readStriker()),
@@ -5532,10 +5111,6 @@ async function testAClassWrittenUnderTheEditorNeedsARescan({ call, project }: Ed
   assert.equal(get(after, 'clean'), true, JSON.stringify(after));
 }
 
-/**
- * Godot rereads a changed script when its window takes focus, and a hidden editor's never does.
- * Connected first with the method missing, so the editor holds the script before the write.
- */
 async function testAMethodScriptEditAddsIsSeenByTheEditor({ call, project }: Editor): Promise<void> {
   const script = 'res://chime.gd';
   writeFileSync(
@@ -5590,8 +5165,6 @@ async function testAMethodScriptEditAddsIsSeenByTheEditor({ call, project }: Edi
     );
     assert.equal(get(shown, 'unsaved'), false, JSON.stringify(shown));
 
-    // A tab with edits nobody saved is not reread, since rereading asks what to keep, and saving it
-    // writes the tab's text over the file.
     const typed = await hook(project, { op: 'tab_type', path: script });
     assert.equal(get(typed, 'unsaved'), true, `the tab holds unsaved edits: ${JSON.stringify(typed)}`);
     const over = await modify('_on_rung');
@@ -5616,11 +5189,6 @@ async function testAMethodScriptEditAddsIsSeenByTheEditor({ call, project }: Edi
   }
 }
 
-/**
- * The dependent is in the project before the editor starts and read once before the change, since
- * one written fresh is analysed from scratch and says nothing. Asserted as what the editor does, so
- * a Godot holding the old copy fails here.
- */
 async function testAMethodAddedToAnAnalysedTypeIsPickedUp({ call, project }: Editor): Promise<void> {
   const read = async (): Promise<unknown> => {
     await delay(2500);
@@ -5634,8 +5202,6 @@ async function testAMethodAddedToAnAnalysedTypeIsPickedUp({ call, project }: Edi
     `the dependent starts clean and analysed: ${JSON.stringify(analysed)}`,
   );
 
-  // The declaring file is opened through the language server too. Godot resolves a dependency from
-  // disk rather than from the copy it holds open.
   const declaring = await call('script_diagnostics', {
     projectPath: project,
     scriptPath: 'res://bell.gd',
@@ -5681,8 +5247,6 @@ async function testAMethodAddedToAnAnalysedTypeIsPickedUp({ call, project }: Edi
     ].join('\n'),
   );
 
-  // Both readings in the same window: the analyser's answer before any remedy, and the built copy
-  // in the next call.
   const analyserFirst = await read();
   const reloaded = await call('editor_rescan', {
     projectPath: project,
@@ -5698,8 +5262,6 @@ async function testAMethodAddedToAnAnalysedTypeIsPickedUp({ call, project }: Edi
   const names = (field: string): string[] =>
     asArray(get(reloaded, field)).map((entry) => asString(entry, 'method'));
 
-  // The analyser resolved the new method with nothing asked of the editor, while the copy the
-  // editor built lacks it. Asserted together because either alone says nothing.
   assert.equal(
     get(analyserFirst, 'clean'),
     true,
@@ -5733,11 +5295,6 @@ async function testAMethodAddedToAnAnalysedTypeIsPickedUp({ call, project }: Edi
   );
 }
 
-/**
- * The new member resolves even with the declaring script built, held and opened through the
- * language server, while the reload's constants show the built copy lacking it. The second half is
- * the engine's wording for a missing member, which `missingMemberIn` reads.
- */
 async function testAnEnumMemberAddedToAHeldTypeIsPickedUp({ call, project }: Editor): Promise<void> {
   const read = async (): Promise<unknown> => {
     await delay(2500);
@@ -5746,8 +5303,6 @@ async function testAnEnumMemberAddedToAHeldTypeIsPickedUp({ call, project }: Edi
 
   const analysed = await read();
   assert.equal(get(analysed, 'clean'), true, `the dependent starts clean: ${JSON.stringify(analysed)}`);
-  // Built and held: the reload answers with the methods of the copy the editor had, and Peal has
-  // one.
   const held = await call('editor_rescan', {
     projectPath: project,
     reloadScript: 'res://peal.gd',
@@ -5762,8 +5317,6 @@ async function testAnEnumMemberAddedToAHeldTypeIsPickedUp({ call, project }: Edi
     ['Kind', 'Kind.LONG', 'Kind.SHORT', 'ROUNDS'],
     `and the reload names its constants, the enum's values under the enum: ${JSON.stringify(held)}`,
   );
-  // A script extending Peal holds Peal's constants as it holds its methods, and the lists say both.
-  // A file of its own, since clapper.gd declares Clapper, which later cases play.
   writeFileSync(join(project, 'knocker.gd'), 'extends Peal\n\nconst TONE: int = 3\n');
   const inherits = await call('editor_rescan', {
     projectPath: project,
@@ -5794,12 +5347,9 @@ async function testAnEnumMemberAddedToAHeldTypeIsPickedUp({ call, project }: Edi
     true,
     `the new member and constant resolve with nothing asked of the editor: ${JSON.stringify(grown)}`,
   );
-  // The same divergence the method case holds: the analyser resolved the new member while the built
-  // copy still has the old enum. Asked without listMembers, as staleAnalysis sends a caller.
   const regrown = await call('editor_rescan', { projectPath: project, reloadScript: 'res://peal.gd' });
   assert.deepEqual(
     [get(regrown, 'constantsAdded'), get(regrown, 'constantsRemoved'), get(regrown, 'reloadedConstants')],
-    // In the copy's own order, which reads sorted: Kind.LONG comes before Kind.SHORT.
     [['CHANGES', 'Kind.DOUBLE'], [], undefined],
     `the reload should recompile it with the new member and constant, and say only those: ${JSON.stringify(regrown)}`,
   );
@@ -5818,7 +5368,6 @@ async function testAnEnumMemberAddedToAHeldTypeIsPickedUp({ call, project }: Edi
       'Cannot find member "NEVER" in base "Peal.Kind".',
       'Cannot find member "NOWHERE" in base "Peal".',
       'Static function "nope()" not found in base "Peal".',
-      // Only because this project raises the unsafe method access warning to an error.
       'The method "nope()" is not present on the inferred type "Peal" (but may be present on a subtype). (Warning treated as error.)',
     ],
     `the engine words a missing enum member, constant and static function as the check reads them: ${JSON.stringify(missing)}`,
@@ -5829,8 +5378,6 @@ async function testAnEnumMemberAddedToAHeldTypeIsPickedUp({ call, project }: Edi
     'and a member the file does not declare is not claimed as stale',
   );
 
-  // A refused reload answers with what the copy held and whether it still does. A failed compile
-  // leaves the copy unusable, and the addon compiles it again from the text it was built from.
   writeFileSync(join(project, 'tower.gd'), TOWER_GD.join('\n'));
   const towerHeld = await call('editor_rescan', {
     projectPath: project,
@@ -5878,11 +5425,6 @@ async function testAnEnumMemberAddedToAHeldTypeIsPickedUp({ call, project }: Edi
   );
 }
 
-/**
- * Godot keeps a failed parse for other scripts and drops it only when the text differs. A client
- * holding a file open keeps it, but gdharness's own client closes each file, so a second client
- * holds a script naming the class while the base is missing.
- */
 async function testAClassReloadedOnceItsBaseExistsReachesItsUsers({
   call,
   project,
@@ -5969,10 +5511,6 @@ async function testAClassReloadedOnceItsBaseExistsReachesItsUsers({
   await call('editor_rescan', { projectPath: project });
 }
 
-/**
- * A language server client of the editor's own, holding [file] open until its socket is destroyed.
- * Answers once the server has published the file's diagnostics.
- */
 async function holdOpen(port: number, project: string, file: string, source: string): Promise<Socket> {
   const socket = connect(port, '127.0.0.1');
   let heard = '';
@@ -6018,11 +5556,6 @@ async function holdOpen(port: number, project: string, file: string, source: str
   return socket;
 }
 
-/**
- * The editor re-reads a file when the file changes and not when only its `.uid` does, so a copy
- * given a fresh uid kept the copied one. Two files naming one UID are named, with the cure: delete
- * the copy's `.uid` and rescan.
- */
 async function testAChangedUidIsReadByTheRescan({ call, project }: Editor): Promise<void> {
   const uidOf = (name: string): string => readFileSync(join(project, `${name}.uid`), 'utf8').trim();
   const duplicateWarnings = async (): Promise<string[]> =>
@@ -6038,8 +5571,6 @@ async function testAChangedUidIsReadByTheRescan({ call, project }: Editor): Prom
   assert.match(uidOf('twin_a.gd'), /^uid:\/\/\w+$/, 'the editor writes a UID for a new script');
   writeFileSync(join(project, 'twin_b.gd'), readFileSync(join(project, 'twin_a.gd'), 'utf8'));
   writeFileSync(join(project, 'twin_b.gd.uid'), `${uidOf('twin_a.gd')}\n`);
-  // A nested project the editor passes over: neither of its UIDs is this project's, so neither is a
-  // duplicate here or a file to read again.
   const nested = join(project, 'nested_project');
   mkdirSync(nested, { recursive: true });
   writeFileSync(join(nested, 'project.godot'), 'config_version=5\n');
@@ -6063,12 +5594,9 @@ async function testAChangedUidIsReadByTheRescan({ call, project }: Editor): Prom
     JSON.stringify(copied),
   );
 
-  // The copy given a fresh UID of its own, which only its `.uid` says.
   writeFileSync(join(project, 'twin_b.gd.uid'), 'uid://twinuid12345\n');
   writeFileSync(join(nested, 'twin_c.gd.uid'), 'uid://nestedtwin5678\n');
   const reread = await call('editor_rescan', { projectPath: project });
-  // The editor's table maps the shared UID to the copy, the file it took in last, so the original
-  // is read again beside it.
   assert.deepEqual(
     get(reread, 'uidsReread'),
     ['res://twin_a.gd', 'res://twin_b.gd'],
@@ -6086,7 +5614,6 @@ async function testAChangedUidIsReadByTheRescan({ call, project }: Editor): Prom
     `nothing is read again once it agrees: ${JSON.stringify(settled)}`,
   );
 
-  // A duplicate on disk and its cure.
   writeFileSync(join(project, 'twin_b.gd.uid'), `${uidOf('twin_a.gd')}\n`);
   await call('editor_rescan', { projectPath: project });
   rmSync(join(project, 'twin_b.gd.uid'));
@@ -6106,11 +5633,6 @@ async function testAChangedUidIsReadByTheRescan({ call, project }: Editor): Prom
   await call('editor_rescan', { projectPath: project });
 }
 
-/**
- * The language server types a value only by the classes the editor holds, so a use is not among the
- * references until editor_rescan has brought the class in, and an early rename would answer ok over
- * a script that no longer compiles.
- */
 async function testAMemberRenameWaitsForTheClassesItTypesBy({
   call,
   refusal,
@@ -6153,11 +5675,6 @@ async function testAMemberRenameWaitsForTheClassesItTypesBy({
   }
 }
 
-/**
- * It compared whole-second modification times, so a second write inside the second went unseen.
- * That one is written with its time set back to the first write's. A file written between a scene's
- * opening and the next poll was also first seen already changed, and never reloaded.
- */
 async function testAutoReloadMissesNoWrite({ project, printed }: Editor): Promise<void> {
   const script = join(project, 'watched', 'watched.gd');
   const before = readFileSync(script, 'utf8');
@@ -6177,7 +5694,6 @@ async function testAutoReloadMissesNoWrite({ project, printed }: Editor): Promis
     writeFileSync(script, before.replace('LEVEL: int = 1', 'LEVEL: int = 3'));
     utimesSync(script, first, first);
     await reloaded(already + 2, 'and one written again inside the same second');
-    // Three more polls, so a write reloaded again and again would have shown.
     await delay(3000);
     assert.equal(reloads(), already + 2, 'each write reloaded once');
   } finally {
@@ -6185,10 +5701,6 @@ async function testAutoReloadMissesNoWrite({ project, printed }: Editor): Promis
   }
 }
 
-/**
- * A file gone read as one changed, so a scene moved away mid-move was reloaded from the path it
- * left and the editor closed its tab.
- */
 async function testAutoReloadLeavesAGoneScene({ call, project, printed }: Editor): Promise<void> {
   const path = 'res://leaving.tscn';
   const file = join(project, 'leaving.tscn');
@@ -6198,14 +5710,11 @@ async function testAutoReloadLeavesAGoneScene({ call, project, printed }: Editor
   try {
     const opened = await hook(project, { op: 'open', path });
     assert.ok(asArray(get(opened, 'open')).includes(path), `the scene is open: ${JSON.stringify(opened)}`);
-    // Watched: a change to it is reloaded.
     writeFileSync(file, `${scene}\n[node name="Changed" type="Node" parent="."]\n`);
     for (let waited = 0; !printed().includes(`reloading: ${path}`) && waited < 5000; waited += 100) {
       await delay(100);
     }
     assert.ok(printed().includes(`reloading: ${path}`), `the scene is watched:\n${printed().slice(-2000)}`);
-    // The line is printed as the reload begins, and the reload takes the tab down and up again. A
-    // delete made on seeing it landed in between, so the hook answers on a later frame.
     const reopened = await hook(project, { op: 'report', path });
     assert.ok(
       asArray(get(reopened, 'open')).includes(path),
@@ -6214,7 +5723,6 @@ async function testAutoReloadLeavesAGoneScene({ call, project, printed }: Editor
     const reloads = printed().split(`reloading: ${path}`).length;
     // Retried: on Windows the editor can still hold the file open from that reload.
     rmSync(file, { maxRetries: 20, retryDelay: 100 });
-    // Three polls, so a reload of the path would have shown.
     await delay(3000);
     assert.equal(
       printed().split(`reloading: ${path}`).length,
@@ -6224,7 +5732,6 @@ async function testAutoReloadLeavesAGoneScene({ call, project, printed }: Editor
     const tabs = await hook(project, { op: 'report', path });
     assert.ok(asArray(get(tabs, 'open')).includes(path), `and its tab stays: ${JSON.stringify(tabs)}`);
   } finally {
-    // Back under the tab, which later cases would otherwise meet naming nothing.
     writeFileSync(file, scene);
   }
 }
@@ -6236,11 +5743,6 @@ interface SaveFrame {
   busy: string;
 }
 
-/**
- * A card's @tool script lays out its Panel as it enters the tree and on each resize, so a card
- * saved in the frame of its open stores a shape of `(0, 0, 0, 0)`. The hook records the editor's
- * frames and can switch scenes or call auto_reload's poll at a chosen frame.
- */
 async function testAShownSceneIsSavedAsTheEditorHoldsIt({ project, printed }: Editor): Promise<void> {
   const mainScene = 'res://main.tscn';
   const other = 'res://shown/other.tscn';
@@ -6267,7 +5769,6 @@ async function testAShownSceneIsSavedAsTheEditorHoldsIt({ project, printed }: Ed
       away: get(frame, 'away') === true,
       busy: asString(get(frame, 'busy'), 'busy'),
     }));
-  // The editor as the next case finds it: the main scene alone in front.
   const reset = async (): Promise<void> => {
     await hook(project, { op: 'close_all', path: '' });
     await hook(project, { op: 'open', path: mainScene });
@@ -6289,7 +5790,6 @@ async function testAShownSceneIsSavedAsTheEditorHoldsIt({ project, printed }: Ed
 
   await reset();
 
-  // Left out: without `from` a closed scene is saved through its file, which runs no script.
   const plain = await save(1, '');
   assert.equal(
     get(answerOf(plain), 'from'),
@@ -6321,7 +5821,6 @@ async function testAShownSceneIsSavedAsTheEditorHoldsIt({ project, printed }: Ed
   );
   gateAfter(closed);
 
-  // The tab is the person's, so the save leaves it.
   await hook(project, { op: 'open', path: card(1) });
   await hook(project, { op: 'open', path: mainScene });
   const open = await save(1);
@@ -6334,7 +5833,6 @@ async function testAShownSceneIsSavedAsTheEditorHoldsIt({ project, printed }: Ed
   assert.ok((await tabs()).open.includes(card(1)), 'and its tab stays');
   await reset();
 
-  // Switched over once, at the front: the save waits for the card to be back in front.
   await during({ when: 'front', times: 1 });
   const once = await save(2);
   assert.equal(get(once, 'fired'), true, 'the editor was switched away');
@@ -6352,7 +5850,6 @@ async function testAShownSceneIsSavedAsTheEditorHoldsIt({ project, printed }: Ed
   assert.doesNotMatch(fileText(project, 'shown/other.tscn'), /Stray/, 'and not saved with the card');
   await reset();
 
-  // Switched over every time: the save is refused and the card closed again.
   const untouched = cardFile(3);
   await during({ when: 'front', times: 3 });
   const never = await save(3);
@@ -6366,7 +5863,6 @@ async function testAShownSceneIsSavedAsTheEditorHoldsIt({ project, printed }: Ed
   gateAfter(never);
   await reset();
 
-  // Switched over while the editor leaves.
   await during({ when: 'changed', times: 1 });
   const leaving = await save(4);
   assert.equal(
@@ -6392,13 +5888,10 @@ async function testAShownSceneIsSavedAsTheEditorHoldsIt({ project, printed }: Ed
     last - reopened + 1 >= 3,
     `the card is in front for frames before it is closed: ${last - reopened + 1}`,
   );
-  // The editor's own close puts the earlier tab back at once, so what is left to measure is that
-  // the call does not return in the close's frame.
   const settled = leave.length - 1 - last;
   assert.ok(settled >= 3, `and the call goes on for frames after the close: ${settled}`);
   await reset();
 
-  // Kept open: the card is switched away from on every try, so it cannot be closed.
   await during({ when: 'front', times: 6 });
   const kept = await save(5);
   assert.match(refusalOf(kept), /still holds res:\/\/shown\/card_5.tscn open/);
@@ -6415,7 +5908,6 @@ async function testAShownSceneIsSavedAsTheEditorHoldsIt({ project, printed }: Ed
   assert.ok((await tabs()).open.includes(card(6)), 'and its tab is open');
   await reset();
 
-  // Auto_reload's poll, a frame after the file changes, finds the save holding the card.
   await during({ when: 'changed', act: 'poll', times: 1 });
   const polled = await save(7);
   assert.equal(get(polled, 'fired'), true, 'the poll ran');
@@ -6427,7 +5919,6 @@ async function testAShownSceneIsSavedAsTheEditorHoldsIt({ project, printed }: Ed
   assert.doesNotMatch(printed(), /reloading: res:\/\/shown\/card_7\.tscn/, 'and reloaded nothing');
   await reset();
 
-  // The view tools' switch lets the screen draw before it returns.
   const screen = await hook(project, { op: 'view_frames' });
   assert.equal(
     get(screen, 'changedAfter'),
@@ -6439,7 +5930,6 @@ async function testAShownSceneIsSavedAsTheEditorHoldsIt({ project, printed }: Ed
     'and the call returns frames later',
   );
 
-  // A scene that does not load is refused before the editor is asked, which would put up a dialog.
   writeFileSync(
     join(project, 'shown', 'broken.tscn'),
     ['[gd_scene format=3]', '', '[node name="Broken" type="Node"', 'this line is no scene text', ''].join(
@@ -6469,7 +5959,6 @@ async function testAShownSceneIsSavedAsTheEditorHoldsIt({ project, printed }: Ed
   assert.match(await unloaded('absent'), /Scene not found/);
   assert.deepEqual(await tabs(), tabsBefore, 'a refusal opens no tab');
   assert.deepEqual(get(await hook(project, { op: 'dialogs' }), 'dialogs'), [], 'and puts up no dialog');
-  // What the editor would have done, so the case knows the hook sees it.
   await hook(project, { op: 'open', path: 'res://shown/broken.tscn' });
   let dialogs: unknown[] = [];
   for (let attempt = 0; attempt < 40 && dialogs.length === 0; attempt += 1) {
@@ -6485,10 +5974,6 @@ async function testAShownSceneIsSavedAsTheEditorHoldsIt({ project, printed }: Ed
   await reset();
 }
 
-/**
- * Refused before the editor is asked to open it, so the editor puts up no dialog and a headless run
- * can hold the order.
- */
 async function testACaptureOfASceneThatDoesNotLoadIsRefusedFirst({
   project,
   refusal,
@@ -6561,7 +6046,6 @@ async function testACaptureOfASceneThatDoesNotLoadIsRefusedFirst({
   );
   assert.deepEqual(await tabs(), before, 'which opens no tab');
 
-  // Open, then broken on disk: the editor holds its own copy, so the file is not loaded again.
   const original = readFileSync(cardPath, 'utf8');
   try {
     await hook(project, { op: 'open', path: card });
@@ -6579,7 +6063,6 @@ async function testACaptureOfASceneThatDoesNotLoadIsRefusedFirst({
   await noDialog();
 }
 
-/** Each card has a size of its own, so a file saved from the wrong card shows in its shape. */
 async function testASaveFromTheEditorIsAskedByName({ call, refusal, project }: Editor): Promise<void> {
   const mainScene = 'res://main.tscn';
   const other = 'res://shown/other.tscn';
@@ -6624,7 +6107,6 @@ async function testASaveFromTheEditorIsAskedByName({ call, refusal, project }: E
   await closed(1);
   assert.equal((await tabs()).current, mainScene, 'and the main scene is in front again');
 
-  // An absolute path inside the project is the same scene, named as the editor names it.
   writeFileSync(join(project, 'named', 'card_1.tscn'), untouched);
   await call('editor_rescan', { projectPath: project });
   const absolute = await save(1, join(project, 'named', 'card_1.tscn'));
@@ -6637,8 +6119,6 @@ async function testASaveFromTheEditorIsAskedByName({ call, refusal, project }: E
   assert.match(cardFile(1), shaped(1), 'with its laid out shape');
   await closed(1);
 
-  // Open in front, with an edit nobody has saved: the editor's own save writes it, and the tab
-  // stays.
   await hook(project, { op: 'edit', path: card(2), node: 'Late' });
   const front = await save(2);
   assert.equal(get(front, 'from'), 'editor', `an open card is saved by the editor: ${JSON.stringify(front)}`);
@@ -6650,7 +6130,6 @@ async function testASaveFromTheEditorIsAskedByName({ call, refusal, project }: E
   assert.equal(infront.current, card(2), 'and still in front');
   await reset();
 
-  // Open behind: the edit is written too, and the tab in front stays.
   await hook(project, { op: 'edit', path: card(3), node: 'ByHand' });
   await hook(project, { op: 'open', path: mainScene });
   const behind = await save(3);
@@ -6666,7 +6145,6 @@ async function testASaveFromTheEditorIsAskedByName({ call, refusal, project }: E
   assert.equal(behindTabs.current, mainScene, 'and the main scene is still in front');
   await reset();
 
-  // A scene the person opened is saved from the editor each time and left open.
   await hook(project, { op: 'open', path: card(4) });
   await hook(project, { op: 'open', path: mainScene });
   for (const pass of [1, 2]) {
@@ -6676,8 +6154,6 @@ async function testASaveFromTheEditorIsAskedByName({ call, refusal, project }: E
   }
   await reset();
 
-  // In a row: the third card is switched away from every time it is brought to the front, so the
-  // save is refused and leaves nothing that turns the next save away.
   const shapes: Record<number, RegExp> = {};
   for (let number = 2; number <= NAMED_CARDS; number += 1) {
     shapes[number] = shaped(number);
@@ -6708,7 +6184,6 @@ async function testASaveFromTheEditorIsAskedByName({ call, refusal, project }: E
   }
   await reset();
 
-  // Only a save takes from, and only the editor is a value of it.
   const copy = await refusal('scene_create', {
     projectPath: project,
     op: 'save_as',
@@ -6727,7 +6202,6 @@ async function testASaveFromTheEditorIsAskedByName({ call, refusal, project }: E
   assert.match(file, /only as editor, not "file"/, `a value other than editor is refused naming it: ${file}`);
   assert.equal(cardFile(5), before, 'and the file is as it was');
 
-  // A scene beside the project is refused before the editor is asked.
   const outside = join(project, '..', 'outside_save.tscn');
   const outsideText = '[gd_scene format=3]\n\n[node name="Outside" type="Node2D"]\n';
   writeFileSync(outside, outsideText);
@@ -6746,11 +6220,6 @@ async function testASaveFromTheEditorIsAskedByName({ call, refusal, project }: E
   await reset();
 }
 
-/**
- * A reload from the file drops the editor's edits without a prompt. A tool's write taken in by the
- * tab, then an edit before auto_reload's next poll, made the poll see the write after the edit and
- * throw the edit away. The write is made from outside once the edit exists.
- */
 async function testAutoReloadKeepsUnsavedEdits({ call, project, printed }: Editor): Promise<void> {
   const path = 'res://watched/watched.tscn';
   const file = join(project, 'watched', 'watched.tscn');
@@ -6776,8 +6245,6 @@ async function testAutoReloadKeepsUnsavedEdits({ call, project, printed }: Edito
     assert.deepEqual(get(kept, 'children'), ['Unsaved'], `the edit is kept: ${JSON.stringify(kept)}`);
     assert.ok(asArray(get(kept, 'unsaved')).includes(path), `and still unsaved: ${JSON.stringify(kept)}`);
 
-    // Once saved, a write is reloaded again. This scene alone, since other cases leave their own
-    // unsaved, and in front, the only tab auto_reload reloads.
     await call('scene_create', { projectPath: project, scenePath: path, op: 'save' });
     await hook(project, { op: 'open', path });
     writeFileSync(file, before);
@@ -6795,16 +6262,9 @@ async function testAutoReloadKeepsUnsavedEdits({ call, project, printed }: Edito
   }
 }
 
-/**
- * A declaration's references miss an override's own uses, so only a definition asked at each finds
- * them (measured on Godot 4.7.2). A call on a value of unknown type cannot be written here, since
- * the project's warnings refuse it.
- */
 async function testARenameFollowsTheEngine({ call, project, printed }: Editor): Promise<void> {
   const dir = join(project, 'renamed');
   await hook(project, { op: 'open', path: 'res://renamed/stage.tscn' });
-  // A reload compiling a script's old text against its renamed base logs "not found in base" and
-  // "Compiler bug" lines that read as a broken rename.
   const loggedAbout = (): string[] => {
     const lines = printed().split(/\r?\n/);
     return lines
@@ -6812,8 +6272,6 @@ async function testARenameFollowsTheEngine({ call, project, printed }: Editor): 
       .filter((said) => said.includes('res://renamed/'));
   };
   const loggedBefore = loggedAbout();
-  // auto_reload looks at the open scene's scripts once a second, and its reload of the base is what
-  // the subclass compiles against, so the log is read once it has said it reloaded.
   const autoReloaded = async (times: number): Promise<void> => {
     const said = (): number => printed().split('reloading: res://renamed/speaker.gd').length - 1;
     for (let waited = 0; said() < times && waited < 15_000; waited += 250) {
@@ -6858,8 +6316,6 @@ async function testARenameFollowsTheEngine({ call, project, printed }: Editor): 
     left.includes('res://renamed/speaker.gd string'),
     `the string is quoted as left: ${JSON.stringify(left)}`,
   );
-  // Given by line rather than quoted: its declaration is a bare name in a file where nothing
-  // inherits Speaker.
   assert.deepEqual(
     get(member, 'leftAloneOtherSymbols'),
     [
@@ -6876,9 +6332,6 @@ async function testARenameFollowsTheEngine({ call, project, printed }: Editor): 
     `every changed script was reloaded, the subclass after its base: ${JSON.stringify(member)}`,
   );
 
-  // The scripts beside it resolve the class through the parse the editor keeps of the declaring
-  // script, which still said Speaker after auto_reload loaded the file again, until the declaring
-  // script was reloaded.
   const kept = await call('script_edit', {
     op: 'rename',
     projectPath: project,
@@ -6893,8 +6346,6 @@ async function testARenameFollowsTheEngine({ call, project, printed }: Editor): 
   assert.deepEqual(loggedAbout(), loggedBefore, 'reloading after the class rename logged no error');
   await hook(project, { op: 'open', path: 'res://main.tscn' });
 
-  // An autoload naming the script, which the move rewrites in project.godot and the editor must
-  // take from there, or it saves the old path back.
   await call('project_settings', {
     projectPath: project,
     op: 'add_autoload',
@@ -6943,24 +6394,13 @@ async function testARenameFollowsTheEngine({ call, project, printed }: Editor): 
       `${script} reads clean afterwards: ${JSON.stringify(diagnostics)}`,
     );
   }
-  // The scripts stay: deleting them would leave the editor holding two classes whose scripts are
-  // gone for every later case.
 }
 
-/**
- * An editor-played run is held by the editor's debugger, so replacing the server replaces one end
- * of that connection. The case takes its own editor and server because ending the server ends the
- * shared session, and runs after that pair is down.
- */
 async function testAPlayedRunOutlivesTheServerUnderIt(godotPath: string): Promise<void> {
   await withEditor(godotPath, async (own) => {
     const started = await own.play({ op: 'start', headless: true });
     assert.equal(get(started, 'started'), true, `the editor should have played the scene: ${text(started)}`);
-    // A run the server spawned would answer `gdharness` here, with no debug adapter session behind
-    // it.
     assert.equal(get(started, 'through'), 'editor', `the editor should be the one playing: ${text(started)}`);
-    // Written as the run this project's servers started last, with no pid since the editor holds
-    // it, so a successor adopts no spawned run's note.
     const latest = readLatestRun(own.project, String(own.serverEnv['GDHARNESS_RUNTIME_DIR']));
     assert.deepEqual(
       [latest === null, latest?.pid],
@@ -6970,30 +6410,22 @@ async function testAPlayedRunOutlivesTheServerUnderIt(godotPath: string): Promis
     const pid = asNumber(get(started, 'runtime', 'pid'), 'the played run needs a process of its own');
     assert.ok(pid > 0 && alive(pid), `the run should be up before anything is replaced: ${text(started)}`);
 
-    // A reconnect as a harness performs one: stdin ends and the server shuts down as on SIGINT. A
-    // kill runs no shutdown, never reaches the disconnect this case is about, and would stay green
-    // while real reconnects took the game.
     own.server.child.stdin?.end();
     await exited(own.server.child);
     assert.ok(own.server.exited, 'the server should be gone, or nothing below is a test of anything');
 
-    // Slack, not a race: a game killed by the disconnect dies with the request.
     await delay(2500);
     assert.ok(
       alive(pid),
       'a game the editor is playing must outlive the server that was talking to its debugger',
     );
 
-    // Surviving is not the same as being usable: a game nobody can stop except by pid is most of
-    // the fault still there, so the replacement is brought up and asked.
     const replacement = new ServerProcess({ env: own.serverEnv });
     try {
       await replacement.initialize('played-run-fixture');
       const answered = async (name: string, args: Record<string, unknown>): Promise<unknown> =>
         parseTextContent(await replacement.request('tools/call', { name, arguments: args }, TOOL_TIMEOUT_MS));
 
-      // The editor has to dial back in before a played run can be seen, which is the window the
-      // refusal names.
       const until = Date.now() + CONNECT_TIMEOUT_MS;
       let back = false;
       while (!back && Date.now() < until) {
@@ -7002,8 +6434,6 @@ async function testAPlayedRunOutlivesTheServerUnderIt(godotPath: string): Promis
       }
       assert.ok(back, 'the editor should reach the replacement server, or the rest proves nothing');
 
-      // editor_status rather than editor_run check, which is a boot probe starting an engine of its
-      // own.
       const found = await answered('editor_status', {});
       assert.equal(
         get(found, 'game', 'playingInEditor', 'playing'),
@@ -7015,15 +6445,10 @@ async function testAPlayedRunOutlivesTheServerUnderIt(godotPath: string): Promis
         true,
         `and that it is a process rather than a record: ${text(found)}`,
       );
-      // A replacement attaching to a running game must not take it for held. The attach asks for a
-      // stack and a running game answers none, so a stale frame from an earlier halt would read as
-      // a game sitting still.
       const picked = await answered('editor_output', {});
       assert.equal(get(picked, 'heldAt'), null, `a running game picked up is not held: ${text(picked)}`);
       const stopResponse = await replacement.request(
         'tools/call',
-        // No projectPath: stop is about the run this server holds, and an argument the op does not
-        // take is refused.
         { name: 'editor_run', arguments: { op: 'stop' } },
         TOOL_TIMEOUT_MS,
       );
@@ -7044,11 +6469,6 @@ async function testAPlayedRunOutlivesTheServerUnderIt(godotPath: string): Promis
   });
 }
 
-/**
- * `halt` was learned only from the adapter's `stopped` event, so a session connecting after the
- * halt never knew. Measured in three states: the connected server is told, an attaching session
- * gets frames while it holds, and a later one gets none. The three are held together.
- */
 async function testAHeldGameIsStillHeldForTheReplacement(godotPath: string): Promise<void> {
   await withEditor(godotPath, async (own) => {
     const pid = await holdAGameAtABreakpoint(own);
@@ -7066,24 +6486,18 @@ async function holdAGameAtABreakpoint(own: Editor): Promise<number> {
   const pid = asNumber(get(run, 'runtime', 'pid'), 'the played run needs a process of its own');
   await stackWithin(own.attempt, 'the game should stop at the breakpoint', (stack) => stack.length > 0);
 
-  // Its session attached only just now for the stack read, and an attach that asked the adapter
-  // again would answer "attached" in place of what it was told.
   const before = await own.call('editor_output', {});
   assert.equal(
     get(before, 'heldAt', 'reason'),
     'breakpoint',
     `held, seen by the first server: ${text(before)}`,
   );
-  // A held game does not end, so a wait answers where it is held.
   const waitAsked = Date.now();
   const waited = await own.call('editor_run', { op: 'wait', timeoutMs: 60_000 });
   const waitedMs = Date.now() - waitAsked;
   assert.equal(get(waited, 'heldAt', 'reason'), 'breakpoint', `a wait says where: ${text(waited)}`);
   assert.ok(waitedMs < 15_000, `and answered in ${waitedMs}ms: ${text(waited)}`);
 
-  // Attached while the first server holds the game. It was never sent the stopped event, so it
-  // learned by asking on attach, as a server does when another client holds the game at a
-  // breakpoint.
   const second = new GodotDAPClient(own.dapPort);
   await second.connect();
   await second.attach();
@@ -7092,13 +6506,10 @@ async function holdAGameAtABreakpoint(own: Editor): Promise<number> {
   const seen = await second.getStackTrace();
   assert.equal(get(seen[0], 'line'), BREAK_LINE, `on the line it is held at: ${JSON.stringify(seen[0])}`);
   await second.abandon();
-  // The first server still holds it: a second client asking did not let it go.
   const stillSaid = await own.attempt('debug_state', { op: 'stack' });
   const still = stillSaid.ok ? asArray(stillSaid.answer, 'stackFrames') : [];
   assert.equal(get(still[0], 'line'), BREAK_LINE, `and asking did not release it: ${stillSaid.text}`);
 
-  // The way a harness reconnect ends a server: stdin ends and shutdown closes the adapter socket
-  // without a disconnect request.
   own.server.child.stdin?.end();
   await exited(own.server.child);
   assert.ok(own.server.exited, 'the server should be gone, or nothing below is a test of anything');
@@ -7140,9 +6551,6 @@ async function checksTheReplacementFindsItHeld(
   replacement: ServerProcess,
   answered: Answered,
 ): Promise<void> {
-  // The adapter shows this session no stack, so it learned from the runtime: a held game accepts
-  // the connection and never answers. Asserted as held, with the reason saying which instrument
-  // answered.
   const output = await answered('editor_output', {});
   assert.equal(
     get(output, 'heldAt', 'reason'),
@@ -7167,13 +6575,10 @@ async function releasesThroughTheReplacement(
   replacement: ServerProcess,
   answered: Answered,
 ): Promise<void> {
-  // A bystander, connected as the server that played the scene is before its first stack read.
-  // Without the event, a session told of the stop went on answering held about a running game.
   const bystander = new GodotDAPClient(own.dapPort);
   await bystander.connect();
   assert.equal(bystander.holdIsKnown(), false, 'a bare connection opened now has been told nothing');
 
-  // That the game then ticks says it was held rather than wedged.
   const released = await replacement.request(
     'tools/call',
     { name: 'debug_control', arguments: { op: 'continue' } },
@@ -7196,7 +6601,6 @@ async function releasesThroughTheReplacement(
 }
 
 async function waitsForTheGameToTick(own: Editor, replacement: ServerProcess): Promise<void> {
-  // Polled: how soon a game let go ticks is not a number this fixture can know.
   const patience = Date.now() + GAME_STOP_TIMEOUT_MS;
   let ticked = 0;
   let lastAnswer = '';
@@ -7236,9 +6640,6 @@ async function stopsTheReleasedGame(replacement: ServerProcess, pid: number): Pr
 }
 
 async function replaysTheBreakpoint(own: Editor, answered: Answered): Promise<void> {
-  // The editor keeps a breakpoint for a single play and the first server is gone with what it held,
-  // so a play through the replacement ran past the line. The note in the project carries it, and
-  // the start answer says it was sent.
   const one = [{ scriptPath: 'res://main.gd', lines: [BREAK_LINE] }];
   const replayed = await answered('editor_run', {
     projectPath: own.project,
@@ -7289,11 +6690,6 @@ function lspMessages(bytes: Buffer): Record<string, unknown>[] {
   }
 }
 
-/**
- * The editor serves on a port reserved for it and the bridge is given no port, so the answer can
- * come only from the recorded port. Given this editor's port for a project no editor serves, it
- * refuses and names the project that port belongs to.
- */
 async function testTheLspCommandBridgesToTheEditor({ project, lspPort }: Editor): Promise<void> {
   const recorded = readdirSync(join(project, '.godot', 'gdharness-editors')).map((name): unknown =>
     JSON.parse(readFileSync(join(project, '.godot', 'gdharness-editors', name), 'utf8')),
@@ -7375,15 +6771,9 @@ async function testTheLspCommandBridgesToTheEditor({ project, lspPort }: Editor)
   }
 }
 
-/**
- * A diagnostics tool that has quietly stopped answering returns nothing for every file, which reads
- * like a clean project, so the broken script matters most.
- */
 async function testLanguageServer({ call, attempt, project }: Editor): Promise<void> {
   const sound = { projectPath: project, scriptPath: 'res://sound.gd' };
 
-  // The bridge is up before the editor serves diagnostics on a cold runner, so only the first
-  // answer is waited for.
   const ready = Date.now() + LSP_READY_TIMEOUT_MS;
   let attempted = await attempt('script_diagnostics', sound);
   while (!attempted.ok && Date.now() < ready) {
@@ -7391,7 +6781,6 @@ async function testLanguageServer({ call, attempt, project }: Editor): Promise<v
     attempted = await attempt('script_diagnostics', sound);
   }
   if (!attempted.ok) {
-    // Asked a second way, so a failure says which half is missing.
     const symbols = await attempt('script_info', { ...sound, op: 'symbols' });
     assert.fail(
       `the language server never published diagnostics: ${attempted.text}\n` +
@@ -7403,7 +6792,6 @@ async function testLanguageServer({ call, attempt, project }: Editor): Promise<v
   assert.equal(get(clean, 'clean'), true, 'a script that parses should come back clean');
   assert.equal(get(clean, 'errors'), 0);
   assert.equal(get(clean, 'warnings'), 0, 'and with no warnings on it either');
-  // A server answer and a headless engine answer read the same, so the answer names which it was.
   assert.equal(get(clean, 'checkedBy'), 'language server', JSON.stringify(clean));
   const both = await call('script_diagnostics', {
     projectPath: project,
@@ -7433,12 +6821,9 @@ async function testLanguageServer({ call, attempt, project }: Editor): Promise<v
     assert.ok(symbols.includes(declared), `symbols should name ${declared}: ${symbols.join(', ')}`);
   }
 
-  // Counted from one as the editor shows it: the parse error is on line 4 of broken.gd. The
-  // protocol counts from zero.
   const brokenLines = asArray(get(broken, 'diagnostics'), 'diagnostics').map((entry) => get(entry, 'line'));
   assert.ok(brokenLines.includes(4), `the parse error is answered at line 4: ${JSON.stringify(broken)}`);
 
-  // Line 9 is `count += times`, and column 7 is just past `count`, behind the tab.
   const hover = await call('script_info', { ...sound, op: 'hover', line: 9, character: 7 });
   assert.match(
     text(get(hover, 'hover', 'contents', 'value')),
@@ -7446,8 +6831,6 @@ async function testLanguageServer({ call, attempt, project }: Editor): Promise<v
     'hover should answer with the declaration under the cursor',
   );
 
-  // Line 10 is `rang.emit(count)`, and column 4 is just past `ra`: narrowed to what starts with it,
-  // as an editor narrows.
   const narrowed = await call('script_info', { ...sound, op: 'completion', line: 10, character: 4 });
   const labels = asArray(get(narrowed, 'completions'), 'completions').map((entry) =>
     asString(get(entry, 'label'), 'label'),
@@ -7460,8 +6843,6 @@ async function testLanguageServer({ call, attempt, project }: Editor): Promise<v
   );
   assert.equal(get(narrowed, 'total'), labels.length, JSON.stringify(narrowed));
 
-  // Column 2 of line 9 is just past the tab, with nothing typed: the whole scope, which is capped
-  // and the rest counted.
   const everything = await call('script_info', { ...sound, op: 'completion', line: 9, character: 2 });
   const offered = asArray(get(everything, 'completions'), 'completions');
   assert.equal(get(everything, 'typed'), undefined, JSON.stringify(get(everything, 'total')));
@@ -7472,8 +6853,6 @@ async function testLanguageServer({ call, attempt, project }: Editor): Promise<v
     'with the rest counted',
   );
 
-  // A class written beside the editor, which it has not scanned: the language server reads it as
-  // nothing, so a completion after self. came back empty without a word.
   writeFileSync(
     join(project, 'unseen_base.gd'),
     'class_name UnseenBase\nextends Node\n\nvar health: int = 3\n',
@@ -7514,7 +6893,6 @@ async function testLanguageServer({ call, attempt, project }: Editor): Promise<v
   }
 }
 
-/** Polled: how long a second engine takes to reach a line or stop is not known here. */
 async function stackWithin(
   attempt: Editor['attempt'],
   what: string,
@@ -7533,17 +6911,9 @@ async function stackWithin(
   return frames;
 }
 
-/**
- * They answer only for a game the editor's own debugger holds, which is why editor_run asks the
- * editor to play: a game started as its own process has no debug session, so a breakpoint is never
- * hit and the stack is always empty.
- */
 async function testDebugging({ call, refusal, attempt, play, project }: Editor): Promise<void> {
   const mainScript = { projectPath: project, scriptPath: 'res://main.gd' };
 
-  // Nothing is playing, and every call once answered with an empty stack, the same as a game
-  // stopped in an empty frame. The previous case's stopped run is still the one the server holds,
-  // so the refusal is the one for an ended run.
   const noStack = await refusal('debug_state', { op: 'stack' });
   assert.match(noStack, /no debug session to answer for/, noStack);
   assert.match(noStack, /editor_run start/, `a stack with nothing playing names what starts one: ${noStack}`);
@@ -7553,11 +6923,8 @@ async function testDebugging({ call, refusal, attempt, play, project }: Editor):
     'and so should a step asked for with nothing playing',
   );
 
-  // The print, so the frame the game stops in is _ready with the sum already worked out.
   await call('debug_breakpoint', { ...mainScript, op: 'set', line: BREAK_LINE });
 
-  // The autoload announces itself before the main scene is ready, where this run's breakpoint is,
-  // so the start says it has announced.
   const run = await play();
   assert.equal(get(run, 'through'), 'editor', 'the editor should be the one playing it');
 
@@ -7569,8 +6936,6 @@ async function testDebugging({ call, refusal, attempt, play, project }: Editor):
   assert.equal(get(frames[0], 'name'), '_ready', 'in the function the breakpoint is in');
   assert.equal(get(frames[0], 'line'), BREAK_LINE, 'on the line it was set on');
 
-  // `total` is worked out above the breakpoint, so a frame that cannot show it as 4 is not stopped
-  // where it says.
   const scopes = asArray(get(await call('debug_state', { op: 'variables' }), 'scopes'), 'scopes');
   assert.deepEqual(
     scopes.map((scope) => text(get(scope, 'name'))),
@@ -7581,7 +6946,6 @@ async function testDebugging({ call, refusal, attempt, play, project }: Editor):
   const total = named.find((variable) => text(get(variable, 'name')) === 'total');
   assert.ok(total, `total should be in scope at the breakpoint; saw ${JSON.stringify(named)}`);
   assert.match(text(get(total, 'value')), /\b4\b/, 'and should read as the 4 the line above worked out');
-  // A failed expression is not passed off as a null. The error is the evaluate's, not the run's.
   const unnamed = await call('debug_state', { op: 'evaluate', expression: 'no_such_name' });
   assert.deepEqual(
     [get(unnamed, 'failed'), get(unnamed, 'note')],
@@ -7598,8 +6962,6 @@ async function testDebugging({ call, refusal, attempt, play, project }: Editor):
     `the expression's error is the evaluate's: ${JSON.stringify(reported)}`,
   );
 
-  // A step that did nothing leaves the game on the line it was on. Read from the step's own answer:
-  // the adapter answers before the step lands.
   const over = await call('debug_control', { op: 'step_over' });
   assert.equal(get(over, 'heldAgain'), true, `the step should stop the game again: ${JSON.stringify(over)}`);
   const overStack = asArray(get(over, 'stack'), 'stack');
@@ -7608,9 +6970,8 @@ async function testDebugging({ call, refusal, attempt, play, project }: Editor):
     `the step's answer should have the game held past line ${BREAK_LINE}: ${JSON.stringify(over)}`,
   );
 
-  // Judged by the function the top frame is in, which tells step_into from a step_over that
-  // happened to move. Godot's adapter implements req_next and req_stepIn and nothing for stepOut,
-  // so that request is never answered. Stepping over from inside runs the function to its end.
+  // Godot's adapter implements req_next and req_stepIn and nothing for stepOut, so that request is never
+  // answered.
   const into = await call('debug_control', { op: 'step_into' });
   const inside = asArray(get(into, 'stack'), 'stack');
   assert.equal(
@@ -7622,7 +6983,6 @@ async function testDebugging({ call, refusal, attempt, play, project }: Editor):
 
   await call('debug_control', { op: 'continue' });
 
-  // editor_output takes the adapter's console lines as it reads them, so this has to ask first.
   const printed = Date.now() + GAME_STOP_TIMEOUT_MS;
   let adapter = '';
   while (!adapter.includes('the game said 4') && Date.now() < printed) {
@@ -7640,24 +7000,18 @@ async function testDebugging({ call, refusal, attempt, play, project }: Editor):
     .join('\n');
   assert.match(console_, /the game said 4/, `and reach editor_output; it carried:\n${console_}`);
 
-  // A game the editor plays cannot be paused: the adapter sends the stopped event and the game goes
-  // on with an empty stack. Pause exists for a game this server starts, so here it is refused with
-  // that reason.
   assert.match(
     await refusal('debug_control', { op: 'pause' }),
     /A game the editor plays cannot be paused from here: Godot's debug adapter answers a pause by reporting the game stopped and leaving it running/,
     'a pause of an editor-played game is refused with the reason',
   );
 
-  // Asked for rather than assumed absent, so an engine that grows a stepOut is noticed.
   assert.match(
     await refusal('debug_control', { op: 'step_out' }),
     /A game the editor plays cannot be stepped out of a function from here: Godot's debug adapter implements no stepOut/,
     'step_out of an editor-played game is refused: the adapter never answers a stepOut request',
   );
 
-  // The game was let go, so it is running rather than held. The console answered above, which makes
-  // this refusal about the state and not the session.
   assert.match(
     await refusal('debug_state', { op: 'stack' }),
     /running, not stopped.*debug_breakpoint set/s,
@@ -7665,20 +7019,11 @@ async function testDebugging({ call, refusal, attempt, play, project }: Editor):
   );
 
   await call('debug_breakpoint', { ...mainScript, op: 'remove', line: BREAK_LINE });
-  // Left running: the runtime cases need it answering, and a game stopped at a breakpoint answers
-  // nothing.
 }
 
-/**
- * The addon and the relay were each covered, but not the join. The game is the one the editor
- * plays, with a debugger and a runtime socket. A headless engine draws nothing, so a capture would
- * be the same frame for ever and its refusal is asserted.
- */
 async function testRuntime({ call, refusal, attempt, project, lspPort, dapPort }: Editor): Promise<void> {
   const game = { projectPath: project };
 
-  // Asked once rather than polled: the start waits for the game to announce itself, and whether a
-  // caller can talk to a game just started is the promise held here.
   const reached = await attempt('runtime_inspect', { ...game, op: 'tree', nodePath: '/root' });
   assert.ok(reached.ok, `the game should be reachable over the runtime socket: ${reached.text}`);
 
@@ -7693,8 +7038,6 @@ async function testRuntime({ call, refusal, attempt, project, lspPort, dapPort }
   );
   assert.equal(found.length, 2, `find should answer with both timers: ${JSON.stringify(found)}`);
 
-  // Read off the timers because they differ: a wait_time the same on both would pass against a find
-  // that answered one node twice.
   const timed = asArray(
     get(
       await call('runtime_inspect', {
@@ -7720,7 +7063,6 @@ async function testRuntime({ call, refusal, attempt, project, lspPort, dapPort }
     `Ticker's own wait should come back with it: ${JSON.stringify(timed)}`,
   );
   assert.equal(waits.get('Late'), 1, "and Late's, which is a different number on a node of the same class");
-  // A node without it says so rather than answering null, which a node holding null answers.
   assert.equal(waits.get('Panel'), null, 'a matched node without that property should not claim a value');
   assert.equal(
     get(
@@ -7734,15 +7076,12 @@ async function testRuntime({ call, refusal, attempt, project, lspPort, dapPort }
   const rect = await call('runtime_inspect', { ...game, op: 'rect', nodePath: '/root/Main/Panel' });
   assert.equal(get(rect, 'canvas', 'size', 'x'), 320, 'rect should measure the control it was given');
   assert.equal(get(rect, 'canvas', 'position', 'y'), 20, 'and place it where the game put it');
-  // How it is spelled, not only what it holds: a downstream reader keys on the tag, and the three
-  // serialisers could have agreed on the other spelling with every case green.
   assert.equal(
     asString(get(rect, 'canvas', 'position', '_type')),
     'Vector2',
     `a vector off a running game is tagged: ${text(rect)}`,
   );
 
-  // One property, read straight, rather than the whole tree or `get` through runtime_invoke.
   const doubled = await call('runtime_inspect', {
     ...game,
     op: 'property',
@@ -7752,7 +7091,6 @@ async function testRuntime({ call, refusal, attempt, project, lspPort, dapPort }
   assert.equal(get(doubled, 'value'), 8, 'property should read what _ready worked out');
   assert.equal(get(doubled, 'property'), 'doubled', 'and say which property it answered for');
 
-  // A property the node has not got is refused rather than answered null.
   assert.match(
     await refusal('runtime_inspect', { ...game, op: 'property', nodePath: '/root/Main', property: 'nope' }),
     /has no property nope/,
@@ -7771,7 +7109,6 @@ async function testRuntime({ call, refusal, attempt, project, lspPort, dapPort }
     'and refuse a name that is not one, rather than answering with everything',
   );
 
-  // Each read back through the other, so neither is taken on its own word.
   assert.equal(
     get(
       await call('runtime_invoke', {
@@ -7809,8 +7146,6 @@ async function testRuntime({ call, refusal, attempt, project, lspPort, dapPort }
   assert.equal(get(signalled, 'fired'), true, 'waiting for a signal should catch it');
   assert.equal(typeof get(signalled, 'args', 0), 'number', 'and carry what it was emitted with');
 
-  // Something the game does on its own a second in, so this waits rather than answering about a
-  // value already there.
   const until = await call('runtime_wait', {
     ...game,
     op: 'until',
@@ -7822,9 +7157,6 @@ async function testRuntime({ call, refusal, attempt, project, lspPort, dapPort }
   assert.equal(get(until, 'met'), true, 'waiting for a property should answer when it reads that');
   assert.equal(get(until, 'value'), 42, 'and with what it read');
 
-  // A wrong argument costs a refusal, never the game: comparing an Object against a String raises
-  // inside the game, which stayed held at a debugger break with every later call timing out. Both
-  // types are in the refusal since the caller sees neither.
   const mismatched = await refusal('runtime_wait', {
     ...game,
     op: 'until',
@@ -7837,16 +7169,12 @@ async function testRuntime({ call, refusal, attempt, project, lspPort, dapPort }
   assert.match(mismatched, /Object/, `naming what the property holds: ${mismatched}`);
   assert.match(mismatched, /String/, `and what it was given: ${mismatched}`);
 
-  // The game is still running. Frames rather than a property read: a game held at a debugger break
-  // answers nothing.
   assert.equal(
     get(await call('runtime_wait', { ...game, op: 'frames', frames: 2 }), 'frames'),
     2,
     'the game should still be drawing frames after a refused wait',
   );
 
-  // The same rule for an argument that cannot be converted: refused rather than handed to callv,
-  // which raises inside the game.
   const unfittable = await refusal('runtime_invoke', {
     ...game,
     op: 'call',
@@ -7856,9 +7184,6 @@ async function testRuntime({ call, refusal, attempt, project, lspPort, dapPort }
   });
   assert.match(unfittable, /cannot be converted|takes int/, `a bad argument is refused: ${unfittable}`);
 
-  // A word where a number goes: `get_child(["not an index"])` came back as child 0 because the
-  // conversion answered 0 for a string reading as no number. A plausible wrong answer is worse than
-  // a visible halt.
   const worded = await refusal('runtime_invoke', {
     ...game,
     op: 'call',
@@ -7869,7 +7194,6 @@ async function testRuntime({ call, refusal, attempt, project, lspPort, dapPort }
   assert.match(worded, /cannot be converted/, `a word where an index goes is refused: ${worded}`);
   assert.match(worded, /String/, `naming what arrived: ${worded}`);
 
-  // The number written as text still works, because that is a value somebody meant.
   assert.equal(
     get(
       await call('runtime_invoke', {
@@ -7885,8 +7209,6 @@ async function testRuntime({ call, refusal, attempt, project, lspPort, dapPort }
     'a number written as text is still a number',
   );
 
-  // The same rule for a property: what cannot become what it holds is refused, since the engine
-  // picks zero.
   const written = await refusal('runtime_invoke', {
     ...game,
     op: 'set',
@@ -7896,8 +7218,6 @@ async function testRuntime({ call, refusal, attempt, project, lspPort, dapPort }
   });
   assert.match(written, /cannot become one/, `a word where a count goes is refused: ${written}`);
 
-  // On a wait the word became 0.0, which equalled the property, so the wait answered met: true in
-  // zero milliseconds about a state nobody asked about.
   const impossible = await refusal('runtime_wait', {
     ...game,
     op: 'until',
@@ -7908,8 +7228,6 @@ async function testRuntime({ call, refusal, attempt, project, lspPort, dapPort }
   });
   assert.match(impossible, /cannot become one/, `a wait that could never be met is refused: ${impossible}`);
 
-  // A property the node has not got is refused rather than waited on until the timeout, as the
-  // property read refuses the same typo.
   const mistyped = await refusal('runtime_wait', {
     ...game,
     op: 'until',
@@ -7921,8 +7239,6 @@ async function testRuntime({ call, refusal, attempt, project, lspPort, dapPort }
   assert.match(mistyped, /tikcs/, `the name nobody has is named: ${mistyped}`);
   assert.match(mistyped, /no property|has no/, `and said to be missing: ${mistyped}`);
 
-  // says and a property are different questions, so both at once is refused rather than answering
-  // one: says used to win and the property went unmentioned.
   const both = await refusal('runtime_wait', {
     ...game,
     op: 'until',
@@ -7935,7 +7251,6 @@ async function testRuntime({ call, refusal, attempt, project, lspPort, dapPort }
   assert.match(both, /says or a property, not both/, `both at once is refused: ${both}`);
   assert.match(both, /ticks/, `naming the one that was going to be dropped: ${both}`);
 
-  // says on its own still answers.
   const said = await call('runtime_wait', {
     ...game,
     op: 'until',
@@ -7945,8 +7260,6 @@ async function testRuntime({ call, refusal, attempt, project, lspPort, dapPort }
   });
   assert.equal(get(said, 'met'), true, `the button's own text is on the screen: ${text(said)}`);
 
-  // The conversions callers rely on still go through: `get_indexed` and `set_indexed` take a
-  // NodePath parameter with a String argument, so an exact-type rule would break their workflow.
   const indexed = await call('runtime_invoke', {
     ...game,
     op: 'call',
@@ -7964,9 +7277,6 @@ async function testRuntime({ call, refusal, attempt, project, lspPort, dapPort }
   });
   assert.equal(get(numeric, 'result'), 3, 'and a float where an int is wanted is still a number');
 
-  // A whole click, judged by what the game did: the button raises a counter, read back through a
-  // second tool. The tool's own answer is asserted too, since "what was under the pointer" says the
-  // click landed where aimed.
   const clicked = await call('runtime_input', { ...game, op: 'click', nodePath: '/root/Main/Press' });
   assert.equal(get(clicked, 'landed'), true, 'the click should reach the control it named');
   assert.equal(get(clicked, 'control_afterwards'), 'in_tree', 'which is still there afterwards');
@@ -7979,7 +7289,6 @@ async function testRuntime({ call, refusal, attempt, project, lspPort, dapPort }
     'and the game should have acted on it',
   );
 
-  // The same button, pressed by position: the events go through Input, the other way in.
   const where = await call('runtime_inspect', { ...game, op: 'rect', nodePath: '/root/Main/Press' });
   const centre = {
     x: asNumber(get(where, 'window', 'position', 'x')) + asNumber(get(where, 'window', 'size', 'x')) / 2,
@@ -8025,7 +7334,6 @@ async function testRuntime({ call, refusal, attempt, project, lspPort, dapPort }
   );
   await call('runtime_input', { ...game, op: 'action', action: FIXTURE_ACTION, pressed: false });
 
-  // The shape a caller gets by saying nothing. An action left down is a press that never ends.
   const whole = await call('runtime_input', { ...game, op: 'action', action: FIXTURE_ACTION });
   assert.equal(get(whole, 'whole'), true, 'an action with no pressed should be the whole press');
   assert.equal(
@@ -8069,10 +7377,7 @@ async function testRuntime({ call, refusal, attempt, project, lspPort, dapPort }
     'and a viewport capture of something that is not one should say which mistake was made',
   );
 
-  // What the editor is playing, which the server cannot see for itself.
   const status = await call('editor_status', {});
-  // Godot keeps one language server and one debug adapter per machine, so an editor not saying
-  // which ports it took cannot be told from the one that took the defaults.
   assert.equal(get(status, 'editor', 'lspPort'), lspPort, 'the editor should say where it serves the LSP');
   assert.equal(get(status, 'editor', 'dapPort'), dapPort, 'and where its debug adapter is');
   assert.equal(
@@ -8089,11 +7394,6 @@ async function testRuntime({ call, refusal, attempt, project, lspPort, dapPort }
   await call('editor_run', { op: 'stop' });
 }
 
-/**
- * The note naming a played run's transcript stays after the play, so a later play was given the
- * earlier one's console and start time. The editor's play number tells them apart. A main scene
- * that is not there got a dialog and no play, but answered `started: true`.
- */
 async function testAPlayIsItsOwn({ call, attempt, refusal, play, project }: Editor): Promise<void> {
   await attempt('editor_run', { op: 'stop' });
   await play();
@@ -8101,8 +7401,6 @@ async function testAPlayIsItsOwn({ call, attempt, refusal, play, project }: Edit
   const transcript = get(first, 'transcript');
   assert.equal(typeof transcript, 'string', `a played run writes a transcript: ${JSON.stringify(first)}`);
   await call('editor_run', { op: 'stop' });
-  // The game is closed as a player closes it, and the editor is told the play is over: a play begun
-  // before it noticed was taken for the closed one.
   const after = await hook(project, { op: 'playing' });
   assert.equal(
     get(after, 'playing'),
@@ -8110,7 +7408,6 @@ async function testAPlayIsItsOwn({ call, attempt, refusal, play, project }: Edit
     `the editor holds the play over once the stop has answered: ${JSON.stringify(after)}`,
   );
 
-  // A play started in the editor by somebody else, which the server picks up.
   const started = await hook(project, { op: 'play' });
   assert.equal(
     get(started, 'playing'),
@@ -8129,8 +7426,6 @@ async function testAPlayIsItsOwn({ call, attempt, refusal, play, project }: Edit
     await attempt('editor_run', { op: 'stop' });
   }
 
-  // No frame between the addon's stop and the other play: the editor's play count looks once a
-  // frame, so a play right after a stop was taken for the play still going.
   await play();
   const before = get(await call('editor_output', {}), 'transcript');
   const swapped = await hook(project, { op: 'stop_then_play' });
@@ -8139,8 +7434,6 @@ async function testAPlayIsItsOwn({ call, attempt, refusal, play, project }: Edit
     [true, true],
     `the hook should have stopped through the addon and played: ${JSON.stringify(swapped)}`,
   );
-  // The editor numbers that play at once, not at the addon's next frame, or it answered the stopped
-  // play's number with "playing".
   assert.equal(
     get(swapped, 'playAfter'),
     Number(get(swapped, 'playBefore')) + 1,
@@ -8178,18 +7471,12 @@ async function testAPlayIsItsOwn({ call, attempt, refusal, play, project }: Edit
   }
 }
 
-/** Session 0 would switch the profiler on and send error breaks to a session with no game. */
 async function testNoDebuggerSessionIsActiveWithNoGame({ attempt, project }: Editor): Promise<void> {
   await attempt('editor_run', { op: 'stop' });
   const read = await hook(project, { op: 'active_session' });
   assert.equal(get(read, 'session'), -1, JSON.stringify(read));
 }
 
-/**
- * The editor's handlers take the profiler's messages before any addon is asked, so the addon reads
- * them off a signal of an editor node Godot does not expose. Twice: armed by profile: true before
- * the play, and switched on by asking after it.
- */
 async function testAPlayedGameIsProfiled({ call, attempt, play, project }: Editor): Promise<void> {
   await attempt('editor_run', { op: 'stop' });
   const twice = async (times: number): Promise<void> => {
@@ -8203,8 +7490,6 @@ async function testAPlayedGameIsProfiled({ call, attempt, play, project }: Edito
       });
     }
   };
-  // Until the count reaches what is expected or ten seconds pass: frames reach the editor at its
-  // own rate, and the first reading having the function at all counted 9 of 10 on macOS.
   const callsOfTwice = async (expected: number): Promise<number> => {
     const deadline = Date.now() + 10_000;
     for (;;) {
@@ -8225,8 +7510,6 @@ async function testAPlayedGameIsProfiled({ call, attempt, play, project }: Edito
       `the start says the profiler is on, and whose: ${JSON.stringify(started)}`,
     );
     assert.equal(get(started, 'profile', 'on'), true, JSON.stringify(started));
-    // The cap the server worked out from the project's debugger queue, which the fixture sets away
-    // from the engine's default.
     const held = await hook(project, { op: 'profile_held' });
     assert.deepEqual(
       [get(held, 'profiled'), get(held, 'frameFunctions'), get(held, 'engineCalls')],
@@ -8234,8 +7517,6 @@ async function testAPlayedGameIsProfiled({ call, attempt, play, project }: Edito
       `the profiler went on with the cap the server asked for: ${JSON.stringify(held)}`,
     );
     await twice(25);
-    // The fixture's _ready calls _twice once itself, so the count shows the profile began before
-    // it.
     assert.equal(
       await callsOfTwice(26),
       26,
@@ -8249,8 +7530,6 @@ async function testAPlayedGameIsProfiled({ call, attempt, play, project }: Edito
       `frames reached the editor: ${JSON.stringify(first)}`,
     );
 
-    // The game quitting by itself sends totals and waits for the editor to read them: answered, it
-    // is gone in a few frames, unanswered it waits out three seconds.
     const asked = Date.now();
     await attempt('runtime_invoke', {
       projectPath: project,
@@ -8268,8 +7547,6 @@ async function testAPlayedGameIsProfiled({ call, attempt, play, project }: Edito
     }
     const whole = await call('editor_run', { op: 'profile', limit: 100 });
     assert.equal(get(whole, 'complete'), true, `the totals arrived: ${JSON.stringify(whole)}`);
-    // _ready adds its nodes in the game's first frame, and the engine's totals hold only calls
-    // since the last frame, so this is the frames' engine time kept past the totals.
     const ready = asArray(get(whole, 'functions')).find((one) => get(one, 'function') === '_ready');
     assert.ok(
       asNumber(get(ready, 'engineMs'), `_ready's add_child calls are engine time: ${JSON.stringify(whole)}`) >
@@ -8290,8 +7567,6 @@ async function testAPlayedGameIsProfiled({ call, attempt, play, project }: Edito
       true,
       `asking switches the profiler on: ${JSON.stringify(switched)}`,
     );
-    // Said once the game's first frame of the profile has arrived, so the calls after it are
-    // counted.
     assert.match(
       String(get(switched, 'note')),
       /switched on now.*its first frame has arrived/,
@@ -8304,8 +7579,6 @@ async function testAPlayedGameIsProfiled({ call, attempt, play, project }: Edito
     );
     await twice(10);
     assert.equal(await callsOfTwice(10), 10, 'only the calls after the profiler went on');
-    // Switched on by asking, native calls are not timed: no row has engineMs, and the note says how
-    // to get it.
     const untimed = await call('editor_run', { op: 'profile', limit: 100 });
     assert.deepEqual(
       asArray(get(untimed, 'functions')).filter((one) => get(one, 'engineMs') !== undefined),
@@ -8318,11 +7591,6 @@ async function testAPlayedGameIsProfiled({ call, attempt, play, project }: Edito
   }
 }
 
-/**
- * auto_reload runs in the editor's process. A played game is a separate process holding its own
- * copy, so the running game answers from the code it started with. The edit is proved to have
- * landed first, since a write that never reached disk would leave it unchanged too.
- */
 async function testAnEditDoesNotReachTheRunningGame({ call, attempt, play, project }: Editor): Promise<void> {
   await attempt('editor_run', { op: 'stop' });
   const game = { projectPath: project };
@@ -8351,8 +7619,6 @@ async function testAnEditDoesNotReachTheRunningGame({ call, attempt, play, proje
       `the edit should be on disk where the tools read it: ${text(searched)}`,
     );
 
-    // Three passes of a watcher that polls once a second, so a reload that was going to happen has
-    // had its chances.
     await delay(3000);
 
     assert.equal(
@@ -8361,8 +7627,6 @@ async function testAnEditDoesNotReachTheRunningGame({ call, attempt, play, proje
       'and should still answer from it after the file under it changed',
     );
 
-    // The same call against a process started since, so the case does not pass against a runtime
-    // that stopped reading the method at all.
     await call('editor_run', { op: 'stop' });
     await play();
     assert.equal(
@@ -8376,13 +7640,7 @@ async function testAnEditDoesNotReachTheRunningGame({ call, attempt, play, proje
   }
 }
 
-/**
- * Godot keeps the port in a setting shared by every editor on the machine with no command line
- * option, so two editors playing want the same number and either bind outcome is wrong. So the
- * addon asks the operating system for one before every play.
- */
 async function testTheDebuggerGetsAPortOfItsOwn({ call, attempt, play }: Editor): Promise<void> {
-  // Attempted rather than called: a stop with nothing to stop is refused.
   await attempt('editor_run', { op: 'stop' });
 
   try {
@@ -8395,7 +7653,6 @@ async function testTheDebuggerGetsAPortOfItsOwn({ call, attempt, play }: Editor)
       'and the editor should report the one it is on',
     );
 
-    // Accumulated because editor_output takes the lines out of the adapter as it reads them.
     const deadline = Date.now() + GAME_STOP_TIMEOUT_MS;
     let said = '';
     while (!said.includes('the game said 4') && Date.now() < deadline) {
@@ -8408,11 +7665,6 @@ async function testTheDebuggerGetsAPortOfItsOwn({ call, attempt, play }: Editor)
   }
 }
 
-/**
- * The editor builds the game's command line from `editor/run/main_run_args` when it opens the
- * project: a value written later did not reach the next play (measured on 4.7.2). So a run with
- * arguments is spawned, and asked for headless since a spawned run takes that from the platform.
- */
 async function testTheGameIsHandedItsOwnArguments({ call, attempt, play, project }: Editor): Promise<void> {
   await attempt('editor_run', { op: 'stop' });
 
@@ -8458,11 +7710,6 @@ async function testTheGameIsHandedItsOwnArguments({ call, attempt, play, project
   }
 }
 
-/**
- * A session that only calls `editor_output` speaks to the adapter through nothing, and the first
- * line took tens of seconds. **It has to run before anything opens a session on the adapter**,
- * which stays open for the server's life, or it passes whatever the server does.
- */
 async function testAPlayedRunsConsoleArrivesOnItsOwn({ call, play, project }: Editor): Promise<void> {
   await play();
 
@@ -8481,8 +7728,6 @@ async function testAPlayedRunsConsoleArrivesOnItsOwn({ call, play, project }: Ed
   console.log(`  an editor-played run's first line reached editor_output in ${waited}ms`);
   assert.ok(waited < 15_000, `and without a wait nobody would sit through: ${waited}ms`);
 
-  // A line printed after the last read of the console: what the adapter still holds when the next
-  // play starts, as a bench's results table does.
   await call('runtime_invoke', {
     projectPath: project,
     op: 'call',
@@ -8491,9 +7736,6 @@ async function testAPlayedRunsConsoleArrivesOnItsOwn({ call, play, project }: Ed
   });
   await delay(1000);
 
-  // The adapter's buffer outlives its run, so the first drain after a new play took everything in
-  // it. Played over the top rather than stopped, since stop drains the console and the fault is
-  // about what nobody drained.
   await play();
   const second = Date.now() + GAME_STOP_TIMEOUT_MS;
   let lines: string[] = [];
@@ -8513,9 +7755,6 @@ async function testAPlayedRunsConsoleArrivesOnItsOwn({ call, play, project }: Ed
     `and the run before it should not be:\n${lines.join('\n')}`,
   );
 
-  // The transcript has to grow while nobody asks, since a watch on the path depends on it. Written
-  // on drain it advanced only when polled, so a stalled tail looked like a dead run. The file is
-  // read twice with no call between.
   const running = await call('editor_output', {});
   const path = text(get(running, 'transcript'));
   assert.ok(path.length > 0, `an editor-played run should name its transcript: ${text(running)}`);
@@ -8535,16 +7774,10 @@ async function testAPlayedRunsConsoleArrivesOnItsOwn({ call, play, project }: Ed
   assert.ok(after > atFirst, `the file should grow with the run, not with the polling: ${atFirst}`);
   assert.match(readFileSync(path, 'utf8'), /the first run said its piece/, 'and hold what was printed');
 
-  // Separates a bench doing work from one parked, asked of a run this server does not hold, by the
-  // process id the game announced. The reading is best effort on a loaded Windows runner, so what
-  // is held is that the question was put to that process.
   const asked = await call('editor_output', { cpu: true });
   const pid = asNumber(get(asked, 'pid'), 'a played game that announced is named by that number');
   const status = await call('editor_status', {});
   assert.equal(pid, asNumber(get(status, 'game', 'runtimes', 0, 'pid')));
-  // The game says which editor played it, through the environment the editor addon marks and the
-  // game inherits. That tells the editor's game from another of the same project, and the mark is
-  // written by one process and read by two others, so it is asserted through a real play.
   assert.equal(
     get(status, 'game', 'runtimes', 0, 'editorPid'),
     asNumber(get(status, 'editor', 'editorPid'), 'the editor should say which process it is'),
@@ -8557,9 +7790,6 @@ async function testAPlayedRunsConsoleArrivesOnItsOwn({ call, play, project }: Ed
     `and asked by it: ${text(asked)}`,
   );
 
-  // Left with nothing playing, since the debugger cases after ask what a stack answers with no
-  // game. The answer says what it ended: the scene and nothing it started itself, such as workers
-  // made with OS.create_process.
   const before = await call('editor_status', {});
   const announced = asArray(get(before, 'game', 'runtimes')).map((one) => asNumber(get(one, 'pid')));
   assert.equal(announced.length, 1, `one game should be announced before the stop: ${text(before)}`);
@@ -8577,11 +7807,6 @@ async function testAPlayedRunsConsoleArrivesOnItsOwn({ call, play, project }: Ed
   );
 }
 
-/**
- * Godot prints no script error over the debug adapter. It halts the game and names the error in the
- * `stopped` event, so a console built from what the adapter printed held no trace of one. Its own
- * game, because it ends with one that cannot run.
- */
 async function testAnErrorTheGameBrokeOnIsReported({ call, attempt, play, project }: Editor): Promise<void> {
   const game = { projectPath: project };
   await play();
@@ -8592,8 +7817,6 @@ async function testAnErrorTheGameBrokeOnIsReported({ call, attempt, play, projec
   assert.equal(get(clean, 'clean'), true, 'a game that has not broken should read as clean');
   assert.equal(get(clean, 'heldAt'), null, 'and as held nowhere');
 
-  // The call never returns: the game breaks inside it and stops answering. What the console says
-  // next is the subject.
   await attempt('runtime_invoke', {
     ...game,
     op: 'call',
@@ -8612,8 +7835,6 @@ async function testAnErrorTheGameBrokeOnIsReported({ call, attempt, play, projec
     false,
     `a game broken on an error is not a clean run: ${JSON.stringify(output)}`,
   );
-  // One error, one entry: the halt the adapter announces is the same error the runtime addon
-  // reported before it broke.
   assert.equal(
     asNumber(get(output, 'errors')),
     1,
@@ -8640,10 +7861,7 @@ async function testAnErrorTheGameBrokeOnIsReported({ call, attempt, play, projec
     `and where it broke: ${JSON.stringify(said)}`,
   );
 
-  // Where it is held, so a caller whose runtime calls time out is told why.
   assert.equal(get(output, 'heldAt', 'reason'), 'exception', 'and the console says it is held');
-  // The status call too, which an agent makes first: it listed this game as unreachable with a
-  // guess about breakpoints.
   const status = await call('editor_status', {});
   assert.equal(
     get(status, 'game', 'heldAt', 'reason'),
@@ -8651,8 +7869,6 @@ async function testAnErrorTheGameBrokeOnIsReported({ call, attempt, play, projec
     `and editor_status says the same about the same run: ${text(status)}`,
   );
 
-  // A runtime call to a game the session knows is held is refused at once, with why and what lets
-  // it go, rather than waiting the whole timeout.
   const asked = Date.now();
   const refused = await attempt('runtime_inspect', { ...game, op: 'tree', nodePath: '/root' });
   const waited = Date.now() - asked;
@@ -8661,8 +7877,6 @@ async function testAnErrorTheGameBrokeOnIsReported({ call, attempt, play, projec
   assert.match(refused.text, /debug_control continue lets it go/, refused.text);
   assert.ok(waited < 5000, `and refused at once rather than after the runtime timeout: ${waited}ms`);
 
-  // Asked twice on purpose: every ask drains the adapter, which keeps reporting the same stop, so
-  // one error must not become one more per call.
   const counted = asNumber(get(output, 'errors'));
   assert.equal(
     asNumber(get(await call('editor_output', {}), 'errors')),
@@ -8673,7 +7887,6 @@ async function testAnErrorTheGameBrokeOnIsReported({ call, attempt, play, projec
   await call('editor_run', { op: 'stop' });
 }
 
-/** A game sitting on a line in _ready never ticks. */
 async function ticksWithin(attempt: Editor['attempt'], project: string, what: string): Promise<void> {
   const deadline = Date.now() + GAME_STOP_TIMEOUT_MS;
   let ticked = 0;
@@ -8693,14 +7906,8 @@ async function ticksWithin(attempt: Editor['attempt'], project: string, what: st
   assert.ok(ticked > 0, `${what}: ${said}`);
 }
 
-/**
- * A restarted editor could come back with its language server up and nothing on the adapter's port.
- * Godot binds the adapter as its node enters the tree, so the rebind takes the node out and puts it
- * back, read off Godot's own log and a session opened afterwards.
- */
 async function testAnAdapterIsBoundAgainInPlace({ call, project, dapPort }: Editor): Promise<void> {
   const mainScript = { projectPath: project, scriptPath: 'res://main.gd' };
-  // Through the adapter, so the server holds a session on it when it is stopped.
   await call('debug_breakpoint', { ...mainScript, op: 'set', line: BREAK_LINE });
 
   const rebound = await call('editor_launch', { op: 'rebind' });
@@ -8709,7 +7916,6 @@ async function testAnAdapterIsBoundAgainInPlace({ call, project, dapPort }: Edit
     [true, true, true],
     `the adapter is started again and listens: ${text(rebound)}`,
   );
-  // Only what the rebind makes Godot say, and nothing the panel kept from before.
   assert.deepEqual(
     asArray(get(rebound, 'serversSaid'), 'serversSaid').map(String),
     ['--- Debug adapter server stopped ---', `--- Debug adapter server started on port ${dapPort} ---`],
@@ -8728,11 +7934,6 @@ async function testAnAdapterIsBoundAgainInPlace({ call, project, dapPort }: Edit
   await call('debug_breakpoint', { ...mainScript, op: 'remove', line: BREAK_LINE });
 }
 
-/**
- * Measured on 4.7.2: a breakpoint set through the adapter stopped the next play and not the one
- * after it. So the server sends every breakpoint it holds before each play, says so in the start
- * answer, and keeps the set in the project for a reconnect.
- */
 async function testABreakpointHoldsForEveryPlay({
   call,
   attempt,
@@ -8745,17 +7946,12 @@ async function testABreakpointHoldsForEveryPlay({
   const set = await call('debug_breakpoint', { ...mainScript, op: 'set', line: BREAK_LINE });
   assert.deepEqual(get(set, 'held'), one, `the set answer lists what is held: ${text(set)}`);
 
-  // Godot clears every breakpoint in the editor when a session opens on its adapter unless the
-  // editor syncs them. The addon turns that on as it loads, so a session opening now is told the
-  // breakpoint set above rather than taking it away.
   const status = await call('editor_status', {});
   assert.equal(
     get(status, 'editor', 'syncsBreakpoints'),
     true,
     `the editor keeps its breakpoints: ${text(status)}`,
   );
-  // The editor's own word on its window, which this leg starts with --headless unless asked for
-  // one.
   assert.equal(
     get(status, 'editor', 'hidden'),
     process.env['GDHARNESS_WINDOWED_EDITOR'] !== '1',
@@ -8782,8 +7978,8 @@ async function testABreakpointHoldsForEveryPlay({
   );
   await onlooker.abandon();
 
-  // The adapter echoes a set with forward slashes where this server names the file with backslashes
-  // on Windows. Read as two files, the echo was listed as one the user set in the gutter.
+  // The adapter echoes a set with forward slashes where this server names the file with backslashes on
+  // Windows.
   const again = await call('debug_breakpoint', { ...mainScript, op: 'set', line: BREAK_LINE });
   assert.deepEqual(get(again, 'held'), one, `a second set holds the same line: ${text(again)}`);
   assert.deepEqual(
@@ -8792,9 +7988,6 @@ async function testABreakpointHoldsForEveryPlay({
     `and the line set here is not the editor's own as well: ${text(again)}`,
   );
 
-  // A second session stands in for the gutter: a line it sets reaches this server as the editor's
-  // own and must survive a set from here, which sends the file's whole list. Clicking it off the
-  // line this server holds must leave the held set.
   const gutterLine = BREAK_LINE - 1;
   const gutter = new GodotDAPClient(dapPort);
   const watcher = new GodotDAPClient(dapPort);
@@ -8805,14 +7998,10 @@ async function testABreakpointHoldsForEveryPlay({
   try {
     await gutter.initialize();
     await watcher.initialize();
-    // The file as the adapter names it, from its own answer: a path it cannot map is set on
-    // nothing, and macOS reaches the temporary directory through /var where the engine has
-    // /private/var.
+    // The adapter names the file by its real path: macOS reaches the temporary directory through /var where
+    // the engine has /private/var.
     const godotsPath = text(get(again, 'breakpoints', 0, 'source', 'path'));
     await gutter.setBreakpoint(godotsPath, gutterLine);
-    // A set from here sends the file's whole list, so one sent before this server's session has
-    // heard of the gutter's line clears it. So the wait is on a third session, which the adapter
-    // tells at the same moment, with a margin.
     const heard = Date.now() + 5000;
     while (!watched() && Date.now() < heard) {
       await delay(50);
@@ -8829,7 +8018,6 @@ async function testABreakpointHoldsForEveryPlay({
       theirs,
       `the gutter's line is listed as the editor's own: ${text(listed)}`,
     );
-    // Told to the watcher as a removal if the set from here had left it out.
     await delay(1000);
     assert.ok(
       watched(),
@@ -8865,7 +8053,6 @@ async function testABreakpointHoldsForEveryPlay({
   await call('debug_control', { op: 'continue' });
   await call('editor_run', { op: 'stop' });
 
-  // The play after, which used to run straight through.
   const second = await play({ headless: true });
   assert.deepEqual(get(second, 'breakpoints'), one, `the second start says the same: ${text(second)}`);
   await stackWithin(attempt, 'the second play stops at the same breakpoint', (stack) => stack.length > 0);
@@ -8875,18 +8062,12 @@ async function testABreakpointHoldsForEveryPlay({
   assert.deepEqual(get(removed, 'held'), [], `removing it empties the set: ${text(removed)}`);
   await call('editor_run', { op: 'stop' });
 
-  // With nothing held, a play is told nothing and runs: it ticks, which a game sitting on the line
-  // in _ready cannot.
   const third = await play({ headless: true });
   assert.equal(get(third, 'breakpoints'), undefined, `a play with nothing held says nothing: ${text(third)}`);
   await ticksWithin(attempt, project, 'and runs through the line the breakpoint was on');
   await call('editor_run', { op: 'stop' });
 }
 
-/**
- * An install replaces the addon under a running editor, which goes on serving the code it read at
- * startup. Run last, because everything before it talks to the editor this ends.
- */
 async function testEditorRestart({ call, refusal, project }: Editor): Promise<void> {
   const before = get(await call('editor_status', {}), 'editor');
   assert.equal(
@@ -8897,17 +8078,12 @@ async function testEditorRestart({ call, refusal, project }: Editor): Promise<vo
   assert.equal(get(before, 'addonIsStale'), false, 'which is the one this server ships');
   assert.equal(typeof get(before, 'editorPid'), 'number', 'and say which process it is');
 
-  // A second editor takes the language server and debug adapter ports off the first, which gives up
-  // without retrying. Refused rather than written down, because the tool that would do it is this
-  // one.
   assert.match(
     await refusal('editor_launch', { projectPath: project, op: 'open' }),
     /already connected.*editor_launch restart/s,
     'opening a second editor should be refused while one is connected',
   );
 
-  // A headless editor must refuse: the engine hands back none of the arguments it consumed, so a
-  // restart brought up a project manager with no project. That happened on a real desktop.
   assert.match(
     await refusal('editor_launch', { op: 'restart' }),
     /headless/,
@@ -8923,11 +8099,6 @@ async function testEditorRestart({ call, refusal, project }: Editor): Promise<vo
   );
 }
 
-/**
- * Measured on 4.7.2: the evaluate loaded the class, the game broke on its parse error inside the
- * evaluate, and the editor asked that break for no stack. The evaluate went unanswered for its
- * minute, every debug call timed out and editor_output called the run clean.
- */
 async function testAnEvaluateNamesAGlobalClassThatDoesNotParse({
   call,
   refusal,
@@ -8941,7 +8112,6 @@ async function testAnEvaluateNamesAGlobalClassThatDoesNotParse({
     join(project, 'shattered.gd'),
     'class_name Shattered\nextends Node\n\n\nfunc _ready() -> void:\n\tvar missing: int = undefined_name + 1\n\tprint(missing)\n',
   );
-  // Held on line 6, then a null call on line 7 that breaks the game while error breaks are on.
   writeFileSync(
     join(project, 'peek.gd'),
     'extends Node\n\n\nfunc _ready() -> void:\n\tvar seen: int = 1\n\tvar nothing: Object = null\n\tnothing.call("go", seen)\n',
@@ -8962,21 +8132,17 @@ async function testAnEvaluateNamesAGlobalClassThatDoesNotParse({
     const evaluated = await call('debug_state', { op: 'evaluate', expression: 'seen' });
     assert.equal(get(evaluated, 'value'), '1', JSON.stringify(evaluated));
     assert.match(text(get(evaluated, 'note')), unreadable, JSON.stringify(evaluated));
-    // The adapter keeps the stack it was sent at the stop, so it still reads true.
     const stack = asArray(await call('debug_state', { op: 'stack' }), 'stackFrames');
     assert.equal(get(stack[0], 'line'), 6, JSON.stringify(stack));
     for (const args of [{ op: 'variables' }, { op: 'evaluate', expression: 'seen' }]) {
       assert.match(await refusal('debug_state', args), unreadable, `${args.op} is refused with the reason`);
     }
 
-    // The next stop reads the frames afresh, as the refusal says, and the class is not loaded
-    // again.
     const over = await call('debug_control', { op: 'step_over' });
     assert.equal(get(over, 'heldAgain'), true, JSON.stringify(over));
     const again = await call('debug_state', { op: 'evaluate', expression: 'seen' });
     assert.deepEqual([get(again, 'value'), get(again, 'note')], ['1', undefined], JSON.stringify(again));
 
-    // The editor's own setting is back, so the null call breaks the game.
     await call('debug_control', { op: 'continue' });
     const broke = Date.now() + GAME_STOP_TIMEOUT_MS;
     let output = await call('editor_output', {});
@@ -9031,9 +8197,6 @@ async function main(): Promise<void> {
     return;
   }
 
-  // The order is the contract and a filter drops cases rather than reordering them. Several build
-  // on the scene the last one left, and the console case must come before anything opens a debug
-  // adapter session, so a filtered run is for working on a case, not believing one.
   const CASES: [string, (editor: Editor) => Promise<void>][] = [
     ['testSceneNodes', testSceneNodes],
     [
@@ -9135,8 +8298,6 @@ async function main(): Promise<void> {
     ['testAnEvaluateNamesAGlobalClassThatDoesNotParse', testAnEvaluateNamesAGlobalClassThatDoesNotParse],
   ];
 
-  // Cases that bring up their own editor and server because they end one, kept out of the shared
-  // pair: two editors at once on a machine already holding one per project is where spawns fail.
   const OWN_PAIR: [string, (godotPath: string) => Promise<void>][] = [
     ['testAPlayedRunOutlivesTheServerUnderIt', testAPlayedRunOutlivesTheServerUnderIt],
     ['testAHeldGameIsStillHeldForTheReplacement', testAHeldGameIsStillHeldForTheReplacement],
@@ -9167,7 +8328,6 @@ async function main(): Promise<void> {
       }
     });
   }
-  // After the shared pair has been taken down, so only one editor is up at a time.
   for (const [name, run] of alone) {
     await timedCase(name, async () => {
       await run(godotPath);

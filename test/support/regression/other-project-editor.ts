@@ -21,7 +21,6 @@ import { ENGINE_CALL_TIMEOUT_MS } from './played-games.js';
 import { FAKE_EDITOR_PID, withAPlayingEditor } from './playing-editor.js';
 import { resolveGodotPath } from './scene-projects.js';
 
-/** JSON.parse, with the answer in the failure, since a refusal is a sentence and parsing it names nothing. */
 export function jsonOf(answer: string, what: string): unknown {
   try {
     return JSON.parse(answer);
@@ -30,10 +29,6 @@ export function jsonOf(answer: string, what: string): unknown {
   }
 }
 
-/**
- * Ends [param root] and everything under it, the way the harness ends a server: every process
- * whose parent chain leads to it, found by walking parent pids, then the root itself.
- */
 export async function killTheTree(root: number): Promise<void> {
   const tree = await processTree();
   assert.ok(
@@ -44,12 +39,11 @@ export async function killTheTree(root: number): Promise<void> {
     try {
       process.kill(pid);
     } catch {
-      // Gone between the listing and the signal.
+      // Already gone.
     }
   }
 }
 
-/** Writes the record a game of the runtime addon announces itself with, tied to the fake editor. */
 export function announceAPlayedGame(game: ChildProcess, runtimeDir: string, project: string): void {
   writeFileSync(
     join(runtimeDir, `runtime-${String(game.pid)}.json`),
@@ -67,35 +61,22 @@ export function announceAPlayedGame(game: ChildProcess, runtimeDir: string, proj
   );
 }
 
-/** What the fake editor of another project has been asked, and whether it is playing its own game. */
 interface AnotherProjectsEditor {
   playing: boolean;
   readonly asked: string[];
-  /** Every call the editor was sent, with the arguments it carried. */
   readonly calls: { readonly tool: string; readonly args: Record<string, unknown> }[];
 }
 
-/** What a fixture is handed by `withAnEditorOfAnotherProject`. */
 interface AnotherProjectsEditorStage {
   readonly server: ServerProcess;
-  /** The project the fake editor has open. */
   readonly editorProject: string;
-  /** A second project, whose game a start here plays. */
   readonly otherProject: string;
   readonly editor: AnotherProjectsEditor;
-  /** One tool call, answered as the text the server sent. */
   readonly call: (name: string, args: Record<string, unknown>) => Promise<string>;
-  /** A headless start naming the second project, parsed, whose game is ended with the fixture. */
   readonly startOther: (extra?: Record<string, unknown>) => Promise<unknown>;
-  /** Where the server reads announced games and run records. */
   readonly runtimeDir: string;
 }
 
-/**
- * A server whose editor has one project open, with a second on disk and a real engine to play it.
- * The editor records every tool it is sent and its game is never a process, unless
- * [param options.announced] has a stand-in announce as the editor's game. Every game started ends with it.
- */
 export async function withAnEditorOfAnotherProject(
   options: {
     playing?: boolean;
@@ -121,8 +102,6 @@ export async function withAnEditorOfAnotherProject(
       ? null
       : mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-beside-editor-slots-'));
   const games: number[] = [];
-  // Idle until the fixture has greeted, since the status calls that wait for the greeting take up
-  // whatever the editor plays.
   const editor: AnotherProjectsEditor = { playing: false, asked: [], calls: [] };
   const registered =
     options.runtimeAddon === true
@@ -130,7 +109,6 @@ export async function withAnEditorOfAnotherProject(
       : '';
   writeFileSync(
     join(other, 'project.godot'),
-    // Headless run arguments, so an editor with this project open plays a headless start itself.
     `; Engine configuration file.\nconfig_version=5\n\n[application]\nconfig/name="Beside"\nrun/main_scene="res://main.tscn"\n${registered}\n[editor]\n\nrun/main_run_args="--headless"\n`,
   );
   writeFileSync(join(other, 'main.tscn'), '[gd_scene format=3]\n\n[node name="Main" type="Node"]\n');
@@ -205,8 +183,7 @@ export async function withAnEditorOfAnotherProject(
         engine: godotPath,
         ...(options.playsWindowed === true ? { playsWindowed: true } : {}),
         ...(slotFolder === null
-          ? // The other project's game runs beside the editor's.
-            { env: { [SLOT_COUNT_VARIABLE]: slotCountForEngines(2) } }
+          ? { env: { [SLOT_COUNT_VARIABLE]: slotCountForEngines(2) } }
           : {
               env: {
                 GODOT_ENGINE_SLOTS: slotFolder,

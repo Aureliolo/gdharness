@@ -1,6 +1,4 @@
 extends RefCounted
-## The commands that take time: they let the game run and answer when what was waited for has
-## happened, or when the time ran out, so the caller never sleeps for a guessed length.
 
 const GdhCallErrors = preload("call_errors.gd")
 const GdhChanges = preload("runtime_changes.gd")
@@ -11,30 +9,14 @@ const GdhRead = preload("reading.gd")
 const GdhSays = preload("runtime_says.gd")
 const GdhShapes = preload("value_shapes.gd")
 const GdhValues = preload("runtime_values.gd")
-## The longest one wait may last, whatever the request says: past this the server has long
-## since given up on the reply.
 const CEILING_MSEC: int = 120000
-## The most frames one wait may cover, which is about half a minute of a game drawing slowly.
 const MOST_FRAMES: int = 600
-## The most seconds one wait may take, of game time and of real time alike: CEILING_MSEC's.
 const MOST_SECONDS: int = 120
-## How long a wait for words leaves between looks, as a multiple of what the last look took: nine
-## gives looking about a tenth of the time.
 const LOOKS_APART: int = 9
-## The longest a wait for words holds one of the game's frames while it looks, in microseconds: a
-## look over a larger screen carries on in the next frame. Read whole, a look over about 1,000
-## labels held a frame for 28ms, which a game logging its frame times took for a hitch.
 const LOOK_SLICE_USEC: int = 2000
-## How a property wait compares: equality by default, and order for a number that steps rather than
-## lands, as a day counter on a fast clock goes from 31 to 34 between two looks.
 const COMPARES: Array[String] = ["==", "!=", ">=", "<=", ">", "<"]
-## The most signal watches kept at once: the oldest goes when one more is armed. Property watches
-## are counted apart, to the same number.
 const MOST_WATCHES: int = 16
-## The most changes a property watch keeps. Past it, each new one takes the last place, so what is
-## kept still ends on the latest value.
 const MOST_CHANGES: int = 1000
-## The commands that can change the game, by tool call, which a property watch notes as they arrive.
 const CALLS_NAMED: Dictionary[String, String] = {
 	"set_property": "runtime_invoke set",
 	"call_method": "runtime_invoke call",
@@ -65,9 +47,6 @@ func _init(host: Node, values: GdhValues) -> void:
 	_values = values
 
 
-## Refuses [param asked] rather than bringing it inside [param least] to [param most]. A number
-## quietly brought inside the range is a wait that did not last as long as the caller believes, and
-## everything measured off it is out by that much.
 static func _out_of_range(named: String, asked: int, least: int, most: int) -> Dictionary:
 	return {
 		"type": "error",
@@ -75,8 +54,6 @@ static func _out_of_range(named: String, asked: int, least: int, most: int) -> D
 	}
 
 
-## The refusal for [param signal_name], which [param node] lacks, naming the nearest signals it has,
-## or every one when none is near: a name to send instead.
 static func _no_signal(node: Node, node_path: String, signal_name: String) -> Dictionary:
 	var said: String = "%s has no signal %s" % [node_path, signal_name]
 	return {
@@ -95,11 +72,7 @@ func wait_frames(params: Dictionary) -> Dictionary:
 	return { "type": "waited", "frames": frames, "elapsed_ms": Time.get_ticks_msec() - started }
 
 
-## Lets [code]seconds[/code] of the game's own time pass, as a SceneTreeTimer counts it, scaled by
-## Engine.time_scale. A headless game draws far more frames a second than a windowed one, so no
-## count of frames is a stretch of its time.
 func wait_seconds(params: Dictionary) -> Dictionary:
-	# The server's schema holds seconds above 0 and up to MOST_SECONDS.
 	var seconds: float = GdhRead.as_float(params.get("seconds", 0.0))
 	var scale: float = Engine.time_scale
 	if scale <= 0.0 or seconds / scale > MOST_SECONDS:
@@ -118,8 +91,6 @@ func wait_seconds(params: Dictionary) -> Dictionary:
 	var started: int = Time.get_ticks_msec()
 	var process_before: int = Engine.get_process_frames()
 	var physics_before: int = Engine.get_physics_frames()
-	# Counted while the game is paused too, since a paused game's time stands still and the wait
-	# would never end.
 	await tree.create_timer(seconds, true).timeout
 	return {
 		"type": "waited",
@@ -130,13 +101,10 @@ func wait_seconds(params: Dictionary) -> Dictionary:
 	}
 
 
-## [param number] as a caller wrote it: JSON has one kind of number, so 1 arrives as 1.0.
 static func _as_sent(number: float) -> String:
 	return str(int(number)) if number == floorf(number) else str(number)
 
 
-## Waits for a signal to fire, and answers with what it carried, or that the time ran out. Given a
-## watch, collects that instead: see [method watch_signal].
 func wait_signal(params: Dictionary) -> Dictionary:
 	var node_path: String = str(params.get("path", ""))
 	var signal_name: String = str(params.get("signal", ""))
@@ -184,9 +152,6 @@ func wait_signal(params: Dictionary) -> Dictionary:
 	return answer
 
 
-## Starts recording a signal and answers at once with the watch to collect it by. A client may run a
-## wait and the call that sets its signal off in turn, so the wait runs out before the call lands. A
-## watch is armed before the call and collected after.
 func watch_signal(params: Dictionary) -> Dictionary:
 	var node_path: String = str(params.get("path", ""))
 	var signal_name: String = str(params.get("signal", ""))
@@ -226,8 +191,6 @@ func watch_signal(params: Dictionary) -> Dictionary:
 	return { "type": "watching", "watch": id, "path": node_path, "signal": signal_name }
 
 
-## Answers at once with the first emission recorded since watch [param id] was armed, otherwise
-## waits for the next until the time runs out. The watch goes either way.
 func _collect(id: int, timeout_ms: int) -> Dictionary:
 	if _traces.has(id):
 		return {
@@ -291,9 +254,6 @@ func _let_go(id: int) -> void:
 		node.disconnect(watch.signal_name, callable)
 
 
-## Starts recording [param property] every frame and answers at once with the watch and what it
-## reads now. A tween is over before a client's next call reaches the game, so a watch armed before
-## the click has every frame of it.
 func _watch_property(node_path: String, property: String) -> Dictionary:
 	if node_path.is_empty():
 		return { "type": "error", "message": "Node path required" }
@@ -308,17 +268,14 @@ func _watch_property(node_path: String, property: String) -> Dictionary:
 	trace.see(0, 0, 0.0, watched["value"], _values)
 	while _traces.size() >= MOST_WATCHES:
 		var oldest: Variant = _traces.keys().min()
-		# Its recording ends with it: nobody can collect it now, and a reading made after would
-		# be an error shown in no answer.
 		var evicted: GdhTrace = _traces[oldest]
 		evicted.collected = true
 		var _gone: bool = _traces.erase(oldest)
 	var id: int = _next_watch
 	_next_watch += 1
 	_traces[id] = trace
-	# Left to run across frames while the answer goes now. Deferred calls run once the frame's
-	# _process is done and before its tweens step, so the recording starts in the frame it was
-	# armed in.
+	# Deferred calls run after the frame's _process and before its tweens step, so the recording
+	# starts in the frame it was armed in.
 	_record.call_deferred(trace)
 	return {
 		"type": "watching",
@@ -329,9 +286,6 @@ func _watch_property(node_path: String, property: String) -> Dictionary:
 	}
 
 
-## Reads the watched property at the start of every frame until the watch is collected, the node
-## goes or the wait ceiling is reached. Read where a frame begins, after the last one's tweens and
-## _process, so the game time beside each reading counts the frame the watch was armed in.
 func _record(trace: GdhTrace) -> void:
 	var started: int = Time.get_ticks_msec()
 	var given: float = _host.get_process_delta_time()
@@ -367,9 +321,6 @@ func _record(trace: GdhTrace) -> void:
 			return
 
 
-## Notes [param command] in every property watch still recording, beside the last reading taken
-## before it ran, so a recording shows where the call that started a change landed and tells a
-## call's lag from the game's own delay.
 func saw_call(command: String, params: Dictionary) -> void:
 	var named: String = CALLS_NAMED.get(command, "")
 	if named.is_empty():
@@ -387,8 +338,6 @@ func saw_call(command: String, params: Dictionary) -> void:
 		trace.calls.append(noted)
 
 
-## What a property watch recorded, each change with the frame, the time and the game time it was
-## read at. The watch goes with the answer.
 func recorded(params: Dictionary) -> Dictionary:
 	var id: int = GdhRead.as_int(params.get("watch", 0), 0)
 	if _watches.has(id):
@@ -441,11 +390,7 @@ func recorded(params: Dictionary) -> Dictionary:
 	return answer
 
 
-## Waits until a property reads as the value given, or until something under the path says what
-## was given, or the time runs out, and answers with what it read last either way.
 func wait_until(params: Dictionary) -> Dictionary:
-	# Every look of the wait adds to the request's collector, which another request may replace
-	# as the bound one while the wait is suspended.
 	var request_errors: GdhCallErrors.GdhCollected = GdhCallErrors.bound()
 	var node_path: String = str(params.get("path", ""))
 	var property: String = str(params.get("property", ""))
@@ -471,9 +416,6 @@ func wait_until(params: Dictionary) -> Dictionary:
 
 	var node: Node = standing["node"]
 
-	# A property the node has not got is refused here rather than waited on: waiting answered
-	# "not met" after the whole timeout, like a game that never reached the state. The property
-	# read refuses the typo in one call, and the two tools must agree.
 	var watched: Dictionary = _watched(node, node_path, property, request_errors)
 	if watched.has("message"):
 		return watched
@@ -484,7 +426,6 @@ func wait_until(params: Dictionary) -> Dictionary:
 	var by_name: Array = _enum_by_name(watched, params["value"], node_path)
 	var sent: Variant = _named_value(by_name, params["value"])
 	var wanted: Variant = _wanted_value(watched, sent)
-	# A word no value of an enum is called, refused naming the values before it is compared as text.
 	var refused: String = "" if by_name.is_empty() or by_name[0] else str(by_name[1])
 	if refused.is_empty():
 		refused = _wait_refused(watched, sent, wanted, node_path, property)
@@ -493,9 +434,6 @@ func wait_until(params: Dictionary) -> Dictionary:
 
 	var started: int = Time.get_ticks_msec()
 	var frames: int = 0
-	# The type is checked every time round, not only at the top: a property holding an object a
-	# frame later is the same error arriving late. At the precision the property keeps, as set
-	# compares: a float arrives as 64 bits and most engine properties keep 32.
 	var differs: bool = compare == "!="
 	while (
 		GdhValues.comparable(current, wanted)
@@ -513,7 +451,6 @@ func wait_until(params: Dictionary) -> Dictionary:
 	return _condition_answer(params, watched, wanted, Time.get_ticks_msec() - started, frames)
 
 
-## The enum value [param by_name] found for [param value], or [param value] as sent when none was.
 static func _named_value(by_name: Array, value: Variant) -> Variant:
 	if not by_name.is_empty() and by_name[0]:
 		return by_name[1]
@@ -539,12 +476,8 @@ func _condition_answer(
 		"elapsed_ms": elapsed_ms,
 		"frames": frames,
 	}
-	# Beside the value read, so a wait that ran out shows what it compared, such as text sent with
-	# quote marks inside it.
 	if not met:
 		answer["waited_for"] = _values.serialize(wanted)
-	# Said rather than refused, since a game may store a number no value has, as set says it
-	# stores one: a wait for 7 on an enum of three would run its whole timeout.
 	if watched["holder"] is Object:
 		var owner: Object = watched["holder"]
 		var declaration: Dictionary = watched["declaration"]
@@ -554,9 +487,6 @@ func _condition_answer(
 	return answer
 
 
-## Why a wait asking for [param says] asks for a property as well, or "". They are two different
-## questions: says looks for words anywhere under the path and a property compares one value on one
-## node. Taking says and dropping the other would leave a caller believing they watched a property.
 static func _says_and_property(says: String, property: String, params: Dictionary) -> String:
 	if says.is_empty():
 		return ""
@@ -576,15 +506,10 @@ static func _says_and_property(says: String, property: String, params: Dictionar
 	)
 
 
-## [param sent] fitted to the property [param watched] reads. Read against what the property is
-## declared as, not only what it holds this frame: an object property holding null holds nothing
-## typed, so any value was compared with null until the time ran out.
 func _wanted_value(watched: Dictionary, sent: Variant) -> Variant:
 	var current: Variant = watched["value"]
 	var wanted: Variant = _values.fitted(sent, typeof(current))
 	var declared: int = watched["declared"]
-	# An untyped slot holding null or an object is read the same way, as set reads it: otherwise the
-	# two ops would disagree about one property, and the wait would run out on the text null.
 	var untyped_object: bool = (
 		declared == TYPE_NIL and (current == null or typeof(current) == TYPE_OBJECT)
 	)
@@ -619,8 +544,6 @@ static func _wait_refused(
 	return ""
 
 
-## What [param owner] declares of the property, [param declaration], says of [param wanted] when
-## no value of it is [param wanted], or "".
 func _outside_declared(owner: Object, declaration: Dictionary, wanted: Variant) -> String:
 	var shown: String = JSON.stringify(_values.serialize(wanted), "", false)
 	return GdhDeclared.outside(owner, declaration, wanted, shown)
@@ -637,9 +560,6 @@ static func _property_wait_unasked(property: String, params: Dictionary) -> Stri
 	return ""
 
 
-## [method wait_until] for a number compared by order: met once the property is past the value, or
-## level with it at the precision it keeps. The value is read as a number, not fitted to the
-## property's type, since fitting truncates 31.5 to 31.
 func _wait_in_order(
 	node: Node, params: Dictionary, current: Variant, timeout_ms: int
 ) -> Dictionary:
@@ -648,8 +568,6 @@ func _wait_in_order(
 	var property: String = str(params.get("property", ""))
 	var compare: String = str(params.get("compare", ""))
 	var given: Variant = params["value"]
-	# The property first: a string waited on in order is refused for being a string, whatever value
-	# came with it, since no number would make the wait answerable.
 	var unordered: String = _no_order(current, node_path, property, compare)
 	if not unordered.is_empty():
 		return { "type": "error", "message": unordered }
@@ -710,8 +628,6 @@ static func _no_order(
 	)
 
 
-## Whether [param current], a number, stands to [param limit] as [param compare] says. Level counts
-## at the precision the property keeps, so a 32-bit float holding 0.30000001 is at least 0.3.
 static func _in_order(compare: String, limit: float, current: Variant) -> bool:
 	var reading: float = GdhRead.as_float(current)
 	var level: bool = (
@@ -729,9 +645,6 @@ static func _in_order(compare: String, limit: float, current: Variant) -> bool:
 			return not level and reading < limit
 
 
-## Why [param given] would have to be cut to be waited on a whole number or a truth, or "". A number
-## arrives from JSON as a float and converting it truncates: 3.5 waited on an int became 3, and a
-## property already holding that answered met at once.
 static func _cut_to_fit(given: Variant, type: int, node_path: String, property: String) -> String:
 	if not GdhValues.cuts(given, type):
 		return ""
@@ -744,17 +657,12 @@ static func _cut_to_fit(given: Variant, type: int, node_path: String, property: 
 	)
 
 
-## Why [param wanted] cannot be waited for against [param current], or "". Refused before anything
-## is evaluated: an object compared against anything else is a hard error that halts the game. A
-## value that cannot become the property's type is refused too.
 static func _not_comparable(
 	current: Variant, wanted: Variant, node_path: String, property: String
 ) -> String:
 	var types: Array[String] = [
 		node_path, property, type_string(typeof(current)), GdhShapes.kind(wanted),
 	]
-	# A value that cannot become what the property holds is said as that, which names the remedy,
-	# before the comparison it would also fail. An object on either side is said as the comparison.
 	var objects: bool = typeof(current) == TYPE_OBJECT or typeof(wanted) == TYPE_OBJECT
 	if not objects and not GdhValues.acceptable(wanted, typeof(current)):
 		return (
@@ -789,8 +697,6 @@ static func _not_comparable(
 	return ""
 
 
-## The number of the enum value [param sent] names, as [method GdhDeclared.enum_by_name] answers, or
-## [] when the property is no enum or the value no word.
 static func _enum_by_name(watched: Dictionary, sent: Variant, node_path: String) -> Array:
 	var declaration: Dictionary = watched["declaration"]
 	var enum_hint: bool = (
@@ -804,8 +710,6 @@ static func _enum_by_name(watched: Dictionary, sent: Variant, node_path: String)
 	return GdhDeclared.enum_by_name(owner, declaration, str(sent), node_path)
 
 
-## What [param property] reads as on [param node] now, under `value`, or a `message` saying why not.
-## Walked from the node every time, since a game replaces what its nodes hold.
 static func _watched(
 	node: Node, node_path: String, property: String, errors: GdhCallErrors.GdhCollected
 ) -> Dictionary:
@@ -833,18 +737,12 @@ static func _look(node: Node, node_path: String, property: String) -> Dictionary
 	}
 
 
-## What [param named] is declared with on [param holder], as [method GdhValues.slot_declared]
-## answers, read as a set reads it so the two refuse the same values. Read off properties alone, an
-## element of an Array[Node] holding null declares nothing. TYPE_NIL for anything declaring none.
 static func _declared_slot(holder: Variant, named: String) -> Dictionary:
 	if not GdhPaths.method_of(named).is_empty():
 		return { "type": TYPE_NIL, "class": "", "script": null, "declared": {} }
 	return GdhValues.slot_declared(holder, named)
 
 
-## Waits until something under [param node_path] has [param said] on it, across the screen rather
-## than one node. Hidden nodes count only with [param include_hidden]. Looks are paced and sliced so
-## the game keeps its speed.
 func _wait_until_said(
 	node_path: String, said: String, timeout_ms: int, include_hidden: bool
 ) -> Dictionary:
@@ -870,18 +768,12 @@ func _wait_until_said(
 			if look.done:
 				looks += 1
 				found = look.found
-				# From where the look began, since the frames it was read across are the
-				# game's: counted from its end, a look over 3,500 nodes waited its pace
-				# again after.
 				next_look = look_began + look.took_usec * (LOOKS_APART + 1)
 				look = null
 		if found or Time.get_ticks_msec() - started >= timeout_ms:
 			break
 		await _host.get_tree().process_frame
 		frames += 1
-	# One more look at the end, so words that arrived between paced looks are not answered as
-	# never come. Taken once a whole frame has run since the last look, which is two frame
-	# starts: a first look that outlasted the timeout otherwise left none.
 	var heard: bool = found
 	if not found:
 		while frames - looked_at_frame < 2:
@@ -907,8 +799,6 @@ func _wait_until_said(
 		"looking_ms": looked_usec / 1000.0,
 		"longest_hold_ms": held_usec / 1000.0,
 	}
-	# Words that are there and cannot be read look, from a wait that ran out, like words that never
-	# came.
 	if not found and heard:
 		answer["unseen_note"] = (
 			(
@@ -925,18 +815,11 @@ func _under(node_path: String) -> Node:
 	return _host.get_tree().root.get_node_or_null(node_path)
 
 
-## Remembers that a signal fired and what it carried, for a wait that polls so it can also give up.
-## Takes any number of arguments: a game's own signal with six was never delivered to a handler of
-## five.
 class GdhSignalCatcher:
 	extends RefCounted
 	var fired: bool = false
-	## How many times it fired; [member args] holds what the first carried.
 	var times: int = 0
 	var args: Array = []
-	## Milliseconds from when this began listening to the first emission, -1 before one.
-	## Measured from arming, so a call between the arming and the wait shows how long after it
-	## the signal came.
 	var fired_after_ms: int = -1
 	var _armed_at: int = Time.get_ticks_msec()
 
@@ -948,8 +831,6 @@ class GdhSignalCatcher:
 		times += 1
 
 
-## A property recorded from when it was armed until it is collected: the reading at arming, then
-## each frame's that differs from the one before.
 class GdhTrace:
 	extends RefCounted
 	var node: WeakRef
@@ -963,7 +844,6 @@ class GdhTrace:
 	var elapsed_ms: int = 0
 	var ended: String = ""
 	var collected: bool = false
-	## The errors the watch's readings make, which the recording answers with.
 	var errors: GdhCallErrors.GdhCollected = GdhCallErrors.GdhCollected.new()
 	var _last: Variant = null
 	var _seen: bool = false
@@ -977,8 +857,6 @@ class GdhTrace:
 		if _seen and typeof(value) == typeof(_last) and value == _last:
 			return
 		_seen = true
-		# A copy of a list or a map, which the game may change in place: held as it is, the reading
-		# kept is the game's own, and it reads the same as every later one.
 		_last = value
 		if value is Array:
 			var list: Array = value
@@ -986,8 +864,6 @@ class GdhTrace:
 		elif value is Dictionary:
 			var map: Dictionary = value
 			_last = map.duplicate(true)
-		# Game time unrounded: a frame can be a tenth of a millisecond long, and a rate
-		# worked out over one from rounded times was off by its own size.
 		var change: Dictionary = {
 			"frame": frame,
 			"elapsed_ms": elapsed,
@@ -1001,22 +877,14 @@ class GdhTrace:
 			dropped += 1
 
 
-## One look for whether anything under a node says some words, where the player can read it unless
-## hidden ones are wanted too. Matched as a find and a click match `says`, a glob when it has `*` or
-## `?`: literal words waited on a glob forever.
 class GdhLook:
 	extends RefCounted
-	## Whether a node that counts says the words.
 	var found: bool = false
-	## Whether any node says them, hidden or not: words that are there and cannot be read look,
-	## from a wait that ran out, like words that never came.
 	var heard: bool = false
 	var done: bool = false
-	## How long the look has taken over every frame it has run in.
 	var took_usec: int = 0
 	var _said: String
 	var _include_hidden: bool
-	## Untyped, since a node waiting here can be freed between two frames of the look.
 	var _pending: Array = []
 
 	func _init(root: Node, said: String, include_hidden: bool) -> void:
@@ -1025,8 +893,6 @@ class GdhLook:
 		if root != null:
 			_pending.append(root)
 
-	## Reads on until the look is done or [param budget_usec] has passed, -1 for no limit.
-	## Answers how long it read.
 	func go_on(budget_usec: int) -> int:
 		var from: int = Time.get_ticks_usec()
 		while not _pending.is_empty():

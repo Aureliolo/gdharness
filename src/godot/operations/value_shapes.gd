@@ -1,11 +1,6 @@
 extends RefCounted
-## How each engine type built from fields is written: the fields it needs, the ones it may read,
-## and what a refusal says. The build copies this file into each addon.
 
 const GdhRead = preload("reading.gd")
-## Classes that store what the inspector shows under other names: a Curve keeps points as _data
-## and range as _limits, where inspector and writes use point_count, point_0/position and
-## min_value.
 const STORED_APART: Dictionary[String, Array] = {
 	"Curve": ["_data", "_limits"],
 	"Curve2D": ["_data"],
@@ -35,8 +30,6 @@ const LIST_TAGS: Dictionary = {
 	"PackedVector4Array": TYPE_PACKED_VECTOR4_ARRAY,
 	"PackedColorArray": TYPE_PACKED_COLOR_ARRAY,
 }
-# What each tag must carry before it is built. A tag missing its keys comes back as it arrived,
-# since building defaults would answer a Transform2D of zeros.
 const REQUIRED: Dictionary = {
 	"Vector2": [["x", "y"]],
 	"Vector2i": [["x", "y"]],
@@ -70,8 +63,6 @@ const REQUIRED: Dictionary = {
 	"RID": [["id"]],
 	"Dictionary": [["entries"]],
 }
-## The fields each type reads as numbers. A builder reads a word as 0, so {"y": "far"} would be
-## written as 0.
 const NUMBER_FIELDS: Dictionary = {
 	"Vector2": ["x", "y"],
 	"Vector2i": ["x", "y"],
@@ -91,15 +82,11 @@ const OPTIONAL: Dictionary = {
 }
 
 
-## How a value of [param type] is written, for a refusal to name, or empty for a type not built
-## from fields.
 static func written_as(type: int) -> String:
 	var tag: String = type_string(type)
 	var alternatives: Array = REQUIRED.get(tag, [])
 	if alternatives.is_empty() or tag in ["float", "int", "Dictionary"]:
 		return ""
-	# A packed list is written as a plain list wherever its type is declared, so its tag is no
-	# remedy.
 	if PACKED_ELEMENTS.has(type) and type != TYPE_PACKED_BYTE_ARRAY:
 		return ""
 	var keys: Array = alternatives[0]
@@ -113,9 +100,6 @@ static func written_as(type: int) -> String:
 	return shape
 
 
-## The keys of [param fields] that a [param tag] would not read, one list per spelling (a
-## rectangle has two). A builder drops an unknown key silently, so {"x": 1, "y": 2, "z": 3} would
-## be written as (1, 2).
 static func spare(fields: Dictionary, tag: String) -> Array:
 	var optional: Array = OPTIONAL.get(tag, [])
 	var lists: Array = []
@@ -129,8 +113,6 @@ static func spare(fields: Dictionary, tag: String) -> Array:
 	return lists
 
 
-## Whether a [param tag] built from [param fields] reads every key and each numeric one holds a
-## number.
 static func buildable(fields: Dictionary, tag: String) -> bool:
 	return (
 		spare(fields, tag).any(func(left: Array) -> bool: return left.is_empty())
@@ -138,8 +120,6 @@ static func buildable(fields: Dictionary, tag: String) -> bool:
 	)
 
 
-## The first numeric field of [param fields] holding no number, or "". Digits in quotes count, as
-## a write takes them for a float.
 static func not_a_number(fields: Dictionary, tag: String) -> String:
 	for key: String in NUMBER_FIELDS.get(tag, []):
 		if fields.has(key) and not _is_number(fields[key]):
@@ -151,7 +131,6 @@ static func all_numbers(items: Array) -> bool:
 	return items.all(_is_number)
 
 
-# Infinity and NaN cross tagged as {"_type": "float", "value": "inf"} and are numbers.
 static func _is_number(held: Variant) -> bool:
 	if held is int or held is float:
 		return true
@@ -163,9 +142,6 @@ static func _is_number(held: Variant) -> bool:
 	return false
 
 
-## Whether [param value] holds a number with a fraction where an integer is wanted, in a list or
-## dictionary too. The conversion would cut 2.7 to 2 silently, and a dictionary key arrives as the
-## text "2.7".
 static func fraction(value: Variant, type: int, elements: Array = []) -> bool:
 	if type == TYPE_INT:
 		var number: Variant = value
@@ -191,9 +167,6 @@ static func fraction(value: Variant, type: int, elements: Array = []) -> bool:
 	return false
 
 
-## A packed array tagged with its type, for where nothing declares what a plain list becomes (an
-## undeclared setting or Variant property takes an Array). A list with an item that does not fit
-## stays the tag.
 static func packed_tagged(fields: Dictionary, fit: Callable) -> Variant:
 	var tag: String = str(fields["_type"])
 	if not buildable(fields, tag) or not fields["value"] is Array:
@@ -204,9 +177,6 @@ static func packed_tagged(fields: Dictionary, fit: Callable) -> Variant:
 	return built if typeof(built) == type else fields
 
 
-## The packed array [param type] from [param items], each fitted by [param fit], or [param items]
-## as they are when one cannot fit. Element by element, since converted whole {"x": 3, "y": 4}
-## became zero vectors.
 static func packed_from(items: Array, type: int, fit: Callable) -> Variant:
 	var element: int = PACKED_ELEMENTS[type]
 	var numbers: Array[int] = [TYPE_INT, TYPE_FLOAT]
@@ -219,16 +189,12 @@ static func packed_from(items: Array, type: int, fit: Callable) -> Variant:
 	return type_convert(built, type)
 
 
-## What [param value] is, as a refusal names it. JSON numbers are floats with or without a
-## fraction, so [1, 2] for words was called a list of floats.
 static func kind(value: Variant) -> String:
 	if value is int or value is float:
 		return "a number"
 	return type_string(typeof(value))
 
 
-## The sentences ending a refusal of [param value] for a [param type]: which key kept it from
-## being read, and how one is written. Empty for a type not built from fields.
 static func remedy(value: Variant, type: int) -> String:
 	if type == TYPE_STRING and typeof(value) in [TYPE_BOOL, TYPE_INT, TYPE_FLOAT]:
 		var number: Variant = value
@@ -285,8 +251,6 @@ static func _unread(value: Variant, type: int) -> String:
 	return note + "."
 
 
-## The properties of [param object] a read answers with: those it stores, with the inspector's own
-## in place of what [constant STORED_APART] names.
 static func read_properties(object: Object) -> Array[Dictionary]:
 	var apart: Array = STORED_APART.get(object.get_class(), [])
 	var read: Array[Dictionary] = []

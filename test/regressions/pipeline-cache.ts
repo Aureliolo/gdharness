@@ -30,11 +30,6 @@ import { type ToolCall, withStdioServer } from '../support/regression/stdio-serv
 import { delay } from '../support/regression/waiting.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * The pipeline cache one run leaves in its user:// is handed to the next run of the same project on
- * the same engine build, so a drawing suite does not rebuild it cold. A run that built fewer
- * files than the kept cache holds adds nothing to it.
- */
 export async function testAPipelineCacheIsCarriedToTheNextRun(): Promise<void> {
   const scratch = mkdtempSync(join(tmpdir(), 'gdharness-pipelines-'));
   try {
@@ -82,7 +77,6 @@ export async function testAPipelineCacheIsCarriedToTheNextRun(): Promise<void> {
     await seedPipelineCache(third, project, godot, home);
     assert.equal(cached(third)?.length, 100, 'a run with no cache leaves the kept cache');
 
-    // The same file at another size is the run's copy, whichever is larger.
     const fewer = await run('fewer', 40);
     await keepPipelineCache(fewer, project, godot, home);
     const smaller = join(scratch, 'smaller', 'user');
@@ -99,8 +93,6 @@ export async function testAPipelineCacheIsCarriedToTheNextRun(): Promise<void> {
     await seedPipelineCache(elsewhere, project, other, home);
     assert.equal(cached(elsewhere), null, 'another engine build is handed nothing');
 
-    // One copy per project: a smaller cache from another engine build replaces the kept one, since
-    // the old build's is good for nothing once the project moves on.
     mkdirSync(join(elsewhere, where), { recursive: true });
     writeFileSync(join(elsewhere, where, 'pipelines.cache'), 'y'.repeat(10));
     await keepPipelineCache(elsewhere, project, other, home);
@@ -110,7 +102,6 @@ export async function testAPipelineCacheIsCarriedToTheNextRun(): Promise<void> {
     await seedPipelineCache(onOther, project, other, home);
     assert.equal(cached(onOther), 'y'.repeat(10), 'the other build is handed its own cache');
 
-    // A cache unused for over 30 days goes at the next keep of any project.
     const unused = join(scratch, 'unused');
     mkdirSync(unused);
     const unusedRun = join(scratch, 'unused-run', 'user');
@@ -135,10 +126,6 @@ export async function testAPipelineCacheIsCarriedToTheNextRun(): Promise<void> {
   }
 }
 
-/**
- * One project is one kept cache however its folder is spelled, and a copy a keep left unfinished
- * is swept once it is old, while one a keep is still building is left.
- */
 export async function testAPipelineCacheIsKeptPerFolderAndLeftoversAreSwept(): Promise<void> {
   const scratch = mkdtempSync(join(tmpdir(), 'gdharness-pipelines-'));
   try {
@@ -199,7 +186,6 @@ export async function testAPipelineCacheIsKeptPerFolderAndLeftoversAreSwept(): P
   }
 }
 
-/** A run's user folder with a shader cache and, for [param pipelines], the Vulkan driver's files. */
 function pipelineRunIn(
   folder: string,
   shaderBytes: number,
@@ -226,11 +212,6 @@ function pipelineFilesOf(user: string, app = 'Game'): Record<string, Buffer> {
   return Object.fromEntries(readdirSync(vulkan).map((name) => [name, readFileSync(join(vulkan, name))]));
 }
 
-/**
- * The Vulkan driver's pipeline cache files are kept and seeded with the shader cache, byte for
- * byte, a torn one included since the engine judges it. The editor's file is left out, and another
- * engine build is handed none.
- */
 export async function testAVulkanPipelineCacheFileIsKeptAndSeededByteForByte(): Promise<void> {
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-vulkan-'));
   try {
@@ -292,9 +273,6 @@ export async function testARunWithNoVulkanFolderKeepsTheShaderCacheAlone(): Prom
   }
 }
 
-/**
- * A run whose engine kept no pipeline file leaves the kept one alone, whatever its shader files do.
- */
 export async function testARunWithoutAPipelineFileLeavesTheKeptOne(): Promise<void> {
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-vulkan-'));
   try {
@@ -329,10 +307,6 @@ export async function testARunWithoutAPipelineFileLeavesTheKeptOne(): Promise<vo
   }
 }
 
-/**
- * A grown shader cache is kept as it is, whatever the pipeline file weighs, and the pipeline file
- * it was seeded with stays beside it.
- */
 export async function testAGrownShaderCacheIsKeptBesideAnUnchangedPipelineFile(): Promise<void> {
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-vulkan-'));
   try {
@@ -368,10 +342,6 @@ export async function testAGrownShaderCacheIsKeptBesideAnUnchangedPipelineFile()
   }
 }
 
-/**
- * A pipeline file that differs from the kept one of its name replaces it whatever its size, since an
- * engine that refuses a seeded file after a driver update writes a smaller valid one.
- */
 export async function testASmallerDifferingPipelineFileReplacesTheKeptOne(): Promise<void> {
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-vulkan-'));
   try {
@@ -413,7 +383,6 @@ export async function testASmallerDifferingPipelineFileReplacesTheKeptOne(): Pro
   }
 }
 
-/** Takes the lock a project's keep and seed share, as a live process would, and answers its release. */
 async function holdTheKeptLock(home: string): Promise<() => void> {
   const kept = join(home, 'pipeline-caches');
   const key = readdirSync(kept).find((name) => /^[0-9a-f]{16}$/.test(name));
@@ -425,7 +394,6 @@ async function holdTheKeptLock(home: string): Promise<() => void> {
   };
 }
 
-/** Every file in the kept folder of the one project, as its path from there and its content. */
 function keptFilesOf(home: string): Record<string, string> {
   const kept = join(home, 'pipeline-caches');
   const files: Record<string, string> = {};
@@ -438,10 +406,6 @@ function keptFilesOf(home: string): Record<string, string> {
   return files;
 }
 
-/**
- * A seed puts nothing into the run's user folder while another process holds the lock, the pipeline
- * files included, and puts the whole set there once it lets go.
- */
 export async function testASeedWaitsForTheLockBeforeCopyingAnything(): Promise<void> {
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-vulkan-'));
   try {
@@ -474,10 +438,6 @@ export async function testASeedWaitsForTheLockBeforeCopyingAnything(): Promise<v
   }
 }
 
-/**
- * A keep changes nothing under the kept folder while another process holds the lock, the pipeline
- * files included, and puts the new set there once it lets go.
- */
 export async function testAKeepChangesNothingKeptWhileAnotherHoldsTheLock(): Promise<void> {
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-vulkan-'));
   try {
@@ -513,7 +473,6 @@ export async function testAKeepChangesNothingKeptWhileAnotherHoldsTheLock(): Pro
   }
 }
 
-/** A scratch project, engine and cache home for the pipeline cache tests that follow. */
 function pipelineScratch(): { scratch: string; home: string; project: string; godot: string } {
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-vulkan-'));
   const project = join(scratch, 'game');
@@ -525,7 +484,6 @@ function pipelineScratch(): { scratch: string; home: string; project: string; go
 
 const PIPELINE_FILE_NAME = 'pipelines.forward_plus.GPU.cache';
 
-/** A keep that adds nothing returns before it copies anything or takes the lock. */
 export async function testAKeepThatChangesNothingCopiesNothingAndTakesNoLock(): Promise<void> {
   const { scratch, home, project, godot } = pipelineScratch();
   try {
@@ -555,10 +513,6 @@ export async function testAKeepThatChangesNothingCopiesNothingAndTakesNoLock(): 
   }
 }
 
-/**
- * A seeded run whose engine left the pipeline file alone does not put the seeded copy back over a
- * newer kept file that another run wrote meanwhile.
- */
 export async function testASeededRunThatLeftThePipelineFileAloneDoesNotPutBackTheOlderOne(): Promise<void> {
   const { scratch, home, project, godot } = pipelineScratch();
   try {
@@ -584,10 +538,6 @@ export async function testASeededRunThatLeftThePipelineFileAloneDoesNotPutBackTh
   }
 }
 
-/**
- * A seed puts a pipeline file into the run's folder only while it holds the lock. The copy is
- * watched through a stand-in the seed is given, which notes each copy made without the lock file.
- */
 export async function testASeedCopiesPipelineFilesOnlyWhileHoldingTheLock(): Promise<void> {
   const { scratch, home, project, godot } = pipelineScratch();
   try {
@@ -616,10 +566,6 @@ export async function testASeedCopiesPipelineFilesOnlyWhileHoldingTheLock(): Pro
   }
 }
 
-/**
- * A keep writes into the kept folder only while it holds the lock. Its copies into a building
- * folder of its own need none.
- */
 export async function testAKeepWritesTheKeptFolderOnlyWhileHoldingTheLock(): Promise<void> {
   const { scratch, home, project, godot } = pipelineScratch();
   try {
@@ -659,10 +605,6 @@ export async function testAKeepWritesTheKeptFolderOnlyWhileHoldingTheLock(): Pro
   }
 }
 
-/**
- * A project whose app name changed has its kept cache under a folder the engine no longer reads.
- * The seed leaves it, and the next keep replaces it with the run's cache, which is smaller.
- */
 export async function testARenamedAppIsNotSeededIntoItsOldFolder(): Promise<void> {
   const { scratch, home, project, godot } = pipelineScratch();
   try {
@@ -707,10 +649,6 @@ export async function testARenamedAppIsNotSeededIntoItsOldFolder(): Promise<void
   }
 }
 
-/**
- * A checkout of the same game at another path is seeded from what the first kept, even once the
- * first is gone. A cache unused for over 30 days is forgotten. Another name gets nothing.
- */
 export async function testACheckoutAtAnotherPathIsSeededFromTheKeptCache(): Promise<void> {
   const { scratch, home, project, godot } = pipelineScratch();
   try {
@@ -770,10 +708,6 @@ export async function testACheckoutAtAnotherPathIsSeededFromTheKeptCache(): Prom
   }
 }
 
-/**
- * A checkout that carries its own copy of the same engine, at another path and time, is seeded from
- * the kept cache. Another build of the same size is not.
- */
 export async function testACopyOfTheSameEngineIsSeededAndAnotherBuildIsNot(): Promise<void> {
   const { scratch, home, project, godot } = pipelineScratch();
   try {
@@ -808,10 +742,6 @@ export async function testACopyOfTheSameEngineIsSeededAndAnotherBuildIsNot(): Pr
   }
 }
 
-/**
- * A set an older release kept under the same game, with a record it reads, is neither seeded from
- * nor replaced, so runs of two releases at once never cool each other.
- */
 export async function testASetAnotherReleaseKeptIsLeftAlone(): Promise<void> {
   const { scratch, home, project, godot } = pipelineScratch();
   try {
@@ -857,10 +787,6 @@ export async function testASetAnotherReleaseKeptIsLeftAlone(): Promise<void> {
   }
 }
 
-/**
- * A name changed in `override.cfg`, which the engine reads over the project file, moves the user
- * folder as much as one in the project file, so the seed leaves the old folder alone.
- */
 export async function testAnOverrideFileThatRenamesTheAppIsNotSeededIntoTheOldFolder(): Promise<void> {
   const { scratch, home, project, godot } = pipelineScratch();
   try {
@@ -884,10 +810,6 @@ export async function testAnOverrideFileThatRenamesTheAppIsNotSeededIntoTheOldFo
   }
 }
 
-/**
- * A server killed mid-run never keeps, and leaves nothing of the seed in the temporary folder the
- * run's folder sits in, where the sweep of abandoned runs would not look.
- */
 export async function testASeedLeavesNothingBesideTheRunsFolder(): Promise<void> {
   const { scratch, home, project, godot } = pipelineScratch();
   try {
@@ -907,10 +829,6 @@ export async function testASeedLeavesNothingBesideTheRunsFolder(): Promise<void>
   }
 }
 
-/**
- * A seed that starts while a swap has the kept folder out of place waits for the lock and gets the
- * new set, and one with nothing ever kept returns at once without taking it.
- */
 export async function testASeedThatMeetsASwapWaitsForTheNewSet(): Promise<void> {
   const { scratch, home, project, godot } = pipelineScratch();
   try {
@@ -942,11 +860,6 @@ export async function testASeedThatMeetsASwapWaitsForTheNewSet(): Promise<void> 
   }
 }
 
-/**
- * A test run's engine starts with the pipeline cache the last run's engine left in its user://. A
- * stand-in shell writes a cache into the user folder its environment names, and the next run's
- * stand-in says whether it found one there before it started.
- */
 export async function testATestRunsEngineStartsWithTheLastRunsPipelineCache(): Promise<void> {
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-pipeline-run-'));
   const before = process.env['XDG_CACHE_HOME'];
@@ -1009,7 +922,6 @@ interface CacheRig {
   readonly godot: string;
 }
 
-/** The engine and gdUnit4 a cache case needs, or null where they are missing and the case skips. */
 function cacheEngine(what: string): { godot: string; gdunit: string } | null {
   const godot = resolveGodotPath();
   const gdunit = process.env['GDUNIT4_PATH'];
@@ -1023,10 +935,6 @@ function cacheEngine(what: string): { godot: string; gdunit: string } | null {
   return null;
 }
 
-/**
- * Where a probe suite leaves its stand-in cache: under the folder the run was told its user data
- * lives in. macOS ignores the environment for saves, so the suite names that folder itself.
- */
 const CACHE_PROBE_FOLDER = [
   '\tvar folder: String = OS.get_environment("APPDATA") + "/Godot/app_userdata/CacheProbe/shader_cache"',
   '\tvar marker: String = folder + "/marker.bin"',
@@ -1039,11 +947,6 @@ const CACHE_PROBE_WRITE = [
   '\tfile.close()',
 ];
 
-/**
- * A suite that stands in for the shader cache a drawing engine leaves in its user data, which a
- * headless one never builds: it fails unless the folder is as [param expects] says, then does [param then].
- * Its window is asked for only where this machine allows windows, so the same case draws on CI.
- */
 function cacheProbeSuite(
   expects: 'empty' | 'kept' | 'either',
   then: 'write' | 'leave' | 'linger' | 'fail',
@@ -1071,7 +974,6 @@ function cacheProbeSuite(
   ].join('\n');
 }
 
-/** A project with one probe suite per entry of [param suites], under `<name>/<name>_test.gd`, and a cache home of its own. */
 function cacheRig(
   gdunit: string,
   godot: string,
@@ -1110,7 +1012,6 @@ function keptCache(rig: CacheRig): { engine: unknown; bytes: unknown; marker: st
   };
 }
 
-/** One project_test call on [param path] of [param rig]'s project, parsed. */
 async function cacheRun(
   call: ToolCall,
   rig: CacheRig,
@@ -1122,15 +1023,9 @@ async function cacheRun(
     { projectPath: rig.project, path, ...extra },
     ENGINE_CALL_TIMEOUT_MS * 3,
   );
-  // A refusal puts a sentence before the JSON.
   return jsonOf(said.slice(Math.max(0, said.indexOf('{\n'))), path);
 }
 
-/**
- * Two project_test runs in a row: the first keeps the shader cache it leaves under the project's
- * kept folder, and the second starts with it in its user folder. The suites stand in for the cache,
- * the first failing if one is already there and the second if none is.
- */
 export async function testProjectTestKeepsTheCacheAndSeedsTheNextRun(): Promise<void> {
   const engine = cacheEngine('project_test cache regression');
   if (engine === null) {
@@ -1161,10 +1056,6 @@ export async function testProjectTestKeepsTheCacheAndSeedsTheNextRun(): Promise<
   }
 }
 
-/**
- * A headless run builds no cache, so it keeps none where nothing is kept, and leaves the kept one
- * as it was where one is: the seeded copy it ends with is the kept one's size.
- */
 export async function testProjectTestHeadlessLeavesTheKeptCacheAlone(): Promise<void> {
   const engine = cacheEngine('project_test headless cache regression');
   if (engine === null) {
@@ -1192,7 +1083,6 @@ export async function testProjectTestHeadlessLeavesTheKeptCacheAlone(): Promise<
   }
 }
 
-/** A run on the same engine at another path starts with the kept cache. */
 export async function testProjectTestOnTheEngineAtAnotherPathStartsWithTheKeptCache(): Promise<void> {
   const engine = cacheEngine('project_test cache engine regression');
   if (engine === null) {
@@ -1233,10 +1123,6 @@ export async function testProjectTestOnTheEngineAtAnotherPathStartsWithTheKeptCa
   }
 }
 
-/**
- * A run the limit cuts off, one stopped for an autoload that did not compile and one that fails each
- * keep what the engine left, as a suite run does.
- */
 export async function testProjectTestKeepsTheCacheOfARunThatEndedBadly(): Promise<void> {
   const engine = cacheEngine('project_test cache ending regression');
   if (engine === null) {
@@ -1295,11 +1181,6 @@ export async function testProjectTestKeepsTheCacheOfARunThatEndedBadly(): Promis
   }
 }
 
-/**
- * A seed taken while another process swaps a larger cache in is the old cache whole or the new one
- * whole. A keeper process keeps rounds of growing caches, each file naming its round, while this
- * one seeds fresh folders and checks every copy that holds anything.
- */
 export async function testASeedNeverTakesPartOfACacheBeingSwapped(): Promise<void> {
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-seed-race-'));
   try {
@@ -1348,7 +1229,6 @@ export async function testASeedNeverTakesPartOfACacheBeingSwapped(): Promise<voi
         }
       }
       rmSync(user, { recursive: true, force: true });
-      // So the keeper's swap is not starved of the lock by a seed that retakes it at once.
       await delay(15);
     }
     assert.equal(await ended, 0, 'the keeper kept every round');
@@ -1386,7 +1266,6 @@ export async function testProjectTestRunsAtOnceEachSeedFromTheKeptCache(): Promi
   }
 }
 
-/** A shader file of the run's cache under the Game user folder, with its own bytes. */
 function shaderRunIn(folder: string, files: Readonly<Record<string, string>>): string {
   const cache = join(folder, 'user', 'Godot', 'app_userdata', 'Game', 'shader_cache');
   for (const [name, bytes] of Object.entries(files)) {
@@ -1416,7 +1295,6 @@ async function shadersSeededFor(
   );
 }
 
-/** Runs of different suites leave the union of their shader files, the smaller run's included. */
 export async function testTheKeptShaderCacheIsTheUnionOfEveryRunsFiles(): Promise<void> {
   const { scratch, home, project, godot } = pipelineScratch();
   try {
@@ -1442,7 +1320,6 @@ export async function testTheKeptShaderCacheIsTheUnionOfEveryRunsFiles(): Promis
   }
 }
 
-/** A run whose files the kept set holds already changes neither the record nor the files. */
 export async function testARunWithNothingNewLeavesTheKeptShaderCacheUntouched(): Promise<void> {
   const { scratch, home, project, godot } = pipelineScratch();
   try {
@@ -1458,7 +1335,6 @@ export async function testARunWithNothingNewLeavesTheKeptShaderCacheUntouched():
     utimesSync(join(folder, 'kept.json'), old, old);
     utimesSync(join(folder, 'shader_cache', 'a.bin'), old, old);
     const before = readFileSync(join(folder, 'kept.json'), 'utf8');
-    // Whatever the bytes, a file at the kept size is the kept copy.
     await keepPipelineCache(shaderRunIn(join(scratch, 'two'), { 'a.bin': 'zzzz' }), project, godot, home);
     assert.equal(readFileSync(join(folder, 'kept.json'), 'utf8'), before);
     assert.equal(
@@ -1479,7 +1355,6 @@ export async function testARunWithNothingNewLeavesTheKeptShaderCacheUntouched():
   }
 }
 
-/** A file both hold at different sizes is the run's copy, and the kept files beside it stay. */
 export async function testAShaderFileAtAnotherSizeIsTheRunsCopy(): Promise<void> {
   const { scratch, home, project, godot } = pipelineScratch();
   try {

@@ -1,9 +1,3 @@
-/**
- * The skill gdharness writes into a project. `.agents/skills/` is the cross-tool convention that
- * Codex and most other harnesses read, so it is one folder rather than an integration per harness.
- * Claude Code, Kiro and Cline get a copy in their own directory.
- */
-
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import type { Harness } from './harnesses.js';
@@ -34,7 +28,6 @@ const SKILL_DESCRIPTION =
   'says it should do.';
 
 function skillMarkdown(version: string): string {
-  // Quoted, because a colon and a space inside a plain YAML value starts a mapping.
   return `---
 name: ${SKILL_NAME}
 description: ${JSON.stringify(SKILL_DESCRIPTION)}
@@ -293,10 +286,6 @@ export function skillFiles(version: string): ReadonlyMap<string, string> {
   ]);
 }
 
-/**
- * The shared directory always, plus a harness's own when it does not read the shared one or the
- * project already keeps skills there.
- */
 export function skillDirectories(
   harnesses: readonly Harness[],
   projectPath: string,
@@ -315,7 +304,6 @@ export function skillDirectories(
   return directories;
 }
 
-/** Every directory a skill could have been written into, since a different harness set may have been used. */
 export function everySkillDirectory(projectPath: string, harnesses: readonly Harness[]): readonly string[] {
   const directories = new Set([join(projectPath, SHARED_SKILLS, SKILL_NAME)]);
   for (const harness of harnesses) {
@@ -338,7 +326,6 @@ export function removeSkill(directories: readonly string[], projectPath: string)
   return removed;
 }
 
-/** Only directories gdharness creates are pruned. A harness's own directory is that harness's, empty or not. */
 function pruneEmpty(directory: string, projectPath: string): void {
   const shared = join(projectPath, '.agents');
   let path = directory;
@@ -346,7 +333,6 @@ function pruneEmpty(directory: string, projectPath: string): void {
     if (readdirSync(path).length > 0) {
       return;
     }
-    // Recursive even though it is empty: a plain unlink refuses a directory on Windows.
     rmSync(path, { recursive: true, force: true });
     path = dirname(path);
   }
@@ -361,7 +347,6 @@ export function writeSkill(directories: readonly string[], version: string): rea
   const files = skillFiles(version);
   return directories.map((directory) => {
     const replaced = existsSync(directory);
-    // Removed rather than merged: a stale reference file beside a new SKILL.md describes another server.
     rmSync(directory, { recursive: true, force: true });
     for (const [name, contents] of files) {
       const path = join(directory, name);

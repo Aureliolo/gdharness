@@ -6,12 +6,6 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { alive } from './alive.js';
 import { errorMessage } from './errors.js';
 
-/**
- * Giving back a scratch directory must not decide the call that made it. A killed engine drops its
- * Windows handles late, so an immediate removal answers EBUSY, and `rmSync` retries are ignored.
- * Retries are timed here, and a failure never throws: from a `finally` it replaces the answer.
- */
-
 const SWEPT = { recursive: true, force: true } as const;
 
 const AGAIN_AFTER_MS = [250, 500, 1000, 2000, 4000, 8000, 16000] as const;
@@ -54,18 +48,10 @@ const KINDS: readonly ScratchKind[] = [
   'tests',
 ];
 
-/**
- * Named for [param kind] and this process, so a later process can tell an abandoned one from one in
- * use.
- */
 export function scratchDirectory(kind: ScratchKind): string {
   return mkdtempSync(join(tmpdir(), `gdharness-${kind}-${process.pid}-`));
 }
 
-/**
- * Removes scratch directories whose process is gone and every earlier try failed on. A killed
- * server runs nothing on exit. Live servers share the temp directory, so a live one is left alone.
- */
 export function sweepAbandonedScratch(directory = tmpdir()): void {
   let entries: string[];
   try {
@@ -82,12 +68,11 @@ export function sweepAbandonedScratch(directory = tmpdir()): void {
     try {
       remove(join(directory, entry));
     } catch {
-      // Still held, by something that outlived its server. The next sweep gets it.
+      // Still held: the next sweep gets it
     }
   }
 }
 
-/** Split from {@link discard} so the independence is testable without a locked handle. */
 export function discardWith(
   removePath: (path: string) => void,
   paths: readonly (string | null | undefined)[],
@@ -106,10 +91,6 @@ export function discardWith(
   return left;
 }
 
-/**
- * Removes every path now and answers those that would not go. They are retried on timers that keep
- * nothing alive, and once at process exit.
- */
 export function discard(...paths: (string | null | undefined)[]): Surviving[] {
   return discardUsing(remove, paths);
 }
@@ -125,10 +106,6 @@ export function discardUsing(
   return left;
 }
 
-/**
- * Resolves once nothing awaits a retry, or after [param withinMs]. For a caller reporting what is
- * left behind.
- */
 export async function untilDiscarded(withinMs: number): Promise<void> {
   const deadline = Date.now() + withinMs;
   while (waiting.size > 0 && Date.now() < deadline) {
@@ -169,7 +146,6 @@ function tryAgain(path: string, attempt: number, removePath: (path: string) => v
 
 let lastTryWatched = false;
 
-/** The last try, as the process goes: the engine that held a path is usually gone by then. */
 function lastTryOnExit(): void {
   if (lastTryWatched) {
     return;
@@ -180,7 +156,7 @@ function lastTryOnExit(): void {
       try {
         remove(path);
       } catch {
-        // Left in the system temporary directory, whose contents nobody is promised.
+        // Left in the system temporary directory
       }
     }
   });

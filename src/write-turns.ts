@@ -1,9 +1,3 @@
-/**
- * Headless writes to one scene or resource file, one at a time across every server on the machine.
- * A headless write loads the file, changes it and saves it whole, so two at once lose the earlier one's changes. Each session runs a server of its own,
- * so the turn is a lock file in the project's .godot folder rather than anything one server holds.
- */
-
 import { createHash } from 'node:crypto';
 import { closeSync, mkdirSync, openSync, readFileSync, statSync, writeSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -15,13 +9,10 @@ import { startTimesOf } from './process-children.js';
 import { Turns } from './turns.js';
 import { removeWholeAsync } from './whole-file.js';
 
-/** The folder under a project's .godot that holds a lock for each file a write is under way to. */
 const WRITES_FOLDER = 'gdharness-writes';
 
-/** How often a write waiting its turn looks at the lock again. */
 const TURN_LOOK_MS = 100;
 
-/** How many times a refused give-back is tried, each after a look's wait. */
 const GIVE_BACK_TRIES = 5;
 
 export function writeLockOf(projectPath: string, file: string): string {
@@ -31,16 +22,11 @@ export function writeLockOf(projectPath: string, file: string): string {
   return join(projectPath, '.godot', WRITES_FOLDER, `${hash}.lock`);
 }
 
-/**
- * Runs [param write] once no other write to [param file] in [param projectPath] is under way, this server's or another's, and holds the turn however it ends.
- * A lock whose holder has gone is taken over under its steal file. This server's writes to one file run in the order asked, and across servers the lock is polled.
- */
 export async function inTurnFor<T>(projectPath: string, file: string, write: () => Promise<T>): Promise<T> {
   const lock = writeLockOf(projectPath, file);
   return await queued.run(() => takeTurn(projectPath, file, lock, write), lock);
 }
 
-/** The writes this server has queued for each lock, each waiting behind the one before. */
 const queued = new Turns<string>();
 
 async function takeTurn<T>(
@@ -70,10 +56,6 @@ async function takeTurn<T>(
   return result;
 }
 
-/**
- * One try at taking the lock file [param lock] for [param holder], a JSON `{pid, started}`: made when there is none, or taken over under its steal file when its holder has gone.
- * Shared with every lock file that names its holder this way, so each is judged by one rule.
- */
 export async function tryTake(
   lock: string,
   holder: string,
@@ -89,10 +71,6 @@ export async function tryTake(
   );
 }
 
-/**
- * Removes [param lock], trying again for a moment, and answers whether it is gone. A lock left
- * behind names this live server, so every later write to the file waits on it with no limit.
- */
 async function giveBack(lock: string): Promise<boolean> {
   for (let tries = 0; tries < GIVE_BACK_TRIES; tries += 1) {
     if (await removeWholeAsync(lock)) {
@@ -103,7 +81,6 @@ async function giveBack(lock: string): Promise<boolean> {
   return false;
 }
 
-/** Makes [param path] holding [param content] unless it exists, and answers whether it did. */
 function made(path: string, content: string): boolean {
   let file: number;
   try {
@@ -119,7 +96,6 @@ function made(path: string, content: string): boolean {
   return true;
 }
 
-/** Whether the holder [param lock] names has gone, each holder's start read once into [param starts]. */
 async function gone(lock: string, starts: Map<number, number | undefined>): Promise<boolean> {
   let content: string;
   let writtenAt: number;
@@ -127,7 +103,6 @@ async function gone(lock: string, starts: Map<number, number | undefined>): Prom
     content = readFileSync(lock, 'utf8');
     writtenAt = statSync(lock).mtimeMs;
   } catch {
-    // Given back since it was found, which the next make takes.
     return false;
   }
   const pid = holderOf(content)?.pid;

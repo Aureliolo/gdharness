@@ -8,9 +8,6 @@ import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
 import { resolveGodotPath } from '../support/regression/scene-projects.js';
 import { withStdioServer } from '../support/regression/stdio-server.js';
 
-/**
- * gdUnit4 takes suites only, so a run of named cases ignores every other case of their suites.
- */
 export async function testATestRunTakesTheCasesNamed(): Promise<void> {
   const godotPath = resolveGodotPath();
   const gdunit = process.env['GDUNIT4_PATH'];
@@ -47,14 +44,11 @@ export async function testATestRunTakesTheCasesNamed(): Promise<void> {
       join(project, 'test', 'more', 'math_extra_test.gd'),
       suite({ test_doubles: true, test_adds: true }),
     );
-    // The only suite of a folder, in a folder the project keeps out of every search.
     writeFileSync(join(project, 'kept', 'slow', 'slow_test.gd'), suite({ test_slowly: true }));
-    // A test_ function in a script gdUnit4 does not run, which the selection reads as a case all the same.
     writeFileSync(
       join(project, 'test', 'helper.gd'),
       'extends RefCounted\n\n\nfunc test_fixture() -> void:\n\tpass\n',
     );
-    // And a script that is no suite at all, which a caller can name by mistake.
     writeFileSync(
       join(project, 'test', 'wallet.gd'),
       'extends RefCounted\n\n\nfunc spend() -> void:\n\tpass\n',
@@ -75,14 +69,12 @@ export async function testATestRunTakesTheCasesNamed(): Promise<void> {
       const failedIn = (answer: unknown): string[] =>
         asArray(get(answer, 'failed')).map((one) => `${text(get(one, 'path'))}:${text(get(one, 'name'))}`);
 
-      // A bare name takes the case from every suite declaring it, and nothing else.
       const doubles = await run({ tests: ['test_doubles'] });
       assert.deepEqual(
         [get(doubles.answer, 'tests'), get(doubles.answer, 'failures'), failedIn(doubles.answer)],
         [2, 1, ['res://test/math_test.gd:test_doubles']],
         doubles.text,
       );
-      // A suite by its file name or its path narrows it to that suite.
       const one = await run({
         tests: ['math_extra_test:test_doubles', 'res://test/math_test.gd:test_halves'],
       });
@@ -91,8 +83,6 @@ export async function testATestRunTakesTheCasesNamed(): Promise<void> {
         [2, 0, true],
         one.text,
       );
-      // A case after a script in path, as gdharness test takes one, runs that case alone: given
-      // relative to the project, and from two suites, one of them beside tests naming another.
       const inPath = await run({ path: 'test/math_test.gd:test_halves' });
       assert.deepEqual(
         [get(inPath.answer, 'tests'), get(inPath.answer, 'failures'), get(inPath.answer, 'passed')],
@@ -108,21 +98,18 @@ export async function testATestRunTakesTheCasesNamed(): Promise<void> {
         [3, 1, ['res://test/math_test.gd:test_doubles']],
         inPaths.text,
       );
-      // Beside a whole suite or a directory it is refused, since only the cases named would run.
       const mixed = await run({ path: ['res://test/math_test.gd:test_halves', 'res://test/more'] });
       assert.match(
         mixed.text,
         /^path names a case, res:\/\/test\/math_test\.gd:test_halves, beside res:\/\/test\/more, and a run with cases named runs only those: run the cases on their own, and the rest in a run of its own\.$/m,
         mixed.text,
       );
-      // A case the suite does not declare is refused as one named under tests is.
       const missed = await run({ path: 'res://test/math_test.gd:test_dobles' });
       assert.match(
         missed.text,
         /^No suite under res:\/\/test\/math_test\.gd has a case res:\/\/test\/math_test\.gd:test_dobles\. The nearest is math_test:test_doubles\.$/m,
         missed.text,
       );
-      // A name no suite declares is refused before an engine starts, with the nearest names.
       const misspelt = await run({ tests: ['test_dobles'] });
       assert.match(
         misspelt.text,
@@ -135,7 +122,6 @@ export async function testATestRunTakesTheCasesNamed(): Promise<void> {
         /^No suite under res:\/\/test has a case math_extra_test:test_halves\. The nearest is math_test:test_halves\.$/m,
         elsewhere.text,
       );
-      // The test_ every case starts with, and the suite named before one, make no name near.
       for (const unlike of ['test_matches_nothing_here', 'math_test:test_matches_nothing_here']) {
         const far = await run({ tests: [unlike] });
         assert.match(
@@ -147,9 +133,6 @@ export async function testATestRunTakesTheCasesNamed(): Promise<void> {
           far.text,
         );
       }
-      // A script named on its own that declares no case is refused before an engine starts, rather
-      // than run to gdUnit4 finding nothing. A directory holding one runs the suites beside it, as
-      // every run here shows.
       const plain = await run({ path: 'res://test/wallet.gd' });
       assert.match(
         plain.text,
@@ -158,14 +141,12 @@ export async function testATestRunTakesTheCasesNamed(): Promise<void> {
       );
       const named = await run({ path: 'res://test/math_test.gd' });
       assert.deepEqual([get(named.answer, 'tests'), get(named.answer, 'failures')], [3, 1], named.text);
-      // So is a directory holding no suite, which gdUnit4 started an engine to find nothing in.
       const sources = await run({ path: 'res://src' });
       assert.match(
         sources.text,
         /^res:\/\/src holds no gdUnit4 suite: gdUnit4 runs the functions named test_ at the top level of a script that extends GdUnitTestSuite, directly or through what it extends, and no script there does\.$/m,
         sources.text,
       );
-      // And one whose only suite is in a folder kept out of the search, which says where it is.
       const kept = await run({ path: 'res://kept' });
       assert.match(
         kept.text,
@@ -174,10 +155,8 @@ export async function testATestRunTakesTheCasesNamed(): Promise<void> {
       );
       const helperSaid =
         'res://test/helper.gd declares test_fixture and does not extend GdUnitTestSuite, directly or through what it extends, so gdUnit4 never runs it: extend GdUnitTestSuite, or take the test_ prefix off a function that is no case';
-      // A script named that declares cases and is no suite is refused for what it is.
       const helper = await run({ path: 'res://test/helper.gd' });
       assert.ok(helper.text.startsWith(`${helperSaid}.`), helper.text);
-      // Under a directory run whole, it is named and the run is not a pass, whatever its suites did.
       const whole = await run({ path: 'res://test/' });
       assert.deepEqual(
         [get(whole.answer, 'notSuites'), get(whole.answer, 'passed'), get(whole.answer, 'tests')],
@@ -194,7 +173,6 @@ export async function testATestRunTakesTheCasesNamed(): Promise<void> {
         /What notSuites names declares cases gdUnit4 never runs/,
         whole.text,
       );
-      // A case read off a file gdUnit4 never ran is named, and the run is not called passed.
       const unrun = await run({ tests: ['test_fixture', 'math_test:test_adds'] });
       assert.deepEqual(
         [
@@ -217,11 +195,6 @@ export async function testATestRunTakesTheCasesNamed(): Promise<void> {
   }
 }
 
-/**
- * A suite gdUnit4 runs and passes can leave out a case it declares, or skip every row of one, without
- * failing the run. Seen with an empty row list and rows with too few values. A case it cannot run as
- * declared is skipped the same way.
- */
 export async function testACaseGdUnitLeavesUnrunIsNoPass(): Promise<void> {
   const godotPath = resolveGodotPath();
   const gdunit = process.env['GDUNIT4_PATH'];
@@ -260,8 +233,6 @@ export async function testACaseGdUnitLeavesUnrunIsNoPass(): Promise<void> {
       'extends GdUnitTestSuite\n\nconst PAIRS: Array = [[1], [3]]\n\n\nfunc pairs() -> Array:\n\treturn PAIRS\n\n\n' +
         `func test_pair(a: int, b: int, _test_parameters: Array = pairs()) -> void:\n\tassert_int(a + 1).is_equal(b)\n${plain}`,
     );
-    // A parameter nothing fills and a fuzzer after a setting, which gdUnit4 cannot run, beside a case
-    // skipped with do_skip, which is listed apart from them.
     writeFileSync(
       join(project, 'test', 'declared_test.gd'),
       'extends GdUnitTestSuite\n\n\nfunc test_typo(value: String) -> void:\n\tassert_str(value).is_equal("x")\n\n\n' +
@@ -284,7 +255,6 @@ export async function testACaseGdUnitLeavesUnrunIsNoPass(): Promise<void> {
       const read = (answer: unknown): unknown[] =>
         ['passed', 'tests', 'testsNotRun', 'rowsMismatched'].map((key) => get(answer, key));
 
-      // A case runs every row on one line or spread over several, and is a pass.
       const oneLine = await run({ path: 'res://test/one_line_test.gd' });
       assert.deepEqual(read(oneLine.answer), [true, 3, undefined, undefined], oneLine.text);
       const spanning = await run({ path: 'res://test/spanning_test.gd' });
@@ -298,7 +268,6 @@ export async function testACaseGdUnitLeavesUnrunIsNoPass(): Promise<void> {
         /empty_test:test_fit is a case of a suite that ran and passed, and gdUnit4 never ran it and said nothing of it, so the run is not called passed/,
         empty.text,
       );
-      // A case the run was told to leave out is answered under ignored, and not as unrun.
       const leftOut = await run({ path: 'res://test/empty_test.gd', ignore: ['empty_test:test_fit'] });
       assert.deepEqual(
         [...read(leftOut.answer), get(leftOut.answer, 'ignored')],
@@ -357,7 +326,6 @@ export async function testACaseGdUnitLeavesUnrunIsNoPass(): Promise<void> {
         /gdUnit4 skipped what casesUnrunnable names because it cannot run those cases as declared/,
         declared.text,
       );
-      // Run alone, the case was the whole run, and gdUnit4 exits 0 on it.
       const alone = await run({ path: 'res://test/declared_test.gd:test_typo' });
       assert.deepEqual(
         [get(alone.answer, 'passed'), get(alone.answer, 'exitCode'), get(alone.answer, 'casesUnrunnable')],
@@ -381,9 +349,6 @@ export async function testACaseGdUnitLeavesUnrunIsNoPass(): Promise<void> {
 
 const FED_OTHER = 'res://other/a_test.gd';
 
-/**
- * A case whose report holds a failure is a failure in both tools, whatever its console line says.
- */
 export function testAFailureTheReportHoldsIsAFailureInBothTools(): void {
   const failing = fedRunAnswered(
     [
@@ -402,10 +367,6 @@ export function testAFailureTheReportHoldsIsAFailureInBothTools(): void {
   );
 }
 
-/**
- * A suite asked for that printed no start, or no closing statistics, fails the run as it fails
- * gdharness test's. gdUnit4 exits 0 beside the suites that did run.
- */
 export function testASuiteAskedForThatNeverRanFailsTheRun(): void {
   const first: FedSuite = { path: FED_A, cases: [fedCase(FED_A, 'test_a')], closed: 'PASSED' };
   const afterwards = (closed: FedSuite['closed']): ReturnType<typeof fedRunAnswered> =>
@@ -436,10 +397,6 @@ export function testASuiteAskedForThatNeverRanFailsTheRun(): void {
 
 const FED_ROWS = 'res://other/p_test.gd';
 
-/**
- * A run of cases named by `tests` hands the runner only the suites holding them, so a suite of the
- * path beside them that printed nothing is no suite that never started. It failed every such run.
- */
 export function testASuiteARunOfNamedCasesLeftOutIsNoSuiteThatNeverStarted(): void {
   const beside = (
     selected: ReadonlyArray<{ suite: string; test: string }>,
@@ -469,11 +426,6 @@ export function testASuiteARunOfNamedCasesLeftOutIsNoSuiteThatNeverStarted(): vo
   );
 }
 
-/**
- * A suite every case of which an ignore entry left out, whole or by each of its rows, is one
- * gdUnit4 has nothing to run in, so its printing nothing passes the run. One whose cases were left
- * out only in part still fails it as never started.
- */
 export function testASuiteEveryCaseOfWhichWasIgnoredIsNoSuiteThatNeverStarted(): void {
   const plain: FedSuite = { path: FED_A, cases: [fedCase(FED_A, 'test_a')], closed: 'PASSED' };
   const rows: FedSuite = {
@@ -516,10 +468,6 @@ export function testASuiteEveryCaseOfWhichWasIgnoredIsNoSuiteThatNeverStarted():
   );
 }
 
-/**
- * A case both named by `tests` and left out by `ignore` is not run, and the suite holding it is no
- * suite that never started: the cases the selection leaves out of it are left out as well.
- */
 export function testASelectedCaseThatIsIgnoredLeavesItsSuiteStarted(): void {
   const run = fedRunAnswered(
     [
@@ -594,10 +542,6 @@ export function testAnIgnoreEntryHidesNoSuiteOfTheSameFileName(): void {
 
 const FED_EMPTY_ROWS = 'res://er/e_test.gd';
 
-/**
- * A suite whose rows were all left out, beside a case with no rows to run, never opens in gdUnit4.
- * It is answered by naming the case with no rows, as the same suite is with nothing ignored.
- */
 export function testACaseWithNoRowsIsNamedWhenEveryOtherRowIsIgnored(): void {
   const run = fedRunAnswered(
     [

@@ -1,7 +1,4 @@
 extends SceneTree
-## Whether a shader's compile is judged against its includes as the files are now, while the
-## include the engine already holds is left alone. The editor holds an include with unsaved edits,
-## so the read must see the file and must not take the held copy away or reload it.
 
 const GdhFileReads = preload("res://operations/file_reads.gd")
 const SHADER: String = "res://shi_a.gdshader"
@@ -41,8 +38,6 @@ func _initialize() -> void:
 		load(INNER) == held_inner and held_inner.resource_path == INNER and held_inner.code == OTHER
 	)
 
-	# The held inner include carries an unsaved edit the file lacks: the read answers from the
-	# file.
 	_write(INNER, OTHER)
 	held_inner.code = LIT + "// unsaved\n"
 	var unsaved_text: String = held_inner.code
@@ -132,7 +127,6 @@ func _relative_include_findings() -> Dictionary:
 	}
 
 
-## A ".." and doubled slash include is judged by its file, and the held copy stays the cache's.
 func _odd_spelling_findings() -> Dictionary:
 	var named: String = "res://operations/..//shi_dot.gdshaderinc"
 	_write(DOT_SHADER, "shader_type canvas_item;\n#include \"%s\"\n%s" % [named, CALLS_LIT])
@@ -171,8 +165,6 @@ func _user_include_compiles() -> bool:
 	return not before.is_empty() and gained.is_empty()
 
 
-## An include deleted on disk fails the read while a copy is held, and the held copy stays the
-## cache's.
 func _deleted_include_findings() -> Dictionary:
 	_write(DELETED_INCLUDE, LIT)
 	_write(

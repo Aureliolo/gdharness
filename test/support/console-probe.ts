@@ -3,10 +3,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CompiledHelper } from '../../src/compiled-helper.js';
 
-/**
- * A console program that writes JSON to its first argument: whether it has a console and whether
- * that console has a window, so a start's flags are read without opening one.
- */
 const SOURCE = `using System;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -25,7 +21,6 @@ public static class ConsoleProbe {
 
 let built: string | null = null;
 
-/** The compiled probe's path. */
 export async function consoleProbe(): Promise<string> {
   if (built !== null) {
     return built;
@@ -40,7 +35,7 @@ export async function consoleProbe(): Promise<string> {
     try {
       rmSync(directory, { recursive: true, force: true });
     } catch {
-      // Left for the temp sweep.
+      // left for the temp sweep
     }
   });
   built = helper.assembly(directory);

@@ -1,7 +1,5 @@
 extends RefCounted
 
-# The bus layout is a project resource held in memory, so every change is written back to its file.
-
 const GdhRead = preload("reading.gd")
 const GdhLog = preload("logger.gd")
 
@@ -19,15 +17,12 @@ func create_audio_bus(params: Dictionary) -> Dictionary:
 	var parent_idx: int = GdhRead.as_int(params.get("parent_bus_index", 0))
 	if parent_idx < 0 or parent_idx >= AudioServer.bus_count:
 		return _log.failure(_no_index(parent_idx))
-	# Sends are by name, so a duplicate name would make every send to it ambiguous.
 	var existing: int = AudioServer.get_bus_index(bus_name)
 	if existing != -1:
 		return _log.failure(
 			"A bus named " + bus_name + " already exists, at index " + str(existing)
 		)
 
-	# Right after its send target, which a bus can only send to if earlier. The engine moves later
-	# buses down.
 	var new_idx: int = parent_idx + 1
 	AudioServer.add_bus(new_idx)
 	AudioServer.set_bus_name(new_idx, bus_name)
@@ -36,7 +31,6 @@ func create_audio_bus(params: Dictionary) -> Dictionary:
 	var layout: String = _save_layout()
 	if layout.is_empty():
 		return {}
-	# Later buses moved, so callers need the new indices.
 	var buses: Array[Dictionary] = []
 	for i: int in range(AudioServer.bus_count):
 		buses.append(_bus(i))
@@ -55,7 +49,6 @@ func remove_audio_bus(params: Dictionary) -> Dictionary:
 			"%s is the bus every other ends in, so it cannot be removed." % bus_name
 		)
 
-	# A bus sending to this one would send to a name nothing has, which the engine reads as Master.
 	var onward: String = AudioServer.get_bus_send(index)
 	var resent: Array[String] = []
 	for i: int in range(AudioServer.bus_count):
@@ -86,8 +79,6 @@ func get_audio_buses(_params: Dictionary) -> Dictionary:
 		"buses": buses,
 		"layout": layout,
 	}
-	# The setting names a path whether or not a file exists, and a project that never changed a bus
-	# has none.
 	if not FileAccess.file_exists(layout):
 		answer["layout_on_disk"] = false
 		answer["note"] = (
@@ -112,8 +103,6 @@ func set_audio_bus_effect(params: Dictionary) -> Dictionary:
 	if effect == null:
 		return _log.failure("Unknown effect type: " + effect_type)
 
-	# The engine's add inserts rather than replaces, so a slot past the end is reached without
-	# padding.
 	var count: int = AudioServer.get_bus_effect_count(bus_idx)
 	if effect_idx < 0 or effect_idx > count:
 		return _log.failure(
@@ -131,7 +120,6 @@ func set_audio_bus_effect(params: Dictionary) -> Dictionary:
 			)
 		)
 	var replaced: String = ""
-	# Keep an effect of the same class, since a fresh one would reset its tuned settings.
 	var kept: bool = false
 	if effect_idx < count:
 		var held: AudioEffect = AudioServer.get_bus_effect(bus_idx, effect_idx)
@@ -185,8 +173,6 @@ func set_audio_bus_volume(params: Dictionary) -> Dictionary:
 	return { "bus": _bus(bus_idx), "layout": layout }
 
 
-## The engine leaves buses that sent to it pointing at a name nothing has. The scenes naming it are
-## the server's to rewrite.
 func rename_audio_bus(params: Dictionary) -> Dictionary:
 	var bus_name: String = str(params.get("bus_name", ""))
 	var new_name: String = str(params.get("new_bus_name", ""))
@@ -222,7 +208,6 @@ func rename_audio_bus(params: Dictionary) -> Dictionary:
 	return answer
 
 
-## Only an earlier bus: the editor offers no other, though the engine takes any name silently.
 func set_audio_bus_send(params: Dictionary) -> Dictionary:
 	var bus_idx: int = GdhRead.as_int(params.get("bus_index", 0))
 	var send: String = str(params.get("send_to", ""))
@@ -321,7 +306,6 @@ func _save_layout() -> String:
 	return path
 
 
-# Accepts the class name or the part after "AudioEffect".
 func _effect_named(effect_type: String) -> AudioEffect:
 	var cls: String = (
 		effect_type if effect_type.begins_with("AudioEffect") else "AudioEffect" + effect_type

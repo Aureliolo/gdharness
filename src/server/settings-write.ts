@@ -1,5 +1,3 @@
-/** Writing project settings, and how the editor takes a change made on disk. */
-
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ToolResponse } from '../answer-json.js';
@@ -22,7 +20,6 @@ const AUDIO_BUS_OPS: ReadonlySet<string> = new Set([
   'set_audio_bus_send',
 ]);
 
-/** A player plays on Master when its bus name is gone, so one left on a renamed bus goes quiet. Scripts are only named. */
 function rewriteBusNamed(
   projectPath: string,
   from: string,
@@ -76,7 +73,6 @@ export function changedSettings(
     .toSorted();
 }
 
-/** Handed to the editor beside what changed, since a checkout may already hold the value and the editor would write its old one back. */
 export function settingsNamedBy(op: string, args: OperationParams): string[] {
   const text = (key: string): string => readString(args, key) ?? '';
   switch (op) {
@@ -118,10 +114,6 @@ interface SettingsWrite {
   readonly renamed: ReturnType<typeof rewriteBusNamed> | null;
 }
 
-/**
- * A project_settings write: to the file through a headless engine, then taken up by the editor
- * when one serves the project, which would otherwise write its old values back on its next save.
- */
 export async function handleProjectSettingsWrite(
   server: GodotServer,
   op: string,
@@ -204,7 +196,6 @@ async function adoptChangedSettings(
   if (taken['editorNote'] !== undefined) {
     return server.jsonTextResponse({ ...answer, ...taken });
   }
-  // What the editor says it took, since the addon passes over a name it cannot place in a section.
   const adopted = Array.isArray(adopting['adopted']) ? adopting['adopted'].map(String) : [];
   const passedOver = changed.filter((name) => !adopted.includes(name));
   return server.jsonTextResponse({

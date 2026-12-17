@@ -4,9 +4,6 @@ import { endEnginesUnder } from '../engines.js';
 import { get } from '../json.js';
 import { sweep } from '../sweep.js';
 
-/**
- * A pause that does not hold the process, so the loser of a race against a child's exit cannot keep the run alive.
- */
 export function delay(milliseconds: number): Promise<void> {
   return new Promise((done) => {
     setTimeout(done, milliseconds).unref();
@@ -33,10 +30,6 @@ export async function answeredWithin<T>(read: () => T | undefined, ms: number): 
   return read();
 }
 
-/**
- * Ends what a keeper left running and waits for the run's note to hold its end before removing the folders:
- * a keeper writes the note as the game ends, and one written after the removal put the folder back.
- */
 export async function sweepAKeeperCase(project: string, runtime: string): Promise<void> {
   await endEnginesUnder(project);
   const note = runRecordPath(project, runtime);
@@ -45,7 +38,7 @@ export async function sweepAKeeperCase(project: string, runtime: string): Promis
     try {
       record = JSON.parse(readFileSync(note, 'utf8'));
     } catch {
-      // Being written, so it is read again.
+      // Being written.
     }
     if (get(record, 'exitCode') !== undefined || get(record, 'endedAt') !== undefined) {
       break;

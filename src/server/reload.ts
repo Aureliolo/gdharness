@@ -1,5 +1,3 @@
-/** Reloading scripts in the editor and what they are built on. */
-
 import {
   cachedClassesAsync,
   cacheWrittenAt,
@@ -29,7 +27,6 @@ import { headlessOperation, REFRESH_CLASS_CACHE } from './headless-ops.js';
 import { untilTheEditorsScanIsWritten, withScanWait } from './scan-wait.js';
 import { classesAScriptNames, sourceOfClass } from './script-diagnostics.js';
 
-/** The editor reloads them all in the frame it reads the request, so this bounds that frame. */
 const RELOADS_PER_REQUEST = 64;
 
 export function unsavedInEditorNote(scripts: readonly string[]): string {
@@ -55,7 +52,6 @@ export async function reloadAnswer(
   reloading: string,
 ): Promise<{ reloaded: ScriptReload; reloadedFirst: ReloadedFirst[] }> {
   const reloadedFirst: ReloadedFirst[] = [];
-  // A @tool script runs inside the editor, and reloading one from inside a call it serves can take it down.
   const reloadingSource = projectPath === '' ? null : sourceOfClass(projectPath, reloading);
   if (reloadingSource !== null && isToolScript(reloadingSource)) {
     return {
@@ -71,7 +67,6 @@ export async function reloadAnswer(
     let answer = await reloadAsked();
     let builtOn: string | undefined;
     let builtOnUnchecked = false;
-    // A script compiled against a class held behind its file keeps failing alone, so that class goes first.
     const failedFirst = answer['failed'];
     if (typeof failedFirst === 'number' && failedFirst !== 0 && projectPath !== '') {
       const first = await reloadWhatItIsBuiltOn(
@@ -108,7 +103,6 @@ function scriptReloadOf(
   },
 ): ScriptReload {
   const methods = readArray(answer, 'methods');
-  // The addon reloads by the spelling on disk, and on a case-insensitive filesystem another one opens a fresh copy.
   const asResource = (path: string): string =>
     path.startsWith('res://') ? path : `res://${path.replace(/^\/+/, '')}`;
   const script = asResource(readString(answer, 'script') ?? ask.reloading);
@@ -161,10 +155,6 @@ function failedReloadProblem(
   });
 }
 
-/**
- * Reloads every script naming one of [param classes] after a scan. The scan updates what the editor
- * knows of files, not what it compiled, so declaring scripts go first and a failing one is named.
- */
 export async function reloadDependents(
   server: GodotServer,
   projectPath: string,
@@ -178,23 +168,17 @@ export async function reloadDependents(
   return await reloadInEditor(server, scriptsNaming(projectPath, classes), projectPath);
 }
 
-/**
- * Reloads each of [param scripts] in order, [constant RELOADS_PER_REQUEST] to a request, since each
- * request costs a frame (401 scripts one by one took 2.9 s of a 3.6 s rescan). Answers are not
- * read, and each script keeps its own answer wait so a heavy list does not queue later requests.
- */
 async function reloadInBatches(server: GodotServer, scripts: readonly string[]): Promise<void> {
   for (let from = 0; from < scripts.length; from += RELOADS_PER_REQUEST) {
     const batch = scripts.slice(from, from + RELOADS_PER_REQUEST);
     try {
       await server.godotBridge.invokeTool('reload_script', { scriptPaths: batch }, { calls: batch.length });
     } catch {
-      // Left unread: a script that did not reload is named by the scripts that fail on it.
+      // Left unread.
     }
   }
 }
 
-/** Reloads each of [param scripts] from its file and says which have unsaved edits in a tab. */
 export async function reloadInEditor(
   server: GodotServer,
   scripts: readonly NamingScript[],
@@ -210,7 +194,6 @@ export async function reloadInEditor(
   const unsavedInEditor: string[] = [];
   const reloadedFirst: ReloadedFirst[] = [];
   for (const { script: scriptPath, tool } of scripts) {
-    // A @tool script runs in the editor, and reloading one from inside a call it serves can take it down.
     if (tool) {
       notReloaded.push({
         scriptPath,
@@ -310,11 +293,6 @@ async function scriptsCompiledAgainst(projectPath: string, scriptPath: string): 
     .toSorted();
 }
 
-/**
- * Which of [param scriptPaths] the editor holds compiled from a text that is not the file's, and
- * which have unsaved edits, or why the editor did not say. The why is passed on, so a timeout does
- * not read as a project with nothing wrong.
- */
 export async function scriptsHeldBehind(
   server: GodotServer,
   scriptPaths: readonly string[],
@@ -375,10 +353,6 @@ async function reloadWhatTheScriptIsBehindOn(
   };
 }
 
-/**
- * Reloads, ahead of [param scriptPath], the scripts it is compiled against that the editor holds
- * behind their files. Reloading the script alone fails the same way on what the file has added.
- */
 async function reloadWhatItIsBuiltOn(
   server: GodotServer,
   projectPath: string,
@@ -437,10 +411,6 @@ async function nothingBehindNote(projectPath: string, against: readonly string[]
   return `The editor holds none of what it is compiled against, ${checked.join(', ')}, behind ${against.length === 1 ? 'its file' : 'their files'}, so no stale copy is what it fails on.`;
 }
 
-/**
- * Rebuilds the class cache from the files after a scan wrote a shorter one, and answers which of
- * [param lost] came back. A rebuild that will not run says so rather than claiming a repair.
- */
 export async function rebuildCacheAfterLoss(
   server: GodotServer,
   projectPath: string,
@@ -458,13 +428,7 @@ export async function rebuildCacheAfterLoss(
   return now === null ? [] : lost.filter((name) => now.has(name));
 }
 
-/**
- * The class cache rebuilt from the files. The last rebuild's classes are remembered per project, so
- * one the cache lost in between is told from one the files gained. An editor seen doing that is
- * remembered, and the notes then send a caller to the restart instead of the rescan.
- */
 export async function rebuildClassCache(server: GodotServer, projectPath: string): Promise<HeadlessOutcome> {
-  // Before the cache is read for comparison, so a list written at the end of a scan is the one compared.
   const scanned = await untilTheEditorsScanIsWritten(server, projectPath);
   return withScanWait(await rebuildClassCacheFromDisk(server, projectPath), scanned);
 }
@@ -523,7 +487,6 @@ async function rebuildClassCacheFromDisk(server: GodotServer, projectPath: strin
   };
 }
 
-/** The answer of a rebuild that found nothing new. It starts no engine and says so. */
 function unchangedRebuild(listed: ReadonlyMap<string, string>): HeadlessOutcome {
   return {
     ok: true,
@@ -570,10 +533,7 @@ function cameBackNote(cameBack: readonly string[]): string {
   return `${cameBack.join(', ')} left the cache while ${one ? 'its script was' : 'their scripts were'} gone: the script${one ? ' is' : 's are'} newer than the cache the editor last wrote, so it listed what was on disk then. editor_rescan picks ${one ? 'it' : 'them'} up.`;
 }
 
-/**
- * What the autoloads report against the rebuilt class list, from a second engine. The rebuild's own
- * engine loaded the old list, so the classes it added are unknown to the autoloads there.
- */
+// The rebuild's own engine loaded the old class list, so its autoloads do not know the added classes.
 async function autoloadsOnTheRebuiltList(
   server: GodotServer,
   projectPath: string,

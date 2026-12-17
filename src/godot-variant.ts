@@ -1,9 +1,3 @@
-/**
- * Godot's binary Variant format, as its remote debugger sends it (core/io/marshalls.cpp, 4.7.2).
- * Decoded for every type, since one left out would make every message carrying it unreadable.
- * Encoded only for what a command needs: nil, bool, int, float, string and array.
- */
-
 import { errorMessage } from './errors.js';
 
 export type GodotValue =
@@ -83,7 +77,6 @@ class Reader {
     return value;
   }
 
-  /** A number while it holds exactly, past that its digits. */
   i64(): number | GodotOther {
     this.need(8);
     const value = this.view.getBigInt64(this.offset, true);
@@ -92,7 +85,6 @@ class Reader {
     return Number.isSafeInteger(near) ? near : { kind: 'int', values: [value.toString()] };
   }
 
-  /** In full, since a RefCounted's id runs past what a number holds. */
   id(): string {
     this.need(8);
     const value = this.view.getBigUint64(this.offset, true);
@@ -100,7 +92,6 @@ class Reader {
     return value.toString();
   }
 
-  /** The fewest digits that read back as the same float32: the widened double has digits the engine never had. */
   f32(): number {
     this.need(4);
     const value = this.view.getFloat32(this.offset, true);
@@ -198,7 +189,6 @@ function packed<Element extends GodotValue>(type: number, array: Element[]): Ele
   return array;
 }
 
-/** The debugger sends objects as ids, so an element of any class is named as the class of the id. */
 function containerType(reader: Reader, kind: number): string | null {
   if (kind === 1) {
     const type = reader.u32();
@@ -211,7 +201,6 @@ function containerType(reader: Reader, kind: number): string | null {
   return null;
 }
 
-/** Keeps what a value's text needs and a number or string loses (a whole float, a StringName), for a game's own values only. */
 interface Decoding {
   readonly faithful: boolean;
 }
@@ -286,7 +275,6 @@ function decodeNamedType(reader: Reader, type: number, header: number): GodotVal
       return { kind: 'RID', values: [reader.id()] };
     case 24:
       if ((header & FLAG_64) === 0) {
-        // A full object, which the debugger never sends: it encodes objects as ids.
         throw new RangeError('a full object, which this reader does not take');
       }
       return { kind: 'Object', values: [reader.id()] };
@@ -395,7 +383,6 @@ function decodePacked(reader: Reader, type: number): GodotValue {
         Array.from({ length: reader.u32() }, () => reader.f64()),
       );
     case 34:
-      // Each element's length counts a trailing NUL, unlike a plain string's.
       return packed(
         type,
         Array.from({ length: reader.u32() }, () => reader.string().replace(/\0$/, '')),
@@ -411,7 +398,6 @@ function decodePacked(reader: Reader, type: number): GodotValue {
   }
 }
 
-/** [param faithful] keeps each float and StringName as a value of its own kind, for a value that is to be shown. */
 export function decodeVariant(bytes: Uint8Array, faithful = false): GodotValue {
   const reader = new Reader(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength));
   const value = decodeValue(reader, 0, { faithful });
@@ -421,7 +407,6 @@ export function decodeVariant(bytes: Uint8Array, faithful = false): GodotValue {
   return value;
 }
 
-/** A whole safe integer is sent as an INT, any other number as a 64-bit FLOAT. A bigint is always an INT. */
 export type SentValue = null | boolean | number | bigint | string | readonly SentValue[];
 
 function pushU32(out: number[], value: number): void {
@@ -445,7 +430,6 @@ function encodeInt(out: number[], value: bigint): void {
 }
 
 function encodeNumber(out: number[], value: number): void {
-  // A negative zero and a whole number past 2^53 are floats: the sender meant a float, and an int is a bigint.
   if (Number.isSafeInteger(value) && !Object.is(value, -0)) {
     encodeInt(out, BigInt(value));
   } else {
@@ -490,7 +474,6 @@ function encodeVariant(value: SentValue): Uint8Array {
   return Uint8Array.from(out);
 }
 
-/** A command for a thread it does not know is dropped by the game, and a thread held at a break reads only its own. */
 export const MAIN_THREAD = 1;
 
 export function framedCommand(message: string, data: readonly SentValue[], thread = MAIN_THREAD): Uint8Array {
@@ -505,13 +488,10 @@ export type DebuggerMessage =
   | { readonly message: string; readonly thread: number; readonly data: readonly GodotValue[] }
   | { readonly unreadable: string };
 
-/** The engine's own limit on one message, past which the stream cannot be in step. */
 const MOST_MESSAGE_BYTES = (8 << 20) + 4;
 
-/** Each message is decoded on its own, so one this reader cannot take is reported and skipped. */
 export class DebuggerStream {
   private pending = new Uint8Array(0);
-  /** Why the stream is out of step. Raised on the push after the one that met it, so that push's messages are not lost. */
   private lost: string | null = null;
 
   push(chunk: Uint8Array): DebuggerMessage[] {
@@ -541,7 +521,6 @@ export class DebuggerStream {
   }
 }
 
-/** The messages carrying a game's own value, shown as the engine shows it. Their other fields stay as they are. */
 const SHOWN_VALUES: ReadonlySet<string> = new Set(['stack_frame_var', 'evaluation_return']);
 
 function readMessage(body: Uint8Array): DebuggerMessage {

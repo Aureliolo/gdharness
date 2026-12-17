@@ -4,16 +4,10 @@ import { walkProject } from './project-walk.js';
 import { readWhole, readWholeAsync } from './whole-file.js';
 
 interface FreedCopies {
-  /** Renamed aside so the next engine can make its own copy. */
   readonly setAside: readonly string[];
   readonly swept: readonly string[];
 }
 
-/**
- * Frees the `~` library copy an editor-mode engine (editor, import, export) loads on Windows. A
- * copy another engine has mapped cannot be deleted or overwritten but can be renamed, so it is
- * moved aside, and leftovers are deleted once nothing holds them. Elsewhere nothing is done.
- */
 export function freeLibraryCopies(
   projectPath: string,
   platform: NodeJS.Platform = process.platform,
@@ -54,7 +48,6 @@ function setAsideCopy(folder: string, copy: string): string | null {
     renameSync(join(folder, copy), aside);
     return aside;
   } catch {
-    // Not checked further: the engine says "Error copying library" if it still cannot copy.
     return null;
   }
 }
@@ -80,11 +73,6 @@ function sweepLeftovers(folder: string, copy: string): string[] {
   return swept;
 }
 
-/**
- * Whether [param name] is a file a Windows engine makes beside a library it loads: the `~` copy,
- * its symbols (`~`, base name, `_`, a number, `.pdb`), or a copy named after the copy with more
- * after it. They come and go with every engine start and are none of the project's files.
- */
 export function isLibraryCopy(name: string, siblings: Iterable<string>): boolean {
   if (!name.startsWith('~')) {
     return false;
@@ -106,11 +94,6 @@ export function isLibraryCopy(name: string, siblings: Iterable<string>): boolean
   return false;
 }
 
-/**
- * Writes `.godot/extension_list.cfg` for a project without one, naming every `.gdextension`
- * manifest, and answers the `res://` paths written. Without it a fresh clone's first import runs
- * with no extension and its classes fail to compile. Dot names and `.gdignore` folders are skipped.
- */
 export function seedExtensionList(projectPath: string): string[] | null {
   const list = join(projectPath, '.godot', 'extension_list.cfg');
   if (existsSync(list)) {
@@ -125,10 +108,6 @@ export function seedExtensionList(projectPath: string): string[] | null {
   return found;
 }
 
-/**
- * The `res://` paths of every `.gdextension` manifest when there is no `.godot/extension_list.cfg`,
- * sorted. The engine loads only what the list names.
- */
 export function unlistedExtensions(projectPath: string): string[] {
   if (existsSync(join(projectPath, '.godot', 'extension_list.cfg'))) {
     return [];
@@ -145,10 +124,6 @@ export function unlistedExtensions(projectPath: string): string[] {
   return found.toSorted();
 }
 
-/**
- * Every Windows library the extensions name, as absolute paths. A project no editor has opened has
- * no list and no copies.
- */
 function windowsLibraries(projectPath: string): string[] {
   const libraries = new Set<string>();
   for (const manifest of manifestsListed(projectPath, readWhole(listPath(projectPath)))) {
@@ -204,7 +179,6 @@ function manifestLibraries(projectPath: string, manifest: string, text: string):
       continue;
     }
     const named = inLibraries ? /^\s*windows[\w.]*\s*=\s*"([^"]+)"/.exec(row)?.[1] : undefined;
-    // A path without res:// is the engine's to read beside the manifest.
     const library = named === undefined ? null : resolveResource(projectPath, dirname(manifest), named);
     if (library !== null) {
       libraries.push(library);

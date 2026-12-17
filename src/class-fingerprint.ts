@@ -5,10 +5,6 @@ import { join } from 'node:path';
 
 const SCRIPT_EXTENSIONS = ['.gd', '.cs'];
 
-/**
- * A digest of what the class rebuild reads: every script outside `.godot` and `project.godot`, by
- * path, size and mtime, with no reads. A wider set than the engine reads only costs a rebuild.
- */
 export async function scriptsFingerprint(projectPath: string): Promise<string> {
   const lines: string[] = [];
   await collectScripts(projectPath, '', new Set(), lines);
@@ -16,10 +12,6 @@ export async function scriptsFingerprint(projectPath: string): Promise<string> {
   return digestOf(lines.toSorted());
 }
 
-/**
- * A digest of the cache file's content. Its modification time is no use: every engine start over
- * the project, a test run's own among them, writes the same list again and moves it.
- */
 export async function cacheFingerprint(projectPath: string): Promise<string> {
   try {
     return digestOf([await readFile(join(projectPath, '.godot', 'global_script_class_cache.cfg'), 'utf8')]);
@@ -47,7 +39,6 @@ async function collectScripts(
   entered: Set<string>,
   lines: string[],
 ): Promise<void> {
-  // A link back up the tree would otherwise be walked for ever.
   let real: string;
   try {
     real = realpathSync(directory);

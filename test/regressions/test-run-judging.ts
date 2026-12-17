@@ -31,10 +31,6 @@ import {
 import { delay } from '../support/regression/waiting.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * project_test judges the engine errors a run printed as `gdharness test` does, looks where it
- * looks, and counts a case a suite inherits as run.
- */
 export async function testProjectTestJudgesItsRunAsTheGateDoes(): Promise<void> {
   const godotPath = resolveGodotPath();
   const gdunit = process.env['GDUNIT4_PATH'];
@@ -48,9 +44,8 @@ export async function testProjectTestJudgesItsRunAsTheGateDoes(): Promise<void> 
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-project-test-judged-'));
   try {
     writeTree(project, {
-      // File logging off, which the engine's own log file would otherwise follow. The Compatibility
-      // renderer, because Metal under Forward+ on a GitHub macOS runner prints "timeout waiting for
-      // fence" in most windowed runs, which fails the windowed suites here (docs/test-runs.md).
+      // Compatibility renderer: Metal under Forward+ on a GitHub macOS runner prints "timeout waiting for
+      // fence" in most windowed runs.
       'project.godot':
         '; Engine configuration file.\nconfig_version=5\n\n[application]\nconfig/name="Judged"\n\n[debug]\n\nfile_logging/enable_file_logging=false\n\n[rendering]\n\nrenderer/rendering_method="gl_compatibility"\n',
       'tests/base_suite.gd':
@@ -145,7 +140,6 @@ export async function testProjectTestJudgesItsRunAsTheGateDoes(): Promise<void> 
           /list its text under "test_unmeant" in the suite's GDHARNESS_EXPECTED_ERRORS, once for each time it prints it, and a warning in its GDHARNESS_EXPECTED_WARNINGS\./,
           said,
         );
-        // The declaration itself, since a caller of the tool never sees the documentation giving it.
         assert.ok(
           text(get(answer, 'note')).includes(
             ' A suite declaring none yet does it as const GDHARNESS_EXPECTED_ERRORS: Dictionary = {"test_unmeant":["nobody declared this"]}, keyed by case function, or by before and after for the suite\'s own hooks.',
@@ -173,9 +167,7 @@ export async function testProjectTestJudgesItsRunAsTheGateDoes(): Promise<void> 
           `the declared error is not counted, and the warnings are no errors: ${said}`,
         );
 
-        /** Past the most an answer names, a script error, gdUnit4's own setting, declarations never matched and overflows. */
         const declaredAndUndeclaredErrorsOfOtherShapes = async (): Promise<void> => {
-          // One past the most an answer names, each its own text.
           writeTree(project, {
             'many/many_test.gd':
               'extends GdUnitTestSuite\n\n\nfunc test_says_a_lot() -> void:\n\tfor at: int in 21:\n\t\tpush_error("said %d" % at)\n\tassert_bool(true).is_true()\n',
@@ -196,7 +188,6 @@ export async function testProjectTestJudgesItsRunAsTheGateDoes(): Promise<void> 
           );
           rmSync(join(project, 'many'), { recursive: true, force: true });
 
-          // A script error the case erred on is that case's failure, and nothing a suite declares.
           writeTree(project, {
             'erred/erred_test.gd':
               'extends GdUnitTestSuite\n\n\nfunc test_null_call() -> void:\n\tvar kit: Object = null\n\tkit.call("add", 1, 2)\n\tassert_bool(true).is_true()\n',
@@ -218,8 +209,6 @@ export async function testProjectTestJudgesItsRunAsTheGateDoes(): Promise<void> 
           assert.doesNotMatch(text(get(erred, 'verdict')), /no suite declared/, JSON.stringify(erred));
           rmSync(join(project, 'erred'), { recursive: true, force: true });
 
-          // gdUnit4's own setting fails a case on what it prints, declared or not, unless an
-          // assert_error took it.
           const settings = readFileSync(join(project, 'project.godot'), 'utf8');
           writeTree(project, {
             'project.godot': `${settings}\n[gdunit4]\n\nreport/godot/push_error=true\n`,
@@ -272,9 +261,6 @@ export async function testProjectTestJudgesItsRunAsTheGateDoes(): Promise<void> 
           writeFileSync(join(project, 'project.godot'), settings);
           rmSync(join(project, 'pushed'), { recursive: true, force: true });
 
-          // A declared text matches the whole error, so the start of one is never printed. Only the
-          // case that declared it can have printed it instead: test_silent declares the same text
-          // beside test_near printing the longer error, and test_far prints one that does not hold it.
           writeTree(project, {
             'near/near_test.gd': [
               'extends GdUnitTestSuite',
@@ -317,8 +303,6 @@ export async function testProjectTestJudgesItsRunAsTheGateDoes(): Promise<void> 
           );
           rmSync(join(project, 'near'), { recursive: true, force: true });
 
-          // Godot writes an error raised while it prints another straight to stderr, past the log file the
-          // run is read from. gdUnit4's loggers raise two as the engine exits after a stack overflow.
           writeTree(project, {
             'deep/deep_test.gd': [
               'extends GdUnitTestSuite',
@@ -352,11 +336,7 @@ export async function testProjectTestJudgesItsRunAsTheGateDoes(): Promise<void> 
           );
           rmSync(join(project, 'deep'), { recursive: true, force: true });
         };
-        /** A suite standing a scene up through the scene runner is given a window, and one declaring false runs headless alone. */
         const windowedSuites = async (): Promise<void> => {
-          // A suite standing a scene up through the scene runner and declaring nothing is given a
-          // window, as gdharness test gives it one, and one declaring false beside it runs in a second
-          // engine without it, and asserts the display server there is the headless one.
           writeTree(project, {
             'win/stood.tscn': '[gd_scene format=3]\n\n[node name="Stood" type="Control"]\n',
             'win/shown_test.gd': [
@@ -386,7 +366,6 @@ export async function testProjectTestJudgesItsRunAsTheGateDoes(): Promise<void> 
             const why =
               'A suite needs one when it declares GDHARNESS_NEEDS_WINDOW or GDHARNESS_ACCESSIBILITY as true. It needs one too when it calls scene_runner and declares nothing. One that uses the scene runner only to stand a scene up declares GDHARNESS_NEEDS_WINDOW false and runs headless.';
             if (noDisplay) {
-              // Headless, where the case asserting a window fails, and the answer says why.
               assert.deepEqual(
                 [get(shown, 'passed'), get(shown, 'tests'), get(shown, 'windowed'), get(shown, 'windowNote')],
                 [
@@ -414,9 +393,6 @@ export async function testProjectTestJudgesItsRunAsTheGateDoes(): Promise<void> 
                 `the two kinds ran in two engines: ${JSON.stringify(shown)}`,
               );
               const theTreeIsBuiltForAnAccessibilitySuite = async (): Promise<void> => {
-                // A suite asking for the accessibility tree gets a window with the tree on, and its case sees the
-                // element built for a Control. Only Linux shows the flag builds the tree, since a GitHub Windows
-                // runner built it for a window alone.
                 writeTree(project, {
                   'tree/tree_test.gd': accessibilityTreeSuite('GDHARNESS_ACCESSIBILITY'),
                   'bare/bare_test.gd': accessibilityTreeSuite('GDHARNESS_NEEDS_WINDOW'),
@@ -460,7 +436,6 @@ export async function testProjectTestJudgesItsRunAsTheGateDoes(): Promise<void> 
                 rmSync(join(project, 'tree'), { recursive: true, force: true });
                 rmSync(join(project, 'bare'), { recursive: true, force: true });
                 if (process.platform === 'win32') {
-                  // Its controls are sent their updates too, since the run asks for the tree.
                   writeTree(project, { 'updates/updates_test.gd': accessibilityUpdatesSuite() });
                   const updates = jsonOf(
                     await call(
@@ -483,7 +458,6 @@ export async function testProjectTestJudgesItsRunAsTheGateDoes(): Promise<void> 
           } else {
             console.log(`project_test windowed case skipped: ${windowRefused}`);
           }
-          // Alone, the suite declaring false runs headless, and the answer speaks of no window.
           const quiet = jsonOf(
             await call(
               'project_test',
@@ -498,7 +472,6 @@ export async function testProjectTestJudgesItsRunAsTheGateDoes(): Promise<void> 
             [true, 1, undefined, undefined],
             JSON.stringify(quiet),
           );
-          // Left out by ignore, the suite needing a window gives the run none.
           const ignoring = jsonOf(
             await call(
               'project_test',
@@ -512,8 +485,6 @@ export async function testProjectTestJudgesItsRunAsTheGateDoes(): Promise<void> 
             [true, 1, undefined],
             JSON.stringify(ignoring),
           );
-          // The same when only the cases of that suite are left out: one headless engine, no window,
-          // and the suite saying it runs headless sees the headless display server.
           const casesIgnored = jsonOf(
             await call(
               'project_test',
@@ -534,9 +505,7 @@ export async function testProjectTestJudgesItsRunAsTheGateDoes(): Promise<void> 
           );
           rmSync(join(project, 'win'), { recursive: true, force: true });
         };
-        /** Each undeclared error and warning fails a run on its own. */
         const eachOnItsOwn = async (): Promise<void> => {
-          // Each on its own, since either fails the run and the run above holds both.
           for (const [path, verdict] of [
             ['tests/noisy_test.gd', 'one engine error no suite declared'],
             ['tests/warned_test.gd', 'one engine warning no suite declared'],
@@ -581,18 +550,12 @@ export async function testProjectTestJudgesItsRunAsTheGateDoes(): Promise<void> 
   }
 }
 
-/** SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX and SEM_NOOPENFILEERRORBOX. */
 const FAIL_CRITICAL = 0x1;
 
 const NO_FAULT_BOX = 0x2;
 
 const NO_OPEN_FILE_BOX = 0x8000;
 
-/**
- * Reads any process's Windows error mode from outside it, as GetErrorMode would answer inside. The
- * kernel keeps SEM_FAILCRITICALERRORS inverted, which GetErrorMode undoes. [method own] reads this
- * process both ways.
- */
 async function errorModes(): Promise<{
   of: (pid: number) => number | null;
   own: () => number;
@@ -645,11 +608,6 @@ async function errorModes(): Promise<{
   };
 }
 
-/**
- * Every engine started on Windows can have its crash reported, under Bun and Node. Both set
- * SEM_NOGPFAULTERRORBOX and children inherit it, which stops Windows Error Reporting. The other two
- * bits stay, or a missing drive opens a box nobody answers. Read from outside the engine.
- */
 export async function testAnEngineGdharnessStartsCanHaveItsCrashReported(): Promise<void> {
   if (process.platform !== 'win32') {
     console.log('error mode regression skipped (the error mode is Windows only)');
@@ -672,7 +630,6 @@ export async function testAnEngineGdharnessStartsCanHaveItsCrashReported(): Prom
   const children: ChildProcess[] = [];
   const before = modes.own();
   try {
-    // As a Claude Code session hands it to the server, which the server then has to undo.
     modes.set(before | NO_FAULT_BOX | FAIL_CRITICAL | NO_OPEN_FILE_BOX);
     assert.equal(modes.of(process.pid), modes.own(), 'the reading from outside agrees with GetErrorMode');
     assert.equal(
@@ -716,7 +673,6 @@ export async function testAnEngineGdharnessStartsCanHaveItsCrashReported(): Prom
     });
     cpSync(gdunit, join(project, 'addons', 'gdUnit4'), { recursive: true });
     mkdirSync(join(runtime, 'runs'), { recursive: true });
-    // Both scripts rename the file into place: the wait is for the file, which exists before its pid.
     const readyPid = async (ready: string, what: string): Promise<number> => {
       for (let waited = 0; waited < 4 * ENGINE_CALL_TIMEOUT_MS && !existsSync(ready); waited += 100) {
         await delay(100);
@@ -736,8 +692,6 @@ export async function testAnEngineGdharnessStartsCanHaveItsCrashReported(): Prom
         `${what}: and no box can open (mode 0x${mode.toString(16)})`,
       );
     };
-    // Every Windows start goes through the desktop helper, which sets the error mode itself, so a kept
-    // run under either runtime is the helper's child.
     const assertStartedBy = async (pid: number, parent: RegExp, what: string): Promise<void> => {
       const tree = await processTree();
       const parentPid = tree?.get(pid)?.parent;
@@ -778,7 +732,6 @@ export async function testAnEngineGdharnessStartsCanHaveItsCrashReported(): Prom
   }
 }
 
-/** What the crash-report checks share: the project, the engine and how to read and check a started one. */
 interface CrashReportFixture {
   scratch: string;
   project: string;
@@ -791,7 +744,6 @@ interface CrashReportFixture {
   assertStartedBy: (pid: number, parent: RegExp, what: string) => Promise<void>;
 }
 
-/** An engine launched with its keeper holding the run, and one launched with nothing holding it. */
 async function checksAnEngineLaunchedWithAndWithoutAKeeper(
   fixture: CrashReportFixture,
   runtimeName: string,
@@ -851,7 +803,6 @@ async function checksAnEngineLaunchedWithAndWithoutAKeeper(
   }
 }
 
-/** A gdharness test run starts its engine on the hidden desktop, where a crash is still reported. */
 async function checksTheEngineOfATestRun(
   fixture: CrashReportFixture,
   runtimeName: string,
@@ -894,18 +845,12 @@ async function checksTheEngineOfATestRun(
   const exited = exitOf(run);
   const pid = await readyPid(ready, what);
   assertReportable(pid, what);
-  // Every engine of a test run is on the hidden desktop, so it goes through the helper under
-  // either runtime, which is what makes its error mode the helper's to set.
   await assertStartedBy(pid, /gdharness-desktop-[0-9a-f]{16}\.exe/i, what);
   writeFileSync(read, '');
   const { code } = await exited;
   assert.equal(code, 0, `${what}: the suite was let go and passed: ${printed}`);
 }
 
-/**
- * A run whose every case raises the same errors over and over answers a size a client can take. It
- * uses failing assertions, since gdUnit4 ends a case at its first runtime error but not a failed one.
- */
 export async function testARunawayTestRunAnswersASizeTheClientTakes(): Promise<void> {
   const godotPath = resolveGodotPath();
   const gdunit = process.env['GDUNIT4_PATH'];
@@ -992,11 +937,6 @@ export async function testARunawayTestRunAnswersASizeTheClientTakes(): Promise<v
   }
 }
 
-/**
- * A run whose cases all passed beside a stack overflow is not called passed, though gdUnit4's
- * script-error logger cannot be called at the deepest call. Three runs: the overflow, a suite with
- * only its own expected errors that still passes, and the overflow with that setting off.
- */
 export async function testAStackOverflowIsNotAPass(): Promise<void> {
   const godotPath = resolveGodotPath();
   const gdunit = process.env['GDUNIT4_PATH'];
@@ -1040,8 +980,6 @@ export async function testAStackOverflowIsNotAPass(): Promise<void> {
       [
         'extends GdUnitTestSuite',
         '',
-        // Declared as a gate requires, so the run passes on what is under test here: neither error
-        // is an uncaught one.
         'const GDHARNESS_EXPECTED_ERRORS: Dictionary = {',
         '\t"test_expects_a_runtime_error": ["Out of bounds get index \'3\' (on base: \'Array\')"],',
         '\t"test_pushes_an_error": ["an error this case means to print"],',
@@ -1083,8 +1021,6 @@ export async function testAStackOverflowIsNotAPass(): Promise<void> {
         /^(one script error|\d+ script errors) that failed no case; \d+ engine errors no suite declared$/,
         shown,
       );
-      // The engine's underflow after each frame, which no suite declared: once, counted, and not
-      // the overflow a second time, which uncaughtScriptErrors already names.
       assert.deepEqual(
         asArray(get(overflow, 'undeclaredErrors')).map((entry) => [
           get(entry, 'text'),
@@ -1104,7 +1040,6 @@ export async function testAStackOverflowIsNotAPass(): Promise<void> {
       }
       assert.match(String(get(overflow, 'note')), /no case failed on, the first "Stack overflow\./, shown);
 
-      // One entry per distinct message, each counted, and the count of errors is still of every one.
       const entries = asArray(get(overflow, 'engineEntries'));
       const underflows = entries.filter((entry) => get(entry, 'text') === 'Stack underflow! (Engine Bug)');
       assert.equal(underflows.length, 1, `the underflows fold into one entry: ${shown}`);
@@ -1116,7 +1051,6 @@ export async function testAStackOverflowIsNotAPass(): Promise<void> {
         .reduce((sum: number, entry) => sum + Number(get(entry, 'times') ?? 1), 0);
       assert.equal(get(overflow, 'engineErrors'), printedErrors, `every error is counted once: ${shown}`);
 
-      // Two functions calling each other give a backtrace of one two-frame cycle a thousand frames deep.
       const cycled = uncaught.find((entry) =>
         asArray(get(entry, 'detail')).some((line) => /these 2 frames, \d+ times over:$/.test(String(line))),
       );
@@ -1153,8 +1087,6 @@ export async function testAStackOverflowIsNotAPass(): Promise<void> {
       );
       const allowed = await run('res://overflow');
       const allowedShown = JSON.stringify(allowed).slice(0, 4000);
-      // gdUnit4's setting is a run-wide allow, which a gate has none of: it decides what gdUnit4
-      // fails a case on, and the errors still fail the run undeclared, as gdharness test fails it.
       assert.equal(get(allowed, 'uncaughtScriptErrors'), undefined, allowedShown);
       assert.deepEqual(
         [

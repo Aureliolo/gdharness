@@ -1,5 +1,3 @@
-/** Calls to a running game: holds, asking the game and its late answers. */
-
 import { existsSync, statSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import type { ToolResponse } from '../answer-json.js';
@@ -49,10 +47,8 @@ export class RuntimeCallState {
   readonly callsOnGames = new Set<CallOnAGame>();
 }
 
-/** Deliberately lower than any game draws, so a game that stopped drawing is called stuck rather than waited on. */
 const SLOWEST_FRAME_RATE = 20;
 
-/** The capture's region in window pixels, whether it was cut, the project's draw size and the zoom, as the game said. */
 export function captureDetail(payload: OperationParams): string {
   const parts: string[] = [];
   const region = payload['region'];
@@ -83,11 +79,9 @@ interface CallOnAGame {
   readonly alongside: Set<string>;
 }
 
-/** Said on an answer that overlapped another call on the same game, since a batch of calls made a wait look like stalled physics. */
 const ALONGSIDE_NOTE =
   'Another call on this game was running while this one was: calls sent together run together and are answered as each finishes, so this answer is not from after the other. Send a call meant to come after another once that one has answered.';
 
-/** Advice on a longer wait for a call that ran out of time: its own timeoutMs where the op takes one, read off its schema. */
 export function longerWaitNote(tool: string, op: string, waitedMs: number): string {
   const spec = TOOL_SPECS.find((one) => one.name === tool);
   if (spec !== undefined && argumentsOf(spec, op).includes('timeoutMs')) {
@@ -100,7 +94,6 @@ export function longerWaitNote(tool: string, op: string, waitedMs: number): stri
   return `${tool} ${op} takes no timeoutMs: it was given ${waitedMs}ms, and ${how}.`;
 }
 
-/** The refusal for a runtime call when this server's run has ended, which the plain "start a game" sentence hides. */
 export function ourRunEnded(
   run: {
     readonly pid: number | null;
@@ -144,10 +137,6 @@ export function runtimeTimeoutMs(): number {
   return waitFromEnv('GDHARNESS_RUNTIME_TIMEOUT_MS', 10_000);
 }
 
-/**
- * Where the game at [endpoint] is held, when it is the run the editor plays for this server and
- * the session has been told, else null. A session not told answers null whether held or not.
- */
 export function knownHoldOn(
   server: GodotServer,
   endpoint: RuntimeEndpoint,
@@ -164,7 +153,6 @@ export function knownHoldOn(
   return session.whereItStopped();
 }
 
-/** Where the keeper's debugger holds the game at [param endpoint], else null, so a breakpoint is said before the timeout. */
 async function keptHoldOn(server: GodotServer, endpoint: RuntimeEndpoint): Promise<StoppedAt | null> {
   const kept = keptRun(server.runs.findLast((one) => isTheProcessOf(server, one, endpoint.pid)) ?? null);
   if (kept === null || announcedPidOf(server, kept) !== endpoint.pid) {
@@ -195,22 +183,14 @@ export async function keptHold(keeper: string): Promise<StoppedAt | null> {
   };
 }
 
-/**
- * Whether an editor-played run is held at a breakpoint. A session connected after the stop never
- * learns it, so the runtime is asked once: a game with the addon answers a ping while running and
- * not while held. Without the addon the answer says it cannot tell.
- */
 export async function holdOf(
   server: GodotServer,
   run: GodotProcess,
   going?: boolean,
 ): Promise<{ heldAt: StoppedAt | null | undefined; heldUnknown?: true; heldNote?: string }> {
-  // A run that is over is held nowhere. Asked of the process before the session, since a game that quit
-  // has no announcement to ask. A caller that just asked hands its answer in rather than asking twice.
   if (!(going ?? (await runStillGoing(server, run)))) {
     return { heldAt: null };
   }
-  // A run started here is held by its keeper's debugger, which no editor session sees.
   if (!run.throughEditor) {
     return { heldAt: run.keeper === undefined ? null : await keptHold(run.keeper) };
   }
@@ -218,7 +198,6 @@ export async function holdOf(
   if (session?.holdIsKnown()) {
     return { heldAt: session.whereItStopped() };
   }
-  // The run's own announcement, tied now if not before: a picked-up run shares only the project with it.
   const its = announcedPidOf(server, run);
   const endpoint = its === undefined ? undefined : runtimesAnnounced().running.find((one) => one.pid === its);
   if (endpoint === undefined) {
@@ -246,11 +225,6 @@ export async function holdOf(
   return { heldAt: undefined, heldUnknown: true, heldNote: reply.message };
 }
 
-/**
- * Whether [param one] announced since [param run] started, so it can be that run's game. The run
- * stopped just before is still listed while its process dies and could pass for this one. The
- * run's own record of what was up before comes first, and the file's time serves a run without one.
- */
 function announcedSinceTheStart(run: GodotProcess, one: RuntimeEndpoint): boolean {
   if (run.announcedBefore !== undefined) {
     return !run.announcedBefore.has(one.pid);
@@ -281,11 +255,6 @@ async function runThatMayStillAnnounce(
   return { run, project };
 }
 
-/**
- * Waits for the game this server started to announce, when it is still coming up, and says so
- * when it has not by the end. Null when there is no such game or it has announced. Without this a
- * stop then a start refused the next call about the run just stopped.
- */
 async function ownRunOnItsWay(
   server: GodotServer,
   held: GodotProcess | null,
@@ -302,8 +271,6 @@ async function ownRunOnItsWay(
     return null;
   }
   const which = run.throughEditor ? 'the game the editor is playing for it' : `pid ${run.pid ?? 'unknown'}`;
-  // Waited for only while it could still be booting. A game with its runtime off on purpose never
-  // announces, and every call would otherwise sit out the whole timeout.
   const comingUpUntil =
     run.startedAt + waitSizedTo(await readBootNoteAsync(project, run.bootScene ?? MAIN_SCENE)) + budgetMs;
   const remaining = comingUpUntil - Date.now();
@@ -321,7 +288,6 @@ async function ownRunOnItsWay(
     return null;
   }
   if (endpoint !== null) {
-    // Through a call because a wait can overlap another call tying the run, and a second tie notes a second boot time.
     const tiedMeanwhile = (): boolean => run.announcedPid !== undefined;
     if (!tiedMeanwhile()) {
       tie(server, run, endpoint);
@@ -334,11 +300,6 @@ async function ownRunOnItsWay(
   return `The game this server started (${which}) is still coming up and has not announced its runtime after a wait of ${Math.min(budgetMs, remaining)}ms, so there is nothing to talk to yet. It is still running: ask again in a moment rather than starting another.`;
 }
 
-/**
- * One command to the running game, and its answer as a tool result. `op` and `projectPath` stay
- * with the server. A capture is answered through a file the server names, so the game cannot
- * point the reader at a path of its own, and the file is gone before the image is returned.
- */
 export async function handleRuntimeCommand(
   server: GodotServer,
   command: string,
@@ -364,8 +325,6 @@ export async function handleRuntimeCommand(
     ]);
   }
   const announced = runtimesAnnounced();
-  // A server set up for a project answers only about that project's game. A pid picks one game out
-  // of several from one project, and with none given the run this server holds is the one meant.
   const wanted = aboutRun ?? undefined;
   const own = pidGiven
     ? undefined
@@ -380,15 +339,12 @@ export async function handleRuntimeCommand(
       ended: held,
     });
   }
-  // Said when it was a choice, so a worker's answer is not read as the bench's.
   const ofProject = announced.running.filter(
     (one) => wanted === undefined || isSameDirectory(one.project.path, wanted),
   );
   const chosenAmongSeveral = own !== undefined && ofProject.length > 1;
   const answeredBy = chosenAmongSeveral ? { answeredBy: own } : {};
 
-  // A game the session knows is held answers nothing, so say so at once. Knowledge, not a default:
-  // a session opened after the stop asks nothing here.
   const heldRefusal = await refusedForTheGameChosen(server, choice.endpoint, announced.running);
   if (heldRefusal !== null) {
     return heldRefusal;
@@ -406,7 +362,6 @@ export async function handleRuntimeCommand(
   });
 }
 
-/** A run from a git worktree is not of the project the server was set up for, so the call's own run decides. */
 function projectOfTheRunMeant(server: GodotServer, pid: unknown, held: GodotProcess | null): string | null {
   if (typeof pid === 'number') {
     return server.runs.findLast((one) => isTheProcessOf(server, one, pid))?.projectPath ?? null;
@@ -516,7 +471,6 @@ async function askTheGame(
   const onGame = startedCallOnAGame(server, choice.endpoint.pid, `${asked.tool} ${asked.op}`);
   const alongside = (): Record<string, unknown> =>
     onGame.alongside.size === 0 ? {} : { ranAlongside: [...onGame.alongside], alongsideNote: ALONGSIDE_NOTE };
-  // A capture the wait ran out on still saves when the game gets to it, so the folder goes after the answer.
   let savedLater = false;
   try {
     const reply = await runtimeRequest(
@@ -527,7 +481,6 @@ async function askTheGame(
       expectsScreenshot ? () => discard(screenshotDir) : 'keep',
     );
     savedLater = !reply.ok && reply.stillWithTheGame === true;
-    // A request the wait ran out on is still going in the game, so it is pending rather than failed.
     if (!reply.ok && reply.requestId !== undefined) {
       return await pendingAnswer(server, choice.endpoint, reply, {
         command,
@@ -663,7 +616,6 @@ function screenshotAnswer(
   };
 }
 
-/** The reply is kept when it comes, so a call that outlived the wait is collected, not made again. */
 export function handleLateAnswer(server: GodotServer, args: OperationParams): ToolResponse {
   const requestId = readPositiveNumber(args, 'requestId') ?? 0;
   const late = lateAnswer(requestId);
@@ -693,7 +645,6 @@ export function handleLateAnswer(server: GodotServer, args: OperationParams): To
     );
   }
   const { id: _id, ...payload } = reply.payload;
-  // The game times a call across a breakpoint it reached, so a short call can read as seconds.
   const held =
     server.runtimeCalls.heldWhilePending.delete(requestId) && payload['elapsed_usec'] !== undefined;
   const evaluated =
@@ -749,7 +700,6 @@ export async function handleFindRuntimeNodes(
       root: readNonEmptyString(args, 'nodePath') ?? '/root',
       limit: readPositiveNumber(args, 'limit') ?? 100,
       ...(property === undefined ? {} : { property }),
-      // Sent only when asked for. The addon's default is true, unlike text, since a find means the node drawn or not.
       ...(includeHidden === undefined ? {} : { include_hidden: includeHidden }),
     },
     { tool: 'runtime_inspect', op: 'find', patience },
@@ -763,8 +713,6 @@ export async function handleRuntimeWait(
 ): Promise<ToolResponse> {
   if (op === 'frames') {
     const frames = readPositiveNumber(args, 'frames') ?? 1;
-    // Long enough for the frames themselves, counted at a rate below any running game, off the standing
-    // patience since this op takes no `timeoutMs`.
     const waited = patienceForFrames(frames, runtimeTimeoutMs());
     return await handleRuntimeCommand(
       server,
@@ -826,7 +774,6 @@ async function handleSignalOrUntilWait(
   watch: number | undefined,
 ): Promise<ToolResponse> {
   const timeoutMs = readPositiveNumber(args, 'timeoutMs') ?? 5000;
-  // A wait for words without a node searches the whole game, and a property belongs to one node.
   const nodePath = readNonEmptyString(args, 'nodePath') ?? '/root';
   const patience = Math.max(runtimeTimeoutMs(), timeoutMs + 5000);
   return op === 'signal'
@@ -880,12 +827,10 @@ export function patienceForFrames(frames: number, atLeast: number): number {
   return Math.max(atLeast, (frames / SLOWEST_FRAME_RATE) * 1000 + atLeast);
 }
 
-/** Lifted in one place, so no site forgetting `pid` makes a tool refuse a bench's workers. */
 export function whichGame(args: OperationParams): { projectPath: unknown; pid: unknown } {
   return { projectPath: args['projectPath'], pid: args['pid'] };
 }
 
-/** A run started here beside another project's editor is held by its keeper, so the editor's stop says nothing. */
 export function theEditorsSessionStoppedOn(server: GodotServer, run: GodotProcess | null): boolean {
   if (
     run !== null &&

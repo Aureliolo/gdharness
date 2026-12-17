@@ -25,7 +25,6 @@ import {
 import { answeredWithin, delay } from '../support/regression/waiting.js';
 import { sweep } from '../support/sweep.js';
 
-/** Starts made at once from several callers go to one helper and none waits on another's engine, each with its own lines and exit code. */
 export async function testStartsMadeAtOnceWaitOnNoOthersEngine(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -46,7 +45,6 @@ export async function testStartsMadeAtOnceWaitOnNoOthersEngine(): Promise<void> 
       assert.ok(await exitedWithin(other.start.child, 60_000), `start ${String(index)} ends`);
       assert.equal(other.start.child.exitCode, 10 + index, `start ${String(index)} has its own exit code`);
       assert.equal(running.start.child.exitCode, null, 'while the long engine still runs');
-      // The output comes down a pipe of its own, which can end after the exit is told.
       assert.ok(await settledWithin(other.outputEnded, 60_000), `start ${String(index)}'s output ends`);
       assert.equal(
         other.text().trim(),
@@ -63,10 +61,6 @@ export async function testStartsMadeAtOnceWaitOnNoOthersEngine(): Promise<void> 
   }
 }
 
-/**
- * A helper killed after making an engine and handing over a copy of its job, but before answering, fails that start with a reason.
- * The engine is ended and the copy closed. Engines it had answered run on, and the next start gets a new helper.
- */
 export async function testAHelperKilledMidRequestFailsThatStartAndTheNextGetsANewOne(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -85,7 +79,6 @@ export async function testAHelperKilledMidRequestFailsThatStartAndTheNextGetsANe
     assert.ok(engine !== undefined, 'the first engine runs');
     const helper = running.start.child.pid;
     assert.ok(helper !== undefined && alive(helper), 'its helper runs');
-    // The helper writes the lane file after the copy of the job and before its answer. Held, it stays in that gap until killed.
     const lane = join(root, 'lane.json');
     letGo = holdFile(`${lane}.tmp`);
     const scratch = join(root, 'in-flight');
@@ -128,7 +121,6 @@ export async function testAHelperKilledMidRequestFailsThatStartAndTheNextGetsANe
       return job !== null;
     };
     assert.equal(await answeredWithin(() => (jobNamed() ? true : undefined), 60_000), true, 'and its job');
-    // The copy follows the job at once, and the held write after it never returns.
     await delay(500);
     assert.equal(inFlight.child.exitCode, null, 'and has not answered');
     process.kill(helper);
@@ -177,7 +169,6 @@ export async function testAHelperKilledMidRequestFailsThatStartAndTheNextGetsANe
   }
 }
 
-/** A helper killed after it made an engine and before it said so leaves no engine behind, for an ending and a kept start. */
 export async function testAHelperKilledBeforeItSaysItMadeTheEngineLeavesNone(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -259,7 +250,6 @@ async function helperKilledBeforeItSaysItMadeTheEngine(
   assert.ok(await settledWithin(closed, 60_000), `${label}: and the start closes`);
 }
 
-/** A killed starter takes its helper and every engine that was to end with it. An engine kept past its starter runs on. */
 export async function testAKilledStarterTakesItsHelperAndItsEnginesButNotAKeptOne(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -334,10 +324,6 @@ export async function testAnUnreadOutputStreamStillCloses(): Promise<void> {
   }
 }
 
-/**
- * An engine that outlives a helper that can no longer be run still ends its start, without using the processor. The program is
- * moved away, which Node reports as a later event, and denied to run, which it reports at once.
- */
 export function testAnEngineOutlivingAHelperThatCannotBeRunStillEndsItsStart(): void {
   if (process.platform !== 'win32') {
     return;
@@ -368,7 +354,6 @@ export function testAnEngineOutlivingAHelperThatCannotBeRunStillEndsItsStart(): 
   }
 }
 
-/** A start in flight when its starter is killed leaves no engine. The helper waits before the engine is in its job, or it would stay suspended. */
 export async function testAStartInFlightWhenItsStarterIsKilledLeavesNoEngine(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -446,7 +431,6 @@ export async function testAnEnginesWholeExitIsToldWhileTheHelperServesOthers(): 
   }
 }
 
-/** The next helper waits on an engine that outlived its helper through a handle opened while it runs. The stand-in exits with an access violation's code. */
 export async function testAnEngineThatOutlivesItsHelperStillEndsWithItsWholeCode(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -471,7 +455,6 @@ export async function testAnEngineThatOutlivesItsHelperStillEndsWithItsWholeCode
   }
 }
 
-/** A start killed or aborted before the helper answers ends by SIGTERM with its engine gone, and an abort is also an AbortError. */
 export async function testAStartEndedBeforeTheHelperAnswersEndsBySigterm(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -518,7 +501,6 @@ export async function testAStartEndedBeforeTheHelperAnswersEndsBySigterm(): Prom
   }
 }
 
-/** A start's output closes when its own engine ends. An engine inheriting another start's pipe would hold it open. */
 export async function testAStartsOutputClosesWhileALaterEngineStillRuns(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -549,7 +531,6 @@ export async function testAStartsOutputClosesWhileALaterEngineStillRuns(): Promi
   }
 }
 
-/** An engine stopped past its timeout ends by SIGTERM with no exit code, under either runtime. One that exits 1 by itself keeps that code. */
 export async function testAStoppedEngineEndsBySigtermAndNotByExitCodeOne(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -596,7 +577,6 @@ export async function testAStoppedEngineEndsBySigtermAndNotByExitCodeOne(): Prom
   }
 }
 
-/** A process that ran an engine through the helper ends on its own, under Bun as under Node, since the kept helper does not hold it open. */
 export async function testAProcessThatRanAnEngineEndsOnItsOwn(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -608,7 +588,6 @@ export async function testAProcessThatRanAnEngineEndsOnItsOwn(): Promise<void> {
   assert.match(ran.stdout, /"exitCode":0/u, `and the start reported its code: ${ran.stdout}${ran.stderr}`);
 }
 
-/** A helper that never answers is given up on after its limit, shortened for the test. The next start gets a new one. */
 export async function testAHelperThatNeverAnswersFailsTheStartAndIsEnded(): Promise<void> {
   if (process.platform !== 'win32') {
     return;

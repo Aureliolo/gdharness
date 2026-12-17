@@ -35,10 +35,6 @@ import { exitedWithin, killTheHelper } from '../support/regression/desktop-helpe
 import { answeredWithin, delay } from '../support/regression/waiting.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * A stand-in engine that starts a child, writes both pids to the file named by its first
- * argument and waits for the file named by its second. Values arrive as arguments, never as code.
- */
 function jobEngineScript(): string {
   return [
     "const fs = require('node:fs');",
@@ -61,7 +57,6 @@ function pidsOf(file: string): { engine: number; child: number } | undefined {
   }
 }
 
-/** Every engine on Windows, headless ones included, runs in a job named for its pid, which holds what it starts. */
 export async function testEveryEngineRunsInAJobNamedForItsPid(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -97,10 +92,6 @@ export async function testEveryEngineRunsInAJobNamedForItsPid(): Promise<void> {
   }
 }
 
-/**
- * Every engine runs in a job that holds it and what it starts to the priority class the runner
- * gave it: a child the engine tries to raise stays at that class.
- */
 export async function testTheEnginesJobHoldsItsChildrenToTheRunnersPriorityClass(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -141,7 +132,6 @@ export async function testTheEnginesJobHoldsItsChildrenToTheRunnersPriorityClass
   }
 }
 
-/** Both jobs a start makes carry the priority class limit and let a child break away, and the helper reads the class it was given. */
 export function testTheHelperPutsThePriorityClassLimitOnItsJobs(): void {
   assert.match(HELPER_SOURCE, /const uint PriorityClassLimit = 0x20;/);
   assert.match(
@@ -195,10 +185,6 @@ export async function testAStartThroughTheHelperNamesTheEnginesOwnPid(): Promise
   }
 }
 
-/**
- * A copy of the helper that names every job [param name]. The helper names a job after its engine's
- * pid, which no test can know before the start.
- */
 function helperNamingEveryJob(name: string): CompiledHelper {
   const fixed = HELPER_SOURCE.replace('JobNamePrefix + started.processId', JSON.stringify(name));
   assert.notEqual(fixed, HELPER_SOURCE, 'the helper names its job in the place this test reaches');
@@ -238,7 +224,6 @@ export async function testATakenJobNameFailsTheStartAndTheEngineNeverRuns(): Pro
     assert.equal(start.pid(), undefined, 'no pid is given out');
     await delay(1000);
     assert.equal(existsSync(ranMarker), false, 'and the engine was ended before it ran');
-    // The helper still runs here, so only the closed birth handle can have ended the suspended engine.
     const { pidsWithCommandLine } = await import('../support/windows.js');
     let left = await pidsWithCommandLine('bun', marker);
     for (let waited = 0; left.length > 0 && waited < 10_000; waited += 500) {
@@ -253,11 +238,6 @@ export async function testATakenJobNameFailsTheStartAndTheEngineNeverRuns(): Pro
   }
 }
 
-/**
- * An engine that starts a process of its own outside the test runner's job, so that only the
- * engine's job can end that process, started through a copy of the helper in [param root]. The
- * engine ends once [param release] exists. [param pids] gets the engine's pid and its process's.
- */
 async function anEngineWithAProcessOfItsOwn(
   root: string,
   name: string,
@@ -294,11 +274,6 @@ async function anEngineWithAProcessOfItsOwn(
   return { start, assembly, engine, child, helper };
 }
 
-/**
- * The job of an engine whose helper died gives up its name once the engine has gone, and what it
- * started runs on. A helper taking over closes this process's copy, else the next helper it runs.
- * Left open, the name stays taken and a later engine given the same pid cannot start.
- */
 export async function testAJobNoHelperTookOverIsLetGoOnceItsEngineHasGone(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -315,11 +290,8 @@ export async function testAJobNoHelperTookOverIsLetGoOnceItsEngineHasGone(): Pro
   try {
     const release = join(root, 'release-none');
     const none = await anEngineWithAProcessOfItsOwn(root, 'none', release, pids);
-    // A running program can be renamed but not removed, so no helper of this path can start again.
     renameSync(none.assembly, `${none.assembly}.gone`);
     await killTheHelper(none.helper);
-    // A helper this process runs while the engine still runs leaves the job alone, so the engine
-    // still ends with this process.
     await delay(1000);
     helperFor(helperAssembly());
     await delay(1000);
@@ -359,10 +331,6 @@ export async function testAJobNoHelperTookOverIsLetGoOnceItsEngineHasGone(): Pro
   }
 }
 
-/**
- * The engine of a start whose helper died before answering is ended by the next helper this
- * process runs, and stays suspended meanwhile. Otherwise it stays suspended, holding its job name.
- */
 export async function testAnEngineMadeButNeverAnsweredIsEndedByTheNextHelper(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -375,7 +343,6 @@ export async function testAnEngineMadeButNeverAnsweredIsEndedByTheNextHelper(): 
   const assembly = join(root, 'dying-helper.exe');
   cpSync(helperAssembly(), assembly);
   const lane = join(root, 'lane.json');
-  // Held, so the helper stops between making the engine and answering it.
   let letGo: (() => void) | undefined = holdFile(`${lane}.tmp`);
   const marker = `gdharness-never-answered-${String(process.pid)}`;
   let made: number | undefined;
@@ -432,10 +399,6 @@ export async function testAnEngineMadeButNeverAnsweredIsEndedByTheNextHelper(): 
   }
 }
 
-/**
- * A process that ran one start, whose helper died, waits until a helper has let go of the ended
- * engine's job, so what the engine started runs on. Its copy can be closed only while it lives.
- */
 export async function testAProcessEndingAfterItsRunWaitsForTheLetGo(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -466,15 +429,12 @@ export async function testAProcessEndingAfterItsRunWaitsForTheLetGo(): Promise<v
       'const engine = await until(() => start.pid());',
       "await until(() => (existsSync(join(root, 'grandchild')) ? true : undefined));",
       "writeFileSync(join(root, 'engine'), String(engine));",
-      // Renamed so that no helper takes the start over, then back, so the let-go finds one.
       "renameSync(assembly, assembly + '.gone');",
       'const helper = start.child.pid;',
       'process.kill(helper);',
       'await until(() => { try { process.kill(helper, 0); return undefined; } catch { return true; } });',
       'await new Promise((r) => setTimeout(r, 1000));',
       "renameSync(assembly + '.gone', assembly);",
-      // A later start that has ended leaves its helper running and idle, which is then the helper
-      // told to let go.
       "if (process.argv[4] === 'idle') {",
       "  mkdirSync(join(root, 'scratch-later'));",
       "  const later = spawnOnDesktop({ directory: root, endsWithHelper: true, scratch: join(root, 'scratch-later') }, process.execPath, ['-e', 'undefined'], { stdio: ['ignore', 'ignore', 'ignore'] }, assembly);",
@@ -514,11 +474,6 @@ export async function testAProcessEndingAfterItsRunWaitsForTheLetGo(): Promise<v
   }
 }
 
-/**
- * An engine's job gives up its name while the helper still holds the engine's process, whether it
- * started the engine or took it over. Windows reuses a pid once the last handle to its owner closes,
- * and a job name still taken then fails that process's start.
- */
 export async function testAnEnginesJobNameIsFreeBeforeItsPidCanBeGivenAgain(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -528,8 +483,6 @@ export async function testAnEnginesJobNameIsFreeBeforeItsPidCanBeGivenAgain(): P
   const own = join(root, 'holding-own');
   const taken = join(root, 'holding-taken');
   const adopting = join(root, 'adopting');
-  // The moment a helper lets go of an ended engine's process is over in microseconds, so this copy
-  // says when it is there and stays until the test has looked, for a minute at most.
   const held = (file: string): string =>
     `WriteText(${JSON.stringify(file)}, "holding");\n` +
     `for (int waited = 0; waited < 1200 && !File.Exists(${JSON.stringify(`${file}-seen`)}); waited++) { Thread.Sleep(50); }\n`;
@@ -544,7 +497,6 @@ export async function testAnEnginesJobNameIsFreeBeforeItsPidCanBeGivenAgain(): P
   );
   const copy = new CompiledHelper('slow close helper', 'gdharness-slow-close', slowed, { program: true });
   const engines: number[] = [];
-  /** A stand-in engine that ends once [param release] exists, started through the copy. */
   const started = async (name: string, release: string): Promise<{ start: DesktopStart; pid: number }> => {
     mkdirSync(join(root, name));
     const start = spawnOnDesktop(
@@ -563,7 +515,6 @@ export async function testAnEnginesJobNameIsFreeBeforeItsPidCanBeGivenAgain(): P
     engines.push(pid);
     return { start, pid };
   };
-  /** Whether the job of [param pid] still has its name while a helper holds the ended process, which [param holding] says. */
   const namedWhileHeld = async (pid: number, holding: string): Promise<boolean> => {
     const reached = await answeredWithin(() => (existsSync(holding) ? true : undefined), 60_000);
     assert.ok(reached, `the helper comes to let go of the ended engine ${String(pid)}`);
@@ -614,7 +565,6 @@ export async function testAnEnginesJobNameIsFreeBeforeItsPidCanBeGivenAgain(): P
   }
 }
 
-/** [param source] with [param added] put before the first [param anchor] that follows [param after]. */
 function withAddedBefore(source: string, after: string, anchor: string, added: string): string {
   const from = source.indexOf(after);
   const at = from === -1 ? -1 : source.indexOf(anchor, from);
@@ -622,18 +572,12 @@ function withAddedBefore(source: string, after: string, anchor: string, added: s
   return `${source.slice(0, at)}${added}${source.slice(at)}`;
 }
 
-/**
- * A helper told to take over a start whose engine has gone closes the served process's copy of that
- * engine's job and no other handle: the dead helper may have closed it, and the served process may
- * hold something else under the copy's number.
- */
 export async function testAHelperTakingOverAnEndedStartClosesOnlyThatEnginesJob(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
   }
   const { createJob, openJob } = await import('../support/job-objects.js');
   assert.equal(await ensureHelperCompiled(), null, 'the helper is compiled');
-  // No process began at -1, so the helper finds no engine under this pid to wait on.
   const gone = process.pid;
   const otherName = `gdharness-test-other-${String(process.pid)}-${String(Date.now())}`;
   const other = createJob(otherName);
@@ -686,7 +630,6 @@ export async function testAHelperTakingOverAnEndedStartClosesOnlyThatEnginesJob(
   }
 }
 
-/** A crash status whole, such as the one the engine's start race gives, arrives through a headless start. */
 export async function testAWholeExitCodeArrivesThroughAHeadlessStart(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -700,10 +643,6 @@ export async function testAWholeExitCodeArrivesThroughAHeadlessStart(): Promise<
   assert.equal(ran.exitCode, 0xc06d007f, `the whole code arrives: ${JSON.stringify(ran)}`);
 }
 
-/**
- * A kept stand-in started by a launcher that then ends, by exiting or being killed.
- * The kept process runs until [code]release[/code] exists and starts a console child as an engine's tool would.
- */
 async function startedKept(
   root: string,
   after: 'exit' | 'stay',
@@ -715,7 +654,7 @@ async function startedKept(
     HIDDEN_SPAWN_PRELUDE,
     'const [releaseFile, toolList] = process.argv.slice(1);',
     'const tool = JSON.parse(toolList);',
-    // Not hidden, as an engine's own child may not be: the point is that none of it shows.
+    // Not hidden, as an engine's own child may not be: the test is that none of it shows.
     `if (tool.length > 0) { require('node:${['child', 'process'].join('_')}').spawn(tool[0], tool.slice(1), { stdio: 'ignore' }); }`,
     'const t = setInterval(() => { if (fs.existsSync(releaseFile)) { clearInterval(t); } }, 50);',
   ].join('\n');
@@ -742,10 +681,6 @@ async function startedKept(
   return { launcher, pid, release };
 }
 
-/**
- * A parent job with a UI limit is no reason for Windows to refuse the engine's own job: the engine
- * still runs, with no failure.
- */
 export async function testAnEngineStartedUnderAUiLimitedParentJobStillRuns(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -773,7 +708,6 @@ export async function testAnEngineStartedUnderAUiLimitedParentJobStillRuns(): Pr
   }
 }
 
-/** A start meant to outlive its starter keeps running when the starter exits, and keeps its job. */
 export async function testAKeptStartOutlivesItsStarterInItsJob(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -805,10 +739,6 @@ export async function testAKeptStartOutlivesItsStarterInItsJob(): Promise<void> 
   }
 }
 
-/**
- * A server inside a job that ends its members and allows no breakaway, as a CI runner's or a gate
- * queue's may be, still gives an engine its named job, and still starts a kept process.
- */
 export async function testAnEngineStartedInsideAParentJobStillGetsItsJob(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -843,7 +773,6 @@ export async function testAnEngineStartedInsideAParentJobStillGetsItsJob(): Prom
   }
 }
 
-/** A kept start whose starter is killed outright runs on, and its job is still there. */
 export async function testAKeptStartOutlivesAKilledStarter(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -870,10 +799,6 @@ export async function testAKeptStartOutlivesAKilledStarter(): Promise<void> {
   }
 }
 
-/**
- * A kept engine runs on when its helper is killed. The engine leaves the helper's kill-on-close
- * job once the start is said to be made, so the helper's end takes nothing with it.
- */
 export async function testAKeptStartOutlivesItsKilledHelper(): Promise<void> {
   if (process.platform !== 'win32') {
     return;

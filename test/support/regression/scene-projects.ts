@@ -98,10 +98,6 @@ interface KinStage {
   readonly fileOf: (file: string) => string;
 }
 
-/**
- * Runs [param body] on an imported project with [param files] written over its own, and removes it after.
- * The base scene's root script tints the root in _init, which a headless engine runs, so no write may save a modulate.
- */
 export async function withAKinProject(
   godotPath: string,
   files: Readonly<Record<string, string>>,
@@ -117,8 +113,6 @@ export async function withAKinProject(
       '\tvar spare: Node = load("res://parts/bolt.tscn").instantiate()\n\tspare.name = "Spare"\n\tadd_child(spare)\n',
     'heavy.gd': 'class_name HeavyCrate\nextends StaticBody2D\n',
     'panel.gd': 'extends Control\n',
-    // Hit's shape and Mark's mesh are built into this file, so a scene instancing it cannot write
-    // into them.
     'parts/crate.tscn':
       '[gd_scene format=3 uid="uid://dcratehw2x"]\n\n[ext_resource type="Script" path="res://crate.gd" id="1_crate"]\n' +
       '[ext_resource type="PackedScene" path="res://parts/bolt.tscn" id="2_bolt"]\n\n' +
@@ -130,7 +124,6 @@ export async function withAKinProject(
       '[node name="Hit" type="CollisionShape2D" parent="."]\nshape = SubResource("CircleShape2D_hit")\n\n' +
       '[node name="Bolt" parent="." instance=ExtResource("2_bolt")]\n\n' +
       '[node name="Mark" type="MeshInstance3D" parent="."]\nmesh = SubResource("BoxMesh_mark")\n',
-    // A node with no visible to hide it by, in a scene another inherits.
     'parts/tally.tscn':
       '[gd_scene format=3]\n\n[node name="Tally" type="Node"]\n\n[node name="Count" type="Node" parent="."]\n',
     'parts/tally_kin.tscn':
@@ -139,8 +132,6 @@ export async function withAKinProject(
     'parts/bolt.tscn':
       '[gd_scene format=3]\n\n[node name="Bolt" type="Node2D"]\n\n[node name="Head" type="Sprite2D" parent="."]\n',
     'gloss.tres': '[gd_resource type="AnimationNodeStateMachine" format=3]\n\n[resource]\n',
-    // Peg's Tip has the id Grain has: ids are numbered within a file, so a search by id stops at an
-    // instance, whose nodes are numbered in its own file.
     'parts/peg.tscn':
       '[gd_scene format=3]\n\n[node name="Peg" type="Node2D" unique_id=20]\n\n' +
       '[node name="Tip" type="Sprite2D" parent="." unique_id=12]\n',
@@ -181,7 +172,6 @@ export async function withAKinProject(
       /^a headless engine, since no editor serves this project$/,
       `${name} ${String(args['op'])}: ${textOf(answer) ?? JSON.stringify(answer)}`,
     );
-    // A reference written with a uid the uid cache does not hold warns on every later load.
     assert.doesNotMatch(JSON.stringify(payload), /invalid UID/, JSON.stringify(payload));
     return payload;
   };
@@ -198,15 +188,10 @@ export async function withAKinProject(
   }
 }
 
-// level has a default, so what _init sets it to is put back rather than left out of the save.
 export const busyScript =
   'extends Node2D\n\n@export var size: int = 1:\n\tset(value):\n\t\tsize = value\n\t\tscale = Vector2(value, value)\n' +
   '@export var level: int = 1\n\n\nfunc _init() -> void:\n\tmodulate = Color(1, 0, 0)\n\tlevel = 9\n';
 
-/**
- * What a section of a scene file sets, one line each, with resource ids left out since a save may
- * renumber them.
- */
 export function setsOf(fileOf: (file: string) => string): (file: string, head: string) => string[] {
   return (file, head) => {
     const whole = fileOf(file);

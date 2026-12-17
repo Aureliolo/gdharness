@@ -1,7 +1,4 @@
 extends SceneTree
-## The editor's end of the bridge follows the port the project announces, and moves when it
-## changes. A fixed port gave every project the same one, so a second project's editor had no
-## bridge.
 
 const GdhBridgeClient = preload("res://addons/gdharness_editor/bridge_client.gd")
 const ANNOUNCEMENT: String = "res://.godot/gdharness-bridge.json"
@@ -52,7 +49,6 @@ func _initialize() -> void:
 
 func _take_the_connection() -> void:
 	var waiting: TCPServer = _second if _on_second else _first
-	# The client checks the port answers before it dials, and that check never speaks.
 	if _peer != null and _peer.get_ready_state() == WebSocketPeer.STATE_CLOSED:
 		_peer = null
 	if _peer != null or not waiting.is_connection_available():
@@ -95,8 +91,6 @@ func _listen(server: TCPServer) -> int:
 
 
 func _announce(port: int) -> void:
-	# A project never opened in the editor has no such directory, and this fixture runs against
-	# one.
 	var made: Error = DirAccess.make_dir_recursive_absolute(
 		ProjectSettings.globalize_path(ANNOUNCEMENT).get_base_dir()
 	)
@@ -138,7 +132,6 @@ func _finish(code: int) -> void:
 		_client.disconnect_from_server()
 	_first.stop()
 	_second.stop()
-	# Not checked: the announcement is gone either way by now.
 	var _removed: Error = DirAccess.remove_absolute(ProjectSettings.globalize_path(ANNOUNCEMENT))
 	if not failures.is_empty():
 		printerr("\n".join(failures))

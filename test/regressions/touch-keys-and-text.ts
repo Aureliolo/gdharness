@@ -10,10 +10,6 @@ import { resolveGodotPath } from '../support/regression/scene-projects.js';
 import { ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * A touch reaches the game as InputEventScreenTouch and InputEventScreenDrag, which input code
- * tells from a mouse by class, and the engine makes mouse events only from the first finger down.
- */
 export async function testATouchReachesTheGameAsAFinger(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -247,7 +243,6 @@ export async function testATouchReachesTheGameAsAFinger(): Promise<void> {
     const aimedShown = JSON.stringify(aimed);
     assert.equal(get(aimed, 'path'), pad, aimedShown);
     assert.deepEqual(get(aimed, 'position'), [50, 30], `in the window's pixels: ${aimedShown}`);
-    // The pad was also given the earlier touches that landed on it. These are the aimed one's.
     const padTouches = asArray(
       get(
         plainFloats(await call('runtime_invoke', { op: 'call', nodePath: pad, method: 'record' })),
@@ -298,7 +293,6 @@ export async function testATouchReachesTheGameAsAFinger(): Promise<void> {
   }
 }
 
-/** A headless game lays out at the project's window size and says it has no window when a click or capture needs one. */
 export async function testAHeadlessGameSaysItHasNoWindow(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -351,8 +345,6 @@ export async function testAHeadlessGameSaysItHasNoWindow(): Promise<void> {
     });
     assert.match(started, /"listening": true/, started);
 
-    // A tree read with properties carries the script's own variables, the game's state, beside what
-    // the node stores: a plain var is not stored but must still appear.
     const tree: unknown = JSON.parse(
       await call('runtime_inspect', {
         op: 'tree',
@@ -367,7 +359,6 @@ export async function testAHeadlessGameSaysItHasNoWindow(): Promise<void> {
       [3, 1.5, undefined],
       JSON.stringify(held),
     );
-    // Named whatever part of the tree is read, since a read of a screen inside it is the usual one.
     const inside: unknown = JSON.parse(
       await call('runtime_inspect', { op: 'tree', nodePath: '/root/Main/Near', depth: 0 }),
     );
@@ -400,8 +391,6 @@ export async function testAHeadlessGameSaysItHasNoWindow(): Promise<void> {
     );
     assert.doesNotMatch(captured, /Restore the window/, captured);
 
-    // Claude Code runs an input call only after a wait sent beside it has answered, so a signal the
-    // input sets off is caught by a watch armed before it and collected after.
     const armed = await call('runtime_wait', { op: 'watch', nodePath: '/root/Main/Near', signal: 'pressed' });
     const watch = /"watch": (\d+)/.exec(armed)?.[1];
     assert.ok(watch !== undefined, armed);
@@ -411,7 +400,6 @@ export async function testAHeadlessGameSaysItHasNoWindow(): Promise<void> {
     assert.match(collected, /"fired_before_wait": true/, collected);
     assert.match(collected, /"times": 1/, collected);
     assert.doesNotMatch(collected, /hears the signal only from when it was armed/, collected);
-    // A watch armed after the signal went has nothing to collect, and says why.
     const late = await call('runtime_wait', { op: 'watch', nodePath: '/root/Main/Near', signal: 'pressed' });
     const lateWatch = /"watch": (\d+)/.exec(late)?.[1];
     assert.ok(lateWatch !== undefined, late);
@@ -423,7 +411,6 @@ export async function testAHeadlessGameSaysItHasNoWindow(): Promise<void> {
       missed,
     );
 
-    // A unique name is the current scene's, as the scene's own scripts read it.
     const renamed = await call('runtime_invoke', {
       op: 'set',
       nodePath: '%Far',
@@ -447,8 +434,6 @@ export async function testAHeadlessGameSaysItHasNoWindow(): Promise<void> {
     const pidOf = /"pid": (\d+)/.exec(started)?.[1];
     assert.ok(pidOf !== undefined, started);
     assert.match(await call('editor_run', { op: 'stop' }), /"stopped": true/);
-    // After its own stop, the server says the run it started ended and how, rather than the
-    // sentence a project that never ran a game is given.
     const after = await call('runtime_inspect', { op: 'tree', nodePath: '/root' });
     assert.match(
       after,
@@ -465,10 +450,6 @@ export async function testAHeadlessGameSaysItHasNoWindow(): Promise<void> {
   }
 }
 
-/**
- * A pointer answer from a game on gdharness's own desktop notes what does not follow the pointer:
- * GetCursorPos fails there and the engine reads garbage. A headless run answers without the note.
- */
 export async function testAPointerOnTheHiddenDesktopIsNoted(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -508,7 +489,6 @@ export async function testAPointerOnTheHiddenDesktopIsNoted(): Promise<void> {
       },
     );
     await server.initialize('regression-test');
-    // Each pointer op, since each builds its own answer.
     const pointed = async (): Promise<unknown[]> => {
       const answers: unknown[] = [];
       for (const args of [
@@ -556,7 +536,6 @@ export async function testAPointerOnTheHiddenDesktopIsNoted(): Promise<void> {
       console.log('pointer note regression: the desktop half runs on Windows alone, where desktops are');
       return;
     }
-    // Every answer marked, and the explanation on the first of the run alone, to keep answers short.
     const windowed = await moved(false);
     for (const [index, answer] of windowed.entries()) {
       assert.equal(
@@ -586,7 +565,6 @@ export async function testAPointerOnTheHiddenDesktopIsNoted(): Promise<void> {
   }
 }
 
-/** A key let go of names the actions its press held, not every one bound to it with a modifier. */
 export async function testAKeyLetGoOfNamesWhatItsPressHeld(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -655,12 +633,6 @@ export async function testAKeyLetGoOfNamesWhatItsPressHeld(): Promise<void> {
   }
 }
 
-/**
- * Plays a scratch project headless with the runtime addon and hands the body a tool caller.
- *
- * `scene` is the whole main scene, whose root script is `main.gd` in `files`. `input` is the text
- * of a `[input]` section. The run is stopped and every process it left is swept on the way out.
- */
 async function withAHeadlessProbeGame(
   prefix: string,
   scene: string,
@@ -732,7 +704,6 @@ const PROBE_SCENE_HEAD =
   '[gd_scene load_steps=2 format=3]\n\n[ext_resource type="Script" path="res://main.gd" id="1"]\n\n' +
   '[node name="Main" type="Control"]\nscript = ExtResource("1")\n\n';
 
-/** Typing replaces a field's text or adds at the caret, and the answer reports what the field reads back. */
 export async function testTypedTextLandsWhereTheAnswerSaysItDid(): Promise<void> {
   await withAHeadlessProbeGame(
     'typed-text',
@@ -790,7 +761,6 @@ export async function testTypedTextLandsWhereTheAnswerSaysItDid(): Promise<void>
       assert.equal(get(secret, 'holds'), '•'.repeat(7), `a secret field answers its mask: ${secretShown}`);
       assert.equal(get(await texts(), 'secret'), 'hunter2', 'while the field itself holds the text');
 
-      // A click says where it moved the focus, so typing next is known to land there.
       const clicked = await call('runtime_input', { op: 'click', nodePath: '/root/Main/Name' });
       assert.deepEqual(
         [get(clicked, 'landed'), get(clicked, 'focused_after')],
@@ -811,11 +781,6 @@ export async function testTypedTextLandsWhereTheAnswerSaysItDid(): Promise<void>
   );
 }
 
-/**
- * A physics query's parameters are built from their class and properties. intersect_point takes a
- * PhysicsPointQueryParameters2D, which the game holds none of to name by path, so no call could ask
- * whether a point hits a collision shape.
- */
 export async function testAQueryObjectIsBuiltFromItsProperties(): Promise<void> {
   await withAHeadlessProbeGame(
     'query-object',
@@ -856,7 +821,6 @@ export async function testAQueryObjectIsBuiltFromItsProperties(): Promise<void> 
         /a node is named by its path, such as \/root\/Main\/Player, and the Node2D given has none/,
         node,
       );
-      // A resource is the game's to make or load, so one is named by its file and never built.
       const shape = await said('runtime_invoke', asked({ _type: 'RectangleShape2D', size: { x: 1, y: 1 } }));
       assert.match(
         shape,
@@ -864,8 +828,6 @@ export async function testAQueryObjectIsBuiltFromItsProperties(): Promise<void> 
         shape,
       );
 
-      // Inside a query being built, its shape is part of the query and is built with it. The shape
-      // sits at the origin, so a radius of 200 reaches the wall at (100, 100) and one of 50 does not.
       const overlapping = (circle: unknown): Record<string, unknown> => ({
         op: 'call',
         nodePath: '/root/Main',
@@ -876,7 +838,6 @@ export async function testAQueryObjectIsBuiltFromItsProperties(): Promise<void> 
       assert.match(JSON.stringify(get(reaching, 'result')), /\/root\/Main\/Wall/, JSON.stringify(reaching));
       const short = await call('runtime_invoke', overlapping({ _type: 'CircleShape2D', radius: 50 }));
       assert.deepEqual(get(short, 'result'), [], JSON.stringify(short));
-      // One naming its file is the game's, loaded from there rather than built.
       const filed = await call('runtime_invoke', overlapping({ _type: 'Resource', path: 'res://wide.tres' }));
       assert.match(JSON.stringify(get(filed, 'result')), /\/root\/Main\/Wall/, JSON.stringify(filed));
       const typed = await call(
@@ -897,12 +858,6 @@ export async function testAQueryObjectIsBuiltFromItsProperties(): Promise<void> 
   );
 }
 
-/**
- * A joypad motion reaches the game as an InputEventJoypadMotion and moves the axis it names.
- *
- * Two axes on two devices, one named and one numbered, so the device, the axis and the value are
- * each read from the call and none from a default.
- */
 export async function testAJoypadMotionReachesTheGameOnItsAxis(): Promise<void> {
   await withAHeadlessProbeGame(
     'joypad-motion',
@@ -951,7 +906,6 @@ export async function testAJoypadMotionReachesTheGameOnItsAxis(): Promise<void> 
   );
 }
 
-/** Shift, Ctrl and Alt on a key press arrive on the InputEventKey the game receives. */
 export async function testAKeyPressCarriesItsModifiers(): Promise<void> {
   await withAHeadlessProbeGame(
     'key-modifiers',
@@ -1024,7 +978,6 @@ export async function testAWaitForWordsCountsHiddenNodesOnlyWhenAsked(): Promise
   );
 }
 
-/** A call's `properties` reads the object it answered with, in the same answer. */
 export async function testACallReadsThePropertiesOfWhatItReturned(): Promise<void> {
   await withAHeadlessProbeGame(
     'call-properties',

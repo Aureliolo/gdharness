@@ -1,10 +1,3 @@
-/**
- * The tool surface: a few dozen tools, each shaped like a task, with an `op` where one tool does several things.
- * Each op's arguments are written once, in `operations`, rendered into the description and enforced before dispatch.
- * Every schema refuses what it does not name, because a silent default reads a wrong call as a working one.
- * `test/regressions/tools.ts` holds the size of the tool list.
- */
-
 import type { JSONValue, Tool, ToolAnnotations } from '@modelcontextprotocol/server';
 import { dictionary } from './dictionary.js';
 import { IDLE_CLOSE_MINUTES, IDLE_CLOSE_SETTING } from './idle-close.js';
@@ -14,44 +7,23 @@ export type MCPToolDefinition = Tool;
 
 type JsonSchema = Readonly<Record<string, JSONValue>>;
 
-/**
- * A parameter's schema. `ops` names the ops that read it, so a tool refuses an argument meant for another op. Absent means every op takes it.
- * `blank` makes an empty string a value (clearing a field, writing "") rather than a missing argument.
- */
 type Parameter = JsonSchema & { readonly ops?: readonly string[]; readonly blank?: boolean };
 
-/**
- * What a call does: `read` changes nothing, `additive` adds or starts without overwriting or removing, `destructive` can overwrite, remove or end something.
- * An op that can do either is destructive, because asking once too often costs a click and once too rarely costs work.
- */
 type Effect = 'read' | 'additive' | 'destructive';
 
 interface OperationSpec {
-  /** One line on what the op does, for the description, or '' where the op's name says it all. */
   readonly summary: string;
   readonly effect: Effect;
-  /** Arguments the op needs on top of the tool's own. */
   readonly requires: readonly string[];
-  /**
-   * Sets of arguments of which a call gives at least one whole, for an op whose need is a choice
-   * the schema's `required` cannot say. The tool list, the reference and the server's refusal all
-   * read it, so none can say the op needs something else.
-   */
   readonly requiresOneOf?: readonly (readonly string[])[];
-  /**
-   * The refusal of a call that gives none of `requiresOneOf` whole, where the plain list of sets
-   * leaves out what makes the call work. `said` replaces the sentence and `next` is the next step.
-   */
   readonly unmet?: { readonly said?: string; readonly next?: readonly string[] };
 }
 
-/** [items] as prose: "a", "a and b", "a, b and c". */
 export function listed(items: readonly string[]): string {
   const last = items.at(-1) ?? '';
   return items.length === 1 ? last : `${items.slice(0, -1).join(', ')} and ${last}`;
 }
 
-/** An op's `requiresOneOf` as prose, each name passed through [named]: "nodePath and signal, or watch". */
 export function requiredSetsSaid(
   sets: readonly (readonly string[])[],
   named: (name: string) => string = (name) => name,
@@ -61,42 +33,25 @@ export function requiredSetsSaid(
 
 interface ToolSpecBase {
   readonly name: string;
-  /** What a client shows a person in place of the name. */
   readonly title: string;
   readonly description: string;
-  /**
-   * What the fields of the answer mean, and what the call does past what a first call needs.
-   * Rendered in the skill's tool reference and on the site, and not in the description a client is
-   * sent, which every client carries on every call.
-   */
   readonly answer: string;
-  /**
-   * What the tool leaves changed, for the reference, when its effect alone would mislead. A test
-   * run is additive to a client, and it still rewrites the class cache and adds `.uid` files.
-   */
   readonly changes?: string;
   readonly parameters: Readonly<Record<string, Parameter>>;
-  /** Arguments every call needs, whatever the op. */
   readonly requires: readonly string[];
-  /** The op assumed when none is given. Absent means op is required. */
   readonly defaultOperation?: string;
 }
 
-/** A tool's effect is its ops' when it has them, so it is declared in one place or the other. */
 export type ToolSpec = ToolSpecBase &
   (
     | { readonly operations: Readonly<Record<string, OperationSpec>>; readonly effect?: never }
     | { readonly operations?: never; readonly effect: Effect }
   );
 
-/** The effects of every call [spec] can make. */
 export function effectsOf(spec: ToolSpec): Effect[] {
   return spec.operations ? Object.values(spec.operations).map((op) => op.effect) : [spec.effect];
 }
 
-/**
- * The extra sections `project_info` can be asked for. Kept here because the schema and the server's table, keyed by this, must hold one list.
- */
 const PROJECT_INFO_SECTIONS = [
   'autoloads',
   'classes',
@@ -110,21 +65,15 @@ const PROJECT_INFO_SECTIONS = [
 
 export type ProjectInfoSection = (typeof PROJECT_INFO_SECTIONS)[number];
 
-/** Whether [op] reads [name] on [spec]. A parameter that names no ops is read by all of them. */
 export function opTakes(spec: ToolSpec, op: string, name: string): boolean {
   const ops = spec.parameters[name]?.ops;
   return ops === undefined || ops.includes(op);
 }
 
-/** Every argument [op] takes, in the order the schema declares them. */
 export function argumentsOf(spec: ToolSpec, op: string): string[] {
   return Object.keys(spec.parameters).filter((name) => opTakes(spec, op, name));
 }
 
-/**
- * The calls that take no `projectPath`, read off the schemas. By op and not by tool, since a call is an op:
- * an op of a tool whose `projectPath` belongs to other ops counts, and is named with its tool.
- */
 export function callsWithoutProjectPath(): string[] {
   const calls: string[] = [];
   for (const spec of TOOL_SPECS) {
@@ -141,10 +90,6 @@ export function callsWithoutProjectPath(): string[] {
   return calls.toSorted();
 }
 
-/**
- * The opening clause both renderings share, built once so they cannot say it differently.
- * The list is an argument so a case can read the none, one and many branches out of this function rather than a copy.
- */
 export function projectPathSentence(without: readonly string[] = callsWithoutProjectPath()): string {
   const rule = "Every call takes `projectPath`, the project folder's absolute path";
   if (without.length === 0) {
@@ -154,10 +99,6 @@ export function projectPathSentence(without: readonly string[] = callsWithoutPro
   return `${rule}, except ${named}, which ${without.length === 1 ? 'takes' : 'take'} none`;
 }
 
-/**
- * Which game answers a `runtime_*` or `debug_*` call that names neither `projectPath` nor `pid`, rendered into the skill and the reference.
- * What decides is in `chooseRuntime`. The server instructions carry `THE_GAME_PICKED_IN_SHORT` once.
- */
 export function theGamePicked(): string {
   return (
     'A call naming neither `projectPath` nor `pid` goes to the game this server started or is ' +
@@ -168,7 +109,6 @@ export function theGamePicked(): string {
   );
 }
 
-/** The order of `theGamePicked` in one sentence, for the server instructions. */
 export const THE_GAME_PICKED_IN_SHORT =
   'A runtime_* call without projectPath or pid goes to the game this server started or plays, else to the only game running.';
 
@@ -188,21 +128,11 @@ const SCENE_PATH: JsonSchema = {
   type: 'string',
   description: 'Scene file, such as "scenes/main.tscn".',
 };
-/**
- * How the scene and resource tools answer when no editor serves the project. The server's
- * instructions say it once for the tool list, and each of those tools' `answer` carries it.
- */
 export const WITHOUT_AN_EDITOR =
   'Goes through the editor when one serves the project, and otherwise through a headless engine. writtenBy (readBy for a read) says which.';
-/**
- * What a headless engine does to the project beyond the call, said in the description of each tool
- * that can run one, since both outlast the answer.
- */
 export const CLASSES_REBUILT = "Headless, it updates .godot's class list and starts autoloads.";
-/** What a scene write says it saved on nodes it was not asked to change. Said as WITHOUT_AN_EDITOR is. */
 export const ALSO_SAVED =
   'A scene is saved as the engine holds it once loaded. One not last saved by an editor can gain or lose lines on any node, and alsoSaved lists each.';
-/** What a run says about the imports it brought up to date before it started. */
 const IMPORTED_FIRST =
   "importedFirst names the files imported before the run because their import was behind, and uidsWrittenFirst the scripts given a .uid. importTookMs is outside the run's time limit.";
 const SCRIPT_PATH: JsonSchema = {
@@ -210,10 +140,8 @@ const SCRIPT_PATH: JsonSchema = {
   description: 'Script file inside the project, such as "scripts/player.gd".',
 };
 const RESOURCE_FILE = 'File inside the project, such as "sprites/hero.png" or "materials/steel.tres".';
-/** What a move of a file leaves unrewritten, said where resource_edit moves one. */
 const PATHS_LEFT =
   'A relative path stays as written in text, tooltip_text, placeholder_text, resource_name, node names, groups, ; comment lines and .import files. A GDScript comment stays whole.';
-/** The platforms project_export add_preset takes, by the names export_presets.cfg gives them. */
 export const EXPORT_PLATFORMS: readonly string[] = [
   'Windows Desktop',
   'Linux',
@@ -431,9 +359,6 @@ const COLOUR: JsonSchema = {
 };
 
 export const TOOL_SPECS: readonly ToolSpec[] = [
-  // -------------------------------------------------------------------------------------------
-  // project
-  // -------------------------------------------------------------------------------------------
   {
     name: 'project_info',
     title: 'Project info',
@@ -599,8 +524,6 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     },
     requires: ['projectPath'],
     operations: {
-      // Neither is required because either will do, and which one is missing is a better refusal
-      // than a list of both: the engine answers that, since it is what reads them.
       get: { effect: 'read', summary: 'read one setting, or every setting under prefix', requires: [] },
       set: { effect: 'destructive', summary: '', requires: ['setting', 'value'] },
       unset: {
@@ -1001,9 +924,6 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     requires: ['projectPath'],
   },
 
-  // -------------------------------------------------------------------------------------------
-  // scene
-  // -------------------------------------------------------------------------------------------
   {
     name: 'scene_create',
     title: 'Create or save a scene',
@@ -1494,9 +1414,6 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     },
   },
 
-  // -------------------------------------------------------------------------------------------
-  // script
-  // -------------------------------------------------------------------------------------------
   {
     name: 'script_edit',
     title: 'Edit scripts',
@@ -1659,9 +1576,6 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     requires: ['projectPath', 'scriptPath'],
   },
 
-  // -------------------------------------------------------------------------------------------
-  // resource
-  // -------------------------------------------------------------------------------------------
   {
     name: 'resource_edit',
     title: 'Edit resources',
@@ -1801,9 +1715,6 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     },
   },
 
-  // -------------------------------------------------------------------------------------------
-  // editor
-  // -------------------------------------------------------------------------------------------
   {
     name: 'editor_launch',
     title: 'Open, restart or close the editor, or bind its debug adapter again',
@@ -1819,8 +1730,6 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       'open starts an ordinary visible editor on the desktop in use, shown on Windows without being activated. hidden: true opens it out of sight and headless, with its servers as usual. On Windows it sits on a desktop of its own, where the games it plays open too.',
       "A game a visible editor plays opens as a window on the desktop in use. open refuses while an editor of the project is already running and has not reached this server, and names its pid. It refuses when the editor it would start could never reach this server. That is a folder that is neither the project this server serves nor a git worktree of it, or one without the gdharness editor addon installed and enabled. It is also a project whose editor a restart is already bringing back, or one whose editor addon on disk is another release's.",
     ].join('\n\n'),
-    // open alone: a restart is of the editor already connected, which names its own project, and
-    // an argument that is accepted and then ignored is one a caller can be wrong about for ever.
     parameters: {
       projectPath: { ...PROJECT_PATH, ops: ['open'] },
       hidden: {
@@ -1870,9 +1779,6 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     description:
       'A scene that prints an answer and quits is start, then wait. A start says under runtime whether runtime_* can reach the game. A start ends the run of its project and user:// folder, and goes beside any other. start and check first import what changed on disk since its import.',
     parameters: {
-      // start and check need telling which project. The ops about the run already going take it
-      // too, because a call copied from the start carries it, and they check it rather than ignore
-      // it: the one thing it can say is which project's run is meant.
       projectPath: {
         ...PROJECT_PATH,
         ops: ['start', 'check', 'stop', 'wait', 'profile'],
@@ -2100,16 +2006,11 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
         description: 'The least severe entry to include. Default info, which is everything.',
       },
       sinceLastCall: {
-        // A run's log is held open and remembers how far a caller has been shown. The editor's is
-        // read off disk on every call, so there is no mark to move and nothing to be since: taking
-        // this there would be accepting an argument and ignoring it.
         ops: ['run'],
         type: 'boolean',
         description: 'Only entries not already answered at this severity. Default false.',
       },
       cpu: {
-        // About a running process, which an editor's console is not: the question is what it
-        // printed, and it is answered from a file whether the editor is still there or not.
         ops: ['run'],
         type: 'boolean',
         description: 'Also answer with cpuSeconds, the processor time the run has used. Costs a subprocess.',
@@ -2316,9 +2217,6 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     defaultOperation: 'query',
   },
 
-  // -------------------------------------------------------------------------------------------
-  // runtime
-  // -------------------------------------------------------------------------------------------
   {
     name: 'runtime_inspect',
     title: 'Inspect the running game',
@@ -2946,7 +2844,6 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       watch: {
         effect: 'read',
         summary: 'record a signal or a property, answering the number signal or recorded takes as watch',
-        // A signal or a property, which the declaration cannot say, so the handler asks.
         requires: ['nodePath'],
       },
       recorded: {
@@ -2957,8 +2854,6 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       until: {
         effect: 'read',
         summary: 'wait for property to read as value, or for the words in says to appear under nodePath',
-        // A wait for words has a node to default to, and a wait for a property does not. The game
-        // refuses a property wait missing property or value.
         requires: [],
         requiresOneOf: [['nodePath'], ['says']],
         unmet: {
@@ -2969,9 +2864,6 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     },
   },
 
-  // -------------------------------------------------------------------------------------------
-  // debug
-  // -------------------------------------------------------------------------------------------
   {
     name: 'debug_breakpoint',
     title: 'Breakpoints',
@@ -3150,30 +3042,24 @@ function describeOperations(spec: ToolSpec): string {
   return `Operations: ${lines.join('; ')}.${fallback}`;
 }
 
-/** The longest description a client is sent. Claude Code cuts a tool's description beyond it. */
+// Claude Code cuts a tool's description beyond this length.
 export const MOST_DESCRIPTION_CHARACTERS = 4096;
 
-/** A tool's description as a client is sent it: the prose and its ops. */
 function servedDescription(spec: ToolSpec): string {
   return [spec.description, describeOperations(spec)].filter((part) => part !== '').join(' ');
 }
 
-/**
- * The sentence a parameter's served description ends with when only some of its tool's ops read it, or '' when every op does.
- */
 function onlyForOps(spec: ToolSpec, ops: readonly string[] | undefined): string {
   if (ops === undefined || Object.keys(spec.operations ?? {}).every((op) => ops.includes(op))) {
     return '';
   }
   const left = Object.keys(spec.operations ?? {}).filter((op) => !ops.includes(op));
-  // Naming the fewer ops says the same and costs less.
   if (left.length < ops.length) {
     return left.length === 1 ? `Not for op ${left[0]}.` : `Not for ops ${left.join(', ')}.`;
   }
   return ops.length === 1 ? `For op ${ops[0]}.` : `For ops ${ops.join(', ')}.`;
 }
 
-/** The specs as the protocol carries them. */
 export function buildToolDefinitions(): MCPToolDefinition[] {
   return TOOL_SPECS.map((spec) => {
     const properties: Record<string, JSONValue> = {};
@@ -3215,10 +3101,6 @@ export function buildToolDefinitions(): MCPToolDefinition[] {
   });
 }
 
-/**
- * The hints a client decides from whether to ask before a call, for the most a call can do. Hints are per tool, so one destructive op
- * makes the tool destructive. Every tool stays on the project, editor, game and machine, so `openWorldHint` is false. Idempotence is left unclaimed.
- */
 function annotationsOf(spec: ToolSpec): ToolAnnotations {
   const effects = effectsOf(spec);
   const readOnly = effects.every((effect) => effect === 'read');

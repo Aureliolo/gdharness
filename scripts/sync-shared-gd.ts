@@ -1,11 +1,3 @@
-/**
- * The GDScript helpers beside the operations and again inside each addon, copied from the original.
- *
- * An addon can only preload what is inside it, so each holds a copy, written byte for byte by the
- * build and the suites. Git ignores the copies. A `.uid` is never written here: Godot writes one per
- * script and it is permanent once it exists.
- */
-
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -39,12 +31,10 @@ export function sharedCopies(godot: string = GODOT): { original: string; copy: s
 
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
 
-/** The folder of what any sync on this machine wrote, in the cache so it never ships or enters a digest. */
 export function syncRecordPath(): string {
   return join(cacheHome(), 'written-helpers');
 }
 
-/** Replaces a file in one step, so a process reading it sees the old text or the new and never half. */
 function writeWhole(path: string, text: string): void {
   const temporary = `${path}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
   writeFileSync(temporary, text);
@@ -71,12 +61,6 @@ function noteWritten(folder: string, text: string): void {
   }
 }
 
-/**
- * Writes each missing or outdated copy and answers the copies it wrote.
- *
- * A differing copy is stale when the sync wrote its text, and edited by hand otherwise, which stops
- * the sync before any copy is written. A text is noted before any copy holds it.
- */
 export function syncSharedGdscript(godot: string = GODOT): string[] {
   const folder = syncRecordPath();
   const pairs = sharedCopies(godot).map(({ original, copy }) => ({
@@ -103,10 +87,6 @@ export function syncSharedGdscript(godot: string = GODOT): string[] {
   return due.map(({ copy }) => copy);
 }
 
-/**
- * Notes every text the copies are about to hold, answering whether the record took them all. A
- * record that cannot be written, as under a read-only home, judges nothing.
- */
 function noteAll(folder: string, texts: readonly string[]): boolean {
   try {
     mkdirSync(folder, { recursive: true });

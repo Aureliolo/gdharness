@@ -1,9 +1,3 @@
-/**
- * One engine run to its end, with what it printed read as it arrives.
- * Streamed rather than collected by execFile, which kills a process that prints past its buffer
- * and reports that as the process failing.
- */
-
 import { join } from 'node:path';
 import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -47,18 +41,12 @@ export interface EngineRun {
 
 export { CONSOLE_CLOSED, ENGINE_STARTS };
 
-/**
- * True for an engine that died as it started: a Windows exception status before any line, or after its banner alone
- * (the engine's other threads can get the banner out first). It never reached the project, so a second
- * start repeats nothing.
- */
 export function crashedAtStart(run: EngineRun): boolean {
   return (
     run.failure === null && run.exitSignal === null && diedAsItStarted(run.exitCode, linesOfLog(run.log))
   );
 }
 
-/** Within {@link START_WINDOW_MS} of its start only, since output is no proof of how far a longer run got. */
 export function diedAtStartOf(game: SpawnedGame): boolean {
   return (
     game.exitSignal === null &&
@@ -67,7 +55,6 @@ export function diedAtStartOf(game: SpawnedGame): boolean {
   );
 }
 
-/** It keeps a line with its severity word cut off, so one that was not info gets it back. */
 function linesOfLog(log: GameLog): string[] {
   return log
     .everything()
@@ -77,7 +64,6 @@ function linesOfLog(log: GameLog): string[] {
     ]);
 }
 
-/** A cancelled call is not started again. */
 export async function startedUntilItRuns<Ran extends { readonly crashedStarts?: number }>(
   start: () => Promise<Ran>,
   signal: AbortSignal | undefined,
@@ -99,7 +85,6 @@ export async function startedUntilItRuns<Ran extends { readonly crashedStarts?: 
 interface RunOptions {
   readonly timeout?: { readonly ms: number; readonly said: string };
   readonly sample?: () => Promise<Sample>;
-  /** Windows only: starts the engine on the hidden desktop, where a window neither shows nor takes the keyboard. */
   readonly desktop?: { readonly directory: string; readonly scratch: string };
   readonly project?: string;
   readonly slotless?: boolean;
@@ -109,11 +94,6 @@ const ENGINE_PID_WAIT_MS = 10;
 
 const MEASURE_MS = 1000;
 
-/**
- * Runs the engine in an engine slot, so it counts against the same budget as every gate on the machine.
- * The timeout starts with the engine and counts its own processor time while other work crowds the machine,
- * up to eight times the timeout on the clock. A start that crashes is repeated on the same slot.
- */
 export async function runEngine(
   executable: string,
   args: readonly string[],
@@ -150,7 +130,6 @@ export async function runEngine(
   }
 }
 
-/** A crashed run's exit code is read from the exit file alone. */
 interface Launch {
   readonly child: ChildProcess;
   readonly files: HelperFiles | null;
@@ -172,7 +151,6 @@ function launchOf(
   if (desktop === undefined && process.platform !== 'win32') {
     return { child: spawnHidden(executable, args, options), files: null, scratch: null };
   }
-  // On Windows every engine starts through the helper, which puts it in its named job.
   const scratch = desktop?.scratch ?? scratchDirectory('desktop');
   let started: ReturnType<typeof spawnOnDesktop>;
   try {
@@ -216,7 +194,6 @@ async function killPastTimeout(
   noticeEngine: () => void,
   engineNoticed: Promise<void>,
 ): Promise<void> {
-  // Counted from the reading that has the engine's pid, so the start through the helper is not charged to it.
   await engineNoticed;
   const spent = new Spent(nowSeconds(), await sample(), state.pid);
   while (!state.closed) {
@@ -233,7 +210,6 @@ async function killPastTimeout(
   }
 }
 
-/** Null for an engine started without the helper. */
 function desktopFailure(files: HelperFiles | null, log: GameLog, desktop: boolean): string | null {
   if (files === null) {
     return null;
@@ -250,7 +226,6 @@ function desktopFailure(files: HelperFiles | null, log: GameLog, desktop: boolea
   return ended;
 }
 
-/** A helper that could not start the engine exits with a code of its own, which is no engine's. */
 function engineExitCode(files: HelperFiles | null, told: number | null): number | null {
   if (files === null) {
     return told;
@@ -258,10 +233,6 @@ function engineExitCode(files: HelperFiles | null, told: number | null): number 
   return helperFailure(files.error) === null ? helperExit(files.exit, told) : null;
 }
 
-/**
- * Settles on `close` rather than `exit`, since the streams can still hold the last lines a verdict reads.
- * Node emits `close` after a failed start and an abort too.
- */
 function runStarted(
   executable: string,
   args: readonly string[],
@@ -306,7 +277,6 @@ function runStarted(
     if (state.pid !== undefined) {
       found(state.pid);
     }
-    // Through the helper the engine's pid is written a moment after the start.
     const noticed = (async (): Promise<void> => {
       while (state.pid === undefined && !state.closed) {
         await delay(ENGINE_PID_WAIT_MS);
@@ -327,11 +297,9 @@ function runStarted(
         watching(state.pid, false);
       }
       log.finish();
-      // A process that never started has a libuv error number where its exit code would be.
       const started = child.pid !== undefined;
       const told = started ? whole(code) : null;
       state.failure ??= desktopFailure(files, log, options.desktop !== undefined);
-      // Read before the helper's files are discarded.
       const exitCode = engineExitCode(files, told);
       discard(scratch);
       resolve({
@@ -344,7 +312,6 @@ function runStarted(
   });
 }
 
-/** A runtime that keeps only the low byte, as Bun does, turns an access violation into a plain 5. */
 export function exitCodeText(code: number | null): string {
   if (code === null) {
     return 'exit code unknown';
@@ -371,7 +338,6 @@ export function howItEnded(
   if (crashed === 0) {
     return code;
   }
-  // The last start is read from its own output, since it can have run and printed.
   const lines = run.log === undefined ? null : linesOfLog(run.log);
   if (lines === null || !diedAsItStarted(run.exitCode, lines)) {
     const earlier = crashed === 1 ? 'start' : `${String(crashed)} starts`;
@@ -380,6 +346,5 @@ export function howItEnded(
   if (lines.length === 0) {
     return `${code}, and printed nothing on any of its ${String(crashed + 1)} starts`;
   }
-  // One line is the banner, and only the status of the race is started again on that.
   return `${code}, and died as it started on each of its ${String(crashed + 1)} starts, printing nothing past its banner. Either the engine's start race or a library the project loads causes that`;
 }

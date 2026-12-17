@@ -209,4 +209,6 @@ to `docs/` has to be listed in the generator, which stops one publishing with no
 - British English in prose.
 - No em-dashes, and no en dash or double hyphen standing in for one.
 - No chatbot openers or closers and no marketing words in what ships.
-- Comments explain why, never what.
+- Code carries almost no comments. One stays only for an engine or platform workaround and what
+  breaks without it, an outside rule the code obeys, or the reason a lint rule is off. Docstrings
+  go too, except where a linter demands one, and commented-out code never stays.

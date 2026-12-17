@@ -1,8 +1,5 @@
 @tool
 extends Node
-## Project settings read from the open editor's ProjectSettings, which include unsaved changes,
-## where the headless answer loads project.godot from disk. Both use the same reads, so values are
-## spelled alike.
 
 const GdhSerialisation = preload("../serialisation.gd")
 const GdhSettingReads = preload("../setting_reads.gd")
@@ -28,9 +25,6 @@ func get_project_setting(args: Dictionary) -> Dictionary:
 	return result
 
 
-## Takes the named settings from project.godot as on disk, after something else wrote it. The editor
-## loads the file once, so it would answer the old values and write them back over the new ones on
-## its next save.
 func adopt_project_settings(args: Dictionary) -> Dictionary:
 	var file: ConfigFile = ConfigFile.new()
 	var loaded: Error = file.load("res://project.godot")
@@ -58,8 +52,6 @@ func adopt_project_settings(args: Dictionary) -> Dictionary:
 	return { "ok": true, "adopted": adopted }
 
 
-## Loads the bus layout the project names into the editor's audio server, after something else
-## wrote it: the editor holds the layout it loaded and saves that one when its audio panel changes.
 func adopt_audio_bus_layout(_args: Dictionary) -> Dictionary:
 	var path: String = str(
 		ProjectSettings.get_setting(

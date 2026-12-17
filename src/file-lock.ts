@@ -1,10 +1,3 @@
-/**
- * Lock files naming their holder, `{"pid": 1234, "started": <ms since epoch>}`, unlike the OS locks of
- * `os-lock.ts`. A lock is free once no process has the pid, or one started over START_TOLERANCE_MS away
- * from the time named, or it stays empty UNWRITTEN_MS. A free lock is taken over under `<lock>.steal`,
- * so two takers cannot remove each other's fresh lock.
- */
-
 import { rmSync, statSync } from 'node:fs';
 import process from 'node:process';
 import { startTimesOf } from './process-children.js';
@@ -32,10 +25,6 @@ export function holderOf(content: string): LockHolder | null {
   }
 }
 
-/**
- * [param startOf] answers undefined where the platform will not say, which leaves a live pid holding
- * the lock: a lock wrongly kept costs a wait, one wrongly freed a second holder.
- */
 export function lockIsFree(
   content: string,
   writtenAt: number,
@@ -59,10 +48,6 @@ export async function ownStart(): Promise<number> {
   return said ?? Math.round(Date.now() - process.uptime() * 1000);
 }
 
-/**
- * Removes [param lock] once [param gone] holds, under its steal file. [param make] makes a file for this
- * process: the steal file, and the lock again on [param retake] unless [param makeLock] does. Tries once.
- */
 export async function takenOverUnderSteal(
   lock: string,
   gone: () => Promise<boolean>,
@@ -80,7 +65,7 @@ export async function takenOverUnderSteal(
         rmSync(steal, { force: true });
       }
     } catch {
-      // Gone between the two, which is its taker finishing.
+      // gone
     }
     return false;
   }
@@ -91,8 +76,7 @@ export async function takenOverUnderSteal(
     try {
       rmSync(lock, { force: true });
     } catch {
-      // Held open by a tool locking the file itself: Windows will not remove it, and that tool still
-      // holds the lock.
+      // Held open by a tool locking the file itself: Windows will not remove it.
       return false;
     }
     return retake ? makeLock(lock) : true;

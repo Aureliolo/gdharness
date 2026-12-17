@@ -1,15 +1,9 @@
 extends RefCounted
-## What crosses the wire between the game and the server: Godot values as JSON-safe dictionaries
-## and back. Only what needs a running game is here: reaching a node by path, and fitting an
-## argument to its method's declared type.
 
 const GdhDeclared = preload("declared_values.gd")
 const GdhRead = preload("reading.gd")
 const GdhSerialisation = preload("serialisation.gd")
 const GdhShapes = preload("value_shapes.gd")
-## The engine singletons a call, a write or a read may name instead of a node, such as the actions
-## InputMap binds. Not every one: OS runs programs and DisplayServer switches the keyboard's layout,
-## which are no game's to do to the machine.
 const SINGLETONS: Array[String] = [
 	"Engine",
 	"Performance",
@@ -23,34 +17,24 @@ const SINGLETONS: Array[String] = [
 	"TranslationServer",
 	"InputMap",
 ]
-## The singleton reached only to read, through its methods named with one of [constant
-## READ_PREFIXES]. The rest of it warps, captures or redraws the real pointer.
 const READ_ONLY_SINGLETON: String = "Input"
 const READ_PREFIXES: Array[String] = ["is_", "get_", "has_"]
-## The most frames a press is held in one call, as many as a frames wait takes.
 const MOST_HELD: int = 600
 
-## Read by [method _key_names], once a game.
 static var _named_keys: PackedStringArray = []
-## When each half press went down, keyed by the name given to [method split_half].
 static var _down_since: Dictionary[String, Dictionary] = {}
 
 var _shared: GdhSerialisation = GdhSerialisation.new()
 
 
-## Converts a Godot value into something JSON can carry.
 func serialize(value: Variant) -> Variant:
 	return _shared.serialize_value(value)
 
 
-## Rebuilds a Godot value from the shape [method serialize] gave it.
 func deserialize(value: Variant) -> Variant:
 	return _shared.deserialize_value(value)
 
 
-## The node [param path] names under [param root], or a refusal saying why there is not one. One
-## answer for every op. A colon is refused: Godot reads what follows the first as subnames and drops
-## them.
 static func node_at(root: Node, path: String) -> Dictionary:
 	if path.is_empty():
 		return { "type": "error", "message": "Node path required" }
@@ -66,7 +50,6 @@ static func node_at(root: Node, path: String) -> Dictionary:
 		}
 
 	var node: Node = root.get_node_or_null(path)
-	# A unique name is the current scene's, as get_node("%Name") reads it in the scene's scripts.
 	if node == null and path.begins_with("%") and root.is_inside_tree():
 		var scene: Node = root.get_tree().current_scene
 		if scene != null:
@@ -76,8 +59,6 @@ static func node_at(root: Node, path: String) -> Dictionary:
 	return { "node": node }
 
 
-## "Node not found" for [param path], with the deepest node of it the game has and the children that
-## node has instead. A path written from the current scene is given the path that reaches it.
 static func _not_found(root: Node, path: String) -> String:
 	var said: String = "Node not found: " + path
 	var scene: Node = root.get_tree().current_scene if root.is_inside_tree() else null
@@ -131,9 +112,6 @@ static func _not_found(root: Node, path: String) -> String:
 	)
 
 
-## How many process frames a whole press holds before its release, from `holdFrames`: one unless
-## asked. Held inside the game, since the time between three separate calls counts as held too. A
-## String saying why, where the hold cannot be.
 static func held_for(params: Dictionary) -> Variant:
 	if not params.has("holdFrames"):
 		return 1
@@ -148,9 +126,6 @@ static func held_for(params: Dictionary) -> Variant:
 	return frames
 
 
-## Records a half press ([param down] true) of what [param pressed] names. On the release it answers
-## how long the press was held, as [method hold] answers a whole one. The calls are separate, so the
-## game times the hold itself. Nothing for a press, or for a release with no recorded press.
 static func split_half(pressed: String, down: bool) -> Variant:
 	if down:
 		if not _down_since.has(pressed):
@@ -172,9 +147,6 @@ static func split_half(pressed: String, down: bool) -> Variant:
 	}
 
 
-## Takes the process frame count out of [param lasted], the answer of [method hold] or
-## [method split_half], and leaves seconds and physics_frames in it for held_for. Nothing when
-## [param lasted] is not a dictionary.
 static func held_answer(lasted: Variant) -> Variant:
 	if not lasted is Dictionary:
 		return null
@@ -184,16 +156,12 @@ static func held_answer(lasted: Variant) -> Variant:
 	return frames
 
 
-## Waits out [param frames] process frames of [param tree] and answers how long that was by the
-## clock and in physics ticks. A process frame is no set time: a headless game runs them as fast as
-## it can.
 static func hold(tree: SceneTree, frames: int) -> Dictionary:
 	var began_usec: int = Time.get_ticks_usec()
 	var began_tick: int = Engine.get_physics_frames()
 	var held: int = 0
-	# Held on past the frames asked until a physics tick has run: a headless game's frame of a few
-	# milliseconds ended a press before _physics_process saw it down, so a game polling
-	# is_action_pressed there never moved.
+	# Held until a physics tick has run: a headless frame of a few milliseconds ended the press
+	# before _physics_process saw it down.
 	while held < frames or Engine.get_physics_frames() == began_tick:
 		await tree.process_frame
 		held += 1
@@ -204,9 +172,6 @@ static func hold(tree: SceneTree, frames: int) -> Dictionary:
 	}
 
 
-## The character a key produces, or nothing for a key that produces none. Keycodes below [constant
-## KEY_SPECIAL] are the Unicode code points of the keys that print, with letters held as capitals,
-## so shift changes the answer there.
 static func glyph_of(keycode: Key, shifted: bool) -> int:
 	if keycode >= KEY_SPECIAL:
 		return 0
@@ -215,9 +180,6 @@ static func glyph_of(keycode: Key, shifted: bool) -> int:
 	return keycode
 
 
-## The refusal for [param name], which no key is called, with the key names nearest it. Read from
-## the engine's own names, printable keys and the special ones above [constant KEY_SPECIAL], since
-## the game takes any name OS.find_keycode_from_string does.
 static func unknown_key(name: String) -> String:
 	var close: PackedStringArray = GdhRead.nearest(name, _key_names())
 	var said: String = "No key is called %s." % name
@@ -232,8 +194,6 @@ static func unknown_key(name: String) -> String:
 	)
 
 
-## Every key name the engine takes, read once a game. The engine prints an error for each code past
-## the last code point, so they are asked with its error printing off.
 static func _key_names() -> PackedStringArray:
 	if not _named_keys.is_empty():
 		return _named_keys
@@ -247,9 +207,6 @@ static func _key_names() -> PackedStringArray:
 	return _named_keys
 
 
-## The refusal for [param action], which the input map lacks, with the nearest of the project's own
-## actions, or else all of them. The engine's ui_ ones are offered for a ui_ name only, as they
-## buried the project's own.
 static func no_action(action: String) -> String:
 	var engine: PackedStringArray = []
 	var own: PackedStringArray = []
@@ -276,18 +233,9 @@ static func no_action(action: String) -> String:
 	)
 
 
-## The actions of the input map that [param event] stands for, as Input reads it for
-## is_action_pressed: a key or a button bound to an action presses that action too, so a game
-## counting the action counted the key, and the answer had said only that a key went in.
 static func actions_of(event: InputEvent) -> Array[String]:
 	var named: Array[String] = []
-	# A motion matches every action on its axis, either way and at any distance, which would name
-	# ui_left for a stick held right. Input presses only those its direction reaches past their
-	# deadzone.
 	var moved: bool = event is InputEventJoypadMotion
-	# A release matches with its modifiers unread, so that letting go of D after Ctrl still lets go
-	# of Ctrl+D, which named every Ctrl+D action for a D held alone. A release lets go of what the
-	# same press holds.
 	var asked: InputEvent = event
 	if not moved and not event.is_pressed() and "pressed" in event:
 		asked = event.duplicate() as InputEvent
@@ -299,16 +247,11 @@ static func actions_of(event: InputEvent) -> Array[String]:
 	return named
 
 
-## The path of the Control holding the keyboard focus in [param host]'s viewport, or "" when none
-## does. Read before an event goes in, since pressing a focused button can move the focus.
 static func focus_path(host: Node) -> String:
 	var holding: Control = host.get_viewport().gui_get_focus_owner()
 	return "" if holding == null else str(holding.get_path())
 
 
-## [param said] with [param focused], the Control that had the focus, under focused. An event
-## reaches that Control before the game's _unhandled_input, so the answer says which. Where the
-## focus is after the event goes under focused_after when it moved, null when nothing holds it.
 static func focus_noted(said: Dictionary, focused: String, host: Node) -> Dictionary:
 	if not focused.is_empty():
 		said["focused"] = focused
@@ -320,9 +263,6 @@ static func focus_noted(said: Dictionary, focused: String, host: Node) -> Dictio
 	return said
 
 
-## Presses the buttons under [param root] whose Shortcut [param action] matches, and answers their
-## paths under "shortcuts" and the one pressed under "shortcut_pressed". Each Shortcut is sent in
-## tree order, a frame apart.
 static func press_shortcuts(root: Node, action: String) -> Dictionary:
 	var pressing: InputEventAction = InputEventAction.new()
 	pressing.action = action
@@ -363,9 +303,6 @@ static func press_shortcuts(root: Node, action: String) -> Dictionary:
 	return { "shortcuts": paths, "shortcut_pressed": pressed }
 
 
-## The methods [param object] answers to, as the engine lists them: for a script itself, the static
-## functions it declares before the methods every script has. The engine's list for a script holds
-## only those, so a static function called on its class was read as taking nothing.
 static func methods_of(object: Object) -> Array[Dictionary]:
 	var listed: Array[Dictionary] = []
 	if object is Script:
@@ -377,9 +314,6 @@ static func methods_of(object: Object) -> Array[Dictionary]:
 	return listed
 
 
-## What [param path] names: a node under [param root], or an engine singleton. Answers the object
-## under "object" and under "node" the node that objects in a value are found from. [param reading]
-## says the caller only reads, calling the methods [param calls].
 static func target_at(
 	root: Node, path: String, reading: bool = false, calls: PackedStringArray = []
 ) -> Dictionary:
@@ -432,9 +366,6 @@ static func target_at(
 	return { "object": standing["node"], "node": standing["node"] }
 
 
-## The script [param path] names for a call of one of its static functions, with [param root] as the
-## node objects in its arguments are found from: a res:// path, or the global class of that name.
-## Answers {} when it names a node or no class.
 static func class_at(root: Node, path: String) -> Dictionary:
 	var script_path: String = path
 	if not path.begins_with("res://"):
@@ -452,9 +383,8 @@ static func class_at(root: Node, path: String) -> Dictionary:
 			"type": "error",
 			"message": "No script is at %s to call a static function of." % script_path,
 		}
-	# A script that did not compile loads all the same, with no methods, and the call answered that
-	# it had no such method, which reads as a misspelt name. From 4.8 an abstract script cannot be
-	# instantiated either, so it is told apart.
+	# A script that did not compile loads with no methods, and an abstract one (4.8 on) cannot be
+	# instantiated, so each is told apart from a misspelt method.
 	var compiled: Script = loaded as Script
 	if not (compiled.can_instantiate() or compiled.is_abstract()):
 		return {
@@ -468,19 +398,14 @@ static func class_at(root: Node, path: String) -> Dictionary:
 	return { "object": loaded, "node": root }
 
 
-## Whether two values can be compared without the comparison itself failing.
 static func comparable(one: Variant, other: Variant) -> bool:
 	return GdhSerialisation.comparable(one, other)
 
 
-## Whether a value can be handed to a parameter declared as [param type] without the call failing.
 static func acceptable(value: Variant, type: int) -> bool:
 	return GdhSerialisation.acceptable(value, type)
 
 
-## Whether [param given] would have to be cut to become a [param type]: a fraction made a whole
-## number, or a number other than 0 or 1 made a truth. A number arrives from JSON as a float and
-## converting truncates: 2.5 into an int was stored as 2.
 static func cuts(given: Variant, type: int) -> bool:
 	if type != TYPE_INT and type != TYPE_BOOL:
 		return false
@@ -497,24 +422,18 @@ static func cuts(given: Variant, type: int) -> bool:
 	return not (whole and (value == 0.0 or value == 1.0))
 
 
-## The slot [method cuts] speaks of, with its article, for a refusal to name: "an int" or "a bool".
 static func cut_by(type: int) -> String:
 	return "an int" if type == TYPE_INT else "a bool"
 
 
-## Why [param given] may not be the whole number sent, or "": see [method GdhSerialisation.inexact].
 static func inexact(given: Variant, type: int) -> String:
 	return GdhSerialisation.inexact(given, type)
 
 
-## What a refusal of [param value] where a [param type] goes ends with: see
-## [method GdhShapes.remedy].
 static func remedy(value: Variant, type: int) -> String:
 	return GdhShapes.remedy(value, type)
 
 
-## The declared type of one parameter of a method, or TYPE_NIL when the method or the parameter
-## is not there, which reads as "no opinion".
 func parameter_type(object: Object, method: String, index: int) -> int:
 	for entry: Dictionary in methods_of(object):
 		if entry.get("name", "") != method:
@@ -527,9 +446,6 @@ func parameter_type(object: Object, method: String, index: int) -> int:
 	return TYPE_NIL
 
 
-## The values of the enum argument [param index] of [param method] declares, by name, as
-## `{"enum": "Mood", "values": {...}}`, or {} when it declares none. The engine gives such an
-## argument the type int and the enum's name, as res://main.gd.Mood or Node.ProcessMode.
 func parameter_enum(object: Object, method: String, index: int) -> Dictionary:
 	for entry: Dictionary in methods_of(object):
 		if entry.get("name", "") != method:
@@ -551,9 +467,6 @@ func parameter_enum(object: Object, method: String, index: int) -> Dictionary:
 	return {}
 
 
-## The name of [param value] in the enum [param method] declares it returns, or "" when it declares
-## none or [param value] is none of its values. Error, the one global enum a method returns, has no
-## class to read its names from, so it is named as error_string words it, "Method not found" for 37.
 func returned_enum_name(object: Object, method: String, value: Variant) -> String:
 	if not value is int:
 		return ""
@@ -580,8 +493,6 @@ func returned_enum_name(object: Object, method: String, value: Variant) -> Strin
 	return ""
 
 
-## The enum [param named] declared by [param script] or a script it extends, or {}. A script built
-## in a scene or at run time names its enums by an id nothing loads.
 static func _enum_along(script: Variant, named: String) -> Dictionary:
 	if not script is Script:
 		return {}
@@ -595,8 +506,6 @@ static func _enum_along(script: Variant, named: String) -> Dictionary:
 	return {}
 
 
-## An empty list typed as what the packed array [param type] holds, for its elements to be fitted
-## against one by one, or null for any other type.
 static func packed_template(type: int) -> Variant:
 	if not GdhSerialisation.LIST_TYPES.has(type):
 		return null
@@ -604,8 +513,6 @@ static func packed_template(type: int) -> Variant:
 	return Array([], element, &"", null)
 
 
-## The class a method declares for argument [param index], or "" when it names none: an untyped
-## parameter, a Variant, or a type that is not an object.
 func parameter_class(object: Object, method: String, index: int) -> String:
 	for entry: Dictionary in methods_of(object):
 		if entry.get("name", "") != method:
@@ -618,12 +525,7 @@ func parameter_class(object: Object, method: String, index: int) -> String:
 	return ""
 
 
-## What the slot [param named] on [param holder] declares it holds, as {"type", "class", "script",
-## "declared"}, or TYPE_NIL. Asked rather than read off the value, since an object slot can be
-## empty.
 static func slot_declared(holder: Variant, named: String) -> Dictionary:
-	# A component holds one kind of value and no other: a vector's axis is a number, its integer
-	# form's an integer, a rectangle's size a vector of the same form.
 	if named in GdhSerialisation.components_of(holder):
 		var component: Variant = holder[named]
 		return { "type": typeof(component), "class": "", "script": null, "declared": {} }
@@ -663,8 +565,6 @@ static func _script_or_null(typed: Variant) -> Script:
 	return typed if typed is Script else null
 
 
-## The class a typed container names: its script's global name where it has one, since the engine
-## class of a script class is only what the script extends.
 static func _typed_class(script: Variant, engine_class: StringName) -> String:
 	if script is Script:
 		var typed: Script = script
@@ -673,9 +573,6 @@ static func _typed_class(script: Variant, engine_class: StringName) -> String:
 	return str(engine_class)
 
 
-## Whether [param object] is a [param declared]: an engine class, or a script class by its global
-## name along the script's inheritance. Against [param declared_script] itself when there is one,
-## since a script with no global name is named by the class it extends.
 static func is_a(object: Object, declared: String, declared_script: Script = null) -> bool:
 	if declared_script != null:
 		var own: Variant = object.get_script()
@@ -696,9 +593,6 @@ static func is_a(object: Object, declared: String, declared_script: Script = nul
 	return false
 
 
-## What became of [param node] once an input it was given has run: still in the tree, taken out of
-## it, or freed. Untyped, because a freed reference handed to a typed parameter is itself the engine
-## error this is here to avoid.
 static func afterwards(node: Variant) -> String:
 	if not is_instance_valid(node):
 		return "freed"
@@ -708,9 +602,6 @@ static func afterwards(node: Variant) -> String:
 	return "in_tree" if placed.is_inside_tree() else "removed"
 
 
-## What [param object] is, by its script class where it has one, and by its script's file where
-## that has no global name, since the engine class alone is what a refusal about the script has
-## just said it matched.
 static func class_of(object: Object) -> String:
 	var script: Variant = object.get_script()
 	if script is Script:
@@ -721,8 +612,6 @@ static func class_of(object: Object) -> String:
 	return object.get_class()
 
 
-## How a refusal names [param script]: its global name, or its file. A class declared inside another
-## script has neither, measured on 4.7.2, so it is called an inner class and no more.
 static func script_named(script: Script) -> String:
 	if not script.get_global_name().is_empty():
 		return str(script.get_global_name())
@@ -731,13 +620,10 @@ static func script_named(script: Script) -> String:
 	return "an inner class"
 
 
-## A value from the wire fitted to the type a property or parameter declares.
 func fitted(value: Variant, type: int) -> Variant:
 	return _shared.fitted(value, type)
 
 
-## An empty list or map typed the way argument [param index] of [param method] declares, or null
-## when that argument is not a typed container. What [method typed_like] builds against.
 func parameter_container(object: Object, method: String, index: int) -> Variant:
 	for entry: Dictionary in methods_of(object):
 		if entry.get("name", "") != method:
@@ -777,9 +663,6 @@ func parameter_container(object: Object, method: String, index: int) -> Variant:
 	return null
 
 
-## The type a container hint names, as `{"builtin", "class", "script"}`, or {} for a name this
-## cannot resolve. A built-in type by its name, an engine class, or a script class by its global
-## name, which a typed container holds as the class it extends and the script itself.
 static func _element_type(named: String) -> Dictionary:
 	for type: int in TYPE_MAX:
 		if type != TYPE_OBJECT and type_string(type) == named:
@@ -797,9 +680,6 @@ static func _element_type(named: String) -> Dictionary:
 	return {}
 
 
-## [param given] rebuilt as the typed list or map [param like] is, as {"value"} or {"message"}
-## naming the element that cannot fit. Each element is fitted alone and the result counted against
-## what went in.
 func typed_like(given: Variant, like: Variant, resolve: Callable) -> Dictionary:
 	if like is Array and given is Array:
 		var template: Array = like
@@ -870,8 +750,6 @@ func typed_like(given: Variant, like: Variant, resolve: Callable) -> Dictionary:
 	return { "value": given }
 
 
-## One element fitted to a container's element type, as {"value"} or {"message"}. An object element
-## given as a record goes to [param resolve] as a path would.
 func _element(
 	item: Variant, builtin: int, declared: String, script: Script, resolve: Callable
 ) -> Dictionary:
@@ -882,7 +760,6 @@ func _element(
 		if named.has("message"):
 			return { "message": str(named["message"]) + "." }
 		return { "value": named["object"] }
-	# Fitted alone, 4.5 into an Array[int] went in as 4, as a single value is refused for.
 	if cuts(item, builtin):
 		return {
 			"message":
@@ -896,8 +773,6 @@ func _element(
 		return { "message": "is too large to be sure of: %s." % rounded }
 	var fitted_item: Variant = fitted(item, builtin)
 	if not acceptable(fitted_item, builtin):
-		# The value as it was sent rather than its engine type: JSON numbers arrive as floats, so a
-		# 7 the caller wrote was named "float".
 		var wanted: String = type_string(builtin)
 		if builtin == TYPE_OBJECT:
 			wanted = declared if script == null else script_named(script)

@@ -1,7 +1,4 @@
 extends SceneTree
-## The editor addon's reload_script on a script held by a live instance: a reload that does not
-## compile leaves the copy usable and says so, and a path in another case reloads the copy on
-## disk. The instance is checked, not the member lists, which read as before a failed compile.
 
 const Checked = preload("checked.gd")
 const GdhClassTools = preload("res://addons/gdharness_editor/tools/class_tools.gd")
@@ -33,8 +30,6 @@ func _initialize() -> void:
 				% JSON.stringify(refused)
 			)
 		)
-	# Asked of the script first, because has_method still says yes on a copy the failed compile
-	# broke.
 	if not script.can_instantiate():
 		_fail("and the copy is usable, which a failed compile leaves it not")
 	elif held.call("ring") != 1:

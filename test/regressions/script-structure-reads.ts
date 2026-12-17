@@ -10,11 +10,6 @@ import { resolveGodotPath } from '../support/regression/scene-projects.js';
 import { ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * An annotation sharing a line with a declaration does not hide it: `@abstract class_name X` is one
- * line, and a new `var` or `signal` must not land above it. Driven through the engine, since the claim
- * is that Godot accepts the resulting file.
- */
 export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -35,14 +30,10 @@ export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<v
       join(project, 'shape.gd'),
       '@abstract class_name Shape\nextends RefCounted\n\n\nfunc area() -> float:\n\treturn 0.0\n',
     );
-    // A script whose whole header is the annotated declaration. Nothing else fixes the insertion point
-    // here, so a reader that cannot see through `@abstract` puts the new line at 0, above it.
     writeFileSync(
       join(project, 'marker.gd'),
       '@abstract class_name Marker\n\n\nfunc mark() -> void:\n\tpass\n',
     );
-    // A use of the class. The annotation shares the line with the `extends`, so unstripped it is not an
-    // `extends` line and the use gets the catch-all label. The two comments naming the class are not uses.
     writeFileSync(
       join(project, 'user.gd'),
       [
@@ -57,7 +48,6 @@ export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<v
         '',
       ].join('\n'),
     );
-    // For `after_ready`, which has to find one annotated function and stop at the next.
     writeFileSync(
       join(project, 'place.gd'),
       [
@@ -76,19 +66,14 @@ export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<v
         '',
       ].join('\n'),
     );
-    // A script that does not parse, its fault on line 5 until an addition above moves it.
     writeFileSync(
       join(project, 'stale.gd'),
       'extends Node\n\n\nfunc _ready() -> void:\n\tvar n: Resource = Node.new()\n\tprint(n)\n',
     );
-    // The same use written as a path, which is classified by a different line reading the same way.
     writeFileSync(
       join(project, 'by_path.gd'),
       '@tool extends "res://shape.gd"\n\n\nfunc use() -> void:\n\tpass\n',
     );
-    // The base on the declaration line, which GDScript allows. `Node2D` rather than a `RefCounted`
-    // descendant, since `RefCounted` is the fallback when no `extends` is found.
-    // Every other thing an annotation can sit in front of, such as `@abstract func`, in one script.
     writeFileSync(
       join(project, 'blade.gd'),
       [
@@ -108,8 +93,6 @@ export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<v
         '',
       ].join('\n'),
     );
-    // Each annotation on a line of its own above what it annotates, which GDScript allows as well.
-    // A group heading stands for itself and annotates nothing under it.
     writeFileSync(
       join(project, 'lined.gd'),
       [
@@ -174,8 +157,6 @@ export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<v
         'Node2D',
         `and the base on the same line is the base: ${JSON.stringify(oneLine)}`,
       );
-      // The whole list rather than a search through it: a reader that drops one declaration drops
-      // it silently, and a check that looks for the ones it expects cannot see what went missing.
       assert.deepEqual(
         asArray(get(oneLine, 'functions')).map((each) => get(each, 'name')),
         ['swing', 'parry'],
@@ -204,7 +185,6 @@ export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<v
           get(each, 'is_onready'),
         ]),
         [
-          // The hint whole: splitting on whitespace would cut it at the space inside its parentheses.
           ['ratio', true, 'range(0, 10)', false],
           ['body', false, '', true],
         ],
@@ -221,7 +201,6 @@ export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<v
         `the class is abstract by its own annotation, and @tool is none: ${JSON.stringify(tooled)}`,
       );
 
-      // An annotation alone on its line annotates the declaration under it: @export above a variable is an export.
       const lined = await call('script_info', {
         projectPath: project,
         op: 'structure',
@@ -257,8 +236,6 @@ export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<v
         JSON.stringify(lined),
       );
 
-      // The reverse walk reads the declaration itself, to find the uses that name the class rather
-      // than the path, so it has its own answer to what a declaration looks like.
       const used = await call('project_dependencies', {
         projectPath: project,
         direction: 'reverse',
@@ -269,7 +246,6 @@ export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<v
         'Shape',
         `the reverse walk knows what the script declares: ${JSON.stringify(used)}`,
       );
-      // The whole tally, since a use sent to the catch-all is wrong only by not being counted as the extends it is.
       assert.deepEqual(
         get(used, 'summary', 'by_kind'),
         { extends: 2, doc: 1, comment: 1 },
@@ -285,7 +261,6 @@ export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<v
         4,
         `while total still counts everything found, so neither number has to be derived: ${JSON.stringify(used)}`,
       );
-      // The extensions as project_search reads them: ".GD" searched no file and answered no use.
       const dotted = await call('project_dependencies', {
         projectPath: project,
         direction: 'reverse',
@@ -313,11 +288,8 @@ export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<v
           { type: 'add_signal', name: 'marked' },
         ],
       });
-      // Read back rather than trusted: an answer without `ok: false` is not proof that anything was written.
       assert.equal(get(written, 'success'), true, `both should be added: ${JSON.stringify(written)}`);
 
-      // Where they landed: above the class_name is a file that does not parse, and the answer says it wrote
-      // either way. The signal has its own insertion point.
       const after = readFileSync(join(project, 'marker.gd'), 'utf8').split('\n');
       const declaration = after.findIndex((line) => line.includes('class_name Marker'));
       const variable = after.findIndex((line) => line.includes('sides'));
@@ -334,8 +306,6 @@ export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<v
       });
       assert.equal(get(placed, 'success'), true, `the function should be added: ${JSON.stringify(placed)}`);
 
-      // The script is loaded once as it was and once as written. Only the second describes the file the
-      // answer names, since the first's errors would name a line the added signal has moved.
       const moved = await call('script_edit', {
         projectPath: project,
         op: 'modify',
@@ -368,7 +338,6 @@ export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<v
         `and one below, rather than two declarations touching: ${laidOut.join('\\n')}`,
       );
 
-      // And Godot agrees it is a script, which is the claim those line numbers stand for.
       const reread = await call('script_info', {
         projectPath: project,
         op: 'structure',
@@ -388,7 +357,6 @@ export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<v
         `and the signal is in it: ${JSON.stringify(reread)}`,
       );
 
-      // A class created is a class to whatever starts next, which reads the list and not the file.
       const created = await call('script_edit', {
         projectPath: project,
         op: 'create',
@@ -406,9 +374,6 @@ export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<v
         'res://made/listed.gd',
         'because the class list on disk now holds it',
       );
-      // A class declared on disk since the list was written: a script extending it, and an addition
-      // naming it, read against the old list as scripts that do not parse. The list is rebuilt
-      // first, and the answer names what it lacked.
       writeFileSync(join(project, 'made', 'based.gd'), 'class_name Based\nextends Node2D\n');
       const child = await call('script_edit', {
         projectPath: project,
@@ -434,8 +399,7 @@ export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<v
         [true, ['Kept']],
         JSON.stringify(naming),
       );
-      // A script naming its own class compiles only against a list holding it, which the engine
-      // writing it started without.
+      // A script naming its own class compiles only against a class list holding it.
       const selfish = (body: string): Promise<unknown> =>
         call('script_edit', {
           projectPath: project,
@@ -458,9 +422,7 @@ export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<v
         [false, undefined],
         `and one that is wrong besides still does not: ${JSON.stringify(broken)}`,
       );
-      // The engine hands back a script whose dependency does not compile as instantiable, raising
-      // only "Failed to compile depended scripts" at it, and on a second load in the same engine
-      // nothing at all, which is how modify loads a script.
+      // The engine hands back a script whose dependency fails to compile as instantiable, raising only "Failed to compile depended scripts", and nothing on a second load in the same engine.
       writeFileSync(
         join(project, 'made', 'cracked.gd'),
         'class_name Cracked\nextends Node2D\n\n\nfunc broken() -> void:\n\tnowhere()\n',
@@ -503,7 +465,6 @@ export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<v
         rmSync(join(project, 'made', `${made}.gd.uid`), { force: true });
       }
 
-      // An export hint can only mean an export, so given alone it still writes one.
       const hinted = await call('script_edit', {
         projectPath: project,
         op: 'modify',
@@ -551,7 +512,6 @@ export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<v
         /^Nothing was changed: modification 1 has an exportHint and isExport false, and a hint is written only on an export/,
       );
 
-      // A create onto a script that exists says how its lines are changed, and writes nothing.
       const marker = readFileSync(join(project, 'marker.gd'), 'utf8');
       const overwrite = await server.request(
         'tools/call',
@@ -568,7 +528,6 @@ export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<v
       );
       assert.equal(readFileSync(join(project, 'marker.gd'), 'utf8'), marker, 'the script is left as it was');
 
-      // isStatic writes static on a function and a variable, the variable below a static one there.
       writeFileSync(join(project, 'made', 'counts.gd'), 'extends RefCounted\n\nstatic var kept: int = 0\n');
       const statics = await call('script_edit', {
         projectPath: project,
@@ -611,8 +570,6 @@ export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<v
       rmSync(join(project, 'made', 'counts.gd'), { force: true });
       rmSync(join(project, 'made', 'counts.gd.uid'), { force: true });
 
-      // An enum goes after the signals and the enums there, before the constants, on one line, and
-      // a variable typed by it can come in the same call. A constant goes after a multi-line enum.
       writeFileSync(
         join(project, 'made', 'foe.gd'),
         'extends Node\n\nsignal died\n\nenum Mood {\n\tCALM,\n\tANGRY,\n}\n\nconst SPEED: float = 1.0\n',
@@ -668,8 +625,6 @@ export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<v
       rmSync(join(project, 'made', 'foe.gd'), { force: true });
       rmSync(join(project, 'made', 'foe.gd.uid'), { force: true });
 
-      // An export added below an open subgroup lands in it, and the answer and script_info name the
-      // group. exportGroup moves an export to the group named, "" being none.
       const grouped = join(project, 'made', 'loot.gd');
       writeFileSync(
         grouped,
@@ -743,7 +698,6 @@ export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<v
       rmSync(grouped, { force: true });
       rmSync(`${grouped}.uid`, { force: true });
 
-      // A file that is not GDScript is refused with what does write it.
       const shaderText = 'shader_type canvas_item;\n\nuniform vec4 tint : source_color;\n';
       writeFileSync(join(project, 'kept.gdshader'), shaderText);
       writeFileSync(join(project, 'notes.txt'), 'notes\n');
@@ -801,11 +755,6 @@ export async function testAnAnnotatedDeclarationIsStillADeclaration(): Promise<v
   }
 }
 
-/**
- * A structure read describes the script it read, in every shape a declaration comes in, on one engine
- * and project since the boot is slow. The lists are compared whole with each member paired to its
- * file: `shared` is declared twice and must appear twice, as the leaf's and as the base's.
- */
 export async function testAStructureReadDescribesTheScriptItRead(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -851,7 +800,6 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
         '',
       ].join('\n'),
     );
-    // Two levels, so the walk has to keep going after the first base rather than stopping at it.
     writeFileSync(
       join(project, 'middle.gd'),
       [
@@ -878,8 +826,6 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
         '',
       ].join('\n'),
     );
-    // For `is_virtual`: `_draw` is on `Node2D` rather than `Node`, so a lookup stopping at the wrong
-    // ancestor would find `_ready` and miss it.
     writeFileSync(
       join(project, 'virtuals.gd'),
       [
@@ -902,7 +848,6 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
         '\tpass',
         '',
         '',
-        // A rest parameter, where the dots are syntax rather than part of the name.
         'func collect(first: int, ...rest: Array) -> void:',
         '\tprint(first, rest)',
         '',
@@ -918,8 +863,6 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
         'const NAME := "Bag"',
         'const ORIGIN := Vector2(1, 2)',
         'const SIDE := Vector2(1, 2).x',
-        // Ends in the constructor's bracket and is not one constructor: the bracket closing the
-        // first ( is not the last character, and the value is a float.
         'const ALONG := Vector2(1, 2).dot(Vector2(3, 4))',
         'const MASK := 0xFF',
         'const TYPED: int = 3',
@@ -934,7 +877,6 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
         '',
       ].join('\n'),
     );
-    // Commas that are not separators, and a bracket that is not the end of the signature.
     writeFileSync(
       join(project, 'defaults.gd'),
       [
@@ -951,18 +893,13 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
         '\tprint(at, tint, name, by)',
         '',
         '',
-        // A body on the declaration's own line, with a bracket and a colon of its own, which a trailing-comment
-        // case cannot tell from the signature's.
         'func noted(a: int) -> void: print(a, ")")',
         '',
         '',
-        // A comma inside a typed collection, which is not a separator either.
         'func from_dict(saved: Dictionary, roster: Dictionary[String, int]) -> bool:',
         '\treturn saved.size() + roster.size() > 0',
         '',
         '',
-        // Wrapped, as `gdformat` does past the line length: read a line at a time it would miss the parameters
-        // and return type.
         'func spread(',
         '\tfirst: int,',
         '\tsecond: String = "x",',
@@ -970,8 +907,6 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
         '\treturn first > 0 and second != ""',
         '',
         '',
-        // All at once: an annotation on a wrapped declaration's first line, a comma in a typed collection and a
-        // rest parameter, with the return type on the closing line. No case above combines them.
         '@abstract func later(',
         '\tonly: Dictionary[String, int],',
         '\t...rest: Array,',
@@ -979,7 +914,6 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
         '',
       ].join('\n'),
     );
-    // A wrapped enum, the other half of the same fault.
     writeFileSync(
       join(project, 'wrapped.gd'),
       [
@@ -990,23 +924,18 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
         '\tSLOW,',
         '}',
         '',
-        // The brace opens before the comment and closes on a later line, which separates the comment stripper
-        // from its neighbours: it counts no brackets, since a `#` starts a comment anywhere.
         'var table := {  # keyed by name',
         '\t"a": 1,',
         '\t"b": 2,',
         '}',
-        // No value and an empty string, which a default read as text told apart only by its quotes.
         '@export var tint: Color',
         'var label: String = ""',
-        // A setter opens with the colon that ends the line, after the value and with none.
         'var mode: Mode = Mode.FAST:',
         '\tset(value):',
         '\t\tmode = value',
         'var count: int:',
         '\tget:',
         '\t\treturn 2',
-        // A value running on: the declarations after it are still read.
         '@export_multiline var note: String = """first',
         'second # not a comment"""',
         'var after: int = 3',
@@ -1017,14 +946,10 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
         'func greet(who: String, times: int = 1) -> void:',
         '\tprint(who, times)',
         '',
-        // Numbered on from each whole number given, in any of its spellings, and not from one the
-        // file gives as an expression.
         'enum Grade { POOR, FAIR = 0x3, FINE, ODD = Mode.SLOW * 2, LATER, LOW = -1, NEXT, BIG = 1_000, BITS = 0b11 }',
         '',
       ].join('\n'),
     );
-    // A file mid-edit, as an agent is likely to ask about. Joining lines until the brackets balance must
-    // stop at declarations: an unclosed `print(` in a body would swallow `after`.
     writeFileSync(
       join(project, 'broken.gd'),
       [
@@ -1042,9 +967,6 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
         '',
       ].join('\n'),
     );
-    // What a member is: a declaration at the left margin, outside every string. A base named by a
-    // path relative to the script, which only resolves against the script's own directory, and a
-    // Node2D at the top of it, so `_draw` is virtual only when the relative path was followed.
     mkdirSync(join(project, 'sub'));
     writeFileSync(
       join(project, 'sub', 'sub_base.gd'),
@@ -1055,7 +977,6 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
       [
         'extends "sub_base.gd"',
         '',
-        // Closed on the line it opens on, then a declaration: toggling on any triple quote would lose it.
         'const HELP: String = """Usage: one line"""',
         'const AFTER: int = 2',
         '',
@@ -1068,8 +989,6 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
         '\tprint(local_speed + LOCAL_K)',
         '\tvar doc: String = """',
         'var not_a_member: int = 3',
-        // A hash inside the string before the quotes that close it. A comment reading of the line
-        // would cut it off and leave the string open to the end of the file.
         'text with a hash # before the close"""',
         '\tprint(doc)',
         '',
@@ -1090,11 +1009,9 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
         '\t\tvar deep_held: int = 2',
         '',
         '',
-        // Back at the margin after the inner class, so its body has to end where this begins.
         'static var made: int = 0',
         '',
         '',
-        // A Resource's virtual, which on the script's own Node2D base is an ordinary method.
         'class Headed extends Resource:',
         '\tvar speed: float = 1.0',
         '',
@@ -1112,7 +1029,6 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
           await server.request('tools/call', { name, arguments: args }, ENGINE_CALL_TIMEOUT_MS),
         );
 
-      // The chain is resolved through the project's class list, so it has to exist before the read.
       const scanned = await call('project_import', { projectPath: project, op: 'refresh_classes' });
       assert.equal(get(scanned, 'classes'), 3, `all three declare a class: ${JSON.stringify(scanned)}`);
 
@@ -1155,7 +1071,6 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
           ['shared', null],
           ['middle_method', 'res://middle.gd'],
           ['base_method', 'res://base.gd'],
-          // Overridden, so declared at two lines and listed at both.
           ['shared', 'res://base.gd'],
         ],
         `every function, each said to come from where it does: ${JSON.stringify(all)}`,
@@ -1178,8 +1093,6 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
         [['BASE_MAX', 'res://base.gd']],
         `and the constants: ${JSON.stringify(all)}`,
       );
-      // A subclass reaches its bases' enums and inner classes by their bare names, as it does
-      // their constants.
       assert.deepEqual(
         named(all, 'enums'),
         [['BaseKind', 'res://base.gd']],
@@ -1191,9 +1104,6 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
         `and the inner classes: ${JSON.stringify(all)}`,
       );
 
-      // Asked of the engine rather than guessed from the name. The whole table, because the claim
-      // is about which functions are virtual and which are not, and reading only the two that are
-      // passes on an answer that calls everything virtual.
       const engineCalls = await call('script_info', {
         projectPath: project,
         op: 'structure',
@@ -1203,9 +1113,7 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
         asArray(get(engineCalls, 'functions')).map((each) => [get(each, 'name'), get(each, 'is_virtual')]),
         [
           ['_ready', true],
-          // On `Node2D`, not on `Node`, so the whole chain to the native class has to be walked.
           ['_draw', true],
-          // Private by convention, so not virtual.
           ['_compute_damage', false],
           ['visible_helper', false],
           ['collect', false],
@@ -1216,14 +1124,11 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
         get(asArray(get(engineCalls, 'functions'))[4], 'params'),
         [
           { name: 'first', type: 'int', default: null, is_rest: false },
-          // The dots are the syntax, so a caller building a call site gets a name it can use.
           { name: 'rest', type: 'Array', default: null, is_rest: true },
         ],
         `a rest parameter is named without its dots and says it is one: ${JSON.stringify(engineCalls)}`,
       );
 
-      // A comma inside a default value is the same character as the one between parameters. The whole table,
-      // since the fault adds entries and a check naming the expected three passes with five extra.
       const bracketed = await call('script_info', {
         projectPath: project,
         op: 'structure',
@@ -1242,26 +1147,20 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
             [
               ['at', 'Vector2', 'Vector2(1, 2)'],
               ['tint', 'Color', 'Color(1, 0, 0, 1)'],
-              // The comma here is inside the string, so it separates nothing.
               ['name', 'String', '"a,b"'],
-              // A default of null written out is the text "null", apart from none written at all.
               ['by', 'Node', 'null'],
             ],
           ],
-          // The last bracket and colon on this line belong to the body, not the signature: read to the end of
-          // the line they would swallow `int) -> void`.
           ['noted', 'void', [['a', 'int', null]]],
           [
             'from_dict',
             'bool',
             [
               ['saved', 'Dictionary', null],
-              // The comma is inside the type's own brackets, so it separates nothing.
               ['roster', 'Dictionary[String, int]', null],
             ],
           ],
           [
-            // Wrapped across four lines, and the `-> bool` is on the last of them.
             'spread',
             'bool',
             [
@@ -1280,8 +1179,6 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
         ],
         `every parameter list ends where the signature does: ${JSON.stringify(bracketed)}`,
       );
-      // The annotation is on the first line of a declaration that runs to the fourth, so whether it
-      // is seen at all depends on the joining happening before the annotations are read.
       const combined = asArray(get(bracketed, 'functions')).at(-1);
       assert.equal(
         get(combined, 'name'),
@@ -1311,7 +1208,6 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
           get(each, 'numbers'),
           get(each, 'line'),
         ]),
-        // The line is where the declaration starts, not where its closing brace is.
         [
           ['Mode', ['FAST', 'SLOW'], { FAST: 0, SLOW: 1 }, 3],
           [
@@ -1364,8 +1260,6 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
       });
       assert.deepEqual(
         asArray(get(halfWritten, 'functions')).map((each) => get(each, 'name')),
-        // Both of them: the one holding the unclosed bracket and the one below it. The second is
-        // the whole point, since joining to the end of the file leaves the first exactly as it is.
         ['half_written', 'after'],
         `an unclosed bracket in a body costs nothing below it: ${JSON.stringify(halfWritten)}`,
       );
@@ -1379,8 +1273,6 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
           get(each, 'name'),
           asArray(get(each, 'params')).map((p) => [get(p, 'name'), get(p, 'type')]),
         ]),
-        // A signal's parameters are written like a function's, and the comma inside the type is
-        // not a separator either.
         [['changed', [['d', 'Dictionary[String, int]']]]],
         `and a signal's list is read the same way: ${JSON.stringify(bracketed)}`,
       );
@@ -1391,13 +1283,10 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
       );
       assert.deepEqual(
         asArray(get(bracketed, 'constants')).map((each) => [get(each, 'name'), get(each, 'value')]),
-        // The `#` inside the string is not a comment, and the one after it is.
         [['LABEL', '"hash # inside"']],
         `nor of a constant, and a hash inside a string is not a comment: ${JSON.stringify(bracketed)}`,
       );
 
-      // The type GDScript takes from a value is answered and marked inferred: a constant always has
-      // its value's, a variable only with :=. One only the analyser knows is left empty, not guessed.
       const inferred = await call('script_info', {
         projectPath: project,
         op: 'structure',
@@ -1427,8 +1316,6 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
         JSON.stringify(inferred),
       );
 
-      // A native base declares nothing in a file, so the walk has nothing to do and says so with an
-      // empty chain rather than by refusing the call.
       const atTheTop = await call('script_info', {
         projectPath: project,
         op: 'structure',
@@ -1480,15 +1367,12 @@ export async function testAStructureReadDescribesTheScriptItRead(): Promise<void
         },
         `a member is a declaration at the margin, outside every string: ${JSON.stringify(scoped)}`,
       );
-      // An inner class is answered with its own members, in the fields the script's are in, and its
-      // body ends at the first line back at the margin.
       const shaped = (entry: unknown): unknown => ({
         name: get(entry, 'name'),
         line: get(entry, 'line'),
         extends: get(entry, 'extends'),
         signals: asArray(get(entry, 'signals')).map((each) => [get(each, 'name'), get(each, 'line')]),
         variables: asArray(get(entry, 'variables')).map((each) => [get(each, 'name'), get(each, 'line')]),
-        // Virtual against the inner class's own base, which the script's is not.
         functions: asArray(get(entry, 'functions')).map((each) => [
           get(each, 'name'),
           get(each, 'line'),

@@ -1,5 +1,3 @@
-/** Stopping the project's game and saying what ended with it. */
-
 import type { ToolResponse } from '../answer-json.js';
 import { GameLog } from '../game-log.js';
 import type { EndedThrough, GodotProcess } from '../godot-process.js';
@@ -44,10 +42,6 @@ interface StopVerdict {
   readonly withChildren: boolean;
 }
 
-/**
- * `stopped` is false when nothing was signalled or the target is still running after the wait, and the run then gets no
- * `endedPid` or `clean`: callers read those as the game being gone, and a note beside `stopped: true` goes unread.
- */
 export function stopVerdict(stop: {
   readonly wasRunning: boolean;
   readonly ending: Ending;
@@ -160,7 +154,6 @@ interface ChildrenEnded {
   readonly unknown: false | 'platform' | 'no process';
 }
 
-/** A game gone before the signal reached it is ended all the same: it was listed while the run lived and is gone now, not a worker left. */
 function endChildrenAmong(started: StartedByTheRun): ChildrenEnded {
   if (started.unknown !== false) {
     return { ended: [], left: [], unknown: started.unknown };
@@ -169,7 +162,7 @@ function endChildrenAmong(started: StartedByTheRun): ChildrenEnded {
     try {
       process.kill(game.pid);
     } catch {
-      // Gone between the listing and the signal, with the run.
+      // Gone with the run.
     }
   }
   return { ended: started.games, left: [...started.others], unknown: false };
@@ -184,7 +177,6 @@ function aboutTheChildren(ended: ChildrenEnded | null, throughEditor: boolean): 
       : `Anything that game started for itself, with OS.create_process or otherwise, is a separate process this stop did not signal. ${reaches}`;
   }
   if (ended.unknown === 'platform') {
-    // Why, as well as that: a listing killed at its budget on a loaded machine is worth asking for again.
     const why = whyTheProcessTreeFailed();
     return `andChildren was asked for and this platform would not list what the game had started, so nothing else was ended.${why === undefined ? '' : ` The listing failed: ${why}.`}`;
   }
@@ -227,7 +219,6 @@ function aboutTheChildrenEnded(ended: ChildrenEnded): string {
   return `${endedToo}${leftToo}`;
 }
 
-/** A process under the run that is not a game of this project is left and named, since a pid is not a licence to signal. */
 function childrenFields(ended: ChildrenEnded | null): Record<string, unknown> {
   if (ended === null) {
     return {};
@@ -244,8 +235,6 @@ function childrenFields(ended: ChildrenEnded | null): Record<string, unknown> {
 }
 
 export async function handleStopProject(server: GodotServer, args: OperationParams): Promise<ToolResponse> {
-  // Before anything is picked to end. A reconnect leaves the editor-played run unrecorded, and adopting the last
-  // spawned run would offer a pid nobody asked about for killing.
   await pickUpWhatTheEditorIsPlaying(server, readNonEmptyString(args, 'projectPath'));
   const picked = await currentRun(server, runCallOf(args));
   const askedPid = readNumber(args, 'pid');
@@ -267,11 +256,8 @@ export async function handleStopProject(server: GodotServer, args: OperationPara
   drainEditorOutput(server, stopped);
   drainTranscript(stopped);
   const wasRunning = await runStillGoing(server, stopped);
-  // Read now, since the sweep it may take is of the announcements and the game's is about to go.
   const announcedPid = announcedPidOf(server, stopped) ?? null;
   const endedPid = stopped.pid ?? announcedPid;
-  // Listed before the run is ended, since POSIX hands the children to init when the parent goes. Which are games is
-  // read now too, since a sweep after the stop reads a worker that went down with its parent as never one.
   const children =
     readBoolean(args, 'andChildren') === true && wasRunning ? await whatTheRunStarted(server, stopped) : null;
   server.logDebug('Stopping the running game');
@@ -283,12 +269,8 @@ export async function handleStopProject(server: GodotServer, args: OperationPara
     readBoolean(args, 'graceful') !== false,
   );
   const refused = ending === 'refused' || ending === 'unreached';
-  // Another process than before the stop when the game restarted itself as it closed.
   const endedIn = stopped.throughEditor ? endedPid : (stopped.pid ?? endedPid);
   const ended = childrenEnded(children, refused);
-  // The announcement goes with the game here, not on the next sweep, since a pid the OS hands out again would read as the
-  // game still starting. By both numbers, since under the Windows console build the run holds the wrapper and the
-  // announcement is the engine's, its child.
   if (wasRunning && !refused) {
     await dropTheAnnouncementsOf([endedPid, endedIn, announcedPid]);
   }
@@ -324,17 +306,12 @@ function stopAnswer(
   return server.jsonTextResponse({
     stopped: verdict.stopped,
     through: stopped.throughEditor ? 'editor' : 'gdharness',
-    // How this stop ended it, in the answer, since the run's log is where nobody looked.
     endedThrough: wasRunning ? stopped.endedThrough : undefined,
     notClosedBecause: wasRunning ? stopped.notClosedBecause : undefined,
-    // One run is one process: a bench fanning out workers had the printing process ended and the rest left writing,
-    // so a stop that names the process it ended can be compared against what the game started.
     endedPid: verdict.endedPid,
     notSignalled: verdict.notSignalled,
     stillGoing: verdict.stillGoing,
     ...childrenFields(ended),
-    // A played run picked up after a reconnect and gone since has no exit code and is over all the same. Read before the
-    // stop, since the kill's exit lands while this answer is built.
     exitedBeforeStop: !wasRunning,
     exitCode: stopped.exitCode,
     exitSignal: stopped.exitSignal ?? undefined,
@@ -369,10 +346,6 @@ function whyTheStopDidNotEnd(stopped: GodotProcess): {
   };
 }
 
-/**
- * For runs nothing names, such as one a server before a reconnect left no note for. Otherwise the only way to end one was
- * runtime_invoke, which a game held at a breakpoint or hung does not answer.
- */
 async function stopAnnouncedGame(
   server: GodotServer,
   pid: number,
@@ -449,7 +422,6 @@ function announcedGameStopAnswer(
     through: 'gdharness',
     endedPid: gone ? pid : undefined,
     stillGoing: gone ? undefined : pid,
-    // By number when it would not close: no keeper holds a game no server here started.
     ...(closed ? { endedThrough: 'close' } : landed ? { endedThrough: 'signal' } : {}),
     ...(notClosedBecause === undefined || notClosedBecause === null ? {} : { notClosedBecause }),
     ...childrenFields(ended),
@@ -476,7 +448,6 @@ function whatBecameOfAStoppedGame(
     : `pid ${pid} had already gone when it was signalled: ${held}`;
 }
 
-/** The game's own number is the only process there is here. */
 function runOfAnAnnouncedGame(
   pid: number,
   projectPath: string,
@@ -503,16 +474,10 @@ function signalAnAnnouncedGame(pid: number): boolean {
     process.kill(pid);
     return true;
   } catch {
-    // Gone between being judged and being signalled.
     return false;
   }
 }
 
-/**
- * A game is announced as one of the project, or has the project's engine run with `--path` on it, for benches whose
- * workers announce nothing. To any depth, since under the Windows console wrapper a worker is the grandchild.
- * An unlistable platform or a run with no process is said, not read as nothing started.
- */
 async function whatTheRunStarted(server: GodotServer, run: GodotProcess): Promise<StartedByTheRun> {
   const tree = await processTree();
   if (tree === undefined) {
@@ -532,7 +497,6 @@ async function whatTheRunStarted(server: GodotServer, run: GodotProcess): Promis
   if (roots.length === 0) {
     return { unknown: 'no process' };
   }
-  // Either can have ended by now, and both began after the run was asked for.
   const under = new Set(roots.flatMap((root) => descendantsIn(tree, root, beganBy(run))));
   for (const root of roots) {
     under.delete(root);
@@ -545,7 +509,6 @@ async function whatTheRunStarted(server: GodotServer, run: GodotProcess): Promis
       found.push({ pid, how: 'announced', identifiedBy: 'announced as a game of this project' });
       continue;
     }
-    // A worker is started with the game's own executable, and a wrapper's name differs from it.
     const engines = [...roots, ...roots.flatMap((root) => ancestorsIn(tree, pid, root))];
     const read = theProjectsEngine(run, tree, pid, engines);
     if (read !== null) {

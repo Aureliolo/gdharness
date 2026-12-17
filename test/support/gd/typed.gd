@@ -1,7 +1,4 @@
 extends SceneTree
-## Every shipped script and fixture the runner copied to res://fixtures, parsed under the
-## project's warning settings, where an untyped declaration is an error. A script that will not
-## parse prints to stderr, which the runner reads.
 
 var failures: Array[String] = []
 

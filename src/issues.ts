@@ -1,9 +1,3 @@
-/**
- * What this project says when the thing to do is tell its maintainer: a defect (a failure nobody modelled, since every other
- * failure is a refusal naming what to do) or a gap (a tool that should exist). Nothing is sent from here: both produce text and a link,
- * and a person opens the issue after reading it, since a machine report would put scene names and paths in a public tracker.
- */
-
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -17,10 +11,6 @@ const NEW_ISSUE = 'https://github.com/Aureliolo/gdharness/issues/new';
 
 export const ENHANCEMENT_URL = `${NEW_ISSUE}?template=feature_request.md`;
 
-/**
- * The block an answer carries when it is time to ask about the missing tool. JSON like every other block an answer can
- * grow, and it says why it is there, since on a plain successful read it was taken for something that read had caused.
- */
 export function feedbackNotice(every: number): string {
   return JSON.stringify(
     {
@@ -44,15 +34,10 @@ function runtime(): string {
   return currentRunner() === 'bunx' ? `bun ${process.versions.bun}` : `node ${process.versions.node}`;
 }
 
-/**
- * A short, stable id for the same defect seen twice, so what differs between machines (paths, numbers, casing) comes
- * out first. A dedupe aid in a title, which is why eight characters is enough and uniqueness is not relied on.
- */
 export function defectSignature(where: string, message: string): string {
   const normalised = `${where}\n${message}`
     .toLowerCase()
     .replaceAll('\\', '/')
-    // A folder may hold a space ("Ana Maria"), so only the last segment ends at one.
     .replaceAll(/(?:[a-z]:)?(?:\/+[\w.-]+(?: +[\w.-]+)*(?=\/))+\/+[\w.-]+/gu, '<path>')
     .replaceAll(/\d+/gu, '0');
   return createHash('sha256').update(normalised).digest('hex').slice(0, 8);
@@ -62,11 +47,6 @@ const PATH_START = /[A-Za-z]:[\\/]|(?<=^|[\s'"(=])\//gu;
 
 const PATH_REACH = 1024;
 
-/**
- * [param message] with each absolute path's folders up to its project written as `<project>`, and the home folder as `~`,
- * since a public report only needs the files. A folder name may hold a space, so each place a folder could end is tried,
- * longest first, and the project folder itself counts.
- */
 export function withoutMachinePaths(message: string, home = homedir()): string {
   let out = '';
   let from = 0;
@@ -93,7 +73,6 @@ function startsWithFolder(text: string, at: number, folder: string): boolean {
   return alike(text.slice(at, end)) === alike(folder) && !/[\w-]/u.test(text.charAt(end));
 }
 
-/** Where the folder holding a `project.godot` ends, for the path starting at [param start], or null. The deepest project wins. */
 function projectEndFrom(text: string, start: number, prefix: number): number | null {
   const reach = Math.min(start + PATH_REACH, text.length);
   const stop = text.slice(start, reach).search(/['"`\r\n]/u);
@@ -159,10 +138,6 @@ function filledTemplate(where: string, message: string, signature: string, godot
   ].join('\n');
 }
 
-/**
- * How many times each unmodelled failure has been answered with, keyed by the signature the report prints. Whether it
- * comes back tells a lock that cleared from a state that answers the same way for ever, and needs something that outlives a call.
- */
 export class DefectsSeen {
   private readonly counts = new Map<string, number>();
 
@@ -176,10 +151,6 @@ export class DefectsSeen {
 
 const NO_ROOM = new Set(['ENOSPC', 'EDQUOT']);
 
-/**
- * What a failed call says when the disk it wrote to had no room left, or null. A full disk is the machine's state with a
- * known fix, so it is not reported as a defect.
- */
 function noRoomLeft(error: unknown): string | null {
   if (!NO_ROOM.has(errorCode(error) ?? '')) {
     return null;
@@ -192,15 +163,9 @@ function noRoomLeft(error: unknown): string | null {
 
 interface DefectContext {
   readonly godotVersion?: string | undefined;
-  /** How many times this process has answered with this signature. Zero is the only state where a retry is worth a turn. */
   readonly seenBefore?: number | undefined;
 }
 
-/**
- * The whole of what a failed call says about itself, written for an agent, so what it says about retrying decides turns
- * either way. A failure that reaches here may be a rare event (an editor-held file, a dropped socket) and not a state, so the same
- * failure twice in one process says it is a state, and the first time says one retry settles which. The decision is not the agent's.
- */
 export function defectReport(where: string, error: unknown, context: DefectContext = {}): string {
   const full = noRoomLeft(error);
   if (full !== null) {

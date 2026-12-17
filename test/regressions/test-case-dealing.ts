@@ -26,11 +26,6 @@ import { ServerProcess } from '../support/server.js';
 import { leftInSlots } from '../support/slots.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * A project with no extension list, as a fresh clone has, is given one naming every manifest the
- * editor's scan would find, so the import that follows loads the extensions. One with a list keeps
- * it.
- */
 export function testAFreshCloneHasItsExtensionsListed(): void {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-extensions-'));
   try {
@@ -97,11 +92,6 @@ export function testASourceHashSurvivesTheProcessThatTookIt(): void {
   }
 }
 
-/**
- * A test run imports first what setup left unimported: setup writes the class cache without an
- * import, so extension classes fail to compile. A cache missing a declared class, or listing it at
- * another path, fails the same way. Each is put alone, then all three current.
- */
 export function testATestRunImportsWhatSetupLeftUnimported(): void {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-import-needed-'));
   const cacheOf = (classes: Record<string, string>): string =>
@@ -173,11 +163,6 @@ export function testATestRunImportsWhatSetupLeftUnimported(): void {
   }
 }
 
-/**
- * A parameterised case too slow for one engine is dealt out by its rows, and each row runs once.
- * Times are set by hand since six rows of nothing are too quick to deal. A row added after they were
- * taken runs in the engine holding the last. GDHARNESS_TOGETHER suites are never dealt out.
- */
 export function testAParameterisedCaseIsDealtByItsRows(): void {
   const godotPath = resolveGodotPath();
   const gdunit = process.env['GDUNIT4_PATH'];
@@ -219,7 +204,6 @@ export function testAParameterisedCaseIsDealtByItsRows(): void {
     assert.equal(first.status, 0, first.said);
     assert.equal(rowsTimed(), 6, `each row is timed on its own: ${readFileSync(timesFile, 'utf8')}`);
 
-    // Which engine ran each row, by the process each printed.
     const ranIn = (said: string): Map<number, number[]> => {
       const ran = new Map<number, number[]>();
       for (const [, row, pid] of said.matchAll(/^ROW (\d+) IN (\d+)\s*$/gm)) {
@@ -235,8 +219,6 @@ export function testAParameterisedCaseIsDealtByItsRows(): void {
       },
     });
     const slowed = (rows: number): string => JSON.stringify(slowedTimes(rows));
-    // Read off the dealt runs, since a run whose only suite is kept whole uses one engine anyway and
-    // never says what memory held it to.
     let heldByMemory = false;
     for (const [rows, what] of [
       [6, 'the rows the times know'],
@@ -252,8 +234,6 @@ export function testAParameterisedCaseIsDealtByItsRows(): void {
         Array.from({ length: rows }, (_, row) => [row, 1]),
         `${what}: every row once: ${run.said}`,
       );
-      // Two engines need about seven gigabytes free, which the macOS runner does not have. There the
-      // run is handed out a share at a time, so how many engines the rows met is the shares' to say.
       if (/^Memory had room for /m.test(run.said)) {
         console.log(`row dealing: held by memory, so the rows ran in shares (${what})`);
         heldByMemory = true;
@@ -273,8 +253,6 @@ export function testAParameterisedCaseIsDealtByItsRows(): void {
       assert.equal(rowsTimed(), rows, `${what}: and every row is timed afterwards`);
     }
 
-    // Held to one processor, the run's one engine takes the suite whole, which it would have dealt
-    // over the two asked for, and says it was held: the deal it compares with is cut for two.
     writeTree(project, { 'tests/matrix_test.gd': matrix(6) });
     writeFileSync(timesFile, slowed(6));
     const cored = test('--engines', '2', '--cores', '1');
@@ -285,8 +263,6 @@ export function testAParameterisedCaseIsDealtByItsRows(): void {
       cored.said,
     );
 
-    // The same suite and the same times, declaring its cases belong together: one engine runs every
-    // row, and nothing is dealt out, so work the rows share is done once.
     writeTree(project, { 'tests/matrix_test.gd': matrix(6, true) });
     writeFileSync(timesFile, slowed(6));
     const kept = test('--engines', '2', '--print-output');
@@ -301,7 +277,6 @@ export function testAParameterisedCaseIsDealtByItsRows(): void {
       `a suite kept together runs every row once, in one engine: ${kept.said}`,
     );
     assert.doesNotMatch(kept.said, /^Dealt out (row by row|case by case)/m, kept.said);
-    // With memory for one engine, as on the macOS runner, there is no deal to keep it out of.
     if (!heldByMemory) {
       assert.match(
         kept.said,
@@ -310,9 +285,6 @@ export function testAParameterisedCaseIsDealtByItsRows(): void {
       );
     }
 
-    // Saying nothing, beside two suites that make an engine's share of the run larger than its 31 s:
-    // dealt whole, since the others balance it, and split it would set up once an engine. Split, its
-    // rows would go to both engines, one at a time after the 20 s each of the others.
     const other = 'extends GdUnitTestSuite\n\n\nfunc test_other() -> void:\n\tpass\n';
     writeTree(project, {
       'tests/matrix_test.gd': matrix(6),
@@ -338,7 +310,6 @@ export function testAParameterisedCaseIsDealtByItsRows(): void {
       [Array.from({ length: 6 }, (_, row) => [row, 1]), 1],
       `a suite within an engine's share runs every row once, in one engine: ${shared.said}`,
     );
-    // Two engines, so the rows met in one by the deal.
     assert.match(shared.said, /^4 test functions in 3 suites over 2 engines\.$/m, shared.said);
     assert.doesNotMatch(shared.said, /^(Dealt out|Kept whole)/m, shared.said);
     assert.deepEqual(leftInSlots(slots), [], 'every slot given back');
@@ -347,11 +318,6 @@ export function testAParameterisedCaseIsDealtByItsRows(): void {
   }
 }
 
-/**
- * A case a suite inherits is left out of that suite alone, since gdUnit4 matches a leave-out against
- * the script declaring the case. project_test counts inherited cases, runs an inherited parameterised
- * case with the suites inheriting it, and can be asked for one.
- */
 export async function testAnInheritedCaseIsLeftOutOfItsOwnSuiteOnly(): Promise<void> {
   const godotPath = resolveGodotPath();
   const gdunit = process.env['GDUNIT4_PATH'];
@@ -406,7 +372,6 @@ export async function testAnInheritedCaseIsLeftOutOfItsOwnSuiteOnly(): Promise<v
     });
     cpSync(gdunit, join(project, 'addons', 'gdUnit4'), { recursive: true });
     const test = dealingTestCommand(project, slots, { ...process.env, GODOT_PATH: godotPath });
-    // Every case of every suite, a parameterised one a row, each as the suite running it says.
     const inherited = ['test_base_a', 'test_base_b', 'test_base_rows/1', 'test_base_rows/2', 'test_shell_a'];
     const expected = [
       ...[...inherited, 'test_own_a', 'test_own_b', 'test_own_c'].map((name) => `${shell}:${name}`),
@@ -420,7 +385,6 @@ export async function testAnInheritedCaseIsLeftOutOfItsOwnSuiteOnly(): Promise<v
     assert.equal(first.status, 0, first.said);
     assert.deepEqual(ranOf(first.said), expected, `one engine runs every case once: ${first.said}`);
 
-    // The shell suite slow enough to be dealt out case by case, and the rest quick enough to go whole.
     const timesFile = join(project, '.godot', 'gdharness', 'suite-times.json');
     const times = timesWritten(timesFile);
     writeFileSync(
@@ -455,8 +419,6 @@ export async function testAnInheritedCaseIsLeftOutOfItsOwnSuiteOnly(): Promise<v
       /^Dealt out case by case, since it took more than an engine's share of this run \(\d+ s\) last time: res:\/\/tests\/shell_test\.gd\.$/m,
       split.said,
     );
-    // Two engines need about seven gigabytes free, which the macOS runner does not have, and there
-    // the run is handed out a share at a time, so how many engines the cases met is the shares' to say.
     if (/^Memory had room for /m.test(split.said)) {
       console.log('inherited cases: held by memory, so the shell suite ran in shares');
     } else {
@@ -468,8 +430,6 @@ export async function testAnInheritedCaseIsLeftOutOfItsOwnSuiteOnly(): Promise<v
       assert.equal(pids.size, 2, `the shell suite's cases ran over both engines: ${split.said}`);
     }
 
-    // project_test reads a suite's cases as the run does: one inheriting all of them is a suite,
-    // and an inherited case can be asked for by name.
     await server.initialize('regression-test');
     const call = async (args: Record<string, unknown>): Promise<unknown> => {
       const response = await server.request(
@@ -480,7 +440,6 @@ export async function testAnInheritedCaseIsLeftOutOfItsOwnSuiteOnly(): Promise<v
       const content = asArray(get(response, 'result', 'content')).map((block) => String(get(block, 'text')));
       return JSON.parse(content.find((part) => part.trimStart().startsWith('{')) ?? '{}') as unknown;
     };
-    // Counted from gdUnit4's report, which filed an inherited case under its base and so left it out.
     const whole = await call({ path: shell });
     assert.equal(get(whole, 'passed'), true, JSON.stringify(whole));
     assert.equal(get(whole, 'tests'), 8, `every case the suite runs is counted: ${JSON.stringify(whole)}`);
@@ -501,10 +460,6 @@ export async function testAnInheritedCaseIsLeftOutOfItsOwnSuiteOnly(): Promise<v
   }
 }
 
-/**
- * The orphan nodes a case or a suite's hooks leave are named with the case, and the suite is not
- * recorded as passed. gdUnit4 names orphans only where a case calls collect_orphan_node_details().
- */
 export async function testAnOrphanIsNamedWithTheCaseThatLeftIt(): Promise<void> {
   const godotPath = resolveGodotPath();
   const gdunit = process.env['GDUNIT4_PATH'];
@@ -591,8 +546,6 @@ export async function testAnOrphanIsNamedWithTheCaseThatLeftIt(): Promise<void> 
       said,
     );
     assert.doesNotMatch(said, /exited 101/, `the code says nothing the lines do not: ${said}`);
-    // The leaking suite is not one that passed, and the clean one beside it is when it had its own
-    // engine. With room for one engine both run together and the leak is named to no suite.
     const passed = asObject(
       JSON.parse(readFileSync(join(project, '.godot', 'gdharness', 'suite-passed.json'), 'utf8')),
       'suite-passed.json',
@@ -638,10 +591,6 @@ export async function testAnOrphanIsNamedWithTheCaseThatLeftIt(): Promise<void> 
   }
 }
 
-/**
- * Each case begins on an engine frame after the one the case before it ended on, rows included.
- * gdUnit4 ends a case with a deferred call, so a suite otherwise ran inside one flush.
- */
 export function testEachCaseBeginsOnAFrameOfItsOwn(): void {
   const godotPath = resolveGodotPath();
   const gdunit = process.env['GDUNIT4_PATH'];
