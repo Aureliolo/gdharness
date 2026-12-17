@@ -1,10 +1,3 @@
-/**
- * GDScript read as text the way its tokenizer reads it: which characters are code, string, comment, doc comment or
- * node path, and what a script declares at the top of each class body. Read without an engine, since a word in a
- * comment and the same word in code look alike to a search.
- */
-
-/** `doc` is a `##` comment alone on its line. `nodePath` is the bare `$Path/To/Node` and `%Unique` forms, whose words are node names. */
 export type RegionKind = 'code' | 'string' | 'comment' | 'doc' | 'nodePath';
 
 export interface Region {
@@ -24,7 +17,6 @@ function isIdentifierPart(character: string | undefined): boolean {
   return character !== undefined && IDENTIFIER_PART.test(character);
 }
 
-/** The parser decides by position: before an operand `%` is the shorthand, after one the operator, so `a % Told.LOUD` is arithmetic. */
 function percentIsUniqueNode(source: string, at: number): boolean {
   const next = source[at + 1];
   if (!isIdentifierStart(next) && next !== '"' && next !== "'") {
@@ -39,7 +31,6 @@ function percentIsUniqueNode(source: string, at: number): boolean {
     return true;
   }
   if (endsAnOperand(before)) {
-    // An operand ends here, unless the word is a keyword that takes an expression after it.
     return takesAnExpression(source.slice(wordStartAt(source, back), back + 1));
   }
   return true;
@@ -74,8 +65,6 @@ function stringEnd(source: string, at: number): number {
   const fence = source.startsWith(quote.repeat(3), at) ? quote.repeat(3) : quote;
   let end = at + fence.length;
   while (end < source.length && !source.startsWith(fence, end)) {
-    // A single-quoted string may span lines, as GDScript reads it, so a line break does not end it.
-    // Raw strings keep the backslash but still do not end at an escaped quote, so both skip two.
     end += source[end] === '\\' ? 2 : 1;
   }
   return Math.min(end + fence.length, source.length);
@@ -93,7 +82,6 @@ function commentRegion(source: string, at: number): Region {
 }
 
 function stringRegion(source: string, at: number): Region {
-  // A prefix belongs to the literal: r for raw, & for a StringName, ^ for a NodePath.
   const prefixed =
     at > 0 && ['r', '&', '^'].includes(source[at - 1] ?? '') && !isIdentifierPart(source[at - 2]);
   const start = prefixed ? at - 1 : at;
@@ -147,7 +135,6 @@ export function regionsOf(source: string): Region[] {
   while (at < source.length) {
     const region = regionStartingAt(source, at);
     if (region === null) {
-      // A whole identifier is skipped at once, so a quote or `#` is never read from inside a word.
       at = isIdentifierStart(source[at]) ? identifierEnd(source, at) : at + 1;
       continue;
     }
@@ -164,7 +151,6 @@ export function regionsOf(source: string): Region[] {
   return regions;
 }
 
-/** Blanked to spaces with line breaks kept, so every offset and line lines up with the original. */
 export function codeOf(source: string, regions: readonly Region[] = regionsOf(source)): string {
   let code = '';
   for (const region of regions) {
@@ -224,7 +210,6 @@ export class Lines {
 export interface Occurrence {
   readonly offset: number;
   readonly kind: RegionKind;
-  /** In code, straight after a `.`: a member of something, never a global name. */
   readonly afterDot: boolean;
   readonly declaredAs: string | null;
 }
@@ -251,7 +236,6 @@ function wordBefore(code: string, end: number): { word: string; start: number } 
   return { word: code.slice(start, last + 1), start };
 }
 
-/** In `func h(Foe: int)` or a lambda's `func(Foe)`, a name after the `(` or `,` of a parameter list opens a parameter. */
 function isParameterAt(code: string, back: number): boolean {
   if (code[back] !== '(' && code[back] !== ',') {
     return false;
@@ -307,9 +291,6 @@ export function occurrencesOf(
 ): Occurrence[] {
   const found: Occurrence[] = [];
   let index = 0;
-  // What comes before a name is read off the code alone, comments and strings blanked: read off
-  // the text, a full stop ending a comment line makes a class used at the start of the next line
-  // read as a member after a dot.
   let code: string | null = null;
   for (const match of source.matchAll(wholeWord(name))) {
     const offset = match.index;
@@ -369,7 +350,6 @@ const EXTENDS_LINE = new RegExp(`^${ANNOTATIONS}(?:class_name\\s+${NAME}\\s+)?ex
 const EXTENDS_CLAUSE = /\bextends(?=\s)/u;
 
 function extendsTarget(source: string, code: string, after: number): string | null {
-  // Skipped in the original text, since in the code a quoted path is blanked to the same spaces.
   let from = after;
   while (source[from] === ' ' || source[from] === '\t') {
     from += 1;
@@ -435,7 +415,6 @@ function startEnum(member: MemberLine, brace: number, declarations: Declaration[
   return settleEnum({ from: member.at + brace, text: member.text.slice(brace) }, declarations);
 }
 
-/** The first extends clause wins, and the class_name of the last line naming one. */
 function readHeaderLine(reader: ShapeReader, member: MemberLine, extendsAs: string | null): string | null {
   const { text, at } = member;
   const named = CLASS_NAME_LINE.exec(text);
@@ -522,7 +501,6 @@ function readMemberLine(
   if (isScriptBody) {
     state.extendsAs = readHeaderLine(reader, member, state.extendsAs);
   } else if (state.extendsAs === null && EXTENDS_LINE.test(member.text)) {
-    // An inner class may name its base on the line after its own, as `extends Base`.
     state.extendsAs = extendsOn(reader, member);
   }
   const declared = DECLARATION_LINE.exec(member.text);
@@ -531,7 +509,6 @@ function readMemberLine(
     return;
   }
   if (/^enum\s*\{/u.test(member.text)) {
-    // An unnamed enum's values are constants of the class itself.
     state.openEnum = startEnum(member, member.text.indexOf('{'), state.declarations);
   }
   state.index += 1;
@@ -551,13 +528,10 @@ function parseBody(
     if (line === undefined) {
       break;
     }
-    // Before blank lines are passed over, because the enum's text has to keep every line for its
-    // offsets to stay those of the file.
     if (state.openEnum !== null) {
       state.openEnum = continueEnum(state.openEnum, line.text, state.declarations);
       state.index += 1;
     } else if (line.text.trim() === '' || line.indent > indent || line.continued) {
-      // A line carrying on the one above belongs to it, wherever it is indented.
       state.index += 1;
     } else if (line.indent < indent) {
       break;
@@ -598,7 +572,6 @@ export function shapeOf(source: string): ScriptShape {
   for (const text of code.split('\n')) {
     lines.push({ start, text, indent: indentOf(text), continued: depth > 0 || joined });
     start += text.length + 1;
-    // Most lines hold no bracket and no backslash, and the native searches pass them at once.
     depth = OPENS_OR_CLOSES.test(text) ? Math.max(0, depth + bracketsOpenedBy(text)) : depth;
     joined = text.includes('\\') && endsInBackslash(text);
   }
@@ -613,17 +586,12 @@ function indentOf(text: string): number {
   return /^[ \t]*/.exec(text)?.[0].length ?? 0;
 }
 
-/**
- * Found by walking up to each line indented less than the last, so a lambda's own `func(` line is passed through.
- * Read off the code, so a line of a multi-line string beginning `func` is not a declaration.
- */
 export function enclosingFunction(source: string, line: number, code = codeOf(source)): string | null {
   const lines = code.split('\n');
   const at = lines[line - 1];
   if (at === undefined) {
     return null;
   }
-  // A function written on one line holds what is on that line.
   const own = FUNC_LINE.exec(at);
   if (own?.[1] !== undefined) {
     return own[1];
@@ -646,7 +614,6 @@ export function enclosingFunction(source: string, line: number, code = codeOf(so
 const SUPER_CALL = /(?<![\p{L}\p{N}_.])super\s*[.(]/u;
 const LAMBDA_HEADER = new RegExp(`(?<![\\p{L}\\p{N}_])func(?:\\s+${NAME})?\\s*\\(`, 'u');
 
-/** -1 when the header does not end there. */
 function afterHeader(text: string, from: number): number {
   let depth = 0;
   for (let at = text.indexOf('(', from); at !== -1 && at < text.length; at += 1) {
@@ -666,10 +633,6 @@ function afterHeader(text: string, from: number): number {
 type NoStop =
   { readonly kind: 'declaration' | 'else' } | { readonly kind: 'continuation'; readonly of: number };
 
-/**
- * Per zero-based line, the line of the statement it continues, or null where it continues none. A lambda inside
- * brackets has statements of its own on the lines after it, so from one onwards only a closing bracket continues.
- */
 function continuationLines(lines: readonly string[]): Array<number | null> {
   const inside: Array<number | null> = [];
   let depth = 0;
@@ -717,7 +680,6 @@ function scanBrackets(text: string, depth: number, lambda: boolean): { depth: nu
   return { depth: open, lambda: inLambda };
 }
 
-/** False wherever that cannot be told, since it only ever leads to a refusal. */
 function atClassLevel(lines: readonly string[], index: number): boolean {
   let indent = indentOf(lines[index] ?? '');
   for (let at = index - 1; at >= 0 && indent > 0; at -= 1) {
@@ -726,7 +688,6 @@ function atClassLevel(lines: readonly string[], index: number): boolean {
       continue;
     }
     indent = indentOf(text);
-    // A property's get and set are function bodies too.
     if (FUNC_LINE.test(text) || LAMBDA_HEADER.test(text) || /^[ \t]*(?:get|set)\s*[(:]/u.test(text)) {
       return false;
     }
@@ -739,11 +700,6 @@ function atClassLevel(lines: readonly string[], index: number): boolean {
 
 const ANNOTATIONS_ONLY = new RegExp(`^${ANNOTATIONS}@?${NAME}?(?:\\([^)]*\\))?\\s*$`, 'u');
 
-/**
- * Godot's compiler marks the line each statement starts on, each match branch and each typed or valued member
- * variable, and a breakpoint stops only on a marked line (gdscript_compiler.cpp). A function header, an else, a
- * declaration and later lines of a statement are never marked.
- */
 export function neverStopsOn(source: string, line: number, code = codeOf(source)): NoStop | null {
   const lines = code.split('\n');
   const text = lines[line - 1];
@@ -766,7 +722,6 @@ export function neverStopsOn(source: string, line: number, code = codeOf(source)
 interface NoStopContext {
   readonly code: string;
   readonly lines: readonly string[];
-  /** Zero-based. */
   readonly index: number;
 }
 
@@ -776,7 +731,6 @@ function declarationWhen(applies: boolean): NoStop | null {
   return applies ? { kind: 'declaration' } : null;
 }
 
-// The class's own line is marked for a call of _static_init.
 const classHeadingRule: NoStopRule = (_rest, { code }) => declarationWhen(!/\b_static_init\b/u.test(code));
 
 const classRule: NoStopRule = (rest) =>
@@ -790,7 +744,6 @@ const funcRule: NoStopRule = (rest) => {
   return declarationWhen(body === -1 || rest.slice(body).trim() === '');
 };
 
-// A property's get or set header, which no call ends with a colon alone on its line.
 const accessorRule: NoStopRule = (rest) => declarationWhen(/^(?:get|set\s*\([^)]*\))\s*:\s*$/u.test(rest));
 
 const elseRule: NoStopRule = (rest) => (/^else\s*:\s*$/u.test(rest) ? { kind: 'else' } : null);
@@ -816,10 +769,6 @@ const NO_STOP_BY_WORD: ReadonlyMap<string, NoStopRule> = new Map([
   ['var', varRule],
 ]);
 
-/**
- * [param code] is as `codeOf` gives it, so `super` in a comment or string is not read. [param lambda] picks between
- * a named function and a lambda starting on the same line, since both are recorded there.
- */
 export function bodyCallsSuper(code: string, line: number, lambda: boolean): boolean {
   const lines = code.split('\n');
   const first = lines[line - 1];
@@ -848,7 +797,6 @@ function superInBlock(lines: readonly string[], from: number, indent: number): b
       continue;
     }
     lambdaIndent = null;
-    // A lambda's code is its own row: what comes before its header is this function's.
     const inner = LAMBDA_HEADER.exec(text);
     if (SUPER_CALL.test(text.slice(0, inner?.index))) {
       return true;
@@ -875,12 +823,9 @@ function headerEndsLine(text: string, from: number): boolean {
 }
 
 export interface CallSite {
-  /** One-based. */
   readonly line: number;
   readonly within: string | null;
-  /** True when called there, false when named without a call, as a Callable passed on. Absent for a property. */
   readonly called?: boolean;
-  /** For a property: whether the place assigns it, which runs its set block, or reads it. */
   readonly access?: 'read' | 'write';
 }
 
@@ -913,10 +858,6 @@ function parametersOf(text: string, from: number): string[] {
 
 const DOTTED = `${NAME}(?:\\.${NAME})*`;
 
-/**
- * Both `: Class` and `:= Class.new()` make the variable typed, so the engine refuses any value outside that class
- * and those below it. Null for anything else: an untyped variable may later hold anything.
- */
 export function declaredClass(text: string, name: string): string | null {
   const word = `(?<![\\p{L}\\p{N}_.])${escapedForPattern(name)}`;
   return (
@@ -926,11 +867,6 @@ export function declaredClass(text: string, name: string): string | null {
   );
 }
 
-/**
- * A local is a parameter of the function or a lambda around it, a `for` variable, a `var` or `const` declared earlier
- * in a still open block, or a `var` a match pattern binds. Walked upwards: a line indented less is a block holding
- * this one, a line at the same depth an earlier statement of it, and deeper lines belong to closed blocks.
- */
 function localAt(lines: readonly string[], index: number, name: string): { type: string | null } | null {
   const word = escapedForPattern(name);
   const declares = new RegExp(`(?<![\\p{L}\\p{N}_.])(?:var|const)\\s+${word}(?![\\p{L}\\p{N}_])`, 'u');
@@ -967,7 +903,6 @@ function localAt(lines: readonly string[], index: number, name: string): { type:
 function bracketsOpenedBy(text: string): number {
   let open = 0;
   for (let at = 0; at < text.length; at += 1) {
-    // Read as character codes, since every script line passes through here: ( [ { and ) ] }.
     const code = text.charCodeAt(at);
     if (code === 40 || code === 91 || code === 123) {
       open += 1;
@@ -978,7 +913,6 @@ function bracketsOpenedBy(text: string): number {
   return open;
 }
 
-/** [param enclosing] is whether the line holds the asked-about line in a block, [param atTop] whether it is at a class's own level. */
 function scopeVerdict(
   text: string,
   name: string,
@@ -1011,7 +945,6 @@ function skippedBack(code: string, from: number): number {
   return at;
 }
 
-/** Null for any other call, whose result the text gives no class. */
 function constructedBefore(code: string, close: number): number | null {
   const open = openingParenBefore(code, close - 1);
   if (open < 0) {
@@ -1022,7 +955,6 @@ function constructedBefore(code: string, close: number): number | null {
   return callee.word === 'new' && code[dot] === '.' ? skippedBack(code, dot - 1) : null;
 }
 
-/** Null where the receiver is a call's result, an index, a node path or a literal, whose class the text does not give. */
 function receiverPathBefore(code: string, offset: number): { names: string[]; made: boolean } | null {
   let at = skippedBack(code, offset - 1);
   if (code[at] !== '.') {
@@ -1052,7 +984,6 @@ function receiverPathBefore(code: string, offset: number): { names: string[]; ma
   }
 }
 
-/** A node path's `$` or `%` cannot start a receiver, nor any keyword but `self` and `super`, which a blanked string leaves. */
 function opensReceiver(before: string | undefined, word: string): boolean {
   if (before === '$' || before === '%') {
     return false;
@@ -1060,7 +991,6 @@ function opensReceiver(before: string | undefined, word: string): boolean {
   return !KEYWORDS.has(word) || word === 'self' || word === 'super';
 }
 
-/** What a member use is written on: `self`, or a name looked up from its class, then the names after and whether the path ends in `.new()`. */
 export interface Receiver {
   readonly start: 'self' | 'name';
   readonly names: readonly string[];
@@ -1074,11 +1004,6 @@ function bodyHolding(body: ClassBody, offset: number): ClassBody {
   return inner === undefined ? body : bodyHolding(inner, offset);
 }
 
-/**
- * Comments, strings, locals and the class's own members of that name are not found. With [param property] the name is
- * a variable's, whose set block's own `sinks = value` is no place that sets it. `onSelf` and `onReceiver` say whether a
- * bare, self, super or class-typed use can reach it: a bare `_settle()` in an unrelated class is its own. Unclassed kept.
- */
 export function callSitesOf(
   source: string,
   name: string,
@@ -1131,7 +1056,6 @@ interface CallScan {
   readonly onSelf: SelfDispatch;
   readonly onReceiver: ReceiverDispatch;
   readonly readsReceivers: boolean;
-  /** Every name the script declares as a local anywhere, worked out the first time it is asked for. */
   readonly locals: () => ReadonlySet<string>;
 }
 
@@ -1200,7 +1124,6 @@ function accessorsIn(
   ];
 }
 
-/** A receiver whose first name the script declares as a local anywhere may be that local, so it is kept. */
 function isMemberUseKept(scan: CallScan, offset: number): boolean {
   const path = scan.readsReceivers ? receiverPathBefore(scan.code, offset) : null;
   if (path === null) {
