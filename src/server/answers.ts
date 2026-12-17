@@ -24,29 +24,12 @@ export class AnswerState {
   answersDirectory: string | undefined;
 }
 
-/**
- * Answers between update notices: long enough that the first has scrolled out of reading, so a long
- * session is told again.
- */
 const UPDATE_NOTICE_EVERY = 500;
 
-/**
- * Answers between invitations to report a gap: often enough that a long session is asked twice,
- * rare enough never to lengthen an answer.
- */
 const FEEDBACK_NOTICE_EVERY = 250;
 
-/**
- * The most bytes one answer is sent with, larger ones go to a file. Claude Code closes the
- * connection on a message past 16 MB, and escaping inside JSON-RPC can nearly double the text, so
- * this sits well inside.
- */
 const ANSWER_BUDGET = 4_000_000;
 
-/**
- * The answer to a failure nothing models. The engine version is what [param locator] learned
- * earlier: asking here would start a subprocess at the worst moment.
- */
 export function unmodelledAnswer(
   where: string,
   error: unknown,
@@ -72,8 +55,6 @@ export function toldAnswer(
   slotWaits: SlotWaits,
 ): ToolResponse {
   const answer = withCallNotes(answered, notes);
-  // Step times include the wait for a slot, so a minute-long class rebuild could not be told from a
-  // slow one without saying the wait as progress.
   const waited =
     slotWaits.said === undefined || slotWaits.ms < 1000
       ? answer
@@ -83,10 +64,6 @@ export function toldAnswer(
   return withinTheClientsLimit(server, tool, withFeedbackNotice(server, withUpdateNotice(server, waited)));
 }
 
-/**
- * [param answer] when it fits in {@link ANSWER_BUDGET}, else written whole to files and answered
- * with where, beside what of its top level is small. For shapes no tool bounded itself.
- */
 function withinTheClientsLimit(server: GodotServer, tool: string, answer: ToolResponse): ToolResponse {
   const sizeOf = (item: ToolResponse['content'][number]): number =>
     item.type === 'text' ? Buffer.byteLength(item.text) : item.data.length;
@@ -119,7 +96,7 @@ function withinTheClientsLimit(server: GodotServer, tool: string, answer: ToolRe
   try {
     parsed = first?.type === 'text' ? JSON.parse(first.text) : null;
   } catch {
-    // Prose rather than JSON: nothing of it is kept but where it was written.
+    // Prose, nothing kept
   }
   const small: Record<string, unknown> = {};
   const leftOut: string[] = [];
@@ -154,11 +131,6 @@ function withinTheClientsLimit(server: GodotServer, tool: string, answer: ToolRe
   };
 }
 
-/**
- * The dispatch, and what a throw out of it answers with. Anticipated failures are returned or
- * thrown by type, so anything else is a state the code does not model, and an exception message
- * handed to an agent reads as its own mistake. A {@link Refusal} returns as one.
- */
 export async function answeredWithNotes(
   server: GodotServer,
   tool: string,
@@ -181,21 +153,13 @@ export async function answeredWithNotes(
   }
 }
 
-/**
- * Adds the newer-version block to an answer: first once an update is known, then one in every
- * {@link UPDATE_NOTICE_EVERY}, so it is read and not repeated.
- */
 function withUpdateNotice(server: GodotServer, answer: ToolResponse): ToolResponse {
   server.answers.callsSinceNotice += 1;
   if (server.answers.callsSinceNotice < UPDATE_NOTICE_EVERY && server.answers.noticedUpdate) {
     return answer;
   }
 
-  // Before the npm notice: this one is certain, about this project, and means the rest of the
-  // answer may be wrong.
   const moved = projectHasMovedOn(server);
-  // A server newer than the addons it finds, as a checkout gets when the pin moved and the addons
-  // did not, is not told to reconnect: that spawns the same version and the notice returns.
   if (moved !== null && !isNewer(moved, SERVER_VERSION)) {
     server.answers.noticedUpdate = true;
     server.answers.callsSinceNotice = 0;
@@ -228,8 +192,6 @@ function withUpdateNotice(server: GodotServer, answer: ToolResponse): ToolRespon
     });
   }
 
-  // Also before the npm one: a config naming a version this server is not explains why an upgrade
-  // has not arrived.
   const disagreement = configDisagreement(server);
   if (disagreement !== null) {
     server.answers.noticedUpdate = true;
@@ -278,10 +240,6 @@ function withCallNotes(answer: ToolResponse, notes: CallNotes): ToolResponse {
   return Object.keys(said).length === 0 ? answer : saying(answer, said);
 }
 
-/**
- * Asks now and then for a missing tool, which is invisible from inside the server. Rare enough
- * never to lengthen an answer, and put to the user rather than filed.
- */
 function withFeedbackNotice(server: GodotServer, answer: ToolResponse): ToolResponse {
   server.answers.callsSinceFeedback += 1;
   if (server.answers.callsSinceFeedback < FEEDBACK_NOTICE_EVERY) {

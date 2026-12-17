@@ -44,10 +44,6 @@ export async function waitForBridge(reached: () => boolean, deadline: number): P
   }
 }
 
-/**
- * The editors of [param projectPath] running and not connected here, with start times, or undefined
- * when the platform will not list processes.
- */
 export async function editorsNotYetConnected(
   server: GodotServer,
   projectPath: string,
@@ -67,11 +63,6 @@ export async function editorsNotYetConnected(
   });
 }
 
-/**
- * Why an editor opened on [param projectPath] could never reach this server, or null. Another
- * project's editor dials the server that project announced, else the shared port, where this server
- * turns it away. One without the addon never dials, and a restart under way is opening one already.
- */
 export function anEditorThatCannotConnect(server: GodotServer, projectPath: string): ToolResponse | null {
   if (server.ownProject !== null && !server.godotBridge.serves(projectPath)) {
     return server.createErrorResponse(
@@ -110,10 +101,6 @@ function aServerOfItsOwn(projectPath: string): string {
   return `Start a gdharness server for that project, with GDHARNESS_PROJECT set to ${projectPath} (an MCP session opened in that directory does), then call editor_launch there`;
 }
 
-/**
- * Lets an editor of a git worktree of the served project in, once git says it is one and no other
- * server serves it. The announcement written there is how that editor finds this server.
- */
 export async function aWorktreeAdmitted(
   server: GodotServer,
   projectPath: string,
@@ -162,10 +149,6 @@ export async function aWorktreeAdmitted(
   return null;
 }
 
-/**
- * Starts an editor and answers the process or what stopped it. Shared with the restart: the engine
- * hands none of an editor's arguments back, so only what wrote them can bring one back.
- */
 export async function openAnEditor(
   server: GodotServer,
   engine: string,
@@ -177,9 +160,6 @@ export async function openAnEditor(
   if (opened.pid === null) {
     return opened;
   }
-  // Remembered so "nothing is coming" differs from "the editor just started is still importing":
-  // the grace window runs from the bridge taking its port. The pid comes with its start time, since
-  // a reused number named something else as an editor on its way.
   server.launchedEditor = {
     pid: opened.pid,
     startedAt: opened.startedAt,
@@ -191,25 +171,13 @@ export async function openAnEditor(
   return opened;
 }
 
-/**
- * The editor connected to this bridge, by process id when given: "the editor" alone sent callers
- * looking for a window when a headless engine held the bridge.
- */
 export function editorOnTheBridge(server: GodotServer): string {
   const pid = server.godotBridge.getStatus().editorPid;
   return pid === undefined ? 'the editor on this bridge' : `the editor on this bridge (pid ${pid})`;
 }
 
-/**
- * How long a game gets to answer a ping before it is taken for held: a running game answers in
- * milliseconds, a held one never does.
- */
 export const HOLD_PING_MS = 2_000;
 
-/**
- * Why a game is sitting still, as a clause. Godot reports `breakpoint`, `step` and `exception`.
- * `attached` is this side's word for a hold found by asking.
- */
 export function describeHalt(halt: StoppedAt): string {
   switch (halt.reason) {
     case 'breakpoint':
@@ -225,16 +193,8 @@ export function describeHalt(halt: StoppedAt): string {
   }
 }
 
-/**
- * How long `editor_status` waits for an editor to say what it is playing. An editor that does not
- * serve the tool leaves the request outstanding for the whole tool timeout.
- */
 export const PLAYING_STATUS_MS = 1_000;
 
-/**
- * Which port to talk to: one named, then the one the connected editor serves, then the default.
- * Godot keeps one language server and adapter port per machine and moves a second editor off them.
- */
 export function editorServes(
   server: GodotServer,
   field: 'lspPort' | 'dapPort',
@@ -249,10 +209,6 @@ export function editorServes(
   return (status.connected ? status[field] : undefined) ?? fallback;
 }
 
-/**
- * What the editor is playing: a game started from its own play button belongs to no process here.
- * Only an editor holding this version's addon answers, and staleNote says why when it is missing.
- */
 export async function editorPlayingState(server: GodotServer): Promise<{
   playing: boolean;
   scene: string;
@@ -260,8 +216,6 @@ export async function editorPlayingState(server: GodotServer): Promise<{
   play: EditorPlay | null;
 } | null> {
   const status = server.godotBridge.getStatus();
-  // Waited for briefly: an editor that does not answer leaves the request outstanding for the whole
-  // tool timeout, and `editor_status` waits on it.
   if (!status.connected) {
     return null;
   }
@@ -270,8 +224,6 @@ export async function editorPlayingState(server: GodotServer): Promise<{
     const asked = server.godotBridge.invokeTool('playing_status', {}, { counted: false });
     const answer = await Promise.race([asked, delay(PLAYING_STATUS_MS).then(() => null)]);
     if (answer === null) {
-      // Logged with how late the answer was: a status answered late reads like one never answered,
-      // and the two send a reader to different places.
       server.logDebug(`playing_status did not answer within ${PLAYING_STATUS_MS}ms`);
       asked
         .then(() => {
@@ -287,17 +239,10 @@ export async function editorPlayingState(server: GodotServer): Promise<{
       play: playOf(asParams(answer)),
     };
   } catch {
-    // The editor is there but did not answer this one, which the connection fields already
-    // describe. A status call is not the place to fail over its own extra question.
     return null;
   }
 }
 
-/**
- * What project.godot names now, or null when unreadable. Null is not an empty map: an empty one
- * says nothing was dropped, and a key pinned at its default is dropped on save with nothing else to
- * say so.
- */
 export function settingKeysOf(projectPath: string | undefined): Map<string, unknown> | null {
   if (projectPath === undefined) {
     return null;
@@ -319,10 +264,6 @@ export function editorHasAnotherThan(server: GodotServer, projectPath: string): 
   );
 }
 
-/**
- * Whether the editor this server started still runs: pid alive and same process by start time,
- * since a pid is reused after its holder goes. Without a start time the pid alone is left.
- */
 export async function launchedEditorIsUp(server: GodotServer): Promise<boolean> {
   const launched = server.launchedEditor;
   if (launched === null || !alive(launched.pid)) {

@@ -1,10 +1,3 @@
-/**
- * Where a run spends its time by GDScript function, off the engine's own script profiler. The
- * engine sends `servers:profile_total` only when the profiler is switched off, never at exit, so
- * `servers:profile_frame` messages are summed here. That also covers a scene that works in `_ready`
- * and quits, whose one frame holds everything since the profiler started.
- */
-
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { emptyRecord } from './dictionary.js';
@@ -35,7 +28,6 @@ interface FunctionTotals {
   readonly calls: number;
   readonly selfSeconds: number;
   readonly totalSeconds: number;
-  /** Its calls through engine methods, which the engine keeps out of its self time. Absent is 0. */
   readonly engineSeconds?: number;
 }
 
@@ -45,52 +37,23 @@ export interface ProfileTotals {
   readonly startedAt: number;
   readonly lastFrameAt: number | null;
   readonly frames: number;
-  /**
-   * Whether the engine's own totals arrived, which it sends only when the profiler is switched off.
-   * Without them the functions are the frames' sum, which misses the last frame.
-   */
   readonly complete: boolean;
   readonly functions: Readonly<Record<string, FunctionTotals>>;
   readonly unreadable: number;
-  /**
-   * The most functions asked per frame, how many frames carried that many, and whether the totals
-   * did: each leaves out the functions with the least time.
-   */
   readonly frameFunctions?: number;
   readonly cappedFrames?: number;
   readonly totalCapped?: boolean;
-  /**
-   * Whether native calls were timed, which is what gives a function an engineMs. Absent reads as
-   * not timed.
-   */
   readonly engineCalls?: boolean;
-  /**
-   * How many places in the engine's totals held an engine method a script called, which is no row
-   * here.
-   */
   readonly totalEngineMethods?: number;
-  /** How many messages the game's debugger queue dropped, as the engine reported them. */
   readonly dropped?: number;
-  /**
-   * The game's process frame count at the first and last frame that arrived, to show where the
-   * profiler came on and whether frames went missing.
-   */
   readonly firstFrame?: number;
   readonly lastFrame?: number;
 }
 
-/**
- * A profile file: the listener waiting for the game, or what it has summed since. Told apart
- * because never dialled and no script run are different answers.
- */
 type ProfileFile =
   | { readonly connected: false; readonly listeningSince: number }
   | (ProfileTotals & { readonly connected: true });
 
-/**
- * Writes [param file] whole and answers whether it did. It never throws: a throw ends the keeper
- * while the game runs on unsummed.
- */
 export function writeProfileFile(path: string, file: ProfileFile): boolean {
   return writeWhole(path, JSON.stringify(file));
 }
@@ -104,16 +67,9 @@ interface ProfileFileWriter {
   readonly finish: (last: ProfileTotals | null) => void;
 }
 
-/**
- * The writer of a profiled run's totals to [param path]: first arrival, at most every
- * `PROFILE_WRITE_MS`, and once at exit. A held file is waited out on a timer, never a sleep: on
- * Windows every line the game prints waits for its keeper.
- */
 export function profileFileWriter(path: string): ProfileFileWriter {
   let latest: ProfileTotals | null = null;
   let timer: NodeJS.Timeout | null = null;
-  // A write a reader held off is retried later: its totals are only rewritten on the next change,
-  // and a quit game sends none.
   const again = (written: boolean): void => {
     if (!written) {
       timer ??= setTimeout(write, PROFILE_WRITE_MS);
@@ -122,7 +78,6 @@ export function profileFileWriter(path: string): ProfileFileWriter {
   const write = (): void => {
     timer = null;
     if (latest !== null) {
-      // A refusal is answered like a held file: a throw nobody takes ends the keeper.
       void writeWholeAsync(path, JSON.stringify({ ...latest, connected: true })).then(again, () => {
         again(false);
       });
@@ -146,8 +101,6 @@ export function profileFileWriter(path: string): ProfileFileWriter {
       if (latest === null) {
         return;
       }
-      // The keeper exits after this and the engine's own totals arrive only now, so each try waits
-      // out a held file.
       let tries = 0;
       while (!writeProfileFile(path, { ...latest, connected: true }) && tries < LAST_WRITE_TRIES) {
         tries += 1;
@@ -273,11 +226,6 @@ const QUEUE_DEFAULT = 2048;
 
 const QUEUE_HEADROOM = 512;
 
-/**
- * How many functions each frame may carry for a debugger queue of [param queued] messages. Past the
- * queue size the engine drops function names for good (3000 came back with 956 named), and later
- * frames or the totals can go too. The engine sends them by total time, so the cap drops the least.
- */
 export function frameFunctionsFor(queued: number): number {
   return Math.max(64, queued - QUEUE_HEADROOM);
 }
@@ -293,34 +241,21 @@ export function profileFrameFunctions(projectPath: string | null): number {
     try {
       projectGodot = readFileSync(join(projectPath, 'project.godot'), 'utf8');
     } catch {
-      // The engine's default queue is what such a game runs with too.
+      // The engine's default queue
     }
   }
   return frameFunctionsFor(queuedMessagesOf(projectGodot));
 }
 
-/**
- * Kept in step with the runtime addon's `runtime_autoload.gd`: what a quitting game sends after its
- * totals, and the answer it waits for so they are not lost.
- */
 const PROFILE_SENT = 'gdharness:profile_sent';
 const PROFILE_RECEIVED = 'gdharness:profile_received';
 
 export const UNNAMED_PREFIX = '#';
 
-/**
- * Set for a game profiled from its start, so the runtime addon holds the start until the profiler
- * is on. Kept in step with `runtime_autoload.gd`.
- */
 export const PROFILE_FROM_START = 'GDHARNESS_PROFILE_FROM_START';
 
 const PROFILER_SWITCH = 'profiler:servers';
 
-/**
- * The command that switches the profiler on: `[true, [count, native]]`. Native calls are timed only
- * with [param engineCalls], off by default: the engine reads an object's class after `free()`
- * destroyed it (a crash on Linux and macOS) and times without a lock (a crash off the main thread).
- */
 export function profilerOn(frameFunctions: number, engineCalls = false): Uint8Array {
   return framedCommand(PROFILER_SWITCH, profilerOnData(frameFunctions, engineCalls));
 }
@@ -329,20 +264,11 @@ function profilerOnData(frameFunctions: number, engineCalls: boolean): SentValue
   return [true, [frameFunctions, engineCalls]];
 }
 
-/**
- * Whether [param signature] is an engine method a script function called, listed after it as
- * `path::0::Class.method` once native calls are profiled. Its time holds script functions called
- * back, which have their own rows.
- */
 export function isEngineMethod(signature: string): boolean {
   const { line, function: name } = signatureParts(signature);
   return line === 0 && signature.split('::').length >= 3 && !bareName(name).startsWith('@');
 }
 
-/**
- * [param args] with [param extra] before the `--` that starts the game's arguments, after which the
- * engine would not see them.
- */
 export function withEngineArguments(args: readonly string[], extra: readonly string[]): string[] {
   const user = args.indexOf('--');
   return user < 0 ? [...args, ...extra] : [...args.slice(0, user), ...extra, ...args.slice(user)];
@@ -419,15 +345,12 @@ export class ProfileAggregate {
   }
 
   private takeTotal(data: readonly GodotValue[], now: number): void {
-    // The engine's own count replaces the frames' sum, since it is what the frames add up to.
     const whole = new Map<string, FunctionSums>();
     const added = this.addFrame(data, whole);
     if (added === null) {
       this.unreadable += 1;
       return;
     }
-    // Apart from engine time: GDScript clears a function's engine calls at each frame's end, so its
-    // totals hold only those since the last frame.
     for (const [name, sum] of whole) {
       sum.engineSeconds += this.totals.get(name)?.engineSeconds ?? 0;
     }
@@ -442,7 +365,6 @@ export class ProfileAggregate {
     data: readonly GodotValue[],
     into: Map<string, FunctionSums>,
   ): { readonly carried: number; readonly engineMethods: number } | null {
-    // Read in full before adding, so a frame that fails halfway leaves [param into] as it was.
     const at = functionsSectionAt(data);
     if (at === null) {
       return null;
@@ -522,25 +444,12 @@ interface ProfiledFunction {
   readonly calls: number;
   readonly selfMs: number;
   readonly totalMs: number;
-  /**
-   * Its calls through engine methods, which are not in selfMs. They hold script functions the
-   * engine called back, which have their own rows. Along a chain of them the engine files all
-   * engine calls under one function, so engineMs is kept to totalMs less selfMs.
-   */
   readonly engineMs?: number;
-  /**
-   * True for a function that calls through `super`: the engine does not time
-   * `OPCODE_CALL_SELF_BASE`, so the overridden function's time is also in this row.
-   */
   readonly selfIncludesSuper?: true;
   readonly overheadMs?: number;
   readonly property?: string;
 }
 
-/**
- * The property [param fn] is the get or set block of, or null. The compiler names those
- * `@name_getter` and `@name_setter`.
- */
 export function propertyOf(fn: string): string | null {
   return /^@(.+)_(?:getter|setter)$/.exec(bareName(fn))?.[1] ?? null;
 }
@@ -559,11 +468,6 @@ export function signatureParts(signature: string): { script: string; line: numbe
 
 const ms = (seconds: number): number => Math.round(seconds * 1_000_000) / 1000;
 
-/**
- * The [param limit] functions with most self time. Functions with no calls are left out, since one
- * the profiler started inside would top every table. The runtime addon's and its loader's functions
- * are summed apart as `addonMs` and `addonFunctions`.
- */
 export function profiledFunctions(
   totals: ProfileTotals,
   limit: number,
@@ -662,11 +566,6 @@ export function readProfileMark(path: string): ProfileMark | null {
   }
 }
 
-/**
- * What [param now] holds beyond [param mark], per function, or null when it cannot follow [param
- * mark]. The runtime addon's calibration rows are kept whole. A function reading less is left out
- * and counted under `shrunk`: the engine's totals replace the frames' sum.
- */
 export function totalsSince(
   now: ProfileTotals,
   mark: ProfileTotals,
@@ -732,10 +631,6 @@ function perCallCostOf(totals: ProfileTotals): number | null {
   return null;
 }
 
-/**
- * [param row] with the profiler's share of its self time when that is at least half: a small,
- * often-called function is mostly bookkeeping.
- */
 function withOverhead(row: ProfiledFunction, perCallUs: number | null): ProfiledFunction {
   if (perCallUs === null || row.selfMs <= 0) {
     return row;
@@ -759,7 +654,6 @@ function rowsOf(totals: ProfileTotals, sourceOf: SourceOf): ProfiledFunction[] {
       const parts = signatureParts(signature);
       const code = codeOfScript(parts.script);
       const property = propertyOf(parts.function);
-      // At most what its calls took, since the engine counts a call made under one of them twice.
       const engineMs = ms(Math.min(sum.engineSeconds ?? 0, Math.max(0, sum.totalSeconds - sum.selfSeconds)));
       return {
         script: parts.script,
@@ -782,10 +676,6 @@ function bareName(fn: string): string {
   return fn.slice(fn.lastIndexOf('.') + 1);
 }
 
-/**
- * [param row] with the function a lambda is written in. Lambdas are named `Class.name(lambda)` or
- * `Class.<anonymous lambda>(lambda)`, which read alike.
- */
 function placedLambda(row: ProfiledFunction, sourceOf: SourceOf): ProfiledFunction {
   if (!row.function.endsWith('(lambda)')) {
     return row;
@@ -809,10 +699,6 @@ function classNamesOf(shape: ScriptShape): string[] {
   return [...(shape.className === null ? [] : [shape.className.name]), ...inner(shape.body)];
 }
 
-/**
- * Whether two `res://` paths name one script. Compared without case, as the engine spells paths
- * like the file system.
- */
 function sameScript(a: string, b: string): boolean {
   return a === b || a.toLowerCase() === b.toLowerCase();
 }
@@ -869,16 +755,8 @@ interface Named {
   readonly exact?: boolean;
 }
 
-/**
- * What a class declares that is seen from inside the classes it holds. Its variables, signals and
- * functions, static ones included, are not: Godot reads the global class of that name instead.
- */
 const SEEN_FROM_INSIDE: ReadonlySet<DeclarationKind> = new Set(['const', 'enum', 'enumValue', 'class']);
 
-/**
- * Reads the class a receiver names as the engine looks a name up from the class body: that class,
- * the classes it extends, the class around it, then global classes.
- */
 class ClassScope {
   private readonly graph: ClassGraph;
   private readonly scripts: ReadonlyMap<string, Script>;
@@ -910,10 +788,6 @@ class ClassScope {
     return this.looked(at, receiver.names[0] ?? '');
   }
 
-  /**
-   * Every member of the class and of the classes it extends is seen, but of the classes around them
-   * only what belongs to no object.
-   */
   private looked(at: ClassId, name: string): Named | null {
     const key = `${at}\n${name}`;
     let named = this.lookups.get(key);
@@ -924,10 +798,6 @@ class ClassScope {
     return named;
   }
 
-  /**
-   * A scope class whose class_name is [param name] answers before its members, as the engine reads
-   * it. An inner class's own name loses to them.
-   */
   private lookedUp(at: ClassId, name: string): Named | null {
     const global = this.graph.named(name);
     const owner = this.scopeOf(at).find(({ id, whole }) => {
@@ -1034,11 +904,6 @@ interface ScriptDispatch {
   readonly onReceiver?: ReceiverDispatch;
 }
 
-/**
- * Which uses of a name the engine can send to the asked class's own declaration, `reached`. A bare
- * or `self` use counts where its class or one below that does not redeclare the name resolves to
- * it, a `super` use where the class above does. An unheld script counts, since it may.
- */
 class Dispatch {
   private readonly above = new Set<ClassId>();
   private readonly graph: ClassGraph;
@@ -1077,7 +942,6 @@ class Dispatch {
       const parent = this.graph.parentOf(at);
       return parent === null ? this.graph.nativeBase(at) === null : this.from(parent, true);
     }
-    // A bare call to a static function is bound to the class it is written in.
     const resolved = this.graph.resolvedFrom(at, this.name, this.kind);
     const bound =
       how === 'bare' && typeof resolved === 'string' && this.graph.declaresStatic(resolved, this.name);
@@ -1092,7 +956,6 @@ class Dispatch {
     if (bound) {
       return own === this.reached;
     }
-    // Above a script the project does not hold, the asked class may still sit below this one.
     return this.above.has(at) || this.graph.nativeBase(this.target) === null;
   }
 }
@@ -1107,18 +970,12 @@ function related(graph: ClassGraph, one: ClassId, other: ClassId): boolean {
   );
 }
 
-/**
- * How uses in each script are dispatched for [param asked]'s [param name], as the profile's rows
- * say, or as the asked class declares it when they say nothing. Every use counts when no class was
- * asked about, and when the class or its declaration cannot be found every use on self counts.
- */
 function dispatchOf(
   scripts: ReadonlyMap<string, Script>,
   asked: string | null,
   name: string,
   rowsSayProperty: boolean,
 ): { property: boolean; forScript: (script: string) => ScriptDispatch } {
-  // With no class asked about nothing is left out, so no receiver is read.
   if (asked === null) {
     return { property: rowsSayProperty, forScript: () => ({}) };
   }
@@ -1145,11 +1002,6 @@ function dispatchOf(
   return { property, forScript: (script) => dispatch.forScript(script, scope) };
 }
 
-/**
- * Where the project's scripts name [param name], with the profile's numbers for the function each
- * is in, most time first. [param name] may be `Class.name`. Found by name in the source, so a
- * same-named method on another class is found too, which the answer says.
- */
 export function callersOf(
   totals: ProfileTotals,
   name: string,
@@ -1169,8 +1021,6 @@ export function callersOf(
     (script) => sources.get(script) ?? folded.get(script.toLowerCase()) ?? null,
   ).map((row) => withOverhead(row, perCallUs));
   const asked = name.includes('.') ? name.slice(0, name.lastIndexOf('.')) : null;
-  // A property's get and set blocks run wherever the property is named, so the places and rows are
-  // the property's.
   const bare = propertyOf(name) ?? bareName(name);
   const ownerOf = (fn: string): string | null => (fn.includes('.') ? fn.slice(0, fn.lastIndexOf('.')) : null);
   const target = rows.filter(
@@ -1178,8 +1028,6 @@ export function callersOf(
       (bareName(row.function) === bare || row.property === bare) &&
       (asked === null || ownerOf(row.function) === asked),
   );
-  // A class asked about needs every script read for the class graph, otherwise only those naming
-  // the function.
   const reads =
     asked === null
       ? new Map<string, Script>()
@@ -1221,7 +1069,6 @@ export class ProfileObserver implements DebugObserver {
   private readonly frameFunctions: number;
   private readonly engineCalls: boolean;
 
-  /** Native calls are timed only where [param engineCalls] says so. See `frameFunctionsFor`. */
   constructor(changed: (totals: ProfileTotals) => void, frameFunctions: number, engineCalls = false) {
     this.changed = changed;
     this.frameFunctions = frameFunctions;
@@ -1240,7 +1087,6 @@ export class ProfileObserver implements DebugObserver {
     if (aggregate === null) {
       return;
     }
-    // Read in order, so the totals sent before this are summed by now.
     if ('message' in received && received.message === PROFILE_SENT) {
       send(PROFILE_RECEIVED, []);
     }

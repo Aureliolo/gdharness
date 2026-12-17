@@ -17,11 +17,6 @@ import {
 import { handleViaBridge } from './bridge-calls.js';
 import { writtenFileRefusal } from './refusals.js';
 
-/**
- * The picture a capture answers with: the JPEG beside the PNG when smaller, else the PNG. Pictures
- * stay in the caller's session and PNG captures held hundreds of megabytes. Only the file at that
- * name is read, so a game cannot point the reader elsewhere.
- */
 function pictureToSend(
   pngPath: string,
   jpegPath: string | undefined,
@@ -45,11 +40,6 @@ function kilobytes(bytes: number): string {
   return `${String(Math.max(1, Math.round(bytes / 1024)))} KB`;
 }
 
-/**
- * Why a capture may not be saved at [param outputPath], or null. This server writes where the
- * caller says, so the path must be an absolute PNG in an existing directory outside every project
- * in [param projects], and never over an existing file.
- */
 export function captureDestinationRefusal(outputPath: string, projects: readonly string[]): string | null {
   return writtenFileRefusal(outputPath, {
     named: 'outputPath',
@@ -60,11 +50,6 @@ export function captureDestinationRefusal(outputPath: string, projects: readonly
   });
 }
 
-/**
- * Whether the editor is scanning or importing now. False when it cannot be asked, since the rescan
- * then declines for itself. True when it did not answer in time: it is importing on the answering
- * thread.
- */
 export async function editorIsScanningOrImporting(server: GodotServer): Promise<boolean> {
   if (!server.godotBridge.isConnected()) {
     return false;
@@ -77,10 +62,6 @@ export async function editorIsScanningOrImporting(server: GodotServer): Promise<
   }
 }
 
-/**
- * The editor's 2D or 3D view of a scene, saved at a path this server names so an editor cannot
- * point the reader at a file of its own choosing.
- */
 export async function handleEditorCapture(server: GodotServer, args: OperationParams): Promise<ToolResponse> {
   const projectPath = readNonEmptyString(args, 'projectPath') ?? '';
   const saveTo = readNonEmptyString(args, 'outputPath') ?? null;
@@ -191,7 +172,6 @@ export function captureSavedAndSent(
   sendsThePicture: boolean,
   jpegPath: string | undefined,
 ): { ok: true; said: string; images: ToolResponse['content'] } | { ok: false; response: ToolResponse } {
-  // Exclusive, so a file that appeared since the check is still not written over.
   if (saveTo !== null) {
     try {
       copyFileSync(picture, saveTo, constants.COPYFILE_EXCL);

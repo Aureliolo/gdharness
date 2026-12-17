@@ -71,10 +71,6 @@ function withDefined(fields: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
 }
 
-/**
- * The language server request and the word for it that each script_info op uses. An op not listed
- * is hover.
- */
 const SCRIPT_INFO_CALLS = dictionary<readonly [request: string, label: string]>({
   symbols: ['lsp_get_symbols', 'Symbols'],
   completion: ['lsp_get_completions', 'Completion'],
@@ -86,9 +82,6 @@ export async function dispatch(
   op: string,
   args: OperationParams,
 ): Promise<ToolResponse> {
-  // Every call but the one that reports the state as it is waits out an editor still arriving,
-  // so nothing is decided on a reading that is about to change: connected before the greeting,
-  // then not while the command line is read. editor_status answers in the middle of it and says so.
   if (tool !== 'editor_status' && server.godotBridge.isArriving()) {
     await waitForBridge(() => !server.godotBridge.isArriving(), Date.now() + greetingWaitMs());
   }
@@ -132,9 +125,6 @@ async function dispatchHeadless(
 ): Promise<ToolResponse> {
   const headless = HEADLESS_OPERATIONS[tool]?.[op];
   if (headless !== undefined) {
-    // Asked of the editor when the caller said so: disk is what the file holds, the editor also has
-    // unsaved changes. Refused with no editor rather than answered from disk, which the caller
-    // could not tell apart from the editor's answer.
     const { from: asked, ...answerable } = args;
     if (asked === 'editor') {
       return await readHeadlessFromEditor(server, tool, op, answerable);
@@ -183,8 +173,6 @@ async function dispatchHeadlessOperation(
     return await handleModifyScript(server, answerable);
   }
   if (tool === 'editor_classes') {
-    // A refusal names a class a script declares as the script's, and offers the nearest of them,
-    // from the scripts on disk: the engine knows them only from the class cache, which lags them.
     const project = checkedProject(server, answerable);
     if (!project.ok) {
       return project.response;
@@ -200,8 +188,6 @@ async function dispatchHeadlessOperation(
     return project.response;
   }
   const answered = headlessOutcomeAnswer(server, await rebuildClassCache(server, project.value.path));
-  // The one answer that reads most like a clean bill of health and is not: "added: []" means
-  // the file on disk was already right, which is exactly the state an editor goes blind in.
   return server.godotBridge.isConnected()
     ? await alsoSayWhatTheEditorCannotSee(server, answered, args)
     : answered;
@@ -280,8 +266,6 @@ async function dispatchSceneTool(
   const { bridge, editorCall } = editorCallers(server, tool, op, args);
   switch (tool) {
     case 'scene_tree': {
-      // includeDefaults names which properties to list, so given alone it can mean only that the
-      // properties are wanted: read without them, it answered the bare tree and said nothing.
       const defaults = readBoolean(args, 'includeDefaults') ?? false;
       const asked = readBoolean(args, 'includeProperties');
       if (defaults && asked === false) {
@@ -466,9 +450,6 @@ async function dispatchRuntimeInspectTool(
       const patience = readPositiveNumber(args, 'timeoutMs') ?? runtimeTimeoutMs();
       switch (op) {
         case 'tree': {
-          // Zero is the node alone, which is how one node's properties are read, and not an
-          // omission: read as positive it fell back to three levels, which over a router node
-          // answered four megabytes. The schema's range refuses anything below it.
           const depth = readNonNegativeNumber(args, 'depth');
           return await handleRuntimeCommand(
             server,
@@ -532,15 +513,11 @@ async function inspectRuntimeMore(
         { tool: 'runtime_inspect', op, patience },
       );
     case 'accessibility':
-      // Starting PowerShell and walking the tree until it settles takes longer than a query: the
-      // game allows 45 s for a cold PowerShell and 15 s a window for the walks, and waiting
-      // that out answers a slow machine's read rather than a pending one.
       return await handleRuntimeCommand(
         server,
         'get_accessibility',
         {
           ...whichGame(args),
-          // Only what was given, so the game's defaults stay the game's.
           ...withDefined({
             node_path: readNonEmptyString(args, 'nodePath'),
             says: readNonEmptyString(args, 'says'),
@@ -576,8 +553,6 @@ async function dispatchRuntimeTool(
         return handleLateAnswer(server, args);
       }
       const patience = readPositiveNumber(args, 'timeoutMs') ?? runtimeTimeoutMs();
-      // The value and the arguments are fitted to the property's or the method's own types
-      // on the game's side.
       return op === 'set'
         ? await handleRuntimeCommand(
             server,
@@ -659,8 +634,6 @@ async function clickInGame(server: GodotServer, op: string, args: OperationParam
     {
       ...whichGame(args),
       path: readNonEmptyString(args, 'nodePath') ?? '',
-      // As given, a number included: the addon names a button either way and refuses what is
-      // neither, and read as a string alone a right click given as 2 went as the left button.
       button: args['button'] ?? 'left',
       double: readBoolean(args, 'doubleClick') ?? false,
       ...(readNonEmptyString(args, 'says') === undefined ? {} : { says: readNonEmptyString(args, 'says') }),
@@ -678,8 +651,6 @@ async function chooseOrInjectInput(
   args: OperationParams,
 ): Promise<ToolResponse> {
   if (op === 'choose') {
-    // `index` is passed on only when it was given, because the addon reads whether it is
-    // there as which of the two ways the caller named the item.
     return await handleRuntimeCommand(
       server,
       'choose',
@@ -693,8 +664,6 @@ async function chooseOrInjectInput(
     );
   }
   {
-    // A held press answers once it has let go, and a drag once its stroke is over, so each is
-    // given as long as a frames wait of the same length.
     const holding =
       op === 'mouse_drag' || op === 'touch_drag'
         ? (readPositiveNumber(args, 'frames') ?? 1) + 2

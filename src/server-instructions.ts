@@ -1,8 +1,3 @@
-/**
- * What a client shows its agent on connecting: the few habits that decide whether a session goes
- * well, and what every tool of a family would repeat. Short, because every session pays for it.
- */
-
 import { projectPathSentence, THE_GAME_PICKED_IN_SHORT } from './tool-definitions.js';
 
 export function serverInstructions(): string {

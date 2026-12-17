@@ -43,10 +43,6 @@ import { announcedPidOf } from './run-identity.js';
 import { runStillGoing } from './run-polling.js';
 import { holdOf, knownHoldOn } from './runtime-calls.js';
 
-/**
- * How long a restarted editor is given to start its language server and debug adapter after
- * greeting: they come up seconds apart, in either order.
- */
 const EDITOR_SERVERS_START_MS = 20_000;
 
 interface EditorServers {
@@ -66,11 +62,6 @@ interface EditorStatusContext {
   readonly isPortConflict: boolean;
 }
 
-/**
- * A restart another server began on this project and left unfinished, or null. Only while nothing
- * is connected: an editor there settles the debt, and the note is taken down so the next server
- * does not report it.
- */
 function restartLeftUnfinished(
   server: GodotServer,
   connected: boolean,
@@ -86,20 +77,12 @@ function restartLeftUnfinished(
     restartSettled(server.ownProject);
     return null;
   }
-  // Under way, not unfinished, while the server that began it is still here: asked in the gap of
-  // its own restart, this server read its own note as another's and said nothing was coming.
   return { note: owed, underway: restartUnderway(owed) };
 }
 
 async function getEditorStatusPayload(server: GodotServer) {
-  // The slow questions first and this server's own state after, so the answer is of one moment: the
-  // process table takes hundreds of milliseconds on Windows, and a handover finishing meanwhile
-  // gave the old port with the new marker.
   const wasConnected = server.godotBridge.getStatus().connected;
   const launchedWasUp = !wasConnected && (await launchedEditorIsUp(server));
-  // An editor of this project already running and not connected is coming whoever opened it: the
-  // one reading independent of this server's age or memory, since a reconnect mid-restart left one
-  // starting.
   const arrivingFound =
     wasConnected || server.ownProject === null
       ? []
@@ -108,14 +91,9 @@ async function getEditorStatusPayload(server: GodotServer) {
   const launchedIsUp = !status.connected && launchedWasUp;
   const arriving = status.connected ? [] : arrivingFound;
   const isPortConflict = server.bridgeStartupError?.includes('EADDRINUSE') ?? false;
-  // The addon an editor loaded at startup against the one this server ships: an install replaces
-  // files under a running editor without changing what it serves, and the bridge asks such an
-  // editor only to quit.
   const greeted = status.connected;
   const staleNote = server.godotBridge.anotherRelease();
   const unfinished = restartLeftUnfinished(server, status.connected);
-  // A project without the editor addon has no editor that can dial in, whatever the bridge's age:
-  // one opened on it loads no plugin, and editor_launch refuses it.
   const cannotConnect =
     status.connected || server.ownProject === null ? null : editorAddonMissing(server.ownProject);
   const context: EditorStatusContext = {
@@ -137,9 +115,6 @@ async function getEditorStatusPayload(server: GodotServer) {
         ? "An editor has opened the bridge and has not yet said who it is: its project, pid, addon version and ports arrive with its greeting a moment after the socket opens, later while it imports, and one nobody's server opened is served once its command line has been read. Ask again for them."
         : undefined,
     bridgeAvailable: server.bridgeStartupError === null && status.port !== null,
-    // Whether `connected: false` is final: the editor dials in with back-off, so in a bridge's
-    // first half-minute "nothing has connected" and "no editor" differ. Except after a half-done
-    // restart: the editor was asked to quit and the launch never ran, so nothing is coming.
     mayYetConnect: mayYetConnect(server, context),
     editorsNotYetConnected: arriving.length > 0 ? arriving : undefined,
     editorCannotConnect:
@@ -221,22 +196,14 @@ function editorStatusClosed(server: GodotServer, context: EditorStatusContext) {
 function editorStatusLaunch(server: GodotServer, context: EditorStatusContext) {
   const { status, launchedIsUp } = context;
   return {
-    // Which reason the line above is true, for a launch: a window that closes in seconds and an
-    // import taking minutes differ, and the pid is what a caller can watch.
     awaitingLaunchedEditor:
       status.connected || !launchedIsUp ? undefined : (server.launchedEditor?.pid ?? undefined),
-    // How the editor this server opened ended, once it has gone: the exit status and what it
-    // printed, which the console alone does not say.
     launchedEditorEnded:
       status.connected || launchedIsUp || server.launchedEditor === null
         ? undefined
         : `pid ${String(server.launchedEditor.pid)}: ${howTheEditorEnded(server.launchedEditor.projectPath, server.launchedEditor.pid)}`,
-    // What the editor this server opened saved away on its way in, said once. The restart says
-    // this in its own answer. An open cannot, because it returns before the save happens.
     ...(status.connected ? whatTheLaunchedEditorDropped(server) : {}),
     startupError: server.bridgeStartupError,
-    // Why `port` is not the configured one: after a reconnect the replaced server may still be
-    // letting go of the pinned port, which otherwise reads as the pin being ignored.
     portNote:
       status.portWanted === undefined
         ? undefined
@@ -245,8 +212,6 @@ function editorStatusLaunch(server: GodotServer, context: EditorStatusContext) {
               ? 'by another process'
               : `by pid ${server.handover.notHandedOverBy}, the gdharness server this one replaced, which had not let go of it ${HANDOVER_MS / 1000} seconds after being told it was replaced`
           } when the bridge started, so it took ${status.port} and announced that where the editor looks for it${server.announcedAt === null ? '' : `, ${server.announcedAt}`}. The editor finds it there. The next server started takes ${status.portWanted} again if it is free.`,
-    // Waiting for the server this one replaces to let go of the configured port, which it does
-    // within seconds, so a bridge not yet listening reads as a handover in progress.
     bridgeHandover:
       server.handingOverFrom === null
         ? undefined
@@ -272,14 +237,8 @@ function editorStatusBridge(server: GodotServer, context: EditorStatusContext) {
         : undefined,
     ...breakpointsAtRisk(server),
     retryingBridge: server.handover.bridgeRetry === null ? undefined : true,
-    // Where the editor was told to look, when this server knows the project: it separates an editor
-    // that cannot find this server from one not yet restarted.
     announcedAt: server.announcedAt ?? undefined,
-    // The third version in play: `addonIsStale` catches an editor not restarted, this catches a
-    // project upgraded while this server kept running.
     projectIs: projectHasMovedOn(server) ?? undefined,
-    // The fourth: the version the config names is what the client fetches next, and moving a pin
-    // kept elsewhere does not move it.
     configIs: configDisagreement(server) ?? undefined,
     note: isPortConflict
       ? 'Bridge port is already in use. Another gdharness instance owns the editor bridge, so this server cannot reach the editor. Usually the server this one replaced, still on its way out.'
@@ -290,10 +249,6 @@ function editorStatusBridge(server: GodotServer, context: EditorStatusContext) {
   };
 }
 
-/**
- * Whether the editor is scanning, and how long ago it last finished one, asked with the same short
- * wait as what it plays. Null from an editor that did not answer or runs another release's addon.
- */
 async function editorScanState(server: GodotServer): Promise<{
   scanning: boolean;
   importing: boolean;
@@ -333,10 +288,6 @@ async function editorScanState(server: GodotServer): Promise<{
   }
 }
 
-/**
- * The run a status answer is about, named as editor_output names it, with when it started and
- * ended: an adopted run can have ended hours ago, and a pid and adopted true read the same for it.
- */
 function runNamed(
   server: GodotServer,
   run: GodotProcess,
@@ -364,14 +315,9 @@ function runNamed(
 export async function handleEditorStatus(server: GodotServer): Promise<ToolResponse> {
   const located = await server.locator.find();
 
-  // Every announced game is pinged with the short wait: a game held at a breakpoint accepts the
-  // connection and never answers, and the full runtime timeout made the first call an agent makes
-  // the slowest.
   const announced = runtimesAnnounced();
   const pinged = Promise.all(
     announced.running.map(async (endpoint) => {
-      // Not asked when the session was told: a game it knows is held is listed as held, with
-      // what lets it go, rather than pinged for the wait and listed as possibly paused.
       const held = knownHoldOn(server, endpoint, announced.running);
       const reply =
         held === null
@@ -386,17 +332,11 @@ export async function handleEditorStatus(server: GodotServer): Promise<ToolRespo
         pid: endpoint.pid,
         port: endpoint.port,
         project: endpoint.project,
-        // Said when this server serves a project: its runtime_* calls reach that project's games
-        // unless a caller names another, so another project's game is listed and not counted.
         ...(server.ownProject === null
           ? {}
           : { ofThisProject: isSameDirectory(endpoint.project.path, server.ownProject) }),
-        // Which editor played it, as the game announced: a game the editor played, and
-        // whatever that game started for itself, carries the editor's process id. A game
-        // another server started carries none. Absent when the game announced none.
         editorPid: endpoint.editorPid,
         userDir: endpoint.userDir,
-        // The runtime addon the game loaded, null for a copy with no markers, which cannot say.
         addonVersion: endpoint.addon.version === '' ? null : endpoint.addon.version,
         ...(unknown ? {} : { addonIsStale: staleNote !== undefined }),
         ...(staleNote === undefined ? {} : { staleNote }),
@@ -405,20 +345,13 @@ export async function handleEditorStatus(server: GodotServer): Promise<ToolRespo
       };
     }),
   );
-  // Whether the run is held, said here as editor_output says it: the list names a held game
-  // unreachable and possibly paused, and the session can often say. Alongside the pings, since a
-  // held game's wait is paid once.
   const askEditor = async () => {
     const playing = await editorPlayingState(server);
     await pickUpWhatTheEditorIsPlaying(server);
     const picked = await currentRun(server);
     const current = 'run' in picked ? picked.run : null;
-    // Judged as `editor_output` judges `running`, from the editor's answer already fetched: an
-    // editor-played run has no handle or pid here, so `stillRunning` alone said yes while the
-    // editor said it played nothing. The hold is judged from the same answer.
     const active =
       current === null ? 'refusal' in picked : await runStillGoing(server, current, playing?.playing ?? null);
-    // With several runs going no one of them is the run, so each is listed instead.
     const several = 'refusal' in picked ? server.runs.filter((one) => stillRunning(one)) : [];
     return {
       playing,
@@ -436,8 +369,6 @@ export async function handleEditorStatus(server: GodotServer): Promise<ToolRespo
     getEditorStatusPayload(server),
     editorServersListening(server),
   ]);
-  // An editor that finished arriving during the slow questions is connected in the payload but was
-  // skipped as unanswerable for play, scan and ports, so those are asked again.
   const askAgain = !connectedBefore && editorStatus.connected;
   if (askAgain) {
     server.logDebug('editor_status: the editor connected during the call, so it is asked again');
@@ -453,13 +384,8 @@ export async function handleEditorStatus(server: GodotServer): Promise<ToolRespo
     editor: {
       ...editorStatus,
       ...servers,
-      // Counted again beside the list so the two are of one moment, with how long each call has
-      // waited to tell a slow answer from one not coming.
       pendingRequests: inFlight.length,
       pendingRequestTools: inFlight.length === 0 ? undefined : inFlight,
-      // Asked of the editor rather than remembered from when it greeted this server: the
-      // debugger takes a port again before every play, so the one in the greeting is a number
-      // it has already moved off.
       debugPort: playing?.debugPort ?? server.godotBridge.getStatus().debugPort,
       scan:
         scan === null
@@ -470,34 +396,18 @@ export async function handleEditorStatus(server: GodotServer): Promise<ToolRespo
     godot: {
       path: located.ok ? located.path : null,
       version: located.ok ? located.version : null,
-      // Why there is none, when GODOT_PATH names something: a null path beside a null version
-      // reads as a machine with no engine, and a variable pointing at the wrong file is not that.
       problem: located.ok ? undefined : GodotLocator.refusal(located).message,
     },
     game: {
-      // The record too, or "is something running" answers no about a run this server did not
-      // start, which after a reconnect is every run.
       processActive: active,
-      // Which run processActive is about, so the flag ties to an entry in runtimes: a bench fan-out
-      // lists dozens, and an adopted run read the same as one this server started.
       run,
-      // Every run going, when more than one is: `run` is null then, since no one of them is the
-      // run.
       runs,
       playingInEditor: playing,
-      // The same three answers editor_output gives, for the same run: absent when there is no
-      // run to ask about.
       ...hold,
-      // About the games a runtime_* call reaches without being told which, a configured project's
-      // own: counting every game said true with none of its own running, and the next runtime call
-      // was refused. Nor a game on another release's addon, which this server asks nothing.
       runtimeConnected: games.some(
         (game) => game.reachable && game.ofThisProject !== false && game.addonIsStale !== true,
       ),
       runtimes: games,
-      // Games announcing a protocol this server cannot read, apart from the list above since
-      // nothing here can reach them and calling them runtimes would offer tools that cannot work.
-      // Reported because `runtimes: []` in an upgrade window would say nothing runs.
       unreadable: announced.unspoken.map((game) => ({
         pid: game.pid,
         project: game.project,
@@ -510,10 +420,6 @@ export async function handleEditorStatus(server: GodotServer): Promise<ToolRespo
   });
 }
 
-/**
- * Whether the connected editor's language server and debug adapter accept connections on the ports
- * it names, with what to do when one does not. Empty before it names them.
- */
 async function editorServersListening(server: GodotServer): Promise<EditorServers> {
   const status = server.godotBridge.getStatus();
   const { lspPort, dapPort } = status;
@@ -532,16 +438,10 @@ async function editorServersListening(server: GodotServer): Promise<EditorServer
   };
 }
 
-/**
- * The same for a restarted editor: asked again until both listen or the editor is past starting
- * them, since its language server comes up seconds after the greeting.
- */
 export async function editorServersOnceStarted(server: GodotServer): Promise<EditorServers> {
   const deadline = Date.now() + EDITOR_SERVERS_START_MS;
   for (;;) {
     const answer = await editorServersListening(server);
-    // The debug adapter binds before the language server, so one listening without the other
-    // has already failed and waiting longer brings nothing.
     const adapterFailed = answer.lspListening === true && answer.dapListening === false;
     if (answer.serversNote === undefined || adapterFailed || Date.now() >= deadline) {
       return answer;
@@ -550,11 +450,6 @@ export async function editorServersOnceStarted(server: GodotServer): Promise<Edi
   }
 }
 
-/**
- * A restarted editor's debug adapter bound again in that editor when its port came up empty, rather
- * than left for a second restart. Godot tries the port once at start and says why it failed only in
- * its log panel. The language server binds once later, so it is reported and left.
- */
 export async function rebindTheDebugAdapter(
   server: GodotServer,
   servers: EditorServers,
@@ -574,10 +469,6 @@ export async function rebindTheDebugAdapter(
   };
 }
 
-/**
- * What the connected editor's log panel says about its servers, with the debug adapter started
- * again first when [param rebind] asks.
- */
 async function editorServersSaid(
   server: GodotServer,
   rebind: boolean,
@@ -595,11 +486,6 @@ async function editorServersSaid(
   };
 }
 
-/**
- * editor_launch rebind: the connected editor's debug adapter stopped and started again in place,
- * the cure for an adapter that did not bind at start without a restart, which saves and cannot
- * bring a hand-opened editor back hidden or on its ports.
- */
 export async function handleRebindEditorServers(server: GodotServer): Promise<ToolResponse> {
   if (!server.godotBridge.getStatus().connected) {
     const refused = await noEditorYet(server, {}, []);
@@ -607,8 +493,6 @@ export async function handleRebindEditorServers(server: GodotServer): Promise<To
       return refused;
     }
   }
-  // Only what this rebind made Godot say: the panel keeps every start and stop since the editor
-  // started or last played a game, and every rebind after the first handed back the ones before.
   const { rebound, since: said } = await editorServersSaid(server, true);
   if (!rebound) {
     return server.createErrorResponse(
