@@ -1,7 +1,3 @@
-/**
- * Where the server looks for an engine when nothing names one. A release download has a versioned file name no fixed list can name,
- * so the download directories are read too. The list is asserted against a temp directory laid out like a home.
- */
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -83,7 +79,6 @@ function testNewestFirstOrdering() {
   }
 }
 
-/** Writes the files with the first newest, so the expected list is the order given. */
 function layDown(dir: string, names: readonly string[]) {
   for (const [index, name] of names.entries()) {
     const path = join(dir, name);
@@ -185,10 +180,6 @@ function testIgnoresDirectoriesMatchingPattern() {
   }
 }
 
-/**
- * A download in the home directory is tried after every conventional path and never before. The scan uses the host's filesystem,
- * so it runs for this platform and the other platforms' lists are shape-checked.
- */
 function testDownloadsAreTriedAfterTheConventionalPaths() {
   const home = mkdtempSync(join(tmpdir(), 'gdharness-detect-home-'));
   try {
@@ -214,7 +205,6 @@ function testDownloadsAreTriedAfterTheConventionalPaths() {
     const host = hosts[platform];
 
     mkdirSync(join(home, host.directory));
-    // A Mac download is an app bundle, and the engine in it is the program under Contents/MacOS.
     const executable =
       platform === 'darwin'
         ? join(home, host.directory, host.binary, 'Contents', 'MacOS', 'Godot')
@@ -248,7 +238,6 @@ function testDownloadsAreTriedAfterTheConventionalPaths() {
   }
 }
 
-/** Without a home directory the list is the fixed paths alone, with nothing spelled "undefined". */
 function testNoHomeMeansNoHomeCandidates() {
   for (const platform of ['win32', 'linux', 'darwin'] as const) {
     const candidates = godotCandidates(platform, '');
