@@ -1,25 +1,13 @@
 extends RefCounted
-## The hover Godot gives the controls under the pointer in a native window the OS has not said the
-## pointer entered. With embed_subwindows off no injected event triggers it, so
-## gui_get_hovered_control() answers null: use [method hovered_in].
 
-## Per viewport, by instance id, the instance ids of the controls the supplied hover is on,
-## outermost first.
 var _supplied: Dictionary[int, Array] = {}
-## The windows whose mouse-enter and mouse-exit are listened for, and whether the platform has said
-## the pointer is inside each.
 var _listened: Dictionary[int, bool] = {}
 var _inside: Dictionary[int, bool] = {}
-## The windows told here that the pointer is in them, and whether the telling is under way, since
-## the window answers with the same mouse_entered.
 var _told: Dictionary[int, bool] = {}
 var _telling: bool = false
-## Whether a script on a control declares `_has_point`, per script.
 var _shapes: Dictionary[Script, bool] = {}
 
 
-## Whether the engine cannot hover anything in [param window]: a native window, with the root not
-## embedding windows, that the platform has not said the pointer is in.
 func cannot_hover(window: Window) -> bool:
 	if window.is_embedded() or window.get_tree().root.gui_embed_subwindows:
 		return false
@@ -27,8 +15,6 @@ func cannot_hover(window: Window) -> bool:
 	return not _inside.get(window.get_instance_id(), false)
 
 
-## Hovers what is under [param point] when the engine could not, and answers whether it did. Where
-## the engine hovers itself, any supplied hover is taken down first.
 func follow(viewport: Viewport, point: Vector2) -> bool:
 	var window: Window = viewport as Window
 	if window == null:
@@ -41,9 +27,6 @@ func follow(viewport: Viewport, point: Vector2) -> bool:
 	return _supplied.has(window.get_instance_id())
 
 
-## Tells [param window] the pointer is in it, as Viewport.notify_mouse_entered is documented. Only
-## the platform's enter lets a native window hand a motion to the control under it. Once per window
-## until the platform says the pointer left, since telling twice is a warning.
 func _tell_entered(window: Window) -> void:
 	var id: int = window.get_instance_id()
 	if _told.get(id, false):
@@ -61,7 +44,6 @@ func hovered_in(viewport: Viewport) -> Control:
 	var held: Array = _supplied.get(viewport.get_instance_id(), [])
 	if held.is_empty():
 		return null
-	# A press can take the hovered control out of the tree and keep it, and it has no path then.
 	var top_id: int = held.back()
 	var top: Control = instance_from_id(top_id) as Control
 	return top if top != null and top.is_inside_tree() else null
@@ -88,9 +70,6 @@ func _left(window: Window) -> void:
 	_told[window.get_instance_id()] = false
 
 
-## Viewport::_update_mouse_over for [param point]: the control under it entered, from the outermost
-## holder not already entered, and what is no longer under it left. Into a SubViewportContainer's
-## content too.
 func _hover(viewport: Viewport, point: Vector2) -> void:
 	var over: Control = control_at(viewport, point)
 	var id: int = viewport.get_instance_id()
@@ -111,8 +90,6 @@ func _hover(viewport: Viewport, point: Vector2) -> void:
 		_hover_shown(container, point)
 
 
-## The id of the innermost holder of [param over] already in [param held], or 0. Each holder below
-## it that takes the pointer goes into [param entering], innermost first.
 func _first_held(over: Control, held: Array, entering: Array[int]) -> int:
 	var walk: CanvasItem = over
 	while walk != null:
@@ -153,8 +130,6 @@ func _hover_shown(container: SubViewportContainer, point: Vector2) -> void:
 			_hover(shown, shown.get_final_transform().affine_inverse() * inside)
 
 
-## Viewport::_drop_mouse_over: the hovered control left, then each holder down to but not including
-## [param until], innermost first. A SubViewportContainer's content too.
 func _drop(viewport: Viewport, until: int) -> void:
 	var id: int = viewport.get_instance_id()
 	var held: Array = _supplied.get(id, [])
@@ -185,9 +160,6 @@ func _drop(viewport: Viewport, until: int) -> void:
 		_supplied[id] = held
 
 
-## Viewport::gui_find_control: the control a pointer at [param point] is over, searching from the
-## one drawn last. A script's `_has_point` is asked and every other control is its rect, since
-## TextureButton's click mask, GraphEdit, GraphFrame and FoldableContainer answer in C++.
 func control_at(viewport: Viewport, point: Vector2) -> Control:
 	var roots: Array[Control] = []
 	_gather_roots(viewport, roots)
@@ -208,9 +180,6 @@ func control_at(viewport: Viewport, point: Vector2) -> Control:
 	return null
 
 
-## What a pointer answer says of a press at [param position]: press_went_to, the path of what the
-## GUI hands it to or null, and for a press aimed at a control, landed, whether that is the control
-## or inside it. Read before the press, which can free both.
 func press_of(aim: Dictionary, viewport: Viewport, position: Vector2) -> Dictionary:
 	var took: Node = _pressed_at(
 		viewport, viewport.get_final_transform().affine_inverse() * position
@@ -225,8 +194,6 @@ func press_of(aim: Dictionary, viewport: Viewport, position: Vector2) -> Diction
 	return said
 
 
-## What a press at [param point] goes to: the control the GUI picks, carried into an embedded window
-## and a SubViewportContainer's content as the engine does. Null when nothing takes the pointer.
 func _pressed_at(viewport: Viewport, point: Vector2) -> Node:
 	var windows: Array[Window] = viewport.get_embedded_subwindows()
 	for index: int in range(windows.size() - 1, -1, -1):
@@ -255,9 +222,6 @@ func _pressed_at(viewport: Viewport, point: Vector2) -> Node:
 	return container
 
 
-## The controls [param node] holds that the engine keeps as roots of its viewport: drawn on their
-## own, or with no control above them. Not into another viewport, a window or a SubViewport.
-## Internal children count, as for the engine, though get_children leaves them out.
 static func _gather_roots(node: Node, roots: Array[Control]) -> void:
 	for child: Node in node.get_children(true):
 		if child is Viewport:
@@ -280,7 +244,6 @@ static func _is_root(control: Control) -> bool:
 	return true
 
 
-## Control::CComparator: by canvas layer, then in tree order.
 static func _drawn_before(first: Control, second: Control) -> bool:
 	var first_layer: int = _layer_of(first)
 	var second_layer: int = _layer_of(second)
@@ -294,14 +257,12 @@ static func _layer_of(item: CanvasItem) -> int:
 	return layer.layer if layer != null else 0
 
 
-## CanvasItem::get_parent_item, which a script cannot call.
 static func _parent_item(item: CanvasItem) -> CanvasItem:
 	if item.top_level:
 		return null
 	return item.get_parent() as CanvasItem
 
 
-## Viewport::_gui_find_control_at_pos.
 func _at(item: CanvasItem, point: Vector2, holder: Transform2D) -> Control:
 	if not item.visible:
 		return null

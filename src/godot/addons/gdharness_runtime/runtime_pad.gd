@@ -1,11 +1,7 @@
 extends RefCounted
-## Controller input as InputEventJoypadButton and InputEventJoypadMotion, which a game
-## reading the pad in _input looks for. An InputEventAction would not reach it. Actions bound to a
-## button still fire.
 
 const GdhRead = preload("reading.gd")
 const GdhValues = preload("runtime_values.gd")
-## Controller buttons by the names Godot gives them.
 const JOY_BUTTONS: Dictionary[String, int] = {
 	"a": JOY_BUTTON_A,
 	"b": JOY_BUTTON_B,
@@ -45,8 +41,6 @@ func _init(host: Node) -> void:
 	_host = host
 
 
-## Presses a controller button and lets go unless asked to hold it, as a key press does: a held
-## button is a press that never ends.
 func inject_joypad_button(params: Dictionary) -> Dictionary:
 	var given: Variant = params.get("button", null)
 	var button: int = _named_or_numbered(given, JOY_BUTTONS, JOY_BUTTON_MAX)
@@ -69,8 +63,6 @@ func inject_joypad_button(params: Dictionary) -> Dictionary:
 		GdhValues.split_half("pad %d button %d" % [device, button], held) if not whole else null
 	)
 	if whole:
-		# A frame between the halves at least, as a key has, so a game acting on the press and one
-		# acting on the release each get a frame.
 		lasted = await GdhValues.hold(_host.get_tree(), frames)
 		Input.parse_input_event(_button(button, device, false))
 	# The engine hands a parsed event on at the next frame, so the focus is read after one.
@@ -91,8 +83,6 @@ func inject_joypad_button(params: Dictionary) -> Dictionary:
 	return GdhValues.focus_noted(answer, focused, _host)
 
 
-## Moves a stick or trigger axis to a value, where it stays until another motion. With holdFrames it
-## is held for that many frames, then let go back to 0.
 func inject_joypad_motion(params: Dictionary) -> Dictionary:
 	var given: Variant = params.get("axis", null)
 	var axis: int = _named_or_numbered(given, JOY_AXES, JOY_AXIS_MAX)
