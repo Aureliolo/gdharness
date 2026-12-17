@@ -1,12 +1,3 @@
-/**
- * Raises the regression weights in test/support/shards.ts to what a CI run's engine legs took.
- *
- * Usage: `bun scripts/shard-weights.ts <run id>`. It reads every "regressions n/m" job of the run
- * through `gh`, takes each regression's "took" line, and keeps the larger of that and the table's
- * figure, whichever platform it came from. A regression under five seconds stays out of the table,
- * as the table's comment says.
- */
-
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import process from 'node:process';

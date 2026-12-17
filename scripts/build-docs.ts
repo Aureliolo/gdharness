@@ -1,10 +1,4 @@
 #!/usr/bin/env bun
-/**
- * The public site: markdown in, HTML out, with one template and one stylesheet.
- *
- * The tool reference is rendered from the tool definitions, so it cannot drift from what the
- * server answers, and it is never committed.
- */
 
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -24,8 +18,6 @@ const OUT = 'site';
 const TOOL_COUNT = String(TOOL_SPECS.length);
 
 function renderHarnesses(): string {
-  // Scope is the heading above each table: a column of identical cells costs width, and the flags
-  // and paths broke mid-word.
   const table = (scope: Harness['scope']): string[] => [
     '| Harness | Flag | Config |',
     '| --- | --- | --- |',
@@ -63,10 +55,6 @@ const FLOW = [
   },
 ] as const;
 
-/**
- * The one diagram on the site, drawn in elements rather than characters: box-drawing glyphs are
- * not in the mono face, so the browser's fallback font misaligns them.
- */
 function renderFlow(): string {
   const lanes = FLOW.map((step) =>
     [
@@ -99,12 +87,10 @@ function bothRunners(rest: string): string {
   return [runLine('npx', SERVER_VERSION, rest), runLine('bunx', SERVER_VERSION, rest)].join('\n');
 }
 
-/** Alphabetical, not in table order: that puts the four sharing `.mcp.json` first, as a ranking. */
 function pickable(): readonly Harness[] {
   return [...HARNESSES].toSorted((left, right) => left.name.localeCompare(right.name, 'en'));
 }
 
-/** The install picker. Radio inputs and sibling selectors, so it works with no JavaScript. */
 function renderPicker(): string {
   const chosen = pickable();
 
@@ -189,7 +175,6 @@ function counted(fits: (harness: Harness) => boolean): number {
   return HARNESSES.filter(fits).length;
 }
 
-/** The markdown twin gets the same facts without markup, for the agent that reads it. */
 function filled(text: string, markup = true): string {
   return text
     .replaceAll('{{version}}', SERVER_VERSION)
@@ -322,7 +307,6 @@ function renderHomeText(): string {
 const SITE_URL = 'https://aureliolo.github.io/gdharness';
 
 interface Page {
-  /** The markdown file under docs/, or nothing for a page this script writes itself. */
   readonly source?: string;
   readonly path: string;
   readonly text: string;
@@ -339,7 +323,6 @@ const PAGES: readonly Page[] = [
     path: 'index.html',
     text: 'index.md',
     title: 'gdharness',
-    // The wordmark already says gdharness, so the same word twice in the links reads as a mistake.
     nav: 'Overview',
     summary: 'What gdharness is, what it is made of, and the rules it is built to.',
     home: true,
@@ -384,7 +367,6 @@ const PAGES: readonly Page[] = [
   },
 ];
 
-/** The page written for an agent: markdown only, listed in llms.txt and out of the navigation. */
 const AGENT_GUIDE = {
   source: 'agent.md',
   text: 'agent.md',
@@ -399,9 +381,6 @@ marked.use({
       const text = this.parser.parseInline(token.tokens);
       return `<h${token.depth} id="${pageIds.next(text)}">${text}</h${token.depth}>\n`;
     },
-    // A fence says its language and, after it, what the block is: ```bash verify the download.
-    // The label becomes the bar along the top, which is what tells one block from the next when
-    // a page is mostly commands.
     code(token: Tokens.Code) {
       const [language = '', ...rest] = (token.lang ?? '').split(' ');
       const label = rest.join(' ');
@@ -412,7 +391,6 @@ marked.use({
   },
 });
 
-/** A small highlighter: anything it does not recognise comes out as plain text. */
 function coloured(code: string, language: string): string {
   const text = escaped(code);
   if (language === 'json' || language === 'jsonc') {
@@ -457,7 +435,6 @@ const EXAMPLE_CALL = `project_settings {
 
 function renderTools(): string {
   const parts: string[] = [
-    // The other pages open with the name from their markdown. This one is built, so it says its own.
     '<h1>Tools</h1>\n',
     `<p class="lede">${TOOL_SPECS.length} tools, named <code>domain_verb</code>. A tool that does several `,
     'related things takes an <code>op</code>. An unknown op or argument is refused with the valid set ',
@@ -489,7 +466,6 @@ function renderTools(): string {
     if (answer.length > 0) {
       parts.push('<h4>Answer</h4>\n', ...answer.map((paragraph) => `<p>${escaped(paragraph)}</p>\n`));
     }
-    // This page states each shared paragraph in every tool that has it, so its detail goes there too.
     for (const { text, detail } of SHARED_PARAGRAPHS) {
       if (`${tool.description}${tool.answer}`.includes(text)) {
         parts.push(`<p>${escaped(detail)}</p>\n`);
@@ -586,10 +562,8 @@ function renderLlmsTxt(): string {
 }
 
 function build(): void {
-  // One template for every page, the front one included. The front page differs by a body class.
   const template = readFileSync(join(THEME, 'page.html'), 'utf8');
 
-  // A markdown file nobody listed would publish with nothing linking to it.
   const listed = new Set(
     [...PAGES.map((page) => page.source), AGENT_GUIDE.source].filter((source) => source !== undefined),
   );
@@ -610,13 +584,11 @@ function build(): void {
     );
 
   for (const page of PAGES) {
-    // Substituted before parsing, so a generated table is rendered as a table.
     pageIds = new HeadingIds();
     const rendered =
       page.render !== undefined
         ? page.render()
         : marked.parse(filled(readFileSync(join(DOCS, page.source ?? ''), 'utf8')), { async: false });
-    // A table cannot fit a phone, so it scrolls inside its own box. The opening paragraph is the lede.
     const content = rendered
       .replaceAll('<table>', '<div class="scroll"><table>')
       .replaceAll('</table>', '</table></div>')
@@ -650,16 +622,10 @@ function build(): void {
   console.log(`built ${PAGES.length} pages, ${PAGES.length + 1} text files, into ${OUT}/`);
 }
 
-/**
- * How wide a line of code may be before it stops fitting the one column. The build names a line
- * that is too long, so the document is written to fit.
- */
 const CODE_COLUMNS = 84;
 
-/** Every code block as written, collected while pages render: the HTML has them wrapped and escaped. */
 const codeBlocks: string[] = [];
 
-/** Every code block goes through this or the markdown renderer, so every one is measured. */
 function codeText(text: string): string {
   codeBlocks.push(text);
   return escaped(text);
@@ -678,15 +644,10 @@ function linksIn(text: string): string[] {
   return patterns.flatMap((pattern) => [...text.matchAll(pattern)].map((match) => match[1] ?? ''));
 }
 
-/**
- * Box drawing and block elements. IBM Plex Mono has no glyphs in these blocks, so the browser draws
- * them from another font and the columns come apart. ASCII uses characters the face has.
- */
 function drawingCharactersIn(text: string): string[] {
   const found = new Set<string>();
   for (const character of text) {
     const code = character.codePointAt(0) ?? 0;
-    // U+2190..U+21FF arrows, U+2500..U+257F box drawing, U+2580..U+259F block elements.
     if ((code >= 0x2190 && code <= 0x21ff) || (code >= 0x2500 && code <= 0x259f)) {
       found.add(character);
     }
@@ -694,7 +655,6 @@ function drawingCharactersIn(text: string): string[] {
   return [...found];
 }
 
-/** Compared by code point: an escape in this file is what an edit can turn into a raw control byte. */
 function controlCharactersIn(text: string): number[] {
   const found: number[] = [];
   for (let index = 0; index < text.length; index += 1) {
@@ -706,7 +666,6 @@ function controlCharactersIn(text: string): number[] {
   return found;
 }
 
-/** What the build refuses to publish: dead links and stray control bytes, which reading the source misses. */
 function checkOutput(): void {
   const names = readdirSync(OUT);
   const published = new Set(names);
@@ -756,7 +715,6 @@ function linkProblem(
   published: ReadonlySet<string>,
   anchors: ReadonlyMap<string, ReadonlySet<string>>,
 ): string | null {
-  // Anything with a scheme, and anything protocol-relative, is somebody else's to serve.
   if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(link)) {
     return null;
   }
@@ -765,8 +723,6 @@ function linkProblem(
   if (!published.has(file)) {
     return `${name} links to ${link}, and ${file} is not published`;
   }
-  // Only a rendered page has ids to look for. A fragment into markdown is whatever anchor
-  // the reader's own renderer makes of a heading, which nothing here decides.
   const known = anchors.get(file);
   return fragment !== '' && known !== undefined && !known.has(fragment)
     ? `${name} links to ${link}, and ${file} has no id="${fragment}"`

@@ -1,15 +1,4 @@
 #!/usr/bin/env bun
-/**
- * The pinned gdstyle on every GDScript file under the directories given, named one by one.
- *
- *     bun scripts/gdstyle.ts --lint <directory>...            every finding failing
- *     bun scripts/gdstyle.ts --format <directory>...          in place
- *     bun scripts/gdstyle.ts --format --check <directory>...  fail on a file it would change
- *
- * By name, because given a directory gdstyle skips everything under addons/, where most of these
- * scripts are. A directory with no GDScript is refused, since gdstyle given no file checks the
- * working directory instead.
- */
 
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';

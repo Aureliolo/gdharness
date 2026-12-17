@@ -39,8 +39,6 @@ try {
   await mkdir(path.join(stagingRoot, 'build'), { recursive: true });
 
   await Promise.all([
-    // keeper.js is started by the server with Node rather than run as a bin, so it needs no mode,
-    // but without it every editor and run the server starts would fail to start.
     ...['cli.js', 'keeper.js'].map((name) =>
       cp(path.join(root, 'build', name), path.join(stagingRoot, 'build', name)),
     ),
@@ -53,9 +51,7 @@ try {
     writeFile(path.join(stagingRoot, 'package.json'), `${JSON.stringify(releasePackage, null, 2)}\n`, 'utf8'),
   ]);
 
-  // bun pm pack records the mode the staged file carries, so the bins are chmodded here. Windows
-  // cannot express a POSIX mode and would ship a world-writable executable, so the release is
-  // refused there.
+  // Windows cannot express a POSIX mode and would ship a world-writable executable, so it is refused.
   for (const executable of ['cli.js']) {
     const staged = path.join(stagingRoot, 'build', executable);
     await chmod(staged, 0o755);

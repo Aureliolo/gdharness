@@ -5,17 +5,10 @@ import { startTimesOf } from './process-children.js';
 import { isRecord } from './records.js';
 import { writeWholeAsync } from './whole-file.js';
 
-/**
- * Where this server says its editor bridge is, so an editor can find it without an agreed port.
- *
- * Inside the project, not under TMP, which the harness and the editor's starter spell differently.
- * `.godot` is gitignored everywhere and not replaced wholesale by an install of ours.
- */
 export function announcementPath(projectPath: string): string {
   return join(projectPath, '.godot', 'gdharness-bridge.json');
 }
 
-/** What the editor reads: enough to reach this bridge, and to tell a live one from a leftover. */
 export interface BridgeAnnouncement {
   readonly protocol: number;
   readonly host: string;
@@ -25,10 +18,8 @@ export interface BridgeAnnouncement {
   readonly startedAt: string;
 }
 
-/** Raised with the file, so a reader that stops understanding it can say so rather than guess. */
 export const BRIDGE_ANNOUNCE_PROTOCOL = 1;
 
-/** What the announcement says, or null when it is missing, unreadable or the wrong shape. */
 export function readAnnouncement(path: string): BridgeAnnouncement | null {
   try {
     const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'));
@@ -57,11 +48,6 @@ export interface AnnouncedServer {
   readonly pid: number;
 }
 
-/**
- * The server [param announcement] describes, when the process under its pid could have written it.
- * [param startedAt] is that process's start, or undefined when gone or unknown. A pid is reused, so
- * it must predate the announcement, with a second of slack for platforms that report whole seconds.
- */
 export function serverBehind(
   announcement: BridgeAnnouncement,
   startedAt: number | undefined,
@@ -76,10 +62,6 @@ export function serverBehind(
   return { version: announcement.version, pid: announcement.pid };
 }
 
-/**
- * The server serving [param projectPath] right now, as its own announcement says, or null. `upgrade`
- * names it as the running one, since the version in a harness's config is that only after a reconnect.
- */
 export async function serverServing(projectPath: string): Promise<AnnouncedServer | null> {
   const announcement = readAnnouncement(announcementPath(projectPath));
   if (announcement === null) {
@@ -92,7 +74,6 @@ function announcementIsOurs(path: string): boolean {
   return readAnnouncement(path)?.pid === process.pid;
 }
 
-/** Writes where this bridge is. A failure is not fatal: the editor falls back to its configured port. */
 export async function announceBridge(
   projectPath: string,
   bridge: { host: string; port: number; version: string },
@@ -119,10 +100,6 @@ export async function announceBridge(
   }
 }
 
-/**
- * Takes the announcement down, only while it is still this process's own: a replaced server's path
- * now holds the replacement's file, and removing it would take the live bridge's address with it.
- */
 export function withdrawBridge(path: string | null): void {
   if (path === null || !announcementIsOurs(path)) {
     return;

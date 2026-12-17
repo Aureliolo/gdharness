@@ -1,10 +1,3 @@
-/**
- * Installs the pinned Godot for this platform and says where it landed.
- *
- * CI executes this binary, so it is pinned by digest: anything but the digest in SHA512-SUMS.txt is
- * refused. Renovate raises the tag and digest of each platform together, and a partial update installs nothing.
- */
-
 import { createHash } from 'node:crypto';
 import { appendFileSync, chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -14,11 +7,7 @@ import { toolHome } from '../src/cache-home.js';
 import { isWithinRoot } from '../src/paths.js';
 import { runSyncHidden } from '../src/spawn.js';
 
-/**
- * Per platform: the release tag, the SHA-512 of the asset, and where the executable sits. The Windows
- * pin is the plain binary on purpose: the console build derives the real executable's name from its
- * own and dies if renamed, and the plain build writes to a redirected pipe, as every caller gives it.
- */
+/** The Windows pin is the plain binary: the console build derives the real name from its own and dies if renamed. */
 interface Build {
   tag: string;
   digest: string;
@@ -26,7 +15,6 @@ interface Build {
   executable: (tag: string) => string;
 }
 
-/** The newest Godot gdharness supports, and the oldest, which CI also runs. */
 type Line = 'newest' | 'oldest';
 
 const LINES: Record<Line, Partial<Record<NodeJS.Platform, Build>>> = {
@@ -57,7 +45,6 @@ const LINES: Record<Line, Partial<Record<NodeJS.Platform, Build>>> = {
       executable: (tag) => `Godot_v${tag}_win64.exe`,
     },
   },
-  // Its versioning admits 4.7 alone, so Renovate raises its patches and never moves it to the newest.
   oldest: {
     linux: {
       // renovate: datasource=github-release-attachments depName=godotengine/godot versioning=regex:^(?<major>4)\.(?<minor>7)(?:\.(?<patch>\d+))?-(?<compatibility>stable)$
@@ -86,7 +73,6 @@ const LINES: Record<Line, Partial<Record<NodeJS.Platform, Build>>> = {
   },
 };
 
-/** The line GDHARNESS_GODOT_LINE names, the newest when unset. */
 function chosenLine(value: string | undefined): Line {
   if (value === undefined || value === '' || value === 'newest') {
     return 'newest';
@@ -112,17 +98,11 @@ const LOCAL_FILE_HEADER = 0x04034b50;
 const STORED = 0;
 const DEFLATED = 8;
 
-/** The marker a zip writes in a 32-bit field it could not fit, which means zip64. */
 const NEEDS_ZIP64 = 0xffffffff;
 
-/**
- * Milliseconds between download attempts. A retry in the same millisecond fails with the first.
- * GitHub's download front has answered 504 for tens of seconds to a minute, so the spacing doubles
- * until a minute is spent. Longer than that is a host that is down, and a red build is right.
- */
+/** GitHub's download front answers 504 for up to a minute, so the spacing doubles until a minute is spent. */
 const DOWNLOAD_WAITS_MS = [2_000, 4_000, 8_000, 16_000, 32_000] as const;
 
-/** The release asset, or a throw naming what came back. Each failed attempt is printed. */
 export async function download(
   url: string,
   fetching: (url: string) => Promise<Response> = (target) => fetch(target, { redirect: 'follow' }),
@@ -165,11 +145,7 @@ function reasonOf(failure: unknown): string {
   return failure instanceof Error ? failure.message : String(failure);
 }
 
-/**
- * A file attached to a GitHub release, fetched through the API: the `releases/download` address on
- * github.com answered 504 for over half an hour. The API redirects to signed storage, which is
- * followed without the token.
- */
+/** Through the API: the `releases/download` address answered 504 for over half an hour. */
 export async function releaseAsset(
   repository: string,
   tag: string,
@@ -219,10 +195,6 @@ export async function releaseAsset(
   );
 }
 
-/**
- * Where the end-of-central-directory record starts. It is the last thing in the file, 22 bytes
- * plus a comment of up to 65535, so the search starts at the end and walks back that far.
- */
 function endOfCentralDirectory(zip: Buffer): number {
   const earliest = Math.max(0, zip.length - 22 - 0xffff);
 
@@ -233,7 +205,6 @@ function endOfCentralDirectory(zip: Buffer): number {
   throw new Error('Not a zip archive: no end-of-central-directory record.');
 }
 
-/** Every entry, read from the central directory: a local header may carry zeroed sizes. */
 interface Entry {
   name: string;
   method: number;
@@ -261,8 +232,6 @@ function* entriesOf(zip: Buffer): Generator<Entry> {
       localHeader: zip.readUInt32LE(at + 42),
     };
 
-    // Godot's archives are well under 4 GB, so a zip64 marker means an archive this reader was not
-    // written for.
     if ([entry.compressedSize, entry.uncompressedSize, entry.localHeader].includes(NEEDS_ZIP64)) {
       throw new Error(`${entry.name} needs zip64, which this reader does not support.`);
     }
@@ -277,8 +246,6 @@ function contentsOf(zip: Buffer, entry: Entry): Buffer {
     throw new Error(`${entry.name} has no local header where the directory says it is.`);
   }
 
-  // The local header repeats the name and may carry different extra fields, so its own lengths
-  // are the ones that place the data.
   const start =
     entry.localHeader +
     30 +
@@ -290,8 +257,6 @@ function contentsOf(zip: Buffer, entry: Entry): Buffer {
   if (entry.method === STORED) {
     contents = compressed;
   } else if (entry.method === DEFLATED) {
-    // Deflate expands up to a thousandfold, so unpacking stops at the promised size instead of
-    // filling memory. zlib insists the limit be at least one byte.
     contents = inflateRawSync(compressed, { maxOutputLength: Math.max(1, entry.uncompressedSize) });
   } else {
     throw new Error(`${entry.name} uses compression method ${entry.method}, which is not stored or deflate.`);
@@ -306,16 +271,10 @@ function contentsOf(zip: Buffer, entry: Entry): Buffer {
   return contents;
 }
 
-/**
- * Opens the archive in process, because tar or unzip depends on what PATH resolves: GNU tar, which
- * a Windows machine with git finds first, cannot read a zip, and Windows ships no unzip.
- */
+/** In process: GNU tar, first on PATH with git on Windows, cannot read a zip, and Windows ships no unzip. */
 export function extract(zip: Buffer, into: string): void {
   const root = resolve(into);
 
-  // Every entry is judged before the first is written, so a bad archive puts nothing on disk. A
-  // name such as `../x`, `/etc/x`, `D:/x` or `//host/share/x` otherwise writes wherever it likes.
-  // The containment check is shared with the server's own path handling.
   const planned: { target: string; contents: Buffer | null }[] = [];
   for (const entry of entriesOf(zip)) {
     if (entry.name.includes('\0')) {
@@ -372,8 +331,6 @@ async function main(): Promise<void> {
   const executable = join(root, build.executable(tag));
   chmodSync(executable, 0o755);
 
-  // A path that exists is not an engine. Ask it what it is, and fail here rather than leave a
-  // broken install for the suite to report as "no Godot found".
   const reported = runSyncHidden(executable, ['--version'], { encoding: 'utf8', timeout: 120000 }).trim();
   if (!reported.startsWith(tag.replace('-', '.'))) {
     throw new Error(`${executable} reports ${reported}, which is not ${tag}.`);
@@ -387,8 +344,6 @@ async function main(): Promise<void> {
   console.log(`${reported} installed at ${executable}`);
 }
 
-// Imported by test/zip-extract.ts for the reader alone and by install-gdunit4.ts for the
-// reader and the download, neither of which must install an engine.
 if (import.meta.main) {
   await main();
 }

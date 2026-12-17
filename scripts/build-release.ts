@@ -15,8 +15,6 @@ async function buildBundledEntrypoint(sourceName: string, outputName: string): P
     entrypoints: [path.join(sourceRoot, sourceName)],
     outdir: buildRoot,
     naming: outputName,
-    // Node, because `npx gdharness` is how every harness spawns a server. test/node-runtime.ts holds
-    // the bundle to running under Node as well as Bun.
     target: 'node',
     format: 'esm',
     packages: 'bundle',
@@ -49,8 +47,6 @@ await rm(buildRoot, { recursive: true, force: true });
 await mkdir(buildRoot, { recursive: true });
 
 await buildBundledEntrypoint('cli.ts', 'cli.js');
-// Its own bundle, which cli.js starts with Node, so what the server starts lives outside the
-// server's process tree.
 await buildBundledEntrypoint('keeper.ts', 'keeper.js');
 
 for (const sourcePath of await collectTypeScriptEntries(sourceRoot)) {
@@ -79,8 +75,6 @@ for (const sourcePath of await collectTypeScriptEntries(sourceRoot)) {
   }
 }
 
-// The prebuilt addon the slot locks go through, one for each platform it ships on, with its
-// licence. The bundle finds it beside itself.
 const addonPackage = path.join(root, 'node_modules', 'fs-native-extensions');
 for (const platform of PREBUILT_PLATFORMS) {
   const target = path.join(buildRoot, PREBUILDS_FOLDER, platform);
@@ -89,7 +83,6 @@ for (const platform of PREBUILT_PLATFORMS) {
 }
 await cp(path.join(addonPackage, 'LICENSE'), path.join(buildRoot, PREBUILDS_FOLDER, 'LICENSE'));
 
-// The addon copies of the shared helpers are not tracked, so the bundle is whole only after this.
 syncSharedGdscript(path.join(sourceRoot, 'godot'));
 await cp(path.join(sourceRoot, 'godot'), path.join(buildRoot, 'godot'), { recursive: true });
 

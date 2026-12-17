@@ -1,12 +1,4 @@
 #!/usr/bin/env bun
-/**
- * Commits the given files to a branch through GitHub's GraphQL API.
- *
- * main requires signed commits and a runner has no key. createCommitOnBranch has GitHub sign the
- * commit, so no signing key lives in CI.
- *
- * Usage: bun scripts/commit-signed.ts <branch> <message> <file>...
- */
 
 import { readFileSync } from 'node:fs';
 import process from 'node:process';
