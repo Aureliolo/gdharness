@@ -1,4 +1,3 @@
-/** Scene and resource writes, through the editor or headless. */
 
 import type { ToolResponse } from '../answer-json.js';
 import { declaredButUncached, uncachedClassNote } from '../class-cache.js';
@@ -25,7 +24,6 @@ const TYPE_ARGUMENTS: Readonly<Record<string, string>> = {
   create_scene: 'rootNodeType',
 };
 
-/** Handed the project's links out as `linksOut`, since the addon cannot tell a link from a folder and writes nothing behind one. */
 const LINKS_OUT_COMMANDS: ReadonlySet<string> = new Set([
   'delete_node',
   'reparent_node',
@@ -39,7 +37,6 @@ const LINKS_OUT_COMMANDS: ReadonlySet<string> = new Set([
 
 const WRITTEN_FILE_ARGUMENTS: readonly string[] = ['scenePath', 'resourcePath', 'newPath', 'newScenePath'];
 
-/** A save to a `newPath` only reads the scene it copies, so that one is judged by `newPath` alone. */
 function writtenFilesOf(
   command: string,
   args: OperationParams,
@@ -53,11 +50,6 @@ function writtenFilesOf(
     : WRITTEN_FILE_ARGUMENTS;
 }
 
-/**
- * scene_tree and resource_edit read: through the editor when one serves the project, so the answer
- * says whether it holds unsaved changes, else by a headless engine. An editor this server opened is
- * waited for first. A file behind a link out is handed over as the caller wrote it.
- */
 export async function readFromFile(
   server: GodotServer,
   args: OperationParams,
@@ -94,11 +86,6 @@ export async function readFromFile(
   });
 }
 
-/**
- * A scene or resource tool: through the editor when one serves the project, else the addon's tool
- * run by a headless engine, which puts back what scripts change (see headless_check.gd). A write
- * is refused while a running editor has not reached this server, and behind a link out.
- */
 export async function viaEditorOrEngine(
   server: GodotServer,
   command: string,
@@ -188,7 +175,6 @@ async function editorToolThroughTheEditor(
   return server.byTheEditor(answered, effect);
 }
 
-/** Only an editor saves a scene as it holds it, so with none the call is refused and says what opens one. */
 export async function saveFromTheEditor(server: GodotServer, args: OperationParams): Promise<ToolResponse> {
   const { op: _op, ...asks } = args;
   const contained = containProjectFiles(server, asks);
@@ -235,7 +221,7 @@ async function runEditorToolHeadless(
   effect: 'reads' | 'writes',
   typeName: string,
 ): Promise<ToolResponse> {
-  // A headless engine reads the class cache as it starts, so an uncached declared class is put in first.
+  // A headless engine reads the class cache as it starts, so an uncached class goes in first.
   const declaring = declaredButUncached(projectPath, typeName);
   if (declaring !== null) {
     const rebuilt = await rebuildClassCache(server, projectPath);
@@ -269,7 +255,6 @@ async function writeRefusedForAnArrivingEditor(
   );
 }
 
-/** Told only to open the editor, a caller met a launch refused for the addon with no word of it. */
 function withLaunchBlocker(response: ToolResponse, projectPath: string): ToolResponse {
   const advised = response.content.some(
     (part) => part.type === 'text' && part.text.includes('editor_launch'),

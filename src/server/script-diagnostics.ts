@@ -1,4 +1,3 @@
-/** Script diagnostics through the language server and the engine. */
 
 import { type Dirent, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -44,11 +43,6 @@ import { type Checked, checkedProject } from './project-checks.js';
 import { isDirectory, PATH_SOLUTIONS } from './refusals.js';
 import { describeValue } from './validation.js';
 
-/**
- * The scripts a script_diagnostics call names as res:// paths, or null for one file named alone.
- * A folder is its `.gd` files at any depth, without directories the engine skips or links out.
- * No count is refused, since a script is one round trip and the call reports progress.
- */
 export function scriptsToDiagnose(
   projectPath: string,
   given: unknown,
@@ -144,10 +138,6 @@ function missingScriptReason(projectPath: string, relativePath: string, said: st
   return withNearestFiles(said, `res://${relativePath}`, scripts, beside);
 }
 
-/**
- * The scripts of [param scripts] under a `.gdignore` or in a nested project. Named on purpose they
- * are checked, but the engine never loads them, so an error in one would read as the project's.
- */
 function scriptsTheEngineNeverLoads(
   projectPath: string,
   scripts: readonly string[],
@@ -204,7 +194,6 @@ interface Unanswered {
   readonly solutions: string[];
 }
 
-/** Says why no language server answered and what the engine's check leaves out, so null warnings are not read as none. */
 function engineChecked(why: string): OperationParams {
   return {
     checkedBy: 'engine',
@@ -213,7 +202,6 @@ function engineChecked(why: string): OperationParams {
   };
 }
 
-/** Kept in step with `RAISED` in src/godot/operations/script_check.gd. */
 const RAISED_WARNING = ' (Warning treated as error.)';
 
 const PARSE_ERROR = 'Parse Error: ';
@@ -329,11 +317,6 @@ function tallyUnreadableScript(tally: DiagnosticsTally, projectPath: string, scr
   return true;
 }
 
-/**
- * script_diagnostics: what the language server reports, for one script or several. Of several, a
- * clean script is named under `nothingReported` and the others answered under `scripts`. The server
- * being out of reach is the same for every script, so it ends the call on the first.
- */
 export async function handleScriptDiagnostics(
   server: GodotServer,
   args: OperationParams,
@@ -354,7 +337,6 @@ async function diagnoseOneScript(
   args: OperationParams,
   project: Checked<{ path: string; file: string }>,
 ): Promise<ToolResponse> {
-  // Judged here so a missing script or a path outside the project gets the res:// path and the remedies.
   const asked = readString(args, 'scriptPath');
   let ignored: Record<string, unknown> = {};
   if (project.ok && asked !== undefined) {
@@ -412,7 +394,6 @@ async function diagnoseSeveralScripts(
     unread: 0,
     byEngine: null,
     rebuilt: [],
-    // How many the language server answered before it stopped, so the engine's are not all called its own.
     byServer: 0,
   };
   for (const [at, scriptPath] of scripts.entries()) {
@@ -467,7 +448,6 @@ async function diagnoseTheRestByEngine(
   tally: DiagnosticsTally,
   position: number,
 ): Promise<ToolResponse | null> {
-  // The engine answers a missing file as one it could not load, which reads as broken, so name it as the server does.
   const rest: string[] = [];
   const refusedHere = new Map<string, string>();
   for (const script of left) {
@@ -506,11 +486,7 @@ export function missingScript(server: GodotServer, projectPath: string, relative
   );
 }
 
-/**
- * Whether each of [param paths] compiles, by as many headless engines as it takes: an engine stops
- * at the first erroring script, since scripts depending on it compile in silence there, and the
- * rest go to the next.
- */
+// An engine stops at the first erroring script, since scripts depending on it compile silently there.
 export async function compileScripts(
   server: GodotServer,
   projectPath: string,
@@ -547,7 +523,6 @@ export async function compileScripts(
   return { ok: true, payload, extras: engineExtras({ messages }), classesRebuiltFirst: rebuilt };
 }
 
-/** The warnings by an engine raising them as errors. Null when it could not answer, which is unknown, not none. */
 async function engineWarnings(
   server: GodotServer,
   projectPath: string,
@@ -569,11 +544,6 @@ async function engineWarnings(
   );
 }
 
-/**
- * [param scripts] compiled by headless engines and answered in the language server's shape, for a
- * project whose editor cannot answer. Warnings come from a second engine and are null when it could
- * not answer. [param why] is what the language server answered, given first in a refusal.
- */
 async function engineDiagnostics(
   server: GodotServer,
   projectPath: string,
@@ -641,7 +611,6 @@ async function engineDiagnostics(
   };
 }
 
-/** `perScript` says the refusal is about this script, not the language server, which would refuse every script. */
 async function diagnosticsOf(
   server: GodotServer,
   args: OperationParams,
@@ -657,8 +626,6 @@ async function diagnosticsOf(
   const answer = await handleLSP(server, 'lsp_get_diagnostics', args);
   const payload = asParams(JSON.parse(answer.content[0]?.text ?? '{}'));
   const refused = languageServerRefusal(server, payload, 'Diagnostics');
-  // Compiled by an engine only when no editor of this project is on the bridge, since that editor is
-  // the authority on its scripts and an engine beside it waits on its next scan.
   const project = checkedProject(server, args);
   const ownEditor = project.ok && editorHasOpen(server, project.value.path);
   if (refused !== null && !refused.perScript && payload['stillReading'] !== true && !ownEditor) {
@@ -687,11 +654,6 @@ async function diagnosticsOf(
   };
 }
 
-/**
- * What the project's own files disagree with in a set of diagnostics, and what clears it. A stale
- * type needs an editor restart and a class missing from the cache needs `refresh_classes`. Nothing
- * is claimed the files do not show, so a member not found says nothing.
- */
 async function whereTheFileDisagrees(
   server: GodotServer,
   diagnostics: unknown[],
@@ -700,7 +662,6 @@ async function whereTheFileDisagrees(
   const messages = diagnostics
     .map((entry) => asParams(entry)['message'])
     .filter((message): message is string => typeof message === 'string');
-  // Before the project is resolved, since a clean script is the ordinary answer in a loop over a folder.
   const worthChecking = messages.some(
     (message) =>
       missingMemberIn(message) !== null ||
@@ -734,7 +695,6 @@ async function whereTheFileDisagrees(
 
   const contradicted = cached === null ? [] : contradictedDiagnostics(messages, cached, sourceOf, alsoDenied);
 
-  // The project walk is the expensive half, so only for a message that could name a class.
   const unloaded = messages.some((message) => unknownTypeIn(message) !== null)
     ? unloadedTypes(messages, declaredClasses(projectPath), cached)
     : [];
@@ -759,8 +719,6 @@ function staleAnalysisAnswer(
   }
   const stale = unloaded.filter((type) => type.inTheClassCache);
   if (stale.length > 0) {
-    // The remedy depends on the editor: one whose scan wrote a short list writes it again every scan,
-    // so the rescan that clears a healthy editor does nothing on it.
     const remedy = editorWritesAShortList(server, projectPath)
       ? 'editor_rescan will not clear it here: this editor wrote the class cache from a list shorter than the file on its last scan and writes the same list on every scan, so editor_launch restart is what loads it.'
       : 'editor_rescan clears it, measured against a real editor with waiting the same length ruled out. editor_launch restart also does, and costs more.';
@@ -776,7 +734,6 @@ function staleAnalysisAnswer(
   };
 }
 
-/** A held copy is refreshed when a dependency changes, not itself, so the files worth touching are listed. */
 function staleDependencies(
   projectPath: string,
   cached: ReturnType<typeof cachedClasses>,
@@ -797,17 +754,11 @@ function staleDependencies(
   return [...dependsOn];
 }
 
-/**
- * Whether the connected editor wrote a class cache shorter than the file on its last scan or save
- * of [param projectPath]. It holds a list behind the files, so only a restart helps. Read from the
- * project's note and kept by pid, so a restarted editor starts clean.
- */
 export function editorWritesAShortList(server: GodotServer, projectPath: string): boolean {
   const recorded = readClassNote(projectPath)?.shortListEditorPid;
   return recorded !== undefined && recorded === (server.godotBridge.getStatus().editorPid ?? null);
 }
 
-/** By pid, since a restarted editor compiles every script afresh. */
 export function unseenBeforeAnUnfinishedScan(server: GodotServer, projectPath: string): string[] {
   const noted = readClassNote(projectPath)?.unseenBeforeAnUnfinishedScan;
   if (noted === undefined || noted.editorPid !== (server.godotBridge.getStatus().editorPid ?? null)) {
@@ -845,7 +796,6 @@ export async function noteAShortListEditor(server: GodotServer, projectPath: str
   }));
 }
 
-/** Compared in the `res://` form the cache writes, since reloadScript also takes `core/rules.gd` and the script's own class would pass. */
 export function classesAScriptNames(projectPath: string, scriptPath: string): string[] {
   const resourcePath = scriptPath.startsWith('res://')
     ? scriptPath

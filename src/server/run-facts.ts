@@ -1,4 +1,3 @@
-/** Facts about a held run that several jobs read. */
 
 import { alive } from '../alive.js';
 import type { ToolResponse } from '../answer-json.js';
@@ -7,7 +6,6 @@ import type { GodotProcess } from '../godot-process.js';
 import { type EditorPlay, readRunRecord, sameRun } from '../run-record.js';
 import { type OperationParams, readNonEmptyString, readNumber } from '../tool-args.js';
 
-/** Exited with a code or a signal, or with neither where the platform cannot say how a restarted game ended. */
 export function exited(run: Pick<GodotProcess, 'exitCode' | 'exitSignal' | 'exitNotTold'>): boolean {
   return run.exitCode !== null || run.exitSignal !== null || run.exitNotTold === true;
 }
@@ -40,12 +38,6 @@ export function restartsOf(run: GodotProcess): RestartNamed[] | undefined {
   }));
 }
 
-/**
- * Moves [param run] onto the process its game restarted itself into (`OS.set_restart_on_exit`),
- * once the keeper wrote one into the run's note, and says whether it moved. The restart is the
- * same run to whoever started it, and the successor must stay stoppable.
- */
-
 export function followTheRestart(run: GodotProcess): boolean {
   if (run.throughEditor || run.pid === null || run.projectPath === null) {
     return false;
@@ -75,15 +67,10 @@ export function followTheRestart(run: GodotProcess): boolean {
   return true;
 }
 
-/** The editor's debugger relays what a game prints, not what it reports, so errors need the runtime report. */
 export function errorsUnread(run: GodotProcess): boolean {
   return run.throughEditor && typeof run.errorReport !== 'string';
 }
 
-/**
- * Whether a run was clean, or undefined when what it raised could not all be heard. A count of
- * what arrived says nothing about a source that never arrived.
- */
 export function cleanVerdict(run: GodotProcess): boolean | undefined {
   if (run.consoleLost === true || errorsUnread(run)) {
     return undefined;
@@ -93,7 +80,7 @@ export function cleanVerdict(run: GodotProcess): boolean | undefined {
 
 const CRASH_SIGNALS: ReadonlySet<string> = new Set(['SIGSEGV', 'SIGBUS', 'SIGILL', 'SIGFPE', 'SIGABRT']);
 
-/** Godot on Windows can crash as it closes with nothing printed (exit 0xC0000005, empty log). */
+// Godot on Windows can crash on close with exit 0xC0000005 and an empty log.
 export function enterASilentCrash(run: Pick<GodotProcess, 'exitCode' | 'exitSignal' | 'log'>): void {
   if (run.log.crashReport() !== undefined) {
     return;
@@ -111,25 +98,17 @@ export function enterASilentCrash(run: Pick<GodotProcess, 'exitCode' | 'exitSign
   }
 }
 
-/**
- * Whether a run is still going. Found already over with no code anywhere is not the same as
- * finished with a collected code, and only a going run is running.
- */
 export function stillRunning(run: GodotProcess | null): boolean {
   if (run === null || exited(run) || run.endedUnwatched === true) {
     return false;
   }
-  // Settled before any process is asked: the kill lands before the keeper records the exit.
   if (typeof run.endedHere === 'string') {
     return false;
   }
-  // A spawned run's keeper, not this server, hears its exit, so the operating system is asked on every
-  // answer rather than remembering a start.
   if (!run.throughEditor && run.pid !== null) {
     return alive(run.pid) || (followTheRestart(run) && alive(run.pid));
   }
-  // A played run's editor is not always current and kept reporting a game ended from outside. This
-  // only turns a yes into a no, since a recycled pid reads as alive anyway.
+  // The editor can keep reporting a game as running after it ended from outside.
   if (run.announcedPid !== undefined && !alive(run.announcedPid)) {
     return false;
   }
@@ -153,10 +132,6 @@ export function playOf(answer: OperationParams): EditorPlay | null {
   return play === undefined || editorPid === undefined ? null : { play, editorPid };
 }
 
-/**
- * Whether the editor's current play is a different play from [run]'s, which is then over. A stop
- * and a new play within one moment leave it saying "playing" throughout.
- */
 export function playedSince(run: GodotProcess, playing: EditorPlay | null): boolean {
   return (
     run.throughEditor &&
