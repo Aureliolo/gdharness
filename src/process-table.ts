@@ -1,15 +1,8 @@
-/**
- * The Windows process table, read from the kernel by C# in the one PowerShell this process asks
- * Windows through (see `windows-ask.ts`). Read from NtQuerySystemInformation, not WMI, whose
- * provider host walks every process per query and kept a core busy. Handles open only for command
- * lines, memory and `HoldChildren`.
- */
 
 import { tmpdir } from 'node:os';
 import { CompiledHelper, HELPER_COMPILE_MS } from './compiled-helper.js';
 import { askWindows } from './windows-ask.js';
 
-// C# 5, since Add-Type in Windows PowerShell compiles with the .NET Framework's compiler.
 const SOURCE = String.raw`
 using System;
 using System.Collections.Generic;
@@ -92,7 +85,6 @@ public static class GdhProcessTable
                 int status = NtQuerySystemInformation(SystemProcessInformation, buffer, length, out needed);
                 if (status == InfoLengthMismatch)
                 {
-                    // Room for the processes started between this call and the next.
                     length = Math.Max(length * 2, needed + (1 << 16));
                     continue;
                 }
@@ -228,7 +220,6 @@ public static class GdhProcessTable
         return pids;
     }
 
-    /// <summary>Every process as "pid parent started command", one a line.</summary>
     public static string Table()
     {
         StringBuilder said = new StringBuilder();
@@ -244,7 +235,6 @@ public static class GdhProcessTable
         return said.ToString();
     }
 
-    /// <summary>"pid started" for each of the comma-separated pids the kernel dates.</summary>
     public static string Starts(string pids)
     {
         HashSet<int> wanted = Pids(pids);
@@ -259,7 +249,6 @@ public static class GdhProcessTable
         return said.ToString();
     }
 
-    /// <summary>When the pid started and, on the next line, its command line; empty when it is not running.</summary>
     public static string One(int pid)
     {
         foreach (Entry entry in Snapshot())
@@ -272,7 +261,6 @@ public static class GdhProcessTable
         return "";
     }
 
-    /// <summary>"pid seconds" on a line for each running one of the comma-separated pids, from one snapshot.</summary>
     public static string ProcessorSecondsOf(string pids)
     {
         HashSet<int> wanted = new HashSet<int>();
@@ -298,12 +286,6 @@ public static class GdhProcessTable
 
     private const int ProcessVmCounters = 3;
 
-    // The parent links of the last snapshot, which a reading of memory walks rather than taking a
-    // snapshot of its own: one costs about twenty times what reading a process through its handle
-    // does. Taken again once it is TreeMs old, or when a process asked about is not in it, so an
-    // engine is read from its first reading. A process asked about and missing from a snapshot taken
-    // since it was asked is gone, and is remembered as missing until the next, so an engine that has
-    // ended and is still asked about costs no snapshot at each reading.
     private static Dictionary<int, Entry> treeByPid;
     private static Dictionary<int, List<Entry>> treeChildren;
     private static HashSet<int> treeMissing = new HashSet<int>();
@@ -340,8 +322,6 @@ public static class GdhProcessTable
         treeTakenAt = Environment.TickCount;
     }
 
-    // The bytes the listed process has committed for itself, or -1 where it will not open, has
-    // exited, or its number now belongs to a later process.
     private static long CommittedBy(Entry entry)
     {
         IntPtr handle = Open(entry, QueryLimitedInformation);
@@ -363,7 +343,6 @@ public static class GdhProcessTable
             {
                 return -1;
             }
-            // VM_COUNTERS' PagefileUsage, the private bytes.
             return Marshal.ReadIntPtr(buffer, 9 * IntPtr.Size).ToInt64();
         }
         finally
@@ -373,13 +352,6 @@ public static class GdhProcessTable
         }
     }
 
-    /// <summary>
-    /// "pid bytes children" on a line for each running one of the comma-separated pids: the private
-    /// bytes of the process and of every process below it, each read through its own handle, and
-    /// those below it as comma-separated pids. Who is below whom comes from the last snapshot, so a
-    /// process started since is counted once the next one is taken. A process counts as a child only
-    /// if it started after its parent.
-    /// </summary>
     public static string HeldBy(string pids)
     {
         HashSet<int> wanted = Pids(pids);
@@ -444,7 +416,6 @@ public static class GdhProcessTable
         return said.ToString();
     }
 
-    /// <summary>How many more bytes Windows will commit.</summary>
     public static string CommitLeft()
     {
         MemoryStatus status = new MemoryStatus();
@@ -456,11 +427,6 @@ public static class GdhProcessTable
         return status.AvailPageFile.ToString(CultureInfo.InvariantCulture);
     }
 
-    /// <summary>
-    /// "pid started command" for each dated child of the pid, holding a handle to each: Windows tells
-    /// a process's exit code only to whoever holds a handle to it, and the handle keeps its number
-    /// from going to anything else.
-    /// </summary>
     public static string HoldChildren(int parent)
     {
         StringBuilder said = new StringBuilder();
@@ -482,11 +448,6 @@ public static class GdhProcessTable
         return said.ToString();
     }
 
-    /// <summary>
-    /// Waits for [pid], started no earlier than [notBeforeMs], and answers when the kernel ended it in
-    /// milliseconds. Empty where it cannot be opened, or is older than that and so another process
-    /// under a number handed on.
-    /// </summary>
     public static string ExitTimeOf(int pid, long notBeforeMs)
     {
         IntPtr handle = OpenProcess(QueryLimitedInformation | Synchronize, false, pid);
@@ -510,7 +471,6 @@ public static class GdhProcessTable
         return said;
     }
 
-    /// <summary>"exit code" once a child held by HoldChildren has ended; empty for one not held.</summary>
     public static string WaitFor(int pid)
     {
         IntPtr handle;
@@ -533,10 +493,6 @@ export function ensureProcessTable(wait = true): Promise<string | null> {
   return TABLE.ensure(tmpdir(), HELPER_COMPILE_MS, wait);
 }
 
-/**
- * The PowerShell that loads the compiled table. Fails with why when the table could not be
- * compiled.
- */
 export async function loadingTheTable(): Promise<string> {
   const failed = await ensureProcessTable();
   if (failed !== null) {

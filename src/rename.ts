@@ -1,9 +1,3 @@
-/**
- * Renaming a class or member across a project: which occurrences are uses of the thing renamed, which are only
- * the same word, and the writes that change the first kind. A class rename reads the files. A member
- * rename reads the occurrences the language server resolves to it, which the server hands in.
- * Everything not changed is answered as a mention.
- */
 
 import {
   existsSync,
@@ -41,10 +35,6 @@ export interface Edit {
   readonly kind: EditKind;
 }
 
-/**
- * Where an occurrence was left alone. code, string, comment, doc and nodePath are the tokenizer's view. ignored is a file
- * under a `.gdignore`. binary is a .scn or .res, which names dependencies in bytes this cannot rewrite.
- */
 type MentionKind = RegionKind | 'scene' | 'text' | 'ignored' | 'binary';
 
 export interface Mention {
@@ -99,7 +89,6 @@ interface ClassNode {
   native: string | null;
 }
 
-/** Extends resolved as the engine does: inner class in scope, then global class, then native, then a quoted path relative to the script. */
 export class ClassGraph {
   readonly nodes = new Map<ClassId, ClassNode>();
   readonly declared: ReadonlyMap<string, string>;
@@ -172,7 +161,6 @@ export class ClassGraph {
     return id !== null && this.nodes.has(id) ? id : null;
   }
 
-  /** Undefined where none declares it, null where the chain breaks before one does. */
   resolvedFrom(id: ClassId, name: string, kind: DeclarationKind): ClassId | null | undefined {
     const found = [id, ...this.ancestors(id)].find((one) => this.declaration(one, name)?.kind === kind);
     if (found !== undefined) {
@@ -302,7 +290,6 @@ function withoutReturn(text: string, end: number): number {
   return text[end - 1] === '\r' ? end - 1 : end;
 }
 
-/** Joins `##` lines by a space as Godot reads them, with where each character came from (-1 for a joining space). */
 function docBlockAt(text: string, offset: number): { joined: string; from: number[] } | null {
   const lineStartOf = (at: number): number => text.lastIndexOf('\n', at - 1) + 1;
   const contentOf = (lineStart: number): number | null => docContentAt(text, lineStart);
@@ -338,7 +325,6 @@ function docBlockAt(text: string, offset: number): { joined: string; from: numbe
   return { joined, from };
 }
 
-/** Read across the lines of its comment, since a link wraps where the prose does, and a rename would otherwise rewrite half a link. */
 function docLinkAt(text: string, offset: number): DocLink | null {
   const block = docBlockAt(text, offset);
   const at = block?.from.indexOf(offset) ?? -1;
@@ -457,13 +443,11 @@ class PlanBuilder {
 
 type WhyFor = (file: string, occurrence: Occurrence, kind: MentionKind) => string | undefined;
 
-/** Code that writes a name whole usually hands it to something that looks it up at run time, which no compile checks. */
 function isWholeString(text: string, offset: number, name: string): boolean {
   const before = text[offset - 1];
   if ((before !== '"' && before !== "'") || text[offset + name.length] !== before) {
     return false;
   }
-  // A colon after it makes it a dictionary key or match pattern, the word as data rather than a name looked up.
   let after = offset + name.length + 1;
   while (text[after] === ' ' || text[after] === '\t') {
     after += 1;
@@ -477,7 +461,6 @@ const WHOLE_CLASS_NAME =
 const WHOLE_MEMBER_NAME =
   "the whole string is the member's name, as call, connect, has_method, get, set or a subscript on an object take it, and it was not changed: if it names this member, it no longer finds it after the rename, and no compile says so";
 
-/** In the second dictionary form, `{Foe = 1}`, the key is the string "Foe" and no name at all. */
 function isWrittenKey(text: string, offset: number, name: string): boolean {
   let before = offset - 1;
   while (before >= 0 && /\s/.test(text[before] ?? '')) {
@@ -552,7 +535,6 @@ function classUseKind(
     if (occurrence.offset === ownDeclaration) {
       return 'declaration';
     }
-    // A member a script inherits hides the class from a bare name, as one it declares itself does.
     const isBareUse =
       !shadowed &&
       !occurrence.afterDot &&
@@ -657,7 +639,6 @@ export function planMemberRename(args: MemberRenameArguments): Plan {
     }
   }
 
-  // Doc links the language server does not follow: through a class that inherits the member, or in another script.
   for (const script of scripts.values()) {
     planInheritedDocLinks(plan, graph, script, heirs, docKind, oldName);
   }
@@ -927,7 +908,6 @@ class SceneReader {
   }
 }
 
-/** A property's saved value under its name, and a connection naming the signal on its emitter or the method on its receiver. */
 function planScenes(
   texts: readonly ProjectText[],
   heirs: ReadonlySet<ClassId>,
@@ -1003,7 +983,6 @@ interface MoveArguments {
   readonly texts: readonly ProjectText[];
   readonly scripts: ReadonlyMap<string, Script>;
   readonly moves: ReadonlyMap<string, string>;
-  /** Every other occurrence is a mention: the file moved, or the directory, whose path also opens strings built at run time. */
   readonly named: readonly string[];
   readonly exists: (path: string) => boolean;
 }
@@ -1016,11 +995,9 @@ interface Literal {
   readonly spelling: Spelling;
   readonly quote: string;
   readonly prefix: string;
-  /** The file's folder or the project's root. Null where it is no path. */
   readonly base: 'file' | 'root' | null;
 }
 
-/** `ResourceLoader` reads a relative path from the root. Covers C#'s type argument, any space or line break, and a raw, StringName, NodePath or verbatim prefix. */
 const FROM_THE_ROOT =
   /(?:(?<![.\w])load|\bResourceLoader\s*\.\s*\w+|\bGD\s*\.\s*Load|\b(?:change_scene_to_file|ChangeSceneToFile))\s*(?:<[^()]*>)?\s*\(\s*[rR&^@]*$/;
 const TEXT_IN_A_SCENE =
@@ -1032,15 +1009,10 @@ const SCENE_OR_RESOURCE = new RegExp(
   'i',
 );
 
-/** An `.escn` is an imported scene: told to reload one, the editor closes its tab instead. */
 export function reloadableInTheEditor(path: string): boolean {
   return /\.(?:tscn|tres)$/i.test(path);
 }
 
-/**
- * A kind of file nobody listed reads against the file, as a move always has. `.import` files and comment
- * lines of text formats hold no relative path. In a scene, text and names are no path. `load` is from the root.
- */
 function relativeBase(file: ProjectText, offset: number): Literal['base'] {
   const quoteAt = offset - 1;
   const before = file.text.slice(file.text.lastIndexOf('\n', quoteAt - 1) + 1, quoteAt);
@@ -1146,10 +1118,6 @@ function escapedChars(
   return /[uU]/.test(char) || (known === undefined && spelling !== 'text') ? null : (known ?? char);
 }
 
-/**
- * GDScript's tokenizer (`gdscript_tokenizer.cpp`) takes [constant GDSCRIPT_ESCAPES] and errors on any other, a raw
- * string has none. The variant parser (`variant_parser.cpp`) takes [constant TEXT_ESCAPES], and any other stands for itself.
- */
 function decodedValue(value: string, spelling: Spelling): Decoded | null {
   const spans: Span[] = [];
   let text = '';
@@ -1188,10 +1156,6 @@ interface Reading {
   readonly read: string;
 }
 
-/**
- * Null where it names no file: an escape the engine refuses, or a control character. A backslash in a path is a
- * separator on every platform (`String::simplify_path`). Plain text no engine decodes keeps its backslashes.
- */
 function readingOf(literal: Literal): Reading | null {
   const autoload = literal.value.startsWith('*') ? '*' : '';
   const decoded = decodedValue(literal.value.slice(autoload.length), literal.spelling);
@@ -1202,7 +1166,6 @@ function readingOf(literal: Literal): Reading | null {
   return { autoload, text, spans, read: literal.spelling === 'plain' ? text : text.replaceAll('\\', '/') };
 }
 
-/** Prose or a note naming `\t` names no path. A doubled backslash stays a path. */
 function readWithAnEscape(written: string): boolean {
   return written.replaceAll('\\\\', '').includes('\\');
 }
@@ -1237,10 +1200,6 @@ interface DiskPlace {
 
 const ABSOLUTE_PATH = /^\/|:\//;
 
-/**
- * The engine takes a path as absolute when it starts with a slash or holds `:/` (`String::is_absolute_path`),
- * and `localize_path` turns one inside the project into `res://`. A leading slash never makes a path relative.
- */
 function diskPlace(read: string, projectPath: string | undefined): DiskPlace | null {
   if (!ABSOLUTE_PATH.test(read)) {
     return null;
@@ -1301,7 +1260,6 @@ export function reachedAt(absolute: string): string | null {
   }
 }
 
-/** A path through another link to the file reaches it too, and is a different path. */
 function sameRoute(target: string, moved: string, entry: (path: string) => string | null): boolean {
   const names = (path: string): string[] => path.slice('res://'.length).split('/').filter(Boolean);
   const [wanted, own] = [names(target), names(moved)];
@@ -1317,11 +1275,6 @@ function sameRoute(target: string, moved: string, entry: (path: string) => strin
   });
 }
 
-/**
- * Adds each res:// spelling that reaches the same directory entry as a moved file, as `res://DESK.tscn` reaches
- * `res://desk.tscn` on Windows and macOS. The file system answers every spelling, so where it keeps two apart
- * (Linux) or a name is a hard link, nothing is added. Each distinct spelling is resolved once.
- */
 export function joinedByTheDisk(args: JoinArguments): void {
   const { targets, references, resolve } = args;
   const asked = (ask: (absolute: string) => string | null): ((path: string) => string | null) => {
@@ -1351,7 +1304,6 @@ export function joinedByTheDisk(args: JoinArguments): void {
       found.push(one);
     }
   };
-  // A spelling reaches a moved file only from the file's real folder, so one question per folder rules out every target elsewhere.
   const inFolder = new Map<string, Moved[]>();
   for (const [path, goesTo] of references) {
     const folder = reach(folderOf(path));
@@ -1389,10 +1341,6 @@ export function joinedByTheDisk(args: JoinArguments): void {
   }
 }
 
-/**
- * Each string naming a moved file is written in the same style, and in each moved file every relative path is
- * rewritten, since it names a different file once moved.
- */
 export function planMove(args: MoveArguments, plan: Plan): Plan {
   const { texts, scripts, moves, named, exists, projectPath } = args;
   const edits = [...plan.edits];
@@ -1482,7 +1430,6 @@ function movedLiteral(literal: Literal, context: MoveContext): TextChange | null
     return null;
   }
   const moved = movedPlace(reading.read, literal.base, context);
-  // A relative path between two files that moved together reads the same and is no edit, or the answer lists files written as they were.
   if (moved === null || moved.path === reading.read) {
     return null;
   }
@@ -1522,7 +1469,6 @@ interface Splice {
   readonly middle: string;
 }
 
-/** The end is shared only where [param own] ends on a name: a trailing slash the disk also reaches the file by is not kept. */
 function sharedParts(own: readonly Segment[], names: readonly string[]): { head: number; tail: number } {
   const room = Math.min(own.length, names.length);
   let head = 0;
@@ -1540,11 +1486,6 @@ function sharedParts(own: readonly Segment[], names: readonly string[]): { head:
   return { head, tail };
 }
 
-/**
- * Where [param body] differs from what [param original] wrote after its first [param root] characters. The shared
- * start and end stay as written, escapes included. The middle takes the separator the original's changed part
- * used most (first on a tie), else the whole path's.
- */
 function splice(body: string, root: number, original: Reading, plain: boolean): Splice {
   const own = segmentsOf(original.text.slice(root), plain);
   const names = body.split('/');
@@ -1559,7 +1500,6 @@ function splice(body: string, root: number, original: Reading, plain: boolean): 
   const from = root + (own[head]?.start ?? 0);
   const to = tail > 0 ? root + (own.at(-tail)?.start ?? 0) : original.text.length;
   const at = (index: number): Span => original.spans[index] ?? [original.text.length, original.text.length];
-  // The first changed character starts the splice and the last ends it, so a line continuation beside it is kept.
   const start = from === to ? (from === 0 ? 0 : at(from - 1)[1]) : at(from)[0];
   return { start, end: from === to ? start : at(to - 1)[1], middle };
 }
@@ -1574,10 +1514,6 @@ function escapedIn(text: string, quote: string): string {
   return text.replaceAll('\\', '\\\\').replaceAll(quote, `\\${quote}`);
 }
 
-/**
- * Only the part of the path that moves is written anew. A raw string that cannot hold the new path in its quote
- * takes the other quote, or loses its `r` and escapes the path where both quotes occur.
- */
 function spelledAs(moved: MovedPlace, original: Reading, literal: Literal): TextChange {
   const body = moved.path.startsWith('res://') ? moved.path.slice('res://'.length) : moved.path;
   const plain = literal.spelling === 'plain';
@@ -1643,7 +1579,6 @@ function escapedForPattern(text: string): string {
 }
 
 function namedSpellings(path: string): { pattern: RegExp; why: string }[] {
-  // Not a longer name that only begins with it: res://levels is not res://levels_old, and a sentence's full stop is no part.
   const after = String.raw`(?![\w-]|\.\w)`;
   const spellings = [
     {
@@ -1651,7 +1586,6 @@ function namedSpellings(path: string): { pattern: RegExp; why: string }[] {
       why: `names ${path} outside a string the engine reads as a path`,
     },
   ];
-  // Also as a path from the project's root, as a build script or a note names a file. Not the end of a longer path.
   const fromRoot = path.startsWith('res://') ? path.slice('res://'.length) : '';
   if (fromRoot !== '') {
     spellings.push({
@@ -1675,10 +1609,6 @@ function sceneOrText(file: string): 'scene' | 'text' {
   return SCENE_OR_RESOURCE.test(file) ? 'scene' : 'text';
 }
 
-/**
- * Files under a `.gdignore` are not changed, since the engine does not load them, but a copy shipped or vendored
- * from there is broken by the change all the same, so it is answered as a mention. A link out of the project is named once.
- */
 export function mentionIgnored(
   plan: Plan,
   ignored: readonly IgnoredText[],
@@ -1779,7 +1709,6 @@ export function rewritesOf(
   return rewrites.toSorted((a, b) => a.path.localeCompare(b.path));
 }
 
-/** Each file is checked against what the plan was made from first. A failure part way puts back every file written. */
 export function applyRewrites(rewrites: readonly Rewrite[]): void {
   for (const rewrite of rewrites) {
     refuseIfStale(rewrite);
@@ -1835,6 +1764,5 @@ function putBack(rewrite: Rewrite, movedUid: boolean): void {
       }
     }
   } catch {
-    // Put back for every file, so one that will not go back does not stop the rest.
   }
 }

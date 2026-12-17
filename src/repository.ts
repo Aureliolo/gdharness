@@ -8,7 +8,6 @@ export interface GitCheckout {
   readonly top: string;
   readonly common: string;
   readonly linked: boolean;
-  /** A `.git` file naming a git folder of its own (`--separate-git-dir`), which has no `commondir`. */
   readonly separate?: true;
 }
 
@@ -24,10 +23,6 @@ export function gitTopOf(start: string): string | null {
   return top;
 }
 
-/**
- * A linked worktree's `.git` is a file pointing at its entry under the main `.git` (`gitdir:`, absolute or
- * relative), whose `commondir` points at the main one. A `.git` file that cannot be read throws.
- */
 export function gitCheckoutOf(start: string): GitCheckout | null {
   const top = gitTopOf(start);
   if (top === null) {
@@ -49,10 +44,6 @@ export function gitCheckoutOf(start: string): GitCheckout | null {
   return { top, common: resolve(entry, readFileSync(commonFile, 'utf8').trim()), linked: true };
 }
 
-/**
- * The folder holding the shared `.git`, so a worktree has its repository's name. The path is resolved
- * first, so another spelling or a link reaches the same name. Null for a bare repository.
- */
 export function repositoryNameOf(start: string): string | null {
   try {
     const found = gitCheckoutOf(realAsFarAsItExists(resolve(start)));
@@ -90,7 +81,6 @@ async function placeInGit(folder: string, git: string): Promise<Placed | string>
       ],
       { env, timeout: GIT_ANSWER_MS },
     );
-    // The prefix line is empty at a checkout's top, so lines are split and not trimmed away.
     const [common = '', top = '', prefix = ''] = stdout.split(/\r?\n/);
     return common === '' || top === '' ? `${folder}: git named no checkout` : { common, top, prefix };
   } catch (error) {
@@ -106,11 +96,6 @@ async function placeInGit(folder: string, git: string): Promise<Placed | string>
   }
 }
 
-/**
- * Whether [param asked] is where [param served] sits in another worktree of its repository, as git
- * says. Both ways: a server in a worktree may open the main checkout. Git older than 2.31 lacks the
- * flag and answers unknown.
- */
 export async function projectInAnotherWorktree(
   served: string,
   asked: string,

@@ -1,7 +1,3 @@
-/**
- * One walk of a project's folders, in the engine's scan rule and order: what a reader of the project
- * lists, counts or searches comes from here, so that no two readers disagree about what is in it.
- */
 
 import { type Dirent, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,42 +5,33 @@ import { fileNoCaseCompare } from './file-order.js';
 import { bytesOf, entriesOf, statOf } from './listed-reads.js';
 import { isGodotProject, realAsFarAsItExists, relativeWithin } from './paths.js';
 
-/** Written into each addon gdharness installs, so it can be told from one the project wrote. */
 export const VERSION_MARKER = '.gdharness-version';
 
 export interface LeftOut {
-  /** Relative to what the call was asked about, with forward slashes. Empty for that folder itself. */
   readonly folder: string;
   readonly why: 'gdignore' | 'project' | 'gdharness' | 'link' | 'outside';
 }
 
 export interface WalkedFile {
   readonly name: string;
-  /** The folder's real path with the name, or a file link's target. */
   readonly real: string;
-  /** Whether another path of the walk stands for this file, so that a reader counts it once. */
   readonly twin: boolean;
 }
 
 export interface WalkedFolder {
   readonly path: string;
-  /** Relative to the start with forward slashes, empty for the start. */
   readonly folder: string;
   readonly files: readonly WalkedFile[];
 }
 
 export interface ProjectWalk {
   readonly folders: Iterable<WalkedFolder>;
-  /** Whole once `folders` has been read to its end. */
   readonly leftOut: readonly LeftOut[];
 }
 
 export interface WalkOptions {
-  /** Walk gdharness's own addons too, as the engine scans them. */
   readonly withOurs?: boolean;
-  /** The scan's order, reversed. */
   readonly reversed?: boolean;
-  /** The project: a link whose real place lies outside it is not entered. */
   readonly inside?: string;
 }
 
@@ -68,7 +55,6 @@ function kindOf(directory: string, entry: Dirent): 'directory' | 'file' | 'other
   }
 }
 
-/** Whether [param file] is a file, as `statSync` reads it: a folder of the name is none. */
 function isFileAt(file: string): boolean {
   try {
     return statOf(file)?.isFile() === true;
@@ -89,13 +75,11 @@ function ruleOf(folder: string, withOurs: boolean): Rule | null {
 
 const HIDDEN_DATA_OFF = /^[ \t]*config\/use_hidden_project_data_directory[ \t]*=[ \t]*false[ \t]*$/m;
 
-/** Whether the project data folder is `godot`, which its settings choose over the hidden `.godot`. */
 function dataFolderIsVisible(projectPath: string): boolean {
   const settings = bytesOf(join(projectPath, 'project.godot'));
   return settings !== null && HIDDEN_DATA_OFF.test(settings.toString('utf8').replaceAll('\r', ''));
 }
 
-/** The topmost left-out folder on the path, itself included. Null for the project's own folder. */
 export function leftOutAt(projectPath: string, relativePath: string): LeftOut | null {
   return leftOutsOnPath(projectPath, relativePath)[0] ?? null;
 }
@@ -230,7 +214,6 @@ function whyNotEntered(
   return ruleOf(at.path, plan.withOurs);
 }
 
-/** A link to a folder the walk is inside is left out. */
 function* foldersOf(plan: Plan, here: Here, atRoot: boolean): Generator<RawFolder> {
   const { subs, files } = sortedEntries(plan, here, atRoot);
   const own: RawFolder = {
@@ -254,7 +237,6 @@ interface Standing {
   direct: boolean;
 }
 
-/** From a walk of its own, since a link's folder can come before the folder it leads to. */
 function standingOf(start: string, realStart: string, plan: Plan): Map<string, Standing> {
   const standing = new Map<string, Standing>();
   const scout: Plan = { ...plan, reversed: false, leftOut: [] };
@@ -275,9 +257,6 @@ function standingOf(start: string, realStart: string, plan: Plan): Map<string, S
   return standing;
 }
 
-/**
- * The folders below the start as the engine scans them. The start itself is walked whatever it holds.
- */
 export function walkProject(start: string, options: WalkOptions = {}): ProjectWalk {
   const leftOut: LeftOut[] = [];
   const realStart = realAsFarAsItExists(start);

@@ -1,7 +1,3 @@
-/**
- * script_edit rename up to the writes: which symbol is meant, whether the new name is free, the plan
- * and the report. The engine and language server are handed in, so every refusal is reachable without either.
- */
 
 import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -50,7 +46,6 @@ export interface NameTaken {
 }
 
 function answerFor(answers: Readonly<Record<string, NameTaken>>, name: string): NameTaken | undefined {
-  // A name such as `constructor` is on every plain object, so an answer without it must not find one.
   return Object.hasOwn(answers, name) ? answers[name] : undefined;
 }
 
@@ -73,12 +68,9 @@ export type RenameOutcome =
       readonly rewrites: Rewrite[];
       readonly isClass: boolean;
       readonly moved: { readonly from: string; readonly to: string } | null;
-      /**
-       * Declaring scripts first, each after the scripts it inherits from: an editor reloading a script
-       * type-checks it against its copies of what it uses, so one reloaded earlier fails on old names.
-       */
+      // An editor reloading a script type-checks it against its copies of what it uses, so declaring
+      // scripts come first, each after the scripts it inherits from.
       readonly scriptsInOrder: string[];
-      /** Too many to answer with: the caller writes them to a file named under leftAloneDetail. */
       readonly detail: LeftAloneDetail | null;
     }
   | {
@@ -103,10 +95,8 @@ export function resourcePathOf(projectPath: string, absolute: string): string | 
   return inside === null || inside === '' ? null : `res://${inside}`;
 }
 
-/**
- * Resolves the nearest existing directory and appends the rest. On Windows a move's target can be an 8.3
- * short name against a long project root, which read as outside the project.
- */
+// On Windows a move's target can be an 8.3 short name against a long project root, which read as
+// outside the project.
 export function onDiskSpelling(path: string): string {
   const missing: string[] = [];
   let at = resolve(path);
@@ -125,7 +115,6 @@ export function onDiskSpelling(path: string): string {
 }
 
 function usedAsIdentifier(scripts: ReadonlyMap<string, Script>, name: string, most: number): string[] {
-  // One entry a line, since a line such as `var grunt: Foe = Foe.new()` holds the name twice.
   const found = new Set<string>();
   for (const script of scripts.values()) {
     for (const occurrence of script.occurrences(name)) {
@@ -164,7 +153,6 @@ interface Planned {
   readonly resolvedBy: string;
   readonly took: LanguageServerTook | null;
   readonly overrides: string[];
-  /** The scripts whose own interface the rename changes, which every other script is checked against. */
   readonly declaringFiles: string[];
 }
 
@@ -179,7 +167,6 @@ function checkedRename(
     };
   }
   if (newName === symbol) {
-    // Sent with a new path, it is a move of the script alone, which is the file move's work.
     const moving =
       request.newScriptPath === null
         ? ''
@@ -419,9 +406,6 @@ function memberConflicts(
       );
     }
   }
-  // A bare use of the new name in a class inheriting the member is a local, parameter or global that
-  // shadows or is shadowed by it, which SHADOWED_VARIABLE-as-error rejects. Where the chain declares the
-  // new name, the use is that member's.
   const inUse = usesInHeirs(scripts, graph, root, newName);
   if (inUse.length > 0) {
     const places = inUse
@@ -449,8 +433,6 @@ async function resolvedOrRefused(
     if (!(error instanceof LSPTimeout)) {
       throw error;
     }
-    // The server took the request and is working, which is not the editor missing: that advice would send
-    // the caller to open an open editor.
     return {
       ok: false,
       reason: `The editor's language server took the ${error.method} request for ${symbol} and had not answered it after ${String(error.seconds)}s, so nothing was renamed.${error.method === 'textDocument/references' ? " Godot answers a references request by looking for the name's text in every script and resolving each match, so a name also written as a common local takes longest." : ''}`,
@@ -551,11 +533,8 @@ function renamed(
   };
 }
 
-/**
- * Two passes: the topmost declaration's references miss an override's own uses (measured on 4.7.2),
- * so each other occurrence is asked where it is declared, one request each. A bare name in a file
- * where no class inherits the member is never asked. Null when the first pass resolves nothing.
- */
+// The topmost declaration's references miss an override's own uses, so each other occurrence is asked
+// where it is declared.
 async function resolveMember(
   projectPath: string,
   texts: readonly ProjectText[],
@@ -691,13 +670,11 @@ async function askServer(
   }
 }
 
-/** The places that are the member, and places in code resolved to exactly one other declaration, as `file:offset`. */
 interface Resolution {
   readonly ours: Resolved[];
   readonly elsewhere: ReadonlySet<string>;
 }
 
-/** So a slow rename says which request was slow and by how much. */
 interface LanguageServerTook {
   references: { asked: number; ms: number };
   definitions: { asked: number; ms: number };
@@ -747,7 +724,6 @@ export function changedReport(
   });
 }
 
-/** A scene path such as `res://Player.gd` mentions the class name until the move edits it. */
 function stillWorded(mentions: readonly Mention[], rewrites: readonly Rewrite[], symbol: string): Mention[] {
   const after = new Map(rewrites.map((rewrite) => [rewrite.path, rewrite.after.split('\n')]));
   return mentions.filter((mention) => {
@@ -756,7 +732,6 @@ function stillWorded(mentions: readonly Mention[], rewrites: readonly Rewrite[],
   });
 }
 
-/** A line holding an edit and a mention is quoted as it reads after, under leftAlone too. */
 export function asWritten(mentions: readonly Mention[], rewrites: readonly Rewrite[]): Mention[] {
   const after = new Map(rewrites.map((rewrite) => [rewrite.path, rewrite.after.split('\n')]));
   return mentions.map((mention) => {
@@ -765,14 +740,8 @@ export function asWritten(mentions: readonly Mention[], rewrites: readonly Rewri
   });
 }
 
-/**
- * Prose mentions and code certainly another symbol go by file and line, not quoted: quoting each made
- * a common word's answer too big to read. What stays quoted might still be the member, or has a why.
- */
 export function leftAloneReport(mentions: readonly Mention[], terms: readonly string[]): LeftAlone {
   const { full, prose, others, counts, textOf } = groupMentions(mentions, terms);
-  // A string with a why names the thing by its name whole, or was resolved to it, and is the
-  // likeliest entry to break something silently, so it is put where a reader starts.
   const loudFirst = (mention: Mention): number =>
     mention.kind === 'string' && mention.why !== undefined ? 0 : 1;
   const leftAlone = full.toSorted((a, b) => loudFirst(a) - loudFirst(b));
@@ -836,7 +805,6 @@ function groupMentions(
 } {
   const full: Mention[] = [];
   const prose = new Map<string, { file: string; kind: string; lines: number[] }>();
-  // By reason first, so a reason is said once however many files it covers.
   const others = new Map<string, Map<string, number[]>>();
   const counts = { quoted: 0, inProse: 0, otherSymbols: 0 };
   const add = (lines: number[], line: number): void => {
@@ -873,7 +841,6 @@ function groupMentions(
   return { full, prose, others, counts, textOf };
 }
 
-/** Past this many grouped lines they go to a file, since the answer outgrows what a client shows inline. */
 export const LEFT_ALONE_ANSWER_LINES = 300;
 
 export interface LeftAloneDetail {
@@ -884,13 +851,11 @@ export interface LeftAloneDetail {
   }[];
 }
 
-/** Under `.godot`, which version control leaves out. Keeps the newest ten. Answers the path. */
 let detailWrites = 0;
 
 export function writeLeftAloneDetail(projectPath: string, symbol: string, detail: LeftAloneDetail): string {
   const directory = join(projectPath, '.godot', 'gdharness-renames');
   mkdirSync(directory, { recursive: true });
-  // Time then this process's write count, so names sort oldest first and two servers in one millisecond differ.
   detailWrites += 1;
   const path = join(
     directory,
@@ -907,13 +872,10 @@ export function writeLeftAloneDetail(projectPath: string, symbol: string, detail
   return path;
 }
 
-/** A comment, doc line, string or text file sharing the name with nothing more to say. */
 const PROSE_KINDS: ReadonlySet<string> = new Set(['comment', 'doc', 'string', 'text']);
 
-/** How much of a line an answer quotes. A longer one is cut to the part around what it is about. */
 const QUOTED_CHARS = 240;
 
-/** Whole, or the [constant QUOTED_CHARS] around [param at], marked with ... where cut. */
 function quoted(line: string, at: number): string {
   if (line.length <= QUOTED_CHARS) {
     return line;
@@ -951,7 +913,6 @@ export function summaryOf(
     filesChanged: rewrites.length,
     edits: edits.length,
     editsByKind: count(edits.map((edit) => edit.kind)),
-    // Per list as well as in all: a total beside a quoted list a tenth its size read as dropped entries.
     leftAlone: { total: mentions.length, ...left },
     leftAloneByKind: count(mentions.map((mention) => mention.kind)),
   };

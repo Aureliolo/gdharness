@@ -1,7 +1,3 @@
-/**
- * Asking the person running the command, when there is one. Without a terminal the default is taken
- * and nothing is asked, because a prompt nobody can answer hangs the command.
- */
 
 import process from 'node:process';
 import { createInterface, type Interface } from 'node:readline/promises';
@@ -11,7 +7,6 @@ export function interactive(): boolean {
   return atTerminal(process.stdin) && atTerminal(process.stdout);
 }
 
-/** Node's types say isTTY is always a boolean, and on a pipe it is undefined. */
 function atTerminal(stream: { readonly isTTY?: boolean }): boolean {
   return stream.isTTY === true;
 }
