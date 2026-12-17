@@ -10,24 +10,17 @@ import { isRecord } from './support/json-rpc.js';
 import { reservePort, ServerProcess, testServerEnvironment } from './support/server.js';
 import { sweep } from './support/sweep.js';
 
-/**
- * The protocol revision the README badge names, read from the badge, so the badge cannot claim a
- * revision this case does not connect in.
- */
 function badgedRevision(): string {
   const badge = /\[!\[MCP (\d{4}-\d{2}-\d{2})\]\(https:\/\/img\.shields\.io\/badge\/MCP-([\d-]+)-/.exec(
     readFileSync('README.md', 'utf8'),
   );
   assert.ok(badge?.[1] !== undefined && badge[2] !== undefined, 'the README carries an MCP revision badge');
-  // Shields escapes a dash in the label text by doubling it.
   assert.equal(badge[2].replaceAll('--', '-'), badge[1], 'whose image says the revision its alt text does');
   return badge[1];
 }
 
-/** domain_verb, which every client accepts: no dots, no case, nothing a strict client rejects. */
 const TOOL_NAME_PATTERN = /^[a-z][a-z0-9_]{1,63}$/;
 
-/** Whether a WebSocket to the URL opens, or is refused, within a few seconds. */
 async function webSocketOpens(url: string): Promise<boolean> {
   return await new Promise<boolean>((resolve, reject) => {
     const ws = new WebSocket(url);
@@ -41,8 +34,6 @@ async function webSocketOpens(url: string): Promise<boolean> {
       ws.close();
       resolve(true);
     });
-    // A refused socket can report more than one error. The promise settles once and the rest
-    // must still land on a listener.
     ws.on('error', () => {
       clearTimeout(timer);
       resolve(false);
@@ -57,7 +48,6 @@ function listOf(result: unknown, key: string): unknown[] {
   return result[key] as unknown[];
 }
 
-/** Throws unless every tool in [param tools] is named domain_verb and described within the cut. */
 function checkToolList(tools: unknown[]): void {
   const invalidToolNames = tools
     .map((tool) => (isRecord(tool) ? tool['name'] : undefined))
@@ -65,8 +55,6 @@ function checkToolList(tools: unknown[]): void {
   if (invalidToolNames.length > 0) {
     throw new Error(`tools/list exposed names outside domain_verb: ${invalidToolNames.join(', ')}`);
   }
-  // Claude Code cuts a description past this length, and the cut fell inside editor_run's list of
-  // ops. Read off what the server sends, since the ops are appended to the prose on the way out.
   const longest = Math.max(
     ...tools.map((tool) =>
       isRecord(tool) && typeof tool['description'] === 'string' ? tool['description'].length : 0,
@@ -115,7 +103,6 @@ async function main(): Promise<void> {
     }
     checkToolList(tools);
 
-    // The bridge port carries the editor's socket and nothing else.
     if (!(await webSocketOpens(`ws://${host}:${port}/godot`))) {
       throw new Error('the editor socket at /godot did not open');
     }
@@ -134,7 +121,6 @@ async function main(): Promise<void> {
   }
 }
 
-/** A transport starting the built server, with an environment of its own. */
 function serverTransport(): { transport: StdioClientTransport; runtimeDir: string | null } {
   const { env, runtimeDir } = testServerEnvironment({
     GODOT_PATH: process.env['GODOT_PATH'] ?? process.execPath,
@@ -148,7 +134,6 @@ function serverTransport(): { transport: StdioClientTransport; runtimeDir: strin
   return { transport, runtimeDir };
 }
 
-/** A client opening in the modern revision from the SDK: no `initialize`, a `server/discover`, an envelope on every request. */
 async function servesTheSdksClient(toolCount: number): Promise<void> {
   const revision = badgedRevision();
   const { transport, runtimeDir } = serverTransport();
@@ -160,7 +145,6 @@ async function servesTheSdksClient(toolCount: number): Promise<void> {
     await client.connect(transport);
     assert.equal(client.getProtocolEra(), 'modern', 'the connection is in the 2026 era');
     assert.equal(client.getNegotiatedProtocolVersion(), revision, `at ${revision}`);
-    // Stamped on every 2026 response by the SDK, from the name and version the server gives it.
     const identity = client.getServerVersion();
     assert.equal(identity?.name, 'gdharness', 'the server names itself');
     assert.equal(identity.version, packageVersion(), 'with the version it was built as');
@@ -168,8 +152,6 @@ async function servesTheSdksClient(toolCount: number): Promise<void> {
     const { tools } = await client.listTools();
     assert.equal(tools.length, toolCount, "the SDK's client lists the tools the hand-written frames do");
 
-    // A call that needs no editor and no engine, read for what it answers rather than for not
-    // failing: the dispatch, the argument check and the response all run.
     const status = await client.callTool({ name: 'editor_status', arguments: {} });
     assert.notEqual(status.isError, true, `editor_status answered: ${JSON.stringify(status)}`);
     const first = status.content[0];
@@ -181,10 +163,6 @@ async function servesTheSdksClient(toolCount: number): Promise<void> {
   }
 }
 
-/**
- * A client opening with the 2025 `initialize`, as the SDK's client does when pinned to a 2025
- * revision, is told which revision the server speaks rather than served.
- */
 async function refusesThe2025Opening(): Promise<void> {
   const revision = badgedRevision();
   const { transport, runtimeDir } = serverTransport();

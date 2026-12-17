@@ -1,15 +1,8 @@
-/**
- * Draws spare ports while every top-up fails, and prints what happened as one JSON line.
- *
- * Run as a script under Bun, it has a pool of its own, so the suite's pool stays full. A top-up
- * nobody awaits must end no run, and an empty pool must say why it could not refill.
- */
 
 import { fileURLToPath } from 'node:url';
 
 import { reservePort, sparePort, unheldPort } from './server.js';
 
-/** The path a case runs under Bun. */
 export const FAILED_TOP_UP = fileURLToPath(import.meta.url);
 
 async function run(): Promise<void> {

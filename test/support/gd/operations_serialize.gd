@@ -1,6 +1,4 @@
 extends SceneTree
-## Drives the value serialisers the headless operations use. They are dispatch chains where a
-## reordered branch changes the answer silently, so the round trip is asserted value by value.
 
 const GdhSerialisation = preload("res://operations/serialisation.gd")
 const DESCRIBED: Array[int] = [TYPE_OBJECT, TYPE_CALLABLE, TYPE_SIGNAL]
@@ -93,7 +91,6 @@ func _check_serialize_containers() -> void:
 
 
 func _check_serialize_objects() -> void:
-	# A Resource is also an Object, so the Resource branch must come first or the path is dropped.
 	var resource: Resource = Resource.new()
 	resource.resource_path = "res://thing.tres"
 	var serialised: Dictionary = values.serialize_value(resource)
@@ -109,8 +106,6 @@ func _check_serialize_objects() -> void:
 	if _tag_of(values.serialize_value(RefCounted.new())) != "Object":
 		_fail("Object tag: %s" % JSON.stringify(values.serialize_value(RefCounted.new())))
 
-	# Object-typed and empty is not the plain null below. A freed one never reaches the object
-	# serialiser, because the call fails on the argument first.
 	var holder: Node = Node.new()
 	var nothing: Variant = holder.callv("find_child", ["nonesuch", true, false])
 	if values.serialize_value(nothing) != null:
@@ -141,8 +136,6 @@ func _check_serialize_plain() -> void:
 		_fail("an empty PackedByteArray back: %s" % str(values.deserialize_value(no_bytes)))
 
 
-## Keys that are not text, through JSON and back. A 32-bit float is read back as its short
-## decimal. A plain float is left alone, since shortening a 64-bit one would change it.
 func _check_single_floats() -> void:
 	var colour: Variant = values.serialize_value(Color(0.2, 0.4, 0.6, 1))
 	if JSON.stringify(colour) != '{"_type":"Color","a":1.0,"b":0.6,"g":0.4,"r":0.2}':
@@ -251,9 +244,6 @@ func _check_deserialize_containers() -> void:
 		_fail("unknown tag: %s" % str(values.deserialize_value(unknown)))
 
 
-## Every type the engine has, carried through JSON and back. JSON writes a value it cannot carry
-## as its own text, so a type missing from the table came back unreadable. The walk uses the
-## engine's type count, not a list kept here, and a type with no sample below fails.
 func _check_every_type() -> void:
 	for kind: int in range(TYPE_MAX):
 		if DESCRIBED.has(kind):
@@ -284,9 +274,6 @@ func _check_every_type() -> void:
 			)
 
 
-## Infinity and NaN, bare and inside float-carrying shapes. The engine's JSON reads 1e99999 as
-## infinity, so the walk above passes on a wire that loses them. So the wire is held to having
-## neither.
 func _check_non_finite() -> void:
 	var cases: Array = [
 		INF,
@@ -320,8 +307,6 @@ func _check_non_finite() -> void:
 		_fail("a float tag naming no number was built into %s" % var_to_str(unnamed))
 
 
-## Whole numbers from 2^53 on, through the engine's JSON, which reads every number as a double and
-## gives back a neighbour. Each side of the bound too, since the bound is the first shared number.
 func _check_exact_ints() -> void:
 	var cases: Array = [
 		EXACT,
@@ -378,7 +363,6 @@ func _check_exact_ints() -> void:
 		if not built is Dictionary:
 			_fail("%s was built into %s" % [JSON.stringify(tag), var_to_str(built)])
 
-	# Untagged, {"value": 5} meant for another shape is not read as 5.
 	var tagged_int: Variant = values.deserialize_value({ "_type": "int", "value": 5 })
 	if not tagged_int is int or tagged_int != 5:
 		_fail("an int tag holding 5 came back %s" % var_to_str(tagged_int))
@@ -403,8 +387,6 @@ func _same(a: Variant, b: Variant) -> bool:
 	return typeof(a) == typeof(b) and var_to_str(a) == var_to_str(b)
 
 
-## Described rather than rebuilt: the answer must be a tagged description, not the engine's own
-## text.
 func _check_described(kind: int) -> void:
 	if not samples.has(kind):
 		_fail("%s has no sample" % type_string(kind))
@@ -419,8 +401,6 @@ func _check_described(kind: int) -> void:
 		_fail("%s came back untagged: %s" % [type_string(kind), JSON.stringify(described)])
 
 
-## One value per type, chosen so a serialiser answering with a default is caught. One table rather
-## than a branch per type, which would be forty exits from one function.
 func _samples() -> Dictionary:
 	return {
 		TYPE_NIL: null,
