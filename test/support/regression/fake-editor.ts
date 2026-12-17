@@ -9,18 +9,11 @@ import { isRecord, parseTextContent } from '../json-rpc.js';
 import type { ServerProcess } from '../server.js';
 import { delay } from './waiting.js';
 
-/**
- * The slice of a ws WebSocket the bridge touches. The bridge's connection handler is private
- * and typed against the real class, so the fake is handed over through the seam below rather
- * than by pretending to be one.
- */
 export class FakeSocket extends EventEmitter {
   readonly name: string;
   readyState = 1;
   readonly sent: unknown[] = [];
-  /** What the bridge closed it with, for a refusal whose code and reason are the answer. */
   closedWith: { code: number; reason: string } | null = null;
-  /** The state a close leaves it in: CLOSED at once, or CLOSING, as ws stays until the peer answers. */
   private readonly afterClose: 2 | 3;
 
   constructor(name: string, afterClose: 2 | 3 = 3) {
@@ -39,8 +32,7 @@ export class FakeSocket extends EventEmitter {
   }
 
   close(code = 1000, reason = ''): void {
-    // What ws does with a reason a close frame cannot carry. Without it this stand-in took any
-    // reason, and the one naming two project paths that ended real servers passed here (#941).
+    // ws throws on a close reason over 123 bytes.
     if (Buffer.byteLength(reason) > 123) {
       throw new RangeError('The message must not be greater than 123 bytes');
     }
@@ -53,16 +45,11 @@ export class FakeSocket extends EventEmitter {
 }
 
 export function connectFake(bridge: ReturnType<typeof createBridge>, socket: FakeSocket): void {
-  // Private to the bridge and typed for a real WebSocket, so reached by name and checked to be there.
   const handleConnection: unknown = Reflect.get(bridge, 'handleConnection');
   assert.ok(typeof handleConnection === 'function', 'the bridge takes a connection through handleConnection');
   Reflect.apply(handleConnection, bridge, [socket]);
 }
 
-/**
- * A stand-in editor of [param project] on [param bridgePort] that refuses whatever it is asked,
- * once [param server] reports it as the editor on its bridge.
- */
 export async function greetAsAStandInEditor(
   server: ServerProcess,
   bridgePort: number,
@@ -98,7 +85,6 @@ export async function greetAsAStandInEditor(
   throw new Error(`the stand-in editor never showed as greeted: ${JSON.stringify(status)}`);
 }
 
-/** The hello an editor sends once connected, which is where it says whose editor it is. */
 export function saysHello(socket: FakeSocket, projectPath: string): void {
   socket.emit('message', Buffer.from(JSON.stringify(greeting(projectPath))));
 }

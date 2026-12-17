@@ -5,7 +5,6 @@ import { spawnSyncHidden } from '../../src/spawn.js';
 
 export const REAL_ENGINE_VARIABLE = 'GDHARNESS_REAL_ENGINE';
 
-/** What Godot prints when its drivers make no renderer. */
 const NO_RENDERER_TITLE = 'Unable to initialize video driver';
 const NO_RENDERER_LINES = [
   'WARNING: Your video card drivers seem not to support the required OpenGL 3.3 version, switching to ANGLE.',
@@ -36,11 +35,6 @@ user32.symbols.MessageBoxW(null, wide('Your video card drivers seem not to suppo
 
 let built: string | null = null;
 
-/**
- * A Windows program standing in for Godot on a machine whose GPU is lost. A start needing no window goes to
- * the engine named by `GDHARNESS_REAL_ENGINE`. A windowed start prints Godot's no-renderer lines and opens
- * the box it opens then, which waits for a press nobody can give.
- */
 export function rendererLessEngine(): string {
   if (built !== null && existsSync(built)) {
     return built;
@@ -59,7 +53,7 @@ export function rendererLessEngine(): string {
     try {
       rmSync(directory, { recursive: true, force: true });
     } catch {
-      // A stand-in still running holds its file, so the folder is left for the temp sweep.
+      // A running stand-in holds its file, so the folder is left to the temp sweep.
     }
   });
   built = program;

@@ -35,10 +35,6 @@ function windowSuite(declared: string): string {
 
 export const OS_LOCK_URL = pathToFileURL(resolve('src', 'os-lock.ts')).href;
 
-/**
- * Has a process of its own hold the slot at [param lock] for [param ms], as another run would. Killing it
- * frees the slot. Hold it some seconds past the two a command waits before saying so.
- */
 export async function slotHeldElsewhere(lock: string, ms: number): Promise<ReturnType<typeof spawnHidden>> {
   const holder = spawnHidden(
     process.execPath,
@@ -70,18 +66,12 @@ export function commandTestProject(
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-test-command-'));
   const slots = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-test-slots-'));
   const checkouts = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-test-checkouts-'));
-  // Compatibility renderer: on a GitHub macOS runner, Metal under Forward+ printed "timeout waiting for fence"
-  // in eight of ten windowed runs and Compatibility in none. That error fails a run.
   writeTree(project, commandTestTree());
   cpSync(gdunit, join(project, 'addons', 'gdUnit4'), { recursive: true });
   const env = { ...process.env, GODOT_PATH: godotPath };
   return { project, slots, checkouts, env, test: dealingTestCommand(project, slots, env) };
 }
 
-/**
- * The test command run on [param project] with slot directory [param slots], which gets two slots
- * whatever the suite's own count.
- */
 export function dealingTestCommand(
   project: string,
   slots: string,
@@ -126,7 +116,7 @@ function commandTestTree(): Record<string, string> {
       'extends GdUnitTestSuite\n\nfunc test_noisy() -> void:\n\tpush_error("nobody said this")\n\tassert_bool(true).is_true()\n',
     'tests/hang_test.gd':
       'extends GdUnitTestSuite\n\nfunc test_hangs() -> void:\n\tawait get_tree().create_timer(60.0).timeout\n',
-    // The root refuses a change of embedding while a window is up, and says so only in a warning.
+    // The root refuses an embedding change while a window is up, and says so only in a warning.
     'tests/window_test.gd': windowSuite(''),
     'tests/window_declared_test.gd': windowSuite(
       `const GDHARNESS_EXPECTED_WARNINGS: Dictionary = {"test_window": [${JSON.stringify(EMBED_REFUSED)}]}\n`,
@@ -134,10 +124,6 @@ function commandTestTree(): Record<string, string> {
   };
 }
 
-/**
- * The user data directories a test run of [param project] made since [param since] and left in the system
- * temp. Found by the project inside, since other servers on the machine use the same prefix.
- */
 export async function userDataLeftBy(project: string, since: number): Promise<string[]> {
   const left = (): string[] =>
     readdirSync(tmpdir())
@@ -159,10 +145,6 @@ export async function userDataLeftBy(project: string, since: number): Promise<st
   return left();
 }
 
-/**
- * A suite declaring [param constant] true whose one case passes only where the engine builds the
- * accessibility tree: a Control in the tree has an accessibility element two frames on.
- */
 export function accessibilityTreeSuite(constant: string): string {
   return [
     'extends GdUnitTestSuite',
@@ -182,10 +164,6 @@ export function accessibilityTreeSuite(constant: string): string {
   ].join('\n');
 }
 
-/**
- * A suite whose control counts the engine's NOTIFICATION_ACCESSIBILITY_UPDATE and makes a
- * sub-element there, which code describing its parts to a screen reader does.
- */
 export function accessibilityUpdatesSuite(): string {
   return [
     'extends GdUnitTestSuite',
@@ -224,10 +202,6 @@ export function accessibilityUpdatesSuite(): string {
   ].join('\n');
 }
 
-/**
- * The suite times a run wrote to [param file]. readTimes reads past a missing file and a malformed
- * entry, as a run must, and a case checking what the writer wrote must not.
- */
 export function timesWritten(file: string): SuiteTimes {
   const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'));
   assert.ok(isRecord(parsed), `${file} holds an object: ${JSON.stringify(parsed)}`);

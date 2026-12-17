@@ -14,7 +14,6 @@ import { asArray, get } from '../json.js';
 import { isRecord } from '../json-rpc.js';
 import { caseLine, readRun, reportsFromConsole } from './console-reports.js';
 
-/** {@link readEngineLogOf} over the report the log's console implies, unless one is handed. */
 export function readEngineLog(
   path: string,
   nested: Parameters<typeof readEngineLogOf>[1],
@@ -31,16 +30,13 @@ export function readEngineLog(
   );
 }
 
-/** One case a fed run holds: what the console printed of it, and the failure its report keeps. */
 export interface FedCase {
   readonly name: string;
   readonly printed: readonly string[];
   readonly failure?: string;
-  /** The reason its report holds under a skip heading, for a case the report holds as skipped. */
   readonly skipped?: string;
 }
 
-/** One suite a fed run holds. `NEVER` prints nothing of it and `UNCLOSED` prints no statistics. */
 export interface FedSuite {
   readonly path: string;
   readonly cases: readonly FedCase[];
@@ -49,7 +45,6 @@ export interface FedSuite {
 
 export const FED_A = 'res://test/a_test.gd';
 
-/** A case that printed [param verdict] and whose report holds no failure. */
 export function fedCase(path: string, name: string, verdict = 'PASSED', failure?: string): FedCase {
   return {
     name,
@@ -58,36 +53,23 @@ export function fedCase(path: string, name: string, verdict = 'PASSED', failure?
   };
 }
 
-/** What a fed run was asked for beyond its suites. */
 interface FedRunAsked {
-  /** The run's ignore entries, and the lines the runner printed for the rows they left out. */
   readonly ignored?: readonly string[];
   readonly rowsIgnored?: readonly string[];
-  /** The cases a run of named cases selected, whose suites alone the runner is handed. */
   readonly selected?: ReadonlyArray<{ readonly suite: string; readonly test: string }>;
-  /** The suites gdharness test is handed, every fed suite when absent. */
   readonly handed?: readonly string[];
-  /** The cases of the selected suites that the selection leaves out, as `suite path:test`. */
   readonly selectionIgnore?: readonly string[];
-  /** The errors and warnings the suites declare, none when absent. */
   readonly declared?: Expected;
-  /** Whether the run's log reads the console as the piped streams would, an empty log when absent. */
   readonly logged?: boolean;
-  /** Whether both tools read their skip reasons from the run's report, as a run that wrote one does. */
   readonly reported?: boolean;
 }
 
-/** A log that has read [param printed] off the engine's stdout. */
 function loggedFrom(printed: string): GameLog {
   const log = new GameLog();
   log.append('stdout', `${printed}\n`);
   return log;
 }
 
-/**
- * What project_test answers for a run fed as text, as the engine's console and report would hold
- * it, beside what gdharness test judges of the same console.
- */
 export function fedRunAnswered(
   suites: readonly FedSuite[],
   exitCode = 0,
@@ -212,7 +194,6 @@ This test is skipped!
       tookMsBy: {},
       classes: { payload: {} },
     };
-    // Reached with none of the server's state: it reads only its input.
     const server: unknown = Object.create(GodotServer.prototype);
     const response: unknown = Reflect.apply(testReported, undefined, [server, input]);
     const answer: unknown = JSON.parse(String(get(asArray(get(response, 'content'))[0], 'text')));
@@ -233,10 +214,8 @@ This test is skipped!
 
 export const FED_B = 'res://test/b_test.gd';
 
-/** No suite declaring any error or warning. */
 export const NONE_EXPECTED = { errors: {}, warnings: {} };
 
-/** A test run's tally, its log kept to [param most] entries, and a log holding every entry, both fed [param printed]. */
 export function aTalliedRun(
   printed: readonly { readonly stream: 'stdout' | 'stderr'; readonly text: string }[],
   most: number,

@@ -5,7 +5,6 @@ import type { JsonRpcMessage } from '../json-rpc.js';
 import { isRecord } from '../json-rpc.js';
 import { listenOnAReservedPort } from '../server.js';
 
-/** The port a listening server landed on, which `address()` only answers once it is up. */
 export function portOf(server: Server): number {
   const address = server.address();
   if (!address || typeof address === 'string') {
@@ -14,10 +13,6 @@ export function portOf(server: Server): number {
   return address.port;
 }
 
-/**
- * What Godot 4.7.2 answered a documentSymbol request with for a script declaring a signal on line
- * 4, a variable on line 5 and an inner class with one method, cut to one of each, as captured.
- */
 export const GODOT_SYMBOLS = [
   {
     children: [
@@ -76,7 +71,6 @@ export const GODOT_SYMBOLS = [
   },
 ];
 
-/** A diagnostic the stand-in publishes, positioned as the protocol counts: from zero. */
 interface FakeDiagnostic {
   readonly message: string;
   readonly line?: number;
@@ -86,12 +80,6 @@ interface FakeDiagnostic {
   readonly code?: string | number;
 }
 
-/**
- * A stand-in for Godot's language server.
- *
- * `publishUri` decides what URI it publishes diagnostics under, which is the whole point: Godot
- * does not echo back the URI the client sent, it builds its own.
- */
 export async function withFakeLanguageServer<T>(
   publishUri: (uri: string) => string | null,
   handler: (port: number) => Promise<T>,
@@ -144,7 +132,6 @@ export async function withFakeLanguageServer<T>(
       }
     });
     socket.on('error', () => {
-      // The stub only has to not crash the suite when a client drops.
     });
   });
 
@@ -162,7 +149,6 @@ export async function withFakeLanguageServer<T>(
   }
 }
 
-/** The first whole Content-Length frame at the head of [buffer] (counted in characters), and what follows it. */
 function takeTextFrame(buffer: string): { readonly body: string; readonly rest: string } | null {
   const headerEnd = buffer.indexOf('\r\n\r\n');
   if (headerEnd === -1) return null;
@@ -173,7 +159,6 @@ function takeTextFrame(buffer: string): { readonly body: string; readonly rest: 
   return { body: buffer.slice(start, start + length), rest: buffer.slice(start + length) };
 }
 
-/** What one connection to the fake language server needs to answer a message. */
 interface FakeLanguageServerConnection {
   readonly socket: Socket;
   readonly send: (message: unknown) => void;
@@ -188,7 +173,6 @@ interface FakeLanguageServerConnection {
   readonly counter: { published: number };
 }
 
-/** Answers one request or notification the way the fake language server does. */
 function answerAsFakeLanguageServer(message: JsonRpcMessage, connection: FakeLanguageServerConnection): void {
   const { send } = connection;
   if (message.method === 'initialize') {
@@ -225,13 +209,10 @@ function answerAsFakeLanguageServer(message: JsonRpcMessage, connection: FakeLan
   }
 }
 
-/** The fake language server's answer to `initialize`, ahead of which it may tell the client to change workspace. */
 function answerFakeLanguageServerInitialize(
   message: JsonRpcMessage,
   { socket, send, serves, initializeAfterMs }: FakeLanguageServerConnection,
 ): void {
-  // Godot's own comparison: a root that is not its project's, with separators turned and case
-  // folded, gets told to change to its project, ahead of the answer.
   const root = String(get(message.params, 'rootPath')).replaceAll('\\', '/').toLowerCase();
   const own = serves?.();
   if (own !== undefined && root !== own.toLowerCase()) {
@@ -255,7 +236,6 @@ function answerFakeLanguageServerInitialize(
   }
 }
 
-/** The fake language server's publish after a document opens, and its closing of the port once it has published enough. */
 function publishFakeDiagnostics(message: JsonRpcMessage, connection: FakeLanguageServerConnection): void {
   const { send, said, server, sockets, counter } = connection;
   const uri = connection.publishUri(String(get(message.params, 'textDocument', 'uri')));
@@ -283,7 +263,6 @@ function publishFakeDiagnostics(message: JsonRpcMessage, connection: FakeLanguag
     },
   });
   counter.published += 1;
-  // An editor closing partway through a call: nothing listens on the port after this.
   if (counter.published >= connection.publishesBeforeGoing) {
     server.close();
     for (const open of sockets) open.destroy();
@@ -295,13 +274,8 @@ export function frameJsonRpc(message: unknown): Buffer {
   return Buffer.concat([Buffer.from(`Content-Length: ${body.length}\r\n\r\n`, 'ascii'), body]);
 }
 
-/** Both protocols frame the same way. What the body is (JSON-RPC or DAP) is the handler's business. */
 export type FramedPeerHandler = (message: Record<string, unknown>, socket: Socket) => void;
 
-/**
- * A peer speaking the Content-Length framing both the LSP and the DAP client read. `onMessage`
- * writes back and controls chunk boundaries, which a framing-bug fixture needs.
- */
 export async function withFramedPeer<T>(
   onMessage: FramedPeerHandler,
   handler: (port: number) => Promise<T>,
@@ -326,7 +300,6 @@ export async function withFramedPeer<T>(
       }
     });
     socket.on('error', () => {
-      // The stub only has to not crash the suite when a client drops.
     });
   });
 
@@ -344,7 +317,6 @@ export async function withFramedPeer<T>(
   }
 }
 
-/** The first whole Content-Length frame at the head of [buffer] (counted in bytes), and what follows it. */
 export function takeByteFrame(buffer: Buffer): { readonly body: string; readonly rest: Buffer } | null {
   const headerEnd = buffer.indexOf('\r\n\r\n');
   if (headerEnd === -1) return null;

@@ -1,14 +1,11 @@
 import { deflateSync, inflateSync } from 'node:zlib';
 
-/** A decoded 8-bit RGB or RGBA PNG, not interlaced, as Godot saves one. */
 export interface Picture {
   readonly width: number;
   readonly height: number;
-  /** Red, green, blue and alpha at [param x], [param y], each 0 to 255. */
   pixel(x: number, y: number): [number, number, number, number];
 }
 
-/** [param png] decoded, refused unless it is 8-bit RGB or RGBA without interlacing. */
 export function readPng(png: Buffer): Picture {
   const width = png.readUInt32BE(16);
   const height = png.readUInt32BE(20);
@@ -37,7 +34,6 @@ export function readPng(png: Buffer): Picture {
   };
 }
 
-/** The bodies of every IDAT chunk of [param png], joined. */
 function imageData(png: Buffer): Buffer {
   const parts: Buffer[] = [];
   for (let at = 8; at < png.length; ) {
@@ -50,7 +46,6 @@ function imageData(png: Buffer): Buffer {
   return Buffer.concat(parts);
 }
 
-/** The Paeth predictor's pick among its neighbours to the left, above and above left. */
 function paethNearest(left: number, up: number, corner: number): number {
   const guess = left + up - corner;
   if (Math.abs(guess - left) <= Math.abs(guess - up) && Math.abs(guess - left) <= Math.abs(guess - corner)) {
@@ -59,7 +54,6 @@ function paethNearest(left: number, up: number, corner: number): number {
   return Math.abs(guess - up) <= Math.abs(guess - corner) ? up : corner;
 }
 
-/** The scanlines of [param raw] with their per-row filters undone, as bytes of [param shape]. */
 function unfilter(raw: Buffer, shape: { height: number; stride: number; channels: number }): Buffer {
   const { height, stride, channels } = shape;
   const pixels = Buffer.alloc(height * stride);
@@ -75,7 +69,6 @@ function unfilter(raw: Buffer, shape: { height: number; stride: number; channels
   return pixels;
 }
 
-/** The bytes to the left, above and above left of byte [param at] that are already decoded. */
 function neighbours(
   pixels: Buffer,
   shape: { stride: number; channels: number },
@@ -93,7 +86,6 @@ export function solidPng(red: number, green: number, blue: number): Buffer {
   return encode(4, 4, 2, () => [red, green, blue]);
 }
 
-/** A PNG of [param width] by [param height] with alpha, each pixel as [param colour] gives it. */
 export function pixelPng(
   width: number,
   height: number,
@@ -102,7 +94,6 @@ export function pixelPng(
   return encode(width, height, 6, colour);
 }
 
-/** [param colourType] is the PNG's: 2 for red, green and blue, 6 for those and alpha. */
 function encode(
   width: number,
   height: number,
@@ -132,7 +123,6 @@ function encode(
   header.writeUInt32BE(height, 4);
   header.writeUInt8(8, 8);
   header.writeUInt8(colourType, 9);
-  // Every scanline opens with its filter byte, 0 for none.
   const scanline = (y: number): Buffer =>
     Buffer.from([0, ...Array.from({ length: width }, (_, x) => colour(x, y)).flat()]);
   const rows = Array.from({ length: height }, (_, y) => scanline(y));

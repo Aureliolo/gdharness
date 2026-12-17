@@ -2,10 +2,6 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-/**
- * Writes the record of an import by hand, as the engine leaves it: the sidecar, the imported output
- * and the hash of the source, each left out on request.
- */
 export function writeImported(
   project: string,
   name: string,
@@ -55,7 +51,6 @@ export function writeImported(
   }
 }
 
-/** A class list as Godot writes it: `list=[`, the entries joined by `, `, then `]` and a newline. */
 export function godotClassList(
   classes: readonly (readonly [name: string, base: string, path: string])[],
 ): string {

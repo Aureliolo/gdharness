@@ -5,11 +5,6 @@ import { dirname, join } from 'node:path';
 import { applyFileMove, planFileMove } from '../../../src/file-move.js';
 import { spawnSyncHidden } from '../../../src/spawn.js';
 
-/**
- * A project for resource_edit move, holding every way a file is named: a scene's ext_resource, a
- * preload by res:// path and by a relative one, a path held in a string, the main scene and an
- * autoload in project.godot, an image's .import, a prose note and a scene saved in binary.
- */
 export const MOVE_FIXTURE: Record<string, string | Buffer> = {
   'project.godot':
     'config_version=5\n\n[application]\n\nconfig/name="Move"\nrun/main_scene="res://scenes/main.tscn"\n\n[autoload]\n\nGame="*res://game.gd"\n',
@@ -42,7 +37,6 @@ export function moveProject(): string {
   return project;
 }
 
-/** What a headless engine prints from `res://probe.gd` in [param project], or null without an engine. */
 export function engineProbe(project: string): string | null {
   const godot = process.env['GODOT_PATH'];
   if (godot === undefined) {
