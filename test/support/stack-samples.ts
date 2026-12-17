@@ -6,11 +6,6 @@ import { CompiledHelper } from '../../src/compiled-helper.js';
 import { errorMessage } from '../../src/errors.js';
 import { spawnHidden } from '../../src/spawn.js';
 
-/**
- * A console program sampling one thread's call stack, since Windows has no /proc. Each interval it walks the first
- * thread with dbghelp and appends a line. Program frames are image-base offsets, as the engine ships stripped.
- * C# 5, since Add-Type in Windows PowerShell uses the .NET Framework's compiler.
- */
 const SOURCE = String.raw`
 using System;
 using System.Collections.Generic;
@@ -284,10 +279,6 @@ function parseStackSamples(text: string): { samples: StackSample[]; failed: stri
   return { samples, failed };
 }
 
-/**
- * One line per change of stack, innermost first and cut at [param depth], with the CPU time since the sample
- * before. A run on the same stack using no CPU folds into its first, as a blocked thread reads.
- */
 export function describeStackSamples(samples: StackSample[], depth: number, since: number): string {
   const lines: string[] = [];
   let quiet = 0;
@@ -318,10 +309,6 @@ export function describeStackSamples(samples: StackSample[], depth: number, sinc
 
 const STOP_GRACE_MS = 5_000;
 
-/**
- * The call stack of a Windows process's main thread every [param intervalMs]. Compiled and started in the
- * background, since the first compile on a CI runner is slow.
- */
 export function sampleStacks(
   pid: number,
   intervalMs: number,
@@ -334,7 +321,6 @@ export function sampleStacks(
   const directory = mkdtempSync(join(tmpdir(), 'gdharness-stacks-'));
   const output = join(directory, 'samples.txt');
   let why: string | null = null;
-  // Read and written from the start below and from stop, which can come first.
   const running: { stopped: boolean; sampler: ReturnType<typeof spawnHidden> | null } = {
     stopped: false,
     sampler: null,
@@ -388,8 +374,6 @@ export function sampleStacks(
           sampler.kill();
         }
       }
-      // The sampler may still hold its file for a moment after it ends, and a temporary folder
-      // left behind costs nothing.
       try {
         rmSync(directory, { recursive: true, force: true });
       } catch {

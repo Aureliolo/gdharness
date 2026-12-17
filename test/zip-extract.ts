@@ -1,8 +1,3 @@
-/**
- * The zip reader the Godot installer uses. It opens an archive fetched over the network, so its guards stand
- * between a tampered release and arbitrary file writes. Each guard is given an archive built to trip it.
- */
-
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -32,8 +27,6 @@ function testRejectsZip64() {
   });
 }
 
-/** A directory whose central entry points at bytes that are not an entry is a corrupt archive,
- * and reading on from there is how a reader writes whatever happens to follow. */
 function testRejectsMisplacedLocalHeader() {
   const zip = buildZip([{ name: 'wrong.txt', contents: 'x', localSignature: 0x04034b51 }]);
   intoTemp(zip, (_dir, run) => {
@@ -41,8 +34,6 @@ function testRejectsMisplacedLocalHeader() {
   });
 }
 
-/** The size in the directory is what the caller is promised, so a body that unpacks to
- * something else is a lie the reader has to catch rather than pass on. */
 function testRejectsSizeMismatch() {
   const zip = buildZip([{ name: 'short.txt', contents: 'four', uncompressedSize: 99 }]);
   intoTemp(zip, (_dir, run) => {
@@ -63,11 +54,6 @@ function testRejectsNonZip() {
   });
 }
 
-/**
- * A download waits out a gateway timeout on the release host with growing waits. The host is handed in, so a case
- * sets what it answers: four 504s then bytes must end in the bytes, a host that never recovers in a throw after the whole
- * schedule. The waits are recorded so the schedule is held.
- */
 async function testADownloadWaitsOutAGatewayTimeout(): Promise<void> {
   const url = 'https://example.invalid/engine.zip';
   const gateway = (answers: number[]) => {

@@ -1,9 +1,3 @@
-/**
- * Runs a spinning stand-in engine past a timeout through `runEngine` and prints how it ended, as one
- * line of JSON, with an engine that exits 1 by itself beside it. Run under Node and under Bun, from
- * the built modules, which both can load.
- * Usage: stopped-engine.ts <build folder>
- */
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 

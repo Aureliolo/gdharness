@@ -12,10 +12,6 @@ export interface ZipEntrySpec {
   localSignature?: number;
 }
 
-/**
- * A zip holding exactly the entries given, written by hand, so a test can ask for a name no archiver would
- * produce or a size field the format reserves.
- */
 export function buildZip(entries: ZipEntrySpec[]): Buffer {
   const locals: Buffer[] = [];
   const centrals: Buffer[] = [];
