@@ -363,14 +363,22 @@ async function withAnEngineBesideAnEditorOfAnotherProject(
             JSON.stringify(greeting(editorProject, { dap_port: adapter, editor_pid: FAKE_EDITOR_PID })),
           );
           let greeted = false;
+          let seen: unknown = null;
           for (let waited = 0; waited < 10_000 && !greeted; waited += 100) {
             await delay(100);
-            const seen = parseTextContent(
+            seen = parseTextContent(
               await server.request('tools/call', { name: 'editor_status', arguments: {} }),
             );
             greeted = text(get(seen, 'editor', 'projectPath')) === editorProject;
           }
-          assert.ok(greeted, 'the fake editor should have been greeted');
+          assert.ok(
+            greeted,
+            `the fake editor should have been greeted: ${JSON.stringify(seen)}\n${server.stderr
+              .split('\n')
+              .filter((line) => !line.includes(':DEBUG]'))
+              .slice(-40)
+              .join('\n')}`,
+          );
           toolsAsked.length = 0;
         };
         await body({ otherProject, editorProject, traffic, toolsAsked, call, openEditor });
