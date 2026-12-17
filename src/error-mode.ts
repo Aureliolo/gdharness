@@ -1,10 +1,3 @@
-/**
- * Lets Windows Error Reporting see an engine crash. Claude Code runs tools under error mode 0x8003,
- * whose SEM_NOGPFAULTERRORBOX bit stops any dump or Application Error event. That bit is cleared
- * before an engine starts. The other two stay, so a missing drive or file opens no box nobody answers.
- * Under Bun this process is cleared and inherited. Elsewhere the desktop helper sets the mode itself.
- */
-
 import process from 'node:process';
 
 const NO_FAULT_ERROR_BOX = 0x2;
@@ -29,6 +22,6 @@ export async function letWindowsReportCrashes(): Promise<void> {
       kernel32.close();
     }
   } catch {
-    // Left as it was, and the starts that matter go through the helper instead.
+    // left as it was
   }
 }

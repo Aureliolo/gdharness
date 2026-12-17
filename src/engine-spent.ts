@@ -1,19 +1,9 @@
-/**
- * An engine's run time counted by its own processor time while other work crowds the machine.
- * By the clock alone, engines starved by the crowd were ended at the deadline while doing their
- * usual work at a fraction of a core.
- */
-
 import { readFileSync } from 'node:fs';
 import { availableParallelism, type CpuInfo, cpus } from 'node:os';
 import { performance } from 'node:perf_hooks';
 import { askProcessTable } from './process-table.js';
 import { runHidden as run } from './spawn.js';
 
-/**
- * Clock multiple of its limit after which an engine is ended however busy the machine, since a stuck
- * engine can use little processor. Load alone has stretched no engine past five times its quiet pace.
- */
 export const STARVED = 8;
 
 const BUSY = 0.25;
@@ -25,9 +15,7 @@ const ASK_TIMEOUT_MS = 3000;
 export interface Sample {
   readonly at: number;
   readonly machine: number;
-  /** Null when the machine was quiet enough that no engine's processor time needed reading. */
   readonly processors: ReadonlyMap<number, number> | null;
-  /** Each watched engine's private bytes, left out for one that could not be read. */
   readonly memory?: ReadonlyMap<number, number>;
 }
 
@@ -37,11 +25,9 @@ function crowded(stretch: number, work: number, busy: number, cores: number): bo
 
 export type Past = 'own' | 'clock';
 
-/** Counts by the clock where the machine was free and by the engine's work where it was crowded. */
 export class Spent {
   byClock = 0;
   byWork = 0;
-  /** Clock seconds counted by the engine's work, so a bound on the clock is told from a free machine's count. */
   private crowdedFor = 0;
   private since: number;
   private readonly cores: number;
@@ -76,7 +62,6 @@ export class Spent {
     this.last = { at: sample.at, machine: sample.machine, processor };
   }
 
-  /** The stretch up to the next reading counts by the clock, since the last reading predates [param at]. */
   restart(at: number): void {
     this.since = at;
     this.byClock = 0;
@@ -89,10 +74,6 @@ export class Spent {
     return now - this.since;
   }
 
-  /**
-   * [param bound] is the most the clock may run, however busy the machine. On a free machine the clock
-   * is the engine's own count, read a sample early.
-   */
   past(limit: number, now: number, bound = limit * STARVED): Past | null {
     if (this.byClock + this.byWork > limit) {
       return 'own';
@@ -104,7 +85,6 @@ export class Spent {
   }
 }
 
-/** Said only when other work crowded the machine, since the plain seconds are then not the clock's. */
 export function countedBy(spent: Spent, past: Past, at: number): string {
   const clock = Math.round(spent.clock(at));
   if (past === 'clock') {
@@ -119,7 +99,6 @@ export function nowSeconds(): number {
   return performance.now() / 1000;
 }
 
-/** NaN when the reading fails, as `os.cpus()` can on a loaded Windows machine, so the stretch counts by the clock. */
 export function machineSeconds(read: () => readonly CpuInfo[] = cpus): number {
   try {
     return (
@@ -145,11 +124,6 @@ export function watching(pid: number, on: boolean): void {
   }
 }
 
-/**
- * The newest sample, taken at most once a [param SAMPLE_MS] for all engines watched in this process,
- * so thirty engines read the process table once. Processor time is read only on a busy machine,
- * memory at every sample.
- */
 export function sampled(): Promise<Sample> {
   const now = Date.now();
   if (latest === null || now - latest.taken >= SAMPLE_MS) {
@@ -175,10 +149,6 @@ async function take(): Promise<Sample> {
   return { at, machine, processors, memory };
 }
 
-/**
- * Private memory, the commit figure of Task Manager, of each of [param pids]: with its children on Windows,
- * from RssAnon and VmSwap on Linux and from the resident size elsewhere. Best effort, as {@link processorSecondsOf}.
- */
 async function privateBytesOf(
   pids: readonly number[],
   withinMs = ASK_TIMEOUT_MS,
@@ -194,7 +164,6 @@ async function privateBytesOf(
       ? readProcBytes(pids)
       : bytesFromPs(await askedPsFor('rss=', pids, withinMs));
   } catch {
-    // Unread, so the engine has no peak from this sample.
     return new Map();
   }
 }
@@ -208,13 +177,12 @@ function readProcBytes(pids: readonly number[]): Map<number, number> {
         found.set(pid, bytes);
       }
     } catch {
-      // Gone between the listing and the read.
+      // gone
     }
   }
   return found;
 }
 
-/** The lines `pid bytes children` that the process table answers to HeldBy. */
 export function bytesFromTable(said: string): Map<number, number> {
   const found = new Map<number, number>();
   for (const line of said.split(/\r?\n/)) {
@@ -226,7 +194,6 @@ export function bytesFromTable(said: string): Map<number, number> {
   return found;
 }
 
-/** RssAnon plus VmSwap of a /proc status file, which count in kB. Undefined when it has no RssAnon, as a kernel thread's has not. */
 export function bytesFromStatus(status: string): number | undefined {
   const kilobytes = (name: string): number | undefined => {
     const found = new RegExp(`^${name}:\\s+(\\d+) kB`, 'm').exec(status)?.[1];
@@ -236,7 +203,6 @@ export function bytesFromStatus(status: string): number | undefined {
   return anonymous === undefined ? undefined : (anonymous + (kilobytes('VmSwap') ?? 0)) * 1024;
 }
 
-/** `pid kilobytes` lines of ps. */
 export function bytesFromPs(said: string): Map<number, number> {
   const found = new Map<number, number>();
   for (const line of said.split('\n')) {
@@ -248,10 +214,6 @@ export function bytesFromPs(said: string): Map<number, number> {
   return found;
 }
 
-/**
- * Best effort: every way of asking is a program of its platform and can be missing, slow or refused,
- * so a missing number is left out rather than turned into a failure.
- */
 export async function processorSecondsOf(
   pids: readonly number[],
   withinMs = ASK_TIMEOUT_MS,
@@ -269,7 +231,7 @@ export async function processorSecondsOf(
       await readPsSeconds(pids, found, withinMs);
     }
   } catch {
-    // Unread, so the stretch counts by the clock.
+    // unread
   }
   return found;
 }
@@ -292,7 +254,6 @@ async function readProcSeconds(pids: readonly number[], found: Map<number, numbe
   const ticks = await ticksASecond();
   for (const pid of pids) {
     try {
-      // The fields after the command, which is in brackets and may hold spaces of its own.
       const fields = (
         readFileSync(`/proc/${String(pid)}/stat`, 'utf8')
           .split(')')
@@ -305,12 +266,11 @@ async function readProcSeconds(pids: readonly number[], found: Map<number, numbe
         found.set(pid, used / ticks);
       }
     } catch {
-      // Gone between the listing and the read.
+      // gone
     }
   }
 }
 
-/** What `ps` printed for [param some], also when it exited 1 because one had gone. */
 function askedPs(some: readonly number[], withinMs: number): Promise<string> {
   return askedPsFor('time=', some, withinMs);
 }
@@ -330,8 +290,7 @@ async function readPsSeconds(
   found: Map<number, number>,
   withinMs: number,
 ): Promise<void> {
-  // ps exits 1 when any pid it was given has gone, and still prints the rest. One it cannot
-  // take at all leaves it printing nothing, so each is then asked alone.
+  // ps exits 1 when any given pid has gone and still prints the rest. One it cannot take leaves it printing nothing, so each is then asked alone.
   let stdout = await askedPs(pids, withinMs);
   if (stdout.trim() === '' && pids.length > 1) {
     stdout = (await Promise.all(pids.map((pid) => askedPs([pid], withinMs)))).join('\n');
@@ -345,10 +304,6 @@ async function readPsSeconds(
   }
 }
 
-/**
- * `ps` prints `MM:SS`, `HH:MM:SS` or `DD-HH:MM:SS`, with fractions after a comma in some locales.
- * Anything else is no clock, so a bare dash or colon is not read as zero.
- */
 const CLOCK = /^(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+(?:[.,]\d+)?)$/;
 
 export function secondsFromClock(printed: string): number | undefined {

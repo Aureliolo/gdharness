@@ -1,10 +1,3 @@
-/**
- * The editor's own console: where an editor gdharness opened writes it, and how to read it back.
- * `--log-file` takes the whole console and a second run replaces the file, so one file is one editor
- * session. One opened by hand has no log, which is a refusal rather than an empty answer, since an empty
- * console and an uncaptured one read the same.
- */
-
 import {
   closeSync,
   existsSync,
@@ -24,7 +17,6 @@ export function editorLogPath(projectPath: string): string {
   return join(projectPath, '.godot', 'gdharness-editor.log');
 }
 
-/** The box it ended a game on, which the editor's own console never holds. */
 export function editorHelperOutputPath(projectPath: string): string {
   return join(projectPath, '.godot', 'gdharness-editor-helper.log');
 }
@@ -35,7 +27,6 @@ export function editorExitPath(projectPath: string): string {
 
 const HELPER_OUTPUT_READ_BYTES = 256 * 1024;
 
-/** A play reads it so an earlier game's box is not its own. */
 export function editorHelperOutputSize(projectPath: string): number {
   try {
     return statSync(editorHelperOutputPath(projectPath)).size;
@@ -60,7 +51,7 @@ export function editorHelperEntries(projectPath: string, from: number): readonly
     log.append('stdout', bytes);
     log.finish();
   } catch {
-    // No helper output, so nothing was ended.
+    // nothing ended
   }
   return log.all;
 }
@@ -69,16 +60,8 @@ function editorLogNotePath(projectPath: string): string {
   return join(projectPath, '.godot', 'gdharness-editor.json');
 }
 
-/**
- * The pid is the whole point: a log left by an earlier editor is still on disk and would otherwise be read
- * as the connected editor's.
- */
 export interface EditorLogNote {
   readonly pid: number;
-  /**
-   * Tells the editor from a later process given its pid once it has gone. Absent while being asked, and when
-   * the platform did not answer.
-   */
   readonly processStartedAt?: number;
 }
 
@@ -95,10 +78,6 @@ export function readEditorLogNote(projectPath: string): EditorLogNote | null {
   }
 }
 
-/**
- * Separate from the note, which cannot be written until the editor has a pid. An editor that fails to open its log
- * would otherwise leave the previous session's output, and the note would call it this editor's.
- */
 export function clearEditorLog(projectPath: string): void {
   try {
     const path = editorLogPath(projectPath);
@@ -108,7 +87,7 @@ export function clearEditorLog(projectPath: string): void {
     rmSync(editorExitPath(projectPath), { force: true });
     rmSync(editorLogNotePath(projectPath), { force: true });
   } catch {
-    // A project that cannot be written into gets the refusal for an uncaptured console.
+    // unwritable project
   }
 }
 
@@ -129,7 +108,7 @@ export function writeEditorLogNote(projectPath: string, pid: number, processStar
       'utf8',
     );
   } catch {
-    // No note is the uncaptured answer, which is true of this editor.
+    // uncaptured
   }
 }
 
@@ -138,7 +117,6 @@ type NoConsole =
   | { readonly kind: 'another editor'; readonly notedPid: number | null }
   | { readonly kind: 'not written' };
 
-/** An empty console and an uncaptured one look the same, and the first would read as the problem having gone away. */
 export function theConsoleWasNotCaptured(why: NoConsole, projectPath: string): string {
   if (why.kind === 'not ours') {
     return (
@@ -161,10 +139,6 @@ export function theConsoleWasNotCaptured(why: NoConsole, projectPath: string): s
   );
 }
 
-/**
- * [param openedByAServer] is asked first: an editor opened by hand cannot have a console here whatever is
- * on disk.
- */
 export function editorConsole(
   projectPath: string,
   editorPid: number | null,
@@ -190,11 +164,6 @@ export function editorConsole(
   return { log, path, ...(of === undefined ? {} : { readBytes: bytes, of }) };
 }
 
-/**
- * Godot prints this when the addon loads a scene holding a ViewportTexture: the editor looks the path up in
- * the open tab and fails. The write is right either way. Matched by the engine function and an addon frame
- * on top, so a game's own script error stays.
- */
 const LOOKED_ELSEWHERE =
   /^ERROR: Path to node is invalid: '[^'\n]*'\.\r?\n[ \t]+at: _setup_local_to_scene \([^\n]*\)\r?\n[ \t]+GDScript backtrace \(most recent call first\):\r?\n[ \t]+\[0\] \w+ \(res:\/\/addons\/gdharness_editor\/[^\n]*\)\r?\n(?:[ \t]+\[\d+\] [^\n]*\r?\n)*/gm;
 
@@ -213,11 +182,6 @@ interface Task {
   done: boolean;
 }
 
-/**
- * A headless editor prints a line for every step of every task, mostly bare percentages. A finished task
- * keeps only its label, an unfinished one how far it got and its last step. Anything printed during a task
- * stays after its line. A step or finish for a task whose start was not seen is left as printed.
- */
 function foldProgress(text: string): string {
   const out: (string | Task)[] = [];
   const open = new Map<string, Task>();
@@ -276,10 +240,6 @@ function progressLine(entry: string | Task): string {
   return `[ ${entry.percent}% ] ${entry.name} | ${entry.label}, which has not finished${last}`;
 }
 
-/**
- * An editor left open for days has an unbounded file, and reading it whole would take the session down.
- * The start rather than the end is kept, since startup is where the output worth reading is.
- */
 const MOST_CONSOLE_BYTES = 8 * 1024 * 1024;
 
 function theFirstOf(path: string): { text: string; bytes: number; of?: number } {
@@ -288,7 +248,6 @@ function theFirstOf(path: string): { text: string; bytes: number; of?: number } 
   try {
     const buffer = Buffer.alloc(Math.min(whole, MOST_CONSOLE_BYTES));
     const read = readSync(handle, buffer, 0, buffer.length, 0);
-    // To the last newline, so the answer does not end on half a line that would be parsed as a whole one.
     const lastLine = buffer.subarray(0, read).lastIndexOf(0x0a);
     const kept = buffer.subarray(0, lastLine === -1 ? read : lastLine + 1);
     return {
@@ -301,10 +260,6 @@ function theFirstOf(path: string): { text: string; bytes: number; of?: number } 
   }
 }
 
-/**
- * The values are half the diagnosis, so they are not normalised away. `allDifferent` is the slot that says nothing
- * (a number never the same twice), named rather than inferred from two equal numbers, and its sample is left out.
- */
 interface Slot {
   readonly distinct: number;
   readonly allDifferent?: true;
@@ -326,20 +281,12 @@ const NAMED_VALUES = 6;
 
 const WALK_BACK_LIMIT = 500;
 
-/**
- * Conservative on purpose: over-normalising merges messages that mean different things,
- * such as a class whose script would not parse and a class whose name resolved to nothing.
- */
 const SLOTS = [/"[^"]*"/g, /'[^']*'/g, /\b(?:res|user):\/\/\S+/g, /(?<=\.gd|\.tscn|\.cs):\d+(?::\d+)?/g];
 
 function literal(text: string): string {
   return text.replace(/[\\…]/g, '\\$&');
 }
 
-/**
- * Left to right across all the patterns at once, because a reader matches the nth value to the nth `…`.
- * A pattern at a time reports values in the order the patterns are written, not as they appear.
- */
 export function shapeOf(text: string): { shape: string; values: string[] } {
   const values: string[] = [];
   let shape = '';
@@ -349,7 +296,6 @@ export function shapeOf(text: string): { shape: string; values: string[] } {
     for (const pattern of SLOTS) {
       pattern.lastIndex = at;
       const found = pattern.exec(text);
-      // The longer of two starting together, so a quoted path is one value: the patterns overlap by design.
       if (
         found !== null &&
         (earliest === null ||
@@ -370,11 +316,6 @@ export function shapeOf(text: string): { shape: string; values: string[] } {
   return { shape, values };
 }
 
-/**
- * A group of one is the entry itself. The rest carry their count, first occurrence, slot values and the
- * ordinary lines above the burst. [param keep] reports only groups with a member it accepts, but groups form
- * over every entry, so counts stay true.
- */
 export function bursts(
   entries: readonly LogEntry[],
   before: number,
@@ -461,10 +402,6 @@ function slotOf(seen: readonly string[], count: number, paired: { readonly moves
   };
 }
 
-/**
- * Worth more than either count alone, because it is the finding: names and paths that move together say
- * every unresolved name belongs to one directory and every file naming it to another.
- */
 function theSlotItMovesWith(
   values: readonly (readonly string[])[],
   distinct: readonly (readonly string[])[],
@@ -503,10 +440,6 @@ function goesOneForOne(values: readonly (readonly string[])[], other: number, at
   return true;
 }
 
-/**
- * By what they are rather than how far back they sit, so a long wall does not push the explaining line out
- * of a fixed count.
- */
 function linesBefore(
   entries: readonly LogEntry[],
   at: number,

@@ -1,8 +1,3 @@
-/**
- * Starting and watching the engines a command runs on its own, shared by `gdharness test` and `gdharness spread`:
- * the options both read, how many engines the machine has room for, and one engine started on a desktop of its own.
- */
-
 import {
   closeSync,
   existsSync,
@@ -83,10 +78,6 @@ export function coresNamed(value: string | undefined): number | null {
   return cores;
 }
 
-/**
- * The first line that is two or three numbers joined by dots and then dotted words, the first starting with
- * a letter, as `--version` prints it.
- */
 export function versionPrinted(text: string): string | null {
   for (const line of text.split(/\r?\n/u)) {
     const version = line.trim();
@@ -110,10 +101,6 @@ export function versionNamed(value: string | undefined): string | null {
   return version;
 }
 
-/**
- * Read from [param cwd] only when it is there and not in the project, so a path that is nowhere is refused as
- * missing from the project rather than as outside it. A `:test_case` after a script stays.
- */
 export function resPathOf(entry: string, projectPath: string, cwd: string): string {
   if (entry.startsWith('res://')) {
     return entry;
@@ -136,19 +123,10 @@ export function homeOf(projectPath: string): string {
   return mainCheckoutOf(projectPath) ?? projectPath;
 }
 
-/**
- * A passing run removes its own, so those left failed or were cut off, and the next run usually tries to reproduce
- * the failure: removing every one took the log of an engine that died mid-run with it.
- */
 export const KEPT_RUN_DIRECTORIES = 5;
 
-/** A directory without it counts as a failed or cut-off run. */
 export const SLOW_RUN_MARK = 'slow-run';
 
-/**
- * Runs marked with {@link SLOW_RUN_MARK} and the rest are counted apart. Answers the directories left because
- * another process holds them, such as an engine that outlived its run.
- */
 export function sweepRunDirectories(runs: string, kept = KEPT_RUN_DIRECTORIES): string[] {
   if (!existsSync(runs)) {
     return [];
@@ -191,7 +169,6 @@ export function heldRunSaid(directory: string): string {
   return `left ${directory}, which another process holds, such as an engine of that run still going`;
 }
 
-/** With what held it below [param most] when something did. */
 export function roomFor(
   most: number,
   processors: number,
@@ -201,14 +178,12 @@ export function roomFor(
   return engines >= most ? { engines, held: undefined } : { engines, held: processorsSaid };
 }
 
-/** Answered in order. [param run] is given its own lane's number, counting from 0. */
 export async function inTurns<T, R>(
   items: readonly T[],
   at: number,
   run: (item: T, index: number, lane: number) => Promise<R>,
 ): Promise<R[]> {
   const answers: R[] = [];
-  // One iterator for every lane, so each item is taken once, by whichever lane is free first.
   const queue = items.entries();
   const lane = async (_: unknown, number: number): Promise<void> => {
     for (const [index, item] of queue) {
@@ -221,7 +196,6 @@ export async function inTurns<T, R>(
 
 export const LANE_FILE = 'lane.json';
 
-/** Written under a temporary name and then renamed, so a reader never sees half of it. */
 export function writeLaneFile(directory: string, lane: number, pid: number): void {
   const file = join(directory, LANE_FILE);
   const temporary = `${file}.tmp`;
@@ -243,16 +217,11 @@ export interface EngineLaunch {
   readonly running: Set<() => void>;
   readonly cores: number | null;
   readonly sample?: () => Promise<Sample>;
-  /** An engine sampled holding more private memory than this is ended. */
   readonly memoryBudgetBytes?: number | null;
   readonly lane?: number;
   readonly windowed?: boolean;
 }
 
-/**
- * Taskset execs the command in its own place, so the pid is the engine's. Elsewhere unchanged: Windows
- * holds a process through the helper and macOS cannot.
- */
 export function heldToCores(
   cores: number | null,
   command: string,
@@ -266,11 +235,6 @@ export function heldToCores(
 
 const SETPRIV_PATHS = ['/usr/bin/setpriv', '/bin/setpriv'];
 
-/**
- * Setpriv execs the command in its own place, so the pid is the engine's. Unchanged where Linux has no
- * setpriv and on macOS.
- * Windows ties the engine to the runner through the helper's job.
- */
 export function endingWithRunner(
   command: string,
   args: readonly string[],
@@ -282,11 +246,6 @@ export function endingWithRunner(
     : { command: setpriv, args: ['--pdeathsig', 'KILL', '--', command, ...args] };
 }
 
-/**
- * Both streams go into [param log] through one handle, keeping the printed order. The engine is ended after [param silenceSeconds]
- * of silence, the run's deadline, {@link logLimitBytes} printed, or an autoload failing to start. [param silenceIn] gives
- * the silence what was running has earned by its record. An engine that dies as it starts is started again.
- */
 export async function watchedEngine(
   launch: EngineLaunch,
   lock: string,
@@ -329,7 +288,6 @@ async function engineWatchedOnce(
   if (started.kind === 'refused') {
     return started.end;
   }
-  // Windows has the helper write the pid before the engine runs.
   if (process.platform !== 'win32' && started.child.pid !== undefined) {
     writeLaneFile(directory, lane, started.child.pid);
   }
@@ -375,7 +333,6 @@ async function engineWatchedOnce(
       pid: engine,
       priority: undefined,
       size: 0,
-      // The end of what was scanned, so a marker split between two reads is still found.
       carried: '',
       allowed: { size: -1, seconds: silenceSeconds, clock: silenceSeconds },
       shares,
@@ -390,7 +347,6 @@ async function engineWatchedOnce(
     await lookedAtUntilItEnds(watch, finished);
     await watch.deciding;
   } catch (error) {
-    // Ended before the failure goes on, since nothing else holds a way to end it once this returns.
     stop();
     throw error;
   } finally {
@@ -446,8 +402,7 @@ interface EngineStart {
 async function startEngine(start: EngineStart): Promise<Started> {
   let started: Started | undefined;
   try {
-    // Every engine on a desktop of its own, headless too: an engine that fails to start shows a modal alert even with
-    // --headless, which on the desktop in use takes the keyboard. The helper also clears the bit that hides a crash.
+    // Every engine on a desktop of its own, headless too: a failed start shows a modal alert even with --headless.
     started = process.platform === 'win32' ? await startOnHiddenDesktop(start) : startOnThisDesktop(start);
     return started;
   } finally {
@@ -477,9 +432,7 @@ async function startOnHiddenDesktop(start: EngineStart): Promise<Started> {
     lane: { file: join(directory, LANE_FILE), number: lane },
     ...(launch.cores === null ? {} : { affinity: (1n << BigInt(launch.cores)) - 1n }),
   };
-  // A pipe, copied into the log here: an engine on Windows spends 1.5 to 4 ms on every line written to a file
-  // and 0.04 ms on one written to a pipe. The helper hands the engine its stdout for both streams, so lines
-  // stay in order.
+  // A pipe, not a file: on Windows an engine spends 1.5 to 4 ms a line writing to a file and 0.04 ms to a pipe.
   let onDesktop: ReturnType<typeof spawnOnDesktop>;
   try {
     onDesktop = spawnOnDesktop(how, launch.godotPath, args, {
@@ -557,7 +510,6 @@ interface Watch {
   priority: string | undefined;
   size: number;
   carried: string;
-  /** [param clock] bounds the silence on the clock while other work keeps the machine busy. */
   allowed: { size: number; seconds: number; clock: number };
   readonly shares: ShareHandoff | undefined;
   shareNumber: number;
@@ -583,8 +535,6 @@ async function lookAtTheEngine(watch: Watch): Promise<void> {
   watch.running.counted(taken, watch.pid);
   watch.quiet.counted(taken, watch.pid);
   const at = nowSeconds();
-  // An engine that exited while the sample was taken has no processor time left to read, so its last stretch
-  // counts by the clock. The hidden desktop's helper exits a moment after the engine it started.
   const gone = watch.finished.now || (watch.pid !== undefined && !alive(watch.pid));
   endIfPastTheDeadline(watch, gone || watch.deciding !== null, at);
   const now = fstatSync(watch.reading).size;
@@ -604,7 +554,6 @@ async function lookAtTheEngine(watch: Watch): Promise<void> {
   }
 }
 
-/** An engine taking shares waits on this run at each share's end, so its log is read oftener than it is sampled. */
 async function lookedAtUntilItEnds(watch: Watch, finished: { now: boolean }): Promise<void> {
   const oftener = watch.shares !== undefined;
   let sampledAt = Date.now();
@@ -702,10 +651,6 @@ function noticeShareEnd(watch: Watch, chunk: Buffer, offset: number): void {
   handedTheNext(watch, base + newline + 1, code);
 }
 
-/**
- * The engine is not counted silent or late meanwhile, and the next share counts from the moment it is
- * handed over.
- */
 function handedTheNext(watch: Watch, to: number, code: number): void {
   const { shares } = watch;
   if (shares === undefined) {
@@ -745,8 +690,6 @@ function handedTheNext(watch: Watch, to: number, code: number): void {
 function endIfSilent(watch: Watch, at: number): void {
   if (watch.allowed.size !== watch.size) {
     const earned = watch.silenceIn?.(printedNow(watch)) ?? 0;
-    // Only what a case has earned by its record stretches on a crowded machine. A hung engine drawing
-    // frames uses processor too, so the floor holds on the clock.
     watch.allowed = {
       size: watch.size,
       seconds: Math.max(watch.silenceSeconds, earned),
@@ -822,13 +765,13 @@ function endTree(child: ChildProcess): void {
   }
   if (process.platform === 'win32') {
     runHidden('taskkill', ['/T', '/F', '/PID', String(child.pid)]).catch(() => {
-      // Gone already.
+      // gone
     });
     return;
   }
   try {
     process.kill(-child.pid, 'SIGKILL');
   } catch {
-    // Gone already.
+    // gone
   }
 }

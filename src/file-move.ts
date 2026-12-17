@@ -1,10 +1,3 @@
-/**
- * resource_edit move, up to the writes: where each file goes, what names it and is rewritten, and the report.
- * As the FileSystem dock does, a file goes with its `.import` and `.uid` and a directory with its contents.
- * Relative paths inside a moved file are rewritten too, which the dock does not. A .scn or .res names its
- * dependencies in bytes this cannot rewrite, so it is answered instead.
- */
-
 import {
   existsSync,
   mkdirSync,
@@ -61,16 +54,13 @@ export type MoveOutcome =
       readonly report: Record<string, unknown>;
       readonly inPlace: readonly Rewrite[];
       readonly moved: readonly MovedFile[];
-      /** The directory moved, in one rename with everything in it, or null for a file. */
       readonly directory: { readonly absoluteFrom: string; readonly absoluteTo: string } | null;
-      /** Every changed script as it is spelled afterwards, each after the scripts it inherits from. */
       readonly scriptsInOrder: readonly string[];
       readonly scenesChanged: readonly string[];
       readonly detail: LeftAloneDetail | null;
     }
   | { readonly ok: false; readonly reason: string; readonly advice?: string[] };
 
-/** Every file under [param directory]. A link is none of them: it moves with its folder and its target stays. */
 function filesUnder(directory: string): string[] {
   return entriesOf(directory).flatMap((entry) => {
     const path = join(directory, entry.name);
@@ -142,10 +132,6 @@ function binaryResources(projectPath: string): string[] {
   return found;
 }
 
-/**
- * [param absolute] as a `res://` path with its last step spelled as given, so a target differing from the
- * source only in case does not read as a move to where the file already is on a case-blind file system.
- */
 function targetPathOf(projectPath: string, absolute: string): string | null {
   const inside = relativeWithin(
     onDiskSpelling(projectPath),
@@ -286,10 +272,6 @@ function binaryMentions(projectPath: string, moves: ReadonlyMap<string, string>)
   return binaries;
 }
 
-/**
- * Where each path that names a moving file must point afterwards, including paths below a moved folder
- * (a link in it moves with it) and every other path that reaches a moving file.
- */
 function referencesOf(
   reach: Reach,
   moves: ReadonlyMap<string, string>,
@@ -328,8 +310,6 @@ export function planFileMove(projectPath: string, absoluteFrom: string, absolute
 
   const { texts, reach } = scanProject(projectPath);
   const scripts = scriptsOf(texts);
-  // The files that move on disk stay those of `moves`. A text keeps the path the walk reached it by,
-  // which the engine resolves its relative paths against, and `references` says where it goes.
   const references = referencesOf(reach, moves, isDirectory ? { from, to } : null);
   joinedByTheDisk({
     projectPath,
@@ -355,7 +335,6 @@ export function planFileMove(projectPath: string, absoluteFrom: string, absolute
   const binaries = binaryMentions(projectPath, references);
   const afterwards = (path: string): string => references.get(path) ?? path;
   const rewrites = rewritesOf(plan, texts, null);
-  // A rewrite is written as UTF-8 text, so a file holding any other byte would lose it silently.
   for (const rewrite of rewrites) {
     if (!readFileSync(rewrite.absolute).equals(Buffer.from(rewrite.before, 'utf8'))) {
       return {
@@ -426,10 +405,6 @@ export function planFileMove(projectPath: string, absoluteFrom: string, absolute
   };
 }
 
-/**
- * Makes every write of a planned move or none. Each file is checked against what the plan was made from
- * first, so an edit made in between is not overwritten. A failed write puts back everything done.
- */
 export function applyFileMove(outcome: Extract<MoveOutcome, { ok: true }>): void {
   checkUnchangedOnDisk(outcome);
   const undo: (() => void)[] = [];
@@ -444,8 +419,6 @@ export function applyFileMove(outcome: Extract<MoveOutcome, { ok: true }>): void
         writeFileSync(rewrite.absolute, rewrite.before, 'utf8');
       });
     }
-    // A directory in one rename, so its empty directories and the case of its name go with it,
-    // and then the files in it whose text changed are written where they now are.
     if (outcome.directory !== null) {
       renameNoting(outcome.directory.absoluteFrom, outcome.directory.absoluteTo, undo);
     }
@@ -491,8 +464,7 @@ function checkUnchangedOnDisk(outcome: Extract<MoveOutcome, { ok: true }>): void
 }
 
 function renameNoting(source: string, target: string, undo: (() => void)[]): void {
-  // Found by walking up from the target rather than from what mkdirSync answers, which Bun on
-  // Windows spells with a `\\?\` prefix that no path built from the target compares equal to.
+  // Walk up from the target, not from mkdirSync's answer, which Bun on Windows spells with a `\\?\` prefix.
   let created: string | null = null;
   for (let at = dirname(target); !existsSync(at); at = dirname(at)) {
     created = at;
@@ -500,7 +472,6 @@ function renameNoting(source: string, target: string, undo: (() => void)[]): voi
   mkdirSync(dirname(target), { recursive: true });
   if (created !== null) {
     const top = created;
-    // Pushed first, so it runs after the rename is put back and finds the directories empty.
     undo.push(() => {
       for (let at = dirname(target); ; at = dirname(at)) {
         rmdirSync(at);
@@ -522,8 +493,7 @@ function rollBack(staged: readonly string[], undo: (() => void)[]): void {
     try {
       step();
     } catch {
-      // Putting back is best done for every file, so one that will not go back does not stop the
-      // rest. The error below says the move failed, which is the thing to act on.
+      // best effort
     }
   }
 }

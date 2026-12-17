@@ -1,10 +1,3 @@
-/**
- * The engine slots a machine's test engines share: files `${directory}/<n>.held`, each locked by an exclusive OS lock
- * ({@link tryOsLock}) while its engine runs, freed by the OS however the holder ends. One directory and count serve the machine:
- * half the processors, replaced by `GODOT_ENGINE_SLOT_COUNT`, a command's `--slots`, then the folder's `count` file.
- * Other programs take slots the same way, so a change here is a change in docs/test-runs.md.
- */
-
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
@@ -25,10 +18,6 @@ import { Refusal } from './errors.js';
 import { wholeFlag } from './launch.js';
 import { type OsLock, tryOsLock } from './os-lock.js';
 
-/**
- * Names the slot's file for an engine started on it, so a program the engine starts that takes slots runs
- * on that slot instead of taking a second.
- */
 const HELD_VARIABLE = 'GODOT_ENGINE_HELD';
 
 export function onTheSlot(env: NodeJS.ProcessEnv, lock: string): NodeJS.ProcessEnv {
@@ -37,7 +26,6 @@ export function onTheSlot(env: NodeJS.ProcessEnv, lock: string): NodeJS.ProcessE
 
 export const SLOTS_VARIABLE = 'GODOT_ENGINE_SLOTS';
 export const SLOT_COUNT_VARIABLE = 'GODOT_ENGINE_SLOT_COUNT';
-/** A test engine was measured at 0.5 to 0.86 of a processor, so one slot to five left the machine about half idle. */
 const PROCESSORS_A_SLOT = 2;
 
 interface SlotsChosen {
@@ -70,7 +58,6 @@ function machineSlotsDirectory(machine: SlotsMachine = thisMachine()): string {
     : resolve(machine.cwd, named);
 }
 
-/** Every tool on the machine works the default out the same way, so it is one budget whoever starts the engine. */
 export function machineSlots(
   asked: { readonly directory: string | null; readonly count: number | null } = {
     directory: null,
@@ -90,7 +77,6 @@ export function machineSlots(
 
 const SLOT_COUNT_FILE = 'count';
 
-/** Undefined for anything but a whole number above 0, which leaves the count the take was made with. */
 function slotCountFileOf(directory: string): number | undefined {
   try {
     const text = readFileSync(join(directory, SLOT_COUNT_FILE), 'utf8').trim();
@@ -108,7 +94,6 @@ function nonEmpty(value: string | undefined): string | undefined {
 export const SLOT_WAITS_VARIABLE = 'GDHARNESS_SLOT_WAITS';
 export const SLOT_HOLDS_VARIABLE = 'GDHARNESS_SLOT_HOLDS';
 
-/** One whole line a write, so processes appending to one file do not split each other's lines. A failed write is dropped. */
 function appendTimes(variable: string, fromMs: number, toMs: number): void {
   const path = nonEmpty(process.env[variable]);
   if (path === undefined) {
@@ -117,33 +102,22 @@ function appendTimes(variable: string, fromMs: number, toMs: number): void {
   try {
     appendFileSync(path, `${(fromMs / 1000).toFixed(3)} ${(toMs / 1000).toFixed(3)}\n`);
   } catch {
-    // A caller's log must never fail a take.
+    // log must not fail a take
   }
 }
 
 const SLOT_LOOK_MS = 1000;
-/** Inside the minute the SDK lets a call stay silent by default, since a gate can hold every slot far longer. */
 const WAIT_SAID_MS = 20_000;
-/** A slot given back at once is not worth a line, and a wait of minutes printing nothing reads as a hang. */
 const COMMAND_WAIT_SAID_MS = 2000;
 const TAKE_OVER_MS = 10_000;
 const TAKE_OVER_LOOK_MS = 25;
 const GAME_LOOK_MS = 1000;
 
-/**
- * [param say] hears a take's waiting line when it has no listener of its own: a command's output, which
- * several lanes share, so it hears one line per interval. It is said only while this process holds no
- * slot.
- */
 export class EngineSlots {
   private readonly held = new Map<string, OsLock>();
   private readonly tookAt = new Map<string, number>();
   private inherited: string | null = null;
   private saidAt = Number.NEGATIVE_INFINITY;
-  /**
-   * Between the server's release and the keeper's lock another take of this process would find the slot free and
-   * leave the game on none.
-   */
   private readonly handedOver = new Map<string, number>();
 
   readonly directory: string;
@@ -162,10 +136,6 @@ export class EngineSlots {
     return this.cap;
   }
 
-  /**
-   * [param waiting] hears the wait every {@link WAIT_SAID_MS}. [param blocked] is called once, as the wait
-   * begins.
-   */
   async take(
     signal?: AbortSignal,
     waiting?: (waitedMs: number) => void,
@@ -218,7 +188,6 @@ export class EngineSlots {
     }
   }
 
-  /** Answers when the listener last heard, which a take with a listener of its own keeps. */
   private sayWaiting(
     now: number,
     began: number,
@@ -254,10 +223,6 @@ export class EngineSlots {
     return Number.POSITIVE_INFINITY;
   }
 
-  /**
-   * The count is read again from the folder at every look. A slot the engine above this process holds
-   * is answered to the one take that finds it unused.
-   */
   takeFree(): string | null {
     mkdirSync(this.directory, { recursive: true });
     this.cap = slotCountFileOf(this.directory) ?? this.configured;
@@ -283,7 +248,6 @@ export class EngineSlots {
     return null;
   }
 
-  /** Every numbered slot held now, whatever its number, so a count lowered under high held slots still caps the engines. */
   private heldNow(): number {
     let held = 0;
     for (const name of readdirSync(this.directory)) {
@@ -318,26 +282,16 @@ export class EngineSlots {
     return false;
   }
 
-  /**
-   * Gives back the slot at [param lock] for a keeper to take over ({@link takenOverSlot}), which no take of
-   * this process gets first.
-   */
   handOver(lock: string): void {
     this.release(lock);
     this.handedOver.set(lock, Date.now() + TAKE_OVER_MS);
   }
 
-  /**
-   * Taken only while some process still holds its lock, so a variable left behind by an ended engine names
-   * nothing.
-   */
   private inheritedByOne(): string | null {
     const named = nonEmpty(process.env[HELD_VARIABLE]);
     if (this.inherited !== null || named === undefined || this.held.has(named)) {
       return null;
     }
-    // The probe opens to create, so a name that is no file would be made. A bare slot number once left an empty
-    // file in each checkout.
     if (!existsSync(named)) {
       return null;
     }
@@ -380,12 +334,10 @@ export class EngineSlots {
 let ours: EngineSlots | undefined;
 let saidTo: ((line: string) => void) | undefined;
 
-/** The server leaves it unset, because its standard output is the protocol. */
 export function sayWaitsTo(say: (line: string) => void): void {
   saidTo = say;
 }
 
-/** Made once a process, so every engine it starts is counted against the same holder. */
 function processSlots(): EngineSlots {
   const chosen = machineSlots();
   ours ??= new EngineSlots(chosen.directory, chosen.count, (line) => {
@@ -408,13 +360,8 @@ export function slotWaitedSaid(waitedMs: number, count: number, directory: strin
   return `This call waited ${String(Math.round(waitedMs / 1000))} s for an engine slot in all. When it first waited, ${slotsSaid(count, directory)} ${count === 1 ? 'was' : 'were'} in use.`;
 }
 
-/** A start's wait for a slot is never shorter, since a client lets a call stay silent a minute by default. */
 const START_SLOT_WAIT_MS = 60_000;
 
-/**
- * A slot for a game's start, or why none came free in [param runtimeWaitMs] or a minute, whichever is longer. A
- * client may show no progress, so a start held behind other engines answers rather than waits unseen.
- */
 export async function slotForStart(runtimeWaitMs: number): Promise<CallSlot | { readonly busy: string }> {
   const withinMs = Math.max(runtimeWaitMs, START_SLOT_WAIT_MS);
   const timer = new AbortController();
@@ -437,10 +384,6 @@ export async function slotForStart(runtimeWaitMs: number): Promise<CallSlot | { 
   }
 }
 
-/**
- * Runs a wait with what is left of the call's limit ({@link SlotWaits.limitMs}) over all its waits. Past it the call
- * starts nothing more and is refused with [param what] stayed in use. A running engine is never cut: only waits pass here.
- */
 async function withinTheLimit<T>(
   waits: SlotWaits | undefined,
   signal: AbortSignal | undefined,
@@ -472,7 +415,6 @@ async function withinTheLimit<T>(
   }
 }
 
-/** The wait is reported to the call's client as progress and counted into the answer's engine_slot_wait. */
 export async function slotForCall(signal: AbortSignal | undefined = callSignal()): Promise<CallSlot> {
   const slots = processSlots();
   const progress = callProgress();
@@ -528,10 +470,6 @@ async function untilGone(pid: number): Promise<void> {
   }
 }
 
-/**
- * Tried until free, since the server gives the slot up as the keeper starts. Null when another taker got it first,
- * which leaves the game on no slot.
- */
 export async function takenOverSlot(lock: string): Promise<OsLock | null> {
   const until = Date.now() + TAKE_OVER_MS;
   for (;;) {
@@ -554,10 +492,6 @@ export function handedRunSlot(
   }
 }
 
-/**
- * A game that did not announce inside the wait is tied later or never, and nothing here sees it end,
- * so the slot is given back.
- */
 export function settledRunSlot(run: { slot?: CallSlot }): void {
   if (run.slot !== undefined) {
     run.slot.release();
@@ -575,17 +509,8 @@ export interface CallSlot {
 const withoutSlots = new AsyncLocalStorage<true>();
 const keptForSteps = new AsyncLocalStorage<{ held: Promise<CallSlot> | null }>();
 
-/**
- * One file for each project an engine runs for without a slot. Those engines of one project run one at a time
- * across the machine, since each writes the project's .godot. Each file is locked as a slot's is.
- */
 export const PROJECTS_FOLDER = 'projects';
 
-/**
- * The places slotless engines (imports and other short steps) share. They skip the slots so a short step never waits
- * behind a forty-minute run, but unbounded across projects, twelve servers starting at once on a busy machine
- * made engine starts take minutes. Its own `count` file replaces the default, as the slots' does.
- */
 export const SLOTLESS_FOLDER = 'slotless';
 const SLOTS_A_SLOTLESS_PLACE = 4;
 
@@ -629,7 +554,6 @@ function projectNamed(project: string | undefined): string {
   return project === undefined ? 'no project' : `the project ${project}`;
 }
 
-/** Answers when the wait was last said. */
 function saidProjectWait(
   began: number,
   said: number,
@@ -653,7 +577,6 @@ function saidProjectWait(
   return said;
 }
 
-/** A call that waits is told so as a slot wait is, and its answer's engine_slot_wait counts the wait. */
 async function inTheProjectsTurn<T>(body: () => Promise<T>, project: string | undefined): Promise<T> {
   const path = projectLockOf(project);
   mkdirSync(dirname(path), { recursive: true });
@@ -729,11 +652,6 @@ async function inTheProjectsTurn<T>(body: () => Promise<T>, project: string | un
   }
 }
 
-/**
- * With [param free], or inside {@link withoutASlot}, it takes no slot and [param body] gets null, waiting
- * only for the project's other slotless engines ({@link PROJECTS_FOLDER}). An engine started inside
- * another's slot (GODOT_ENGINE_HELD) runs on that slot either way.
- */
 export async function inASlot<T>(
   body: (lock: string | null) => Promise<T>,
   project?: string,
@@ -755,7 +673,6 @@ export async function inASlot<T>(
   }
 }
 
-/** Setup steps would otherwise wait behind runs of forty minutes or more for each engine. */
 export async function withoutASlot<T>(body: () => Promise<T>): Promise<T> {
   return await withoutSlots.run(true, body);
 }
@@ -772,10 +689,6 @@ export async function inOneSlot<T>(body: () => Promise<T>): Promise<T> {
   }
 }
 
-/**
- * A command waiting on another's engine or an editor would otherwise keep a slot that engine may be queued for.
- * Outside {@link inOneSlot} it only runs [param wait].
- */
 export async function withTheSlotFree<T>(wait: () => Promise<T>): Promise<T> {
   const kept = keptForSteps.getStore();
   if (kept !== undefined) {
@@ -787,7 +700,6 @@ export async function withTheSlotFree<T>(wait: () => Promise<T>): Promise<T> {
 async function givenBack(kept: { held: Promise<CallSlot> | null }): Promise<void> {
   const taken = kept.held;
   kept.held = null;
-  // A take that failed was thrown to the engine step that asked, and holds nothing.
   const held = await taken?.catch(() => null);
   held?.release();
 }

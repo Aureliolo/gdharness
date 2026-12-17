@@ -1,9 +1,3 @@
-/**
- * The hand-over between a run and an engine that takes several shares of suites.
- * The engine prints a marker as each share ends and waits for the file naming the next, or `stop`.
- * The run cuts the log at the markers, so each share is judged on its own lines.
- */
-
 import { closeSync, fstatSync, openSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { bytesAt } from './log-read.js';
@@ -31,7 +25,6 @@ export function shareMarker(number: number): string {
   return `${SHARE_ENDED} ${String(number)} exit `;
 }
 
-/** Written whole and then renamed, so the engine never reads half of it. */
 export function handedOver(directory: string, number: number, args: readonly string[] | null): void {
   const file = nextShareFile(directory, number);
   const partial = `${file}.part`;
@@ -51,12 +44,7 @@ function bannerOf(text: string): string {
   return line === undefined ? '' : `${line.replace(/\r$/, '')}\n`;
 }
 
-/**
- * A share after the first is given the banner the engine printed as it started, since the build is judged
- * on every share.
- */
 export function shareText(log: string, from: number, to?: number): string {
-  // Only the share's bytes are read, since a log of several shares can pass what one read holds.
   const fd = openSync(log, 'r');
   try {
     const end = Math.min(to ?? Number.POSITIVE_INFINITY, fstatSync(fd).size);

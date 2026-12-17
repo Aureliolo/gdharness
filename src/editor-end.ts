@@ -1,5 +1,3 @@
-/** How an editor this server opened ended, for the refusals that say an editor went. */
-
 import { readFileSync } from 'node:fs';
 import { editorExitPath, editorLogPath } from './editor-log.js';
 import { exitCodeText } from './engine-run.js';
@@ -8,7 +6,6 @@ import { ENGINE_BANNER, linesAsPrinted } from './start-race.js';
 
 const LAST_LINE_CHARS = 200;
 
-/** The note names its pid, so one left by an earlier editor is not read as this one's. */
 export function readEditorExit(projectPath: string, pid: number): number | null {
   try {
     const [notedPid, notedCode, ...rest] = readFileSync(editorExitPath(projectPath), 'utf8')
@@ -21,10 +18,6 @@ export function readEditorExit(projectPath: string, pid: number): number | null 
   }
 }
 
-/**
- * Read as {@link linesAsPrinted} reads output, so the words agree with the rule that decides whether a
- * start is made again.
- */
 function whatTheEditorPrinted(projectPath: string): string {
   let lines: string[];
   try {

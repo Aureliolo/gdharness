@@ -1,10 +1,3 @@
-/**
- * The debugger of a game this server started itself, held by the game's keeper. The game is started with
- * `--remote-debug` pointed here and this speaks the engine's debugger protocol (remote_debugger.cpp). It lives
- * in the keeper because the game dials once, at startup, and the keeper lives exactly as long as the game.
- * A thread held at a break reads only commands addressed to it, so commands to a held game go to that thread.
- */
-
 import { readFileSync } from 'node:fs';
 import { createServer, type Server, type Socket } from 'node:net';
 import { join } from 'node:path';
@@ -42,10 +35,6 @@ interface DebugScope {
   readonly variables: readonly DebugVariable[];
 }
 
-/**
- * Each request the debugger takes, with each field's type. The wire check reads it as a value and
- * `DebugRequest` as a type, so the two cannot disagree.
- */
 export const DEBUG_REQUESTS = {
   breakpoint: { script: 'string', line: 'number', set: 'boolean' },
   pause: {},
@@ -104,7 +93,6 @@ export function debugRequestOf(asked: unknown): DebugRequest | null {
   return isDebugRequest(request) ? request : null;
 }
 
-/** An answer as it crosses the keeper's channel: a refusal says why under `refused`. */
 export type DebugAnswer = Readonly<Record<string, unknown>>;
 
 type ObserverSend = (message: string, data: readonly SentValue[], thread?: number) => void;
@@ -114,22 +102,15 @@ export interface DebugObserver {
   message(received: DebuggerMessage, send: ObserverSend): void;
 }
 
-/**
- * The engine takes a pause between frames, and in script only every 2048 lines, so a loop sleeping between
- * lines gets there slowly: a one-millisecond sleeper took over five seconds on a macOS runner.
- */
 export const PAUSE_MS = 30_000;
 const PAUSE_TRIES = 3;
 export const STEP_MS = 10_000;
-/** Counted in frames rather than time: stepping a frame a line at a time took under a second here and over five on a macOS runner. */
 const ADDON_FRAMES = 5;
-/** Nothing the addon runs outside its _process comes near this, since it has no other per-frame code. */
 const ADDON_LINES = 200;
 export const RUNTIME_ADDON = 'res://addons/gdharness_runtime/';
 const RUNTIME_AUTOLOAD = `${RUNTIME_ADDON}runtime_autoload.gd`;
 let frameEnd: number | null = null;
 
-/** A caller with a deadline is bound by the time alone, so only one without is bound by counts. */
 function spentAddonBudget(
   left: { frames: number; lines: number },
   kind: 'frames' | 'lines',
@@ -149,7 +130,6 @@ function topIsTheAddon(frames: readonly DebugFrame[]): boolean {
   return frames[0]?.script.startsWith(RUNTIME_ADDON) ?? false;
 }
 
-/** Read off the shipped copy, since a game is started only on this release's addon. */
 function frameEndLine(): number {
   if (frameEnd === null) {
     const lines = readFileSync(
@@ -165,32 +145,17 @@ function frameEndLine(): number {
   return frameEnd;
 }
 export const READ_MS = 5000;
-/**
- * The first expression loads every global class's script, static initialisers included: 9.5 s for 681
- * classes, where every later one took a tenth of a second.
- */
 export const EVALUATE_MS = 60_000;
 
-/** Godot 4.8 evaluates in a static function's frame. An engine whose version is not known is asked as 4.7 is. */
 export function evaluatesWithoutAnInstance(version: string | null): boolean {
   const parts = /^(\d+)\.(\d+)/u.exec(version ?? '');
   return parts !== null && (Number(parts[1]) > 4 || (Number(parts[1]) === 4 && Number(parts[2]) >= 8));
 }
 const SNAPSHOT_PREPARE_MS = 20_000;
-/**
- * The main thread reads snapshot messages in its loop and its own break and never drops them, while a
- * worker drops unread ones as it leaves its break.
- */
 const SNAPSHOT_THREAD = MAIN_THREAD;
 const SNAPSHOT_SLICE_MS = 10_000;
-/** Frames the game sent before it read the prepare can still be unread as the prepare goes out, and arrive together. */
 const FRAMES_COUNT_AFTER_MS = 1500;
-/** A game prepares a snapshot on its main loop, so it sends no frame while it does. */
 const FRAMES_PAST_A_PREPARE = 3;
-/**
- * The engine turns the profiler on as its debugger starts, and its tick at the end of each main loop pass
- * sends a frame once 1000 ms have passed, so the first pass sends one (remote_debugger.cpp, main.cpp).
- */
 const FIRST_FRAME_WITHIN_MS = 3000;
 const NO_SNAPSHOT = `The game answered a question asked after the snapshot request and not the request, so its engine has no snapshot. Only an engine built with debug features has it, as the editor and the debug export templates are.`;
 const NO_SNAPSHOT_NOR_FRAME = `${NO_SNAPSHOT} It sent no frame in the ${SNAPSHOT_PREPARE_MS / 1000} s after that answer either, which a game still preparing a snapshot that large does too.`;
@@ -217,7 +182,6 @@ const REPLIES: ReadonlySet<string> = new Set([
   'evaluation_return',
   'scene:inspect_object',
 ]);
-/** Above what a frame of a few thousand globals sends. */
 const INBOX_KEPT = 10_000;
 const OUTPUT_KEPT = 1000;
 
@@ -225,12 +189,10 @@ const SCOPES: readonly DebugScope['name'][] = ['Locals', 'Members', 'Globals'];
 
 const ELEMENTS_SHOWN = 20;
 
-// A type guard, because Array.isArray does not narrow a union holding a readonly array.
 function isList(value: GodotValue): value is readonly GodotValue[] {
   return Array.isArray(value);
 }
 
-/** A float as GDScript prints one: a whole one with `.0`, so it is not read as an int. */
 function shownFloat(float: number): string {
   if (Number.isNaN(float)) {
     return 'nan';
@@ -242,14 +204,9 @@ function shownFloat(float: number): string {
     return '-0.0';
   }
   const text = String(float);
-  // Past 1e21 the text is already in exponent form, which `.0` would spoil.
   return Number.isInteger(float) && !text.includes('e') ? `${text}.0` : text;
 }
 
-/**
- * Inside an array or dictionary, text is quoted as the engine prints it (`"a"`, `&"a"`, `^"a/b"`), since bare,
- * the key `"4"` read as the key `4`.
- */
 export function shownValue(value: GodotValue, typeHint = '', inside = false): string {
   if (value === null) {
     return 'null';
@@ -276,7 +233,6 @@ function shownList(value: readonly GodotValue[], inside: boolean): string {
   const shown = value.slice(0, ELEMENTS_SHOWN).map((each) => shownValue(each, '', true));
   const more = value.length - shown.length;
   const text = `[${shown.join(', ')}${more > 0 ? `, and ${more} more` : ''}]`;
-  // Inside another container a packed array reads like any list unless it says what it is.
   const packed = inside ? containerTypeOf(value) : undefined;
   return packed?.startsWith('Packed') === true ? `${packed}(${text})` : text;
 }
@@ -332,8 +288,6 @@ interface ScopeBuilder {
 function addFrameValue(scopes: readonly ScopeBuilder[], data: readonly GodotValue[]): void {
   const [name, scope, type, value, hint] = data;
   const named = typeof name === 'string' ? name : shownValue(name ?? null);
-  // The compiler's own locals, such as the position a for loop keeps as @counter_pos, which no
-  // source names and no expression can read.
   if (named.startsWith('@')) {
     return;
   }
@@ -359,7 +313,6 @@ export function framesOf(data: readonly GodotValue[]): DebugFrame[] {
 interface Held {
   readonly thread: number;
   readonly canContinue: boolean;
-  /** The error that stopped it, or `Breakpoint`, or empty for a stop that was asked for. */
   readonly reason: string;
   readonly hasStack: boolean;
 }
@@ -382,13 +335,10 @@ export class GameDebugger {
   private snapshotsAsked = 0;
   private connectedAt = 0;
   private framed = false;
-  /** A thread answers inspections in order with nothing that names which, so the count says whose answer is whose. */
   private readonly inspections = new Map<number, { sent: number; answered: number }>();
   private readonly expressionErrors: string[] = [];
-  /** The call an expression is evaluated for, so what it raises is that call's: the held game runs nothing meanwhile. */
   private evaluating: RaisedBy | null = null;
   private readonly loadedScripts = new Set<string>();
-  /** Why the held stack reads untrue, from an evaluate that loaded a global class that does not parse, until the game stops again. */
   private unreadable: string | null = null;
   private readonly raised: (by: RaisedBy, text: string, file: string) => void;
   private readonly engineVersion: string | null;
@@ -416,7 +366,6 @@ export class GameDebugger {
     this.raised = raised;
   }
 
-  /** [param breakpoints] are set as the game starts, so a line in its first frame stops it. */
   static async open(
     breakpoints: readonly string[],
     observers: readonly DebugObserver[] = [],
@@ -442,7 +391,6 @@ export class GameDebugger {
     return peer;
   }
 
-  /** An error does not stop the game, so a bench that met one does not sit at it. */
   get engineArguments(): readonly string[] {
     // The engine splits the list at commas and a breakpoint at its last colon, and reads %20 as a space.
     const listed = this.breakpoints.map((one) => one.replaceAll(' ', '%20')).join(',');
@@ -461,7 +409,6 @@ export class GameDebugger {
     }
     this.connection = socket;
     this.connectedAt = Date.now();
-    // Only the one game ever dials it, and it dials once.
     this.server.close();
     const send: ObserverSend = (message, data, thread) => {
       this.send(message, data, thread);
@@ -500,10 +447,6 @@ export class GameDebugger {
     });
   }
 
-  /**
-   * Settles once the connection has closed or after [param ms]. The process exit is reported before the
-   * socket's last reads, so waiting on the exit alone loses the frames still on their way.
-   */
   drained(ms: number): Promise<void> {
     if (this.connection === null || this.ended) {
       return Promise.resolve();
@@ -547,7 +490,6 @@ export class GameDebugger {
     this.deliver(received);
   }
 
-  /** A break is first shown to every request that hears breaks and still reaches the one reading it, such as a pause beside a snapshot. */
   private deliver(received: Extract<DebuggerMessage, { message: string }>): void {
     const isBreak = received.message === 'debug_enter';
     if (isBreak) {
@@ -564,8 +506,6 @@ export class GameDebugger {
     if (at !== -1) {
       this.waiters.splice(at, 1)[0]?.resolve(received);
     } else if (REPLIES.has(received.message)) {
-      // Kept for the request reading it: a frame's values arrive several to a read, and the request
-      // asks for the next one only after the last has been handed to it.
       this.inbox.push(received);
       if (this.inbox.length > INBOX_KEPT) {
         this.inbox.shift();
@@ -591,8 +531,6 @@ export class GameDebugger {
   }
 
   private takeError(data: readonly GodotValue[]): void {
-    // An expression that does not parse or fails as it runs comes back as null, and the engine
-    // says why in an error raised from its Expression class, sent after the null.
     const [, , , , file, , , error, described] = data;
     const why = typeof described === 'string' && described !== '' ? described : error;
     if (this.evaluating !== null && typeof why === 'string' && typeof file === 'string') {
@@ -606,8 +544,6 @@ export class GameDebugger {
         this.expressionErrors.push(why);
       }
     } else if (file === RAISED_FROM['debug_control pause'] && why === ALREADY_HELD) {
-      // A pause sent as the game stopped on a breakpoint reaches it held, and only a debugger
-      // sends one, so the error is this one's.
       this.raised('debug_control pause', why, file);
     }
   }
@@ -625,7 +561,6 @@ export class GameDebugger {
     this.connection?.write(framedCommand(message, data, thread));
   }
 
-  /** With [param hearsBreaks], every break the game sends is shown to it first. */
   private next(
     wanted: (received: DebuggerMessage) => boolean,
     ms: number,
@@ -663,8 +598,6 @@ export class GameDebugger {
   }
 
   ask(request: DebugRequest): Promise<DebugAnswer> {
-    // A snapshot reads only replies carrying its own id, so one asked beside another, or beside a
-    // stack read, waits for nothing but the game.
     if (request.op === 'snapshot') {
       return this.snapshot();
     }
@@ -700,7 +633,6 @@ export class GameDebugger {
     }
   }
 
-  /** Each request has an id of its own and the game answers every message with it, so two never share replies. */
   private async snapshot(): Promise<DebugAnswer> {
     const unreachable = this.unreachableRefusal();
     if (unreachable !== null) {
@@ -727,11 +659,6 @@ export class GameDebugger {
     return { ...countSnapshot(bytes) };
   }
 
-  /**
-   * The game prepares inside the request's handler on its main loop. An answered inspection followed by a
-   * performance frame with no size between shows an engine without snapshots. A main thread that stopped at a
-   * breakpoint after the request may be inside the prepare, so it is told to go on first.
-   */
   private async prepare(id: number): Promise<number | DebugAnswer> {
     const sent = Date.now();
     const inspection = this.inspectionSent(MAIN_THREAD);
@@ -788,7 +715,6 @@ export class GameDebugger {
     return !this.framed && Date.now() - this.connectedAt > FIRST_FRAME_WITHIN_MS;
   }
 
-  /** [param stopped] says whether the main thread stopped at a breakpoint after the request went out. */
   private prepared(
     got: Extract<DebuggerMessage, { message: string }>,
     stopped: boolean,
@@ -817,7 +743,6 @@ export class GameDebugger {
     return got !== null && 'message' in got ? got.data[1] : undefined;
   }
 
-  /** A worker drops what it has not read as it leaves its break, so its unanswered inspections never will be. */
   private leftItsBreak(thread: number): void {
     const counted = this.inspections.get(thread);
     if (thread !== MAIN_THREAD && counted !== undefined) {
@@ -832,7 +757,6 @@ export class GameDebugger {
     return counted.sent;
   }
 
-  /** A thread answers its own inspections in the order sent and threads do not wait on each other, so only the asked thread counts. */
   private isInspectionAnswered(from: number, thread: number, number: number): boolean {
     return from === thread && (this.inspections.get(thread)?.answered ?? 0) >= number;
   }
@@ -909,14 +833,8 @@ export class GameDebugger {
     return dumped !== null && 'data' in dumped ? framesOf(dumped.data) : null;
   }
 
-  /**
-   * The engine takes the request between frames or every 2048 lines of script. A stop between frames holds
-   * no script, so the game is then stepped to the next line of script.
-   */
   private async pause(): Promise<DebugAnswer> {
-    // A break sent to a game a breakpoint had just stopped makes the engine's debug loop log "Got
-    // break when already broke!" and leave, so the game is let go with the request spent. A game
-    // running a breakpoint's line again stops there anew, and one that does not is asked again.
+    // A break sent to a game a breakpoint just stopped makes the engine log "Got break when already broke!" and leave its debug loop.
     for (let tries = 0; this.held === null && tries < PAUSE_TRIES; tries += 1) {
       this.forget('debug_enter');
       this.send('break', []);
@@ -934,9 +852,7 @@ export class GameDebugger {
     }
     if (!held.hasStack) {
       this.forget('debug_enter');
-      // A step into, not over: over counts lines only at the depth it starts from, which outside any
-      // script is none, and every function the game runs after it is a level below, so an idle game
-      // let go that way ran on for good.
+      // A step into, not over: over counts lines only at the depth it starts from, which outside any script is none.
       this.send('step', [], held.thread);
       const again = await this.next(GameDebugger.named('debug_enter'), STEP_MS);
       if (again === null) {
@@ -946,8 +862,7 @@ export class GameDebugger {
         };
       }
     }
-    // The runtime addon is an autoload, so its _process runs first in every frame, and a pause taken
-    // every 2048 lines falls wherever they do: an idle game stopped in gdharness's code, not its own.
+    // The runtime addon is an autoload, so its _process runs first in every frame and a pause can land in addon code.
     const past = await this.pastTheAddon();
     if (past === 'lost') {
       return {
@@ -973,10 +888,6 @@ export class GameDebugger {
     };
   }
 
-  /**
-   * `lost` when the game did not stop again, `gaveUp` naming the budget that ran out. Let go to a breakpoint on
-   * the autoload's _notification, then stepped once, since stepping the frame costs two round trips a line.
-   */
   private async pastTheAddon(
     until?: number,
   ): Promise<
@@ -994,8 +905,6 @@ export class GameDebugger {
         return { frames, gaveUp };
       }
       if (inProcess) {
-        // Where it stops is looked at again: the frame end is stepped from, and a stop short of it,
-        // on a breakpoint or an error in what the frame ran, is where the game is.
         const reached = await this.toTheFrameEnd();
         if (reached === 'lost') {
           return 'lost';
@@ -1032,7 +941,6 @@ export class GameDebugger {
     return stopped === null ? 'lost' : await this.stack();
   }
 
-  /** The engine reports a stop after a step as `Breakpoint`, which read after a pause as a breakpoint the caller had removed. */
   private stoppedBy(cause: 'Paused' | 'Stepped'): void {
     if (this.held !== null) {
       this.held = { ...this.held, reason: cause };
@@ -1062,8 +970,6 @@ export class GameDebugger {
         note: `The game had not stopped again ${STEP_MS / 1000}s after the step: the step is still running, as one out of a function that never returns does, or it went on without reaching another line. debug_state stack answers once it stops, and debug_control pause stops it wherever it is.`,
       };
     }
-    // The step into a function's last line goes on into the addon's _process, the first thing every frame runs.
-    // Taken on for as long as the step may wait, since the next script line can be a timer's second away.
     const past = await this.pastTheAddon(Date.now() + STEP_MS);
     if (past === 'lost') {
       return {
@@ -1075,8 +981,7 @@ export class GameDebugger {
     this.stoppedBy('Stepped');
     const stack = past.frames ?? [];
     const top = stack[0];
-    // The engine names every stop Breakpoint, so a step that ran into one cannot be told from a step
-    // that ended on its line. The line is what can be said.
+    // The engine names every stop Breakpoint, so a step into one cannot be told from a step that ended on its line.
     const onBreakpoint = top !== undefined && this.breakpointLines.has(`${top.script}:${String(top.line)}`);
     return {
       stepped: true,
@@ -1117,29 +1022,18 @@ export class GameDebugger {
 
   private async stepOnce(held: Held, how: 'next' | 'step' | 'out'): Promise<boolean> {
     this.forget('debug_enter');
-    // Over and out count lines only at the depth they start from, which held where no script runs
-    // is none, so either would let the game run on for good. A step into stops at its next line.
     this.send(held.hasStack ? how : 'step', [], held.thread);
     return (await this.next(GameDebugger.named('debug_enter'), STEP_MS)) !== null;
   }
 
-  /**
-   * `called` when a script called the held function, else steps over until the stop is in another function or
-   * call (`stepped`), `inside` when time ran out, `lost` when the game did not stop again. The engine's own
-   * step out would let the game run on for good.
-   */
   private async outOfAnEngineCall(thread: number): Promise<'called' | 'stepped' | 'inside' | 'lost'> {
     const frames = await this.stack();
     const start = frames?.[0];
     if (frames === null || start === undefined || frames.length > 1) {
       return 'called';
     }
-    // Before 4.8 a static function has no instance to ask, and the engine lets the game go rather than
-    // evaluate in it, so each call of one reads as the same call.
+    // Before 4.8 a static function has no instance to ask and the engine lets the game go rather than evaluate in it.
     const asked = evaluatesWithoutAnInstance(this.engineVersion) || (await this.frameHasInstance(0));
-    // Where a global class does not parse, the first evaluate of a run leaves the stack unreadable
-    // until the next stop, which the first step below is, and the engine keeps the script it could
-    // not load, so no later one does.
     const began = asked ? await this.whichCall(thread) : null;
     const until = Date.now() + STEP_MS;
     for (;;) {
@@ -1235,10 +1129,6 @@ export class GameDebugger {
     return { held: this.heldState(), frame, scopes };
   }
 
-  /**
-   * Worked out by the game with the frame's locals, globals, global classes and instance as self. An object comes
-   * back as class and instance id only, so `wave.spawned` reads into one.
-   */
   private async evaluate(frame: number, expression: string): Promise<DebugAnswer> {
     const held = this.held;
     if (held === null) {
@@ -1247,9 +1137,7 @@ export class GameDebugger {
     if (this.unreadable !== null) {
       return { refused: this.unreadable };
     }
-    // Before 4.8 the engine evaluates on the frame's instance, and in a frame with none, a static
-    // function's, it leaves its debug loop instead of answering, which lets the game go on. A frame
-    // with an instance lists it as self among its members, so that is asked first.
+    // Before 4.8 the engine evaluates on the frame's instance and, with none, leaves its debug loop instead of answering.
     if (!evaluatesWithoutAnInstance(this.engineVersion)) {
       const read = await this.variables(frame);
       if (!Array.isArray(read['scopes'])) {
@@ -1279,10 +1167,6 @@ export class GameDebugger {
     }
   }
 
-  /**
-   * Read after every evaluate, which also takes in the errors it raised. An evaluate loads every global class,
-   * and one that does not parse leaves the stack unreadable until the game next stops (remote_debugger.cpp).
-   */
   private async afterTheGlobalClasses(): Promise<string | null> {
     const frames = await this.stack();
     if (frames?.length !== 1 || frames[0]?.script !== '') {
@@ -1316,8 +1200,6 @@ export class GameDebugger {
     if (value !== null && value !== undefined) {
       return answer;
     }
-    // The held game sends the errors it raised on its next pass, before it answers anything asked
-    // after them, so one answered question means every error the expression raised is in.
     if (!(await this.taken())) {
       return {
         ...answer,
@@ -1328,10 +1210,6 @@ export class GameDebugger {
     return why === '' ? answer : { ...answer, failed: why };
   }
 
-  /**
-   * A running game reads its debugger when it next polls and answers nothing for a breakpoint, so a call sent
-   * at once ran past the line. An inspection of no object is answered, after everything sent before it.
-   */
   private async taken(): Promise<boolean> {
     this.forget('scene:inspect_object');
     const thread = this.held?.thread ?? MAIN_THREAD;

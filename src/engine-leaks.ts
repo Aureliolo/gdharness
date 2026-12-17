@@ -1,31 +1,13 @@
-/**
- * Scripts the engine keeps alive to the end of every run that loads them.
- * An exported variable typed as an array or dictionary of its own script's class (`@export var parts: Array[Item]`
- * in the script declaring `Item`) keeps the script alive, so loading it alone leaks ObjectDB instances at exit.
- * Without `--verbose` the report names nothing, so it reads as a leak of the run's own.
- */
 import { declaredClassOf, eachScript } from './class-cache.js';
 import { codeOf } from './gdscript-source.js';
 import { owned } from './log-read.js';
 
-/**
- * The engine's lines saying what it still held at exit. The singular "1 ObjectDB instance was leaked" must match too.
- * Server objects are counted apart (`RIDs of type ... were leaked`), and a RID leak shows only there.
- */
 export const EXIT_LEAK =
   /ObjectDB instances? (?:was |were )?leaked at exit|resources? still in use at exit|Pages in use exist at exit|RIDs? of type ["'][^"']+["'] (?:was|were) leaked/;
 
-/**
- * What the test runner's markers print as shutdown clears the newest and the oldest script, below 4.8.
- * Kept in step with WALK_BEGAN and WALK_ENDED in listed.gd.
- */
 export const WALK_BEGAN = "gdharness: the engine's shutdown began clearing scripts";
 export const WALK_ENDED = "gdharness: the engine's shutdown cleared every script";
 
-/**
- * True when the newest script's marker printed and the oldest's did not. Below 4.8 the clearing walk ends on freed
- * memory, and every script it never reached is reported leaked at exit whatever the run freed.
- */
 export function walkStoppedPartWay(lines: Iterable<string>): boolean {
   const walk = new WalkRead();
   for (const line of lines) {
@@ -50,13 +32,8 @@ export class WalkRead {
 
 const LEAKED_INSTANCE = /^Leaked instance: (\w+):/;
 
-/**
- * Without the engine's load-token patch, a threaded load still running at quit leaves one RefCounted behind.
- * That costs a player nothing, so this sentence alone is no fault.
- */
 const LOAD_TOKEN_LEAK = /^(?:ERROR|WARNING): 1 ObjectDB instance was leaked at exit/;
 
-/** Drops the one-instance report unless a verbose run names a non-RefCounted object among [param lines]. */
 export function withoutLoadToken(leaks: readonly string[], lines: Iterable<string>): string[] {
   for (const line of lines) {
     const named = LEAKED_INSTANCE.exec(line.trim())?.[1];
@@ -68,20 +45,11 @@ export function withoutLoadToken(leaks: readonly string[], lines: Iterable<strin
 }
 const STILL_IN_USE = /^Resource still in use: (.+?) \(\w+\)$/;
 const IN_USE_NAMED = 8;
-/**
- * What keeps a RefCounted alive to exit. The engine's own hint speaks of nodes removed from the tree, which
- * misleads.
- */
 const REFCOUNTED_HELD =
   'A RefCounted alive at exit is held by a cycle of references (two holding each other, or one ' +
   'holding a lambda that captures it) or by an Object never freed, rather than by a node left out ' +
   'of the tree. A WeakRef on one side of the cycle, or clearing the reference once done, frees it.';
 
-/**
- * Names what a `--verbose` engine reports at exit: objects alive by class, and resources in use, the
- * project's before its addons'.
- * Unnamed, a leak is only two counts.
- */
 export function heldAtExit(lines: Iterable<string>): string | undefined {
   const held = new HeldAtExitRead();
   for (const line of lines) {
@@ -90,10 +58,6 @@ export function heldAtExit(lines: Iterable<string>): string | undefined {
   return held.result();
 }
 
-/**
- * Of the resources in use it keeps the first the sentence can name of the project's and of its addons', and
- * counts the rest.
- */
 export class HeldAtExitRead {
   private readonly objects = new Map<string, number>();
   private readonly own: string[] = [];
@@ -155,8 +119,6 @@ export interface SelfTypedExport {
 }
 
 const NAME = '[\\p{L}_][\\p{L}\\p{N}_]*';
-// Any export annotation except the three group headers, then the variable and its first type argument list.
-// An argument list may hold a call (`str(1)`) or a string with a bracket, two calls deep.
 const INNER = '(?:"[^"\\n]*"|[^()"])*';
 const ARGUMENTS = `\\((?:"[^"\\n]*"|[^()"]|\\((?:"[^"\\n]*"|[^()"]|\\(${INNER}\\))*\\))*\\)`;
 const EXPORTED = new RegExp(
@@ -190,10 +152,6 @@ export function projectSelfTypedExports(projectPath: string): SelfTypedExport[] 
   return selfTypedExports(sources);
 }
 
-/**
- * Said as what the exports can account for, not the cause, since a leak of the project's own is counted in
- * the same lines.
- */
 export function selfTypedSentence(found: readonly SelfTypedExport[]): string | undefined {
   if (found.length === 0) {
     return undefined;
