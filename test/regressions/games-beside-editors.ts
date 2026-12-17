@@ -29,7 +29,6 @@ function startedBesideTheEditorNote(editorProject: string): string {
   );
 }
 
-/** A start naming a project the editor does not have open is played here and never asked of the editor. Its answer says why. */
 export async function testAStartForAnotherProjectIsPlayedHereBesideAnIdleEditor(): Promise<void> {
   await withAnEditorOfAnotherProject({}, async ({ editor, editorProject, startOther }) => {
     editor.asked.length = 0;
@@ -87,7 +86,6 @@ export async function testAStartForAnotherProjectLeavesTheEditorsPlayAlone(): Pr
   );
 }
 
-/** A start naming another project while this server holds the editor's own run goes beside that run and ends nothing. */
 export async function testAStartForAnotherProjectWhileARunIsHeldGoesBesideIt(): Promise<void> {
   await withAnEditorOfAnotherProject({ playing: true }, async ({ editor, startOther, call }) => {
     const output = await call('editor_output', {});
@@ -131,11 +129,9 @@ export async function testAStartForAnotherProjectWhileARunIsHeldGoesBesideIt(): 
   );
 }
 
-/** A stop naming another project acts on the run started here, and leaves the editor's play alone with no such run. */
 export async function testAStopNamingAnotherProjectActsOnTheRunStartedHere(): Promise<void> {
   const nothing = 'No game is running. Start one with editor_run.';
   await withAnEditorOfAnotherProject(
-    // Its game has announced, which a call naming the second project is not about.
     { playing: true, announced: true },
     async ({ editor, otherProject, call, startOther }) => {
       editor.asked.length = 0;
@@ -164,11 +160,9 @@ export async function testAStopNamingAnotherProjectActsOnTheRunStartedHere(): Pr
   );
 }
 
-/** A wait naming another project waits on the run started here, and leaves the editor's play alone with no such run. */
 export async function testAWaitNamingAnotherProjectActsOnTheRunStartedHere(): Promise<void> {
   const nothing = 'No game is running. Start one with editor_run.';
   await withAnEditorOfAnotherProject(
-    // Its game has announced, which a call naming the second project is not about.
     { playing: true, announced: true },
     async ({ editor, otherProject, call, startOther }) => {
       editor.asked.length = 0;
@@ -194,11 +188,9 @@ export async function testAWaitNamingAnotherProjectActsOnTheRunStartedHere(): Pr
   );
 }
 
-/** A profile naming another project reads the run started here, and leaves the editor's play alone with no such run. */
 export async function testAProfileNamingAnotherProjectActsOnTheRunStartedHere(): Promise<void> {
   const nothing = 'No game is running. Start one with editor_run.';
   await withAnEditorOfAnotherProject(
-    // Its game has announced, which a call naming the second project is not about.
     { playing: true, announced: true },
     async ({ editor, otherProject, call, startOther }) => {
       editor.asked.length = 0;
@@ -210,7 +202,6 @@ export async function testAProfileNamingAnotherProjectActsOnTheRunStartedHere():
         editor.asked.join(', '),
       );
       await startOther();
-      // Started without the profiler, so the answer that reaches this run is the one about that.
       assert.match(
         await call('editor_run', { op: 'profile', projectPath: otherProject }),
         /^This run was started without profile: true/,
@@ -220,7 +211,6 @@ export async function testAProfileNamingAnotherProjectActsOnTheRunStartedHere():
   );
 }
 
-/** "No game is running" would send the caller to start a second game beside the run recorded elsewhere. */
 export async function testACallNamingAnotherProjectNamesItsRunRecordedElsewhere(): Promise<void> {
   await withAnEditorOfAnotherProject({}, async ({ editorProject, otherProject, call, runtimeDir }) => {
     const had = process.env['GDHARNESS_RUNTIME_DIR'];
@@ -229,7 +219,6 @@ export async function testACallNamingAnotherProjectNamesItsRunRecordedElsewhere(
       const transcript = join(runtimeDir, 'runs', 'elsewhere.log');
       mkdirSync(join(runtimeDir, 'runs'), { recursive: true });
       writeFileSync(transcript, 'played elsewhere\n');
-      // A live pid, which no call here may end.
       writeRunRecord({
         pid: process.pid,
         transcript,
@@ -264,7 +253,6 @@ export async function testACallNamingAnotherProjectNamesItsRunRecordedElsewhere(
   });
 }
 
-/** A start of another project beside an editor whose game announced does not list that game as left running. */
 export async function testAStartBesideAnEditorsAnnouncedGameLeavesItOutOfAlsoRunning(): Promise<void> {
   await withAnEditorOfAnotherProject({ playing: true, announced: true }, async ({ editor, startOther }) => {
     editor.asked.length = 0;
@@ -276,7 +264,6 @@ export async function testAStartBesideAnEditorsAnnouncedGameLeavesItOutOfAlsoRun
   });
 }
 
-/** Beside an editor of another project, the answers naming a game this server did not start say how to stop it, and that stop ends it. */
 export async function testAStopByPidReachesTheCalledProjectsGameBesideAnEditor(): Promise<void> {
   await withAnEditorOfAnotherProject({}, async ({ otherProject, call, startOther, runtimeDir }) => {
     const godotPath = resolveGodotPath();
@@ -306,7 +293,6 @@ export async function testAStopByPidReachesTheCalledProjectsGameBesideAnEditor()
   });
 }
 
-/** A run of another project stopped here is still read by a call naming it, after a call naming none took up the editor's play. */
 export async function testAStoppedRunBesideAnEditorIsReadAfterTheEditorsPlayIsTakenUp(): Promise<void> {
   await withAnEditorOfAnotherProject({ playing: true }, async ({ otherProject, call, startOther }) => {
     const started = await startOther();
@@ -321,10 +307,6 @@ export async function testAStoppedRunBesideAnEditorIsReadAfterTheEditorsPlayIsTa
   });
 }
 
-/**
- * A game started here goes on being served when an editor of another project connects afterwards,
- * while it goes and after a stop. The editor's play is not taken up in its place.
- */
 export async function testARunStartedHereIsServedWhenAnEditorOfAnotherProjectConnectsLater(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -423,7 +405,6 @@ export async function testARunStartedHereIsServedWhenAnEditorOfAnotherProjectCon
   }
 }
 
-/** The calls that serve a game started here answer for it beside an editor of another project, which none of them needs. */
 export async function testTheCallsOnAGameStartedHereAreNotRefusedForTheEditorsProject(): Promise<void> {
   await withAnEditorOfAnotherProject(
     { runtimeAddon: true },
@@ -454,13 +435,11 @@ export async function testTheCallsOnAGameStartedHereAreNotRefusedForTheEditorsPr
   );
 }
 
-/** A start beside an editor held at a breakpoint waits for its own game, which its keeper holds, not the editor's stopped session. */
 export async function testAStartBesideAnEditorHeldAtABreakpointWaitsForItsOwnGame(): Promise<void> {
   await withAnEditorOfAnotherProject(
     { playing: true, runtimeAddon: true, stoppedInTheEditor: true },
     async ({ editorProject, call, startOther }) => {
       writeFileSync(join(editorProject, 'main.gd'), 'extends Node\n\n\nfunc _ready() -> void:\n\tpass\n');
-      // Set in the editor's project, as a caller debugging the editor's game does.
       const set = await call('debug_breakpoint', {
         op: 'set',
         projectPath: editorProject,

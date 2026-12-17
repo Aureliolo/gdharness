@@ -49,10 +49,6 @@ import { delay } from '../support/regression/waiting.js';
 import { ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * A call the client cancels takes the engine it started with it. The handler once never read the cancellation, so an
- * engine held for a reader ran on. A boot check is driven, with a scene that blocks in _ready, and found by the fixture's project path.
- */
 export async function testACancelledCallEndsTheEngineItStarted(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -98,7 +94,7 @@ export async function testACancelledCallEndsTheEngineItStarted(): Promise<void> 
         130_000,
       )
       .catch(() => {
-        // A cancelled request is not answered, so the fixture reads the process table.
+        // Cancelled, not answered
       });
     for (let waited = 0; waited < 30_000 && seen.length === 0; waited += 500) {
       await delay(500);
@@ -122,7 +118,7 @@ export async function testACancelledCallEndsTheEngineItStarted(): Promise<void> 
       try {
         process.kill(pid);
       } catch {
-        // Gone between the listing and the signal.
+        // Already gone
       }
     }
     await server.stop();
@@ -130,10 +126,6 @@ export async function testACancelledCallEndsTheEngineItStarted(): Promise<void> 
   }
 }
 
-/**
- * A game too new to talk to is still a game, and its announcement survives being read. An upgrade
- * leaves a window where the game speaks a protocol the spawned server does not, and deleting its announcement is a certainly false answer.
- */
 export function testAGameTooNewToTalkToIsStillAGame(): void {
   const root = mkdtempSync(join(tmpdir(), 'gdharness-unspoken-'));
   try {
@@ -167,7 +159,6 @@ export function testAGameTooNewToTalkToIsStillAGame(): void {
     assert.ok(!problem.includes('No game'), `the answer does not claim nobody is playing: ${problem}`);
     assert.ok(problem.includes('this server is the older half'), `it names the older half: ${problem}`);
 
-    // Games on both sides of this server at once, as one upgrade produces. One remedy cannot serve both.
     const game = (
       pid: number,
       protocol: number,
@@ -193,14 +184,12 @@ export function testAGameTooNewToTalkToIsStillAGame(): void {
     assert.match(older, /2 games are running, in a protocol this server does not speak/, older);
     assert.match(older, /reinstall it and restart those games/, older);
 
-    // A pid nobody is running, with games announcing a protocol this server cannot read. "No game with the runtime addon is running" would be false.
     const strayPid = chooseRuntime([], undefined, [game(45, RUNTIME_PROTOCOL + 1)], 999);
     const stray = text(get(strayPid, 'problem'));
     assert.match(stray, /No game reachable from here has pid 999/, stray);
     assert.match(stray, /pid 45 speaks/, `and the game that is running is named: ${stray}`);
     assert.doesNotMatch(stray, /Start one with editor_run/, stray);
 
-    // A dead process's announcement is still swept, which the case above would not show.
     const dead = join(directory, 'runtime-999999999.json');
     writeFileSync(dead, '{}', 'utf8');
     runtimesAnnounced([directory]);
@@ -210,10 +199,6 @@ export function testAGameTooNewToTalkToIsStillAGame(): void {
   }
 }
 
-/**
- * A game's error report outlives the game by an hour, since the server reading the run may look after the
- * game has gone. A live process's report is never touched, whatever its age.
- */
 export function testAnErrorReportOutlivesItsGameForAnHour(): void {
   const root = mkdtempSync(join(tmpdir(), 'gdharness-report-sweep-'));
   try {
@@ -244,10 +229,6 @@ export function testAnErrorReportOutlivesItsGameForAnHour(): void {
   }
 }
 
-/**
- * A process id picks one game out of several running from one project, as a bench of workers needs. A pid
- * nobody runs, or one running another project, is refused with what is running. Each refusal asks for something that settles its shape.
- */
 export function testAPidPicksOneOfSeveralGames(): void {
   const project = join(tmpdir(), 'gdharness-bench');
   const other = join(tmpdir(), 'gdharness-other');
@@ -266,7 +247,6 @@ export function testAPidPicksOneOfSeveralGames(): void {
   assert.ok('problem' in several, 'three games from one project is a question the path cannot settle');
   assert.match(text(get(several, 'problem')), /^3 games are running from .*Pass pid to choose one/);
 
-  // Nothing named at all, as a bench asks. The argument that settles it is asserted by name.
   const benchAlone = chooseRuntime(workers);
   assert.ok('problem' in benchAlone, 'three games of one project settle no better unasked');
   const unasked = text(get(benchAlone, 'problem'));
@@ -275,10 +255,9 @@ export function testAPidPicksOneOfSeveralGames(): void {
   for (const worker of workers) {
     assert.match(unasked, new RegExp(`pid ${worker.pid} on 127\\.0\\.0\\.1:${worker.port}`), unasked);
   }
-  // The project is said once, not beside every game. Counted by its folder's name, since an 8.3 short name in the temporary directory comes back long on Windows.
+  // Counted by folder name: an 8.3 short name in the temporary directory comes back long on Windows.
   assert.equal(unasked.split(basename(project)).length - 1, 1, `the project is named once: ${unasked}`);
 
-  // A game announcing no project path parses as an empty one, which resolves to wherever this server started. Two of those must not be said to run from it.
   const pathless = (pid: number): RuntimeEndpoint => ({
     pid,
     port: 50_000 + pid,
@@ -306,7 +285,6 @@ export function testAPidPicksOneOfSeveralGames(): void {
   assert.equal(isSameDirectory(here, ''), false, 'on either side');
   assert.equal(isSameDirectory('.', here), true, 'while a relative path still resolves');
 
-  // Two projects is the other side, where projectPath narrows and pid still settles it outright.
   const none = chooseRuntime(all);
   assert.match(
     text(get(none, 'problem')),
@@ -345,7 +323,6 @@ export function testAPidPicksOneOfSeveralGames(): void {
     JSON.stringify(tooNewOne),
   );
 
-  // The sentence the reference and the schema give for a call that names neither, held against what the pick does. The server's own game, the middle step, is the caller's and never seen here. Each claim is put to the thing it describes: `pid` settles a bench, `projectPath` two projects.
   const sentence = theGamePicked();
   assert.match(sentence, /`pid` within one project/, sentence);
   assert.match(sentence, /`projectPath` across projects/, sentence);
@@ -368,7 +345,6 @@ export function testAPidPicksOneOfSeveralGames(): void {
   }
 }
 
-/** A run that ended in a crash it printed no report of is an error. Godot on Windows exits 0xC0000005 with nothing printed. A stop's own endings and a closed console are not crashes. */
 export function testACrashWithNoReportIsAnError(): void {
   const entered = (exitCode: number | null, exitSignal: string | null, printed = ''): GameLog => {
     const log = new GameLog();
@@ -417,7 +393,6 @@ export function testACrashWithNoReportIsAnError(): void {
   );
 }
 
-/** The endings a stop never produces: a game that quit by itself, one a signal ended, a played run with no pid, and one nobody saw end. */
 export function testARuntimeCallAfterOurRunEndedSaysSo(): void {
   const base = { pid: 41, throughEditor: false, exitCode: null, exitSignal: null } as const;
   const quit = ourRunEnded({ ...base, exitCode: 3, endedAt: 10_000 }, 15_000);
@@ -443,10 +418,6 @@ export function testARuntimeCallAfterOurRunEndedSaysSo(): void {
   assert.match(unseen, /\(pid 41\) ended, and it is no longer running\./, unseen);
 }
 
-/**
- * A run over with no exit code says why there is none, in terms of the run it was. Every branch is
- * rendered: a spawned run this server started is not "started by another server".
- */
 export function testARunEndedWithoutACodeSaysWhy(): void {
   const other = endedWithoutACode({
     throughEditor: false,
@@ -479,7 +450,6 @@ export function testARunEndedWithoutACodeSaysWhy(): void {
   );
   assert.match(starting, /exit code stays with the editor/, starting);
   assert.match(starting, /editor_output with op "editor"/, starting);
-  // A project without the runtime addon never announces, so that says nothing about when it ended. A game that announced was past starting.
   for (const [announced, couldAnnounce] of [
     [true, true],
     [false, false],
@@ -497,7 +467,6 @@ export function testARunEndedWithoutACodeSaysWhy(): void {
       `announced ${String(announced)}, could announce ${String(couldAnnounce)}: ${said}`,
     );
   }
-  // The answer says an end here in a sentence of its own, so this one only says why there is no code.
   const stoppedHere = endedWithoutACode({
     throughEditor: true,
     announced: false,
@@ -535,12 +504,7 @@ export function testARunEndedWithoutACodeSaysWhy(): void {
   );
 }
 
-/**
- * A runtime that is not listening says whether that is the end of it. A first frame arriving after the
- * wait's budget needs another call, where a project with no addon needs an install.
- */
 export function testANotYetRuntimeIsNotTheSameAsNoRuntime(): void {
-  // A played run has no handle and no exit code here, so its record says "going" for as long as it exists.
   const played: GodotProcess = {
     pid: null,
     log: new GameLog(),
@@ -558,7 +522,6 @@ export function testANotYetRuntimeIsNotTheSameAsNoRuntime(): void {
   assert.equal(runIsUp(played, true), true, 'and so does the editor saying it is');
   assert.equal(runIsUp(played, null), true, 'an editor that will not say leaves the record');
 
-  // Before the editor reports the run playing, "not playing" is a play still on its way, for as long as a play can take to start.
   const unstarted = { ...played, seenPlaying: false };
   assert.equal(runIsUp(unstarted, false), true, 'a play the editor has not started yet is on its way');
   assert.equal(
@@ -572,7 +535,6 @@ export function testANotYetRuntimeIsNotTheSameAsNoRuntime(): void {
     'up to the last moment of it',
   );
 
-  // The game's own number is the only thing that can contradict the editor, which kept reporting a game ended from outside.
   const announced = { ...played, announcedPid: 999_999_999 };
   assert.equal(
     runIsUp(announced, true),
@@ -584,7 +546,6 @@ export function testANotYetRuntimeIsNotTheSameAsNoRuntime(): void {
     false,
     'and an editor that will not say is not the last word either, once the game has announced',
   );
-  // The other side: this process is certainly alive.
   assert.equal(
     runIsUp({ ...played, announcedPid: process.pid }, null),
     true,
@@ -602,7 +563,6 @@ export function testANotYetRuntimeIsNotTheSameAsNoRuntime(): void {
   );
   assert.equal(runIsUp(null, true), false, 'and no run at all is not a run that is up');
 
-  // A stop and a new play in one moment leave the editor saying "playing", and only the play's number tells the runs apart.
   const third = { ...played, play: { play: 3, editorPid: 4242 } };
   assert.equal(runIsUp(third, true, { play: 3, editorPid: 4242 }), true, 'its own play is still going');
   assert.equal(
@@ -666,7 +626,6 @@ export function testANotYetRuntimeIsNotTheSameAsNoRuntime(): void {
   assert.equal(booting['listening'], false);
   assert.equal(booting['mayYetAnnounce'], true, 'a game still running may still announce');
   assert.match(String(booting['note']), /runtimeWaitMs/, 'and the answer names the way to wait longer');
-  // A server for one project refuses before the announce, and a server for none reaches another project's game. Each says its own.
   const unserved = runtimeVerdict(null, {
     addon: true,
     budgetMs: 5_000,
@@ -687,7 +646,6 @@ export function testANotYetRuntimeIsNotTheSameAsNoRuntime(): void {
   );
   assert.doesNotMatch(String(booting['note']), /reaches whichever game/, String(booting['note']));
 
-  // The wait often runs out on the caller's own arguments, such as a game argument that simulates a long stretch before drawing.
   const carrying = runtimeVerdict(null, {
     addon: true,
     budgetMs: 5_000,
@@ -720,7 +678,6 @@ export function testANotYetRuntimeIsNotTheSameAsNoRuntime(): void {
   assert.match(String(over['note']), /editor_output/, 'and the answer says where its output went');
   assert.doesNotMatch(String(over['note']), /Until it does/, 'and is told nothing about waiting for it');
   assert.match(String(over['note']), /^nothing announced itself/, 'a game that ended without its runtime');
-  // A game that quit in the next frame took its announcement with it, so its output says what the wait could not.
   const cameAndWent = runtimeVerdict(null, {
     addon: true,
     budgetMs: 5_000,
@@ -737,7 +694,6 @@ export function testANotYetRuntimeIsNotTheSameAsNoRuntime(): void {
     String(cameAndWent['note']),
   );
   assert.doesNotMatch(String(cameAndWent['note']), /nothing announced/, String(cameAndWent['note']));
-  // While the game runs, a runtime announcing a moment later has not been missed, so the usual answer stands.
   const stillUp = runtimeVerdict(null, {
     addon: true,
     budgetMs: 5_000,
@@ -749,7 +705,6 @@ export function testANotYetRuntimeIsNotTheSameAsNoRuntime(): void {
   });
   assert.equal(stillUp['mayYetAnnounce'], true, String(stillUp['note']));
 
-  // Held at a breakpoint is the one case where waiting is not enough, so it must read as neither of the two above.
   const held = runtimeVerdict(null, {
     addon: true,
     budgetMs: 5_000,
@@ -762,12 +717,7 @@ export function testANotYetRuntimeIsNotTheSameAsNoRuntime(): void {
   assert.match(String(held['note']), /debug_control continue/, 'and the answer says what lets it go');
 }
 
-/**
- * A start says what it left running. The refusal for an unreadable game comes one call too late, once the caller has started a
- * second. The engine is this process, so the case stays out of the CI-only tier.
- */
 export async function testAStartSaysWhatItLeftRunning(): Promise<void> {
-  // Both protocols, since the two refusals are different branches. Neither a game this server cannot read nor one it did not start is replaced.
   for (const protocol of [RUNTIME_PROTOCOL, RUNTIME_PROTOCOL + 1]) {
     await aStartLeaves(protocol);
   }
@@ -801,7 +751,6 @@ async function aStartLeaves(protocol: number): Promise<void> {
     '[gd_scene load_steps=2 format=3]\n\n[ext_resource type="Script" path="res://main.gd" id="1"]\n\n' +
       '[node name="Main" type="Node"]\nscript = ExtResource("1")\n',
   );
-  // This process's pid, so the announcement is of something alive: a dead one is swept and the case would pass for the wrong reason.
   writeFileSync(
     join(announcements, `runtime-${process.pid}.json`),
     JSON.stringify({
@@ -829,7 +778,6 @@ async function aStartLeaves(protocol: number): Promise<void> {
       },
     );
 
-    // The positive first, so the assertions below are about a built answer and not a refusal.
     assert.match(
       answer,
       /"started":\s*true/,
@@ -850,7 +798,6 @@ async function aStartLeaves(protocol: number): Promise<void> {
       new RegExp(`editor_run stop with pid ${process.pid} ends it`),
       `and what the caller can do about it on protocol ${protocol}: ${answer}`,
     );
-    // The started run is named apart from the one left, so a new game reported as stranded fails.
     assert.doesNotMatch(
       answer,
       new RegExp(`"pid":\\s*${process.pid}\\b`),
@@ -861,10 +808,6 @@ async function aStartLeaves(protocol: number): Promise<void> {
   }
 }
 
-/**
- * A refusal about a run this server cannot reach does not deny the runtime it can see, nor advise
- * `editor_run start`, which replaces a game the editor is playing. The runtime is forged with this process's pid, since a dead pid is swept.
- */
 export async function testARefusalDoesNotDenyTheRuntimeItCanSee(): Promise<void> {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-adopted-'));
   const runtimeDir = mkdtempSync(join(tmpdir(), 'gdharness-adopted-rt-'));
@@ -905,7 +848,6 @@ export async function testARefusalDoesNotDenyTheRuntimeItCanSee(): Promise<void>
     assert.match(said, /A game is running/, `the runtime it can see is not denied: ${said}`);
     assert.match(said, new RegExp(String(process.pid)), `and is named by its pid: ${said}`);
     assert.match(said, /runtime_\*/, `with the tools that do reach it: ${said}`);
-    // A start here is spawned and a second process, so the announced game keeps running.
     assert.match(said, /leaves this game running as well/, `and what a start would leave: ${said}`);
     assert.doesNotMatch(
       said,
@@ -913,10 +855,8 @@ export async function testARefusalDoesNotDenyTheRuntimeItCanSee(): Promise<void>
       `not the sentence for a game the editor is holding: ${said}`,
     );
 
-    // The advice that ends the run is gone. Paired with the matches above, since an unrendered refusal would satisfy this alone.
     assert.doesNotMatch(said, /Start one with editor_run/, `the advice that would end it is gone: ${said}`);
 
-    // A runtime for somebody else's project is not this server's to report on either, since adopting whatever a shared runtime directory holds ended another project's bench.
     const neighbour = mkdtempSync(join(tmpdir(), 'gdharness-neighbour-'));
     try {
       writeFileSync(
@@ -949,7 +889,6 @@ export async function testARefusalDoesNotDenyTheRuntimeItCanSee(): Promise<void>
       sweep(neighbour);
     }
 
-    // The same game announcing a protocol this server cannot read, as an upgrade window looks from here. The sweep drops these, so the refusal could not see it. The arm renders only when the two halves disagree.
     for (const protocol of [RUNTIME_PROTOCOL + 1, RUNTIME_PROTOCOL - 1]) {
       writeFileSync(
         join(announcements, `runtime-${process.pid}.json`),
@@ -975,7 +914,6 @@ export async function testARefusalDoesNotDenyTheRuntimeItCanSee(): Promise<void>
         protocol > RUNTIME_PROTOCOL ? /this server is the older half/ : /the addon is the older half/,
         `and which half is behind: ${far}`,
       );
-      // A start here is a separate process, unlike the branch above where the editor's play is replaced.
       assert.match(
         far,
         /separate process rather than a replacement/,
@@ -992,7 +930,6 @@ export async function testARefusalDoesNotDenyTheRuntimeItCanSee(): Promise<void>
         `the advice that would end it is gone here too: ${far}`,
       );
 
-      // The first call an agent makes says the same, from the answer rather than the sweep: `runtime_*` and `editor_status` once disagreed.
       const status = parseTextContent(
         await server.request('tools/call', { name: 'editor_status', arguments: {} }),
       );
@@ -1005,7 +942,6 @@ export async function testARefusalDoesNotDenyTheRuntimeItCanSee(): Promise<void>
         protocol > RUNTIME_PROTOCOL ? 'server' : 'addon',
         'and which half is behind',
       );
-      // Beside it, not instead: a game this server cannot speak to is not a runtime it can reach.
       assert.deepEqual(get(status, 'game', 'runtimes'), [], 'and is not counted among the ones it can reach');
       assert.equal(get(status, 'game', 'runtimeConnected'), false, 'nor reported as connected');
     }
@@ -1016,10 +952,6 @@ export async function testARefusalDoesNotDenyTheRuntimeItCanSee(): Promise<void>
   }
 }
 
-/**
- * A game running another runtime addon than this server's is named, with the fix its project needs. Every branch is rendered, since
- * a wrong remedy sends the reader to a restart that loads the same code. The runtime addon has its own digest, apart from the editor's.
- */
 export function testAGameOnAnotherRuntimeAddonSaysSo(): void {
   const shipped = shippedRuntimeDigest();
   assert.match(shipped, /^[0-9a-f]{64}$/, 'the shipped runtime addon has a digest');

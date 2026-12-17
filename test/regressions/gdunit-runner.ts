@@ -43,10 +43,6 @@ import { delay } from '../support/regression/waiting.js';
 import { ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * Records the scripts under [param paths] as found loading, so project_test goes on to the run, as it
- * does when its check of them cannot answer. The cases that call this judge the run's own reading.
- */
 async function withTheLoadCheckSkipped(projectDir: string, paths: readonly string[]): Promise<void> {
   const listed = scriptsToDiagnose(projectDir, [...paths]);
   assert.ok(listed.ok && listed.value !== null, 'the scripts under the paths are listed');
@@ -58,14 +54,7 @@ async function withTheLoadCheckSkipped(projectDir: string, paths: readonly strin
   }));
 }
 
-/**
- * project_test against a real gdUnit4: a suite with a pass, a failure and a skip, read back as
- * cases rather than a console. The failing case has to be named with what the assertion said,
- * a project without the runner has to be refused, and nothing of the run may be left behind.
- */
 export async function testGdUnitRunner(): Promise<void> {
-  // The trimmed backtrace's last line, rendered for one frame and for several, since a real run
-  // below leaves the runner's usual twenty and never one.
   const pushed = (detail: string[]): LogEntry => ({
     index: 0,
     severity: 'error',
@@ -94,8 +83,6 @@ export async function testGdUnitRunner(): Promise<void> {
     'a backtrace with no runner in it is left whole',
   );
 
-  // The rebuild's answer as a test run gives it, on the branches a first run does not reach: a
-  // changed list, addons with nothing but their own classes, and a rebuild naming no addon at all.
   const listed = new Map([
     ['Ledger', 'res://scripts/ledger.gd'],
     ['GdUnitRunner', 'res://addons/gdUnit4/src/runner.gd'],
@@ -126,8 +113,6 @@ export async function testGdUnitRunner(): Promise<void> {
     'a rebuild naming no addon is left as it was',
   );
 
-  // The sentence for a run stopped at discovery, on the branches the real run below does not
-  // reach: one script with one error, and one script holding two.
   const fault = (line: number, message: string): { path: string; line: number; message: string } => ({
     path: 'res://test/a_test.gd',
     line,
@@ -152,7 +137,6 @@ export async function testGdUnitRunner(): Promise<void> {
     'each script ends its own sentence, whether or not gdUnit4 gave it a period',
   );
 
-  // One unused parameter with warnings treated as errors, and four scripts that failed only for depending on it.
   const dependedOn = (path: string): { path: string; line: null; message: string } => ({
     path,
     line: null,
@@ -183,7 +167,6 @@ export async function testGdUnitRunner(): Promise<void> {
     /could not load one script .*\. res:\/\/core\/run\.gd depends on a script that did not compile, and gdUnit4 named none with an error of its own: script_diagnostics on one of them finds it\.$/,
     'with no cause among them, the sentence says where to look rather than naming nothing',
   );
-  // Each error of a script's own in full, and the scripts that failed only through a dependency by path, once each.
   const prize = {
     path: 'res://core/prize.gd',
     line: 90,
@@ -218,7 +201,6 @@ export async function testGdUnitRunner(): Promise<void> {
     'a script with an error of its own is not also listed as failing through a dependency',
   );
 
-  // A parse error in a class_name script reaches the run as every script using the class failing to resolve it, and gdUnit4 never names the script declaring it. The engine's check is handed in.
   const unresolved = (path: string, line: number, name: string): ScriptError => ({
     path,
     line,
@@ -339,7 +321,6 @@ export async function testGdUnitRunner(): Promise<void> {
     'a declaring script the check found nothing in is named as the place to look, without an error put to it',
   );
 
-  // The errors a script has only because a class did not resolve: the engine reads the class as Variant, so members used on it are not present on the inferred type.
   const variant = (path: string, line: number, member: string): ScriptError => ({
     path,
     line,
@@ -404,8 +385,6 @@ export async function testGdUnitRunner(): Promise<void> {
     'two classes failing on each other end the walk',
   );
   assert.deepEqual(checked, ['res://core/pattern.gd', 'res://core/base.gd']);
-  // Each check is an engine start, so a run that failed on many broken classes at once is not
-  // made to wait on one for each of them.
   checked.length = 0;
   const many = Array.from({ length: 9 }, (_, at) => `Broken${at}`);
   await originsOf(
@@ -415,7 +394,6 @@ export async function testGdUnitRunner(): Promise<void> {
   );
   assert.equal(checked.length, 8);
 
-  // The entries beside a run stopped at discovery hold what scriptErrors does not. The engine and gdUnit4 each print every error again, and each dependent adds a load failure.
   const logged = (
     line: string,
     detail: string[] = [],
@@ -473,8 +451,6 @@ export async function testGdUnitRunner(): Promise<void> {
     'a run with no script errors keeps every entry',
   );
 
-  // The paths a run is given, which the engine half below runs: one or a list, each held inside
-  // the project, overlaps dropped, and anything that is not a path refused by where it sits.
   const inProject = mkdtempSync(join(tmpdir(), 'gdharness-test-paths-'));
   try {
     assert.deepEqual(
@@ -567,8 +543,6 @@ export async function testGdUnitRunner(): Promise<void> {
         '',
       ].join('\n'),
     );
-    // A suite whose failures are only failures, which gdUnit4 summarises as PASSED while counting
-    // them (measured on 4.7.2, gdUnit4 v6.2.1, exit code 100). The verdict comes from the report's statuses and the exit code, never that word.
     writeFileSync(
       join(projectDir, 'test', 'summary_lies_test.gd'),
       [
@@ -597,8 +571,6 @@ export async function testGdUnitRunner(): Promise<void> {
 
         cpSync(gdunit, join(projectDir, 'addons', 'gdUnit4'), { recursive: true });
 
-        // A report from another run of this project, numbered above anything this run writes, since the
-        // reading takes the highest it finds. The counts below show this one was not read instead.
         const elsewhere = join(projectDir, '.godot', 'gdharness-reports', 'report_999');
         mkdirSync(elsewhere, { recursive: true });
         writeFileSync(
@@ -623,7 +595,6 @@ export async function testGdUnitRunner(): Promise<void> {
           },
           { tests: 7, failures: 3, errors: 0, skipped: 1 },
         );
-        // The first run after gdUnit4 was copied in: the rebuild added every class gdUnit4 declares, its runner among them.
         const inGdUnit = [...declaredClasses(projectDir).values()].filter((path) =>
           path.startsWith('res://addons/gdUnit4/'),
         ).length;
@@ -639,14 +610,12 @@ export async function testGdUnitRunner(): Promise<void> {
           existsSync(join(elsewhere, 'results.xml')),
           "and should leave the other run's report where it found it",
         );
-        // Whether the run's saves were moved is said only where they were not, from the same function the engine probe holds its expectation against.
         assert.equal(
           get(run, 'savesNote'),
           savesStayPut() ? SAVES_NOT_MOVED_NOTE : undefined,
           `${process.platform}: the answer says whether its saves were moved: ${text(get(run, 'savesNote'))}`,
         );
 
-        // By name, since which of the two failing suites gdUnit4 runs first is not this fixture's concern.
         const failed = asArray(get(run, 'failed')).find(
           (entry) => get(entry, 'name') === 'test_two_and_two_is_not_five',
         );
@@ -654,22 +623,17 @@ export async function testGdUnitRunner(): Promise<void> {
         assert.equal(get(failed, 'path'), 'res://test/sums_test.gd');
         assert.match(text(get(failed, 'message')), /sums_test\.gd:9/);
         assert.match(text(get(failed, 'detail')), /Expecting:\s+5\s+but was\s+4/);
-        // The suite whose own summary line calls itself passed is reported failed, because the
-        // verdict is read from the statuses rather than from that word.
         assert.ok(
           asArray(get(run, 'failed')).some(
             (entry) => get(entry, 'path') === 'res://test/summary_lies_test.gd',
           ),
           JSON.stringify(get(run, 'failed'), null, 2),
         );
-        // The suite that passed everything is counted, not listed: a tier of them is otherwise
-        // most of the answer.
         const named = asArray(get(run, 'suites'))
           .map((suite) => text(get(suite, 'name')))
           .toSorted();
         assert.deepEqual(named, ['summary_lies_test', 'sums_test'], JSON.stringify(named));
         assert.equal(get(run, 'suitesPassed'), 1);
-        // And an engine message keeps the frames above gdUnit4 and says how many it left inside.
         const said = asArray(get(run, 'engineEntries')).find((entry) =>
           text(get(entry, 'text')).includes('the game minded about something'),
         );
@@ -685,13 +649,11 @@ export async function testGdUnitRunner(): Promise<void> {
           frames.join('\n'),
         );
         assert.match(frames.at(-1) ?? '', /^\[and \d+ frames inside addons\/gdUnit4\/\]$/);
-        // This run's report is cleaned up and the other run's stays, asserted as the whole listing.
         assert.deepEqual(
           readdirSync(join(projectDir, '.godot', 'gdharness-reports')),
           ['report_999'],
           'the report this run wrote is cleaned up, and nothing else is',
         );
-        // With the other run's report gone, the next run takes the shared directory down too: a tested project is left as found.
         rmSync(elsewhere, { recursive: true, force: true });
 
         const only: unknown = JSON.parse(
@@ -701,11 +663,9 @@ export async function testGdUnitRunner(): Promise<void> {
               projectPath: projectDir,
               ignore: [
                 'sums_test:test_two_and_two_is_not_five',
-                // Its error is declared nowhere, which fails a run as the gate fails it.
                 'sums_test:test_the_game_said_something',
                 'summary_lies_test:test_the_summary_says_passed',
                 'summary_lies_test:test_and_says_it_again',
-                // A case skipped with do_skip fails a run that does not ignore it.
                 'sums_test:test_skipped_for_now',
               ],
             },
@@ -725,10 +685,7 @@ export async function testGdUnitRunner(): Promise<void> {
           'and so does the user data directory each run was given',
         );
 
-        /** Nothing ran, two ways, and a run that stopped early. */
         const nothingRanAndStoppedEarly = async (): Promise<void> => {
-          // Nothing ran, two ways. An ignored run writes no report (pinned gdUnit4, 4.7.2), so it reaches the no-report answer.
-          // A report of no cases is refused as passed by the same rule. A suite with no cases named on its own is refused before an engine starts.
           writeFileSync(join(projectDir, 'test', 'hollow_test.gd'), 'extends GdUnitTestSuite\n');
           const ignored = await call(
             'project_test',
@@ -758,7 +715,6 @@ export async function testGdUnitRunner(): Promise<void> {
             join(projectDir, 'test', 'crashing_test.gd'),
             'extends GdUnitTestSuite\n\n\nfunc test_crashes() -> void:\n\tvar nothing: Node = null\n\tprint(nothing.get_name())\n\tassert_int(1).is_equal(1)\n',
           );
-          // A before() that failed is counted on the suite and on no case, and a runtime error inside a case is that case's error.
           const asked = async (suite: string): Promise<unknown> => {
             const answer = JSON.parse(
               await call(
@@ -789,7 +745,6 @@ export async function testGdUnitRunner(): Promise<void> {
             ],
             JSON.stringify(hooked, null, 2),
           );
-          // A case failing two assertions in a suite with no hooks: gdUnit4 counts each on the suite, which is not a failed before().
           writeFileSync(
             join(projectDir, 'test', 'twice_test.gd'),
             'extends GdUnitTestSuite\n\n\nfunc test_two_assertions_fail() -> void:\n\tassert_bool(false).is_true()\n\tassert_bool(false).is_true()\n',
@@ -805,7 +760,6 @@ export async function testGdUnitRunner(): Promise<void> {
             ['FAILED: res://test/twice_test.gd:5', 'FAILED: res://test/twice_test.gd:6'],
             `and both its failed assertions are named: ${JSON.stringify(get(twice, 'failed'), null, 2)}`,
           );
-          // A case that fails an assertion and then hits a runtime error: gdUnit4 writes the error ahead of the failure.
           writeFileSync(
             join(projectDir, 'test', 'then_errors_test.gd'),
             'extends GdUnitTestSuite\n\n\nfunc test_fails_then_errors() -> void:\n\tassert_int(1).is_equal(2)\n\tvar empty: Dictionary[String, int] = {}\n\tprint(empty["missing"])\n',
@@ -834,7 +788,6 @@ export async function testGdUnitRunner(): Promise<void> {
             ],
             `the failed assertion is named and counted beside the error after it: ${JSON.stringify(thenErrors, null, 2)}`,
           );
-          // The same failing suite run again and again: the answer is this run's alone and the same each time.
           writeFileSync(
             join(projectDir, 'test', 'thrice_test.gd'),
             'extends GdUnitTestSuite\n\n\nfunc test_three_assertions_fail() -> void:\n\tassert_bool(false).is_true()\n\tassert_bool(false).is_true()\n\tassert_bool(false).is_true()\n',
@@ -860,7 +813,6 @@ export async function testGdUnitRunner(): Promise<void> {
             Array.from({ length: 4 }, () => [1, undefined, undefined]),
             `one case failing three times is one failure and no hook, on every run: ${JSON.stringify(runs)}`,
           );
-          // Orphans left early in a run that prints a great deal after must be counted past the newest two hundred lines.
           mkdirSync(join(projectDir, 'test', 'long'));
           writeFileSync(
             join(projectDir, 'test', 'long', 'a_leaves_test.gd'),
@@ -878,14 +830,12 @@ export async function testGdUnitRunner(): Promise<void> {
             ),
           ) as unknown;
           rmSync(join(projectDir, 'test', 'long'), { recursive: true, force: true });
-          // Three hundred lines printed and printed not asked for: none of them comes back.
           assert.equal(get(long, 'printed'), undefined, 'a run says nothing of what it printed unless asked');
           assert.deepEqual(
             asArray(get(long, 'warnings') ?? []).map((warning) => get(warning, 'path')),
             ['res://test/long/a_leaves_test.gd'],
             JSON.stringify(long, null, 2),
           );
-          // gdUnit4's orphans are the nodes outside the tree. The case that left them is named however much printed after.
           assert.match(
             text(get(long, 'warnings', 0, 'message')),
             /^res:\/\/test\/long\/a_leaves_test\.gd > test_leaves_a_node left 2 nodes neither freed nor in the tree, which gdUnit4 counts as orphans: Node, Node\. Free each one, or make it with auto_free\(\)/,
@@ -899,13 +849,9 @@ export async function testGdUnitRunner(): Promise<void> {
             JSON.stringify(crashed, null, 2),
           );
         };
-        /** The first failing case ends a suite unless told otherwise, a path with nothing at it, and a named set of suites. */
         const pathsAndNamedSets = async (): Promise<void> => {
-          // Nothing stopped early in the runs above, so the field is left out, which gives its presence below meaning.
           assert.equal(get(run, 'notRun'), undefined, JSON.stringify(run, null, 2));
 
-          // gdUnit4 stops a suite at its first failing case unless told not to, and gdharness tells it not to unless `failFast`
-          // says otherwise. The counts are then of what ran, not the suite's own `tests` attribute.
           const stopped: unknown = JSON.parse(
             await call(
               'project_test',
@@ -914,7 +860,6 @@ export async function testGdUnitRunner(): Promise<void> {
             ),
           );
           assert.equal(get(stopped, 'passed'), false, JSON.stringify(stopped, null, 2));
-          // Read before it is a number, so a missing field fails saying that.
           const left = get(stopped, 'notRun');
           assert.ok(
             typeof left === 'number' && left > 0,
@@ -926,9 +871,7 @@ export async function testGdUnitRunner(): Promise<void> {
             `and runs fewer than the whole set: ${JSON.stringify(stopped, null, 2)}`,
           );
           assert.match(text(get(stopped, 'note')), /never ran/, text(get(stopped, 'note')));
-          // The cases a failure stopped are counted under notRun, not as cases gdUnit4 left out of a passing suite.
           assert.equal(get(stopped, 'testsNotRun'), undefined, JSON.stringify(stopped, null, 2));
-          // Every suite's own numbers count what ran, so the totals and the suites agree.
           for (const suite of asArray(get(stopped, 'suites'))) {
             const ran = asNumber(get(suite, 'tests'));
             const missed = get(suite, 'notRun') === undefined ? 0 : asNumber(get(suite, 'notRun'));
@@ -947,7 +890,6 @@ export async function testGdUnitRunner(): Promise<void> {
             'the total left behind is the sum of what each suite left',
           );
 
-          // A path with nothing at it: gdUnit4 finds nothing and exits 0, so a verdict read off the exit code would call it a pass.
           const nowhere = await call(
             'project_test',
             { projectPath: projectDir, path: 'res://tests' },
@@ -962,7 +904,6 @@ export async function testGdUnitRunner(): Promise<void> {
           assert.equal(get(empty, 'verdict'), 'nothing at res://tests', nowhere);
           assert.equal(get(empty, 'tests'), 0, nowhere);
 
-          // A named set of suites in one run: two of the three as a list, each failure on its own suite, the third not run.
           const set: unknown = JSON.parse(
             await call(
               'project_test',
@@ -980,8 +921,6 @@ export async function testGdUnitRunner(): Promise<void> {
             { tests: 3, failures: 2, suitesPassed: 1, failedIn: ['res://test/summary_lies_test.gd'] },
             JSON.stringify(set, null, 2),
           );
-          // A suite named twice, and inside a directory also named, runs once: the whole directory's
-          // count, as the first run here had it.
           const overlapping: unknown = JSON.parse(
             await call(
               'project_test',
@@ -990,7 +929,6 @@ export async function testGdUnitRunner(): Promise<void> {
             ),
           );
           assert.equal(get(overlapping, 'tests'), get(run, 'tests'), JSON.stringify(overlapping, null, 2));
-          // Entries not there among one that is: the one runs, the others are named, and fewer paths than asked for is not a pass.
           const partly: unknown = JSON.parse(
             await call(
               'project_test',
@@ -1020,7 +958,6 @@ export async function testGdUnitRunner(): Promise<void> {
             /^Nothing at res:\/\/test\/gone_test\.gd and res:\/\/gone, so they were left out and only res:\/\/test\/quiet_test\.gd ran/,
             JSON.stringify(partly, null, 2),
           );
-          // Every entry not there: nothing to run, refused before anything runs, and each named.
           const none = await call(
             'project_test',
             { projectPath: projectDir, path: ['test/gone_test.gd', 'gone'] },
@@ -1038,9 +975,7 @@ export async function testGdUnitRunner(): Promise<void> {
             `refused before the class list was rebuilt for a run: ${none}`,
           );
         };
-        /** A passing suite's numbers, which come back through printed. */
         const aPassingSuitesPrintedLines = async (): Promise<void> => {
-          // A probe measuring something has no need to fail an assertion for its numbers.
           mkdirSync(join(projectDir, 'probe'));
           writeFileSync(
             join(projectDir, 'probe', 'probe_test.gd'),
@@ -1069,9 +1004,7 @@ export async function testGdUnitRunner(): Promise<void> {
             'a passing run answers with the lines holding the marker, case aside, and no others',
           );
         };
-        /** Directories where suites do not load, and scripts with errors of their own. */
         const suitesThatDoNotLoad = async (): Promise<void> => {
-          // A directory where two suites do not load and one does: gdUnit4 stops at discovery and runs none of them.
           mkdirSync(join(projectDir, 'broken', 'deeper'), { recursive: true });
           writeFileSync(
             join(projectDir, 'broken', 'good_test.gd'),
@@ -1124,7 +1057,6 @@ export async function testGdUnitRunner(): Promise<void> {
             ),
             ['res://broken/deeper/missing_base_test.gd:1', 'res://broken/parse_test.gd:5'],
           );
-          // The entries beside them hold what the run printed apart from those errors.
           const brokenEntries = asArray(get(brokenAnswer, 'entries')).map((entry) =>
             text(get(entry, 'text')),
           );
@@ -1146,14 +1078,11 @@ export async function testGdUnitRunner(): Promise<void> {
             undefined,
             'and none failed only through another',
           );
-          // A run stopped before any suite still rebuilt the class list, which a caller reads when a class did not resolve.
           assert.ok(
             Number(get(brokenAnswer, 'classes', 'classes')) > 0,
             `classes holds the rebuild: ${broken}`,
           );
 
-          // A script with an error of its own and a suite failing only for depending on it, here an unused parameter with
-          // that warning raised to an error. A script that does not parse gives "Could not resolve class" per suite instead.
           const settingsBefore = readFileSync(join(projectDir, 'project.godot'), 'utf8');
           writeFileSync(
             join(projectDir, 'project.godot'),
@@ -1212,8 +1141,6 @@ export async function testGdUnitRunner(): Promise<void> {
           rmSync(join(projectDir, 'leaning'), { recursive: true, force: true });
           writeFileSync(join(projectDir, 'project.godot'), settingsBefore);
 
-          // A colon missing from a static function in a class_name script: every script using the class fails to resolve it and the engine
-          // prints nothing naming it, so its path and line come from the engine's check, on the line after the colon.
           mkdirSync(join(projectDir, 'pattern'));
           writeFileSync(
             join(projectDir, 'pattern', 'pattern.gd'),
@@ -1248,7 +1175,6 @@ export async function testGdUnitRunner(): Promise<void> {
               '',
             ].join('\n'),
           );
-          // With unsafe access raised to an error, the class read as Variant gives this script errors that come only from the fault.
           writeFileSync(
             join(projectDir, 'project.godot'),
             `${settingsBefore}\n[debug]\n\ngdscript/warnings/unsafe_method_access=2\n`,
@@ -1287,7 +1213,6 @@ export async function testGdUnitRunner(): Promise<void> {
             /^No tests ran: 3 scripts did not compile, and gdUnit4 runs no suite at all when one fails to load\. It could not load 2 of them while looking for suites, and the one it did not name comes first\. res:\/\/pattern\/pattern\.gd:10 Parse Error: Unexpected "Indent" in class body\. gdUnit4 did not name this script, which declares RegressionPattern\. The engine's own check of it found the error\. res:\/\/pattern\/hearing\.gd:6 could not resolve RegressionPattern because of it\. One more failed only because a script it depends on did: res:\/\/pattern\/hearing_test\.gd\. [\s\S]* more errors come only from a class that did not resolve, which the engine reads as Variant, and are under followFromUnresolved\.$/,
             pattern,
           );
-          // One number for one run, in the head and in the verdict beside it.
           assert.equal(get(patternAnswer, 'verdict'), 'script errors in 3 scripts, so no suite ran', pattern);
           const followed = asArray(get(patternAnswer, 'followFromUnresolved'));
           assert.ok(followed.length >= 2, pattern);
@@ -1310,7 +1235,6 @@ export async function testGdUnitRunner(): Promise<void> {
             [],
             pattern,
           );
-          // What the run printed, without the errors listed above it a second and third time.
           const patternEntries = asArray(get(patternAnswer, 'entries')).map((entry) =>
             text(get(entry, 'text')),
           );
@@ -1342,10 +1266,6 @@ export async function testGdUnitRunner(): Promise<void> {
   }
 }
 
-/**
- * Suites named in another case are one suite where the file system ignores case, and two where it
- * does not. A null entry is called null, not an object.
- */
 export function testTestPathsMatchTheFileSystemsCase(): void {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-test-paths-case-'));
   const ignoresCase = process.platform === 'win32' || process.platform === 'darwin';
@@ -1385,10 +1305,6 @@ export function testTestPathsMatchTheFileSystemsCase(): void {
   }
 }
 
-/**
- * A test run says how far it has got, and keeps what it finished when cut off. A client asking for progress is told per
- * suite and at least once a heartbeat, one that did not ask is told nothing, and a cancelled run's results wait for the next run.
- */
 export async function testATestRunSaysHowFarItHasGot(): Promise<void> {
   assert.equal(finishedBeforeTheEnd(0, 0, null), '');
   assert.equal(
@@ -1434,7 +1350,6 @@ export async function testATestRunSaysHowFarItHasGot(): Promise<void> {
     alone.content.map((part) => part.text),
     [cutTestRunNote(cut), answerJson({ passed: true, previousRunCut: cut })],
   );
-  // Scripts a run covered that have no .uid sidecar yet: a suite named, anything in a directory named, and nothing merely sharing a prefix.
   assert.deepEqual(
     withoutUidUnder(
       [
@@ -1533,7 +1448,6 @@ export async function testATestRunSaysHowFarItHasGot(): Promise<void> {
         ].join('\n'),
       );
     };
-    // b's two seconds give the progress ticker a finished suite to report. a's guard nothing.
     suite('a', 0.1, true);
     suite('b', 2, false);
     suite('c', 120, true);
@@ -1542,7 +1456,6 @@ export async function testATestRunSaysHowFarItHasGot(): Promise<void> {
     const c = 'res://test/c_test.gd';
     await server.initialize('regression-test');
 
-    // Asked for: told as each suite finishes, with a number that only goes up.
     const asked = await server.request(
       'tools/call',
       {
@@ -1565,7 +1478,6 @@ export async function testATestRunSaysHowFarItHasGot(): Promise<void> {
       told.some((each) => /^(One suite has|2 suites have) finished/.test(each.message)),
       `a finished suite is counted: ${JSON.stringify(told)}`,
     );
-    // Its own timeout: the answer says what finished and what was running. With no progress token, nothing is told.
     const before = server.notifications.length;
     const timed = answerOf(
       await server.request(
@@ -1621,7 +1533,7 @@ async function aRunCutOffByItsClientKeepsWhatItFinished(fixture: TestRunProgress
       ENGINE_CALL_TIMEOUT_MS * 4,
     )
     .catch(() => {
-      // A cancelled call is not answered. The next call is where its leftovers come back.
+      // Cancelled, not answered
     });
   const inTheLongOne = (each: { message: string }): boolean =>
     each.message.startsWith('2 suites have finished, 1 with failures, running res://test/c_test.gd');
@@ -1665,7 +1577,6 @@ async function aRunCutOffByItsClientKeepsWhatItFinished(fixture: TestRunProgress
     next.note,
     /The test run before this one in this project, of res:\/\/test\/a_test\.gd, res:\/\/test\/b_test\.gd, res:\/\/test\/c_test\.gd, was cut off by its client at \S+ after 2 suites had finished, 1 of them with failures, while res:\/\/test\/c_test\.gd was running\. What it finished is under previousRunCut\.$/,
   );
-  // A suite written since the last import has no .uid sidecar, which a gate tracking them fails on.
   rmSync(join(projectDir, 'test', 'a_test.gd.uid'), { force: true });
   const after = answerOf(
     await server.request(
@@ -1676,7 +1587,6 @@ async function aRunCutOffByItsClientKeepsWhatItFinished(fixture: TestRunProgress
   );
   assert.equal(get(after.json, 'verdict'), 'passed', after.note);
   assert.equal(get(after.json, 'previousRunCut'), undefined, 'handed back once');
-  // Nothing was behind, so nothing was imported.
   assert.equal(get(after.json, 'importedFirst'), undefined, after.note);
   assert.deepEqual(get(after.json, 'uidsMissing'), [a], after.note);
   writeFileSync(join(projectDir, 'test', 'a_test.gd.uid'), 'uid://b1gdharnesstest\n');
