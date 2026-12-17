@@ -11,7 +11,6 @@ import { asArray, asNumber, asObject, asString } from '../support/json.js';
 import { resolveGodotPath } from '../support/regression/scene-projects.js';
 import { sweep } from '../support/sweep.js';
 
-/** What an operation's answer leaves out: the stretches between an aside mark and the resumed mark. */
 export function testAsidesAreLeftOutOfAnOperationsEntries(): void {
   const entry = (index: number, printed: string, source: LogEntry['source'] = 'stderr'): LogEntry => ({
     index,
@@ -51,7 +50,6 @@ export function testAsidesAreLeftOutOfAnOperationsEntries(): void {
   assert.deepEqual(texts(withoutAsides([])), []);
 }
 
-/** A script fault is quoted by its own `at:` line, though its message runs over several lines. */
 export function testAScriptFaultQuotesItsAtLine(): void {
   const script = 'C:/pkg/godot/operations/godot_operations.gd';
   const at = 'run (C:/pkg/godot/operations/plugins.gd:3)';
@@ -66,7 +64,6 @@ export function testAScriptFaultQuotesItsAtLine(): void {
   assert.equal(scriptFault(warning.all, script), undefined, 'and a warning is no fault');
 }
 
-/** An operation's answer file is read to an object, or refused with what is wrong with it. */
 export function testAnOperationsAnswerFileIsReadOrRefusedWithItsReason(): void {
   const folder = mkdtempSync(join(tmpdir(), 'gdharness-answer-'));
   try {
@@ -88,11 +85,6 @@ export function testAnOperationsAnswerFileIsReadOrRefusedWithItsReason(): void {
   }
 }
 
-/**
- * Runs [param probe], a GDScript `extends SceneTree` body, in a headless engine on a project holding
- * a copy of the operations and [param files]. The probe prints one line, `@@` and a JSON object,
- * and the answer is that object with the lines the engine put on stderr.
- */
 async function runReadingProbe(
   godotPath: string,
   files: Readonly<Record<string, string>>,
@@ -121,11 +113,6 @@ async function runReadingProbe(
   }
 }
 
-/**
- * The reading helpers every refusal and parameter read goes through: `nearest` names up to twelve
- * of the equally near, `offered` with no names says so, and the converters answer their fallback
- * for non-numbers and numbers past 64 bits. `json_or_null` prints nothing for text that is no JSON.
- */
 export async function testTheReadingHelpersAnswerWhatTheyAreAsked(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -219,7 +206,6 @@ func _init() -> void:
     const [written, held, short] = asArray(entry, 'a sweep entry');
     return [asString(written), asNumber(held), asNumber(short)] as const;
   });
-  // Every answer is judged before any is reported, so one run names each answer that is wrong.
   const expected: Record<string, unknown> = {
     none: [],
     one: ['Player'],
@@ -277,11 +263,6 @@ func _init() -> void:
   assert.deepEqual(wrong, [], 'every answer is the one the helper owes');
 }
 
-/**
- * A read of a node by its path with no editor resolves the paths the engine's get_node resolves: a
- * unique name with a percent sign, a trailing or doubled slash, a step back, and a path from
- * /root. A path that leads nowhere is still refused with where it leaves the scene.
- */
 export async function testTheHeadlessNodePathReaderResolvesWhatTheEngineResolves(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -323,7 +304,6 @@ func _init() -> void:
   const { answer } = await runReadingProbe(godotPath, files, probe);
   const at = (key: string): unknown => answer[key];
   const players = 'The scene\'s AnimationPlayers are at "Body/Player", "Body/Uniq", "Inst/Deep".';
-  // Every path is judged before any is reported, so one run names each path that is wrong.
   const expected: Record<string, string> = {
     'Body/Player': 'ok Player',
     'Body/Player/': 'ok Player',
@@ -345,9 +325,6 @@ func _init() -> void:
   assert.deepEqual(wrong, [], 'every path is read as the engine reads it, or refused with where it leaves');
 }
 
-/**
- * The file an operation answers in keeps a float as it was, whether tiny, huge or fractional.
- */
 export async function testTheAnswerFileKeepsAFloatAsItWas(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -382,8 +359,6 @@ export async function testTheAnswerFileKeepsAFloatAsItWas(): Promise<void> {
     );
     assert.ok(outcome.ok, JSON.stringify(outcome));
     const read = asObject(outcome.payload['properties'], 'the properties');
-    // The engine reads 1e-37 from the file a step below the nearest double, so the tiny one is
-    // compared by ratio.
     assert.ok(
       Math.abs(Number(read['tiny']) / 1e-37 - 1) < 1e-12,
       `a tiny float is not written as zero: ${JSON.stringify(outcome.payload)}`,

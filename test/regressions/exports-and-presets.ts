@@ -29,12 +29,6 @@ import { writeTree } from '../support/regression/scene-trees.js';
 import { reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * A release export leaves gdharness out: the runtime's autoload entry, its loader and the addons.
- * A debug export keeps them all, and `project.godot` is left as it was. It makes a pack only, so no
- * template is used, but a debug export checks one exists, so the fixture's data folder holds empty ones
- * in the folder named for the engine's version and status, as `4.8.stable`.
- */
 export function testAReleaseExportLeavesGdharnessOut(): void {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -136,8 +130,6 @@ export function testAReleaseExportLeavesGdharnessOut(): void {
       assert.ok(line !== undefined, `what the ${kind} pack holds, said: ${ran}`);
       return JSON.parse(line);
     };
-    // The test helpers' addon shipped in every player's build, since only the other three were left
-    // out.
     assert.deepEqual(
       found('release', '--export-pack'),
       {
@@ -151,7 +143,6 @@ export function testAReleaseExportLeavesGdharnessOut(): void {
       },
       "a release pack without gdharness's entry, loader or addons, and with the game's own",
     );
-    // The project's class list still names the test helpers' classes, which the pack does not hold.
     const released = runs['release'] ?? '';
     assert.doesNotMatch(released, /gdharness_tests|Gdh[A-Z]/, released);
     assert.deepEqual(
@@ -199,7 +190,6 @@ export function testAnExportIsJudgedByTheFileItWrote(): void {
   );
   assert.equal(get(parseTextContent({ result: exportAnswer(clean(), asked, 1000, 2000) }), 'exported'), true);
   assert.equal(get(parseTextContent({ result: exportAnswer(clean(), asked, null, 5) }), 'exported'), true);
-  // Exported says the file was written, and only its size says whether a filter left it near empty.
   assert.deepEqual(
     [
       get(parseTextContent({ result: exportAnswer(clean(), asked, 1000, 2000, [], null, 4096) }), 'bytes'),
@@ -212,7 +202,6 @@ export function testAnExportIsJudgedByTheFileItWrote(): void {
     [true, "Export with preset 'Linux' did not produce builds/game.x86_64."],
     'and with no file at all there is nothing from before to mention',
   );
-  // A file this run did write is named as written, with what kept it from counting.
   const errored = (): EngineRun => {
     const log = new GameLog();
     log.append('stderr', 'ERROR: Sentry requires the minimum macOS version to be 12.0 or higher.\n');
@@ -246,8 +235,6 @@ export function testAnExportIsJudgedByTheFileItWrote(): void {
     "Export with preset 'Linux' wrote builds/game.x86_64, but it is not counted as exported, as the engine ended with exit code 1.",
   ]);
 
-  // What else the export wrote beside the build: a pack new or rewritten, and not a file it left
-  // alone or the build itself.
   const before = new Map([
     ['game.x86_64', 10],
     ['game.pck', 10],
@@ -277,11 +264,6 @@ export function testAnExportIsJudgedByTheFileItWrote(): void {
   );
 }
 
-/**
- * An export names its preset's absence before the engine is started.
- * The engine would name only export_presets.cfg, and only after importing. A name in a preset's
- * options section must not be read as a preset's.
- */
 export function testAnExportOfAMissingPresetIsRefusedFirst(): void {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-presets-'));
   try {
@@ -307,11 +289,6 @@ export function testAnExportOfAMissingPresetIsRefusedFirst(): void {
   }
 }
 
-/**
- * A preset that bakes its shaders is exported by an editor drawing with its platform's renderer,
- * since a headless editor bakes none and says nothing. The renderer comes from the project's overrides
- * and the engine's defaults for mobile and web, and Compatibility bakes nothing.
- */
 export async function testABakingPresetIsExportedDrawn(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-baking-'));
   const runtimeDir = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-baking-rt-'));
@@ -364,8 +341,7 @@ export async function testABakingPresetIsExportedDrawn(): Promise<void> {
       'the most particular override wins',
     );
 
-    // Only Windows has a desktop out of sight to draw on, so elsewhere the export needs showWindow.
-    // Without it the export is refused before any engine starts, and the refusal names it.
+    // Only Windows has a hidden desktop to draw on, so elsewhere the export is refused without showWindow.
     if (process.platform !== 'win32') {
       await server.initialize('baking');
       const exported = async (more: Record<string, unknown>): Promise<string> =>
@@ -391,7 +367,6 @@ export async function testABakingPresetIsExportedDrawn(): Promise<void> {
         /^Win bakes its shaders \(shader_baker\/enabled\), which needs an editor drawing with mobile rather than a headless one\. On this system that editor shows its window while it exports\. Give showWindow true to allow the window\./,
         refused,
       );
-      // Allowed, the export goes on to look for its engine, which this server has none of.
       const allowed = await exported({ showWindow: true });
       assert.match(allowed, /^GODOT_PATH is set to .*gdharness-no-such-godot/, allowed);
     }
@@ -401,12 +376,6 @@ export async function testABakingPresetIsExportedDrawn(): Promise<void> {
   }
 }
 
-/**
- * A self-contained engine's export templates are looked for beside it, and judged per platform.
- *
- * Run here as well as in the engine fixtures because the engine legs run those on Linux and Windows
- * only, and macOS is where the marker is looked for in a second place: beside the read-only bundle.
- */
 export async function testASelfContainedEngineKeepsItsTemplates(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -467,11 +436,6 @@ export async function testASelfContainedEngineKeepsItsTemplates(): Promise<void>
   }
 }
 
-/**
- * A preset add_preset writes is one the engine's exporter takes, and the answer's word on export
- * templates is the one the export bears out. Linux on every host: the engine exports for any platform
- * it has templates of, and a Linux build needs no signing.
- */
 export async function testAnAddedPresetExports(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -563,7 +527,6 @@ export async function testAnAddedPresetExports(): Promise<void> {
         `templates are installed, so the export is made: ${shown}`,
       );
       assert.ok(existsSync(join(project, 'build', 'game.x86_64')), shown);
-      // The pack the build cannot start without, written beside it, is named with it.
       assert.ok(existsSync(join(project, 'build', 'game.pck')), shown);
       assert.deepEqual(get(verdict, 'alsoWritten'), ['build/game.pck'], shown);
       const again = await call({ op: 'run', preset: 'Penguin', outputPath: 'build/game.x86_64' });
@@ -591,11 +554,6 @@ export async function testAnAddedPresetExports(): Promise<void> {
   }
 }
 
-/**
- * A presets file saved before the editor named each platform's runnable preset in its own section
- * marks it with a key in the preset, which the editor still reads. Read from the section alone, such a
- * platform had nothing to run, so a preset added for it replaced the one it ran.
- */
 export async function testAnOldPresetFileKeepsThePresetItRuns(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -672,11 +630,6 @@ export async function testAnOldPresetFileKeepsThePresetItRuns(): Promise<void> {
   }
 }
 
-/**
- * project_export set_preset, remove_preset and run with pack. Option names are the exporter's own,
- * read from an editor-mode engine, so a misspelt or foreign one is refused. An exporter lists an option
- * only while the others show it. A secret such as a signing password never goes into an answer.
- */
 export async function testAPresetIsSetRemovedAndPacked(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -729,7 +682,6 @@ export async function testAPresetIsSetRemovedAndPacked(): Promise<void> {
       /\[preset\.0\.options\][^[]*binary_format\/architecture="x86_64"[^[]*custom_template\/debug=""/,
       `a new preset holds every option it shows at its default, as the editor writes one: ${file()}`,
     );
-    // A new Android preset shows its keystore, whose secrets the editor never writes into this file.
     assert.match(file(), /\[preset\.3\.options\][^[]*gradle_build\/use_gradle_build=false/, file());
     assert.doesNotMatch(file(), /keystore\/release_password/, file());
 
@@ -889,7 +841,6 @@ export async function testAPresetIsSetRemovedAndPacked(): Promise<void> {
       assert.ok(said.includes(expected), `${JSON.stringify(args)} is refused: ${said}`);
       assert.equal(file(), written, `and nothing was written for ${JSON.stringify(args)}`);
     }
-    // A whole number is shown as it was sent, though it reaches the engine as a float.
     const one = await refused({
       op: 'set_preset',
       preset: 'Penguin',
@@ -986,7 +937,6 @@ export async function testAPresetIsSetRemovedAndPacked(): Promise<void> {
       [true, true, false],
       `a pack needs no templates: ${JSON.stringify(pack)}`,
     );
-    // A pack opens with the engine's pack header, where a build given a .pck name would be a program.
     assert.equal(
       readFileSync(join(project, 'build', 'tux.pck'))
         .subarray(0, 4)
@@ -999,9 +949,6 @@ export async function testAPresetIsSetRemovedAndPacked(): Promise<void> {
       statSync(join(project, 'build', 'tux.pck')).size,
       `its size is the file's: ${JSON.stringify(pack)}`,
     );
-    // What changed on disk is imported before the export and named, as before a run: a picture
-    // never imported, then its sidecar as a tool writes one, naming no output, in a checkout
-    // without the editor's cache, which the export's own scan passes over.
     writeFileSync(join(project, 'dot.png'), solidPng(40, 160, 40));
     const withNew = parseTextContent(
       await call({ op: 'run', preset: 'Tux', outputPath: 'build/tux.pck', pack: true }),
@@ -1041,7 +988,6 @@ export async function testAPresetIsSetRemovedAndPacked(): Promise<void> {
       await refused({ op: 'run', preset: 'Tux', outputPath: 'build/tux.x86_64', pack: true }),
       /^A pack is written as a \.pck or a \.zip, and build\/tux\.x86_64 is neither/,
     );
-    // A refused run has made nothing, and one that goes ahead still makes the folder it needs.
     assert.match(
       await refused({ op: 'run', preset: 'Tux', outputPath: 'fresh/a/tux.pck', pack: true, debug: true }),
       /^A pack is exported as a release/,

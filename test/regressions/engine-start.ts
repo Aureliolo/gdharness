@@ -52,11 +52,6 @@ import { answeredWithin, delay, isAlive } from '../support/regression/waiting.js
 import { reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * A headless operation that never answers is ended at its ceiling, and its answer says so.
- * The stand-in logs that it began and never writes an answer, and quits by itself after twenty
- * seconds, so without the ceiling the run still ends, as one with no result rather than one ended.
- */
 export async function testAnOperationThatNeverAnswersIsEnded(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -81,7 +76,6 @@ export async function testAnOperationThatNeverAnswersIsEnded(): Promise<void> {
   try {
     const began = Date.now();
     const outcome = await runOperation(
-      // A quiet machine, where the ceiling is the clock's.
       {
         godotPath,
         script,
@@ -105,10 +99,6 @@ export async function testAnOperationThatNeverAnswersIsEnded(): Promise<void> {
   }
 }
 
-/**
- * An engine's ceiling counts its own processor time while other work crowds the machine, up to
- * eight times the ceiling on the clock. The machine is read through a stand-in here.
- */
 export async function testAnEngineCeilingCountsItsOwnTimeOnACrowdedMachine(): Promise<void> {
   class NoneUsed extends Map<number, number> {
     override get(): number {
@@ -146,16 +136,10 @@ export async function testAnEngineCeilingCountsItsOwnTimeOnACrowdedMachine(): Pr
   assert.ok(stuck.took < 20_000, `and one that never ends is ended on the clock: ${String(stuck.took)} ms`);
 }
 
-/**
- * An engine run says how it ended, and a run that talks a lot is not ended for it.
- * Neither a timeout nor a start that never happened has a code, so neither is answered as exit -1.
- * Output past a mebibyte is no failure. The processes are real, since how they end is what is read.
- */
 export async function testAnEngineRunSaysHowItEnded(): Promise<void> {
   const node = (script: string, options?: Parameters<typeof runEngine>[2]): Promise<EngineRun> =>
     runEngine(process.execPath, ['-e', script], options);
 
-  // On a quiet machine, so the words are the clock's whatever else runs beside it.
   const late = await node('setTimeout(() => {}, 20000)', {
     timeout: { ms: 300, said: 'a moment' },
     sample: () => Promise.resolve({ at: nowSeconds(), machine: 0, processors: null }),
@@ -176,8 +160,6 @@ export async function testAnEngineRunSaysHowItEnded(): Promise<void> {
     `two mebibytes of output is not a failure: ${howItEnded(talkative)}`,
   );
   assert.equal(talkative.log.all.length, lines + 1, 'and every line reached the log, the last included');
-  // By stream rather than by position: the two pipes are read apart, and on the Windows leg the
-  // stderr line landed before the end of stdout, so which comes last in the log is not defined.
   const bySource = (source: string) => talkative.log.all.filter((entry) => entry.source === source);
   assert.deepEqual(
     bySource('stderr').map((entry) => [entry.severity, entry.text]),
@@ -197,8 +179,7 @@ export async function testAnEngineRunSaysHowItEnded(): Promise<void> {
     'a code the process exited with is its own',
   );
 
-  // Rendered rather than raised: a crashing child under Bun, which runs the suites, reports only
-  // the low byte of the status, and the server reads the whole of it under Node.
+  // Bun reports only the low byte of a crashing child's status, so the whole one is rendered, not raised.
   const ended = (exitCode: number | null) => howItEnded({ exitCode, exitSignal: null, failure: null });
   assert.deepEqual(
     [
@@ -220,8 +201,7 @@ export async function testAnEngineRunSaysHowItEnded(): Promise<void> {
     'a Windows exception status is named in hex with what it means, and an ordinary code is left as it is',
   );
 
-  // Raced against a deadline, because Node emits no `exit` for a start that failed, and a run
-  // settled on it would wait for good rather than fail.
+  // Node emits no `exit` for a start that failed, so without the deadline the run would wait for good.
   const missing = await Promise.race([
     runEngine(join(tmpdir(), 'gdharness-no-such-engine'), []),
     delay(10_000).then(() => assert.fail('a run that never started should still settle')),
@@ -230,10 +210,6 @@ export async function testAnEngineRunSaysHowItEnded(): Promise<void> {
   assert.match(missing.failure ?? '', /^it could not be started: /, String(missing.failure));
 }
 
-/**
- * An engine that dies as it starts, with a Windows exception status before its banner, is started
- * again, and nothing else is. Godot on a loaded Windows machine exits 0xC06D007F that way now and then.
- */
 export async function testAnEngineThatCrashesAsItStartsIsStartedAgain(): Promise<void> {
   const printed = (line: string): GameLog => {
     const log = new GameLog();
@@ -321,8 +297,6 @@ export async function testAnEngineThatCrashesAsItStartsIsStartedAgain(): Promise
     'a cancelled call is not started again',
   );
 
-  // A stand-in prints nothing and exits with that status at its first start, and its banner at
-  // the next. Windows only, since the status is one.
   if (process.platform !== 'win32') {
     return;
   }
@@ -390,14 +364,8 @@ export async function testAnEngineThatCrashesAsItStartsIsStartedAgain(): Promise
 
 const START_RACE_STATUS = 0xc06d007f;
 
-/** What only a hidden editor's start carries, so the stand-in crashes or holds that start alone. */
 const HIDDEN_EDITOR_START = '-e --headless';
 
-/**
- * Godot's input library hook can make an engine die with 0xC06D007F in its constructor while its
- * main thread prints the banner. Only that start is started again: a line past the banner, another
- * status, or the status of a closed console or missing library is the engine's own answer.
- */
 export function testAnEngineThatDiesAfterItsBannerIsStartedAgain(): void {
   const esc = String.fromCharCode(0x1b);
   const dies = (code: number | null, printed: string): boolean =>
@@ -472,7 +440,6 @@ export function testAnEngineThatDiesAfterItsBannerIsStartedAgain(): void {
   );
 }
 
-/** A run whose log holds [param printed], ended with [param exitCode] after [param crashedStarts] earlier starts. */
 function runThatPrinted(printed: string, exitCode: number, crashedStarts: number): EngineRun {
   const log = new GameLog();
   log.append('stdout', Buffer.from(printed));
@@ -520,7 +487,6 @@ export function testTheEndOfAStartedAgainEngineSaysWhatEachStartDid(): void {
   );
 }
 
-/** [param said] run by cmd.exe as a watched engine in [param scratch]. */
 async function watchedCmd(scratch: string, said: string): ReturnType<typeof watchedEngine> {
   const directory = join(scratch, 'engine');
   mkdirSync(join(directory, 'user'), { recursive: true });
@@ -542,10 +508,8 @@ async function watchedCmd(scratch: string, said: string): ReturnType<typeof watc
   );
 }
 
-/** A blank-only log is output to a watched engine for every status, as it was, and the banner alone is the race's. */
 export async function testAnEngineStartedAgainOnlyOnTheStatusAndOutputItWas(): Promise<void> {
   if (process.platform === 'win32') {
-    // Through the real watch, so the reading of a blank-only log is the one watchedEngine uses.
     const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-blank-watched-'));
     try {
       for (const [said, status] of [
@@ -582,7 +546,6 @@ export async function testAnEngineStartedAgainOnlyOnTheStatusAndOutputItWas(): P
   );
 }
 
-/** How many starts [param marker] noted whose arguments held [param part]. */
 function startsNoted(marker: string, part: string): number {
   return existsSync(`${marker}.log`)
     ? readFileSync(`${marker}.log`, 'utf8')
@@ -591,7 +554,6 @@ function startsNoted(marker: string, part: string): number {
     : 0;
 }
 
-/** A headless call's engine that dies after its banner is started again on its own slot. */
 export async function testAHeadlessEngineThatDiesAfterItsBannerIsStartedAgain(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -600,7 +562,7 @@ export async function testAHeadlessEngineThatDiesAfterItsBannerIsStartedAgain():
   const marker = join(scratch, 'marker');
   const before = { ...process.env };
   Object.assign(process.env, { GDH_CRASH_MARKER: marker, GDH_CRASH_WHEN: '--headless' });
-  // The server and the command prepare this as they start. Without it Bun reports the low byte.
+  // Without this Bun reports only the low byte of the exit status.
   await prepareWholeExits();
   try {
     const ran = await runEngine(await crashingEngine(), ['--headless']);
@@ -683,11 +645,6 @@ export async function testAWatchedEngineThatDiesAfterItsBannerIsStartedAgain(): 
   }
 }
 
-/**
- * A kept run whose first start dies after its banner is started again whole, from the call that
- * asked for it. The answer names the start that lives, holds no restart note, and has its debugger
- * connection made: the dead start had dialled the first keeper's port before its banner.
- */
 export async function testAKeptRunThatDiesAfterItsBannerIsStartedAgain(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -718,8 +675,6 @@ export async function testAKeptRunThatDiesAfterItsBannerIsStartedAgain(): Promis
   });
   try {
     await server.initialize('regression-test');
-    // The death comes inside the wait the call makes for the runtime, which is the only wait a
-    // start has to start again in.
     const answer = parseTextContent(
       await server.request(
         'tools/call',
@@ -756,7 +711,6 @@ export async function testAKeptRunThatDiesAfterItsBannerIsStartedAgain(): Promis
   }
 }
 
-/** A kept project the stand-in engine starts, with the runtime addon's script so a start waits for it. */
 function projectOfAKeptStandIn(scratch: string, name: string): string {
   const project = join(scratch, 'project');
   mkdirSync(project);
@@ -770,10 +724,6 @@ function projectOfAKeptStandIn(scratch: string, name: string): string {
   return project;
 }
 
-/**
- * A start that printed only a blank line and died with an access violation is its own answer, even
- * inside the wait for the runtime: any byte is output, and only the banner alone is the race's.
- */
 export async function testABlankOnlyStartIsNotStartedAgainByAKeptRun(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -809,10 +759,6 @@ export async function testABlankOnlyStartIsNotStartedAgainByAKeptRun(): Promise<
   }
 }
 
-/**
- * A start waits for nothing it was not asked to wait for. With runtimeWaitMs of 1 the call answers
- * as soon as the engine is started, so a quiet headless game is not held back to see if it died.
- */
 export async function testAQuietStartAnswersAsSoonAsAChattyOne(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -857,8 +803,6 @@ export async function testAQuietStartAnswersAsSoonAsAChattyOne(): Promise<void> 
     }
   };
   try {
-    // The wall time of calls that start processes. The better of two each, so a stall is not held
-    // against either.
     const chatty = Math.min(await timeOfAStart(true), await timeOfAStart(true));
     const quiet = Math.min(await timeOfAStart(false), await timeOfAStart(false));
     console.log(`quiet start ${quiet.toFixed(0)}ms, chatty start ${chatty.toFixed(0)}ms`);
@@ -871,10 +815,6 @@ export async function testAQuietStartAnswersAsSoonAsAChattyOne(): Promise<void> 
   }
 }
 
-/**
- * A hidden stand-in editor opened by the server, and a call that needs an editor waits for it.
- * The editor addon is enabled so that a call waits at all.
- */
 async function aCallWaitingOnAStandInEditor(
   scratch: string,
   env: Record<string, string>,
@@ -907,7 +847,6 @@ async function aCallWaitingOnAStandInEditor(
       GDHARNESS_EDITOR_RESTART_TIMEOUT_MS: '4000',
       GDH_CRASH_MARKER: marker,
       GDH_CRASH_WHEN: HIDDEN_EDITOR_START,
-      // The editor goes while the call below waits for it.
       GDH_CRASH_AFTER_MS: '1500',
       ...env,
     },
@@ -919,7 +858,6 @@ async function aCallWaitingOnAStandInEditor(
       arguments: { op: 'open', projectPath: project, hidden: true },
     }),
   );
-  // A rebind needs the editor and waits for the one this server opened, as a call to the bridge does.
   const rebind = async (): Promise<string> =>
     textOf(
       await server.request('tools/call', { name: 'editor_launch', arguments: { op: 'rebind' } }, 60_000),
@@ -941,10 +879,6 @@ async function aCallWaitingOnAStandInEditor(
   };
 }
 
-/**
- * The refusal for an editor that exited before it connected names its exit status and what it
- * printed: nothing, its banner alone, or more with the last line.
- */
 export async function testTheRefusalForAnEditorThatWentNamesItsStatusAndOutput(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -974,7 +908,6 @@ export async function testTheRefusalForAnEditorThatWentNamesItsStatusAndOutput()
           1,
           'it died some other way than the race',
         );
-        // Asked again once the editor has gone, the generic refusal says how it went as well.
         const later = await waited.again();
         assert.match(
           later,
@@ -990,10 +923,6 @@ export async function testTheRefusalForAnEditorThatWentNamesItsStatusAndOutput()
   }
 }
 
-/**
- * An opened editor that dies after its banner with the start race's status, while a call waits for
- * it, is opened again whole by that call. The call then waits for the editor that lives, and names it.
- */
 export async function testACallWaitingForAnEditorThatDiesAfterItsBannerOpensItAgain(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -1001,7 +930,6 @@ export async function testACallWaitingForAnEditorThatDiesAfterItsBannerOpensItAg
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-editor-again-'));
   const met = new MetProcesses();
   try {
-    // A deadline with room for the wait, the backoff and the open the retry needs.
     const waited = await aCallWaitingOnAStandInEditor(scratch, {
       GDH_HOLD: '1',
       GDHARNESS_EDITOR_RESTART_TIMEOUT_MS: '8000',
@@ -1030,16 +958,11 @@ export async function testACallWaitingForAnEditorThatDiesAfterItsBannerOpensItAg
   }
 }
 
-/**
- * An editor that connected and then went is not said to have exited before it connected: the
- * refusal says it connected and has since exited, with its status.
- */
 export async function testAnEditorThatConnectedAndWentIsNotSaidToHaveGoneBeforeConnecting(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
   }
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-editor-connected-'));
-  // The stand-in holds a start whose marker exists, so it stays up until it is ended here.
   writeFileSync(join(scratch, 'marker'), '');
   const met = new MetProcesses();
   let socket: WebSocket | null = null;
@@ -1090,11 +1013,6 @@ export async function testAnEditorThatConnectedAndWentIsNotSaidToHaveGoneBeforeC
   }
 }
 
-/**
- * A call that waits for an editor never runs past its deadline by more than the slack, and a start
- * race death with too little time left to reopen gets the refusal with the status.
- * The slack is 1500 ms: a process-table read of a few hundred ms on Windows, a 250 ms poll, and load.
- */
 export async function testAWaitingCallIsNotHeldPastItsDeadlineByARetry(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -1127,10 +1045,6 @@ export async function testAWaitingCallIsNotHeldPastItsDeadlineByARetry(): Promis
   }
 }
 
-/**
- * The words for an editor's console agree with the rule that starts it again, and an exit note is
- * read only for the pid it names.
- */
 export function testTheWordsForAnEditorsEndAgreeWithTheRuleAndTheNoteNamesItsPid(): void {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-editor-words-'));
   try {
@@ -1217,10 +1131,6 @@ export async function testABootCheckThatDiesAfterItsBannerIsStartedAgain(): Prom
   }
 }
 
-/**
- * An engine the helper cannot start, after it answered `--version`, is answered by a boot check at
- * once with the helper's reason and no exit code, and not after the call's whole limit.
- */
 export async function testAHelperFailureIsAnsweredAtOnceWithItsReasonByABootCheck(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -1279,17 +1189,11 @@ export async function testAHelperFailureIsAnsweredAtOnceWithItsReasonByABootChec
       { GODOT_PATH: engine },
     );
   } finally {
-    // Harmless where nothing was denied.
     spawnSyncHidden('icacls', [engine, '/remove:d', user], { encoding: 'utf8' });
     sweep(scratch);
   }
 }
 
-/**
- * A test run whose own engine the helper cannot start, after the class cache, the import and the
- * rest were done by engines that started, is answered at once with the helper's reason. The
- * stand-in makes itself unstartable at the start before the test engine's.
- */
 export async function testATestRunsEngineThatCannotBeStartedIsAnsweredAtOnce(): Promise<void> {
   const engines = commandTestEngines();
   if (engines === null || process.platform !== 'win32') {
@@ -1342,11 +1246,6 @@ export async function testATestRunsEngineThatCannotBeStartedIsAnsweredAtOnce(): 
   }
 }
 
-/**
- * A helper program the system will not run is answered as a failed start, by the server, a headless
- * start and the keeper launcher alike, with the helper's path, the system's reason and no exit code.
- * It leaves no scratch folder behind, so a lasting server does not collect one per call.
- */
 export async function testAHelperThatCannotBeRunLeavesNoScratchFolder(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
@@ -1367,8 +1266,6 @@ export async function testAHelperThatCannotBeRunLeavesNoScratchFolder(): Promise
         'config_version=5\n\n[application]\nconfig/name="Denied"\nrun/main_scene="res://main.tscn"\n',
       'main.tscn': '[gd_scene format=3]\n\n[node name="Main" type="Node"]\n',
     });
-    // A server keeps its helper running, so one that was started before the program was made
-    // unrunnable still serves. The refusal is met by the servers started after it.
     await withStdioServer(
       async (call) => {
         const first = await call(
@@ -1393,8 +1290,6 @@ export async function testAHelperThatCannotBeRunLeavesNoScratchFolder(): Promise
       async (call) => {
         const check = async (): Promise<string> =>
           await call('editor_run', { projectPath: project, op: 'check', frames: 10 }, ENGINE_CALL_TIMEOUT_MS);
-        // A system that refuses to run a program, as a policy allowing only some would, is no
-        // defect of the server's: the start failed, and the answer says so and why.
         const refused = await check();
         assert.doesNotMatch(refused, /defect|does not handle/iu, `no defect banner: ${refused}`);
         assert.match(
@@ -1448,10 +1343,6 @@ export async function testAHelperThatCannotBeRunLeavesNoScratchFolder(): Promise
   }
 }
 
-/**
- * A boot check the server runs for a caller, on the desktop in use, has its engine in the named job
- * while it runs, and its being cut off at the timeout ends the engine.
- */
 export async function testAServersBootCheckEngineRunsInANamedJobAndEndsWithItsCut(): Promise<void> {
   const real = resolveGodotPath();
   if (process.platform !== 'win32' || real === null) {

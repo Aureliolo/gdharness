@@ -13,10 +13,6 @@ import { parseTextContent, textOf } from '../support/json-rpc.js';
 import { ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * A GODOT_PATH naming something broken is refused with the path and the fault.
- * A missing path and a non-engine file fail in different places, so both are held beside the unset answer.
- */
 export async function testAnEngineThatDoesNotAnswerIsNamed(): Promise<void> {
   const missing = join(tmpdir(), 'gdharness-no-such-engine');
   const notAnEngine = join(process.cwd(), 'package.json');
@@ -24,7 +20,6 @@ export async function testAnEngineThatDoesNotAnswerIsNamed(): Promise<void> {
   writeFileSync(join(project, 'project.godot'), 'config_version=5\n');
 
   const folder = mkdtempSync(join(tmpdir(), 'gdharness-engine-folder-'));
-  // The program running this case is a real one that exits 0 on --version and is no engine.
   const printedByThis = (await runHidden(process.execPath, ['--version'])).stdout.trim();
   const quotedPrint = JSON.stringify(printedByThis).replaceAll(/[.*+?^${}()|[\]\\]/gu, '\\$&');
   for (const [label, path, reason] of [
@@ -78,10 +73,6 @@ export async function testAnEngineThatDoesNotAnswerIsNamed(): Promise<void> {
   sweep(project, folder);
 }
 
-/**
- * A server answers its first request while its engine has yet to answer `--version`.
- * The stand-in waits on its input as a hung engine would, and leaves when the server's end closes it.
- */
 export async function testAServerAnswersBeforeItsEngineDoes(): Promise<void> {
   const dir = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-slow-engine-'));
   let engine = process.env['ComSpec'] ?? 'C:\\Windows\\System32\\cmd.exe';
@@ -105,11 +96,6 @@ export async function testAServerAnswersBeforeItsEngineDoes(): Promise<void> {
   }
 }
 
-/**
- * A crash at start is asked again, and a path is refused only once it answers as something else.
- * A crash says nothing about the path, so only an answer decides: output with a failing exit, or a
- * program that cannot be started. A path that only crashed is asked afresh by the next find.
- */
 export async function testAnEngineThatCrashesAtStartIsAskedAgain(): Promise<void> {
   const before = process.env['GODOT_PATH'];
   const path = join(process.cwd(), 'package.json');
@@ -135,7 +121,6 @@ export async function testAnEngineThatCrashesAtStartIsAskedAgain(): Promise<void
     });
     const found = await locator.find();
     const startsToFind = starts;
-    // The same path judged directly on a locator of its own, from the same script of answers.
     starts = 0;
     const alone = new GodotLocator({
       start: () => {
@@ -268,9 +253,6 @@ export async function testAnEngineThatCrashesAtStartIsAskedAgain(): Promise<void
   }
 }
 
-/**
- * A locator that has answered is asked again when the engine appears or goes, since the file system is cheap to ask.
- */
 export async function testALocatorAsksAgainWhenTheEngineAppearsOrGoes(): Promise<void> {
   const before = process.env['GODOT_PATH'];
   const root = mkdtempSync(join(tmpdir(), 'gdharness-engine-moves-'));
@@ -310,10 +292,6 @@ export async function testALocatorAsksAgainWhenTheEngineAppearsOrGoes(): Promise
   }
 }
 
-/**
- * One judge for every caller: a path is an engine when it exists, is a file and prints a Godot version.
- * A bare `godot` is asked on every call, since only the system can look it up.
- */
 export async function testAPathIsJudgedAnEngineOneWay(): Promise<void> {
   const before = process.env['GODOT_PATH'];
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-judge-'));
@@ -389,7 +367,6 @@ export async function testAPathIsJudgedAnEngineOneWay(): Promise<void> {
     assert.equal(answering.ownVersion(), version, 'which is read back without a start');
     assert.equal(starts, 2, 'the build was already judged');
 
-    // A bare godot is looked up by the system alone, so neither its refusal nor its answer is kept.
     const notFound = Object.assign(new Error('spawn godot ENOENT'), { code: 'ENOENT' });
     const first = '4.7.2.stable.official.aaaaaaaaaa';
     const second = '4.7.3.stable.official.bbbbbbbbbb';
@@ -426,11 +403,6 @@ export async function testAPathIsJudgedAnEngineOneWay(): Promise<void> {
   }
 }
 
-/**
- * A start that never ends is ended at its limit, refused once, and asked again by the next call.
- * A hang is neither retried nor remembered, since a slow start on a loaded machine would otherwise
- * refuse a working engine for the server's life.
- */
 export async function testAStartThatHangsIsEndedAndAskedAgain(): Promise<void> {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-hung-engine-'));
   try {
@@ -478,10 +450,6 @@ export async function testAStartThatHangsIsEndedAndAskedAgain(): Promise<void> {
   }
 }
 
-/**
- * A console wrapper is judged as the plain program beside it, wherever the path comes from.
- * A refusal still names the path as it was set, or it would say GODOT_PATH holds a path it does not.
- */
 export async function testAConsoleWrapperIsJudgedAsThePlainProgram(): Promise<void> {
   const before = process.env['GODOT_PATH'];
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-wrapper-'));
@@ -555,11 +523,6 @@ export async function testAConsoleWrapperIsJudgedAsThePlainProgram(): Promise<vo
   }
 }
 
-/**
- * A defect report carries the engine version its server last learned, from the locator that answered earlier.
- * Asking the engine on the failure path would start a subprocess at the worst moment.
- * No live failure is used, since one standing for "unmodelled" stops being one once modelled.
- */
 export async function testADefectReportNamesTheEngineItLearned(): Promise<void> {
   const before = process.env['GODOT_PATH'];
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-defect-engine-'));
@@ -596,10 +559,6 @@ export async function testADefectReportNamesTheEngineItLearned(): Promise<void> 
   }
 }
 
-/**
- * The command line refuses a harness config's engine that is no engine, and names the config.
- * The config names a real program that is no engine, with no GODOT_PATH, nothing on PATH and no home engine.
- */
 export function testTheCommandLineJudgesAConfigsEngine(): void {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-cli-record-'));
   try {
@@ -643,9 +602,6 @@ export function testTheCommandLineJudgesAConfigsEngine(): void {
   }
 }
 
-/**
- * `gdharness spread` judges the engine `--godot` names before it plays anything, refusing a folder or a non-engine as a usage error.
- */
 export function testTheSpreadCommandJudgesTheEngineItIsGiven(): void {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-spread-engine-'));
   try {
