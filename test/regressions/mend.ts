@@ -34,11 +34,6 @@ import { withStdioServer } from '../support/regression/stdio-server.js';
 import { commandTestProject } from '../support/regression/test-command-projects.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * A uid cache naming a file that is gone is set right before an engine starts on the project. An
- * editor creates autoloads from the cache before it scans and a boot never scans, so a stale entry
- * loaded a deleted file. Each id is judged by its last entry, and only `res://` paths are judged.
- */
 export function testAUidCacheNamingAFileGoneIsMended(): void {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-uid-cache-'));
   try {
@@ -105,7 +100,6 @@ export function testAUidCacheNamingAFileGoneIsMended(): void {
     );
     assert.deepEqual(readdirSync(join(project, '.godot')), ['uid_cache.bin'], 'nothing is left beside it');
 
-    // A sound cache, and one not in Godot's form, are left byte for byte.
     const sound = readFileSync(cache);
     assert.deepEqual(mendUidCache(project), { moved: [], dropped: [], added: [] });
     assert.deepEqual(readFileSync(cache), sound);
@@ -114,9 +108,6 @@ export function testAUidCacheNamingAFileGoneIsMended(): void {
     assert.deepEqual(mendUidCache(project), { moved: [], dropped: [], added: [] });
     assert.deepEqual(readFileSync(cache), broken);
 
-    // Every way an engine is started mends the cache of the project its --path names, relative to
-    // its working directory too: a spawn, and on Windows the desktop helper, which is spawned with
-    // the engine's command line in a file.
     const starts: [string, () => void][] = [
       ['a spawn', () => spawnSyncHidden(process.execPath, ['-e', '0', '--path', project])],
       [
@@ -141,7 +132,6 @@ export function testAUidCacheNamingAFileGoneIsMended(): void {
       start();
       assert.deepEqual(readFileSync(cache), encodedUidCache(kept), `${how} mends the cache first`);
     }
-    // A command naming no project leaves every cache alone.
     writeFileSync(cache, encodedUidCache(stale));
     spawnSyncHidden(process.execPath, ['-e', '0'], { cwd: project });
     assert.deepEqual(readFileSync(cache), encodedUidCache(stale));
@@ -150,7 +140,6 @@ export function testAUidCacheNamingAFileGoneIsMended(): void {
   }
 }
 
-/** An engine under Linux's wrappers is read by its own arguments, since setpriv's `--` hid every `--path`. */
 export function testAWrappedEngineIsReadByItsOwnArguments(): void {
   const engine = ['--headless', '--path', '/p', '-s', 'r.gd', '--', '--path', '/game'];
   const ended = endingWithRunner('/g/godot', engine, 'linux', '/usr/bin/setpriv');
@@ -169,7 +158,6 @@ export function testAWrappedEngineIsReadByItsOwnArguments(): void {
   ]);
 }
 
-/** A cache older than the files gains an entry for each uid they declare that it lacks. */
 export function testAUidCacheGainsTheUidsOfFilesItPredates(): void {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-uid-added-'));
   try {
@@ -184,7 +172,6 @@ export function testAUidCacheGainsTheUidsOfFilesItPredates(): void {
       'new/user.tscn':
         '[gd_scene format=3]\n\n[ext_resource type="PackedScene" uid="uid://2" path="res://new/part.tscn" id="1"]\n',
     });
-    // A digit in a uid text is its value plus 25, so uid://1 is 26n and uid://4 is 29n.
     const entries: UidEntry[] = [[26n, 'res://old.gd']];
     const cache = join(project, '.godot', 'uid_cache.bin');
     mkdirSync(join(project, '.godot'));
@@ -231,10 +218,6 @@ export function testAUidCacheGainsTheUidsOfFilesItPredates(): void {
   }
 }
 
-/**
- * A start sets right the uid cache of the project its own `--path` names, and a `--path` after the
- * bare `--` that begins the game's arguments is the game's and touches nothing.
- */
 export function testAStartMendsOnlyTheProjectItsOwnArgumentsName(): void {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-uid-path-'));
   try {
@@ -255,7 +238,6 @@ export function testAStartMendsOnlyTheProjectItsOwnArgumentsName(): void {
   }
 }
 
-/** What [param run] writes on stderr, a call at a time. */
 function stderrOf(run: () => void): string[] {
   const said: string[] = [];
   const write = process.stderr.write.bind(process.stderr);
@@ -271,7 +253,6 @@ function stderrOf(run: () => void): string[] {
   return said;
 }
 
-/** A scratch project holding [param list] as its class list, and the path of that list. */
 function projectWithClassList(prefix: string, files: Record<string, string>, list: string | null): string {
   const project = mkdtempSync(join(tmpdir(), prefix));
   writeTree(project, { 'project.godot': 'config_version=5\n', ...files });
@@ -282,10 +263,6 @@ function projectWithClassList(prefix: string, files: Record<string, string>, lis
   return project;
 }
 
-/**
- * A class list entry whose script is gone is dropped before an engine starts, and the run says so.
- * The others stay in order, and the file is written as Godot writes it.
- */
 export function testAClassListEntryWhoseFileIsGoneIsDropped(): void {
   const project = projectWithClassList(
     'gdharness-class-list-',
@@ -317,11 +294,6 @@ export function testAClassListEntryWhoseFileIsGoneIsDropped(): void {
   }
 }
 
-/**
- * A class list with nothing gone is left byte for byte and nothing is said, and so is one not in
- * Godot's form. An entry whose file is there stays even when the file declares another class, because
- * the engine resolves the name to that file and loads a script typed with it without complaint.
- */
 export function testASoundClassListIsLeftByteForByte(): void {
   const sound = godotClassList([
     ['Kept', 'Node', 'res://game/kept.gd'],
@@ -359,7 +331,6 @@ export function testASoundClassListIsLeftByteForByte(): void {
   }
 }
 
-/** Every entry gone leaves `list=[]`, which Godot writes for no classes, and an empty list is left. */
 export function testAClassListWithEveryFileGoneOrNoEntriesIsMended(): void {
   const project = projectWithClassList(
     'gdharness-class-all-',
@@ -387,11 +358,6 @@ export function testAClassListWithEveryFileGoneOrNoEntriesIsMended(): void {
   }
 }
 
-/**
- * A list that cannot be rewritten, as when a running editor holds it on Windows, is left as it was
- * and the reason is said. A directory where the new list is written cannot be written over on any
- * platform.
- */
 export function testAClassListThatCannotBeRewrittenIsLeftAndSaid(): void {
   const listed = godotClassList([['Gone', 'Node', 'res://gone.gd']]);
   const project = projectWithClassList('gdharness-class-held-', {}, listed);
@@ -409,7 +375,6 @@ export function testAClassListThatCannotBeRewrittenIsLeftAndSaid(): void {
   }
 }
 
-/** No list is made where there is none, and a project the arguments do not name is not touched. */
 export function testAStartMendsNoClassListWhereThereIsNoneOrNoProjectIsNamed(): void {
   const listed = godotClassList([['Gone', 'Node', 'res://gone.gd']]);
   const without = projectWithClassList('gdharness-class-none-', {}, null);
@@ -438,11 +403,6 @@ export function testAStartMendsNoClassListWhereThereIsNoneOrNoProjectIsNamed(): 
   }
 }
 
-/**
- * The engine compiling every script together passes on a list copied from a checkout with a script
- * this one lacks, and the classes that remain still resolve. An entry whose file is there but
- * declares another class is kept, and the engine loads a script typed with it.
- */
 export function testAnEngineReadsAClassListMendedOfAGoneScript(): void {
   const engines = commandTestEngines();
   if (engines === null) {
@@ -486,10 +446,6 @@ export function testAnEngineReadsAClassListMendedOfAGoneScript(): void {
   }
 }
 
-/**
- * A `.uid` or `.import` whose file is gone declares no uid, and what a mend did is said on stderr.
- * An orphan sidecar otherwise beat the real file's entry and left a path with nothing there.
- */
 export function testASidecarWithNoFileDeclaresNoUid(): void {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-uid-orphan-'));
   try {
@@ -509,7 +465,6 @@ export function testASidecarWithNoFileDeclaresNoUid(): void {
     });
     mkdirSync(join(project, '.godot'));
     const cache = join(project, '.godot', 'uid_cache.bin');
-    // A digit in a uid text is its value plus 25, so uid://1 is 26n and uid://5 is 30n.
     const entries: UidEntry[] = [
       [26n, 'res://gone.gd'],
       [27n, 'res://old.png'],
@@ -565,8 +520,6 @@ export function testASidecarWithNoFileDeclaresNoUid(): void {
       `uid cache: dropped what names a file gone from ${where}: res://gone.gd, res://old.png\n`,
     ]);
 
-    // A directory where the new cache is written cannot be written over, on every platform. The
-    // cache is then left as it was and the reason is said.
     const stale = encodedUidCache(entries);
     writeFileSync(cache, stale);
     mkdirSync(`${cache}.${String(process.pid)}.mending`);
@@ -592,11 +545,6 @@ export function testASidecarWithNoFileDeclaresNoUid(): void {
   }
 }
 
-/**
- * Of two files claiming one uid, the mend keeps the one the editor's scan keeps, on every platform.
- * The editor sorts each folder without case and with numbers read as numbers, subfolders first,
- * and the later file wins. Each pair below is ordered the other way by a plain sort.
- */
 export function testTwinUidsSettleAsTheEditorScans(): void {
   const scene = (uid: string): string => `[gd_scene format=3 uid="${uid}"]\n\n[node name="X" type="Node"]\n`;
   const tree = {
@@ -621,7 +569,6 @@ export function testTwinUidsSettleAsTheEditorScans(): void {
     'k/x.gd.uid': 'uid://5\n',
     'k/x.gd.tscn': scene('uid://5'),
   };
-  // A digit in a uid text is its value plus 25, so uid://1 is 26n and uid://5 is 30n.
   const ids = [26n, 27n, 28n, 29n, 30n];
   const settled = (project: string): Map<bigint, string> =>
     new Map(
@@ -640,8 +587,6 @@ export function testTwinUidsSettleAsTheEditorScans(): void {
     'gdharness-uid-twins-',
     ids.map((id): UidEntry => [id, `res://gone/${String(id)}.gd`]),
   );
-  // The editor's copy names the twin the scan meets first, so the mend that runs before every
-  // engine start finds nothing gone and the scan alone moves each entry.
   const scanned = projectWith('gdharness-uid-twins-scanned-', [
     [26n, 'res://apple/c.gd'],
     [27n, 'res://v9/n.gd'],
@@ -660,7 +605,6 @@ export function testTwinUidsSettleAsTheEditorScans(): void {
     ]);
     assert.deepEqual(settled(mended), expected, 'each twin settles on the file the scan meets later');
 
-    // The scan orders a folder by the file a sidecar stands for, and never enters a nested project.
     const nested = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-uid-nested-'));
     try {
       writeTree(nested, {
@@ -705,7 +649,6 @@ export function testTwinUidsSettleAsTheEditorScans(): void {
     });
     assert.equal(run.status, 0, `the project should import: ${run.stdout}\n${run.stderr}`);
 
-    // Names that part every step of the comparison, sorted by the engine and by the port.
     const names = [
       '_a',
       '.b',
@@ -766,10 +709,6 @@ export function testTwinUidsSettleAsTheEditorScans(): void {
   }
 }
 
-/**
- * An autoload named by its uid boots from where its script now is after the script moves.
- * An autoload named by its path never asks the cache, so only the uid form shows a stale entry.
- */
 export async function testAMovedAutoloadBootsFromWhereItIs(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {

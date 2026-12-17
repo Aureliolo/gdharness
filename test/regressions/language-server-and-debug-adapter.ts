@@ -20,11 +20,6 @@ import { delay } from '../support/regression/waiting.js';
 import { reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * An editor that restarts is a language server with no record of what this client opened. Godot
- * publishes diagnostics only on didOpen or didChange, so the client must forget its opened documents
- * when the connection ends, or the next ask sends a didChange the new server ignores and times out.
- */
 export async function testDiagnosticsSurviveTheEditorRestarting(): Promise<void> {
   await withFakeLanguageServer(
     (uri) => uri,
@@ -35,7 +30,6 @@ export async function testDiagnosticsSurviveTheEditorRestarting(): Promise<void>
       const first = await client.getDiagnostics(script, 'extends Node\n');
       assert.equal(first.length, 1, 'the first ask opens the document and is published to');
 
-      // The socket ends, and the next call connects again to something with no memory of the document.
       await client.disconnect();
 
       const afterwards = await client.getDiagnostics(script, 'extends Node\n');
@@ -45,7 +39,6 @@ export async function testDiagnosticsSurviveTheEditorRestarting(): Promise<void>
   );
 }
 
-/** A references request has its own, longer time: Godot walks every script for the name, which outran the ten seconds other requests get. */
 export async function testAReferencesRequestIsGivenItsOwnTime(): Promise<void> {
   await withFakeLanguageServer(
     (uri) => uri,
@@ -82,11 +75,6 @@ export async function testAReferencesRequestIsGivenItsOwnTime(): Promise<void> {
   );
 }
 
-/**
- * A script_diagnostics call over a folder stops asking once it is cancelled, rather than asking the
- * language server about every script still to go. The stand-in never publishes, so each script
- * waits out its five seconds.
- */
 export async function testACancelledFolderStopsAsking(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-diagnose-cancelled-'));
   try {
@@ -117,7 +105,6 @@ export async function testACancelledFolderStopsAsking(): Promise<void> {
               60_000,
             )
             .catch(() => {
-              // A cancelled request is not answered.
             });
           assert.ok(
             await cameTrue(() => opened() >= 1, 10_000),
@@ -141,10 +128,6 @@ function lspPayload(answer: { content: { text?: string }[] }): unknown {
   return JSON.parse(answer.content[0]?.text ?? '{}') as unknown;
 }
 
-/**
- * A language server the connected editor names is waited for while it starts, since the bridge is up
- * a few seconds before the server listens. Without a named port the refusal is immediate.
- */
 export async function testALanguageServerStillStartingIsWaitedFor(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-lsp-starting-'));
   try {
@@ -196,10 +179,6 @@ export async function testALanguageServerStillStartingIsWaitedFor(): Promise<voi
   }
 }
 
-/**
- * Initialize has a time of its own: Godot reads every script before answering the first one after
- * its editor starts. One that still runs past it is said to be the server reading, not a port to check.
- */
 export async function testTheFirstInitializeIsGivenItsOwnTime(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-lsp-initialize-'));
   try {
@@ -241,7 +220,6 @@ export async function testTheFirstInitializeIsGivenItsOwnTime(): Promise<void> {
           await hurried.disconnect();
         }
 
-        // A server answering on the right port is not sent to check the port, and the env variable moves the time.
         const server = new ServerProcess({
           env: {
             GDHARNESS_BRIDGE_PORT: String(await reservePort()),
@@ -272,15 +250,10 @@ export async function testTheFirstInitializeIsGivenItsOwnTime(): Promise<void> {
   }
 }
 
-/**
- * The language server's answers count lines and columns from one, as the editor and the engine's
- * errors do, and name kinds and severities in words. The protocol counts from zero.
- */
 export async function testLanguageServerAnswersCountFromOne(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-lsp-from-one-'));
   try {
     writeFileSync(join(project, 'project.godot'), 'config_version=5\n');
-    // The thirteen lines the captured symbols describe, so a symbol's last line is held to the file.
     writeFileSync(
       join(project, 'probe.gd'),
       [
@@ -449,10 +422,6 @@ export async function testLanguageServerAnswersCountFromOne(): Promise<void> {
   }
 }
 
-/**
- * A symbol's lastLine is the last line its range covers. A protocol range's end is exclusive, so one
- * ending at the start of a line ends on the line before it.
- */
 export async function testASymbolEndingAtALinesStartEndsOnTheLineBefore(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-lsp-last-line-'));
   try {
@@ -538,11 +507,6 @@ export async function testASymbolEndingAtALinesStartEndsOnTheLineBefore(): Promi
   }
 }
 
-/**
- * A document left open is a dependency frozen at the version it had when opened, so a `class_name`
- * script edited outside the editor stays stale for every open file using it. Closing after each
- * answer releases it, asserted on the wire since the stub has no analyser.
- */
 export async function testDiagnosticsLeaveNoDocumentOpen(): Promise<void> {
   const seen: JsonRpcMessage[] = [];
   await withFakeLanguageServer(
@@ -577,10 +541,6 @@ export async function testDiagnosticsLeaveNoDocumentOpen(): Promise<void> {
   );
 }
 
-/**
- * Godot builds its own file URI and encodes per RFC 3986, so `file:///C:/` comes back as
- * `file:///C%3A/`. Re-encoding one character of the basename reproduces the mismatch on any platform.
- */
 export async function testDiagnosticsSurviveUriReEncoding(): Promise<void> {
   const reEncodeFirstLetter = (uri: string): string => {
     const at = uri.lastIndexOf('/') + 1;
@@ -604,10 +564,6 @@ export async function testDiagnosticsSurviveUriReEncoding(): Promise<void> {
   });
 }
 
-/**
- * Windows has two names for one directory: a runner's TEMP holds the 8.3 name, so Godot publishes
- * under one spelling while the client waits under the other and diagnostics never arrive.
- */
 export async function testDiagnosticsSurviveAnotherSpellingOfTheSamePath(): Promise<void> {
   if (process.platform !== 'win32') {
     console.log('path spelling diagnostics regression skipped (one spelling off Windows)');
@@ -619,7 +575,6 @@ export async function testDiagnosticsSurviveAnotherSpellingOfTheSamePath(): Prom
     const scriptPath = join(root, 'player.gd');
     writeFileSync(scriptPath, 'extends Node\n');
 
-    // Upper case stands in for the 8.3 name: a second spelling of the same file.
     await withFakeLanguageServer(
       () => pathToFileURL(join(root, 'player.gd').toUpperCase()).href,
       async (port) => {
@@ -638,7 +593,6 @@ export async function testDiagnosticsSurviveAnotherSpellingOfTheSamePath(): Prom
   }
 }
 
-/** A wait that gives up must not answer with an empty array, which Godot also publishes for a clean file. */
 export async function testDiagnosticsTimeoutIsNotAnEmptyResult(): Promise<void> {
   await withFakeLanguageServer(
     () => null,
@@ -655,10 +609,6 @@ export async function testDiagnosticsTimeoutIsNotAnEmptyResult(): Promise<void> 
   );
 }
 
-/**
- * Two asks about one file at once are two answers. The stand-in publishes on an open only, so the
- * asks must take turns. Raced against a deadline so a hang fails here rather than stalling the suite.
- */
 export async function testTwoAsksAboutOneFileAreBothAnswered(): Promise<void> {
   const seen: JsonRpcMessage[] = [];
   await withFakeLanguageServer(
@@ -690,12 +640,7 @@ export async function testTwoAsksAboutOneFileAreBothAnswered(): Promise<void> {
   );
 }
 
-/**
- * A language server belongs to one project, and an editor of another can hold the port. Godot answers
- * an initialize naming a foreign root by telling the client to change project, so the ask is refused.
- */
 export async function testTheLanguageServerOfAnotherProjectIsRefused(): Promise<void> {
-  // The long name, which the refusal gives: a runner's TEMP holds the 8.3 name.
   const root = mkdtempSync(join(realpathSync.native(tmpdir()), 'gdharness-lsp-project-'));
   const ours = join(root, 'ours');
   const theirs = join(root, 'theirs');
@@ -768,7 +713,6 @@ export async function testTheLanguageServerOfAnotherProjectIsRefused(): Promise<
             assert.match(told, /editor_launch opens this project's own editor/, `with what to do: ${told}`);
           }
 
-          // Straight after the refusal on the same connection, where Godot sends nothing at all.
           serving = godotSpelling(ours);
           const same = await diagnose(ours);
           assert.equal(
@@ -813,14 +757,8 @@ export async function testTheLanguageServerOfAnotherProjectIsRefused(): Promise<
   }
 }
 
-/** Characters whose byte count differs from their UTF-16 unit count: two bytes, three bytes and a surrogate pair. */
 const MULTIBYTE = 'café 字幕 🎮 Ünterstützung';
 
-/**
- * Content-Length counts bytes and JavaScript string indexes count UTF-16 units, so a client that
- * buffers decoded text desynchronises on one accent. The assertion is in the second message, found
- * only if the first was measured in bytes.
- */
 export async function testLspFramesBodiesByBytes(): Promise<void> {
   const diagnosticMessage = `Could not find type "${MULTIBYTE}" in the current scope.`;
 
@@ -879,10 +817,6 @@ export async function testLspFramesBodiesByBytes(): Promise<void> {
   });
 }
 
-/**
- * The same pair cut in two between the bytes of one character. A client holds bytes until the
- * announced count is complete, which fails on a misassembled body or a length read in code units.
- */
 export async function testLspReassemblesBodySplitMidCharacter(): Promise<void> {
   const diagnosticMessage = `Invalid operand "${MULTIBYTE}"`;
 
@@ -910,7 +844,6 @@ export async function testLspReassemblesBodySplitMidCharacter(): Promise<void> {
         }),
       ]);
 
-      // Two bytes into the four the emoji is spelled with, so neither half is valid UTF-8.
       const split = framed.indexOf(Buffer.from('🎮', 'utf8'), log.length) + 2;
       socket.write(framed.subarray(0, split));
       setTimeout(() => socket.write(framed.subarray(split)), 20);
@@ -934,7 +867,6 @@ export async function testLspReassemblesBodySplitMidCharacter(): Promise<void> {
   });
 }
 
-/** The debug adapter client frames identically, so an ordinary `print()` of a translated string covers it. */
 export async function testDapFramesBodiesByBytes(): Promise<void> {
   const outputLine = `print: ${MULTIBYTE}`;
   const marker = MULTIBYTE.repeat(8);
@@ -988,7 +920,6 @@ export async function testDapFramesBodiesByBytes(): Promise<void> {
   });
 }
 
-/** A peer that announces a body and never sends it: both clients cap what they hold and drop the connection naming the size. */
 export async function testFramingCeilingFailsLoudly(): Promise<void> {
   const announceTooMuch: FramedPeerHandler = (_message, socket) => {
     socket.write(Buffer.from('Content-Length: 999999999\r\n\r\n', 'ascii'));
@@ -1014,10 +945,6 @@ export async function testFramingCeilingFailsLoudly(): Promise<void> {
   });
 }
 
-/**
- * A variables read says what it could not read, rather than answering empty. A wait that ran out
- * answered `[]`, and a frame id the stack no longer holds answered no scopes as a success.
- */
 export async function testAVariablesReadSaysWhatItCouldNotRead(): Promise<void> {
   const adapter =
     (scopes: readonly Record<string, unknown>[]): FramedPeerHandler =>
@@ -1114,10 +1041,6 @@ function writeAdapterResponse(
   );
 }
 
-/**
- * An evaluate through the editor's adapter is asked only of a frame with an instance, and is asked
- * again until the game's answer has come, on the evaluate's own budget since the first can be slow.
- */
 export async function testAnEvaluateIsAskedOnlyWhereTheGameCanAnswer(): Promise<void> {
   const evaluated: number[] = [];
   const adapter: FramedPeerHandler = (message, socket) => {
@@ -1241,10 +1164,6 @@ function answerAnEvaluateOfTheStandIn(
   }
 }
 
-/**
- * An evaluate whose value comes later than the old two-second poll is taken from the request that
- * sent it, so the game runs the expression once.
- */
 export async function testAnEvaluateAnsweredLateRunsOnce(): Promise<void> {
   let runs = 0;
   const game: { pending: boolean; stored: string | null } = { pending: false, stored: null };
@@ -1316,10 +1235,6 @@ export async function testAnEvaluateAnsweredLateRunsOnce(): Promise<void> {
   });
 }
 
-/**
- * A step answers where the game stopped after it, and says so when it has not stopped. Godot answers
- * `next` at once and the step lands later as a `stopped` event.
- */
 export async function testAStepAnswersWhereItLanded(): Promise<void> {
   let line = 30;
   const adapter: FramedPeerHandler = (message, socket) => {
@@ -1335,7 +1250,6 @@ export async function testAStepAnswersWhereItLanded(): Promise<void> {
         frameJsonRpc({ seq: 2, type: 'event', event: 'stopped', body: { reason: 'step', threadId: 1 } }),
       );
     };
-    // The first step stops after its answer. The second stops before it, which the protocol allows.
     if (command === 'next' && line === 31) {
       line = 32;
       stop();
@@ -1390,10 +1304,6 @@ export async function testAStepAnswersWhereItLanded(): Promise<void> {
   });
 }
 
-/**
- * The adapter's console says what it no longer holds: the client keeps the last thousand lines, and
- * a read for editor_output empties them into the run's log.
- */
 export async function testTheAdaptersConsoleSaysWhatItNoLongerHolds(): Promise<void> {
   let peer: Socket | null = null;
   const print = (lines: readonly string[]): void => {
@@ -1465,11 +1375,6 @@ export async function testTheAdaptersConsoleSaysWhatItNoLongerHolds(): Promise<v
   );
 }
 
-/**
- * Letting go of the debug adapter sends it nothing: Godot stops the game on the protocol's
- * `disconnect` even with `terminateDebuggee: false`. The server's shutdown runs on every reconnect.
- * The editor tier holds the real claim.
- */
 export async function testLettingGoOfTheAdapterSendsItNothing(): Promise<void> {
   const requests: Record<string, unknown>[] = [];
   const respond: FramedPeerHandler = (message, socket) => {
@@ -1493,7 +1398,6 @@ export async function testLettingGoOfTheAdapterSendsItNothing(): Promise<void> {
   });
 
   const commands = requests.map((request) => request['command']);
-  // The positive first: a session that never opened would satisfy the absence below as well.
   assert.ok(commands.includes('initialize'), `the session should have opened: ${commands.join(', ')}`);
   assert.deepEqual(
     commands.filter((command) => command === 'disconnect'),
@@ -1502,11 +1406,6 @@ export async function testLettingGoOfTheAdapterSendsItNothing(): Promise<void> {
   );
 }
 
-/**
- * A stop is known to the connection it was sent on, attached or not, and its reason is the one an
- * attach afterwards keeps, since frames learned by asking say "attached" and not why. A connection
- * opened after the stop must ask, since the adapter repeats nothing.
- */
 export async function testAStopIsKnownToTheConnectionItWasSentTo(): Promise<void> {
   const commands: string[] = [];
   let frames: unknown[] = [{ id: 0, name: 'main', line: 7 }];
@@ -1595,10 +1494,6 @@ export async function testAStopIsKnownToTheConnectionItWasSentTo(): Promise<void
   );
 }
 
-/**
- * A stop reported while the attach was asking about it is the answer, not the frames, so
- * `breakpoint` is not replaced by `attached`. The adapter here crosses them on purpose.
- */
 export async function testAStopThatLandsWhileAttachAsksIsTheAnswer(): Promise<void> {
   const stopped = frameJsonRpc({
     seq: 1,
@@ -1642,10 +1537,6 @@ export async function testAStopThatLandsWhileAttachAsksIsTheAnswer(): Promise<vo
   });
 }
 
-/**
- * A game let go by somebody else is known here to be running: the adapter does send `continued`
- * when another client resumes the game.
- */
 export async function testAContinueByAnotherClientIsKnownHere(): Promise<void> {
   const respond: FramedPeerHandler = (message, socket) => {
     socket.write(
@@ -1696,10 +1587,6 @@ export async function testAContinueByAnotherClientIsKnownHere(): Promise<void> {
   );
 }
 
-/**
- * Every breakpoint held is sent again before a play, whoever set it, because the adapter's stop only
- * the next play. A file it will not take back is dropped with its reason, not allowed to stop the play.
- */
 export async function testBreakpointsAreSentAgainBeforeAPlay(): Promise<void> {
   const sent: { path: string; lines: number[] }[] = [];
   const respond: FramedPeerHandler = (message, socket) => {

@@ -22,11 +22,6 @@ import { delay } from '../support/regression/waiting.js';
 import { ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- /**
-  * A start on a project holding another build's runtime addon is refused, naming the upgrade, and
-  * starts clean once the upgrade is in place. A changed script without markers cannot say, so it is not stale.
-  */
 export async function testAStartRefusesAnotherBuildOfItsRuntimeAddon(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -118,10 +113,6 @@ export async function testAStartRefusesAnotherBuildOfItsRuntimeAddon(): Promise<
   }
 }
 
-/**
- * A windowed game on the hidden desktop reads its vsync as off and its frames as capped: a Vulkan
- * game waiting on a refresh there drew two frames a second, and only the command line prevents it.
- */
 export async function testAGameOnTheHiddenDesktopIsNotHeldToARefresh(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -182,7 +173,6 @@ export async function testAGameOnTheHiddenDesktopIsNotHeldToARefresh(): Promise<
       true,
       `${JSON.stringify(extra)} starts a game: ${textOf(started) ?? JSON.stringify(started)}`,
     );
-    // The runtime announces before the main scene's _ready prints, so one read can find only the banner.
     const deadline = Date.now() + 30_000;
     let printed = '';
     let paced: string | undefined;
@@ -299,8 +289,6 @@ export async function testInputThatReachesNothingSaysWhatWould(): Promise<void> 
       /^No key is called Spaec\. The nearest key names? (?:is|are) [^.]*\bSpace\b[^.]*\. A key is named as Godot names it/,
       `a misspelt key is offered the key it was meant to be: ${misspelt.said}`,
     );
-    // Finding those names makes the engine print an error for each of 136 unnamed codes, which can
-    // outlast the refusal's wait and count as game errors.
     const output = await call('editor_output', { op: 'run' });
     assert.deepEqual(
       [get(output.answer, 'errors'), output.said.includes('Unicode parsing error')],
@@ -352,7 +340,6 @@ export async function testInputThatReachesNothingSaysWhatWould(): Promise<void> 
   }
 }
 
-/** An operation that refuses answers with its refusal once, and an engine error in the same call stays under engine_messages. */
 export async function testARefusalIsSaidOnce(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -410,11 +397,6 @@ export async function testARefusalIsSaidOnce(): Promise<void> {
   }
 }
 
-/**
- * What a running game tells a screen reader is read back as a tree. The engine builds it only when
- * asked, and without the flag the answer says how to get one. UI Automation is Windows only, so
- * elsewhere the case holds the refusal naming the platform.
- */
 export async function testWhatTheGameTellsAScreenReaderIsRead(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -484,7 +466,6 @@ export async function testWhatTheGameTellsAScreenReaderIsRead(): Promise<void> {
       'focus_mode = 2\naccessibility_name = "Page"\nscript = ExtResource("2")\n\n' +
       '[node name="Three" type="Label" parent="."]\noffset_top = 120.0\noffset_right = 200.0\noffset_bottom = 143.0\n' +
       'tooltip_text = "Hover words"\naccessibility_description = "The third line"\ntext = "Three"\n\n' +
-      // Drawn text in plain containers, which AccessKit leaves out, so its text surfaces under the window.
       '[node name="Log" type="VBoxContainer" parent="."]\noffset_top = 160.0\noffset_right = 400.0\noffset_bottom = 200.0\n\n' +
       '[node name="Row" type="HBoxContainer" parent="Log"]\nlayout_mode = 2\n\n' +
       '[node name="Line" type="RichTextLabel" parent="Log/Row"]\nlayout_mode = 2\nsize_flags_horizontal = 3\n' +
@@ -493,10 +474,8 @@ export async function testWhatTheGameTellsAScreenReaderIsRead(): Promise<void> {
       'text = "Beneath words"\n\n' +
       '[node name="Over" type="RichTextLabel" parent="."]\noffset_top = 220.0\noffset_right = 300.0\noffset_bottom = 250.0\n' +
       'text = "Above words"\n\n' +
-      // UI Automation shows this Label, so its own parts would sit under it and need no part found elsewhere.
       '[node name="Caption" type="Label" parent="."]\noffset_top = 220.0\noffset_right = 300.0\noffset_bottom = 250.0\n' +
       'text = "Beneath words, Above words"\n\n' +
-      // Named so its path begins with the log's, which a narrowing to the log must not take.
       '[node name="Logbook" type="Label" parent="."]\noffset_top = 270.0\noffset_right = 300.0\noffset_bottom = 293.0\n' +
       'text = "Logbook words"\n\n' +
       '[node name="Volume" type="HSlider" parent="."]\noffset_top = 310.0\noffset_right = 200.0\noffset_bottom = 330.0\n' +
@@ -577,7 +556,7 @@ export async function testWhatTheGameTellsAScreenReaderIsRead(): Promise<void> {
       );
       return;
     }
-    // The first read starts PowerShell cold and has outlasted the client's deadline on a runner.
+    // The first read starts PowerShell cold, which can outlast the client's deadline.
     const coldAt = Date.now();
     const unbuilt = textOf(await readWith([])) ?? '';
     console.log(
