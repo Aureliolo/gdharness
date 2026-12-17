@@ -53,6 +53,30 @@ import { caseLine, readRun } from '../support/regression/console-reports.js';
 import { writeTree } from '../support/regression/scene-trees.js';
 import { sweep } from '../support/sweep.js';
 
+/** A suite with no recorded time is a guess, so it is never run in an engine behind or beside another. */
+export function testAnUntimedSuiteIsNeverBatchedWithTimedOnes(): void {
+  const unit = (name: string, cost: number, timed: boolean): Unit => ({
+    suite: `res://tests/${name}_test.gd`,
+    cases: ['test_a'],
+    cost,
+    timed,
+    windowed: false,
+    accessible: false,
+    headless: true,
+  });
+  const units = [unit('others_b', 27, true), unit('reach', 1, true), unit('desk', 21, true), unit('mouse', 12, false)];
+  const shares = new Shares(units, new Map(units.map((u) => [u.suite, u.cases])), 2, 1, 40);
+  const handed: string[][] = [];
+  for (let plan = shares.next(0); plan !== null; plan = shares.next(0, 'headless')) {
+    handed.push(plan.suites.map((s) => s.path));
+  }
+  assert.ok(
+    handed.some((paths) => paths.length === 1 && paths[0]?.includes('mouse_test')),
+    `the untimed suite is a share of its own: ${JSON.stringify(handed)}`,
+  );
+  assert.equal(handed.flat().length, 4, 'and every suite is handed out once');
+}
+
 /**
  * A suite's pass kept in one checkout holds in another of the same project and engine, though a
  * game's junction to the shared install and a pin file's depth differ between checkouts.
