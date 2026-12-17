@@ -21,11 +21,6 @@ import { writeTree } from '../support/regression/scene-trees.js';
 import { reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * What a project's settings name, and what its layers are called, with no editor. A .blend file
- * with no Blender set stops the engine's whole import pass and exits 0. A setting naming a missing
- * file passes validation while the engine complains of it on every boot.
- */
 export async function testAProjectsFilesAndLayersAreNamedWithNoEditor(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -38,8 +33,6 @@ export async function testAProjectsFilesAndLayersAreNamedWithNoEditor(): Promise
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-named-'));
   const runtimeDir = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-named-rt-'));
   writeTree(project, {
-    // A comment naming a file is no setting naming it. Godot drops comments when it saves, so this
-    // holds only until the first write.
     'project.godot':
       '; Engine configuration file.\n; The icon was "res://old_icon.png".\nconfig_version=5\n\n[application]\n\nconfig/name="Named"\nrun/main_scene="res://main.tscn"\n',
     'main.tscn':
@@ -71,7 +64,6 @@ export async function testAProjectsFilesAndLayersAreNamedWithNoEditor(): Promise
     await server.initialize('regression-test');
     assert.deepEqual(await references(), [], 'nothing missing before a setting names anything');
 
-    // A folder is something a setting can name, and it is there.
     const folder = await setting('editor/script/templates_search_path', 'res://shaders');
     assert.equal(get(parseTextContent(folder), 'saved'), true, textOf(folder) ?? '');
     assert.equal(get(parseTextContent(folder), 'missing_files'), undefined, textOf(folder) ?? '');
@@ -89,8 +81,6 @@ export async function testAProjectsFilesAndLayersAreNamedWithNoEditor(): Promise
       get(parseTextContent(translations), 'note'),
       'res://text/strings.en.translation, res://text/strings.de.translation do not exist, and the engine reports them on every boot until they do. project_import reimport makes the translation files from res://text/strings.csv.',
     );
-    // A .tres translation is one the engine cannot load as the game starts, so the setting says
-    // so, and points at .res rather than at making the .tres it names.
     const texts = await setting('internationalization/locale/translations', ['res://text/strings.de.tres']);
     assert.equal(
       get(parseTextContent(texts), 'note'),
@@ -121,7 +111,6 @@ export async function testAProjectsFilesAndLayersAreNamedWithNoEditor(): Promise
       'res://ghost.gd does not exist, and the engine reports it on every boot until it does.',
       textOf(ghost) ?? '',
     );
-    // The main scene has a check of its own, which names it once.
     await setting('application/run/main_scene', 'res://gone.tscn');
     assert.deepEqual(await references(), [
       'res://ghost.gd does not exist, and res://project.godot refers to it',
@@ -150,11 +139,8 @@ interface ProjectFilesFixture {
   project: string;
 }
 
-/** Settings that name files not there yet, the import that makes the translations, and the one that reads them. */
 async function settingsThatNameFilesNotYetThere(fixture: ProjectFilesFixture): Promise<void> {
   const { call, setting, references, statusOf, project } = fixture;
-  // A setting the engine never loads at boot names a missing file without a boot report claimed:
-  // one only a tool reads, and the icon, which a headless boot leaves unread.
   for (const [name, value, path] of [
     ['gdharness/tests/not_searched', ['res://tests/nightly'], 'res://tests/nightly'],
     ['application/config/icon', 'res://gone_icon.png', 'res://gone_icon.png'],
@@ -164,7 +150,6 @@ async function settingsThatNameFilesNotYetThere(fixture: ProjectFilesFixture): P
     assert.equal(get(parseTextContent(unread), 'note'), `${path} does not exist.`, textOf(unread) ?? '');
     await call('project_settings', { op: 'unset', setting: name });
   }
-  // A resource file not there yet is one resource_edit writes.
   const layout = await setting('audio/buses/default_bus_layout', 'res://buses.tres');
   assert.equal(
     get(parseTextContent(layout), 'note'),
@@ -182,8 +167,6 @@ async function settingsThatNameFilesNotYetThere(fixture: ProjectFilesFixture): P
   );
   assert.ok(existsSync(join(project, 'text', 'strings.de.translation')), 'the import made the translations');
   assert.deepEqual(await references(), [], 'and once they are made nothing is missing');
-  // An imported translation keeps a hash of each key, so a read listed no messages and named no
-  // file that holds them.
   const translated = parseTextContent(
     await call('resource_edit', { op: 'read', resourcePath: 'res://text/strings.de.translation' }),
   );
@@ -194,10 +177,8 @@ async function settingsThatNameFilesNotYetThere(fixture: ProjectFilesFixture): P
   );
 }
 
-/** A .blend file with no Blender set stops the import pass, and the setting that leaves it out lets it through. */
 async function aBlendFileStopsTheImportPassUntilItIsLeftOut(fixture: ProjectFilesFixture): Promise<void> {
   const { call, setting, statusOf, project } = fixture;
-  // One .blend with no Blender set and the engine imports nothing at all, the CSV beside it too.
   rmSync(join(project, 'text', 'strings.csv.import'));
   writeFileSync(join(project, 'model.blend'), 'not really a blend\n');
   assert.equal(
@@ -246,11 +227,6 @@ async function layerMasksReadWithTheProjectsLayerNames(fixture: ProjectFilesFixt
   assert.equal(readFileSync(join(project, 'main.tscn'), 'utf8'), before, 'and the scene is as it was');
 }
 
-/**
- * A 3D level read back as it was written, with no editor. Guards a tilted light read back as its
- * transform alone, a joint given a missing node, remedies offered for a built-in resource, and a
- * bake's unexplained engine warning.
- */
 export async function testA3DLevelIsReadAsItIsWritten(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -270,12 +246,10 @@ export async function testA3DLevelIsReadAsItIsWritten(): Promise<void> {
       '[sub_resource type="PlaneMesh" id="PlaneMesh_p"]\nmaterial = SubResource("StandardMaterial3D_g")\nsize = Vector2(10, 10)\n',
       '[sub_resource type="NavigationMesh" id="NavigationMesh_s"]\ngeometry_parsed_geometry_type = 1\n',
       '[sub_resource type="BoxShape3D" id="BoxShape3D_b"]\nsize = Vector3(10, 0.2, 10)\n',
-      // Read from a group: with its children, and the group's own nodes alone.
       '[sub_resource type="NavigationMesh" id="NavigationMesh_w"]\ngeometry_source_geometry_mode = 1\ngeometry_source_group_name = &"floors"\n',
       '[sub_resource type="NavigationMesh" id="NavigationMesh_e"]\ngeometry_source_geometry_mode = 2\ngeometry_source_group_name = &"floors"\n',
       '[node name="Arena" type="Node3D"]\n',
       '[node name="Sun" type="DirectionalLight3D" parent="."]\n',
-      // Its first column leans into its second, which no rotation and scale make.
       '[node name="Leaning" type="Node3D" parent="."]\ntransform = Transform3D(1, 0, 0, 0.5, 1, 0, 0, 0, 1, 0, 0, 0)\n',
       '[node name="Crate" type="RigidBody3D" parent="."]\n',
       '[node name="Post" type="StaticBody3D" parent="."]\n',
@@ -285,7 +259,6 @@ export async function testA3DLevelIsReadAsItIsWritten(): Promise<void> {
       '[node name="Solid" type="NavigationRegion3D" parent="."]\nnavigation_mesh = SubResource("NavigationMesh_s")\n',
       '[node name="Slab" type="StaticBody3D" parent="Solid"]\n',
       '[node name="Shape" type="CollisionShape3D" parent="Solid/Slab"]\nshape = SubResource("BoxShape3D_b")\n',
-      // Drawn, and not read: this region reads shapes alone.
       '[node name="Look" type="MeshInstance3D" parent="Solid/Slab"]\nmesh = SubResource("PlaneMesh_p")\n',
       '[node name="Floors" type="Node3D" parent="." groups=["floors"]]\n',
       '[node name="Tile" type="MeshInstance3D" parent="Floors"]\nmesh = SubResource("PlaneMesh_p")\n',
@@ -313,7 +286,6 @@ export async function testA3DLevelIsReadAsItIsWritten(): Promise<void> {
     assert.ok(placed !== undefined, JSON.stringify(sun));
     assert.ok(Math.abs(asNumber(get(placed, 'rotation_degrees', 'x')) + 45) < 1e-3, JSON.stringify(placed));
     assert.deepEqual(get(placed, 'scale'), { x: 1, y: 1, z: 1, _type: 'Vector3' }, JSON.stringify(placed));
-    // A half turn is stored as a basis, which reads back as -pi for pi, so each is the same turn.
     const halfTurns: [string, Record<string, unknown>][] = [
       ['HalfTurn', { 'rotation:y': Math.PI }],
       ['OtherHalfTurn', { 'rotation:y': -Math.PI }],
@@ -372,7 +344,6 @@ export async function testA3DLevelIsReadAsItIsWritten(): Promise<void> {
     const through = parseTextContent(
       await node({ op: 'set', nodePath: 'Paths/Ground', properties: { 'mesh/material/roughness': 0.8 } }),
     );
-    // Held in 32 bits, which a plain float's answer does not shorten.
     assert.equal(
       get(through, 'properties', 'mesh/material/roughness'),
       Math.fround(0.8),
@@ -392,7 +363,6 @@ export async function testA3DLevelIsReadAsItIsWritten(): Promise<void> {
       undefined,
       `a bake read from shapes reads no mesh: ${JSON.stringify(colliders)}`,
     );
-    // The group's node holds no mesh itself, its child does.
     const widely = parseTextContent(await node({ op: 'bake_navigation', nodePath: 'Widely' }));
     assert.ok(asNumber(get(widely, 'polygons')) > 0, JSON.stringify(widely));
     assert.match(String(get(widely, 'meshesNote')), /^The engine's warning/, JSON.stringify(widely));
@@ -410,11 +380,6 @@ export async function testA3DLevelIsReadAsItIsWritten(): Promise<void> {
   }
 }
 
-/**
- * A navigation region baked with no editor, and the points it is given read as numbers, through
- * the server and a real engine. Guards words written as 0, polygon outlines refused, a
- * NavigationAgent2D property answered as a physics layer, and a bake that needed the editor.
- */
 export async function testANavigationRegionIsBakedWithNoEditor(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -430,19 +395,15 @@ export async function testANavigationRegionIsBakedWithNoEditor(): Promise<void> 
     `PackedVector2Array(0, 0, ${side}, 0, ${side}, ${side}, 0, ${side})`;
   writeTree(project, {
     'project.godot': 'config_version=5\n\n[application]\n\nconfig/name="Baked"\n',
-    // Run, it leaves a file behind. A bake puts the scene in the tree, which would run it.
     'marker.gd':
       'extends Node2D\n\n\nfunc _ready() -> void:\n\tFileAccess.open("res://ran.txt", FileAccess.WRITE).store_string("ran")\n',
     'region.gd': 'extends NavigationRegion2D\n',
     'walled.tscn': [
       '[gd_scene format=3]\n',
       '[ext_resource type="Script" path="res://marker.gd" id="1_m"]\n',
-      // A region with a script that is not a tool: what a headless write puts back unless the bake
-      // says it changed it.
       '[ext_resource type="Script" path="res://region.gd" id="2_r"]\n',
       `[sub_resource type="NavigationPolygon" id="NavigationPolygon_a"]\noutlines = Array[PackedVector2Array]([${square(512)}])\n`,
       '[sub_resource type="RectangleShape2D" id="RectangleShape2D_b"]\nsize = Vector2(64, 64)\n',
-      // An obstacle wider than the outline leaves nothing to walk.
       `[sub_resource type="NavigationPolygon" id="NavigationPolygon_c"]\noutlines = Array[PackedVector2Array]([${square(100)}])\n`,
       '[sub_resource type="RectangleShape2D" id="RectangleShape2D_d"]\nsize = Vector2(400, 400)\n',
       '[node name="Level" type="Node2D"]\nscript = ExtResource("1_m")\n',
@@ -461,10 +422,8 @@ export async function testANavigationRegionIsBakedWithNoEditor(): Promise<void> 
       '[node name="Pair" type="CharacterBody2D" parent="."]\n',
       '[node name="Agent" type="NavigationAgent2D" parent="Pair"]\n',
       '[node name="Link" type="NavigationLink2D" parent="Pair"]\n',
-      // Beside the regions rather than under one, so no bake here reads it.
       '[node name="Crate" type="StaticBody2D" parent="."]\n',
     ].join('\n'),
-    // Its obstacles come from a group, and one is outside the region.
     'outline.tres': `[gd_resource type="NavigationPolygon" format=3]\n\n[resource]\noutlines = Array[PackedVector2Array]([${square(300)}])\nsource_geometry_mode = 1\nsource_geometry_group_name = &"walls"\n`,
     'grouped.tscn': [
       '[gd_scene format=3]\n',
@@ -487,7 +446,6 @@ export async function testANavigationRegionIsBakedWithNoEditor(): Promise<void> 
       '[node name="Step" type="MeshInstance3D" parent="Ledge"]\nmesh = SubResource("PlaneMesh_c")\n',
       '[node name="Empty" type="NavigationRegion3D" parent="."]\n',
     ].join('\n'),
-    // The region and its polygon come from the scene this one inherits.
     'inherits.tscn': [
       '[gd_scene format=3]\n',
       '[ext_resource type="PackedScene" path="res://walled.tscn" id="1_w"]\n',
@@ -507,7 +465,6 @@ export async function testANavigationRegionIsBakedWithNoEditor(): Promise<void> 
     await node('walled.tscn', { op: 'set', nodePath, properties });
   const bake = async (scenePath: string, nodePath: string): Promise<JsonRpcMessage> =>
     await node(scenePath, { op: 'bake_navigation', nodePath });
-  // The polygons a resource's text holds, counted as the file has them.
   const polygonsIn = (saved: string, after: string): number => {
     const from = saved.slice(saved.indexOf(after));
     const line = /^polygons = (.*)$/m.exec(from)?.[1] ?? '';
@@ -557,7 +514,6 @@ export async function testANavigationRegionIsBakedWithNoEditor(): Promise<void> 
       textOf(await set('Pair', { navigation_layers: 3 })),
       'CharacterBody2D has no property navigation_layers. The nearest it has is collision_layer. The nodes at Pair/Agent (a NavigationAgent2D) and Pair/Link (a NavigationLink2D) have it.',
     );
-    // The engine refuses the value and says so once, even written again as the first write left it.
     const none = textOf(await set('Sparks', { amount: 0 })) ?? '';
     assert.ok(
       none.startsWith(
@@ -567,7 +523,6 @@ export async function testANavigationRegionIsBakedWithNoEditor(): Promise<void> 
     );
     assert.equal(none.split('Amount of particles cannot be smaller than 1.').length - 1, 1, none);
     assert.equal(readFileSync(join(project, 'walled.tscn'), 'utf8'), before, 'nothing refused was written');
-    // A value its range held down is written again once the range that follows it is wider.
     const slid = await set('Slider', { value: 150, max_value: 200 });
     assert.equal(get(parseTextContent(slid), 'properties', 'value'), 150, textOf(slid) ?? '');
 
@@ -589,10 +544,8 @@ interface NavigationBakeFixture {
   project: string;
 }
 
-/** Numbers sent as words, the bake of a walled region, and one baked from outlines given as lists of places. */
 async function bakeOfAWalledRegion(fixture: NavigationBakeFixture): Promise<void> {
   const { set, bake, polygonsIn, project } = fixture;
-  // Digits in quotes are a number, as everywhere else a float is written.
   const quoted = await set('Walker', { position: ['1', 2] });
   assert.deepEqual(get(parseTextContent(quoted), 'properties', 'position'), {
     x: 1,
@@ -610,12 +563,10 @@ async function bakeOfAWalledRegion(fixture: NavigationBakeFixture): Promise<void
   const saved = readFileSync(join(project, 'walled.tscn'), 'utf8');
   assert.equal(get(parseTextContent(walled), 'savedTo'), 'res://walled.tscn', textOf(walled) ?? '');
   const polygons = asNumber(get(parseTextContent(walled), 'polygons'));
-  // The square alone bakes to one polygon. The wall inside it splits that up.
   assert.ok(polygons > 1, `the wall is carved out of the square: ${textOf(walled) ?? ''}`);
   assert.equal(polygonsIn(saved, 'id="NavigationPolygon_a"'), polygons, 'the file holds what was answered');
   assert.equal(existsSync(join(project, 'ran.txt')), false, "and the scene's script did not run for it");
 
-  // The outlines given as lists of places, which the property holds as a bare Array of typed ones.
   const outlined = await set('Bare', { navigation_polygon: { _type: 'NavigationPolygon' } });
   assert.equal(get(parseTextContent(outlined), 'nodePath'), 'Bare', textOf(outlined) ?? '');
   const outlines = await set('Bare', {
@@ -639,14 +590,11 @@ async function bakeOfAWalledRegion(fixture: NavigationBakeFixture): Promise<void
     [1, 4],
     textOf(plain) ?? '',
   );
-  // Nothing read leaves the whole square walkable, which the counts alone do not tell from a bake
-  // that read the crate. The walls under the other regions are theirs and go unnamed.
   assert.equal(
     get(parseTextContent(plain), 'note'),
     "No obstacle was read from the region's children (source mode SOURCE_GEOMETRY_ROOT_NODE_CHILDREN), so all the outlines enclose is walkable, less the agent_radius 10.0 kept from their edges. Crate (a StaticBody2D) is outside what was read. The bake reads a node elsewhere when it is in the group navigation_polygon_source_geometry_group and navigation_polygon/source_geometry_mode is SOURCE_GEOMETRY_GROUPS_WITH_CHILDREN. It also reads a node moved under the region.",
     textOf(plain) ?? '',
   );
-  // The key and value the note names are ones a set takes as written.
   const [, key, mode] =
     / and (\S+) is (\S+)\. It also reads/.exec(String(get(parseTextContent(plain), 'note'))) ?? [];
   assert.ok(key !== undefined && mode !== undefined, textOf(plain) ?? '');
@@ -660,7 +608,6 @@ async function bakeOfAWalledRegion(fixture: NavigationBakeFixture): Promise<void
   assert.equal(get(parseTextContent(walled), 'note'), undefined, textOf(walled) ?? '');
 }
 
-/** The bakes that leave nothing to walk, take their obstacles from a group, and bake a 3D region. */
 async function bakeOfCoveredGroupedAndRoomRegions(fixture: NavigationBakeFixture): Promise<void> {
   const { bake, polygonsIn, project } = fixture;
   const covered = await bake('walled.tscn', 'Covered');
@@ -673,7 +620,6 @@ async function bakeOfCoveredGroupedAndRoomRegions(fixture: NavigationBakeFixture
   const grouped = await bake('grouped.tscn', 'Region');
   assert.equal(get(parseTextContent(grouped), 'savedTo'), 'res://outline.tres', textOf(grouped) ?? '');
   const kept = readFileSync(join(project, 'outline.tres'), 'utf8');
-  // A pillar in the group, outside the region, is carved out of it.
   assert.ok(asNumber(get(parseTextContent(grouped), 'polygons')) > 1, textOf(grouped) ?? '');
   assert.equal(polygonsIn(kept, '[resource]'), get(parseTextContent(grouped), 'polygons'), kept);
   assert.doesNotMatch(
@@ -709,7 +655,6 @@ async function bakeOfCoveredGroupedAndRoomRegions(fixture: NavigationBakeFixture
   );
 }
 
-/** The bakes of a region with no navigation resource, a node that is no region and an inherited one. */
 async function bakeOfAnEmptyRegionAndOfAnInheritedOne(fixture: NavigationBakeFixture): Promise<void> {
   const { bake, project } = fixture;
   const blank = await bake('walled.tscn', 'Blank');
@@ -741,10 +686,6 @@ async function bakeOfAnEmptyRegionAndOfAnInheritedOne(fixture: NavigationBakeFix
   );
 }
 
-/**
- * scene_node save_branch with no editor: the branch, painted cells and all, becomes a scene of its
- * own, and the scene it came from instances that scene in its place and keeps what it named there.
- */
 export async function testABranchIsSavedAsItsOwnSceneWithNoEditor(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -766,7 +707,6 @@ export async function testABranchIsSavedAsItsOwnSceneWithNoEditor(): Promise<voi
   );
   writeFileSync(
     join(project, 'main.gd'),
-    // A tool script, so a headless write does not put back what the call changed on the root.
     '@tool\nextends Node2D\n\n@export var tiles_path: NodePath\n@export var sprite: Sprite2D\n\n\n' +
       'func hit() -> void:\n\tpass\n\n\nfunc tiles() -> Node:\n\treturn %Tiles\n',
   );
@@ -848,7 +788,6 @@ export async function testABranchIsSavedAsItsOwnSceneWithNoEditor(): Promise<voi
         '[connection signal="visibility_changed" from="Branch/Hand" to="." method="hit"]\n\n' +
         '[editable path="Branch/Leaf"]\n',
     );
-    // A scene inheriting this one and one instancing it, each keeping a value inside the branch.
     writeFileSync(
       join(project, 'heir.tscn'),
       '[gd_scene format=3]\n\n[ext_resource type="PackedScene" path="res://main.tscn" id="1"]\n\n' +
@@ -926,7 +865,6 @@ export async function testABranchIsSavedAsItsOwnSceneWithNoEditor(): Promise<voi
           from: '%Tiles',
           to: 'Branch/Tiles',
         },
-        // A unique node outside the branch, which the new scene's own nodes cannot reach by name.
         {
           scenePath: 'res://parts/branch.tscn',
           nodePath: 'Hand',
@@ -951,7 +889,6 @@ export async function testABranchIsSavedAsItsOwnSceneWithNoEditor(): Promise<voi
       JSON.stringify(saved),
     );
 
-    // The original instances the new scene where the branch was, as the same node.
     const tree = parseTextContent(await call('scene_tree', host));
     assert.deepEqual(
       asArray(get(tree, 'tree', 'children')).map((child) => [get(child, 'name'), get(child, 'instanceOf')]),
@@ -967,7 +904,6 @@ export async function testABranchIsSavedAsItsOwnSceneWithNoEditor(): Promise<voi
     assert.ok(written.includes('tracks/0/path = NodePath("Branch/Tiles:modulate")'), written);
     assert.equal(idOf(written, /^\[node name="Branch"/), branchId, written);
     const entry = nodeBody(written, 'Branch');
-    // Rotation and scale stay in the new scene, which keeps them as the branch had them.
     assert.deepEqual(
       entry.split('\n'),
       ['unique_name_in_owner = true', 'position = Vector2(30, 40)'],
@@ -981,7 +917,6 @@ export async function testABranchIsSavedAsItsOwnSceneWithNoEditor(): Promise<voi
       assert.ok(written.includes(line), `the scene keeps ${line}: ${written}\n${JSON.stringify(saved)}`);
     }
     assert.ok(!written.includes('Leaf'), `the instance inside the branch went with it: ${written}`);
-    // A connection out of the branch from below its top is either in the file or named as lost.
     const outOf = {
       sourceNodePath: 'Branch/Hand',
       signalName: 'visibility_changed',
@@ -997,7 +932,6 @@ export async function testABranchIsSavedAsItsOwnSceneWithNoEditor(): Promise<voi
     assert.ok(!written.includes('Branch/Sprite" to'), `the branch's own connection went with it: ${written}`);
     assert.ok(!written.includes('[node name="Tiles"'), `the branch's nodes went with it: ${written}`);
 
-    // The paths that named nodes of the branch still name them.
     const root = parseTextContent(await call('scene_node', { ...host, op: 'get', nodePath: '.' }));
     assert.deepEqual(
       [get(root, 'properties', 'tiles_path'), get(root, 'properties', 'sprite')],
@@ -1009,7 +943,6 @@ export async function testABranchIsSavedAsItsOwnSceneWithNoEditor(): Promise<voi
     );
     assert.deepEqual(await tilesOf(host, 'Branch/Tiles'), cells, 'the instance has the cells');
 
-    // The new scene holds the branch as it was, its root back at the origin.
     const part = { scenePath: 'res://parts/branch.tscn' };
     assert.deepEqual(await tilesOf(part, 'Tiles'), cells, 'the new scene has the cells');
     const made = fileOf('parts/branch.tscn');
@@ -1036,7 +969,6 @@ export async function testABranchIsSavedAsItsOwnSceneWithNoEditor(): Promise<voi
       made,
     );
 
-    // The scenes keeping a value inside the branch keep it through their next write.
     for (const [file, scene, nodePath, colour] of [
       ['heir.tscn', 'res://heir.tscn', 'Before', 'Color(1, 0, 0, 1)'],
       ['outer.tscn', 'res://outer.tscn', '.', 'Color(0, 1, 0, 1)'],
@@ -1125,7 +1057,6 @@ export async function testAThemeAndATilesetWithNoEditor(): Promise<void> {
 
     await call('resource_edit', { ...theme, op: 'create', resourceType: 'Theme' });
     const sized = parseTextContent(await fontSize(12));
-    // Named as every other resource_edit answer names the file it wrote.
     assert.deepEqual([get(sized, 'size'), get(sized, 'resourcePath')], [12, 'res://theme.tres']);
     for (const [size, said] of [
       [
@@ -1154,7 +1085,6 @@ export async function testAThemeAndATilesetWithNoEditor(): Promise<void> {
       JSON.stringify(variation),
     );
     assert.match(fileOf('theme.tres'), /\nButon\/colors\/font_color = Color\(1, 0, 0, 1\)\n/);
-    // Any name is an item, so one a class never reads is written and answered as set.
     const misspelt = parseTextContent(
       await call('resource_edit', {
         ...theme,
@@ -1183,7 +1113,6 @@ export async function testAThemeAndATilesetWithNoEditor(): Promise<void> {
       /^The engine's theme gives Button no font size font_sise, so only a script asking for it by name reads it\. The nearest it has is font_size\. remove_theme_item with item font_sizes\/font_sise takes it out\.$/,
       JSON.stringify(oddSize),
     );
-    // A colour as its html code, as scene_node takes one, and a word that is neither form.
     const coded = parseTextContent(
       await call('resource_edit', {
         ...theme,
@@ -1214,8 +1143,6 @@ export async function testAThemeAndATilesetWithNoEditor(): Promise<void> {
       ),
       'color is {"r": .., "g": .., "b": .., "a": ..} from 0 to 1, a optional, or an html code such as "#ff8000" or "#ff800080". "orange" is neither.',
     );
-    // The way back from a misspelt type: one item out, or the whole type, and what the theme does
-    // not hold is refused with the names it does.
     const remove = async (args: Record<string, unknown>): Promise<JsonRpcMessage> =>
       await call('resource_edit', { ...theme, op: 'remove_theme_item', ...args });
     const gone = parseTextContent(await remove({ controlType: 'Buton' }));
@@ -1234,7 +1161,6 @@ export async function testAThemeAndATilesetWithNoEditor(): Promise<void> {
       textOf(await remove({ controlType: 'Label', item: 'font_sizes/font_szie' })),
       'Label has no item font_sizes/font_szie. The nearest it has is font_sizes/font_size',
     );
-    // A variation's base is stored beside its items rather than as one, and goes with the type.
     writeFileSync(
       join(project, 'variant.tres'),
       '[gd_resource type="Theme" format=3]\n\n[resource]\nFancy/base_type = &"Button"\nFancy/colors/font_color = Color(0, 1, 0, 1)\n',
@@ -1250,7 +1176,6 @@ export async function testAThemeAndATilesetWithNoEditor(): Promise<void> {
     const typeOut = parseTextContent(await call('resource_edit', variant));
     assert.deepEqual(get(typeOut, 'removed'), ['Fancy/base_type'], JSON.stringify(typeOut));
     assert.doesNotMatch(fileOf('variant.tres'), /^Fancy\//m, fileOf('variant.tres'));
-    // A name cut at three would leave out a fourth that only adds to the word as the others do.
     await call('resource_edit', {
       op: 'create',
       resourcePath: 'res://box.tres',
@@ -1285,7 +1210,6 @@ interface ThemeEngineFixture {
   project: string;
 }
 
-/** The tile set cases: a texture not yet imported, a second source, layers and terrains written by path. */
 async function themeEngineTileSets(fixture: ThemeEngineFixture): Promise<unknown> {
   const { call, fileOf, project } = fixture;
   writeFileSync(join(project, 'late.png'), solidPng(200, 60, 60));
@@ -1303,7 +1227,6 @@ async function themeEngineTileSets(fixture: ThemeEngineFixture): Promise<unknown
   assert.ok(existsSync(join(project, 'late.png.import')), textOf(reimported) ?? JSON.stringify(reimported));
   const made = parseTextContent(await call('resource_edit', tileset));
   assert.equal(asArray(get(made, 'sources')).length, 1, JSON.stringify(made));
-  // The file leaves the default 16 by 16 out, so the answer is where the size is said.
   assert.deepEqual(get(made, 'tileSize'), { x: 2, y: 2 }, JSON.stringify(made));
   const wide = parseTextContent(
     await call('resource_edit', {
@@ -1319,8 +1242,6 @@ async function themeEngineTileSets(fixture: ThemeEngineFixture): Promise<unknown
     'res://set.tres already exists, and create_tileset builds a whole new TileSet, which would replace everything in it, the tiles a scene paints with among them. Give resourcePath a path nothing is at.',
   );
 
-  // A layer the TileSet has none of yet is made by writing to it, and so is a tile's polygon on
-  // it, reached in the atlas source the TileSet holds. One past the next is refused.
   const set = { op: 'modify', resourcePath: 'res://set.tres' };
   const square = [
     [-1, -1],
@@ -1346,14 +1267,12 @@ async function themeEngineTileSets(fixture: ThemeEngineFixture): Promise<unknown
     /^0:0\/0\/physics_layer_0\/polygon_0\/points = PackedVector2Array\(-1, -1, 1, -1, 1, 1, -1, 1\)$/m,
     fileOf('set.tres'),
   );
-  // A custom data layer's type by its name, as the inspector lists it, and a tile's value on it.
   await call('resource_edit', {
     ...set,
     properties: { 'custom_data_layer_0/name': 'damage', 'custom_data_layer_0/type': 'int' },
   });
   await call('resource_edit', { ...set, properties: { 'sources/0/1:0/0/custom_data_0': 5 } });
   assert.match(fileOf('set.tres'), /^custom_data_layer_0\/type = 2$/m, fileOf('set.tres'));
-  // The atlas source read by its own path keeps what its tiles hold on the TileSet's layers.
   const atlasId = /\[sub_resource type="TileSetAtlasSource" id="([^"]+)"\]/.exec(fileOf('set.tres'))?.[1];
   const atlasRead = parseTextContent(
     await call('resource_edit', { op: 'read', resourcePath: `res://set.tres::${atlasId}` }),
@@ -1366,14 +1285,12 @@ async function themeEngineTileSets(fixture: ThemeEngineFixture): Promise<unknown
     [{ x: -1, y: -1, _type: 'Vector2' }, 5],
     JSON.stringify(atlasRead),
   );
-  // A list inside a list grows through its own add method, given the index of the one around it.
   const terrains = await call('resource_edit', {
     ...set,
     properties: { 'terrain_set_0/mode': 1, 'terrain_set_0/terrain_0/name': 'Grass' },
   });
   assert.equal(get(parseTextContent(terrains), 'resourcePath'), 'res://set.tres', textOf(terrains) ?? '');
   assert.match(fileOf('set.tres'), /^terrain_set_0\/terrain_0\/name = "Grass"$/m, fileOf('set.tres'));
-  // A tile's properties are named with the colon of its atlas coordinates, which is no component path.
   const peering =
     textOf(
       await call('resource_edit', {
@@ -1401,11 +1318,8 @@ async function themeEngineTileSets(fixture: ThemeEngineFixture): Promise<unknown
   return made;
 }
 
-/** The tile set that leaves a transparent cell blank and names the strip no tile reaches. */
 async function themeEngineBlankCells(fixture: ThemeEngineFixture, made: unknown): Promise<void> {
   const { call, project } = fixture;
-  // A cell wholly transparent gets no tile, and a strip the tile size does not reach is in none,
-  // and the answer names both rather than leaving a count to be worked back.
   writeFileSync(
     join(project, 'atlas.png'),
     pixelPng(10, 4, (x) => (x >= 4 && x < 8 ? [0, 0, 0, 0] : [200, 40, 40, 255])),
@@ -1433,10 +1347,8 @@ async function themeEngineBlankCells(fixture: ThemeEngineFixture, made: unknown)
   assert.equal(get(made, 'sources', 0, 'notInAnyTile'), undefined, 'and one the tiles divide has no strip');
 }
 
-/** The tile map cases of the theme and tile set fixture: cells refused, a tile set in a file and one built in. */
 async function themeEngineTilemapCells(fixture: ThemeEngineFixture): Promise<void> {
   const { call, fileOf, project } = fixture;
-  // Every cell refused is named by where it is, and -1 erases one, as set_cell takes it.
   writeFileSync(
     join(project, 'map.tscn'),
     '[gd_scene format=3]\n\n[node name="Map" type="Node2D"]\n\n[node name="Ground" type="TileMapLayer" parent="."]\n\n' +
@@ -1459,7 +1371,6 @@ async function themeEngineTilemapCells(fixture: ThemeEngineFixture): Promise<voi
   );
   const map = { scenePath: 'res://map.tscn', nodePath: 'Ground' };
   await call('scene_node', { ...map, op: 'set', properties: { tile_set: 'res://set.tres' } });
-  // A TileSet kept in its own file is written there, and one built into the scene through it.
   assert.equal(
     textOf(
       await call('scene_node', {
@@ -1517,7 +1428,6 @@ async function themeEngineTilemapCells(fixture: ThemeEngineFixture): Promise<voi
   assert.deepEqual([get(painted, 'placed'), get(painted, 'erased')], [2, 0], JSON.stringify(painted));
   const erased = parseTextContent(await paint([{ coords: { x: 0, y: 0 }, sourceId: -1 }]));
   assert.deepEqual([get(erased, 'placed'), get(erased, 'erased')], [0, 1], JSON.stringify(erased));
-  // A cell named twice ends as its last entry, which leaves the file as it was.
   const twice = await paint([
     { coords: { x: 1, y: 0 }, sourceId: 0, atlasCoords: { x: 0, y: 0 } },
     { coords: { x: 1, y: 0 }, sourceId: 0, atlasCoords: { x: 1, y: 1 } },
@@ -1526,7 +1436,6 @@ async function themeEngineTilemapCells(fixture: ThemeEngineFixture): Promise<voi
   ]);
   const ended = parseTextContent(twice);
   assert.deepEqual([get(ended, 'placed'), get(ended, 'erased')], [1, 1], textOf(twice) ?? '');
-  // The format version, then the one cell left: (1, 0) from source 0 at (1, 1), alternative 0.
   assert.ok(
     fileOf('map.tscn').includes(
       'tile_map_data = PackedByteArray(0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0)\n',
@@ -1539,7 +1448,6 @@ async function themeEngineTilemapCells(fixture: ThemeEngineFixture): Promise<voi
     [{ coords: { x: 1, y: 0 }, sourceId: 0, atlasCoords: { x: 1, y: 1 }, alternativeTile: 0 }],
     JSON.stringify(ground),
   );
-  // The tree counts the cells the file keeps as packed bytes, and names the call that lists them.
   const tree = parseTextContent(
     await call('scene_tree', { scenePath: 'res://map.tscn', includeProperties: true }),
   );
@@ -1556,7 +1464,6 @@ async function themeEngineTilemapCells(fixture: ThemeEngineFixture): Promise<voi
     ],
     JSON.stringify(tree),
   );
-  // A TileMap keeps its cells in layers of its own, and drops an erased one only as they update too.
   writeFileSync(
     join(project, 'old.tscn'),
     '[gd_scene format=3]\n\n[ext_resource type="TileSet" path="res://set.tres" id="1_set"]\n\n' +
@@ -1574,7 +1481,6 @@ async function themeEngineTilemapCells(fixture: ThemeEngineFixture): Promise<voi
     await call('scene_node', { ...old, cells: [{ coords: { x: 0, y: 0 }, sourceId: -1 }] }),
   );
   assert.deepEqual([get(oldErased, 'placed'), get(oldErased, 'erased')], [0, 1], JSON.stringify(oldErased));
-  // (1, 0), then source 0 with the atlas column above it, then the atlas row with alternative 0.
   assert.ok(
     fileOf('old.tscn').includes('layer_0/tile_data = PackedInt32Array(1, 65536, 1)\n'),
     `the erased cell is gone from the TileMap's file: ${fileOf('old.tscn')}`,
@@ -1584,8 +1490,6 @@ async function themeEngineTilemapCells(fixture: ThemeEngineFixture): Promise<voi
     "No resource at res://missing.tres for tile_set. The project's .tres files are res://box.tres, res://set.tres, res://spaced.tres, res://theme.tres, res://variant.tres, res://wide.tres.",
   );
 
-  // AudioBusLayout lists bus/1/name only once bus 1 exists, and setting it is what makes the bus.
-  // It declares bus/1/send a float and holds the name of the bus it sends to.
   const buses = { resourcePath: 'res://buses.tres', op: 'modify' };
   await call('resource_edit', { ...buses, op: 'create', resourceType: 'AudioBusLayout' });
   const skipped =
@@ -1620,8 +1524,6 @@ async function themeEngineTilemapCells(fixture: ThemeEngineFixture): Promise<voi
   }
   assert.doesNotMatch(layout, /bus\/2\//, `the refused write made no bus 2: ${layout}`);
 
-  // SpriteFrames hands its animations back sorted by name with loop as a number, which read as a
-  // write the engine had changed.
   const frames = { resourcePath: 'res://frames.tres', op: 'modify' };
   await call('resource_edit', { ...frames, op: 'create', resourceType: 'SpriteFrames' });
   const animated =
@@ -1647,7 +1549,6 @@ async function themeEngineTilemapCells(fixture: ThemeEngineFixture): Promise<voi
     /"loop": 0,\n"name": &"idle",[\s\S]*"texture": ExtResource\("[^"]+"\)[\s\S]*"loop": 1,\n"name": &"rest",/,
     fileOf('frames.tres'),
   );
-  // A picture imported as Keep File has an import file and no resource to load.
   writeFileSync(join(project, 'kept.png'), solidPng(4, 4, 4));
   writeFileSync(join(project, 'kept.png.import'), '[remap]\n\nimporter="keep"\n');
   const kept =
@@ -1673,10 +1574,6 @@ async function themeEngineTilemapCells(fixture: ThemeEngineFixture): Promise<voi
   );
 }
 
-/**
- * resource_edit move with no editor: a preview writes nothing, and moving a directory holding a
- * global class leaves the class cache at its new path with every changed script compiling.
- */
 export async function testAMoveWithNoEditorLeavesTheProjectLoading(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -1747,7 +1644,6 @@ export async function testAMoveWithNoEditorLeavesTheProjectLoading(): Promise<vo
       'a preview writes nothing',
     );
 
-    // A script with no uid yet gets one from the import pass, a file in the project nothing named.
     writeFileSync(join(project, 'late.gd'), 'extends Node\n');
     const moved = parseTextContent(await move({ resourcePath: 'res://lib', newPath: 'res://code/lib' }));
     assert.equal(get(moved, 'ok'), true, `the move did not settle: ${JSON.stringify(moved)}`);
@@ -1772,7 +1668,6 @@ export async function testAMoveWithNoEditorLeavesTheProjectLoading(): Promise<vo
       textOf(await move({ resourcePath: 'res://main.tscn', newPath: join(project, '..', 'main.tscn') })) ??
       '';
     assert.match(outside, /outside the project/, outside);
-    // Pointing projectPath elsewhere cannot help a file of this project go outside it.
     assert.match(
       outside,
       /Give newPath inside the project, relative to it, such as "scenes\/main\.tscn" or "res:\/\/scenes\/main\.tscn"\. The file goes only where the project is, so copy it elsewhere by hand afterwards/,

@@ -40,11 +40,6 @@ import { resolveGodotPath } from '../support/regression/scene-projects.js';
 import { reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * The tokenizer's view of a script decides whether a rename may change each occurrence of a name.
- * Each region kind has an input where reading it as another kind would change the answer: a `#`
- * in a string, a `##` after code, a prefixed string, a node path, and a `%` remainder.
- */
 export function testAScriptIsReadTheWayItsTokenizerReadsIt(): void {
   const kindAt = (source: string, needle: string): string => {
     const at = source.indexOf(needle);
@@ -87,7 +82,6 @@ export function testAScriptIsReadTheWayItsTokenizerReadsIt(): void {
   assert.equal(kindAt(source, 'Told in a block'), 'string');
   assert.equal(kindAt(source, 'Told.new'), 'code', 'the block string ends where its fence does');
 
-  // A string literal spans lines in either quote form, so the cases below it are still declared.
   for (const quote of ['"', "'"]) {
     const suite = [
       'extends GdUnitTestSuite',
@@ -180,7 +174,6 @@ function fixtureLine(file: string, needle: string, nth = 0): number {
   return line;
 }
 
-/** A long line is quoted around the name, under changed and under leftAlone, not whole. */
 export async function testALongLineIsQuotedAroundTheName(): Promise<void> {
   const project = renameProject();
   try {
@@ -209,7 +202,6 @@ export async function testALongLineIsQuotedAroundTheName(): Promise<void> {
     const record = asArray(get(outcome.report, 'leftAlone')).find(
       (one) => get(one, 'file') === 'res://records/entries.json',
     );
-    // The word is at 1001 of the trimmed line, so the quote starts 80 before it.
     assert.equal(
       get(record, 'text'),
       `...${'x'.repeat(79)} Told ${'y'.repeat(155)}...`,
@@ -223,7 +215,6 @@ export async function testALongLineIsQuotedAroundTheName(): Promise<void> {
       [`${`var held: Phrasing = null; var pad := "${padding}`.slice(0, 240)}...`],
       JSON.stringify(changed),
     );
-    // A short line is quoted whole.
     assert.ok(
       asArray(get(outcome.report, 'changed')).some((one) =>
         asArray(get(one, 'lines')).some((line) => get(line, 'text') === 'class_name Phrasing'),
@@ -233,7 +224,6 @@ export async function testALongLineIsQuotedAroundTheName(): Promise<void> {
   } finally {
     rmSync(project, { recursive: true, force: true });
   }
-  // A move quotes what it left alone around the path it moved.
   const moving = moveProject();
   try {
     mkdirSync(join(moving, 'records'));
@@ -257,11 +247,6 @@ export async function testALongLineIsQuotedAroundTheName(): Promise<void> {
   }
 }
 
-/**
- * A class rename changes every use the engine makes of the name and nothing else, and names each
- * place it left alone. The fixture holds every way the word occurs without being a use: prose, a
- * string, a node path, a member after a dot, a same-named variable or node, and a non-code file.
- */
 export async function testARenamedClassChangesItsUsesAndLeavesItsWords(): Promise<void> {
   const project = renameProject();
   try {
@@ -307,7 +292,6 @@ export async function testARenamedClassChangesItsUsesAndLeavesItsWords(): Promis
       ].toSorted(),
       'every other occurrence is answered, each as what the tokenizer makes of its place',
     );
-    // The line also holds an edit, and is quoted as it reads under changed rather than as it read.
     assert.deepEqual(
       asArray(get(outcome.report, 'leftAlone'))
         .filter((one) => get(one, 'line') === fixtureLine('user.gd', 'var kept'))
@@ -333,8 +317,6 @@ export async function testARenamedClassChangesItsUsesAndLeavesItsWords(): Promis
       ),
       'and none of them is also quoted under leftAlone',
     );
-    // Each list counted on its own beside the total, so the total is not read against the quoted
-    // list a fraction its size as entries gone missing.
     const counted = asObject(get(outcome.report, 'summary', 'leftAlone'));
     assert.deepEqual(counted, {
       total: 12,
@@ -387,10 +369,6 @@ const ESCN_RESOURCE = [
   '',
 ].join('\n');
 
-/**
- * An `.escn` is Godot's text scene format, so a class rename rewrites its `script_class` and a
- * variable rename its stored property, and a mention of the name in it reads `scene`.
- */
 export async function testAnEscnFollowsAClassAndAVarRename(): Promise<void> {
   const rename = async (
     project: string,
@@ -478,10 +456,6 @@ export async function testAnEscnFollowsAClassAndAVarRename(): Promise<void> {
   }
 }
 
-/**
- * A class rename leaves a name that does not mean the class: a dictionary key written bare, a
- * member a script inherits, and a parameter. A call's argument and a list's entry are the class.
- */
 export async function testAClassRenameLeavesKeysInheritedMembersAndParameters(): Promise<void> {
   const project = renameProject();
   const files: Record<string, string> = {
@@ -566,11 +540,6 @@ export async function testAClassRenameLeavesKeysInheritedMembersAndParameters():
   }
 }
 
-/**
- * A rename onto a name that is already something is refused, naming what it is, for every kind of
- * taken: another class, an autoload, an identifier in code, and what the engine says. So is a
- * member the engine declares, and a new member name already declared in the class's chain.
- */
 export async function testARenameRefusesANameAlreadyTaken(): Promise<void> {
   const project = renameProject();
   const ask = async (
@@ -597,7 +566,6 @@ export async function testARenameRefusesANameAlreadyTaken(): Promise<void> {
       await ask('Told', 'TOLD_SCRIPT'),
       /TOLD_SCRIPT is already used in code at res:\/\/user\.gd:3/,
     );
-    // `var typed: Told = Told.new()` uses it twice on one line, which is one place to look.
     const onto = await ask('Loud', 'Told', {}, 'loud.gd');
     assert.equal(onto.match(/Told is already used in code at res:\/\/user\.gd:7(?!\d)/g)?.length, 1, onto);
     assert.match(await ask('Told', 'Node', { Node: { as: ['a native class'] } }), /Node is a native class/);
@@ -611,19 +579,15 @@ export async function testARenameRefusesANameAlreadyTaken(): Promise<void> {
       await ask('level', 'name', { level: { declaredBy: 'Node' } }),
       /level is declared by the engine's Node/,
     );
-    // say is declared in both scripts and called bare in both, and those calls are the member's own.
     const declaredAndCalled = await ask('level', 'say');
     assert.match(declaredAndCalled, /say is already declared in res:\/\/told\.gd/);
     assert.doesNotMatch(declaredAndCalled, /used in code/, 'a declared member is not also a local');
-    // again is declared in told.gd only and called bare in loud.gd, which inherits it.
     const inherited = await ask('level', 'again');
     assert.match(inherited, /again is already declared in res:\/\/told\.gd/);
     assert.doesNotMatch(inherited, /used in code/, 'an inherited member is not a local either');
     const declared = await ask('level', 'shout');
     assert.match(declared, /shout is already declared in res:\/\/loud\.gd/);
     assert.doesNotMatch(declared, /used in code/, 'a declaration is named once, as a declaration');
-    // A parameter of the class's own method and of its subclass's override would shadow the member.
-    // other.gd's class has a parameter of the same name and does not inherit it.
     const shadowing = await ask('level', 'times');
     assert.match(
       shadowing,
@@ -655,10 +619,6 @@ export async function testARenameRefusesANameAlreadyTaken(): Promise<void> {
   }
 }
 
-/**
- * The engine's answer is read by the name asked, so a name every plain object carries finds
- * nothing in an answer that lacks it, and finds what the engine said when it names it.
- */
 export async function testANameOnEveryObjectIsReadOnlyFromTheEnginesAnswer(): Promise<void> {
   const project = renameProject();
   try {
@@ -684,11 +644,6 @@ export async function testANameOnEveryObjectIsReadOnlyFromTheEnginesAnswer(): Pr
   }
 }
 
-/**
- * Language server answers for the rename fixture, as Godot 4.7.2 gave them: a declaration's
- * references include the override and its super call but not the override's uses, a word in a
- * comment or string resolves by name, and an unknown-type call gets every declaration of the name.
- */
 function fakeLanguageServer(project: string): Pick<RenameServices, 'references' | 'definitions'> {
   const at = (
     file: string,
@@ -738,11 +693,6 @@ function fakeLanguageServer(project: string): Pick<RenameServices, 'references' 
   };
 }
 
-/**
- * A member rename follows what the language server resolves, an override and its own uses
- * included, and changes what scenes and resources record by the member's name on nodes whose
- * script inherits it, and nowhere else.
- */
 export async function testAMemberRenameFollowsWhatTheLanguageServerResolves(): Promise<void> {
   const project = renameProject();
   const rename = async (
@@ -774,15 +724,9 @@ export async function testAMemberRenameFollowsWhatTheLanguageServerResolves(): P
       'the override and its own call, doc links through either class, and the connection to a node running the subclass',
     );
     assert.deepEqual(get(say.report, 'overridesRenamed'), ['res://loud.gd']);
-    // One walk of the project, at the declaration, and a definition at each other use in code that
-    // could be the member. The other class's method is bare in a file where nothing inherits the
-    // member and is not asked about: settling each with its own references cost a walk per symbol.
     assert.equal(get(say.report, 'languageServer', 'references', 'asked'), 1, JSON.stringify(say.report));
     assert.equal(get(say.report, 'languageServer', 'definitions', 'asked'), 2);
     assert.equal(typeof get(say.report, 'languageServer', 'references', 'ms'), 'number');
-    // Reloaded in this order by an open editor, which checks each script against the copies it holds
-    // of what it uses: the declaring class, then its override, which sorts before it by name and
-    // would be checked against the old method, then the script that only calls it.
     assert.deepEqual(say.order, ['res://told.gd', 'res://loud.gd', 'res://user.gd']);
     const loudDoc = asArray(get(say.report, 'changed'))
       .filter((file) => text(get(file, 'file')) === 'res://loud.gd')
@@ -837,11 +781,6 @@ export async function testAMemberRenameFollowsWhatTheLanguageServerResolves(): P
   }
 }
 
-/**
- * A class used at the start of a statement is a use when the comment line above it ends in a full
- * stop. What comes before the name is read with comments blanked, so the stop is not taken for the
- * dot of a member access on the line below.
- */
 export async function testAUseUnderACommentEndingInAFullStopIsRenamed(): Promise<void> {
   const maker = [
     'extends Node',
@@ -884,10 +823,6 @@ export async function testAUseUnderACommentEndingInAFullStopIsRenamed(): Promise
   }
 }
 
-/**
- * A doc link wrapped across two `##` lines is one link, as Godot joins a documentation comment's
- * lines before reading it, so its second half is renamed for a class and for a member alike.
- */
 export async function testADocLinkWrappedAcrossLinesIsRenamedWhole(): Promise<void> {
   const wrapped = [
     'extends Node',
@@ -924,11 +859,6 @@ export async function testADocLinkWrappedAcrossLinesIsRenamedWhole(): Promise<vo
   }
 }
 
-/**
- * A member named like a common local is not asked about where it cannot be the member, and what is
- * certainly another symbol is given by file and line rather than quoted. A call on a value of
- * unknown type may still be the member and stays quoted.
- */
 export async function testAMemberNamedLikeALocalIsNotAskedAboutWhereItCannotBe(): Promise<void> {
   const caller = [
     'extends Node',
@@ -978,7 +908,6 @@ export async function testAMemberNamedLikeALocalIsNotAskedAboutWhereItCannotBe()
       `a bare name where nothing inherits the member is not asked about: ${JSON.stringify(asked)}`,
     );
     assert.ok(asked.includes('caller.gd:9'), `a call on a value is: ${JSON.stringify(asked)}`);
-    // Each reason said once, with the files it covers under it.
     assert.deepEqual(get(outcome.report, 'leftAloneOtherSymbols'), [
       {
         why: NOT_INHERITED,
@@ -1002,10 +931,6 @@ export async function testAMemberNamedLikeALocalIsNotAskedAboutWhereItCannotBe()
   }
 }
 
-/**
- * A language server that took the references request and did not answer in time is said to have
- * done that, with the limit, and is not answered as a missing editor, whose advice is to open one.
- */
 export async function testARenameThatOutrunsTheLanguageServerSaysWhichRequest(): Promise<void> {
   const project = renameProject();
   try {
@@ -1038,11 +963,6 @@ export async function testARenameThatOutrunsTheLanguageServerSaysWhichRequest():
   }
 }
 
-/**
- * A string that is the old name whole, a class's or a member's, names it the way find_children,
- * call or a list of type names takes it, which nothing renames and no compile checks. It is listed
- * first, with a why. A string holding the name among other words is plain.
- */
 export async function testAStringThatIsTheNameWholeIsListedFirst(): Promise<void> {
   const caller = [
     'extends Node',
@@ -1108,7 +1028,6 @@ export async function testAStringThatIsTheNameWholeIsListedFirst(): Promise<void
       'leftAloneInProse',
       'a string with other words in it is a line of prose',
     );
-    // The name whole as a dictionary key is the word as data, not a name handed to anything.
     assert.equal(forClass[2]?.where, 'leftAloneInProse', 'a dictionary key is a line of prose');
 
     const forMember = await left('say', 'utter');
@@ -1128,10 +1047,6 @@ export async function testAStringThatIsTheNameWholeIsListedFirst(): Promise<void
   }
 }
 
-/**
- * A rename leaving more grouped lines than an answer can carry answers with the quoted entries and
- * the counts, and hands every grouped line, with its text, to a file.
- */
 export async function testALargeRenameAnswerPutsItsGroupedLinesInAFile(): Promise<void> {
   const many = LEFT_ALONE_ANSWER_LINES + 1;
   const notes = Array.from({ length: many }, (_, index) => `Told, line ${String(index)}.`).join('\n');
@@ -1157,7 +1072,6 @@ export async function testALargeRenameAnswerPutsItsGroupedLinesInAFile(): Promis
       asArray(get(outcome.report, 'leftAlone')).some((one) => text(get(one, 'kind')) === 'string'),
       'the quoted entries still are',
     );
-    // The fixture's own four prose lines, each in a file of its own, and the new file's.
     assert.deepEqual(get(outcome.report, 'leftAloneDetail', 'inProse'), {
       files: 5,
       occurrences: many + 4,
@@ -1169,7 +1083,6 @@ export async function testALargeRenameAnswerPutsItsGroupedLinesInAFile(): Promis
     assert.equal(manyGroup.lines.length, many, 'every line');
     assert.deepEqual(manyGroup.lines[0], { line: 1, text: 'Told, line 0.' }, 'with its text');
 
-    // Twelve in one go, several to a millisecond, each a file of its own.
     const written = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(() =>
       writeLeftAloneDetail(project, 'Told', detail),
     );
@@ -1188,7 +1101,6 @@ export async function testALargeRenameAnswerPutsItsGroupedLinesInAFile(): Promis
   }
 }
 
-/** An answer keeps a list of numbers on one line and everything else as it was, and reads back as the same value. */
 export function testAnAnswerKeepsNumberListsOnOneLine(): void {
   const value = {
     lines: [1, 22, 333],
@@ -1207,10 +1119,6 @@ export function testAnAnswerKeepsNumberListsOnOneLine(): void {
   assert.match(written, /"file": "a\.gd"/);
 }
 
-/**
- * A script under a directory holding a `.gdignore` is not loaded by the engine, so it is not
- * changed, but its uses of the class and of the moved script's path are listed, not passed over.
- */
 export async function testAnIgnoredFolderIsListedAndLeftUnchanged(): Promise<void> {
   const mod = ['extends "res://told.gd"', '', 'var made: Told = Told.new()', ''].join('\n');
   const project = renameProjectWith({ 'sdk/.gdignore': '', 'sdk/mod.gd': mod });
@@ -1253,15 +1161,8 @@ export async function testAnIgnoredFolderIsListedAndLeftUnchanged(): Promise<voi
   }
 }
 
-/**
- * A moved script is named by its new path everywhere a string names it, in the style it was
- * written, and its own relative paths still name the files they did.
- */
 export async function testAMovedScriptIsNamedByItsNewPathEverywhere(): Promise<void> {
   const project = renameProject();
-  // The project named through a link, so the path the caller gives and the one the file system
-  // resolves differ, as an 8.3 short name and its long one do on a Windows runner. The target does
-  // not exist yet, so it cannot be resolved itself, and read in the spelling given it was outside.
   const linked = `${project}-linked`;
   symlinkSync(project, linked, 'junction');
   try {
@@ -1313,16 +1214,11 @@ export async function testAMovedScriptIsNamedByItsNewPathEverywhere(): Promise<v
       'and says it did',
     );
   } finally {
-    // The link alone, which removing as a directory would follow into the project.
     rmSync(linked, { force: true });
     rmSync(project, { recursive: true, force: true });
   }
 }
 
-/**
- * A rename writes every file or none: one changed on disk since the plan was made stops it before
- * anything is written, and a write failing part of the way puts back the files already written.
- */
 export async function testARenameWritesEveryFileOrNone(): Promise<void> {
   const project = renameProject();
   try {
@@ -1352,7 +1248,6 @@ export async function testARenameWritesEveryFileOrNone(): Promise<void> {
     );
 
     const second = await plan();
-    // A directory where the last file is to be written, which fails the write after the others.
     const last = second.at(-1);
     assert.ok(last !== undefined);
     const blocked = { ...last, writeTo: join(project, 'blocked', 'file.gd') };
@@ -1368,11 +1263,6 @@ export async function testARenameWritesEveryFileOrNone(): Promise<void> {
   }
 }
 
-/**
- * A rename with no editor, through the server and a real engine: the class renamed and its script
- * moved with its UID, the class cache at the new path, every changed script compiling in a fresh
- * engine, and the engine's own names refused. A member rename says it has no language server.
- */
 export async function testARenameWithNoEditorLeavesTheCacheAndTheScriptsRight(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
@@ -1384,7 +1274,6 @@ export async function testARenameWithNoEditorLeavesTheCacheAndTheScriptsRight():
   }
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-rename-engine-'));
   const runtimeDir = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-rename-engine-rt-'));
-  // A port nothing listens on, so the member rename cannot reach an editor of another project.
   const lspPort = await reservePort();
   writeFileSync(
     join(project, 'project.godot'),
@@ -1410,8 +1299,6 @@ export async function testARenameWithNoEditorLeavesTheCacheAndTheScriptsRight():
       GDHARNESS_BRIDGE_PORT: String(await reservePort()),
       GDHARNESS_LSP_PORT: String(lspPort),
       GDHARNESS_RUNTIME_DIR: runtimeDir,
-      // The silent server below never answers initialize, which is waited on this long. Nothing
-      // else in the case reaches a language server that answers.
       GDHARNESS_LSP_INITIALIZE_TIMEOUT_MS: '2000',
     },
   });
@@ -1427,7 +1314,6 @@ export async function testARenameWithNoEditorLeavesTheCacheAndTheScriptsRight():
     const uid = readFileSync(join(project, 'told.gd.uid'), 'utf8');
     await server.initialize('rename-engine');
 
-    // Its own name and a new path is a move of the script alone, which the file move makes.
     for (const [moving, said] of [
       [{}, 'Told is already called Told, so there is nothing to rename.'],
       [
@@ -1461,7 +1347,6 @@ export async function testARenameWithNoEditorLeavesTheCacheAndTheScriptsRight():
       'the moved script, its subclass and its user, each by name',
     );
     assert.equal(get(renamed, 'uidTable'), 'rebuilt by an import pass');
-    // Measured from before the call: the import pass writes the cache ahead of the rebuild.
     assert.deepEqual(
       ['added', 'removed', 'changed'].map((key) => get(renamed, 'classCache', key)),
       [['Phrasing'], ['Told'], ['Loud']],
@@ -1485,8 +1370,6 @@ export async function testARenameWithNoEditorLeavesTheCacheAndTheScriptsRight():
       readFileSync(join(project, 'words', 'phrasing.gd'), 'utf8'),
       /preload\("\.\.\/helper\.gd"\)/,
     );
-    // What a fresh engine resolves the UID to, which is what a scene naming the script by its UID
-    // loads: the engine's own table, not the sidecar.
     writeFileSync(
       join(project, 'probe.gd'),
       `extends SceneTree\n\n\nfunc _init() -> void:\n\tprint("UID PATH ", ResourceUID.get_id_path(ResourceUID.text_to_id("${uid.trim()}")))\n\tquit()\n`,
@@ -1502,8 +1385,6 @@ export async function testARenameWithNoEditorLeavesTheCacheAndTheScriptsRight():
     assert.match(probed.stdout, /UID PATH res:\/\/words\/phrasing\.gd/, `${probed.stdout}\n${probed.stderr}`);
     rmSync(join(project, 'probe.gd'));
 
-    // A class renamed in place, beside a script naming it that does not compile for a reason of its
-    // own: the cache is rebuilt to the new name, and the script is reported rather than passed.
     writeFileSync(
       join(project, 'broken.gd'),
       'extends Node\n\nvar held: Loud\n\n\nfunc f() -> void:\n\tnot_declared()\n',
@@ -1543,7 +1424,6 @@ export async function testARenameWithNoEditorLeavesTheCacheAndTheScriptsRight():
       textOf(await rename({ scriptPath: 'res://words/phrasing.gd', ...args })) ?? '';
     const native = await said({ symbol: 'Phrasing', newName: 'Node' });
     assert.match(native, /Node is a native class/, native);
-    // A virtual, which the engine's class_has_method does not count as a method of Node.
     const virtual = await said({ symbol: '_ready', newName: 'begin' });
     assert.match(virtual, /_ready is declared by the engine's Node/, virtual);
     const member = await said({ symbol: 'say', newName: 'utter' });
@@ -1554,9 +1434,8 @@ export async function testARenameWithNoEditorLeavesTheCacheAndTheScriptsRight():
     );
     assert.match(readFileSync(join(project, 'loud.gd'), 'utf8'), /say\(2\)/, 'and nothing was written');
 
-    // Accepts and says nothing, as an editor deep in a long request does: busy, not missing, and
-    // told apart. Its sockets are destroyed before it closes, since a close waits for every
-    // connection and the client keeps its own.
+    // Its sockets are destroyed before it closes, since a close waits for every connection and the
+    // client keeps its own.
     const held = new Set<Socket>();
     const silent = createServer((socket) => {
       held.add(socket);

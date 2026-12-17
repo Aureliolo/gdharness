@@ -41,11 +41,6 @@ import { answeredWithin, delay } from '../support/regression/waiting.js';
 import { listenOnAReservedPort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * A game started to be profiled from its start holds its start until the profiler is on.
- * The stand-in debugger sends the switch 1.5 s after connect, past any _ready. Runs: told, not
- * told (the switch came after _ready), and told with no switch (the game says so and carries on).
- */
 export async function testAProfileFromTheStartWaitsForTheProfiler(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -56,7 +51,6 @@ export async function testAProfileFromTheStartWaitsForTheProfiler(): Promise<voi
     return;
   }
   const project = mkdtempSync(join(tmpdir(), 'gdharness-profile-start-'));
-  // Its own, so the games announce nowhere a server on this machine looks.
   const runtimeDir = mkdtempSync(join(tmpdir(), 'gdharness-profile-start-rt-'));
   try {
     cpSync(
@@ -83,8 +77,6 @@ export async function testAProfileFromTheStartWaitsForTheProfiler(): Promise<voi
       '[gd_scene load_steps=2 format=3]\n\n[ext_resource type="Script" path="res://main.gd" id="1"]\n\n' +
         '[node name="Main" type="Node"]\nscript = ExtResource("1")\n',
     );
-    // A first frame naming as many functions as the profiler takes, one message each, which is more
-    // than a socket's buffers hold: a debugger reading none of it leaves most in the game's queue.
     const named = 2000;
     writeFileSync(
       join(project, 'loud.gd'),
@@ -106,8 +98,6 @@ export async function testAProfileFromTheStartWaitsForTheProfiler(): Promise<voi
       '[gd_scene load_steps=2 format=3]\n\n[ext_resource type="Script" path="res://loud.gd" id="1"]\n\n' +
         '[node name="Loud" type="Node"]\nscript = ExtResource("1")\n',
     );
-    // One run under a stand-in debugger that sends the switch [param switchAfterMs] after connect,
-    // or never when null, and reads nothing for [param behindMs].
     const run = async (
       fromTheStart: boolean,
       switchAfterMs: number | null,
@@ -115,15 +105,10 @@ export async function testAProfileFromTheStartWaitsForTheProfiler(): Promise<voi
       scene = 'res://main.tscn',
     ): Promise<{ calls: number; complete: boolean; asked: string[]; goneUnread: boolean; said: string }> => {
       const debuggerServer = createServer();
-      // The game's asks for an answer and its totals, in the order they arrived.
       const asked: string[] = [];
       const port = await listenOnAReservedPort(debuggerServer);
-      // The cap the server asks for, from the engine's default debugger queue. A smaller one caps the
-      // totals the engine sends, in its own order, and the runtime addon's functions alone can fill it.
       const cap = frameFunctionsFor(queuedMessagesOf(null));
       const aggregate = new ProfileAggregate(Date.now(), cap);
-      // Read once the game has gone and its debugger connection has closed: the last messages, the
-      // totals among them, can still be arriving after the process has exited.
       const watch = { connectionClosed: Promise.resolve(), readingAgain: false };
       debuggerServer.on('connection', (socket) => {
         serveAStandInDebugger(socket, { cap, switchAfterMs, behindMs, asked, aggregate, watch });
@@ -134,8 +119,6 @@ export async function testAProfileFromTheStartWaitsForTheProfiler(): Promise<voi
       debuggerServer.close();
       const totals = aggregate.snapshot();
       const row = profiledFunctions(totals, 100).functions.find((one) => one.function === 'marker');
-      // What the debugger was sent, beside what the game printed, so a miss says whether the totals
-      // arrived at all or arrived without the call.
       const sent = Object.entries(totals.functions).filter(
         ([signature]) => signature.includes('main.gd') || signature.startsWith(UNNAMED_PREFIX),
       );
@@ -167,9 +150,6 @@ export async function testAProfileFromTheStartWaitsForTheProfiler(): Promise<voi
       `with no switch coming, the game carries on after its wait and says so:\n${never.said}`,
     );
 
-    // A debugger six seconds behind, past the three a quitting game gives one that may never answer.
-    // Started for a profile by gdharness, the game's debugger is one that answers, so the game waits
-    // for it and its totals arrive. A fixed three seconds lost them on a loaded macOS runner.
     const behind = await run(true, 0, 6000, 'res://loud.tscn');
     assert.deepEqual(
       [behind.complete, behind.goneUnread],
@@ -177,16 +157,11 @@ export async function testAProfileFromTheStartWaitsForTheProfiler(): Promise<voi
       `a debugger that fell behind is waited for and still gets the totals:\n${behind.said}`,
     );
     assert.doesNotMatch(behind.said, /did not confirm/, behind.said);
-    // The game waited for the debugger to read everything before switching the profiler off. Without
-    // that the totals went into an empty queue and the engine dropped them.
     assert.deepEqual(
       behind.asked,
       ['gdharness:profile_sent', 'servers:profile_total', 'gdharness:profile_sent'],
       behind.said,
     );
-    // Not told, the debugger could be any, which may never answer: the game gives up after the short
-    // wait, says so, and has gone before the debugger reads again. Whether its totals survive it is
-    // the platform's: Linux's socket buffer holds what the game wrote last, and they arrive anyway.
     const unknown = await run(false, 0, 9000, 'res://loud.tscn');
     assert.deepEqual(
       [
@@ -220,8 +195,6 @@ function serveAStandInDebugger(
   if (switchAfterMs !== null) {
     setTimeout(() => socket.write(profilerOn(cap)), switchAfterMs);
   }
-  // A debugger fallen behind, as a keeper on a loaded runner is: what the game sends waits in
-  // its own queue meanwhile, the totals and the word that they were sent among it.
   if (behindMs > 0) {
     socket.pause();
     setTimeout(() => {
@@ -319,11 +292,6 @@ async function aReaderHolding(path: string, ms: number): Promise<ChildProcess> {
   return holder;
 }
 
-/**
- * A profile file is written over while another process has it open, and a write that cannot be
- * made is answered rather than thrown. Windows refuses a rename over an open file, so a holder
- * process stands in for the server's read, held for less than the wait and then for longer.
- */
 export async function testAProfileIsWrittenPastAReader(): Promise<void> {
   const holding = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-profile-held-'));
   const path = join(holding, 'profile.json');
@@ -379,11 +347,6 @@ export async function testAProfileIsWrittenPastAReader(): Promise<void> {
   }
 }
 
-/**
- * A profiled run's keeper never sleeps for a held profile file while its game runs.
- * On Windows each line a kept game prints waits for its keeper, so a sleeping keeper stalls the
- * game. The thread's longest gap between two turns shows such a sleep.
- */
 export async function testAProfiledRunsKeeperNeverSleepsForAHeldProfile(): Promise<void> {
   const holding = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-profile-writer-'));
   const path = join(holding, 'profile.json');
@@ -439,11 +402,6 @@ export async function testAProfiledRunsKeeperNeverSleepsForAHeldProfile(): Promi
   }
 }
 
-/**
- * A profiled game goes on printing while a reader holds its profile file.
- * On Windows a keeper asleep for the held file stalls the game's prints. The longest gap between
- * two printed lines shows a stall.
- */
 export async function testAProfiledGameIsNotHeldByAReaderOfItsProfile(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -525,7 +483,6 @@ export async function testAProfiledGameIsNotHeldByAReaderOfItsProfile(): Promise
         Number(m[1]),
       );
       assert.ok(ticks.length > 100, `the game printed as it ran: ${String(ticks.length)} lines`);
-      // The first half second is the engine starting, which no reader holds.
       const settled = ticks.filter((tick) => tick - (ticks[0] ?? 0) >= 500);
       const longest = Math.max(...settled.slice(1).map((tick, index) => tick - (settled[index] ?? tick)));
       assert.ok(
@@ -541,11 +498,6 @@ export async function testAProfiledGameIsNotHeldByAReaderOfItsProfile(): Promise
   }
 }
 
-/**
- * A run note is never read half-written while it is rewritten.
- * A reader takes an unreadable note for no note and could start a second game beside the first.
- * Rewritten under Node from the bundle: Node truncates at open and Bun does not, so Bun never tears.
- */
 export async function testARunNoteIsNeverReadHalfWritten(): Promise<void> {
   const runtimeDir = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-whole-note-'));
   const project = join(runtimeDir, 'project');
@@ -563,8 +515,6 @@ export async function testARunNoteIsNeverReadHalfWritten(): Promise<void> {
     };
     writeRunRecord(record);
     const runs = dirname(runRecordPath(project, runtimeDir));
-    // Every note a server reads that another process writes: the run's, its ending, the editor-played
-    // run's and which run a server started last. Rewritten in turn, so each is read mid-rewrite.
     const entry = join(runtimeDir, 'rewrite.ts');
     writeFileSync(
       entry,
@@ -585,7 +535,6 @@ export async function testARunNoteIsNeverReadHalfWritten(): Promise<void> {
         'console.log(rewrites);\n',
     );
     const stop = join(runtimeDir, 'stop');
-    // When each part ended, said with the answer, so a slow run says which part held it.
     const began = Date.now();
     const phases: string[] = [];
     const mark = (phase: string): void => {
@@ -607,8 +556,6 @@ export async function testARunNoteIsNeverReadHalfWritten(): Promise<void> {
       },
     );
     let rewrites = '';
-    // The reader starts once every note is being rewritten, since starting beside Node took longer
-    // than the whole read.
     const rewriting = new Promise<void>((started, failed) => {
       rewriter.stdout.on('data', (chunk: Buffer) => {
         rewrites += chunk.toString();
@@ -625,9 +572,6 @@ export async function testARunNoteIsNeverReadHalfWritten(): Promise<void> {
     });
     await rewriting;
     mark('rewriting');
-    // The reader counts the versions it parsed, since the writer's count falls when a reader holds
-    // the note on Windows. It reads two seconds and then until it has met ten versions, because the
-    // rate is the runner's.
     const reader = spawnHidden(
       process.execPath,
       [
@@ -640,7 +584,6 @@ export async function testARunNoteIsNeverReadHalfWritten(): Promise<void> {
     reader.stdout.on('data', (chunk: Buffer) => {
       said += chunk.toString();
     });
-    // Closed rather than exited, which can come before what it printed has been read.
     await new Promise((settle) => {
       reader.once('close', settle);
     });
@@ -656,8 +599,6 @@ export async function testARunNoteIsNeverReadHalfWritten(): Promise<void> {
     const seen = asObject(JSON.parse(said), 'what the reader saw');
     assert.ok(Number(seen['parsed'] ?? 0) > 100, `the reader read the notes throughout: ${said}; ${timing}`);
     assert.equal(seen['notes'], 3, `the run note, the editor-played run's and the latest run's: ${said}`);
-    // Ten versions across the three notes is the reader having met the notes mid-rewrite many times
-    // over. One version each is a reader that ran beside a writer that had stopped.
     assert.ok(
       Number(seen['versions'] ?? 0) >= 10,
       `the reader met the notes as they were rewritten: ${said}; ${timing}`,
@@ -677,11 +618,6 @@ export async function testARunNoteIsNeverReadHalfWritten(): Promise<void> {
   }
 }
 
-/**
- * Suites handed to editor_run start play in the tests addon's scene, where the profiler sees them.
- * A `-s` script is never profiled. Asserted on the suite's functions and calls in the profile, and
- * the refusals on a project without the scene and on arguments suites cannot take.
- */
 export async function testSuitesPlayInASceneTheProfilerSees(): Promise<void> {
   const engine = resolveGodotPath();
   const gdunit = process.env['GDUNIT4_PATH'];
@@ -731,8 +667,6 @@ export async function testSuitesPlayInASceneTheProfilerSees(): Promise<void> {
         '\treturn sum',
         '',
         '',
-        // Work the clock can measure: the engine's totals keep the busiest functions up to a cap,
-        // and a step taking no time lost its place to compiled functions that never ran.
         'func step() -> bool:',
         '\t_stepped += 1',
         '\tvar spent: int = 0',
@@ -764,7 +698,6 @@ export async function testSuitesPlayInASceneTheProfilerSees(): Promise<void> {
 
       const refusals: [Record<string, unknown>, RegExp][] = [
         [{ op: 'check', projectPath: project, suites: 'tests' }, /^editor_run check does not take suites\./],
-        // A scene not there is refused before an engine is started on it, for both.
         [
           { op: 'start', projectPath: project, scene: 'gone.tscn' },
           /^No scene at res:\/\/gone\.tscn in the project/,
@@ -785,7 +718,6 @@ export async function testSuitesPlayInASceneTheProfilerSees(): Promise<void> {
           { op: 'start', projectPath: project, suites: ['tests/gone_test.gd'] },
           /^Nothing at res:\/\/tests\/gone_test\.gd/,
         ],
-        // project_test's path takes one case after a script, and the suites scene plays whole suites.
         [
           { op: 'start', projectPath: project, suites: ['tests/heavy/heavy_test.gd:test_churns'] },
           /^suites plays whole suites, and tests\/heavy\/heavy_test\.gd:test_churns names one case: name the file, tests\/heavy\/heavy_test\.gd, to play every case in it, or run the case alone with project_test, whose path takes tests\/heavy\/heavy_test\.gd:test_churns\.$/m,
@@ -817,7 +749,6 @@ export async function testSuitesPlayInASceneTheProfilerSees(): Promise<void> {
       assert.match(printed, /test_churns/, printed);
       assert.match(printed, /test_passes/, `the directory's other suite ran too: ${printed}`);
 
-      // Every function, since gdUnit4's own come first by self time and the step costs next to nothing.
       const profiled: unknown = JSON.parse(await call('editor_run', { op: 'profile', limit: 5000 }));
       const shown = JSON.stringify(profiled);
       const rows = asArray(get(profiled, 'functions'));
@@ -828,8 +759,6 @@ export async function testSuitesPlayInASceneTheProfilerSees(): Promise<void> {
         `the suite's own function, called once by its case: ${shown}`,
       );
       assert.equal(get(row('HeavyTest.step'), 'calls'), 4, `stepped once a frame, four times: ${shown}`);
-      // The directory's suites compile as one script first, as gdharness test does: compiled alone
-      // each load took 274 ms against 0.14 ms together.
       const together = row('compiled_together');
       const loads = row('GdUnitTestSuiteScanner.load_with_disabled_warnings');
       assert.equal(get(together, 'calls'), 1, shown);
@@ -847,11 +776,6 @@ export async function testSuitesPlayInASceneTheProfilerSees(): Promise<void> {
   }
 }
 
-/**
- * A run started with profile: true answers which GDScript functions took its time.
- * With the runtime addon the answer is complete with exact counts. Without it the dropped frame
- * is said, and thirty frames are summed and said. Without profile the run is refused.
- */
 export async function testAProfiledRunNamesWhereItsTimeWent(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -886,7 +810,6 @@ export async function testAProfiledRunNamesWhereItsTimeWent(): Promise<void> {
   }
 }
 
-/** Four workers, as a hosted runner has, so the fanned scene meets the same pool everywhere. */
 function profiledSettings(addon: boolean): string {
   return (
     '; Engine configuration file.\nconfig_version=5\n\n[application]\nconfig/name="Profiled"\n\n[threading]\n\nworker_pool/max_threads=4\n' +
@@ -967,8 +890,6 @@ function writeTheProfiledProject(project: string): void {
       'var frames := 0',
       '',
       '',
-      // Paced, because a headless game draws as fast as it can: unpaced, its 30 frames ended
-      // before the profiler came on with no runtime addon holding the start, on a loaded runner.
       'func _ready() -> void:',
       '\tEngine.max_fps = 15',
       '',
@@ -986,7 +907,6 @@ function writeTheProfiledProject(project: string): void {
   );
   scene('once', 'work.gd');
   scene('frames', 'frames.gd');
-  // A scene that sends the runtime away and goes on, as a project keeping it out of a scene can.
   writeFileSync(
     join(project, 'harness', 'shed.gd'),
     [
@@ -1011,7 +931,6 @@ function writeTheProfiledProject(project: string): void {
     ].join('\n'),
   );
   scene('shed', 'shed.gd');
-  // More functions in one frame than the game's debugger queue holds names for.
   const many = 2500;
   writeFileSync(
     join(project, 'harness', 'burst.gd'),
@@ -1025,8 +944,6 @@ function writeTheProfiledProject(project: string): void {
       '\tprint(sum)',
       '',
       '',
-      // A few frames more, so the totals at the exit name nothing new and arrive whatever the
-      // first frame lost: what they carry is then what the first frame's names left behind.
       'var frames := 0',
       '',
       '',
@@ -1038,7 +955,6 @@ function writeTheProfiledProject(project: string): void {
     ].join('\n'),
   );
   scene('burst', 'burst.gd');
-  // A run that goes on until it is stopped and reads a property through its get block every frame.
   writeFileSync(
     join(project, 'harness', 'kept.gd'),
     [
@@ -1062,9 +978,8 @@ function writeTheProfiledProject(project: string): void {
     ].join('\n'),
   );
   scene('kept', 'kept.gd');
-  // Eight tasks across the worker threads while the main thread waits, then quits. High priority,
-  // since threading/worker_pool/low_priority_thread_ratio (0.3) gives low-priority tasks one thread
-  // on a four-core runner, which ran the eight in turn.
+  // High priority: threading/worker_pool/low_priority_thread_ratio (0.3) gives low-priority tasks
+  // one thread on a four-core runner, which ran the eight in turn.
   writeFileSync(
     join(project, 'harness', 'fanned.gd'),
     [
@@ -1137,7 +1052,6 @@ function profiledRunsOn(server: ServerProcess, project: string): ProfiledRuns {
 
 async function checksTheWholeProfile(runs: ProfiledRuns): Promise<void> {
   const { server, profiledRun } = runs;
-  // A folder beside the project, reached through a link, whose script calls the function asked for.
   const beside = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-profiled-beside-'));
   writeFileSync(join(beside, 'o.gd'), 'extends Node\n\n\nfunc other() -> void:\n\tranked([])\n');
   symlinkSync(beside, join(runs.project, 'shared'), 'junction');
@@ -1186,8 +1100,6 @@ async function checksTheWholeProfile(runs: ProfiledRuns): Promise<void> {
     `sorted by self time: ${wholeShown}`,
   );
   assert.ok(Number(get(whole, 'scriptMs')) > 0, wholeShown);
-  // The runtime addon measured what a call costs the profiler as it went on, and its measuring is
-  // not among the game's functions.
   assert.ok(Number(get(whole, 'perCallOverheadUs')) > 0, `the profiler's cost a call: ${wholeShown}`);
   assert.deepEqual(
     rows
@@ -1196,8 +1108,6 @@ async function checksTheWholeProfile(runs: ProfiledRuns): Promise<void> {
     [],
     wholeShown,
   );
-  // The keeper answered the game's word that the totals were sent, so it did not wait out its
-  // deadline and say it could not confirm them.
   const printed =
     textOf(
       await server.request('tools/call', { name: 'editor_output', arguments: {} }, ENGINE_CALL_TIMEOUT_MS),
@@ -1205,8 +1115,6 @@ async function checksTheWholeProfile(runs: ProfiledRuns): Promise<void> {
   assert.match(printed, /\[gdharness\] runtime listening/, printed);
   assert.doesNotMatch(printed, /did not confirm the profiler's totals/, printed);
 
-  // The lambda as the engine names it, which is anonymous, placed in the function written around it.
-  // Both kinds: a lambda given a name of its own, and an anonymous one.
   const lambdas = rows
     .filter((one) => String(get(one, 'function')).includes('lambda'))
     .map((one) => [get(one, 'line'), get(one, 'within'), Number(get(one, 'calls')) > 50]);
@@ -1223,7 +1131,6 @@ async function checksTheWholeProfile(runs: ProfiledRuns): Promise<void> {
     undefined,
     `a named function needs no placing: ${wholeShown}`,
   );
-  // The override calling super is marked, as its self time holds the base's. The base is not.
   assert.deepEqual(
     [
       get(row('Work.bout'), 'line'),
@@ -1235,8 +1142,6 @@ async function checksTheWholeProfile(runs: ProfiledRuns): Promise<void> {
     `Work.bout calls super, League.bout does not: ${wholeShown}`,
   );
 
-  // Its two callers, from the source, each with its own numbers from the same profile. The
-  // comment and the string naming it are not code.
   const sites = asArray(get(whole, 'callers', 'sites')).map((one) => [
     get(one, 'script'),
     get(one, 'line'),
@@ -1261,8 +1166,6 @@ async function checksTheWholeProfile(runs: ProfiledRuns): Promise<void> {
 }
 
 async function checksTheBurstProfile({ profiledRun }: ProfiledRuns): Promise<void> {
-  // Every function counted is named, and the answer says the totals stopped at the most a frame
-  // may carry: without the cap 2500 functions came back with hundreds of them as bare numbers.
   const burst = await profiledRun('burst', true, { limit: 5000 });
   const burstShown = JSON.stringify(burst).slice(0, 2000);
   const burstRows = asArray(get(burst, 'functions'));
@@ -1273,9 +1176,6 @@ async function checksTheBurstProfile({ profiledRun }: ProfiledRuns): Promise<voi
     [],
     `no function is left as a bare number: ${burstShown}`,
   );
-  // Every place in the totals is a row, an addon function, one never called or one of the two
-  // calibration functions. How many are rows is the engine's order among functions too quick to
-  // measure: on the same code macOS kept 1000 of the 2500 and Windows and Linux more.
   const most = frameFunctionsFor(queuedMessagesOf(null));
   const unrunSaid =
     /(?:^|\. )(One|\d+) of the 1536 (?:is a function|are functions) counted as never called/.exec(
@@ -1292,8 +1192,6 @@ async function checksTheBurstProfile({ profiledRun }: ProfiledRuns): Promise<voi
     burstRows.length > 0 && placed >= most - 2 && placed <= most,
     `the totals' ${String(most)} places are all accounted for: ${burstRows.length} rows, ${String(get(burst, 'runtimeAddonFunctions'))} addon functions, ${String(unrun)} never called, ${String(methodPlaces)} engine methods; note: ${String(get(burst, 'note'))}, ${burstShown}`,
   );
-  // A sentence of the note rather than its start: the notes before it depend on timing, and on a
-  // fast runner a runtime function called a dozen times in two microseconds is mostly overhead.
   assert.match(
     String(get(burst, 'note')),
     /(?:^|\. )The engine's totals carried the most functions the profiler asks for, 1536,/,
@@ -1311,8 +1209,6 @@ async function checksProfilesWithoutTheEnginesTotals(runs: ProfiledRuns): Promis
     `nor does its start say otherwise: ${JSON.stringify(runs.started)}`,
   );
 
-  // Whether the engine's one frame survives the exit is a race in the engine, measured going both
-  // ways on one machine, so either answer is right here as long as it admits what it lacks.
   writeFileSync(join(project, 'project.godot'), profiledSettings(false));
   const lost = await profiledRun('once', true);
   const lostShown = JSON.stringify(lost);
@@ -1327,7 +1223,6 @@ async function checksProfilesWithoutTheEnginesTotals(runs: ProfiledRuns): Promis
   );
   assert.match(String(get(lost, 'note')), /no gdharness runtime addon/, lostShown);
   if (Number(get(lost, 'frames')) === 1) {
-    // What the note says of such a scene: its one frame holds all of the work done in _ready.
     const lostRows = asArray(get(lost, 'functions'));
     const lostRow = (name: string): unknown => lostRows.find((one) => get(one, 'function') === name);
     assert.deepEqual(
@@ -1347,9 +1242,6 @@ async function checksSummedFrames({ profiledRun }: ProfiledRuns): Promise<void> 
     /frames that arrived, summed, without the engine's own totals/,
     summedShown,
   );
-  // Which of the 30 frames arrive is the engine's timing: all 30 here, 12 on a loaded Linux runner.
-  // What holds is that the frames that came are counted once each, in an unbroken run, and frames
-  // missed at the start are said.
   const frames = asNumber(get(summed, 'frames'));
   const firstFrame = asNumber(get(summed, 'firstFrame'));
   const lastFrame = asNumber(get(summed, 'lastFrame'));
@@ -1367,24 +1259,16 @@ async function checksSummedFrames({ profiledRun }: ProfiledRuns): Promise<void> 
 }
 
 async function checksShedAndFannedProfiles({ project, profiledRun }: ProfiledRuns): Promise<void> {
-  // The runtime leaving mid-run is not the game quitting: the profiler stays on and the frames
-  // after it are counted, rather than the engine's totals arriving then and nothing after them.
   writeFileSync(join(project, 'project.godot'), profiledSettings(true));
-  // Every row asked for: each_frame's self time is tiny, and on Linux the runtime's own start-up
-  // functions outranked it in a table of ten.
   const shed = await profiledRun('shed', true, { limit: 100 });
   const shedShown = JSON.stringify(shed);
   const shedEach = asArray(get(shed, 'functions')).find((one) => get(one, 'function') === 'each_frame');
   assert.ok(Number(get(shedEach, 'calls')) >= 25, `the frames after the runtime went: ${shedShown}`);
 
-  // Every thread's time is added to the same function, so eight tasks on the worker threads sum
-  // to more than the run lasted, and the note says why rather than leaving it to super calls.
   const fanned = await profiledRun('fanned', true, { limit: 100 });
   const fannedShown = JSON.stringify(fanned);
   const spin = asArray(get(fanned, 'functions')).find((one) => get(one, 'function') === 'spin');
   assert.equal(get(spin, 'calls'), 8, fannedShown);
-  // Side by side rather than in turn: one worker running the eight sums to the wait and no more,
-  // and the waiting function's own self time then carries scriptMs past coveredMs by itself.
   const fanOut = asArray(get(fanned, 'functions')).find((one) => get(one, 'function') === 'fan_out');
   assert.ok(
     Number(get(spin, 'selfMs')) > 1.5 * Number(get(fanOut, 'selfMs')),
@@ -1402,8 +1286,6 @@ async function checksShedAndFannedProfiles({ project, profiledRun }: ProfiledRun
 }
 
 async function checksAStoppedRunsProfile({ project, call }: ProfiledRuns): Promise<void> {
-  // Stopped rather than quitting: the stop takes the run's note away, and the profile is still
-  // the run's. Read from the note, it was refused as a run started without profile: true.
   const kept = await call({
     op: 'start',
     projectPath: project,
@@ -1424,16 +1306,12 @@ async function checksAStoppedRunsProfile({ project, call }: ProfiledRuns): Promi
     assert.ok(Date.now() < framesBy, `ten frames of the profile within a minute: ${going}`);
     await delay(250);
   }
-  // Ended by its process: a game that closes quits its tree, and the runtime sends the totals as
-  // a game quits whatever the stop does.
   const stopped = await call({ op: 'stop', graceful: false });
   assert.match(stopped, /"endedThrough": "(keeper|signal)"/, stopped);
   const after = await call({ op: 'profile', limit: 100, callersOf: '@pace_getter' });
   assert.ok(after.trimStart().startsWith('{'), `the stopped run's profile: ${after}`);
   const afterRead = JSON.parse(after) as unknown;
   assert.equal(get(afterRead, 'running'), false, after);
-  // The stop has the runtime send the engine's totals before it ends the game, which ended by
-  // its process would otherwise take them with it.
   assert.equal(get(afterRead, 'complete'), true, `the engine's own totals: ${after}`);
   const afterRows = asArray(get(afterRead, 'functions'));
   assert.ok(
@@ -1445,8 +1323,6 @@ async function checksAStoppedRunsProfile({ project, call }: ProfiledRuns): Promi
     ) >= 10,
     `the frames summed before the stop: ${after}`,
   );
-  // The get block, as the engine names it, with its property. Asked about by that name, its
-  // places are where the property is read.
   assert.deepEqual(
     [
       get(
@@ -1469,11 +1345,6 @@ async function checksAStoppedRunsProfile({ project, call }: ProfiledRuns): Promi
   );
 }
 
-/**
- * A call through an engine method leaves the caller's self time and is given apart, as engineMs.
- * The engine lists each method the script called as a row holding the script it reached, so read
- * as a script function it counts `inner` twice. Only the frames summed carry those rows.
- */
 export async function testACallThroughAnEngineMethodLeavesTheCallersSelfTime(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -1550,7 +1421,6 @@ export async function testACallThroughAnEngineMethodLeavesTheCallersSelfTime(): 
       '[gd_scene load_steps=2 format=3]\n\n[ext_resource type="Script" path="res://looped.gd" id="1"]\n\n' +
         '[node name="Looped" type="Node"]\nscript = ExtResource("1")\n',
     );
-    // outer reached through callv in turn: the engine files outer's own callv under relay's too.
     writeFileSync(
       join(project, 'relayed.gd'),
       [
@@ -1574,7 +1444,6 @@ export async function testACallThroughAnEngineMethodLeavesTheCallersSelfTime(): 
       '[gd_scene load_steps=2 format=3]\n\n[ext_resource type="Script" path="res://relayed.gd" id="1"]\n\n' +
         '[node name="Relayed" type="Node"]\nscript = ExtResource("1")\n',
     );
-    // What both runs must answer: inner's work once, as its own self time and as outer's engine time.
     const judged = (answered: string, outerCalls: number | null): void => {
       const profile: unknown = JSON.parse(answered);
       const rows = asArray(get(profile, 'functions'));
@@ -1603,8 +1472,6 @@ export async function testACallThroughAnEngineMethodLeavesTheCallersSelfTime(): 
         `no engine method is a row: ${answered}`,
       );
       const scriptMs = asNumber(get(profile, 'scriptMs'), `the profile sums its script time: ${answered}`);
-      // The functions that start the dispatch keep print, which the engine never times apart, and any
-      // pause of the machine in their self time. The bound is on what the dispatch itself adds.
       const startersSelf = rows
         .filter((one) => !['inner', 'outer'].includes(String(get(one, 'function'))))
         .map((one) => asNumber(get(one, 'selfMs'), `every row has a self time: ${answered}`))
@@ -1681,8 +1548,6 @@ export async function testACallThroughAnEngineMethodLeavesTheCallersSelfTime(): 
         ),
         `inner did the work: ${relayed}`,
       );
-      // The engine filed both calls through callv under outer, twice what its own took. No row's
-      // engine time is more than its calls took, and none counts inner's work twice.
       const overstated = relayedRows.filter(
         (one) =>
           Number(get(one, 'engineMs') ?? 0) > Number(get(one, 'totalMs')) - Number(get(one, 'selfMs')) + 0.01,
@@ -1701,11 +1566,6 @@ export async function testACallThroughAnEngineMethodLeavesTheCallersSelfTime(): 
   }
 }
 
-/**
- * A profiled run times no native calls unless the start asks for them with engineCalls.
- * With them timed, a dynamic free() crashes a game on Linux and macOS but not on Windows, so the
- * scene freeing through an untyped call guards the default there and does not reproduce it.
- */
 export async function testAProfiledRunTimesNoNativeCallsUnlessAsked(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -1832,11 +1692,6 @@ export async function testAProfiledRunTimesNoNativeCallsUnlessAsked(): Promise<v
   }
 }
 
-/**
- * A profile since a mark answers for one action apart from the boot.
- * The scene runs boot() in _ready and press() when invoked, marked after the boot, then pressed
- * three times. A second server reads the mark, since the harness can replace one between them.
- */
 export async function testAProfileSinceAMarkAnswersForOneAction(): Promise<void> {
   const now: ProfileTotals = {
     startedAt: 7,
@@ -1965,7 +1820,6 @@ export async function testAProfileSinceAMarkAnswersForOneAction(): Promise<void>
       textOf(await server.request('tools/call', { name, arguments: args }, ENGINE_CALL_TIMEOUT_MS)) ?? '';
     return { said, parsed: said.trimStart().startsWith('{') ? (JSON.parse(said) as unknown) : null };
   };
-  // Undefined for a refusal too, so the assertion reading it prints what was said instead.
   const callsOf = (answer: unknown, fn: string): number | undefined => {
     const rows = get(answer, 'functions');
     return Array.isArray(rows)
@@ -2053,7 +1907,6 @@ export async function testAProfileSinceAMarkAnswersForOneAction(): Promise<void>
       `callersOf reads the same difference: ${shown}`,
     );
     assert.match(String(get(sinceMark, 'note')), /^Counted from the mark set \d+ms ago: /, shown);
-    // The presses went through runtime_invoke, so the runtime addon served them inside the game.
     assert.deepEqual(
       [
         asArray(get(sinceMark, 'functions')).filter((row) =>
@@ -2072,8 +1925,6 @@ export async function testAProfileSinceAMarkAnswersForOneAction(): Promise<void>
       `without since, the whole run as before: ${whole.said}`,
     );
 
-    // The harness replaces a server by ending the old one, so the game outlives it and the next
-    // server of the project takes it over, mark included.
     const gone = new Promise<void>((done) => {
       first.child.once('exit', () => {
         done();
