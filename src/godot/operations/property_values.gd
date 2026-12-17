@@ -1,8 +1,5 @@
 @tool
 extends RefCounted
-## What a caller writes for a property, read against the type it declares, and whether it can be
-## written at all. The tags are the shared serialiser's, so every shape a read answers with is one a
-## write accepts. The type wanted lets a vector-shaped dictionary or a bare pair read as one.
 
 const GdhDeclared = preload("declared_values.gd")
 const GdhFileWalk = preload("file_walk.gd")
@@ -11,7 +8,6 @@ const GdhRead = preload("reading.gd")
 const GdhSame = preload("same_values.gd")
 const GdhSerialisation = preload("serialisation.gd")
 const GdhShapes = preload("value_shapes.gd")
-# The data types a Theme names its items by, as in `Button/colors/font_color`, and what each holds.
 const THEME_ITEMS: Dictionary[String, Array] = {
 	"colors": [TYPE_COLOR, ""],
 	"constants": [TYPE_INT, ""],
@@ -20,51 +16,26 @@ const THEME_ITEMS: Dictionary[String, Array] = {
 	"icons": [TYPE_OBJECT, "Texture2D"],
 	"styles": [TYPE_OBJECT, "StyleBox"],
 }
-# What each packed array holds, for the four whose elements JSON has no type for: only the property
-# knows each pair of a polygon is a Vector2, and unread it becomes zeroes.
 const PACKED_ELEMENTS: Dictionary = GdhShapes.PACKED_ELEMENTS
-# Entries that only head a section of the inspector. Object.set ignores their names.
 const HEADINGS: int = PROPERTY_USAGE_CATEGORY | PROPERTY_USAGE_GROUP | PROPERTY_USAGE_SUBGROUP
-## Control's layout_mode values, which the engine does not expose as constants.
 const LAYOUT_MODE_POSITION: int = 0
 const LAYOUT_MODE_ANCHORS: int = 1
 const LAYOUT_MODE_UNCONTROLLED: int = 3
-## What a container sets on each child it lays out, beside the anchors and offsets.
 const PLACED_BY_A_CONTAINER: Array[String] = ["position", "size", "global_position"]
 
-## The property the last write_all refused because it did not hold what it was given, or "".
 var unheld: String = ""
-## The stored properties the last write_all's own writes moved beside the ones given, as a set: the
-## Anchors mode an anchor needs, and what a setter keeps in step. Only writes no script code runs
-## for count.
 var moved_by_engine: Dictionary = {}
 var _values: GdhSerialisation = GdhSerialisation.new()
-# Why the value being parsed cannot be written, when the parse is what found out. A resource is
-# built inside the parse and there is nowhere in a parsed value to put the reason it is wrong.
 var _refused: String = ""
-# The stored properties the last write_all changed without being given them, by name, as [before,
-# now]. A setter keeps others in step: a Gradient's third colour gives that point an offset of 0.
 var _also_changed: Dictionary = {}
-# The values the last write_all wrote outside what their property declares, as a sentence: a number
-# past an export range, or no enum value. The engine stores either, and the inspector would not
-# have.
 var _outside_declared: Dictionary = {}
-# The node paths the last write_all wrote that name no node from the node written, by property, as
-# a sentence saying so.
 var _names_no_node: Dictionary = {}
-## The metadata entries the last write_all took off, by the property names given. Godot reads a null
-## set on a metadata entry as its removal, as the inspector's delete button does.
 var metadata_removed: Array[String] = []
 
 
-## Turns what arrived over the wire into the Godot value a property wants, asked as three questions
-## in order: a dictionary naming its own type, one shaped like the declared type, a bare positional
-## array. [param elements] is what a typed Array or Dictionary holds.
 func parse(value: Variant, expected_type: int = TYPE_NIL, elements: Array = []) -> Variant:
 	if value is Dictionary:
 		var fields: Dictionary = value
-		# A dictionary with keys that are not text arrives as its entries, and is read against the
-		# declared element types like any other.
 		if str(fields.get("_type", "")) == "Dictionary":
 			if GdhSerialisation.pairs(fields.get("entries")):
 				var built: Dictionary = _values.deserialize_value(fields)
@@ -83,14 +54,9 @@ func parse(value: Variant, expected_type: int = TYPE_NIL, elements: Array = []) 
 	if value is Array:
 		var items: Array = value
 		return _parse_array(items, expected_type, elements)
-	# The same fitting the running game does, so "2.5" written to a float property means the same
-	# here and there. A value it cannot fit is left alone rather than cast, so the write is refused.
 	return _values.fitted(value, expected_type)
 
 
-## Why [param property] on [param holder] cannot be given [param value], or "". Object.set converts
-## rather than refuses, silently and lossily: a word written to an int is stored as 0, and the tool
-## would report the change as made.
 func cannot_hold(
 	holder: String, property: String, value: Variant, expected_type: int, elements: Array = []
 ) -> String:
@@ -101,8 +67,6 @@ func cannot_hold(
 		var remedy: String = GdhShapes.remedy(value, expected_type)
 		return shape % [holder, property, held, GdhShapes.kind(value)] + remedy + cost
 
-	# And the same question of each element, because a list is accepted for a packed or typed array
-	# whatever is in it: [{"x": 1}] for a polygon lands as one zero vector.
 	var element: int = GdhRead.as_int(PACKED_ELEMENTS.get(expected_type, TYPE_NIL), TYPE_NIL)
 	if expected_type == TYPE_ARRAY and not elements.is_empty():
 		element = GdhRead.as_int(elements[0], TYPE_NIL)
@@ -120,7 +84,6 @@ func cannot_hold(
 					type_string(element),
 				]
 				return shape % named + GdhShapes.remedy(items[index], element) + cost
-			# A list of polygons is a list of lists of points, and each point is read as one too.
 			var inner: int = GdhRead.as_int(PACKED_ELEMENTS.get(element, TYPE_NIL), TYPE_NIL)
 			if inner == TYPE_NIL or not items[index] is Array:
 				continue
@@ -158,9 +121,6 @@ func cannot_hold(
 	return ""
 
 
-## Writes each of [param properties] onto [param target] in order, as a ShaderMaterial has no
-## `shader_parameter/tint` until its `shader` is set, stopping at the first refusal ("" when all
-## held). Each value is read back, as a setter can clamp silently. Nothing here saves.
 func write_all(target: Object, properties: Dictionary) -> String:
 	_also_changed = {}
 	_outside_declared = {}
@@ -175,14 +135,11 @@ func write_all(target: Object, properties: Dictionary) -> String:
 	var writing: GdhWriting = GdhWriting.new()
 	writing.target = target
 	writing.properties = properties
-	# The refusal says the others of the call were not written either.
 	writing.unwritten = (
 		""
 		if properties.size() < 2
 		else " None of the %d properties given was written." % properties.size()
 	)
-	# The script first, wherever the caller put it, since the properties it declares exist only once
-	# it is attached.
 	var order: Array = properties.keys()
 	if order.has("script"):
 		order.erase("script")
@@ -247,9 +204,6 @@ func _write_key(writing: GdhWriting, key: Variant) -> void:
 	writing.declarations[property] = declared
 
 
-## Removes or makes the metadata entry [param entry] the property [param key] names on
-## [param holder]. True when nothing more is to be written for the key, either because the entry was
-## removed or because the call is stopped with a refusal.
 func _metadata_entry(writing: GdhWriting, holder: Object, entry: String, key: Variant) -> bool:
 	var property: String = str(key)
 	if writing.properties[key] == null:
@@ -264,8 +218,6 @@ func _metadata_entry(writing: GdhWriting, holder: Object, entry: String, key: Va
 		holder.remove_meta(entry)
 		metadata_removed.append(property)
 		return true
-	# A new entry is made as the inspector's Add Metadata makes it. JSON has one kind of number, so
-	# a whole one makes an int, as `2` does in GDScript.
 	if not holder.has_meta(entry):
 		if not entry.is_valid_ascii_identifier():
 			writing.refuse(
@@ -287,8 +239,6 @@ func _metadata_entry(writing: GdhWriting, holder: Object, entry: String, key: Va
 	return false
 
 
-## What [param holder] declares for [param name], or {} once the call is stopped with a refusal for
-## a name it has no property for.
 func _declared_for_write(writing: GdhWriting, holder: Object, name: String) -> Dictionary:
 	var declared: Dictionary = declaration(holder, name)
 	if declared.is_empty():
@@ -305,8 +255,6 @@ func _declared_for_write(writing: GdhWriting, holder: Object, name: String) -> D
 	return declared
 
 
-## What [param holder] declares for [param name] once its property is grown or made by setting it,
-## or {} when it still declares none, or when the call is stopped with the refusal that says why.
 func _grown_declaration(writing: GdhWriting, holder: Object, name: String) -> Dictionary:
 	var elsewhere: String = GdhPropertyPaths.held_elsewhere(holder, name, writing.home)
 	if not elsewhere.is_empty():
@@ -342,7 +290,6 @@ func _refuse_undeclared(writing: GdhWriting, holder: Object, name: String) -> vo
 	writing.refuse(no_property(holder, name))
 
 
-## Writes again each property a later write of the call left holding something else.
 func _write_again_what_moved(writing: GdhWriting) -> void:
 	var target: Object = writing.target
 	for property: String in writing.given:
@@ -358,7 +305,6 @@ func _write_again_what_moved(writing: GdhWriting) -> void:
 			_note_undone(target, property, writing.given, writing.undone_by)
 
 
-## Stops the call with the refusal for the first property that does not hold the value it was given.
 func _check_held(writing: GdhWriting) -> void:
 	var target: Object = writing.target
 	var given: Dictionary = writing.given
@@ -404,9 +350,6 @@ func _check_held(writing: GdhWriting) -> void:
 			return
 
 
-## Whether [param property] of the call in [param writing] gives a Theme type variation an empty
-## base. The engine refuses one and keeps the base it held, which can be the empty one it was given,
-## so no read-back tells the refusal apart.
 func _empty_base(writing: GdhWriting, property: String) -> bool:
 	var place: Array = GdhPropertyPaths.holder_of(writing.target, property, writing.home)
 	var name: String = place[1]
@@ -419,9 +362,6 @@ func _empty_base(writing: GdhWriting, property: String) -> bool:
 	)
 
 
-## The refusal for [param property] of the call in [param writing], a Theme type variation's base
-## given empty, which holds [param held] after it was set. It names only the steps that take a base
-## out of the holder reached: remove_theme_item reads a Theme file, never one built into a scene.
 func _no_empty_base(writing: GdhWriting, property: String, held: Variant) -> String:
 	var steps: String = "unset takes a base out, and remove_theme_item without item takes it out "
 	steps += "with its type. "
@@ -438,17 +378,12 @@ func _no_empty_base(writing: GdhWriting, property: String, held: Variant) -> Str
 	)
 
 
-## What the engine raised writing [param property] of the call in [param writing] in an editor, as a
-## sentence to follow a refusal, or "". A headless engine's output comes back with the answer, an
-## editor's goes only to its Output panel.
 func _engine_said(writing: GdhWriting, property: String) -> String:
 	if not writing.said.has(property):
 		return ""
 	return " The engine said: %s" % " ".join(writing.said[property])
 
 
-## Writes [param value] under [param property] of the call in [param writing]. In an editor, what
-## the engine raises meanwhile is kept for the refusal, by property.
 func _write_heard(writing: GdhWriting, property: String, value: Variant) -> void:
 	if not Engine.is_editor_hint():
 		_write(writing.target, property, value)
@@ -461,8 +396,6 @@ func _write_heard(writing: GdhWriting, property: String, value: Variant) -> void
 		writing.said[property] = heard.raised
 
 
-## Notes in [param undone_by] each property of [param given] that writing [param written] on
-## [param target] left holding something else.
 func _note_undone(
 	target: Object, written: String, given: Dictionary, undone_by: Dictionary[String, String]
 ) -> void:
@@ -472,14 +405,9 @@ func _note_undone(
 			undone_by[other] = written
 
 
-## What [param target] holds once [param property] of [param given] is set, where the engine
-## rewrites the value without changing it: SpriteFrames hands animations back sorted by name, with
-## loop as 0 or 1.
 static func _as_held(target: Object, property: String, given: Dictionary) -> Variant:
 	var value: Variant = given[property]
 	if target is Translation and property == "messages" and value is Dictionary:
-		# The engine keeps {"GREETING": "Hallo"} as {["", "GREETING"]: ["Hallo"]}, so a fresh
-		# Translation shapes it the same.
 		var sent: Dictionary = value
 		var shaped: Translation = Translation.new()
 		shaped.messages = sent
@@ -505,9 +433,6 @@ static func _as_held(target: Object, property: String, given: Dictionary) -> Var
 	return listed
 
 
-## Why [param name] cannot be written on [param control], or "". A container places its children, so
-## their anchors, offsets, position and size are refused. Writing an anchor preset puts the control
-## in Anchors mode first, as the editor does, and alsoChanged names layout_mode.
 func _laid_out(control: Control, name: String) -> String:
 	var base: String = name.get_slice(":", 0)
 	var anchoring: bool = base == "anchors_preset" or base.begins_with("anchor_")
@@ -527,16 +452,11 @@ func _laid_out(control: Control, name: String) -> String:
 	var mode: int = GdhRead.as_int(control.get("layout_mode"))
 	if anchoring and mode == LAYOUT_MODE_POSITION:
 		control.set("layout_mode", LAYOUT_MODE_ANCHORS)
-	# A scene's root reads as Uncontrolled but keeps the Position mode it was made with until it
-	# enters a tree, and the engine ignores a preset in that mode.
 	elif anchoring and mode == LAYOUT_MODE_UNCONTROLLED:
 		control.set("layout_mode", LAYOUT_MODE_UNCONTROLLED)
 	return ""
 
 
-## Puts under alsoChanged in [param answer] each property the last [method write_all] changed
-## without being given it, and under outsideDeclared each value written outside its declared range.
-## Called before the scene is written, since the write frees the nodes these values can hold.
 func note_write(answer: Dictionary, relative_to: Node = null) -> void:
 	if not metadata_removed.is_empty():
 		answer["metadataRemoved"] = metadata_removed.duplicate()
@@ -573,9 +493,6 @@ func _readable(value: Variant, relative_to: Node) -> Variant:
 	return _values.serialize_value(value)
 
 
-## What [param target] stores, by name, but its script and the properties in [param leave], in the
-## names a read answers with: a Curve's points as point_0/position, not the _data list. A list or
-## map is copied, since a setter can change the one it holds in place.
 func _stored(target: Object, leave: Dictionary) -> Dictionary:
 	var held: Dictionary = {}
 	for entry: Dictionary in GdhShapes.read_properties(target):
@@ -594,7 +511,6 @@ func _stored(target: Object, leave: Dictionary) -> Dictionary:
 	return held
 
 
-## What [param target] holds under [param key], a property or a colon path into one's components.
 func read_at(target: Object, key: String) -> Variant:
 	var place: Array = GdhPropertyPaths.holder_of(target, key)
 	var holder: Object = place[0]
@@ -604,8 +520,6 @@ func read_at(target: Object, key: String) -> Variant:
 	return holder.get(name)
 
 
-## Writes [param value] under [param key], putting a changed component back into the property it
-## was read out of, and that one into the one above it.
 func _write(target: Object, key: String, value: Variant) -> void:
 	var place: Array = GdhPropertyPaths.holder_of(target, key)
 	var holder: Object = place[0]
@@ -616,15 +530,10 @@ func _write(target: Object, key: String, value: Variant) -> void:
 		holder.set(name, value)
 
 
-## The declaration the last step of [param path] would have, typed as the component it reaches, so
-## a fraction for an integer vector's axis is refused as one for an int property is, or
-## {"refused": why} for the first step that is not there.
 func _component_slot(target: Object, path: String) -> Dictionary:
 	var steps: PackedStringArray = path.split(":")
 	var owner: String = GdhPropertyPaths.class_called(target)
 	if declaration(target, steps[0]).is_empty():
-		# An atlas source names its tiles' properties with a colon, 0:0/0/terrain_set, so the part
-		# before it is not the property.
 		var whole: bool = false
 		for declared: Dictionary in target.get_property_list():
 			if str(declared.get("name", "")).begins_with(steps[0] + ":"):
@@ -672,13 +581,10 @@ func _component_slot(target: Object, path: String) -> Dictionary:
 	return { "name": path, "type": typeof(value), "usage": PROPERTY_USAGE_DEFAULT }
 
 
-## [param raw] as the value [param declared] takes, as [ok, value] or [false, why not].
 func value_for(target: Object, declared: Dictionary, raw: Variant) -> Array:
 	var value: Array = _value_as(target, declared, raw)
 	if value[0]:
 		return value
-	# AudioBusLayout declares bus/N/send a float, holds the name of the bus it sends to and saves
-	# that name. A number held is left to the declared type, whose refusal of a fraction stands.
 	var property: String = str(declared.get("name", ""))
 	var held: int = typeof(target.get(property)) if property in target else TYPE_NIL
 	var numbers: Array[int] = [TYPE_BOOL, TYPE_INT, TYPE_FLOAT]
@@ -702,7 +608,6 @@ func _value_as(target: Object, declared: Dictionary, raw: Variant) -> Array:
 		if by_name[0] or not str(by_name[1]).is_empty():
 			return by_name
 
-	# A resource-valued property takes the path of one, the only way to hand a tool a Resource.
 	var value: Variant = null
 	if expected_type == TYPE_OBJECT and typeof(raw) == TYPE_STRING:
 		var found: Array = _resource_at(str(raw), property)
@@ -722,12 +627,9 @@ func _value_as(target: Object, declared: Dictionary, raw: Variant) -> Array:
 	return [true, value]
 
 
-## [param raw] parsed as the type [param declared] takes, as [ok, value] or [false, why not].
 func _parse_plain(target: Object, declared: Dictionary, raw: Variant) -> Array:
 	var property: String = str(declared.get("name", ""))
 	var expected_type: int = GdhRead.as_int(declared.get("type", TYPE_NIL), TYPE_NIL)
-	# A read answers a whole float a property holds as a bare number, so where nothing declares the
-	# type, one holding a float keeps it and the value read writes back as it was.
 	if expected_type == TYPE_NIL and raw is float and target.get(property) is float:
 		expected_type = TYPE_FLOAT
 	var elements: Array = _elements_declared(target, declared)
@@ -758,14 +660,10 @@ func _parse_plain(target: Object, declared: Dictionary, raw: Variant) -> Array:
 	return [true, value]
 
 
-## The element types [param declared] names, or the one the array [param target] holds now when it
-## names none.
 func _elements_declared(target: Object, declared: Dictionary) -> Array:
 	var property: String = str(declared.get("name", ""))
 	var expected_type: int = GdhRead.as_int(declared.get("type", TYPE_NIL), TYPE_NIL)
 	var elements: Array = GdhDeclared.elements_of(declared)
-	# Some engine properties declare a bare Array and hold a typed one: NavigationPolygon's outlines
-	# hold PackedVector2Arrays, so nothing else says what the inner lists hold.
 	if elements.is_empty() and expected_type == TYPE_ARRAY:
 		var current: Variant = target.get(property)
 		if current is Array:
@@ -775,9 +673,6 @@ func _elements_declared(target: Object, declared: Dictionary) -> Array:
 	return elements
 
 
-## A property holding a Node is given the node the path leads to from [param target], as the
-## inspector gives it. A res:// path could never name a node, so the remedy a caller is given is a
-## node path.
 func _node_reference(target: Object, property: String, raw: Variant) -> Array:
 	if raw == null:
 		return [true, null]
@@ -810,9 +705,6 @@ func _node_reference(target: Object, property: String, raw: Variant) -> Array:
 	return [true, found]
 
 
-## Why [param value] is not the class [param declared] holds, or "". Object.set does not refuse an
-## object of the wrong class: on 4.7.2 a Sprite2D given a Material for its texture held nothing
-## afterwards.
 func _wrong_class(value: Object, declared: Dictionary) -> String:
 	var hint: int = GdhRead.as_int(declared.get("hint", PROPERTY_HINT_NONE))
 	var wanted: String = str(declared.get("hint_string", ""))
@@ -828,9 +720,6 @@ func _wrong_class(value: Object, declared: Dictionary) -> String:
 	)
 
 
-## [param value] as the typed list of objects that [param declared] holds on [param target], as [ok,
-## list or why not]. On 4.7.2 a node whose script exports Array[Item] holds [] after an untyped list
-## of Items, and keeps a list typed as its own.
 func _object_list(target: Object, declared: Dictionary, value: Array) -> Array:
 	var property: String = str(declared.get("name", ""))
 	var kind: Array = GdhDeclared.object_kind(declared, 0)
@@ -866,8 +755,6 @@ func _object_list(target: Object, declared: Dictionary, value: Array) -> Array:
 	return [true, Array(items, TYPE_OBJECT, base, script)]
 
 
-## [param value] as the typed map to objects that [param declared] holds on [param target], as
-## [ok, map or why not], typed for the same reason as [method _object_list].
 func _object_entries(target: Object, declared: Dictionary, value: Dictionary) -> Array:
 	var property: String = str(declared.get("name", ""))
 	var kind: Array = GdhDeclared.object_kind(declared, 1)
@@ -905,9 +792,6 @@ func _object_entries(target: Object, declared: Dictionary, value: Dictionary) ->
 	return [true, Dictionary(entries, key_type, &"", null, TYPE_OBJECT, base, script)]
 
 
-## [param given], an object for a typed list or map, as [ok, object or why not]: a res:// path is
-## the resource, and for nodes a path from [param target]. [param holding] says what the list or map
-## holds, and [param place] where the value sits and what it is called.
 func _object_item(
 	target: Object, given: Variant, kind: Array, holding: String, place: Array
 ) -> Array:
@@ -938,8 +822,6 @@ func _fraction_refusal(target: Object, property: String, raw: Variant) -> String
 	)
 
 
-## [param raw] as a colour, read as a property write reads one, as [true, Color] or [false, why]:
-## fields from 0 to 1 with a optional, or an html code. [param named] is what the refusal calls it.
 func colour_from(raw: Variant, named: String) -> Array:
 	_refused = ""
 	var value: Variant = parse(raw, TYPE_COLOR)
@@ -959,8 +841,6 @@ func colour_from(raw: Variant, named: String) -> Array:
 	]
 
 
-## The refusal for [param property], which [param target] does not declare, naming the declared ones
-## nearest it.
 static func no_property(target: Object, property: String) -> String:
 	var said: String = (
 		GdhRead.near_property(
@@ -975,9 +855,6 @@ static func no_property(target: Object, property: String) -> String:
 	return said + GdhDeclared.held_by_children(target as Node, property)
 
 
-## The resource [param path] names, as [found, resource or why not]. The project boundary is
-## enforced here too: an absolute or user:// path loads but names no file this project owns. A path
-## with nothing at it is refused, since Object.set would store load's null.
 func _resource_at(path: String, property: String) -> Array:
 	if not (path.begins_with("res://") or path.begins_with("uid://")):
 		return [false, "%s takes a res:// or uid:// path, not %s" % [property, path]]
@@ -994,7 +871,6 @@ func _resource_at(path: String, property: String) -> Array:
 				% [path, path.get_slice("::", 0), property]
 			),
 		]
-	# A file imported as Keep File or Skip has an import file and no resource.
 	var sidecar: ConfigFile = ConfigFile.new()
 	if path.begins_with("res://") and sidecar.load(path + ".import") == OK:
 		var importer: String = str(sidecar.get_value("remap", "importer", ""))
@@ -1011,8 +887,6 @@ func _resource_at(path: String, property: String) -> Array:
 				),
 			]
 	if not ResourceLoader.exists(path):
-		# An image or sound nobody has imported is a file the engine has no loader for, not a
-		# missing one.
 		if path.begins_with("res://") and FileAccess.file_exists(path):
 			return [
 				false,
@@ -1034,8 +908,6 @@ func _resource_at(path: String, property: String) -> Array:
 			),
 		]
 	var loaded: Resource = load(path)
-	# A script that does not compile loads, and the engine then attaches nothing. The editor
-	# attaches it as a placeholder, where only a tool script can be instantiated.
 	var script: Script = loaded as Script
 	if script != null and script.is_abstract():
 		return [false, "%s is abstract, so it cannot be given to %s." % [path, property]]
@@ -1068,8 +940,6 @@ func _resource_at(path: String, property: String) -> Array:
 	return [true, loaded]
 
 
-## The entry [param target] declares for [param property], or {} when none. Headings are left out: a
-## category or group shares the list with the properties, and Object.set ignores its name.
 func declaration(target: Object, property: String) -> Dictionary:
 	var declared: Dictionary = GdhPropertyPaths.declared_on(target, property)
 	if declared.is_empty() and target is Theme:
@@ -1077,9 +947,6 @@ func declaration(target: Object, property: String) -> Dictionary:
 	return declared
 
 
-## The entry a Theme would declare for [param property] once it held that item, or {} when the name
-## is not an item's. A Theme lists only the items it holds and takes any other through set. A type
-## variation's `<type>/base_type` is such an entry too, a StringName.
 static func _theme_item(property: String) -> Dictionary:
 	var parts: PackedStringArray = property.split("/")
 	if parts.size() == 2 and parts[1] == "base_type" and not parts[0].is_empty():
@@ -1100,9 +967,7 @@ static func _theme_item(property: String) -> Dictionary:
 	return made
 
 
-## [param value] as a caller would write it, for a refusal to quote.
 func shown(value: Variant) -> String:
-	# A whole number crosses the wire as a float, so 5 would be quoted as 5.0.
 	if value is float:
 		var number: float = value
 		if (is_finite(number)
@@ -1112,16 +977,11 @@ func shown(value: Variant) -> String:
 	return JSON.stringify(_values.serialize_value(value), "", false)
 
 
-## A dictionary carrying its own type name, as the serialiser writes it. Answers [handled, value],
-## since a handled tag may produce null: a Resource tag with neither path nor class is nothing, not
-## someone else's. A tag naming a type without the keys to build it is left unhandled on purpose.
 func _parse_tagged_dictionary(value: Dictionary) -> Array:
 	var type_tag: String = str(value.get("_type", ""))
 	if type_tag == "Resource":
 		return _parse_resource_tag(value)
 
-	# The shared builder is the same one the answer was written by, so every shape it writes comes
-	# back as itself.
 	var rebuilt: Variant = _values.deserialize_value(value)
 	if not rebuilt is Dictionary:
 		return [true, rebuilt]
@@ -1129,8 +989,6 @@ func _parse_tagged_dictionary(value: Dictionary) -> Array:
 	return _parse_new_resource(type_tag, value)
 
 
-## A resource named by its path, through the same checks as a bare path: the project boundary, and a
-## file being there.
 func _parse_resource_tag(value: Dictionary) -> Array:
 	var resource_path: String = str(value.get("path", ""))
 	if not resource_path.is_empty():
@@ -1139,8 +997,6 @@ func _parse_resource_tag(value: Dictionary) -> Array:
 			_refused = str(found[1])
 			return [true, null]
 		return [true, found[1]]
-	# What a read answers where a built-in resource recurs inside itself: a class and no path. Taken
-	# as nothing, it would clear the property it was written back to.
 	if value.has("class"):
 		_refused = (
 			(
@@ -1151,15 +1007,11 @@ func _parse_resource_tag(value: Dictionary) -> Array:
 			% str(value["class"])
 		)
 		return [true, null]
-	# A plain Resource with a script or values of its own, as a read answers one built into a scene,
-	# is one to build: taken as nothing, it would clear the property.
 	if value.size() > 1:
 		return _parse_new_resource("Resource", value)
 	return [true, null]
 
 
-## A tag naming a Resource class builds a fresh one with its other keys set as properties, so a
-## NavigationRegion2D can arrive with its NavigationPolygon in the same add.
 func _parse_new_resource(type_tag: String, value: Dictionary) -> Array:
 	var built: Resource = null
 	if (
@@ -1169,7 +1021,6 @@ func _parse_new_resource(type_tag: String, value: Dictionary) -> Array:
 	):
 		built = ClassDB.instantiate(type_tag)
 	elif not type_tag.is_empty() and not ClassDB.class_exists(type_tag):
-		# A script's class_name, as a read answers it under scriptClass.
 		var script: Script = GdhDeclared.script_class(type_tag)
 		if script != null and ClassDB.is_parent_class(script.get_instance_base_type(), "Resource"):
 			built = ClassDB.instantiate(script.get_instance_base_type())
@@ -1189,9 +1040,6 @@ func _parse_new_resource(type_tag: String, value: Dictionary) -> Array:
 	return [true, built]
 
 
-## A dictionary with no tag, read against the type the property declares, by the fields the tagged
-## form of that type carries: the shape a read answers with, untagged, is a value too. Anything else
-## is a dictionary the property wants, its values read as values in their own right.
 func _parse_shaped_dictionary(value: Dictionary, expected_type: int, elements: Array) -> Variant:
 	if expected_type == TYPE_NIL or expected_type == TYPE_DICTIONARY:
 		return _parse_entries(value, elements)
@@ -1205,8 +1053,6 @@ func _parse_shaped_dictionary(value: Dictionary, expected_type: int, elements: A
 	return value
 
 
-## The entries of a dictionary a property holds, each value read as a value in its own right, and
-## typed as the property declares when every entry fits.
 func _parse_entries(value: Dictionary, elements: Array) -> Dictionary:
 	var key_type: int = TYPE_NIL
 	var value_type: int = TYPE_NIL
@@ -1219,17 +1065,12 @@ func _parse_entries(value: Dictionary, elements: Array) -> Dictionary:
 	return _typed_dictionary(entries, key_type, value_type)
 
 
-## One member of a list or map, read as [param type]. A bare number where no type is declared is
-## the int or float GDScript reads it as, so 7 is saved as 7 rather than JSON's 7.0.
 func _parse_member(item: Variant, type: int) -> Variant:
 	if type == TYPE_NIL and item is float:
 		return _values.untyped_member(item)
 	return parse(item, type)
 
 
-## [param entries] as the typed dictionary a property declares, so the file holds the type the
-## game's script loads. Left untyped when an entry does not fit, for the check after the parse to
-## refuse by name.
 func _typed_dictionary(entries: Dictionary, key_type: int, value_type: int) -> Dictionary:
 	if key_type == TYPE_NIL and value_type == TYPE_NIL:
 		return entries
@@ -1248,13 +1089,11 @@ func _typed_dictionary(entries: Dictionary, key_type: int, value_type: int) -> D
 	return Dictionary(fitted, key_type, &"", null, value_type, &"", null)
 
 
-## An array, either positional for a vector the property declares, or a list to parse per item.
 func _parse_array(value: Array, expected_type: int, elements: Array) -> Variant:
 	if PACKED_ELEMENTS.has(expected_type):
 		var element: int = GdhRead.as_int(PACKED_ELEMENTS[expected_type], TYPE_NIL)
 		return value.map(func(item: Variant) -> Variant: return parse(item, element))
 
-	# Not read by its places when it holds a word, which would read as 0.
 	if GdhShapes.NUMBER_FIELDS.has(type_string(expected_type)) and not GdhShapes.all_numbers(value):
 		return value
 	var placed: Variant = _placed_by_position(value, expected_type)
@@ -1269,8 +1108,6 @@ func _parse_array(value: Array, expected_type: int, elements: Array) -> Variant:
 	return _fitted_items(items, element_type)
 
 
-## The vector or colour [param value] gives by its places when it has as many as the type
-## [param expected_type] takes, or null.
 func _placed_by_position(value: Array, expected_type: int) -> Variant:
 	match expected_type:
 		TYPE_VECTOR2:
@@ -1311,8 +1148,6 @@ func _placed_by_position(value: Array, expected_type: int) -> Variant:
 	return null
 
 
-## [param items] as a typed array of [param element_type] when every item fits it, and as they are
-## when one does not.
 func _fitted_items(items: Array, element_type: int) -> Variant:
 	if element_type == TYPE_NIL or element_type == TYPE_OBJECT:
 		return items
@@ -1320,8 +1155,6 @@ func _fitted_items(items: Array, element_type: int) -> Variant:
 		func(item: Variant) -> bool: return GdhSerialisation.acceptable(item, element_type)
 	):
 		return items
-	# Converted, a list of points holding a word would become a packed list of zeroes before
-	# anything read it.
 	var inner: int = GdhRead.as_int(PACKED_ELEMENTS.get(element_type, TYPE_NIL), TYPE_NIL)
 	if inner != TYPE_NIL:
 		for item: Variant in items:
@@ -1336,41 +1169,30 @@ func _fitted_items(items: Array, element_type: int) -> Variant:
 	return Array(fitted, element_type, &"", null)
 
 
-## What one call of write_all has written so far, and the refusal that stopped it, if any.
 class GdhWriting:
 	var target: Object
 	var properties: Dictionary = {}
 	var home: String = ""
-	## The text added to each refusal, saying the other properties of the call were not written.
 	var unwritten: String = ""
 	var given: Dictionary = {}
 	var declarations: Dictionary = {}
-	## How many writes had been made when each property was last written. One written last is not
-	## written again: the node is as that write left it, so the engine would refuse it the same way
-	## and say so twice.
 	var written_at: Dictionary[String, int] = {}
 	var writes: int = 0
-	## Which other property's write last changed each one already written, by name. A Gradient keeps
-	## one offset per colour, so offsets given after `colors` cut them back.
 	var undone_by: Dictionary[String, String] = {}
 	var refusal: String = ""
 	var stopped: bool = false
-	## What the engine raised in an editor while each property was written, by name.
 	var said: Dictionary[String, PackedStringArray] = {}
 
 
-	## Stops the call with [param text] followed by the note that nothing else was written.
 	func refuse(text: String) -> void:
 		stop(text + unwritten)
 
 
-	## Stops the call with [param text] as it is.
 	func stop(text: String) -> void:
 		refusal = text
 		stopped = true
 
 
-## Each error the engine raises on the thread that made it while it is attached, as a sentence.
 class GdhRaised:
 	extends Logger
 
@@ -1380,7 +1202,7 @@ class GdhRaised:
 	func _log_message(_message: String, _error: bool) -> void:
 		pass
 
-	# The engine's own signature for a Logger, eight parameters and not this project's to shape.
+	# The engine's own signature for a Logger, not this project's to shape.
 	# gdstyle:ignore=quality/max-parameters
 	func _log_error(
 		_function: String,

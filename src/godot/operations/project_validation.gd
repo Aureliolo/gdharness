@@ -1,6 +1,4 @@
 extends RefCounted
-## Whether a project is ready to run and export: its settings, main scene, imports, presets,
-## scripts, references and signal connections, each named under checks_performed.
 
 const GdhDependencies = preload("dependencies.gd")
 const GdhExportPresets = preload("export_presets.gd")
@@ -42,8 +40,6 @@ func validate_project(params: Dictionary) -> Dictionary:
 	found.checks.append("scripts")
 	var script_files: Array[String] = _files.find_files_with_extensions("res://", ["gd"])
 	_check_code(found, params)
-	# Every script, as health reads them, cut at the first hundred in walk order, so the count is
-	# not the number compiled.
 	var script_issues: Array[Dictionary] = _script_notes(script_files)
 	if script_issues.size() > 0:
 		found.warn(
@@ -66,7 +62,6 @@ func validate_project(params: Dictionary) -> Dictionary:
 	}
 
 
-## The project file, the main scene and the text translations.
 func _check_settings(found: GdhFindings) -> void:
 	found.checks.append("project_file")
 	if not FileAccess.file_exists("res://project.godot"):
@@ -101,8 +96,6 @@ func _check_settings(found: GdhFindings) -> void:
 		)
 
 
-## A file never imported is on disk, so the reference checks pass it, and still nothing loads it:
-## a scene using one fails to load in a run or an export.
 func _check_imports(found: GdhFindings) -> void:
 	found.checks.append("imports")
 	var never: Array[String] = []
@@ -123,8 +116,6 @@ func _check_imports(found: GdhFindings) -> void:
 		)
 
 
-## Whether any preset is there, and the one [param preset_name] asks about, which is looked for
-## rather than only logged: a preset that does not exist must not validate.
 func _check_presets(found: GdhFindings, preset_name: String) -> void:
 	found.checks.append("export_presets")
 	if not FileAccess.file_exists("res://export_presets.cfg"):
@@ -161,7 +152,6 @@ func _check_presets(found: GdhFindings, preset_name: String) -> void:
 		)
 
 
-## The application's icon and name.
 func _check_identity(found: GdhFindings) -> void:
 	found.checks.append("icon")
 	var icon_path: String = str(ProjectSettings.get_setting("application/config/icon", ""))
@@ -188,10 +178,7 @@ func _check_identity(found: GdhFindings) -> void:
 		)
 
 
-## What the scripts and scenes name that does not compile or is not there.
 func _check_code(found: GdhFindings, params: Dictionary) -> void:
-	# Compiled by the server and handed in, as for the health check: a script the engine refuses
-	# stops the export's game at the first scene using it.
 	var compiled: Dictionary = params.get("compiled", {})
 	if compiled.has("checked"):
 		found.checks.append("compiles")
@@ -211,8 +198,6 @@ func _check_code(found: GdhFindings, params: Dictionary) -> void:
 			"Restore the file, or point the reference at the file that replaced it"
 		)
 
-	# An action read by a name the input map lacks answers false on every frame, so the input it
-	# was for never works, and the engine says so only while the game runs.
 	found.checks.append("input_actions")
 	for entry: Dictionary in GdhInputActions.new(_log).undefined_in_scripts():
 		found.fail(
@@ -221,18 +206,14 @@ func _check_code(found: GdhFindings, params: Dictionary) -> void:
 			"Add it with project_settings add_input_action, or correct the name the script reads"
 		)
 
-	# A connection whose method or signal is not there loads without a word and fails only once
-	# the game runs, on every emission or not at all. The references check sees files, not members.
 	found.checks.append("connections")
 	for entry: Dictionary in GdhSceneConnections.new(_log).broken():
 		found.warn("connections", GdhSceneConnections.broken_line(entry), CONNECTION_FIX)
 
 
-## The notes each of [param script_files] holds for later work.
 static func _script_notes(script_files: Array[String]) -> Array[Dictionary]:
 	var script_issues: Array[Dictionary] = []
 	for script_path: String in script_files:
-		# An addon's notes are its authors' work, not the project's.
 		if script_path.begins_with("res://addons/"):
 			continue
 		var file: FileAccess = FileAccess.open(script_path, FileAccess.READ)
@@ -250,7 +231,6 @@ static func _script_notes(script_files: Array[String]) -> Array[Dictionary]:
 	return script_issues
 
 
-## What the checks found: errors that fail the project, warnings that do not, and the checks run.
 class GdhFindings:
 	var issues: Array[Dictionary] = []
 	var warnings: Array[Dictionary] = []

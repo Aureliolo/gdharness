@@ -1,10 +1,8 @@
 @tool
 extends RefCounted
-## Whether a property read back is the value that was given.
 
 const GdhRead = preload("reading.gd")
 const GdhSerialisation = preload("serialisation.gd")
-# Float-made types compare within float precision: a Vector2 stores 32-bit components.
 const FLOAT_SHAPES: Array[int] = [
 	TYPE_VECTOR2,
 	TYPE_VECTOR3,
@@ -32,17 +30,12 @@ const PACKED: Array[int] = [
 	TYPE_PACKED_COLOR_ARRAY,
 ]
 
-# Resource pairs being compared, so a resource holding itself ends the comparison.
 static var _comparing: Array[Array] = []
 
 
-## Whether [param held] is [param given] after a set. Float types compare approximately (0.1 reads
-## back as 0.100000001) and a packed array compares per element, since `==` between it and a list
-## errors.
 static func same(held: Variant, given: Variant) -> bool:
 	var held_type: int = typeof(held)
 	var given_type: int = typeof(given)
-	# An empty object property reads back as a null Object, not nil.
 	var held_none: bool = held_type == TYPE_NIL or (held_type == TYPE_OBJECT and held == null)
 	var given_none: bool = given_type == TYPE_NIL or (given_type == TYPE_OBJECT and given == null)
 	if held_none or given_none:
@@ -91,20 +84,15 @@ static func _same_object(held: Variant, given: Variant) -> bool:
 		return held_resource.resource_path == given_resource.resource_path
 	if held_resource.get_class() != given_resource.get_class():
 		return false
-	# A scene-local resource is duplicated per instance, so the copy is another object of the same
-	# class.
 	if held_resource.resource_local_to_scene:
 		return true
 	return _built_in(given_resource) and _same_stored(held_resource, given_resource)
 
 
-## No path, or a file's own sub-resource (its path holds "::").
 static func _built_in(resource: Resource) -> bool:
 	return resource.resource_path.is_empty() or resource.resource_path.contains("::")
 
 
-## Compared by every stored property: a file loaded again holds a new object for each built-in
-## resource.
 static func _same_stored(held: Resource, given: Resource) -> bool:
 	for pair: Array in _comparing:
 		if is_same(pair[0], held) and is_same(pair[1], given):
@@ -140,8 +128,6 @@ static func _same_entries(held: Dictionary, given: Dictionary) -> bool:
 	return true
 
 
-## Compared through the type's text form, which lists every component, since is_equal_approx
-## cannot be reached through a Variant under the typed gate.
 static func _same_shape(held: Variant, given: Variant) -> bool:
 	if typeof(held) not in FLOAT_SHAPES:
 		return held == given

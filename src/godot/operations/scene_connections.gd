@@ -1,7 +1,4 @@
 extends RefCounted
-## Signal connections in the scenes that cannot work: a missing method, a wrong argument count or
-## a signal the node lacks. Read from text, never loaded, since a loaded scene loads its textures.
-## Nodes the text does not settle (built-in or C# script, child of an instance) are not judged.
 
 const GdhDependencies = preload("dependencies.gd")
 const GdhFileWalk = preload("file_walk.gd")
@@ -11,7 +8,6 @@ const EXT_RESOURCE: String = '^\\[ext_resource [^\\]]*?path="([^"]+)"[^\\]]*? id
 const NODE: String = "^\\[node ([^\\]]*)\\]"
 const CONNECTION: String = "^\\[connection ([^\\]]*)\\]"
 const ATTRIBUTE: String = '(\\w+)="([^"]*)"'
-## The unquoted attributes Godot writes as `flags=18`, `unbinds=1` and `binds= [5, "a"]`.
 const FLAGS: String = "\\bflags=(\\d+)"
 const UNBINDS: String = "\\bunbinds=(\\d+)"
 const BINDS: String = "\\bbinds=\\s*\\["
@@ -22,11 +18,8 @@ const SIGNAL_LINE: String = "^signal\\s+(\\w+)"
 const EXTENDS_LINE: String = "^(?:@\\w+\\s+)*(?:class_name\\s+\\w+\\s+)?extends\\s+([^\\s:#]+)"
 
 var _files: GdhFileWalk = GdhFileWalk.new()
-## What each script declares by path: {class, methods, signals}, or {} when unreadable.
 var _scripts: Dictionary = {}
 var _roots: Dictionary = {}
-## The class each class_name names, read from scripts since the class cache only changes on a
-## scan.
 var _globals: Dictionary = {}
 
 
@@ -34,8 +27,6 @@ func _init(p_log: GdhLog) -> void:
 	_globals = GdhDependencies.new(p_log).classes_declared()
 
 
-## Every broken connection as {scene, from, signal, to, method, fault}, fault being "method",
-## "signal" or "arguments". "arguments" adds passed, least and most (most -1 for no limit).
 func broken() -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	var connection: RegEx = RegEx.create_from_string(CONNECTION)
@@ -52,7 +43,6 @@ func broken() -> Array[Dictionary]:
 			var to: String = str(attributes.get("to", ""))
 			var signal_name: String = str(attributes.get("signal", ""))
 			var method: String = str(attributes.get("method", ""))
-			# The root by its name, since its path, ".", runs into the member's dot.
 			var root: Dictionary = nodes.get(".", {})
 			var root_name: String = str(root.get("name", "."))
 			var entry: Dictionary = {
@@ -74,11 +64,9 @@ func broken() -> Array[Dictionary]:
 			var takes: Dictionary = _method_arguments(nodes, to, method)
 			if sent < 0 or takes.is_empty():
 				continue
-			# More unbound than the signal sends is a fault of its own, which this does not judge.
 			var kept: int = sent - _unbinds(line)
 			if kept < 0:
 				continue
-			# The engine puts the source after what unbinds leaves, so no unbinds drops it.
 			var appended: int = 1 if _flags(line) & Object.CONNECT_APPEND_SOURCE_OBJECT else 0
 			var passed: int = kept + appended + _binds(line)
 			var least: int = takes["least"]
@@ -121,7 +109,6 @@ static func broken_line(entry: Dictionary) -> String:
 	)
 
 
-## The nodes of [param content] by path as {class, script}, "" where the text does not say.
 func _nodes_of(content: String, scene: String) -> Dictionary:
 	var resources: Dictionary = {}
 	var expression: RegEx = RegEx.create_from_string(EXT_RESOURCE)
@@ -161,7 +148,6 @@ func _nodes_of(content: String, scene: String) -> Dictionary:
 		var scripted: RegExMatch = script_line.search(line)
 		if scripted != null and nodes.has(current):
 			var node: Dictionary = nodes[current]
-			# A built-in script lives in the scene and is not read, so its node cannot be judged.
 			var external: bool = scripted.get_string(1) == "Ext"
 			node["script"] = (
 				str(resources.get(scripted.get_string(2), "?")) if external else "built-in"
@@ -169,8 +155,6 @@ func _nodes_of(content: String, scene: String) -> Dictionary:
 	return nodes
 
 
-## The scene root as [method _nodes_of] gives a node, or an empty one when unreadable or when it
-## instances [param from].
 func _root_of(path: String, from: String) -> Dictionary:
 	if _roots.has(path):
 		return _roots[path]
@@ -187,8 +171,6 @@ func _root_of(path: String, from: String) -> Dictionary:
 	return _roots[path]
 
 
-## Whether the node surely has no [param member] among its [param kind]: false when it cannot be
-## read.
 func _lacks(nodes: Dictionary, path: String, member: String, kind: String) -> bool:
 	if not nodes.has(path):
 		return false
@@ -210,8 +192,6 @@ func _lacks(nodes: Dictionary, path: String, member: String, kind: String) -> bo
 	return not ClassDB.class_has_method(engine_class, member)
 
 
-## Arguments the engine signal sends, or -1 when the node is unreadable or a script declares the
-## signal.
 func _signal_arguments(nodes: Dictionary, path: String, signal_name: String) -> int:
 	var engine_class: String = _engine_class(nodes, path, signal_name, "signals")
 	if engine_class.is_empty():
@@ -223,7 +203,6 @@ func _signal_arguments(nodes: Dictionary, path: String, signal_name: String) -> 
 	return arguments.size()
 
 
-## {least, most} of the method, most -1 for no limit, or {} when unreadable.
 func _method_arguments(nodes: Dictionary, path: String, method: String) -> Dictionary:
 	if not nodes.has(path):
 		return {}
@@ -252,8 +231,6 @@ func _method_arguments(nodes: Dictionary, path: String, method: String) -> Dicti
 	return {}
 
 
-## The engine class to read [param member] from, or "" when the node is unreadable or a script
-## declares it.
 func _engine_class(nodes: Dictionary, path: String, member: String, kind: String) -> String:
 	if not nodes.has(path):
 		return ""
@@ -281,7 +258,6 @@ static func _unbinds(line: String) -> int:
 	return 0 if matched == null else matched.get_string(1).to_int()
 
 
-## Counted at the top level of the list, so a bound Vector2(1, 2) is one.
 static func _binds(line: String) -> int:
 	var matched: RegExMatch = RegEx.create_from_string(BINDS).search(line)
 	if matched == null:
@@ -289,7 +265,6 @@ static func _binds(line: String) -> int:
 	return _top_level_items(line.substr(matched.get_end())).size()
 
 
-## [param text] split at commas outside brackets and strings, up to the bracket closing its list.
 static func _top_level_items(text: String) -> Array[String]:
 	var items: Array[String] = []
 	var depth: int = 0
@@ -325,8 +300,6 @@ static func _append_item(items: Array[String], item: String) -> void:
 		items.append(stripped)
 
 
-## {least, most} of the method named before [param from], most -1 after a rest parameter, {} when
-## the list does not close. Spans lines and skips comments.
 static func _arguments_of(source: String, from: int) -> Dictionary:
 	var opened: int = source.find("(", from)
 	if opened < 0 or not source.substr(from, opened - from).strip_edges().is_empty():
@@ -346,7 +319,6 @@ static func _arguments_of(source: String, from: int) -> Dictionary:
 	return { "least": least, "most": most }
 
 
-## The parameter list opened at [param opened] without comments, or null when it does not close.
 static func _parameter_list(source: String, opened: int) -> Variant:
 	var listed: String = ""
 	var depth: int = 1
@@ -398,8 +370,6 @@ static func _has_default(parameter: String) -> bool:
 	return false
 
 
-## What the script declares with every script it extends, as {class, methods, signals}, class
-## being the engine class at the bottom. [param seen] stops extends loops.
 func _script(path: String, seen: Dictionary) -> Dictionary:
 	if _scripts.has(path):
 		return _scripts[path]

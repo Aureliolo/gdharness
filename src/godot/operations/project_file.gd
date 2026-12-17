@@ -1,14 +1,8 @@
 extends RefCounted
-## project.godot written through the engine's own save, in the order the file already held. A
-## script's engine registers keys in another order than the editor, drops keys at their default and
-## writes `project_settings_override` values. So order and unchanged keys come from the file.
 
 const PATH: String = "res://project.godot"
 
 
-## Saves the project's settings, keeping the sections and keys already in the file where they were.
-## A key or section new to the file goes where the engine put it. Only the settings in [param
-## changed] may leave the file.
 static func save(changed: PackedStringArray) -> Error:
 	var before: String = FileAccess.get_file_as_string(PATH)
 	var err: Error = ProjectSettings.save()
@@ -27,9 +21,6 @@ static func save(changed: PackedStringArray) -> Error:
 	return OK
 
 
-## [param before] with the lines of the settings in [param changed] as [param written] has them, one
-## the engine left out removed. Every other line is [param before]'s, and a key the engine wrote
-## that the file did not hold and the call did not change stays out.
 static func in_order_of(before: String, written: String, changed: PackedStringArray) -> String:
 	var old: Dictionary = _parsed(before)
 	var fresh: Dictionary = _parsed(written)
@@ -49,12 +40,8 @@ static func in_order_of(before: String, written: String, changed: PackedStringAr
 		old_keys[name] = keys
 		_keep_unwritten(merged, section, changed)
 
-	# The blank lines closing a section belong to its place in the file, so the last one keeps the
-	# ending the engine gave the file. A section put back sits between two others, which the engine
-	# parts with a blank line.
 	var names: Array[String] = _merged(old_names, merged.names)
 	while tails.size() < names.size():
-		# Not checked: a position inside the array cannot be refused.
 		var _inserted: int = tails.insert(maxi(tails.size() - 1, 0), "\n")
 
 	var text: String = fresh["preamble"]
@@ -83,9 +70,6 @@ static func _texts_of(sections: Array[Dictionary]) -> Dictionary[String, Diction
 	return by_section
 
 
-## Puts into [param merged] each of [param written]'s sections with the lines the call
-## [param changed] and the lines [param old_text] held for it. A section left with no line is
-## left out. Answers the tail of each section put in, in order.
 static func _take_written(
 	merged: GdhSections,
 	written: Array[Dictionary],
@@ -116,8 +100,6 @@ static func _take_written(
 	return tails
 
 
-## Puts into [param merged] the lines of the old [param section] the engine left out and the call
-## did not change, after the ones already there.
 static func _keep_unwritten(
 	merged: GdhSections, section: Dictionary, changed: PackedStringArray
 ) -> void:
@@ -139,8 +121,6 @@ static func _keep_unwritten(
 		merged.keys[name].append(str(entry["key"]))
 
 
-## The setting [param key] in section [param section] stands for, as the engine names it: the
-## section and the key joined, a quoted key read without its quotes.
 static func _setting_of(section: String, key: String) -> String:
 	var bare: String = key
 	if bare.length() >= 2 and bare.begins_with('"') and bare.ends_with('"'):
@@ -148,8 +128,6 @@ static func _setting_of(section: String, key: String) -> String:
 	return bare if section.is_empty() else section + "/" + bare
 
 
-## Whether project.godot has a line for [param setting_path]. A setting at its default is in the
-## file only when the file says so, which the value alone cannot tell.
 static func sets(setting_path: String) -> bool:
 	var parsed: Dictionary = _parsed(FileAccess.get_file_as_string(PATH))
 	var sections: Array[Dictionary] = parsed["sections"]
@@ -161,8 +139,6 @@ static func sets(setting_path: String) -> bool:
 	return false
 
 
-## The names of [param wanted] in the order [param held] lists them, those [param held] lacks each
-## placed after the name [param wanted] puts before it. Names [param wanted] lacks are left out.
 static func _merged(held: Array[String], wanted: Array[String]) -> Array[String]:
 	var order: Array[String] = []
 	for name: String in held:
@@ -173,16 +149,12 @@ static func _merged(held: Array[String], wanted: Array[String]) -> Array[String]
 		var placed: int = order.find(name)
 		if placed == -1:
 			after += 1
-			# Not checked: a position inside the array cannot be refused.
 			var _inserted: int = order.insert(after, name)
 		else:
 			after = placed
 	return order
 
 
-## [param text] as a preamble (the header and anything before the first section) and its sections,
-## each with its header line and the blank lines after it, its entries, and the blank lines closing
-## it.
 static func _parsed(text: String) -> Dictionary:
 	var preamble: String = ""
 	var sections: Array[Dictionary] = []
@@ -208,8 +180,6 @@ static func _parsed(text: String) -> Dictionary:
 	return { "preamble": preamble, "sections": sections }
 
 
-## Fills in [param section]'s entries and closing blank lines from the lines after its head. A blank
-## or comment line between two entries stays with the entry before it.
 static func _close(section: Dictionary, body: Array[String]) -> void:
 	var tail: String = ""
 	while not body.is_empty() and body[body.size() - 1].strip_edges().is_empty():
@@ -227,8 +197,6 @@ static func _close(section: Dictionary, body: Array[String]) -> void:
 	section["tail"] = tail
 
 
-## The key an entry sets: everything before its first `=` outside quotes, since a key with spaces or
-## symbols in it is written quoted.
 static func _key_of(line: String) -> String:
 	var quoted: bool = false
 	for i: int in line.length():
@@ -240,9 +208,6 @@ static func _key_of(line: String) -> String:
 	return line.strip_edges()
 
 
-## [param text] split into lines that each end where an entry does: a value holding a dictionary, an
-## array or a string runs over several lines, and splitting it there would sort its halves apart.
-## Each piece keeps its line ending, so joining them gives the text back.
 static func _logical_lines(text: String) -> Array[String]:
 	var lines: Array[String] = []
 	var start: int = 0
@@ -283,8 +248,6 @@ static func _logical_lines(text: String) -> Array[String]:
 	return lines
 
 
-## The sections a merged file holds, in the order they were put in: each one's parsed section, its
-## lines by key and its keys in order.
 class GdhSections:
 	var by_name: Dictionary[String, Dictionary] = {}
 	var names: Array[String] = []

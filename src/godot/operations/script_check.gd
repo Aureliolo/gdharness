@@ -1,16 +1,9 @@
 extends RefCounted
-## Compiles scripts as the engine does on load and answers what it raised. A failed script stays
-## failed in the engine cache past every ResourceLoader mode, and dependants loaded after it
-## compile silently, so a run ends at the first failure and the rest go to a fresh engine.
 
 const GdhRead = preload("reading.gd")
 const RELOAD: String = "GDScript::reload"
-## Appended to a warning raised as an error. Mirrors `RAISED_WARNING` in src/server.ts.
 const RAISED: String = " (Warning treated as error.)"
-## Raised at a script that failed only through a dependency. Mirrors `DEPENDED_FAILED` in
-## src/server.ts.
 const DEPENDED_FAILED: String = "Failed to compile depended scripts"
-## Where the project's warning levels are, each 0 to ignore, 1 to warn and 2 to raise as an error.
 const WARNING_LEVELS: String = "debug/gdscript/warnings/"
 const WARN: int = 1
 const ERROR_LEVEL: int = 2
@@ -30,9 +23,6 @@ static func failure_line(failure: Dictionary) -> String:
 	return said if note.is_empty() else "%s %s" % [said, note]
 
 
-## Whether the scripts compile in a fresh engine, up to and including the first that raised an
-## error. Answers [code]checked[/code], [code]failed[/code] and [code]scripts[/code] with each
-## failure's errors. Read past the resource cache, so earlier loads are compiled again.
 func check_scripts(params: Dictionary) -> Dictionary:
 	var asked: Array = params.get("paths", [])
 	var caught: GdhCaught = GdhCaught.new()
@@ -73,9 +63,6 @@ func check_scripts(params: Dictionary) -> Dictionary:
 	return { "checked": checked, "failed": failed, "scripts": scripts }
 
 
-## Raises every warning set to warn as an error, the one way the engine reports one outside an
-## editor. Called in `_init`, since the analyser reads the levels only after the next frame, so
-## autoloads keep the project's levels. Not saved.
 static func raise_warnings() -> void:
 	for property: Dictionary in ProjectSettings.get_property_list():
 		var setting: String = str(property.get("name", ""))
@@ -88,9 +75,6 @@ static func raise_warnings() -> void:
 			ProjectSettings.set_setting(setting, ERROR_LEVEL)
 
 
-## The warnings of each script under the levels [method raise_warnings] left. The analyser runs
-## before anything compiles, so a script whose dependency failed still reports its own. Only
-## warnings raised at the script's own path count, since a dependency has its own entry.
 func check_warnings(params: Dictionary) -> Dictionary:
 	var asked: Array = params.get("paths", [])
 	var caught: GdhCaught = GdhCaught.new()
@@ -124,7 +108,7 @@ class GdhCaught:
 	func _log_message(_message: String, _error: bool) -> void:
 		pass
 
-	# The engine's own signature for a Logger, eight parameters and not this project's to shape.
+	# The engine's own signature for a Logger, not this project's to shape.
 	# gdstyle:ignore=quality/max-parameters
 	func _log_error(
 		function: String,

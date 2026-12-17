@@ -1,14 +1,10 @@
 @tool
 extends RefCounted
-## Where a property a tool writes lives: on the object given, on a resource built into it, or on an
-## element of one of its lists that the write has to make first.
 
 const GdhRead = preload("reading.gd")
 const HEADINGS: int = PROPERTY_USAGE_CATEGORY | PROPERTY_USAGE_GROUP | PROPERTY_USAGE_SUBGROUP
 
 
-## The entry [param target] declares for [param property], or {} when it declares none, headings
-## left out.
 static func declared_on(target: Object, property: String) -> Dictionary:
 	for declared: Dictionary in target.get_property_list():
 		if str(declared.get("name", "")) != property:
@@ -19,9 +15,6 @@ static func declared_on(target: Object, property: String) -> Dictionary:
 	return {}
 
 
-## Where [param key] is written, as [holder, name, through]: the object holding the property, its
-## name there, and the resources passed on the way. A key steps through a built-in resource or a
-## list index ("lines/1/text"), never a resource in a file other than [param home].
 static func holder_of(target: Object, key: String, home: String = "") -> Array:
 	var through: Array[Resource] = []
 	var holder: Object = target
@@ -46,8 +39,6 @@ static func holder_of(target: Object, key: String, home: String = "") -> Array:
 	return [holder, name, through]
 
 
-## The resource the part of [param name] before the slash at [param at] reaches on [param target],
-## as [resource, where the rest of the name starts], or [null, -1].
 static func _stepped(target: Object, name: String, at: int) -> Array:
 	var head: String = name.left(at)
 	var held: Resource = held_at(target, head)
@@ -67,8 +58,6 @@ static func _stepped(target: Object, name: String, at: int) -> Array:
 	return [items[place], end + 1]
 
 
-## The refusal for [param name], which [param target] does not declare, when a step of it indexes a
-## list [param target] holds and names no resource in it, or "".
 static func unlisted(target: Object, name: String) -> String:
 	var at: int = name.find("/")
 	while at > 0:
@@ -77,8 +66,6 @@ static func unlisted(target: Object, name: String) -> String:
 		if listed is Array:
 			var items: Array = listed
 			return _unlisted_in(items, "%s.%s" % [class_called(target), head], name, at)
-		# A path names properties and list elements, never a dictionary's entries, so the dictionary
-		# itself is not offered as the nearest name.
 		if listed is Dictionary:
 			return (
 				(
@@ -143,8 +130,6 @@ static func _built_into(held: Resource, home: String) -> bool:
 	return home.is_empty() or file.is_empty() or file == home
 
 
-## The file [param target] is saved in: its scene's for a node, as the nodes of an instance are
-## saved in the scene holding it, and its own for a resource; "" when it has none yet.
 static func home_of(target: Object) -> String:
 	if target is Node:
 		var top: Node = target
@@ -157,7 +142,6 @@ static func home_of(target: Object) -> String:
 	return ""
 
 
-## The resource [param target] holds under [param property], built in or kept in a file, or null.
 static func held_at(target: Object, property: String) -> Resource:
 	if declared_on(target, property).is_empty():
 		return null
@@ -165,9 +149,6 @@ static func held_at(target: Object, property: String) -> Resource:
 	return held if held is Resource else null
 
 
-## Makes the element of a list [param name] names on [param target] when it is the next one, as Add
-## Element does, and answers "" or why not. The engine lists an element's properties only once it
-## exists. An array grows through the method named after its elements, a counted list by its count.
 static func grow(target: Object, name: String, called: String) -> String:
 	var steps: PackedStringArray = name.split("/")
 	for depth: int in steps.size() - 1:
@@ -222,9 +203,6 @@ static func grow(target: Object, name: String, called: String) -> String:
 	return ""
 
 
-## Makes the entry [param name] numbers on the resource [param target] by setting it, as loading its
-## file does, and answers "" or why not. AudioBusLayout lists bus/1/name only once bus 1 exists. The
-## set is tried on a copy first, since setting bus/3/name also makes buses 1 and 2.
 static func made_by_setting(target: Object, name: String) -> String:
 	var steps: PackedStringArray = name.split("/")
 	var numbered: Array[int] = []
@@ -268,8 +246,6 @@ static func _listed(target: Object) -> Dictionary[String, bool]:
 	return names
 
 
-## Whether [param target] declares a list whose elements' properties start with [param prefix],
-## as TileSet declares physics_layers for physics_layer_0/collision_layer.
 static func _listed_array(target: Object, prefix: String) -> bool:
 	for declared: Dictionary in target.get_property_list():
 		var usage: int = GdhRead.as_int(declared.get("usage", 0))
@@ -278,7 +254,6 @@ static func _listed_array(target: Object, prefix: String) -> bool:
 	return false
 
 
-## How many elements of the list whose properties start with [param prefix] [param target] holds.
 static func _elements(target: Object, prefix: String) -> int:
 	var count: int = 0
 	for declared: Dictionary in target.get_property_list():
@@ -291,8 +266,6 @@ static func _elements(target: Object, prefix: String) -> int:
 	return count
 
 
-## What [param target] is called in a refusal: the class_name its script declares, else its engine
-## class, since a project-class resource is a Resource to the engine.
 static func class_called(target: Object) -> String:
 	var attached: Variant = target.get_script()
 	if attached is Script:
@@ -302,9 +275,6 @@ static func class_called(target: Object) -> String:
 	return target.get_class()
 
 
-## The refusal for [param name], which [param target] does not declare, when it runs through a
-## resource saved in a file other than [param home], or "". The write belongs in that file, since
-## this one would be saved and that one left as it was.
 static func held_elsewhere(target: Object, name: String, home: String) -> String:
 	var at: int = name.find("/")
 	while at > 0:
@@ -328,8 +298,6 @@ static func held_elsewhere(target: Object, name: String, home: String) -> String
 	return ""
 
 
-## The refusal for writing [param rest] into [param held], which [param target] holds under
-## [param head] and which is built into [param file], the scene an instance in this one comes from.
 static func _built_in_elsewhere(
 	target: Object, head: String, rest: String, held: Resource, file: String
 ) -> String:
