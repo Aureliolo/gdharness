@@ -1,10 +1,6 @@
 #!/usr/bin/env -S godot --headless --script
 extends SceneTree
 
-# `godot --headless --path <project> --script <this> <operation> @file:<params.json> <answer.json>`
-# The JSON object in the answer file is the answer, as autoloads print into stdout after `_init`.
-# Modules are preloaded relative to this script, which sits outside the project.
-
 const GdhAnimationReads = preload("animation_reads.gd")
 const GdhAudioBuses = preload("audio_buses.gd")
 const GdhClassCache = preload("class_cache.gd")
@@ -25,24 +21,15 @@ const GdhRead = preload("reading.gd")
 const GdhRenameChecks = preload("rename_checks.gd")
 const GdhResourceFiles = preload("resource_files.gd")
 const GdhScriptCheck = preload("script_check.gd")
-## Printed once the answer is written, after which the engine runs the project's autoloads. Kept in
-## step with `ANSWERED` in src/headless.ts.
 const ANSWERED: String = "[gdharness] answered"
-## Printed in `_init` by an operation that runs once the autoloads are in the tree, and when it
-## begins there. Kept in step with `WAITING` and `BEGUN` in src/headless.ts.
 const WAITING: String = "[gdharness] waiting for the autoloads"
 const BEGUN: String = "[gdharness] begun"
-## Printed before an operation when the engine started knowing fewer classes than the class list
-## file names. Kept in step with `UNREADABLE_CLASS_LIST` in src/headless.ts.
 const UNREADABLE_CLASS_LIST: String = "[gdharness] the class list could not be read"
-## The operations that compile the project's scripts. An autoload's name is known only once it is in
-## the tree, after `_init`, so a script naming one fails here with "Identifier not found". A scene
-## tool, and a read of a scene or resource, loads the file's scripts.
 const AFTER_THE_AUTOLOADS: Array[String] = [
 	"check_scripts",
 	"check_warnings",
 	"create_script",
-	# An exporter made in _init, before an editor's main loop has started, crashed the engine.
+	# An exporter made in _init, before an editor's main loop has started, crashes the engine.
 	"export_options",
 	"modify_script",
 	"read_animation_states",
@@ -59,8 +46,6 @@ func _init() -> void:
 	var args: PackedStringArray = OS.get_cmdline_args()
 	_log = GdhLog.new("--debug-godot" in args)
 
-	# The script path is the argument after --script, so the operation and its parameters are
-	# the two that follow it.
 	var script_index: int = args.find("--script")
 	if script_index == -1:
 		_log.error("Could not find --script argument")
@@ -82,9 +67,8 @@ func _init() -> void:
 	if not read is Dictionary:
 		quit(1)
 		return
-	# Through a typed local, since the check above proves the type to a reader and not the analyser:
-	# a Variant handed to a Dictionary parameter fails to compile under a project's
-	# unsafe_call_argument as error.
+	# Through a typed local: a Variant handed to a Dictionary parameter fails to compile under a
+	# project's unsafe_call_argument as error.
 	var params: Dictionary = read
 
 	_log.info("Executing operation: " + operation)
@@ -112,8 +96,6 @@ func _answer_after_the_autoloads(
 
 
 func _answer(operation: String, params: Dictionary, answer_path: String) -> void:
-	# Said before the operation, which may fail for want of a class, and which the rebuild answers
-	# itself, with what it made of the list.
 	if operation != "refresh_class_cache" and GdhClassCache.list_unreadable():
 		printerr(UNREADABLE_CLASS_LIST)
 	var payload: Dictionary = _run(operation, params)
@@ -133,23 +115,18 @@ func _answer(operation: String, params: Dictionary, answer_path: String) -> void
 		)
 		quit(1)
 		return
-	# Keys keep insertion order, which for a map read is the resource's order. Full precision, as
-	# the default spelling rounds tiny values to 0.0.
 	var written: bool = answer.store_string(JSON.stringify(payload, "", false, true))
 	answer.close()
 	if not written:
 		_log.error("Could not write the answer to " + answer_path)
 		quit(1)
 		return
-	# On stderr, where the engine's errors go, so the server can tell what the project's autoloads
-	# report after this from what the operation reported before it.
 	printerr(ANSWERED)
 	quit()
 
 
-# The operation parameters. They arrive as a path to a JSON file rather than as JSON on argv
-# because a blob on the command line runs into Windows parsing of \t, \r and \" whatever the
-# quoting. Null means the parameters could not be read, and the reason is already on stderr.
+# Parameters arrive as a JSON file path, as a blob on argv runs into Windows parsing of \t, \r and
+# \" whatever the quoting.
 func _read_params(argument: String) -> Variant:
 	var params_json: String = argument
 
@@ -179,13 +156,10 @@ func _read_params(argument: String) -> Variant:
 	return params
 
 
-# The payload one operation answers with, or an empty dictionary when it failed or nobody
-# owns the name.
 func _run(operation: String, params: Dictionary) -> Dictionary:
 	var payload: Dictionary = {}
 
 	match operation:
-		# Resource files
 		"get_uid":
 			payload = GdhResourceFiles.new(_log).get_uid(params)
 		"refresh_class_cache":
@@ -226,7 +200,6 @@ func _run(operation: String, params: Dictionary) -> Dictionary:
 		"run_editor_tool":
 			payload = _read(_editor_tool(params))
 
-		# Import and export pipeline
 		"get_import_status":
 			payload = GdhImportPipeline.new(_log).get_import_status(params)
 		"get_import_options":
@@ -246,7 +219,6 @@ func _run(operation: String, params: Dictionary) -> Dictionary:
 		"validate_project":
 			payload = GdhProjectValidation.new(_log).validate_project(params)
 
-		# Dependencies and project inspection
 		"get_dependencies":
 			payload = GdhDependencies.new(_log).get_dependencies(params)
 		"find_resource_usages":
@@ -256,7 +228,6 @@ func _run(operation: String, params: Dictionary) -> Dictionary:
 		"get_project_health":
 			payload = GdhProjectDiagnostics.new(_log).get_project_health(params)
 
-		# project.godot
 		"get_project_setting":
 			payload = GdhProjectConfig.new(_log).get_project_setting(params)
 		"set_project_setting":
@@ -272,7 +243,6 @@ func _run(operation: String, params: Dictionary) -> Dictionary:
 		"set_main_scene":
 			payload = GdhProjectConfig.new(_log).set_main_scene(params)
 
-		# GDScript files
 		"create_script":
 			payload = GdhGdscriptAuthoring.new(_log).create_gdscript(params)
 		"modify_script":
@@ -286,7 +256,6 @@ func _run(operation: String, params: Dictionary) -> Dictionary:
 		"check_warnings":
 			payload = GdhScriptCheck.new().check_warnings(params)
 
-		# Plugins and input
 		"list_plugins":
 			payload = GdhPlugins.new(_log).list_plugins(params)
 		"enable_plugin":
@@ -300,7 +269,6 @@ func _run(operation: String, params: Dictionary) -> Dictionary:
 		"list_input_actions":
 			payload = GdhInputActions.new(_log).list_input_actions(params)
 
-		# Audio
 		"create_audio_bus":
 			payload = GdhAudioBuses.new(_log).create_audio_bus(params)
 		"remove_audio_bus":
@@ -316,7 +284,6 @@ func _run(operation: String, params: Dictionary) -> Dictionary:
 		"set_audio_bus_send":
 			payload = GdhAudioBuses.new(_log).set_audio_bus_send(params)
 
-		# ClassDB
 		"query_classes":
 			payload = GdhClassDbQueries.new(_log).query_classes(params)
 		"query_class_info":
@@ -330,9 +297,6 @@ func _run(operation: String, params: Dictionary) -> Dictionary:
 	return payload
 
 
-## A scene or resource tool of the editor addon. Loaded for this op alone, since the tools bring the
-## addon's scripts with them: preloaded here, an operations directory without the addons beside it
-## would lose every op.
 func _editor_tool(params: Dictionary) -> Dictionary:
 	var own: Script = get_script()
 	var path: String = own.resource_path.get_base_dir().path_join("editor_tools.gd")
@@ -343,11 +307,9 @@ func _editor_tool(params: Dictionary) -> Dictionary:
 	return answer
 
 
-## A read the editor answers too, in the shape an operation answers: its refusal as the run's error.
 func _read(read: Dictionary) -> Dictionary:
 	if not read.get("ok", false):
 		var failed: Dictionary = _log.failure(str(read.get("error", "the read failed")))
-		# What the server needs to try a write that the scene's scripts changed on another engine.
 		if read.get("scriptsChangedAtInstance", false):
 			failed["scriptsChangedAtInstance"] = true
 		return failed

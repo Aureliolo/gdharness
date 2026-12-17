@@ -53,8 +53,6 @@ func list_plugins(_params: Dictionary) -> Dictionary:
 		"enabled_count": enabled_count,
 		"disabled_count": plugins.size() - enabled_count,
 	}
-	# Enabled in the project with no plugin.cfg where the entry points: the editor reports each one
-	# as an error at every start and loads nothing for it.
 	var missing: Array[String] = []
 	for path: String in enabled_paths:
 		if not FileAccess.file_exists(path):
@@ -64,8 +62,6 @@ func list_plugins(_params: Dictionary) -> Dictionary:
 	return answer
 
 
-# Every folder under [param root] holding a plugin.cfg, at any depth, as the editor's plugin list
-# finds them: a folder with one is a plugin and is not looked inside.
 func _plugin_folders(root: String) -> Array[String]:
 	var found: Array[String] = []
 	var dir: DirAccess = DirAccess.open(root)
@@ -119,9 +115,6 @@ func enable_plugin(params: Dictionary) -> Dictionary:
 	return answer
 
 
-# What the editor finds wrong with the plugin at [param plugin_cfg_path] when it loads it, per
-# EditorNode::set_addon_plugin_enabled, or "". Written all the same, since the script can be put
-# right before the editor next starts.
 static func _why_not_loaded(plugin_cfg_path: String) -> String:
 	var config: ConfigFile = ConfigFile.new()
 	if config.load(plugin_cfg_path) != OK:
@@ -134,8 +127,6 @@ static func _why_not_loaded(plugin_cfg_path: String) -> String:
 	var script_path: String = plugin_cfg_path.get_base_dir().path_join(script_name)
 	if not FileAccess.file_exists(script_path):
 		return "%s does not exist, so the editor will not enable the plugin." % script_path
-	# Loaded only to learn whether the editor could. What the engine says of a script that does not
-	# parse is about a file the answer does not describe.
 	printerr(GdhLog.ASIDE)
 	var script: Script = ResourceLoader.load(
 		script_path, "Script", ResourceLoader.CACHE_MODE_IGNORE
@@ -185,9 +176,6 @@ func disable_plugin(params: Dictionary) -> Dictionary:
 	}
 
 
-# Every entry in [editor_plugins], as the plugin.cfg path the editor stores. Paths rather than
-# folder names, since the list is written back whole and a name pattern would drop a plugin one
-# folder down. The editor stores PackedStringArray(...).
 func _enabled_paths() -> Array[String]:
 	var paths: Array[String] = []
 	var enabled_value: Variant = ProjectSettings.get_setting(
@@ -205,8 +193,6 @@ func _enabled_paths() -> Array[String]:
 	return paths
 
 
-# The names callers use for [param paths]: the folder under addons/, or the path itself for an
-# entry somewhere else.
 static func _names_of(paths: Array[String]) -> Array[String]:
 	var names: Array[String] = []
 	for path: String in paths:
@@ -217,16 +203,14 @@ static func _names_of(paths: Array[String]) -> Array[String]:
 	return names
 
 
-# Written through ProjectSettings, not a ConfigFile of project.godot, which drops comments and
-# reorders. A real PackedStringArray, since a String is written quoted and the editor does not read
-# it as a plugin list. An empty list removes the setting, as the editor does.
+# Written through ProjectSettings, as a ConfigFile of project.godot drops comments and reorders. A
+# String is written quoted and the editor does not read it as a plugin list.
 func _save_enabled_paths(paths: Array[String]) -> Error:
 	if paths.is_empty():
 		ProjectSettings.set_setting("editor_plugins/enabled", null)
 		return GdhProjectFile.save(["editor_plugins/enabled"])
 
-	# Kept in an Array[String] and converted here: appending to a packed array answers a bool that
-	# `return_value_discarded` at error refuses discarded, and an Array[String] handed to
-	# set_setting is written as Array[String]([...]), which the editor does not read.
+	# Appending to a packed array answers a bool that `return_value_discarded` refuses, and an
+	# Array[String] handed to set_setting is written as Array[String]([...]), which the editor rejects.
 	ProjectSettings.set_setting("editor_plugins/enabled", PackedStringArray(paths))
 	return GdhProjectFile.save(["editor_plugins/enabled"])

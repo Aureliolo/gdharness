@@ -34,7 +34,6 @@ func get_gdscript_info(params: Dictionary) -> Dictionary:
 	if not full_script_path.begins_with("res://"):
 		full_script_path = "res://" + full_script_path
 
-	# Read as GDScript, a scene would come back as a script with nothing in it.
 	if full_script_path.get_extension().to_lower() != "gd":
 		return _log.failure(_not_a_script(full_script_path))
 	if not FileAccess.file_exists(full_script_path):
@@ -59,12 +58,8 @@ func get_gdscript_info(params: Dictionary) -> Dictionary:
 	var extends_name: String = own.extends_name
 	var functions: Array[Dictionary] = own.functions
 
-	# After the walk, as it needs the base the walk reads, which may be declared after a first
-	# function.
 	_mark_virtuals(functions, extends_name, full_script_path)
 
-	# The engine loads a base named by path and a constant handed to load or preload as it does a
-	# written path.
 	for written: String in _based_on_paths(extends_name, own.inner_classes):
 		_depend_on(dependencies, written)
 	_add_loaded_constants(dependencies, content, own.constants)
@@ -117,7 +112,6 @@ static func _add_loaded_constants(
 				_depend_on(dependencies, written)
 
 
-## The same reading as project_dependencies, so the two agree.
 func _classes_used(
 	content: String, own_path: String, dependencies: Array[String]
 ) -> Array[Dictionary]:
@@ -134,7 +128,6 @@ func _classes_used(
 	return classes_used
 
 
-## The project loads an autoload, not this script, so it is answered apart from dependencies.
 static func _autoloads_used(content: String, own_path: String) -> Array[Dictionary]:
 	var global_autoloads: Dictionary = {}
 	for property: Dictionary in ProjectSettings.get_property_list():
@@ -151,7 +144,6 @@ static func _autoloads_used(content: String, own_path: String) -> Array[Dictiona
 	return autoloads_used
 
 
-## [param dependencies] collects what every line loads, bodies included.
 func _members(
 	lines: PackedStringArray, first: int, margin: String, dependencies: Array[String]
 ) -> GdhMembers:
@@ -164,15 +156,10 @@ func _members(
 	var i: int = first - 1
 	while i + 1 < lines.size():
 		i += 1
-		# The comment goes first so nothing downstream sees it: it would otherwise reach defaults
-		# and the return type.
 		var raw: String = lines[i]
-		# Inside a string the raw line is counted, as a `#` there is text.
 		if in_multiline_string:
 			in_multiline_string = GdhPatterns.triple_quotes(raw) % 2 == 0
 			continue
-		# A `##` block documents the class when it sits at its class_name or extends line or a blank
-		# line follows before any member, else the next member. A shallower one is the outer body's.
 		var trimmed: String = raw.strip_edges()
 		if trimmed.begins_with("##"):
 			if not _took_doc_line(raw, margin, doc):
@@ -190,25 +177,16 @@ func _members(
 			own.last = i - 1
 			return own
 
-		# An odd count opens a string that runs on, an even one closed on its line. The opening line
-		# is still read.
 		if GdhPatterns.triple_quotes(stripped) % 2 == 1:
 			in_multiline_string = true
 
-		# Only a line at this body's margin declares its member: deeper is a local or an inner
-		# class's member.
 		if _indentation(raw).length() > margin.length():
 			_collect_dependencies(stripped, dependencies)
 			continue
 
-		# Annotations may share the line with what they annotate, so each branch decides on the line
-		# without them.
 		var header: String = GdhPatterns.without_annotations(stripped)
 
 		var at: int = i
-		# A declaration wrapped across lines is one declaration. Only a declaration, as joining
-		# from an unbalanced line elsewhere would swallow the rest of a file mid-edit. `header`,
-		# not `stripped`, as an annotation pushes the keyword off the start.
 		if _can_wrap(header):
 			var wrapped: Array = _joined_brackets(lines, i, stripped)
 			i = wrapped[0]
@@ -220,8 +198,6 @@ func _members(
 			stripped = closed[1]
 			in_multiline_string = false
 			header = GdhPatterns.without_annotations(stripped)
-		# An annotation alone on its line belongs to the declaration under it. It sits between a
-		# `##` block and what it documents, so the block stays open.
 		if header.is_empty():
 			group = _group_through(stripped, group)
 			pending += _carried(stripped)
@@ -239,10 +215,7 @@ func _members(
 			i = inner.last
 			continue
 		if _declares_variable(header):
-			# The whole line, not the header: the annotations a variable carries are the answer,
-			# `@export_range(0, 1)` the hint.
 			group = _group_through(stripped, group)
-		# `at`, not `i`: a wrapped declaration starts where it starts.
 		var entry: Dictionary = _member_entry(own, header, stripped, at + 1, group, doc)
 		_document(entry, doc)
 		doc.clear()
@@ -310,7 +283,6 @@ static func _joined_string(lines: PackedStringArray, i: int, stripped: String) -
 	return [at, joined]
 
 
-## The class's own name and base are no member and answer an empty entry.
 func _member_entry(
 	own: GdhMembers,
 	header: String,
@@ -326,7 +298,6 @@ func _member_entry(
 		own.is_abstract = true
 	if declaration != null:
 		own.declared_class_name = declaration.get_string(1)
-		# `class_name X extends Y` is also one line, so the name is cut before `extends`.
 		if not declaration.get_string(2).is_empty():
 			own.extends_name = declaration.get_string(2)
 	else:
@@ -422,9 +393,8 @@ static func _indentation(line: String) -> String:
 	return line.substr(0, line.length() - line.strip_edges(true, false).length())
 
 
-# `is_virtual` asks the engine: the virtuals are the native ancestor's methods with
-# METHOD_FLAG_VIRTUAL,
-# and class_has_method says false for `_ready` on Node, so the method list is walked.
+# class_has_method says false for `_ready` on Node, so the native ancestor's methods are walked
+# for METHOD_FLAG_VIRTUAL.
 func _mark_virtuals(functions: Array[Dictionary], extends_name: String, from_path: String) -> void:
 	var native: String = _native_ancestor(extends_name, from_path)
 	var virtuals: Dictionary = {}
@@ -437,8 +407,6 @@ func _mark_virtuals(functions: Array[Dictionary], extends_name: String, from_pat
 		one["is_virtual"] = virtuals.has(str(one.get("name", "")))
 
 
-# A base that is neither a script nor an engine class leaves nothing to ask, so no function is
-# virtual.
 func _native_ancestor(base: String, from_path: String) -> String:
 	var seen: Array[String] = []
 	var current: String = base
@@ -458,9 +426,6 @@ func _native_ancestor(base: String, from_path: String) -> String:
 	return current if ClassDB.class_exists(current) else ""
 
 
-# Only script ancestors: a native base is ClassDB's question. A base unreachable by path or
-# class_name
-# leaves `inherits_from` short instead of refusing. A name a script overrides appears at both lines.
 func _add_inherited(answer: Dictionary, seen: Array[String]) -> void:
 	var inherits_from: Array[String] = []
 	var base: String = str(answer.get("extends", ""))
@@ -471,8 +436,6 @@ func _add_inherited(answer: Dictionary, seen: Array[String]) -> void:
 			break
 		seen.append(base_path)
 		var above: Dictionary = get_gdscript_info({ "script_path": base_path })
-		# A failed read answers with an empty dictionary. `_script_named` has checked the file is
-		# there.
 		if above.is_empty():
 			break
 		inherits_from.append(base_path)
@@ -490,7 +453,6 @@ func _add_inherited(answer: Dictionary, seen: Array[String]) -> void:
 	answer["inherits_from"] = inherits_from
 
 
-# A quoted path resolves as the engine does: `extends "base.gd"` is relative to [param declared_in].
 func _script_named(base: String, declared_in: String) -> String:
 	if base.is_empty():
 		return ""
@@ -519,8 +481,6 @@ func _parse_signal(line: String, line_num: int) -> Dictionary:
 	if "(" in signal_text:
 		var paren_start: int = signal_text.find("(")
 		signal_name = signal_text.substr(0, paren_start).strip_edges()
-		# Through the function reader, as `signal changed(d: Dictionary[String, int])` has a comma
-		# inside a bracket.
 		var paren_end: int = _closing_paren(signal_text, paren_start)
 		if paren_end > paren_start:
 			for p: String in _arguments_in(
@@ -559,7 +519,6 @@ func _parse_constant(line: String, line_num: int) -> Dictionary:
 	return constant
 
 
-## Only literals and built-in constructors: any other expression needs the engine's analyser.
 static func _infer(declared: Dictionary, value: String) -> void:
 	var text: String = value.strip_edges().trim_suffix(":").strip_edges()
 	var type: String = ""
@@ -613,8 +572,6 @@ func _parse_enum(line: String, line_num: int) -> Dictionary:
 	var enum_text: String = line.substr(5).strip_edges()
 	var enum_name: String = ""
 	var values: Array[String] = []
-	# The engine numbers a member one past the previous, unless given a value. An expression leaves
-	# the number unsettled, and those after it.
 	var numbers: Dictionary[String, int] = {}
 	var next: Variant = 0
 
@@ -666,8 +623,6 @@ func _parse_variable(line: String, line_num: int) -> Dictionary:
 	var is_onready: bool = false
 	var export_hint: String = ""
 
-	# Read from the annotations themselves, not where they sit, as `@onready @export var x` puts the
-	# export second.
 	for one: String in GdhPatterns.annotations_on(line):
 		if one.begins_with("export"):
 			is_export = true
@@ -682,7 +637,6 @@ func _parse_variable(line: String, line_num: int) -> Dictionary:
 		return { "name": "", "line": line_num }
 
 	var var_text: String = line.substr(var_pos + 4).strip_edges()
-	# A trailing colon opens the setter and getter, and is not the end of the default.
 	if var_text.ends_with(":"):
 		var_text = var_text.left(-1).strip_edges()
 	var name: String = ""
@@ -707,7 +661,6 @@ func _parse_variable(line: String, line_num: int) -> Dictionary:
 	else:
 		name = var_text.split(" ")[0].strip_edges()
 
-	# Null for no value, since an empty string would read as `= ""`.
 	var stated_default: Variant = null
 	if "=" in var_text:
 		stated_default = default_value
@@ -755,8 +708,6 @@ func _parse_function(line: String, line_num: int, annotated: String = "") -> Dic
 
 		var after_paren: String = func_text.substr(paren_end + 1).strip_edges()
 		if after_paren.begins_with("->"):
-			# Cut at the colon ending the signature, as `func noted(a: int) -> void: print(a)` is
-			# one line.
 			return_type = _up_to(after_paren.substr(2), ":").strip_edges()
 
 	return {
@@ -765,15 +716,11 @@ func _parse_function(line: String, line_num: int, annotated: String = "") -> Dic
 		"return_type": return_type,
 		"is_virtual": false,
 		"is_static": is_static,
-		# Said rather than inferred: an abstract method has no body.
 		"is_abstract": "abstract" in GdhPatterns.annotations_on(annotated),
 		"line": line_num,
 	}
 
 
-# Commas inside any bracket or string do not separate arguments, as in `Vector2(1, 2)` or "a,b",
-# which
-# `split(",")` cannot tell apart.
 func _arguments_in(text: String) -> Array[String]:
 	var pieces: Array[String] = []
 	var depth: int = 0
@@ -849,7 +796,6 @@ func _up_to(text: String, needle: String) -> String:
 	return text
 
 
-# `rfind(")")` fails when a comment or a default value after the signature holds a bracket.
 func _closing_paren(text: String, from: int) -> int:
 	var depth: int = 0
 	var quote: String = ""
@@ -894,8 +840,6 @@ func _parse_param(param_text: String) -> Dictionary:
 	else:
 		name = param_text
 
-	# `...rest: Array` is a rest parameter: the dots are syntax, not part of the name a caller can
-	# use.
 	var is_rest: bool = name.begins_with("...")
 	if is_rest:
 		name = name.substr(3).strip_edges()

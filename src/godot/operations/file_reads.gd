@@ -1,7 +1,4 @@
 extends RefCounted
-## Scenes and resources read from their files, so a read answers the same in the editor or headless.
-## A scene is read off its SceneState, not instantiated: outside the editor that runs every script's
-## member initialisers and _init. Loading the file still runs static initialisers.
 
 const GdhRead = preload("reading.gd")
 const GdhFileWalk = preload("file_walk.gd")
@@ -12,12 +9,10 @@ const EXT_RESOURCE: String = "^\\[ext_resource [^\\]]*\\]"
 const NODE_HEADING: String = "^\\[node [^\\]]*\\]"
 const INSTANCE: String = 'instance=ExtResource\\(\\s*"([^"]+)"\\s*\\)'
 
-## Built at first use, as the editor plugin calls this before static initialisers have run.
+# Built at first use, as the editor plugin calls this before static initialisers have run.
 static var _unique_id_pattern: RegEx = null
 
 
-## Defaults the file leaves alone are counted as defaultsLeftOut unless [param include_defaults] is
-## set. [param depth] -1 reads every level.
 static func scene_tree(
 	scene_path: String, depth: int, include_properties: bool, include_defaults: bool
 ) -> Dictionary:
@@ -35,7 +30,6 @@ static func scene_tree(
 	return answer
 
 
-## {} when the scene has no node there, and a refusal when the file does not read as a scene.
 static func scene_node(scene_path: String, node_path: String) -> Dictionary:
 	var laid: Dictionary = _laid(scene_path)
 	if not laid.get("ok", false):
@@ -50,9 +44,6 @@ static func scene_node(scene_path: String, node_path: String) -> Dictionary:
 	}
 
 
-## Otherwise a refusal says what the scene has there and where nodes of that kind are. The file is
-## read
-## once, as every load prints the engine's warnings again.
 static func scene_node_of_kind(scene_path: String, node_path: String, kind: String) -> Dictionary:
 	var laid: Dictionary = _laid(scene_path)
 	if not laid.get("ok", false):
@@ -84,8 +75,6 @@ static func scene_node_of_kind(scene_path: String, node_path: String, kind: Stri
 	return { "ok": false, "error": GdhRead.not_of_kind(said, node_path, found, kind, held) }
 
 
-## Read as the engine's get_node does: doubled or trailing slashes and "." mean nothing, ".." steps
-## back, "%Name" is a unique name, "/root/" plus the root's name starts at the root.
 static func _parts_of(nodes: Dictionary, node_path: String) -> PackedStringArray:
 	var parts: PackedStringArray = node_path.split("/", false)
 	if node_path.begins_with("/") and parts.size() > 1 and parts[0] == "root":
@@ -104,7 +93,6 @@ static func _parts_of(nodes: Dictionary, node_path: String) -> PackedStringArray
 	return walked
 
 
-## A node under an instance belongs to that instance's file, whose unique names are its own.
 static func _unique_in(nodes: Dictionary, name: String) -> String:
 	for path: String in nodes:
 		var entry: Dictionary = nodes[path]
@@ -141,8 +129,6 @@ static func _laid(scene_path: String) -> Dictionary:
 	if not FileAccess.file_exists(scene_path):
 		var said: String = "Scene not found: " + scene_path
 		return { "ok": false, "error": GdhFileWalk.new().with_nearest_files(said, scene_path) }
-	# Loaded without a type, so a resource handed in by mistake can be named in the refusal instead
-	# of printing a loader error.
 	var loaded: Resource = ResourceLoader.load(scene_path, "", ResourceLoader.CACHE_MODE_IGNORE)
 	if loaded == null:
 		return { "ok": false, "error": "Failed to load %s as a scene" % scene_path }
@@ -166,9 +152,6 @@ static func _laid(scene_path: String) -> Dictionary:
 	return { "ok": true, "nodes": nodes, "unread": _unread(scene_path, packed.get_state()) }
 
 
-## Measured on 4.7.2: the engine stops reading at a node instancing a scene it cannot load and drops
-## every node
-## after it. A missing texture or script does not stop it.
 static func _unread(scene_path: String, state: SceneState) -> Dictionary:
 	if not scene_path.ends_with(".tscn"):
 		return {}
@@ -235,9 +218,6 @@ static func _attribute(heading: String, attribute: String) -> String:
 	return "" if found == null else found.get_string(1)
 
 
-## [param within] is the files being laid, outermost first, so a scene instancing one of them is
-## refused.
-## The engine refuses to load such a scene, so only a state built another way reaches it.
 static func _lay(
 	state: SceneState, prefix: String, nodes: Dictionary, within: Array, loaded: PackedScene = null
 ) -> String:
@@ -257,8 +237,6 @@ static func _lay(
 		var refused: String = _lay_node(laying, index)
 		if not refused.is_empty():
 			return refused
-	# Only the scene being read and the scenes it inherits share its root owner. A file instanced
-	# below has its own.
 	if prefix == ".":
 		for editable: String in _editable_in(state.get_path(), loaded):
 			var at: String = _joined(prefix, editable)
@@ -284,8 +262,6 @@ static func _lay_node(laying: GdhLaying, index: int) -> String:
 		var refused: String = _make_node(laying, index, path)
 		if not refused.is_empty():
 			return refused
-	# The state's name wins even for an entry laid already, as an inherited scene names its own
-	# root.
 	if not recovered:
 		nodes[path]["name"] = str(state.get_node_name(index))
 	if fresh:
@@ -306,7 +282,6 @@ static func _recovered_path(laying: GdhLaying, index: int, path: String) -> Stri
 		return ""
 	if not _overrides(laying.state, index):
 		return ""
-	# The engine finds a moved or renamed node in its scene by unique_id, and keeps the new name.
 	var parent: String = _joined(laying.prefix, str(laying.state.get_node_path(index, true)))
 	return _by_id(nodes, _owner_of(nodes, parent, laying.prefix), laying.ids[index])
 
@@ -344,8 +319,6 @@ static func _make_node(laying: GdhLaying, index: int, path: String) -> String:
 		nodes[path]["madeHere"] = laying.loaded != null
 	if laying.ids[index] >= 0:
 		nodes[path]["uniqueId"] = laying.ids[index]
-	# A root laid with no scene handed in is a scene the one being read inherits, laid deepest
-	# first.
 	if laying.prefix == "." and laying.loaded == null:
 		nodes[path]["inheritedFrom"] = state.get_path()
 	return ""
@@ -354,14 +327,11 @@ static func _make_node(laying: GdhLaying, index: int, path: String) -> String:
 static func _add_groups_and_properties(laying: GdhLaying, index: int, path: String) -> void:
 	var state: SceneState = laying.state
 	var nodes: Dictionary = laying.nodes
-	# Every file on the way adds its own groups: the scene making the node and each scene instancing
-	# or inheriting it.
 	var grouped: Array[String] = nodes[path]["groups"]
 	for group: StringName in state.get_node_groups(index):
 		if not grouped.has(str(group)):
 			grouped.append(str(group))
 	var held: Dictionary = nodes[path]["properties"]
-	# Kept apart for a node another file makes, whose values read the same either way.
 	var laid: Dictionary = nodes[path]
 	var set_here: Array = laid.get_or_add("setHere", [])
 	for property: int in state.get_node_property_count(index):
@@ -371,8 +341,6 @@ static func _add_groups_and_properties(laying: GdhLaying, index: int, path: Stri
 			set_here.append(named)
 
 
-## SceneState does not give editable children to a script, so they come from the bundle. [param
-## given_scene] spares a reload, which would print its warnings again.
 static func _editable_in(scene_path: String, given_scene: PackedScene = null) -> PackedStringArray:
 	var found: PackedStringArray = []
 	var loaded: Resource = given_scene
@@ -391,8 +359,6 @@ static func _editable_in(scene_path: String, given_scene: PackedScene = null) ->
 	return found
 
 
-## All -1 for a binary scene or when the entries do not number [param count], as SceneState hides
-## the ids.
 static func _unique_ids(scene_path: String, count: int) -> Array[int]:
 	var ids: Array[int] = []
 	var _sized: int = ids.resize(count)
@@ -431,7 +397,6 @@ static func _owner_of(nodes: Dictionary, parent: String, prefix: String) -> Stri
 	return at if nodes.has(at) else prefix
 
 
-## An instance nested below [param owner] has its own file, whose ids are numbered apart.
 static func _by_id(nodes: Dictionary, owner: String, id: int) -> String:
 	for path: String in nodes:
 		if path == owner or not (owner == "." or path.begins_with(owner + "/")):
@@ -498,7 +463,6 @@ static func _entry(
 	if include_properties:
 		_add_stored_properties(data, node, path, include_defaults)
 	var below: Array[String] = node["children"]
-	# Counted, as an empty list would read as a node with no children.
 	if depth >= 0 and current_depth >= depth:
 		if not below.is_empty():
 			data["childrenNotListed"] = below.size()
@@ -511,15 +475,12 @@ static func _entry(
 
 
 static func _add_scene_links(data: Dictionary, node: Dictionary, path: String) -> void:
-	# The root's file is the scene being read, so only another node names a second scene.
 	if path != "." and node.has("instanceOf"):
 		data["instanceOf"] = node["instanceOf"]
 		if node.has("editableChildren"):
 			data["editableChildren"] = node["editableChildren"]
 		if node.has("placeholder"):
 			data["placeholder"] = true
-	# An inherited scene's file holds only what it changes, so the read says what comes from there,
-	# as the editor greys them.
 	if node.has("inherits"):
 		data["inherits"] = node["inherits"]
 	elif node.has("inheritedFrom"):
@@ -548,8 +509,6 @@ static func _add_stored_properties(
 		data["setHere"] = set_here
 
 
-## The file keeps cells as packed bytes. Only cells the file sets count, as an instance's come from
-## its own scene.
 static func _cell_count(type: String, given: Dictionary) -> int:
 	if not ClassDB.class_exists(type) or not ClassDB.can_instantiate(type):
 		return -1
@@ -581,9 +540,6 @@ static func _cell_count(type: String, given: Dictionary) -> int:
 	return count
 
 
-## The engine's half is read off a bare node with the file's values set, as setters set others. The
-## script's half is its declared defaults under the file's values. Without [param include_defaults]
-## only what the file sets or what differs is kept.
 static func _stored(type: String, given: Dictionary, include_defaults: bool) -> Dictionary:
 	var attached: Variant = given.get("script")
 	var script: Script = attached if attached is Script else null
@@ -618,8 +574,6 @@ static func _stored(type: String, given: Dictionary, include_defaults: bool) -> 
 	for property: String in scripted:
 		values[property] = scripted[property]
 		defaults[property] = scripted[property]
-	# Given last, to keep what a bare node cannot hold: the script and a node path for a property
-	# holding the node.
 	values.merge(given, true)
 	var serialiser: GdhSerialisation = GdhSerialisation.new()
 	serialiser.with_defaults = include_defaults
@@ -638,9 +592,6 @@ static func _stored(type: String, given: Dictionary, include_defaults: bool) -> 
 	return { "properties": answered, "left_out": left_out }
 
 
-## Read from the file, not a cached copy, as the file is what writes change. [param res_path] may
-## name
-## an embedded resource, as "res://hero.tscn::Animation_jump".
 static func resource(res_path: String, include_defaults: bool) -> Dictionary:
 	var file: String = res_path.get_slice("::", 0)
 	if not FileAccess.file_exists(file):
@@ -681,8 +632,6 @@ static func resource(res_path: String, include_defaults: bool) -> Dictionary:
 		"resourceType": loaded.get_class(),
 		"properties": properties,
 	}
-	# A line the engine does not load, such as a shader parameter whose uniform is gone, would be
-	# dropped on the next save.
 	var unloaded: Array[String] = _not_loaded(loaded, file, res_path)
 	if not unloaded.is_empty():
 		answer["notLoaded"] = unloaded
@@ -690,7 +639,6 @@ static func resource(res_path: String, include_defaults: bool) -> Dictionary:
 		answer["messagesNote"] = _hashed_note(file)
 	if script != null:
 		answer["script"] = script.resource_path
-		# resourceType is the engine class under the script, so Resource for a project class.
 		var declared_class: String = str(script.get_global_name())
 		if not declared_class.is_empty():
 			answer["scriptClass"] = declared_class
@@ -748,7 +696,7 @@ static func _read_properties(
 
 static func _read_from_file_lines(loaded: Resource, script: Script, file: String) -> bool:
 	# A headless engine runs a non-tool script as the file loads, so its _init and setters' values
-	# would read as the file's. The file's lines say which. The editor runs no such script.
+	# would read as the file's.
 	var untooled: bool = script != null and not script.is_tool() and not Engine.is_editor_hint()
 	return (
 		untooled and file.ends_with(".tres") and not GdhShapes.STORED_APART.has(loaded.get_class())
@@ -765,11 +713,9 @@ static func _default_of(
 	return ClassDB.class_get_property_default_value(loaded.get_class(), property)
 
 
-## A shader is compiled only once something reads it, so a create answering the path alone would
-## hide a syntax error.
 static func shader_errors(path: String) -> Array[Dictionary]:
-	# Headless output comes back with the answer, so these errors would come twice. The ASIDE and
-	# RESUMED marks are logger.gd's, which the editor addon does not ship.
+	# Headless output comes back with the answer, so these errors would come twice. The marks are
+	# logger.gd's, which the editor addon does not ship.
 	var headless: bool = not Engine.is_editor_hint()
 	if headless:
 		printerr("[gdharness] aside")
@@ -783,7 +729,6 @@ static func shader_errors(path: String) -> Array[Dictionary]:
 	if shader != null:
 		var _uniforms: Array = shader.get_shader_uniform_list()
 	OS.remove_logger(caught)
-	# Back in the cache first, so the editor keeps the copies it holds.
 	for included: String in set_aside:
 		var pair: Array = set_aside[included]
 		var held: ShaderInclude = pair[0]
@@ -809,9 +754,6 @@ static func shader_errors(path: String) -> Array[Dictionary]:
 	return caught.raised
 
 
-## The shader compiler takes an include from the cache, so one the editor loaded earlier would
-## compile against old text.
-## Reloading in place would drop the editor's unsaved edits.
 static func _cache_includes_from_disk(
 	file: String, set_aside: Dictionary, seen: Dictionary = {}
 ) -> void:
@@ -823,8 +765,6 @@ static func _cache_includes_from_disk(
 		if included.is_empty() or seen.has(included):
 			continue
 		seen[included] = true
-		# Only a cached include is stale. Anything else under that path, such as the shader itself,
-		# is left alone.
 		var held: ShaderInclude = ResourceLoader.get_cached_ref(included) as ShaderInclude
 		if not FileAccess.file_exists(included):
 			if held != null:
@@ -912,8 +852,6 @@ static func _names_set_in(text: String, id: String) -> Dictionary:
 	var names: Dictionary = {}
 	var inside: bool = false
 	var key: RegEx = RegEx.create_from_string("^([^\\s=\\[][^=]*?) = ")
-	# A string value runs over lines, and dialogue or an embedded script inside one would read as a
-	# property.
 	var in_string: bool = false
 	for line: String in text.split("\n"):
 		var opened: bool = in_string
@@ -945,9 +883,6 @@ static func _ends_in_string(line: String, open: bool) -> bool:
 	return open
 
 
-## The engine loads such a path only while the file is cached and a read loads uncached, so it is
-## looked for among what the file holds. A resource of another file is not taken, as ids are per
-## file.
 static func _kept_in(value: Variant, file: String, id: String, seen: Dictionary) -> Resource:
 	if value is Resource:
 		var held: Resource = value

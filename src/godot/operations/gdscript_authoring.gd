@@ -8,8 +8,6 @@ const GdhScriptCheck = preload("script_check.gd")
 const MODIFICATION_TYPES: Array[String] = [
 	"add_constant", "add_variable", "add_signal", "add_function", "add_enum",
 ]
-## The class each template's code is written for, and the default base. The resource template's code
-## is a Resource's and does not parse on Node.
 const TEMPLATE_BASES: Dictionary = {
 	"singleton": "Node", "state_machine": "Node", "component": "Node", "resource": "Resource",
 }
@@ -54,8 +52,6 @@ func create_gdscript(params: Dictionary) -> Dictionary:
 			)
 		)
 
-	# Content is left to the parse below: two scripts naming each other are written one at a time,
-	# and the first does not compile until the second exists.
 	if content.is_empty():
 		var header: String = _header_refusal(cls_name_param, extends_class)
 		if header.is_empty() and not template.is_empty():
@@ -72,8 +68,6 @@ func create_gdscript(params: Dictionary) -> Dictionary:
 		if not cls_name_param.is_empty():
 			script_content += "class_name " + cls_name_param + "\n"
 		script_content += "extends " + extends_class + "\n"
-		# Only what was asked for, so no template adds no empty _ready. Each template opens with the
-		# class's doc comment, which belongs straight below the header.
 		if not template.is_empty():
 			script_content += _script_template(template)
 
@@ -91,10 +85,7 @@ func create_gdscript(params: Dictionary) -> Dictionary:
 	return _created_answer(script_path, full_script_path, template, script_content, uid)
 
 
-## Why [param content], the whole file, cannot be given with the header or template arguments of
-## [param params], or "" when it can.
 static func _content_conflict(params: Dictionary, content: String) -> String:
-	# Content is the whole file, so a header above it would be a second one.
 	if content.is_empty():
 		return ""
 	var alongside: Array[String] = []
@@ -112,7 +103,6 @@ static func _content_conflict(params: Dictionary, content: String) -> String:
 	)
 
 
-## Answers the refusal for a directory that could not be made, or "".
 func _make_directory(script_dir: String) -> String:
 	var dir: DirAccess = DirAccess.open("res://")
 	if script_dir != "res://" and not dir.dir_exists(script_dir.substr(6)):
@@ -123,8 +113,6 @@ func _make_directory(script_dir: String) -> String:
 	return ""
 
 
-## What create answers once [param script_content] is written to [param full_script_path], read back
-## as the engine loads it.
 static func _created_answer(
 	script_path: String,
 	full_script_path: String,
@@ -148,8 +136,6 @@ static func _created_answer(
 		answer["uid"] = uid
 	if not load_of.others.is_empty():
 		answer["dependencies_with_errors"] = load_of.others
-	# Read off the file as the engine parsed it, not off the arguments, which content leaves out. A
-	# script that does not parse tells the engine nothing, so its base and name come from the text.
 	if parses:
 		answer["extends"] = _base_named(written)
 		var declared: String = str(written.get_global_name())
@@ -161,9 +147,6 @@ static func _created_answer(
 	return answer
 
 
-## The uid in the .uid file beside [param path], written first when there is none, as the editor
-## writes it for a script it makes. Empty when it could not be written. A sidecar already there is
-## the one the engine reads the script's uid from, so it is kept.
 static func _uid_beside(path: String) -> String:
 	var sidecar: String = path + ".uid"
 	if FileAccess.file_exists(sidecar):
@@ -177,8 +160,6 @@ static func _uid_beside(path: String) -> String:
 	return text if stored else ""
 
 
-## The refusal for [param path], which is no GDScript file, naming what [param doing] it instead:
-## a shader is made with resource_edit, and once it exists its text is edited as a file's.
 static func _not_gdscript(path: String, doing: String) -> String:
 	var refusal: String = "%s is not a .gd file, and script_edit %s GDScript only." % [path, doing]
 	if path.get_extension() != "gdshader":
@@ -188,13 +169,9 @@ static func _not_gdscript(path: String, doing: String) -> String:
 	return refusal + " A shader's text is edited as a file."
 
 
-## The class_name and extends [param text] declares at its margin, as written. A script with no
-## extends extends RefCounted, and one with no class_name answers null for it, as an absent name
-## does everywhere else rather than as a name that is empty.
 static func _header_written(text: String) -> Dictionary:
 	var header: Dictionary = { "extends": "RefCounted", "class_name": null }
 	for line: String in text.split("\n"):
-		# An inner class's extends is indented, and is not the script's.
 		if line.begins_with(" ") or line.begins_with("\t"):
 			continue
 		var bare: String = GdhPatterns.without_annotations(GdhPatterns.without_comment(line))
@@ -208,7 +185,6 @@ static func _header_written(text: String) -> Dictionary:
 	return header
 
 
-# Modify an existing GDScript file by adding functions, variables, or signals
 func modify_gdscript(params: Dictionary) -> Dictionary:
 	var script_path: String = str(params.get("script_path", ""))
 	var modifications: Array = params.get("modifications", [])
@@ -238,14 +214,11 @@ func modify_gdscript(params: Dictionary) -> Dictionary:
 
 	var lines: Array[String] = []
 	lines.assign(original_content.split("\n"))
-	# Loaded only to learn whether it parsed as it was: the engine's messages for that file carry
-	# its old line numbers.
 	printerr(GdhLog.ASIDE)
 	var before: GdhWatchedLoad = GdhWatchedLoad.new(full_script_path)
 	printerr(GdhLog.RESUMED)
 	var parsed_before: bool = before.parses
 
-	# All checked before any is made, so a call is made whole or not at all.
 	var declared: Dictionary = _declared(lines)
 	var problems: Array[String] = _modification_problems(modifications, declared)
 	if not problems.is_empty():
@@ -256,8 +229,6 @@ func modify_gdscript(params: Dictionary) -> Dictionary:
 				+ " edit its lines in the file"
 			)
 		return _log.failure(refusal)
-	# Each placed line is a zero-based index that moves down when a later insertion lands above it,
-	# so the answer gives lines as they are in the file written.
 	var placed: Array[Dictionary] = []
 	var unplaced: String = _place_all(lines, modifications, placed)
 	if not unplaced.is_empty():
@@ -281,9 +252,6 @@ func modify_gdscript(params: Dictionary) -> Dictionary:
 	for path: String in made.others:
 		if not path in dependencies:
 			dependencies.append(path)
-	# The engine alone finds a member the base class declares or a body that does not compile. A
-	# script left broken breaks every scene using it, so it goes back as it was, unless it was
-	# already broken.
 	if parsed_before and not parses:
 		return _log.failure(_put_back(full_script_path, original_content, script_path, made, lines))
 	var answer: Dictionary = {
@@ -298,7 +266,6 @@ func modify_gdscript(params: Dictionary) -> Dictionary:
 	return answer
 
 
-## Answers the refusal for the first modification that could not be placed, or "".
 func _place_all(
 	lines: Array[String], modifications: Array, placed: Array[Dictionary]
 ) -> String:
@@ -336,8 +303,6 @@ func _place_all(
 	return ""
 
 
-## What each of [param placed] answers: its type, name and one-based line, and the group it lands
-## in.
 static func _applied(lines: Array[String], placed: Array[Dictionary]) -> Array[Dictionary]:
 	var modifications_applied: Array[Dictionary] = []
 	for entry: Dictionary in placed:
@@ -347,7 +312,6 @@ static func _applied(lines: Array[String], placed: Array[Dictionary]) -> Array[D
 			"name": entry["name"],
 			"line": index + 1,
 		}
-		# An export lands in the group open above it, so the answer names that group.
 		if entry["exported"]:
 			var group: String = group_open_at(lines, index)
 			if not group.is_empty():
@@ -356,9 +320,6 @@ static func _applied(lines: Array[String], placed: Array[Dictionary]) -> Array[D
 	return modifications_applied
 
 
-## Writes [param original_content] back to [param full_script_path], the script as it was before
-## the additions. Answers the refusal for the additions that broke [param made], or for the failure
-## to put the script back.
 static func _put_back(
 	full_script_path: String,
 	original_content: String,
@@ -384,8 +345,6 @@ static func _put_back(
 	return refusal
 
 
-## The errors raised at path, each with its line. Given lines, each also quotes its line, since the
-## file is put back and its numbers run past the end.
 static func _reasons(
 	raised: Array[Dictionary], path: String, lines: Array[String] = []
 ) -> String:
@@ -404,8 +363,6 @@ static func _reasons(
 	return "; ".join(reasons) + ("" if last.ends_with(".") or last.ends_with(".)") else ".")
 
 
-# Why the class_name or base cannot be written, or "". A class_name another script holds, or a base
-# no class answers to, does not compile. Scripts are read too: a fresh clone has no class list.
 static func _header_refusal(named: String, base: String) -> String:
 	var declared: Dictionary = declared_classes()
 	if not named.is_empty():
@@ -442,9 +399,6 @@ static func _header_refusal(named: String, base: String) -> String:
 	return said + ". The nearest %s." % GdhRead.are_named(close)
 
 
-## Why [param template] cannot be written on [param base], or "". Each template's code calls
-## methods of the class it is written for, so a base outside it makes a script that does not parse.
-## A base whose engine class cannot be read here is left to the engine's parse.
 static func _template_refusal(template: String, base: String, script_path: String) -> String:
 	var wanted: String = str(TEMPLATE_BASES.get(template, ""))
 	var native: String = _engine_class_of(base, script_path)
@@ -462,8 +416,6 @@ static func _template_refusal(template: String, base: String, script_path: Strin
 	)
 
 
-## The engine class [param base] comes down to: itself, the one beneath the script a class_name or
-## a quoted path names, or "" when that script cannot be read.
 static func _engine_class_of(base: String, script_path: String) -> String:
 	if ClassDB.class_exists(base):
 		return base
@@ -486,8 +438,6 @@ static func declared_classes() -> Dictionary:
 		var path: String = str(entry.get("path", ""))
 		if FileAccess.file_exists(path):
 			declared[str(entry.get("class", ""))] = path
-	# Only lines naming class_name go through the patterns, since running every line of a large game
-	# took minutes.
 	for path: String in GdhFileWalk.new().find_files("res://", ".gd"):
 		var source: String = FileAccess.get_file_as_string(path)
 		if not source.contains("class_name"):
@@ -503,8 +453,6 @@ static func declared_classes() -> Dictionary:
 	return declared
 
 
-# Every reason modifications cannot be made, each naming the entry by position. A repeated name is
-# one: the engine reports only the first error, so a second `func damage` would go unmentioned.
 static func _modification_problems(modifications: Array, declared: Dictionary) -> Array[String]:
 	var problems: Array[String] = []
 	if modifications.is_empty():
@@ -600,8 +548,6 @@ static func _redeclares(modifications: Array, declared: Dictionary) -> bool:
 	return false
 
 
-# The members [param lines] declares at the top level, by name, as {"kind", "line"} counted from
-# one: variables, constants, signals, functions, enums and inner classes, which share one namespace.
 static func _declared(lines: Array[String]) -> Dictionary:
 	var found: Dictionary = {}
 	var declaration: RegEx = GdhPatterns.compiled(
@@ -617,8 +563,6 @@ static func _declared(lines: Array[String]) -> Dictionary:
 	return found
 
 
-# Inserts [param new_lines] at [param at] and moves every placed line at or below it down by as
-# many.
 static func _insert(
 	lines: Array[String], at: int, new_lines: Array[String], placed: Array[Dictionary]
 ) -> bool:
@@ -641,8 +585,6 @@ static func _base_named(script: Script) -> String:
 	return named if not named.is_empty() else base.resource_path
 
 
-# A constant, typed as a variable is and placed after the header, the signals and the constants
-# already there, which is where the style guide puts them. Its zero-based index, or -1.
 func _add_constant(lines: Array[String], mod: Dictionary, placed: Array[Dictionary]) -> int:
 	var value: String = str(mod.get("defaultValue", ""))
 	var declared_type: String = str(mod.get("varType", ""))
@@ -672,7 +614,6 @@ func _add_constant(lines: Array[String], mod: Dictionary, placed: Array[Dictiona
 			break
 		i += 1
 	after = _past_class_doc(lines, after)
-	# Set apart from the header, the signals and what follows, as the style guide lays out groups.
 	var block: Array[String] = [const_line]
 	var above: String = lines[after - 1].strip_edges() if after > 0 else ""
 	var below: String = lines[after].strip_edges() if after < lines.size() else ""
@@ -683,8 +624,6 @@ func _add_constant(lines: Array[String], mod: Dictionary, placed: Array[Dictiona
 	return after + block.find(const_line) if _insert(lines, after, block, placed) else -1
 
 
-## The index of the line closing the enum that opens on line [param at], since an enum may be
-## written over several lines.
 static func _enum_end(lines: Array[String], at: int) -> int:
 	var end: int = at
 	while end < lines.size() - 1 and not lines[end].contains("}"):
@@ -692,7 +631,6 @@ static func _enum_end(lines: Array[String], at: int) -> int:
 	return end
 
 
-## Why the members [param values] given for an enum cannot be written, one sentence each.
 static func _enum_problems(which: String, values: Variant) -> Array[String]:
 	var members: Array = values if values is Array else []
 	if members.is_empty():
@@ -708,8 +646,6 @@ static func _enum_problems(which: String, values: Variant) -> Array[String]:
 	return problems
 
 
-# An enum on one line, placed after the header, the signals and the enums already there, which is
-# where the style guide puts them. Its zero-based index, or -1.
 func _add_enum(lines: Array[String], mod: Dictionary, placed: Array[Dictionary]) -> int:
 	var members: PackedStringArray = []
 	var given: Variant = mod.get("values", [])
@@ -746,7 +682,6 @@ func _add_enum(lines: Array[String], mod: Dictionary, placed: Array[Dictionary])
 	var block: Array[String] = [enum_line]
 	var above: String = lines[after - 1].strip_edges() if after > 0 else ""
 	var below: String = lines[after].strip_edges() if after < lines.size() else ""
-	# Joined to the enums above, the last of which may close on a line of its own.
 	if not above.is_empty() and not after_enum:
 		block.push_front("")
 	if not below.is_empty() and not GdhPatterns.without_annotations(below).begins_with("enum "):
@@ -759,7 +694,6 @@ func _add_variable(lines: Array[String], mod: Dictionary, placed: Array[Dictiona
 	var var_type: String = str(mod.get("varType", ""))
 	var default_value: String = str(mod.get("defaultValue", ""))
 	var export_hint: String = str(mod.get("exportHint", ""))
-	# A hint or a group can only mean an export, so either given alone writes one.
 	var is_export: bool = GdhRead.as_bool(
 		mod.get("isExport", not export_hint.is_empty() or mod.has("exportGroup"))
 	)
@@ -781,8 +715,6 @@ func _add_variable(lines: Array[String], mod: Dictionary, placed: Array[Dictiona
 		var_line += "static "
 	var_line += "var " + var_name
 
-	# Every declaration carries a type, so it parses where untyped or inferred declarations are
-	# errors. A value no evaluation can type, and a declaration with neither, is Variant.
 	if not var_type.is_empty():
 		var_line += ": " + var_type
 		if not default_value.is_empty():
@@ -797,8 +729,6 @@ func _add_variable(lines: Array[String], mod: Dictionary, placed: Array[Dictiona
 	if is_export and mod.has("exportGroup"):
 		block = _group_lines(group_open_at(lines, insert_line), str(mod["exportGroup"]))
 	block.append(var_line)
-	# The first variable below the header or the signals gets a blank line above, as the style guide
-	# has it.
 	var above: String = lines[insert_line - 1].strip_edges() if insert_line > 0 else ""
 	if not above.is_empty() and not _declares_variable(above):
 		block.push_front("")
@@ -807,8 +737,6 @@ func _add_variable(lines: Array[String], mod: Dictionary, placed: Array[Dictiona
 	return insert_line + block.size() - 1
 
 
-## The annotation lines that move the export group from [param open] to [param wanted], each a path
-## such as "Stats/Loot" or "" for none. None when they are the same.
 static func _group_lines(open: String, wanted: String) -> Array[String]:
 	wanted = wanted.trim_prefix("/").trim_suffix("/")
 	if wanted == open:
@@ -825,8 +753,6 @@ static func _group_lines(open: String, wanted: String) -> Array[String]:
 	return opened
 
 
-## The export group open above line [param end] of the script's own body, as a path such as
-## "Stats/Loot", or "" for none.
 static func group_open_at(lines: Array[String], end: int) -> String:
 	var group: String = ""
 	for i: int in range(mini(end, lines.size())):
@@ -843,8 +769,6 @@ static func _declares_variable(line: String) -> bool:
 	return bare.begins_with("var ") or bare.begins_with("static var ")
 
 
-# The type name a constant expression evaluates to, or Variant: a call into the script's own scope
-# cannot be evaluated here, and a guess would be refused at load.
 func _type_of_literal(expression: String) -> String:
 	var parser: Expression = Expression.new()
 	if parser.parse(expression) != OK:
@@ -867,8 +791,6 @@ func _add_signal(lines: Array[String], mod: Dictionary, placed: Array[Dictionary
 		signal_line += "(" + signal_params + ")"
 
 	var insert_line: int = _signal_insertion_point(lines)
-	# Set apart by a blank line from the header and from what follows, as the style guide lays out
-	# signals.
 	var block: Array[String] = [signal_line]
 	var above: String = lines[insert_line - 1].strip_edges() if insert_line > 0 else ""
 	var at: int = insert_line
@@ -881,13 +803,9 @@ func _add_signal(lines: Array[String], mod: Dictionary, placed: Array[Dictionary
 	return at if _insert(lines, insert_line, block, placed) else -1
 
 
-# Two blank lines go on each side, counting those already there, as gdstyle and gdformat write: one
-# passed the engine and failed projects gating on either. A function last in the file ends it with a
-# newline, which the file has only when its last line is empty.
 func _add_function(lines: Array[String], mod: Dictionary, placed: Array[Dictionary]) -> int:
 	var func_name: String = str(mod.get("name", ""))
 	var func_params: String = str(mod.get("params", ""))
-	# A function with no return type returns nothing, and says so, as the variable above does.
 	var return_type: String = str(mod.get("returnType", ""))
 	if return_type.is_empty():
 		return_type = "void"
@@ -902,9 +820,6 @@ func _add_function(lines: Array[String], mod: Dictionary, placed: Array[Dictiona
 	var opening: String = "static func " if GdhRead.as_bool(mod.get("isStatic", false)) else "func "
 	func_lines.append(opening + func_name + "(" + func_params + ") -> " + return_type + ":")
 
-	# Body statements are made relative to the function whether or not the caller indented them. A
-	# blank line stays empty, since trailing whitespace fails formatters. Each level is the file's
-	# own unit, as the engine refuses spaces and tabs mixed.
 	var unit: String = _indent_unit(lines)
 	var body_lines: Array[String] = []
 	body_lines.assign(body.dedent().strip_edges(false, true).split("\n"))
@@ -931,8 +846,6 @@ func _add_function(lines: Array[String], mod: Dictionary, placed: Array[Dictiona
 	return declared_at if _insert(lines, insert_line, func_lines, placed) else -1
 
 
-## One level of indentation in [param lines]: what the first line indented below an unindented
-## line ending a block opens with, or a tab, the engine's default, when no line is.
 static func _indent_unit(lines: Array[String]) -> String:
 	var opener: bool = false
 	for line: String in lines:
@@ -946,7 +859,6 @@ static func _indent_unit(lines: Array[String]) -> String:
 	return "\t"
 
 
-# How many blank lines run from [param from] on in the direction of [param step], 1 or -1.
 static func _blank_run(lines: Array[String], from: int, step: int) -> int:
 	var count: int = 0
 	var at: int = from
@@ -962,12 +874,8 @@ func _variable_insertion_point(lines: Array[String]) -> int:
 
 	var i: int = 0
 	while i < lines.size():
-		# Annotations come off first: `@abstract class_name X` on one line matches nothing
-		# otherwise, and the new line would go above `class_name` or before `extends`, which does
-		# not parse.
 		var line: String = GdhPatterns.without_annotations(lines[i])
 		if line.begins_with("enum "):
-			# The style guide puts enums and constants above the variables.
 			i = _enum_end(lines, i)
 			after_header = i + 1
 		elif (
@@ -990,9 +898,6 @@ func _variable_insertion_point(lines: Array[String]) -> int:
 	return after_header
 
 
-## [param at], or the line after the class's doc comment when [param at] follows the header and
-## one opens there. Godot reads the `##` lines straight below `extends` as the class's own
-## documentation, and a line put between them handed that documentation to the line put there.
 static func _past_class_doc(lines: Array[String], at: int) -> int:
 	if at == 0 or at > lines.size():
 		return at
@@ -1008,7 +913,6 @@ func _signal_insertion_point(lines: Array[String]) -> int:
 	var after_header: int = 0
 
 	for i: int in range(lines.size()):
-		# As above: annotations come off before the line is read.
 		var line: String = GdhPatterns.without_annotations(lines[i])
 		if line.begins_with("extends ") or line.begins_with("class_name "):
 			after_header = i + 1
@@ -1030,13 +934,9 @@ func _function_insertion_point(lines: Array[String], position: String) -> int:
 			return lines.size()
 
 
-# The line the next function starts on after the one whose declaration begins with `prefix`,
-# or the end of the file when it is the last one or is not there at all.
 func _line_after_function(lines: Array[String], prefix: String) -> int:
 	var inside: bool = false
 	for i: int in range(lines.size()):
-		# As above: an annotated `func` is still a `func`. Reading the raw line misses an annotated
-		# `_ready` and treats an annotated later function as no boundary.
 		var line: String = GdhPatterns.without_annotations(lines[i])
 		if line.begins_with(prefix):
 			inside = true
@@ -1045,9 +945,6 @@ func _line_after_function(lines: Array[String], prefix: String) -> int:
 	return lines.size()
 
 
-# The first line belonging to the declaration on at: the comments and annotation-only lines directly
-# above it, at its indentation. A function placed on at itself would take the next function's doc
-# comment and its @rpc line. A comment indented further stays with the body above.
 static func _start_of_declaration(lines: Array[String], at: int) -> int:
 	var indent: String = _indentation(lines[at])
 	var start: int = at
@@ -1176,19 +1073,13 @@ func _init(p_id: String = "", p_name: String = "", p_desc: String = "") -> void:
 			return ""
 
 
-## A script loaded past the resource cache under the project's warning settings, and whether the
-## engine accepts it. One that fails to parse still loads, as not instantiable. One whose dependency
-## did not compile reads as instantiable.
 class GdhWatchedLoad:
 	extends RefCounted
 
 	var loaded: Script
 	var parses: bool
-	## Everything the engine raised while the script loaded.
 	var raised: Array[Dictionary] = []
-	## The other scripts that raised errors meanwhile, which are the dependencies that failed.
 	var others: Array[String] = []
-	## Whether the script's own errors say only that a dependency failed.
 	var through_dependency: bool = false
 
 	func _init(path: String) -> void:
