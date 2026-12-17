@@ -20,11 +20,6 @@ import { delay } from '../support/regression/waiting.js';
 import { reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
-/**
- * An editor that clears its breakpoints when a session opens is said so, and one that keeps them is
- * not. Godot's adapter clears them on `initialize` unless `sync_breakpoints` is on, which the addon
- * sets and its greeting reports. Two greetings on one server, each from a fresh socket.
- */
 export async function testAnEditorThatClearsBreakpointsIsSaidSo(): Promise<void> {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-sync-'));
   const port = await reservePort();
@@ -35,9 +30,6 @@ export async function testAnEditorThatClearsBreakpointsIsSaidSo(): Promise<void>
     await server.initialize('regression-test');
     const status = async (): Promise<unknown> =>
       parseTextContent(await server.request('tools/call', { name: 'editor_status', arguments: {} }));
-    // Each greeting waits for the last editor to be gone from the server's point of view before
-    // the next dials in, and then for a greeting that is its own: the bridge takes a moment to
-    // notice a socket closing, and a status read in that moment answers about the editor before.
     let greetedAt = '';
     const greet = async (saying: Record<string, unknown>): Promise<unknown> => {
       if (editor.socket !== null) {
@@ -92,7 +84,6 @@ export async function testAnEditorThatClearsBreakpointsIsSaidSo(): Promise<void>
 
     const keeping = await greet({ syncs_breakpoints: true });
     assert.equal(get(keeping, 'editor', 'syncsBreakpoints'), true, JSON.stringify(keeping));
-    // Its window is the editor's word too, passed on either way.
     assert.equal(get(keeping, 'editor', 'hidden'), true, JSON.stringify(keeping));
     const windowed = await greet({ hidden: false });
     assert.equal(get(windowed, 'editor', 'hidden'), false, JSON.stringify(windowed));
@@ -108,11 +99,6 @@ export async function testAnEditorThatClearsBreakpointsIsSaidSo(): Promise<void>
   }
 }
 
-/**
- * A game the editor has stopped playing stops being reported as active. A played run has no handle
- * or pid here, so only the editor can say it is up. The editor here is a socket, since a real one
- * can only be asked to stop playing by stopping.
- */
 export async function testAGameTheEditorHasStoppedPlayingIsNotStillActive(): Promise<void> {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-played-gone-'));
   const runtimeDir = mkdtempSync(join(tmpdir(), 'gdharness-played-gone-rt-'));
@@ -158,8 +144,6 @@ export async function testAGameTheEditorHasStoppedPlayingIsNotStillActive(): Pro
     }
     assert.ok(greeted, 'the fake editor should have been greeted');
 
-    // The positive: while the editor says it is playing, the run is picked up and reported active.
-    // Without this the assertion below is satisfied by a server that never noticed a run at all.
     const whilePlaying = parseTextContent(
       await server.request('tools/call', { name: 'editor_status', arguments: {} }),
     );
@@ -173,9 +157,6 @@ export async function testAGameTheEditorHasStoppedPlayingIsNotStillActive(): Pro
       true,
       `and that run should read as active: ${JSON.stringify(whilePlaying)}`,
     );
-    // Whether it is held cannot be told: no session has been told of a stop and the game announced
-    // no runtime to ask. That is the honest answer about a game that is up, and the positive for
-    // the assertion below, which wants this note gone once the game is not.
     assert.equal(
       get(whilePlaying, 'game', 'heldUnknown'),
       true,
@@ -190,7 +171,6 @@ export async function testAGameTheEditorHasStoppedPlayingIsNotStillActive(): Pro
       `while the game is up, a stack read goes to the adapter, which nothing here serves: ${whileUp}`,
     );
 
-    // The game quits. Nothing else changes: the record is still there and still names the run.
     playing = false;
     const afterwards = parseTextContent(
       await server.request('tools/call', { name: 'editor_status', arguments: {} }),
@@ -205,7 +185,6 @@ export async function testAGameTheEditorHasStoppedPlayingIsNotStillActive(): Pro
       false,
       `and the run should not still be reported as active: ${JSON.stringify(afterwards)}`,
     );
-    // A run that is over is held nowhere, in the same answer.
     assert.equal(
       get(afterwards, 'game', 'heldAt'),
       null,
@@ -216,8 +195,6 @@ export async function testAGameTheEditorHasStoppedPlayingIsNotStillActive(): Pro
       undefined,
       `with nothing left unknown about it: ${JSON.stringify(afterwards)}`,
     );
-    // The debug tools say the same, rather than reporting the adapter of a game that has gone as
-    // one that did not answer about a game the editor is playing.
     const afterGone = await debugState();
     assert.match(
       afterGone,
@@ -225,8 +202,6 @@ export async function testAGameTheEditorHasStoppedPlayingIsNotStillActive(): Pro
       `a stack read on a run the editor says is over is refused as a run that is over: ${afterGone}`,
     );
 
-    // editor_output and editor_run wait read a record no process number could contradict. A game the
-    // editor plays with no announced runtime is the editor's to report on.
     const began = Date.now();
     const waited = parseTextContent(
       await server.request(
@@ -250,8 +225,6 @@ export async function testAGameTheEditorHasStoppedPlayingIsNotStillActive(): Pro
       true,
       `as a run that ended with nobody collecting its code: ${JSON.stringify(output)}`,
     );
-    // Said as the editor's run it is. This server started it moments ago, and the note once told
-    // callers such a run had outlived the server that started it.
     assert.ok(
       text(get(output, 'note')).includes(
         "The editor stopped playing this run. A game the editor plays is the editor's own child, so its exit code stays with the editor and none was collected here. What it printed is below.",
@@ -268,9 +241,6 @@ export async function testAGameTheEditorHasStoppedPlayingIsNotStillActive(): Pro
       `and a stop finds it over: ${JSON.stringify(afterReading)}`,
     );
 
-    // The editor plays again and the game goes again, and this time the stop is the first call
-    // after it went: nothing has read the run, so the stop has only the editor's word to go on,
-    // so it must not claim it ended a game that ended itself.
     playing = true;
     let pickedUp = false;
     for (let waitedMs = 0; waitedMs < 10_000 && !pickedUp; waitedMs += 100) {
@@ -301,12 +271,6 @@ export async function testAGameTheEditorHasStoppedPlayingIsNotStillActive(): Pro
   }
 }
 
-/**
- * A stop is a stop only when the editor took it.
- *
- * A game with no announced process was judged gone by waiting on an empty list, which is true at
- * once. So an untaken stop, or one the editor took and played through, answered `stopped: true`.
- */
 export async function testAStopTheEditorDidNotTakeIsNotAStop(): Promise<void> {
   const editor = { playing: false, refuses: false, keepsPlaying: false };
   await withAPlayingEditor(
@@ -329,7 +293,6 @@ export async function testAStopTheEditorDidNotTakeIsNotAStop(): Promise<void> {
         return { ok: true };
       },
     async ({ server, start }) => {
-      // Past the stop's own wait, which the lingering stop sits out.
       const call = async (name: string, args: Record<string, unknown>): Promise<unknown> => {
         const response = await server.request('tools/call', { name, arguments: args }, 30_000);
         return parseTextContent(response) ?? textOf(response);
@@ -348,7 +311,6 @@ export async function testAStopTheEditorDidNotTakeIsNotAStop(): Promise<void> {
       assert.equal(get(still, 'running'), true, `the run is still going: ${JSON.stringify(still)}`);
       assert.equal(get(still, 'endedBy'), undefined, `and was not ended here: ${JSON.stringify(still)}`);
 
-      // Taken, and the editor goes on playing: not stopped, since the game has not stopped.
       editor.refuses = false;
       editor.keepsPlaying = true;
       const lingering = await call('editor_run', { op: 'stop' });
@@ -359,23 +321,15 @@ export async function testAStopTheEditorDidNotTakeIsNotAStop(): Promise<void> {
         JSON.stringify(lingering),
       );
     },
-    // A short stop wait, which the lingering stop sits out whole, and which its note states.
     { env: { GDHARNESS_STOP_WAIT_MS: '2000' } },
   );
 }
 
-/**
- * A run this server stopped is still the run it answers about. Dropping it would fall through to
- * the notes on disk, shared by every project, so another project's note is written to reproduce it.
- * A scene played afterwards becomes the current run. A play never reported as playing is over once stopped.
- */
 export async function testAStoppedRunIsStillTheOneAnswered(): Promise<void> {
   let playing = false;
   let answersThePlay = true;
   await withAPlayingEditor(
     ({ adapter, runtimeDir }) => {
-      // Another project's run, recorded and alive: this process, so the note is one a server would
-      // take seriously rather than sweep as over.
       mkdirSync(join(runtimeDir, 'runs'), { recursive: true });
       const transcript = join(runtimeDir, 'runs', 'elsewhere.log');
       writeFileSync(transcript, 'another project printing its bench\n');
@@ -407,7 +361,6 @@ export async function testAStoppedRunIsStillTheOneAnswered(): Promise<void> {
       };
     },
     async ({ server, start }) => {
-      // A refusal is plain text, kept as the answer so an assertion reading a field shows it.
       const call = async (name: string, args: Record<string, unknown>): Promise<unknown> => {
         const response = await server.request('tools/call', { name, arguments: args });
         return parseTextContent(response) ?? textOf(response);
@@ -449,7 +402,6 @@ export async function testAStoppedRunIsStillTheOneAnswered(): Promise<void> {
         'a second stop leaves the run as the first one recorded it',
       );
 
-      // A scene played in the editor since, by anybody, straight after a stop: that is the run now.
       await start(300);
       await call('editor_run', { op: 'stop' });
       playing = true;
@@ -465,8 +417,6 @@ export async function testAStoppedRunIsStillTheOneAnswered(): Promise<void> {
         JSON.stringify(current),
       );
 
-      // An editor that never reported the play as playing, stopped inside the grace a play is given
-      // to start in.
       answersThePlay = false;
       await start(300);
       assert.equal(get(await call('editor_run', { op: 'stop' }), 'stopped'), true);
@@ -481,12 +431,6 @@ export async function testAStoppedRunIsStillTheOneAnswered(): Promise<void> {
   );
 }
 
-/**
- * A spawned run this server stopped gives way to a scene the editor plays afterwards.
- *
- * A spawned run that finished on its own stays the answer, since its output is awaited. A real
- * engine, because the run has to be going until the stop ends it.
- */
 export async function testAStoppedSpawnedRunGivesWayToAPlay(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -514,7 +458,6 @@ export async function testAStoppedSpawnedRunGivesWayToAPlay(): Promise<void> {
         );
         return parseTextContent(response) ?? textOf(response);
       };
-      // Arguments of its own, which is what has this server start it rather than the editor.
       const started = await call('editor_run', {
         projectPath: project,
         op: 'start',
@@ -523,15 +466,12 @@ export async function testAStoppedSpawnedRunGivesWayToAPlay(): Promise<void> {
         runtimeWaitMs: 20_000,
       });
       assert.equal(get(started, 'through'), 'gdharness', JSON.stringify(started));
-      // Ended by its process, since the signal is what this case reads back. A close would end it
-      // with a code of its own.
       const stopped = await call('editor_run', { op: 'stop', graceful: false });
       assert.equal(
         get(stopped, 'exitedBeforeStop'),
         false,
         `it was going until the stop: ${JSON.stringify(stopped)}`,
       );
-      // Gone by the time the stop answers: a process still there holds its project directory.
       assert.equal(
         alive(asNumber(get(stopped, 'endedPid'))),
         false,
@@ -557,12 +497,6 @@ export async function testAStoppedSpawnedRunGivesWayToAPlay(): Promise<void> {
   );
 }
 
-/**
- * A run ended by a signal has no exit code, and says which signal instead.
- *
- * A null code was written as -1, which a crash or `exit(-1)` also leaves on Windows. Both endings
- * are read from the run note too, which the next server reads after a reconnect.
- */
 export async function testAKilledRunHasNoExitCode(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -605,7 +539,6 @@ export async function testAKilledRunHasNoExitCode(): Promise<void> {
         runtimeWaitMs: 20_000,
       });
       assert.equal(get(kept, 'through'), 'gdharness', JSON.stringify(kept));
-      // Killed rather than closed, since the kill is what has no code.
       const stopped = await call('editor_run', { op: 'stop', graceful: false });
       assert.equal(
         get(stopped, 'exitCode'),
@@ -649,8 +582,7 @@ export async function testAKilledRunHasNoExitCode(): Promise<void> {
       );
       assert.equal(codedNote['exitSignal'], undefined, JSON.stringify(codedNote));
 
-      // Ended from outside, which a stop's clearing of the note does not reach. Windows has no
-      // signal to send: killing a process there is TerminateProcess with exit code 1.
+      // Windows has no signal to send: killing a process there is TerminateProcess with exit code 1.
       const outside = await call('editor_run', {
         projectPath: project,
         op: 'start',
@@ -688,10 +620,6 @@ export async function testAKilledRunHasNoExitCode(): Promise<void> {
   );
 }
 
-/**
- * A game out of sight that nobody calls is stopped once the project's idle minutes pass, and one that
- * is called in between is not. A real engine, headless, with the setting at three seconds.
- */
 export async function testAForgottenGameIsStoppedAfterTheIdleMinutes(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -724,7 +652,6 @@ export async function testAForgottenGameIsStoppedAfterTheIdleMinutes(): Promise<
       assert.equal(get(started, 'through'), 'gdharness', JSON.stringify(started));
       const pid = asNumber(get(started, 'pid'));
 
-      // Called every second for more than twice the idle minutes, and the server has looked since.
       for (let called = 0; called < 8; called += 1) {
         await delay(1000);
         const read = await call('editor_output', {});
@@ -732,7 +659,6 @@ export async function testAForgottenGameIsStoppedAfterTheIdleMinutes(): Promise<
       }
       assert.equal(alive(pid), true, 'the game was going while it was called');
 
-      // Left alone, the next look finds it forgotten.
       for (let waited = 0; waited < 30_000 && alive(pid); waited += 500) {
         await delay(500);
       }
@@ -749,11 +675,6 @@ export async function testAForgottenGameIsStoppedAfterTheIdleMinutes(): Promise<
   );
 }
 
-/**
- * A played game's console comes out in the order the game made it, and reaches the transcript
- * without anybody asking. The scripted adapter relays stdout late, as the editor's debugger does, and
- * the last error has no print after it.
- */
 export async function testAPlayedGamesConsoleKeepsItsOrder(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -836,13 +757,11 @@ export async function testAPlayedGamesConsoleKeepsItsOrder(): Promise<void> {
       );
       const started = await start(20_000);
       assert.equal(get(started.answer, 'runtime', 'listening'), true, JSON.stringify(started.answer));
-      // Asked once for where the transcript is, a second before the error with no print after it.
       const where = parseTextContent(
         await server.request('tools/call', { name: 'editor_output', arguments: {} }, ENGINE_CALL_TIMEOUT_MS),
       );
       const transcript = text(get(where, 'transcript'));
 
-      // Read straight from the file, with nothing asking the server, which is how a watcher reads it.
       const deadline = Date.now() + 15_000;
       const written = (): string => (existsSync(transcript) ? readFileSync(transcript, 'utf8') : '');
       while (!written().includes('ERROR: an error with no print after it') && Date.now() < deadline) {
@@ -908,11 +827,6 @@ export async function testAPlayedGamesConsoleKeepsItsOrder(): Promise<void> {
   );
 }
 
-/**
- * Where a picked-up run reads its report from: on from what the previous server already copied into
- * the transcript, so nothing is written twice or missed. Every transcript shape: past the boundary,
- * short of it, an addon writing errors alone, and an end that does not match.
- */
 export function testAPickedUpRunReadsItsReportOnFromTheTranscript(): void {
   const boundary = `${CONSOLE_BOUNDARY}127.0.0.1:5, announced at /tmp/runtime-7.json\n`;
   const early = 'ERROR: before the runtime\n   at: f (a.gd:1)\n';
