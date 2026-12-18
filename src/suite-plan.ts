@@ -1006,11 +1006,14 @@ export class Shares {
     const even = split ? Shares.work(this.headless) / Math.max(1, this.lanes - this.headlessHanded) : 0;
     const most = Math.max(this.longestHeadless, this.startSeconds(), even);
     const floor = HEADLESS_FLOOR_STARTS * this.startSeconds();
-    const last = split && this.headlessHanded + 1 >= this.lanes;
-    return Shares.cut(
-      this.headless,
-      last ? Number.POSITIVE_INFINITY : Math.min(most, Math.max(longest, this.startSeconds(), floor, even)),
-    );
+    if (split && this.headlessHanded + 1 >= this.lanes) {
+      return Shares.cut(
+        this.headless,
+        Shares.work(this.headless) / this.lanes,
+        (unit) => unit.around !== undefined,
+      );
+    }
+    return Shares.cut(this.headless, Math.min(most, Math.max(longest, this.startSeconds(), floor, even)));
   }
 
   private static work(units: readonly Unit[]): number {
@@ -1023,7 +1026,11 @@ export class Shares {
     return cost;
   }
 
-  private static cut(units: readonly Unit[], target: number): { share: Unit[]; rest: Unit[] } {
+  private static cut(
+    units: readonly Unit[],
+    target: number,
+    whole: (unit: Unit) => boolean = () => false,
+  ): { share: Unit[]; rest: Unit[] } {
     const share: Unit[] = [];
     const rest: Unit[] = [];
     const suites = new Set<string>();
@@ -1035,7 +1042,7 @@ export class Shares {
     for (const unit of ordered) {
       const own = suites.has(unit.suite) ? unit.cost - (unit.around ?? 0) : unit.cost;
       const apart = mixed && (!unit.timed || ordered[0]?.timed === false);
-      if (taken.size === 0 || (!apart && cost + own <= target)) {
+      if (taken.size === 0 || (!apart && (whole(unit) || cost + own <= target))) {
         taken.add(unit);
         suites.add(unit.suite);
         cost += own;
