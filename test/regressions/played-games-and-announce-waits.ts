@@ -902,7 +902,7 @@ export function testTheWaitSizedToABootIsSaid(): void {
 }
 
 export async function testTheWaitIsSizedToTheLastBoot(): Promise<void> {
-  let announcesAfterMs = 6_500;
+  let announcesAfterMs = 9_000;
   const games: ChildProcess[] = [];
   const openGame = (): number => {
     const game = spawnHidden(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
@@ -1023,7 +1023,7 @@ export async function testTheWaitIsSizedToTheLastBoot(): Promise<void> {
         console.log(`sized wait: the second start found the game after ${waitedMs}ms`);
         await stop();
 
-        announcesAfterMs = 7_000;
+        announcesAfterMs = 9_500;
         const mainBefore = notedFor(MAIN_SCENE);
         const other = await startWith({ scene: 'other.tscn' });
         assert.equal(get(other, 'runtime', 'listening'), false, JSON.stringify(other));
