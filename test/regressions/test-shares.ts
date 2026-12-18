@@ -125,6 +125,54 @@ export function testEnginesTakingFromOneQueueEndWithinTheLongestSuiteOfEachOther
   assert.ok(spread <= 10, `and in fact within the suites left at the end: ${JSON.stringify(ends)}`);
 }
 
+export function testTheLastLaneOfACaseSplitRunLeavesTheOtherSuitesToEnginesThatEndEarly(): void {
+  const around = 13;
+  const rows = Array.from(
+    { length: 24 },
+    (_, at): Unit => ({
+      ...SHARE_UNIT('fit', around + 4),
+      cases: ['test_fits'],
+      row: { index: at, rest: at === 23 },
+      around,
+    }),
+  );
+  const whole = [24, 20, 15, 10, 3, 2, 2, 1, 1].map((cost, at) => SHARE_UNIT(`w${String(at)}`, cost));
+  const units = [...rows, ...whole];
+  const shares = new Shares(units, new Map(units.map((unit) => [unit.suite, unit.cases])), 6);
+  const rowsIn = (plan: EnginePlan): number =>
+    plan.suites.reduce((sum, suite) => {
+      const share = suite.rows?.['test_fits'];
+      if (share === undefined) {
+        return sum;
+      }
+      return sum + ('only' in share ? share.only.length : 24 - share.besides.length);
+    }, 0);
+  const ends = [0, 0, 0, 0, 0, 0];
+  const wholeDealt: string[] = [];
+  let drawn = 0;
+  let leftAfterFirst = false;
+  for (let free = 0, plan = shares.next(0); plan !== null; plan = shares.next(free)) {
+    ends[free] = (ends[free] ?? 0) + plan.cost - around * Math.max(0, rowsIn(plan) - 1);
+    wholeDealt.push(
+      ...plan.suites.flatMap((suite) => (suite.path.startsWith('res://w') ? [suite.path] : [])),
+    );
+    drawn += 1;
+    leftAfterFirst ||= drawn === 6 && !shares.empty;
+    free = drawn < 6 ? drawn : ends.indexOf(Math.min(...ends));
+  }
+  assert.ok(leftAfterFirst, 'suites are left for the first engine to end');
+  const fair = (around + 24 * 4 + 78) / 6;
+  assert.ok(
+    Math.max(...ends) <= fair + 24,
+    `no engine ends past a fair share of ${fair.toFixed(1)} s and the longest suite: ${JSON.stringify(ends)}`,
+  );
+  assert.deepEqual(
+    wholeDealt.toSorted(),
+    whole.map((unit) => unit.suite).toSorted(),
+    'every whole suite dealt once',
+  );
+}
+
 function sharesAfterStarts(starts: readonly number[], count = 600): { first: number; later: number } {
   const units = Array.from({ length: count }, (_, at) => SHARE_UNIT(`s${String(at)}`, 1));
   const shares = new Shares(units, new Map(units.map((unit) => [unit.suite, ['test_one']])), 300);
