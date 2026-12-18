@@ -1026,8 +1026,9 @@ gdUnit4's own options, then these after `--`:
 - `--skipping-in FILE`: the cases to leave out, one `res://a_test.gd:test_x` a line, each for that
   suite alone (inherited cases included). Any other line is passed to gdUnit4's `-i` as it is.
 - `--html-report-off` and `--junit-report-off`: no HTML report, and no JUnit report.
-- `--compile-together`: compile the suites together beside every class of the game before running
-  them, so every script that does not compile is named.
+- `--compile-together`: compile the suites together before running them, with every script they
+  reach, so every one of those that does not compile is named. The run's compile check compiles the
+  game's other classes, in an engine of its own.
 - `--expected-out FILE`: write each suite's `GDHARNESS_EXPECTED_ERRORS` and
   `GDHARNESS_EXPECTED_WARNINGS` there, as JSON under `errors` and `warnings`.
 - `--shares-in DIR`: take more shares after the first. As each share ends the runner prints
