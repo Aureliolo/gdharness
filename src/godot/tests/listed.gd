@@ -57,9 +57,11 @@ func _initialize() -> void:
 	if given.has(COMPILE_ONLY):
 		compile_only(given)
 		return
+	var began: int = Time.get_ticks_usec()
 	if GdhReached.current != null:
 		GdhReached.current.autoloaded()
 	_runner = started(given)
+	_runner.autoloads_usec = began
 	_runner.own_path = get_script().resource_path
 	_shares_in = argument_after(given, SHARES_IN)
 	if not _shares_in.is_empty():
@@ -385,6 +387,8 @@ class GdhRunner:
 	var suite_running: String = ""
 	var minimise_pending: bool = true
 	var compiled_usec: int = 0
+	var autoloads_usec: int = 0
+	var found_usec: int = 0
 	var suite_load_began: int = 0
 	var suite_began: int = 0
 	var on_share_end: Callable = Callable()
@@ -432,6 +436,7 @@ class GdhRunner:
 		return options_of(OS.get_cmdline_args(), own_path)
 
 	func discover_tests() -> Array[GdUnitTestCase]:
+		var finding: int = Time.get_ticks_usec()
 		var added: Signal = GdUnitSignals.instance().gdunit_test_discover_added
 		_test_cases = _runner_config.test_cases()
 		var scanner: GdUnitTestSuiteScanner = GdUnitTestSuiteScanner.new()
@@ -455,6 +460,7 @@ class GdhRunner:
 						% [FOUND_NOTHING, path, FileAccess.file_exists(path), found_in[path]]
 					)
 				)
+		found_usec = Time.get_ticks_usec() - finding
 		return _test_cases
 
 	static func filed_under(test: GdUnitTestCase, suite: String) -> void:
@@ -502,8 +508,17 @@ class GdhRunner:
 				else:
 					print(
 						(
-							"%s started %d ms, compiled together %d ms"
-							% [TIMING, milliseconds(now), milliseconds(compiled_usec)]
+							(
+								"%s started %d ms, compiled together %d ms, autoloads up %d ms, "
+								+ "tests found %d ms"
+							)
+							% [
+								TIMING,
+								milliseconds(now),
+								milliseconds(compiled_usec),
+								milliseconds(autoloads_usec),
+								milliseconds(found_usec),
+							]
 						)
 					)
 				if not GdhIndexedSession.indexes_itself(_test_session):
