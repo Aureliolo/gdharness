@@ -66,6 +66,7 @@ export interface ShareEnded {
 
 export interface ShareNext {
   readonly args: readonly string[];
+  readonly after?: () => void;
 }
 
 export interface ShareHandoff {

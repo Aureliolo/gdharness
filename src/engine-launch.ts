@@ -673,6 +673,11 @@ function handedTheNext(watch: Watch, to: number, code: number): void {
         watch.shareFrom = to;
       }
       handedOver(shares.directory, number + 1, next?.args ?? null);
+      try {
+        next?.after?.();
+      } catch (error) {
+        watch.failure ??= error instanceof Error ? error : new Error(errorMessage(error));
+      }
     })
     .catch((error: unknown) => {
       watch.failure ??= error instanceof Error ? error : new Error(errorMessage(error));

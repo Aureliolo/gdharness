@@ -2016,6 +2016,7 @@ async function runEngine(
     undefined,
     reuse === undefined ? undefined : (paths) => reuse.unreached(running.share.plan, paths),
   );
+  launch.judged?.(last);
   if (!foundNothingReused(running.share, last)) {
     return last;
   }
@@ -2078,10 +2079,12 @@ async function handedOn(
 ): Promise<ShareNext | null> {
   const judged = judgedShare(launch, running.share, log, ended.end, ended.to);
   if (foundNothingReused(running.share, judged)) {
+    launch.judged?.(judged);
     return null;
   }
   const drawn = await reuse.next(judged);
   if (drawn === null) {
+    launch.judged?.(judged);
     return null;
   }
   reuse.done(judged);
@@ -2100,7 +2103,12 @@ async function handedOn(
     from: ended.to,
     slot: running.share.slot,
   };
-  return { args: shareArguments(drawn.plan, files) };
+  return {
+    args: shareArguments(drawn.plan, files),
+    after: () => {
+      launch.judged?.(judged);
+    },
+  };
 }
 
 function judgedShare(
@@ -2151,7 +2159,6 @@ function judgedShare(
     priority: end.priority ?? null,
     peak: end.peak ?? null,
   };
-  launch.judged?.(ran);
   return ran;
 }
 

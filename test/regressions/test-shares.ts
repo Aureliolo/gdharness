@@ -12,7 +12,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { carryLaneFile, inTurns, writeLaneFile } from '../../src/engine-launch.js';
+import { carryLaneFile, inTurns, watchedEngine, writeLaneFile } from '../../src/engine-launch.js';
 import { spawnSyncHidden } from '../../src/spawn.js';
 import type { EngineEnd, EngineVerdict, RunPrinted } from '../../src/suite-judge.js';
 import { judgeEngineGivingBack, rowsAcross } from '../../src/suite-judge.js';
@@ -341,6 +341,62 @@ export async function testAnEngineFinishingItsShareTakesTheNextInTheSameProcess(
     units.map((unit) => unit.suite).toSorted(),
     'and every suite ran once',
   );
+}
+
+export async function testAReusedEngineIsHandedItsNextShareBeforeTheLastOneIsRecorded(): Promise<void> {
+  const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-handed-first-'));
+  try {
+    const shares = join(scratch, 'shares');
+    mkdirSync(shares);
+    const standIn = [
+      "const { existsSync, readFileSync } = require('node:fs');",
+      "const { join } = require('node:path');",
+      'const shares = process.argv[1];',
+      "const waitFor = (name, then) => { const file = join(shares, name); const look = setInterval(() => { if (existsSync(file)) { clearInterval(look); then(readFileSync(file, 'utf8')); } }, 10); };",
+      "console.log('gdharness share ended 0 exit 0');",
+      "waitFor('next-1.txt', (text) => { console.log('handed ' + text); console.log('gdharness share ended 1 exit 0'); waitFor('next-2.txt', () => process.exit(0)); });",
+    ].join('\n');
+    const nextOnDisk: boolean[] = [];
+    const end = await watchedEngine(
+      {
+        godotPath: process.execPath,
+        projectPath: scratch,
+        deadlineSeconds: 120,
+        running: new Set(),
+        cores: null,
+      },
+      join(scratch, '0.held'),
+      ['-e', standIn, shares],
+      scratch,
+      join(scratch, 'process.log'),
+      60,
+      undefined,
+      {
+        directory: shares,
+        ended: ({ number }) =>
+          Promise.resolve(
+            number === 0
+              ? {
+                  args: ['the-second-share'],
+                  after: () => {
+                    nextOnDisk.push(existsSync(join(shares, 'next-1.txt')));
+                  },
+                }
+              : null,
+          ),
+      },
+    );
+    const log = readFileSync(join(scratch, 'process.log'), 'utf8');
+    assert.equal(end.code, 0, log);
+    assert.match(log, /handed the-second-share/, 'the engine was handed its second share');
+    assert.deepEqual(
+      nextOnDisk,
+      [true],
+      `what follows a hand-off runs once, with the next share already written: ${log}`,
+    );
+  } finally {
+    sweep(scratch);
+  }
 }
 
 export async function testTheLastShareEndsTheEngineAndALaneWaitingForASlotStopsWaiting(): Promise<void> {
