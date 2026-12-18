@@ -4,7 +4,14 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { alive } from '../../../src/alive.js';
 import type { DesktopStart } from '../../../src/desktop.js';
-import { HIDDEN_DESKTOP, spawnOnDesktop } from '../../../src/desktop.js';
+import {
+  engineJobName,
+  HIDDEN_DESKTOP,
+  helperAssembly,
+  retireHelper,
+  spawnOnDesktop,
+} from '../../../src/desktop.js';
+import { helperFor } from '../../../src/desktop-process.js';
 import { spawnSyncHidden } from '../../../src/spawn.js';
 import { answeredWithin } from './waiting.js';
 
@@ -76,6 +83,18 @@ export async function exitedWithin(child: DesktopStart['child'], ms: number): Pr
 export async function killTheHelper(helper: number): Promise<void> {
   process.kill(helper);
   assert.ok(await answeredWithin(() => (alive(helper) ? undefined : true), 30_000), 'the helper is killed');
+}
+
+export async function letGoOfOwedJobs(engines: readonly number[]): Promise<void> {
+  const { openJob } = await import('../job-objects.js');
+  const named = (pid: number): boolean => {
+    const job = openJob(engineJobName(pid));
+    job?.close();
+    return job !== null;
+  };
+  helperFor(helperAssembly());
+  await answeredWithin(() => (engines.some(named) ? undefined : true), 10_000);
+  await retireHelper();
 }
 
 export function lineThenExit(index: number, ms: number, code: number): string[] {
