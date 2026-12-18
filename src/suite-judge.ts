@@ -46,6 +46,8 @@ interface SuiteSetUp {
 export interface EngineStart {
   readonly seconds: number;
   readonly compiledSeconds: number;
+  readonly autoloadsSeconds: number;
+  readonly foundSeconds: number;
 }
 
 interface PrintedError {
@@ -89,7 +91,8 @@ interface SkippedRow {
   readonly reason: string;
 }
 
-const STARTED_TIMING = /^gdharness timing: started (\d+) ms, compiled together (\d+) ms\s*$/;
+const STARTED_TIMING =
+  /^gdharness timing: started (\d+) ms, compiled together (\d+) ms, autoloads up (\d+) ms, tests found (\d+) ms\s*$/;
 const REUSED_TIMING = /^gdharness timing: reused engine, compiled together (\d+) ms\s*$/;
 const SET_UP_TIMING = /^gdharness timing: (res:\/\/.+?\.gd) loaded (\d+) ms, before (\d+) ms\s*$/;
 const STATISTICS = new RegExp(String.raw`^Statistics:.*\|\s*([A-Z]+)(?:\s+\(.*?\))?\s+(${GDUNIT_TIME})\s*$`);
@@ -481,7 +484,12 @@ const readStartTiming: LineReader = (state, line) => {
   if (startTimed === null) {
     return false;
   }
-  state.started = { seconds: Number(startTimed[1]) / 1000, compiledSeconds: Number(startTimed[2]) / 1000 };
+  state.started = {
+    seconds: Number(startTimed[1]) / 1000,
+    compiledSeconds: Number(startTimed[2]) / 1000,
+    autoloadsSeconds: Number(startTimed[3]) / 1000,
+    foundSeconds: Number(startTimed[4]) / 1000,
+  };
   return true;
 };
 

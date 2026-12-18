@@ -142,7 +142,7 @@ interface ProjectFilesFixture {
 async function settingsThatNameFilesNotYetThere(fixture: ProjectFilesFixture): Promise<void> {
   const { call, setting, references, statusOf, project } = fixture;
   for (const [name, value, path] of [
-    ['gdharness/tests/not_searched', ['res://tests/nightly'], 'res://tests/nightly'],
+    ['gdharness/tests/not_searched', ['res://tests/timing'], 'res://tests/timing'],
     ['application/config/icon', 'res://gone_icon.png', 'res://gone_icon.png'],
   ] as const) {
     const unread = await setting(name, value);

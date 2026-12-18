@@ -462,7 +462,7 @@ export function testATestRunTimesStartAndSetUpApartFromItsCases(): void {
     assert.ok(first !== undefined && first < 0.3, `the first case is timed alone: ${String(first)}`);
     assert.match(
       ran.said,
-      /^Before its first suite the engine spent \d+\.\d s starting, \d+\.\d s of it compiling the suites together\.$/m,
+      /^Before its first suite the engine spent \d+\.\d s starting: \d+\.\d s until its autoloads were up, \d+\.\d s compiling the suites together and \d+\.\d s finding the tests\.$/m,
       ran.said,
     );
   } finally {

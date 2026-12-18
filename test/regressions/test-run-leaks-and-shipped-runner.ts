@@ -663,7 +663,7 @@ export function testAnEngineRunsStartAndSetUpAreReadApart(): void {
   const printed = readRun(
     [
       'Godot Engine v4.7.2.stable.official - https://godotengine.org',
-      'gdharness timing: started 2310 ms, compiled together 450 ms',
+      'gdharness timing: started 2310 ms, compiled together 450 ms, autoloads up 1020 ms, tests found 610 ms',
       `Run Test Suite: ${S_TEST}`,
       `gdharness timing: ${S_TEST} loaded 120 ms, before 340 ms`,
       caseLine(S_TEST, 'test_a', 'STARTED'),
@@ -673,7 +673,11 @@ export function testAnEngineRunsStartAndSetUpAreReadApart(): void {
       `Statistics: 0 test cases | 0 errors | 0 failures | 0 flaky | 0 skipped | 0 orphans | PASSED 5ms`,
     ].join('\r\n'),
   );
-  assert.deepEqual(printed.started, { seconds: 2.31, compiledSeconds: 0.45 }, 'the engine start');
+  assert.deepEqual(
+    printed.started,
+    { seconds: 2.31, compiledSeconds: 0.45, autoloadsSeconds: 1.02, foundSeconds: 0.61 },
+    'the engine start',
+  );
   assert.deepEqual(
     [...printed.suites.values()].map((suite) => [suite.path, suite.setUp]),
     [
@@ -690,15 +694,15 @@ export function testAnEngineRunsStartAndSetUpAreReadApart(): void {
   assert.deepEqual(printed.errors, [], 'a timing line is no error');
   assert.equal(readRun(cannedRun([])).started, null, 'a run that printed no start has none');
   assert.equal(
-    startsSaid([{ seconds: 2.31, compiledSeconds: 0.45 }]),
-    'Before its first suite the engine spent 2.3 s starting, 0.5 s of it compiling the suites together.',
+    startsSaid([{ seconds: 2.31, compiledSeconds: 0.45, autoloadsSeconds: 1.02, foundSeconds: 0.61 }]),
+    'Before its first suite the engine spent 2.3 s starting: 1.0 s until its autoloads were up, 0.5 s compiling the suites together and 0.6 s finding the tests.',
   );
   assert.equal(
     startsSaid([
-      { seconds: 2.31, compiledSeconds: 0.45 },
-      { seconds: 3.04, compiledSeconds: 1.2 },
+      { seconds: 2.31, compiledSeconds: 0.45, autoloadsSeconds: 1.02, foundSeconds: 0.61 },
+      { seconds: 3.04, compiledSeconds: 1.2, autoloadsSeconds: 0.9, foundSeconds: 0.3 },
     ]),
-    'Before their first suite the engines spent 2.3 s, 3.0 s starting, 0.5 s, 1.2 s of it compiling the suites together.',
+    'Before their first suite the engines spent 2.3 s, 3.0 s starting: 1.0 s, 0.9 s until their autoloads were up, 0.5 s, 1.2 s compiling the suites together and 0.6 s, 0.3 s finding the tests.',
   );
 }
 

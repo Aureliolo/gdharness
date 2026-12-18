@@ -2483,7 +2483,8 @@ export function peakSaid(ran: readonly Pick<EngineRan, 'index' | 'peak'>[]): str
 export function startsSaid(starts: readonly EngineStart[]): string {
   const seconds = (all: readonly number[]): string => all.map((one) => `${one.toFixed(1)} s`).join(', ');
   const one = starts.length === 1;
-  return `Before ${one ? 'its' : 'their'} first suite the ${one ? 'engine' : 'engines'} spent ${seconds(starts.map((start) => start.seconds))} starting, ${seconds(starts.map((start) => start.compiledSeconds))} of it compiling the suites together.`;
+  const of = (pick: (start: EngineStart) => number): string => seconds(starts.map(pick));
+  return `Before ${one ? 'its' : 'their'} first suite the ${one ? 'engine' : 'engines'} spent ${of((start) => start.seconds)} starting: ${of((start) => start.autoloadsSeconds)} until ${one ? 'its' : 'their'} autoloads were up, ${of((start) => start.compiledSeconds)} compiling the suites together and ${of((start) => start.foundSeconds)} finding the tests.`;
 }
 
 function writeEarlyResult(
