@@ -26,7 +26,12 @@ import {
 import { HelpedChild, helperFor, ServedHelper } from '../../src/desktop-process.js';
 import { untilStoppedEngineGone } from '../../src/server/test-run.js';
 import type { SpawnOptions } from '../../src/spawn.js';
-import { exitedWithin, killTheHelper, settledWithin } from '../support/regression/desktop-helper-fixtures.js';
+import {
+  exitedWithin,
+  killTheHelper,
+  letGoOfOwedJobs,
+  settledWithin,
+} from '../support/regression/desktop-helper-fixtures.js';
 import { answeredWithin, delay } from '../support/regression/waiting.js';
 import { sweep } from '../support/sweep.js';
 
@@ -457,6 +462,7 @@ export async function testAStopTheDeadHelperNeverActedOnStillEndsTheRun(): Promi
     for (const engine of engines.filter((pid) => alive(pid))) {
       process.kill(engine);
     }
+    await letGoOfOwedJobs(engines);
     sweep(root);
   }
 }
@@ -492,6 +498,7 @@ export async function testAStartAfterItsHelperDiedIsStillStopped(): Promise<void
     for (const engine of engines.filter((pid) => alive(pid))) {
       process.kill(engine);
     }
+    await letGoOfOwedJobs(engines);
     sweep(root);
   }
 }
@@ -583,6 +590,7 @@ export async function testARunNoHelperCanTakeOverIsStillStopped(): Promise<void>
     for (const engine of engines.filter((pid) => alive(pid))) {
       process.kill(engine);
     }
+    await letGoOfOwedJobs(engines);
     sweep(root);
   }
 }
@@ -633,6 +641,7 @@ export async function testAProcessThatOnlySharesTheEnginesPidIsNeverEnded(): Pro
     for (const engine of engines.filter((pid) => alive(pid))) {
       process.kill(engine);
     }
+    await letGoOfOwedJobs(engines);
     sweep(root);
   }
 }
@@ -692,6 +701,7 @@ export async function testAStopFileWithALongPathStillStopsTheRun(): Promise<void
     for (const engine of engines.filter((pid) => alive(pid))) {
       process.kill(engine);
     }
+    await letGoOfOwedJobs(engines);
     sweep(root);
   }
 }
