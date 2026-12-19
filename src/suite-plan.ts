@@ -937,6 +937,10 @@ export class Shares {
     return !this.windowedFree() && this.headless.length > 0;
   }
 
+  headlessWaiting(): number {
+    return this.headless.reduce((sum, unit) => sum + unit.cost, 0);
+  }
+
   peek(): readonly string[] {
     const units = this.windowedFree() ? this.windowedSplit().share : this.headlessSplit().share;
     return [...new Set(units.map((unit) => unit.suite))];
