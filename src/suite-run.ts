@@ -1338,12 +1338,16 @@ const COMPILE_CHECK = 'compiling every script together';
 export class HandedSlot {
   private wanted = true;
   private handOver: (lock: string) => void = () => undefined;
+  private lent: { readonly lock: string; readonly back: (lock: string) => void } | null = null;
   readonly lock = new Promise<string>((received) => {
     this.handOver = received;
   });
 
   ended(): void {
     this.wanted = false;
+    if (this.lent !== null) {
+      this.returned(this.lent.lock);
+    }
   }
 
   give(lock: string): boolean {
@@ -1352,6 +1356,26 @@ export class HandedSlot {
     }
     this.wanted = false;
     this.handOver(lock);
+    return true;
+  }
+
+  lend(lock: string): Promise<string> | null {
+    if (!this.wanted) {
+      return null;
+    }
+    const back = new Promise<string>((received) => {
+      this.lent = { lock, back: received };
+    });
+    this.give(lock);
+    return back;
+  }
+
+  returned(lock: string): boolean {
+    if (this.lent?.lock !== lock) {
+      return false;
+    }
+    this.lent.back(lock);
+    this.lent = null;
     return true;
   }
 }
@@ -1391,7 +1415,9 @@ async function compileCheck(
     try {
       end = await watchedEngine(launch, lock, args, directory, log, launch.silenceFloorSeconds);
     } finally {
-      launch.slots.release(lock);
+      if (handed?.returned(lock) !== true) {
+        launch.slots.release(lock);
+      }
       handed?.ended();
     }
     return { faults: judgeCompile(readRun(readLog(log)), end), log };
@@ -1819,16 +1845,24 @@ export async function runShares<
     }
     return ran;
   };
+  const lentFirst = async (lock: string, lending: { lent: boolean }): Promise<void> => {
+    if (!lending.lent) {
+      lending.lent = true;
+      await handed?.lend(lock);
+    }
+  };
   const lane = async (at: number): Promise<T[]> => {
     const held = { lock: taken[at] ?? null };
     const ran: T[] = [];
     let leftToLive = (): boolean => false;
+    const lending = { lent: false };
     try {
       while (!(empty() || leftToLive())) {
         const lock = await slotTaken(held);
         if (lock === null) {
           break;
         }
+        await lentFirst(lock, lending);
         const drawn = draw(at);
         if (drawn === null) {
           break;
