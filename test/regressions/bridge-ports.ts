@@ -7,7 +7,6 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { WebSocket } from 'ws';
 import { announcementPath, BRIDGE_ANNOUNCE_PROTOCOL, readAnnouncement } from '../../src/bridge-announce.js';
-import { SLOTS_VARIABLE } from '../../src/engine-slots.js';
 import { createBridge, GodotBridge } from '../../src/godot-bridge.js';
 import { acceptsConnections, notListeningNote } from '../../src/port-probe.js';
 import { settingKeys } from '../../src/resources.js';
@@ -29,7 +28,6 @@ import {
   ServerProcess,
   unheldPort,
 } from '../support/server.js';
-import { leftInSlots } from '../support/slots.js';
 import { sweep } from '../support/sweep.js';
 
 export async function testTheStatusCountsTheResourcesWithCallsQueued(): Promise<void> {
@@ -420,23 +418,20 @@ export async function testAnEditorsServersAreAskedOfTheirPorts(): Promise<void> 
   }
 }
 
-export async function testAReplacedServerAnswersEveryCallAndLetsGoOfItsPort(): Promise<void> {
+export async function testAStoodDownServerKeepsServingAndTakesTheBridgeBackWhenTheHolderEnds(): Promise<void> {
   const project = memoryProject();
   const runtime = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-memory-runtime-'));
-  const slots = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-memory-slots-'));
   const port = await reservePort();
   const env = {
     GODOT_PATH: memoryEngine(),
     GDHARNESS_RUNTIME_DIR: runtime,
     GDHARNESS_PROJECT: project,
     GDHARNESS_BRIDGE_PORT: String(port),
-    [SLOTS_VARIABLE]: slots,
-    GDH_HOLD_MB: '50',
-    GDH_STAY_MS: '40000',
+    GDH_OPERATION_HOLD_MB: '1',
+    GDH_STAY_MS: '15000',
   };
   const first = new ServerProcess({ env });
   let second: ServerProcess | null = null;
-  let game = 0;
   const toolCall = (
     server: ServerProcess,
     name: string,
@@ -447,67 +442,89 @@ export async function testAReplacedServerAnswersEveryCallAndLetsGoOfItsPort(): P
       { name, arguments: { projectPath: project, ...args } },
       ENGINE_CALL_TIMEOUT_MS,
     );
+  const said = async (call: ReturnType<ServerProcess['request']>): Promise<unknown> => {
+    const result = get(await call, 'result');
+    return { text: get(result, 'content', 0, 'text'), isError: get(result, 'isError') };
+  };
+  const editorOf = async (server: ServerProcess): Promise<unknown> =>
+    get(
+      parseTextContent(
+        await server.request('tools/call', { name: 'editor_status', arguments: {} }, ENGINE_CALL_TIMEOUT_MS),
+      ),
+      'editor',
+    );
+  const headless = { op: 'refresh_classes' };
   try {
     await first.initialize('regression-test');
-    const started = parseTextContent(await toolCall(first, 'editor_run', { op: 'start', headless: true }));
-    game = asNumber(get(started, 'pid'));
-    const waited = toolCall(first, 'editor_run', { op: 'wait', timeoutMs: 60_000 });
+    const inFlight = said(toolCall(first, 'project_import', headless));
     second = new ServerProcess({ env });
     await second.initialize('regression-test');
-    const answer = {
-      content: [
-        {
-          type: 'text',
-          text: `This gdharness server was replaced by a newer one on the same project, pid ${String(second.child.pid)}, so call again.`,
-        },
-      ],
+    const holder = second;
+    const refusal = {
+      text: `This gdharness server gave the editor bridge to pid ${String(holder.child.pid)}, a newer server on the same project, so editor_rescan cannot reach the editor from here. Reconnecting this server takes the bridge back.`,
       isError: true,
     };
-    const said = async (call: ReturnType<ServerProcess['request']>): Promise<unknown> => {
-      const result = get(await call, 'result');
-      return { content: get(result, 'content'), isError: get(result, 'isError') };
-    };
-    assert.deepEqual(await said(waited), answer, 'the call still running is answered');
+
+    const answered = await inFlight;
+    assert.equal(
+      get(answered, 'isError'),
+      undefined,
+      `the call in flight answers for real: ${JSON.stringify(answered)}`,
+    );
+    assert.doesNotMatch(String(get(answered, 'text')), /gave the editor bridge/, 'and not with a refusal');
+    assert.equal(first.exited, false, 'and the server that answered it is still up');
+
     assert.deepEqual(
-      await said(toolCall(first, 'editor_run', { op: 'start', headless: true })),
-      answer,
-      'and so is a call made after',
+      await said(toolCall(first, 'editor_rescan', {})),
+      refusal,
+      'an editor tool on the stood-down server names the holder',
     );
-    const replacement = second;
-    const status = async (): Promise<unknown> =>
-      get(
-        parseTextContent(
-          await replacement.request(
-            'tools/call',
-            { name: 'editor_status', arguments: {} },
-            ENGINE_CALL_TIMEOUT_MS,
-          ),
-        ),
-        'editor',
-      );
-    assert.ok(
-      await untilTrue(async () => get(await status(), 'bridgeHandover') === undefined, 2500),
-      'the newer server takes the port over within moments of the stand-down',
-    );
-    assert.equal(first.exited, false, 'while the replaced server is still up');
-    const editor = await status();
-    assert.equal(get(editor, 'port'), port, `on the configured port: ${JSON.stringify(editor)}`);
-    await delay(1000);
+    await delay(2 * 10_000);
+    assert.equal(first.exited, false, 'two successor checks later it is still up');
     assert.deepEqual(
-      leftInSlots(slots),
-      ['0.held'],
-      'the call made after starts no game, so the first runs on in its slot',
+      await said(toolCall(first, 'project_import', headless)),
+      answered,
+      'and a call needing no editor answers as before',
     );
-    assert.equal(await untilTrue(() => first.exited, 15_000), true, 'and the replaced server exits');
+    assert.equal(get(await editorOf(holder), 'port'), port, 'while the newer server holds the bridge');
+    assert.equal(readAnnouncement(announcementPath(project))?.pid, holder.child.pid, 'and the announcement');
+
+    const lines = readFileSync(join(runtime, 'servers.log'), 'utf8')
+      .split('\n')
+      .filter((line) => line !== '')
+      .map((line): unknown => JSON.parse(line));
+    const stoodDown = lines.filter(
+      (line) => get(line, 'event') === 'stoodDown' && get(line, 'pid') === first.child.pid,
+    );
+    assert.deepEqual(
+      stoodDown.map((line) => get(line, 'successor')),
+      [holder.child.pid],
+      'the log says the first stood down for the second, once',
+    );
+    assert.deepEqual(
+      lines.filter((line) => get(line, 'event') === 'ended' && get(line, 'pid') === first.child.pid),
+      [],
+      'and does not say it ended',
+    );
+
+    await holder.stop();
+    second = null;
+    assert.equal(
+      await untilTrue(() => readAnnouncement(announcementPath(project))?.pid === first.child.pid, 15_000),
+      true,
+      'once the holder ends, the stood-down server announces itself within a check',
+    );
+    const editor = await editorOf(first);
+    assert.equal(get(editor, 'port'), port, `and holds the bridge on its port: ${JSON.stringify(editor)}`);
+    assert.notDeepEqual(
+      get(await said(toolCall(first, 'editor_rescan', {})), 'text'),
+      refusal.text,
+      'and editor tools are no longer refused for the holder',
+    );
   } finally {
     await first.stop();
     await second?.stop();
-    try {
-      process.kill(game, 'SIGKILL');
-    } catch {
-      // Gone already.
-    }
-    sweep(project, runtime, slots);
+    sweep(project, runtime);
   }
 }
 

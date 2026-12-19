@@ -857,7 +857,7 @@ export async function testARestartLeftHalfDoneIsSaid(): Promise<void> {
   }
 }
 
-export async function testASupersededServerStandsDown(): Promise<void> {
+export async function testASupersededServerGivesUpTheBridgeAndKeepsServing(): Promise<void> {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-superseded-'));
   const announced = announcementPath(project);
   const port = await reservePort();
@@ -876,17 +876,31 @@ export async function testASupersededServerStandsDown(): Promise<void> {
     const theirs = readAnnouncement(announced);
     assert.notEqual(theirs?.pid, mine.pid, 'the second server should take the announcement over');
 
-    let ended = false;
-    for (let waited = 0; waited < SUPERSEDED_LIMIT_MS && !ended; waited += 250) {
+    const refused = async (): Promise<boolean> =>
+      String(
+        get(
+          await first.request('tools/call', { name: 'editor_rescan', arguments: { projectPath: project } }),
+          'result',
+          'content',
+          0,
+          'text',
+        ),
+      ).includes('gave the editor bridge');
+    let stoodDown = false;
+    for (let waited = 0; waited < SUPERSEDED_LIMIT_MS && !stoodDown; waited += 250) {
       await delay(250);
-      ended = first.exited;
+      stoodDown = await refused();
     }
-    assert.ok(ended, `the superseded server should have stopped within ${SUPERSEDED_LIMIT_MS}ms`);
+    assert.ok(
+      stoodDown,
+      `the superseded server should have given up the bridge within ${SUPERSEDED_LIMIT_MS}ms`,
+    );
+    assert.equal(first.exited, false, 'and carries on serving');
 
     assert.equal(
       readAnnouncement(announced)?.pid,
       theirs?.pid,
-      'and should leave the live announcement where the editor reads it',
+      'and leaves the live announcement where the editor reads it',
     );
     assert.equal(second.exited, false, 'while the server that replaced it carries on');
 

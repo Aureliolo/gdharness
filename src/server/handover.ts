@@ -1,17 +1,17 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { alive } from '../alive.js';
-import type { ToolResponse } from '../answer-json.js';
 import { announceBridge, announcementPath, readAnnouncement } from '../bridge-announce.js';
 import { errorMessage } from '../errors.js';
 import { usesTheEditorOf } from '../idle-close.js';
 import { waitFromEnv } from '../launch.js';
+import { callsInFlight, writeLifecycle } from '../lifecycle-log.js';
 import type { GodotServer } from '../server.js';
 import { SERVER_VERSION } from '../server-version.js';
 
 export class HandoverState {
   bridgeRetry: NodeJS.Timeout | null = null;
   successorWatch: NodeJS.Timeout | null = null;
-  replacedAnswer: ToolResponse | null = null;
+  stoodDownFor: number | null = null;
   callsToldOf = 0;
   notHandedOverBy: number | null = null;
 }
@@ -26,10 +26,8 @@ const SUCCESSOR_CHECK_MS = 10_000;
 
 export const HANDOVER_MS = SUCCESSOR_CHECK_MS + 5_000;
 
-const STAND_DOWN_MS = 3000;
-
-function replacedSaid(successor: number): string {
-  return `This gdharness server was replaced by a newer one on the same project, pid ${String(successor)}, so call again.`;
+export function bridgeHeldElsewhereSaid(tool: string, holder: number): string {
+  return `This gdharness server gave the editor bridge to pid ${String(holder)}, a newer server on the same project, so ${tool} cannot reach the editor from here. Reconnecting this server takes the bridge back.`;
 }
 
 const HANDOVER_POLL_MS = 250;
@@ -147,8 +145,14 @@ function watchForASuccessor(server: GodotServer): void {
   }
   const watch = setInterval(() => {
     const successor = supersededBy(server);
-    if (successor !== null) {
-      void standDown(server, successor);
+    if (server.handover.stoodDownFor === null) {
+      if (successor !== null) {
+        void standDown(server, successor);
+      }
+    } else if (successor === null) {
+      void takeTheBridgeBack(server);
+    } else {
+      server.handover.stoodDownFor = successor;
     }
   }, SUCCESSOR_CHECK_MS);
   watch.unref();
@@ -167,25 +171,27 @@ function supersededBy(server: GodotServer): number | null {
 }
 
 async function standDown(server: GodotServer, successor: number): Promise<void> {
-  if (server.handover.replacedAnswer !== null) {
-    return;
-  }
+  server.handover.stoodDownFor = successor;
   console.error(
-    `[SERVER] pid ${successor} now serves ${server.ownProject}, so this server is finished and is stopping.`,
+    `[SERVER] pid ${successor} now serves ${server.ownProject}, so this server gives up the editor bridge and keeps serving its client.`,
   );
-  server.noteTheEnd('superseded', { successor });
-  const answer = server.createErrorResponse(replacedSaid(successor));
-  server.handover.replacedAnswer = answer;
-  server.replaced.resolve(answer);
-  stopWatchingForASuccessor(server);
+  writeLifecycle('stoodDown', {
+    project: server.ownProject,
+    successor,
+    inFlight: callsInFlight(server.inFlight.values()),
+  });
   stopTryingTheBridge(server);
   try {
     await server.godotBridge.stop();
   } catch (error) {
     server.logDebug(`Godot bridge did not stop cleanly: ${errorMessage(error)}`);
   }
-  await delay(STAND_DOWN_MS);
-  await server.handleShutdown(`superseded by ${successor}`, 0);
+}
+
+async function takeTheBridgeBack(server: GodotServer): Promise<void> {
+  server.handover.stoodDownFor = null;
+  keepTryingTheBridge(server);
+  await tryTheBridgeAgain(server);
 }
 
 export function stopWatchingForASuccessor(server: GodotServer): void {

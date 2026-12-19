@@ -40,6 +40,7 @@ import { CheckState } from './server/game-pick.js';
 import { stopForgottenGames } from './server/game-stop.js';
 import {
   announceTheBridge,
+  bridgeHeldElsewhereSaid,
   HandoverState,
   keepTryingTheBridge,
   stopTryingTheBridge,
@@ -97,7 +98,6 @@ export class GodotServer {
   lspClient: GodotLSPClient | null = null;
   dapClient: GodotDAPClient | null = null;
   bridgeStartupError: string | null = null;
-  readonly replaced = Promise.withResolvers<ToolResponse>();
   consoleWatch: NodeJS.Timeout | null = null;
   private lastProjectPath: string | null = null;
   shutdownInitiated = false;
@@ -441,10 +441,6 @@ export class GodotServer {
     });
     protocol.setRequestHandler('tools/call', async (request, ctx) => {
       this.logDebug(`Handling tool request: ${request.params.name}`);
-      const replacedAnswer = this.handover.replacedAnswer;
-      if (replacedAnswer !== null) {
-        return replacedAnswer;
-      }
       this.noteTheClient(clientOf(ctx.mcpReq.envelope));
       const spec = toolSpec(request.params.name);
       if (!spec) {
@@ -479,6 +475,15 @@ export class GodotServer {
                 });
             };
       const calledOn = projectOfCall(args);
+      const holder = this.handover.stoodDownFor;
+      if (
+        holder !== null &&
+        spec.name !== 'editor_status' &&
+        spec.name !== 'editor_classes' &&
+        usesTheEditorOf(spec.name, calledOn, undefined)
+      ) {
+        return this.createErrorResponse(bridgeHeldElsewhereSaid(spec.name, holder));
+      }
       const call = this.takeCall(spec.name, calledOn);
       this.inFlight.set(call, {
         tool: spec.name,
@@ -489,21 +494,18 @@ export class GodotServer {
       const slotWaits: SlotWaits = { ms: 0, said: undefined };
       const notes = newCallNotes();
       try {
-        const won = await Promise.race([
-          withCallSignal(
-            ctx.mcpReq.signal,
-            () => answeredWithNotes(this, spec.name, checked.op ?? '', args),
-            progress,
-            {
-              everyMs: heartbeatMs(),
-              said: (elapsedMs) => stillGoingSaid(spec.name, checked.op, elapsedMs),
-            },
-            slotWaits,
-            notes,
-          ).then((answered) => ({ answered, replaced: false })),
-          this.replaced.promise.then((answered) => ({ answered, replaced: true })),
-        ]);
-        return won.replaced ? won.answered : toldAnswer(this, spec.name, won.answered, notes, slotWaits);
+        const answered = await withCallSignal(
+          ctx.mcpReq.signal,
+          () => answeredWithNotes(this, spec.name, checked.op ?? '', args),
+          progress,
+          {
+            everyMs: heartbeatMs(),
+            said: (elapsedMs) => stillGoingSaid(spec.name, checked.op, elapsedMs),
+          },
+          slotWaits,
+          notes,
+        );
+        return toldAnswer(this, spec.name, answered, notes, slotWaits);
       } finally {
         this.inFlight.delete(call);
         this.noteGameUse(spec.name);
