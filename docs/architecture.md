@@ -494,8 +494,8 @@ seconds, so it follows whichever server announced last.
 A server that sees a newer live server named in the project's announcement stands down within ten
 seconds. It gives the bridge up and stops announcing, but it keeps running and serves its own client.
 Calls in flight finish with their real answers, and calls that need no editor work as before. A call
-that needs the editor (the `editor_*` and `runtime_*` tools but `editor_status` and
-`editor_classes`) is refused with the holder's pid. Reconnecting the server takes the bridge back.
+that needs the connected editor gets the usual no-editor refusal, which names the holder's pid.
+Reconnecting the server takes the bridge back. Games this server spawned are served as on any server.
 When the announcement names a process that has gone or is withdrawn, the stood-down server takes the
 bridge and announces itself again at its next check. Only the end of its client's stdin ends it.
 
