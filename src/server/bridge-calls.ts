@@ -29,6 +29,7 @@ import {
   settingKeysOf,
   waitForBridge,
 } from './editor-connection.js';
+import { bridgeHeldElsewhereSaid } from './handover.js';
 import { chosenEngine } from './project-checks.js';
 
 const EDITOR_EXIT_WAIT_MS = 3000;
@@ -47,6 +48,10 @@ export async function noEditorYet(
   args: OperationParams,
   instead: readonly string[],
 ): Promise<ToolResponse | null> {
+  const holder = server.handover.stoodDownFor;
+  if (holder !== null) {
+    return server.createErrorResponse(bridgeHeldElsewhereSaid(holder), [...instead]);
+  }
   const project = readNonEmptyString(args, 'projectPath') ?? server.ownProject;
   const missing = project === null ? null : editorAddonMissing(project);
   if (missing !== null) {

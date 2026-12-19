@@ -372,17 +372,18 @@ pid, its parent's pid and its version. The events are these.
 - `parent`: the parent's command line, which names the client. It is read five seconds in, so a
   server that lives a moment (a test suite starts hundreds) costs no process listing.
 - `client`: the name and version the client gave, written again whenever they change.
+- `stoodDown`: a newer server of the project took the editor bridge. It names the `successor` and
+  the calls in flight. The server goes on serving its client.
 - `ended`: the `cause`, and the calls in flight with how long each had run.
 
 ### Why a server ended
 
-| `cause`                                   | Meaning                                       |
-| ----------------------------------------- | --------------------------------------------- |
-| `stdin:end`                               | The client closed its end                     |
-| A signal's name                           | That signal ended it                          |
-| `superseded`                              | A successor took over, its pid in `successor` |
-| `uncaughtException`, `unhandledRejection` | A throw, with the stack                       |
-| `exit:` and the code                      | The process exited with that code             |
+| `cause`                                   | Meaning                           |
+| ----------------------------------------- | --------------------------------- |
+| `stdin:end`                               | The client closed its end         |
+| A signal's name                           | That signal ended it              |
+| `uncaughtException`, `unhandledRejection` | A throw, with the stack           |
+| `exit:` and the code                      | The process exited with that code |
 
 A server killed without warning writes no `ended` line. On Windows every kill is that, since
 `TerminateProcess` runs no handler. So a `started` line with no `ended` line after it means
@@ -490,6 +491,14 @@ takes 6505 when that is free and any free port when it is not. It writes where i
 `.godot/gdharness-bridge.json` inside that project. The editor addon reads that file every few
 seconds, so it follows whichever server announced last.
 
+A server that sees a newer live server named in the project's announcement stands down within ten
+seconds. It gives the bridge up and stops announcing, but it keeps running and serves its own client.
+Calls in flight finish with their real answers, and calls that need no editor work as before. A call
+that needs the connected editor gets the usual no-editor refusal, which names the holder's pid.
+Reconnecting the server takes the bridge back. Games this server spawned are served as on any server.
+When the announcement names a process that has gone or is withdrawn, the stood-down server takes the
+bridge and announces itself again at its next check. Only the end of its client's stdin ends it.
+
 An announcement naming a process that has gone is ignored. A server with no project to announce in
 holds out for its configured port instead. That is any server whose config was written by hand. It
 asks for the port every two seconds. `editor_status` says it is waiting and why.
@@ -497,7 +506,8 @@ asks for the port every two seconds. `editor_status` says it is waiting and why.
 ### Reconnects and start order
 
 Two projects open at once each get a bridge. After a harness reconnect, the replaced server keeps
-running. It holds the port and still answers. The editor moves to the replacement by itself.
+running and still answers its own client. The replacement takes the port from it when it lets go,
+and the editor moves to the replacement by itself.
 
 The editor keeps asking from its end too, so the order the two start in does not matter. A socket
 pointed at a port nothing listens on waits thirty seconds in its connect before it gives up. That

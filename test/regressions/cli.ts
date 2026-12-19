@@ -416,11 +416,14 @@ export async function testTheLifecycleLogSaysHowAServerEnded(): Promise<void> {
       older.child.pid,
       `the newer names the older: ${JSON.stringify(linesOf(newer.child.pid))}`,
     );
-    await Promise.race([exited(older), delay(30_000)]);
+    const wrote = (): boolean => linesOf(older.child.pid).some((line) => line['event'] === 'stoodDown');
+    for (let waited = 0; waited < 30_000 && !wrote(); waited += 250) {
+      await delay(250);
+    }
     const superseded = linesOf(older.child.pid).at(-1);
     assert.deepEqual(
-      [get(superseded, 'cause'), get(superseded, 'successor')],
-      ['superseded', newer.child.pid],
+      [get(superseded, 'event'), get(superseded, 'successor')],
+      ['stoodDown', newer.child.pid],
       `and the older names the newer: ${JSON.stringify(superseded)}`,
     );
 
