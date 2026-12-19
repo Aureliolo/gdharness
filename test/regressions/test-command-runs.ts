@@ -1285,3 +1285,56 @@ export function testTheTestCommandNamesAnEnginesPeakAndEndsOneOverItsBudget(): v
     sweep(project, slots, checkouts);
   }
 }
+
+export function testTheCompileCheckRunsInTheFirstEngineOfARunOfShares(): void {
+  const engines = commandTestEngines();
+  if (engines === null) {
+    return;
+  }
+  const { project, slots, checkouts, env, test } = commandTestProject(engines.godotPath, engines.gdunit);
+  try {
+    const resultFile = join(checkouts, 'result.json');
+    const state = join(project, '.godot', 'gdharness', 'compiled-together.json');
+    const suites = ['tests/ok_test.gd', 'tests/declared_test.gd'];
+    const clean = test(...suites, '--engines', '2', '--changed-only', '--result', resultFile);
+    assert.equal(clean.status, 0, clean.said);
+    assert.match(clean.said, /^Passed: 4 cases in 2 suites across [12] engines?, /m, clean.said);
+    assert.match(
+      clean.said,
+      /The first engine also compiled every script of the run for the compile check/,
+      `the check ran in the first engine: ${clean.said}`,
+    );
+    assert.ok(
+      readRunResult(resultFile).engines.length <= 2,
+      'no engine started for the check beside the two lanes',
+    );
+    assert.ok(existsSync(state), `the kept print is written from the in-engine check: ${clean.said}`);
+    writeTree(project, {
+      'broken_thing.gd':
+        'class_name BrokenThing\nextends Node\n\n\nfunc said() -> void:\n\tnowhere_at_all()\n',
+    });
+    const broken = test(...suites, '--engines', '2', '--result', resultFile);
+    rmSync(join(project, 'broken_thing.gd'));
+    rmSync(join(project, 'broken_thing.gd.uid'), { force: true });
+    const recached = spawnSyncHidden(process.execPath, ['build/cli.js', 'classes', project], {
+      encoding: 'utf8',
+      env,
+    });
+    assert.equal(recached.status, 0, `${recached.stdout}${recached.stderr}`);
+    assert.equal(broken.status, 1, broken.said);
+    assert.match(broken.said, /^--- compiling every script together:$/m, broken.said);
+    assert.equal(
+      broken.said.match(/an engine error: .*nowhere_at_all/g)?.length,
+      1,
+      `the compile error is said once: ${broken.said}`,
+    );
+    const { problems } = readRunResult(resultFile);
+    assert.ok(
+      problems.length > 0 &&
+        problems.every((problem) => problem.startsWith('compiling every script together: ')),
+      `every problem is the compile check's, since no share failed for it: ${JSON.stringify(problems)}`,
+    );
+  } finally {
+    sweep(project, slots, checkouts);
+  }
+}

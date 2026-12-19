@@ -83,7 +83,7 @@ import {
   type Unit,
   unitsOf,
 } from '../src/suite-plan.js';
-import { HandedSlot, ordered, type RunOrder, runShares } from '../src/suite-run.js';
+import { ordered, type RunOrder, runShares } from '../src/suite-run.js';
 import { inTurnFor, tryTake } from '../src/write-turns.js';
 import { greeting } from './support/greeting.js';
 import { bandWalk, PORT_BAND } from './support/server.js';
@@ -2172,39 +2172,6 @@ function suitesFollowTheOrder(order: RunOrder, suites: readonly string[], select
         : rank(before) < rank(here) || (rank(before) === rank(here) && before <= here);
     assert.ok(holds, `${order}: ${before} then ${here}`);
   }
-}
-
-type SlotOffer = { readonly kind: 'give'; readonly lock: string } | { readonly kind: 'ended' };
-
-async function theCompileCheckTakesOnlyTheFirstSlotOffered(): Promise<void> {
-  const offer: fc.Arbitrary<SlotOffer> = fc.oneof(
-    fc.record({ kind: fc.constant('give' as const), lock: fc.constantFrom('0.lock', '1.lock', '2.lock') }),
-    fc.constant({ kind: 'ended' as const }),
-  );
-  await fc.assert(
-    fc.asyncProperty(fc.array(offer, { maxLength: 8 }), async (offers) => {
-      const handed = new HandedSlot();
-      let first: string | undefined;
-      let ended = false;
-      for (const step of offers) {
-        if (step.kind === 'ended') {
-          handed.ended();
-          ended = true;
-          continue;
-        }
-        const takes: boolean = !ended && first === undefined;
-        assert.equal(handed.give(step.lock), takes, 'only the first give while wanted is taken');
-        if (takes) {
-          first = step.lock;
-        }
-      }
-      if (first !== undefined) {
-        assert.equal(await handed.lock, first, 'the lock is the first one offered');
-      }
-      handed.ended();
-    }),
-    { numRuns: 200 },
-  );
 }
 
 function anInheritedSlotServesOneTakeAtATime(): void {
@@ -4620,7 +4587,6 @@ aFoldedErrorCostsTheSameAtEveryFrame();
 aWideFoldSpreadsNoList();
 theDebuggerStreamIsCutProof();
 aSuiteOrderKeepsEveryUnitAndRepeats();
-await theCompileCheckTakesOnlyTheFirstSlotOffered();
 anInheritedSlotServesOneTakeAtATime();
 twoTakersNeverHoldOneSlot();
 await everyEndOfARequestIsSaid();

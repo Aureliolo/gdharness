@@ -36,7 +36,7 @@ import {
 } from './engine-launch.js';
 import { type SelfTypedExport, selfTypedExports } from './engine-leaks.js';
 import type { EngineRun } from './engine-run.js';
-import { SHARES_IN, type ShareEnded, type ShareNext, shareText } from './engine-shares.js';
+import { SHARES_IN, type ShareEnded, type ShareNext, shareText, splitAtLine } from './engine-shares.js';
 import { EngineSlots, machineSlots } from './engine-slots.js';
 import { EngineUsageError } from './errors.js';
 import { CONTROL_SEQUENCE, GameLog } from './game-log.js';
@@ -52,6 +52,7 @@ import { isRecord } from './records.js';
 import { gdUnit4Unusable, shippedListedRunner } from './setup.js';
 import { reachedBySuite, SuiteInputs } from './suite-inputs.js';
 import {
+  COMPILED_SAID,
   casesRan,
   type EngineAssignment,
   type EngineEnd,
@@ -788,8 +789,11 @@ async function runStages(context: RunContext): Promise<number> {
     },
     say,
   );
-  const handed = new HandedSlot();
-  const compiling = compileUnlessUnchanged(launch, context.suites, compileKept, handed);
+  const first = started.shared
+    ? new FirstCheck(context.suites, join(launch.runDirectory, 'compile'))
+    : undefined;
+  const handed = started.shared ? undefined : new HandedSlot();
+  const compiling = compileUnlessUnchanged(launch, context.suites, compileKept, handed, first);
   compiling.catch(() => undefined);
   const recording = new SuiteInputs(loaded, always);
   const inFull = new Set(
@@ -810,7 +814,8 @@ async function runStages(context: RunContext): Promise<number> {
         inFull,
       ) && everyShareKept;
   };
-  const ran = await ranEngines(context, loaded, deal, started, handed, say, keepShare);
+  const ran = await ranEngines(context, loaded, deal, started, handed, first, say, keepShare);
+  first?.unrun();
   recordTimes(context, loaded, ran);
   const keptRows = new Map(
     suites.flatMap((suite) =>
@@ -966,7 +971,7 @@ function dealtRun(context: RunContext, suites: readonly DeclaredSuite[]): Deal {
     );
   }
   const splitPast = splitPastFor(suites, times, room.engines);
-  const units = unitsOf(suites, times, splitPast);
+  const units = unitsOf(suites, times, splitPast, windowedEnginesFor());
   const plans =
     options.order === null
       ? dealt(units, declared, room.engines, windowedEnginesFor(), start)
@@ -977,7 +982,7 @@ function dealtRun(context: RunContext, suites: readonly DeclaredSuite[]): Deal {
 function dealSaid(context: RunContext, suites: readonly DeclaredSuite[], deal: Deal): string {
   const { options, declared } = context;
   const { times, room, plans } = deal;
-  const asked = unitsOf(suites, times, splitPastFor(suites, times, options.engines));
+  const asked = unitsOf(suites, times, splitPastFor(suites, times, options.engines), windowedEnginesFor());
   const held = roomSaid(
     plans.length,
     lanesOf(plans),
@@ -1023,7 +1028,9 @@ function announceDeal(
   }
   sayWhatWasCutUp(deal, say);
   const keptWhole = units.flatMap((unit) =>
-    unit.cost > splitPast && !unit.windowed && suites.some((s) => s.path === unit.suite && s.together)
+    unit.cost > splitPast &&
+    (!unit.windowed || windowedEnginesFor() > 1) &&
+    suites.some((s) => s.path === unit.suite && s.together)
       ? [unit.suite]
       : [],
   );
@@ -1104,7 +1111,8 @@ async function ranEngines(
   loaded: ProjectScripts,
   deal: Deal,
   started: StartedLanes,
-  handed: HandedSlot,
+  handed: HandedSlot | undefined,
+  first: FirstCheck | undefined,
   say: (line: string) => void,
   keepShare: (engine: EngineRan) => void,
 ): Promise<EngineRan[]> {
@@ -1130,8 +1138,17 @@ async function ranEngines(
         declared,
         lanes.length,
         taken,
-        (plan, index, lock, reuse) => runEngine(launch, plan, index, times, lock, reuse),
-        handed,
+        (plan, index, lock, reuse) =>
+          runEngine(
+            launch,
+            plan,
+            index,
+            times,
+            lock,
+            reuse,
+            undefined,
+            first?.claim() === true ? first : undefined,
+          ),
         windowedEnginesFor(),
         undefined,
         undefined,
@@ -1331,23 +1348,20 @@ export function reachedAlsoSaid(paths: readonly string[]): string[] {
 interface Compiled {
   readonly faults: readonly string[];
   readonly log: string;
+  readonly inEngine?: true;
 }
 
 const COMPILE_CHECK = 'compiling every script together';
 
-export class HandedSlot {
+class HandedSlot {
   private wanted = true;
   private handOver: (lock: string) => void = () => undefined;
-  private lent: { readonly lock: string; readonly back: (lock: string) => void } | null = null;
   readonly lock = new Promise<string>((received) => {
     this.handOver = received;
   });
 
   ended(): void {
     this.wanted = false;
-    if (this.lent !== null) {
-      this.returned(this.lent.lock);
-    }
   }
 
   give(lock: string): boolean {
@@ -1358,25 +1372,66 @@ export class HandedSlot {
     this.handOver(lock);
     return true;
   }
+}
 
-  lend(lock: string): Promise<string> | null {
-    if (!this.wanted) {
-      return null;
-    }
-    const back = new Promise<string>((received) => {
-      this.lent = { lock, back: received };
+const COMPILE_FIRST = '--compile-first';
+const CLEAN_END: EngineEnd = { code: 0, signal: null, ended: null };
+
+export class FirstCheck {
+  readonly outcome: Promise<Compiled>;
+  private settle: (compiled: Compiled) => void = () => undefined;
+  private armed = false;
+  private claimed = false;
+  private settled = false;
+
+  private readonly suites: readonly DeclaredSuite[];
+  private readonly directory: string;
+
+  constructor(suites: readonly DeclaredSuite[], directory: string) {
+    this.suites = suites;
+    this.directory = directory;
+    this.outcome = new Promise((received) => {
+      this.settle = received;
     });
-    this.give(lock);
-    return back;
   }
 
-  returned(lock: string): boolean {
-    if (this.lent?.lock !== lock) {
-      return false;
+  arm(): void {
+    this.armed = true;
+  }
+
+  claim(): boolean {
+    const taken = this.armed && !this.claimed;
+    this.claimed ||= taken;
+    return taken;
+  }
+
+  argumentsIn(directory: string): string[] {
+    const file = join(directory, 'checked.txt');
+    writeFileSync(file, `${this.suites.map((suite) => suite.path).join('\n')}\n`);
+    return [COMPILE_FIRST, file];
+  }
+
+  cut(text: string, end: EngineEnd): string {
+    const split = splitAtLine(text, COMPILED_SAID);
+    if (!this.settled) {
+      this.settled = true;
+      mkdirSync(this.directory, { recursive: true });
+      const log = join(this.directory, 'engine.log');
+      writeFileSync(log, split?.through ?? text);
+      this.settle({
+        faults: judgeCompile(readRun(split?.through ?? text), split === null ? end : CLEAN_END),
+        log,
+        inEngine: true,
+      });
     }
-    this.lent.back(lock);
-    this.lent = null;
-    return true;
+    return split?.after ?? '';
+  }
+
+  unrun(): void {
+    if (this.armed && !this.settled) {
+      this.settled = true;
+      this.settle({ faults: ['no engine ran it'], log: '', inEngine: true });
+    }
   }
 }
 
@@ -1415,9 +1470,7 @@ async function compileCheck(
     try {
       end = await watchedEngine(launch, lock, args, directory, log, launch.silenceFloorSeconds);
     } finally {
-      if (handed?.returned(lock) !== true) {
-        launch.slots.release(lock);
-      }
+      launch.slots.release(lock);
       handed?.ended();
     }
     return { faults: judgeCompile(readRun(readLog(log)), end), log };
@@ -1464,9 +1517,10 @@ async function compileUnlessUnchanged(
   suites: readonly DeclaredSuite[],
   kept: CompileKept | null,
   handed?: HandedSlot,
+  first?: FirstCheck,
 ): Promise<Compiled> {
   try {
-    return await compiledUnlessKept(launch, suites, kept, handed);
+    return await compiledUnlessKept(launch, suites, kept, handed, first);
   } finally {
     handed?.ended();
   }
@@ -1477,9 +1531,17 @@ async function compiledUnlessKept(
   suites: readonly DeclaredSuite[],
   kept: CompileKept | null,
   handed: HandedSlot | undefined,
+  first: FirstCheck | undefined,
 ): Promise<Compiled> {
+  const check = (): Promise<Compiled> => {
+    if (first === undefined) {
+      return compileCheck(launch, suites, handed);
+    }
+    first.arm();
+    return first.outcome;
+  };
   if (kept === null) {
-    return await compileCheck(launch, suites, handed);
+    return await check();
   }
   const before = compiledPrint(kept, launch.projectPath, suites).print;
   if (readKeptPrint(kept.file) === before) {
@@ -1489,7 +1551,7 @@ async function compiledUnlessKept(
     return { faults: [], log: '' };
   }
   const began = Date.now();
-  const compiled = await compileCheck(launch, suites, handed);
+  const compiled = await check();
   const after = compiledPrint(kept, launch.projectPath, suites);
   if (compiled.faults.length === 0 && !after.inputs.modifiedAfter(after.read, began)) {
     await writeJsonAsync(kept.file, { print: after.print });
@@ -1681,7 +1743,6 @@ export async function runShares<
   lanes: number,
   taken: readonly string[],
   run: (plan: EnginePlan, index: number, lock: string, reuse?: ShareReuse<T>) => Promise<T>,
-  handed?: HandedSlot,
   windowedMost = 1,
   ageLimit = ENGINE_AGE_LIMIT_SECONDS,
   clock: () => number = () => performance.now() / 1000,
@@ -1845,24 +1906,16 @@ export async function runShares<
     }
     return ran;
   };
-  const lentFirst = async (lock: string, lending: { lent: boolean }): Promise<void> => {
-    if (!lending.lent) {
-      lending.lent = true;
-      await handed?.lend(lock);
-    }
-  };
   const lane = async (at: number): Promise<T[]> => {
     const held = { lock: taken[at] ?? null };
     const ran: T[] = [];
     let leftToLive = (): boolean => false;
-    const lending = { lent: false };
     try {
       while (!(empty() || leftToLive())) {
         const lock = await slotTaken(held);
         if (lock === null) {
           break;
         }
-        await lentFirst(lock, lending);
         const drawn = draw(at);
         if (drawn === null) {
           break;
@@ -1873,7 +1926,7 @@ export async function runShares<
       return ran;
     } finally {
       if (held.lock !== null) {
-        doneWith(slots, held.lock, handed);
+        slots.release(held.lock);
       }
     }
   };
@@ -1960,6 +2013,7 @@ function engineArguments(
   directory: string,
   files: EngineFiles,
   sharesIn?: string,
+  checkedIn: readonly string[] = [],
 ): string[] {
   return [
     ...displayFlags(launch, plan),
@@ -1983,6 +2037,7 @@ function engineArguments(
     '--',
     ...shareArguments(plan, files),
     ...(sharesIn === undefined ? [] : [SHARES_IN, sharesIn]),
+    ...checkedIn,
   ];
 }
 
@@ -1994,6 +2049,7 @@ async function runEngine(
   slot: string | null = null,
   reuse?: ShareReuse<EngineRan>,
   note?: string,
+  check?: FirstCheck,
 ): Promise<EngineRan> {
   const directory = join(launch.runDirectory, `engine-${String(index)}`);
   mkdirSync(join(directory, 'user'), { recursive: true });
@@ -2002,7 +2058,7 @@ async function runEngine(
     mkdirSync(sharesIn, { recursive: true });
   }
   const files = writtenEngineFiles(plan, directory);
-  const args = engineArguments(launch, plan, directory, files, sharesIn);
+  const args = engineArguments(launch, plan, directory, files, sharesIn, check?.argumentsIn(directory));
   const log = join(directory, reuse === undefined ? 'engine.log' : 'process.log');
   const lock = slot ?? (await launch.slots.take());
   const reports = join(directory, 'reports');
@@ -2018,6 +2074,7 @@ async function runEngine(
       from: 0,
       slot: slotOf(lock),
       ...(note === undefined ? {} : { notes: [note] }),
+      ...(check === undefined ? {} : { check }),
     },
   };
   let end: EngineEnd;
@@ -2091,6 +2148,7 @@ interface ShareRun {
   readonly from: number;
   readonly slot: number | null;
   readonly notes?: readonly string[];
+  readonly check?: FirstCheck;
 }
 
 interface DrawnShare {
@@ -2155,7 +2213,8 @@ function judgedShare(
 ): EngineRan {
   const shareLog = join(share.directory, 'engine.log');
   if (log !== shareLog) {
-    writeFileSync(shareLog, shareText(log, share.from, to));
+    const text = shareText(log, share.from, to);
+    writeFileSync(shareLog, share.check === undefined ? text : share.check.cut(text, end));
   }
   const { reported, read } = reportedBy(share.reports, share.reportsBefore);
   const printed = readRun(readLog(shareLog), reported);
@@ -2293,7 +2352,7 @@ function report(
   printSection('what this run keeps for the next:', unkept);
   const took = (Date.now() - startedAt) / 1000;
   const closed = closedSuitesOf(ran);
-  printTimings(ran, closed);
+  printTimings(ran, closed, compiled.inEngine === true);
   const outside = [...across, ...uncollected, ...unkept];
   const passed = failed.length === 0 && compiled.faults.length === 0 && outside.length === 0;
   const slow = slowCasesSaid(ran, logs, targets.keepSlowerThanSeconds, passed);
@@ -2454,7 +2513,11 @@ function printSlowCases(slow: readonly SlowCase[], limit: number, keptUnder: str
   );
 }
 
-function printTimings(ran: readonly EngineRan[], closed: ReturnType<typeof closedSuitesOf>): void {
+function printTimings(
+  ran: readonly EngineRan[],
+  closed: ReturnType<typeof closedSuitesOf>,
+  checked: boolean,
+): void {
   if (ran.length > 1) {
     console.log('');
     console.log(
@@ -2467,7 +2530,7 @@ function printTimings(ran: readonly EngineRan[], closed: ReturnType<typeof close
   }
   const starts = ran.flatMap((engine) => (engine.printed.started === null ? [] : [engine.printed.started]));
   if (starts.length > 0) {
-    console.log(startsSaid(starts));
+    console.log(startsSaid(starts, checked));
   }
   const slowest = closed.slice(0, SLOWEST_NAMED);
   if (slowest.length > 1) {
@@ -2521,11 +2584,11 @@ export function peakSaid(ran: readonly Pick<EngineRan, 'index' | 'peak'>[]): str
   return `Peak memory: ${gigabytes(heaviest.peak.bytes)} GB (engine ${String(heaviest.index)}${where}).`;
 }
 
-export function startsSaid(starts: readonly EngineStart[]): string {
+export function startsSaid(starts: readonly EngineStart[], checked = false): string {
   const seconds = (all: readonly number[]): string => all.map((one) => `${one.toFixed(1)} s`).join(', ');
   const one = starts.length === 1;
   const of = (pick: (start: EngineStart) => number): string => seconds(starts.map(pick));
-  return `Before ${one ? 'its' : 'their'} first suite the ${one ? 'engine' : 'engines'} spent ${of((start) => start.seconds)} starting: ${of((start) => start.autoloadsSeconds)} until ${one ? 'its' : 'their'} autoloads were up, ${of((start) => start.compiledSeconds)} compiling the suites together and ${of((start) => start.foundSeconds)} finding the tests.`;
+  return `Before ${one ? 'its' : 'their'} first suite the ${one ? 'engine' : 'engines'} spent ${of((start) => start.seconds)} starting: ${of((start) => start.autoloadsSeconds)} until ${one ? 'its' : 'their'} autoloads were up, ${of((start) => start.compiledSeconds)} compiling the suites together and ${of((start) => start.foundSeconds)} finding the tests.${checked ? ' The first engine also compiled every script of the run for the compile check, which its figures include.' : ''}`;
 }
 
 function writeEarlyResult(

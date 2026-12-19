@@ -57,6 +57,19 @@ export function shareText(log: string, from: number, to?: number): string {
   }
 }
 
+export function splitAtLine(
+  text: string,
+  said: string,
+): { readonly through: string; readonly after: string } | null {
+  const lines = text.split('\n');
+  const at = lines.findIndex((line) => line.trim() === said);
+  if (at < 0) {
+    return null;
+  }
+  const through = `${lines.slice(0, at + 1).join('\n')}\n`;
+  return { through, after: `${bannerOf(through)}${lines.slice(at + 1).join('\n')}` };
+}
+
 export interface ShareEnded {
   readonly number: number;
   readonly from: number;

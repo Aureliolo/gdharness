@@ -19,6 +19,7 @@ const EXPECTED: Dictionary[String, String] = {
 const TOGETHER: String = "--compile-together"
 const REACHED_OUT: String = "--reached-out"
 const COMPILE_ONLY: String = "--compile-only"
+const COMPILE_FIRST: String = "--compile-first"
 const COMPILED: String = "gdharness compiled every script together"
 const TIMING: String = "gdharness timing:"
 const ASK_FOR_THE_TREE: String = "--ask-for-the-tree"
@@ -60,7 +61,13 @@ func _initialize() -> void:
 	var began: int = Time.get_ticks_usec()
 	if GdhReached.current != null:
 		GdhReached.current.autoloaded()
+	var checked: GDScript = null
+	if given.has(COMPILE_FIRST):
+		checked = compiled_together(listed(given, COMPILE_FIRST), held_classes())
+		print(COMPILED)
 	_runner = started(given)
+	if checked != null:
+		_runner.walk_scripts.append(checked)
 	_runner.autoloads_usec = began
 	_runner.own_path = get_script().resource_path
 	_shares_in = argument_after(given, SHARES_IN)

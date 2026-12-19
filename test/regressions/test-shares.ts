@@ -19,7 +19,7 @@ import { judgeEngineGivingBack, rowsAcross } from '../../src/suite-judge.js';
 import type { EnginePlan, Unit } from '../../src/suite-plan.js';
 import { dealt, inEngines, readStart, readTimes, Shares, writeStart } from '../../src/suite-plan.js';
 import type { RunResult, ShareReuse } from '../../src/suite-run.js';
-import { foundNothingReused, HandedSlot, RunLogs, runShares, takenLanes } from '../../src/suite-run.js';
+import { FirstCheck, foundNothingReused, RunLogs, runShares, takenLanes } from '../../src/suite-run.js';
 import { caseLine, readRun } from '../support/regression/console-reports.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
 import { commandTestEngines, laneFileOf, readRunResult } from '../support/regression/run-results.js';
@@ -322,76 +322,35 @@ export async function testNoEngineEndsWhileASuiteIsLeftToStart(): Promise<void> 
   }
 }
 
-export async function testTheCompileCheckRunsOnTheFirstSlotARunOfSharesHolds(): Promise<void> {
+export async function testARunHoldingAllItsSlotsTakesNoFifthForTheCompileCheck(): Promise<void> {
   const units = Array.from({ length: 40 }, (_, at) => SHARE_UNIT(`s${String(at)}`, 30));
   const declared = new Map(units.map((unit) => [unit.suite, ['test_one']]));
-  const events: string[] = [];
+  const rig = reusingEngines();
+  const first = new FirstCheck([], join(tmpdir(), 'gdharness-first-check-unused'));
+  first.arm();
   const locks: string[] = [];
-  const rig = reusingEngines(async () => {
-    await delay(3);
-  });
-  const handed = new HandedSlot();
+  const claimedOn: string[] = [];
   const released: string[] = [];
-  const compiling = (async (): Promise<void> => {
-    const lock = await handed.lock;
-    events.push(`compile on ${lock}`);
-    await delay(20);
-    events.push('compile ended');
-    if (!handed.returned(lock)) {
-      released.push(lock);
-    }
-    handed.ended();
-  })();
   const slots = {
     take: () => Promise.reject(new Error('the run holds its four slots and takes no other')),
     release: (lock: string): void => {
       released.push(lock);
     },
   };
-  const ran = await runShares(
-    slots,
-    units,
-    declared,
-    4,
-    ['A', 'B', 'C', 'D'],
-    async (plan, index, lock, reuse) => {
-      locks.push(lock);
-      const one = await rig.run(plan, index, lock, reuse);
-      events.push('engine ended');
-      return one;
-    },
-    handed,
-  );
-  await compiling;
+  await runShares(slots, units, declared, 4, ['A', 'B', 'C', 'D'], (plan, index, lock, reuse) => {
+    locks.push(lock);
+    if (first.claim()) {
+      claimedOn.push(lock);
+    }
+    return rig.run(plan, index, lock, reuse);
+  });
   assert.deepEqual(
-    events.slice(0, 2),
-    ['compile on A', 'compile ended'],
-    `the compile check ran first, on a slot the run held, before any engine ended: ${JSON.stringify(events)}`,
+    claimedOn,
+    ['A'],
+    'the first lane to hold a slot is the one engine that runs the compile check',
   );
-  assert.ok(locks.includes('A'), `and that slot then ran shares: ${JSON.stringify(locks)}`);
+  assert.deepEqual(locks.toSorted(), ['A', 'B', 'C', 'D'], 'and no engine ran on a fifth slot');
   assert.deepEqual(released.toSorted(), ['A', 'B', 'C', 'D'], 'each slot is released once at the end');
-  assert.deepEqual(
-    rig.shares.flatMap((plan) => plan.suites.map((suite) => suite.path)).toSorted(),
-    units.map((unit) => unit.suite).toSorted(),
-    'every suite ran once',
-  );
-  assert.ok(ran.length >= 4, 'every share has a result');
-  const kept = new HandedSlot();
-  setTimeout(() => {
-    kept.ended();
-  }, 10);
-  const keptRig = reusingEngines();
-  const keptRan = await Promise.race([
-    runShares(slots, units, declared, 2, ['A', 'B'], keptRig.run, kept),
-    delay(5000).then(() => {
-      throw new Error('a lane still waits on a slot lent to a compile check that ended unrun');
-    }),
-  ]);
-  assert.equal(
-    keptRig.shares.flatMap((plan) => plan.suites).length,
-    units.length,
-    `a slot lent to a compile check that ends unrun goes back to its lane: ${String(keptRan.length)}`,
-  );
 }
 
 export async function testAnEngineFinishingItsShareTakesTheNextInTheSameProcess(): Promise<void> {
@@ -575,7 +534,6 @@ async function windowedEndingBesideAHeadlessEngine(
         at = next.index;
       }
     },
-    undefined,
     1,
     undefined,
     () => now,
@@ -622,7 +580,7 @@ export async function testAnEngineOlderThanTheLimitIsHandedNoMoreShares(): Promi
     },
     release: () => undefined,
   };
-  await runShares(slots, units, declared, 1, [], rig.run, undefined, 1, 5, () => now);
+  await runShares(slots, units, declared, 1, [], rig.run, 1, 5, () => now);
   assert.ok(
     rig.engines() >= Math.ceil(rig.shares.length / 2),
     'no engine took a third share, past 5 s of age',
@@ -645,7 +603,7 @@ export async function testAnEngineYoungerThanTheLimitIsStillHandedTheNextShare()
     await delay(1);
   });
   const slots = { take: () => Promise.resolve('N'), release: () => undefined };
-  await runShares(slots, units, declared, 1, [], rig.run, undefined, 1, 100_000, () => now);
+  await runShares(slots, units, declared, 1, [], rig.run, 1, 100_000, () => now);
   assert.equal(rig.engines(), 1, 'one engine took every share');
   assert.ok(rig.shares.length > 2, 'and there were several');
 }
@@ -680,7 +638,6 @@ export async function testAWindowedEngineOlderThanTheLimitIsReplacedByOneOfItsKi
         running -= 1;
       }
     },
-    undefined,
     2,
     5,
     () => now,
@@ -1736,7 +1693,6 @@ async function pacedLane(
         at = next.index;
       }
     },
-    undefined,
     1,
     15,
     () => now,
@@ -1794,7 +1750,6 @@ export async function testAnEngineReplacedForItsAgeSaysWhy(): Promise<void> {
     1,
     [],
     rig.run,
-    undefined,
     1,
     5,
     () => now,
@@ -1878,7 +1833,6 @@ async function runWithACrash(
         verdict: judged.verdict,
       });
     },
-    undefined,
     1,
     undefined,
     undefined,

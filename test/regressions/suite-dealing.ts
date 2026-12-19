@@ -915,6 +915,31 @@ export async function testSuitesAreFoundAndDealtByWhatTheyCost(): Promise<void> 
       ],
       'a suite within its share is kept whole, so what its cases share is built once',
     );
+    const wide = suite('res://tests/wide_test.gd', ['test_p', 'test_q'], true);
+    const wideTimes = { [wide.path]: { seconds: 14, cases: { test_p: 6, test_q: 6 } } };
+    assert.deepEqual(
+      unitsOf([wide], wideTimes, SPLIT_PAST_SECONDS, 3).map((unit) => [unit.cases, unit.windowed]),
+      [
+        [['test_p'], true],
+        [['test_q'], true],
+      ],
+      'a windowed suite past the split is dealt case by case where several windowed engines run',
+    );
+    assert.deepEqual(
+      unitsOf([wide], wideTimes, SPLIT_PAST_SECONDS, 1).map((unit) => unit.cases),
+      [['test_p', 'test_q']],
+      'and kept whole where one windowed engine runs at a time',
+    );
+    assert.deepEqual(
+      dealt(unitsOf([wide], wideTimes, SPLIT_PAST_SECONDS, 3), new Map([[wide.path, wide.cases]]), 4, 3).map(
+        (plan) => [plan.windowed, plan.suites.map((s) => s.cases)],
+      ),
+      [
+        [true, [['test_p']]],
+        [true, [['test_q']]],
+      ],
+      'its cases then run in windowed engines side by side',
+    );
     const declared = new Map([big, edge, shown, small].map((s) => [s.path, s.cases]));
     const plans = dealt(units, declared, 4);
     assert.deepEqual(
