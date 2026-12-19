@@ -40,7 +40,6 @@ import { CheckState } from './server/game-pick.js';
 import { stopForgottenGames } from './server/game-stop.js';
 import {
   announceTheBridge,
-  bridgeHeldElsewhereSaid,
   HandoverState,
   keepTryingTheBridge,
   stopTryingTheBridge,
@@ -475,15 +474,6 @@ export class GodotServer {
                 });
             };
       const calledOn = projectOfCall(args);
-      const holder = this.handover.stoodDownFor;
-      if (
-        holder !== null &&
-        spec.name !== 'editor_status' &&
-        spec.name !== 'editor_classes' &&
-        usesTheEditorOf(spec.name, calledOn, undefined)
-      ) {
-        return this.createErrorResponse(bridgeHeldElsewhereSaid(spec.name, holder));
-      }
       const call = this.takeCall(spec.name, calledOn);
       this.inFlight.set(call, {
         tool: spec.name,

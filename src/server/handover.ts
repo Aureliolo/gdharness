@@ -26,8 +26,8 @@ const SUCCESSOR_CHECK_MS = 10_000;
 
 export const HANDOVER_MS = SUCCESSOR_CHECK_MS + 5_000;
 
-export function bridgeHeldElsewhereSaid(tool: string, holder: number): string {
-  return `This gdharness server gave the editor bridge to pid ${String(holder)}, a newer server on the same project, so ${tool} cannot reach the editor from here. Reconnecting this server takes the bridge back.`;
+export function bridgeHeldElsewhereSaid(holder: number): string {
+  return `This gdharness server gave the editor bridge to pid ${String(holder)}, a newer server on the same project, so this call cannot reach the editor from here. Reconnecting this server takes the bridge back.`;
 }
 
 const HANDOVER_POLL_MS = 250;

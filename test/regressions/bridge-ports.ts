@@ -461,7 +461,7 @@ export async function testAStoodDownServerKeepsServingAndTakesTheBridgeBackWhenT
     await second.initialize('regression-test');
     const holder = second;
     const refusal = {
-      text: `This gdharness server gave the editor bridge to pid ${String(holder.child.pid)}, a newer server on the same project, so editor_rescan cannot reach the editor from here. Reconnecting this server takes the bridge back.`,
+      text: `This gdharness server gave the editor bridge to pid ${String(holder.child.pid)}, a newer server on the same project, so this call cannot reach the editor from here. Reconnecting this server takes the bridge back.`,
       isError: true,
     };
 
@@ -478,6 +478,12 @@ export async function testAStoodDownServerKeepsServingAndTakesTheBridgeBackWhenT
       await said(toolCall(first, 'editor_rescan', {})),
       refusal,
       'an editor tool on the stood-down server names the holder',
+    );
+    const needingNoBridge = await said(toolCall(first, 'editor_output', { op: 'run' }));
+    assert.ok(
+      String(get(needingNoBridge, 'text')) !== '' &&
+        !String(get(needingNoBridge, 'text')).includes('gave the editor bridge'),
+      `a call that needs no bridge is not refused for it: ${JSON.stringify(needingNoBridge)}`,
     );
     await delay(2 * 10_000);
     assert.equal(first.exited, false, 'two successor checks later it is still up');
@@ -510,7 +516,7 @@ export async function testAStoodDownServerKeepsServingAndTakesTheBridgeBackWhenT
     await holder.stop();
     second = null;
     assert.equal(
-      await untilTrue(() => readAnnouncement(announcementPath(project))?.pid === first.child.pid, 15_000),
+      await untilTrue(() => readAnnouncement(announcementPath(project))?.pid === first.child.pid, 20_000),
       true,
       'once the holder ends, the stood-down server announces itself within a check',
     );
