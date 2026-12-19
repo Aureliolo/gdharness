@@ -629,6 +629,7 @@ export function unitsOf(
   suites: readonly DeclaredSuite[],
   times: SuiteTimes,
   splitPast = SPLIT_PAST_SECONDS,
+  windowedMost = 1,
 ): Unit[] {
   const known = Object.values(times);
   const caseCost = median(known.flatMap((time) => Object.values(time.cases))) ?? UNTIMED_CASE;
@@ -669,7 +670,7 @@ export function unitsOf(
     };
     const keptRows = suite.keptRows ?? {};
     const hasKept = Object.keys(keptRows).length > 0;
-    if (suite.windowed || suite.together || (whole <= splitPast && !hasKept)) {
+    if ((suite.windowed && windowedMost < 2) || suite.together || (whole <= splitPast && !hasKept)) {
       return [wholly];
     }
     const units = suite.cases.flatMap((func): Unit[] => {
@@ -688,8 +689,8 @@ export function unitsOf(
           cost: around + (rows[index] ?? costOf(func)),
           around,
           timed: rows.length > 0,
-          windowed: false,
-          accessible: false,
+          windowed: suite.windowed,
+          accessible: suite.accessible,
           headless: suite.headless,
         }));
       }
@@ -701,8 +702,8 @@ export function unitsOf(
             cost: around + costOf(func),
             around,
             timed: timedCase(func),
-            windowed: false,
-            accessible: false,
+            windowed: suite.windowed,
+            accessible: suite.accessible,
             headless: suite.headless,
           },
         ];
@@ -714,8 +715,8 @@ export function unitsOf(
         cost: around + seconds,
         around,
         timed: true,
-        windowed: false,
-        accessible: false,
+        windowed: suite.windowed,
+        accessible: suite.accessible,
         headless: suite.headless,
       }));
     });

@@ -971,7 +971,7 @@ function dealtRun(context: RunContext, suites: readonly DeclaredSuite[]): Deal {
     );
   }
   const splitPast = splitPastFor(suites, times, room.engines);
-  const units = unitsOf(suites, times, splitPast);
+  const units = unitsOf(suites, times, splitPast, windowedEnginesFor());
   const plans =
     options.order === null
       ? dealt(units, declared, room.engines, windowedEnginesFor(), start)
@@ -982,7 +982,7 @@ function dealtRun(context: RunContext, suites: readonly DeclaredSuite[]): Deal {
 function dealSaid(context: RunContext, suites: readonly DeclaredSuite[], deal: Deal): string {
   const { options, declared } = context;
   const { times, room, plans } = deal;
-  const asked = unitsOf(suites, times, splitPastFor(suites, times, options.engines));
+  const asked = unitsOf(suites, times, splitPastFor(suites, times, options.engines), windowedEnginesFor());
   const held = roomSaid(
     plans.length,
     lanesOf(plans),
@@ -1028,7 +1028,9 @@ function announceDeal(
   }
   sayWhatWasCutUp(deal, say);
   const keptWhole = units.flatMap((unit) =>
-    unit.cost > splitPast && !unit.windowed && suites.some((s) => s.path === unit.suite && s.together)
+    unit.cost > splitPast &&
+    (!unit.windowed || windowedEnginesFor() > 1) &&
+    suites.some((s) => s.path === unit.suite && s.together)
       ? [unit.suite]
       : [],
   );
