@@ -399,6 +399,81 @@ export function testAReadsCallersAreThoseThatCanReachIt(): void {
   }
 }
 
+export function testAProjectScriptsOwnMethodIsNotAFileRead(): void {
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-own-methods-'));
+  const func = (head: string, ...body: string[]): string =>
+    `\n\n${head}\n${body.map((line) => `\t${line}\n`).join('')}`;
+  try {
+    writeTree(project, {
+      'project.godot': 'config_version=5\n',
+      'own_window.gd': `class_name OwnWindow\nextends RefCounted\n${func('func open(shown: Object, screen: int) -> void:', 'pass')}`,
+      'own_class.gd': `class_name OwnClass\nextends RefCounted\n${func('static func open(world: Object) -> bool:', 'return true')}`,
+      'typed.gd':
+        'class_name Typed\nextends Node\n\nvar held: OwnWindow\n' +
+        func('func through_variable() -> void:', 'held.open(self, 1)', 'OwnClass.open(self)'),
+      'parameter.gd':
+        'class_name Parameter\nextends Node\n' +
+        func('func through_parameter(given: OwnWindow, name: String) -> void:', 'given.open(name, 1)'),
+      'looped.gd':
+        'class_name Looped\nextends Node\n' +
+        func(
+          'func through_loop(name: String) -> void:',
+          'for each: OwnWindow in []:',
+          '\teach.open(name, 2)',
+        ),
+      'engine.gd':
+        'class_name Engine\nextends Node\n' +
+        func(
+          'func read_config(path: String) -> void:',
+          'var cfg: ConfigFile = ConfigFile.new()',
+          'cfg.load(path)',
+        ),
+      'valued.gd':
+        'class_name Valued\nextends Node\n' +
+        func('func read_text(path: String) -> void:', 'var text: String = ""', 'text.load(path)'),
+      'mine.gd': 'class_name Mine\nextends ConfigFile\n',
+      'inherited.gd':
+        'class_name Inherited\nextends Node\n' +
+        func('func read_mine(path: String) -> void:', 'var mine: Mine = Mine.new()', 'mine.load(path)'),
+      'tests/own_test.gd': `extends GdUnitTestSuite${func('func test_own() -> void:', 'Typed.new()', 'Parameter.new()', 'Looped.new()')}`,
+      'tests/engine_test.gd': `extends GdUnitTestSuite${func('func test_engine() -> void:', 'Engine.new()')}`,
+      'tests/valued_test.gd': `extends GdUnitTestSuite${func('func test_valued() -> void:', 'Valued.new()')}`,
+      'tests/inherited_test.gd': `extends GdUnitTestSuite${func('func test_inherited() -> void:', 'Inherited.new()')}`,
+    });
+    const inputs = new SuiteInputs(new ProjectScripts(project), ['1']);
+    for (const script of ['typed', 'parameter', 'looped']) {
+      assert.ok(
+        !inputs.inputsOf([`res://${script}.gd`]).includes(EVERY_FILE),
+        `${script}.gd calls a method its own class declares, which reads no file`,
+      );
+    }
+    assert.deepEqual(
+      inputs.wholeTreeReads(['res://tests/own_test.gd']),
+      [],
+      'a call to a project class that declares the method is no read of any file',
+    );
+    assert.ok(!inputs.inputsOf(['res://tests/own_test.gd']).includes(EVERY_FILE));
+    assert.deepEqual(
+      inputs.wholeTreeReads([
+        'res://tests/engine_test.gd',
+        'res://tests/inherited_test.gd',
+        'res://tests/valued_test.gd',
+      ]),
+      [
+        { path: 'res://engine.gd', suites: 1, line: 7, argument: 'path' },
+        { path: 'res://inherited.gd', suites: 1, line: 7, argument: 'path' },
+        { path: 'res://valued.gd', suites: 1, line: 7, argument: 'path' },
+      ],
+      'an engine receiver, a value type and a project class that only inherits the method keep the read',
+    );
+    for (const script of ['engine', 'inherited', 'valued']) {
+      assert.ok(inputs.inputsOf([`res://${script}.gd`]).includes(EVERY_FILE));
+    }
+  } finally {
+    sweep(project);
+  }
+}
+
 export function testASuitesInputsAreWhatItsEngineLoaded(): void {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-inputs-'));
   try {
