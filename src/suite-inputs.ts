@@ -364,6 +364,9 @@ export class SuiteInputs {
   private readsIn(text: string, path: string): string[] | null {
     const also: string[] = [];
     for (const found of text.matchAll(FILE_READ)) {
+      if (found[0].startsWith('.') && this.callsOwnMethod(path, found.index, found[0].slice(1, -1))) {
+        continue;
+      }
       const [first, second] = argumentsAt(text, found.index + found[0].length);
       if (first === undefined || (found[0].startsWith('FileAccess.open') && WRITE_ONLY.test(second ?? ''))) {
         continue;
@@ -379,6 +382,22 @@ export class SuiteInputs {
       }
     }
     return also;
+  }
+
+  private callsOwnMethod(path: string, at: number, method: string): boolean {
+    const receiver = receiverBefore(this.codeOf(path), at + 1);
+    if (receiver === null || receiver === '') {
+      return false;
+    }
+    const targets = this.targetsOf(receiver, path);
+    const declaring = new RegExp(`^[ \\t]*(?:static[ \\t]+)?func[ \\t]+${method}[ \\t]*\\(`, 'm');
+    return (
+      targets.length > 0 &&
+      targets.every(
+        (target) =>
+          target !== null && this.basesOf(target).some((script) => declaring.test(this.codeOf(script))),
+      )
+    );
   }
 
   private loadsIn(text: string, path: string): { follows: string[]; also: string[] } {
