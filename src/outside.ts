@@ -1,6 +1,7 @@
 import process from 'node:process';
 import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
+import type { SeededFiles } from './pipeline-cache.js';
 import { isRecord, isStringList } from './records.js';
 import { type ChildProcess, spawnHidden } from './spawn.js';
 
@@ -15,6 +16,7 @@ interface OutsideSpec {
     readonly servedBy?: string;
     readonly serverPid?: number;
     readonly savesIn?: string;
+    readonly seeded?: SeededFiles;
     readonly profile?: string;
     readonly engineCalls?: boolean;
     readonly breakpoints?: readonly string[];
@@ -129,6 +131,7 @@ type OptionalRunFields = Pick<
   | 'servedBy'
   | 'serverPid'
   | 'savesIn'
+  | 'seeded'
   | 'profile'
   | 'engineCalls'
   | 'breakpoints'
@@ -136,14 +139,25 @@ type OptionalRunFields = Pick<
   | 'engineVersion'
 >;
 
+function isStamps(value: unknown): value is SeededFiles {
+  return (
+    isRecord(value) &&
+    Object.values(value).every(
+      (stamp) => Array.isArray(stamp) && stamp.length === 2 && stamp.every((one) => typeof one === 'number'),
+    )
+  );
+}
+
 function optionalRunFieldsAreTyped(
   value: Readonly<Record<string, unknown>>,
 ): value is Readonly<Record<string, unknown>> & OptionalRunFields {
-  const { servedBy, serverPid, savesIn, profile, engineCalls, breakpoints, debugged, engineVersion } = value;
+  const { servedBy, serverPid, savesIn, seeded, profile, engineCalls, breakpoints, debugged, engineVersion } =
+    value;
   return (
     (servedBy === undefined || typeof servedBy === 'string') &&
     (serverPid === undefined || typeof serverPid === 'number') &&
     (savesIn === undefined || typeof savesIn === 'string') &&
+    (seeded === undefined || isStamps(seeded)) &&
     (profile === undefined || typeof profile === 'string') &&
     (engineCalls === undefined || typeof engineCalls === 'boolean') &&
     (breakpoints === undefined || isStringList(breakpoints)) &&
@@ -156,11 +170,13 @@ function optionalRunFieldsOf(value: Readonly<Record<string, unknown>>): Optional
   if (!optionalRunFieldsAreTyped(value)) {
     return null;
   }
-  const { servedBy, serverPid, savesIn, profile, engineCalls, breakpoints, debugged, engineVersion } = value;
+  const { servedBy, serverPid, savesIn, seeded, profile, engineCalls, breakpoints, debugged, engineVersion } =
+    value;
   return {
     ...(servedBy === undefined ? {} : { servedBy }),
     ...(serverPid === undefined ? {} : { serverPid }),
     ...(savesIn === undefined ? {} : { savesIn }),
+    ...(seeded === undefined ? {} : { seeded }),
     ...(profile === undefined ? {} : { profile }),
     ...(engineCalls === undefined ? {} : { engineCalls }),
     ...(breakpoints === undefined ? {} : { breakpoints }),

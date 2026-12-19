@@ -21,7 +21,7 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { watchedEngine } from '../../src/engine-launch.js';
 import { ownStart } from '../../src/file-lock.js';
 import { keepPipelineCache, seedPipelineCache } from '../../src/pipeline-cache.js';
-import { spawnHidden } from '../../src/spawn.js';
+import { spawnHidden, spawnSyncHidden } from '../../src/spawn.js';
 import { get, text } from '../support/json.js';
 import { jsonOf } from '../support/regression/other-project-editor.js';
 import { ENGINE_CALL_TIMEOUT_MS, windowedRunRefused } from '../support/regression/played-games.js';
@@ -1372,4 +1372,126 @@ export async function testAShaderFileAtAnotherSizeIsTheRunsCopy(): Promise<void>
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
+}
+
+function shaderStandIn(scratch: string): string {
+  const source = join(scratch, 'shader-stand-in.ts');
+  const program = join(scratch, process.platform === 'win32' ? 'godot-shader.exe' : 'godot-shader');
+  writeFileSync(
+    source,
+    [
+      "import { existsSync, mkdirSync, writeFileSync } from 'node:fs';",
+      "import { join } from 'node:path';",
+      "if (process.argv.includes('--version')) {",
+      "  process.stdout.write('4.7.2.stable.custom_build\\n');",
+      '  process.exit(0);',
+      '}',
+      "const user = process.platform === 'win32' ? process.env['APPDATA'] : process.env['XDG_DATA_HOME'];",
+      "const folder = join(user ?? '', 'Godot', 'app_userdata', 'Game', 'shader_cache');",
+      "const file = join(folder, 'variants.bin');",
+      "writeFileSync(process.env['STANDIN_REPORT'] ?? '', existsSync(file) ? 'seeded' : 'cold');",
+      'mkdirSync(folder, { recursive: true });',
+      "writeFileSync(file, 'built');",
+      'setInterval(() => undefined, 1000);',
+      '',
+    ].join('\n'),
+  );
+  const built = spawnSyncHidden(process.execPath, ['build', '--compile', source, '--outfile', program], {
+    encoding: 'utf8',
+  });
+  assert.equal(built.status, 0, `the stand-in engine is compiled: ${built.stdout}${built.stderr}`);
+  return program;
+}
+
+function hasKept(home: string): boolean {
+  return existsSync(home) && readdirSync(home).some((entry) => existsSync(join(home, entry, 'kept.json')));
+}
+
+async function shaderStandInRuns(
+  extra: (scratch: string) => Record<string, unknown>[],
+): Promise<{ reports: string[]; kept: boolean; player: string }> {
+  const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-saves-cache-'));
+  const before = process.env['XDG_CACHE_HOME'];
+  try {
+    const project = join(scratch, 'game');
+    const runtime = join(scratch, 'runtime');
+    const player = join(scratch, 'player');
+    mkdirSync(project);
+    mkdirSync(runtime);
+    mkdirSync(player);
+    writeFileSync(
+      join(project, 'project.godot'),
+      'config_version=5\n\n[application]\nconfig/name="Game"\nrun/main_scene="res://main.tscn"\n',
+    );
+    writeFileSync(join(project, 'main.tscn'), '[gd_scene format=3]\n\n[node name="Main" type="Node"]\n');
+    const keptHome = join(scratch, 'cache', 'gdharness', 'pipeline-caches');
+    const reports: string[] = [];
+    await withStdioServer(
+      async (call) => {
+        for (const [index, more] of extra(scratch).entries()) {
+          const report = join(scratch, `report-${String(index)}`);
+          const answer = await call(
+            'editor_run',
+            {
+              projectPath: project,
+              op: 'start',
+              headless: true,
+              runtimeWaitMs: 0,
+              env: { STANDIN_REPORT: report },
+              ...more,
+            },
+            ENGINE_CALL_TIMEOUT_MS,
+          );
+          assert.match(answer, /"started":\s*true/, answer);
+          const deadline = Date.now() + 30_000;
+          while (!existsSync(report) && Date.now() < deadline) {
+            await delay(50);
+          }
+          reports.push(existsSync(report) ? readFileSync(report, 'utf8') : 'none');
+          const stopped = await call(
+            'editor_run',
+            { op: 'stop', pid: Number(/"pid":\s*(\d+)/.exec(answer)?.[1]) },
+            ENGINE_CALL_TIMEOUT_MS,
+          );
+          assert.match(stopped, /"stopped":\s*true/, stopped);
+          const kept = Date.now() + 15_000;
+          while (!hasKept(keptHome) && Date.now() < kept) {
+            await delay(50);
+          }
+        }
+      },
+      {
+        GODOT_PATH: shaderStandIn(scratch),
+        GDHARNESS_PROJECT: project,
+        GDHARNESS_RUNTIME_DIR: runtime,
+        GODOT_ENGINE_SLOTS: join(scratch, 'slots'),
+        GODOT_ENGINE_SLOT_COUNT: '2',
+        XDG_CACHE_HOME: join(scratch, 'cache'),
+        APPDATA: player,
+        XDG_DATA_HOME: player,
+      },
+    );
+    return { reports, kept: hasKept(keptHome), player };
+  } finally {
+    if (before === undefined) {
+      delete process.env['XDG_CACHE_HOME'];
+    } else {
+      process.env['XDG_CACHE_HOME'] = before;
+    }
+    sweep(scratch);
+  }
+}
+
+export async function testAGameStartedWithSavesInStartsWithTheLastGamesShaderCache(): Promise<void> {
+  const { reports, kept } = await shaderStandInRuns((scratch) => [
+    { savesIn: join(scratch, 'saves-a') },
+    { savesIn: join(scratch, 'saves-b') },
+  ]);
+  assert.deepEqual(reports, ['cold', 'seeded'], 'the second fresh savesIn starts with what the first built');
+  assert.ok(kept, 'the shader cache is kept');
+}
+
+export async function testAGameStartedWithoutSavesInSeedsNothingIntoThePlayersFolder(): Promise<void> {
+  const { reports } = await shaderStandInRuns((scratch) => [{ savesIn: join(scratch, 'saves-a') }, {}]);
+  assert.deepEqual(reports, ['cold', 'cold'], 'the players own user folder keeps its own cache');
 }

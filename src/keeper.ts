@@ -30,6 +30,7 @@ import {
   sendSpec,
   withChanges,
 } from './outside.js';
+import { keepPipelineCache } from './pipeline-cache.js';
 import {
   amendRunRecord,
   type RestartedFrom,
@@ -619,8 +620,20 @@ async function keep(): Promise<void> {
   slot?.release();
   debuggerPeer?.close();
   listening?.close();
+  await keepTheShaderCache(spec.command, run);
   discard(own, exitNotes);
   process.exit(0);
+}
+
+async function keepTheShaderCache(command: string, run: KeptRun | undefined): Promise<void> {
+  if (run?.savesIn === undefined || run.debugged === false) {
+    return;
+  }
+  try {
+    await keepPipelineCache(run.savesIn, run.projectPath, command, undefined, run.seeded);
+  } catch {
+    // The next run then builds its shaders again.
+  }
 }
 
 const EXIT_NOTES_VARIABLE = 'GDHARNESS_EXIT_NOTES';

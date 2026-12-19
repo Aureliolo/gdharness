@@ -17,6 +17,7 @@ import { onTheSlot, slotForCall, slotForStart } from '../engine-slots.js';
 import { GameLog } from '../game-log.js';
 import type { GodotProcess, SpawnedGame } from '../godot-process.js';
 import { launchOutsideTheTree } from '../outside.js';
+import { type SeededFiles, seedPipelineCache } from '../pipeline-cache.js';
 import { openTranscript, profilePath, readRunRecord, sweepTranscripts } from '../run-record.js';
 import { discard, scratchDirectory } from '../scratch.js';
 import { PROFILE_FROM_START } from '../script-profile.js';
@@ -281,6 +282,17 @@ function spawnHeld(
   });
 }
 
+async function seededRun(
+  savesIn: string | undefined,
+  debugged: boolean,
+  projectPath: string,
+  godotPath: string,
+): Promise<{ seeded?: SeededFiles }> {
+  return savesIn !== undefined && debugged
+    ? { seeded: await seedPipelineCache(savesIn, projectPath, godotPath) }
+    : {};
+}
+
 export async function launchKeptGame(
   server: GodotServer,
   godotPath: string,
@@ -299,6 +311,7 @@ export async function launchKeptGame(
   if ('busy' in slot) {
     return { error: slot.busy, busy: true };
   }
+  const seeded = await seededRun(savesIn, debugged, projectPath, godotPath);
   const startedAt = Date.now();
   const transcript = openTranscript(startedAt);
   closeSync(transcript.fd);
@@ -318,6 +331,7 @@ export async function launchKeptGame(
         startedAt,
         projectPath,
         ...(savesIn === undefined ? {} : { savesIn }),
+        ...seeded,
         ...servedBy(server),
         serverPid: process.pid,
         ...profileOfAKeptRun(profile, engineCalls),
