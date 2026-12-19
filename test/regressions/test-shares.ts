@@ -564,6 +564,81 @@ export async function testAWindowedEngineEndingBesideABusyHeadlessOneStartsAnoth
   assert.deepEqual(said, [], 'and the windowed engine that ran out of its own kind is not called replaced');
 }
 
+const OLD_RULE_MAKESPAN = 66;
+
+interface LaneRun {
+  readonly headlessInWindowedLane: number;
+  readonly makespan: number;
+}
+
+async function aGameShapedRun(waiting: number, clockAfterWindowed: number): Promise<LaneRun> {
+  const units = [
+    { ...SHARE_UNIT('win', 5), windowed: true, accessible: true },
+    ...Array.from({ length: waiting }, (_, at) => SHARE_UNIT(`h${String(at)}`, 4)),
+  ];
+  const declared = new Map(units.map((unit) => [unit.suite, ['test_one']]));
+  const laneTime = [0, 0, 0, 0];
+  let now = 0;
+  let headlessInWindowedLane = 0;
+  const started = (plan: EnginePlan): void => {
+    headlessInWindowedLane += plan.lane === 0 && !plan.windowed ? 1 : 0;
+    laneTime[plan.lane] = (laneTime[plan.lane] ?? 0) + 10;
+  };
+  const slots = { take: () => Promise.resolve('N'), release: () => undefined };
+  await runShares<StandInRan>(
+    slots,
+    units,
+    declared,
+    4,
+    [],
+    async (first, index, _lock, reuse) => {
+      let plan = first;
+      let at = index;
+      started(plan);
+      for (;;) {
+        laneTime[plan.lane] = (laneTime[plan.lane] ?? 0) + plan.cost;
+        await delay(plan.windowed ? 1 : 10);
+        if (plan.windowed) {
+          now = clockAfterWindowed;
+        }
+        const ended: StandInRan = { index: at, printed: { started: null } };
+        const next = await reuse?.next(ended);
+        if (next === undefined || next === null) {
+          return ended;
+        }
+        reuse?.done(ended);
+        plan = next.plan;
+        at = next.index;
+      }
+    },
+    1,
+    undefined,
+    () => now,
+    () => undefined,
+    10,
+  );
+  return { headlessInWindowedLane, makespan: Math.max(...laneTime) };
+}
+
+export async function testAWindowedLaneStartsAHeadlessEngineWhenMuchWorkWaits(): Promise<void> {
+  const run = await aGameShapedRun(40, 8);
+  assert.equal(run.headlessInWindowedLane, 1, 'the lane whose windowed engine ended starts a headless one');
+  assert.ok(
+    run.makespan < OLD_RULE_MAKESPAN,
+    `and the run ends sooner than when the lane leaves: ${String(run.makespan)}`,
+  );
+}
+
+export async function testAWindowedLaneLeavesLittleWorkToALiveEngineDueSoon(): Promise<void> {
+  const run = await aGameShapedRun(2, 8);
+  assert.equal(run.headlessInWindowedLane, 0, 'a start costs more than waiting for the live engine');
+}
+
+export async function testAnOverdueLiveEngineIsNotDueSoon(): Promise<void> {
+  const run = await aGameShapedRun(40, 1000);
+  assert.equal(run.headlessInWindowedLane, 1, 'the lane starts an engine for the waiting work');
+}
+
 export async function testAnEngineOlderThanTheLimitIsHandedNoMoreShares(): Promise<void> {
   const units = Array.from({ length: 12 }, (_, at) => SHARE_UNIT(`s${String(at)}`, 30));
   const declared = new Map(units.map((unit) => [unit.suite, ['test_one']]));

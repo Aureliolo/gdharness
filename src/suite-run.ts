@@ -1759,7 +1759,12 @@ export async function runShares<
   const empty = (): boolean => shares.empty;
   const liveTakesTheRest = (): boolean =>
     shares.headlessNext() &&
-    [...busyUntil.values()].some((until) => until - clock() <= shares.startSeconds());
+    shares.headlessWaiting() <=
+      2 *
+        shares.startSeconds() *
+        [...busyUntil.values()].filter(
+          (until) => until >= clock() && until - clock() <= shares.startSeconds(),
+        ).length;
   const slotTaken = async (held: { lock: string | null }): Promise<string | null> => {
     try {
       held.lock ??= await slots.take(handedOut.signal);
