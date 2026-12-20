@@ -822,6 +822,7 @@ async function runStages(context: RunContext): Promise<number> {
       .filter((suite) => (context.declared.get(suite.path) ?? []).every((func) => suite.cases.includes(func)))
       .map((suite) => suite.path),
   );
+  const everySuite = new Set(context.scripts.suitesUnder(rootsOf(options)).map((suite) => suite.path));
   let everyShareKept = true;
   const keepShare = (engine: KeptShare): void => {
     everyShareKept =
@@ -833,6 +834,7 @@ async function runStages(context: RunContext): Promise<number> {
         suitesBegan,
         context.declared,
         inFull,
+        everySuite,
       ) && everyShareKept;
   };
   const ran = await ranEngines(context, loaded, deal, started, handed, first, say, keepShare);
@@ -1258,6 +1260,7 @@ function recordShare(
   began: number,
   declared: CasesBySuite,
   inFull: ReadonlySet<string>,
+  suites: ReadonlySet<string>,
 ): boolean {
   const passed = readPassed(file);
   const passing = new Set(engine.passing);
@@ -1265,7 +1268,7 @@ function recordShare(
   for (const handed of engine.plan.suites) {
     const { path } = handed;
     const recorded = loaded.get(path);
-    const reached = recorded === undefined ? [] : keptInputs(inputs.inputsOfSuite(path, recorded));
+    const reached = recorded === undefined ? [] : keptInputs(inputs.inputsOfSuite(path, recorded, suites));
     const entry = passed[path];
     const failed = !passing.has(path) || reached.length === 0 || inputs.modifiedAfter(reached, began);
     const full = inFull.has(path);

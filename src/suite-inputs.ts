@@ -129,13 +129,15 @@ export class SuiteInputs {
     ];
   }
 
-  inputsOfSuite(suite: string, reached: SuiteReached): string[] {
+  inputsOfSuite(suite: string, reached: SuiteReached, suites: ReadonlySet<string>): string[] {
     const inputs = this.reach([suite, ...reached.autoloads, ...reached.during]);
     for (let under: string[] = []; ; ) {
       const held = [...inputs]
         .filter((path) => path.startsWith(CACHE_HELD))
         .map((path) => path.slice(CACHE_HELD.length));
-      const next = reached.resident.filter((path) => held.some((start) => path.startsWith(start)));
+      const next = reached.resident.filter(
+        (path) => !suites.has(path) && held.some((start) => path.startsWith(start)),
+      );
       if (next.length === under.length) {
         break;
       }
@@ -732,7 +734,7 @@ export class SuiteInputs {
       }
     }
     if (rests.length === 0) {
-      return [null];
+      return this.memberTargets(caller, receiver);
     }
     return rests.flatMap((rest) => {
       const type =

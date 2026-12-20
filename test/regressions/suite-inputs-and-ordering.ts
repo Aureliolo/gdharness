@@ -451,18 +451,23 @@ export function testAProjectScriptsOwnMethodIsNotAFileRead(): void {
       'loose_chain.gd':
         'class_name LooseChain\nextends Node\n' +
         func('func through_loose(main: Shell, name: String) -> void:', 'main.loose.open(name)'),
+      'helper.gd': `class_name Helper\nextends RefCounted\n${func('func open(shown: String) -> void:', 'pass')}`,
+      'bare_helper.gd': 'class_name BareHelper\nextends RefCounted\n',
+      'base.gd': 'class_name Base\nextends Node\n\nvar helper: Helper = null\nvar bare: BareHelper = null\n',
+      'sub.gd': `class_name Sub\nextends Base\n${func('func use(name: String) -> void:', 'helper.open(name)')}`,
+      'bare_sub.gd': `class_name BareSub\nextends Base\n${func('func use(name: String) -> void:', 'bare.open(name)')}`,
       'mine.gd': 'class_name Mine\nextends ConfigFile\n',
       'inherited.gd':
         'class_name Inherited\nextends Node\n' +
         func('func read_mine(path: String) -> void:', 'var mine: Mine = Mine.new()', 'mine.load(path)'),
-      'tests/own_test.gd': `extends GdUnitTestSuite${func('func test_own() -> void:', 'Typed.new()', 'Parameter.new()', 'Looped.new()', 'Chained.new()', 'Lambda.new()')}`,
+      'tests/own_test.gd': `extends GdUnitTestSuite${func('func test_own() -> void:', 'Typed.new()', 'Parameter.new()', 'Looped.new()', 'Chained.new()', 'Lambda.new()', 'Sub.new()')}`,
       'tests/engine_test.gd': `extends GdUnitTestSuite${func('func test_engine() -> void:', 'Engine.new()')}`,
-      'tests/member_test.gd': `extends GdUnitTestSuite${func('func test_member() -> void:', 'BareChain.new()', 'LooseChain.new()')}`,
+      'tests/member_test.gd': `extends GdUnitTestSuite${func('func test_member() -> void:', 'BareChain.new()', 'LooseChain.new()', 'BareSub.new()')}`,
       'tests/valued_test.gd': `extends GdUnitTestSuite${func('func test_valued() -> void:', 'Valued.new()')}`,
       'tests/inherited_test.gd': `extends GdUnitTestSuite${func('func test_inherited() -> void:', 'Inherited.new()')}`,
     });
     const inputs = new SuiteInputs(new ProjectScripts(project), ['1']);
-    for (const script of ['typed', 'parameter', 'looped', 'chained', 'lambda']) {
+    for (const script of ['typed', 'parameter', 'looped', 'chained', 'lambda', 'sub']) {
       assert.ok(
         !inputs.inputsOf([`res://${script}.gd`]).includes(EVERY_FILE),
         `${script}.gd calls a method its own class declares, which reads no file`,
@@ -483,6 +488,7 @@ export function testAProjectScriptsOwnMethodIsNotAFileRead(): void {
       ]),
       [
         { path: 'res://bare_chain.gd', suites: 1, line: 6, argument: 'name' },
+        { path: 'res://bare_sub.gd', suites: 1, line: 6, argument: 'name' },
         { path: 'res://engine.gd', suites: 1, line: 7, argument: 'path' },
         { path: 'res://inherited.gd', suites: 1, line: 7, argument: 'path' },
         { path: 'res://loose_chain.gd', suites: 1, line: 6, argument: 'name' },
@@ -490,7 +496,7 @@ export function testAProjectScriptsOwnMethodIsNotAFileRead(): void {
       ],
       'an engine receiver, a value type and a project class that only inherits the method keep the read',
     );
-    for (const script of ['engine', 'inherited', 'valued', 'bare_chain', 'loose_chain']) {
+    for (const script of ['engine', 'inherited', 'valued', 'bare_chain', 'loose_chain', 'bare_sub']) {
       assert.ok(inputs.inputsOf([`res://${script}.gd`]).includes(EVERY_FILE));
     }
   } finally {
@@ -831,6 +837,7 @@ export function testASuitesInputsAreWhatItsEngineLoaded(): void {
     const ofB = new SuiteInputs(scripts, ['1']).inputsOfSuite(
       'res://tests/b_test.gd',
       recorded.get('res://tests/b_test.gd') ?? { autoloads: [], during: [], resident: [] },
+      new Set(),
     );
     assert.ok(ofB.includes('res://helper.gd'), `what the cache held as it began: ${ofB.join(', ')}`);
     assert.ok(ofB.includes('res://data/levels.json'), `what it loaded: ${ofB.join(', ')}`);
@@ -841,7 +848,11 @@ export function testASuitesInputsAreWhatItsEngineLoaded(): void {
     assert.ok(!ofB.includes('res://between.gd'), `nor what was loaded between them: ${ofB.join(', ')}`);
 
     const held = (suitePath: string, resident: readonly string[]): string[] =>
-      new SuiteInputs(scripts, ['1']).inputsOfSuite(suitePath, { autoloads: [], during: [], resident });
+      new SuiteInputs(scripts, ['1']).inputsOfSuite(
+        suitePath,
+        { autoloads: [], during: [], resident },
+        new Set(),
+      );
     const ofC = held('res://tests/c_test.gd', ['res://sound/a.ogg', 'res://helper.gd']);
     assert.ok(ofC.includes('res://sound/a.ogg'), `what the cache held under the start: ${ofC.join(', ')}`);
     assert.ok(!ofC.includes('res://helper.gd'), `and nothing else it held: ${ofC.join(', ')}`);
@@ -874,6 +885,44 @@ export function testASuitesInputsAreWhatItsEngineLoaded(): void {
       Object.fromEntries(reachedBySuite(torn)),
       Object.fromEntries(recorded),
       'a torn last line',
+    );
+  } finally {
+    sweep(project);
+  }
+}
+
+export function testAComputedLoadIsNotTiedToTheOtherSuitesTheEngineHolds(): void {
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-resident-'));
+  try {
+    const read =
+      'extends Node\n\n\nfunc read(path: String) -> void:\n\tFileAccess.open(path, FileAccess.READ)\n';
+    writeTree(project, {
+      'project.godot': 'config_version=5\n',
+      'loader.gd':
+        'extends Node\n\n\nfunc get_it(prefix: String, name: String) -> void:\n\tload(prefix + name)\n',
+      'tests/a_test.gd':
+        'extends GdUnitTestSuite\n\nconst LOADER = preload("res://loader.gd")\n\nfunc test_a() -> void:\n\tpass\n',
+      'tests/b_test.gd': `extends GdUnitTestSuite\n\nfunc test_b(path: String) -> void:\n\tFileAccess.open(path, FileAccess.READ)\n`,
+      'reader.gd': read,
+    });
+    const inputsOfA = (resident: string, suites: readonly string[]): string[] =>
+      new SuiteInputs(new ProjectScripts(project), ['1']).inputsOfSuite(
+        'res://tests/a_test.gd',
+        { autoloads: [], during: [], resident: [resident] },
+        new Set(suites),
+      );
+    const suites = ['res://tests/a_test.gd', 'res://tests/b_test.gd'];
+    assert.ok(
+      !inputsOfA('res://tests/b_test.gd', suites).includes(EVERY_FILE),
+      'a suite the engine holds is not reached by a computed load',
+    );
+    assert.ok(
+      inputsOfA('res://tests/b_test.gd', []).includes(EVERY_FILE),
+      'and it was, with no suites named',
+    );
+    assert.ok(
+      inputsOfA('res://reader.gd', suites).includes(EVERY_FILE),
+      'a script that is not a suite still is',
     );
   } finally {
     sweep(project);
