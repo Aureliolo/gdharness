@@ -822,6 +822,7 @@ async function runStages(context: RunContext): Promise<number> {
       .filter((suite) => (context.declared.get(suite.path) ?? []).every((func) => suite.cases.includes(func)))
       .map((suite) => suite.path),
   );
+  const everySuite = new Set(context.scripts.suitesUnder(rootsOf(options)).map((suite) => suite.path));
   let everyShareKept = true;
   const keepShare = (engine: KeptShare): void => {
     everyShareKept =
@@ -833,7 +834,7 @@ async function runStages(context: RunContext): Promise<number> {
         suitesBegan,
         context.declared,
         inFull,
-        new Set(context.suites.map((suite) => suite.path)),
+        everySuite,
       ) && everyShareKept;
   };
   const ran = await ranEngines(context, loaded, deal, started, handed, first, say, keepShare);
