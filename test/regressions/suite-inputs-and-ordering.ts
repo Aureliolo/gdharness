@@ -1540,6 +1540,42 @@ export async function testAnAddonIsHashedWithoutHoldingTheLoop(): Promise<void> 
   }
 }
 
+export async function testAnAddonReadWholeIsHashedWithoutHoldingTheLoop(): Promise<void> {
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-warm-whole-'));
+  try {
+    const files: Record<string, string> = {
+      'project.godot': 'config_version=5\n',
+      'addons/big/whole.gd': 'extends Node\n\nfunc a() -> void:\n\tDirAccess.open("res://")\n',
+    };
+    for (let index = 0; index < 40; index++) {
+      files[`addons/big/part${index}.gd`] = `extends Node\n# ${index}\n`;
+    }
+    writeTree(project, files);
+    const reached = new Map([
+      ['res://tests/a_test.gd', { autoloads: [], during: ['res://addons/big/whole.gd'], resident: [] }],
+    ]);
+    const warmed = new SuiteInputs(new ProjectScripts(project), ['1']);
+    let turns = 0;
+    const ticking = setInterval(() => {
+      turns++;
+    }, 0);
+    await warmed.warm(reached);
+    clearInterval(ticking);
+    assert.ok(turns > 0, 'the loop ran between the files of an addon read whole');
+    const cold = new SuiteInputs(new ProjectScripts(project), ['1']);
+    const inputs = cold.inputsOf(['res://addons/big/whole.gd']);
+    assert.ok(inputs.includes('tree:res://addons/big/'), 'the addon is read whole');
+    assert.equal(
+      warmed.printOf(inputs),
+      cold.printOf(inputs),
+      'a warmed whole addon hashes as a cold one does',
+    );
+    assert.equal(warmed.modifiedAfter(inputs, 0), cold.modifiedAfter(inputs, 0));
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+}
+
 export function testAnAddonScriptIsAnInputOnlyWhenItsEngineReachedIt(): void {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-addon-'));
   try {

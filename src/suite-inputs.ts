@@ -247,22 +247,37 @@ export class SuiteInputs {
 
   async warm(reached: ReadonlyMap<string, SuiteReached>): Promise<void> {
     const roots = new Set<string>();
+    const scripts = new Set<string>();
     for (const { autoloads, during, resident } of reached.values()) {
       for (const path of [...autoloads, ...during, ...resident]) {
         const root = ADDON.exec(path)?.[0];
         if (root !== undefined && !this.reads.has(root)) {
           roots.add(root);
         }
+        if (root !== undefined && isScript(path)) {
+          scripts.add(path);
+        }
       }
     }
     for (const root of roots) {
       if (!this.reads.has(root)) {
-        this.reads.set(root, await this.treeWithoutBlocking(root));
+        this.reads.set(root, await this.treeWithoutBlocking(root, true));
+      }
+    }
+    for (const script of scripts) {
+      await this.warmWholeAddons(script);
+    }
+  }
+
+  private async warmWholeAddons(script: string): Promise<void> {
+    for (const held of this.read(script).also.filter((path) => path.startsWith(TREE))) {
+      if (!this.reads.has(held)) {
+        this.reads.set(held, await this.treeWithoutBlocking(held.slice(TREE.length), false));
       }
     }
   }
 
-  private async treeWithoutBlocking(root: string): Promise<Read> {
+  private async treeWithoutBlocking(root: string, scriptsByName: boolean): Promise<Read> {
     const hash = createHash('sha256');
     let modified = 0;
     const directory = join(this.scripts.projectPath, root.slice('res://'.length));
@@ -274,7 +289,7 @@ export class SuiteInputs {
         }
       });
       for (const { under, file } of files) {
-        if (isScript(under)) {
+        if (scriptsByName && isScript(under)) {
           hash.update(`${under}\n`);
           continue;
         }
