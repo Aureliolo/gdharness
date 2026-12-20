@@ -8,6 +8,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -623,7 +624,7 @@ export function testASuitesInputsAreWhatItsEngineLoaded(): void {
       inputsOf(suite),
       [
         'res://.godot/extension_list.cfg',
-        'res://addons/gdUnit4/',
+        'res://addons/gdUnit4/src/GdUnitTestSuite.gd',
         'res://data/icon.png',
         'res://data/table.tres',
         'res://ext/native.gdextension',
@@ -632,6 +633,7 @@ export function testASuitesInputsAreWhatItsEngineLoaded(): void {
         'res://override.cfg',
         'res://project.godot',
         'res://tests/a_test.gd',
+        'tree:res://addons/gdUnit4/',
       ],
       'the class it names, what that preloads and what that names, its addon whole, the project, its overrides, its extensions and their list, and nothing outside the project files',
     );
@@ -1515,11 +1517,11 @@ export async function testAnAddonIsHashedWithoutHoldingTheLoop(): Promise<void> 
       'game.gd': 'extends Node\n',
     };
     for (let index = 0; index < 40; index++) {
-      files[`addons/big/part${index}.gd`] = `extends Node\n# ${index}\n`;
+      files[`addons/big/part${index}.tres`] = `[gd_resource type="Resource" format=3]\n# ${index}\n`;
     }
     writeTree(project, files);
     const reached = new Map([
-      ['res://tests/a_test.gd', { autoloads: [], during: ['res://addons/big/part1.gd'], resident: [] }],
+      ['res://tests/a_test.gd', { autoloads: [], during: ['res://addons/big/part1.tres'], resident: [] }],
     ]);
     const warmed = new SuiteInputs(new ProjectScripts(project), ['1']);
     let turns = 0;
@@ -1533,6 +1535,49 @@ export async function testAnAddonIsHashedWithoutHoldingTheLoop(): Promise<void> 
     const inputs = ['res://addons/big/', 'res://game.gd'];
     assert.equal(warmed.printOf(inputs), cold.printOf(inputs), 'a warmed addon hashes as a cold one does');
     assert.equal(warmed.modifiedAfter(inputs, 0), cold.modifiedAfter(inputs, 0));
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+}
+
+export function testAnAddonScriptIsAnInputOnlyWhenItsEngineReachedIt(): void {
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-addon-'));
+  try {
+    writeTree(project, {
+      'project.godot': 'config_version=5\n',
+      'addons/kit/plugin.cfg': '[plugin]\nversion="1"\n',
+      'addons/kit/used.gd': 'extends Node\n',
+      'addons/kit/unused.gd': 'extends Node\n',
+      'addons/kit/computed.gd': 'extends Node\n\nfunc a() -> void:\n\tDirAccess.open("res://")\n',
+      'game.gd': 'extends Node\n',
+      'other.gd': 'extends Node\n',
+    });
+    const printOf = (reached: readonly string[]): string => {
+      const inputs = new SuiteInputs(new ProjectScripts(project), ['1']);
+      return inputs.printOf(inputs.inputsOf(reached));
+    };
+    const reached = ['res://game.gd', 'res://addons/kit/used.gd'];
+    const moves = (path: string, content: string | null, to?: string): boolean => {
+      const before = printOf(reached);
+      if (content === null) {
+        renameSync(join(project, path), join(project, to ?? path));
+      } else {
+        writeFileSync(join(project, path), content);
+      }
+      return printOf(reached) !== before;
+    };
+    assert.equal(moves('addons/kit/unused.gd', 'extends Node2D\n'), false, 'a script it never reached');
+    assert.equal(moves('addons/kit/used.gd', 'extends Node2D\n'), true, 'a script it reached');
+    assert.equal(moves('addons/kit/plugin.cfg', '[plugin]\nversion="2"\n'), true, 'the addon config');
+    assert.equal(moves('addons/kit/added.gd', 'extends Node\n'), true, 'a script added');
+    assert.equal(moves('addons/kit/unused.gd', null, 'addons/kit/renamed.gd'), true, 'a script renamed');
+    rmSync(join(project, 'addons/kit/renamed.gd'));
+    assert.equal(printOf(reached) !== printOf(['res://game.gd']), true, 'a removed script is a name change');
+    const before = printOf(['res://addons/kit/computed.gd']);
+    writeFileSync(join(project, 'other.gd'), 'extends Node2D\n');
+    assert.equal(printOf(['res://addons/kit/computed.gd']), before, 'a computed load adds no project file');
+    writeFileSync(join(project, 'addons/kit/added.gd'), 'extends Node2D\n');
+    assert.notEqual(printOf(['res://addons/kit/computed.gd']), before, 'but keeps its addon whole');
   } finally {
     rmSync(project, { recursive: true, force: true });
   }
