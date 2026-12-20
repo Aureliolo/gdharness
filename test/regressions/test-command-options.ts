@@ -877,20 +877,14 @@ export function testATestRunStartsEveryEngineWithTheEngineArgsItIsGiven(): void 
       ['res://tests/a_test.gd FAILED', 'res://tests/b_test.gd FAILED'],
       changed.said,
     );
-    const changedPlain = test('--changed-only');
-    assert.equal(changedPlain.status, 0, changedPlain.said);
-    assert.match(
-      changedPlain.said,
-      /^Passed: 2 cases in 2 suites/m,
-      'run again, the flagged failure kept no pass',
-    );
     const unchanged = test('--changed-only');
+    assert.equal(unchanged.status, 0, unchanged.said);
     assert.match(
       unchanged.said,
       /passed on everything (?:its|their) engines? loaded as it stands now/,
-      unchanged.said,
+      `a failure under other engine args keeps the plain run's pass: ${unchanged.said}`,
     );
-    const flagged = test(...faster);
+    const flagged = test('--changed-only', ...faster);
     assert.equal(flagged.status, 1, flagged.said);
     assert.deepEqual(
       verdicts(),

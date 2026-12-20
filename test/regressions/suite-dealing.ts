@@ -18,7 +18,17 @@ import {
 } from '../../src/server/test-run.js';
 import type { HandedSuite, RowShare } from '../../src/suite-judge.js';
 import { judgeEngine, rowsAcross, uncollectedSaid, versionFault } from '../../src/suite-judge.js';
-import { keptJson, leftOf, parseKept, shareRan, withoutShare, withShare } from '../../src/suite-kept.js';
+import {
+  holdsNow,
+  KEPT_PASSES,
+  type KeptEntry,
+  keptJson,
+  leftOf,
+  parseKept,
+  shareRan,
+  withoutShare,
+  withShare,
+} from '../../src/suite-kept.js';
 import type { DeclaredSuite, EnginePlan, Unit } from '../../src/suite-plan.js';
 import {
   dealt,
@@ -1814,11 +1824,12 @@ export function testPassedSharesOfADealtSuiteAreKeptAndOnlyTheRestIsDealt(): voi
   const front = shareRan(handedRows({ only: [0, 1] }), printedRows([0, 1]), passed);
   assert.deepEqual(front.rows, { test_c: { rows: [0, 1], rest: false } }, 'the rows an engine printed');
   const kept = withShare(withShare(undefined, whole, suite.cases, printOf), front, suite.cases, printOf);
-  assert.equal(kept.whole, undefined, 'two shares of three keep the suite whole no more');
+  assert.deepEqual(kept.passes, [], 'two shares of three keep the suite whole no more');
   assert.equal(kept.shares.length, 2);
 
   assert.deepEqual(parseKept({ [path]: keptJson(kept) })[path], kept);
-  assert.deepEqual(parseKept({ [path]: passed })[path], { whole: passed, shares: [] }, 'an old whole entry');
+  assert.deepEqual(parseKept({ [path]: { passes: [passed] } })[path], { passes: [passed], shares: [] });
+  assert.equal(parseKept({ [path]: passed })[path], undefined, 'an old whole entry is dropped');
 
   const left = leftOf(suite, kept.shares);
   assert.deepEqual(
@@ -1856,12 +1867,12 @@ export function testPassedSharesOfADealtSuiteAreKeptAndOnlyTheRestIsDealt(): voi
   );
 
   assert.deepEqual(
-    withoutShare(kept, handedRows({ besides: [0, 1] })),
-    { shares: kept.shares },
-    'a failed share takes no kept row with it, and the whole keeping goes',
+    withoutShare(kept, handedRows({ besides: [0, 1] }), () => false),
+    { passes: [], shares: kept.shares },
+    'a failed share takes no kept row with it',
   );
   assert.deepEqual(
-    withoutShare(kept, handedRows({ only: [1] }))?.shares.map((share) => share.rows),
+    withoutShare(kept, handedRows({ only: [1] }), () => false)?.shares.map((share) => share.rows),
     [undefined, { test_c: { rows: [0], rest: false } }],
     'and a row it was dealt is run again',
   );
@@ -1873,14 +1884,14 @@ export function testPassedSharesOfADealtSuiteAreKeptAndOnlyTheRestIsDealt(): voi
     'the rows printed, not the besides list',
   );
   const everything = withShare(kept, rest, suite.cases, printOf);
-  assert.deepEqual(everything, { whole: passed, shares: [] });
+  assert.deepEqual(everything, { passes: [passed], shares: [] });
   const gapped = withShare(
     kept,
     shareRan(handedRows({ besides: [0, 1] }), printedRows([3, 4]), passed),
     suite.cases,
     printOf,
   );
-  assert.equal(gapped.whole, undefined, 'a row nobody ran leaves a gap, so the case is not kept');
+  assert.deepEqual(gapped.passes, [], 'a row nobody ran leaves a gap, so the case is not kept');
 
   const tail = shareRan(handedRows({ besides: [0, 1, 2] }), printedRows([3, 4]), passed);
   const before = withShare(withShare(undefined, whole, suite.cases, printOf), tail, suite.cases, printOf);
@@ -1892,6 +1903,45 @@ export function testPassedSharesOfADealtSuiteAreKeptAndOnlyTheRestIsDealt(): voi
 
   const stale = withShare(kept, rest, suite.cases, (inputs) => `new ${inputs.join('|')}`);
   assert.deepEqual(stale.shares, [rest], 'the older shares are forgotten and only the one just run is kept');
+}
+
+export function testSeveralTreesKeepTheirPassesOfOneSuite(): void {
+  const path = 'res://tests/trees_test.gd';
+  const cases = ['test_a'];
+  const printOfTree =
+    (tree: string) =>
+    (inputs: readonly string[]): string =>
+      `${tree}:${inputs.join('|')}`;
+  const passOn = (entry: KeptEntry | undefined, tree: string): KeptEntry => {
+    const printOf = printOfTree(tree);
+    const share = shareRan({ path, cases }, [{ func: 'test_a', row: null }], {
+      print: printOf(['res://x.gd']),
+      inputs: ['res://x.gd'],
+    });
+    return withShare(entry, share, cases, printOf);
+  };
+  const skips = (entry: KeptEntry | undefined, tree: string): boolean =>
+    (entry?.passes ?? []).some((one) => holdsNow(one, printOfTree(tree)));
+
+  const both = passOn(passOn(undefined, 'a'), 'b');
+  assert.equal(both.passes.length, 2);
+  assert.ok(skips(both, 'a'), 'back on the first tree, nothing is dealt');
+  assert.ok(skips(both, 'b'));
+  assert.deepEqual(
+    passOn(both, 'a').passes.map((one) => one.print),
+    ['a:res://x.gd', 'b:res://x.gd'],
+    'a print already held moves to the front with no copy',
+  );
+
+  const many = ['b', 'c', 'd', 'e'].reduce(passOn, passOn(undefined, 'a'));
+  assert.equal(many.passes.length, KEPT_PASSES);
+  assert.ok(!skips(many, 'a'), 'the oldest pass is pushed out');
+  assert.ok(skips(many, 'e'));
+  assert.deepEqual(parseKept({ [path]: keptJson(many) })[path], many);
+
+  const failed = withoutShare(both, undefined, (one) => holdsNow(one, printOfTree('b')));
+  assert.ok(skips(failed, 'a'), 'a failure on the second tree keeps the first tree passed');
+  assert.ok(!skips(failed, 'b'));
 }
 
 export function testRowsKeptByAnEarlierRunAreNotFaultedAsMissing(): void {
