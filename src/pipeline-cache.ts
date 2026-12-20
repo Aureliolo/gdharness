@@ -428,13 +428,10 @@ function settled(kept: string, building: string, made: Kept, run: Run): boolean 
 
 const LOCK_WAIT_MS = 10_000;
 
-let ownStarted: Promise<number> | undefined;
-
 const LOCK_LOOK_MS = 20;
 
 async function underLock<T>(lock: string, swap: () => T): Promise<T | null> {
-  ownStarted ??= ownStart();
-  const holder = JSON.stringify({ pid: process.pid, started: await ownStarted });
+  const holder = JSON.stringify({ pid: process.pid, started: await ownStart() });
   const starts = new Map<number, number | undefined>();
   const deadline = Date.now() + LOCK_WAIT_MS;
   while (!(await tryTake(lock, holder, starts))) {

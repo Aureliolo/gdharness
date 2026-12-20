@@ -107,7 +107,7 @@ async function gone(lock: string, starts: Map<number, number | undefined>): Prom
   }
   const pid = holderOf(content)?.pid;
   if (pid !== undefined && !starts.has(pid) && alive(pid)) {
-    starts.set(pid, (await startTimesOf([pid])).get(pid));
+    starts.set(pid, pid === process.pid ? await ownStart() : (await startTimesOf([pid])).get(pid));
   }
   return lockIsFree(content, writtenAt, Date.now(), alive, (asked) => starts.get(asked));
 }
