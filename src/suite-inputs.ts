@@ -43,6 +43,7 @@ const CLASS_CONSTANT = /^([A-Za-z_]\w*)\.([A-Za-z_]\w*)$/;
 const JOINED_ARGUMENT =
   /^(?:"([^"]*)"|'([^']*)'|([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?))\s*(?:([+%])|\.path_join\()/;
 const WRITE_ONLY = /^FileAccess\.WRITE$/;
+const isScript = (under: string): boolean => under.endsWith('.gd');
 const ADDON = /^res:\/\/addons\/[^/]+\//;
 const TEXT_RESOURCE = /\.(?:tscn|tres|gdextension|gdshader|gdshaderinc|import|res|scn)$/;
 const BINARY_RESOURCE = /\.(?:res|scn)$/;
@@ -215,8 +216,8 @@ export class SuiteInputs {
           ? this.everyName()
           : path.startsWith(TREE)
             ? this.tree(path.slice(TREE.length))
-            : ADDON.test(path)
-              ? this.tree(path)
+            : ADDON.exec(path)?.[0] === path
+              ? this.tree(path, isScript)
               : this.readAnew(path);
     this.reads.set(path, read);
     return read;
@@ -273,15 +274,11 @@ export class SuiteInputs {
         }
       });
       for (const { under, file } of files) {
-        let content: { bytes: Buffer; modified: number } | null;
-        try {
-          content = await contentWaitedOn(file);
-        } catch (error) {
-          if (!cannotOpen(error)) {
-            throw error;
-          }
-          content = { bytes: Buffer.from(UNOPENED), modified: Date.now() };
+        if (isScript(under)) {
+          hash.update(`${under}\n`);
+          continue;
         }
+        const content = await waitedOn(file);
         if (content !== null) {
           hash.update(`${under}\n`).update(content.bytes);
           modified = Math.max(modified, content.modified);
@@ -291,15 +288,19 @@ export class SuiteInputs {
     return { digest: hash.digest('hex'), follows: [], also: [], modified };
   }
 
-  private tree(root: string): Read {
+  private tree(root: string, unread?: (under: string) => boolean): Read {
     const hash = createHash('sha256');
     let modified = 0;
     const directory = join(this.scripts.projectPath, root.slice('res://'.length));
     if (existsSync(directory)) {
-      walkSeen(directory, (under, bytes, at) => {
-        hash.update(`${under}\n`).update(bytes);
-        modified = Math.max(modified, at);
-      });
+      walkSeen(
+        directory,
+        (under, bytes, at) => {
+          hash.update(`${under}\n`).update(bytes);
+          modified = Math.max(modified, at);
+        },
+        unread,
+      );
     }
     return { digest: hash.digest('hex'), follows: [], also: [], modified };
   }
@@ -341,7 +342,8 @@ export class SuiteInputs {
     const also = [`${path}.import`, `${path}.uid`].filter((beside) =>
       existsSync(join(this.scripts.projectPath, beside.slice('res://'.length))),
     );
-    const reached = this.reachedFrom(path, bytes);
+    const addon = ADDON.exec(path)?.[0];
+    const reached = addon === undefined ? this.reachedFrom(path, bytes) : { follows: [], also: [addon] };
     return {
       digest,
       follows: reached.follows
@@ -1044,7 +1046,11 @@ function inputPath(path: string): string | null {
   if (!path.startsWith('res://') || path.startsWith('res://.godot/') || path === '') {
     return null;
   }
-  return ADDON.exec(path)?.[0] ?? path.replace(/\/+$/, '');
+  const addon = ADDON.exec(path)?.[0];
+  if (addon !== undefined && !isScript(path)) {
+    return addon;
+  }
+  return path.replace(/\/+$/, '');
 }
 
 function argumentsAt(text: string, at: number): string[] {
@@ -1146,9 +1152,17 @@ function joinedString(expression: string, named: (name: string) => string | unde
   return undefined;
 }
 
-export function walkSeen(root: string, seen: (under: string, bytes: Buffer, modified: number) => void): void {
+export function walkSeen(
+  root: string,
+  seen: (under: string, bytes: Buffer, modified: number) => void,
+  unread?: (under: string) => boolean,
+): void {
   namesSeen(root, (under, file, folder) => {
     if (folder) {
+      return;
+    }
+    if (unread?.(under) === true) {
+      seen(under, Buffer.alloc(0), 0);
       return;
     }
     let content: { bytes: Buffer; modified: number } | null;
@@ -1192,6 +1206,17 @@ function walkNames(
         }
       }
     }
+  }
+}
+
+async function waitedOn(file: string): Promise<{ bytes: Buffer; modified: number } | null> {
+  try {
+    return await contentWaitedOn(file);
+  } catch (error) {
+    if (!cannotOpen(error)) {
+      throw error;
+    }
+    return { bytes: Buffer.from(UNOPENED), modified: Date.now() };
   }
 }
 
