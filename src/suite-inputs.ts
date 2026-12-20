@@ -4,7 +4,7 @@ import { dirname, join, posix } from 'node:path';
 import { classesNamedIn } from './class-cache.js';
 import { regionsOf } from './gdscript-source.js';
 import { isLibraryCopy } from './library-copies.js';
-import { bytesOf, cannotOpen, contentOf, entriesOf, statOf } from './listed-reads.js';
+import { bytesOf, cannotOpen, contentOf, contentWaitedOn, entriesOf, statOf } from './listed-reads.js';
 import { isGodotProject } from './paths.js';
 import { projectFiles } from './project-scan.js';
 import { isRecord } from './records.js';
@@ -241,6 +241,53 @@ export class SuiteInputs {
         modified = Math.max(modified, statOf(file)?.mtimeMs ?? 0);
       }
     });
+    return { digest: hash.digest('hex'), follows: [], also: [], modified };
+  }
+
+  async warm(reached: ReadonlyMap<string, SuiteReached>): Promise<void> {
+    const roots = new Set<string>();
+    for (const { autoloads, during, resident } of reached.values()) {
+      for (const path of [...autoloads, ...during, ...resident]) {
+        const root = ADDON.exec(path)?.[0];
+        if (root !== undefined && !this.reads.has(root)) {
+          roots.add(root);
+        }
+      }
+    }
+    for (const root of roots) {
+      if (!this.reads.has(root)) {
+        this.reads.set(root, await this.treeWithoutBlocking(root));
+      }
+    }
+  }
+
+  private async treeWithoutBlocking(root: string): Promise<Read> {
+    const hash = createHash('sha256');
+    let modified = 0;
+    const directory = join(this.scripts.projectPath, root.slice('res://'.length));
+    if (existsSync(directory)) {
+      const files: { under: string; file: string }[] = [];
+      namesSeen(directory, (under, file, folder) => {
+        if (!folder) {
+          files.push({ under, file });
+        }
+      });
+      for (const { under, file } of files) {
+        let content: { bytes: Buffer; modified: number } | null;
+        try {
+          content = await contentWaitedOn(file);
+        } catch (error) {
+          if (!cannotOpen(error)) {
+            throw error;
+          }
+          content = { bytes: Buffer.from(UNOPENED), modified: Date.now() };
+        }
+        if (content !== null) {
+          hash.update(`${under}\n`).update(content.bytes);
+          modified = Math.max(modified, content.modified);
+        }
+      }
+    }
     return { digest: hash.digest('hex'), follows: [], also: [], modified };
   }
 

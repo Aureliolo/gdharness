@@ -1506,3 +1506,34 @@ export function testAnEngineRunsItsSuitesCheapestFirstInTheGame(): void {
     rmSync(slots, { recursive: true, force: true });
   }
 }
+
+export async function testAnAddonIsHashedWithoutHoldingTheLoop(): Promise<void> {
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-warm-'));
+  try {
+    const files: Record<string, string> = {
+      'project.godot': 'config_version=5\n',
+      'game.gd': 'extends Node\n',
+    };
+    for (let index = 0; index < 40; index++) {
+      files[`addons/big/part${index}.gd`] = `extends Node\n# ${index}\n`;
+    }
+    writeTree(project, files);
+    const reached = new Map([
+      ['res://tests/a_test.gd', { autoloads: [], during: ['res://addons/big/part1.gd'], resident: [] }],
+    ]);
+    const warmed = new SuiteInputs(new ProjectScripts(project), ['1']);
+    let turns = 0;
+    const ticking = setInterval(() => {
+      turns++;
+    }, 0);
+    await warmed.warm(reached);
+    clearInterval(ticking);
+    assert.ok(turns > 0, 'the loop ran between the addon files');
+    const cold = new SuiteInputs(new ProjectScripts(project), ['1']);
+    const inputs = ['res://addons/big/', 'res://game.gd'];
+    assert.equal(warmed.printOf(inputs), cold.printOf(inputs), 'a warmed addon hashes as a cold one does');
+    assert.equal(warmed.modifiedAfter(inputs, 0), cold.modifiedAfter(inputs, 0));
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+}

@@ -8,6 +8,7 @@ import {
   type Stats,
   statSync,
 } from 'node:fs';
+import { type FileHandle, open } from 'node:fs/promises';
 import { errorCode } from './errors.js';
 
 export function entriesOf(directory: string): Dirent[] {
@@ -44,6 +45,23 @@ export function contentOf(file: string): { bytes: Buffer; modified: number } | n
     return { bytes: readFileSync(descriptor), modified: fstatSync(descriptor).mtimeMs };
   } finally {
     closeSync(descriptor);
+  }
+}
+
+export async function contentWaitedOn(file: string): Promise<{ bytes: Buffer; modified: number } | null> {
+  let handle: FileHandle;
+  try {
+    handle = await open(file, 'r');
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT') {
+      return null;
+    }
+    throw error;
+  }
+  try {
+    return { bytes: await handle.readFile(), modified: (await handle.stat()).mtimeMs };
+  } finally {
+    await handle.close();
   }
 }
 
