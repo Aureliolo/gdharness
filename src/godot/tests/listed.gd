@@ -62,10 +62,14 @@ func _initialize() -> void:
 	if GdhReached.current != null:
 		GdhReached.current.autoloaded()
 	var checked: GDScript = null
+	var compiled_first: int = 0
 	if given.has(COMPILE_FIRST):
+		var compiling: int = Time.get_ticks_usec()
 		checked = compiled_together(listed(given, COMPILE_FIRST), held_classes())
+		compiled_first = Time.get_ticks_usec() - compiling
 		print(COMPILED)
 	_runner = started(given)
+	_runner.compiled_usec += compiled_first
 	if checked != null:
 		_runner.walk_scripts.append(checked)
 	_runner.autoloads_usec = began
@@ -80,6 +84,7 @@ func _initialize() -> void:
 			var _connected: int = process_frame.connect(_add_once_answered)
 			return
 		print("%s: %s" % [GdhTreeAsk.UNASKED, refused])
+	_runner.child_usec = Time.get_ticks_usec()
 	root.add_child(_runner)
 
 
@@ -88,6 +93,7 @@ func _add_once_answered() -> void:
 		return
 	process_frame.disconnect(_add_once_answered)
 	print(_asking.outcome())
+	_runner.child_usec = Time.get_ticks_usec()
 	root.add_child(_runner)
 
 
@@ -396,6 +402,9 @@ class GdhRunner:
 	var compiled_usec: int = 0
 	var autoloads_usec: int = 0
 	var found_usec: int = 0
+	var child_usec: int = 0
+	var set_up_began_usec: int = 0
+	var set_up_ended_usec: int = 0
 	var suite_load_began: int = 0
 	var suite_began: int = 0
 	var on_share_end: Callable = Callable()
@@ -441,6 +450,11 @@ class GdhRunner:
 			options.append_array(given)
 			return options
 		return options_of(OS.get_cmdline_args(), own_path)
+
+	func init_runner() -> void:
+		set_up_began_usec = Time.get_ticks_usec()
+		await super()
+		set_up_ended_usec = Time.get_ticks_usec()
 
 	func discover_tests() -> Array[GdUnitTestCase]:
 		var finding: int = Time.get_ticks_usec()
@@ -517,7 +531,8 @@ class GdhRunner:
 						(
 							(
 								"%s started %d ms, compiled together %d ms, autoloads up %d ms, "
-								+ "tests found %d ms"
+								+ "tests found %d ms, runner made %d ms, first frame %d ms, "
+								+ "runner set up %d ms, session began %d ms"
 							)
 							% [
 								TIMING,
@@ -525,6 +540,10 @@ class GdhRunner:
 								milliseconds(compiled_usec),
 								milliseconds(autoloads_usec),
 								milliseconds(found_usec),
+								milliseconds(child_usec - autoloads_usec - compiled_usec),
+								milliseconds(set_up_began_usec - child_usec),
+								milliseconds(set_up_ended_usec - set_up_began_usec - found_usec),
+								milliseconds(now - set_up_ended_usec),
 							]
 						)
 					)

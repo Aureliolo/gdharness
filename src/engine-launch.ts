@@ -220,6 +220,7 @@ export interface EngineLaunch {
   readonly memoryBudgetBytes?: number | null;
   readonly lane?: number;
   readonly windowed?: boolean;
+  readonly spawned?: (seedMs: number) => void;
 }
 
 export function heldToCores(
@@ -258,12 +259,14 @@ export async function watchedEngine(
   suiteFinished?: () => void,
 ): Promise<EngineEnd> {
   const user = join(directory, 'user');
+  const seedBegan = performance.now();
   const seeded = await seedPipelineCache(user, launch.projectPath, launch.godotPath);
+  const seedMs = Math.round(performance.now() - seedBegan);
   try {
     return await startedUntilItRuns(
       () =>
         engineWatchedOnce(
-          launch,
+          { ...launch, seedMs },
           lock,
           args,
           directory,
@@ -283,7 +286,7 @@ export async function watchedEngine(
 }
 
 async function engineWatchedOnce(
-  launch: EngineLaunch,
+  launch: EngineLaunch & { readonly seedMs?: number },
   lock: string,
   args: readonly string[],
   directory: string,
@@ -301,6 +304,7 @@ async function engineWatchedOnce(
   if (started.kind === 'refused') {
     return started.end;
   }
+  launch.spawned?.(launch.seedMs ?? 0);
   if (process.platform !== 'win32' && started.child.pid !== undefined) {
     writeLaneFile(directory, lane, started.child.pid);
   }

@@ -671,6 +671,7 @@ export async function runTestCommand(options: TestOptions, godotPath: string): P
     throw new EngineUsageError(`${unusable.reason}. Install gdUnit4 6.0 or later under addons/gdUnit4.`);
   }
   const startedAt = Date.now();
+  const began = uptimeMs();
   void ownStart();
   const scripts = new ProjectScripts(options.projectPath);
   const home = homeOf(options.projectPath);
@@ -679,9 +680,12 @@ export async function runTestCommand(options: TestOptions, godotPath: string): P
   const uncollected = uncollectedSaid(scripts.uncollectedUnder(searchedRoots(options)));
   const wholeSuites = suites.map((suite) => scripts.suite(suite.path) ?? suite);
   const declared: CasesBySuite = new Map(wholeSuites.map((suite) => [suite.path, suite.cases]));
+  const found = uptimeMs();
   const { launch, interrupted } = openedRun(options, godotPath, scripts, state, startedAt);
+  const opened = uptimeMs();
   try {
     return await runStages({
+      marks: { began, found, opened },
       options,
       godotPath,
       startedAt,
@@ -702,7 +706,20 @@ export async function runTestCommand(options: TestOptions, godotPath: string): P
   }
 }
 
+function uptimeMs(): number {
+  return Math.round(process.uptime() * 1000);
+}
+
+export function planningSaid(marks: ReadonlyArray<readonly [string, number]>): string {
+  return `gdharness timing: ${marks.map(([name, at]) => `${name} ${String(at)} ms`).join(', ')}`;
+}
+
+export function spawnedSaid(index: number, at: number, waited: number, seeded: number): string {
+  return `gdharness timing: engine ${String(index)} spawned at ${String(at)} ms, slot wait ${String(waited)} ms, pipeline cache seed ${String(seeded)} ms`;
+}
+
 interface RunContext {
+  readonly marks: { readonly began: number; readonly found: number; readonly opened: number };
   readonly options: TestOptions;
   readonly godotPath: string;
   readonly startedAt: number;
@@ -778,6 +795,7 @@ async function runStages(context: RunContext): Promise<number> {
   if (importing.exit !== null) {
     return importing.exit;
   }
+  const importChecked = uptimeMs();
   const suitesBegan = importing.imported ? Date.now() : startedAt;
   const loaded = importing.imported ? new ProjectScripts(options.projectPath) : context.scripts;
   const always = [
@@ -794,7 +812,19 @@ async function runStages(context: RunContext): Promise<number> {
   if (options.changedOnly && suites.length === 0) {
     return await nothingChanged(context, compileKept);
   }
+  const judged = uptimeMs();
   const deal = dealtRun(context, suites);
+  const dealtAt = uptimeMs();
+  console.log(
+    planningSaid([
+      ['command began', context.marks.began],
+      ['suites found', context.marks.found],
+      ['run opened', context.marks.opened],
+      ['import checked', importChecked],
+      ...(options.changedOnly ? [['changes judged', judged] as const] : []),
+      ['dealt', dealtAt],
+    ]),
+  );
   const dealing: string[] = [];
   const say = (line: string): void => {
     dealing.push(line);
@@ -2111,6 +2141,7 @@ async function runEngine(
   const args = engineArguments(launch, plan, directory, files, sharesIn, check?.argumentsIn(directory));
   const log = join(directory, reuse === undefined ? 'engine.log' : 'process.log');
   const lock = slot ?? (await launch.slots.take());
+  const waited = launch.slots.waitedFor(lock);
   const reports = join(directory, 'reports');
   const running = {
     share: {
@@ -2130,7 +2161,14 @@ async function runEngine(
   let end: EngineEnd;
   try {
     end = await watchedEngine(
-      { ...launch, lane: plan.lane, ...(plan.windowed ? { windowed: true } : {}) },
+      {
+        ...launch,
+        lane: plan.lane,
+        ...(plan.windowed ? { windowed: true } : {}),
+        spawned: (seeded) => {
+          console.log(spawnedSaid(index, uptimeMs(), waited, seeded));
+        },
+      },
       lock,
       args,
       directory,
@@ -2662,7 +2700,7 @@ export function startsSaid(starts: readonly EngineStart[], checked = false): str
   const seconds = (all: readonly number[]): string => all.map((one) => `${one.toFixed(1)} s`).join(', ');
   const one = starts.length === 1;
   const of = (pick: (start: EngineStart) => number): string => seconds(starts.map(pick));
-  return `Before ${one ? 'its' : 'their'} first suite the ${one ? 'engine' : 'engines'} spent ${of((start) => start.seconds)} starting: ${of((start) => start.autoloadsSeconds)} until ${one ? 'its' : 'their'} autoloads were up, ${of((start) => start.compiledSeconds)} compiling the suites together and ${of((start) => start.foundSeconds)} finding the tests.${checked ? ' The first engine also compiled every script of the run for the compile check, which its figures include.' : ''}`;
+  return `Before ${one ? 'its' : 'their'} first suite the ${one ? 'engine' : 'engines'} spent ${of((start) => start.seconds)} starting: ${of((start) => start.autoloadsSeconds)} until ${one ? 'its' : 'their'} autoloads were up, ${of((start) => start.compiledSeconds)} compiling the suites together, ${of((start) => start.foundSeconds)} finding the tests, ${of((start) => start.madeSeconds)} making the runner, ${of((start) => start.firstFrameSeconds)} until ${one ? 'its' : 'their'} first frame, ${of((start) => start.setUpSeconds)} setting the runner up and ${of((start) => start.beganSeconds)} beginning the session.${checked ? ' The first engine also compiled every script of the run for the compile check, which its figures include.' : ''}`;
 }
 
 function writeEarlyResult(

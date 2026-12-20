@@ -19,12 +19,13 @@ import { spawnHidden, spawnSyncHidden } from '../../src/spawn.js';
 import { COMPILED_SAID, failedOnPushErrors, funcOf, judgeEngine, secondsOf } from '../../src/suite-judge.js';
 import type { SuiteTimes } from '../../src/suite-plan.js';
 import { gdUnitFailsOnPushErrors } from '../../src/suite-plan.js';
-import { silenceWhile, startsSaid } from '../../src/suite-run.js';
+import { planningSaid, silenceWhile, spawnedSaid, startsSaid } from '../../src/suite-run.js';
 import { asArray, asString, get, text } from '../support/json.js';
 import { cannedRun, caseLine, readRun, S_TEST } from '../support/regression/console-reports.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
 import { resolveGodotPath } from '../support/regression/scene-projects.js';
 import { writeTree } from '../support/regression/scene-trees.js';
+import { memoryEngine, memoryProject } from '../support/regression/stand-in-engines.js';
 import { withStdioServer } from '../support/regression/stdio-server.js';
 import { sweep } from '../support/sweep.js';
 
@@ -663,7 +664,7 @@ export function testAnEngineRunsStartAndSetUpAreReadApart(): void {
   const printed = readRun(
     [
       'Godot Engine v4.7.2.stable.official - https://godotengine.org',
-      'gdharness timing: started 2310 ms, compiled together 450 ms, autoloads up 1020 ms, tests found 610 ms',
+      'gdharness timing: started 2310 ms, compiled together 450 ms, autoloads up 1020 ms, tests found 610 ms, runner made 70 ms, first frame 90 ms, runner set up 40 ms, session began 30 ms',
       `Run Test Suite: ${S_TEST}`,
       `gdharness timing: ${S_TEST} loaded 120 ms, before 340 ms`,
       caseLine(S_TEST, 'test_a', 'STARTED'),
@@ -675,7 +676,16 @@ export function testAnEngineRunsStartAndSetUpAreReadApart(): void {
   );
   assert.deepEqual(
     printed.started,
-    { seconds: 2.31, compiledSeconds: 0.45, autoloadsSeconds: 1.02, foundSeconds: 0.61 },
+    {
+      seconds: 2.31,
+      compiledSeconds: 0.45,
+      autoloadsSeconds: 1.02,
+      foundSeconds: 0.61,
+      madeSeconds: 0.07,
+      firstFrameSeconds: 0.09,
+      setUpSeconds: 0.04,
+      beganSeconds: 0.03,
+    },
     'the engine start',
   );
   assert.deepEqual(
@@ -693,17 +703,92 @@ export function testAnEngineRunsStartAndSetUpAreReadApart(): void {
   );
   assert.deepEqual(printed.errors, [], 'a timing line is no error');
   assert.equal(readRun(cannedRun([])).started, null, 'a run that printed no start has none');
+  const first = {
+    seconds: 2.31,
+    compiledSeconds: 0.45,
+    autoloadsSeconds: 1.02,
+    foundSeconds: 0.61,
+    madeSeconds: 0.07,
+    firstFrameSeconds: 0.09,
+    setUpSeconds: 0.04,
+    beganSeconds: 0.03,
+  };
+  const second = {
+    seconds: 3.04,
+    compiledSeconds: 1.2,
+    autoloadsSeconds: 0.9,
+    foundSeconds: 0.3,
+    madeSeconds: 0.2,
+    firstFrameSeconds: 0.24,
+    setUpSeconds: 0.12,
+    beganSeconds: 0.08,
+  };
   assert.equal(
-    startsSaid([{ seconds: 2.31, compiledSeconds: 0.45, autoloadsSeconds: 1.02, foundSeconds: 0.61 }]),
-    'Before its first suite the engine spent 2.3 s starting: 1.0 s until its autoloads were up, 0.5 s compiling the suites together and 0.6 s finding the tests.',
+    startsSaid([first]),
+    'Before its first suite the engine spent 2.3 s starting: 1.0 s until its autoloads were up, 0.5 s compiling the suites together, 0.6 s finding the tests, 0.1 s making the runner, 0.1 s until its first frame, 0.0 s setting the runner up and 0.0 s beginning the session.',
   );
   assert.equal(
-    startsSaid([
-      { seconds: 2.31, compiledSeconds: 0.45, autoloadsSeconds: 1.02, foundSeconds: 0.61 },
-      { seconds: 3.04, compiledSeconds: 1.2, autoloadsSeconds: 0.9, foundSeconds: 0.3 },
+    startsSaid([first, second]),
+    'Before their first suite the engines spent 2.3 s, 3.0 s starting: 1.0 s, 0.9 s until their autoloads were up, 0.5 s, 1.2 s compiling the suites together, 0.6 s, 0.3 s finding the tests, 0.1 s, 0.2 s making the runner, 0.1 s, 0.2 s until their first frame, 0.0 s, 0.1 s setting the runner up and 0.0 s, 0.1 s beginning the session.',
+  );
+  const parts = (start: typeof first): number =>
+    start.autoloadsSeconds +
+    start.compiledSeconds +
+    start.foundSeconds +
+    start.madeSeconds +
+    start.firstFrameSeconds +
+    start.setUpSeconds +
+    start.beganSeconds;
+  assert.deepEqual(
+    [parts(first), parts(second)].map((sum) => Math.round(sum * 100)),
+    [231, 304],
+  );
+}
+
+export function testTheRunnersOwnTimesAreSaidInOrder(): void {
+  assert.equal(
+    planningSaid([
+      ['command began', 90],
+      ['suites found', 410],
+      ['dealt', 460],
     ]),
-    'Before their first suite the engines spent 2.3 s, 3.0 s starting: 1.0 s, 0.9 s until their autoloads were up, 0.5 s, 1.2 s compiling the suites together and 0.6 s, 0.3 s finding the tests.',
+    'gdharness timing: command began 90 ms, suites found 410 ms, dealt 460 ms',
   );
+  assert.equal(
+    spawnedSaid(2, 1380, 15, 35),
+    'gdharness timing: engine 2 spawned at 1380 ms, slot wait 15 ms, pipeline cache seed 35 ms',
+  );
+  const project = memoryProject();
+  const slots = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-start-times-slots-'));
+  try {
+    const ran = spawnSyncHidden(process.execPath, ['build/cli.js', 'test', project, '--slots', slots], {
+      encoding: 'utf8',
+      env: { ...process.env, GODOT_PATH: memoryEngine(), GDH_STAY_MS: '0' },
+      timeout: ENGINE_CALL_TIMEOUT_MS,
+    });
+    const said = `${ran.stdout}${ran.stderr}`;
+    const lines = said.split(/\r?\n/).filter((line) => line.startsWith('gdharness timing:'));
+    const planning =
+      /^gdharness timing: command began (\d+) ms, suites found (\d+) ms, run opened (\d+) ms, import checked (\d+) ms, dealt (\d+) ms$/.exec(
+        lines[0] ?? '',
+      );
+    assert.ok(planning !== null, said);
+    const planned = planning.slice(1).map(Number);
+    assert.deepEqual(
+      planned,
+      planned.toSorted((a, b) => a - b),
+      'the planning stages are in order',
+    );
+    const spawned =
+      /^gdharness timing: engine 0 spawned at (\d+) ms, slot wait (\d+) ms, pipeline cache seed (\d+) ms$/.exec(
+        lines[1] ?? '',
+      );
+    assert.ok(spawned !== null, said);
+    assert.ok(Number(spawned[1]) >= (planned.at(-1) ?? 0), 'the engine spawns after the deal');
+    assert.equal(lines.length, 2, said);
+  } finally {
+    sweep(project, slots);
+  }
 }
 
 export function testAnEngineRunIsReadCaseByCase(): void {
