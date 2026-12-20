@@ -39,6 +39,7 @@ import type { EngineRun } from './engine-run.js';
 import { SHARES_IN, type ShareEnded, type ShareNext, shareText, splitAtLine } from './engine-shares.js';
 import { EngineSlots, machineSlots } from './engine-slots.js';
 import { EngineUsageError } from './errors.js';
+import { ownStart } from './file-lock.js';
 import { CONTROL_SEQUENCE, GameLog } from './game-log.js';
 import { type ImportOutcome, runImport } from './headless.js';
 import { staleImports } from './import-freshness.js';
@@ -670,6 +671,7 @@ export async function runTestCommand(options: TestOptions, godotPath: string): P
     throw new EngineUsageError(`${unusable.reason}. Install gdUnit4 6.0 or later under addons/gdUnit4.`);
   }
   const startedAt = Date.now();
+  void ownStart();
   const scripts = new ProjectScripts(options.projectPath);
   const home = homeOf(options.projectPath);
   const state = join(home, '.godot', 'gdharness');

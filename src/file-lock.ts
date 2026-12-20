@@ -43,9 +43,18 @@ export function lockIsFree(
   return started !== undefined && Math.abs(started - holder.started) > START_TOLERANCE_MS;
 }
 
-export async function ownStart(): Promise<number> {
-  const said = (await startTimesOf([process.pid])).get(process.pid);
-  return said ?? Math.round(Date.now() - process.uptime() * 1000);
+let ownStarted: Promise<number> | undefined;
+
+export function ownStart(): Promise<number> {
+  ownStarted ??= startTimesOf([process.pid]).then(
+    (said) => said.get(process.pid) ?? startFromUptime(),
+    () => startFromUptime(),
+  );
+  return ownStarted;
+}
+
+function startFromUptime(): number {
+  return Math.round(Date.now() - process.uptime() * 1000);
 }
 
 export async function takenOverUnderSteal(
