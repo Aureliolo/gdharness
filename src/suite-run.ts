@@ -76,12 +76,14 @@ import {
   withFinishedSuites,
 } from './suite-judge.js';
 import {
+  holdsNow,
   type KeptEntry,
   keptInputs,
   keptJson,
   leftOf,
   parseKept,
   shareRan,
+  withoutFailedTree,
   withoutShare,
   withShare,
 } from './suite-kept.js';
@@ -846,8 +848,13 @@ async function runStages(context: RunContext): Promise<number> {
     keptRows,
   );
   const passKept =
-    settlePassed(context.passedFile, options.projectPath, new Set(across.map((fault) => fault.suite)), ran) &&
-    everyShareKept;
+    settlePassed(
+      context.passedFile,
+      options.projectPath,
+      new Set(across.map((fault) => fault.suite)),
+      ran,
+      recording,
+    ) && everyShareKept;
   return report(
     ran,
     await compiling,
@@ -901,9 +908,9 @@ function withoutTheUnchanged(
 ): readonly DeclaredSuite[] {
   const inputs = new SuiteInputs(loaded, always);
   const passedBefore = readPassed(context.passedFile);
+  const printOf = (list: readonly string[]): string => inputs.printOf(list);
   const unchanged = context.suites.filter((suite) => {
-    const passed = passedBefore[suite.path]?.whole;
-    return passed !== undefined && inputs.printOf(passed.inputs) === passed.print;
+    return (passedBefore[suite.path]?.passes ?? []).some((one) => holdsNow(one, printOf));
   });
   const left = new Map<DeclaredSuite, DeclaredSuite | null>();
   for (const suite of context.suites) {
@@ -1263,7 +1270,13 @@ function recordShare(
     const failed = !passing.has(path) || reached.length === 0 || inputs.modifiedAfter(reached, began);
     const full = inFull.has(path);
     if (failed) {
-      setKept(passed, path, full ? withoutShare(entry, handed) : undefined);
+      setKept(
+        passed,
+        path,
+        withoutShare(entry, full ? handed : undefined, (one) =>
+          holdsNow(one, (list) => inputs.printOf(list)),
+        ),
+      );
       continue;
     }
     if (!full) {
@@ -1283,6 +1296,7 @@ function settlePassed(
   projectPath: string,
   failedAcross: ReadonlySet<string>,
   ran: readonly EngineRan[],
+  inputs: SuiteInputs,
 ): boolean {
   const passed = readPassed(file);
   const failed = new Set(failedAcross);
@@ -1299,11 +1313,11 @@ function settlePassed(
     if (entry === undefined) {
       continue;
     }
-    if (failedAcross.has(path) || entry.shares.length === 0) {
-      delete passed[path];
-    } else {
-      passed[path] = { shares: entry.shares };
-    }
+    setKept(
+      passed,
+      path,
+      withoutFailedTree(entry, failedAcross.has(path), (list) => inputs.printOf(list)),
+    );
   }
   return writeKept(file, projectPath, passed);
 }

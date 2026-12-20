@@ -1351,7 +1351,7 @@ export function testAFailedShareOfADealtSuiteIsTheOnlyOneRunAgain(): void {
       [['test_one']],
       `the share that passed is kept and the failed one is not: ${JSON.stringify(entry)}`,
     );
-    assert.equal(entry['print'], undefined, 'the suite is not kept whole');
+    assert.equal(entry['passes'], undefined, 'the suite is not kept whole');
 
     rmSync(marker);
     writeFileSync(times, JSON.stringify({ [suite]: { seconds: 30, cases: { test_one: 15, test_two: 15 } } }));
@@ -1363,7 +1363,7 @@ export function testAFailedShareOfADealtSuiteIsTheOnlyOneRunAgain(): void {
       `only the failed share runs: ${second.said}`,
     );
     assert.deepEqual(Object.keys(kept()), [suite]);
-    assert.equal(typeof asObject(kept()[suite], 'the suite entry')['print'], 'string', 'now kept whole');
+    assert.equal(Array.isArray(asObject(kept()[suite], 'the suite entry')['passes']), true, 'now kept whole');
 
     const third = run('--changed-only');
     assert.equal(third.status, 0, third.said);

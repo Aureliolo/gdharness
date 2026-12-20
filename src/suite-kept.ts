@@ -13,8 +13,10 @@ export interface PassedShare extends PassedSuite {
   readonly rows?: Readonly<Record<string, KeptRows>>;
 }
 
+export const KEPT_PASSES = 4;
+
 export interface KeptEntry {
-  readonly whole?: PassedSuite;
+  readonly passes: readonly PassedSuite[];
   readonly shares: readonly PassedShare[];
 }
 
@@ -63,18 +65,28 @@ export function parseKept(parsed: unknown): Record<string, KeptEntry> {
     if (!isRecord(entry)) {
       continue;
     }
-    const whole = passedOf(entry);
+    const held = entry['passes'];
     const list = entry['shares'];
+    const passes = Array.isArray(held)
+      ? held.flatMap((one) => (isRecord(one) ? (passedOf(one) ?? []) : [])).slice(0, KEPT_PASSES)
+      : [];
     const shares = Array.isArray(list) ? list.flatMap(shareOf) : [];
-    if (whole !== undefined || shares.length > 0) {
-      kept[path] = { ...(whole === undefined ? {} : { whole }), shares };
+    if (passes.length > 0 || shares.length > 0) {
+      kept[path] = { passes, shares };
     }
   }
   return kept;
 }
 
 export function keptJson(entry: KeptEntry): Record<string, unknown> {
-  return { ...entry.whole, ...(entry.shares.length > 0 ? { shares: entry.shares } : {}) };
+  return {
+    ...(entry.passes.length > 0 ? { passes: entry.passes } : {}),
+    ...(entry.shares.length > 0 ? { shares: entry.shares } : {}),
+  };
+}
+
+export function holdsNow(pass: PassedSuite, printOf: (inputs: readonly string[]) => string): boolean {
+  return printOf(pass.inputs) === pass.print;
 }
 
 export function keptInputs(loaded: Iterable<string>): string[] {
@@ -231,13 +243,30 @@ export function withShare(
   const cover = coverOf(shares);
   if (declared.every((func) => complete(cover.get(func)))) {
     const inputs = keptInputs(shares.flatMap((one) => one.inputs));
-    return { whole: { print: printOf(inputs), inputs }, shares: [] };
+    const pass = { print: printOf(inputs), inputs };
+    const others = (entry?.passes ?? []).filter((one) => one.print !== pass.print);
+    return { passes: [pass, ...others].slice(0, KEPT_PASSES), shares: [] };
   }
-  return { ...(entry?.whole === undefined ? {} : { whole: entry.whole }), shares };
+  return { passes: entry?.passes ?? [], shares };
 }
 
-export function withoutShare(entry: KeptEntry | undefined, handed: HandedSuite): KeptEntry | undefined {
-  const claim = handedClaim(handed);
-  const shares = (entry?.shares ?? []).flatMap((one) => without(one, claim) ?? []);
-  return shares.length > 0 ? { shares } : undefined;
+export function withoutFailedTree(
+  entry: KeptEntry,
+  sharesFailed: boolean,
+  printOf: (inputs: readonly string[]) => string,
+): KeptEntry | undefined {
+  const passes = entry.passes.filter((one) => !holdsNow(one, printOf));
+  const shares = sharesFailed ? [] : entry.shares;
+  return passes.length > 0 || shares.length > 0 ? { passes, shares } : undefined;
+}
+
+export function withoutShare(
+  entry: KeptEntry | undefined,
+  handed: HandedSuite | undefined,
+  matches: (pass: PassedSuite) => boolean,
+): KeptEntry | undefined {
+  const claim = handed === undefined ? undefined : handedClaim(handed);
+  const shares = claim === undefined ? [] : (entry?.shares ?? []).flatMap((one) => without(one, claim) ?? []);
+  const passes = (entry?.passes ?? []).filter((one) => !matches(one));
+  return passes.length > 0 || shares.length > 0 ? { passes, shares } : undefined;
 }
