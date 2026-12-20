@@ -255,12 +255,24 @@ export async function watchedEngine(
   silenceSeconds: number,
   silenceIn?: (printed: RunPrinted) => number,
   shares?: ShareHandoff,
+  suiteFinished?: () => void,
 ): Promise<EngineEnd> {
   const user = join(directory, 'user');
   const seeded = await seedPipelineCache(user, launch.projectPath, launch.godotPath);
   try {
     return await startedUntilItRuns(
-      () => engineWatchedOnce(launch, lock, args, directory, log, silenceSeconds, silenceIn, shares),
+      () =>
+        engineWatchedOnce(
+          launch,
+          lock,
+          args,
+          directory,
+          log,
+          silenceSeconds,
+          silenceIn,
+          shares,
+          suiteFinished,
+        ),
       undefined,
       (end) =>
         end.ended === null && end.signal === null && diedAsItStarted(end.code, linesAsPrinted(readLog(log))),
@@ -279,6 +291,7 @@ async function engineWatchedOnce(
   silenceSeconds: number,
   silenceIn?: (printed: RunPrinted) => number,
   shares?: ShareHandoff,
+  suiteFinished?: () => void,
 ): Promise<EngineEnd> {
   const user = join(directory, 'user');
   const env = onTheSlot({ ...process.env, APPDATA: user, XDG_DATA_HOME: user }, lock);
@@ -339,7 +352,7 @@ async function engineWatchedOnce(
       shareNumber: 0,
       shareFrom: 0,
       shareTail: Buffer.alloc(0),
-      suites: new SuiteCuts(),
+      suites: new SuiteCuts(Number.POSITIVE_INFINITY, suiteFinished),
       deciding: null,
       failure: undefined,
       peak: undefined,

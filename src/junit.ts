@@ -883,6 +883,7 @@ interface SuiteFinished {
   readonly errors: number;
   readonly failures: number;
   readonly failed: readonly string[];
+  readonly ran: readonly { readonly name: string; readonly verdict: string }[];
 }
 
 const SUITE_COUNTS = /(?<!\d)(\d+)\s+test cases\s*\|\s*(\d+)\s+errors\s*\|\s*(\d+)\s+failures/;
@@ -904,18 +905,23 @@ export class SuitesRead implements LineFold<SuitesPrinted> {
   private finished: SuiteFinished[] = [];
   private running: string | null = null;
   private failed: string[] = [];
+  private ran: { name: string; verdict: string }[] = [];
 
   take(line: string): void {
     const started = suiteOpenedBy(line);
     if (started !== null) {
       this.running = owned(started);
       this.failed = [];
+      this.ran = [];
       return;
     }
     if (this.running === null) {
       return;
     }
     const ended = caseLineOf(line);
+    if (ended !== null && ended.verdict !== 'STARTED') {
+      this.ran.push({ name: owned(ended.name), verdict: ended.verdict });
+    }
     if (ended?.verdict === 'FAILED') {
       this.failed.push(owned(ended.name));
       return;
@@ -928,6 +934,7 @@ export class SuitesRead implements LineFold<SuitesPrinted> {
         errors: Number(counted[2]),
         failures: Number(counted[3]),
         failed: this.failed,
+        ran: this.ran,
       });
       this.running = null;
     }
@@ -942,6 +949,7 @@ export class SuitesRead implements LineFold<SuitesPrinted> {
     copy.finished = [...this.finished];
     copy.running = this.running;
     copy.failed = [...this.failed];
+    copy.ran = [...this.ran];
     return copy;
   }
 }

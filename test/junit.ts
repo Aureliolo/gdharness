@@ -627,13 +627,27 @@ function testFinishedSuitesAreReadOffTheConsole(): void {
   ];
   assert.deepEqual(suitesPrinted(printed), {
     finished: [
-      { path: 'res://test/a_test.gd', cases: 2, errors: 0, failures: 0, failed: [] },
+      {
+        path: 'res://test/a_test.gd',
+        cases: 2,
+        errors: 0,
+        failures: 0,
+        failed: [],
+        ran: [
+          { name: 'test_one', verdict: 'PASSED' },
+          { name: 'test_two', verdict: 'PASSED' },
+        ],
+      },
       {
         path: 'res://test/my suites/b_test.gd',
         cases: 2,
         errors: 1,
         failures: 1,
         failed: ['test_fails', 'test_errs:1 (a, b)'],
+        ran: [
+          { name: 'test_fails', verdict: 'FAILED' },
+          { name: 'test_errs:1 (a, b)', verdict: 'FAILED' },
+        ],
       },
     ],
     running: 'res://test/c_test.gd',

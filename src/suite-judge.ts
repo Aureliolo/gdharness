@@ -16,6 +16,7 @@ import {
   orphansLeftOn,
   orphansLeftSaid,
   skippedInReport,
+  suitesPrinted,
   type TestReport,
 } from './junit.js';
 import { bytesAt, eachLogLine, owned } from './log-read.js';
@@ -699,9 +700,11 @@ export class SuiteCuts {
   private carry: Buffer | null = Buffer.alloc(0);
 
   private readonly limit: number;
+  private readonly whenOpened: (() => void) | undefined;
 
-  constructor(limit = Number.POSITIVE_INFINITY) {
+  constructor(limit = Number.POSITIVE_INFINITY, onOpen?: () => void) {
     this.limit = limit;
+    this.whenOpened = onOpen;
   }
 
   get printed(): number {
@@ -760,9 +763,13 @@ export class SuiteCuts {
     if (this.past === null && at - this.opened + this.elsewhere > this.limit) {
       this.past = { suite: this.suite };
     }
+    const before = this.suite;
     this.suite = owned(path);
     this.opened = at;
     this.elsewhere = 0;
+    if (before !== null) {
+      this.whenOpened?.();
+    }
   }
 
   takeFrom(path: string): void {
@@ -1187,6 +1194,42 @@ export function judgeEngine(printed: RunPrinted, handed: EngineAssignment, end: 
     unattributed: judging.unattributed > 0,
     shown: passed ? [] : linesShown(printed.lines, judging.shownAt, runCutShort(printed, handed, end)),
   };
+}
+
+export function withFinishedSuites(printed: RunPrinted): RunPrinted {
+  const suites = new Map(printed.suites);
+  for (const done of suitesPrinted(printed.lines).finished) {
+    const held = suites.get(done.path);
+    if (held?.closed != null) {
+      continue;
+    }
+    suites.set(done.path, {
+      path: done.path,
+      cases: done.ran.map(({ name, verdict }) => ({
+        name,
+        func: funcOf(name),
+        row: rowOf(name),
+        verdict: verdict === 'FAILED' ? 'FAILED' : verdict === 'SKIPPED' ? 'SKIPPED' : 'PASSED',
+        seconds: 0,
+        message: null,
+      })),
+      closed: { verdict: done.failures + done.errors > 0 ? 'FAILED' : 'PASSED', seconds: 0 },
+      printedClosing: true,
+      setUp: held?.setUp ?? null,
+    });
+  }
+  return { ...printed, suites };
+}
+
+export function finishedPassing(
+  printed: RunPrinted,
+  handed: EngineAssignment,
+  end: EngineEnd = { code: 0, signal: null, ended: null },
+): string[] {
+  const verdict = judgeEngine({ ...printed, executed: printed.executed ?? casesRan(printed) }, handed, end);
+  return verdict.unattributed
+    ? []
+    : verdict.passedSuites.filter((path) => printed.suites.get(path)?.closed != null);
 }
 
 export function casesRan(printed: Pick<RunPrinted, 'suites'>): number {

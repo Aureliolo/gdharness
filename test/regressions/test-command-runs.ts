@@ -6,11 +6,12 @@ import { spawnHidden, spawnSyncHidden } from '../../src/spawn.js';
 import { readTimes } from '../../src/suite-plan.js';
 import type { RunResult } from '../../src/suite-run.js';
 import { sharesSaid } from '../../src/suite-run.js';
+import { endEnginesUnder } from '../support/engines.js';
 import { asObject } from '../support/json.js';
 import { ENGINE_CALL_TIMEOUT_MS, windowedRunRefused } from '../support/regression/played-games.js';
 import { commandTestEngines, readRunResult } from '../support/regression/run-results.js';
 import { writeTree } from '../support/regression/scene-trees.js';
-import { cameTrue } from '../support/regression/stand-in-engines.js';
+import { cameTrue, sayingOf } from '../support/regression/stand-in-engines.js';
 import {
   accessibilityTreeSuite,
   accessibilityUpdatesSuite,
@@ -18,8 +19,10 @@ import {
   EMBED_REFUSED,
   OS_LOCK_URL,
   slotHeldElsewhere,
+  startingTestCommand,
   timesWritten,
 } from '../support/regression/test-command-projects.js';
+import { delay } from '../support/regression/waiting.js';
 import { leftInSlots } from '../support/slots.js';
 import { sweep } from '../support/sweep.js';
 
@@ -41,6 +44,142 @@ function slotTakenWhenFreed(lock: string, ms: number): ReturnType<typeof spawnHi
     ],
     { stdio: 'ignore' },
   );
+}
+
+const PASSING = (name: string): string =>
+  `extends GdUnitTestSuite\n\nfunc test_${name}() -> void:\n\tassert_int(1).is_equal(1)\n`;
+
+const CUT_SUITES: Record<string, string> = {
+  'tests/a_test.gd': PASSING('a'),
+  'tests/b_test.gd': PASSING('b'),
+  'tests/c_test.gd': [
+    'extends GdUnitTestSuite',
+    '',
+    '',
+    'func test_c() -> void:',
+    '\tvar until: int = Time.get_ticks_msec() + 100000',
+    '\twhile not FileAccess.file_exists("res://release.txt") and Time.get_ticks_msec() < until:',
+    '\t\tawait get_tree().process_frame',
+    '',
+  ].join('\n'),
+  'tests/d_test.gd': PASSING('d'),
+  'tests/fails_test.gd':
+    'extends GdUnitTestSuite\n\nfunc test_fails() -> void:\n\tassert_int(1).is_equal(2)\n',
+  'tests/edits_test.gd': [
+    'extends GdUnitTestSuite',
+    '',
+    'const WORD: Resource = preload("res://data/word.tres")',
+    '',
+    '',
+    'func test_edits() -> void:',
+    '\tvar word: FileAccess = FileAccess.open("res://data/word.tres", FileAccess.WRITE)',
+    '\tword.store_string(',
+    '\t\t"[gd_resource type=\\"Resource\\" format=3]\\n\\n[resource]\\nresource_name = \\"changed\\"\\n"',
+    '\t)',
+    '\tword.close()',
+    '\tassert_bool(WORD != null).is_true()',
+    '',
+  ].join('\n'),
+};
+
+const CUT_STATE_FILES = ['release.txt'];
+
+async function keptAfterACut(
+  fixture: { project: string; slots: string; env: NodeJS.ProcessEnv },
+  suites: readonly string[],
+  keptBeforeTheCut: readonly string[],
+  how: 'SIGTERM' | 'SIGKILL',
+): Promise<{ kept: string[]; status: number | null; said: string }> {
+  const { project, slots, env } = fixture;
+  const keptFile = join(project, '.godot', 'gdharness', 'suite-passed.json');
+  const kept = (): string[] =>
+    existsSync(keptFile)
+      ? Object.keys(asObject(JSON.parse(readFileSync(keptFile, 'utf8')), 'suite-passed.json'))
+      : [];
+  for (const file of [...CUT_STATE_FILES, keptFile]) {
+    rmSync(file.includes(sep) ? file : join(project, file), { force: true });
+  }
+  const child = startingTestCommand(project, slots, env)(...suites, '--order', 'named', '--engines', '1');
+  const said = sayingOf(child);
+  const wanted = keptBeforeTheCut.map((path) => `res://${path}`);
+  const arrived = await cameTrue(
+    () => wanted.every((path) => kept().includes(path)),
+    3 * ENGINE_CALL_TIMEOUT_MS,
+  );
+  assert.ok(
+    arrived,
+    `the suites that finished are kept while the run goes on: ${JSON.stringify(kept())} ${said.text()}`,
+  );
+  child.kill(how);
+  const status = await new Promise<number | null>((done) => {
+    child.once('exit', (code) => {
+      done(code);
+    });
+  });
+  const after = kept();
+  writeFileSync(join(project, 'release.txt'), '');
+  await endEnginesUnder(project);
+  await delay(1000);
+  return { kept: after, status, said: said.text() };
+}
+
+export async function testACutRunKeepsTheSuitesThatFinishedBeforeTheCut(): Promise<void> {
+  const engines = commandTestEngines();
+  if (engines === null) {
+    return;
+  }
+  const { project, slots, checkouts, env, test } = commandTestProject(engines.godotPath, engines.gdunit);
+  try {
+    writeTree(project, {
+      ...CUT_SUITES,
+      'data/word.tres': '[gd_resource type="Resource" format=3]\n\n[resource]\nresource_name = "one"\n',
+    });
+    const primed = test('tests/a_test.gd', '--import');
+    assert.equal(primed.status, 0, primed.said);
+    const fixture = { project, slots, env };
+    const four = ['tests/a_test.gd', 'tests/b_test.gd', 'tests/c_test.gd', 'tests/d_test.gd'];
+    for (const how of ['SIGTERM', 'SIGKILL'] as const) {
+      const cut = await keptAfterACut(fixture, four, four.slice(0, 2), how);
+      assert.deepEqual(
+        cut.kept.toSorted(),
+        ['res://tests/a_test.gd', 'res://tests/b_test.gd'],
+        `the two suites that finished are kept and the one running is not (${how}): ${cut.said}`,
+      );
+      if (how === 'SIGTERM' && process.platform !== 'win32') {
+        assert.equal(cut.status, 130, `a signal still ends the run with 130: ${cut.said}`);
+      }
+      const next = test(...four, '--order', 'named', '--engines', '1', '--changed-only');
+      assert.equal(next.status, 0, next.said);
+      assert.match(
+        next.said,
+        /^Passed: 2 cases in 2 suites across 1 engine, /m,
+        `only what was left runs (${how}): ${next.said}`,
+      );
+    }
+
+    const failed = await keptAfterACut(
+      fixture,
+      ['tests/fails_test.gd', 'tests/a_test.gd', 'tests/c_test.gd', 'tests/d_test.gd'],
+      ['tests/a_test.gd'],
+      'SIGTERM',
+    );
+    assert.deepEqual(failed.kept, ['res://tests/a_test.gd'], `a failed suite is not kept: ${failed.said}`);
+
+    const edited = await keptAfterACut(
+      fixture,
+      ['tests/edits_test.gd', 'tests/a_test.gd', 'tests/c_test.gd', 'tests/d_test.gd'],
+      ['tests/a_test.gd'],
+      'SIGTERM',
+    );
+    assert.deepEqual(
+      edited.kept,
+      ['res://tests/a_test.gd'],
+      `a suite whose input changed during the run is not kept: ${edited.said}`,
+    );
+  } finally {
+    await endEnginesUnder(project);
+    sweep(project, slots, checkouts);
+  }
 }
 
 export async function testTheTestCommandRunsAndJudgesAProject(): Promise<void> {
