@@ -826,20 +826,26 @@ async function runStages(context: RunContext): Promise<number> {
   );
   const everySuite = new Set(context.scripts.suitesUnder(rootsOf(options)).map((suite) => suite.path));
   let everyShareKept = true;
+  let recorded: Promise<void> = Promise.resolve();
   const keepShare = (engine: KeptShare): void => {
-    everyShareKept =
-      recordShare(
-        context.passedFile,
-        options.projectPath,
-        engine,
-        recording,
-        suitesBegan,
-        context.declared,
-        inFull,
-        everySuite,
-      ) && everyShareKept;
+    recorded = recorded.then(async () => {
+      await recording.warm(reachedBySuite(engine.reached));
+      everyShareKept =
+        recordShare(
+          context.passedFile,
+          options.projectPath,
+          engine,
+          recording,
+          suitesBegan,
+          context.declared,
+          inFull,
+          everySuite,
+        ) && everyShareKept;
+    });
+    recorded.catch(() => undefined);
   };
   const ran = await ranEngines(context, loaded, deal, started, handed, first, say, keepShare);
+  await recorded;
   first?.unrun();
   recordTimes(context, loaded, ran);
   const keptRows = new Map(
