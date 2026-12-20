@@ -385,11 +385,15 @@ export class SuiteInputs {
   }
 
   private callsOwnMethod(path: string, at: number, method: string): boolean {
-    const receiver = receiverBefore(this.codeOf(path), at + 1);
-    if (receiver === null || receiver === '') {
+    const chain = chainBefore(this.codeOf(path), at + 1);
+    const [receiver, ...members] = chain ?? [];
+    if (receiver === undefined) {
       return false;
     }
-    const targets = this.targetsOf(receiver, path);
+    let targets = this.targetsOf(receiver, path, at);
+    for (const member of members) {
+      targets = targets.flatMap((target) => (target === null ? [null] : this.memberTargets(target, member)));
+    }
     const declaring = new RegExp(`^[ \\t]*(?:static[ \\t]+)?func[ \\t]+${method}[ \\t]*\\(`, 'm');
     return (
       targets.length > 0 &&
@@ -398,6 +402,33 @@ export class SuiteInputs {
           target !== null && this.basesOf(target).some((script) => declaring.test(this.codeOf(script))),
       )
     );
+  }
+
+  private parameterOf(text: string, at: number, name: string): string | undefined {
+    const heads = [...text.slice(0, at).matchAll(/^(?:static[ \t]+)?func\b[ \t]*\w*[ \t]*\(/gm)];
+    const head = heads.at(-1);
+    if (head === undefined) {
+      return undefined;
+    }
+    const parameter = argumentsAt(text, head.index + head[0].length).find(
+      (each) => /^\w+/.exec(each)?.[0] === name,
+    );
+    return parameter?.slice(name.length);
+  }
+
+  private memberTargets(script: string, member: string): (string | null)[] {
+    const declared = new RegExp(
+      `^[ \\t]*(?:@\\w+(?:\\([^)\\n]*\\))?[ \\t]+)*var[ \\t]+${member}[ \\t]*:[ \\t]*([A-Za-z_]\\w*)`,
+      'm',
+    );
+    for (const base of this.basesOf(script)) {
+      const type = declared.exec(this.codeOf(base))?.[1];
+      if (type !== undefined) {
+        const named = this.scriptNamed(type, base);
+        return [named ?? null];
+      }
+    }
+    return [null];
   }
 
   private loadsIn(text: string, path: string): { follows: string[]; also: string[] } {
@@ -677,7 +708,7 @@ export class SuiteInputs {
     return this.targetsOf(receiver, caller).some((target) => target === null || line.has(target));
   }
 
-  private targetsOf(receiver: string, caller: string): (string | null)[] {
+  private targetsOf(receiver: string, caller: string, at?: number): (string | null)[] {
     if (receiver === '') {
       return [null];
     }
@@ -686,10 +717,14 @@ export class SuiteInputs {
       return [named];
     }
     const text = this.textOf(caller);
-    const rests = [...text.matchAll(new RegExp(`\\b(?:var|for)[ \\t]+${receiver}\\b`, 'g'))].map((found) =>
-      text.slice(found.index + found[0].length),
-    );
-    for (const found of text.matchAll(/\bfunc\b[ \t]*\w*[ \t]*\(/g)) {
+    const own = at === undefined ? undefined : this.parameterOf(this.codeOf(caller), at, receiver);
+    const rests =
+      own !== undefined
+        ? [own]
+        : [...text.matchAll(new RegExp(`\\b(?:var|for)[ \\t]+${receiver}\\b`, 'g'))].map((found) =>
+            text.slice(found.index + found[0].length),
+          );
+    for (const found of own !== undefined ? [] : text.matchAll(/\bfunc\b[ \t]*\w*[ \t]*\(/g)) {
       for (const parameter of argumentsAt(text, found.index + found[0].length)) {
         if (/^\w+/.exec(parameter)?.[0] === receiver) {
           rests.push(parameter.slice(receiver.length));
@@ -890,6 +925,27 @@ function receiverBefore(code: string, at: number): string | null {
   }
   const name = code.slice(index + 1, end);
   return /^[A-Za-z_]\w*$/.test(name) && code[index] !== '.' ? name : '';
+}
+
+function chainBefore(code: string, at: number): string[] | null {
+  let index = at - 1;
+  while (code[index] === ' ' || code[index] === '\t') {
+    index -= 1;
+  }
+  const chain: string[] = [];
+  while (code[index] === '.') {
+    const end = index;
+    index -= 1;
+    while (index >= 0 && /\w/.test(code[index] ?? '')) {
+      index -= 1;
+    }
+    const name = code.slice(index + 1, end);
+    if (!/^[A-Za-z_]\w*$/.test(name)) {
+      return null;
+    }
+    chain.unshift(name);
+  }
+  return chain.length > 0 ? chain : null;
 }
 
 const FUNCTION_DECLARED = /^([ \t]*)(?:static[ \t]+)?func[ \t]+(\w+)[ \t]*\(/gm;
