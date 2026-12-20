@@ -734,7 +734,7 @@ export class SuiteInputs {
       }
     }
     if (rests.length === 0) {
-      return [null];
+      return this.memberTargets(caller, receiver);
     }
     return rests.flatMap((rest) => {
       const type =

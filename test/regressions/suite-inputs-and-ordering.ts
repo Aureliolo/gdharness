@@ -451,18 +451,23 @@ export function testAProjectScriptsOwnMethodIsNotAFileRead(): void {
       'loose_chain.gd':
         'class_name LooseChain\nextends Node\n' +
         func('func through_loose(main: Shell, name: String) -> void:', 'main.loose.open(name)'),
+      'helper.gd': `class_name Helper\nextends RefCounted\n${func('func open(shown: String) -> void:', 'pass')}`,
+      'bare_helper.gd': 'class_name BareHelper\nextends RefCounted\n',
+      'base.gd': 'class_name Base\nextends Node\n\nvar helper: Helper = null\nvar bare: BareHelper = null\n',
+      'sub.gd': `class_name Sub\nextends Base\n${func('func use(name: String) -> void:', 'helper.open(name)')}`,
+      'bare_sub.gd': `class_name BareSub\nextends Base\n${func('func use(name: String) -> void:', 'bare.open(name)')}`,
       'mine.gd': 'class_name Mine\nextends ConfigFile\n',
       'inherited.gd':
         'class_name Inherited\nextends Node\n' +
         func('func read_mine(path: String) -> void:', 'var mine: Mine = Mine.new()', 'mine.load(path)'),
-      'tests/own_test.gd': `extends GdUnitTestSuite${func('func test_own() -> void:', 'Typed.new()', 'Parameter.new()', 'Looped.new()', 'Chained.new()', 'Lambda.new()')}`,
+      'tests/own_test.gd': `extends GdUnitTestSuite${func('func test_own() -> void:', 'Typed.new()', 'Parameter.new()', 'Looped.new()', 'Chained.new()', 'Lambda.new()', 'Sub.new()')}`,
       'tests/engine_test.gd': `extends GdUnitTestSuite${func('func test_engine() -> void:', 'Engine.new()')}`,
-      'tests/member_test.gd': `extends GdUnitTestSuite${func('func test_member() -> void:', 'BareChain.new()', 'LooseChain.new()')}`,
+      'tests/member_test.gd': `extends GdUnitTestSuite${func('func test_member() -> void:', 'BareChain.new()', 'LooseChain.new()', 'BareSub.new()')}`,
       'tests/valued_test.gd': `extends GdUnitTestSuite${func('func test_valued() -> void:', 'Valued.new()')}`,
       'tests/inherited_test.gd': `extends GdUnitTestSuite${func('func test_inherited() -> void:', 'Inherited.new()')}`,
     });
     const inputs = new SuiteInputs(new ProjectScripts(project), ['1']);
-    for (const script of ['typed', 'parameter', 'looped', 'chained', 'lambda']) {
+    for (const script of ['typed', 'parameter', 'looped', 'chained', 'lambda', 'sub']) {
       assert.ok(
         !inputs.inputsOf([`res://${script}.gd`]).includes(EVERY_FILE),
         `${script}.gd calls a method its own class declares, which reads no file`,
@@ -483,6 +488,7 @@ export function testAProjectScriptsOwnMethodIsNotAFileRead(): void {
       ]),
       [
         { path: 'res://bare_chain.gd', suites: 1, line: 6, argument: 'name' },
+        { path: 'res://bare_sub.gd', suites: 1, line: 6, argument: 'name' },
         { path: 'res://engine.gd', suites: 1, line: 7, argument: 'path' },
         { path: 'res://inherited.gd', suites: 1, line: 7, argument: 'path' },
         { path: 'res://loose_chain.gd', suites: 1, line: 6, argument: 'name' },
@@ -490,7 +496,7 @@ export function testAProjectScriptsOwnMethodIsNotAFileRead(): void {
       ],
       'an engine receiver, a value type and a project class that only inherits the method keep the read',
     );
-    for (const script of ['engine', 'inherited', 'valued', 'bare_chain', 'loose_chain']) {
+    for (const script of ['engine', 'inherited', 'valued', 'bare_chain', 'loose_chain', 'bare_sub']) {
       assert.ok(inputs.inputsOf([`res://${script}.gd`]).includes(EVERY_FILE));
     }
   } finally {
