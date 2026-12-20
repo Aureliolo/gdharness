@@ -116,6 +116,7 @@ const GAME_LOOK_MS = 1000;
 export class EngineSlots {
   private readonly held = new Map<string, OsLock>();
   private readonly tookAt = new Map<string, number>();
+  private readonly waitedMs = new Map<string, number>();
   private inherited: string | null = null;
   private saidAt = Number.NEGATIVE_INFINITY;
   private readonly handedOver = new Map<string, number>();
@@ -144,12 +145,14 @@ export class EngineSlots {
     const began = Date.now();
     let wroteAt = Number.NEGATIVE_INFINITY;
     try {
-      return await this.takeWaiting(began, signal, waiting, blocked, (now) => {
+      const lock = await this.takeWaiting(began, signal, waiting, blocked, (now) => {
         if (now - wroteAt >= SLOT_LOOK_MS) {
           wroteAt = now;
           appendTimes(SLOT_WAITS_VARIABLE, began, now);
         }
       });
+      this.waitedMs.set(lock, Date.now() - began);
+      return lock;
     } finally {
       if (wroteAt > Number.NEGATIVE_INFINITY) {
         appendTimes(SLOT_WAITS_VARIABLE, began, Date.now());
@@ -221,6 +224,12 @@ export class EngineSlots {
       return Math.max(began + COMMAND_WAIT_SAID_MS, this.saidAt + WAIT_SAID_MS);
     }
     return Number.POSITIVE_INFINITY;
+  }
+
+  waitedFor(lock: string): number {
+    const waited = this.waitedMs.get(lock) ?? 0;
+    this.waitedMs.delete(lock);
+    return waited;
   }
 
   takeFree(): string | null {
