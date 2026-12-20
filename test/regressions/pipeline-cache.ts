@@ -22,6 +22,7 @@ import { watchedEngine } from '../../src/engine-launch.js';
 import { ownStart } from '../../src/file-lock.js';
 import { keepPipelineCache, seedPipelineCache } from '../../src/pipeline-cache.js';
 import { spawnHidden, spawnSyncHidden } from '../../src/spawn.js';
+import { tryTake } from '../../src/write-turns.js';
 import { get, text } from '../support/json.js';
 import { jsonOf } from '../support/regression/other-project-editor.js';
 import { ENGINE_CALL_TIMEOUT_MS, windowedRunRefused } from '../support/regression/played-games.js';
@@ -1494,4 +1495,20 @@ export async function testAGameStartedWithSavesInStartsWithTheLastGamesShaderCac
 export async function testAGameStartedWithoutSavesInSeedsNothingIntoThePlayersFolder(): Promise<void> {
   const { reports } = await shaderStandInRuns((scratch) => [{ savesIn: join(scratch, 'saves-a') }, {}]);
   assert.deepEqual(reports, ['cold', 'cold'], 'the players own user folder keeps its own cache');
+}
+
+export async function testAProcessAsksItsOwnStartOnceAndKeepsItsOwnLock(): Promise<void> {
+  assert.equal(ownStart(), ownStart(), 'one ask for this process start, shared by every lock');
+  const scratch = mkdtempSync(join(tmpdir(), 'gdharness-own-lock-'));
+  try {
+    const lock = join(scratch, 'held.lock');
+    const holder = JSON.stringify({ pid: process.pid, started: await ownStart() });
+    writeFileSync(lock, holder);
+    const starts = new Map<number, number | undefined>();
+    assert.equal(await tryTake(lock, holder, starts), false, 'a lock this process holds stays held');
+    assert.equal(starts.get(process.pid), await ownStart(), 'its own start comes from the one ask');
+    assert.equal(readFileSync(lock, 'utf8'), holder);
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
 }
