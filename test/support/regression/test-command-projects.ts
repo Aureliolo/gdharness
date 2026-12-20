@@ -72,6 +72,17 @@ export function commandTestProject(
   return { project, slots, checkouts, env, test: dealingTestCommand(project, slots, env) };
 }
 
+export function startingTestCommand(
+  project: string,
+  slots: string,
+  env: NodeJS.ProcessEnv,
+): (...args: string[]) => ReturnType<typeof spawnHidden> {
+  return (...args) =>
+    spawnHidden(process.execPath, ['build/cli.js', 'test', project, '--slots', slots, ...args], {
+      env: { ...env, [SLOT_COUNT_VARIABLE]: slotCountForEngines(2) },
+    });
+}
+
 export function dealingTestCommand(
   project: string,
   slots: string,

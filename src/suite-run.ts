@@ -60,6 +60,7 @@ import {
   type EngineStart,
   type EngineVerdict,
   exitNamed,
+  finishedPassing,
   funcOf,
   judgeCompile,
   judgeEngineGivingBack,
@@ -72,6 +73,7 @@ import {
   rowsNow,
   uncollectedSaid,
   versionFault,
+  withFinishedSuites,
 } from './suite-judge.js';
 import {
   type KeptEntry,
@@ -628,6 +630,23 @@ interface Launch extends EngineLaunch {
   readonly engineArgs: readonly string[];
   readonly failsOnPushErrors: boolean;
   readonly judged?: (engine: EngineRan) => void;
+  readonly suiteFinished?: (share: KeptShare) => void;
+}
+
+interface KeptShare {
+  readonly plan: Pick<EnginePlan, 'suites'>;
+  readonly printed: Pick<RunPrinted, 'suites'>;
+  readonly reached: string;
+  readonly passing: readonly string[];
+}
+
+function keptOf(engine: EngineRan): KeptShare {
+  return {
+    plan: engine.plan,
+    printed: withFinishedSuites(engine.printed),
+    reached: engine.reached,
+    passing: engine.verdict.unattributed ? [] : engine.verdict.passedSuites,
+  };
 }
 
 export function wholeTreeSaid(options: TestOptions): string[] {
@@ -802,7 +821,7 @@ async function runStages(context: RunContext): Promise<number> {
       .map((suite) => suite.path),
   );
   let everyShareKept = true;
-  const keepShare = (engine: EngineRan): void => {
+  const keepShare = (engine: KeptShare): void => {
     everyShareKept =
       recordShare(
         context.passedFile,
@@ -1114,7 +1133,7 @@ async function ranEngines(
   handed: HandedSlot | undefined,
   first: FirstCheck | undefined,
   say: (line: string) => void,
-  keepShare: (engine: EngineRan) => void,
+  keepShare: (engine: KeptShare) => void,
 ): Promise<EngineRan[]> {
   const { declared } = context;
   const everyCase = new Set(
@@ -1126,8 +1145,9 @@ async function ranEngines(
     judged: (engine) => {
       finished.push(engine);
       timesWritten(context, loaded, finished, everyCase);
-      keepShare(engine);
+      keepShare(keptOf(engine));
     },
+    suiteFinished: keepShare,
   };
   const { units, times } = deal;
   const { lanes, taken, shared } = started;
@@ -1226,14 +1246,14 @@ function readPassed(file: string): Record<string, KeptEntry> {
 function recordShare(
   file: string,
   projectPath: string,
-  engine: EngineRan,
+  engine: KeptShare,
   inputs: SuiteInputs,
   began: number,
   declared: CasesBySuite,
   inFull: ReadonlySet<string>,
 ): boolean {
   const passed = readPassed(file);
-  const passing = new Set(engine.verdict.unattributed ? [] : engine.verdict.passedSuites);
+  const passing = new Set(engine.passing);
   const loaded = reachedBySuite(engine.reached);
   for (const handed of engine.plan.suites) {
     const { path } = handed;
@@ -2098,6 +2118,9 @@ async function runEngine(
             directory: sharesIn,
             ended: (ended) => handedOn(launch, reuse, running, log, ended),
           },
+      () => {
+        launch.suiteFinished?.(finishedShare(launch, running.share, log));
+      },
     );
   } finally {
     if (slot === null) {
@@ -2208,6 +2231,30 @@ async function handedOn(
   };
 }
 
+function assignmentOf(launch: Launch, share: ShareRun): EngineAssignment {
+  return {
+    suites: share.plan.suites,
+    expected: readExpected(share.files.expected),
+    selfTyped: launch.selfTyped,
+    godotVersion: launch.godotVersion,
+    failsOnPushErrors: launch.failsOnPushErrors,
+  };
+}
+
+function finishedShare(launch: Launch, share: ShareRun, log: string): KeptShare {
+  const shareLog = join(share.directory, 'engine.log');
+  const printed = withFinishedSuites(
+    readRun(log === shareLog ? readLog(shareLog) : shareText(log, share.from)),
+  );
+  const passing = finishedPassing(printed, assignmentOf(launch, share));
+  return {
+    plan: { suites: share.plan.suites.filter((suite) => printed.suites.get(suite.path)?.closed != null) },
+    printed,
+    reached: share.files.reached,
+    passing,
+  };
+}
+
 function judgedShare(
   launch: Launch,
   share: ShareRun,
@@ -2223,13 +2270,7 @@ function judgedShare(
   }
   const { reported, read } = reportedBy(share.reports, share.reportsBefore);
   const printed = readRun(readLog(shareLog), reported);
-  const assignment: EngineAssignment = {
-    suites: share.plan.suites,
-    expected: readExpected(share.files.expected),
-    selfTyped: launch.selfTyped,
-    godotVersion: launch.godotVersion,
-    failsOnPushErrors: launch.failsOnPushErrors,
-  };
+  const assignment = assignmentOf(launch, share);
   const mayGiveBack = giveBack !== undefined && !foundNothingReused(share, { printed });
   const { verdict: judged, handed: kept } = judgeEngineGivingBack(
     printed,
@@ -2245,6 +2286,9 @@ function judgedShare(
     printed,
     verdict: {
       ...judged,
+      ...(end.ended === null
+        ? {}
+        : { passedSuites: finishedPassing(withFinishedSuites(printed), assignment), unattributed: false }),
       ...(written === null ? {} : { passed: false, faults: [...judged.faults, written] }),
       notes: [...(share.notes ?? []), ...judged.notes],
     },
