@@ -666,9 +666,15 @@ export function testARunOfSomeCasesKeepsNoPassForTheSuite(): void {
     const failing = test('tests/switch_test.gd:test_switched');
     assert.equal(failing.status, 1, failing.said);
     assert.match(failing.said, /test_switched/, failing.said);
-    assert.ok(
-      !Object.keys(kept()).includes(switched),
-      `a failing case drops the pass its suite had: ${JSON.stringify(Object.keys(kept()))}`,
+    const again = test('tests/switch_test.gd', '--changed-only');
+    assert.equal(again.status, 1, `a failing case keeps no pass for the tree it failed on: ${again.said}`);
+    rmSync(join(project, 'switch_fails.txt'));
+    const back = test('tests/switch_test.gd', '--changed-only');
+    assert.equal(back.status, 0, back.said);
+    assert.match(
+      back.said,
+      /^Nothing has changed since every suite last passed\.$/m,
+      `the tree it passed on keeps its pass: ${back.said}`,
     );
     assert.ok(Object.keys(kept()).includes(suite), 'and leaves the other suites kept');
   } finally {
