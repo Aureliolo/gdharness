@@ -232,7 +232,7 @@ export async function seedPipelineCache(
         const partial = join(into, `${file}.seeding`);
         try {
           copy(join(kept, PIPELINES, file), partial);
-          renameSync(partial, join(into, file));
+          renamed(partial, join(into, file));
         } finally {
           rmSync(partial, { force: true });
         }
@@ -249,6 +249,30 @@ export async function seedPipelineCache(
 }
 
 type CopyFile = (from: string, to: string) => void;
+
+type RenameFile = (from: string, to: string) => void;
+
+const HELD_BY_A_SCANNER = new Set(['EPERM', 'EACCES', 'EBUSY']);
+
+const RENAME_WAIT_MS = 300;
+
+const RENAME_LOOK_MS = 20;
+
+function renamed(from: string, to: string, rename: RenameFile = renameSync): void {
+  const deadline = Date.now() + RENAME_WAIT_MS;
+  for (;;) {
+    try {
+      rename(from, to);
+      return;
+    } catch (error) {
+      const code = isRecord(error) ? error['code'] : undefined;
+      if (typeof code !== 'string' || !HELD_BY_A_SCANNER.has(code) || Date.now() > deadline) {
+        throw error;
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, RENAME_LOOK_MS);
+    }
+  }
+}
 
 type Stamp = readonly [number, number];
 
@@ -270,6 +294,7 @@ export async function keepPipelineCache(
   home: string = cacheHome(),
   seeded: SeededFiles = {},
   copy: CopyFile = cpSync,
+  rename: RenameFile = renameSync,
 ): Promise<void> {
   const engine = engineBuild(godotPath);
   const where = cacheUnder(user);
@@ -316,7 +341,7 @@ export async function keepPipelineCache(
       }
       rmSync(kept, { recursive: true, force: true });
       try {
-        renameSync(building, kept);
+        renamed(building, kept, rename);
       } catch {
         return false;
       }
@@ -389,7 +414,7 @@ function settled(kept: string, building: string, made: Kept, run: Run): boolean 
   const added = join(building, ADDED);
   if (verdict.whole) {
     if (run.complete) {
-      renameSync(added, join(building, NAME));
+      renamed(added, join(building, NAME));
     } else {
       rmSync(added, { recursive: true, force: true });
       cpSync(run.left, join(building, NAME), { recursive: true });
@@ -402,11 +427,11 @@ function settled(kept: string, building: string, made: Kept, run: Run): boolean 
     return true;
   }
   const shaders = join(building, NAME);
-  renameSync(join(kept, NAME), shaders);
+  renamed(join(kept, NAME), shaders);
   for (const path of verdict.add) {
     mkdirSync(dirname(join(shaders, path)), { recursive: true });
     if (existsSync(join(added, path))) {
-      renameSync(join(added, path), join(shaders, path));
+      renamed(join(added, path), join(shaders, path));
     } else {
       cpSync(join(run.left, path), join(shaders, path));
     }
@@ -415,7 +440,7 @@ function settled(kept: string, building: string, made: Kept, run: Run): boolean 
   for (const file of pipelineFilesIn(join(kept, PIPELINES))) {
     if (!run.files.includes(file)) {
       mkdirSync(join(building, PIPELINES), { recursive: true });
-      renameSync(join(kept, PIPELINES, file), join(building, PIPELINES, file));
+      renamed(join(kept, PIPELINES, file), join(building, PIPELINES, file));
     }
   }
   const record = keptRecord(kept);
