@@ -16,6 +16,7 @@ import {
   utimesSync,
   writeFileSync,
 } from 'node:fs';
+import { copyFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { watchedEngine } from '../../src/engine-launch.js';
@@ -570,7 +571,7 @@ export async function testASeededRunThatLeftThePipelineFileAloneDoesNotPutBackTh
   }
 }
 
-export async function testASeedCopiesPipelineFilesOnlyWhileHoldingTheLock(): Promise<void> {
+export async function testSeedsOfOneKeptCacheCopyAtOnce(): Promise<void> {
   const { scratch, home, project, godot } = pipelineScratch();
   try {
     await keepPipelineCache(
@@ -582,17 +583,38 @@ export async function testASeedCopiesPipelineFilesOnlyWhileHoldingTheLock(): Pro
     const kept = join(home, 'pipeline-caches');
     const [key] = readdirSync(kept);
     const lock = join(kept, `${key ?? ''}.lock`);
-    const copies: string[] = [];
-    const unlocked: string[] = [];
-    await seedPipelineCache(join(scratch, 'next', 'user'), project, godot, home, (from, to) => {
-      copies.push(to);
-      if (!existsSync(lock)) {
-        unlocked.push(to);
-      }
-      cpSync(from, to);
+    let letGo = (): void => undefined;
+    const held = new Promise<void>((done) => {
+      letGo = done;
     });
-    assert.ok(copies.length > 0, 'the seed copied a pipeline file through the stand-in');
-    assert.deepEqual(unlocked, [], 'a pipeline file was copied without the lock');
+    const state = { copying: false };
+    const slow = join(scratch, 'slow', 'user');
+    const slowSeed = seedPipelineCache(slow, project, godot, home, async (from, to) => {
+      state.copying = true;
+      await held;
+      await copyFile(from, to);
+    });
+    for (let waited = 0; !state.copying && waited < 5000; waited += 20) {
+      await delay(20);
+    }
+    assert.ok(state.copying, 'the first seed reached its copy');
+    const quick = join(scratch, 'quick', 'user');
+    const quickStamps = await seedPipelineCache(quick, project, godot, home);
+    assert.equal(
+      pipelineFilesOf(quick)[PIPELINE_FILE_NAME]?.toString(),
+      'pp',
+      'the second seed got the set while the first was still copying',
+    );
+    assert.ok(Object.keys(quickStamps).length > 0);
+    assert.equal(existsSync(lock), false, 'no seed holds the lock while it copies');
+    letGo();
+    await slowSeed;
+    assert.equal(
+      pipelineFilesOf(slow)[PIPELINE_FILE_NAME]?.toString(),
+      'pp',
+      'the first seed got the set too',
+    );
+    assert.deepEqual(readdirSync(kept), [key], 'the seeds left nothing beside the kept cache');
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
