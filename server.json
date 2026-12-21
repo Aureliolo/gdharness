@@ -7,12 +7,12 @@
     "source": "github"
   },
   "websiteUrl": "https://github.com/Aureliolo/gdharness#readme",
-  "version": "1.4.54",
+  "version": "1.4.55",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "gdharness",
-      "version": "1.4.54",
+      "version": "1.4.55",
       "transport": {
         "type": "stdio"
       },
