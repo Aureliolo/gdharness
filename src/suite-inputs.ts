@@ -456,7 +456,12 @@ export class SuiteInputs {
     if (receiver === undefined) {
       return false;
     }
-    let targets = this.targetsOf(receiver, path, at);
+    if (members.length === 0 && this.ownInnerDeclares(path, at, receiver, method)) {
+      return true;
+    }
+    let targets = receiver.endsWith(CALLED)
+      ? this.memberTargets(path, receiver)
+      : this.targetsOf(receiver, path, at);
     for (const member of members) {
       targets = targets.flatMap((target) => (target === null ? [null] : this.memberTargets(target, member)));
     }
@@ -468,6 +473,13 @@ export class SuiteInputs {
           target !== null && this.basesOf(target).some((script) => declaring.test(this.codeOf(script))),
       )
     );
+  }
+
+  private ownInnerDeclares(path: string, at: number, receiver: string, method: string): boolean {
+    const given = this.parameterOf(this.codeOf(path), at, receiver) ?? '';
+    const type = /^[ \t]*:[ \t]*([A-Za-z_]\w*)/.exec(given)?.[1];
+    const inner = this.scripts.script(path)?.body.inner.find((body) => body.name === type);
+    return inner?.declarations.some((one) => one.kind === 'func' && one.name === method) ?? false;
   }
 
   private parameterOf(text: string, at: number, name: string): string | undefined {
@@ -483,10 +495,15 @@ export class SuiteInputs {
   }
 
   private memberTargets(script: string, member: string): (string | null)[] {
-    const declared = new RegExp(
-      `^[ \\t]*(?:@\\w+(?:\\([^)\\n]*\\))?[ \\t]+)*var[ \\t]+${member}[ \\t]*:[ \\t]*([A-Za-z_]\\w*)`,
-      'm',
-    );
+    const declared = member.endsWith(CALLED)
+      ? new RegExp(
+          `^(?:static[ \\t]+)?func[ \\t]+${member.slice(0, -CALLED.length)}[ \\t]*\\([^\\n]*\\)[ \\t]*->[ \\t]*([A-Za-z_]\\w*)[ \\t]*:`,
+          'm',
+        )
+      : new RegExp(
+          `^[ \\t]*(?:@\\w+(?:\\([^)\\n]*\\))?[ \\t]+)*var[ \\t]+${member}[ \\t]*:[ \\t]*([A-Za-z_]\\w*)`,
+          'm',
+        );
     for (const base of this.basesOf(script)) {
       const type = declared.exec(this.codeOf(base))?.[1];
       if (type !== undefined) {
@@ -782,7 +799,7 @@ export class SuiteInputs {
     if (named !== undefined) {
       return [named];
     }
-    const text = this.textOf(caller);
+    const text = this.declaringText(receiver, caller, at);
     const own = at === undefined ? undefined : this.parameterOf(this.codeOf(caller), at, receiver);
     const rests =
       own !== undefined
@@ -810,6 +827,14 @@ export class SuiteInputs {
       const script = this.scriptNamed(type, caller);
       return script !== undefined ? [script] : VALUE_TYPES.has(type) ? [] : [null];
     });
+  }
+
+  private declaringText(receiver: string, caller: string, at?: number): string {
+    const text = this.textOf(caller);
+    const before = text.slice(0, at);
+    const head = [...before.matchAll(/^(?:static[ \t]+)?func\b/gm)].at(-1);
+    const within = at === undefined || head === undefined ? '' : before.slice(head.index);
+    return new RegExp(`\\b(?:var|for)[ \\t]+${receiver}\\b`).test(within) ? within : text;
   }
 
   private scriptNamed(name: string, caller: string): string | null | undefined {
@@ -993,6 +1018,23 @@ function receiverBefore(code: string, at: number): string | null {
   return /^[A-Za-z_]\w*$/.test(name) && code[index] !== '.' ? name : '';
 }
 
+const CALLED = '()';
+
+function openingOf(code: string, closing: number): number {
+  let depth = 0;
+  for (let index = closing; index >= 0; index -= 1) {
+    if (code[index] === ')') {
+      depth += 1;
+    } else if (code[index] === '(') {
+      depth -= 1;
+    }
+    if (depth === 0) {
+      return index;
+    }
+  }
+  return -1;
+}
+
 function chainBefore(code: string, at: number): string[] | null {
   let index = at - 1;
   while (code[index] === ' ' || code[index] === '\t') {
@@ -1000,16 +1042,17 @@ function chainBefore(code: string, at: number): string[] | null {
   }
   const chain: string[] = [];
   while (code[index] === '.') {
-    const end = index;
-    index -= 1;
+    const called = code[index - 1] === ')';
+    const end = called ? openingOf(code, index - 1) : index;
+    index = end - 1;
     while (index >= 0 && /\w/.test(code[index] ?? '')) {
       index -= 1;
     }
-    const name = code.slice(index + 1, end);
+    const name = code.slice(index + 1, Math.max(end, 0));
     if (!/^[A-Za-z_]\w*$/.test(name)) {
       return null;
     }
-    chain.unshift(name);
+    chain.unshift(called ? `${name}${CALLED}` : name);
   }
   return chain.length > 0 ? chain : null;
 }

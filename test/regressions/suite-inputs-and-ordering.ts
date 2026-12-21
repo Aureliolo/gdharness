@@ -453,6 +453,36 @@ export function testAProjectScriptsOwnMethodIsNotAFileRead(): void {
           'acts.append(func(over: Node) -> void: main.settings.open("", over))',
         ) +
         func('static func elsewhere(main: Node) -> void:', 'pass'),
+      'returned.gd':
+        'class_name Returned\nextends Node\n' +
+        func('func shell(_at: int = maxi(1, 2)) -> Shell:', 'return null') +
+        func('func page() -> Page:', 'return null') +
+        func('func through_returned(name: String) -> void:', 'page().open(name)') +
+        func('func through_both(name: String) -> void:', 'shell(maxi(1, 2)).settings.open(name)'),
+      'elsewhere.gd':
+        'class_name Elsewhere\nextends Node\n' +
+        func('func other() -> void:', 'var held: Node = null', 'held.queue_free()') +
+        func('func through_local(name: String) -> void:', 'var held: Page = null', 'held.open(name)'),
+      'inner.gd':
+        'class_name Inner\nextends Node\n' +
+        func('func through_inner(lie: Lie, name: String) -> void:', 'lie.open(name)') +
+        '\n\nclass Lie:\n\tfunc open(_spot: String) -> void:\n\t\tpass\n',
+      'bare_returned.gd':
+        'class_name BareReturned\nextends Node\n' +
+        func('func page() -> BarePage:', 'return null') +
+        func('func through_returned(name: String) -> void:', 'page().open(name)'),
+      'loose_returned.gd':
+        'class_name LooseReturned\nextends Node\n' +
+        func('func page():', 'return null') +
+        func('func through_returned(name: String) -> void:', 'page().open(name)'),
+      'bare_local.gd':
+        'class_name BareLocal\nextends Node\n' +
+        func('func other() -> void:', 'var held: Page = null', 'held.open("")') +
+        func('func through_local(name: String) -> void:', 'var held: ConfigFile = null', 'held.load(name)'),
+      'bare_inner.gd':
+        'class_name BareInner\nextends Node\n' +
+        func('func through_inner(lie: Lie, name: String) -> void:', 'lie.load(name)') +
+        '\n\nclass Lie:\n\textends ConfigFile\n',
       'bare_chain.gd':
         'class_name BareChain\nextends Node\n' +
         func('func through_bare(main: Shell, name: String) -> void:', 'main.bare.open(name)'),
@@ -468,14 +498,25 @@ export function testAProjectScriptsOwnMethodIsNotAFileRead(): void {
       'inherited.gd':
         'class_name Inherited\nextends Node\n' +
         func('func read_mine(path: String) -> void:', 'var mine: Mine = Mine.new()', 'mine.load(path)'),
-      'tests/own_test.gd': `extends GdUnitTestSuite${func('func test_own() -> void:', 'Typed.new()', 'Parameter.new()', 'Looped.new()', 'Chained.new()', 'Lambda.new()', 'Sub.new()')}`,
+      'tests/own_test.gd': `extends GdUnitTestSuite${func('func test_own() -> void:', 'Typed.new()', 'Parameter.new()', 'Looped.new()', 'Chained.new()', 'Lambda.new()', 'Sub.new()', 'Returned.new()', 'Elsewhere.new()', 'Inner.new()')}`,
       'tests/engine_test.gd': `extends GdUnitTestSuite${func('func test_engine() -> void:', 'Engine.new()')}`,
       'tests/member_test.gd': `extends GdUnitTestSuite${func('func test_member() -> void:', 'BareChain.new()', 'LooseChain.new()', 'BareSub.new()')}`,
+      'tests/returned_test.gd': `extends GdUnitTestSuite${func('func test_returned() -> void:', 'BareReturned.new()', 'LooseReturned.new()', 'BareLocal.new()', 'BareInner.new()')}`,
       'tests/valued_test.gd': `extends GdUnitTestSuite${func('func test_valued() -> void:', 'Valued.new()')}`,
       'tests/inherited_test.gd': `extends GdUnitTestSuite${func('func test_inherited() -> void:', 'Inherited.new()')}`,
     });
     const inputs = new SuiteInputs(new ProjectScripts(project), ['1']);
-    for (const script of ['typed', 'parameter', 'looped', 'chained', 'lambda', 'sub']) {
+    for (const script of [
+      'typed',
+      'parameter',
+      'looped',
+      'chained',
+      'lambda',
+      'sub',
+      'returned',
+      'elsewhere',
+      'inner',
+    ]) {
       assert.ok(
         !inputs.inputsOf([`res://${script}.gd`]).includes(EVERY_FILE),
         `${script}.gd calls a method its own class declares, which reads no file`,
@@ -493,18 +534,34 @@ export function testAProjectScriptsOwnMethodIsNotAFileRead(): void {
         'res://tests/inherited_test.gd',
         'res://tests/valued_test.gd',
         'res://tests/member_test.gd',
+        'res://tests/returned_test.gd',
       ]),
       [
         { path: 'res://bare_chain.gd', suites: 1, line: 6, argument: 'name' },
+        { path: 'res://bare_inner.gd', suites: 1, line: 6, argument: 'name' },
+        { path: 'res://bare_local.gd', suites: 1, line: 12, argument: 'name' },
+        { path: 'res://bare_returned.gd', suites: 1, line: 10, argument: 'name' },
         { path: 'res://bare_sub.gd', suites: 1, line: 6, argument: 'name' },
         { path: 'res://engine.gd', suites: 1, line: 7, argument: 'path' },
         { path: 'res://inherited.gd', suites: 1, line: 7, argument: 'path' },
         { path: 'res://loose_chain.gd', suites: 1, line: 6, argument: 'name' },
+        { path: 'res://loose_returned.gd', suites: 1, line: 10, argument: 'name' },
         { path: 'res://valued.gd', suites: 1, line: 7, argument: 'path' },
       ],
       'an engine receiver, a value type and a project class that only inherits the method keep the read',
     );
-    for (const script of ['engine', 'inherited', 'valued', 'bare_chain', 'loose_chain', 'bare_sub']) {
+    for (const script of [
+      'engine',
+      'inherited',
+      'valued',
+      'bare_chain',
+      'loose_chain',
+      'bare_sub',
+      'bare_returned',
+      'loose_returned',
+      'bare_local',
+      'bare_inner',
+    ]) {
       assert.ok(inputs.inputsOf([`res://${script}.gd`]).includes(EVERY_FILE));
     }
   } finally {
