@@ -338,16 +338,17 @@ read only the engines that started.
 
 ### Shares
 
-The windowed suites go out first and whole. After them, a share is the slowest units that fit in
-what is left divided by the run's engines. It is never less than six engine starts' work while that
-much is left, since every share starts an engine, and never more than 120 seconds. A suite longer
-than that is a share of its own.
+The windowed suites go out first. A windowed share is the slowest units that fit in six engine
+starts' work, or in an even split of the windowed work left over the windowed engines the run may
+have at once when that is less. So a small windowed set still reaches every windowed engine. The
+split never goes under two starts' work, since a windowed engine has its own start to pay. A suite
+longer than its share is a share of its own.
 
 An engine start is read from the run's own engines: the seconds each took before its first suite,
 which the run prints as "Before their first suite the engines spent". Until two engines have
-shown it, a start counts what the project's last run remembered, or 5 seconds when none is, so the
-floor is six times that. The middle reading of theirs and that count is taken (the lower of two
-middle ones), so one start, fast or slow, never sets it alone.
+shown it, a start counts what the project's last run remembered, or 5 seconds when none is. The
+middle reading of theirs and that count is taken (the lower of two middle ones), so one start, fast
+or slow, never sets it alone.
 
 A run whose engines showed a start keeps the lower middle of those starts in
 `.godot/gdharness/engine-start.json`, beside the times. The next run counts engines by it as well,
@@ -585,10 +586,10 @@ runs slower for drawing frames.
 
 Once a windowed engine ends, a headless engine follows it in the same slot without giving the
 slot back. It is dealt as though it began then, so a few quick windowed suites never leave a slot
-idle. A windowed engine takes no second share, since its display flags belong to the windowed
-suites. With `--engines 1` the run is that one slot, the windowed engine and then a headless one.
-On a machine with room for fewer engines than asked for, the slots run one after the other. The
-line announcing the run says so.
+idle. A windowed engine takes further windowed shares of its own kind but no headless one, since its
+display flags belong to the windowed suites. With `--engines 1` the run is that one slot, the
+windowed engine and then a headless one. On a machine with room for fewer engines than asked for,
+the slots run one after the other. The line announcing the run says so.
 
 An ordered run (`--order`) is one engine, or two when it mixes the kinds: a windowed engine for the
 suites needing a window and a headless one after it. Each keeps the order of the run within it.

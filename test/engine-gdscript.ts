@@ -219,6 +219,7 @@ const PROVOKED: Readonly<Record<string, readonly RegExp[]>> = {
   ],
   reload_script: [/^SCRIPT ERROR: Parse Error: Expected parameter name\.$/],
   shader_include_cache: [/^ERROR: Shader compilation failed\.$/],
+  bridge_turned_away: [/ is another project's server, /, / already serves another editor, /],
 };
 
 const SHUT_PORT = 'GDHARNESS_TEST_SHUT_PORT';
@@ -6143,6 +6144,7 @@ async function runEveryCase(godotPath: string, projectDir: string): Promise<void
   assert.equal(asNumber(get(follows, 'arrivals')), 2, 'the client should have greeted both servers');
   runFixture(godotPath, projectDir, 'bridge_leftover');
   runFixture(godotPath, projectDir, 'bridge_refusals');
+  runFixture(godotPath, projectDir, 'bridge_turned_away');
   // The game announces under the engine's temporary directory and the server looks under Bun's. Both go
   // through the filesystem's own spelling, since Windows gives one side the 8.3 short name.
   const clients = runFixture(godotPath, projectDir, 'runtime_clients');

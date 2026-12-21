@@ -41,6 +41,7 @@ var version_at_load: String = ""
 var digest_at_load: String = ""
 var _is_connected: bool = false
 var last_heard: float = Time.get_unix_time_from_system()
+var _heard_before: float = last_heard
 var _reconnect_timer: Timer
 var _current_reconnect_delay: float = RECONNECT_DELAY
 var _should_reconnect: bool = false
@@ -318,6 +319,7 @@ func _refused() -> void:
 
 func _handle_connect() -> void:
 	_is_connected = true
+	_heard_before = last_heard
 	last_heard = Time.get_unix_time_from_system()
 	_current_reconnect_delay = RECONNECT_DELAY
 	_refused_url = ""
@@ -432,6 +434,8 @@ func _read_marker(path: String) -> String:
 func _handle_disconnect() -> void:
 	_is_connected = false
 	_said_elsewhere()
+	if socket.get_close_code() in [ELSEWHERE_CLOSE_CODE, TAKEN_CLOSE_CODE]:
+		last_heard = _heard_before
 	if socket.get_close_code() == ONE_SHOT_CLOSE_CODE:
 		_should_reconnect = false
 	disconnected.emit()
