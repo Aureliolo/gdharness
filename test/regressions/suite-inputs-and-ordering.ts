@@ -35,7 +35,14 @@ import {
 } from '../../src/suite-inputs.js';
 import type { DeclaredSuite, EnginePlan, Unit } from '../../src/suite-plan.js';
 import { cheapestFirst, dealt, ProjectScripts, Shares, windowedEnginesFor } from '../../src/suite-plan.js';
-import { compiledPrint, reachedAlsoSaid, testOptionsOf, wholeTreeSaid } from '../../src/suite-run.js';
+import {
+  compiledPrint,
+  compileIsKept,
+  keptCompileOf,
+  reachedAlsoSaid,
+  testOptionsOf,
+  wholeTreeSaid,
+} from '../../src/suite-run.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
 import { resolveGodotPath } from '../support/regression/scene-projects.js';
 import { writeTree } from '../support/regression/scene-trees.js';
@@ -1684,6 +1691,62 @@ export function testAnswersOfInputsAreThoseOfAFullWalk(): void {
     assert.deepEqual(inputs.wholeTreeReads([...suites]), [
       { path: 'res://reader.gd', suites: 1, line: 5, argument: 'path' },
     ]);
+  } finally {
+    sweep(project);
+  }
+}
+
+export function testAKeptCompileCheckOfAnUnchangedProjectParsesNoFile(): void {
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-kept-again-'));
+  try {
+    writeTree(project, JUDGED_PROJECT);
+    const scripts = new ProjectScripts(project);
+    const suite = (path: string): DeclaredSuite => ({
+      path,
+      cases: [],
+      windowed: false,
+      headless: true,
+      together: false,
+      accessible: false,
+    });
+    const suites = [suite('res://tests/a_test.gd'), suite('res://tests/b_test.gd')];
+    mkdirSync(join(project, '.godot', 'gdharness'), { recursive: true });
+    const file = join(project, '.godot', 'gdharness', 'compiled-together.json');
+    const check = (): { kept: boolean; parsed: string[] } => {
+      const inputs = new SuiteInputs(scripts, ['1']);
+      return { kept: compileIsKept(file, inputs, project, suites), parsed: inputs.counts.parsed };
+    };
+    assert.equal(check().kept, false, 'no record, so it compiles');
+    writeFileSync(file, JSON.stringify({ print: 'x' }));
+    assert.equal(check().kept, false, 'a record without its roots and inputs compiles once');
+    const written = compiledPrint(new SuiteInputs(scripts, ['1']), project, suites);
+    writeFileSync(file, JSON.stringify(keptCompileOf(written)));
+    const again = check();
+    assert.equal(again.kept, true, 'the same files are kept');
+    assert.deepEqual(again.parsed, [], 'and no file is parsed for its links to say so');
+    writeFileSync(
+      join(project, 'tests/a_test.gd'),
+      'extends GdUnitTestSuite\n\nfunc test_a() -> void:\n\tpass\n',
+    );
+    assert.equal(check().kept, false, 'a changed script in the closure compiles again');
+    const rewritten = compiledPrint(new SuiteInputs(scripts, ['1']), project, suites);
+    writeFileSync(file, JSON.stringify(keptCompileOf(rewritten)));
+    assert.equal(check().kept, true, 'kept again once recorded');
+    const narrow = [suite('res://tests/a_test.gd')];
+    const record = compiledPrint(new SuiteInputs(scripts, ['1']), project, narrow);
+    assert.ok(!record.read.includes(EVERY_FILE), 'a closure of named files');
+    writeFileSync(file, JSON.stringify(keptCompileOf(record)));
+    assert.equal(compileIsKept(file, new SuiteInputs(scripts, ['1']), project, narrow), true);
+    writeFileSync(join(project, 'extra.gd'), 'class_name Extra\nextends RefCounted\n');
+    writeFileSync(
+      join(project, '.godot', 'global_script_class_cache.cfg'),
+      'list=[{\n"base": &"RefCounted",\n"class": &"Extra",\n"icon": "",\n"is_abstract": false,\n"is_tool": false,\n"language": &"GDScript",\n"path": "res://extra.gd"\n}]\n',
+    );
+    assert.equal(
+      compileIsKept(file, new SuiteInputs(scripts, ['1']), project, narrow),
+      false,
+      'a new class script compiles again',
+    );
   } finally {
     sweep(project);
   }
