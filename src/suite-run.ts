@@ -805,10 +805,11 @@ async function runStages(context: RunContext): Promise<number> {
     ...reachedAlsoSaid(options.reachAlso),
     ...(launch.engineArgs.length > 0 ? [`engine flags ${JSON.stringify(launch.engineArgs)}`] : []),
   ];
+  const judging = new SuiteInputs(loaded, always);
   const compileKept = options.changedOnly
-    ? { file: join(state, COMPILED_FILE), scripts: loaded, always }
+    ? { file: join(state, COMPILED_FILE), scripts: loaded, always, judged: judging }
     : null;
-  const suites = options.changedOnly ? withoutTheUnchanged(context, loaded, always) : context.suites;
+  const suites = options.changedOnly ? withoutTheUnchanged(context, judging) : context.suites;
   if (options.changedOnly && suites.length === 0) {
     return await nothingChanged(context, compileKept);
   }
@@ -941,12 +942,7 @@ async function importedFirst(
   return { exit: exitAfter(1, unwritten), imported: true };
 }
 
-function withoutTheUnchanged(
-  context: RunContext,
-  loaded: ProjectScripts,
-  always: readonly string[],
-): readonly DeclaredSuite[] {
-  const inputs = new SuiteInputs(loaded, always);
+function withoutTheUnchanged(context: RunContext, inputs: SuiteInputs): readonly DeclaredSuite[] {
   const passedBefore = readPassed(context.passedFile);
   const printOf = (list: readonly string[]): string => inputs.printOf(list);
   const unchanged = context.suites.filter((suite) => {
@@ -1574,14 +1570,14 @@ interface CompileKept {
   readonly file: string;
   readonly scripts: ProjectScripts;
   readonly always: readonly string[];
+  readonly judged: SuiteInputs;
 }
 
-function compiledPrint(
-  kept: CompileKept,
+export function compiledPrint(
+  inputs: SuiteInputs,
   projectPath: string,
   suites: readonly DeclaredSuite[],
 ): { inputs: SuiteInputs; read: string[]; print: string } {
-  const inputs = new SuiteInputs(kept.scripts, kept.always);
   const classes = [...(cachedClasses(projectPath)?.values() ?? [])];
   const read = inputs.inputsOf([...suites.map((suite) => suite.path), ...classes]);
   return { inputs, read, print: inputs.printOf(read) };
@@ -1618,7 +1614,7 @@ async function compiledUnlessKept(
   if (kept === null) {
     return await check();
   }
-  const before = compiledPrint(kept, launch.projectPath, suites).print;
+  const before = compiledPrint(kept.judged, launch.projectPath, suites).print;
   if (readKeptPrint(kept.file) === before) {
     console.log(
       'Every script compiled together on these same files when last checked, so it is not compiled again.',
@@ -1627,7 +1623,7 @@ async function compiledUnlessKept(
   }
   const began = Date.now();
   const compiled = await check();
-  const after = compiledPrint(kept, launch.projectPath, suites);
+  const after = compiledPrint(new SuiteInputs(kept.scripts, kept.always), launch.projectPath, suites);
   if (compiled.faults.length === 0 && !after.inputs.modifiedAfter(after.read, began)) {
     await writeJsonAsync(kept.file, { print: after.print });
   } else {

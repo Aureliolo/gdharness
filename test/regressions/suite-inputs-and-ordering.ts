@@ -33,9 +33,9 @@ import {
   SuiteInputs,
   walkSeen,
 } from '../../src/suite-inputs.js';
-import type { EnginePlan, Unit } from '../../src/suite-plan.js';
+import type { DeclaredSuite, EnginePlan, Unit } from '../../src/suite-plan.js';
 import { cheapestFirst, dealt, ProjectScripts, Shares, windowedEnginesFor } from '../../src/suite-plan.js';
-import { reachedAlsoSaid, testOptionsOf, wholeTreeSaid } from '../../src/suite-run.js';
+import { compiledPrint, reachedAlsoSaid, testOptionsOf, wholeTreeSaid } from '../../src/suite-run.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
 import { resolveGodotPath } from '../support/regression/scene-projects.js';
 import { writeTree } from '../support/regression/scene-trees.js';
@@ -1582,5 +1582,109 @@ export function testAnAddonScriptIsAnInputOnlyWhenItsEngineReachedIt(): void {
     );
   } finally {
     rmSync(project, { recursive: true, force: true });
+  }
+}
+
+const JUDGED_PROJECT = {
+  'project.godot': 'config_version=5\n\n[autoload]\n\nGame="*res://game.gd"\n',
+  'game.gd': 'extends Node\n',
+  'helper.gd': 'class_name Helper\nextends RefCounted\nconst TABLE = preload("res://data/table.tres")\n',
+  'data/table.tres':
+    '[gd_resource type="Resource" format=3]\n[ext_resource path="res://data/icon.png" type="Texture2D" id="1"]\n',
+  'data/icon.png': 'png',
+  'reader.gd':
+    'extends Node\n\n\nfunc read(path: String) -> String:\n\treturn FileAccess.get_file_as_string(path)\n',
+  'tests/a_test.gd': 'extends GdUnitTestSuite\n\nfunc test_a() -> void:\n\tHelper.new()\n',
+  'tests/b_test.gd':
+    'extends GdUnitTestSuite\n\nconst READER = preload("res://reader.gd")\n\nfunc test_b() -> void:\n\tpass\n',
+};
+
+export function testJudgingAPassParsesNoFileForItsLinks(): void {
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-judged-'));
+  try {
+    writeTree(project, JUDGED_PROJECT);
+    const listing = new SuiteInputs(new ProjectScripts(project), ['1']);
+    const list = listing.inputsOf(['res://tests/a_test.gd']);
+    assert.ok(
+      listing.counts.parsed.includes('res://tests/a_test.gd'),
+      'listing what a suite reads parses its script',
+    );
+    const judging = new SuiteInputs(new ProjectScripts(project), ['1']);
+    const print = judging.printOf(list);
+    assert.equal(print, listing.printOf(list), 'the print is the same, whoever listed the files');
+    assert.equal(judging.modifiedAfter(list, Date.now() + 60_000), false, 'nothing is newer than the future');
+    assert.equal(judging.modifiedAfter(list, 0), true, 'and everything is newer than the start of time');
+    assert.deepEqual(judging.counts.parsed, [], 'judging a pass parses no file for its links');
+  } finally {
+    sweep(project);
+  }
+}
+
+export function testTheKeptCompileCheckStopsAtTheWholeTreeAndWalksItOnce(): void {
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-kept-'));
+  try {
+    writeTree(project, JUDGED_PROJECT);
+    const scripts = new ProjectScripts(project);
+    const suite = (path: string): DeclaredSuite => ({
+      path,
+      cases: [],
+      windowed: false,
+      headless: true,
+      together: false,
+      accessible: false,
+    });
+    const suites = [suite('res://tests/a_test.gd'), suite('res://tests/b_test.gd')];
+    const judged = new SuiteInputs(scripts, ['1']);
+    judged.printOf(['res://']);
+    const before = compiledPrint(judged, project, suites);
+    assert.deepEqual(before.read, ['res://'], 'a computed read makes every file an input');
+    assert.equal(judged.counts.walks, 1, 'the tree judged and checked is walked once');
+    assert.ok(
+      !judged.counts.parsed.includes('res://tests/a_test.gd'),
+      'the files after the computed read are not read for their links',
+    );
+    assert.ok(judged.counts.parsed.includes('res://tests/b_test.gd'), 'and the one that leads to it is');
+    const after = compiledPrint(new SuiteInputs(scripts, ['1']), project, suites);
+    assert.equal(after.print, before.print, 'a fresh reading prints the same');
+  } finally {
+    sweep(project);
+  }
+}
+
+export function testAnswersOfInputsAreThoseOfAFullWalk(): void {
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-answers-'));
+  try {
+    writeTree(project, JUDGED_PROJECT);
+    const inputs = new SuiteInputs(new ProjectScripts(project), ['1']);
+    const suites = new Set(['res://tests/a_test.gd', 'res://tests/b_test.gd']);
+    const reached = (autoloads: string[]) => ({ autoloads, during: [], resident: [] });
+    assert.deepEqual(inputs.inputsOf(['res://tests/a_test.gd']), [
+      'res://.godot/extension_list.cfg',
+      'res://data/icon.png',
+      'res://data/table.tres',
+      'res://helper.gd',
+      'res://override.cfg',
+      'res://project.godot',
+      'res://tests/a_test.gd',
+    ]);
+    assert.deepEqual(inputs.inputsOf(['res://tests/b_test.gd']), [EVERY_FILE]);
+    assert.deepEqual(inputs.inputsOfSuite('res://tests/a_test.gd', reached(['res://game.gd']), suites), [
+      'res://.godot/extension_list.cfg',
+      'res://data/icon.png',
+      'res://data/table.tres',
+      'res://game.gd',
+      'res://helper.gd',
+      'res://override.cfg',
+      'res://project.godot',
+      'res://tests/a_test.gd',
+    ]);
+    assert.deepEqual(inputs.inputsOfSuite('res://tests/b_test.gd', reached(['res://game.gd']), suites), [
+      EVERY_FILE,
+    ]);
+    assert.deepEqual(inputs.wholeTreeReads([...suites]), [
+      { path: 'res://reader.gd', suites: 1, line: 5, argument: 'path' },
+    ]);
+  } finally {
+    sweep(project);
   }
 }
