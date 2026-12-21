@@ -799,7 +799,11 @@ detached child is still a child to that walk.
 
 So the server starts `build/keeper.js` as a launcher. The launcher starts a keeper and exits as soon
 as it has the game's pid. The keeper is the game's parent and nobody's child here, so the walk has
-nothing to follow. The editor `editor_launch` opens goes through the same launcher without a keeper.
+nothing to follow. The editor `editor_launch` opens goes through the same launcher, and its keeper only
+records how it exited.
+
+Ending a keeper leaves its engine running. `editor_run stop` ends a game and `editor_launch close` an
+editor. A hidden editor also quits by itself after ten minutes with no call.
 
 ### The transcript and the note
 
