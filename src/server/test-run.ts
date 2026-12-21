@@ -254,7 +254,7 @@ export function enginesOfTestRun(
     uncollected.some((one) => present.includes(one.path)) ||
     present.some((path) => !path.endsWith('.gd') && scripts.suitesUnder([path]).length === 0);
   const selection = refused ? null : selectTests(root, asked, args['tests']);
-  if (selection === null || !selection.ok) {
+  if (!selection?.ok) {
     return null;
   }
   const ignore = readStringArray(args, 'ignore') ?? [];
@@ -599,7 +599,7 @@ async function runInEngines(server: GodotServer, args: OperationParams): Promise
 function enginesOfTheTestRun(server: GodotServer, args: OperationParams): TestEnginePlan | null {
   const project = checkedProject(server, args);
   const paths = project.ok ? testPathsIn(project.value.path, args['path']) : null;
-  if (!project.ok || paths === null || !paths.ok) {
+  if (!project.ok || !paths?.ok) {
     return null;
   }
   if (resolveHeadless(undefined, { platform: process.platform, variables: process.env })) {

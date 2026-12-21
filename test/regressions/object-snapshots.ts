@@ -151,7 +151,7 @@ async function aStandInGame(
 }
 
 export async function testObjectSnapshotsAskedTogetherGetTheirOwnAnswers(): Promise<void> {
-  const big = standInSnapshot(5000, 'res://item.gd', 'ref_count');
+  const big = standInSnapshot(8000, 'res://item.gd', 'ref_count');
   const small = standInSnapshot(3, 'res://mob.gd', 'node_name');
   assert.ok(big.length > 2 * SNAPSHOT_SLICE_BYTES, `the big one takes several slices: ${big.length}`);
   const { peer, game } = await aStandInGame();
@@ -186,7 +186,7 @@ export async function testObjectSnapshotsAskedTogetherGetTheirOwnAnswers(): Prom
       [first, second],
       [
         {
-          classes: [{ engineClass: 'Resource', script: 'res://item.gd', kind: 'RefCounted', count: 5000 }],
+          classes: [{ engineClass: 'Resource', script: 'res://item.gd', kind: 'RefCounted', count: 8000 }],
           bytes: big.length,
           unnamed: 0,
           memoryBytes: 1234,

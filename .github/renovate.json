@@ -32,6 +32,11 @@
       "groupSlug": "all"
     },
     {
+      "description": "lizard 1.26.2 and later count GDScript and and or as branches, which lifts 79 functions over the complexity ceiling. Held until that count is taken on deliberately.",
+      "matchPackageNames": ["lizard"],
+      "allowedVersions": "<1.26.2"
+    },
+    {
       "description": "engines.bun is the floor a contributor's machine has to clear, not a pin, and it moves only when the code starts needing something newer.",
       "matchDepTypes": ["engines"],
       "enabled": false

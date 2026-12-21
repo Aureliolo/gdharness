@@ -19,7 +19,8 @@ import {
 import { connect as connectTo, createServer, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
-import fc from 'fast-check';
+// biome-ignore lint/performance/noNamespaceImport: fast-check 5 has no default export and the properties read as fc.x
+import * as fc from 'fast-check';
 import { extract } from '../scripts/install-godot.js';
 import { syncSharedGdscript } from '../scripts/sync-shared-gd.js';
 import { declaredClasses, declaredClassLines } from '../src/class-cache.js';
@@ -116,8 +117,8 @@ function received(reader: FrameReader, chunks: readonly Buffer[]): Frame[] {
 const jsonValue = fc.jsonValue({ stringUnit: 'grapheme', maxDepth: 3 });
 const cuts = fc.array(fc.nat(), { maxLength: 32 });
 
-function framesRoundTripUnderAnyChunking(): void {
-  fc.assert(
+async function framesRoundTripUnderAnyChunking(): Promise<void> {
+  await fc.assert(
     fc.property(fc.array(jsonValue, { maxLength: 8 }), cuts, (messages, points) => {
       const reader = new FrameReader();
       const frames = received(reader, chunked(Buffer.concat(messages.map(frame)), points));
@@ -161,8 +162,8 @@ function spelled(message: unknown, spelling: HeaderSpelling): Buffer {
   return Buffer.concat([Buffer.from(header, 'ascii'), payload]);
 }
 
-function everyHeaderSpellingIsRead(): void {
-  fc.assert(
+async function everyHeaderSpellingIsRead(): Promise<void> {
+  await fc.assert(
     fc.property(fc.array(fc.tuple(jsonValue, headerSpelling), { maxLength: 6 }), cuts, (messages, points) => {
       const reader = new FrameReader();
       const wire = Buffer.concat(messages.map(([message, spelling]) => spelled(message, spelling)));
@@ -199,8 +200,8 @@ const wirePiece = fc.oneof(
     .map((text) => Buffer.from(text, 'utf8')),
 );
 
-function junkNeverEscapesTheContract(): void {
-  fc.assert(
+async function junkNeverEscapesTheContract(): Promise<void> {
+  await fc.assert(
     fc.property(fc.array(wirePiece, { maxLength: 64 }), (pieces) => {
       const reader = new FrameReader();
       for (const piece of pieces) {
@@ -224,7 +225,7 @@ function junkNeverEscapesTheContract(): void {
   );
 }
 
-function messagesAfterAFaultyBlockStillArrive(): void {
+async function messagesAfterAFaultyBlockStillArrive(): Promise<void> {
   const faulty = fc.constantFrom(
     'Content-Length: -7\r\n\r\n{"a":1}',
     'Content-Type: x\r\n\r\n{"a":1}',
@@ -232,7 +233,7 @@ function messagesAfterAFaultyBlockStillArrive(): void {
     'Content-Length: 9\r\n\r\n{"s":"é"}',
     'Content-Length: 3\r\n\r\n{"a":1}',
   );
-  fc.assert(
+  await fc.assert(
     fc.property(
       fc.array(faulty, { minLength: 1, maxLength: 3 }),
       fc.array(jsonValue, { minLength: 1, maxLength: 5 }),
@@ -289,10 +290,10 @@ const projectLine = fc.oneof(
   fc.constantFrom('[', ']', '=', '"', "'", '{', '(', '\\', '; comment', '# comment', '', '   ', '[]', '=1'),
 );
 
-function projectFileNeverThrowsOrPollutes(): void {
+async function projectFileNeverThrowsOrPollutes(): Promise<void> {
   const prototypeBefore = Object.getOwnPropertyNames(Object.prototype).toSorted();
 
-  fc.assert(
+  await fc.assert(
     fc.property(fc.array(projectLine, { maxLength: 24 }), fc.constantFrom('\n', '\r\n'), (lines, eol) => {
       const parsed = parseProjectGodot(lines.join(eol));
 
@@ -415,8 +416,8 @@ function plain(parsed: Record<string, Record<string, IniValue>>): Record<string,
   return Object.fromEntries(Object.entries(parsed).map(([name, section]) => [name, { ...section }]));
 }
 
-function projectFilesRoundTrip(): void {
-  fc.assert(
+async function projectFilesRoundTrip(): Promise<void> {
+  await fc.assert(
     fc.property(writtenProject, ({ text, expected }) => {
       assert.deepEqual(plain(parseProjectGodot(text)), expected);
     }),
@@ -461,8 +462,8 @@ const candidatePath = fc.oneof(
   fc.array(pathFragment, { maxLength: 8 }).map((fragments) => fragments.join('')),
 );
 
-function anyPathIsJudgedWithoutThrowing(): void {
-  fc.assert(
+async function anyPathIsJudgedWithoutThrowing(): Promise<void> {
+  await fc.assert(
     fc.property(candidatePath, (path) => {
       const judged = resolveWithinProject(projectRoot, path);
       if (!judged.ok) {
@@ -490,8 +491,8 @@ const segmentName = fc.oneof(
   fc.constantFrom('..config', '.hidden', 'archive..old.gd', '...'),
 );
 
-function segmentsAreJudgedByWhereTheyLand(): void {
-  fc.assert(
+async function segmentsAreJudgedByWhereTheyLand(): Promise<void> {
+  await fc.assert(
     fc.property(
       fc.array(fc.oneof(segmentName, fc.constant('..')), { minLength: 1, maxLength: 8 }),
       fc.boolean(),
@@ -527,7 +528,7 @@ function segmentsAreJudgedByWhereTheyLand(): void {
   );
 }
 
-function absoluteFormsAreRefusedEverywhere(): void {
+async function absoluteFormsAreRefusedEverywhere(): Promise<void> {
   const forms = [
     '/etc/passwd',
     '\\x',
@@ -545,7 +546,7 @@ function absoluteFormsAreRefusedEverywhere(): void {
     'script.gd:hidden',
   ];
 
-  fc.assert(
+  await fc.assert(
     fc.property(fc.constantFrom(...forms), fc.constantFrom('', '/scenes/main.tscn', '/..'), (form, tail) => {
       assert.ok(!resolveWithinProject(projectRoot, `${form}${tail}`).ok);
     }),
@@ -595,7 +596,7 @@ function filesUnder(dir: string): string[] {
     .map((entry) => join(entry.parentPath, entry.name));
 }
 
-function aRunNoteHoldsOnlyItsOwnRun(): void {
+async function aRunNoteHoldsOnlyItsOwnRun(): Promise<void> {
   const aRun = fc.record({
     pid: fc.constantFrom(1111, 2222),
     startedAt: fc.constantFrom(1000, 2000),
@@ -610,7 +611,7 @@ function aRunNoteHoldsOnlyItsOwnRun(): void {
     looking: fc.boolean(),
   });
   const had = process.env['GDHARNESS_RUNTIME_DIR'];
-  fc.assert(
+  await fc.assert(
     fc.property(fc.array(aStep, { maxLength: 14 }), (steps) => {
       inTemp((root) => {
         const model = newRunModel(root);
@@ -768,8 +769,8 @@ function checkRunModel(model: RunModel): void {
   }
 }
 
-function archivesRoundTrip(): void {
-  fc.assert(
+async function archivesRoundTrip(): Promise<void> {
+  await fc.assert(
     fc.property(archiveEntries, (entries) => {
       inTemp((dir) => {
         extract(buildZip(entries), dir);
@@ -786,11 +787,11 @@ function archivesRoundTrip(): void {
   );
 }
 
-function hostileEntriesWriteNothing(): void {
+async function hostileEntriesWriteNothing(): Promise<void> {
   const names = ['../x', 'a/../../x', '/x', '//host/share/x', '.', './', '', 'x/..', 'a\0b.txt'];
   if (WINDOWS) names.push('\\x', 'D:/x', 'D:\\x', '\\\\host\\share\\x');
 
-  fc.assert(
+  await fc.assert(
     fc.property(archiveEntries, fc.constantFrom(...names), fc.nat(), (entries, hostile, at) => {
       const position = at % (entries.length + 1);
       const spliced = [
@@ -808,8 +809,8 @@ function hostileEntriesWriteNothing(): void {
   );
 }
 
-function bytesThatAreNotAnArchiveWriteNothing(): void {
-  fc.assert(
+async function bytesThatAreNotAnArchiveWriteNothing(): Promise<void> {
+  await fc.assert(
     fc.property(fc.uint8Array({ maxLength: 512 }), (bytes) => {
       inTemp((dir) => {
         assert.throws(() => {
@@ -822,8 +823,8 @@ function bytesThatAreNotAnArchiveWriteNothing(): void {
   );
 }
 
-function damagedArchivesFailCleanly(): void {
-  fc.assert(
+async function damagedArchivesFailCleanly(): Promise<void> {
+  await fc.assert(
     fc.property(
       archiveEntries,
       fc.array(fc.tuple(fc.nat(), fc.integer({ min: 0, max: 255 })), { minLength: 1, maxLength: 4 }),
@@ -862,8 +863,8 @@ const logText = fc
   .tuple(fc.array(logLine, { maxLength: 24 }), fc.constantFrom('\n', '\r\n'))
   .map(([lines, ending]) => ({ text: lines.map((line) => `${line}${ending}`).join(''), ending }));
 
-function logsReadTheSameInAnyPieces(): void {
-  fc.assert(
+async function logsReadTheSameInAnyPieces(): Promise<void> {
+  await fc.assert(
     fc.property(logText, cuts, ({ text, ending }, points) => {
       const whole = new GameLog();
       whole.append('stderr', text);
@@ -913,8 +914,8 @@ function body(value: string, cdata: boolean): string {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
 
-function reportsRoundTrip(): void {
-  fc.assert(
+async function reportsRoundTrip(): Promise<void> {
+  await fc.assert(
     fc.property(fc.array(reportSuite, { minLength: 1, maxLength: 4 }), fc.boolean(), (suites, cdata) => {
       const xml = [
         '<?xml version="1.0" encoding="UTF-8" ?>',
@@ -971,8 +972,8 @@ function reportsRoundTrip(): void {
   );
 }
 
-function junkIsNeverAReport(): void {
-  fc.assert(
+async function junkIsNeverAReport(): Promise<void> {
+  await fc.assert(
     fc.property(fc.string({ unit: 'binary', maxLength: 200 }), (text) => {
       try {
         const report = parseJUnit(text);
@@ -987,7 +988,7 @@ function junkIsNeverAReport(): void {
     }),
     { numRuns: 1000 },
   );
-  fc.assert(
+  await fc.assert(
     fc.property(
       fc.string({ maxLength: 80 }).filter((text) => !text.includes('<') && !text.includes('&')),
       (inner) => {
@@ -1173,7 +1174,7 @@ async function noOrderOfSlotWaitsHangsARun(): Promise<void> {
   jest.useFakeTimers();
   try {
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.scheduler(),
         fc.integer({ min: 1, max: 3 }),
         fc.boolean(),
@@ -1257,9 +1258,9 @@ function checkWalkBatch(
   }
 }
 
-function theWalkGivesOnlyWhatItHolds(): Promise<void> {
-  return fc.assert(
-    fc.asyncProperty(
+async function theWalkGivesOnlyWhatItHolds(): Promise<void> {
+  await fc.assert(
+    fc.property(
       fc.integer({ min: PORT_BAND.first, max: PORT_BAND.last }),
       fc.uniqueArray(fc.integer({ min: 0, max: WALK_BLOCKS - 1 })),
       fc.array(fc.integer({ min: 1, max: 6 })),
@@ -1297,7 +1298,7 @@ interface Writer {
 
 async function writersTakeTurnsInTheOrderTheyAsked(): Promise<void> {
   await fc.assert(
-    fc.asyncProperty(
+    fc.property(
       fc.array(
         fc.record({
           file: fc.constantFrom<0 | 1>(0, 1),
@@ -1394,8 +1395,8 @@ function byCodeUnit(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-function aPlanDependsOnItsUnitsAlone(): void {
-  fc.assert(
+async function aPlanDependsOnItsUnitsAlone(): Promise<void> {
+  await fc.assert(
     fc.property(
       planUnits,
       fc.array(fc.nat(), { maxLength: 12 }),
@@ -1459,77 +1460,63 @@ function aPlanDependsOnItsUnitsAlone(): void {
 async function theLargerKeptCacheSurvivesConcurrentKeeps(): Promise<void> {
   const child = resolve(import.meta.dir, 'support', 'keep-cache.ts');
   await fc.assert(
-    fc.asyncProperty(
-      fc.array(fc.integer({ min: 2, max: 80 }), { minLength: 2, maxLength: 4 }),
-      async (counts) => {
-        const root = mkdtempSync(join(tmpdir(), 'gdharness-fuzz-keep-'));
-        try {
-          const home = join(root, 'home');
-          const project = join(root, 'project');
-          mkdirSync(project);
-          const start = join(root, 'start');
-          const first = join(root, 'user-first', 'Godot', 'app_userdata', 'game', 'shader_cache');
-          mkdirSync(first, { recursive: true });
-          writeFileSync(join(first, '0.bin'), 'x'.repeat(100));
-          await keepPipelineCache(join(root, 'user-first'), project, process.execPath, home);
-          const keptFolder = join(
-            home,
-            'pipeline-caches',
-            readdirSync(join(home, 'pipeline-caches'))[0] ?? '',
+    fc.property(fc.array(fc.integer({ min: 2, max: 80 }), { minLength: 2, maxLength: 4 }), async (counts) => {
+      const root = mkdtempSync(join(tmpdir(), 'gdharness-fuzz-keep-'));
+      try {
+        const home = join(root, 'home');
+        const project = join(root, 'project');
+        mkdirSync(project);
+        const start = join(root, 'start');
+        const first = join(root, 'user-first', 'Godot', 'app_userdata', 'game', 'shader_cache');
+        mkdirSync(first, { recursive: true });
+        writeFileSync(join(first, '0.bin'), 'x'.repeat(100));
+        await keepPipelineCache(join(root, 'user-first'), project, process.execPath, home);
+        const keptFolder = join(home, 'pipeline-caches', readdirSync(join(home, 'pipeline-caches'))[0] ?? '');
+        writeFileSync(`${keptFolder}.lock`, '0');
+        const longAgo = new Date(Date.now() - 3_600_000);
+        utimesSync(`${keptFolder}.lock`, longAgo, longAgo);
+        const exits = counts.map((files, index) => {
+          const folder = join(root, `user-${String(index)}`, 'Godot', 'app_userdata', 'game', 'shader_cache');
+          mkdirSync(folder, { recursive: true });
+          for (let file = 0; file < files; file += 1) {
+            writeFileSync(join(folder, `${String(file)}.bin`), 'x'.repeat(100));
+          }
+          const run = spawnHidden(
+            process.execPath,
+            [child, join(root, `user-${String(index)}`), project, process.execPath, home, start],
+            { stdio: 'ignore' },
           );
-          writeFileSync(`${keptFolder}.lock`, '0');
-          const longAgo = new Date(Date.now() - 3_600_000);
-          utimesSync(`${keptFolder}.lock`, longAgo, longAgo);
-          const exits = counts.map((files, index) => {
-            const folder = join(
-              root,
-              `user-${String(index)}`,
-              'Godot',
-              'app_userdata',
-              'game',
-              'shader_cache',
-            );
-            mkdirSync(folder, { recursive: true });
-            for (let file = 0; file < files; file += 1) {
-              writeFileSync(join(folder, `${String(file)}.bin`), 'x'.repeat(100));
-            }
-            const run = spawnHidden(
-              process.execPath,
-              [child, join(root, `user-${String(index)}`), project, process.execPath, home, start],
-              { stdio: 'ignore' },
-            );
-            return new Promise<number | null>((done) => {
-              run.once('exit', done);
-            });
+          return new Promise<number | null>((done) => {
+            run.once('exit', done);
           });
-          writeFileSync(start, '');
-          assert.deepEqual(
-            await Promise.all(exits),
-            counts.map(() => 0),
-          );
-          const kept = readdirSync(join(home, 'pipeline-caches'));
-          assert.deepEqual(
-            kept.length,
-            1,
-            `one kept cache and nothing left building or locked: ${kept.join(' ')}`,
-          );
-          const folder = join(home, 'pipeline-caches', kept[0] ?? '');
-          const record: unknown = JSON.parse(readFileSync(join(folder, 'kept.json'), 'utf8'));
-          assert.ok(isRecord(record));
-          assert.equal(record['bytes'], Math.max(...counts) * 100);
-          assert.equal(readdirSync(join(folder, 'shader_cache')).length, Math.max(...counts));
-        } finally {
-          sweep(root);
-        }
-      },
-    ),
+        });
+        writeFileSync(start, '');
+        assert.deepEqual(
+          await Promise.all(exits),
+          counts.map(() => 0),
+        );
+        const kept = readdirSync(join(home, 'pipeline-caches'));
+        assert.deepEqual(
+          kept.length,
+          1,
+          `one kept cache and nothing left building or locked: ${kept.join(' ')}`,
+        );
+        const folder = join(home, 'pipeline-caches', kept[0] ?? '');
+        const record: unknown = JSON.parse(readFileSync(join(folder, 'kept.json'), 'utf8'));
+        assert.ok(isRecord(record));
+        assert.equal(record['bytes'], Math.max(...counts) * 100);
+        assert.equal(readdirSync(join(folder, 'shader_cache')).length, Math.max(...counts));
+      } finally {
+        sweep(root);
+      }
+    }),
     { numRuns: 5 },
   );
 }
 
 async function exactlyOneTakerHoldsAStaleLock(): Promise<void> {
   await fc.assert(
-    fc.asyncProperty(
+    fc.property(
       fc.integer({ min: 2, max: 6 }),
       fc.constantFrom('unwritten', 'deadHolder'),
       async (takers, kind) => {
@@ -1596,7 +1583,7 @@ function treeOf(folder: string): string[] {
     .toSorted();
 }
 
-function aFailedInstallLeavesTheProjectAsItWas(): void {
+async function aFailedInstallLeavesTheProjectAsItWas(): Promise<void> {
   const failures = fc.oneof(
     fc.constant<InstallFailure>({ at: 'none' }),
     fc.record({
@@ -1605,7 +1592,7 @@ function aFailedInstallLeavesTheProjectAsItWas(): void {
     }),
     fc.record({ at: fc.constant('digest' as const), addon: fc.constantFrom<0 | 1>(0, 1) }),
   );
-  fc.assert(
+  await fc.assert(
     fc.property(
       fc.boolean(),
       fc.boolean(),
@@ -1662,8 +1649,8 @@ function aFailedInstallLeavesTheProjectAsItWas(): void {
   );
 }
 
-function aWholeInstallOutlivesItsCutShortCleanup(): void {
-  fc.assert(
+async function aWholeInstallOutlivesItsCutShortCleanup(): Promise<void> {
+  await fc.assert(
     fc.property(fc.integer({ min: 0, max: ADDONS.length }), (reached) => {
       const root = mkdtempSync(join(tmpdir(), 'gdharness-fuzz-cleanup-'));
       try {
@@ -1758,8 +1745,8 @@ function retryTriesBy(failures: number, calls: readonly number[], until: number)
   }
 }
 
-function theRetryScheduleHoldsWhateverFails(): void {
-  fc.assert(
+async function theRetryScheduleHoldsWhateverFails(): Promise<void> {
+  await fc.assert(
     fc.property(
       fc.integer({ min: 0, max: 10 }),
       fc.uniqueArray(fc.integer({ min: 0, max: 20000 }), { maxLength: 4 }),
@@ -1845,7 +1832,7 @@ function readsAsShown(
   }
 }
 
-function aGameLogReadsTheSameWhenInterleavedAndRead(): void {
+async function aGameLogReadsTheSameWhenInterleavedAndRead(): Promise<void> {
   const streams = ['stdout', 'stderr', 'transcript'] as const;
   const steps = fc.array(
     fc.oneof(
@@ -1867,7 +1854,7 @@ function aGameLogReadsTheSameWhenInterleavedAndRead(): void {
     ),
     { maxLength: 30 },
   );
-  fc.assert(
+  await fc.assert(
     fc.property(
       fc.tuple(streamText, streamText, streamText),
       steps,
@@ -2029,8 +2016,8 @@ function streamed(pieces: readonly Uint8Array[]): { messages: DebuggerMessage[];
   return { messages, lost };
 }
 
-function theDebuggerStreamIsCutProof(): void {
-  fc.assert(
+async function theDebuggerStreamIsCutProof(): Promise<void> {
+  await fc.assert(
     fc.property(fc.array(sentCommand, { maxLength: 4 }), cuts, fc.boolean(), (commands, points, bytewise) => {
       const all = Buffer.concat(commands.map((c) => framedCommand(c.message, c.data, c.thread)));
       const pieces = bytewise
@@ -2069,7 +2056,7 @@ function theDebuggerStreamIsCutProof(): void {
     ),
     { maxLength: 5 },
   );
-  fc.assert(
+  await fc.assert(
     fc.property(garbage, cuts, (parts, points) => {
       const all = Buffer.concat(parts);
       const whole = streamed([all]);
@@ -2078,7 +2065,7 @@ function theDebuggerStreamIsCutProof(): void {
     }),
     { numRuns: 300 },
   );
-  fc.assert(
+  await fc.assert(
     fc.property(fc.uint8Array({ maxLength: 40 }), (bytes) => {
       try {
         decodeVariant(bytes);
@@ -2118,7 +2105,7 @@ function keysOf(units: readonly Unit[]): string[] {
   return units.map((unit) => `${unit.suite}:${unit.cases.join(',')}`).toSorted(byCodeUnit);
 }
 
-function aSuiteOrderKeepsEveryUnitAndRepeats(): void {
+async function aSuiteOrderKeepsEveryUnitAndRepeats(): Promise<void> {
   const entriesOf = fc.array(
     fc.oneof(
       fc.constantFrom(...ORDER_SUITES),
@@ -2127,7 +2114,7 @@ function aSuiteOrderKeepsEveryUnitAndRepeats(): void {
     ),
     { maxLength: 6 },
   );
-  fc.assert(
+  await fc.assert(
     fc.property(orderUnits, orderSeed, entriesOf, fc.nat(), (listed, seed, selected, turn) => {
       const units = listed.map(asUnit);
       const turned = [
@@ -2174,12 +2161,12 @@ function suitesFollowTheOrder(order: RunOrder, suites: readonly string[], select
   }
 }
 
-function anInheritedSlotServesOneTakeAtATime(): void {
+async function anInheritedSlotServesOneTakeAtATime(): Promise<void> {
   const round = fc.record({
     takes: fc.integer({ min: 1, max: 4 }),
     giveBackInherited: fc.boolean(),
   });
-  fc.assert(
+  await fc.assert(
     fc.property(fc.array(round, { minLength: 1, maxLength: 4 }), (rounds) => {
       const root = mkdtempSync(join(tmpdir(), 'gdharness-fuzz-inherit-'));
       const lentPath = join(root, 'lent.lock');
@@ -2248,7 +2235,7 @@ function applySlotStep(takers: readonly EngineSlots[], held: string[][], count: 
   }
 }
 
-function twoTakersNeverHoldOneSlot(): void {
+async function twoTakersNeverHoldOneSlot(): Promise<void> {
   const step: fc.Arbitrary<SlotStep> = fc.oneof(
     fc.record({ kind: fc.constant('take' as const), taker: fc.constantFrom<0 | 1>(0, 1) }),
     fc.record({
@@ -2257,7 +2244,7 @@ function twoTakersNeverHoldOneSlot(): void {
       which: fc.nat({ max: 5 }),
     }),
   );
-  fc.assert(
+  await fc.assert(
     fc.property(fc.integer({ min: 1, max: 4 }), fc.array(step, { maxLength: 30 }), (count, steps) => {
       const root = mkdtempSync(join(tmpdir(), 'gdharness-fuzz-takers-'));
       try {
@@ -2381,7 +2368,7 @@ async function everyEndOfARequestIsSaid(): Promise<void> {
     }),
   );
   await fc.assert(
-    fc.asyncProperty(scene, async (drawn) => {
+    fc.property(scene, async (drawn) => {
       if (drawn.kind === 'closedPort') {
         await aClosedPortIsSaid(drawn.alive, 0);
         return;
@@ -2585,7 +2572,7 @@ async function eventually(done: () => boolean): Promise<void> {
 
 async function onlyTheFiftyLastLateAnswersAreKept(): Promise<void> {
   await fc.assert(
-    fc.asyncProperty(
+    fc.property(
       fc.constantFrom(1, 2, 49, 50, 51, 57).chain((count) =>
         fc.shuffledSubarray(
           Array.from({ length: count }, (_, at) => at),
@@ -2672,7 +2659,7 @@ async function theKeeperAnswersEachConnectionOnce(): Promise<void> {
     after: fc.constantFrom('', 'stop\n', 'debug {}\n', 'junk'),
   });
   await fc.assert(
-    fc.asyncProperty(
+    fc.property(
       fc.array(connection, { maxLength: 4 }),
       fc.constantFrom('signalled', 'gone', 'throws'),
       fc.boolean(),
@@ -2810,7 +2797,7 @@ async function holdingGame(): Promise<{
 
 async function noMoreThanFourConnectionsWaitForOneGame(): Promise<void> {
   await fc.assert(
-    fc.asyncProperty(fc.integer({ min: 1, max: 11 }), async (requests) => {
+    fc.property(fc.integer({ min: 1, max: 11 }), async (requests) => {
       const game = await holdingGame();
       try {
         const sent = Array.from({ length: requests }, () => runtimeRequest(game.endpoint, 'ping', {}, 4000));
@@ -2884,7 +2871,7 @@ async function aLateWaitEndsAfterHalfAnHour(): Promise<void> {
     how: fc.constantFrom('keep' as const, 'function' as const),
   });
   await fc.assert(
-    fc.asyncProperty(scene, async ({ at, answers, how }) => {
+    fc.property(scene, async ({ at, answers, how }) => {
       const game = await fakeGame('silent', process.pid);
       jest.useFakeTimers();
       try {
@@ -2978,7 +2965,7 @@ async function aStrangerIsJudgedOnceAndForTheFileAsWritten(): Promise<void> {
     fails: fc.boolean(),
   });
   await fc.assert(
-    fc.asyncProperty(fc.array(ask, { maxLength: 16 }), async (steps) => {
+    fc.property(fc.array(ask, { maxLength: 16 }), async (steps) => {
       strangerRuns += 1;
       const name = (slot: number): string => `run-${String(strangerRuns)}-file-${String(slot)}`;
       const known = new Map<string, JudgedFile>();
@@ -3398,7 +3385,7 @@ async function everyBridgeRequestSettlesOnceWithItsOwnAnswer(): Promise<void> {
   jest.useFakeTimers();
   try {
     await fc.assert(
-      fc.asyncProperty(fc.array(bridgeStep, { maxLength: 40, size: 'max' }), async (steps) => {
+      fc.property(fc.array(bridgeStep, { maxLength: 40, size: 'max' }), async (steps) => {
         jest.clearAllTimers();
         const project = mkdtempSync(join(tmpdir(), 'gdharness-fuzz-bridge-'));
         try {
@@ -3846,7 +3833,7 @@ async function everyFramedRequestSettlesOnceWithItsOwnAnswer(kind: FramedKind): 
   const quiet = jest.spyOn(console, 'error').mockImplementation(() => undefined);
   try {
     await fc.assert(
-      fc.asyncProperty(fc.array(framedStep, { maxLength: 15 }), async (steps) => {
+      fc.property(fc.array(framedStep, { maxLength: 15 }), async (steps) => {
         const peer = await framedPeer();
         const model: FramedModel = { kind, peer, client: framedClient(kind, peer.port), requests: [] };
         try {
@@ -4020,8 +4007,8 @@ function applyMoveStep(
   }
 }
 
-function aMoveLeavesEveryFileAtOnePath(): void {
-  fc.assert(
+async function aMoveLeavesEveryFileAtOnePath(): Promise<void> {
+  await fc.assert(
     fc.property(fc.array(moveStep, { maxLength: 14, size: 'max' }), (steps) => {
       inTemp((root) => {
         const files = newProjectFiles();
@@ -4220,7 +4207,7 @@ const RENAMES_BACK: readonly RenameStep[] = [
 
 async function aSequenceOfRenamesKeepsEveryReference(): Promise<void> {
   await fc.assert(
-    fc.asyncProperty(fc.array(renameStep, { maxLength: 10, size: 'max' }), async (steps) => {
+    fc.property(fc.array(renameStep, { maxLength: 10, size: 'max' }), async (steps) => {
       const root = mkdtempSync(join(tmpdir(), 'gdharness-fuzz-rename-'));
       try {
         const model: RenameModel = {
@@ -4405,8 +4392,8 @@ function theScanHoldsTheClasses(root: string, scripts: readonly ClassScript[], w
   );
 }
 
-function theClassesFollowEveryChangeOfTheScripts(): void {
-  fc.assert(
+async function theClassesFollowEveryChangeOfTheScripts(): Promise<void> {
+  await fc.assert(
     fc.property(fc.array(classStep, { maxLength: 16, size: 'max' }), (steps) => {
       inTemp((root) => {
         writeFileSync(join(root, 'project.godot'), 'config_version=5\n');
@@ -4530,7 +4517,7 @@ async function everyOpenIsServedOrRefusedWithItsCause(): Promise<void> {
 
 async function everyOpenEnds(): Promise<void> {
   await fc.assert(
-    fc.asyncProperty(fc.array(openStep, { maxLength: 4, size: 'max' }), async (steps) => {
+    fc.property(fc.array(openStep, { maxLength: 4, size: 'max' }), async (steps) => {
       const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-fuzz-open-'));
       try {
         const held = { state: 'none' as AddonState, restarting: false };
@@ -4555,40 +4542,40 @@ async function everyOpenEnds(): Promise<void> {
 }
 
 syncSharedGdscript();
-framesRoundTripUnderAnyChunking();
-everyHeaderSpellingIsRead();
-junkNeverEscapesTheContract();
-messagesAfterAFaultyBlockStillArrive();
+await framesRoundTripUnderAnyChunking();
+await everyHeaderSpellingIsRead();
+await junkNeverEscapesTheContract();
+await messagesAfterAFaultyBlockStillArrive();
 theCeilingHoldsOnBothSides();
-projectFileNeverThrowsOrPollutes();
-projectFilesRoundTrip();
-anyPathIsJudgedWithoutThrowing();
-segmentsAreJudgedByWhereTheyLand();
-absoluteFormsAreRefusedEverywhere();
-aRunNoteHoldsOnlyItsOwnRun();
-archivesRoundTrip();
-hostileEntriesWriteNothing();
-bytesThatAreNotAnArchiveWriteNothing();
-damagedArchivesFailCleanly();
-logsReadTheSameInAnyPieces();
-reportsRoundTrip();
-junkIsNeverAReport();
+await projectFileNeverThrowsOrPollutes();
+await projectFilesRoundTrip();
+await anyPathIsJudgedWithoutThrowing();
+await segmentsAreJudgedByWhereTheyLand();
+await absoluteFormsAreRefusedEverywhere();
+await aRunNoteHoldsOnlyItsOwnRun();
+await archivesRoundTrip();
+await hostileEntriesWriteNothing();
+await bytesThatAreNotAnArchiveWriteNothing();
+await damagedArchivesFailCleanly();
+await logsReadTheSameInAnyPieces();
+await reportsRoundTrip();
+await junkIsNeverAReport();
 await noOrderOfSlotWaitsHangsARun();
 await theWalkGivesOnlyWhatItHolds();
 await writersTakeTurnsInTheOrderTheyAsked();
-aPlanDependsOnItsUnitsAlone();
+await aPlanDependsOnItsUnitsAlone();
 await theLargerKeptCacheSurvivesConcurrentKeeps();
 await exactlyOneTakerHoldsAStaleLock();
-aFailedInstallLeavesTheProjectAsItWas();
-aWholeInstallOutlivesItsCutShortCleanup();
-theRetryScheduleHoldsWhateverFails();
-aGameLogReadsTheSameWhenInterleavedAndRead();
+await aFailedInstallLeavesTheProjectAsItWas();
+await aWholeInstallOutlivesItsCutShortCleanup();
+await theRetryScheduleHoldsWhateverFails();
+await aGameLogReadsTheSameWhenInterleavedAndRead();
 aFoldedErrorCostsTheSameAtEveryFrame();
 aWideFoldSpreadsNoList();
-theDebuggerStreamIsCutProof();
-aSuiteOrderKeepsEveryUnitAndRepeats();
-anInheritedSlotServesOneTakeAtATime();
-twoTakersNeverHoldOneSlot();
+await theDebuggerStreamIsCutProof();
+await aSuiteOrderKeepsEveryUnitAndRepeats();
+await anInheritedSlotServesOneTakeAtATime();
+await twoTakersNeverHoldOneSlot();
 await everyEndOfARequestIsSaid();
 await everyModeIsSaidOnEveryRun();
 await aStalledProcessGetsTheSameReplies();
@@ -4600,9 +4587,9 @@ await aLateWaitEndsAfterHalfAnHour();
 await everyBridgeRequestSettlesOnceWithItsOwnAnswer();
 await everyFramedRequestSettlesOnceWithItsOwnAnswer('lsp');
 await everyFramedRequestSettlesOnceWithItsOwnAnswer('dap');
-aMoveLeavesEveryFileAtOnePath();
+await aMoveLeavesEveryFileAtOnePath();
 await aSequenceOfRenamesKeepsEveryReference();
-theClassesFollowEveryChangeOfTheScripts();
+await theClassesFollowEveryChangeOfTheScripts();
 await everyOpenIsServedOrRefusedWithItsCause();
 
 console.log('fuzz properties held');

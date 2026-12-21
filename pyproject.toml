@@ -10,6 +10,7 @@ requires-python = "==3.15.3"
 dependencies = []
 
 [dependency-groups]
+# lizard 1.26.2 counts GDScript "and" and "or" as branches, which raises 79 functions above the ceiling
 dev = ["lizard==1.26.1", "yamllint==1.38.0"]
 
 [tool.uv]

@@ -181,15 +181,14 @@ function editorStatusClosed(server: GodotServer, context: EditorStatusContext) {
             byServerPid: unfinished.note.byPid,
             note: "A restart begun by a previous gdharness server asked this project's editor to quit, and that server was ended before it could start the editor again, so nothing is coming. editor_launch open starts one, and clears this.",
           },
-    restartUnderway:
-      unfinished === null || !unfinished.underway
-        ? undefined
-        : {
-            quitEditorPid: unfinished.note.editorPid,
-            quitAt: unfinished.note.quitAt,
-            byServerPid: unfinished.note.byPid,
-            note: `A restart of this project's editor is under way: gdharness server pid ${unfinished.note.byPid} asked it to quit at ${unfinished.note.quitAt} and is starting it again. Wait for it rather than opening another.`,
-          },
+    restartUnderway: !unfinished?.underway
+      ? undefined
+      : {
+          quitEditorPid: unfinished.note.editorPid,
+          quitAt: unfinished.note.quitAt,
+          byServerPid: unfinished.note.byPid,
+          note: `A restart of this project's editor is under way: gdharness server pid ${unfinished.note.byPid} asked it to quit at ${unfinished.note.quitAt} and is starting it again. Wait for it rather than opening another.`,
+        },
   };
 }
 

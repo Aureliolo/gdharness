@@ -14,14 +14,14 @@ runs:
         # Three copies of the tag on purpose: each platform's digest has to sit beside a version
         # for Renovate to move the two together, and the script refuses to run if they disagree.
         # renovate: datasource=github-release-attachments depName=oven-sh/bun versioning=regex:^bun-v(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)$
-        LINUX_X64_TAG: bun-v1.4.5
-        LINUX_X64_SHA256: 94559b3b528995a49452f9f2404cec74f2efd7d06e0a000a8cd214b02c3666eb
+        LINUX_X64_TAG: bun-v1.5.0
+        LINUX_X64_SHA256: a88270d43012c3dd0bf41f1977af753851c383b179c889ae1dba822c43533b8e
         # renovate: datasource=github-release-attachments depName=oven-sh/bun versioning=regex:^bun-v(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)$
-        MACOS_ARM64_TAG: bun-v1.4.5
-        MACOS_ARM64_SHA256: b5d6bc2e13caf14e57c89661e89efd073ff16165b41bfe43882616410609cd10
+        MACOS_ARM64_TAG: bun-v1.5.0
+        MACOS_ARM64_SHA256: f194c2c97c18cf3b1e55b5be86bcc6f31d8fb614e196da266986df44027e6e67
         # renovate: datasource=github-release-attachments depName=oven-sh/bun versioning=regex:^bun-v(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)$
-        WINDOWS_X64_TAG: bun-v1.4.5
-        WINDOWS_X64_SHA256: 815ab45ec7f549abf87e6869584b506eab088e24225683957b7e150b47d6de30
+        WINDOWS_X64_TAG: bun-v1.5.0
+        WINDOWS_X64_SHA256: a0d14cdac6a3b97cb232fa0786fd371f2634241067e3e6b7f0ed73dcb3054511
       # The one write to GITHUB_PATH is a directory under RUNNER_TEMP named by this file; no
       # input reaches it.
       run: | # zizmor: ignore[github-env]

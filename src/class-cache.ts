@@ -786,7 +786,7 @@ export function declaredSince(
 ): string[] {
   return names.filter((name) => {
     const path = paths.get(name);
-    if (path === undefined || !path.startsWith('res://')) {
+    if (!path?.startsWith('res://')) {
       return false;
     }
     try {
