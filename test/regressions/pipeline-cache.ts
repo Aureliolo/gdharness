@@ -255,6 +255,37 @@ export async function testAVulkanPipelineCacheFileIsKeptAndSeededByteForByte(): 
   }
 }
 
+export async function testAKeepSurvivesTheSwapRenameBeingRefusedForAMoment(): Promise<void> {
+  const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-refused-'));
+  try {
+    const home = join(scratch, 'home');
+    const project = join(scratch, 'game');
+    const godot = join(scratch, 'godot.exe');
+    mkdirSync(project);
+    writeFileSync(godot, 'engine');
+    const whole = Buffer.from(Array.from({ length: 300 }, (_, i) => i % 256));
+    const run = pipelineRunIn(join(scratch, 'run'), 10, { 'pipelines.forward_plus.GPU.cache': whole });
+    let refused = 0;
+    const rename = (from: string, to: string): void => {
+      if (refused === 0 && basename(from).includes('.')) {
+        refused += 1;
+        throw Object.assign(new Error('held by a scanner'), { code: 'EPERM' });
+      }
+      renameSync(from, to);
+    };
+    await keepPipelineCache(run, project, godot, home, {}, cpSync, rename);
+    assert.equal(refused, 1, 'the swap rename was refused once');
+    const next = join(scratch, 'next', 'user');
+    await seedPipelineCache(next, project, godot, home);
+    assert.ok(
+      pipelineFilesOf(next)['pipelines.forward_plus.GPU.cache']?.equals(whole),
+      'the next seed still gets the kept cache',
+    );
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
 export async function testARunWithNoVulkanFolderKeepsTheShaderCacheAlone(): Promise<void> {
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-vulkan-'));
   try {
@@ -1405,7 +1436,10 @@ function shaderStandIn(scratch: string): string {
 }
 
 function hasKept(home: string): boolean {
-  return existsSync(home) && readdirSync(home).some((entry) => existsSync(join(home, entry, 'kept.json')));
+  return (
+    existsSync(home) &&
+    readdirSync(home).some((entry) => !entry.includes('.') && existsSync(join(home, entry, 'kept.json')))
+  );
 }
 
 async function shaderStandInRuns(
