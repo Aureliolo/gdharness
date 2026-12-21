@@ -56,7 +56,7 @@ export class ScriptErrorRepeats {
 
   result(): RepeatedError | null {
     const last = this.last;
-    if (last === null || !last.byScript) {
+    if (!last?.byScript) {
       return null;
     }
     const whole = last.entry.detail.length > 0 ? last.entry : (this.whole.get(last.entry.text) ?? last.entry);

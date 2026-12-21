@@ -668,7 +668,7 @@ async function whereTheFileDisagrees(
       message.includes(EXTERNAL_MEMBER),
   );
   const project = worthChecking ? checkedProject(server, args) : null;
-  if (project === null || !project.ok) {
+  if (!project?.ok) {
     return {};
   }
   const projectPath = project.value.path;

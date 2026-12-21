@@ -42,7 +42,7 @@ function classNoteIn(text: string | null): ClassNote | null {
   try {
     const fields = asParams(JSON.parse(text ?? ''));
     const rebuiltWith = readArray(fields, 'rebuiltWith');
-    if (rebuiltWith === undefined || !rebuiltWith.every((name) => typeof name === 'string')) {
+    if (!rebuiltWith?.every((name) => typeof name === 'string')) {
       return null;
     }
     const pid = readNumber(fields, 'shortListEditorPid');
@@ -77,7 +77,7 @@ function loadedFromIn(value: unknown): LoadedFrom | null {
   const fields = asParams(value);
   const scripts = readString(fields, 'scripts');
   const checked = readArray(fields, 'checked');
-  return scripts === undefined || checked === undefined || !checked.every((name) => typeof name === 'string')
+  return scripts === undefined || !checked?.every((name) => typeof name === 'string')
     ? null
     : { scripts, checked: checked.map(String) };
 }
@@ -88,7 +88,7 @@ function unfinishedScanIn(value: unknown): UnfinishedScan | null {
   }
   const fields = asParams(value);
   const classes = readArray(fields, 'classes');
-  if (classes === undefined || !classes.every((name) => typeof name === 'string')) {
+  if (!classes?.every((name) => typeof name === 'string')) {
     return null;
   }
   return { editorPid: readNumber(fields, 'editorPid') ?? null, classes: classes.map(String) };
