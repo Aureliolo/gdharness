@@ -842,7 +842,7 @@ function slowestFirst(a: Unit, b: Unit): number {
 
 const SHARE_FLOOR_STARTS = 6;
 
-const HEADLESS_FLOOR_STARTS = 2;
+const LEAST_FLOOR_STARTS = 2;
 
 export class Shares {
   private windowed: readonly Unit[];
@@ -1000,7 +1000,9 @@ export class Shares {
       accessible === undefined
         ? (kinds.toSorted((a, b) => slowest(b) - slowest(a))[0] ?? [])
         : (kinds.find((one) => one[0]?.accessible === accessible) ?? []);
-    const floor = SHARE_FLOOR_STARTS * this.startSeconds();
+    const start = this.startSeconds();
+    const even = Shares.work(this.windowed) / Math.min(this.windowedMost, this.lanes);
+    const floor = Math.min(SHARE_FLOOR_STARTS * start, Math.max(LEAST_FLOOR_STARTS * start, even));
     const { share, rest } = Shares.cut(kind, Math.max(floor, slowest(kind)));
     return { share, rest: [...rest, ...kinds.filter((one) => one !== kind).flat()] };
   }
@@ -1010,7 +1012,7 @@ export class Shares {
     const split = this.caseSplit;
     const even = split ? Shares.work(this.headless) / Math.max(1, this.lanes - this.headlessHanded) : 0;
     const most = Math.max(this.longestHeadless, this.startSeconds(), even);
-    const floor = HEADLESS_FLOOR_STARTS * this.startSeconds();
+    const floor = LEAST_FLOOR_STARTS * this.startSeconds();
     if (split && this.headlessHanded + 1 >= this.lanes) {
       return Shares.cut(
         this.headless,

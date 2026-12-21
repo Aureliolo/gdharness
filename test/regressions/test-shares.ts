@@ -1677,6 +1677,31 @@ export function testWindowedLanesEndWithinAMinuteOfEachOther(): void {
   assert.ok(spread <= 60, `the windowed lanes ended ${String(spread)} s apart`);
 }
 
+export function testAWindowedSetSmallerThanTheShareFloorIsSplitOverTheWindowedEngines(): void {
+  const costs = [14, 9, 7, 6, 5, 5, 4, 3, 3, 2, 1, 1];
+  const units = costs.map((cost, at) => ({ ...SHARE_UNIT(`w${String(at)}`, cost), windowed: true }));
+  const declared = new Map(units.map((unit) => [unit.suite, ['test_one']]));
+  const firstShares = (windowedMost: number, start: number): (number | undefined)[] => {
+    const shares = new Shares(units, declared, 4, windowedMost, start);
+    return [0, 1, 2, 3].map((lane) => shares.next(lane)?.cost);
+  };
+  assert.deepEqual(
+    firstShares(3, 10),
+    [20, 20, 20, undefined],
+    'sixty seconds go to three engines evenly, though six starts would hold them all',
+  );
+  assert.deepEqual(
+    firstShares(1, 10),
+    [60, undefined, undefined, undefined],
+    'one windowed engine is still handed the whole set',
+  );
+  assert.deepEqual(
+    firstShares(3, 30),
+    [60, undefined, undefined, undefined],
+    'and work under two starts is not worth a second engine',
+  );
+}
+
 export function testSmallSuitesAreDealtTogetherWithNoShareLongerThanTheFirst(): void {
   const costs = [60, ...Array.from({ length: 100 }, () => 1)];
   const drawn = shareCosts(costs, 4);
