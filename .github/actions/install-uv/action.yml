@@ -27,8 +27,8 @@ runs:
       env:
         GH_TOKEN: ${{ github.token }}
         # renovate: datasource=github-release-attachments depName=astral-sh/uv versioning=semver
-        UV_TAG: 0.13.16
-        UV_SHA256: 26978cb79bfc8ce241cbe9d991003bd83a261c4e585d54c8a02901ee4783f806
+        UV_TAG: 0.14.0
+        UV_SHA256: 5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9
       # The one write to GITHUB_PATH is a directory under RUNNER_TEMP named by this file; no input
       # reaches it.
       run: | # zizmor: ignore[github-env]
