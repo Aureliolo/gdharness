@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto';
 import {
   closeSync,
+  copyFileSync,
   cpSync,
   type Dirent,
   existsSync,
+  linkSync,
   mkdirSync,
   openSync,
   readdirSync,
@@ -15,6 +17,7 @@ import {
   utimesSync,
   writeFileSync,
 } from 'node:fs';
+import { copyFile, cp, rm } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { cacheHome } from './cache-home.js';
@@ -204,7 +207,7 @@ export async function seedPipelineCache(
   projectPath: string,
   godotPath: string,
   home: string = cacheHome(),
-  copy: CopyFile = cpSync,
+  copy: SeedCopy = copyFile,
 ): Promise<SeededFiles> {
   const seeded: Record<string, Stamp> = {};
   const kept = keptFor(projectPath, home);
@@ -212,8 +215,9 @@ export async function seedPipelineCache(
   if (!existsSync(kept) && !existsSync(lock)) {
     return seeded;
   }
+  let taken: { readonly from: string; readonly where: string } | null = null;
   try {
-    await underLock(lock, () => {
+    taken = await underLock(lock, () => {
       const record = keptRecord(kept);
       if (
         record === null ||
@@ -221,17 +225,29 @@ export async function seedPipelineCache(
         record.layout !== layoutOf(projectPath) ||
         !existsSync(join(kept, NAME))
       ) {
-        return;
+        return null;
       }
       utimesSync(join(kept, RECORD), new Date(), new Date());
-      const shaders = join(user, record.where);
-      cpSync(join(kept, NAME), shaders, { recursive: true });
+      snapshots += 1;
+      const from = `${kept}.${String(process.pid)}.${String(Date.now())}${String(snapshots)}`;
+      try {
+        linkedTree(join(kept, NAME), join(from, NAME));
+        linkedTree(join(kept, PIPELINES), join(from, PIPELINES));
+      } catch (error) {
+        rmSync(from, { recursive: true, force: true });
+        throw error;
+      }
+      return { from, where: record.where };
+    });
+    if (taken !== null) {
+      const shaders = join(user, taken.where);
+      await cp(join(taken.from, NAME), shaders, { recursive: true });
       const into = join(dirname(shaders), PIPELINES);
-      for (const file of pipelineFilesIn(join(kept, PIPELINES))) {
+      for (const file of pipelineFilesIn(join(taken.from, PIPELINES))) {
         mkdirSync(into, { recursive: true });
         const partial = join(into, `${file}.seeding`);
         try {
-          copy(join(kept, PIPELINES, file), partial);
+          await copy(join(taken.from, PIPELINES, file), partial);
           renamed(partial, join(into, file));
         } finally {
           rmSync(partial, { force: true });
@@ -241,12 +257,40 @@ export async function seedPipelineCache(
           seeded[file] = stamp;
         }
       }
-    });
+    }
   } catch {
     // A partial copy is a cache with fewer pipelines, which the engine fills in.
+  } finally {
+    if (taken !== null) {
+      await rm(taken.from, { recursive: true, force: true }).catch(() => undefined);
+    }
   }
   return seeded;
 }
+
+let snapshots = 0;
+
+function linkedTree(from: string, to: string): void {
+  if (!existsSync(from)) {
+    return;
+  }
+  mkdirSync(to, { recursive: true });
+  for (const entry of readdirSync(from, { withFileTypes: true })) {
+    const source = join(from, entry.name);
+    const target = join(to, entry.name);
+    if (entry.isDirectory()) {
+      linkedTree(source, target);
+    } else if (entry.isFile()) {
+      try {
+        linkSync(source, target);
+      } catch {
+        copyFileSync(source, target);
+      }
+    }
+  }
+}
+
+type SeedCopy = (from: string, to: string) => Promise<void>;
 
 type CopyFile = (from: string, to: string) => void;
 
