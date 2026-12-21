@@ -664,7 +664,7 @@ export function testAnEngineRunsStartAndSetUpAreReadApart(): void {
   const printed = readRun(
     [
       'Godot Engine v4.7.2.stable.official - https://godotengine.org',
-      'gdharness timing: started 2310 ms, compiled together 450 ms, autoloads up 1020 ms, tests found 610 ms, runner made 70 ms, first frame 90 ms, runner set up 40 ms, session began 30 ms',
+      'gdharness timing: started 2310 ms, compiled together 450 ms, autoloads up 1020 ms, tests found 610 ms, session hooks 10 ms, runner made 60 ms, first frame 90 ms, runner set up 40 ms, session began 30 ms',
       `Run Test Suite: ${S_TEST}`,
       `gdharness timing: ${S_TEST} loaded 120 ms, before 340 ms`,
       caseLine(S_TEST, 'test_a', 'STARTED'),
@@ -681,7 +681,8 @@ export function testAnEngineRunsStartAndSetUpAreReadApart(): void {
       compiledSeconds: 0.45,
       autoloadsSeconds: 1.02,
       foundSeconds: 0.61,
-      madeSeconds: 0.07,
+      hooksSeconds: 0.01,
+      madeSeconds: 0.06,
       firstFrameSeconds: 0.09,
       setUpSeconds: 0.04,
       beganSeconds: 0.03,
@@ -708,7 +709,8 @@ export function testAnEngineRunsStartAndSetUpAreReadApart(): void {
     compiledSeconds: 0.45,
     autoloadsSeconds: 1.02,
     foundSeconds: 0.61,
-    madeSeconds: 0.07,
+    hooksSeconds: 0.01,
+    madeSeconds: 0.06,
     firstFrameSeconds: 0.09,
     setUpSeconds: 0.04,
     beganSeconds: 0.03,
@@ -718,23 +720,25 @@ export function testAnEngineRunsStartAndSetUpAreReadApart(): void {
     compiledSeconds: 1.2,
     autoloadsSeconds: 0.9,
     foundSeconds: 0.3,
-    madeSeconds: 0.2,
+    hooksSeconds: 0.1,
+    madeSeconds: 0.1,
     firstFrameSeconds: 0.24,
     setUpSeconds: 0.12,
     beganSeconds: 0.08,
   };
   assert.equal(
     startsSaid([first]),
-    'Before its first suite the engine spent 2.3 s starting: 1.0 s until its autoloads were up, 0.5 s compiling the suites together, 0.6 s finding the tests, 0.1 s making the runner, 0.1 s until its first frame, 0.0 s setting the runner up and 0.0 s beginning the session.',
+    'Before its first suite the engine spent 2.3 s starting: 1.0 s until its autoloads were up, 0.5 s compiling the suites and every script they reach, 0.6 s finding the tests, 0.0 s loading the gdUnit4 session hooks, 0.1 s making the runner, 0.1 s until its first frame, 0.0 s setting the runner up and 0.0 s beginning the session.',
   );
   assert.equal(
     startsSaid([first, second]),
-    'Before their first suite the engines spent 2.3 s, 3.0 s starting: 1.0 s, 0.9 s until their autoloads were up, 0.5 s, 1.2 s compiling the suites together, 0.6 s, 0.3 s finding the tests, 0.1 s, 0.2 s making the runner, 0.1 s, 0.2 s until their first frame, 0.0 s, 0.1 s setting the runner up and 0.0 s, 0.1 s beginning the session.',
+    'Before their first suite the engines spent 2.3 s, 3.0 s starting: 1.0 s, 0.9 s until their autoloads were up, 0.5 s, 1.2 s compiling the suites and every script they reach, 0.6 s, 0.3 s finding the tests, 0.0 s, 0.1 s loading the gdUnit4 session hooks, 0.1 s, 0.1 s making the runner, 0.1 s, 0.2 s until their first frame, 0.0 s, 0.1 s setting the runner up and 0.0 s, 0.1 s beginning the session.',
   );
   const parts = (start: typeof first): number =>
     start.autoloadsSeconds +
     start.compiledSeconds +
     start.foundSeconds +
+    start.hooksSeconds +
     start.madeSeconds +
     start.firstFrameSeconds +
     start.setUpSeconds +

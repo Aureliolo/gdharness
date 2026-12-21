@@ -193,7 +193,9 @@ static func started(
 	for flag: String in REPORTS_OFF:
 		if asked.has(flag):
 			var _unread: bool = unread.append(REPORTS_OFF[flag])
+	var hooking: int = Time.get_ticks_usec()
 	var hooks: GdUnitTestSessionHookService = GdUnitTestSessionHookService.instance()
+	var hooks_usec: int = Time.get_ticks_usec() - hooking
 	var off: PackedStringArray = unread_off(hooks, unread)
 	for path: String in unread:
 		if not off.has(path):
@@ -208,6 +210,7 @@ static func started(
 			)
 	var suites: PackedStringArray = listed(asked, LISTED)
 	var runner: GdhRunner = GdhRunner.new()
+	runner.hooks_usec = hooks_usec
 	runner.walk_scripts = oldest
 	if at >= 0:
 		runner.given = given.slice(at + 1)
@@ -400,6 +403,7 @@ class GdhRunner:
 	var suite_running: String = ""
 	var minimise_pending: bool = true
 	var compiled_usec: int = 0
+	var hooks_usec: int = 0
 	var autoloads_usec: int = 0
 	var found_usec: int = 0
 	var child_usec: int = 0
@@ -519,6 +523,9 @@ class GdhRunner:
 		)
 		return true
 
+	func runner_made_usec() -> int:
+		return child_usec - autoloads_usec - compiled_usec - hooks_usec
+
 	func _on_gdunit_event(event: GdUnitEvent) -> void:
 		var now: int = Time.get_ticks_usec()
 		match event.type():
@@ -531,8 +538,8 @@ class GdhRunner:
 						(
 							(
 								"%s started %d ms, compiled together %d ms, autoloads up %d ms, "
-								+ "tests found %d ms, runner made %d ms, first frame %d ms, "
-								+ "runner set up %d ms, session began %d ms"
+								+ "tests found %d ms, session hooks %d ms, runner made %d ms, "
+								+ "first frame %d ms, runner set up %d ms, session began %d ms"
 							)
 							% [
 								TIMING,
@@ -540,7 +547,8 @@ class GdhRunner:
 								milliseconds(compiled_usec),
 								milliseconds(autoloads_usec),
 								milliseconds(found_usec),
-								milliseconds(child_usec - autoloads_usec - compiled_usec),
+								milliseconds(hooks_usec),
+								milliseconds(runner_made_usec()),
 								milliseconds(set_up_began_usec - child_usec),
 								milliseconds(set_up_ended_usec - set_up_began_usec - found_usec),
 								milliseconds(now - set_up_ended_usec),

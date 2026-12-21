@@ -49,6 +49,7 @@ export interface EngineStart {
   readonly compiledSeconds: number;
   readonly autoloadsSeconds: number;
   readonly foundSeconds: number;
+  readonly hooksSeconds: number;
   readonly madeSeconds: number;
   readonly firstFrameSeconds: number;
   readonly setUpSeconds: number;
@@ -97,7 +98,7 @@ interface SkippedRow {
 }
 
 const STARTED_TIMING =
-  /^gdharness timing: started (\d+) ms, compiled together (\d+) ms, autoloads up (\d+) ms, tests found (\d+) ms, runner made (\d+) ms, first frame (\d+) ms, runner set up (\d+) ms, session began (\d+) ms\s*$/;
+  /^gdharness timing: started (\d+) ms, compiled together (\d+) ms, autoloads up (\d+) ms, tests found (\d+) ms, session hooks (\d+) ms, runner made (\d+) ms, first frame (\d+) ms, runner set up (\d+) ms, session began (\d+) ms\s*$/;
 const REUSED_TIMING = /^gdharness timing: reused engine, compiled together (\d+) ms\s*$/;
 const SET_UP_TIMING = /^gdharness timing: (res:\/\/.+?\.gd) loaded (\d+) ms, before (\d+) ms\s*$/;
 const STATISTICS = new RegExp(String.raw`^Statistics:.*\|\s*([A-Z]+)(?:\s+\(.*?\))?\s+(${GDUNIT_TIME})\s*$`);
@@ -494,10 +495,11 @@ const readStartTiming: LineReader = (state, line) => {
     compiledSeconds: Number(startTimed[2]) / 1000,
     autoloadsSeconds: Number(startTimed[3]) / 1000,
     foundSeconds: Number(startTimed[4]) / 1000,
-    madeSeconds: Number(startTimed[5]) / 1000,
-    firstFrameSeconds: Number(startTimed[6]) / 1000,
-    setUpSeconds: Number(startTimed[7]) / 1000,
-    beganSeconds: Number(startTimed[8]) / 1000,
+    hooksSeconds: Number(startTimed[5]) / 1000,
+    madeSeconds: Number(startTimed[6]) / 1000,
+    firstFrameSeconds: Number(startTimed[7]) / 1000,
+    setUpSeconds: Number(startTimed[8]) / 1000,
+    beganSeconds: Number(startTimed[9]) / 1000,
   };
   return true;
 };

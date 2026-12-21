@@ -601,7 +601,7 @@ export function testATestRunTimesStartAndSetUpApartFromItsCases(): void {
     assert.ok(first !== undefined && first < 0.3, `the first case is timed alone: ${String(first)}`);
     assert.match(
       ran.said,
-      /^Before its first suite the engine spent \d+\.\d s starting: \d+\.\d s until its autoloads were up, \d+\.\d s compiling the suites together, \d+\.\d s finding the tests, \d+\.\d s making the runner, \d+\.\d s until its first frame, \d+\.\d s setting the runner up and \d+\.\d s beginning the session\.$/m,
+      /^Before its first suite the engine spent \d+\.\d s starting: \d+\.\d s until its autoloads were up, \d+\.\d s compiling the suites and every script they reach, \d+\.\d s finding the tests, \d+\.\d s loading the gdUnit4 session hooks, \d+\.\d s making the runner, \d+\.\d s until its first frame, \d+\.\d s setting the runner up and \d+\.\d s beginning the session\.$/m,
       ran.said,
     );
   } finally {
