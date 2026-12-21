@@ -50,12 +50,18 @@ const BINARY_RESOURCE = /\.(?:res|scn)$/;
 const OVERRIDE_CFG = 'res://override.cfg';
 const EXTENSION_LIST = 'res://.godot/extension_list.cfg';
 
-interface Read {
-  readonly digest: string;
+interface Links {
   readonly follows: readonly string[];
   readonly also: readonly string[];
-  readonly modified: number;
 }
+
+interface Read {
+  readonly digest: string;
+  readonly modified: number;
+  readonly links?: () => Links;
+}
+
+const NO_LINKS: Links = { follows: [], also: [] };
 
 interface SuiteReached {
   readonly autoloads: readonly string[];
@@ -112,6 +118,7 @@ export class SuiteInputs {
   private readonly passed = new Map<string, Held[] | null>();
   private readonly lines = new Map<string, ReadonlySet<string>>();
   private readonly unfollowed = new Map<string, Unfollowed>();
+  readonly counts = { parsed: [] as string[], walks: 0 };
   private autoloadPaths: ReadonlyMap<string, string> | null = null;
   private scenes: readonly string[] | null = null;
   private lowered: ReadonlyMap<string, string> | null = null;
@@ -131,8 +138,8 @@ export class SuiteInputs {
   }
 
   inputsOfSuite(suite: string, reached: SuiteReached, suites: ReadonlySet<string>): string[] {
-    const inputs = this.reach([suite, ...reached.autoloads, ...reached.during]);
-    for (let under: string[] = []; ; ) {
+    const inputs = this.reach([suite, ...reached.autoloads, ...reached.during], true);
+    for (let under: string[] = []; !inputs.has(EVERY_FILE); ) {
       const held = [...inputs]
         .filter((path) => path.startsWith(CACHE_HELD))
         .map((path) => path.slice(CACHE_HELD.length));
@@ -143,7 +150,7 @@ export class SuiteInputs {
         break;
       }
       under = next;
-      for (const path of this.reach(under)) {
+      for (const path of this.reach(under, true)) {
         inputs.add(path);
       }
     }
@@ -151,10 +158,10 @@ export class SuiteInputs {
   }
 
   inputsOf(reached: readonly string[]): string[] {
-    return listed(this.reach(reached));
+    return listed(this.reach(reached, true));
   }
 
-  private reach(reached: readonly string[]): Set<string> {
+  private reach(reached: readonly string[], stopAtEveryFile = false): Set<string> {
     const inputs = new Set<string>();
     const pending = [...reached, ...this.everywhere]
       .map(inputPath)
@@ -164,11 +171,14 @@ export class SuiteInputs {
         continue;
       }
       inputs.add(path);
+      if (stopAtEveryFile && path === EVERY_FILE) {
+        break;
+      }
       if (path === EVERY_FILE || path === EVERY_NAME || path.startsWith(CACHE_HELD)) {
         continue;
       }
-      const read = this.read(path);
-      pending.push(...read.follows, ...read.also);
+      const links = this.read(path).links?.() ?? NO_LINKS;
+      pending.push(...links.follows, ...links.also);
     }
     return inputs;
   }
@@ -224,13 +234,14 @@ export class SuiteInputs {
   }
 
   private everyFile(): Read {
+    this.counts.walks += 1;
     const hash = createHash('sha256');
     let modified = 0;
     walkSeen(this.scripts.projectPath, (under, bytes, at) => {
       hash.update(`${under}\n`).update(bytes);
       modified = Math.max(modified, at);
     });
-    return { digest: hash.digest('hex'), follows: [], also: [], modified };
+    return { digest: hash.digest('hex'), modified };
   }
 
   private everyName(): Read {
@@ -242,7 +253,7 @@ export class SuiteInputs {
         modified = Math.max(modified, statOf(file)?.mtimeMs ?? 0);
       }
     });
-    return { digest: hash.digest('hex'), follows: [], also: [], modified };
+    return { digest: hash.digest('hex'), modified };
   }
 
   async warm(reached: ReadonlyMap<string, SuiteReached>): Promise<void> {
@@ -285,7 +296,7 @@ export class SuiteInputs {
         }
       }
     }
-    return { digest: hash.digest('hex'), follows: [], also: [], modified };
+    return { digest: hash.digest('hex'), modified };
   }
 
   private tree(root: string, unread?: (under: string) => boolean): Read {
@@ -302,7 +313,7 @@ export class SuiteInputs {
         unread,
       );
     }
-    return { digest: hash.digest('hex'), follows: [], also: [], modified };
+    return { digest: hash.digest('hex'), modified };
   }
 
   private readAnew(path: string): Read {
@@ -310,8 +321,6 @@ export class SuiteInputs {
     const guarded = path !== EXTENSION_LIST;
     const missing: Read = {
       digest: 'missing',
-      follows: [],
-      also: [],
       modified: guarded ? (statOf(dirname(file))?.mtimeMs ?? 0) : 0,
     };
     const stat = statOf(file);
@@ -324,7 +333,7 @@ export class SuiteInputs {
         .map((entry) => entry.name)
         .filter((name) => !name.startsWith('.'))
         .toSorted();
-      return { digest: inside.join('\n'), follows: [], also: [], modified };
+      return { digest: inside.join('\n'), modified };
     }
     let bytes: Buffer | null;
     try {
@@ -333,25 +342,31 @@ export class SuiteInputs {
       if (!cannotOpen(error)) {
         throw error;
       }
-      return { digest: UNOPENED, follows: [], also: [], modified: Date.now() };
+      return { digest: UNOPENED, modified: Date.now() };
     }
     if (bytes === null) {
       return missing;
     }
     const digest = createHash('sha256').update(bytes).digest('hex');
-    const also = [`${path}.import`, `${path}.uid`].filter((beside) =>
-      existsSync(join(this.scripts.projectPath, beside.slice('res://'.length))),
-    );
-    const addon = ADDON.exec(path)?.[0];
-    const reached = addon === undefined ? this.reachedFrom(path, bytes) : { follows: [], also: [addon] };
-    return {
-      digest,
-      follows: reached.follows
-        .map(inputPath)
-        .filter((named): named is string => named !== null && named !== path),
-      also: [...also, ...reached.also].map(inputPath).filter((named): named is string => named !== null),
-      modified,
+    let links: Links | undefined;
+    const parsed = (): Links => {
+      if (links === undefined) {
+        this.counts.parsed.push(path);
+        const also = [`${path}.import`, `${path}.uid`].filter((beside) =>
+          existsSync(join(this.scripts.projectPath, beside.slice('res://'.length))),
+        );
+        const addon = ADDON.exec(path)?.[0];
+        const reached = addon === undefined ? this.reachedFrom(path, bytes) : { follows: [], also: [addon] };
+        links = {
+          follows: reached.follows
+            .map(inputPath)
+            .filter((named): named is string => named !== null && named !== path),
+          also: [...also, ...reached.also].map(inputPath).filter((named): named is string => named !== null),
+        };
+      }
+      return links;
     };
+    return { digest, modified, links: parsed };
   }
 
   private reachedFrom(path: string, bytes: Buffer): { follows: string[]; also: string[] } {
