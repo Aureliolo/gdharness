@@ -20,9 +20,20 @@ export interface KeptEntry {
   readonly shares: readonly PassedShare[];
 }
 
-function passedOf(entry: Record<string, unknown>): PassedSuite | undefined {
-  const { print, inputs } = entry;
-  return typeof print === 'string' && isStringList(inputs) ? { print, inputs } : undefined;
+function passedOf(entry: Record<string, unknown>, paths: readonly string[]): PassedSuite | undefined {
+  const { print, inputs: held } = entry;
+  if (typeof print !== 'string' || !Array.isArray(held)) {
+    return undefined;
+  }
+  const inputs: string[] = [];
+  for (const at of held as unknown[]) {
+    const path = typeof at === 'number' ? paths[at] : undefined;
+    if (path === undefined) {
+      return undefined;
+    }
+    inputs.push(path);
+  }
+  return { print, inputs };
 }
 
 function rowsOf(value: unknown): Record<string, KeptRows> | null {
@@ -46,11 +57,11 @@ function rowsOf(value: unknown): Record<string, KeptRows> | null {
   return rows;
 }
 
-function shareOf(value: unknown): PassedShare[] {
+function shareOf(value: unknown, paths: readonly string[]): PassedShare[] {
   if (!isRecord(value)) {
     return [];
   }
-  const passed = passedOf(value);
+  const passed = passedOf(value, paths);
   const rows = rowsOf(value['rows']);
   const cases = value['cases'];
   if (passed === undefined || rows === null || !isStringList(cases)) {
@@ -61,16 +72,20 @@ function shareOf(value: unknown): PassedShare[] {
 
 export function parseKept(parsed: unknown): Record<string, KeptEntry> {
   const kept: Record<string, KeptEntry> = {};
-  for (const [path, entry] of Object.entries(isRecord(parsed) ? parsed : {})) {
+  if (!isRecord(parsed) || !isStringList(parsed['paths']) || !isRecord(parsed['suites'])) {
+    return kept;
+  }
+  const paths = parsed['paths'];
+  for (const [path, entry] of Object.entries(parsed['suites'])) {
     if (!isRecord(entry)) {
       continue;
     }
     const held = entry['passes'];
     const list = entry['shares'];
     const passes = Array.isArray(held)
-      ? held.flatMap((one) => (isRecord(one) ? (passedOf(one) ?? []) : [])).slice(0, KEPT_PASSES)
+      ? held.flatMap((one) => (isRecord(one) ? (passedOf(one, paths) ?? []) : [])).slice(0, KEPT_PASSES)
       : [];
-    const shares = Array.isArray(list) ? list.flatMap(shareOf) : [];
+    const shares = Array.isArray(list) ? list.flatMap((one) => shareOf(one, paths)) : [];
     if (passes.length > 0 || shares.length > 0) {
       kept[path] = { passes, shares };
     }
@@ -78,11 +93,39 @@ export function parseKept(parsed: unknown): Record<string, KeptEntry> {
   return kept;
 }
 
-export function keptJson(entry: KeptEntry): Record<string, unknown> {
-  return {
-    ...(entry.passes.length > 0 ? { passes: entry.passes } : {}),
-    ...(entry.shares.length > 0 ? { shares: entry.shares } : {}),
-  };
+export function keptJson(kept: Readonly<Record<string, KeptEntry>>): Record<string, unknown> {
+  const numbers = new Map<string, number>();
+  const numbered = <Pass extends PassedSuite>(pass: Pass): Omit<Pass, 'inputs'> & { inputs: number[] } => ({
+    ...pass,
+    inputs: pass.inputs.map((path) => {
+      const known = numbers.get(path);
+      if (known !== undefined) {
+        return known;
+      }
+      numbers.set(path, numbers.size);
+      return numbers.size - 1;
+    }),
+  });
+  const suites = Object.fromEntries(
+    Object.entries(kept).map(([path, { passes, shares }]) => [
+      path,
+      {
+        ...(passes.length > 0 ? { passes: passes.map(numbered) } : {}),
+        ...(shares.length > 0 ? { shares: shares.map(numbered) } : {}),
+      },
+    ]),
+  );
+  return { paths: [...numbers.keys()], suites };
+}
+
+export function holdsAny(
+  passes: readonly PassedSuite[],
+  printOf: (inputs: readonly string[]) => string,
+): boolean {
+  const wide = (pass: PassedSuite): boolean => pass.inputs.includes(EVERY_FILE);
+  return [...passes.filter((pass) => !wide(pass)), ...passes.filter(wide)].some((pass) =>
+    holdsNow(pass, printOf),
+  );
 }
 
 export function holdsNow(pass: PassedSuite, printOf: (inputs: readonly string[]) => string): boolean {

@@ -7,7 +7,7 @@ import { readTimes } from '../../src/suite-plan.js';
 import type { RunResult } from '../../src/suite-run.js';
 import { sharesSaid } from '../../src/suite-run.js';
 import { endEnginesUnder } from '../support/engines.js';
-import { asObject } from '../support/json.js';
+import { asObject, suitesKeptIn } from '../support/json.js';
 import { ENGINE_CALL_TIMEOUT_MS, windowedRunRefused } from '../support/regression/played-games.js';
 import { commandTestEngines, readRunResult } from '../support/regression/run-results.js';
 import { writeTree } from '../support/regression/scene-trees.js';
@@ -92,10 +92,7 @@ async function keptAfterACut(
 ): Promise<{ kept: string[]; status: number | null; said: string }> {
   const { project, slots, env } = fixture;
   const keptFile = join(project, '.godot', 'gdharness', 'suite-passed.json');
-  const kept = (): string[] =>
-    existsSync(keptFile)
-      ? Object.keys(asObject(JSON.parse(readFileSync(keptFile, 'utf8')), 'suite-passed.json'))
-      : [];
+  const kept = (): string[] => (existsSync(keptFile) ? Object.keys(suitesKeptIn(keptFile)) : []);
   for (const file of [...CUT_STATE_FILES, keptFile]) {
     rmSync(file.includes(sep) ? file : join(project, file), { force: true });
   }
@@ -217,10 +214,7 @@ export async function testTheTestCommandRunsAndJudgesAProject(): Promise<void> {
       'test_one',
       'test_two',
     ]);
-    const passed = asObject(
-      JSON.parse(readFileSync(join(state, 'suite-passed.json'), 'utf8')),
-      'suite-passed.json',
-    );
+    const passed = suitesKeptIn(join(state, 'suite-passed.json'));
     assert.deepEqual(
       Object.keys(passed).toSorted(),
       ['res://tests/declared_test.gd', 'res://tests/ok_test.gd'],
@@ -420,13 +414,12 @@ export async function testTheTestCommandRunsAndJudgesAProject(): Promise<void> {
     const passedFile = join(project, '.godot', 'gdharness', 'suite-passed.json');
     writeFileSync(
       passedFile,
-      JSON.stringify(
-        Object.fromEntries(
-          Object.entries(asObject(JSON.parse(readFileSync(passedFile, 'utf8')), 'suite-passed.json')).filter(
-            ([path]) => path !== 'res://tests/loads_test.gd',
-          ),
+      JSON.stringify({
+        ...asObject(JSON.parse(readFileSync(passedFile, 'utf8')), 'suite-passed.json'),
+        suites: Object.fromEntries(
+          Object.entries(suitesKeptIn(passedFile)).filter(([path]) => path !== 'res://tests/loads_test.gd'),
         ),
-      ),
+      }),
     );
     const besideSkipped = loads();
     assert.equal(besideSkipped.status, 0, besideSkipped.said);
@@ -617,8 +610,7 @@ export function testARunOfSomeCasesKeepsNoPassForTheSuite(): void {
   const { project, slots, checkouts, test } = commandTestProject(engines.godotPath, engines.gdunit);
   try {
     const keptFile = join(project, '.godot', 'gdharness', 'suite-passed.json');
-    const kept = (): Record<string, unknown> =>
-      existsSync(keptFile) ? asObject(JSON.parse(readFileSync(keptFile, 'utf8')), 'suite-passed.json') : {};
+    const kept = (): Record<string, unknown> => (existsSync(keptFile) ? suitesKeptIn(keptFile) : {});
     const suite = 'res://tests/ok_test.gd';
 
     const oneCase = test('tests/ok_test.gd:test_one');
@@ -783,10 +775,7 @@ export async function testTheTestCommandDealsAndReportsARun(): Promise<void> {
       /Nothing at res:\/\/tests\/nothing_test\.gd in the project at /,
       'a path that is nowhere is missing from the project, not outside it',
     );
-    const passedAfter = asObject(
-      JSON.parse(readFileSync(join(state, 'suite-passed.json'), 'utf8')),
-      'suite-passed.json',
-    );
+    const passedAfter = suitesKeptIn(join(state, 'suite-passed.json'));
     assert.deepEqual(
       Object.keys(passedAfter).toSorted(),
       ['res://tests/declared_test.gd', 'res://tests/ok_test.gd', 'res://tests/window_declared_test.gd'],
@@ -1342,8 +1331,7 @@ export function testAFailedShareOfADealtSuiteIsTheOnlyOneRunAgain(): void {
     const run = (...args: string[]) =>
       test('tests/dealt_test.gd', '--engines', '2', '--times', times, ...args);
     const keptFile = join(project, '.godot', 'gdharness', 'suite-passed.json');
-    const kept = (): Record<string, unknown> =>
-      existsSync(keptFile) ? asObject(JSON.parse(readFileSync(keptFile, 'utf8')), 'suite-passed.json') : {};
+    const kept = (): Record<string, unknown> => (existsSync(keptFile) ? suitesKeptIn(keptFile) : {});
 
     const first = run();
     assert.notEqual(first.status, 0, first.said);

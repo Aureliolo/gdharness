@@ -16,9 +16,11 @@ import {
   windowedNeeds,
   windowNoteFor,
 } from '../../src/server/test-run.js';
+import { EVERY_FILE } from '../../src/suite-inputs.js';
 import type { HandedSuite, RowShare } from '../../src/suite-judge.js';
 import { judgeEngine, rowsAcross, uncollectedSaid, versionFault } from '../../src/suite-judge.js';
 import {
+  holdsAny,
   holdsNow,
   KEPT_PASSES,
   type KeptEntry,
@@ -1827,9 +1829,15 @@ export function testPassedSharesOfADealtSuiteAreKeptAndOnlyTheRestIsDealt(): voi
   assert.deepEqual(kept.passes, [], 'two shares of three keep the suite whole no more');
   assert.equal(kept.shares.length, 2);
 
-  assert.deepEqual(parseKept({ [path]: keptJson(kept) })[path], kept);
-  assert.deepEqual(parseKept({ [path]: { passes: [passed] } })[path], { passes: [passed], shares: [] });
-  assert.equal(parseKept({ [path]: passed })[path], undefined, 'an old whole entry is dropped');
+  const written = keptJson({ [path]: kept, 'res://b_test.gd': kept });
+  assert.deepEqual(written['paths'], ['res://x.gd'], 'a path is written once, however many passes read it');
+  assert.deepEqual(parseKept(JSON.parse(JSON.stringify(written))), { [path]: kept, 'res://b_test.gd': kept });
+  assert.deepEqual(
+    parseKept({ paths: [], suites: { [path]: { passes: [{ print: 'x', inputs: [0] }] } } }),
+    {},
+    'a pass naming no written path is dropped',
+  );
+  assert.deepEqual(parseKept({ [path]: { passes: [passed] } }), {}, 'a file with no paths keeps nothing');
 
   const left = leftOf(suite, kept.shares);
   assert.deepEqual(
@@ -1937,7 +1945,19 @@ export function testSeveralTreesKeepTheirPassesOfOneSuite(): void {
   assert.equal(many.passes.length, KEPT_PASSES);
   assert.ok(!skips(many, 'a'), 'the oldest pass is pushed out');
   assert.ok(skips(many, 'e'));
-  assert.deepEqual(parseKept({ [path]: keptJson(many) })[path], many);
+  assert.deepEqual(parseKept(keptJson({ [path]: many }))[path], many);
+  const asked: string[] = [];
+  const wideFirst = [
+    { print: 'no', inputs: [EVERY_FILE] },
+    { print: 'res://x.gd', inputs: ['res://x.gd'] },
+  ];
+  assert.ok(
+    holdsAny(wideFirst, (inputs) => {
+      asked.push(inputs.join('|'));
+      return inputs.join('|');
+    }),
+  );
+  assert.deepEqual(asked, ['res://x.gd'], 'the whole tree is read only when no named list holds');
 
   const failed = withoutShare(both, undefined, (one) => holdsNow(one, printOfTree('b')));
   assert.ok(skips(failed, 'a'), 'a failure on the second tree keeps the first tree passed');

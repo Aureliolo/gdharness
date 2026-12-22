@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { type Dirent, existsSync, readFileSync, realpathSync, type Stats } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
 import { classesNamedIn } from './class-cache.js';
+import { digestOf, FileDigests } from './file-digests.js';
 import { regionsOf } from './gdscript-source.js';
 import { isLibraryCopy } from './library-copies.js';
 import { bytesOf, cannotOpen, contentOf, contentWaitedOn, entriesOf, statOf } from './listed-reads.js';
@@ -112,6 +113,7 @@ export function reachedBySuite(file: string): Map<string, SuiteReached> {
 
 export class SuiteInputs {
   private readonly reads = new Map<string, Read>();
+  private readonly said = new Map<string, string>();
   private readonly constants = new Map<string, Map<string, string>>();
   private readonly texts = new Map<string, string>();
   private readonly codes = new Map<string, string>();
@@ -125,9 +127,15 @@ export class SuiteInputs {
   private readonly scripts: ProjectScripts;
   private readonly alwaysDigest: string;
   private readonly everywhere: string[];
+  private readonly digests: FileDigests;
 
-  constructor(scripts: ProjectScripts, always: readonly string[]) {
+  constructor(
+    scripts: ProjectScripts,
+    always: readonly string[],
+    digests: FileDigests = new FileDigests(scripts.projectPath),
+  ) {
     this.scripts = scripts;
+    this.digests = digests;
     this.alwaysDigest = createHash('sha256').update(always.join('\n')).digest('hex');
     this.everywhere = [
       'res://project.godot',
@@ -203,11 +211,16 @@ export class SuiteInputs {
   }
 
   printOf(inputs: readonly string[]): string {
-    const hash = createHash('sha256').update(this.alwaysDigest);
+    let said = this.alwaysDigest;
     for (const path of inputs) {
-      hash.update(`${path}\n${this.read(path).digest}\n`);
+      let line = this.said.get(path);
+      if (line === undefined) {
+        line = digestOf(`${path}\n${this.read(path).digest}`);
+        this.said.set(path, line);
+      }
+      said += line;
     }
-    return hash.digest('hex');
+    return createHash('sha256').update(said).digest('hex');
   }
 
   modifiedAfter(inputs: readonly string[], since: number): boolean {
@@ -237,8 +250,8 @@ export class SuiteInputs {
     this.counts.walks += 1;
     const hash = createHash('sha256');
     let modified = 0;
-    walkSeen(this.scripts.projectPath, (under, bytes, at) => {
-      hash.update(`${under}\n`).update(bytes);
+    walkSeen(this.scripts.projectPath, this.digests, (under, digest, at) => {
+      hash.update(`${under}\n${digest}\n`);
       modified = Math.max(modified, at);
     });
     return { digest: hash.digest('hex'), modified };
@@ -285,13 +298,9 @@ export class SuiteInputs {
         }
       });
       for (const { under, file } of files) {
-        if (isScript(under)) {
-          hash.update(`${under}\n`);
-          continue;
-        }
-        const content = await waitedOn(file);
+        const content = isScript(under) ? UNREAD : await digestWaitedOn(file, this.digests);
         if (content !== null) {
-          hash.update(`${under}\n`).update(content.bytes);
+          hash.update(`${under}\n${content.digest}\n`);
           modified = Math.max(modified, content.modified);
         }
       }
@@ -306,8 +315,9 @@ export class SuiteInputs {
     if (existsSync(directory)) {
       walkSeen(
         directory,
-        (under, bytes, at) => {
-          hash.update(`${under}\n`).update(bytes);
+        this.digests,
+        (under, digest, at) => {
+          hash.update(`${under}\n${digest}\n`);
           modified = Math.max(modified, at);
         },
         unread,
@@ -323,7 +333,7 @@ export class SuiteInputs {
       digest: 'missing',
       modified: guarded ? (statOf(dirname(file))?.mtimeMs ?? 0) : 0,
     };
-    const stat = statOf(file);
+    const stat = this.digests.statOf(file);
     if (stat === undefined) {
       return missing;
     }
@@ -335,19 +345,15 @@ export class SuiteInputs {
         .toSorted();
       return { digest: inside.join('\n'), modified };
     }
-    let bytes: Buffer | null;
+    let content: Digested | null;
     try {
-      bytes = bytesOf(file);
+      content = digestedNow(file, this.digests, stat);
     } catch (error) {
-      if (!cannotOpen(error)) {
-        throw error;
-      }
-      return { digest: UNOPENED, modified: Date.now() };
+      return unopened(error);
     }
-    if (bytes === null) {
+    if (content === null) {
       return missing;
     }
-    const digest = createHash('sha256').update(bytes).digest('hex');
     let links: Links | undefined;
     const parsed = (): Links => {
       if (links === undefined) {
@@ -356,7 +362,7 @@ export class SuiteInputs {
           existsSync(join(this.scripts.projectPath, beside.slice('res://'.length))),
         );
         const addon = ADDON.exec(path)?.[0];
-        const reached = addon === undefined ? this.reachedFrom(path, bytes) : { follows: [], also: [addon] };
+        const reached = addon === undefined ? this.reachedIn(path, file) : { follows: [], also: [addon] };
         links = {
           follows: reached.follows
             .map(inputPath)
@@ -366,7 +372,18 @@ export class SuiteInputs {
       }
       return links;
     };
-    return { digest, modified, links: parsed };
+    return { digest: content.digest, modified, links: parsed };
+  }
+
+  private reachedIn(path: string, file: string): { follows: string[]; also: string[] } {
+    try {
+      return this.reachedFrom(path, bytesOf(file) ?? NOTHING);
+    } catch (error) {
+      if (!cannotOpen(error)) {
+        throw error;
+      }
+      return { follows: [], also: [EVERY_FILE] };
+    }
   }
 
   private reachedFrom(path: string, bytes: Buffer): { follows: string[]; also: string[] } {
@@ -1212,7 +1229,8 @@ function joinedString(expression: string, named: (name: string) => string | unde
 
 export function walkSeen(
   root: string,
-  seen: (under: string, bytes: Buffer, modified: number) => void,
+  digests: FileDigests,
+  seen: (under: string, digest: string, modified: number) => void,
   unread?: (under: string) => boolean,
 ): void {
   namesSeen(root, (under, file, folder) => {
@@ -1220,31 +1238,74 @@ export function walkSeen(
       return;
     }
     if (unread?.(under) === true) {
-      seen(under, Buffer.alloc(0), 0);
+      seen(under, UNREAD.digest, UNREAD.modified);
       return;
     }
-    let content: { bytes: Buffer; modified: number } | null;
+    let content: Digested | null;
     try {
-      content = contentOf(file);
+      content = digestedNow(file, digests);
     } catch (error) {
-      if (!cannotOpen(error)) {
-        throw error;
-      }
-      content = { bytes: Buffer.from(UNOPENED), modified: Date.now() };
+      content = unopened(error);
     }
     if (content !== null) {
-      seen(under, content.bytes, content.modified);
+      seen(under, content.digest, content.modified);
     }
   });
 }
 
+interface Digested {
+  readonly digest: string;
+  readonly modified: number;
+}
+
+const UNREAD: Digested = { digest: '', modified: 0 };
+const NOTHING = Buffer.alloc(0);
+
+function unopened(error: unknown): Digested {
+  if (!cannotOpen(error)) {
+    throw error;
+  }
+  return { digest: UNOPENED, modified: Date.now() };
+}
+
+function digestedNow(
+  file: string,
+  digests: FileDigests,
+  stat: Stats | undefined = digests.statOf(file),
+): Digested | null {
+  if (stat === undefined) {
+    return null;
+  }
+  const known = digests.known(file, stat);
+  if (known !== null) {
+    return { digest: known, modified: stat.mtimeMs };
+  }
+  const content = contentOf(file);
+  if (content === null) {
+    return null;
+  }
+  const digest = digestOf(content.bytes);
+  digests.keep(file, stat, digest);
+  return { digest, modified: content.modified };
+}
+
 function namesSeen(root: string, seen: (under: string, file: string, folder: boolean) => void): void {
-  walkNames(root, '', new Set([realPathOf(root) ?? root]), seen);
+  const real = realPathOf(root) ?? root;
+  walkNames(root, '', real, new Set([real]), seen);
+}
+
+function realFolder(entry: Dirent, file: string, realParent: string): string | null {
+  return entry.isSymbolicLink() ? realPathOf(file) : join(realParent, entry.name);
+}
+
+function walkedInto(folder: string): boolean {
+  return !existsSync(join(folder, '.gdignore')) && !isGodotProject(folder);
 }
 
 function walkNames(
   directory: string,
   under: string,
+  realHere: string,
   above: ReadonlySet<string>,
   seen: (under: string, file: string, folder: boolean) => void,
 ): void {
@@ -1256,25 +1317,36 @@ function walkNames(
     if (kind === 'file') {
       seen(`${under}${entry.name}`, file, false);
     } else if (kind === 'folder') {
-      const real = realPathOf(file);
+      const real = realFolder(entry, file, realHere);
       if (!entry.name.startsWith('.') && real !== null && !above.has(real)) {
         seen(`${under}${entry.name}/`, file, true);
-        if (!existsSync(join(file, '.gdignore')) && !isGodotProject(file)) {
-          walkNames(file, `${under}${entry.name}/`, new Set([...above, real]), seen);
+        if (walkedInto(file)) {
+          walkNames(file, `${under}${entry.name}/`, real, new Set([...above, real]), seen);
         }
       }
     }
   }
 }
 
-async function waitedOn(file: string): Promise<{ bytes: Buffer; modified: number } | null> {
+async function digestWaitedOn(file: string, digests: FileDigests): Promise<Digested | null> {
   try {
-    return await contentWaitedOn(file);
-  } catch (error) {
-    if (!cannotOpen(error)) {
-      throw error;
+    const stat = statOf(file);
+    if (stat === undefined) {
+      return null;
     }
-    return { bytes: Buffer.from(UNOPENED), modified: Date.now() };
+    const known = digests.known(file, stat);
+    if (known !== null) {
+      return { digest: known, modified: stat.mtimeMs };
+    }
+    const content = await contentWaitedOn(file);
+    if (content === null) {
+      return null;
+    }
+    const digest = digestOf(content.bytes);
+    digests.keep(file, stat, digest);
+    return { digest, modified: content.modified };
+  } catch (error) {
+    return unopened(error);
   }
 }
 

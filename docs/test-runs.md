@@ -665,8 +665,10 @@ allocate a sandbox, or Windows' `STATUS_NO_MEMORY` or `STATUS_COMMITMENT_LIMIT`.
 
 `--changed-only` leaves out every suite that passed last time on inputs that are all unchanged. It
 runs the rest. A gate can pass it, because a suite is left out only when the files it ran on are
-the same to the byte. Every script is still compiled together in an engine of its own. A script
-that no longer compiles fails the run even when every suite is left out.
+the same to the byte. A file whose size and times on disk are unchanged is taken at the digest kept
+in `.godot/gdharness/input-digests.json`, so only a changed file is read again. Every script is
+still compiled together in an engine of its own. A script that no longer compiles fails the run
+even when every suite is left out.
 
 That engine is left out too when nothing changed since the scripts last compiled together cleanly.
 That means the suites and every class the cache lists, with all they reach, the same to the byte. A
