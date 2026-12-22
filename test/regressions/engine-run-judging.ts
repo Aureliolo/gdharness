@@ -1109,6 +1109,44 @@ export function testAnEnginesEndIsJudgedByItsSignalItsOrphansAndItsVersion(): vo
     ],
     'the orphans the runner named explain gdUnit4 ending on 101, so the exit adds no fault',
   );
+  const other = 'res://tests/other_test.gd';
+  const statistics = (orphans: number) =>
+    `Statistics: 1 test cases | 0 errors | 0 failures | 0 flaky | 0 skipped | ${String(orphans)} orphans | PASSED 400ms`;
+  const twoSuites = {
+    ...handed,
+    suites: [...handed.suites, { path: other, cases: ['test_b'] }],
+  };
+  const countedOn = (...named: string[]) =>
+    judgeEngine(
+      readRun(
+        [
+          'Godot Engine v4.7.2.stable.official - https://godotengine.org',
+          `Run Test Suite: ${S_TEST}`,
+          ...passing,
+          ...named,
+          statistics(4),
+          `Run Test Suite: ${other}`,
+          caseLine(other, 'test_b', 'STARTED'),
+          caseLine(other, 'test_b', 'PASSED', '5ms'),
+          statistics(0),
+        ].join('\r\n'),
+      ),
+      twoSuites,
+      { code: 101, signal: null, ended: null },
+    );
+  const unnamed = countedOn();
+  assert.deepEqual(
+    [unnamed.faults, unnamed.passedSuites, unnamed.unattributed],
+    [
+      [
+        `${S_TEST} left 4 nodes neither freed nor in the tree, which gdUnit4 counts as orphans, and none was still there to be named. Free each one, or make it with auto_free(), which frees it once the case is over.`,
+      ],
+      [other],
+      false,
+    ],
+    'orphans gdUnit4 counted and the runner could not name are put on their suite alone',
+  );
+  assert.deepEqual(countedOn(orphan).faults, left.faults, 'a suite whose orphans are named is named once');
   assert.deepEqual(
     judged({ code: 101 }).faults,
     ["the engine exited 101 (gdUnit4's code for orphan nodes left behind)"],

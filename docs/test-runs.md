@@ -444,7 +444,8 @@ gdUnit4 names them only where a case calls `collect_orphan_node_details()`. So t
 orphans as each case and suite starts, and names what is new when gdUnit4 counts some.
 
 gdUnit4 counts both hooks' orphans as the suite ends. Those already there as its first case began
-are `before()`'s. In a suite whose cases never began, the two are named together. The suite fails
+are `before()`'s. In a suite whose cases never began, the two are named together. Nodes that were gone
+again before the runner could name them are given as the suite and gdUnit4's count. The suite fails
 with them, and 101 is left out beside the line.
 
 ### gdUnit4 checks
