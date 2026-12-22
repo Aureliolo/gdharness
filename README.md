@@ -9,6 +9,7 @@
 [![Signed releases](https://img.shields.io/badge/releases-Sigstore%20signed-2f6f4e?style=flat)](.github/release-process.md#verifying-a-release)
 [![npm](https://img.shields.io/npm/v/gdharness?logo=npm&logoColor=white&label=npm&color=cb3837)](https://www.npmjs.com/package/gdharness)
 [![Release](https://img.shields.io/github/v/release/Aureliolo/gdharness?display_name=tag&sort=semver)](https://github.com/Aureliolo/gdharness/releases)
+[![gdharness on Glama](https://glama.ai/mcp/servers/Aureliolo/gdharness/badges/score.svg)](https://glama.ai/mcp/servers/Aureliolo/gdharness)
 [![MCP server](https://badge.mcpx.dev?type=server 'MCP Server')](https://modelcontextprotocol.io/introduction)
 [![MCP 2026-07-28](https://img.shields.io/badge/MCP-2026--07--28-2f6f4e?style=flat)](https://modelcontextprotocol.io/specification/2026-07-28)
 [![Made for Godot 4.7 to 4.8](https://img.shields.io/badge/Made%20for-Godot%204.7%E2%80%934.8-478CBF?style=flat&logo=godot%20engine&logoColor=white)](https://godotengine.org)
@@ -16,12 +17,24 @@
 [![Bun](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FAureliolo%2Fgdharness%2Fmain%2Fpackage.json&query=%24.engines.bun&label=bun&color=f9f1e1&logo=bun&logoColor=black)](https://bun.sh/)
 [![Licence](https://img.shields.io/github/license/Aureliolo/gdharness)](LICENSE)
 
+gdharness is a Godot MCP server for AI coding agents such as Claude Code, Codex and Cursor. It lets
+the agent play your Godot 4 game, test it and debug it, so it can check its own work.
+
 An agent cannot see a running game. It reads your scripts and guesses at the rest: whether the
 button is on screen, whether the panel updated, whether that error mattered.
 
-gdharness is an MCP server and four Godot addons. Through them the agent asks the open editor and
-the running game what the screen says and where a control is. It can also ask what a property holds
-now, what the console printed, and what broke on which line.
+With gdharness and its four Godot addons, the agent can:
+
+- **Play the game.** Find a button by the word on it, click it, press keys, wait for something to
+  happen, take a picture, and read what the screen says now.
+- **Debug it.** Set breakpoints, step through code, read the variables in scope, and get every error
+  with its file, line and backtrace.
+- **Test it.** Run the project's gdUnit4 suites over several engines at once and get back every case
+  that failed.
+- **Build it.** Edit scenes, scripts, resources, animations, project settings and export presets, in
+  the open editor or with no editor at all.
+
+[How it compares with other Godot MCP servers](https://aureliolo.github.io/gdharness/compare.html).
 
 ## Install
 
