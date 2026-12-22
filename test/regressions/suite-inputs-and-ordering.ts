@@ -21,6 +21,7 @@ import { eachScript } from '../../src/class-cache.js';
 import { HIDDEN_DESKTOP, windowedDesktop } from '../../src/desktop.js';
 import { docCacheCrash, placeEmptyScriptDocs, scriptDocCachePath } from '../../src/doc-cache.js';
 import { Refusal } from '../../src/errors.js';
+import { DIGESTS_FILE, digestOf, FileDigests } from '../../src/file-digests.js';
 import { GameLog } from '../../src/game-log.js';
 import { isLibraryCopy } from '../../src/library-copies.js';
 import { bytesOf, entriesOf, contentOf as listedContentOf, statOf } from '../../src/listed-reads.js';
@@ -43,9 +44,11 @@ import {
   testOptionsOf,
   wholeTreeSaid,
 } from '../../src/suite-run.js';
+import { asArray, asObject } from '../support/json.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
 import { resolveGodotPath } from '../support/regression/scene-projects.js';
 import { writeTree } from '../support/regression/scene-trees.js';
+import { delay } from '../support/regression/waiting.js';
 import { sweep } from '../support/sweep.js';
 
 export function testASuiteDeclarationCanNameAClassConstant(): void {
@@ -1112,7 +1115,7 @@ export function testAComputedReadFollowsLinksAndSkipsWhatTheEngineIgnores(): voi
     writeFileSync(join(project, 'raw', 'a.json'), 'changed\n');
     assert.equal(print(), linked, 'and a file in a folder holding a .gdignore is not');
     const names: string[] = [];
-    walkSeen(project, (under) => names.push(under));
+    walkSeen(project, new FileDigests(project), (under) => names.push(under));
     assert.deepEqual(
       names,
       ['fake/f.json', 'fake/project.godot/x.txt', 'linked/shared.json', 'project.godot'],
@@ -1168,13 +1171,13 @@ export async function testAFileHeldShutReadsAsChangedNow(): Promise<void> {
     assert.throws(() => readFileSync(held), /EBUSY/, 'the file is held shut');
     const began = Date.now();
     const walked: [string, string, number][] = [];
-    walkSeen(project, (under, bytes, modified) => {
-      walked.push([under, bytes.toString(), modified]);
+    walkSeen(project, new FileDigests(project), (under, digest, modified) => {
+      walked.push([under, digest, modified]);
     });
     assert.deepEqual(
-      walked.map(([under, bytes]) => [under, bytes]),
+      walked.map(([under, digest]) => [under, digest]),
       [
-        ['project.godot', 'config_version=5\n'],
+        ['project.godot', digestOf('config_version=5\n')],
         ['saves/slot.tmp', 'unopened'],
       ],
       'the walk passes the held file with no content it could read, and leaves the export alone',
@@ -1259,13 +1262,13 @@ export function testAFileGoneBetweenTheListingAndTheReadIsPassedOver(): void {
   try {
     writeTree(project, tree);
     const walked: string[] = [];
-    walkSeen(project, (under, bytes) => {
+    walkSeen(project, new FileDigests(project), (under, digest) => {
       if (walked.length === 0) {
         takeTheRest(under);
       }
-      walked.push(`${under}=${bytes.toString('utf8')}`);
+      walked.push(`${under}=${digest}`);
     });
-    assert.deepEqual(walked, ['a.gd=a'], 'the walk a suite print reads');
+    assert.deepEqual(walked, [`a.gd=${digestOf('a')}`], 'the walk a suite print reads');
 
     writeTree(project, tree);
     const scripts: string[] = [];
@@ -1679,6 +1682,72 @@ export function testJudgingAPassParsesNoFileForItsLinks(): void {
     assert.equal(judging.modifiedAfter(list, Date.now() + 60_000), false, 'nothing is newer than the future');
     assert.equal(judging.modifiedAfter(list, 0), true, 'and everything is newer than the start of time');
     assert.deepEqual(judging.counts.parsed, [], 'judging a pass parses no file for its links');
+  } finally {
+    sweep(project);
+  }
+}
+
+export async function testAnUnchangedFileIsJudgedWithoutReadingItAgain(): Promise<void> {
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-digests-'));
+  const kept = join(project, DIGESTS_FILE);
+  const table = join(project, 'data', 'table.tres');
+  const lists = [[EVERY_FILE], ['res://data/table.tres', 'res://gone.gd'], ['tree:res://data/']];
+  const judged = async (): Promise<string[]> => {
+    const digests = new FileDigests(project);
+    await digests.glance();
+    const inputs = new SuiteInputs(new ProjectScripts(project), ['1'], digests);
+    const prints = lists.map((list) => inputs.printOf(list));
+    digests.save();
+    return prints;
+  };
+  const dated = (): void => {
+    utimesSync(table, 1_700_000_000, 1_700_000_000);
+  };
+  try {
+    writeTree(project, { ...JUDGED_PROJECT, '.godot/keep': '' });
+    dated();
+    const first = await judged();
+    assert.deepEqual(
+      existsSync(kept) ? Object.keys(asObject(JSON.parse(readFileSync(kept, 'utf8')))) : [],
+      [],
+      'a file changed in the last two seconds is kept by no digest',
+    );
+    await delay(2_100);
+    assert.deepEqual(await judged(), first, 'reading again prints the same');
+    const stamps = asObject(JSON.parse(readFileSync(kept, 'utf8')));
+    assert.ok('data/table.tres' in stamps, `the settled files are kept: ${Object.keys(stamps).join(', ')}`);
+    assert.deepEqual(await judged(), first, 'the kept digests print the same as the bytes');
+
+    const [size, modified, changed] = asArray(stamps['data/table.tres']);
+    writeFileSync(
+      kept,
+      JSON.stringify({ ...stamps, 'data/table.tres': [size, modified, changed, 'another'] }),
+    );
+    const told = await judged();
+    assert.ok(
+      told.every((print, at) => print !== first[at]),
+      'an unchanged file is taken at its kept digest, so no byte of it was read',
+    );
+    writeFileSync(kept, JSON.stringify(stamps));
+
+    const content = readFileSync(table, 'utf8');
+    writeFileSync(table, content.replace(/.$/su, '~'));
+    dated();
+    const edited = await judged();
+    assert.ok(
+      edited.every((print, at) => print !== first[at]),
+      'a file rewritten at the same size is read again, though its modification time was put back',
+    );
+    writeFileSync(table, content);
+    assert.deepEqual(await judged(), first, 'and put back, it prints as before');
+    rmSync(table);
+    assert.ok(
+      (await judged()).every((print, at) => print !== first[at]),
+      'a file gone since it was kept is missing',
+    );
+    writeFileSync(kept, 'not json');
+    writeFileSync(table, content);
+    assert.deepEqual(await judged(), first, 'a kept file that cannot be parsed costs a reading, no answer');
   } finally {
     sweep(project);
   }

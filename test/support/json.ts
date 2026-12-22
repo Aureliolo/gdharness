@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { isRecord } from './json-rpc.js';
 
 export function get(value: unknown, ...path: (string | number)[]): unknown {
@@ -28,6 +29,10 @@ export function plainFloats(value: unknown): unknown {
 export function asObject(value: unknown, what = 'value'): Record<string, unknown> {
   assert.ok(isRecord(value) && !Array.isArray(value), `${what} should be an object`);
   return value;
+}
+
+export function suitesKeptIn(file: string): Record<string, unknown> {
+  return asObject(asObject(JSON.parse(readFileSync(file, 'utf8')), file)['suites'], `the suites of ${file}`);
 }
 
 export function asArray(value: unknown, what = 'value'): unknown[] {

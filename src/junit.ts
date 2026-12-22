@@ -812,6 +812,11 @@ export function orphansLeftSaid(left: OrphansLeft): string {
   return `${where} left ${nodes} neither freed nor in the tree, which gdUnit4 counts as orphans: ${left.nodes}. Free each one, or make it with auto_free(), which frees it once the ${hook === undefined ? 'case' : 'suite'} is over.`;
 }
 
+export function orphansCountedSaid(counted: SuiteOrphans): string {
+  const nodes = counted.orphans === 1 ? '1 node' : `${String(counted.orphans)} nodes`;
+  return `${counted.path} left ${nodes} neither freed nor in the tree, which gdUnit4 counts as orphans, and none was still there to be named. Free each one, or make it with auto_free(), which frees it once the case is over.`;
+}
+
 interface SuiteOrphans {
   readonly path: string;
   readonly orphans: number;

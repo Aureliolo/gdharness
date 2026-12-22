@@ -13,8 +13,10 @@ import { CRASH_HEADER, caseLineOf, GDUNIT_TIME, type LogEntry, suiteOpenedBy } f
 import {
   DiscoveryRead,
   type OrphansLeft,
+  orphansCountedSaid,
   orphansLeftOn,
   orphansLeftSaid,
+  orphansPrinted,
   skippedInReport,
   suitesPrinted,
   type TestReport,
@@ -1187,6 +1189,9 @@ export function judgeEngine(printed: RunPrinted, handed: EngineAssignment, end: 
   for (const left of printed.orphansLeft) {
     failSuite(judging, left.suite, orphansLeftSaid(left));
   }
+  for (const counted of orphansUnnamed(printed)) {
+    failSuite(judging, counted.path, orphansCountedSaid(counted));
+  }
   judgeUnexpectedErrors(judging, printed, handed);
   const beforeExit = judging.faults.length;
   const starved = printed.starved.length > 0;
@@ -1269,7 +1274,13 @@ function exitExplained(printed: RunPrinted, end: EngineEnd): boolean {
   if (end.code === GDUNIT_FAILED) {
     return [...printed.suites.values()].some((suite) => suite.cases.some((ran) => ran.verdict === 'FAILED'));
   }
-  return end.code === GDUNIT_ORPHANS && printed.orphansLeft.length > 0;
+  return (
+    end.code === GDUNIT_ORPHANS && (printed.orphansLeft.length > 0 || orphansUnnamed(printed).length > 0)
+  );
+}
+
+function orphansUnnamed(printed: RunPrinted): ReturnType<typeof orphansPrinted>['suites'] {
+  return orphansPrinted(printed.lines).suites.filter((suite) => suite.left.length === 0);
 }
 
 function freeMemorySaid(end: EngineEnd): string {

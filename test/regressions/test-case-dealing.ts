@@ -16,7 +16,7 @@ import { seedExtensionList } from '../../src/library-copies.js';
 import { spawnSyncHidden } from '../../src/spawn.js';
 import type { SuiteTimes } from '../../src/suite-plan.js';
 import { importNeeded } from '../../src/suite-run.js';
-import { asArray, asObject, get } from '../support/json.js';
+import { asArray, asObject, get, suitesKeptIn } from '../support/json.js';
 import { writeImported } from '../support/regression/imported-files.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
 import { resolveGodotPath } from '../support/regression/scene-projects.js';
@@ -546,10 +546,7 @@ export async function testAnOrphanIsNamedWithTheCaseThatLeftIt(): Promise<void> 
       said,
     );
     assert.doesNotMatch(said, /exited 101/, `the code says nothing the lines do not: ${said}`);
-    const passed = asObject(
-      JSON.parse(readFileSync(join(project, '.godot', 'gdharness', 'suite-passed.json'), 'utf8')),
-      'suite-passed.json',
-    );
+    const passed = suitesKeptIn(join(project, '.godot', 'gdharness', 'suite-passed.json'));
     const together = /^Failed: .* across 1 engine, /m.test(said);
     assert.deepEqual(
       Object.keys(passed).toSorted(),

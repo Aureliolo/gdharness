@@ -39,6 +39,7 @@ import type { EngineRun } from './engine-run.js';
 import { SHARES_IN, type ShareEnded, type ShareNext, shareText, splitAtLine } from './engine-shares.js';
 import { EngineSlots, machineSlots } from './engine-slots.js';
 import { EngineUsageError } from './errors.js';
+import { FileDigests } from './file-digests.js';
 import { ownStart } from './file-lock.js';
 import { CONTROL_SEQUENCE, GameLog } from './game-log.js';
 import { type ImportOutcome, runImport } from './headless.js';
@@ -77,6 +78,7 @@ import {
   withFinishedSuites,
 } from './suite-judge.js';
 import {
+  holdsAny,
   holdsNow,
   type KeptEntry,
   keptInputs,
@@ -805,11 +807,16 @@ async function runStages(context: RunContext): Promise<number> {
     ...reachedAlsoSaid(options.reachAlso),
     ...(launch.engineArgs.length > 0 ? [`engine flags ${JSON.stringify(launch.engineArgs)}`] : []),
   ];
-  const judging = new SuiteInputs(loaded, always);
+  const digests = new FileDigests(options.projectPath);
+  if (options.changedOnly) {
+    await digests.glance();
+  }
+  const judging = new SuiteInputs(loaded, always, digests);
   const compileKept = options.changedOnly
-    ? { file: join(state, COMPILED_FILE), scripts: loaded, always, judged: judging }
+    ? { file: join(state, COMPILED_FILE), scripts: loaded, always, digests, judged: judging }
     : null;
   const suites = options.changedOnly ? withoutTheUnchanged(context, judging) : context.suites;
+  digests.save();
   if (options.changedOnly && suites.length === 0) {
     return await nothingChanged(context, compileKept);
   }
@@ -849,7 +856,7 @@ async function runStages(context: RunContext): Promise<number> {
   const handed = started.shared ? undefined : new HandedSlot();
   const compiling = compileUnlessUnchanged(launch, context.suites, compileKept, handed, first);
   compiling.catch(() => undefined);
-  const recording = new SuiteInputs(loaded, always);
+  const recording = new SuiteInputs(loaded, always, digests);
   const inFull = new Set(
     context.suites
       .filter((suite) => (context.declared.get(suite.path) ?? []).every((func) => suite.cases.includes(func)))
@@ -896,6 +903,7 @@ async function runStages(context: RunContext): Promise<number> {
       ran,
       recording,
     ) && everyShareKept;
+  digests.save();
   return report(
     ran,
     await compiling,
@@ -945,15 +953,18 @@ async function importedFirst(
 function withoutTheUnchanged(context: RunContext, inputs: SuiteInputs): readonly DeclaredSuite[] {
   const passedBefore = readPassed(context.passedFile);
   const printOf = (list: readonly string[]): string => inputs.printOf(list);
-  const unchanged = context.suites.filter((suite) => {
-    return (passedBefore[suite.path]?.passes ?? []).some((one) => holdsNow(one, printOf));
-  });
+  const unchanged = new Set(
+    context.suites.filter((suite) => holdsAny(passedBefore[suite.path]?.passes ?? [], printOf)),
+  );
   const left = new Map<DeclaredSuite, DeclaredSuite | null>();
   for (const suite of context.suites) {
+    if (unchanged.has(suite)) {
+      continue;
+    }
     const shares = (passedBefore[suite.path]?.shares ?? []).filter(
       (share) => inputs.printOf(share.inputs) === share.print,
     );
-    if (shares.length > 0 && !unchanged.includes(suite)) {
+    if (shares.length > 0) {
       left.set(suite, leftOf(suite, shares));
     }
   }
@@ -962,9 +973,9 @@ function withoutTheUnchanged(context: RunContext, inputs: SuiteInputs): readonly
       ? [suite.path]
       : [],
   );
-  if (unchanged.length > 0) {
+  if (unchanged.size > 0) {
     console.log(
-      `${plural(unchanged.length, 'suite')} passed on everything ${unchanged.length === 1 ? 'its engine' : 'their engines'} loaded as it stands now, and ${unchanged.length === 1 ? 'is' : 'are'} not run: ${named(unchanged.map((suite) => suite.path))}.`,
+      `${plural(unchanged.size, 'suite')} passed on everything ${unchanged.size === 1 ? 'its engine' : 'their engines'} loaded as it stands now, and ${unchanged.size === 1 ? 'is' : 'are'} not run: ${named([...unchanged].map((suite) => suite.path))}.`,
     );
   }
   if (partly.length > 0) {
@@ -973,7 +984,7 @@ function withoutTheUnchanged(context: RunContext, inputs: SuiteInputs): readonly
     );
   }
   return context.suites.flatMap((suite) => {
-    if (unchanged.includes(suite) || left.get(suite) === null) {
+    if (unchanged.has(suite) || left.get(suite) === null) {
       return [];
     }
     return [left.get(suite) ?? suite];
@@ -1373,10 +1384,7 @@ function writeKept(file: string, projectPath: string, passed: Record<string, Kep
       delete passed[path];
     }
   }
-  return writeJson(
-    file,
-    Object.fromEntries(Object.entries(passed).map(([path, entry]) => [path, keptJson(entry)])),
-  );
+  return writeJson(file, keptJson(passed));
 }
 
 function unkeptSaid(file: string): string {
@@ -1570,6 +1578,7 @@ interface CompileKept {
   readonly file: string;
   readonly scripts: ProjectScripts;
   readonly always: readonly string[];
+  readonly digests: FileDigests;
   readonly judged: SuiteInputs;
 }
 
@@ -1658,7 +1667,11 @@ async function compiledUnlessKept(
   }
   const began = Date.now();
   const compiled = await check();
-  const after = compiledPrint(new SuiteInputs(kept.scripts, kept.always), launch.projectPath, suites);
+  const after = compiledPrint(
+    new SuiteInputs(kept.scripts, kept.always, kept.digests),
+    launch.projectPath,
+    suites,
+  );
   if (compiled.faults.length === 0 && !after.inputs.modifiedAfter(after.read, began)) {
     await writeJsonAsync(kept.file, keptCompileOf(after));
   } else {
