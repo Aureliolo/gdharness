@@ -8,6 +8,7 @@ gitignored. The generator is `scripts/build-docs.ts`, and the theme is in `theme
 | File              | Page                                                                   |
 | ----------------- | ---------------------------------------------------------------------- |
 | `install.md`      | Install, verify, configure, update                                     |
+| `walkthrough.md`  | One bug found by playing, stopped in the debugger, tested and fixed    |
 | `architecture.md` | What an install writes, what connects to what, and every harness       |
 | `test-runs.md`    | `gdharness test`, what fails a run, and the engine slots it shares     |
 | `spread.md`       | `gdharness spread`, a bench over several engines gathered back whole   |
