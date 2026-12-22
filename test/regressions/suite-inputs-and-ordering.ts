@@ -37,9 +37,11 @@ import {
 import type { DeclaredSuite, EnginePlan, Unit } from '../../src/suite-plan.js';
 import { cheapestFirst, dealt, ProjectScripts, Shares, windowedEnginesFor } from '../../src/suite-plan.js';
 import {
+  changedSaid,
   compiledPrint,
   compileIsKept,
   keptCompileOf,
+  type PassesHeld,
   reachedAlsoSaid,
   recordShare,
   testOptionsOf,
@@ -1957,7 +1959,7 @@ export function testARunNamesTheReadsThatKeptASuiteOnEveryFile(): void {
           .join(''),
       });
       const inputs = new SuiteInputs(new ProjectScripts(project), ['1']);
-      const kept = new Set<string>();
+      const held: PassesHeld = { kept: new Set(), changed: new Map() };
       const plan = { suites: handed.slice(0, during.length) };
       recordShare(
         join(project, '.godot', 'passed.json'),
@@ -1968,9 +1970,9 @@ export function testARunNamesTheReadsThatKeptASuiteOnEveryFile(): void {
         new Map(handed.map((one) => [one.path, one.cases])),
         new Set(names),
         new Set(names),
-        kept,
+        held,
       );
-      return widenedSaid(inputs, kept, true);
+      return widenedSaid(inputs, held.kept, true);
     };
     const read = (script: string, count: number, of: number): string =>
       `res://${script}:5: path could be any path, reached by ${String(count)} of ${String(of)} suite${of === 1 ? '' : 's'}.`;
@@ -1983,6 +1985,97 @@ export function testARunNamesTheReadsThatKeptASuiteOnEveryFile(): void {
     );
     assert.deepEqual(said([[], [], []]), [], 'no suite on every file says nothing');
     assert.deepEqual(said([['res://reader.gd']], []), [], 'a failed suite keeps no pass to speak of');
+  } finally {
+    sweep(project);
+  }
+}
+
+export function testAFolderReadOfTheCacheKeepsPassesAndSaysWhatChangedOtherwise(): void {
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-cache-read-'));
+  const suites = ['a', 'b'].map((name) => `res://tests/${name}_test.gd`);
+  const suite = 'extends GdUnitTestSuite\n\n\nfunc test_one() -> void:\n\tpass\n';
+  const passedFile = join(project, '.godot', 'gdharness', 'passed.json');
+  const reached = join(project, '.godot', 'gdharness', 'reached.jsonl');
+  try {
+    writeTree(project, {
+      'project.godot': 'config_version=5\n',
+      'reader.gd':
+        'extends Node\n\nconst CACHE := "res://.godot"\n\n\nfunc read(name: String) -> void:\n\tFileAccess.get_file_as_bytes(CACHE.path_join(name))\n',
+      'loose.gd':
+        'extends Node\n\n\nfunc read(path: String) -> void:\n\tFileAccess.get_file_as_bytes(path)\n',
+      'tests/a_test.gd': suite,
+      'tests/b_test.gd': suite,
+      '.godot/imported/icon.ctex': 'icon\n',
+      '.godot/gdharness/reached.jsonl': '',
+    });
+    const began = Date.now() + 60_000;
+    const changedNow = (files: Record<string, string>): void => {
+      writeTree(project, files);
+      for (const file of Object.keys(files)) {
+        utimesSync(join(project, file), new Date(began + 1000), new Date(began + 1000));
+      }
+    };
+    const run = (script: string, passing: readonly string[] = suites): PassesHeld => {
+      changedNow({
+        '.godot/gdharness/reached.jsonl': suites
+          .flatMap((path) => [
+            JSON.stringify({ began: path, resident: [] }),
+            JSON.stringify({ suite: path, reached: path === suites[0] ? [script] : [] }),
+          ])
+          .join('\n'),
+      });
+      const held: PassesHeld = { kept: new Set(), changed: new Map() };
+      recordShare(
+        passedFile,
+        project,
+        {
+          plan: {
+            suites: suites.map((path) => ({
+              path,
+              cases: ['test_one'],
+              windowed: false,
+              headless: true,
+              together: false,
+              accessible: false,
+            })),
+          },
+          printed: { suites: new Map() },
+          reached,
+          passing,
+        },
+        new SuiteInputs(new ProjectScripts(project), ['1']),
+        began,
+        new Map(suites.map((path) => [path, ['test_one']])),
+        new Set(suites),
+        new Set(suites),
+        held,
+      );
+      return held;
+    };
+
+    changedNow({ '.godot/gdharness-bridge.json': '{}\n' });
+    const clean = run('res://reader.gd');
+    assert.deepEqual([...clean.kept], suites, 'what gdharness writes as it runs costs no suite its pass');
+    assert.deepEqual(changedSaid(clean, true), []);
+
+    changedNow({ '.godot/imported/icon.ctex': 'other\n' });
+    const imported = run('res://reader.gd');
+    assert.deepEqual([...imported.kept], [suites[1]], 'an imported file changed as the suite reading it ran');
+    assert.deepEqual(changedSaid(imported, true), [
+      'res://.godot/imported/icon.ctex, under res://.godot/ that res://reader.gd:7 reads: 1 of 2 suites that passed.',
+    ]);
+    assert.deepEqual(changedSaid(imported, false), [], 'a run that keeps nothing for itself says nothing');
+
+    changedNow({ 'notes.txt': 'edited\n' });
+    assert.deepEqual(changedSaid(run('res://loose.gd'), true), [
+      'res://notes.txt, under res:// that res://loose.gd:5 reads: 1 of 2 suites that passed.',
+    ]);
+    assert.deepEqual(changedSaid(run('res://loose.gd', []), true), [], 'a failed suite had no pass to lose');
+
+    changedNow({ 'reader.gd': 'extends Node\n' });
+    assert.deepEqual(changedSaid(run('res://reader.gd'), true), [
+      'res://reader.gd: 1 of 2 suites that passed.',
+    ]);
   } finally {
     sweep(project);
   }
