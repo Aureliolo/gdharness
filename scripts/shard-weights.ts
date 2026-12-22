@@ -25,7 +25,7 @@ function tookIn(logs: readonly string[]): Map<string, number> {
 }
 
 function raised(source: string, took: ReadonlyMap<string, number>): string {
-  const block = /\nexport const REGRESSION_SECONDS[^{]*\{\n([\s\S]*?)\n\};/u.exec(source);
+  const block = /^export const REGRESSION_SECONDS[^{]*\{\n([\s\S]*?)\n\};/mu.exec(source);
   if (block?.[1] === undefined) {
     throw new Error(`${TABLE} has no weights table.`);
   }
@@ -44,7 +44,7 @@ function raised(source: string, took: ReadonlyMap<string, number>): string {
     .map(([name, seconds]) => `  ${name}: ${String(seconds)},`);
   return source.replace(
     block[0],
-    () => `\nexport const REGRESSION_SECONDS: Readonly<Record<string, number>> = {\n${lines.join('\n')}\n};`,
+    () => `export const REGRESSION_SECONDS: Readonly<Record<string, number>> = {\n${lines.join('\n')}\n};`,
   );
 }
 
