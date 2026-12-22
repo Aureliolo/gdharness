@@ -36,6 +36,7 @@ import { frameFunctionsFor, queuedMessagesOf } from '../src/script-profile.js';
 import { SERVER_VERSION } from '../src/server-version.js';
 import { EDITOR_PLUGINS, installAddons, RUNTIME_AUTOLOAD, writeLoader } from '../src/setup.js';
 import { type ChildProcess, spawnHidden, spawnSyncHidden } from '../src/spawn.js';
+import { writeWhole } from '../src/whole-file.js';
 import { endEnginesUnder } from './support/engines.js';
 import { asArray, asNumber, asObject, asString, get, text } from './support/json.js';
 import { type JsonRpcMessage, parseTextContent, textOf } from './support/json-rpc.js';
@@ -2299,6 +2300,11 @@ async function testASceneKeepsItsOwnValuesInTheEditor({ call, project }: Editor)
   }
 }
 
+// auto_reload rereads a changed file every second, and Windows refuses a write while it is open.
+function writeWatched(path: string, contents: string): void {
+  assert.ok(writeWhole(path, contents), `${path} was written while the editor watches it`);
+}
+
 async function testAReloadedScriptIsNotWrittenBackByTheNextSave({ call, project }: Editor): Promise<void> {
   const script = join(project, 'resaved', 'held.gd');
   const addon = join(project, 'addons', 'gdharness_editor', 'scene_file.gd');
@@ -2319,7 +2325,7 @@ async function testAReloadedScriptIsNotWrittenBackByTheNextSave({ call, project 
     assert.equal(get(reloaded, 'reloadProblem'), undefined, text(reloaded));
 
     const edited = 'extends Node2D\n\nfunc ring() -> int:\n\treturn 2\n';
-    writeFileSync(script, edited);
+    writeWatched(script, edited);
     const addonWritten = statSync(addon).mtimeMs;
     await call('scene_create', { projectPath: project, scenePath: 'res://resaved/held.tscn', op: 'save' });
     assert.equal(
@@ -2329,14 +2335,14 @@ async function testAReloadedScriptIsNotWrittenBackByTheNextSave({ call, project 
     );
     assert.equal(statSync(addon).mtimeMs, addonWritten, "the save left the addon's own script alone");
 
-    writeFileSync(script, 'extends Node2D\n\nfunc ring( -> int:\n\treturn 3\n');
+    writeWatched(script, 'extends Node2D\n\nfunc ring( -> int:\n\treturn 3\n');
     const broken = await call('editor_rescan', {
       projectPath: project,
       reloadScript: 'res://resaved/held.gd',
     });
     assert.notEqual(get(broken, 'reloadProblem'), undefined, text(broken));
     const mended = 'extends Node2D\n\nfunc ring() -> int:\n\treturn 3\n';
-    writeFileSync(script, mended);
+    writeWatched(script, mended);
     await call('scene_create', { projectPath: project, scenePath: 'res://resaved/held.tscn', op: 'save' });
     assert.equal(
       fileText(project, 'resaved/held.gd'),
@@ -5688,16 +5694,16 @@ async function testAutoReloadMissesNoWrite({ project, printed }: Editor): Promis
   try {
     const already = reloads();
     await hook(project, { op: 'open', path: 'res://watched/watched.tscn' });
-    writeFileSync(script, before.replace('LEVEL: int = 1', 'LEVEL: int = 2'));
+    writeWatched(script, before.replace('LEVEL: int = 1', 'LEVEL: int = 2'));
     await reloaded(already + 1, 'a script written as its scene opened is reloaded');
     const first = statSync(script).mtime;
-    writeFileSync(script, before.replace('LEVEL: int = 1', 'LEVEL: int = 3'));
+    writeWatched(script, before.replace('LEVEL: int = 1', 'LEVEL: int = 3'));
     utimesSync(script, first, first);
     await reloaded(already + 2, 'and one written again inside the same second');
     await delay(3000);
     assert.equal(reloads(), already + 2, 'each write reloaded once');
   } finally {
-    writeFileSync(script, before);
+    writeWatched(script, before);
   }
 }
 
@@ -5710,7 +5716,7 @@ async function testAutoReloadLeavesAGoneScene({ call, project, printed }: Editor
   try {
     const opened = await hook(project, { op: 'open', path });
     assert.ok(asArray(get(opened, 'open')).includes(path), `the scene is open: ${JSON.stringify(opened)}`);
-    writeFileSync(file, `${scene}\n[node name="Changed" type="Node" parent="."]\n`);
+    writeWatched(file, `${scene}\n[node name="Changed" type="Node" parent="."]\n`);
     for (let waited = 0; !printed().includes(`reloading: ${path}`) && waited < 5000; waited += 100) {
       await delay(100);
     }
@@ -5732,7 +5738,7 @@ async function testAutoReloadLeavesAGoneScene({ call, project, printed }: Editor
     const tabs = await hook(project, { op: 'report', path });
     assert.ok(asArray(get(tabs, 'open')).includes(path), `and its tab stays: ${JSON.stringify(tabs)}`);
   } finally {
-    writeFileSync(file, scene);
+    writeWatched(file, scene);
   }
 }
 
@@ -6235,7 +6241,7 @@ async function testAutoReloadKeepsUnsavedEdits({ call, project, printed }: Edito
       asArray(get(edited, 'unsaved')).includes(path),
       `the edit is unsaved: ${JSON.stringify(edited)}`,
     );
-    writeFileSync(file, `${before}\n[node name="Outside" type="Node" parent="."]\n`);
+    writeWatched(file, `${before}\n[node name="Outside" type="Node" parent="."]\n`);
     for (let waited = 0; count(held) === heldBefore && waited < 5000; waited += 100) {
       await delay(100);
     }
@@ -6247,7 +6253,7 @@ async function testAutoReloadKeepsUnsavedEdits({ call, project, printed }: Edito
 
     await call('scene_create', { projectPath: project, scenePath: path, op: 'save' });
     await hook(project, { op: 'open', path });
-    writeFileSync(file, before);
+    writeWatched(file, before);
     let back: unknown = null;
     for (let waited = 0; waited < 5000; waited += 250) {
       back = await hook(project, { op: 'report', path });
@@ -6258,7 +6264,7 @@ async function testAutoReloadKeepsUnsavedEdits({ call, project, printed }: Edito
     }
     assert.deepEqual(get(back, 'children'), [], `a saved scene takes the file in: ${JSON.stringify(back)}`);
   } finally {
-    writeFileSync(file, before);
+    writeWatched(file, before);
   }
 }
 

@@ -386,12 +386,14 @@ export async function testAStaleAnnouncementWhoseNumberCameRoundIsSwept(): Promi
   try {
     const pid = newcomer.pid;
     assert.ok(typeof pid === 'number', 'the fixture needs a live process to have taken the number');
-    const ended: SpawnSyncReturns<string> = spawnSyncHidden(process.execPath, ['--eval', ''], {
-      encoding: 'utf8',
-    });
-    assert.ok(ended.pid > 0, 'and one that has gone, to be left out of the answer');
+    // Three, since Windows can hand a number just freed to a new process before the question is asked.
+    const ended = [1, 2, 3].map(() => spawnSyncHidden(process.execPath, ['--eval', '']).pid);
+    assert.ok(
+      ended.every((one) => one > 0),
+      'and some that have gone, to be left out of the answer',
+    );
 
-    const said = await startTimesOf([pid, process.pid, ended.pid]);
+    const said = await startTimesOf([pid, process.pid, ...ended]);
     const at = said.get(pid);
     assert.ok(at !== undefined, `the platform says when pid ${pid} started: ${JSON.stringify([...said])}`);
     assert.ok(
@@ -409,7 +411,10 @@ export async function testAStaleAnnouncementWhoseNumberCameRoundIsSwept(): Promi
     const own = said.get(process.pid);
     assert.ok(own !== undefined, 'this process is answered about in the same question');
     assert.ok(own <= at, 'and began no later than the child it just started');
-    assert.equal(said.has(ended.pid), false, 'a process that has gone is left out rather than made up');
+    assert.ok(
+      ended.some((one) => !said.has(one)),
+      `a process that has gone is left out rather than made up: ${JSON.stringify([ended, [...said]])}`,
+    );
 
     const directory = join(root, 'gdharness');
     mkdirSync(directory, { recursive: true });
