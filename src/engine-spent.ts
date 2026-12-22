@@ -142,11 +142,27 @@ async function take(): Promise<Sample> {
       ? 1
       : (machine - previous.machine) / ((at - previous.at) * availableParallelism());
   const busy = share >= BUSY && watched.size > 0;
-  const [processors, memory] = await Promise.all([
-    busy ? processorSecondsOf([...watched]) : null,
-    privateBytesOf([...watched]),
-  ]);
-  return { at, machine, processors, memory };
+  const pids = [...watched];
+  const [processors, memory] =
+    process.platform === 'win32'
+      ? await heldByTheTable(pids)
+      : await Promise.all([busy ? processorSecondsOf(pids) : null, privateBytesOf(pids)]);
+  return { at, machine, processors: busy ? processors : null, memory };
+}
+
+async function heldByTheTable(
+  pids: readonly number[],
+  withinMs = ASK_TIMEOUT_MS,
+): Promise<[Map<number, number>, Map<number, number>]> {
+  if (pids.length === 0) {
+    return [new Map(), new Map()];
+  }
+  try {
+    const said = await askProcessTable(`HeldBy('${pids.join(',')}')`, withinMs);
+    return [columnOfTable(said, 2), bytesFromTable(said)];
+  } catch {
+    return [new Map(), new Map()];
+  }
 }
 
 async function privateBytesOf(
@@ -157,9 +173,6 @@ async function privateBytesOf(
     return new Map();
   }
   try {
-    if (process.platform === 'win32') {
-      return bytesFromTable(await askProcessTable(`HeldBy('${pids.join(',')}')`, withinMs));
-    }
     return process.platform === 'linux'
       ? readProcBytes(pids)
       : bytesFromPs(await askedPsFor('rss=', pids, withinMs));
@@ -184,11 +197,17 @@ function readProcBytes(pids: readonly number[]): Map<number, number> {
 }
 
 export function bytesFromTable(said: string): Map<number, number> {
+  return columnOfTable(said, 1);
+}
+
+function columnOfTable(said: string, column: number): Map<number, number> {
   const found = new Map<number, number>();
   for (const line of said.split(/\r?\n/)) {
-    const [pid, bytes] = line.trim().split(' ').map(Number);
-    if (pid !== undefined && bytes !== undefined && Number.isFinite(pid) && Number.isFinite(bytes)) {
-      found.set(pid, bytes);
+    const fields = line.trim().split(' ').map(Number);
+    const pid = fields[0];
+    const value = fields[column];
+    if (pid !== undefined && value !== undefined && Number.isFinite(pid) && Number.isFinite(value)) {
+      found.set(pid, value);
     }
   }
   return found;

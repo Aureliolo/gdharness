@@ -11,13 +11,15 @@ import {
   startTimesOf,
   whyTheProcessTreeFailed,
 } from '../../src/process-children.js';
+import { askProcessTable } from '../../src/process-table.js';
 import { runningAs } from '../../src/run-record.js';
 import { beganBy } from '../../src/server/run-facts.js';
-import { spawnHidden } from '../../src/spawn.js';
+import { spawnHidden, spawnSyncHidden } from '../../src/spawn.js';
 import { followSuccessor } from '../../src/successor.js';
 import { askWindows } from '../../src/windows-ask.js';
 import { HIDDEN_SPAWN_PRELUDE } from '../support/hidden-spawn.js';
 import { MetProcesses } from '../support/met.js';
+import { ONE_SAMPLE_STAND_IN } from '../support/one-sample-stand-in.js';
 import { cameTrue } from '../support/regression/stand-in-engines.js';
 import { delay } from '../support/regression/waiting.js';
 
@@ -418,6 +420,43 @@ export function testProcessorTimeIsReadOffEveryClockFormat(): void {
   assert.equal(secondsFromClock('1-02:03:04'), 93_784);
   assert.equal(secondsFromClock('0:00,50'), 0.5, 'a comma is the point of another locale');
   assert.equal(secondsFromClock('-'), undefined, 'a dash is no clock and not zero');
+}
+
+export async function testOneSampleAsksWindowsOnceForEveryProcess(): Promise<void> {
+  const run = spawnSyncHidden(process.execPath, [ONE_SAMPLE_STAND_IN], { encoding: 'utf8', timeout: 30_000 });
+  assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(JSON.parse(run.stdout), {
+    asked: ["HeldBy('11,12')"],
+    processors: [
+      [11, 1.5],
+      [12, 2.5],
+    ],
+    memory: [
+      [11, 2048],
+      [12, 4096],
+    ],
+  });
+
+  if (process.platform !== 'win32') {
+    console.log('one sample regression skipped for the Windows half (only it asks a table)');
+    return;
+  }
+  const child = spawnHidden(process.execPath, ['--eval', 'setInterval(() => undefined, 1000)'], {
+    stdio: 'ignore',
+  });
+  try {
+    const said = await askProcessTable(`HeldBy('${String(process.pid)},${String(child.pid)}')`, 60_000);
+    for (const pid of [process.pid, child.pid]) {
+      const line = said.split(/\r?\n/).find((each) => each.startsWith(`${String(pid)} `)) ?? '';
+      assert.match(
+        line,
+        /^\d+ [1-9]\d* \d[\d.E-]* [\d,]*$/,
+        `memory and processor time for ${String(pid)}: ${said}`,
+      );
+    }
+  } finally {
+    child.kill();
+  }
 }
 
 export async function testProcessorSecondsAreReadOneWay(): Promise<void> {
