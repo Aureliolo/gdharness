@@ -200,7 +200,7 @@ export class GodotServer {
     this.noteTheStart();
 
     this.stdio = serveStdio(() => this.protocol(), {
-      legacy: 'reject',
+      legacy: 'serve',
       onerror: (error) => {
         console.error('[MCP Error]', error);
       },
@@ -432,7 +432,8 @@ export class GodotServer {
           return { name, version };
         }
       }
-      return undefined;
+      // oxlint-disable-next-line typescript/no-deprecated -- a 2025 client names itself only in initialize
+      return protocol.getClientVersion();
     };
     protocol.setRequestHandler('tools/list', (_request, ctx) => {
       this.noteTheClient(clientOf(ctx.mcpReq.envelope));
