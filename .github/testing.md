@@ -49,3 +49,7 @@ anything but `test…`.
   request and on `main` after a merge, so a macOS-only fault shows up there.
 - `build-and-test` leaves the regressions and `test:integration` to the engine legs, which run them
   with Godot, unless the legs are skipped.
+- A change of only the version lines in `package.json` and `server.json`, as a release makes, runs
+  none of the engine legs, regressions or `test:integration` where `main`'s own run passed on the
+  commit before it. That holds for the release pull request and for `main` after its merge. Where
+  that run has not passed, the pull request runs macOS and every regression, and `main` runs them all.

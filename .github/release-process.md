@@ -242,7 +242,8 @@ check passed".
 ## After a merge
 
 Follow `main`'s own `ci.yml` run to its end, because a green pull request does not make a green
-`main`. Because `ci.yml` cancels a run in progress on the same ref, a release merge cancels the run
-for the fix merged before it. Follow the run on the release commit. Cut the release without waiting
-for `main`'s run, since the release pull request runs the same checks on the same code. A failure on
-`main` is root-caused before anything else merges.
+`main`. Cut the release once `main`'s run on the last fix has passed. The release pull request and
+`main`'s run on the release commit then skip the engine legs and the regressions, which that run
+already passed on the same code. A release cut earlier runs macOS and every regression again, and its
+merge cancels `main`'s run in progress, because `ci.yml` cancels an older run on the same ref. A
+failure on `main` is root-caused before anything else merges.

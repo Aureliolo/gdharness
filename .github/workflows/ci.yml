@@ -100,18 +100,21 @@ jobs:
         if: '!cancelled()'
         run: bun run lint:gd:complexity
 
-  # Whether the engine legs have anything to test. A release pull request changes the version in
-  # package.json and server.json and nothing else; its tree is main's with those two lines, and
-  # main's own run already took the engine legs over everything else. Running them again cost
-  # ten of the release's minutes and could only find a flake. Judged from the diff, not from the
-  # branch name, so a pull request that changes one more line takes the legs as any other does.
+  # Whether the engine legs and the regressions have anything to test. A release changes only the
+  # version lines of package.json and server.json, so its tree is its parent's with those lines, in
+  # the pull request and again on main. Where main's own run passed on that parent, none of them
+  # runs again. Judged from the diff, so a change of one more line takes them all.
   scope:
     name: scope
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
       engine: ${{ steps.scope.outputs.engine }}
       macos: ${{ steps.scope.outputs.macos }}
+      passed: ${{ steps.scope.outputs.passed }}
     steps:
       # Two commits deep: a pull request is checked out as its merge into the base, whose first
       # parent is the base, so the diff between them is what the pull request changes.
@@ -126,9 +129,12 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           HEAD_REF: ${{ github.head_ref }}
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           engine=true
+          passed=false
           # macOS is the slowest and scarcest runner, so a pull request leaves it to Linux and
           # Windows. It runs on main after a merge and on the release pull request, which is the
           # last gate before a version ships.
@@ -136,7 +142,9 @@ jobs:
           if [[ "${EVENT}" == push || "${HEAD_REF}" == release/v* ]]; then
             macos=true
           fi
-          if [[ "${EVENT}" == pull_request ]]; then
+          parent="$(git rev-parse HEAD^1)"
+          # A push of several commits is more than its last one's diff.
+          if [[ "${EVENT}" == pull_request || "${BEFORE}" == "${parent}" ]]; then
             changed="$(git diff --name-only HEAD^1 HEAD | sort | tr '\n' ' ')"
             if [[ "${changed}" == "package.json server.json " ]]; then
               # Every added or removed line, headers aside, has to be a version line.
@@ -144,13 +152,24 @@ jobs:
                 | grep -E '^[+-]' | grep -vE '^(\+\+\+|---) ' \
                 | grep -vE '^[+-][[:space:]]*"version": "[0-9]+\.[0-9]+\.[0-9]+",?$' || true)"
               if [[ -z "${others}" ]]; then
-                engine=false
+                green="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${parent}&event=push&status=success" \
+                  --jq .total_count || echo 0)"
+                if [[ "${green}" =~ ^[1-9][0-9]*$ ]]; then
+                  passed=true
+                  engine=false
+                  macos=false
+                elif [[ "${EVENT}" == pull_request ]]; then
+                  engine=false
+                fi
               fi
             fi
           fi
-          echo "Engine legs needed: ${engine}"
-          echo "engine=${engine}" >> "${GITHUB_OUTPUT}"
-          echo "macos=${macos}" >> "${GITHUB_OUTPUT}"
+          echo "Engine legs needed: ${engine}. Already passed on the parent: ${passed}"
+          {
+            echo "engine=${engine}"
+            echo "macos=${macos}"
+            echo "passed=${passed}"
+          } >> "${GITHUB_OUTPUT}"
 
   # The GDScript that ships in the bundle, driven against a real engine on every platform we
   # claim to support. It is a separate job from build-and-test because it is the only one that
@@ -301,7 +320,8 @@ jobs:
     name: build-and-test
     needs: scope
     runs-on: ubuntu-24.04
-    # A release pull request skips the engine legs, so every regression runs here in one job.
+    # A release pull request whose parent has no passed run on main skips the engine legs, so every
+    # regression runs here in one job.
     timeout-minutes: 30
 
     steps:
@@ -328,14 +348,14 @@ jobs:
         run: bun run test:fast
 
       # The engine legs run every regression and the bridge test on Linux too, with Godot, so these
-      # run here only where the legs are skipped.
+      # run here only where the legs are skipped and main's run on the parent has not passed them.
       - name: Runtime regression tests
-        if: needs.scope.outputs.engine != 'true'
+        if: needs.scope.outputs.engine != 'true' && needs.scope.outputs.passed != 'true'
         run: bun run test:regressions
 
       # The bridge, driven against a mock Godot over a real WebSocket.
       - name: Bridge integration test
-        if: needs.scope.outputs.engine != 'true'
+        if: needs.scope.outputs.engine != 'true' && needs.scope.outputs.passed != 'true'
         run: bun run test:integration
 
       - name: Metadata consistency tests
