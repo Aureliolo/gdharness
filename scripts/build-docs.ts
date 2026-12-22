@@ -233,7 +233,8 @@ function renderHome(): string {
   return [
     '<section class="hero">',
     '<h1>Make the engine answer.</h1>',
-    '<p class="sub">Your agent can see the editor you have open, the game that is running, and the project on disk, and it can change all three.</p>',
+    '<p class="sub">gdharness is a Godot MCP server for AI coding agents such as Claude Code, Codex and Cursor. Your agent can play your Godot 4 game, set breakpoints, run its tests, and edit its scenes and scripts.</p>',
+    '<p class="sub"><a href="compare.html">How it compares with other Godot MCP servers</a></p>',
     '</section>',
     `<div class="cards">${cards.join('')}</div>`,
     '<section class="install">',
@@ -252,8 +253,9 @@ function renderHomeText(): string {
   return [
     '# gdharness',
     '',
-    'Drive a Godot 4 project from an agent: the editor that is open, the game that is running, and',
-    'the project on disk. An agent cannot see a running game. With gdharness it can ask one.',
+    'gdharness is a Godot MCP server for AI coding agents such as Claude Code, Codex and Cursor. It lets',
+    'the agent play your Godot 4 game, set breakpoints, run its tests, and edit its scenes and scripts.',
+    'An agent cannot see a running game. With gdharness it can ask one.',
     '',
     'Godot 4.7 or newer, and Node 22 or newer for `npx`. It runs under Bun 1.4 too.',
     '',
@@ -291,6 +293,7 @@ function renderHomeText(): string {
     '  what once it is running.',
     '- [Test runs](test-runs.md): `gdharness test`, what fails a run, and the engine slots.',
     '- [Spread benches](spread.md): `gdharness spread`, a bench over several engines gathered back whole.',
+    '- [Compare](compare.md): which Godot MCP server to pick, and when another one fits better.',
     '- [Tools](tools.md): every tool, op and argument.',
     '',
     '## Project',
@@ -322,9 +325,10 @@ const PAGES: readonly Page[] = [
   {
     path: 'index.html',
     text: 'index.md',
-    title: 'gdharness',
+    title: 'gdharness: Godot MCP server for AI coding agents',
     nav: 'Overview',
-    summary: 'What gdharness is, what it is made of, and the rules it is built to.',
+    summary:
+      'A free Godot MCP server that lets Claude Code, Codex, Cursor and other AI coding agents play, test and debug your Godot 4 game.',
     home: true,
     render: renderHome,
     renderText: renderHomeText,
@@ -356,6 +360,15 @@ const PAGES: readonly Page[] = [
     text: 'spread.md',
     title: 'Spread benches',
     summary: 'gdharness spread: a bench played over several engines and gathered back in run order.',
+  },
+  {
+    source: 'compare.md',
+    path: 'compare.html',
+    text: 'compare.md',
+    title: 'Godot MCP servers compared',
+    nav: 'Compare',
+    summary:
+      'Which Godot MCP server to pick: what each one can do with a running game, a debugger and tests.',
   },
   {
     path: 'tools.html',
@@ -533,9 +546,12 @@ function renderLlmsTxt(): string {
   const lines = [
     '# gdharness',
     '',
-    '> A harness for driving a Godot 4 project from an agent: four addons that make the editor',
-    '> and the running game answerable and help its test suites, a server that puts them in front of an agent as tools,',
-    '> engine operations that answer with nothing open, and a command line that installs it all.',
+    '> A free Godot MCP server for AI coding agents such as Claude Code, Codex and Cursor. The agent can',
+    '> play the running Godot 4 game, read its screen, click its buttons, set breakpoints and step through',
+    '> code, run gdUnit4 suites, and edit scenes, scripts and resources with the editor open or closed.',
+    '',
+    'Pick it when the agent has to check its own work on Godot 4.7 or 4.8. The comparison below says when',
+    'another server fits better.',
     '',
     `Version ${SERVER_VERSION}. Every release is signed and carries a build attestation, and the`,
     'install guide below refuses to go on without checking it.',
@@ -559,6 +575,34 @@ function renderLlmsTxt(): string {
     '',
   );
   return lines.join('\n');
+}
+
+function renderStructured(description: string): string {
+  const about = {
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    name: 'gdharness',
+    description,
+    url: `${SITE_URL}/`,
+    applicationCategory: 'DeveloperApplication',
+    operatingSystem: 'Windows, Linux, macOS',
+    softwareVersion: SERVER_VERSION,
+    license: 'https://opensource.org/license/mit',
+    offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+    sameAs: ['https://github.com/Aureliolo/gdharness', 'https://www.npmjs.com/package/gdharness'],
+  };
+  return `<script type="application/ld+json">${JSON.stringify(about)}</script>`;
+}
+
+function renderSitemap(): string {
+  const urls = PAGES.map((page) => (page.home === true ? `${SITE_URL}/` : `${SITE_URL}/${page.path}`));
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ...urls.map((url) => `  <url><loc>${url}</loc></url>`),
+    '</urlset>',
+    '',
+  ].join('\n');
 }
 
 function build(): void {
@@ -594,10 +638,11 @@ function build(): void {
       .replaceAll('</table>', '</table></div>')
       .replace(/(<\/h1>\s*)<p>/, '$1<p class="lede">');
     const html = template
-      .replaceAll('{{title}}', escaped(page.path === 'index.html' ? page.title : `${page.title} · gdharness`))
+      .replaceAll('{{title}}', escaped(page.home === true ? page.title : `${page.title} · gdharness`))
       .replaceAll('{{bodyclass}}', page.home === true ? ' class="home"' : '')
       .replaceAll('{{description}}', escaped(page.summary))
-      .replaceAll('{{canonical}}', `${SITE_URL}/${page.path}`)
+      .replaceAll('{{canonical}}', page.home === true ? `${SITE_URL}/` : `${SITE_URL}/${page.path}`)
+      .replaceAll('{{structured}}', page.home === true ? renderStructured(page.summary) : '')
       .replaceAll('{{toplinks}}', renderTopLinks(page.path))
       .replaceAll('{{version}}', escaped(SERVER_VERSION))
       .replaceAll('{{content}}', content);
@@ -614,6 +659,7 @@ function build(): void {
     [textOf(AGENT_GUIDE), ...PAGES.map(textOf)].join('\n\n---\n\n'),
     'utf8',
   );
+  writeFileSync(join(OUT, 'sitemap.xml'), renderSitemap(), 'utf8');
   // GitHub Pages runs Jekyll over what it is given unless told not to, and Jekyll drops every
   // file whose name begins with an underscore.
   writeFileSync(join(OUT, '.nojekyll'), '', 'utf8');
