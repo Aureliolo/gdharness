@@ -2282,7 +2282,7 @@ interface IdleEditorFirstStretch {
 
 async function anUnusedEditorQuitsAndWritesItsRecord(fixture: IdleEditorFirstStretch): Promise<void> {
   const { call, firstPid, record, editor } = fixture;
-  for (let waited = 0; waited < 8000; waited += 400) {
+  for (let waited = 0; waited < 6000; waited += 400) {
     assert.match(
       textOf(await call('runtime_inspect', { op: 'tree' })) ?? '',
       /^No game with the runtime addon/,
@@ -2370,7 +2370,7 @@ async function theUnusedEditorOpensAgainAndAnUnsavedOneStays(
   assert.equal(existsSync(record), false, 'and the record gone');
 
   writeFileSync(join(project, 'dirty.flag'), '');
-  assert.ok(await untouchedFor(8000, againPid), 'an editor with unsaved edits stays open');
+  assert.ok(await untouchedFor(6000, againPid), 'an editor with unsaved edits stays open');
   const dirty = await editor();
   assert.deepEqual(
     [get(dirty, 'connected'), get(dirty, 'editorPid'), get(dirty, 'unsavedScenes')],

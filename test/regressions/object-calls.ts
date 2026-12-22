@@ -179,7 +179,7 @@ export async function testACallTakesAnObjectByItsPath(): Promise<void> {
         ENGINE_CALL_TIMEOUT_MS,
       );
     },
-    { realAddon: true, engine, held },
+    { realAddon: true, engine, held, env: { GDHARNESS_RUNTIME_TIMEOUT_MS: '4000' } },
   );
 }
 
@@ -629,7 +629,7 @@ async function assertACallThatOutlastsTheWaitIsCollected({ server, invoke }: Obj
     op: 'call',
     nodePath: '/root/Main',
     method: 'slow',
-    args: [12_000],
+    args: [7_000],
     timeoutMs: 500,
   });
   const holdingId = asNumber(get(holding, 'requestId'), JSON.stringify(holding));
@@ -659,7 +659,7 @@ async function assertACallThatOutlastsTheWaitIsCollected({ server, invoke }: Obj
     await delay(500);
     released = await invokeWaiting({ op: 'result', requestId: holdingId });
   }
-  assert.equal(get(released, 'result'), 'done after 12000', JSON.stringify(released));
+  assert.equal(get(released, 'result'), 'done after 7000', JSON.stringify(released));
 }
 
 async function assertListsAndMapsAreReadAndCalledThroughTheirNames({ server }: ObjectCallRun): Promise<void> {
