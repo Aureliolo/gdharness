@@ -15,6 +15,8 @@ export interface PassedShare extends PassedSuite {
 
 export const KEPT_PASSES = 4;
 
+export const PASSED_FILE = 'suite-passed-2.json';
+
 export interface KeptEntry {
   readonly passes: readonly PassedSuite[];
   readonly shares: readonly PassedShare[];

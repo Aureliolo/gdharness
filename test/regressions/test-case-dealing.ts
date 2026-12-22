@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { forgetHashes, staleImports } from '../../src/import-freshness.js';
 import { seedExtensionList } from '../../src/library-copies.js';
 import { spawnSyncHidden } from '../../src/spawn.js';
+import { PASSED_FILE } from '../../src/suite-kept.js';
 import type { SuiteTimes } from '../../src/suite-plan.js';
 import { importNeeded } from '../../src/suite-run.js';
 import { asArray, asObject, get, suitesKeptIn } from '../support/json.js';
@@ -546,7 +547,7 @@ export async function testAnOrphanIsNamedWithTheCaseThatLeftIt(): Promise<void> 
       said,
     );
     assert.doesNotMatch(said, /exited 101/, `the code says nothing the lines do not: ${said}`);
-    const passed = suitesKeptIn(join(project, '.godot', 'gdharness', 'suite-passed.json'));
+    const passed = suitesKeptIn(join(project, '.godot', 'gdharness', PASSED_FILE));
     const together = /^Failed: .* across 1 engine, /m.test(said);
     assert.deepEqual(
       Object.keys(passed).toSorted(),
