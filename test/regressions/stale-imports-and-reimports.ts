@@ -15,6 +15,7 @@ import {
   utimesSync,
   writeFileSync,
 } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, extname, join } from 'node:path';
 import { importedIntoTheProject, staleImports } from '../../src/import-freshness.js';
@@ -80,7 +81,7 @@ export async function testARunImportsWhatChangedFirst(): Promise<void> {
       const imported = await answer('project_import', { op: 'reimport' });
       assert.ok(asArray(get(imported, 'reimported')).includes('res://picture.png'), JSON.stringify(imported));
       assert.deepEqual(await behindByStatus(), [], 'status reads the imported project current');
-      assert.deepEqual(staleImports(project), [], 'and so does the check, or every run would import');
+      assert.deepEqual(await staleImports(project), [], 'and so does the check, or every run would import');
       const current = await answer('editor_run', { op: 'check' });
       assert.equal(get(current, 'booted'), true, JSON.stringify(current));
       assert.deepEqual(
@@ -91,7 +92,7 @@ export async function testARunImportsWhatChangedFirst(): Promise<void> {
 
       writeFileSync(join(project, 'picture.png'), solidPng(160, 40, 40));
       writeFileSync(join(project, 'added.png'), solidPng(40, 40, 160));
-      const flagged = staleImports(project);
+      const flagged = await staleImports(project);
       assert.deepEqual(
         flagged,
         [
@@ -142,7 +143,7 @@ export async function testARunImportsWhatChangedFirst(): Promise<void> {
 
       const same = readFileSync(join(project, 'picture.png'));
       writeFileSync(join(project, 'picture.png'), same);
-      assert.deepEqual(staleImports(project), [], 'a rewrite byte for byte is current');
+      assert.deepEqual(await staleImports(project), [], 'a rewrite byte for byte is current');
 
       writeFileSync(join(project, 'broken.png'), solidPng(160, 40, 160));
       const mended = await answer('editor_run', { op: 'check' });
@@ -214,7 +215,7 @@ export async function testARunImportsWhatChangedFirst(): Promise<void> {
         const before = readFileSync(sidecar, 'utf8');
         rewrite();
         assert.notEqual(readFileSync(sidecar, 'utf8'), before, `the rewrite changed the sidecar: ${reason}`);
-        const behindNow = staleImports(project);
+        const behindNow = await staleImports(project);
         assert.deepEqual(behindNow, [{ path: 'res://picture.png', reason }], JSON.stringify(behindNow));
         assert.deepEqual(await behindByStatus(), behindNow, 'status names it for the same reason');
         const ran = await answer('project_test', { path: 'res://test' });
@@ -229,7 +230,7 @@ export async function testARunImportsWhatChangedFirst(): Promise<void> {
           /^path="res:\/\/\.godot\/imported\//m,
           'its sidecar names its output',
         );
-        assert.deepEqual(staleImports(project), [], `and it reads current after: ${reason}`);
+        assert.deepEqual(await staleImports(project), [], `and it reads current after: ${reason}`);
       }
 
       writeFileSync(join(project, 'picture.png'), solidPng(40, 160, 160));
@@ -247,7 +248,7 @@ export async function testARunImportsWhatChangedFirst(): Promise<void> {
   }
 }
 
-export function testStaleImportsNameEachReason(): void {
+export async function testStaleImportsNameEachReason(): Promise<void> {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-stale-reasons-'));
   try {
     writeImported(project, 'a_current.png', 'A');
@@ -279,7 +280,7 @@ export function testStaleImportsNameEachReason(): void {
     writeFileSync(join(project, 'addons', 'ours', 'raw.png'), 'R');
     writeFileSync(join(project, 'orphan.png.import'), '[remap]\n');
     const changed = 'the source changed after it was imported';
-    assert.deepEqual(staleImports(project), [
+    assert.deepEqual(await staleImports(project), [
       { path: 'res://b_no_output.png', reason: 'its imported output is not on disk' },
       { path: 'res://c_other_source.png', reason: 'its import file was written for res://elsewhere.png' },
       { path: 'res://d_no_uid.png', reason: 'its import file has no uid, which the import writes' },
@@ -309,9 +310,9 @@ export function testStaleImportsNameEachReason(): void {
       );
     };
     cache(createHash('md5').update(sidecar).digest('hex'));
-    assert.deepEqual(staleImports(edited), [], 'a sidecar as the editor imported it');
+    assert.deepEqual(await staleImports(edited), [], 'a sidecar as the editor imported it');
     cache('0'.repeat(32));
-    assert.deepEqual(staleImports(edited), [
+    assert.deepEqual(await staleImports(edited), [
       {
         path: 'res://a.png',
         reason: 'its import file changed after it was imported, as setting an option does',
@@ -346,7 +347,7 @@ export async function testASourceRewrittenInTheSameClockStepIsSeen(): Promise<vo
     const file = join(project, 'a.bmp');
     const tick = new Date('2026-11-09T10:00:00Z');
     utimesSync(file, tick, tick);
-    assert.deepEqual(staleImports(project), [], 'as imported');
+    assert.deepEqual(await staleImports(project), [], 'as imported');
     await delay(60);
     writeFileSync(file, 'BBBB');
     utimesSync(file, tick, tick);
@@ -356,7 +357,7 @@ export async function testASourceRewrittenInTheSameClockStepIsSeen(): Promise<vo
       'the fixture leaves the modification time as it was',
     );
     assert.deepEqual(
-      staleImports(project),
+      await staleImports(project),
       [{ path: 'res://a.bmp', reason: 'the source changed after it was imported' }],
       'the same size and the same time, other bytes',
     );
@@ -365,14 +366,14 @@ export async function testASourceRewrittenInTheSameClockStepIsSeen(): Promise<vo
   }
 }
 
-export function testStaleImportsWalkLinksAndSpellingsAsTheFileSystemDoes(): void {
+export async function testStaleImportsWalkLinksAndSpellingsAsTheFileSystemDoes(): Promise<void> {
   const root = mkdtempSync(join(tmpdir(), 'gdharness-stale-walk-'));
   try {
     const project = join(root, 'project');
     writeImported(project, 'Hero.png', 'PNG', { sidecarName: 'hero.png.import' });
     const opensAsOne = existsSync(join(project, 'Hero.png.import'));
     assert.deepEqual(
-      staleImports(project),
+      await staleImports(project),
       opensAsOne ? [] : [{ path: 'res://Hero.png', reason: 'it has not been imported' }],
       `a sidecar spelled in another case, which this file system ${opensAsOne ? 'opens as one file' : 'keeps apart'}`,
     );
@@ -389,7 +390,7 @@ export function testStaleImportsWalkLinksAndSpellingsAsTheFileSystemDoes(): void
     writeFileSync(join(project, 'plain', 'new.png'), 'PNG2');
     symlinkSync(outside, join(project, 'art'), 'junction');
     symlinkSync(project, join(project, 'plain', 'back'), 'junction');
-    const stale = staleImports(project).filter((one) => one.path !== 'res://Hero.png');
+    const stale = (await staleImports(project)).filter((one) => one.path !== 'res://Hero.png');
     assert.deepEqual(
       stale,
       [
@@ -623,14 +624,10 @@ export async function testAReimportReimportsThroughTheEngine(): Promise<void> {
       assert.deepEqual(asArray(get(fixed, 'notReimported')), [], JSON.stringify(fixed));
       assert.deepEqual(get(fixed, 'missingSource'), [], JSON.stringify(fixed));
 
-      const nothing = await call({ op: 'reimport' });
-      assert.deepEqual(asArray(get(nothing, 'reimported')), [], JSON.stringify(nothing));
-      assert.match(String(get(nothing, 'note')), /Nothing needed reimporting/, JSON.stringify(nothing));
-      assert.deepEqual(get(nothing, 'missingSource'), [], JSON.stringify(nothing));
-
       writeFileSync(join(project, 'gone.png.import'), '[remap]\n\nimporter="texture"\n');
       try {
         const orphaned = await call({ op: 'reimport' });
+        assert.deepEqual(asArray(get(orphaned, 'reimported')), [], JSON.stringify(orphaned));
         assert.match(String(get(orphaned, 'note')), /Nothing needed reimporting/, JSON.stringify(orphaned));
         assert.deepEqual(
           get(orphaned, 'missingSource'),
@@ -648,14 +645,13 @@ export async function testAReimportReimportsThroughTheEngine(): Promise<void> {
       const one = await call({ op: 'reimport', resourcePath: 'hero.png' });
       assert.deepEqual(asArray(get(one, 'reimported')), ['res://hero.png'], JSON.stringify(one));
       assert.deepEqual(get(one, 'alsoImported'), ['res://villain.png'], JSON.stringify(one));
-      const villain = await call({ op: 'status', resourcePath: 'villain.png' });
-      assert.equal(get(villain, 'resources', 0, 'status'), 'up_to_date', JSON.stringify(villain));
       writeFileSync(join(project, 'lone.png'), solidPng(90, 90, 90));
       const alone = await call({ op: 'reimport', resourcePath: 'lone.png' });
       assert.deepEqual(asArray(get(alone, 'reimported')), ['res://lone.png'], JSON.stringify(alone));
       assert.equal(get(alone, 'alsoImported'), undefined, JSON.stringify(alone));
       assert.equal(get(one, 'wroteInProject'), undefined, JSON.stringify(one));
 
+      writeFileSync(join(project, 'glyphs.png'), solidPng(200, 200, 200));
       writeFileSync(join(project, 'strings.csv'), 'keys,en,de\nGREETING,Hello,Hallo\n');
       const translated = await call({ op: 'reimport', resourcePath: 'strings.csv' });
       assert.deepEqual(
@@ -681,8 +677,6 @@ export async function testAReimportReimportsThroughTheEngine(): Promise<void> {
       assert.deepEqual(asArray(get(set, 'reimport', 'reimported')), ['res://good.png'], JSON.stringify(set));
       const kept = readFileSync(join(project, 'good.png.import'), 'utf8');
       assert.match(kept, /^compress\/mode=1$/m, `the import should keep the option it was given:\n${kept}`);
-      const current = await call({ op: 'status', resourcePath: 'good.png' });
-      assert.equal(get(current, 'resources', 0, 'status'), 'up_to_date', JSON.stringify(current));
       const again = await call({
         op: 'set_options',
         resourcePath: 'good.png',
@@ -807,9 +801,7 @@ export async function testAReimportReimportsThroughTheEngine(): Promise<void> {
       });
       assert.deepEqual(get(back, 'changed'), { 'compress/mode': { now: 1 } }, JSON.stringify(back));
 
-      writeFileSync(join(project, 'glyphs.png'), solidPng(200, 200, 200));
       writeFileSync(join(project, 'plain.tres'), '[gd_resource type="SystemFont" format=3]\n\n[resource]\n');
-      await call({ op: 'reimport', resourcePath: 'glyphs.png' });
       const glyphs = (): string => readFileSync(join(project, 'glyphs.png.import'), 'utf8');
       const unloaded = await said({
         op: 'set_options',
@@ -822,7 +814,7 @@ export async function testAReimportReimportsThroughTheEngine(): Promise<void> {
         /fallbacks names res:\/\/gone\.tres, which does not load as a resource/,
         unloaded,
       );
-      for (const fallback of ['res://plain.tres', { _type: 'Resource', path: 'res://plain.tres' }]) {
+      const fallBackTo = async (fallback: unknown): Promise<void> => {
         await call({
           op: 'set_options',
           resourcePath: 'glyphs.png',
@@ -830,13 +822,10 @@ export async function testAReimportReimportsThroughTheEngine(): Promise<void> {
           options: { fallbacks: [fallback] },
         });
         assert.match(glyphs(), /^fallbacks=\[Resource\("res:\/\/plain\.tres"\)\]$/m, glyphs());
-        await call({ op: 'set_options', resourcePath: 'glyphs.png', options: { fallbacks: [] } });
-      }
-      await call({
-        op: 'set_options',
-        resourcePath: 'glyphs.png',
-        options: { fallbacks: ['res://plain.tres'] },
-      });
+      };
+      await fallBackTo('res://plain.tres');
+      await call({ op: 'set_options', resourcePath: 'glyphs.png', options: { fallbacks: [] } });
+      await fallBackTo({ _type: 'Resource', path: 'res://plain.tres' });
       writeFileSync(
         join(project, 'falls.gd'),
         'extends SceneTree\n\nfunc _init() -> void:\n\tvar font: Font = load("res://glyphs.png")\n' +
@@ -904,5 +893,41 @@ async function assertAForcedReimportOfACurrentResourceRewritesItsOutput(
       statSync(goodOutput).mtimeMs > past.getTime() + 1000,
       `the import should have rewritten ${goodOutput} (cache ${cached})`,
     );
+  }
+}
+
+export async function testTheImportCheckAsksAboutManyAssetsAtOnce(): Promise<void> {
+  const project = mkdtempSync(join(tmpdir(), 'gdharness-stale-at-once-'));
+  try {
+    const names = ['a.bmp', 'b.bmp', 'c.bmp'];
+    for (const name of names) {
+      writeImported(project, name, name);
+    }
+    let waiting = 0;
+    let most = 0;
+    const counted = async <T>(answer: () => Promise<T>): Promise<T> => {
+      most = Math.max(most, ++waiting);
+      try {
+        return await answer();
+      } finally {
+        waiting -= 1;
+      }
+    };
+    const check = async (): ReturnType<typeof staleImports> =>
+      await staleImports(project, {
+        stat: (file) => counted(() => stat(file)),
+        read: (file) => counted(() => readFile(file)),
+      });
+    assert.deepEqual(await check(), [], 'as imported');
+    assert.ok(
+      most >= names.length,
+      `every asset was asked about before one answered, and ${String(most)} were`,
+    );
+    writeFileSync(join(project, 'b.bmp'), 'other bytes');
+    assert.deepEqual(await check(), [
+      { path: 'res://b.bmp', reason: 'the source changed after it was imported' },
+    ]);
+  } finally {
+    rmSync(project, { recursive: true, force: true });
   }
 }

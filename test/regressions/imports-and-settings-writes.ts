@@ -358,7 +358,7 @@ export async function testOneImportPassServesTheServerAndASuiteRun(): Promise<vo
     writeImported(project, 'picture.png', 'one');
     writeFileSync(join(project, 'picture.png'), 'two');
     assert.deepEqual(
-      staleImports(project).map((one) => one.path),
+      (await staleImports(project)).map((one) => one.path),
       ['res://picture.png'],
       'the changed picture is stale',
     );

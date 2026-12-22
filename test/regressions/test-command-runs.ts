@@ -3,6 +3,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, write
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { HIDDEN_WINDOW_FPS } from '../../src/launch.js';
 import { spawnHidden, spawnSyncHidden } from '../../src/spawn.js';
+import { PASSED_FILE } from '../../src/suite-kept.js';
 import { readTimes } from '../../src/suite-plan.js';
 import type { RunResult } from '../../src/suite-run.js';
 import { sharesSaid } from '../../src/suite-run.js';
@@ -109,7 +110,7 @@ async function keptAfterACut(
   how: 'SIGTERM' | 'SIGKILL',
 ): Promise<{ kept: string[]; status: number | null; said: string }> {
   const { project, slots, env } = fixture;
-  const keptFile = join(project, '.godot', 'gdharness', 'suite-passed.json');
+  const keptFile = join(project, '.godot', 'gdharness', PASSED_FILE);
   const kept = (): string[] => (existsSync(keptFile) ? Object.keys(suitesKeptIn(keptFile)) : []);
   for (const file of [...CUT_STATE_FILES, keptFile]) {
     rmSync(file.includes(sep) ? file : join(project, file), { force: true });
@@ -232,7 +233,7 @@ export async function testTheTestCommandRunsAndJudgesAProject(): Promise<void> {
       'test_one',
       'test_two',
     ]);
-    const passed = suitesKeptIn(join(state, 'suite-passed.json'));
+    const passed = suitesKeptIn(join(state, PASSED_FILE));
     assert.deepEqual(
       Object.keys(passed).toSorted(),
       ['res://tests/declared_test.gd', 'res://tests/ok_test.gd'],
@@ -421,6 +422,10 @@ export async function testTheTestCommandRunsAndJudgesAProject(): Promise<void> {
     assert.match(brokenAside.said, /^--- compiling every script together:$/m, brokenAside.said);
     assert.match(brokenAside.said, /^ {2}an engine error: .*nowhere_at_all/m, brokenAside.said);
     writeTree(project, { 'data/word.tres': resource('two') });
+    writeFileSync(
+      join(project, '.godot', 'gdharness', 'suite-passed.json'),
+      JSON.stringify({ 'res://tests/loads_test.gd': { print: 'older', inputs: [] } }),
+    );
     const wordChanged = loads();
     assert.equal(wordChanged.status, 0, wordChanged.said);
     assert.match(
@@ -429,11 +434,11 @@ export async function testTheTestCommandRunsAndJudgesAProject(): Promise<void> {
       `the suite that loaded it runs again: ${wordChanged.said}`,
     );
     assert.match(wordChanged.said, /^Passed: 1 case in 1 suite across 1 engine, /m, wordChanged.said);
-    const passedFile = join(project, '.godot', 'gdharness', 'suite-passed.json');
+    const passedFile = join(project, '.godot', 'gdharness', PASSED_FILE);
     writeFileSync(
       passedFile,
       JSON.stringify({
-        ...asObject(JSON.parse(readFileSync(passedFile, 'utf8')), 'suite-passed.json'),
+        ...asObject(JSON.parse(readFileSync(passedFile, 'utf8')), PASSED_FILE),
         suites: Object.fromEntries(
           Object.entries(suitesKeptIn(passedFile)).filter(([path]) => path !== 'res://tests/loads_test.gd'),
         ),
@@ -627,7 +632,7 @@ export function testARunOfSomeCasesKeepsNoPassForTheSuite(): void {
   }
   const { project, slots, checkouts, test } = commandTestProject(engines.godotPath, engines.gdunit);
   try {
-    const keptFile = join(project, '.godot', 'gdharness', 'suite-passed.json');
+    const keptFile = join(project, '.godot', 'gdharness', PASSED_FILE);
     const kept = (): Record<string, unknown> => (existsSync(keptFile) ? suitesKeptIn(keptFile) : {});
     const suite = 'res://tests/ok_test.gd';
 
@@ -743,7 +748,7 @@ export function testAResultFileHoldsTheRunThatWroteIt(): void {
       untimed.said,
     );
 
-    const passedFile = join(state, 'suite-passed.json');
+    const passedFile = join(state, PASSED_FILE);
     rmSync(passedFile);
     mkdirSync(passedFile);
     const unkept = test('tests/ok_test.gd');
@@ -792,7 +797,7 @@ export function testTheTestCommandDealsAndReportsARun(): void {
       /Nothing at res:\/\/tests\/nothing_test\.gd in the project at /,
       'a path that is nowhere is missing from the project, not outside it',
     );
-    const passedAfter = suitesKeptIn(join(state, 'suite-passed.json'));
+    const passedAfter = suitesKeptIn(join(state, PASSED_FILE));
     assert.deepEqual(
       Object.keys(passedAfter).toSorted(),
       ['res://tests/declared_test.gd', 'res://tests/ok_test.gd', 'res://tests/window_declared_test.gd'],
@@ -1355,7 +1360,7 @@ export function testAFailedShareOfADealtSuiteIsTheOnlyOneRunAgain(): void {
     writeFileSync(times, JSON.stringify({ [suite]: { seconds: 30, cases: { test_one: 15, test_two: 15 } } }));
     const run = (...args: string[]) =>
       test('tests/dealt_test.gd', '--engines', '2', '--times', times, ...args);
-    const keptFile = join(project, '.godot', 'gdharness', 'suite-passed.json');
+    const keptFile = join(project, '.godot', 'gdharness', PASSED_FILE);
     const kept = (): Record<string, unknown> => (existsSync(keptFile) ? suitesKeptIn(keptFile) : {});
 
     const first = run();

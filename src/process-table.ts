@@ -325,8 +325,9 @@ public static class GdhProcessTable
         treeTakenAt = Environment.TickCount;
     }
 
-    private static long CommittedBy(Entry entry)
+    private static long CommittedBy(Entry entry, out long processor)
     {
+        processor = -1;
         IntPtr handle = Open(entry, QueryLimitedInformation);
         if (handle == IntPtr.Zero)
         {
@@ -341,10 +342,17 @@ public static class GdhProcessTable
             long created;
             long kernel;
             long user;
-            if (NtQueryInformationProcess(handle, ProcessVmCounters, buffer, size, out needed) != 0
-                || (GetProcessTimes(handle, out created, out exited, out kernel, out user) && exited != 0))
+            if (NtQueryInformationProcess(handle, ProcessVmCounters, buffer, size, out needed) != 0)
             {
                 return -1;
+            }
+            if (GetProcessTimes(handle, out created, out exited, out kernel, out user))
+            {
+                if (exited != 0)
+                {
+                    return -1;
+                }
+                processor = kernel + user;
             }
             return Marshal.ReadIntPtr(buffer, 9 * IntPtr.Size).ToInt64();
         }
@@ -380,7 +388,8 @@ public static class GdhProcessTable
                 treeMissing.Add(pid);
                 continue;
             }
-            long bytes = CommittedBy(root);
+            long processor;
+            long bytes = CommittedBy(root, out processor);
             if (bytes < 0)
             {
                 continue;
@@ -403,7 +412,8 @@ public static class GdhProcessTable
                     {
                         continue;
                     }
-                    long held = CommittedBy(child);
+                    long unused;
+                    long held = CommittedBy(child, out unused);
                     if (held < 0)
                     {
                         continue;
@@ -414,6 +424,7 @@ public static class GdhProcessTable
                 }
             }
             said.Append(Number(pid)).Append(' ').Append(bytes.ToString(CultureInfo.InvariantCulture)).Append(' ')
+                .Append(processor < 0 ? "-" : (processor / 1e7).ToString("R", CultureInfo.InvariantCulture)).Append(' ')
                 .Append(string.Join(",", below.ToArray())).Append('\n');
         }
         return said.ToString();

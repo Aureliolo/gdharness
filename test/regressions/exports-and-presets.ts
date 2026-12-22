@@ -703,13 +703,6 @@ export async function testAPresetIsSetRemovedAndPacked(): Promise<void> {
     assert.match(file(), /\[preset\.0\.options\][^[]*binary_format\/embed_pck=true/, file());
     assert.match(file(), /\[preset\.0\.options\][^[]*binary_format\/architecture="arm64"/, file());
 
-    const wrapper = await set({ preset: 'Win', options: { 'debug/export_console_wrapper': 'No' } });
-    assert.deepEqual(
-      get(wrapper, 'changed', 'debug/export_console_wrapper'),
-      { before: 1, now: 0 },
-      `an enum is given by the name the dialog shows and written as its number: ${JSON.stringify(wrapper)}`,
-    );
-
     const hidden = await refused({
       op: 'set_preset',
       preset: 'Win',
@@ -728,8 +721,14 @@ export async function testAPresetIsSetRemovedAndPacked(): Promise<void> {
         'codesign/identity': 'ABC',
         'codesign/password': 'pw-kept-out',
         'application/icon': 'res://nope.ico',
+        'debug/export_console_wrapper': 'No',
       },
     });
+    assert.deepEqual(
+      get(signed, 'changed', 'debug/export_console_wrapper'),
+      { before: 1, now: 0 },
+      `an enum is given by the name the dialog shows and written as its number: ${JSON.stringify(signed)}`,
+    );
     assert.deepEqual(
       [
         get(signed, 'changed', 'codesign/identity'),

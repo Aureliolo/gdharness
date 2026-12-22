@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { forgetHashes, staleImports } from '../../src/import-freshness.js';
 import { seedExtensionList } from '../../src/library-copies.js';
 import { spawnSyncHidden } from '../../src/spawn.js';
+import { PASSED_FILE } from '../../src/suite-kept.js';
 import type { SuiteTimes } from '../../src/suite-plan.js';
 import { importNeeded } from '../../src/suite-run.js';
 import { asArray, asObject, get, suitesKeptIn } from '../support/json.js';
@@ -63,26 +64,26 @@ export function testAFreshCloneHasItsExtensionsListed(): void {
   }
 }
 
-export function testASourceHashSurvivesTheProcessThatTookIt(): void {
+export async function testASourceHashSurvivesTheProcessThatTookIt(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-hash-kept-'));
   try {
     writeTree(project, { 'project.godot': 'config_version=5\n' });
     mkdirSync(join(project, '.godot'));
     writeImported(project, 'cull.glsl', '#[compute]\n', { importer: 'glsl' });
-    assert.deepEqual(staleImports(project), [], 'current');
+    assert.deepEqual(await staleImports(project), [], 'current');
     const kept = join(project, '.godot', 'gdharness', 'source-md5.json');
     assert.equal(existsSync(kept), true, 'the hashes are kept beside the run state');
     const hashes = asObject(JSON.parse(readFileSync(kept, 'utf8')));
     const source = Object.keys(hashes).find((file) => file.endsWith('cull.glsl'));
     assert.notEqual(source, undefined, 'the source is among them');
     forgetHashes();
-    assert.deepEqual(staleImports(project), [], 'current again from the kept hashes');
+    assert.deepEqual(await staleImports(project), [], 'current again from the kept hashes');
     forgetHashes();
     const wrong = [...asArray(hashes[source ?? ''])];
     wrong[3] = '0'.repeat(32);
     writeFileSync(kept, JSON.stringify({ ...hashes, [source ?? '']: wrong }));
     assert.equal(
-      staleImports(project)[0]?.reason,
+      (await staleImports(project))[0]?.reason,
       'the source changed after it was imported',
       'a kept hash is what the next process judges by while the file stands as it was',
     );
@@ -92,7 +93,7 @@ export function testASourceHashSurvivesTheProcessThatTookIt(): void {
   }
 }
 
-export function testATestRunImportsWhatSetupLeftUnimported(): void {
+export async function testATestRunImportsWhatSetupLeftUnimported(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-import-needed-'));
   const cacheOf = (classes: Record<string, string>): string =>
     `list=[${Object.entries(classes)
@@ -110,54 +111,54 @@ export function testATestRunImportsWhatSetupLeftUnimported(): void {
       'kit/thing.gd': 'class_name SharedThing\nextends Node\n',
     });
     assert.equal(
-      importNeeded(project),
+      await importNeeded(project),
       'The project has never been imported, so it is imported first.',
       'no cache at all',
     );
     mkdirSync(join(project, '.godot'));
     writeFileSync(cache, cacheOf({ SharedThing: 'res://kit/thing.gd' }));
     assert.equal(
-      importNeeded(project),
+      await importNeeded(project),
       "No import has listed the project's extensions, res://native/kit.gdextension, so the engine would load none of them, and the project is imported first.",
       'a cache and no extension list, as setup leaves it',
     );
     writeFileSync(list, 'res://native/kit.gdextension\n');
-    assert.equal(importNeeded(project), null, 'everything current');
+    assert.equal(await importNeeded(project), null, 'everything current');
     writeTree(project, { 'kit/other.gd': 'class_name SharedOther\nextends Node\n' });
     assert.equal(
-      importNeeded(project),
+      await importNeeded(project),
       'The class cache does not list SharedOther where the scripts declare it, so the project is imported first.',
       'a class the cache lacks',
     );
     writeFileSync(cache, cacheOf({ SharedThing: 'res://old/thing.gd', SharedOther: 'res://kit/other.gd' }));
     assert.equal(
-      importNeeded(project),
+      await importNeeded(project),
       'The class cache does not list SharedThing where the scripts declare it, so the project is imported first.',
       'a class the cache has at another path',
     );
     writeFileSync(cache, cacheOf({ SharedThing: 'res://kit/thing.gd', SharedOther: 'res://kit/other.gd' }));
-    assert.equal(importNeeded(project), null, 'current again');
+    assert.equal(await importNeeded(project), null, 'current again');
     writeImported(project, 'cull.glsl', '#[compute]\n', { importer: 'glsl' });
     writeImported(project, 'wool.glsl', '#[compute]\n', { importer: 'glsl' });
-    assert.equal(importNeeded(project), null, 'imported files as their imports left them');
+    assert.equal(await importNeeded(project), null, 'imported files as their imports left them');
     writeFileSync(join(project, 'cull.glsl'), '#[compute]\nbroken\n');
     assert.equal(
-      importNeeded(project),
+      await importNeeded(project),
       'The import of res://cull.glsl is out of date, since the source changed after it was imported, so the project is imported first.',
       'a source changed after its import',
     );
     writeFileSync(join(project, 'wool.glsl'), '#[compute]\nbroken\n');
     assert.equal(
-      importNeeded(project),
+      await importNeeded(project),
       'The imports of res://cull.glsl, res://wool.glsl are out of date, so the project is imported first.',
       'two sources changed after their imports',
     );
     writeImported(project, 'cull.glsl', '#[compute]\nbroken\n', { importer: 'glsl' });
     writeImported(project, 'wool.glsl', '#[compute]\nbroken\n', { importer: 'glsl' });
-    assert.equal(importNeeded(project), null, 'imported again');
+    assert.equal(await importNeeded(project), null, 'imported again');
     rmSync(list);
     rmSync(join(project, 'native'), { recursive: true });
-    assert.equal(importNeeded(project), null, 'no extension list is needed with no extension');
+    assert.equal(await importNeeded(project), null, 'no extension list is needed with no extension');
   } finally {
     sweep(project);
   }
@@ -546,7 +547,7 @@ export async function testAnOrphanIsNamedWithTheCaseThatLeftIt(): Promise<void> 
       said,
     );
     assert.doesNotMatch(said, /exited 101/, `the code says nothing the lines do not: ${said}`);
-    const passed = suitesKeptIn(join(project, '.godot', 'gdharness', 'suite-passed.json'));
+    const passed = suitesKeptIn(join(project, '.godot', 'gdharness', PASSED_FILE));
     const together = /^Failed: .* across 1 engine, /m.test(said);
     assert.deepEqual(
       Object.keys(passed).toSorted(),

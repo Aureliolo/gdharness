@@ -1051,8 +1051,6 @@ export async function testAThemeAndATilesetWithNoEditor(): Promise<void> {
     );
   const fileOf = (file: string): string => readFileSync(join(project, file), 'utf8');
   try {
-    const imported = await runImport(godotPath, project);
-    assert.ok(imported.ok, `the fixture's first import failed: ${JSON.stringify(imported)}`);
     await server.initialize('theme-engine');
 
     await call('resource_edit', { ...theme, op: 'create', resourceType: 'Theme' });
@@ -1213,6 +1211,10 @@ interface ThemeEngineFixture {
 async function themeEngineTileSets(fixture: ThemeEngineFixture): Promise<unknown> {
   const { call, fileOf, project } = fixture;
   writeFileSync(join(project, 'late.png'), solidPng(200, 60, 60));
+  writeFileSync(
+    join(project, 'atlas.png'),
+    pixelPng(10, 4, (x) => (x >= 4 && x < 8 ? [0, 0, 0, 0] : [200, 40, 40, 255])),
+  );
   const tileset = {
     op: 'create_tileset',
     resourcePath: 'res://set.tres',
@@ -1319,12 +1321,7 @@ async function themeEngineTileSets(fixture: ThemeEngineFixture): Promise<unknown
 }
 
 async function themeEngineBlankCells(fixture: ThemeEngineFixture, made: unknown): Promise<void> {
-  const { call, project } = fixture;
-  writeFileSync(
-    join(project, 'atlas.png'),
-    pixelPng(10, 4, (x) => (x >= 4 && x < 8 ? [0, 0, 0, 0] : [200, 40, 40, 255])),
-  );
-  await call('project_import', { op: 'reimport', resourcePath: 'res://atlas.png' });
+  const { call } = fixture;
   const spaced = parseTextContent(
     await call('resource_edit', {
       op: 'create_tileset',

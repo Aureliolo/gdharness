@@ -686,7 +686,8 @@ file holds the same lines as `wholeTreeReads`.
 
 A suite is recorded as passed only when its engine raised nothing outside any suite and none of
 its inputs changed while it ran. The suites that passed are kept with their inputs in
-`.godot/gdharness/suite-passed.json`, beside the times.
+`.godot/gdharness/suite-passed-2.json`, beside the times. The number is the file's format. The worktrees
+of a repository share the file, and a run on an older release then writes to a file of its own.
 
 A suite dealt over several engines is recorded share by share, as each engine ends. A share is
 the cases, or the rows of a case, one engine ran. The next `--changed-only` run runs only the

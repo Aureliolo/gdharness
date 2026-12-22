@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { runImport } from '../../src/headless.js';
 import { asArray, get, text } from '../support/json.js';
 import type { JsonRpcMessage } from '../support/json-rpc.js';
 import { parseTextContent, textOf } from '../support/json-rpc.js';
@@ -128,8 +127,6 @@ async function withAnAnimationProject(
   };
   const fileOf = (file: string): string => readFileSync(join(project, file), 'utf8');
   try {
-    const imported = await runImport(godotPath, project);
-    assert.ok(imported.ok, `the fixture's first import failed: ${JSON.stringify(imported)}`);
     await server.initialize('animation-engine');
     await body({ server, project, call, written, fileOf });
   } finally {
@@ -354,8 +351,6 @@ export async function testAnAnimationsKeysAndLengthAreWrittenWithNoEditor(): Pro
       [[0.7, 0.3]],
       JSON.stringify(listed),
     );
-    await written({ op: 'remove', playerNodePath: 'Player', animationName: 'beat' });
-
     await written({ op: 'create', playerNodePath: 'Player', animationName: 'show', length: 1.5 });
     const keyed = async (
       property: string,

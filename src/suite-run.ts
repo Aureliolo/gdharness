@@ -83,6 +83,7 @@ import {
   keptInputs,
   keptJson,
   leftOf,
+  PASSED_FILE,
   parseKept,
   shareRan,
   withoutFailedTree,
@@ -714,7 +715,7 @@ export async function runTestCommand(options: TestOptions, godotPath: string): P
       startedAt,
       state,
       timesFile: options.timesFile ?? join(state, 'suite-times.json'),
-      passedFile: join(state, 'suite-passed.json'),
+      passedFile: join(state, PASSED_FILE),
       lastRunFile: join(state, LAST_RUN_FILE),
       suites,
       uncollected,
@@ -954,7 +955,9 @@ async function importedFirst(
   context: RunContext,
 ): Promise<{ readonly exit: number | null; readonly imported: boolean }> {
   const { options, launch, startedAt, lastRunFile } = context;
-  const needed = options.importFirst ? null : importNeeded(options.projectPath, context.scripts.sources);
+  const needed = options.importFirst
+    ? null
+    : await importNeeded(options.projectPath, context.scripts.sources);
   if (needed !== null) {
     console.log(needed);
   }
@@ -1757,7 +1760,10 @@ export function importFault(printed: RunPrinted): string | null {
   return `it printed ${counted}, the first ${first.warning ? 'warning' : 'error'} ${JSON.stringify(first.text)}`;
 }
 
-export function importNeeded(projectPath: string, sources?: ReadonlyMap<string, string>): string | null {
+export async function importNeeded(
+  projectPath: string,
+  sources?: ReadonlyMap<string, string>,
+): Promise<string | null> {
   const cached = cachedClasses(projectPath);
   if (cached === null) {
     return 'The project has never been imported, so it is imported first.';
@@ -1770,7 +1776,7 @@ export function importNeeded(projectPath: string, sources?: ReadonlyMap<string, 
   if (uncached.length > 0) {
     return `The class cache does not list ${named(uncached)} where the scripts declare ${uncached.length === 1 ? 'it' : 'them'}, so the project is imported first.`;
   }
-  const behind = staleImports(projectPath);
+  const behind = await staleImports(projectPath);
   const [only] = behind;
   if (only !== undefined && behind.length === 1) {
     return `The import of ${only.path} is out of date, since ${only.reason}, so the project is imported first.`;
@@ -1782,7 +1788,7 @@ export function importNeeded(projectPath: string, sources?: ReadonlyMap<string, 
 }
 
 async function importProject(launch: Launch, known = false): Promise<string | null> {
-  if (!known && importNeeded(launch.projectPath) === null) {
+  if (!known && (await importNeeded(launch.projectPath)) === null) {
     console.log('The import was skipped: every imported file and the class cache are current.');
     return null;
   }
@@ -1837,13 +1843,13 @@ export function importStartOf(
   };
 }
 
-export function suiteImport(
+export async function suiteImport(
   godotPath: string,
   projectPath: string,
   engine: (args: readonly string[]) => Promise<EngineRun>,
 ): Promise<ImportOutcome> {
-  return runImport(godotPath, projectPath, {
-    forcing: staleImports(projectPath).map((one) => one.path),
+  return await runImport(godotPath, projectPath, {
+    forcing: (await staleImports(projectPath)).map((one) => one.path),
     engine,
   });
 }
