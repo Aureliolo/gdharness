@@ -4668,7 +4668,7 @@ async function testARunImportsThroughTheEditorFirst({ call, project }: Editor): 
     `the boot check imported it first: ${text(checked)}`,
   );
   assert.equal(get(await status(), 'status'), 'up_to_date', 'and status reads it current after');
-  assert.deepEqual(staleImports(project), [], 'nothing is left behind for the next run to import');
+  assert.deepEqual(await staleImports(project), [], 'nothing is left behind for the next run to import');
 }
 
 async function testAClassTheEditorCannotSee({ call, project }: Editor): Promise<void> {

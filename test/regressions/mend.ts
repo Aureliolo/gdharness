@@ -18,6 +18,7 @@ import { spawnSyncHidden } from '../../src/spawn.js';
 import type { UidEntry } from '../../src/uid-cache.js';
 import {
   encodedUidCache,
+  forgetUidsRead,
   mendAgainNextStart,
   mendBeforeStart,
   mendClassList,
@@ -822,6 +823,37 @@ export async function testAUidReadEarlierIsReadAgainOnceItsFileChanges(): Promis
     assert.deepEqual(added(), [[2n, 'res://one.gd']], 'a changed file declares what it holds now');
     rmSync(join(project, 'one.gd'));
     assert.deepEqual(added(), [], 'a sidecar left by a file gone declares nothing');
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+}
+
+export async function testAUidFileReadByAnEarlierProcessIsNotOpenedAgain(): Promise<void> {
+  const project = mkdtempSync(join(tmpdir(), 'gdharness-uid-kept-'));
+  try {
+    writeTree(project, {
+      'project.godot': 'config_version=5\n',
+      'a.gd': 'extends Node\n',
+      'a.gd.uid': 'uid://b\n',
+    });
+    mkdirSync(join(project, '.godot'));
+    const laterProcess = (): readonly UidEntry[] => {
+      writeFileSync(join(project, '.godot', 'uid_cache.bin'), encodedUidCache([]));
+      forgetUidsRead();
+      return mendUidCache(project).added;
+    };
+    // A file changed within the last two seconds is read again and not kept.
+    await delay(2100);
+    assert.deepEqual(laterProcess(), [[1n, 'res://a.gd']]);
+    const kept = join(project, '.godot', 'gdharness', 'uids-read.json');
+    writeFileSync(kept, readFileSync(kept, 'utf8').replace('uid://b', 'uid://d'));
+    assert.deepEqual(
+      laterProcess(),
+      [[3n, 'res://a.gd']],
+      'what was kept answers, so the file is not opened',
+    );
+    writeFileSync(join(project, 'a.gd.uid'), 'uid://e\n');
+    assert.deepEqual(laterProcess(), [[4n, 'res://a.gd']], 'a file rewritten since is read');
   } finally {
     rmSync(project, { recursive: true, force: true });
   }

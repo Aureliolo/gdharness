@@ -1,6 +1,7 @@
 import {
   closeSync,
   existsSync,
+  mkdirSync,
   openSync,
   readdirSync,
   readFileSync,
@@ -10,12 +11,13 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { basename, isAbsolute, join, resolve } from 'node:path';
+import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cachedEntries } from './class-cache.js';
 import { errorMessage } from './errors.js';
 import { sortedByFileName } from './file-order.js';
 import { walkProject } from './project-walk.js';
+import { isRecord } from './records.js';
 
 export type UidEntry = readonly [id: bigint, path: string];
 
@@ -119,9 +121,61 @@ interface ReadUid {
 
 const SETTLED_MS = 2000;
 
+// Keyed by the file's full path in memory, and by its path inside the project in the kept file.
 const uidsRead = new Map<string, ReadUid>();
 
-function uidIn(path: string, pattern: RegExp | null): string | undefined {
+const UIDS_FILE = join('.godot', 'gdharness', 'uids-read.json');
+
+interface Reading {
+  readonly used: Set<string>;
+  fresh: boolean;
+}
+
+function loadUids(projectPath: string): void {
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(join(projectPath, UIDS_FILE), 'utf8'));
+    for (const [name, entry] of Object.entries(isRecord(parsed) ? parsed : {})) {
+      const path = join(projectPath, name);
+      if (!Array.isArray(entry) || uidsRead.has(path)) {
+        continue;
+      }
+      const [size, mtimeMs, ctimeMs, text] = entry as unknown[];
+      if (
+        typeof size === 'number' &&
+        typeof mtimeMs === 'number' &&
+        typeof ctimeMs === 'number' &&
+        (typeof text === 'string' || text === null)
+      ) {
+        uidsRead.set(path, { size, mtimeMs, ctimeMs, text: text ?? undefined });
+      }
+    }
+  } catch {
+    // Costs only reading the files again.
+  }
+}
+
+function saveUids(projectPath: string, used: ReadonlySet<string>): void {
+  const kept: Record<string, [number, number, number, string | null]> = {};
+  for (const path of used) {
+    const known = uidsRead.get(path);
+    if (known !== undefined) {
+      const name = relative(projectPath, path).replaceAll('\\', '/');
+      kept[name] = [known.size, known.mtimeMs, known.ctimeMs, known.text ?? null];
+    }
+  }
+  try {
+    mkdirSync(join(projectPath, '.godot', 'gdharness'), { recursive: true });
+    writeFileSync(join(projectPath, UIDS_FILE), JSON.stringify(kept));
+  } catch {
+    // Keeps no uids.
+  }
+}
+
+export function forgetUidsRead(): void {
+  uidsRead.clear();
+}
+
+function uidIn(path: string, pattern: RegExp | null, reading: Reading): string | undefined {
   try {
     const stat = statSync(path);
     const known = uidsRead.get(path);
@@ -131,6 +185,7 @@ function uidIn(path: string, pattern: RegExp | null): string | undefined {
       known.mtimeMs === stat.mtimeMs &&
       known.ctimeMs === stat.ctimeMs
     ) {
+      reading.used.add(path);
       return known.text;
     }
     const head = headOf(path);
@@ -138,6 +193,8 @@ function uidIn(path: string, pattern: RegExp | null): string | undefined {
     // A file written twice within a clock tick keeps its stamp, so one changed this recently is read again next time.
     if (Math.max(stat.mtimeMs, stat.ctimeMs) < Date.now() - SETTLED_MS) {
       uidsRead.set(path, { size: stat.size, mtimeMs: stat.mtimeMs, ctimeMs: stat.ctimeMs, text });
+      reading.used.add(path);
+      reading.fresh = true;
     }
     return text;
   } catch {
@@ -159,13 +216,14 @@ function declared(
   path: string,
   name: string,
   beside: ReadonlySet<string>,
+  reading: Reading,
 ): readonly [text: string, owner: string] | null {
   // A sidecar whose file is gone declares nothing: the editor leaves it behind when a file is
   // deleted outside it, and the cache must not be pointed at a path with nothing there.
   const ownerPresent = (sidecar: string): boolean =>
     beside.has(basename(name).slice(0, -sidecar.length)) || existsSync(path.slice(0, -sidecar.length));
   if (name.endsWith('.uid')) {
-    const text = ownerPresent('.uid') ? uidIn(path, null) : undefined;
+    const text = ownerPresent('.uid') ? uidIn(path, null, reading) : undefined;
     return text === undefined ? null : [text, name.slice(0, -'.uid'.length)];
   }
   const pattern = name.endsWith('.import')
@@ -176,7 +234,7 @@ function declared(
   const text =
     pattern === null || (name.endsWith('.import') && !ownerPresent('.import'))
       ? undefined
-      : uidIn(path, pattern);
+      : uidIn(path, pattern, reading);
   if (text === undefined) {
     return null;
   }
@@ -185,7 +243,11 @@ function declared(
 
 // The engine's scan skips dot-named folders and files and folders holding a `.gdignore` or a
 // `project.godot`, and the later of two files declaring one id wins, so the walk goes in reverse.
-function declaringFiles(projectPath: string, wanted: ReadonlySet<bigint> | null): Map<bigint, string> {
+function declaringFiles(
+  projectPath: string,
+  wanted: ReadonlySet<bigint> | null,
+  reading: Reading = { used: new Set(), fresh: false },
+): Map<bigint, string> {
   const found = new Map<bigint, string>();
   for (const folder of walkProject(projectPath, { withOurs: true, reversed: true }).folders) {
     const prefix = folder.folder === '' ? '' : `${folder.folder}/`;
@@ -195,7 +257,8 @@ function declaringFiles(projectPath: string, wanted: ReadonlySet<bigint> | null)
       if (wanted !== null && found.size === wanted.size) {
         return found;
       }
-      recordDeclaration(join(folder.path, file.name), `${prefix}${file.name}`, beside, wanted, found);
+      const declaration = declared(join(folder.path, file.name), `${prefix}${file.name}`, beside, reading);
+      recordDeclaration(declaration, wanted, found);
     }
   }
   return found;
@@ -211,13 +274,10 @@ function declaredFor(name: string): string {
 }
 
 function recordDeclaration(
-  path: string,
-  spelled: string,
-  beside: ReadonlySet<string>,
+  declaration: readonly [text: string, owner: string] | null,
   wanted: ReadonlySet<bigint> | null,
   found: Map<bigint, string>,
 ): void {
-  const declaration = declared(path, spelled, beside);
   const id = declaration === null ? null : uidOfText(declaration[0]);
   if (declaration !== null && id !== null && (wanted === null || wanted.has(id)) && !found.has(id)) {
     found.set(id, `${RES}${declaration[1]}`);
@@ -258,7 +318,12 @@ export function mendUidCache(projectPath: string): UidMend {
   }
   const present = presenceIn(projectPath);
   const gone = entries.filter(([, path]) => path.startsWith(RES) && !present(path));
-  const now = declaringFiles(projectPath, null);
+  loadUids(projectPath);
+  const reading: Reading = { used: new Set(), fresh: false };
+  const now = declaringFiles(projectPath, null, reading);
+  if (reading.fresh) {
+    saveUids(projectPath, reading.used);
+  }
   const known = new Set(entries.map(([id]) => id));
   const added: UidEntry[] = [...now]
     .filter(([id]) => !known.has(id))

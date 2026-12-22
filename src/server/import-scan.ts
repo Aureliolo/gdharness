@@ -26,7 +26,7 @@ export async function importWhatChanged(
   server: GodotServer,
   projectPath: string,
 ): Promise<ImportedFirst | undefined> {
-  if (staleImports(projectPath).length === 0) {
+  if ((await staleImports(projectPath)).length === 0) {
     return undefined;
   }
   const unminted = scriptsWithoutUid(projectPath);

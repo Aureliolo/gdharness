@@ -1619,7 +1619,7 @@ export function testASearchCutAtItsLimitFollowsTheScanOrder(): void {
   });
 }
 
-export function testAWalkFollowsLinksAndMarksTheOnesThatLeave(): void {
+export async function testAWalkFollowsLinksAndMarksTheOnesThatLeave(): Promise<void> {
   const base = tmpDir();
   const project = join(base, 'project');
   const outside = join(base, 'outside');
@@ -1678,7 +1678,7 @@ export function testAWalkFollowsLinksAndMarksTheOnesThatLeave(): void {
     );
     const out = held.leftOut.filter((left) => left.why === 'outside').map((left) => left.folder);
     assert.deepEqual(out, fileLinked ? ['linked.gd', 'shared'] : ['shared']);
-    const imports = staleImports(project).map((one) => one.path);
+    const imports = (await staleImports(project)).map((one) => one.path);
     assert.deepEqual(
       imports.filter((path) => path.endsWith('.png')),
       ['res://real/m.png', 'res://shared/n.png'],
@@ -1873,10 +1873,21 @@ export function testTheUidCacheStepsOverAFolderHoldingAProject(): void {
   );
 }
 
-export function testTheImportCheckStepsOverAFolderHoldingAProject(): void {
-  inNested({ 'raw.png': 'R', 'game_copy/raw.png': 'R' }, (project) => {
-    assert.deepEqual(staleImports(project), [{ path: 'res://raw.png', reason: 'it has not been imported' }]);
-  });
+export async function testTheImportCheckStepsOverAFolderHoldingAProject(): Promise<void> {
+  const project = tmpDir();
+  try {
+    writeTree(project, {
+      'project.godot': '',
+      'game_copy/project.godot': '',
+      'raw.png': 'R',
+      'game_copy/raw.png': 'R',
+    });
+    assert.deepEqual(await staleImports(project), [
+      { path: 'res://raw.png', reason: 'it has not been imported' },
+    ]);
+  } finally {
+    sweep(project);
+  }
 }
 
 export function testTheExtensionListStepsOverAFolderHoldingAProject(): void {

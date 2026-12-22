@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, type Stats, writeFileSync } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { errorCode } from './errors.js';
 import { walkProject } from './project-walk.js';
 import { isRecord } from './records.js';
 import { importRecord } from './reimport.js';
@@ -48,7 +50,33 @@ const IMPORTABLE = new Set(IMPORTABLE_EXTENSIONS);
 
 const hashes = new Map<string, { size: number; mtimeMs: number; ctimeMs: number; md5: string }>();
 
-let walked: { used: Set<string>; fresh: boolean } | null = null;
+interface Walked {
+  readonly used: Set<string>;
+  fresh: boolean;
+}
+
+export interface ImportReads {
+  readonly stat: (file: string) => Promise<Stats>;
+  readonly read: (file: string) => Promise<Buffer>;
+}
+
+const DISK: ImportReads = { stat: (file) => stat(file), read: (file) => readFile(file) };
+
+// A mac allows a process 256 open files, so fewer assets than that are read at once.
+const ASSETS_AT_ONCE = 64;
+
+interface Check {
+  readonly projectPath: string;
+  readonly importedFrom: ReadonlyMap<string, string>;
+  readonly walked: Walked;
+  readonly reads: ImportReads;
+}
+
+interface Asset {
+  readonly directory: string;
+  readonly name: string;
+  readonly resPath: string;
+}
 
 const HASH_FILE = join('.godot', 'gdharness', 'source-md5.json');
 
@@ -94,10 +122,10 @@ function saveHashes(projectPath: string, used: ReadonlySet<string>): void {
   }
 }
 
-function md5Of(file: string): string | null {
-  let stats: ReturnType<typeof statSync>;
+async function md5Of(check: Check, file: string): Promise<string | null> {
+  let stats: Stats;
   try {
-    stats = statSync(file);
+    stats = await check.reads.stat(file);
   } catch {
     return null;
   }
@@ -108,20 +136,20 @@ function md5Of(file: string): string | null {
     known.mtimeMs === stats.mtimeMs &&
     known.ctimeMs === stats.ctimeMs
   ) {
-    walked?.used.add(file);
+    check.walked.used.add(file);
     return known.md5;
   }
   let md5: string;
   try {
-    md5 = createHash('md5').update(readFileSync(file)).digest('hex');
+    md5 = createHash('md5')
+      .update(await check.reads.read(file))
+      .digest('hex');
   } catch {
     return null;
   }
   hashes.set(file, { size: stats.size, mtimeMs: stats.mtimeMs, ctimeMs: stats.ctimeMs, md5 });
-  if (walked !== null) {
-    walked.used.add(file);
-    walked.fresh = true;
-  }
+  check.walked.used.add(file);
+  check.walked.fresh = true;
   return md5;
 }
 
@@ -239,15 +267,15 @@ function sidecarMd5Of(fields: readonly string[]): string | undefined {
   return slices.length >= 7 && md5 !== undefined && md5 !== '' ? md5 : undefined;
 }
 
-function behind(
-  projectPath: string,
+async function behind(
+  check: Check,
   resPath: string,
   sidecarFile: string,
   sidecar: string,
-  importedFrom: ReadonlyMap<string, string>,
-): string | null {
-  const imported = importedFrom.get(resPath);
-  if (imported !== undefined && md5Of(sidecarFile) !== imported) {
+): Promise<string | null> {
+  const { projectPath, reads } = check;
+  const imported = check.importedFrom.get(resPath);
+  if (imported !== undefined && (await md5Of(check, sidecarFile)) !== imported) {
     return 'its import file changed after it was imported, as setting an option does';
   }
   const remap = sectionOf(sidecar, 'remap');
@@ -261,18 +289,26 @@ function behind(
   if (incomplete !== null) {
     return incomplete;
   }
-  if (outputs.some((output) => !existsSync(onDisk(projectPath, output)))) {
+  const written = await Promise.all(
+    outputs.map((output) =>
+      reads.stat(onDisk(projectPath, output)).then(
+        () => true,
+        () => false,
+      ),
+    ),
+  );
+  if (written.includes(false)) {
     return 'its imported output is not on disk';
   }
   const source = unquoted(deps.get('source_file'));
   if (source !== '' && source !== resPath) {
     return `its import file was written for ${source}`;
   }
-  const recorded = recordedSourceMd5(projectPath, resPath);
+  const recorded = await recordedSourceMd5(check, resPath);
   if (recorded === '') {
     return 'its import recorded no hash of its source';
   }
-  const current = md5Of(onDisk(projectPath, resPath));
+  const current = await md5Of(check, onDisk(projectPath, resPath));
   return current === null || current === recorded ? null : 'the source changed after it was imported';
 }
 
@@ -289,38 +325,43 @@ function incompleteSidecar(remap: ReadonlyMap<string, string>, outputs: readonly
   return null;
 }
 
-function recordedSourceMd5(projectPath: string, resPath: string): string {
+async function recordedSourceMd5(check: Check, resPath: string): Promise<string> {
   try {
-    return (
-      /^source_md5="([0-9a-f]*)"/m.exec(readFileSync(importRecord(projectPath, resPath), 'utf8'))?.[1] ?? ''
-    );
+    const record = await check.reads.read(importRecord(check.projectPath, resPath));
+    return /^source_md5="([0-9a-f]*)"/m.exec(record.toString('utf8'))?.[1] ?? '';
   } catch {
     return '';
   }
 }
 
-export function staleImports(projectPath: string): StaleImport[] {
+export async function staleImports(projectPath: string, reads: ImportReads = DISK): Promise<StaleImport[]> {
   const stale: StaleImport[] = [];
-  const importedFrom = importedSidecarMd5s(projectPath);
+  const check: Check = {
+    projectPath,
+    importedFrom: importedSidecarMd5s(projectPath),
+    walked: { used: new Set<string>(), fresh: false },
+    reads,
+  };
   loadHashes(projectPath);
-  const own = { used: new Set<string>(), fresh: false };
-  walked = own;
-  try {
-    collectStale(projectPath, importedFrom, stale);
-  } finally {
-    walked = null;
-  }
-  if (own.fresh && existsSync(join(projectPath, '.godot'))) {
-    saveHashes(projectPath, own.used);
+  const assets = collectAssets(projectPath, stale);
+  let next = 0;
+  const work = async (): Promise<void> => {
+    for (let asset = assets[next++]; asset !== undefined; asset = assets[next++]) {
+      const reason = await staleReasonOfFile(check, asset);
+      if (reason !== null) {
+        stale.push({ path: asset.resPath, reason });
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(ASSETS_AT_ONCE, assets.length) }, work));
+  if (check.walked.fresh && existsSync(join(projectPath, '.godot'))) {
+    saveHashes(projectPath, check.walked.used);
   }
   return stale.toSorted((one, other) => one.path.localeCompare(other.path));
 }
 
-function collectStale(
-  projectPath: string,
-  importedFrom: ReadonlyMap<string, string>,
-  stale: StaleImport[],
-): void {
+function collectAssets(projectPath: string, stale: StaleImport[]): Asset[] {
+  const assets: Asset[] = [];
   for (const folder of walkProject(projectPath).folders) {
     const resDirectory = folder.folder === '' ? 'res://' : `res://${folder.folder}/`;
     const listing = new Set(folder.files.map((file) => file.name.toLowerCase()));
@@ -329,36 +370,30 @@ function collectStale(
         continue;
       }
       const resPath = `${resDirectory}${file.name}`;
-      const reason = mayHaveSidecar(file.name, listing)
-        ? staleReasonOfFile(projectPath, folder.path, file.name, resPath, importedFrom)
-        : withoutSidecar(file.name);
+      if (mayHaveSidecar(file.name, listing)) {
+        assets.push({ directory: folder.path, name: file.name, resPath });
+        continue;
+      }
+      const reason = withoutSidecar(file.name);
       if (reason !== null) {
         stale.push({ path: resPath, reason });
       }
     }
   }
+  return assets;
 }
 
-function staleReasonOfFile(
-  projectPath: string,
-  directory: string,
-  name: string,
-  resPath: string,
-  importedFrom: ReadonlyMap<string, string>,
-): string | null {
+async function staleReasonOfFile(check: Check, { directory, name, resPath }: Asset): Promise<string | null> {
   // The sidecar is asked of the file system, which spells names as it opens them: Windows and macOS open `Hero.png.import`
   // and `hero.png.import` as one file.
   const sidecarFile = join(directory, `${name}.import`);
-  if (existsSync(sidecarFile)) {
-    let sidecar: string;
-    try {
-      sidecar = readFileSync(sidecarFile, 'utf8');
-    } catch {
-      return null;
-    }
-    return behind(projectPath, resPath, sidecarFile, sidecar, importedFrom);
+  let sidecar: string;
+  try {
+    sidecar = (await check.reads.read(sidecarFile)).toString('utf8');
+  } catch (error) {
+    return errorCode(error) === 'ENOENT' ? withoutSidecar(name) : null;
   }
-  return withoutSidecar(name);
+  return await behind(check, resPath, sidecarFile, sidecar);
 }
 
 const PLAIN_NAME = /^[ -~]*$/;
