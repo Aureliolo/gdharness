@@ -982,6 +982,11 @@ interface CacheRig {
 }
 
 function cacheEngine(what: string): { godot: string; gdunit: string } | null {
+  const refused = windowedRunRefused();
+  if (refused !== null) {
+    console.log(`${what} skipped (${refused})`);
+    return null;
+  }
   const godot = resolveGodotPath();
   const gdunit = process.env['GDUNIT4_PATH'];
   if (godot && gdunit && existsSync(join(gdunit, 'bin', 'GdUnitCmdTool.gd'))) {
@@ -1010,11 +1015,10 @@ function cacheProbeSuite(
   expects: 'empty' | 'kept' | 'either',
   then: 'write' | 'leave' | 'linger' | 'fail',
 ): string {
-  const window = windowedRunRefused() === null;
   return [
     'extends GdUnitTestSuite',
     '',
-    `const GDHARNESS_NEEDS_WINDOW: bool = ${window ? 'true' : 'false'}`,
+    'const GDHARNESS_NEEDS_WINDOW: bool = true',
     '',
     '',
     'func test_cache() -> void:',
