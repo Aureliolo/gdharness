@@ -9,6 +9,7 @@
 [![Signed releases](https://img.shields.io/badge/releases-Sigstore%20signed-2f6f4e?style=flat)](.github/release-process.md#verifying-a-release)
 [![npm](https://img.shields.io/npm/v/gdharness?logo=npm&logoColor=white&label=npm&color=cb3837)](https://www.npmjs.com/package/gdharness)
 [![Release](https://img.shields.io/github/v/release/Aureliolo/gdharness?display_name=tag&sort=semver)](https://github.com/Aureliolo/gdharness/releases)
+[![gdharness on Glama](https://glama.ai/mcp/servers/Aureliolo/gdharness/badges/score.svg)](https://glama.ai/mcp/servers/Aureliolo/gdharness)
 [![MCP server](https://badge.mcpx.dev?type=server 'MCP Server')](https://modelcontextprotocol.io/introduction)
 [![MCP 2026-07-28](https://img.shields.io/badge/MCP-2026--07--28-2f6f4e?style=flat)](https://modelcontextprotocol.io/specification/2026-07-28)
 [![Made for Godot 4.7 to 4.8](https://img.shields.io/badge/Made%20for-Godot%204.7%E2%80%934.8-478CBF?style=flat&logo=godot%20engine&logoColor=white)](https://godotengine.org)
