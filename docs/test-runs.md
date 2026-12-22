@@ -682,6 +682,11 @@ it, as `--whole-tree` does: the script, the line, the argument and how many of t
 in this run it reached. At most five reads are named, the one behind most suites first. The result
 file holds the same lines as `wholeTreeReads`.
 
+A suite that passed runs again next time when one of its inputs changed while it ran. The run ends
+by naming each such file, the script line that reads its folder, and how many of the suites that
+passed it cost. At most five are named, and the result file holds them as `changedWhileRunning`.
+What gdharness writes in `.godot` is no input, even to a suite that reads the whole folder.
+
 ### Recording a pass
 
 A suite is recorded as passed only when its engine raised nothing outside any suite and none of

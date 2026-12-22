@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { type Dirent, existsSync, readFileSync, realpathSync, type Stats } from 'node:fs';
-import { dirname, join, posix } from 'node:path';
+import { basename, dirname, join, posix } from 'node:path';
 import { classesNamedIn } from './class-cache.js';
 import { digestOf, FileDigests } from './file-digests.js';
 import { regionsOf } from './gdscript-source.js';
@@ -59,6 +59,7 @@ interface Links {
 interface Read {
   readonly digest: string;
   readonly modified: number;
+  readonly newest?: string;
   readonly links?: () => Links;
 }
 
@@ -122,6 +123,7 @@ export class SuiteInputs {
   private readonly unfollowed = new Map<string, Unfollowed>();
   readonly counts = { parsed: [] as string[], walks: 0 };
   private readonly widened = new Map<string, string>();
+  private readonly folderReads = new Map<string, string>();
   private autoloadPaths: ReadonlyMap<string, string> | null = null;
   private scenes: readonly string[] | null = null;
   private lowered: ReadonlyMap<string, string> | null = null;
@@ -252,7 +254,34 @@ export class SuiteInputs {
   }
 
   modifiedAfter(inputs: readonly string[], since: number): boolean {
-    return inputs.some((path) => this.read(path).modified > since - FILE_TIME_LAG_MS);
+    return inputs.some((path) => this.isModified(path, since));
+  }
+
+  changesSaid(suite: string, inputs: readonly string[], since: number): string[] {
+    return inputs
+      .filter((path) => this.isModified(path, since))
+      .map((path) => {
+        const { newest } = this.read(path);
+        if (path === EVERY_NAME) {
+          return `a file added or removed under res://${newest ?? ''}`;
+        }
+        const root = path.startsWith(TREE) ? path.slice(TREE.length) : path;
+        if (newest === undefined) {
+          return root;
+        }
+        const by = path === EVERY_FILE ? this.widenedAt(suite) : this.folderReads.get(path);
+        return `${root}${newest}${by === undefined ? '' : `, under ${root} that ${by} reads`}`;
+      });
+  }
+
+  private widenedAt(suite: string): string | undefined {
+    const script = this.widened.get(suite);
+    const read = script === undefined ? undefined : this.unfollowed.get(script);
+    return read === undefined ? undefined : `${script ?? ''}:${String(read.line)}`;
+  }
+
+  private isModified(path: string, since: number): boolean {
+    return this.read(path).modified > since - FILE_TIME_LAG_MS;
   }
 
   private read(path: string): Read {
@@ -276,25 +305,22 @@ export class SuiteInputs {
 
   private everyFile(): Read {
     this.counts.walks += 1;
-    const hash = createHash('sha256');
-    let modified = 0;
-    walkSeen(this.scripts.projectPath, this.digests, (under, digest, at) => {
-      hash.update(`${under}\n${digest}\n`);
-      modified = Math.max(modified, at);
-    });
-    return { digest: hash.digest('hex'), modified };
+    return this.walked(this.scripts.projectPath);
   }
 
   private everyName(): Read {
     const hash = createHash('sha256');
     let modified = statOf(this.scripts.projectPath)?.mtimeMs ?? 0;
+    let newest = '';
     namesSeen(this.scripts.projectPath, (under, file, folder) => {
       hash.update(`${under}\n`);
-      if (folder) {
-        modified = Math.max(modified, statOf(file)?.mtimeMs ?? 0);
+      const at = folder ? (statOf(file)?.mtimeMs ?? 0) : 0;
+      if (at > modified) {
+        modified = at;
+        newest = under;
       }
     });
-    return { digest: hash.digest('hex'), modified };
+    return { digest: hash.digest('hex'), modified, newest };
   }
 
   async warm(reached: ReadonlyMap<string, SuiteReached>): Promise<void> {
@@ -317,6 +343,7 @@ export class SuiteInputs {
   private async treeWithoutBlocking(root: string): Promise<Read> {
     const hash = createHash('sha256');
     let modified = 0;
+    let newest = '';
     const directory = join(this.scripts.projectPath, root.slice('res://'.length));
     if (existsSync(directory)) {
       const files: { under: string; file: string }[] = [];
@@ -329,29 +356,35 @@ export class SuiteInputs {
         const content = isScript(under) ? UNREAD : await digestWaitedOn(file, this.digests);
         if (content !== null) {
           hash.update(`${under}\n${content.digest}\n`);
+          newest = content.modified > modified ? under : newest;
           modified = Math.max(modified, content.modified);
         }
       }
     }
-    return { digest: hash.digest('hex'), modified };
+    return { digest: hash.digest('hex'), modified, newest };
   }
 
   private tree(root: string, unread?: (under: string) => boolean): Read {
+    return this.walked(join(this.scripts.projectPath, root.slice('res://'.length)), unread);
+  }
+
+  private walked(directory: string, unread?: (under: string) => boolean): Read {
     const hash = createHash('sha256');
     let modified = 0;
-    const directory = join(this.scripts.projectPath, root.slice('res://'.length));
+    let newest = '';
     if (existsSync(directory)) {
       walkSeen(
         directory,
         this.digests,
         (under, digest, at) => {
           hash.update(`${under}\n${digest}\n`);
+          newest = at > modified ? under : newest;
           modified = Math.max(modified, at);
         },
         unread,
       );
     }
-    return { digest: hash.digest('hex'), modified };
+    return { digest: hash.digest('hex'), modified, newest };
   }
 
   private readAnew(path: string): Read {
@@ -485,6 +518,7 @@ export class SuiteInputs {
       const read = readUnder(this.heldPaths(first, path, found.index, 0));
       if (read !== null) {
         also.push(...read);
+        this.keepFolderReads(read, `${path}:${String(lineAt(text, found.index))}`);
       } else if (NAMES_READ.test(found[0])) {
         also.push(EVERY_NAME);
       } else {
@@ -493,6 +527,14 @@ export class SuiteInputs {
       }
     }
     return also;
+  }
+
+  private keepFolderReads(read: readonly string[], line: string): void {
+    for (const folder of read) {
+      if (folder.startsWith(TREE) && !this.folderReads.has(folder)) {
+        this.folderReads.set(folder, line);
+      }
+    }
   }
 
   private callsOwnMethod(path: string, at: number, method: string): boolean {
@@ -1548,6 +1590,10 @@ function walkedInto(folder: string): boolean {
   return !existsSync(join(folder, '.gdignore')) && !isGodotProject(folder);
 }
 
+function isOwnRecord(directory: string, name: string): boolean {
+  return basename(directory) === '.godot' && name.startsWith('gdharness');
+}
+
 function walkNames(
   directory: string,
   under: string,
@@ -1555,7 +1601,9 @@ function walkNames(
   above: ReadonlySet<string>,
   seen: (under: string, file: string, folder: boolean) => void,
 ): void {
-  const entries = entriesOf(directory).toSorted((a, b) => codeUnitOrder(a.name, b.name));
+  const entries = entriesOf(directory)
+    .filter((entry) => !isOwnRecord(directory, entry.name))
+    .toSorted((a, b) => codeUnitOrder(a.name, b.name));
   const names = entries.map((entry) => entry.name);
   for (const entry of entries) {
     const file = join(directory, entry.name);

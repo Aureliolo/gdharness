@@ -180,6 +180,7 @@ export interface RunResult {
   readonly logs: string | null;
   readonly slowCases?: readonly SlowCase[] | undefined;
   readonly wholeTreeReads?: readonly string[] | undefined;
+  readonly changedWhileRunning?: readonly string[] | undefined;
   readonly enginesAsked: number;
   readonly slotsFree: number;
   readonly dealing: readonly string[];
@@ -207,6 +208,7 @@ interface ResultTargets {
   readonly slotsFree: number;
   readonly keepSlowerThanSeconds: number | null;
   readonly wholeTreeReads: readonly string[];
+  readonly changedWhileRunning: readonly string[];
 }
 
 const SLOWEST_NAMED = 5;
@@ -683,10 +685,34 @@ export function widenedSaid(
   if (!changedOnly) {
     return [];
   }
-  const said = readsSaid(inputs.widenedReads(kept), kept.size);
+  return firstNamed(readsSaid(inputs.widenedReads(kept), kept.size));
+}
+
+function firstNamed(said: readonly string[]): string[] {
   return said.length > WIDENED_NAMED
     ? [...said.slice(0, WIDENED_NAMED), `and ${String(said.length - WIDENED_NAMED)} more.`]
-    : said;
+    : [...said];
+}
+
+export function changedSaid({ kept, changed }: PassesHeld, changedOnly: boolean): string[] {
+  if (!changedOnly) {
+    return [];
+  }
+  const suites = new Map<string, number>();
+  for (const path of [...changed.values()].flat()) {
+    suites.set(path, (suites.get(path) ?? 0) + 1);
+  }
+  const passed = plural(new Set([...kept, ...changed.keys()]).size, 'suite');
+  return firstNamed(
+    [...suites]
+      .toSorted(([one, some], [other, more]) => more - some || one.localeCompare(other))
+      .map(([path, count]) => `${path}: ${String(count)} of ${passed} that passed.`),
+  );
+}
+
+export interface PassesHeld {
+  readonly kept: Set<string>;
+  readonly changed: Map<string, readonly string[]>;
 }
 
 export async function runTestCommand(options: TestOptions, godotPath: string): Promise<number> {
@@ -887,7 +913,7 @@ async function runStages(context: RunContext): Promise<number> {
   );
   const everySuite = new Set(context.scripts.suitesUnder(rootsOf(options)).map((suite) => suite.path));
   let everyShareKept = true;
-  const passedKept = new Set<string>();
+  const held: PassesHeld = { kept: new Set(), changed: new Map() };
   let recorded: Promise<void> = Promise.resolve();
   const keepShare = (engine: KeptShare): void => {
     recorded = recorded.then(async () => {
@@ -902,7 +928,7 @@ async function runStages(context: RunContext): Promise<number> {
           context.declared,
           inFull,
           everySuite,
-          passedKept,
+          held,
         ) && everyShareKept;
     });
     recorded.catch(() => undefined);
@@ -927,7 +953,7 @@ async function runStages(context: RunContext): Promise<number> {
       new Set(across.map((fault) => fault.suite)),
       ran,
       recording,
-      passedKept,
+      held,
     ) && everyShareKept;
   digests.save();
   return report(
@@ -946,7 +972,8 @@ async function runStages(context: RunContext): Promise<number> {
       engines: options.engines,
       slotsFree: started.taken.length,
       keepSlowerThanSeconds: options.keepSlowerThanSeconds,
-      wholeTreeReads: widenedSaid(recording, passedKept, options.changedOnly),
+      wholeTreeReads: widenedSaid(recording, held.kept, options.changedOnly),
+      changedWhileRunning: changedSaid(held, options.changedOnly),
     },
   );
 }
@@ -1335,26 +1362,23 @@ export function recordShare(
   declared: CasesBySuite,
   inFull: ReadonlySet<string>,
   suites: ReadonlySet<string>,
-  kept: Set<string>,
+  held: PassesHeld,
 ): boolean {
   const passed = readPassed(file);
   const passing = new Set(engine.passing);
   const loaded = reachedBySuite(engine.reached);
   for (const handed of engine.plan.suites) {
     const { path } = handed;
-    const recorded = loaded.get(path);
-    const reached = recorded === undefined ? [] : keptInputs(inputs.inputsOfSuite(path, recorded, suites));
+    const reached = inputsReached(inputs, path, loaded.get(path), suites);
     const entry = passed[path];
-    const failed = !passing.has(path) || reached.length === 0 || inputs.modifiedAfter(reached, began);
+    const changed = inputs.changesSaid(path, reached, began);
+    const failed = !passing.has(path) || reached.length === 0 || changed.length > 0;
     const full = inFull.has(path);
     if (failed) {
-      setKept(
-        passed,
-        path,
-        withoutShare(entry, full ? handed : undefined, (one) =>
-          holdsNow(one, (list) => inputs.printOf(list)),
-        ),
-      );
+      if (full && passing.has(path)) {
+        addChanged(held, path, changed);
+      }
+      setKept(passed, path, withoutLost(entry, full ? handed : undefined, inputs));
       continue;
     }
     if (!full) {
@@ -1365,9 +1389,32 @@ export function recordShare(
       inputs: reached,
     });
     passed[path] = withShare(entry, share, declared.get(path) ?? [], (list) => inputs.printOf(list));
-    kept.add(path);
+    held.kept.add(path);
   }
   return writeKept(file, projectPath, passed);
+}
+
+function inputsReached(
+  inputs: SuiteInputs,
+  path: string,
+  recorded: Parameters<SuiteInputs['inputsOfSuite']>[1] | undefined,
+  suites: ReadonlySet<string>,
+): string[] {
+  return recorded === undefined ? [] : keptInputs(inputs.inputsOfSuite(path, recorded, suites));
+}
+
+function withoutLost(
+  entry: Parameters<typeof withoutShare>[0],
+  handed: Parameters<typeof withoutShare>[1],
+  inputs: SuiteInputs,
+): ReturnType<typeof withoutShare> {
+  return withoutShare(entry, handed, (one) => holdsNow(one, (list) => inputs.printOf(list)));
+}
+
+function addChanged({ changed }: PassesHeld, path: string, said: readonly string[]): void {
+  if (said.length > 0) {
+    changed.set(path, [...new Set([...(changed.get(path) ?? []), ...said])]);
+  }
 }
 
 function settlePassed(
@@ -1376,7 +1423,7 @@ function settlePassed(
   failedAcross: ReadonlySet<string>,
   ran: readonly EngineRan[],
   inputs: SuiteInputs,
-  kept: Set<string>,
+  held: PassesHeld,
 ): boolean {
   const passed = readPassed(file);
   const failed = new Set(failedAcross);
@@ -1389,7 +1436,8 @@ function settlePassed(
     }
   }
   for (const path of failed) {
-    kept.delete(path);
+    held.kept.delete(path);
+    held.changed.delete(path);
     const entry = passed[path];
     if (entry === undefined) {
       continue;
@@ -2554,6 +2602,10 @@ function report(
   printUncollected(uncollected);
   printSection('what this run keeps for the next:', unkept);
   printSection('suites kept as depending on every file, by the read that did it:', targets.wholeTreeReads);
+  printSection(
+    'suites that passed and run again next time, by what changed while they ran:',
+    targets.changedWhileRunning,
+  );
   const took = (Date.now() - startedAt) / 1000;
   const closed = closedSuitesOf(ran);
   printTimings(ran, closed, compiled.inEngine === true);
@@ -2578,6 +2630,7 @@ function report(
     logs: passed && slow.logs.size === 0 ? null : logs.shown,
     ...(slow.named === undefined ? {} : { slowCases: slow.named }),
     ...(targets.wholeTreeReads.length === 0 ? {} : { wholeTreeReads: targets.wholeTreeReads }),
+    ...(targets.changedWhileRunning.length === 0 ? {} : { changedWhileRunning: targets.changedWhileRunning }),
     enginesAsked: targets.engines,
     slotsFree: targets.slotsFree,
     dealing: targets.dealing,
