@@ -8,10 +8,13 @@ import { delay } from './waiting.js';
 
 export async function cameTrue(condition: () => boolean, patienceMs = 2000): Promise<boolean> {
   const deadline = Date.now() + patienceMs;
-  while (!condition() && Date.now() < deadline) {
+  while (!condition()) {
+    if (Date.now() >= deadline) {
+      return false;
+    }
     await delay(20);
   }
-  return condition();
+  return true;
 }
 
 export function isHeld(lock: string): boolean {
