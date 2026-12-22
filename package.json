@@ -1,6 +1,6 @@
 {
   "name": "gdharness",
-  "version": "1.4.56",
+  "version": "1.4.57",
   "packageManager": "bun@1.5.0",
   "mcpName": "io.github.Aureliolo/gdharness",
   "description": "MCP server and CLI that let an AI coding agent play, test and debug a Godot 4 game: read the screen, click buttons, set breakpoints, run gdUnit4 suites and get errors with the line that broke.",
