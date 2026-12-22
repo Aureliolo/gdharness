@@ -877,7 +877,7 @@ export function testAnArgumentScopedInWordsIsScopedInItsSchema(): void {
   assert.equal(read, READ_IN_WORDS, 'the arguments with a sentence opening by naming their ops');
 }
 
-const MOST_LIST_CHARACTERS = 80_000;
+const MOST_LIST_CHARACTERS = 81_500;
 
 const MOST_TOOL_CHARACTERS = 6_500;
 
