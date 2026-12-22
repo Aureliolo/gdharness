@@ -472,28 +472,26 @@ function restartedFromAt(value: unknown): RestartedFrom[] {
 
 async function runningAsOnWindows(pid: number): Promise<RunningAs> {
   const read = await readWindowsCommandLine(pid);
-  const answer = 'answer' in read ? read.answer : null;
-  const withLine = answer === null ? null : await commandLineOfAnswer(pid, answer);
-  if (withLine !== null) {
-    return withLine;
+  if ('answer' in read) {
+    return await describedByAnswer(pid, read.answer);
   }
-  // An empty answer is not "nothing is there": a process owned by another user keeps its command line
-  // hidden. tasklist still names the executable, which is a weaker check rather than none.
   const image = await windowsImage(pid);
-  const unread = 'unread' in read ? read.unread : 'Windows gave an empty command line';
   return 'image' in image
-    ? { kind: 'image', text: image.image, unread }
-    : { kind: 'none', text: '', unread: `${unread}, and tasklist ${image.why}` };
+    ? { kind: 'image', text: image.image, unread: read.unread }
+    : { kind: 'none', text: '', unread: `${read.unread}, and tasklist ${image.why}` };
 }
 
-async function commandLineOfAnswer(pid: number, answer: string): Promise<RunningAs | null> {
-  const [, ...rest] = answer.split('\n');
+async function describedByAnswer(pid: number, answer: string): Promise<RunningAs> {
+  const [, image = '', ...rest] = answer.split('\n').map((line) => line.trim());
   const line = rest.join('\n').trim();
-  const began = await processStartOf(pid, answer);
-  if (line === '') {
-    return null;
+  if (line === '' && image === '') {
+    return { kind: 'none', text: '', unread: 'Windows named no process under that number' };
   }
-  return { kind: 'commandLine', text: line, ...(began === null ? {} : { startedAt: began }) };
+  const began = await processStartOf(pid, answer);
+  const when = began === null ? {} : { startedAt: began };
+  return line === ''
+    ? { kind: 'image', text: image, unread: 'Windows gave an empty command line', ...when }
+    : { kind: 'commandLine', text: line, ...when };
 }
 
 export async function runningAs(pid: number): Promise<RunningAs | null> {
@@ -572,8 +570,7 @@ export async function readWindowsCommandLine(
   let unread = '';
   for (const withinMs of [15_000, 45_000]) {
     try {
-      const answer = (await ask(`One(${pid})`, withinMs)).trim();
-      return answer === '' ? { unread: 'Windows gave no command line for it' } : { answer };
+      return { answer: (await ask(`One(${pid})`, withinMs)).trim() };
     } catch (error) {
       unread = errorMessage(error);
     }
@@ -608,7 +605,7 @@ export async function whyNotStillTheRecordedRun(record: RunRecord): Promise<stri
 }
 
 export async function couldStillBeTheRecordedRun(record: RunRecord): Promise<boolean> {
-  return judgeRun(record, await runningAs(record.pid), 'possible');
+  return record.endedAt === undefined && judgeRun(record, await runningAs(record.pid), 'possible');
 }
 
 interface RunningAs {

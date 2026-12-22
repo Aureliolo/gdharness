@@ -16,6 +16,7 @@ import { basename, join } from 'node:path';
 import { alive } from '../../src/alive.js';
 import { SLOT_COUNT_VARIABLE } from '../../src/engine-slots.js';
 import { startTimesOf } from '../../src/process-children.js';
+import { askProcessTable } from '../../src/process-table.js';
 import {
   clearRunRecord,
   couldStillBeTheRecordedRun,
@@ -118,6 +119,11 @@ export async function testAPidIsNotAnIdentity(): Promise<void> {
       'and it is one to go on calling running, which is the weaker question',
     );
     assert.equal(
+      await couldStillBeTheRecordedRun({ ...record, endedAt: Date.now() }),
+      false,
+      'a run whose note says it ended is over, whatever runs under its pid now',
+    );
+    assert.equal(
       await stillTheRecordedRun({ ...record, command: join('nowhere', 'godot.exe') }),
       false,
       'a pid running something else is not this run, however alive it is',
@@ -163,7 +169,7 @@ export async function testAPidIsNotAnIdentity(): Promise<void> {
 }
 
 export async function testACommandLineNotGivenInTimeIsAskedAgain(): Promise<void> {
-  const answer = '1790690400000\nGodot.exe --path C:/game res://main.tscn';
+  const answer = '1790690400000\nGodot.exe\nGodot.exe --path C:/game res://main.tscn';
   const budgets: number[] = [];
   const slowThenAnswering = (_script: string, withinMs: number): Promise<string> => {
     budgets.push(withinMs);
@@ -194,10 +200,25 @@ export async function testACommandLineNotGivenInTimeIsAskedAgain(): Promise<void
     asked += 1;
     return Promise.resolve('');
   };
-  assert.deepEqual(await readWindowsCommandLine(4242, empty), {
-    unread: 'Windows gave no command line for it',
-  });
+  assert.deepEqual(await readWindowsCommandLine(4242, empty), { answer: '' });
   assert.equal(asked, 1, 'an empty answer is Windows answering, so it is not asked again');
+}
+
+export async function testASystemProcessIsNamedAndDatedFromTheProcessTable(): Promise<void> {
+  if (process.platform !== 'win32') {
+    return;
+  }
+  const table = (await askProcessTable('Table()', 60_000)).split('\n');
+  const hidden = table.flatMap((line) => {
+    const found = /^(\d+) \d+ ([1-9]\d*) *\r?$/.exec(line);
+    return found === null ? [] : [{ pid: Number(found[1]), startedAt: Number(found[2]) }];
+  });
+  const [one] = hidden;
+  assert.ok(one !== undefined, 'Windows hides the command line of some system process');
+  const said = await runningAs(one.pid);
+  assert.equal(said?.kind, 'image', JSON.stringify(said));
+  assert.match(said.text, /\S/);
+  assert.equal(said.startedAt, one.startedAt, 'its start tells it from a run whose number it took');
 }
 
 export function testTheEditorHoldingAProjectIsNotARunOfIt(): void {
