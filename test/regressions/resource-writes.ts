@@ -1361,7 +1361,6 @@ async function declaredEnumsNumbersAndRanges(fixture: DeclaredValuesFixture): Pr
     JSON.stringify(ranged),
   );
   assert.match(file(), /^rarity = 12$/m, file());
-  assert.equal(get(await written({ rarity: 4 }), 'outsideDeclared'), undefined);
   const besides = await written({
     reach: 0.3,
     art_path: 'res://sound.wav',
@@ -1380,11 +1379,11 @@ async function declaredEnumsNumbersAndRanges(fixture: DeclaredValuesFixture): Pr
   );
   assert.equal(
     get(
-      await written({ reach: 7.5, art_path: 'res://Art.PNG', tint: { r: 1, g: 0.5, b: 0, a: 1 } }),
+      await written({ rarity: 4, reach: 7.5, art_path: 'res://Art.PNG', tint: { r: 1, g: 0.5, b: 0, a: 1 } }),
       'outsideDeclared',
     ),
     undefined,
-    'a step, a matching file and an opaque colour are noted for nothing',
+    'a value in range, a step, a matching file and an opaque colour are noted for nothing',
   );
 }
 

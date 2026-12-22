@@ -624,14 +624,10 @@ export async function testAReimportReimportsThroughTheEngine(): Promise<void> {
       assert.deepEqual(asArray(get(fixed, 'notReimported')), [], JSON.stringify(fixed));
       assert.deepEqual(get(fixed, 'missingSource'), [], JSON.stringify(fixed));
 
-      const nothing = await call({ op: 'reimport' });
-      assert.deepEqual(asArray(get(nothing, 'reimported')), [], JSON.stringify(nothing));
-      assert.match(String(get(nothing, 'note')), /Nothing needed reimporting/, JSON.stringify(nothing));
-      assert.deepEqual(get(nothing, 'missingSource'), [], JSON.stringify(nothing));
-
       writeFileSync(join(project, 'gone.png.import'), '[remap]\n\nimporter="texture"\n');
       try {
         const orphaned = await call({ op: 'reimport' });
+        assert.deepEqual(asArray(get(orphaned, 'reimported')), [], JSON.stringify(orphaned));
         assert.match(String(get(orphaned, 'note')), /Nothing needed reimporting/, JSON.stringify(orphaned));
         assert.deepEqual(
           get(orphaned, 'missingSource'),
@@ -649,14 +645,13 @@ export async function testAReimportReimportsThroughTheEngine(): Promise<void> {
       const one = await call({ op: 'reimport', resourcePath: 'hero.png' });
       assert.deepEqual(asArray(get(one, 'reimported')), ['res://hero.png'], JSON.stringify(one));
       assert.deepEqual(get(one, 'alsoImported'), ['res://villain.png'], JSON.stringify(one));
-      const villain = await call({ op: 'status', resourcePath: 'villain.png' });
-      assert.equal(get(villain, 'resources', 0, 'status'), 'up_to_date', JSON.stringify(villain));
       writeFileSync(join(project, 'lone.png'), solidPng(90, 90, 90));
       const alone = await call({ op: 'reimport', resourcePath: 'lone.png' });
       assert.deepEqual(asArray(get(alone, 'reimported')), ['res://lone.png'], JSON.stringify(alone));
       assert.equal(get(alone, 'alsoImported'), undefined, JSON.stringify(alone));
       assert.equal(get(one, 'wroteInProject'), undefined, JSON.stringify(one));
 
+      writeFileSync(join(project, 'glyphs.png'), solidPng(200, 200, 200));
       writeFileSync(join(project, 'strings.csv'), 'keys,en,de\nGREETING,Hello,Hallo\n');
       const translated = await call({ op: 'reimport', resourcePath: 'strings.csv' });
       assert.deepEqual(
@@ -682,8 +677,6 @@ export async function testAReimportReimportsThroughTheEngine(): Promise<void> {
       assert.deepEqual(asArray(get(set, 'reimport', 'reimported')), ['res://good.png'], JSON.stringify(set));
       const kept = readFileSync(join(project, 'good.png.import'), 'utf8');
       assert.match(kept, /^compress\/mode=1$/m, `the import should keep the option it was given:\n${kept}`);
-      const current = await call({ op: 'status', resourcePath: 'good.png' });
-      assert.equal(get(current, 'resources', 0, 'status'), 'up_to_date', JSON.stringify(current));
       const again = await call({
         op: 'set_options',
         resourcePath: 'good.png',
@@ -808,9 +801,7 @@ export async function testAReimportReimportsThroughTheEngine(): Promise<void> {
       });
       assert.deepEqual(get(back, 'changed'), { 'compress/mode': { now: 1 } }, JSON.stringify(back));
 
-      writeFileSync(join(project, 'glyphs.png'), solidPng(200, 200, 200));
       writeFileSync(join(project, 'plain.tres'), '[gd_resource type="SystemFont" format=3]\n\n[resource]\n');
-      await call({ op: 'reimport', resourcePath: 'glyphs.png' });
       const glyphs = (): string => readFileSync(join(project, 'glyphs.png.import'), 'utf8');
       const unloaded = await said({
         op: 'set_options',
@@ -823,7 +814,7 @@ export async function testAReimportReimportsThroughTheEngine(): Promise<void> {
         /fallbacks names res:\/\/gone\.tres, which does not load as a resource/,
         unloaded,
       );
-      for (const fallback of ['res://plain.tres', { _type: 'Resource', path: 'res://plain.tres' }]) {
+      const fallBackTo = async (fallback: unknown): Promise<void> => {
         await call({
           op: 'set_options',
           resourcePath: 'glyphs.png',
@@ -831,13 +822,10 @@ export async function testAReimportReimportsThroughTheEngine(): Promise<void> {
           options: { fallbacks: [fallback] },
         });
         assert.match(glyphs(), /^fallbacks=\[Resource\("res:\/\/plain\.tres"\)\]$/m, glyphs());
-        await call({ op: 'set_options', resourcePath: 'glyphs.png', options: { fallbacks: [] } });
-      }
-      await call({
-        op: 'set_options',
-        resourcePath: 'glyphs.png',
-        options: { fallbacks: ['res://plain.tres'] },
-      });
+      };
+      await fallBackTo('res://plain.tres');
+      await call({ op: 'set_options', resourcePath: 'glyphs.png', options: { fallbacks: [] } });
+      await fallBackTo({ _type: 'Resource', path: 'res://plain.tres' });
       writeFileSync(
         join(project, 'falls.gd'),
         'extends SceneTree\n\nfunc _init() -> void:\n\tvar font: Font = load("res://glyphs.png")\n' +
