@@ -1565,6 +1565,8 @@ export async function testAProcessAsksItsOwnStartOnceAndKeepsItsOwnLock(): Promi
     const lock = join(scratch, 'held.lock');
     const holder = JSON.stringify({ pid: process.pid, started: ownStart() });
     writeFileSync(lock, holder);
+    const aWhileAgo = new Date(Date.now() - 5000);
+    utimesSync(lock, aWhileAgo, aWhileAgo);
     const starts = new Map<number, number | undefined>();
     assert.equal(await tryTake(lock, holder, starts), false, 'a lock this process holds stays held');
     assert.equal(starts.get(process.pid), ownStart(), 'its own start comes from the one ask');

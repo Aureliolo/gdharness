@@ -130,8 +130,8 @@ Each engine gets a `user://` of its own, so a game's saves stay apart from the p
 its shader cache there, in `user://shader_cache`, and the Vulkan driver's pipeline cache in
 `user://vulkan/pipelines.*.cache`. The editor's `.editor.cache` file is left out. Each engine starts
 with the caches the project's last run left, when the same engine build made them, so a drawing
-suite does not build every shader and pipeline again. A headless engine draws nothing, so it is given
-no cache and leaves none. The engines of a run seed at the same time,
+suite does not build every shader and pipeline again. A headless suite's engine draws nothing, so
+it is given no cache and leaves none. The engines of a run seed at the same time,
 since each links the kept set's files aside under the cache's lock and copies them after. The build
 is the engine file's bytes, so a checkout that carries its own copy of the same Godot gets the seed
 too. Each release whose record

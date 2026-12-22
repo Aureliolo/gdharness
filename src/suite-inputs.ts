@@ -821,7 +821,9 @@ export class SuiteInputs {
       deeper.push(...passed.deeper);
       calls += passed.calls;
     }
-    return calls === 0 ? null : [...held, ...held.flatMap((one) => deeper.map((joint) => under(one, joint)))];
+    return calls === 0
+      ? null
+      : [...held, ...held.flatMap((one) => deeper.map((joint) => deeperIn(one, joint)))];
   }
 
   private passedBy(
@@ -1179,7 +1181,7 @@ function jointOfItself(
   return pattern.startsWith('%s') && first === name ? (pattern.slice(2).split('%')[0] ?? '') : null;
 }
 
-function under(held: Held, joint: string): Held {
+function deeperIn(held: Held, joint: string): Held {
   const doubled = held.text.endsWith('/') && joint.startsWith('/');
   return held.whole ? { text: held.text + (doubled ? joint.slice(1) : joint), whole: false } : held;
 }
