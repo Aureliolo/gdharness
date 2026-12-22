@@ -181,7 +181,7 @@ async function aNoteHeldShutLeavesTheLoopRunning(
   const directory = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-held-note-'));
   const file = noteIn(directory);
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, JSON.stringify({ pid: process.pid, started: await ownStart(), count: 2 }));
+  writeFileSync(file, JSON.stringify({ pid: process.pid, started: ownStart(), count: 2 }));
   const reader = await heldOpenByAReader(file, 'ReadWrite', 3000, 'None');
   const loop = await watchTheLoop();
   const began = Date.now();

@@ -13,6 +13,8 @@ const WRITES_FOLDER = 'gdharness-writes';
 
 const TURN_LOOK_MS = 100;
 
+const HOLDER_ASKED_AFTER_MS = 1000;
+
 const GIVE_BACK_TRIES = 5;
 
 export function writeLockOf(projectPath: string, file: string): string {
@@ -36,7 +38,7 @@ async function takeTurn<T>(
   write: () => Promise<T>,
 ): Promise<T> {
   mkdirSync(join(projectPath, '.godot', WRITES_FOLDER), { recursive: true });
-  const holder = JSON.stringify({ pid: process.pid, started: await ownStart(), file });
+  const holder = JSON.stringify({ pid: process.pid, started: ownStart(), file });
   const starts = new Map<number, number | undefined>();
   while (!(await tryTake(lock, holder, starts))) {
     await delay(TURN_LOOK_MS);
@@ -107,7 +109,10 @@ async function gone(lock: string, starts: Map<number, number | undefined>): Prom
   }
   const pid = holderOf(content)?.pid;
   if (pid !== undefined && !starts.has(pid) && alive(pid)) {
-    starts.set(pid, pid === process.pid ? await ownStart() : (await startTimesOf([pid])).get(pid));
+    if (Date.now() - writtenAt < HOLDER_ASKED_AFTER_MS) {
+      return false;
+    }
+    starts.set(pid, pid === process.pid ? ownStart() : (await startTimesOf([pid])).get(pid));
   }
   return lockIsFree(content, writtenAt, Date.now(), alive, (asked) => starts.get(asked));
 }

@@ -416,12 +416,12 @@ export async function testASmallerDifferingPipelineFileReplacesTheKeptOne(): Pro
   }
 }
 
-async function holdTheKeptLock(home: string): Promise<() => void> {
+function holdTheKeptLock(home: string): () => void {
   const kept = join(home, 'pipeline-caches');
   const key = readdirSync(kept).find((name) => /^[0-9a-f]{16}$/.test(name));
   assert.ok(key !== undefined, 'something is kept to take the lock of');
   const lock = join(kept, `${key}.lock`);
-  writeFileSync(lock, JSON.stringify({ pid: process.pid, started: await ownStart() }));
+  writeFileSync(lock, JSON.stringify({ pid: process.pid, started: ownStart() }));
   return () => {
     rmSync(lock, { force: true });
   };
@@ -454,7 +454,7 @@ export async function testASeedWaitsForTheLockBeforeCopyingAnything(): Promise<v
       godot,
       home,
     );
-    const release = await holdTheKeptLock(home);
+    const release = holdTheKeptLock(home);
     const user = join(scratch, 'next', 'user');
     const seeding = seedPipelineCache(user, project, godot, home);
     await delay(400);
@@ -487,7 +487,7 @@ export async function testAKeepChangesNothingKeptWhileAnotherHoldsTheLock(): Pro
       home,
     );
     const before = keptFilesOf(home);
-    const release = await holdTheKeptLock(home);
+    const release = holdTheKeptLock(home);
     const keeping = keepPipelineCache(
       pipelineRunIn(join(scratch, 'second'), 20, { [file]: Buffer.from('new!') }),
       project,
@@ -529,7 +529,7 @@ export async function testAKeepThatChangesNothingCopiesNothingAndTakesNoLock(): 
     const seeded = join(scratch, 'second', 'user');
     const stamps = await seedPipelineCache(seeded, project, godot, home);
     const before = readdirSync(join(home, 'pipeline-caches')).toSorted();
-    const release = await holdTheKeptLock(home);
+    const release = holdTheKeptLock(home);
     const outcome = await Promise.race([
       keepPipelineCache(seeded, project, godot, home, stamps).then(() => 'returned'),
       delay(2500).then(() => 'waited for the lock'),
@@ -899,7 +899,7 @@ export async function testASeedThatMeetsASwapWaitsForTheNewSet(): Promise<void> 
     );
     const kept = join(home, 'pipeline-caches');
     const [key] = readdirSync(kept);
-    const release = await holdTheKeptLock(home);
+    const release = holdTheKeptLock(home);
     const aside = join(scratch, 'aside');
     renameSync(join(kept, key ?? ''), aside);
     const user = join(scratch, 'next', 'user');
@@ -931,14 +931,14 @@ export async function testATestRunsEngineStartsWithTheLastRunsPipelineCache(): P
       ? '%APPDATA%\\Godot\\app_userdata\\Game\\shader_cache'
       : '$XDG_DATA_HOME/godot/app_userdata/Game/shader_cache';
     const script = (line: string): string[] => (windows ? ['/d', '/c', line] : ['-c', line]);
-    const engine = async (name: string, line: string): Promise<string> => {
+    const engine = async (name: string, line: string, more: string[] = []): Promise<string> => {
       const directory = join(scratch, name);
       mkdirSync(join(directory, 'user'), { recursive: true });
       const log = join(directory, 'engine.log');
       await watchedEngine(
         { godotPath: shell, projectPath: project, deadlineSeconds: 60, running: new Set(), cores: null },
         lock,
-        script(line),
+        [...script(line), ...more],
         directory,
         log,
         30,
@@ -957,6 +957,11 @@ export async function testATestRunsEngineStartsWithTheLastRunsPipelineCache(): P
       await engine('second', found),
       'seeded',
       'the next run starts with the cache the first left',
+    );
+    assert.equal(
+      await engine('headless', `${found}${then}${windows ? 'rem' : ':'}`, ['--headless']),
+      'cold',
+      'an engine that draws nothing is not given it',
     );
   } finally {
     if (before === undefined) {
@@ -1558,11 +1563,11 @@ export async function testAProcessAsksItsOwnStartOnceAndKeepsItsOwnLock(): Promi
   const scratch = mkdtempSync(join(tmpdir(), 'gdharness-own-lock-'));
   try {
     const lock = join(scratch, 'held.lock');
-    const holder = JSON.stringify({ pid: process.pid, started: await ownStart() });
+    const holder = JSON.stringify({ pid: process.pid, started: ownStart() });
     writeFileSync(lock, holder);
     const starts = new Map<number, number | undefined>();
     assert.equal(await tryTake(lock, holder, starts), false, 'a lock this process holds stays held');
-    assert.equal(starts.get(process.pid), await ownStart(), 'its own start comes from the one ask');
+    assert.equal(starts.get(process.pid), ownStart(), 'its own start comes from the one ask');
     assert.equal(readFileSync(lock, 'utf8'), holder);
   } finally {
     rmSync(scratch, { recursive: true, force: true });

@@ -18,7 +18,7 @@ import { errorMessage } from '../errors.js';
 import { GameLog, type LogEntry } from '../game-log.js';
 import type { SpawnedGame } from '../godot-process.js';
 import { ignoredForTheRunner, parseJUnit, type TestReport, testProgressMessage } from '../junit.js';
-import { envValue, resolveHeadless, userDataIn, waitFromEnv } from '../launch.js';
+import { envValue, isHeadless, resolveHeadless, userDataIn, waitFromEnv } from '../launch.js';
 import { logLimitBytes, pastTheLogLimit } from '../log-read.js';
 import { resolveWithinProject } from '../paths.js';
 import { keepPipelineCache, type SeededFiles, seedPipelineCache } from '../pipeline-cache.js';
@@ -894,7 +894,9 @@ async function testPrepared(server: GodotServer, plan: TestScanned): Promise<Too
 async function testRunning(server: GodotServer, prepared: TestPrepared): Promise<ToolResponse> {
   const { project, needing, windowed, ours, userData, helperFiles } = prepared;
   const onDesktop = windowed && process.platform === 'win32';
-  const seeded = await seedPipelineCache(userData, project.value.path, prepared.engine.value);
+  const seeded = isHeadless(prepared.cmdArgs)
+    ? {}
+    : await seedPipelineCache(userData, project.value.path, prepared.engine.value);
   const autoloaded = scriptsAutoloaded(project.value.path);
   const attempt = await startedUntilItRuns(
     () => testEngineRan(server, prepared, onDesktop, autoloaded, seeded),
@@ -969,7 +971,9 @@ async function testEngineRan(
     log,
   );
   const keep = async (): Promise<void> => {
-    await keepPipelineCache(userData, project.value.path, engine.value, undefined, seeded);
+    if (!isHeadless(cmdArgs)) {
+      await keepPipelineCache(userData, project.value.path, engine.value, undefined, seeded);
+    }
   };
   const keeping = run.settled.then(keep, keep);
   const limit = logLimitBytes();

@@ -16,6 +16,7 @@ import {
 import { onTheSlot, slotForCall, slotForStart } from '../engine-slots.js';
 import { GameLog } from '../game-log.js';
 import type { GodotProcess, SpawnedGame } from '../godot-process.js';
+import { isHeadless } from '../launch.js';
 import { launchOutsideTheTree } from '../outside.js';
 import { type SeededFiles, seedPipelineCache } from '../pipeline-cache.js';
 import { openTranscript, profilePath, readRunRecord, sweepTranscripts } from '../run-record.js';
@@ -287,8 +288,9 @@ async function seededRun(
   debugged: boolean,
   projectPath: string,
   godotPath: string,
+  cmdArgs: readonly string[],
 ): Promise<{ seeded?: SeededFiles }> {
-  return savesIn !== undefined && debugged
+  return savesIn !== undefined && debugged && !isHeadless(cmdArgs)
     ? { seeded: await seedPipelineCache(savesIn, projectPath, godotPath) }
     : {};
 }
@@ -311,7 +313,7 @@ export async function launchKeptGame(
   if ('busy' in slot) {
     return { error: slot.busy, busy: true };
   }
-  const seeded = await seededRun(savesIn, debugged, projectPath, godotPath);
+  const seeded = await seededRun(savesIn, debugged, projectPath, godotPath, cmdArgs);
   const startedAt = Date.now();
   const transcript = openTranscript(startedAt);
   closeSync(transcript.fd);

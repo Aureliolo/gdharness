@@ -40,7 +40,6 @@ import { SHARES_IN, type ShareEnded, type ShareNext, shareText, splitAtLine } fr
 import { EngineSlots, machineSlots } from './engine-slots.js';
 import { EngineUsageError } from './errors.js';
 import { FileDigests } from './file-digests.js';
-import { ownStart } from './file-lock.js';
 import { CONTROL_SEQUENCE, GameLog } from './game-log.js';
 import { type ImportOutcome, runImport } from './headless.js';
 import { staleImports } from './import-freshness.js';
@@ -675,7 +674,6 @@ export async function runTestCommand(options: TestOptions, godotPath: string): P
   }
   const startedAt = Date.now();
   const began = uptimeMs();
-  void ownStart();
   const scripts = new ProjectScripts(options.projectPath);
   const home = homeOf(options.projectPath);
   const state = join(home, '.godot', 'gdharness');

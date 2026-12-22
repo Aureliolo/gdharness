@@ -36,7 +36,7 @@ import { countedBy, nowSeconds, type Sample, Spent, STARVED, sampled, watching }
 import { EngineUsageError, errorCode, errorMessage } from './errors.js';
 import { GameLog } from './game-log.js';
 import { mainCheckoutOf } from './harnesses.js';
-import { wholeFlag } from './launch.js';
+import { isHeadless, wholeFlag } from './launch.js';
 import { logLimitBytes, pastTheLogLimit, readLog } from './log-read.js';
 import { relativeWithin } from './paths.js';
 import { keepPipelineCache, seedPipelineCache } from './pipeline-cache.js';
@@ -261,7 +261,8 @@ export async function watchedEngine(
 ): Promise<EngineEnd> {
   const user = join(directory, 'user');
   const seedBegan = performance.now();
-  const seeded = await seedPipelineCache(user, launch.projectPath, launch.godotPath);
+  const draws = !isHeadless(args);
+  const seeded = draws ? await seedPipelineCache(user, launch.projectPath, launch.godotPath) : {};
   const seedMs = Math.round(performance.now() - seedBegan);
   try {
     return await startedUntilItRuns(
@@ -284,7 +285,9 @@ export async function watchedEngine(
         end.ended === null && end.signal === null && diedAsItStarted(end.code, linesAsPrinted(readLog(log))),
     );
   } finally {
-    await keepPipelineCache(user, launch.projectPath, launch.godotPath, undefined, seeded);
+    if (draws) {
+      await keepPipelineCache(user, launch.projectPath, launch.godotPath, undefined, seeded);
+    }
   }
 }
 

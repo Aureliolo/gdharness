@@ -1,6 +1,4 @@
 import { rmSync, statSync } from 'node:fs';
-import process from 'node:process';
-import { startTimesOf } from './process-children.js';
 
 const START_TOLERANCE_MS = 2000;
 const UNWRITTEN_MS = 10_000;
@@ -40,21 +38,11 @@ export function lockIsFree(
     return true;
   }
   const started = startOf(holder.pid);
-  return started !== undefined && Math.abs(started - holder.started) > START_TOLERANCE_MS;
+  return started !== undefined && started - holder.started > START_TOLERANCE_MS;
 }
 
-let ownStarted: Promise<number> | undefined;
-
-export function ownStart(): Promise<number> {
-  ownStarted ??= startTimesOf([process.pid]).then(
-    (said) => said.get(process.pid) ?? startFromUptime(),
-    () => startFromUptime(),
-  );
-  return ownStarted;
-}
-
-function startFromUptime(): number {
-  return Math.round(Date.now() - process.uptime() * 1000);
+export function ownStart(): number {
+  return Math.round(performance.timeOrigin);
 }
 
 export async function takenOverUnderSteal(
