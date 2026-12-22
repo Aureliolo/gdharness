@@ -17,15 +17,28 @@ export function isToolScript(source: string): boolean {
   return TOOL.test(codeOf(source));
 }
 
-export function classDeclarers(projectPath: string): Map<string, string[]> {
+type Sources = Iterable<readonly [script: string, source: string]>;
+
+export function classDeclarers(
+  projectPath: string,
+  sources: Sources = scriptSources(projectPath),
+): Map<string, string[]> {
   const declarers = new Map<string, string[]>();
-  eachScript(projectPath, (script, source) => {
+  for (const [script, source] of sources) {
     const found = declaredClassOf(source);
     if (found !== null) {
       declarers.set(found, [...(declarers.get(found) ?? []), script]);
     }
-  });
+  }
   return declarers;
+}
+
+function scriptSources(projectPath: string): Map<string, string> {
+  const sources = new Map<string, string>();
+  eachScript(projectPath, (script, source) => {
+    sources.set(script, source);
+  });
+  return sources;
 }
 
 export function declaredClasses(projectPath: string): Map<string, string> {
@@ -41,10 +54,7 @@ interface DeclaredClass {
 const ABSTRACT_HEADER = /^((?:@[\p{L}_][\p{L}\p{N}_]*(?:\([^)]*\))?\s+)*)(?:class_name|extends)\s/mu;
 
 export function declaredClassLines(projectPath: string): Map<string, DeclaredClass> {
-  const sources = new Map<string, string>();
-  eachScript(projectPath, (script, source) => {
-    sources.set(script, source);
-  });
+  const sources = scriptSources(projectPath);
   const named = new Map<string, string>();
   for (const [script, source] of sources) {
     const found = declaredClassOf(source);
@@ -806,7 +816,7 @@ export function cachedAtMissingPaths(cached: Map<string, string>, projectPath: s
     .toSorted();
 }
 
-export function staleAgainst(cached: Map<string, string>, projectPath: string): string[] {
+export function staleAgainst(cached: Map<string, string>, projectPath: string, sources?: Sources): string[] {
   const languages = cachedLanguages(projectPath);
   const holds = (name: string, scripts: readonly string[]): boolean => {
     const held = cached.get(name);
@@ -815,7 +825,7 @@ export function staleAgainst(cached: Map<string, string>, projectPath: string): 
       (scripts.includes(held) || isCarried(held, languages.get(name) ?? 'GDScript', projectPath))
     );
   };
-  return [...classDeclarers(projectPath)]
+  return [...classDeclarers(projectPath, sources)]
     .filter(([name, scripts]) => !holds(name, scripts))
     .map(([name]) => name);
 }

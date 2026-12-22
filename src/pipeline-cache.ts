@@ -66,16 +66,48 @@ function keptFor(projectPath: string, home: string): string {
   return join(keptHome(home), key);
 }
 
+const BUILDS = 'engine-builds.json';
+
+function buildsIn(home: string): Record<string, string> {
+  try {
+    const read: unknown = JSON.parse(readFileSync(join(home, BUILDS), 'utf8'));
+    return Object.fromEntries(
+      Object.entries(isRecord(read) ? read : {}).filter(
+        (entry): entry is [string, string] => typeof entry[1] === 'string',
+      ),
+    );
+  } catch {
+    return {};
+  }
+}
+
+const KEPT_BUILDS = 20;
+
+function keepBuild(home: string, state: string, build: string): void {
+  const file = join(home, BUILDS);
+  const partial = `${file}.${String(process.pid)}`;
+  try {
+    mkdirSync(home, { recursive: true });
+    const others = Object.entries(buildsIn(home)).filter(([known]) => known !== state);
+    const kept = [...others, [state, build] as const].slice(-KEPT_BUILDS);
+    writeFileSync(partial, JSON.stringify(Object.fromEntries(kept)));
+    renameSync(partial, file);
+  } catch {
+    rmSync(partial, { force: true });
+  }
+}
+
 const builds = new Map<string, string>();
 
 const HASH_CHUNK = 4 * 1024 * 1024;
 
-function engineBuild(godotPath: string): string | null {
+function engineBuild(godotPath: string, home: string): string | null {
   try {
     const engine = statSync(godotPath);
-    const state = [resolve(godotPath), engine.size, engine.mtimeMs].join('|');
-    const known = builds.get(state);
+    const state = [resolve(godotPath), engine.size, engine.mtimeMs, engine.ctimeMs].join('|');
+    const known = builds.get(state) ?? buildsIn(home)[state];
     if (known !== undefined) {
+      builds.set(state, known);
       return known;
     }
     const hash = createHash('sha256');
@@ -90,6 +122,7 @@ function engineBuild(godotPath: string): string | null {
     }
     const build = `${engine.size}|${hash.digest('hex')}`;
     builds.set(state, build);
+    keepBuild(home, state, build);
     return build;
   } catch {
     return null;
@@ -221,7 +254,7 @@ export async function seedPipelineCache(
       const record = keptRecord(kept);
       if (
         record === null ||
-        record.engine !== engineBuild(godotPath) ||
+        record.engine !== engineBuild(godotPath, home) ||
         record.layout !== layoutOf(projectPath) ||
         !existsSync(join(kept, NAME))
       ) {
@@ -340,7 +373,7 @@ export async function keepPipelineCache(
   copy: CopyFile = cpSync,
   rename: RenameFile = renameSync,
 ): Promise<void> {
-  const engine = engineBuild(godotPath);
+  const engine = engineBuild(godotPath, home);
   const where = cacheUnder(user);
   if (engine === null || where === null) {
     return;

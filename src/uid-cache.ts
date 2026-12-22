@@ -7,13 +7,14 @@ import {
   readSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cachedEntries } from './class-cache.js';
 import { errorMessage } from './errors.js';
-import { fileNoCaseCompare } from './file-order.js';
+import { sortedByFileName } from './file-order.js';
 import { walkProject } from './project-walk.js';
 
 export type UidEntry = readonly [id: bigint, path: string];
@@ -109,25 +110,62 @@ const HEAD_BYTES = 4096;
 const IMPORT_UID = /^uid="(uid:\/\/[^"]*)"/m;
 const HEADER_UID = /^\[gd_(?:scene|resource)\b[^\]\n]*\buid="(uid:\/\/[^"]*)"/;
 
-function declared(path: string, name: string): readonly [text: string, owner: string] | null {
-  const read = (): string | null => {
-    try {
-      const file = openSync(path, 'r');
-      try {
-        const head = Buffer.alloc(HEAD_BYTES);
-        return head.toString('utf8', 0, readSync(file, head, 0, HEAD_BYTES, 0));
-      } finally {
-        closeSync(file);
-      }
-    } catch {
-      return null;
+interface ReadUid {
+  readonly size: number;
+  readonly mtimeMs: number;
+  readonly ctimeMs: number;
+  readonly text: string | undefined;
+}
+
+const SETTLED_MS = 2000;
+
+const uidsRead = new Map<string, ReadUid>();
+
+function uidIn(path: string, pattern: RegExp | null): string | undefined {
+  try {
+    const stat = statSync(path);
+    const known = uidsRead.get(path);
+    if (
+      known !== undefined &&
+      known.size === stat.size &&
+      known.mtimeMs === stat.mtimeMs &&
+      known.ctimeMs === stat.ctimeMs
+    ) {
+      return known.text;
     }
-  };
+    const head = headOf(path);
+    const text = pattern === null ? head.trim() : head.match(pattern)?.[1];
+    // A file written twice within a clock tick keeps its stamp, so one changed this recently is read again next time.
+    if (Math.max(stat.mtimeMs, stat.ctimeMs) < Date.now() - SETTLED_MS) {
+      uidsRead.set(path, { size: stat.size, mtimeMs: stat.mtimeMs, ctimeMs: stat.ctimeMs, text });
+    }
+    return text;
+  } catch {
+    return undefined;
+  }
+}
+
+function headOf(path: string): string {
+  const file = openSync(path, 'r');
+  try {
+    const head = Buffer.alloc(HEAD_BYTES);
+    return head.toString('utf8', 0, readSync(file, head, 0, HEAD_BYTES, 0));
+  } finally {
+    closeSync(file);
+  }
+}
+
+function declared(
+  path: string,
+  name: string,
+  beside: ReadonlySet<string>,
+): readonly [text: string, owner: string] | null {
   // A sidecar whose file is gone declares nothing: the editor leaves it behind when a file is
   // deleted outside it, and the cache must not be pointed at a path with nothing there.
-  const ownerPresent = (sidecar: string): boolean => existsSync(path.slice(0, -sidecar.length));
+  const ownerPresent = (sidecar: string): boolean =>
+    beside.has(basename(name).slice(0, -sidecar.length)) || existsSync(path.slice(0, -sidecar.length));
   if (name.endsWith('.uid')) {
-    const text = ownerPresent('.uid') ? read()?.trim() : undefined;
+    const text = ownerPresent('.uid') ? uidIn(path, null) : undefined;
     return text === undefined ? null : [text, name.slice(0, -'.uid'.length)];
   }
   const pattern = name.endsWith('.import')
@@ -138,7 +176,7 @@ function declared(path: string, name: string): readonly [text: string, owner: st
   const text =
     pattern === null || (name.endsWith('.import') && !ownerPresent('.import'))
       ? undefined
-      : read()?.match(pattern)?.[1];
+      : uidIn(path, pattern);
   if (text === undefined) {
     return null;
   }
@@ -151,14 +189,13 @@ function declaringFiles(projectPath: string, wanted: ReadonlySet<bigint> | null)
   const found = new Map<bigint, string>();
   for (const folder of walkProject(projectPath, { withOurs: true, reversed: true }).folders) {
     const prefix = folder.folder === '' ? '' : `${folder.folder}/`;
-    const files = folder.files.toSorted((a, b) =>
-      fileNoCaseCompare(declaredFor(b.name), declaredFor(a.name)),
-    );
+    const beside = new Set(folder.files.map((file) => file.name));
+    const files = sortedByFileName(folder.files.toReversed(), (file) => declaredFor(file.name)).toReversed();
     for (const file of files) {
       if (wanted !== null && found.size === wanted.size) {
         return found;
       }
-      recordDeclaration(join(folder.path, file.name), `${prefix}${file.name}`, wanted, found);
+      recordDeclaration(join(folder.path, file.name), `${prefix}${file.name}`, beside, wanted, found);
     }
   }
   return found;
@@ -176,10 +213,11 @@ function declaredFor(name: string): string {
 function recordDeclaration(
   path: string,
   spelled: string,
+  beside: ReadonlySet<string>,
   wanted: ReadonlySet<bigint> | null,
   found: Map<bigint, string>,
 ): void {
-  const declaration = declared(path, spelled);
+  const declaration = declared(path, spelled, beside);
   const id = declaration === null ? null : uidOfText(declaration[0]);
   if (declaration !== null && id !== null && (wanted === null || wanted.has(id)) && !found.has(id)) {
     found.set(id, `${RES}${declaration[1]}`);
@@ -318,11 +356,39 @@ function projectStarted(args: readonly string[], cwd: string | URL | undefined):
   return existsSync(join(project, 'project.godot')) ? project : null;
 }
 
+const sharedMends = new Map<string, { current: boolean }>();
+
+export function shareMends(projectPath: string): () => void {
+  const project = resolve(projectPath);
+  sharedMends.set(project, { current: false });
+  return () => {
+    sharedMends.delete(project);
+  };
+}
+
+export function mendAgainNextStart(projectPath: string): void {
+  const shared = sharedMends.get(resolve(projectPath));
+  if (shared !== undefined) {
+    shared.current = false;
+  }
+}
+
 export function mendBeforeStart(args: readonly string[], cwd: string | URL | undefined): void {
   const project = projectStarted(args, cwd);
   if (project === null) {
     return;
   }
+  const shared = sharedMends.get(resolve(project));
+  if (shared?.current === true) {
+    return;
+  }
+  mendNow(project);
+  if (shared !== undefined) {
+    shared.current = true;
+  }
+}
+
+function mendNow(project: string): void {
   const where = join(project, CACHE);
   try {
     const { moved, dropped, added } = mendUidCache(project);

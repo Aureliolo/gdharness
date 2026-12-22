@@ -35,6 +35,7 @@ import { readRunRecord } from '../../src/run-record.js';
 import { spawnSyncHidden } from '../../src/spawn.js';
 import { diedAsItStarted, linesAsPrinted } from '../../src/start-race.js';
 import { judgeEngine } from '../../src/suite-judge.js';
+import { encodedUidCache, mendBeforeStart, shareMends } from '../../src/uid-cache.js';
 import { prepareWholeExits } from '../../src/whole-exit.js';
 import { crashingEngine, ENGINE_BANNER_LINE } from '../support/crashing-engine.js';
 import { greeting } from '../support/greeting.js';
@@ -1430,5 +1431,43 @@ export async function testATestRunThatDiesAfterItsBannerIsStartedAgain(): Promis
     );
   } finally {
     sweep(project, slots, checkouts);
+  }
+}
+
+export async function testAnEnginesEndLetsTheNextStartMendAgain(): Promise<void> {
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-mend-after-'));
+  const release = shareMends(project);
+  try {
+    writeTree(project, { 'project.godot': 'config_version=5\n', '.godot/keep': '', 'engine/user/keep': '' });
+    const cache = join(project, '.godot', 'uid_cache.bin');
+    const stale = encodedUidCache([[2n, 'res://gone.gd']]);
+    const lock = join(project, '0.held');
+    writeFileSync(lock, '');
+    const afterAStart = (): Buffer => {
+      writeFileSync(cache, stale);
+      mendBeforeStart(['--path', project], undefined);
+      return readFileSync(cache);
+    };
+    assert.deepEqual(afterAStart(), encodedUidCache([]));
+    assert.deepEqual(afterAStart(), stale, 'no engine has ended, so the mend stands');
+    const end = await watchedEngine(
+      {
+        godotPath: process.execPath,
+        projectPath: project,
+        deadlineSeconds: 60,
+        running: new Set(),
+        cores: null,
+      },
+      lock,
+      ['-e', 'console.log("ran")'],
+      join(project, 'engine'),
+      join(project, 'engine', 'engine.log'),
+      30,
+    );
+    assert.equal(end.code, 0, JSON.stringify(end));
+    assert.deepEqual(afterAStart(), encodedUidCache([]), 'an engine ended, so the next start mends');
+  } finally {
+    release();
+    sweep(project);
   }
 }

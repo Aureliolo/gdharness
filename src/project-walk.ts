@@ -1,6 +1,6 @@
 import { type Dirent, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileNoCaseCompare } from './file-order.js';
+import { sortedByFileName } from './file-order.js';
 import { bytesOf, entriesOf, statOf } from './listed-reads.js';
 import { isGodotProject, realAsFarAsItExists, relativeWithin } from './paths.js';
 
@@ -146,7 +146,7 @@ function isOutside(plan: Plan, real: string): boolean {
 function sortedEntries(plan: Plan, here: Here, atRoot: boolean): { subs: Sub[]; files: RawFile[] } {
   const subs: Sub[] = [];
   const files: RawFile[] = [];
-  const entries = entriesOf(here.path).toSorted((a, b) => fileNoCaseCompare(a.name, b.name));
+  const entries = sortedByFileName(entriesOf(here.path), (entry) => entry.name);
   for (const entry of entries) {
     const taken = takeIn(plan, here, entry, atRoot);
     if (taken === null) {

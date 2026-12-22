@@ -1859,10 +1859,14 @@ export function testAKeptCompileCheckOfAnUnchangedProjectParsesNoFile(): void {
     writeFileSync(file, JSON.stringify(keptCompileOf(rewritten)));
     assert.equal(check().kept, true, 'kept again once recorded');
     const narrow = [suite('res://tests/a_test.gd')];
+    const fewer = new SuiteInputs(scripts, ['1']);
+    assert.equal(compileIsKept(file, fewer, project, narrow), true, 'a check of more suites covers fewer');
+    assert.deepEqual(fewer.counts.parsed, [], 'and no file is parsed to say so');
     const record = compiledPrint(new SuiteInputs(scripts, ['1']), project, narrow);
     assert.ok(!record.read.includes(EVERY_FILE), 'a closure of named files');
     writeFileSync(file, JSON.stringify(keptCompileOf(record)));
     assert.equal(compileIsKept(file, new SuiteInputs(scripts, ['1']), project, narrow), true);
+    assert.equal(check().kept, false, 'a check of fewer suites does not cover more');
     writeFileSync(join(project, 'extra.gd'), 'class_name Extra\nextends RefCounted\n');
     writeFileSync(
       join(project, '.godot', 'global_script_class_cache.cfg'),

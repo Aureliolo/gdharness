@@ -323,12 +323,15 @@ function collectStale(
 ): void {
   for (const folder of walkProject(projectPath).folders) {
     const resDirectory = folder.folder === '' ? 'res://' : `res://${folder.folder}/`;
+    const listing = new Set(folder.files.map((file) => file.name.toLowerCase()));
     for (const file of folder.files) {
       if (file.twin || file.name.endsWith('.import')) {
         continue;
       }
       const resPath = `${resDirectory}${file.name}`;
-      const reason = staleReasonOfFile(projectPath, folder.path, file.name, resPath, importedFrom);
+      const reason = mayHaveSidecar(file.name, listing)
+        ? staleReasonOfFile(projectPath, folder.path, file.name, resPath, importedFrom)
+        : withoutSidecar(file.name);
       if (reason !== null) {
         stale.push({ path: resPath, reason });
       }
@@ -355,6 +358,16 @@ function staleReasonOfFile(
     }
     return behind(projectPath, resPath, sidecarFile, sidecar, importedFrom);
   }
+  return withoutSidecar(name);
+}
+
+const PLAIN_NAME = /^[ -~]*$/;
+
+function mayHaveSidecar(name: string, listing: ReadonlySet<string>): boolean {
+  return !PLAIN_NAME.test(name) || listing.has(`${name}.import`.toLowerCase());
+}
+
+function withoutSidecar(name: string): string | null {
   const extension = name.slice(name.lastIndexOf('.') + 1).toLowerCase();
   return IMPORTABLE.has(extension) ? 'it has not been imported' : null;
 }
