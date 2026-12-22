@@ -110,7 +110,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      actions: read
+      actions: read # Reads whether the parent commit's own run passed.
     outputs:
       engine: ${{ steps.scope.outputs.engine }}
       macos: ${{ steps.scope.outputs.macos }}
