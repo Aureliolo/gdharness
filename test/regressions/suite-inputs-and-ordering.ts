@@ -348,6 +348,22 @@ export function testAReadsCallersAreThoseThatCanReachIt(): void {
       'callable_named.gd': `extends Node\n${func('func cn_read(path: String) -> String:', reads)}${func('func every() -> Callable:', 'cn_read("res://levels/one.txt")', 'return Callable(self, "cn_read")')}`,
       'varargs.gd': `extends Node\n${func('func v_read(path: String, ...rest: Array) -> String:', reads)}${func('func every() -> void:', 'v_read("res://levels/one.txt", 1, 2, 3)')}`,
       'varargs_one.gd': `extends Node\n${func('func w_read(path: String, ...rest: Array) -> String:', reads)}${func('func any(name: String) -> void:', 'w_read("res://levels/one.txt", 1)', 'w_read(name)')}`,
+      'cast.gd': `class_name Cast\nextends RefCounted\n${func('func thrown(path: String) -> String:', reads)}${func('func every() -> void:', 'thrown("res://levels/one.txt")')}`,
+      'dice.gd':
+        'class_name Dice\nextends Node\n\nsignal thrown\n' +
+        func('func through_local() -> void:', 'var node: Dice = null', 'node.thrown.emit()') +
+        func('func through_parameter(node: Dice) -> void:', 'node.thrown.emit()') +
+        func('func elsewhere() -> void:', 'for node: Node in []:', '\tnode.queue_free()'),
+      'hook.gd': `class_name Hook\nextends RefCounted\n${func('func hooked(path: String) -> String:', reads)}${func('func every() -> void:', 'hooked("res://levels/one.txt")')}`,
+      'hook_caller.gd':
+        'extends Node\n' +
+        func('func outer(node: Dice) -> void:', 'node.queue_free()') +
+        '\n\nclass Inside:\n\tfunc any(node, name: String) -> void:\n\t\tnode.hooked(name)\n',
+      'barb.gd': `class_name Barb\nextends RefCounted\n${func('func barbed(path: String) -> String:', reads)}${func('func every() -> void:', 'barbed("res://levels/one.txt")')}`,
+      'barb_caller.gd':
+        'extends Node\n' +
+        func('func outer() -> void:', 'var node: Dice = null', 'node.queue_free()') +
+        '\n\nclass Inside:\n\tfunc any(name: String) -> void:\n\t\tnode.barbed(name)\n\n\tvar node = null\n',
       'loose.gd': `extends Node\n${func('func any(name: String) -> String:', 'return FileAccess.get_file_as_string(name)')}`,
       'by_uid.gd': 'extends Node\nconst SCENE = preload("uid://b1234")\n',
       'tests/f_test.gd': `extends GdUnitTestSuite\n\nconst UID = preload("res://by_uid.gd")\n${func('func test_f() -> void:', 'Page.new()')}`,
@@ -364,7 +380,14 @@ export function testAReadsCallersAreThoseThatCanReachIt(): void {
       !inputs.inputsOf(['res://varargs.gd']).includes(EVERY_FILE),
       'a function taking any number of arguments after its own is reached by a call passing more',
     );
+    const cast = inputs.inputsOf(['res://cast.gd']);
+    assert.ok(
+      !cast.includes(EVERY_FILE) && cast.includes('res://levels/one.txt'),
+      `another script's signal of the same name is no call, whatever other functions there call the same: ${JSON.stringify(cast)}`,
+    );
     for (const [script, how] of [
+      ['res://hook.gd', "through an inner class's own parameter"],
+      ['res://barb.gd', "through an inner class's own variable"],
       ['res://note.gd', 'through its class'],
       ['res://leaf.gd', 'bare from a script extending it'],
       ['res://page.gd', 'through a variable typed as its class'],
@@ -1859,10 +1882,14 @@ export function testAKeptCompileCheckOfAnUnchangedProjectParsesNoFile(): void {
     writeFileSync(file, JSON.stringify(keptCompileOf(rewritten)));
     assert.equal(check().kept, true, 'kept again once recorded');
     const narrow = [suite('res://tests/a_test.gd')];
+    const fewer = new SuiteInputs(scripts, ['1']);
+    assert.equal(compileIsKept(file, fewer, project, narrow), true, 'a check of more suites covers fewer');
+    assert.deepEqual(fewer.counts.parsed, [], 'and no file is parsed to say so');
     const record = compiledPrint(new SuiteInputs(scripts, ['1']), project, narrow);
     assert.ok(!record.read.includes(EVERY_FILE), 'a closure of named files');
     writeFileSync(file, JSON.stringify(keptCompileOf(record)));
     assert.equal(compileIsKept(file, new SuiteInputs(scripts, ['1']), project, narrow), true);
+    assert.equal(check().kept, false, 'a check of fewer suites does not cover more');
     writeFileSync(join(project, 'extra.gd'), 'class_name Extra\nextends RefCounted\n');
     writeFileSync(
       join(project, '.godot', 'global_script_class_cache.cfg'),

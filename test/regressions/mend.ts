@@ -18,10 +18,12 @@ import { spawnSyncHidden } from '../../src/spawn.js';
 import type { UidEntry } from '../../src/uid-cache.js';
 import {
   encodedUidCache,
+  mendAgainNextStart,
   mendBeforeStart,
   mendClassList,
   mendUidCache,
   programArgumentsOf,
+  shareMends,
   uidCacheEntries,
 } from '../../src/uid-cache.js';
 import { get } from '../support/json.js';
@@ -32,6 +34,7 @@ import { resolveGodotPath } from '../support/regression/scene-projects.js';
 import { writeTree } from '../support/regression/scene-trees.js';
 import { withStdioServer } from '../support/regression/stdio-server.js';
 import { commandTestProject } from '../support/regression/test-command-projects.js';
+import { delay } from '../support/regression/waiting.js';
 import { sweep } from '../support/sweep.js';
 
 export function testAUidCacheNamingAFileGoneIsMended(): void {
@@ -761,6 +764,64 @@ export async function testAMovedAutoloadBootsFromWhereItIs(): Promise<void> {
       },
       { GODOT_PATH: godotPath },
     );
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+}
+
+export function testEnginesStartedTogetherShareOneMend(): void {
+  const project = mkdtempSync(join(tmpdir(), 'gdharness-uid-shared-'));
+  try {
+    writeTree(project, {
+      'project.godot': 'config_version=5\n',
+      'kept.gd': 'extends Node\n',
+      '.godot/keep': '',
+    });
+    const cache = join(project, '.godot', 'uid_cache.bin');
+    const stale = encodedUidCache([
+      [1n, 'res://kept.gd'],
+      [2n, 'res://gone.gd'],
+    ]);
+    const mended = encodedUidCache([[1n, 'res://kept.gd']]);
+    const afterAStart = (): Buffer => {
+      writeFileSync(cache, stale);
+      mendBeforeStart(['--headless', '--path', project], undefined);
+      return readFileSync(cache);
+    };
+    const release = shareMends(project);
+    assert.deepEqual(afterAStart(), mended, 'the first engine of a run mends');
+    assert.deepEqual(afterAStart(), stale, 'one started beside it uses that mend');
+    mendAgainNextStart(project);
+    assert.deepEqual(afterAStart(), mended, 'one started after an engine ended mends again');
+    release();
+    assert.deepEqual(afterAStart(), mended, 'the run over, each start mends');
+    assert.deepEqual(afterAStart(), mended);
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+}
+
+export async function testAUidReadEarlierIsReadAgainOnceItsFileChanges(): Promise<void> {
+  const project = mkdtempSync(join(tmpdir(), 'gdharness-uid-reread-'));
+  try {
+    writeTree(project, {
+      'project.godot': 'config_version=5\n',
+      'one.gd': 'extends Node\n',
+      'one.gd.uid': 'uid://b\n',
+      '.godot/uid_cache.bin': '',
+    });
+    const cache = join(project, '.godot', 'uid_cache.bin');
+    const added = (): readonly UidEntry[] => {
+      writeFileSync(cache, encodedUidCache([]));
+      return mendUidCache(project).added;
+    };
+    await delay(2_100);
+    assert.deepEqual(added(), [[1n, 'res://one.gd']]);
+    assert.deepEqual(added(), [[1n, 'res://one.gd']], 'an unchanged file declares the same');
+    writeFileSync(join(project, 'one.gd.uid'), 'uid://c\n');
+    assert.deepEqual(added(), [[2n, 'res://one.gd']], 'a changed file declares what it holds now');
+    rmSync(join(project, 'one.gd'));
+    assert.deepEqual(added(), [], 'a sidecar left by a file gone declares nothing');
   } finally {
     rmSync(project, { recursive: true, force: true });
   }

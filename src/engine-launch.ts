@@ -44,6 +44,7 @@ import { priorityOf } from './priority.js';
 import { type ChildProcess, runHidden, spawnHidden } from './spawn.js';
 import { diedAsItStarted, linesAsPrinted } from './start-race.js';
 import { type EngineEnd, type EnginePeak, type RunPrinted, readRun, SuiteCuts } from './suite-judge.js';
+import { mendAgainNextStart } from './uid-cache.js';
 
 export const MOST_ENGINES = 4;
 export const SILENCE_FLOOR_SECONDS = 300;
@@ -275,7 +276,9 @@ export async function watchedEngine(
           silenceIn,
           shares,
           suiteFinished,
-        ),
+        ).finally(() => {
+          mendAgainNextStart(launch.projectPath);
+        }),
       undefined,
       (end) =>
         end.ended === null && end.signal === null && diedAsItStarted(end.code, linesAsPrinted(readLog(log))),

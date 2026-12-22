@@ -1568,3 +1568,49 @@ export async function testAProcessAsksItsOwnStartOnceAndKeepsItsOwnLock(): Promi
     rmSync(scratch, { recursive: true, force: true });
   }
 }
+
+export async function testAnEnginesHashIsKeptUntilTheEngineChanges(): Promise<void> {
+  const scratch = mkdtempSync(join(tmpdir(), 'gdharness-engine-hash-'));
+  try {
+    const home = join(scratch, 'home');
+    const project = join(scratch, 'game');
+    const godot = join(scratch, 'godot.exe');
+    const builds = join(home, 'engine-builds.json');
+    mkdirSync(project);
+    mkdirSync(home);
+    writeFileSync(godot, 'engine');
+    const stateOf = (): string => {
+      const { size, mtimeMs, ctimeMs } = statSync(godot);
+      return [resolve(godot), size, mtimeMs, ctimeMs].join('|');
+    };
+    const hashOf = (bytes: string): string =>
+      `${String(bytes.length)}|${createHash('sha256').update(bytes).digest('hex')}`;
+    const engineRecorded = async (name: string): Promise<string> => {
+      const user = join(scratch, name);
+      const shaders = join(user, 'Godot', 'app_userdata', 'Game', 'shader_cache');
+      mkdirSync(shaders, { recursive: true });
+      writeFileSync(join(shaders, 'pipelines.cache'), name);
+      await keepPipelineCache(user, project, godot, home);
+      const folder = readdirSync(join(home, 'pipeline-caches')).find((entry) => !entry.includes('.')) ?? '';
+      const record: unknown = JSON.parse(
+        readFileSync(join(home, 'pipeline-caches', folder, 'kept.json'), 'utf8'),
+      );
+      return String(get(record, 'engine'));
+    };
+    writeFileSync(builds, JSON.stringify({ [stateOf()]: 'kept earlier' }));
+    assert.equal(await engineRecorded('first'), 'kept earlier', 'the hash an earlier process kept is used');
+    writeFileSync(godot, 'a newer engine');
+    assert.equal(await engineRecorded('second'), hashOf('a newer engine'), 'a changed engine is hashed');
+    const kept: unknown = JSON.parse(readFileSync(builds, 'utf8'));
+    assert.equal(get(kept, stateOf()), hashOf('a newer engine'), 'and its hash is kept');
+    writeFileSync(builds, 'not json');
+    writeFileSync(godot, 'the newest engine of all');
+    assert.equal(
+      await engineRecorded('third'),
+      hashOf('the newest engine of all'),
+      'a broken file is no answer',
+    );
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}

@@ -127,11 +127,13 @@ const EXPORTED = new RegExp(
   'gu',
 );
 
+const TYPED_COLLECTION = /(?:Array|Dictionary)\s*\[/;
+
 export function selfTypedExports(sources: Iterable<readonly [string, string]>): SelfTypedExport[] {
   const found: SelfTypedExport[] = [];
   for (const [script, source] of sources) {
     const className = declaredClassOf(source);
-    if (className === null) {
+    if (className === null || !source.includes('@export') || !TYPED_COLLECTION.test(source)) {
       continue;
     }
     for (const match of codeOf(source).matchAll(EXPORTED)) {

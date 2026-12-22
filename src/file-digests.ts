@@ -92,8 +92,11 @@ export class FileDigests {
     this.fresh = true;
   }
 
-  save(): void {
+  forgetGlance(): void {
     this.glanced.clear();
+  }
+
+  save(): void {
     if (!this.fresh || !existsSync(join(this.projectPath, '.godot'))) {
       return;
     }

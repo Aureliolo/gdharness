@@ -119,6 +119,7 @@ import {
   writeJsonAsync,
   writeStart,
 } from './suite-plan.js';
+import { shareMends } from './uid-cache.js';
 import { getLocalVersion } from './version.js';
 
 export type RunOrder = 'reversed' | 'named' | number;
@@ -685,6 +686,7 @@ export async function runTestCommand(options: TestOptions, godotPath: string): P
   const found = uptimeMs();
   const { launch, interrupted } = openedRun(options, godotPath, scripts, state, startedAt);
   const opened = uptimeMs();
+  const mendEach = shareMends(options.projectPath);
   try {
     return await runStages({
       marks: { began, found, opened },
@@ -703,6 +705,7 @@ export async function runTestCommand(options: TestOptions, godotPath: string): P
       launch,
     });
   } finally {
+    mendEach();
     process.off('SIGINT', interrupted);
     process.off('SIGTERM', interrupted);
   }
@@ -928,7 +931,7 @@ async function importedFirst(
   context: RunContext,
 ): Promise<{ readonly exit: number | null; readonly imported: boolean }> {
   const { options, launch, startedAt, lastRunFile } = context;
-  const needed = options.importFirst ? null : importNeeded(options.projectPath);
+  const needed = options.importFirst ? null : importNeeded(options.projectPath, context.scripts.sources);
   if (needed !== null) {
     console.log(needed);
   }
@@ -1614,14 +1617,14 @@ export function compileIsKept(
     return false;
   }
   const roots = compileRoots(projectPath, suites);
-  if (
-    roots.length === record.roots.length &&
-    roots.every((root, at) => root === record.roots[at]) &&
-    judged.printOf(record.inputs) === record.print
-  ) {
-    return true;
+  if (judged.printOf(record.inputs) !== record.print) {
+    return false;
   }
-  return compiledPrint(judged, projectPath, suites).print === record.print;
+  const compiled = new Set(record.roots);
+  return (
+    roots.every((root) => compiled.has(root)) ||
+    compiledPrint(judged, projectPath, suites).print === record.print
+  );
 }
 
 export function keptCompileOf(after: { roots: string[]; read: string[]; print: string }): KeptCompile {
@@ -1659,7 +1662,13 @@ async function compiledUnlessKept(
   if (kept === null) {
     return await check();
   }
-  if (compileIsKept(kept.file, kept.judged, launch.projectPath, suites)) {
+  let unchanged: boolean;
+  try {
+    unchanged = compileIsKept(kept.file, kept.judged, launch.projectPath, suites);
+  } finally {
+    kept.digests.forgetGlance();
+  }
+  if (unchanged) {
     console.log(
       'Every script compiled together on these same files when last checked, so it is not compiled again.',
     );
@@ -1721,7 +1730,7 @@ export function importFault(printed: RunPrinted): string | null {
   return `it printed ${counted}, the first ${first.warning ? 'warning' : 'error'} ${JSON.stringify(first.text)}`;
 }
 
-export function importNeeded(projectPath: string): string | null {
+export function importNeeded(projectPath: string, sources?: ReadonlyMap<string, string>): string | null {
   const cached = cachedClasses(projectPath);
   if (cached === null) {
     return 'The project has never been imported, so it is imported first.';
@@ -1730,7 +1739,7 @@ export function importNeeded(projectPath: string): string | null {
   if (unlisted.length > 0) {
     return `No import has listed the project's extensions, ${named(unlisted)}, so the engine would load none of them, and the project is imported first.`;
   }
-  const uncached = staleAgainst(cached, projectPath).toSorted();
+  const uncached = staleAgainst(cached, projectPath, sources).toSorted();
   if (uncached.length > 0) {
     return `The class cache does not list ${named(uncached)} where the scripts declare ${uncached.length === 1 ? 'it' : 'them'}, so the project is imported first.`;
   }

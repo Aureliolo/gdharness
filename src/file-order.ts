@@ -1,6 +1,21 @@
 export function fileNoCaseCompare(a: string, b: string): number {
+  return ordered(pointsOf(a), pointsOf(b));
+}
+
+export function sortedByFileName<T>(items: readonly T[], nameOf: (item: T) => string): T[] {
+  return items
+    .map((item) => ({ item, points: pointsOf(nameOf(item)) }))
+    .toSorted((a, b) => ordered(a.points, b.points))
+    .map(({ item }) => item);
+}
+
+function ordered(a: readonly number[], b: readonly number[]): number {
   const names = new Names(a, b);
   return names.underscores() ?? names.dots() ?? names.rest();
+}
+
+function pointsOf(name: string): number[] {
+  return Array.from(name, (character) => character.codePointAt(0) ?? END);
 }
 
 const END = 0;
@@ -14,19 +29,22 @@ function isDigit(point: number): boolean {
 }
 
 function upper(point: number): number {
+  if (point < 0x80) {
+    return point >= 0x61 && point <= 0x7a ? point - 0x20 : point;
+  }
   const capital = Array.from(String.fromCodePoint(point).toUpperCase());
   return capital.length === 1 ? (capital[0]?.codePointAt(0) ?? point) : point;
 }
 
 class Names {
-  private readonly left: number[];
-  private readonly right: number[];
+  private readonly left: readonly number[];
+  private readonly right: readonly number[];
   private i = 0;
   private j = 0;
 
-  constructor(a: string, b: string) {
-    this.left = Array.from(a, (character) => character.codePointAt(0) ?? END);
-    this.right = Array.from(b, (character) => character.codePointAt(0) ?? END);
+  constructor(left: readonly number[], right: readonly number[]) {
+    this.left = left;
+    this.right = right;
   }
 
   private get l(): number {

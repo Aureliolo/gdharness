@@ -500,8 +500,7 @@ export class SuiteInputs {
   }
 
   private parameterOf(text: string, at: number, name: string): string | undefined {
-    const heads = [...text.slice(0, at).matchAll(/^(?:static[ \t]+)?func\b[ \t]*\w*[ \t]*\(/gm)];
-    const head = heads.at(-1);
+    const head = [...text.slice(0, at).matchAll(FUNCTION_DECLARED)].at(-1);
     if (head === undefined) {
       return undefined;
     }
@@ -765,7 +764,7 @@ export class SuiteInputs {
     for (const found of code.matchAll(used)) {
       if (
         DECLARING.test(code.slice(Math.max(0, found.index - 40), found.index)) ||
-        !this.mayBeOnLine(receiverBefore(code, found.index), caller, line)
+        !this.mayBeOnLine(receiverBefore(code, found.index), caller, line, found.index)
       ) {
         continue;
       }
@@ -801,11 +800,16 @@ export class SuiteInputs {
       : this.heldPaths(declared.fallback.trim(), declared.path, declared.at, 0);
   }
 
-  private mayBeOnLine(receiver: string | null, caller: string, line: ReadonlySet<string>): boolean {
+  private mayBeOnLine(
+    receiver: string | null,
+    caller: string,
+    line: ReadonlySet<string>,
+    at: number,
+  ): boolean {
     if (receiver === null || receiver === 'self' || receiver === 'super') {
       return line.has(caller);
     }
-    return this.targetsOf(receiver, caller).some((target) => target === null || line.has(target));
+    return this.targetsOf(receiver, caller, at).some((target) => target === null || line.has(target));
   }
 
   private targetsOf(receiver: string, caller: string, at?: number): (string | null)[] {
@@ -849,7 +853,7 @@ export class SuiteInputs {
   private declaringText(receiver: string, caller: string, at?: number): string {
     const text = this.textOf(caller);
     const before = text.slice(0, at);
-    const head = [...before.matchAll(/^(?:static[ \t]+)?func\b/gm)].at(-1);
+    const head = [...before.matchAll(FUNCTION_DECLARED)].at(-1);
     const within = at === undefined || head === undefined ? '' : before.slice(head.index);
     return new RegExp(`\\b(?:var|for)[ \\t]+${receiver}\\b`).test(within) ? within : text;
   }
