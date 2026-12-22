@@ -121,6 +121,7 @@ export class SuiteInputs {
   private readonly lines = new Map<string, ReadonlySet<string>>();
   private readonly unfollowed = new Map<string, Unfollowed>();
   readonly counts = { parsed: [] as string[], walks: 0 };
+  private readonly widened = new Map<string, string>();
   private autoloadPaths: ReadonlyMap<string, string> | null = null;
   private scenes: readonly string[] | null = null;
   private lowered: ReadonlyMap<string, string> | null = null;
@@ -146,7 +147,12 @@ export class SuiteInputs {
   }
 
   inputsOfSuite(suite: string, reached: SuiteReached, suites: ReadonlySet<string>): string[] {
-    const inputs = this.reach([suite, ...reached.autoloads, ...reached.during], true);
+    const widened = (script: string): void => {
+      if (this.unfollowed.has(script)) {
+        this.widened.set(suite, script);
+      }
+    };
+    const inputs = this.reach([suite, ...reached.autoloads, ...reached.during], true, widened);
     for (let under: string[] = []; !inputs.has(EVERY_FILE); ) {
       const held = [...inputs]
         .filter((path) => path.startsWith(CACHE_HELD))
@@ -158,7 +164,7 @@ export class SuiteInputs {
         break;
       }
       under = next;
-      for (const path of this.reach(under, true)) {
+      for (const path of this.reach(under, true, widened)) {
         inputs.add(path);
       }
     }
@@ -169,7 +175,11 @@ export class SuiteInputs {
     return listed(this.reach(reached, true));
   }
 
-  private reach(reached: readonly string[], stopAtEveryFile = false): Set<string> {
+  private reach(
+    reached: readonly string[],
+    stopAtEveryFile = false,
+    widened?: (script: string) => void,
+  ): Set<string> {
     const inputs = new Set<string>();
     const pending = [...reached, ...this.everywhere]
       .map(inputPath)
@@ -186,6 +196,9 @@ export class SuiteInputs {
         continue;
       }
       const links = this.read(path).links?.() ?? NO_LINKS;
+      if (links.also.includes(EVERY_FILE)) {
+        widened?.(path);
+      }
       pending.push(...links.follows, ...links.also);
     }
     return inputs;
@@ -201,6 +214,21 @@ export class SuiteInputs {
         }
       }
     }
+    return this.worstFirst(reached);
+  }
+
+  widenedReads(suites: ReadonlySet<string>): WholeTreeRead[] {
+    const reached = new Map<string, number>();
+    for (const suite of suites) {
+      const path = this.widened.get(suite);
+      if (path !== undefined) {
+        reached.set(path, (reached.get(path) ?? 0) + 1);
+      }
+    }
+    return this.worstFirst(reached);
+  }
+
+  private worstFirst(reached: ReadonlyMap<string, number>): WholeTreeRead[] {
     return [...reached]
       .map(([path, count]) => ({
         path,

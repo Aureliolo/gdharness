@@ -79,6 +79,7 @@ fails is left out, and a run with none prints no line.
   reuse check.
 - `--whole-tree`: run nothing, and print each script that makes suites depend on every file, as
   `path:line: argument`. Each line says how many suites reach it from their code and the autoloads.
+  A `--changed-only` run also follows what each suite reached as it ran.
 - `--times FILE`: deal the suites by the times in `FILE` and record what they took into it, in
   place of `.godot/gdharness/suite-times.json`. A missing file deals as no times would.
 
@@ -675,6 +676,11 @@ even when every suite is left out.
 That engine is left out too when nothing changed since the scripts last compiled together cleanly.
 That means the suites and every class the cache lists, with all they reach, the same to the byte. A
 run with nothing to run then takes no engine slot and waits for none.
+
+When such a run records a pass for a suite that depends on every file, it names the read that did
+it, as `--whole-tree` does: the script, the line, the argument and how many of the suites recorded
+in this run it reached. At most five reads are named, the one behind most suites first. The result
+file holds the same lines as `wholeTreeReads`.
 
 ### Recording a pass
 

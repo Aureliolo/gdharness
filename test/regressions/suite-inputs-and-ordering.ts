@@ -41,8 +41,10 @@ import {
   compileIsKept,
   keptCompileOf,
   reachedAlsoSaid,
+  recordShare,
   testOptionsOf,
   wholeTreeSaid,
+  widenedSaid,
 } from '../../src/suite-run.js';
 import { asArray, asObject } from '../support/json.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
@@ -1917,6 +1919,86 @@ export function testTheKeptCompileCheckStopsAtTheWholeTreeAndWalksItOnce(): void
   } finally {
     sweep(project);
   }
+}
+
+export function testARunNamesTheReadsThatKeptASuiteOnEveryFile(): void {
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-widened-'));
+  const reader =
+    'extends Node\n\n\nfunc read(path: String) -> void:\n\tFileAccess.get_file_as_string(path)\n';
+  const suite = 'extends GdUnitTestSuite\n\n\nfunc test_one() -> void:\n\tpass\n';
+  const names = ['a', 'b', 'c'].map((name) => `res://tests/${name}_test.gd`);
+  const handed: DeclaredSuite[] = names.map((path) => ({
+    path,
+    cases: ['test_one'],
+    windowed: false,
+    headless: true,
+    together: false,
+    accessible: false,
+  }));
+  try {
+    writeTree(project, {
+      'project.godot': 'config_version=5\n',
+      'reader.gd': reader,
+      'tests/a_test.gd': suite,
+      'tests/b_test.gd': suite,
+      'tests/c_test.gd': suite,
+    });
+    for (let at = 0; at < 6; at += 1) {
+      writeTree(project, { [`more_${String(at)}.gd`]: reader });
+    }
+    const said = (during: readonly (readonly string[])[], passing: readonly string[] = names): string[] => {
+      const reached = join(project, '.godot', 'reached.jsonl');
+      writeTree(project, {
+        '.godot/reached.jsonl': during
+          .map((paths, at) => {
+            const path = names[at];
+            return `${JSON.stringify({ began: path, resident: [] })}\n${JSON.stringify({ suite: path, reached: paths })}\n`;
+          })
+          .join(''),
+      });
+      const inputs = new SuiteInputs(new ProjectScripts(project), ['1']);
+      const kept = new Set<string>();
+      const plan = { suites: handed.slice(0, during.length) };
+      recordShare(
+        join(project, '.godot', 'passed.json'),
+        project,
+        { plan, printed: { suites: new Map() }, reached, passing },
+        inputs,
+        Date.now() + 60_000,
+        new Map(handed.map((one) => [one.path, one.cases])),
+        new Set(names),
+        new Set(names),
+        kept,
+      );
+      return widenedSaid(inputs, kept, true);
+    };
+    const read = (script: string, count: number, of: number): string =>
+      `res://${script}:5: path could be any path, reached by ${String(count)} of ${String(of)} suite${of === 1 ? '' : 's'}.`;
+
+    assert.deepEqual(said([['res://reader.gd']]), [read('reader.gd', 1, 1)], 'a read reached at run time');
+    assert.deepEqual(
+      said([['res://more_0.gd'], ['res://reader.gd'], ['res://reader.gd']]),
+      [read('reader.gd', 2, 3), read('more_0.gd', 1, 3)],
+      'one line for each read, the one behind most suites first',
+    );
+    assert.deepEqual(said([[], [], []]), [], 'no suite on every file says nothing');
+    assert.deepEqual(said([['res://reader.gd']], []), [], 'a failed suite keeps no pass to speak of');
+  } finally {
+    sweep(project);
+  }
+}
+
+export function testARunNamesAtMostFiveReadsThatKeptSuitesOnEveryFile(): void {
+  const reads = Array.from({ length: 7 }, (_, at) => ({
+    path: `res://r${String(at)}.gd`,
+    suites: 1,
+    line: 2,
+    argument: 'path',
+  }));
+  const inputs = { widenedReads: () => reads };
+  const said = widenedSaid(inputs, new Set(['res://tests/a_test.gd']), true);
+  assert.equal(said.length, 6);
+  assert.equal(said.at(-1), 'and 2 more.');
 }
 
 export function testAnswersOfInputsAreThoseOfAFullWalk(): void {
