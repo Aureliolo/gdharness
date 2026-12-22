@@ -337,9 +337,10 @@ a file declares them.
 have open. `gdharness_runtime` lives inside the running game. The spawned engine opens nothing and
 exits when the call is answered.
 
-The agent's side is MCP over stdio in the 2026-07-28 revision. It opens with `server/discover` and
-carries an envelope on every request. A client opening with the 2025 `initialize` gets the
-unsupported-protocol-version error naming 2026-07-28.
+The agent's side is MCP over stdio. The client's first message decides the revision. One opening with
+`server/discover` is served 2026-07-28, with an envelope on every request. One opening with
+`initialize`, as Cursor and Codex do, is served the 2025 revision it asks for. The tools, resources
+and prompts are the same in both.
 
 ### What the server offers beside the tools
 

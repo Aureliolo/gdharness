@@ -112,7 +112,7 @@ async function main(): Promise<void> {
 
     await server.stop();
     await servesTheSdksClient(tools.length);
-    await refusesThe2025Opening();
+    await servesTheOlderHandshake(tools.length);
     console.log(`ci smoke passed with ${tools.length} tools on ${host}:${port}`);
   } catch (error) {
     await server.stop();
@@ -136,47 +136,48 @@ function serverTransport(): { transport: StdioClientTransport; runtimeDir: strin
 
 async function servesTheSdksClient(toolCount: number): Promise<void> {
   const revision = badgedRevision();
-  const { transport, runtimeDir } = serverTransport();
   const client = new Client(
     { name: 'ci-smoke-modern', version: '1.0.0' },
     { versionNegotiation: { mode: { pin: revision } } },
   );
+  await answersAsASession(client, 'modern', revision, toolCount);
+}
+
+async function servesTheOlderHandshake(toolCount: number): Promise<void> {
+  for (const revision of ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']) {
+    const client = new Client(
+      { name: 'ci-smoke-2025', version: '1.0.0' },
+      { versionNegotiation: { mode: 'legacy' }, supportedProtocolVersions: [revision] },
+    );
+    await answersAsASession(client, 'legacy', revision, toolCount);
+  }
+}
+
+async function answersAsASession(
+  client: Client,
+  era: 'legacy' | 'modern',
+  revision: string,
+  toolCount: number,
+): Promise<void> {
+  const { transport, runtimeDir } = serverTransport();
   try {
     await client.connect(transport);
-    assert.equal(client.getProtocolEra(), 'modern', 'the connection is in the 2026 era');
+    assert.equal(client.getProtocolEra(), era, `${revision} is served in the ${era} era`);
     assert.equal(client.getNegotiatedProtocolVersion(), revision, `at ${revision}`);
     const identity = client.getServerVersion();
     assert.equal(identity?.name, 'gdharness', 'the server names itself');
     assert.equal(identity.version, packageVersion(), 'with the version it was built as');
 
     const { tools } = await client.listTools();
-    assert.equal(tools.length, toolCount, "the SDK's client lists the tools the hand-written frames do");
+    assert.equal(tools.length, toolCount, `${revision} lists the tools the hand-written frames do`);
+    assert.ok((await client.listResources()).resources.length > 0, `${revision} lists the resources`);
+    assert.ok((await client.listPrompts()).prompts.length > 0, `${revision} lists the prompts`);
 
     const status = await client.callTool({ name: 'editor_status', arguments: {} });
     assert.notEqual(status.isError, true, `editor_status answered: ${JSON.stringify(status)}`);
     const first = status.content[0];
     assert.ok(first?.type === 'text', 'with a text block');
     assert.ok(isRecord(JSON.parse(first.text)), 'carrying a JSON report');
-  } finally {
-    await client.close();
-    if (runtimeDir !== null) sweep(runtimeDir);
-  }
-}
-
-async function refusesThe2025Opening(): Promise<void> {
-  const revision = badgedRevision();
-  const { transport, runtimeDir } = serverTransport();
-  const client = new Client(
-    { name: 'ci-smoke-2025', version: '1.0.0' },
-    { versionNegotiation: { mode: { pin: '2025-06-18' } } },
-  );
-  try {
-    const refused = await client.connect(transport).then(
-      () => null,
-      (error: unknown) => (error instanceof Error ? error.message : String(error)),
-    );
-    assert.ok(refused !== null, `a 2025 opening was served, in the ${client.getProtocolEra()} era`);
-    assert.match(refused, new RegExp(revision), `the refusal names ${revision}: ${refused}`);
   } finally {
     await client.close();
     if (runtimeDir !== null) sweep(runtimeDir);

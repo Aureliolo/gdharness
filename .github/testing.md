@@ -29,9 +29,10 @@ names it.
 
 ## Protocol
 
-The server speaks the 2026-07-28 protocol only, as Claude Code does. `ServerProcess` opens with
-`server/discover` and puts the envelope on every request. `test/smoke.ts` checks that a 2025
-`initialize` gets the unsupported-protocol-version error naming 2026-07-28.
+The server speaks the 2026-07-28 protocol and the older ones that open with `initialize`.
+`ServerProcess` opens with `server/discover` and puts the envelope on every request.
+`test/smoke.ts` connects the SDK's client at 2026-07-28 and at each older revision, and calls a tool
+in each.
 
 ## The regressions
 
