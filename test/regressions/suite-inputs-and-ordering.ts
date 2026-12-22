@@ -336,7 +336,7 @@ export function testAReadsCallersAreThoseThatCanReachIt(): void {
         'tracks/0/keys = {\n"times": PackedFloat32Array(0),\n"values": [{\n"args": ["res://anywhere"],\n"method": &"tracked"\n}]\n}\n',
       'walk.gd':
         'extends Node\n' +
-        func('func walk(path: String) -> String:', 'walk(path.path_join("deeper"))', reads) +
+        func('func walk(path: String) -> String:', 'walk(path.get_base_dir())', reads) +
         func('func every() -> void:', 'walk("res://levels")'),
       'stem.gd': `class_name Stem\nextends RefCounted\n${func('func grow(path: String) -> String:', 'return path')}${func('func any(name: String) -> void:', 'grow(name)')}`,
       'branch.gd': `class_name Branch\nextends Stem\n${func('func grow(path: String) -> String:', reads)}${func('func every() -> void:', 'grow("res://levels/one.txt")')}`,
@@ -430,6 +430,118 @@ export function testAReadsCallersAreThoseThatCanReachIt(): void {
     ]);
   } finally {
     sweep(project, clean);
+  }
+}
+
+export function testAFolderWalkedFromAConstantIsTheOnlyFolderRead(): void {
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-walks-'));
+  const walk = (deeper: string, ...first: string[]): string =>
+    'extends Node\n\nconst GAME: String = "res://game"\n\n\nfunc walked(folder: String, _other: String = "") -> void:\n' +
+    first.map((line) => `\t${line}\n`).join('') +
+    '\tvar dir: DirAccess = DirAccess.open(folder)\n' +
+    `\tfor child: String in dir.get_directories():\n\t\twalked(${deeper})\n` +
+    '\tfor file: String in dir.get_files():\n\t\tvar path: String = folder.path_join(file)\n' +
+    '\t\tFileAccess.get_file_as_string(path)\n';
+  const every = (...calls: string[]): string =>
+    `\n\nfunc every(_given: String) -> void:\n${calls.map((call) => `\t${call}\n`).join('')}`;
+  const listing = (
+    added: string,
+    { deeper = '_under("%s%s/" % [where, folder])', call = '_under(GAME)', last = '' } = {},
+  ): string =>
+    'extends Node\n\nconst GAME: String = "res://game/"\n\n\nfunc _under(where: String) -> PackedStringArray:\n' +
+    '\tvar found: PackedStringArray = PackedStringArray()\n' +
+    `\tfor entry: String in DirAccess.get_files_at(where):\n\t\tfound.append(${added})\n` +
+    `\tfor folder: String in DirAccess.get_directories_at(where):\n\t\tfound.append_array(${deeper})\n` +
+    `${last}\treturn found\n\n\nfunc every(_given: String) -> void:\n\tfor path: String in ${call}:\n\t\tFileAccess.get_file_as_string(path)\n`;
+  try {
+    writeTree(project, {
+      'project.godot': 'config_version=5\n',
+      'joined.gd': walk('folder.path_join(child)') + every('walked(GAME)'),
+      'formatted.gd': walk('"%s/%s" % [folder, child]') + every('walked("res://game/")'),
+      'added.gd': walk('folder + "/" + child') + every('walked("res://game/")'),
+      'listed.gd': listing('where + entry'),
+      'named.gd':
+        'extends Node\n\nconst GAME: String = "res://game/"\n\n\nfunc _file_of(what: String) -> String:\n' +
+        '\tif what == "":\n\t\treturn "res://game/one.gd"\n\treturn GAME + what.to_lower() + ".gd"\n' +
+        every('FileAccess.get_file_as_string(_file_of(_given))'),
+      'own.gd': `extends Node\n${every('FileAccess.get_file_as_string(get_script().resource_path)')}`,
+      'own_base.gd': `extends Node\n${every('FileAccess.get_file_as_string(get_script().resource_path)')}`,
+      'own_child.gd': 'extends "res://own_base.gd"\n',
+      'named_any.gd':
+        'extends Node\n\nconst GAME: String = "res://game/"\n\n\nfunc _file_of(what: String) -> String:\n' +
+        '\tif what.begins_with("res://"):\n\t\treturn what\n\treturn GAME + what\n' +
+        every('FileAccess.get_file_as_string(_file_of(_given))'),
+      'named_either.gd':
+        'extends Node\n\nconst GAME: String = "res://game/"\n\n\nfunc _file_of(what: String) -> String:\n' +
+        '\treturn GAME + what if what != "" else OS.get_executable_path()\n' +
+        every('FileAccess.get_file_as_string(_file_of(_given))'),
+      'any_caller.gd': walk('folder.path_join(child)') + every('walked(GAME)', 'walked(_given)'),
+      'climbs.gd': walk('folder.path_join("..")') + every('walked(GAME)'),
+      'elsewhere.gd': walk('_other.path_join(child)') + every('walked(GAME)'),
+      'set_again.gd': walk('folder.path_join(child)', 'folder = _other') + every('walked(GAME)'),
+      'whole.gd': walk('folder.path_join(child)') + every('walked("res://")'),
+      'only_itself.gd': walk('folder.path_join(child)'),
+      'listed_any.gd': listing('entry'),
+      'listed_any_caller.gd': listing('where + entry', { call: '_under(_given)' }),
+      'listed_handed_on.gd': listing('where + entry', { last: '\tset_meta("found", found)\n' }),
+      'listed_other.gd': listing('where + entry', { deeper: 'OS.get_cmdline_args()' }),
+      'game/one.gd': 'extends Node\n',
+      'game/deep/two.gd': 'extends Node\n',
+      'other/three.gd': 'extends Node\n',
+    });
+    const inputsNow = (): SuiteInputs => new SuiteInputs(new ProjectScripts(project), ['1']);
+    const narrow = ['joined', 'formatted', 'added', 'listed', 'named'].map((name) => `res://${name}.gd`);
+    assert.ok(
+      !inputsNow().inputsOf(['res://own.gd']).includes(EVERY_FILE),
+      'a script reading itself reads one file',
+    );
+    const before = inputsNow();
+    const kept = narrow.map((script) => before.inputsOf([script]));
+    for (const [index, inputs] of kept.entries()) {
+      assert.ok(
+        inputs.includes('tree:res://game/') && !inputs.includes(EVERY_FILE),
+        `${narrow[index]} reads the folder it walks alone: ${JSON.stringify(inputs)}`,
+      );
+    }
+    const prints = (): string[] => {
+      const now = inputsNow();
+      return kept.map((inputs) => now.printOf(inputs));
+    };
+    const first = prints();
+    writeFileSync(join(project, 'other', 'three.gd'), 'extends Node2D\n');
+    assert.deepEqual(prints(), first, 'a file changed outside the folder leaves each as it was');
+    writeFileSync(join(project, 'game', 'deep', 'four.gd'), 'extends Node\n');
+    const second = prints();
+    writeFileSync(join(project, 'game', 'one.gd'), 'extends Node2D\n');
+    const third = prints();
+    for (const [index, script] of narrow.entries()) {
+      assert.notEqual(second[index], first[index], `${script} sees a file added below the folder`);
+      assert.notEqual(third[index], second[index], `${script} sees a file changed in the folder`);
+    }
+    for (const [script, why] of [
+      ['any_caller', 'another call passes any path'],
+      ['climbs', 'the walk goes up'],
+      ['elsewhere', 'the walk goes on in another folder'],
+      ['set_again', 'the folder is set again'],
+      ['whole', 'the walk starts at the project'],
+      ['only_itself', 'nothing else calls it'],
+      ['own_base', 'it reads whichever script extends it'],
+      ['named_any', 'the helper hands back what it was given'],
+      ['named_either', 'the helper has another answer'],
+      ['listed_any', 'the list holds bare names'],
+      ['listed_any_caller', 'the list is of any folder'],
+      ['listed_handed_on', 'the list is handed on'],
+      ['listed_other', 'the list takes another list'],
+    ] as const) {
+      assert.ok(
+        inputsNow()
+          .inputsOf([`res://${script}.gd`])
+          .includes(EVERY_FILE),
+        `${script}: ${why}`,
+      );
+    }
+  } finally {
+    sweep(project);
   }
 }
 

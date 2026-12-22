@@ -746,6 +746,11 @@ A path can come through a name. A local set once and never again holds what it w
 parameter holds what every call that can reach its function passes it, or its default. The trail is
 followed through any number of functions.
 
+A function that calls itself with its folder parameter and a name joined under it walks that folder.
+Everything under the folder the other calls pass is then an input. A loop over such a function's list
+reads those files too, where the function only fills the list with paths and returns it. A path a
+function of the same script returns is read from what it returns.
+
 ### Calls that reach a function
 
 A call can reach a function from the function's own script, its bases and the scripts extending

@@ -625,14 +625,33 @@ export class SuiteInputs {
     if (CONSTANT_ARGUMENT.test(argument)) {
       return depth < HELD_DEPTH ? this.heldIn(argument, path, at, depth + 1) : null;
     }
-    const globalized = GLOBALIZED.exec(argument);
-    if (globalized !== null) {
-      const [inner] = argumentsAt(argument, globalized[0].length);
-      const whole = inner !== undefined && argument === `${globalized[0]}${inner})`;
-      return whole ? this.heldPaths(inner, path, at, depth) : null;
+    const called = calledIn(argument);
+    if (called !== null) {
+      return depth < HELD_DEPTH ? this.returnedBy(called, path, depth + 1) : null;
     }
+    if (argument === 'get_script().resource_path') {
+      return this.isExtended(path) ? null : [{ text: path, whole: true }];
+    }
+    const globalized = GLOBALIZED.exec(argument);
+    return globalized === null
+      ? this.heldByJoin(argument, path, at, depth)
+      : this.heldByGlobalizing(argument, globalized[0], { path, at, depth });
+  }
+
+  private heldByGlobalizing(
+    argument: string,
+    opened: string,
+    { path, at, depth }: { path: string; at: number; depth: number },
+  ): Held[] | null {
+    const [inner] = argumentsAt(argument, opened.length);
+    return inner !== undefined && argument === `${opened}${inner})`
+      ? this.heldPaths(inner, path, at, depth)
+      : null;
+  }
+
+  private heldByJoin(argument: string, path: string, at: number, depth: number): Held[] | null {
     const joined = JOINED_ARGUMENT.exec(argument);
-    if (joined === null) {
+    if (joined === null || /\selse\s/.test(argument)) {
       return null;
     }
     const firsts =
@@ -642,30 +661,19 @@ export class SuiteInputs {
     if (firsts === null) {
       return null;
     }
-    const formatted =
-      joined[4] === '%' ? this.formattedFirst(argument.slice(joined[0].length), path, at, depth) : null;
-    return firsts.flatMap((first): Held[] => {
-      if (joined[4] === '%') {
-        if (first.whole && first.text.startsWith('%s') && formatted !== null) {
-          const after = first.text.slice(2).split('%')[0] ?? '';
-          return formatted.map((part) => ({
-            text: part.whole ? part.text + after : part.text,
-            whole: false,
-          }));
-        }
-        return [{ text: first.text.split('%')[0] ?? '', whole: false }];
-      }
+    if (joined[4] === '%') {
+      const values = this.formattedFirst(argument.slice(joined[0].length), path, at, depth);
+      return firsts.flatMap((first) => formattedWith(first, values));
+    }
+    return firsts.map((first) => {
       const joinedOn =
         joined[4] === undefined && first.whole && first.text !== '' && !first.text.endsWith('/');
-      return [{ text: joinedOn ? `${first.text}/` : first.text, whole: false }];
+      return { text: joinedOn ? `${first.text}/` : first.text, whole: false };
     });
   }
 
   private formattedFirst(values: string, path: string, at: number, depth: number): Held[] | null {
-    const given = values.trim();
-    const [first] = given.startsWith('[')
-      ? argumentsAt(`${given.slice(1, given.lastIndexOf(']'))})`, 0)
-      : [given];
+    const [first] = formatValues(values);
     return first === undefined ? null : this.heldPaths(first, path, at, depth);
   }
 
@@ -681,10 +689,7 @@ export class SuiteInputs {
     if (declared === undefined) {
       return null;
     }
-    const indent = declared[1]?.length ?? 0;
-    const after = new RegExp(`\\n[ \\t]{0,${String(indent)}}(?=\\S)`, 'g');
-    after.lastIndex = at;
-    const body = text.slice(declared.index, after.exec(text)?.index ?? text.length);
+    const body = bodyAround(text, declared, at);
     const parameters = argumentsAt(text, declared.index + declared[0].length);
     const index = parameters.findIndex((parameter) => /^\w+/.exec(parameter)?.[0] === name);
     if (isShadowed(name, body, declared[0].length, index !== -1)) {
@@ -698,17 +703,82 @@ export class SuiteInputs {
       const least = parameters.filter(
         (parameter) => !parameter.includes('=') && !parameter.startsWith('...'),
       ).length;
-      return this.passedFor(declared[2] ?? '', index, { fallback, path, at: declared.index, least, most });
+      return this.passedFor(declared[2] ?? '', index, {
+        fallback,
+        path,
+        at: declared.index,
+        least,
+        most,
+        name,
+      });
     }
     const locals = [...body.matchAll(new RegExp(`\\bvar[ \\t]+${name}\\b[^=\\n]*=[ \\t]*([^\\n]+)`, 'g'))];
-    const setAgain = new RegExp(
-      `(?<!\\bvar[ \\t]+)(?<![\\w.])${name}[ \\t]*(?:[-+*/%&|^]|<<|>>)?=(?!=)|\\bfor[ \\t]+${name}\\b`,
-    );
     const local = locals[0];
-    if (locals.length !== 1 || local === undefined || setAgain.test(body)) {
+    if (local === undefined && !setAgain(name, body)) {
+      return this.listedUnder(name, path, { body, start: declared.index, at, depth });
+    }
+    if (
+      locals.length !== 1 ||
+      local === undefined ||
+      setAgain(name, body) ||
+      loopsOver(name, body).length > 0
+    ) {
       return null;
     }
     return this.heldPaths((local[1] ?? '').trim(), path, declared.index + local.index, depth);
+  }
+
+  private isExtended(path: string): boolean {
+    return this.lineOf(path).size > this.basesOf(path).length;
+  }
+
+  private onlyFunction(called: string, path: string): RegExpExecArray | null {
+    const [found, ...others] = [path, ...this.lineOf(path)]
+      .filter((script, index) => index === 0 || script !== path)
+      .flatMap((script) => [...this.textOf(script).matchAll(FUNCTION_DECLARED)])
+      .filter((each) => each[2] === called);
+    return found === undefined || others.length > 0 || !this.textOf(path).startsWith(found[0], found.index)
+      ? null
+      : found;
+  }
+
+  private returnedBy(called: string, path: string, depth: number): Held[] | null {
+    const maker = this.onlyFunction(called, path);
+    if (maker === null) {
+      return null;
+    }
+    const made = bodyAround(this.textOf(path), maker, maker.index + maker[0].length);
+    const returns = [...made.matchAll(/\breturn\b[ \t]*([^\n]*)/g)];
+    if (returns.length === 0 || made.slice(maker[0].length).includes(`${called}(`)) {
+      return null;
+    }
+    const held = returns.map((each) =>
+      this.heldPaths((each[1] ?? '').trim(), path, maker.index + each.index, depth),
+    );
+    return held.every((one) => one !== null) ? held.flat() : null;
+  }
+
+  private listedUnder(
+    name: string,
+    path: string,
+    { body, start, at, depth }: { body: string; start: number; at: number; depth: number },
+  ): Held[] | null {
+    const [loop, ...others] = loopsOver(name, body);
+    if (loop === undefined || others.length > 0 || !insideLoop(loop, body, at - start)) {
+      return null;
+    }
+    const called = calledIn(loop[2] ?? '');
+    const maker = called === null ? null : this.onlyFunction(called, path);
+    if (called === null || maker === null) {
+      return null;
+    }
+    const made = bodyAround(this.textOf(path), maker, maker.index + maker[0].length);
+    const added = addedTo(made, called);
+    if (added === null || added.length === 0) {
+      return null;
+    }
+    const held = added.map((one) => this.heldPaths(one.argument, path, maker.index + one.at, depth));
+    return held.every((one) => one !== null) ? held.flat() : null;
   }
 
   private passedFor(named: string, index: number, declared: Declared): Held[] | null {
@@ -733,6 +803,7 @@ export class SuiteInputs {
     );
     const used = new RegExp(`(?<![\\w$%])${named}\\b`, 'g');
     const held: Held[] = [];
+    const deeper: string[] = [];
     let calls = 0;
     for (const caller of this.scripts.sources.keys()) {
       const text = this.textOf(caller);
@@ -747,19 +818,21 @@ export class SuiteInputs {
         return null;
       }
       held.push(...passed.held);
+      deeper.push(...passed.deeper);
       calls += passed.calls;
     }
-    return calls === 0 ? null : held;
+    return calls === 0 ? null : [...held, ...held.flatMap((one) => deeper.map((joint) => under(one, joint)))];
   }
 
   private passedBy(
     caller: string,
     find: { used: RegExp; line: ReadonlySet<string>; index: number; declared: Declared },
-  ): { held: Held[]; calls: number } | null {
+  ): { held: Held[]; deeper: string[]; calls: number } | null {
     const { used, line, index, declared } = find;
     const text = this.textOf(caller);
     const code = this.codeOf(caller);
     const held: Held[] = [];
+    const deeper: string[] = [];
     let calls = 0;
     for (const found of code.matchAll(used)) {
       if (
@@ -776,6 +849,11 @@ export class SuiteInputs {
       if (given.length < declared.least || given.length > declared.most) {
         continue;
       }
+      const joint = jointOfItself(text, found.index, given[index] ?? '', caller, declared);
+      if (joint !== null) {
+        deeper.push(joint);
+        continue;
+      }
       calls += 1;
       const passed = this.heldForArgument(given[index], caller, found.index, declared);
       if (passed === null) {
@@ -783,7 +861,7 @@ export class SuiteInputs {
       }
       held.push(...passed);
     }
-    return { held, calls };
+    return { held, deeper, calls };
   }
 
   private heldForArgument(
@@ -968,6 +1046,7 @@ interface Declared {
   readonly at: number;
   readonly least: number;
   readonly most: number;
+  readonly name: string;
 }
 
 interface Unfollowed {
@@ -979,6 +1058,139 @@ interface WholeTreeRead extends Unfollowed {
   readonly path: string;
   readonly suites: number;
 }
+
+function bodyAround(text: string, declared: RegExpExecArray, at: number): string {
+  const after = new RegExp(`\\n[ \\t]{0,${String(declared[1]?.length ?? 0)}}(?=\\S)`, 'g');
+  after.lastIndex = at;
+  return text.slice(declared.index, after.exec(text)?.index ?? text.length);
+}
+
+function calledIn(argument: string): string | null {
+  const called = /^([A-Za-z_]\w*)\(/.exec(argument);
+  if (called === null) {
+    return null;
+  }
+  let depth = 1;
+  for (let index = called[0].length; index < argument.length; index += 1) {
+    const character = argument[index] ?? '';
+    if (character === '"' || character === "'") {
+      index = stringEnd(argument, index);
+    } else {
+      depth = depthAfter(character, depth);
+    }
+    if (depth === 0) {
+      return index === argument.length - 1 ? (called[1] ?? null) : null;
+    }
+  }
+  return null;
+}
+
+function setAgain(name: string, body: string): boolean {
+  return new RegExp(`(?<!\\bvar[ \\t]+)(?<![\\w.])${name}[ \\t]*(?:[-+*/%&|^]|<<|>>)?=(?!=)`).test(body);
+}
+
+function loopsOver(name: string, body: string): RegExpExecArray[] {
+  return [
+    ...body.matchAll(
+      new RegExp(`^([ \\t]*)for[ \\t]+${name}\\b[^\\n]*?[ \\t]in[ \\t]+([^\\n]+?)[ \\t]*:[ \\t]*$`, 'gm'),
+    ),
+  ];
+}
+
+function insideLoop(loop: RegExpExecArray, body: string, at: number): boolean {
+  const start = loop.index + loop[0].length;
+  return (
+    at > start &&
+    !new RegExp(`\\n[ \\t]{0,${String(loop[1]?.length ?? 0)}}\\S`).test(body.slice(start, at + 1))
+  );
+}
+
+function addedTo(made: string, called: string): { argument: string; at: number }[] | null {
+  const returned = new Set(
+    [...made.matchAll(/\breturn\b[ \t]*([^\n]*)/g)].map((found) => found[1]?.trim() ?? ''),
+  );
+  const [list = ''] = returned;
+  if (returned.size !== 1 || !CONSTANT_ARGUMENT.test(list)) {
+    return null;
+  }
+  const uses = [...made.matchAll(new RegExp(`(?<![\\w.])${list}\\b`, 'g'))].map((found) => ({
+    before: made.slice(0, found.index),
+    after: made.slice(found.index + list.length),
+    end: found.index + list.length,
+  }));
+  const [declaring, ...others] = uses.filter(({ before }) => !/\breturn[ \t]+$/.test(before));
+  if (
+    declaring === undefined ||
+    !/\bvar[ \t]+$/.test(declaring.before) ||
+    !EMPTY_LIST.test(declaring.after)
+  ) {
+    return null;
+  }
+  const added: { argument: string; at: number }[] = [];
+  for (const { after, end } of others) {
+    const adding = /^\.(append|push_back|append_array)\(/.exec(after);
+    if (adding === null) {
+      return null;
+    }
+    const at = end + adding[0].length;
+    const [argument = ''] = argumentsAt(made, at);
+    if (adding[1] !== 'append_array') {
+      added.push({ argument, at });
+    } else if (!argument.startsWith(`${called}(`)) {
+      return null;
+    }
+  }
+  return added;
+}
+
+function formattedWith(first: Held, values: Held[] | null): Held[] {
+  if (!(first.whole && first.text.startsWith('%s')) || values === null) {
+    return [{ text: first.text.split('%')[0] ?? '', whole: false }];
+  }
+  const after = first.text.slice(2).split('%')[0] ?? '';
+  return values.map((part) => ({ text: part.whole ? part.text + after : part.text, whole: false }));
+}
+
+function jointOfItself(
+  text: string,
+  at: number,
+  argument: string,
+  caller: string,
+  declared: Declared,
+): string | null {
+  if (caller !== declared.path) {
+    return null;
+  }
+  const head = [...text.slice(0, at).matchAll(FUNCTION_DECLARED)].at(-1);
+  const joined = JOINED_ARGUMENT.exec(argument);
+  if (head?.index !== declared.at || joined === null || /\.\.|get_base_dir/.test(argument)) {
+    return null;
+  }
+  const { name } = declared;
+  const body = bodyAround(text, head, at);
+  if (setAgain(name, body) || loopsOver(name, body).length > 0) {
+    return null;
+  }
+  if (joined[4] !== '%') {
+    return joined[3] !== name ? null : joined[4] === '+' ? '' : '/';
+  }
+  const pattern = joined[1] ?? joined[2] ?? '';
+  const [first] = formatValues(argument.slice(joined[0].length));
+  return pattern.startsWith('%s') && first === name ? (pattern.slice(2).split('%')[0] ?? '') : null;
+}
+
+function under(held: Held, joint: string): Held {
+  const doubled = held.text.endsWith('/') && joint.startsWith('/');
+  return held.whole ? { text: held.text + (doubled ? joint.slice(1) : joint), whole: false } : held;
+}
+
+function formatValues(values: string): string[] {
+  const given = values.trim();
+  return given.startsWith('[') ? argumentsAt(`${given.slice(1, given.lastIndexOf(']'))})`, 0) : [given];
+}
+
+const EMPTY_LIST =
+  /^[ \t]*(?::[ \t]*(?:PackedStringArray|Array(?:\[\w+\])?)[ \t]*)?:?=[ \t]*(?:\[\]|PackedStringArray\(\))[ \t]*(?:\n|$)/;
 
 const DECLARING = /\bfunc[ \t]+$/;
 
