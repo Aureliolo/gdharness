@@ -79,6 +79,7 @@ fails is left out, and a run with none prints no line.
   reuse check.
 - `--whole-tree`: run nothing, and print each script that makes suites depend on every file, as
   `path:line: argument`. Each line says how many suites reach it from their code and the autoloads.
+  A `--changed-only` run also follows what each suite reached as it ran.
 - `--times FILE`: deal the suites by the times in `FILE` and record what they took into it, in
   place of `.godot/gdharness/suite-times.json`. A missing file deals as no times would.
 
@@ -130,7 +131,8 @@ Each engine gets a `user://` of its own, so a game's saves stay apart from the p
 its shader cache there, in `user://shader_cache`, and the Vulkan driver's pipeline cache in
 `user://vulkan/pipelines.*.cache`. The editor's `.editor.cache` file is left out. Each engine starts
 with the caches the project's last run left, when the same engine build made them, so a drawing
-suite does not build every shader and pipeline again. The engines of a run seed at the same time,
+suite does not build every shader and pipeline again. A headless suite's engine draws nothing, so
+it is given no cache and leaves none. The engines of a run seed at the same time,
 since each links the kept set's files aside under the cache's lock and copies them after. The build
 is the engine file's bytes, so a checkout that carries its own copy of the same Godot gets the seed
 too. Each release whose record
@@ -143,7 +145,7 @@ Two checkouts of one game, such as a fresh temporary folder each night, share on
 whose `project.godot` cannot be read is kept by its path. Each pipeline file is kept by name, and a
 file the run's engine wrote replaces the kept one of that name whenever the bytes differ, since an
 engine that refuses a seeded file after a driver update writes a smaller valid one. A file the run
-was seeded with and its engine left alone, as in a headless run, leaves the kept one alone. Of two
+was seeded with and its engine left alone leaves the kept one alone. Of two
 runs at once, the keep that finishes last wins each pipeline file it wrote, so pipelines only the
 earlier run built are built again by the next run. A project whose name or user folder setting
 changed, in `project.godot` or `override.cfg`, is a new identity and gets no seed from the old
@@ -675,6 +677,11 @@ That engine is left out too when nothing changed since the scripts last compiled
 That means the suites and every class the cache lists, with all they reach, the same to the byte. A
 run with nothing to run then takes no engine slot and waits for none.
 
+When such a run records a pass for a suite that depends on every file, it names the read that did
+it, as `--whole-tree` does: the script, the line, the argument and how many of the suites recorded
+in this run it reached. At most five reads are named, the one behind most suites first. The result
+file holds the same lines as `wholeTreeReads`.
+
 ### Recording a pass
 
 A suite is recorded as passed only when its engine raised nothing outside any suite and none of
@@ -744,6 +751,11 @@ comes, goes or is renamed.
 A path can come through a name. A local set once and never again holds what it was set to. A
 parameter holds what every call that can reach its function passes it, or its default. The trail is
 followed through any number of functions.
+
+A function that calls itself with its folder parameter and a name joined under it walks that folder.
+Everything under the folder the other calls pass is then an input. A loop over such a function's list
+reads those files too, where the function only fills the list with paths and returns it. A path a
+function of the same script returns is read from what it returns.
 
 ### Calls that reach a function
 

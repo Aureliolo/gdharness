@@ -34,7 +34,8 @@ With gdharness and its four Godot addons, the agent can:
 - **Build it.** Edit scenes, scripts, resources, animations, project settings and export presets, in
   the open editor or with no editor at all.
 
-[How it compares with other Godot MCP servers](https://aureliolo.github.io/gdharness/compare.html).
+[See an agent find and fix a bug](https://aureliolo.github.io/gdharness/walkthrough.html), or
+[how it compares with other Godot MCP servers](https://aureliolo.github.io/gdharness/compare.html).
 
 ## Install
 

@@ -40,7 +40,6 @@ import { SHARES_IN, type ShareEnded, type ShareNext, shareText, splitAtLine } fr
 import { EngineSlots, machineSlots } from './engine-slots.js';
 import { EngineUsageError } from './errors.js';
 import { FileDigests } from './file-digests.js';
-import { ownStart } from './file-lock.js';
 import { CONTROL_SEQUENCE, GameLog } from './game-log.js';
 import { type ImportOutcome, runImport } from './headless.js';
 import { staleImports } from './import-freshness.js';
@@ -179,6 +178,7 @@ export interface RunResult {
   }[];
   readonly logs: string | null;
   readonly slowCases?: readonly SlowCase[] | undefined;
+  readonly wholeTreeReads?: readonly string[] | undefined;
   readonly enginesAsked: number;
   readonly slotsFree: number;
   readonly dealing: readonly string[];
@@ -205,9 +205,11 @@ interface ResultTargets {
   readonly engines: number;
   readonly slotsFree: number;
   readonly keepSlowerThanSeconds: number | null;
+  readonly wholeTreeReads: readonly string[];
 }
 
 const SLOWEST_NAMED = 5;
+const WIDENED_NAMED = 5;
 const SILENCE_TIMES_TAKEN = 4;
 
 export function silenceWhile(
@@ -662,10 +664,28 @@ export function wholeTreeSaid(options: TestOptions): string[] {
   if (reads.length === 0) {
     return [`No script makes a suite depend on every file (${plural(suites.length, 'suite')} checked).`];
   }
+  return readsSaid(reads, suites.length);
+}
+
+function readsSaid(reads: ReturnType<SuiteInputs['wholeTreeReads']>, suites: number): string[] {
   return reads.map(
     (read) =>
-      `${read.path}:${String(read.line)}: ${read.argument} could be any path, reached by ${String(read.suites)} of ${plural(suites.length, 'suite')}.`,
+      `${read.path}:${String(read.line)}: ${read.argument} could be any path, reached by ${String(read.suites)} of ${plural(suites, 'suite')}.`,
   );
+}
+
+export function widenedSaid(
+  inputs: Pick<SuiteInputs, 'widenedReads'>,
+  kept: ReadonlySet<string>,
+  changedOnly: boolean,
+): string[] {
+  if (!changedOnly) {
+    return [];
+  }
+  const said = readsSaid(inputs.widenedReads(kept), kept.size);
+  return said.length > WIDENED_NAMED
+    ? [...said.slice(0, WIDENED_NAMED), `and ${String(said.length - WIDENED_NAMED)} more.`]
+    : said;
 }
 
 export async function runTestCommand(options: TestOptions, godotPath: string): Promise<number> {
@@ -675,7 +695,6 @@ export async function runTestCommand(options: TestOptions, godotPath: string): P
   }
   const startedAt = Date.now();
   const began = uptimeMs();
-  void ownStart();
   const scripts = new ProjectScripts(options.projectPath);
   const home = homeOf(options.projectPath);
   const state = join(home, '.godot', 'gdharness');
@@ -867,6 +886,7 @@ async function runStages(context: RunContext): Promise<number> {
   );
   const everySuite = new Set(context.scripts.suitesUnder(rootsOf(options)).map((suite) => suite.path));
   let everyShareKept = true;
+  const passedKept = new Set<string>();
   let recorded: Promise<void> = Promise.resolve();
   const keepShare = (engine: KeptShare): void => {
     recorded = recorded.then(async () => {
@@ -881,6 +901,7 @@ async function runStages(context: RunContext): Promise<number> {
           context.declared,
           inFull,
           everySuite,
+          passedKept,
         ) && everyShareKept;
     });
     recorded.catch(() => undefined);
@@ -905,6 +926,7 @@ async function runStages(context: RunContext): Promise<number> {
       new Set(across.map((fault) => fault.suite)),
       ran,
       recording,
+      passedKept,
     ) && everyShareKept;
   digests.save();
   return report(
@@ -923,6 +945,7 @@ async function runStages(context: RunContext): Promise<number> {
       engines: options.engines,
       slotsFree: started.taken.length,
       keepSlowerThanSeconds: options.keepSlowerThanSeconds,
+      wholeTreeReads: widenedSaid(recording, passedKept, options.changedOnly),
     },
   );
 }
@@ -1300,7 +1323,7 @@ function readPassed(file: string): Record<string, KeptEntry> {
   }
 }
 
-function recordShare(
+export function recordShare(
   file: string,
   projectPath: string,
   engine: KeptShare,
@@ -1309,6 +1332,7 @@ function recordShare(
   declared: CasesBySuite,
   inFull: ReadonlySet<string>,
   suites: ReadonlySet<string>,
+  kept: Set<string>,
 ): boolean {
   const passed = readPassed(file);
   const passing = new Set(engine.passing);
@@ -1338,6 +1362,7 @@ function recordShare(
       inputs: reached,
     });
     passed[path] = withShare(entry, share, declared.get(path) ?? [], (list) => inputs.printOf(list));
+    kept.add(path);
   }
   return writeKept(file, projectPath, passed);
 }
@@ -1348,6 +1373,7 @@ function settlePassed(
   failedAcross: ReadonlySet<string>,
   ran: readonly EngineRan[],
   inputs: SuiteInputs,
+  kept: Set<string>,
 ): boolean {
   const passed = readPassed(file);
   const failed = new Set(failedAcross);
@@ -1360,6 +1386,7 @@ function settlePassed(
     }
   }
   for (const path of failed) {
+    kept.delete(path);
     const entry = passed[path];
     if (entry === undefined) {
       continue;
@@ -2520,6 +2547,7 @@ function report(
   printCompiled(compiled, logs);
   printUncollected(uncollected);
   printSection('what this run keeps for the next:', unkept);
+  printSection('suites kept as depending on every file, by the read that did it:', targets.wholeTreeReads);
   const took = (Date.now() - startedAt) / 1000;
   const closed = closedSuitesOf(ran);
   printTimings(ran, closed, compiled.inEngine === true);
@@ -2543,6 +2571,7 @@ function report(
     engines: engineRecordsOf(ran, startedAt, logs, passed ? slow.logs : null),
     logs: passed && slow.logs.size === 0 ? null : logs.shown,
     ...(slow.named === undefined ? {} : { slowCases: slow.named }),
+    ...(targets.wholeTreeReads.length === 0 ? {} : { wholeTreeReads: targets.wholeTreeReads }),
     enginesAsked: targets.engines,
     slotsFree: targets.slotsFree,
     dealing: targets.dealing,

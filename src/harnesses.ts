@@ -189,6 +189,7 @@ export const HARNESSES: readonly Harness[] = [
     shape: 'plain',
     home: '.gemini',
     skills: { dir: join('.gemini', 'skills'), shared: true },
+    manual: 'Trust the folder when Gemini CLI first asks, or it starts no server here.',
   },
   {
     id: 'roo',

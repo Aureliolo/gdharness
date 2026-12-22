@@ -12,13 +12,13 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { holderOf } from '../../src/file-lock.js';
+import { holderOf, lockIsFree, ownStart } from '../../src/file-lock.js';
 import { runImport } from '../../src/headless.js';
 import { startTimesOf } from '../../src/process-children.js';
 import { installAddons } from '../../src/setup.js';
 import { spawnHidden } from '../../src/spawn.js';
 import { writeWhole } from '../../src/whole-file.js';
-import { inTurnFor, writeLockOf } from '../../src/write-turns.js';
+import { inTurnFor, tryTake, writeLockOf } from '../../src/write-turns.js';
 import { endEnginesUnder } from '../support/engines.js';
 import { asArray, asNumber, asObject, get, text } from '../support/json.js';
 import type { JsonRpcMessage } from '../support/json-rpc.js';
@@ -158,6 +158,33 @@ export async function testAWriteWaitsForAnotherProcesssTurn(): Promise<void> {
   } finally {
     other.kill();
     rmSync(project, { recursive: true, force: true });
+  }
+}
+
+export async function testATurnJustTakenIsWaitedForWithoutAskingWhoHoldsIt(): Promise<void> {
+  const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-turns-'));
+  const lock = join(scratch, 'one.lock');
+  try {
+    const held = JSON.stringify({ pid: process.pid, started: ownStart() });
+    writeFileSync(lock, held);
+    const starts = new Map<number, number | undefined>();
+    assert.equal(await tryTake(lock, held, starts), false, 'the turn is held');
+    assert.equal(starts.size, 0, 'and a fresh one is not looked up, which is slow on a busy Windows');
+    await delay(1100);
+    assert.equal(await tryTake(lock, held, starts), false, 'the turn is still held');
+    assert.ok(starts.has(process.pid), 'and by now its holder is looked up');
+    const free = (started: number): boolean =>
+      lockIsFree(
+        held,
+        0,
+        0,
+        () => true,
+        () => started,
+      );
+    assert.equal(free(ownStart() - 60_000), false, 'a holder that was slow to start still holds it');
+    assert.equal(free(ownStart() + 60_000), true, 'a later process under the same pid does not');
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
   }
 }
 

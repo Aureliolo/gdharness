@@ -27,6 +27,11 @@ interface LaunchHost {
   readonly variables: NodeJS.ProcessEnv;
 }
 
+export function isHeadless(args: readonly string[]): boolean {
+  const ours = args.indexOf('--');
+  return (ours === -1 ? args : args.slice(0, ours)).includes('--headless');
+}
+
 export function resolveHeadless(requested: unknown, host: LaunchHost): boolean {
   if (typeof requested === 'boolean') {
     return requested;

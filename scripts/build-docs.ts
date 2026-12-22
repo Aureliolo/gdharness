@@ -234,7 +234,7 @@ function renderHome(): string {
     '<section class="hero">',
     '<h1>Make the engine answer.</h1>',
     '<p class="sub">gdharness is a Godot MCP server for AI coding agents such as Claude Code, Codex and Cursor. Your agent can play your Godot 4 game, set breakpoints, run its tests, and edit its scenes and scripts.</p>',
-    '<p class="sub"><a href="compare.html">How it compares with other Godot MCP servers</a></p>',
+    '<p class="sub"><a href="walkthrough.html">See an agent find and fix a bug</a>, or <a href="compare.html">how it compares with other Godot MCP servers</a>.</p>',
     '</section>',
     `<div class="cards">${cards.join('')}</div>`,
     '<section class="install">',
@@ -289,6 +289,7 @@ function renderHomeText(): string {
     '## Pages',
     '',
     '- [Install](install.md): install, verify, update, uninstall.',
+    '- [Walkthrough](walkthrough.md): one bug found by playing, stopped in the debugger and tested.',
     '- [How it works](architecture.md): what an install writes, how it decides, and what talks to',
     '  what once it is running.',
     '- [Test runs](test-runs.md): `gdharness test`, what fails a run, and the engine slots.',
@@ -339,6 +340,15 @@ const PAGES: readonly Page[] = [
     text: 'install.md',
     title: 'Install',
     summary: 'Installing and configuring it, step by step, with what to check after each.',
+  },
+  {
+    source: 'walkthrough.md',
+    path: 'walkthrough.html',
+    text: 'walkthrough.md',
+    title: 'Play, test and debug a Godot game with an AI agent',
+    nav: 'Walkthrough',
+    summary:
+      'One bug found and fixed by an AI agent in a running Godot game: click, read the screen, break, test.',
   },
   {
     source: 'architecture.md',

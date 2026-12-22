@@ -60,6 +60,7 @@ public static class GdhProcessTable
 
     private struct Entry
     {
+        public string Image;
         public int Pid;
         public int Parent;
         public long Created;
@@ -99,6 +100,9 @@ public static class GdhProcessTable
                     Entry entry = new Entry();
                     entry.Created = Marshal.ReadInt64(at, 32);
                     entry.Processor = Marshal.ReadInt64(at, 40) + Marshal.ReadInt64(at, 48);
+                    int imageBytes = Marshal.ReadInt16(at, 56) & 0xFFFF;
+                    IntPtr image = Marshal.ReadIntPtr(at, 56 + IntPtr.Size);
+                    entry.Image = imageBytes == 0 || image == IntPtr.Zero ? "" : Marshal.PtrToStringUni(image, imageBytes / 2);
                     entry.Pid = (int)Marshal.ReadIntPtr(at, pidAt).ToInt64();
                     entry.Parent = (int)Marshal.ReadIntPtr(at, parentAt).ToInt64();
                     entries.Add(entry);
@@ -254,7 +258,7 @@ public static class GdhProcessTable
         {
             if (entry.Pid == pid)
             {
-                return Milliseconds(entry.Created) + "\n" + CommandLineOf(entry);
+                return Milliseconds(entry.Created) + "\n" + entry.Image + "\n" + CommandLineOf(entry);
             }
         }
         return "";

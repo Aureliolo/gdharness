@@ -533,7 +533,7 @@ const LOCK_WAIT_MS = 10_000;
 const LOCK_LOOK_MS = 20;
 
 async function underLock<T>(lock: string, swap: () => T): Promise<T | null> {
-  const holder = JSON.stringify({ pid: process.pid, started: await ownStart() });
+  const holder = JSON.stringify({ pid: process.pid, started: ownStart() });
   const starts = new Map<number, number | undefined>();
   const deadline = Date.now() + LOCK_WAIT_MS;
   while (!(await tryTake(lock, holder, starts))) {
