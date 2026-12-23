@@ -568,6 +568,57 @@ export async function testTheUidOfAResourceIsWhatItsFileHolds(): Promise<void> {
   }
 }
 
+export async function testAReimportOfOneStaleFileStartsOneStatusEngineEachSide(): Promise<void> {
+  const godotPath = resolveGodotPath();
+  if (!godotPath) {
+    if (process.env['GDHARNESS_REQUIRE_GODOT']) {
+      throw new Error('GDHARNESS_REQUIRE_GODOT is set and GODOT_PATH names no existing file.');
+    }
+    console.log('reimport engine count regression skipped (Godot not found)');
+    return;
+  }
+
+  const project = mkdtempSync(join(tmpdir(), 'gdharness-reimport-starts-'));
+  try {
+    writeFileSync(
+      join(project, 'project.godot'),
+      '; Engine configuration file.\nconfig_version=5\n\n[application]\nconfig/name="Starts"\n',
+    );
+    writeFileSync(join(project, 'hero.png'), solidPng(40, 40, 160));
+    writeFileSync(join(project, 'villain.png'), solidPng(160, 160, 40));
+
+    const server = new ServerProcess({ env: { GODOT_PATH: godotPath, GDHARNESS_DEBUG: '1' } });
+    try {
+      await server.initialize('regression-test');
+      const reimportHero = async (): Promise<unknown> =>
+        parseTextContent(
+          await server.request(
+            'tools/call',
+            {
+              name: 'project_import',
+              arguments: { projectPath: project, op: 'reimport', resourcePath: 'hero.png' },
+            },
+            ENGINE_CALL_TIMEOUT_MS,
+          ),
+        );
+      const statusStarts = (): number => server.stderr.split('Running get_import_status in ').length - 1;
+
+      const one = await reimportHero();
+      assert.deepEqual(asArray(get(one, 'reimported')), ['res://hero.png'], JSON.stringify(one));
+      assert.deepEqual(get(one, 'alsoImported'), ['res://villain.png'], JSON.stringify(one));
+      assert.equal(statusStarts(), 2, 'one status engine each side of the import');
+
+      const current = await reimportHero();
+      assert.equal(get(current, 'note'), 'res://hero.png is current. Pass force to reimport it anyway.');
+      assert.equal(statusStarts(), 3, 'a current file takes one engine');
+    } finally {
+      await server.stop();
+    }
+  } finally {
+    sweep(project);
+  }
+}
+
 export async function testAReimportReimportsThroughTheEngine(): Promise<void> {
   const godotPath = resolveGodotPath();
   if (!godotPath) {
