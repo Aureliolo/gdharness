@@ -74,6 +74,7 @@ func get_import_status(params: Dictionary) -> Dictionary:
 	)
 
 	var resources: Array[Dictionary] = []
+	var beside: Array[Dictionary] = []
 	var summary: Dictionary = {
 		"total": 0,
 		"needs_reimport": 0,
@@ -100,24 +101,21 @@ func get_import_status(params: Dictionary) -> Dictionary:
 		var status: Dictionary = _import_status_of(full_path, full_path + ".import")
 		resources.append(status)
 		_tally(summary, status)
+		if (
+			GdhRead.as_bool(params.get("beside_project", false))
+			and (include_up_to_date or status["status"] in ["needs_reimport", "failed"])
+		):
+			beside = _project_statuses()
 	else:
-		var found: Dictionary[String, bool] = {}
-		for res_path: String in _files.find_files_with_extensions("res://", IMPORTABLE_EXTENSIONS):
-			found[res_path] = true
-		for sidecar: String in _files.find_files_with_extensions("res://", ["import"]):
-			found[sidecar.trim_suffix(".import")] = true
-		var paths: Array[String] = []
-		paths.assign(found.keys())
-		paths.sort()
-		for res_path: String in paths:
-			var status: Dictionary = _import_status_of(res_path, res_path + ".import")
-
+		for status: Dictionary in _project_statuses():
 			if include_up_to_date or status["status"] != "up_to_date":
 				resources.append(status)
 
 			_tally(summary, status)
 
 	var answer: Dictionary = { "resources": resources, "summary": summary }
+	if not beside.is_empty():
+		answer["project"] = beside
 	if resource_path.is_empty() and summary["total"] == 0:
 		answer["note"] = (
 			"Nothing in this project is imported: the engine imports images, audio, fonts, models "
@@ -125,6 +123,21 @@ func get_import_status(params: Dictionary) -> Dictionary:
 			+ "scripts and scenes as they are."
 		)
 	return answer
+
+
+func _project_statuses() -> Array[Dictionary]:
+	var found: Dictionary[String, bool] = {}
+	for res_path: String in _files.find_files_with_extensions("res://", IMPORTABLE_EXTENSIONS):
+		found[res_path] = true
+	for sidecar: String in _files.find_files_with_extensions("res://", ["import"]):
+		found[sidecar.trim_suffix(".import")] = true
+	var paths: Array[String] = []
+	paths.assign(found.keys())
+	paths.sort()
+	var statuses: Array[Dictionary] = []
+	for res_path: String in paths:
+		statuses.append(_import_status_of(res_path, res_path + ".import"))
+	return statuses
 
 
 func get_import_options(params: Dictionary) -> Dictionary:

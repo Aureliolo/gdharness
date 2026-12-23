@@ -35,8 +35,11 @@ export function uidsLeftNote(left: number): string {
 
 const REIMPORT_TIMEOUT_MS = 300_000;
 
-function importStatuses(payload: OperationParams): { path: string; status: string; reason?: string }[] {
-  const listed = payload['resources'];
+function importStatuses(
+  payload: OperationParams,
+  key: 'resources' | 'project' = 'resources',
+): { path: string; status: string; reason?: string }[] {
+  const listed = payload[key];
   if (!Array.isArray(listed)) {
     return [];
   }
@@ -74,6 +77,7 @@ interface ImportTargets {
   readonly timeoutMs: number;
   readonly sourceless: { missingSource?: string[] };
   readonly targets: string[];
+  readonly project: ReturnType<typeof importStatuses>;
 }
 
 interface ImportRun {
@@ -94,7 +98,6 @@ interface ImportOptionsWrite {
   readonly args: OperationParams;
   readonly written: { readonly payload: Record<string, unknown> };
   readonly params: OperationParams;
-  readonly given: string;
   readonly resource: string;
   readonly sidecar: string;
   readonly before: string | null;
@@ -248,7 +251,6 @@ export async function handleSetImportOptions(
     args,
     written,
     params,
-    given,
     resource,
     sidecar,
     before,
@@ -293,7 +295,7 @@ async function checkImporterAfterSetOptions(
   write: ImportOptionsWrite,
   applied: { readonly payload: OperationParams },
 ): Promise<ToolResponse> {
-  const { project, args, written, params, given, resource, sidecar, before } = write;
+  const { project, args, written, params, resource, sidecar, before } = write;
   const asked = readNonEmptyString(args, 'importer');
   const importerIn = (text: string): string | undefined =>
     /^\[remap\][^[]*?^importer="([^"]*)"/ms.exec(text)?.[1];
@@ -301,11 +303,10 @@ async function checkImporterAfterSetOptions(
   if (asked !== undefined && took !== asked && before !== null) {
     writeFileSync(sidecar, before);
     const was = importerIn(before);
-    await reimport(
+    await importAgain(
       server,
       project.value.path,
-      given,
-      true,
+      resource,
       readPositiveNumber(args, 'timeoutMs') ?? REIMPORT_TIMEOUT_MS,
     );
     return server.createErrorResponse(
@@ -320,6 +321,27 @@ async function checkImporterAfterSetOptions(
   return server.jsonTextResponse({ ...written.payload, reimport: applied.payload });
 }
 
+async function importAgain(
+  server: GodotServer,
+  projectPath: string,
+  resource: string,
+  timeoutMs: number,
+): Promise<void> {
+  const viaEditor = editorHasOpen(server, projectPath);
+  const run: ImportRun = {
+    projectPath,
+    timeoutMs,
+    force: true,
+    sourceless: {},
+    targets: [resource],
+    statusAsk: {},
+    extra: {},
+    viaEditor,
+    behindElsewhere: [],
+  };
+  await (viaEditor ? reimportThroughTheEditor(server, run) : reimportThroughTheEngine(server, run));
+}
+
 async function optionsTheImporterDropped(
   server: GodotServer,
   projectPath: string,
@@ -328,9 +350,12 @@ async function optionsTheImporterDropped(
 ): Promise<ToolResponse | null> {
   const listed = written['updated_options'];
   const updated = Array.isArray(listed) ? listed.map(String) : [];
+  if (updated.length === 0) {
+    return null;
+  }
   const { options: _options, ...where } = params;
   const reread = await headlessOperation(server, 'get_import_options', where, projectPath);
-  if (!reread.ok || updated.length === 0) {
+  if (!reread.ok) {
     return null;
   }
   const held = reread.payload['params'];
@@ -354,7 +379,10 @@ export async function reimport(
   force: boolean,
   timeoutMs: number,
 ): Promise<{ ok: true; payload: OperationParams } | { ok: false; response: ToolResponse }> {
-  const ask: OperationParams = resourcePath === undefined ? { includeUpToDate: force } : { resourcePath };
+  const ask: OperationParams = {
+    includeUpToDate: force,
+    ...(resourcePath === undefined ? {} : { resourcePath, besideProject: true }),
+  };
   const before = await headlessOperation(server, 'get_import_status', ask, projectPath);
   if (!before.ok) {
     return { ok: false, response: headlessOutcomeAnswer(server, before) };
@@ -402,7 +430,15 @@ export async function reimport(
     };
   }
 
-  return await reimportTargets(server, { projectPath, resourcePath, force, timeoutMs, sourceless, targets });
+  return await reimportTargets(server, {
+    projectPath,
+    resourcePath,
+    force,
+    timeoutMs,
+    sourceless,
+    targets,
+    project: importStatuses(before.payload, 'project'),
+  });
 }
 
 async function reimportTargets(server: GodotServer, start: ImportTargets): Promise<ImportAnswer> {
@@ -411,21 +447,15 @@ async function reimportTargets(server: GodotServer, start: ImportTargets): Promi
   const extra: OperationParams = {};
   const statusAsk: OperationParams =
     resourcePath === undefined ? { includeUpToDate: true } : { resourcePath };
-  let behindElsewhere: string[] = [];
-  if (resourcePath !== undefined) {
-    const whole = await headlessOperation(server, 'get_import_status', {}, projectPath);
-    if (whole.ok) {
-      behindElsewhere = importStatuses(whole.payload)
-        .filter(
-          (one) =>
-            one.status !== 'up_to_date' &&
-            one.status !== 'missing_source' &&
-            one.status !== 'not_imported' &&
-            !targets.includes(one.path),
-        )
-        .map((one) => one.path);
-    }
-  }
+  const behindElsewhere = start.project
+    .filter(
+      (one) =>
+        one.status !== 'up_to_date' &&
+        one.status !== 'missing_source' &&
+        one.status !== 'not_imported' &&
+        !targets.includes(one.path),
+    )
+    .map((one) => one.path);
   const run: ImportRun = {
     projectPath,
     timeoutMs,
@@ -540,7 +570,9 @@ async function reimportThroughTheEngine(server: GodotServer, run: ImportRun): Pr
 
 async function readBackReimport(server: GodotServer, run: ImportRun): Promise<ImportAnswer> {
   const { projectPath, targets, statusAsk, extra, viaEditor, behindElsewhere, sourceless } = run;
-  const after = await headlessOperation(server, 'get_import_status', statusAsk, projectPath);
+  const ask =
+    behindElsewhere.length === 0 ? statusAsk : { ...statusAsk, includeUpToDate: true, besideProject: true };
+  const after = await headlessOperation(server, 'get_import_status', ask, projectPath);
   if (!after.ok) {
     return { ok: false, response: headlessOutcomeAnswer(server, after) };
   }
@@ -558,22 +590,14 @@ async function readBackReimport(server: GodotServer, run: ImportRun): Promise<Im
   const notReimported = [...groups.values()];
   let alsoImported: string[] = [];
   if (behindElsewhere.length > 0) {
-    const whole = await headlessOperation(
-      server,
-      'get_import_status',
-      { includeUpToDate: true },
-      projectPath,
+    const current = new Set(
+      importStatuses(after.payload, 'project')
+        .filter((one) => one.status === 'up_to_date')
+        .map((one) => one.path),
     );
-    if (whole.ok) {
-      const current = new Set(
-        importStatuses(whole.payload)
-          .filter((one) => one.status === 'up_to_date')
-          .map((one) => one.path),
-      );
-      alsoImported = behindElsewhere.filter((path) => current.has(path));
-      if (alsoImported.length > 0) {
-        extra['alsoImported'] = alsoImported;
-      }
+    alsoImported = behindElsewhere.filter((path) => current.has(path));
+    if (alsoImported.length > 0) {
+      extra['alsoImported'] = alsoImported;
     }
   }
   const wroteInProject = importedIntoTheProject(projectPath, [...reimported, ...alsoImported]);
