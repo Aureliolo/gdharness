@@ -450,10 +450,11 @@ async function assertAStopWithChildrenEndsTheWorkersAndNamesTheBystander(
     ),
   );
   assert.equal(get(stopped, 'endedPid'), benchPid, `${shape}: ${JSON.stringify(stopped)}`);
+  const listed = [benchPid, ...descendantsIn(table, benchPid)].map((pid) => ({ pid, ...table.get(pid) }));
   assert.deepEqual(
     get(stopped, 'endedChildren'),
     workers,
-    `${shape}: both workers are ended, announced or not: ${JSON.stringify(stopped)}`,
+    `${shape}: both workers are ended, announced or not: ${JSON.stringify({ stopped, listed })}`,
   );
   for (const worker of workers) {
     assert.match(
