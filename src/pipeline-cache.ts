@@ -400,7 +400,7 @@ export async function keepPipelineCache(
       bytes,
       layout: layoutOf(projectPath),
     };
-    const verdict = judge(kept, made, files, vulkan, shaders);
+    const verdict = firstLook(kept, made, files, vulkan, shaders);
     if (!verdict.whole && verdict.add.length === 0 && !verdict.changed) {
       return;
     }
@@ -447,6 +447,14 @@ interface Verdict {
   readonly whole: boolean;
   readonly add: readonly string[];
   readonly changed: boolean;
+}
+
+function firstLook(...asked: Parameters<typeof judge>): Verdict {
+  try {
+    return judge(...asked);
+  } catch {
+    return { whole: true, add: [...asked[4].keys()], changed: true };
+  }
 }
 
 function judge(

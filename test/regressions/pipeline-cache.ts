@@ -1358,6 +1358,35 @@ async function shadersSeededFor(
   );
 }
 
+export async function testAKeepThatMeetsAnothersSwapStillKeepsItsFiles(): Promise<void> {
+  const { scratch, home, project, godot } = pipelineScratch();
+  try {
+    await keepPipelineCache(shaderRunIn(join(scratch, 'one'), { 'a.bin': 'aaaa' }), project, godot, home);
+    const [key] = readdirSync(join(home, 'pipeline-caches'));
+    const shaders = join(home, 'pipeline-caches', key ?? '', 'shader_cache');
+    const release = holdTheKeptLock(home);
+    renameSync(shaders, join(scratch, 'moved'));
+    writeFileSync(shaders, 'not a folder');
+    const keeping = keepPipelineCache(
+      shaderRunIn(join(scratch, 'two'), { 'a.bin': 'aaaa', 'b.bin': 'bb' }),
+      project,
+      godot,
+      home,
+    );
+    rmSync(shaders);
+    renameSync(join(scratch, 'moved'), shaders);
+    release();
+    await keeping;
+    assert.deepEqual(await shadersSeededFor(scratch, 'next', project, godot, home), {
+      'a.bin': 'aaaa',
+      'b.bin': 'bb',
+    });
+    assert.deepEqual(readdirSync(join(home, 'pipeline-caches')), [key], 'nothing is left building or locked');
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
 export async function testTheKeptShaderCacheIsTheUnionOfEveryRunsFiles(): Promise<void> {
   const { scratch, home, project, godot } = pipelineScratch();
   try {
