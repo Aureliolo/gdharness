@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { WebSocket } from 'ws';
+import { HELPER_COMPILE_MS } from '../../../src/compiled-helper.js';
 import type { createBridge } from '../../../src/godot-bridge.js';
+import { ASK_TIMEOUT_MS } from '../../../src/process-children.js';
 import { SERVER_VERSION } from '../../../src/server-version.js';
 import { greeting } from '../greeting.js';
 import { get } from '../json.js';
@@ -74,7 +76,8 @@ export async function greetAsAStandInEditor(
   });
   editor.send(JSON.stringify(greeting(project, greeted)));
   let status: unknown = null;
-  for (let waited = 0; waited < 10_000; waited += 100) {
+  const identifiedBy = Date.now() + HELPER_COMPILE_MS + ASK_TIMEOUT_MS;
+  while (Date.now() < identifiedBy) {
     status = parseTextContent(await server.request('tools/call', { name: 'editor_status', arguments: {} }));
     if (get(status, 'editor', 'addonVersion') === SERVER_VERSION) {
       return editor;
