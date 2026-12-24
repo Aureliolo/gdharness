@@ -1014,6 +1014,42 @@ export async function testAnEditorThatConnectedAndWentIsNotSaidToHaveGoneBeforeC
   }
 }
 
+export async function testARefusalWaitsForTheExitNoteOfAnEditorThatJustWent(): Promise<void> {
+  if (process.platform !== 'win32') {
+    return;
+  }
+  const lateMs = 1000;
+  const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-editor-late-note-'));
+  writeFileSync(join(scratch, 'marker'), '');
+  const met = new MetProcesses();
+  try {
+    const waited = await aCallWaitingOnAStandInEditor(scratch, { GDH_HOLD: '1' }, false);
+    try {
+      await met.meet(waited.opened);
+      process.kill(waited.opened);
+      const note = editorExitPath(waited.project);
+      for (let waits = 0; waits < 200 && !existsSync(note); waits += 1) {
+        await delay(100);
+      }
+      assert.ok(existsSync(note), 'the keeper noted the end, so it writes no second note');
+      rmSync(note);
+      const asked = waited.again();
+      await delay(lateMs);
+      writeFileSync(note, `${String(waited.opened)} 3`);
+      const late = await asked;
+      assert.match(late, /exited before it connected: exit code 3, /, late);
+      rmSync(note);
+      const never = await waited.again();
+      assert.match(never, /exited before it connected: its exit status was not recorded, /, never);
+    } finally {
+      await waited.stop();
+    }
+  } finally {
+    await met.end();
+    sweep(scratch);
+  }
+}
+
 export async function testAWaitingCallIsNotHeldPastItsDeadlineByARetry(): Promise<void> {
   if (process.platform !== 'win32') {
     return;
