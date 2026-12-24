@@ -17,7 +17,7 @@ import { runImport } from '../../src/headless.js';
 import { startTimesOf } from '../../src/process-children.js';
 import { installAddons } from '../../src/setup.js';
 import { spawnHidden } from '../../src/spawn.js';
-import { writeWhole } from '../../src/whole-file.js';
+import { HELD_FILE_MS, writeWhole } from '../../src/whole-file.js';
 import { inTurnFor, tryTake, writeLockOf } from '../../src/write-turns.js';
 import { endEnginesUnder } from '../support/engines.js';
 import { asArray, asNumber, asObject, get, text } from '../support/json.js';
@@ -248,11 +248,15 @@ export async function testAWholeFileWriteAnswersAtOnceWhereTheTargetRefusesAndSw
       return { answer: run(), ms: Date.now() - from };
     };
     const missing = timed(() => writeWhole(join(folder, 'absent', 'note.json'), 'x'));
-    assert.deepEqual([missing.answer, missing.ms < 500], [false, true], 'a missing folder answers false');
+    assert.deepEqual(
+      [missing.answer, missing.ms < HELD_FILE_MS],
+      [false, true],
+      'a missing folder answers false',
+    );
     mkdirSync(join(folder, 'a-directory'));
     const asFolder = timed(() => writeWhole(join(folder, 'a-directory'), 'x'));
     assert.deepEqual(
-      [asFolder.answer, asFolder.ms < 500],
+      [asFolder.answer, asFolder.ms < HELD_FILE_MS],
       [false, true],
       `a folder answers false at once: ${String(asFolder.ms)} ms`,
     );
@@ -265,7 +269,7 @@ export async function testAWholeFileWriteAnswersAtOnceWhereTheTargetRefusesAndSw
       const asLocked = timed(() => writeWhole(locked, 'new'));
       chmodSync(locked, 0o666);
       assert.deepEqual(
-        [asLocked.answer, asLocked.ms < 500],
+        [asLocked.answer, asLocked.ms < HELD_FILE_MS],
         [false, true],
         `a read-only file answers false at once: ${String(asLocked.ms)} ms`,
       );

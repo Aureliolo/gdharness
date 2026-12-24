@@ -35,7 +35,7 @@ function refusesForGood(path: string): boolean {
   }
 }
 
-const HELD_FILE_MS = 1000;
+export const HELD_FILE_MS = 1000;
 const HELD_FILE_RETRY_MS = 10;
 
 const HELD_BY_A_READER = new Set(['EPERM', 'EACCES', 'EBUSY']);
