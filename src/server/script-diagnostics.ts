@@ -20,7 +20,6 @@ import {
   unloadedTypes,
 } from '../class-cache.js';
 import { readClassNote, updateClassNote } from '../class-note.js';
-import type { LogEntry } from '../game-log.js';
 import { engineExtras } from '../headless.js';
 import { notAScript } from '../lsp_client.js';
 import { withNearestFiles } from '../nearest.js';
@@ -485,7 +484,6 @@ export function missingScript(server: GodotServer, projectPath: string, relative
   );
 }
 
-// An engine stops at the first erroring script, since scripts depending on it compile silently there.
 export async function compileScripts(
   server: GodotServer,
   projectPath: string,
@@ -499,27 +497,32 @@ export async function compileScripts(
     }
   | { ok: false; message: string }
 > {
-  const payload = { checked: [] as string[], failed: [] as string[], scripts: [] as unknown[] };
-  const rebuilt: string[] = [];
-  const messages: LogEntry[] = [];
-  let left = [...paths];
-  while (left.length > 0) {
-    const ran = await headlessOperation(server, 'check_scripts', { paths: left }, projectPath);
-    if (!ran.ok) {
-      return { ok: false, message: ran.message };
-    }
-    const checked = (readArray(ran.payload, 'checked') ?? []).map(String);
-    if (checked.length === 0) {
-      return { ok: false, message: `check_scripts read none of ${left.length} script(s)` };
-    }
-    payload.checked.push(...checked);
-    payload.failed.push(...(readArray(ran.payload, 'failed') ?? []).map(String));
-    payload.scripts.push(...(readArray(ran.payload, 'scripts') ?? []));
-    rebuilt.push(...(readStringArray(ran.payload, 'classesRebuiltFirst') ?? []));
-    messages.push(...ran.messages);
-    left = left.slice(checked.length);
+  if (paths.length === 0) {
+    return {
+      ok: true,
+      payload: { checked: [], failed: [], scripts: [] },
+      extras: {},
+      classesRebuiltFirst: [],
+    };
   }
-  return { ok: true, payload, extras: engineExtras({ messages }), classesRebuiltFirst: rebuilt };
+  const ran = await headlessOperation(server, 'check_scripts', { paths: [...paths] }, projectPath);
+  if (!ran.ok) {
+    return { ok: false, message: ran.message };
+  }
+  const checked = (readArray(ran.payload, 'checked') ?? []).map(String);
+  if (checked.length !== paths.length) {
+    return { ok: false, message: `check_scripts read ${checked.length} of ${paths.length} script(s)` };
+  }
+  return {
+    ok: true,
+    payload: {
+      checked,
+      failed: (readArray(ran.payload, 'failed') ?? []).map(String),
+      scripts: readArray(ran.payload, 'scripts') ?? [],
+    },
+    extras: engineExtras({ messages: ran.messages }),
+    classesRebuiltFirst: readStringArray(ran.payload, 'classesRebuiltFirst') ?? [],
+  };
 }
 
 async function engineWarnings(

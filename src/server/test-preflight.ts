@@ -73,7 +73,7 @@ export async function scriptsThatDoNotLoad(
   if (errors.some((error) => unresolvedClassIn(error.message) !== null)) {
     return null;
   }
-  const causes = dependencies.filter((path) => !scripts.includes(path));
+  const causes = [...new Set(dependencies)].filter((path) => !scripts.includes(path));
   const through =
     causes.length === 0
       ? null

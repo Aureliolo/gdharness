@@ -4519,10 +4519,15 @@ function testScriptsAreCompiled(godotPath: string): void {
     assert.deepEqual(
       [get(first, 'checked'), get(first, 'failed')],
       [
-        ['res://checked/shape.gd', 'res://checked/fine.gd', 'res://checked/broken.gd'],
-        ['res://checked/broken.gd'],
+        [
+          'res://checked/shape.gd',
+          'res://checked/fine.gd',
+          'res://checked/broken.gd',
+          'res://checked/dependent.gd',
+        ],
+        ['res://checked/broken.gd', 'res://checked/dependent.gd'],
       ],
-      `the abstract script compiles, and the run ends at the broken one: ${JSON.stringify(first)}`,
+      `the abstract script compiles, and one engine reads past the broken one: ${JSON.stringify(first)}`,
     );
     assert.deepEqual(
       get(first, 'scripts'),
@@ -4537,21 +4542,47 @@ function testScriptsAreCompiled(godotPath: string): void {
             },
           ],
         },
-      ],
-      `each error at its own line: ${JSON.stringify(first)}`,
-    );
-    const rest = check('dependent');
-    assert.deepEqual(
-      get(rest, 'scripts'),
-      [
         {
           path: 'res://checked/dependent.gd',
           errors: [{ line: 0, message: 'Compile Error: Failed to compile depended scripts.' }],
           dependencies_with_errors: ['res://checked/broken.gd'],
         },
       ],
-      `a script whose dependency fails, in an engine of its own, says so: ${JSON.stringify(rest)}`,
+      `each error at its own line: ${JSON.stringify(first)}`,
     );
+
+    writeFileSync(
+      join(dir, 'checked', 'base.gd'),
+      'extends RefCounted\n\n\nfunc count() -> int:\n\treturn missing_count\n',
+    );
+    writeFileSync(join(dir, 'checked', 'middle.gd'), 'extends "res://checked/base.gd"\n');
+    writeFileSync(join(dir, 'checked', 'leaf.gd'), 'extends "res://checked/middle.gd"\n');
+    writeFileSync(
+      join(dir, 'checked', 'mistaken.gd'),
+      'extends Node\n\nconst Leaf = preload("res://checked/leaf.gd")\n\n\nfunc said() -> int:\n\treturn "no"\n',
+    );
+    const users = Array.from({ length: 3 }, (_, at) => `user_${at}`);
+    for (const user of users) {
+      writeFileSync(
+        join(dir, 'checked', `${user}.gd`),
+        'extends Node\n\nconst Leaf = preload("res://checked/leaf.gd")\n',
+      );
+    }
+    const names = ['base', 'fine', 'middle', ...users, 'mistaken', 'leaf', 'broken', 'dependent'];
+    const answersIn = (order: readonly string[]): Map<string, unknown> =>
+      new Map(asArray(get(check(...order), 'scripts')).map((entry) => [text(get(entry, 'path')), entry]));
+    const alone = new Map(names.flatMap((name) => [...answersIn([name])]));
+    assert.equal(alone.size, names.length - 1, 'every script but the fine one fails in an engine of its own');
+    for (const order of [names, names.toReversed()]) {
+      const together = answersIn(order);
+      assert.deepEqual(
+        [...together.keys()],
+        order.filter((name) => name !== 'fine').map((name) => `res://checked/${name}.gd`),
+      );
+      for (const [path, entry] of alone) {
+        assert.deepEqual(together.get(path), entry, `${path} answers as it does in an engine of its own`);
+      }
+    }
   } finally {
     sweep(dir);
   }

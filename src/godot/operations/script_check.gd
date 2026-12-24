@@ -58,9 +58,18 @@ func check_scripts(params: Dictionary) -> Dictionary:
 			if not others.is_empty():
 				one["dependencies_with_errors"] = others
 			scripts.append(one)
-		break
+		_forget(path)
+		for other: String in others:
+			_forget(other)
 	OS.remove_logger(caught)
 	return { "checked": checked, "failed": failed, "scripts": scripts }
+
+
+# A failed script stays in the engine's script cache, and scripts using it then compile in silence.
+func _forget(path: String) -> void:
+	var held: Resource = ResourceLoader.load(path)
+	if held != null:
+		held.set_path("")
 
 
 static func raise_warnings() -> void:
