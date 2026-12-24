@@ -22,6 +22,7 @@ import { greetAsAStandInEditor } from '../support/regression/fake-editor.js';
 import { GODOT_SYMBOLS, withFakeLanguageServer } from '../support/regression/fake-language-server.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
 import { resolveGodotPath } from '../support/regression/scene-projects.js';
+import { delay } from '../support/regression/waiting.js';
 import { reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
@@ -361,6 +362,57 @@ export async function testDiagnosticsAnswerSeveralScripts(): Promise<void> {
   } finally {
     sweep(project);
     sweep(outside);
+  }
+}
+
+export async function testDiagnosticsKeepAHiddenEditorOpen(): Promise<void> {
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-diagnose-use-'));
+  writeFileSync(join(project, 'project.godot'), 'config_version=5\n');
+  writeFileSync(join(project, 'a.gd'), 'extends Node\n');
+  try {
+    await withFakeLanguageServer(
+      (uri) => uri,
+      async (lspPort) => {
+        const bridgePort = await reservePort();
+        const server = new ServerProcess({
+          env: {
+            GDHARNESS_BRIDGE_PORT: String(bridgePort),
+            GDHARNESS_LSP_PORT: String(lspPort),
+            GDHARNESS_ACTIVITY_MS: '200',
+            GODOT_PATH: join(tmpdir(), 'gdharness-no-such-godot'),
+          },
+        });
+        let editor: WebSocket | null = null;
+        try {
+          await server.initialize('regression-test');
+          editor = await greetAsAStandInEditor(server, bridgePort, project);
+          await delay(1000);
+          const heard: unknown[] = [];
+          editor.on('message', (raw: Buffer) => {
+            heard.push(get(JSON.parse(String(raw)), 'type'));
+          });
+          await server.request('tools/call', { name: 'project_info', arguments: { projectPath: project } });
+          await delay(1000);
+          assert.ok(!heard.includes('activity'), 'a call that never asks the editor is not told of');
+          const read = parseTextContent(
+            await server.request('tools/call', {
+              name: 'script_diagnostics',
+              arguments: { projectPath: project, scriptPath: 'a.gd' },
+            }),
+          );
+          assert.equal(get(read, 'errors'), 1, JSON.stringify(read));
+          for (let waited = 0; waited < 10_000 && !heard.includes('activity'); waited += 100) {
+            await delay(100);
+          }
+          assert.ok(heard.includes('activity'), 'the editor hears that its language server was used');
+        } finally {
+          editor?.close();
+          await server.stop();
+        }
+      },
+    );
+  } finally {
+    sweep(project);
   }
 }
 
