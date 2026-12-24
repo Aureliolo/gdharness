@@ -580,19 +580,30 @@ function lowerMiddle(readings: readonly number[]): number | null {
   return readings.toSorted((a, b) => a - b)[Math.floor((readings.length - 1) / 2)] ?? null;
 }
 
-export function readStart(timesFile: string): number | null {
+const RUNS_REMEMBERED = 5;
+
+function startsOfRuns(timesFile: string): number[] {
   try {
     const parsed: unknown = JSON.parse(readFileSync(startFileOf(timesFile), 'utf8'));
-    const seconds = isRecord(parsed) ? parsed['seconds'] : null;
-    return isSeconds(seconds) && seconds > 0 ? Math.max(seconds, ENGINE_START_SECONDS) : null;
+    const { seconds, runs }: Record<string, unknown> = isRecord(parsed) ? parsed : {};
+    return (Array.isArray(runs) ? runs : [seconds]).filter(isSeconds).filter((start) => start > 0);
   } catch {
-    return null;
+    return [];
   }
 }
 
+export function readStart(timesFile: string): number | null {
+  const seconds = lowerMiddle(startsOfRuns(timesFile));
+  return seconds === null ? null : Math.max(seconds, ENGINE_START_SECONDS);
+}
+
 export function writeStart(timesFile: string, starts: readonly number[]): boolean {
-  const seconds = lowerMiddle(starts.filter((start) => Number.isFinite(start) && start > 0));
-  return seconds === null || writeJson(startFileOf(timesFile), { seconds: round(seconds) });
+  const latest = lowerMiddle(starts.filter((start) => Number.isFinite(start) && start > 0));
+  if (latest === null) {
+    return true;
+  }
+  const runs = [...startsOfRuns(timesFile), round(latest)].slice(-RUNS_REMEMBERED);
+  return writeJson(startFileOf(timesFile), { seconds: lowerMiddle(runs), runs });
 }
 
 function startFileOf(timesFile: string): string {

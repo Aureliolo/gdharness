@@ -306,7 +306,7 @@ run starts no more engines than the smallest of these:
 - The machine's processors, or `--cores`.
 - What it takes to keep each engine busy for as long as the slowest unit or an engine start,
   whichever is longer.
-  A start counts 5 seconds, or more once a run remembers a slower one. One more is added for
+  A start counts 5 seconds, or more once the last runs showed slower ones. One more is added for
   each unit with a case never timed.
 
 The median is only a guess at what an untimed case costs. It guesses worst for a suite just split
@@ -348,14 +348,16 @@ longer than its share is a share of its own.
 
 An engine start is read from the run's own engines: the seconds each took before its first suite,
 which the run prints as "Before their first suite the engines spent". Until two engines have
-shown it, a start counts what the project's last run remembered, or 5 seconds when none is. The
+shown it, a start counts what the project's last runs remembered, or 5 seconds when none is. The
 middle reading of theirs and that count is taken (the lower of two middle ones), so one start, fast
 or slow, never sets it alone.
 
 A run whose engines showed a start keeps the lower middle of those starts in
-`.godot/gdharness/engine-start.json`, beside the times. The next run counts engines by it as well,
-so a few quick suites stay in one engine when each start costs more than they do. A remembered start
-under 5 seconds counts 5. A run that started no engine leaves it as it was.
+`.godot/gdharness/engine-start.json`, beside the times. The file holds the last five such runs. The
+next run counts engines by the lower middle of the five, so a few quick suites stay in one engine
+when each start costs more than they do, and one run with a very slow start does not put a longer
+run into one engine. A remembered start under 5 seconds counts 5. A run that started no engine
+leaves the file as it was.
 
 A headless share holds at least two engine starts' work while the run's first share held that
 much, so small suites are dealt together and no share runs longer than the first. Each time the
