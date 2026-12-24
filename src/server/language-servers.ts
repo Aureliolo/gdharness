@@ -123,6 +123,7 @@ export function languageServerSolutions(server: GodotServer, payload: OperationP
 }
 
 export async function lsp(server: GodotServer): Promise<GodotLSPClient> {
+  server.editorCallsTaken++;
   const port = editorServes(server, 'lspPort', 'GDHARNESS_LSP_PORT', DEFAULT_LSP_PORT);
   const moved = server.lspClient;
   if (moved !== null && moved.port !== port) {

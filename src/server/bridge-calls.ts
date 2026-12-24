@@ -85,7 +85,7 @@ export async function noEditorYet(
     );
   }
   return server.createErrorResponse(
-    `Editor not connected: no Godot editor with the gdharness editor addon has reached this server.${howTheOpenedEditorWent(server, launched)}`,
+    `Editor not connected: no Godot editor with the gdharness editor addon has reached this server.${await howTheOpenedEditorWent(server, launched)}`,
     [
       ...instead,
       'Open the project in the editor with editor_launch, or by hand',
@@ -95,13 +95,24 @@ export async function noEditorYet(
   );
 }
 
-function howTheOpenedEditorWent(
+async function waitForTheExitNote(
+  launched: { pid: number; projectPath: string },
+  deadline: number,
+): Promise<void> {
+  await waitForBridge(
+    () => readEditorExit(launched.projectPath, launched.pid) !== null,
+    exitNoteWaitEnd(deadline),
+  );
+}
+
+async function howTheOpenedEditorWent(
   server: GodotServer,
   launched: { pid: number; projectPath: string } | null,
-): string {
+): Promise<string> {
   if (launched === null) {
     return '';
   }
+  await waitForTheExitNote(launched, Date.now() + editorRestartTimeoutMs());
   const went = server.greetedEditors.has(launched.pid)
     ? 'connected and has since exited'
     : 'exited before it connected';
@@ -142,10 +153,7 @@ async function waitForTheLaunchedEditor(
       ],
     );
   }
-  await waitForBridge(
-    () => readEditorExit(launched.projectPath, launched.pid) !== null,
-    exitNoteWaitEnd(deadline),
-  );
+  await waitForTheExitNote(launched, deadline);
   return server.createErrorResponse(
     `Editor not connected: ${opened}, exited without reaching the bridge: ${howTheEditorEnded(launched.projectPath, launched.pid)}.`,
     [

@@ -27,6 +27,7 @@ import { spawnSyncHidden } from '../../src/spawn.js';
 import { asArray, asNumber, asObject, get, text } from '../support/json.js';
 import type { JsonRpcMessage } from '../support/json-rpc.js';
 import { parseTextContent, textOf } from '../support/json-rpc.js';
+import { heldOpenByAReader } from '../support/regression/held-reader.js';
 import { engineProbe, moveProject } from '../support/regression/move-projects.js';
 import {
   engineSaying,
@@ -1258,6 +1259,116 @@ export async function testARenameWritesEveryFileOrNone(): Promise<void> {
     for (const rewrite of second.slice(0, -1)) {
       assert.equal(readFileSync(rewrite.absolute, 'utf8'), rewrite.before, `${rewrite.path} was put back`);
     }
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+}
+
+const HELD_RENAME = {
+  'a.gd': 'old a\n',
+  'b.gd': 'old b\n',
+  'b.gd.uid': 'uid://b\n',
+};
+
+function heldRenameProject(): { project: string; rewrites: Rewrite[] } {
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-held-rename-'));
+  for (const [name, content] of Object.entries(HELD_RENAME)) {
+    writeFileSync(join(project, name), content);
+  }
+  const rewrite = (name: string, writeTo: string, after: string): Rewrite => ({
+    path: `res://${name}`,
+    absolute: join(project, name),
+    before: `old ${name[0] ?? ''}\n`,
+    after,
+    writeTo: join(project, writeTo),
+  });
+  return { project, rewrites: [rewrite('a.gd', 'a.gd', 'new a\n'), rewrite('b.gd', 'c.gd', 'new c\n')] };
+}
+
+function filesOf(project: string): Record<string, string> {
+  return Object.fromEntries(
+    readdirSync(project).map((name) => [name, readFileSync(join(project, name), 'utf8')]),
+  );
+}
+
+export async function testAFileHeldForAMomentIsStillRenamed(): Promise<void> {
+  if (process.platform !== 'win32') {
+    console.log('held rename regression ran on Windows alone: elsewhere no rename is refused');
+    return;
+  }
+  for (const held of Object.keys(HELD_RENAME)) {
+    const { project, rewrites } = heldRenameProject();
+    const reached: [string, string] =
+      held === 'a.gd' ? [join(project, 'a.gd.gdharness-rename'), 'new a'] : [join(project, 'c.gd'), 'new c'];
+    try {
+      const reader = await heldOpenByAReader(join(project, held), 'Read', 300, 'ReadWrite', {
+        countsFrom: reached,
+      });
+      try {
+        applyRewrites(rewrites);
+      } finally {
+        await reader.letGo();
+      }
+      assert.deepEqual(
+        filesOf(project),
+        { 'a.gd': 'new a\n', 'c.gd': 'new c\n', 'c.gd.uid': 'uid://b\n' },
+        `${held} held for a moment`,
+      );
+    } finally {
+      rmSync(project, { recursive: true, force: true });
+    }
+  }
+}
+
+export async function testAFileThatStaysHeldRefusesTheRenameAndLeavesNothingHalfDone(): Promise<void> {
+  if (process.platform !== 'win32') {
+    console.log('stuck rename regression ran on Windows alone: elsewhere no rename is refused');
+    return;
+  }
+  for (const held of Object.keys(HELD_RENAME)) {
+    const { project, rewrites } = heldRenameProject();
+    try {
+      const reader = await heldOpenByAReader(join(project, held), 'Read', undefined, 'Read');
+      try {
+        assert.throws(
+          () => {
+            applyRewrites(rewrites);
+          },
+          /EPERM|EACCES|EBUSY/,
+          `${held} stays held`,
+        );
+      } finally {
+        await reader.letGo();
+      }
+      assert.deepEqual(filesOf(project), HELD_RENAME, `${held} stays held`);
+    } finally {
+      rmSync(project, { recursive: true, force: true });
+    }
+  }
+}
+
+export async function testAWrittenFileHeldForAMomentIsStillPutBack(): Promise<void> {
+  if (process.platform !== 'win32') {
+    console.log('held put-back regression ran on Windows alone: elsewhere no rename is refused');
+    return;
+  }
+  const { project, rewrites } = heldRenameProject();
+  try {
+    const stuck = await heldOpenByAReader(join(project, 'b.gd'), 'Read');
+    const written = await heldOpenByAReader(join(project, 'a.gd'), 'Read', 1500, 'Read', {
+      opensOnce: [join(project, 'a.gd'), 'new a'],
+    });
+    try {
+      const began = Date.now();
+      assert.throws(() => {
+        applyRewrites(rewrites);
+      }, /EPERM|EACCES|EBUSY/);
+      assert.ok(Date.now() - began > 1300, 'the put-back met the hold and waited it out');
+    } finally {
+      await written.letGo();
+      await stuck.letGo();
+    }
+    assert.deepEqual(filesOf(project), HELD_RENAME);
   } finally {
     rmSync(project, { recursive: true, force: true });
   }

@@ -27,6 +27,14 @@ function started(server: ServerProcess): void {
   serversStarted.push({ server, during: fixtureNow() });
 }
 
+export function unansweredBy(fixture: string): string {
+  return serversStarted
+    .filter((entry) => entry.during === fixture)
+    .flatMap(({ server }) => server.unanswered)
+    .map((line) => `\nwaiting on ${line}`)
+    .join('');
+}
+
 export async function stopServersOf(fixture: string): Promise<string[]> {
   const found = new Set<string>();
   const ended = serversStarted.filter((entry) => entry.during === fixture).map(({ server }) => server);
@@ -295,6 +303,12 @@ function enveloped(params: unknown): unknown {
   return { ...params, _meta: { ...ENVELOPE, ...meta } };
 }
 
+function calledAs(method: string, params: unknown): string {
+  if (!isRecord(params)) return method;
+  const args = isRecord(params['arguments']) ? params['arguments'] : {};
+  return [method, params['name'], args['op']].filter((part) => typeof part === 'string').join(' ');
+}
+
 function describeExit(code: number | null, signal: NodeJS.Signals | null): string {
   if (signal !== null) return `killed by signal ${signal}`;
   return `exit code ${code === null ? 'unknown' : String(code)}`;
@@ -360,6 +374,7 @@ export class ServerProcess {
   private nextId = 1;
   private readonly waiting = new Map<number | string, (message: JsonRpcMessage) => void>();
   private readonly abandoned = new Set<(reason: Error) => void>();
+  private readonly asked = new Map<number, { what: string; at: number }>();
   private buffered = '';
 
   readonly runtimeDir: string | null;
@@ -402,6 +417,7 @@ export class ServerProcess {
       }
       this.abandoned.clear();
       this.waiting.clear();
+      this.asked.clear();
     });
   }
 
@@ -411,6 +427,12 @@ export class ServerProcess {
 
   notify(method: string, params?: unknown): void {
     this.write({ jsonrpc: '2.0', method, params: enveloped(params) });
+  }
+
+  get unanswered(): string[] {
+    return [...this.asked].map(
+      ([id, { what, at }]) => `${what} (id ${id}), sent ${((Date.now() - at) / 1000).toFixed(1)}s ago`,
+    );
   }
 
   get nextRequestId(): number {
@@ -439,12 +461,14 @@ export class ServerProcess {
         clearTimeout(timer);
         this.waiting.delete(id);
         this.abandoned.delete(reject);
+        this.asked.delete(id);
       };
       this.abandoned.add(reject);
       this.waiting.set(id, (message) => {
         settle();
         resolve(message);
       });
+      this.asked.set(id, { what: calledAs(method, params), at: Date.now() });
     });
     this.write({ jsonrpc: '2.0', id, method, params: enveloped(params) });
     return await response;

@@ -13,7 +13,6 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { exitOf } from '../../src/alive.js';
 import { bootNotePath, MAIN_SCENE, readBootNoteAsync, writeBootNote } from '../../src/boot-note.js';
 import {
   breakpointNotePath,
@@ -32,7 +31,6 @@ import { ownStart } from '../../src/file-lock.js';
 import { freeLibraryCopiesAsync } from '../../src/library-copies.js';
 import { noteRestartBegun, restartNotePath, restartSettled } from '../../src/restart-note.js';
 import { readProfileMark, writeProfileMarkAsync } from '../../src/script-profile.js';
-import { spawnHidden } from '../../src/spawn.js';
 import { writeJsonAsync } from '../../src/suite-plan.js';
 import {
   notesInTurn,
@@ -42,6 +40,7 @@ import {
   writeWholeAsync,
 } from '../../src/whole-file.js';
 import { watchTheLoop } from '../support/loop-gaps.js';
+import { heldOpenByAReader } from '../support/regression/held-reader.js';
 import { delay } from '../support/regression/waiting.js';
 import { sweep } from '../support/sweep.js';
 
@@ -126,44 +125,6 @@ export function testABreakpointNoteWithBackslashesCannotLeaveTheProject(): void 
   } finally {
     sweep(project);
   }
-}
-
-async function heldOpenByAReader(
-  path: string,
-  access: 'ReadWrite' | 'Read',
-  forMs?: number,
-  sharing: 'ReadWrite' | 'None' = 'ReadWrite',
-): Promise<{ letGo(): Promise<void> }> {
-  const reader = spawnHidden(
-    'powershell.exe',
-    [
-      '-NoProfile',
-      '-NonInteractive',
-      '-Command',
-      // A .NET sleep: Start-Sleep's first use loads its module, which lengthens the hold past the
-      // second a removal waits on a slow runner.
-      `$f = [IO.File]::Open('${path.replaceAll("'", "''")}', 'Open', '${access}', '${sharing}'); 'held'; [System.Threading.Thread]::Sleep(${String(forMs ?? 30_000)}); $f.Close()`,
-    ],
-    { stdio: ['ignore', 'pipe', 'ignore'] },
-  );
-  const letGo = async (): Promise<void> => {
-    reader.kill();
-    await exitOf(reader);
-  };
-  try {
-    await new Promise<void>((settle, fail) => {
-      reader.stdout.once('data', () => {
-        settle();
-      });
-      reader.once('exit', () => {
-        fail(new Error(`the reader of ${path} ended before it held the file`));
-      });
-    });
-  } catch (error) {
-    await letGo();
-    throw error;
-  }
-  return { letGo };
 }
 
 const HELD_FILE_WIDEST_GAP_MS = 700;

@@ -1735,7 +1735,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       hidden: {
         type: 'boolean',
         ops: ['open', 'restart'],
-        description: `Open the editor out of sight. Default false, on restart as it was. It quits after ${String(IDLE_CLOSE_MINUTES)} minutes with no editor_* or runtime_* call. ${IDLE_CLOSE_SETTING} changes that, 0 turns it off.`,
+        description: `Open the editor out of sight. Default false, on restart as it was. It quits after ${String(IDLE_CLOSE_MINUTES)} minutes with no call that uses it. ${IDLE_CLOSE_SETTING} changes that, 0 turns it off.`,
       },
       draws: {
         type: 'boolean',

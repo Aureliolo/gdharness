@@ -9,7 +9,7 @@ import {
   trackTimers,
 } from './support/open-handles.js';
 import { regressionCases } from './support/regression/cases.js';
-import { stopServersOf } from './support/server.js';
+import { stopServersOf, unansweredBy } from './support/server.js';
 import { regressionPart } from './support/shards.js';
 import { withTheSuitesOwnSlotVariables } from './support/slots.js';
 import { endEnginesLeft, leftBehindBy, lookUnder, reportUnswept, sweepingFor } from './support/sweep.js';
@@ -168,7 +168,7 @@ async function runOneRegression(test: RegressionCase, run: RegressionRun): Promi
       new Promise<never>((_resolve, reject) => {
         deadline = setTimeout(() => {
           ranPast.push(test.name);
-          const took = `${(allowedMs / 1000).toFixed(1)}s after it started`;
+          const took = `${(allowedMs / 1000).toFixed(1)}s after it started${unansweredBy(test.name)}`;
           reject(
             new Error(
               allowedMs < deadlineMs

@@ -413,8 +413,14 @@ const HOOKS_GD = [
   '\t\t\t}',
   '\t\t"forget":',
   '\t\t\tvar files: EditorFileSystem = EditorInterface.get_resource_filesystem()',
+  // A full scan drops a deleted file and keeps its uid, and update_file does nothing during one, so the
+  // delete and update_file share a frame with no scan running.
+  '\t\t\tvar scene_file: GDScript = load("res://addons/gdharness_editor/scene_file.gd")',
+  '\t\t\tif scene_file.call("scan_unfinished", files):',
+  '\t\t\t\treturn {"scanning": true}',
   '\t\t\tvar gone_paths: Array = fields.get("paths", [])',
   '\t\t\tfor gone: Variant in gone_paths:',
+  '\t\t\t\tDirAccess.remove_absolute(str(gone))',
   '\t\t\t\tfiles.update_file(str(gone))',
   '\t\t\treturn {"forgotten": gone_paths.size()}',
   '\t\t"uid_known":',
@@ -4234,8 +4240,13 @@ async function forgetFolder(call: Editor['call'], project: string, folder: strin
       uids.add(uid);
     }
   }
+  const paths = names.map((name) => `res://${folder}/${name}`);
+  const deadline = Date.now() + 60_000;
+  while (get(await hook(project, { op: 'forget', paths }), 'forgotten') === undefined) {
+    assert.ok(Date.now() < deadline, `the editor went on scanning, so ${folder} was never forgotten`);
+    await delay(100);
+  }
   rmSync(at, { recursive: true, force: true });
-  await hook(project, { op: 'forget', paths: names.map((name) => `res://${folder}/${name}`) });
   await call('editor_rescan', { projectPath: project });
   const left: string[] = [];
   for (const uid of uids) {

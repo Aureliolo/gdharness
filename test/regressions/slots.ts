@@ -854,7 +854,7 @@ async function checksAStartOnAFullMachineAnswersInsideItsWait(
   const { project, slots, hold, giveBack } = fixture;
   hold();
   try {
-    const from = Date.now();
+    const from = performance.now();
     const answer = await server.request(
       'tools/call',
       {
@@ -863,7 +863,7 @@ async function checksAStartOnAFullMachineAnswersInsideItsWait(
       },
       ENGINE_CALL_TIMEOUT_MS,
     );
-    const took = Date.now() - from;
+    const took = performance.now() - from;
     assert.equal(get(answer, 'result', 'isError'), true, JSON.stringify(answer));
     assert.ok(
       (textOf(answer) ?? '').includes(

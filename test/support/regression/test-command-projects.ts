@@ -11,7 +11,7 @@ import { isRecord } from '../json-rpc.js';
 import { slotCountForEngines } from '../slots.js';
 import { ENGINE_CALL_TIMEOUT_MS } from './played-games.js';
 import { writeTree } from './scene-trees.js';
-import { cameTrue, isHeld, sayingOf } from './stand-in-engines.js';
+import { cameTrue, sayingOf } from './stand-in-engines.js';
 import { delay } from './waiting.js';
 
 export const EMBED_REFUSED =
@@ -43,13 +43,17 @@ export async function slotHeldElsewhere(lock: string, ms: number): Promise<Retur
       `import(${JSON.stringify(OS_LOCK_URL)}).then(({ tryOsLock }) => {
   const held = tryOsLock(${JSON.stringify(lock)});
   if (held === null) process.exit(3);
+  console.log('took the lock');
   setTimeout(() => { held.release(); process.exit(0); }, ${String(ms)});
 }).catch((error) => { console.log(String(error)); process.exit(4); });`,
     ],
     { stdio: ['ignore', 'pipe', 'pipe'] },
   );
   const printed = sayingOf(holder);
-  assert.ok(await cameTrue(() => isHeld(lock), 30_000), `the holder takes the lock: ${printed.text()}`);
+  assert.ok(
+    await cameTrue(() => printed.text().includes('took the lock'), 30_000),
+    `the holder takes the lock: ${printed.text()}`,
+  );
   return holder;
 }
 

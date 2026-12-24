@@ -1251,13 +1251,12 @@ export async function testAWorktreesEditorIsOpenedAndServed(): Promise<void> {
       4001,
       'an editor of a worktree nobody opened is turned away',
     );
-    const opened = parseTextContent(
-      await server.request('tools/call', {
-        name: 'editor_launch',
-        arguments: { op: 'open', projectPath: checkouts.worktree },
-      }),
-    );
-    assert.equal(get(opened, 'launched'), true, JSON.stringify(opened));
+    const answer = await server.request('tools/call', {
+      name: 'editor_launch',
+      arguments: { op: 'open', projectPath: checkouts.worktree },
+    });
+    const opened = parseTextContent(answer);
+    assert.equal(get(opened, 'launched'), true, JSON.stringify(answer));
     assert.equal(get(opened, 'projectPath'), checkouts.worktree);
     const announced = readAnnouncement(announcementPath(checkouts.worktree));
     assert.equal(announced?.pid, server.child.pid, 'the worktree names this server');

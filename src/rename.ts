@@ -22,6 +22,7 @@ import {
   shapeOf,
 } from './gdscript-source.js';
 import type { IgnoredText, ProjectText } from './project-scan.js';
+import { actOnHeld, removeWhole } from './whole-file.js';
 
 export type EditKind =
   'declaration' | 'code' | 'doc link' | 'scene property' | 'scene connection' | 'resource class' | 'path';
@@ -1739,30 +1740,60 @@ function refuseIfStale(rewrite: Rewrite): void {
 
 function writeRewrite(rewrite: Rewrite): boolean {
   mkdirSync(dirname(rewrite.writeTo), { recursive: true });
-  const staging = `${rewrite.writeTo}.gdharness-rename`;
-  writeFileSync(staging, rewrite.after, 'utf8');
-  renameSync(staging, rewrite.writeTo);
+  swapIn(rewrite.writeTo, rewrite.after);
   if (rewrite.writeTo === rewrite.absolute) {
     return false;
   }
-  unlinkSync(rewrite.absolute);
-  if (!existsSync(`${rewrite.absolute}.uid`)) {
-    return false;
+  try {
+    removeHeld(rewrite.absolute);
+    if (!existsSync(`${rewrite.absolute}.uid`)) {
+      return false;
+    }
+    renameHeld(`${rewrite.absolute}.uid`, `${rewrite.writeTo}.uid`);
+    return true;
+  } catch (error) {
+    putBack(rewrite, false);
+    throw error;
   }
-  renameSync(`${rewrite.absolute}.uid`, `${rewrite.writeTo}.uid`);
-  return true;
 }
 
 function putBack(rewrite: Rewrite, movedUid: boolean): void {
   try {
-    writeFileSync(rewrite.absolute, rewrite.before, 'utf8');
+    if (!existsSync(rewrite.absolute) || readFileSync(rewrite.absolute, 'utf8') !== rewrite.before) {
+      actOnHeld(rewrite.absolute, () => {
+        writeFileSync(rewrite.absolute, rewrite.before, 'utf8');
+      });
+    }
     if (rewrite.writeTo !== rewrite.absolute) {
-      unlinkSync(rewrite.writeTo);
+      removeHeld(rewrite.writeTo);
       if (movedUid) {
-        renameSync(`${rewrite.writeTo}.uid`, `${rewrite.absolute}.uid`);
+        renameHeld(`${rewrite.writeTo}.uid`, `${rewrite.absolute}.uid`);
       }
     }
   } catch {
     // Best effort.
   }
+}
+
+function swapIn(path: string, text: string): void {
+  const staging = `${path}.gdharness-rename`;
+  try {
+    writeFileSync(staging, text, 'utf8');
+    renameHeld(staging, path);
+  } catch (error) {
+    removeWhole(staging);
+    throw error;
+  }
+}
+
+function renameHeld(from: string, to: string): void {
+  actOnHeld(to, () => {
+    renameSync(from, to);
+  });
+}
+
+function removeHeld(path: string): void {
+  actOnHeld(path, () => {
+    unlinkSync(path);
+  });
 }
