@@ -1472,7 +1472,7 @@ function shaderStandIn(scratch: string): string {
   writeFileSync(
     source,
     [
-      "import { existsSync, mkdirSync, writeFileSync } from 'node:fs';",
+      "import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';",
       "import { join } from 'node:path';",
       "if (process.argv.includes('--version')) {",
       "  process.stdout.write('4.7.2.stable.custom_build\\n');",
@@ -1481,7 +1481,9 @@ function shaderStandIn(scratch: string): string {
       "const user = process.platform === 'win32' ? process.env['APPDATA'] : process.env['XDG_DATA_HOME'];",
       "const folder = join(user ?? '', 'Godot', 'app_userdata', 'Game', 'shader_cache');",
       "const file = join(folder, 'variants.bin');",
-      "writeFileSync(process.env['STANDIN_REPORT'] ?? '', existsSync(file) ? 'seeded' : 'cold');",
+      "const report = process.env['STANDIN_REPORT'] ?? '';",
+      "writeFileSync(report + '.part', existsSync(file) ? 'seeded' : 'cold');",
+      "renameSync(report + '.part', report);",
       'mkdirSync(folder, { recursive: true });',
       "writeFileSync(file, 'built');",
       'setInterval(() => undefined, 1000);',
