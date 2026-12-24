@@ -2,7 +2,6 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { alive } from '../alive.js';
 import { errorCode, errorMessage } from '../errors.js';
 import type { GodotProcess } from '../godot-process.js';
-import { IDLE_STOP_MINUTES, IDLE_STOP_SETTING, idleStopMinutes, usesTheGame } from '../idle-close.js';
 import { askTheKeeperToStop } from '../keeper-channel.js';
 import { waitFromEnv } from '../launch.js';
 import { isSameDirectory } from '../paths.js';
@@ -12,7 +11,7 @@ import type { GodotServer } from '../server.js';
 import { asParams, readBoolean } from '../tool-args.js';
 import { handleViaBridge } from './bridge-calls.js';
 import { editorPlayingState } from './editor-connection.js';
-import { exited, stillRunning } from './run-facts.js';
+import { exited } from './run-facts.js';
 import { announcedPidOf, ourProject } from './run-identity.js';
 import { untilTheExitIsRecorded } from './run-polling.js';
 
@@ -59,47 +58,6 @@ export async function closeLikeAPlayer(
   return asked.payload['acceptsQuit'] === false
     ? `it was asked to close and was still running ${closeWaitMs() / 1000} seconds later. Its tree does not quit on a close by itself (auto_accept_quit is off), so its own handling of the close decides`
     : `it was asked to close and was still running ${closeWaitMs() / 1000} seconds later`;
-}
-
-const FORGOTTEN_LOOK_MS = 5_000;
-const stoppingForgotten = new WeakSet<GodotProcess>();
-
-export function stopForgottenGames(server: GodotServer): void {
-  const look = setInterval(() => {
-    const inUse = [...server.inFlight.values()].some((call) => usesTheGame(call.tool));
-    for (const run of inUse ? [] : [...server.runs]) {
-      void stopIfForgotten(server, run).catch((error: unknown) => {
-        server.logDebug(`A forgotten game was not stopped: ${errorMessage(error)}`);
-      });
-    }
-  }, FORGOTTEN_LOOK_MS);
-  look.unref();
-}
-
-async function stopIfForgotten(server: GodotServer, run: GodotProcess): Promise<void> {
-  if (run.outOfSight !== true || !stillRunning(run) || stoppingForgotten.has(run)) {
-    return;
-  }
-  const minutes = run.projectPath === null ? IDLE_STOP_MINUTES : idleStopMinutes(run.projectPath);
-  if (minutes <= 0 || Date.now() - Math.max(server.gameUsedAt, run.startedAt) < minutes * 60_000) {
-    return;
-  }
-  stoppingForgotten.add(run);
-  run.idleStopped = minutes;
-  try {
-    await endActiveGame(
-      server,
-      run,
-      `the idle stop that ${IDLE_STOP_SETTING} sets, after ${String(minutes)} minutes with no call`,
-      true,
-      true,
-    );
-  } finally {
-    stoppingForgotten.delete(run);
-    if (typeof run.endedHere !== 'string') {
-      delete run.idleStopped;
-    }
-  }
 }
 
 export type Ending = 'gone' | 'lingering' | 'refused' | 'unreached';

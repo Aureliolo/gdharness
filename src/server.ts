@@ -36,8 +36,8 @@ import { AnswerState, answeredWithNotes, toldAnswer } from './server/answers.js'
 import { DebugState } from './server/debug-tools.js';
 import { LaunchState, settleTheLaunchReading } from './server/editor-launch.js';
 import { ExportState } from './server/export.js';
+import { stopForgottenGames } from './server/forgotten-games.js';
 import { CheckState } from './server/game-pick.js';
-import { stopForgottenGames } from './server/game-stop.js';
 import {
   announceTheBridge,
   HandoverState,

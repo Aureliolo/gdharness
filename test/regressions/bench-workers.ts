@@ -297,7 +297,62 @@ export async function testAStopEndsTheProjectsUnannouncedWorkers(): Promise<void
   }
 }
 
+export async function testAnIdleStopEndsTheProjectsWorkersToo(): Promise<void> {
+  const engine = resolveGodotPath();
+  if (!engine) {
+    if (process.env['GDHARNESS_REQUIRE_GODOT']) {
+      throw new Error('GDHARNESS_REQUIRE_GODOT is set and GODOT_PATH names no existing file.');
+    }
+    console.log('idle stop with workers regression skipped (Godot not found)');
+    return;
+  }
+  await withABenchAndItsUnannouncedWorkers(engine, IDLE_MINUTES, assertTheIdleStopEndsTheWorkers);
+}
+
+const IDLE_MINUTES = 0.25;
+
+async function assertTheIdleStopEndsTheWorkers(run: UnannouncedWorkersRun): Promise<void> {
+  const { server, met, benchPid, workers, other } = run;
+  assert.ok(await cameTrue(() => !alive(benchPid), 60_000), 'the bench nobody called is stopped');
+  assert.ok(
+    (await Promise.all(workers.map((pid) => met.gone(pid, 10_000)))).every(Boolean),
+    'and the workers it opened are ended with it',
+  );
+  assert.ok(alive(other), 'while the child that is not a game of the project is still there');
+  const read = parseTextContent(
+    await server.request('tools/call', { name: 'editor_output', arguments: {} }, ENGINE_CALL_TIMEOUT_MS),
+  );
+  assert.match(text(get(read, 'note')), /This game was stopped after 0\.25 minutes/, JSON.stringify(read));
+  const said = asArray(get(read, 'entries')).map((entry) => text(get(entry, 'text')));
+  assert.ok(
+    said.includes(
+      `gdharness ended the games of this project that this one had started: pids ${workers.join(', ')}.`,
+    ),
+    JSON.stringify(read),
+  );
+  assert.ok(
+    said.some(
+      (line) =>
+        line.startsWith('gdharness left what this game had started and is not a game of this project: pid') &&
+        line.includes(String(other)),
+    ),
+    JSON.stringify(read),
+  );
+}
+
 async function aStopEndsTheProjectsUnannouncedWorkers(engine: string): Promise<void> {
+  await withABenchAndItsUnannouncedWorkers(
+    engine,
+    null,
+    assertAStopWithChildrenEndsTheWorkersAndNamesTheBystander,
+  );
+}
+
+async function withABenchAndItsUnannouncedWorkers(
+  engine: string,
+  idleStopMinutes: number | null,
+  ended: (run: UnannouncedWorkersRun) => Promise<void>,
+): Promise<void> {
   const shape = basename(engine);
   await withAPlayingEditor(
     ({ adapter }) =>
@@ -307,6 +362,13 @@ async function aStopEndsTheProjectsUnannouncedWorkers(engine: string): Promise<v
           : { ok: true },
     async ({ server, project }) => {
       rmSync(join(project, 'addons'), { recursive: true, force: true });
+      if (idleStopMinutes !== null) {
+        const settings = join(project, 'project.godot');
+        writeFileSync(
+          settings,
+          `${readFileSync(settings, 'utf8')}\n[gdharness]\n\ngame/idle_stop_minutes=${String(idleStopMinutes)}\n`,
+        );
+      }
       const bystander = process.execPath.replaceAll('\\', '/');
       writeFileSync(join(project, 'bystander.js'), 'setInterval(() => {}, 1000);\n');
       writeFileSync(
@@ -349,7 +411,7 @@ async function aStopEndsTheProjectsUnannouncedWorkers(engine: string): Promise<v
       };
       try {
         await readTheWorkersAndTheBystanderTheBenchOpened(run);
-        await assertAStopWithChildrenEndsTheWorkersAndNamesTheBystander(run);
+        await ended(run);
       } finally {
         const benchPid = get(started, 'pid');
         const tree = typeof benchPid === 'number' ? await processTree() : undefined;
