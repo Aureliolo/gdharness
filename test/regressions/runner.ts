@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { GodotDAPClient } from '../../src/dap_client.js';
@@ -14,6 +15,7 @@ import {
   withFramedPeer,
 } from '../support/regression/fake-language-server.js';
 import { delay } from '../support/regression/waiting.js';
+import { ServerProcess, unansweredBy } from '../support/server.js';
 
 export async function testTurnsRunInOrderAFailureBlocksNoneAndASettledKeyIsForgotten(): Promise<void> {
   const turns = new Turns<string>();
@@ -85,6 +87,28 @@ export function testTheLimitedRunEndsACommandThatWillNotEndAndKeepsTheCodeOfOneT
   assert.match(stuck.stderr, /still running after 0\.03 minutes/);
   assert.equal(limited('1', 'process.exit(7)').status, 7, 'a command that ends keeps its own code');
   assert.equal(limited('1', '0').status, 0);
+}
+
+export async function testACaseRunPastItsTimeNamesTheCallsStillUnanswered(): Promise<void> {
+  const mine = 'testACaseRunPastItsTimeNamesTheCallsStillUnanswered';
+  const folder = mkdtempSync(join(tmpdir(), 'gdharness-unanswered-'));
+  const entry = join(folder, 'silent.js');
+  writeFileSync(entry, 'process.stdin.resume();\n');
+  const server = new ServerProcess({ entry });
+  try {
+    const call = server.request('tools/call', { name: 'project_export', arguments: { op: 'run' } });
+    call.catch(() => undefined);
+    assert.match(
+      unansweredBy(mine),
+      /^\nwaiting on tools\/call project_export run \(id 1\), sent [\d.]+s ago$/,
+    );
+    await server.stop();
+    await assert.rejects(call, /Server exited before answering/);
+    assert.equal(unansweredBy(mine), '', 'a call that has ended is waited on no longer');
+  } finally {
+    await server.stop();
+    rmSync(folder, { recursive: true, force: true });
+  }
 }
 
 export async function testATimerATestLeavesRunningIsNamedWithTheTestThatSetIt(): Promise<void> {
