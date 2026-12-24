@@ -1596,7 +1596,7 @@ function operationStandIn(): string {
       '    ? { full_path: params.scriptPath ?? params.script_path, class_name: params.className ?? params.class_name, parses: true }',
       "    : operation === 'check_scripts'",
       '    ? {',
-      '        checked: broken < 0 ? paths : paths.slice(0, broken + 1),',
+      '        checked: paths,',
       '        failed: broken < 0 ? [] : [paths[broken]],',
       '        scripts: broken < 0 ? [] : [{ path: paths[broken], errors: [{ message: "Parse Error: stand-in", line: 1 }] }],',
       '      }',
@@ -1739,17 +1739,12 @@ function enginesStarted(ran: DiagnosticsBesideACompetitor): string[] {
 
 export async function testScriptDiagnosticsTakesOneSlotForAllItsEngines(): Promise<void> {
   const ran = await diagnosticsBesideACompetitor({ foreignHolder: false, pauseMs: 500 });
-  assert.deepEqual(
-    enginesStarted(ran),
-    ['check_scripts', 'check_scripts', 'check_warnings'],
-    ran.answer ?? '',
-  );
+  assert.deepEqual(enginesStarted(ran), ['check_scripts', 'check_warnings'], ran.answer ?? '');
   const lastEnd = Math.max(...ran.entries.filter((entry) => entry.event === 'end').map((entry) => entry.at));
   assert.notEqual(ran.competitorTookAt, null, 'the slot is given back once the call is done');
   assert.ok(
     (ran.competitorTookAt ?? 0) >= lastEnd,
-    'a taker queued behind the call waits for all three engines: ' +
-      String(lastEnd - (ran.competitorTookAt ?? 0)),
+    `a taker queued behind the call waits for both engines: ${String(lastEnd - (ran.competitorTookAt ?? 0))}`,
   );
   assert.deepEqual(ran.slotsAfter, [], 'and nothing is held at the end');
 }
@@ -1757,7 +1752,7 @@ export async function testScriptDiagnosticsTakesOneSlotForAllItsEngines(): Promi
 export async function testScriptDiagnosticsWaitsOnceOnABusyMachine(): Promise<void> {
   const free = await diagnosticsBesideACompetitor({ foreignHolder: false, pauseMs: 0 });
   const busy = await diagnosticsBesideACompetitor({ foreignHolder: true, pauseMs: 300 });
-  assert.deepEqual(enginesStarted(busy), ['check_scripts', 'check_scripts', 'check_warnings']);
+  assert.deepEqual(enginesStarted(busy), ['check_scripts', 'check_warnings']);
   assert.notEqual(busy.answer, null);
   assert.equal(busy.answer, free.answer, 'the answer is the one a free machine gives');
   assert.match(busy.answer ?? '', /Parse Error: stand-in/);
@@ -1769,7 +1764,7 @@ export async function testScriptDiagnosticsGivesItsSlotBackWhenItEndsMidway(): P
     pauseMs: 300,
     crash: 'check_warnings',
   });
-  assert.deepEqual(enginesStarted(crashed), ['check_scripts', 'check_scripts', 'check_warnings']);
+  assert.deepEqual(enginesStarted(crashed), ['check_scripts', 'check_warnings']);
   assert.notEqual(crashed.competitorTookAt, null, 'the slot is free after an engine that gave no answer');
   assert.deepEqual(crashed.slotsAfter, []);
   const cancelled = await diagnosticsBesideACompetitor({
@@ -1778,7 +1773,7 @@ export async function testScriptDiagnosticsGivesItsSlotBackWhenItEndsMidway(): P
     cancelAfterTheFirstEngine: true,
   });
   assert.notEqual(cancelled.competitorTookAt, null, 'the slot is free after a cancelled call');
-  assert.ok(enginesStarted(cancelled).length < 3, 'and the cancelled call started no more engines');
+  assert.ok(enginesStarted(cancelled).length < 2, 'and the cancelled call started no more engines');
   assert.deepEqual(cancelled.slotsAfter, []);
 }
 
@@ -1822,7 +1817,7 @@ export async function testScriptDiagnosticsInsideAHeldSlotTakesNone(): Promise<v
       const started = standInEntries(logFile).filter((entry) => entry.event === 'start');
       assert.deepEqual(
         started.map((entry) => entry.held),
-        [lent, lent, lent],
+        [lent, lent],
         'every engine runs on the slot it was lent',
       );
       assert.deepEqual(leftInSlots(slots), ['0.held'], 'and no slot of its own is taken');
@@ -2422,6 +2417,55 @@ export async function testAScriptThatDoesNotLoadAnswersWithNoRunSlotTaken(): Pro
           (error) => `${text(get(error, 'path'))}:${asNumber(get(error, 'line'))}`,
         ),
         ['res://tests/halves_test.gd:5'],
+      );
+    },
+  );
+}
+
+export async function testABrokenBaseIsNamedOnceForEverySuiteUsingIt(): Promise<void> {
+  const godotPath = resolveGodotPath();
+  if (!godotPath) {
+    if (process.env['GDHARNESS_REQUIRE_GODOT']) {
+      throw new Error('GDHARNESS_REQUIRE_GODOT is set and GODOT_PATH names nothing usable.');
+    }
+    console.log('broken base regression skipped (Godot not found)');
+    return;
+  }
+  await withATestRunOnAFullMachine(
+    godotPath,
+    (project) => {
+      writeFileSync(
+        join(project, 'project.godot'),
+        'config_version=5\n\n[debug]\n\ngdscript/warnings/shadowed_variable=2\n',
+      );
+      withGdUnitFound(project);
+      writeFileSync(
+        join(project, 'tally.gd'),
+        'extends RefCounted\n\nvar count: int = 0\n\n\nfunc add(count: int) -> int:\n\treturn count\n',
+      );
+      mkdirSync(join(project, 'tests'));
+      for (const name of ['first', 'second', 'third']) {
+        writeFileSync(
+          join(project, 'tests', `${name}_test.gd`),
+          `extends GdUnitTestSuite\n\nconst Tally = preload("res://tally.gd")\n\n\n${TEST_ONE}`,
+        );
+      }
+    },
+    async (ask) => {
+      const { note, json } = await ask();
+      assert.match(note, /res:\/\/tally\.gd:6 .*shadowing/, note);
+      assert.equal(get(json, 'runStarted'), false, note);
+      assert.deepEqual(
+        asArray(get(json, 'scriptErrors')).map(
+          (error) => `${text(get(error, 'path'))}:${asNumber(get(error, 'line'))}`,
+        ),
+        ['res://tally.gd:6'],
+        'the script at fault is compiled and named once, however many suites load it',
+      );
+      assert.deepEqual(
+        asArray(get(json, 'failedThroughDependency')).map(String).toSorted(),
+        ['res://tests/first_test.gd', 'res://tests/second_test.gd', 'res://tests/third_test.gd'],
+        note,
       );
     },
   );

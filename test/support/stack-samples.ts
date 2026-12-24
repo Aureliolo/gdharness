@@ -86,7 +86,7 @@ public static class StackSampler {
     }
     // Undecorated names, no symbol files fetched and no dialog for one missing.
     SymSetOptions(0x2 | 0x4 | 0x200 | 0x80000);
-    if (!SymInitialize(process, null, true)) {
+    if (!SymInitialize(process, null, false)) {
       writer.WriteLine("failed|SymInitialize " + Marshal.GetLastWin32Error());
       return 1;
     }
@@ -101,13 +101,15 @@ public static class StackSampler {
       return 1;
     }
     int count = 0;
+    // Windows refuses the module list while the editor is still loading modules.
+    bool listed = false;
     while (true) {
       uint code;
       if (!GetExitCodeProcess(process, out code) || code != StillActive) {
         return 0;
       }
-      if (count % 20 == 0) {
-        SymRefreshModuleList(process);
+      if (!listed || count % 20 == 0) {
+        listed = SymRefreshModuleList(process);
       }
       // Asked to end between walks, since a kill landing inside one would leave the thread
       // suspended for good.
