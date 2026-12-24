@@ -178,8 +178,8 @@ A hidden editor is headless and draws nothing, so \`editor_capture\` refuses it.
 A hidden editor quits after ${String(IDLE_CLOSE_MINUTES)} minutes with no call that uses it, and the next call
 that needs it opens it again. Set \`${IDLE_CLOSE_SETTING}\` in \`project.godot\` to change the
 minutes, or to 0 to keep it open. A game that is headless or on the hidden desktop is stopped after
-${String(IDLE_STOP_MINUTES)} minutes with no \`editor_*\`, \`runtime_*\` or \`debug_*\` call, and \`${IDLE_STOP_SETTING}\` changes
-that the same way.
+${String(IDLE_STOP_MINUTES)} minutes with no \`editor_*\`, \`runtime_*\` or \`debug_*\` call, together with
+the games of the project it had started, and \`${IDLE_STOP_SETTING}\` changes that the same way.
 
 \`script_info\` comes from the editor's own language server, and so does
 \`script_diagnostics\` when this project's editor is open. Without it a headless engine compiles the

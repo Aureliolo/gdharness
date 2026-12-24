@@ -949,8 +949,8 @@ too.
 
 Otherwise one run is one process. What the game started for itself is not signalled, and the answer
 says so. A stop with `andChildren` also ends every process under the run's, to any depth, that is a
-game of the project. They are listed before the run ends, because ending it makes them nobody's
-children on POSIX.
+game of the project. So does the stop of a game left unused, since nobody is there to ask for it.
+They are listed before the run ends, because ending it makes them nobody's children on POSIX.
 
 A game of the project is one announced as such. It is also one whose command line is the project's
 engine run with `--path` on the project. Some projects keep the runtime out of their benches, so
