@@ -101,6 +101,22 @@ function readAttempt(path: string): Attempt<string | null> {
   }
 }
 
+export function actOnHeld(path: string, act: () => void): void {
+  waitedOutSync<null>(() => {
+    try {
+      act();
+      return { done: null };
+    } catch (error) {
+      const refused = (): never => {
+        throw error;
+      };
+      return !HELD_BY_A_READER.has(errorCode(error) ?? '') || refusesForGood(path)
+        ? refused()
+        : { held: refused };
+    }
+  });
+}
+
 export function writeWhole(path: string, text: string): boolean {
   const began = Date.now();
   finishTurnsOn(path);
