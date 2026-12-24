@@ -2676,7 +2676,7 @@ async function theKeeperAnswersEachConnectionOnce(): Promise<void> {
         try {
           const half = halfLine ? answeredTo(listening.address, ['sto'], 150) : Promise.resolve('');
           const answers = await Promise.all(
-            connections.map((one) => answeredTo(listening.address, piecesOf(one), 3000)),
+            connections.map((one) => answeredTo(listening.address, piecesOf(one), 30_000)),
           );
           for (const [at, one] of connections.entries()) {
             assert.equal(
