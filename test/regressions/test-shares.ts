@@ -2106,6 +2106,39 @@ export function testNoRememberedStartDealsAsBefore(): void {
   assert.equal(shares.startSeconds(), 5);
 }
 
+export function testOneRunsSlowStartLeavesTheRememberedStart(): void {
+  const dir = mkdtempSync(join(tmpdir(), 'gdharness-start-'));
+  try {
+    const times = join(dir, 'suite-times.json');
+    for (const start of [27.8, 29.2, 23.7, 39.1, 125.2]) {
+      assert.ok(writeStart(times, [start]));
+    }
+    assert.equal(readStart(times), 29.2, 'one slow run among five');
+    const suites = Array.from({ length: 28 }, (_, at) => SHARE_UNIT(`s${String(at)}`, 4));
+    const declared = new Map(suites.map((unit) => [unit.suite, ['test_one']]));
+    assert.equal(dealt(suites, declared, 4, 1, readStart(times) ?? undefined).length, 4);
+    for (const start of [60, 61]) {
+      assert.ok(writeStart(times, [start]));
+    }
+    assert.equal(readStart(times), 60, 'three slow runs among five');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+export function testAStartKeptByAnOlderReleaseCountsAsOneRun(): void {
+  const dir = mkdtempSync(join(tmpdir(), 'gdharness-start-'));
+  try {
+    const times = join(dir, 'suite-times.json');
+    writeFileSync(join(dir, 'engine-start.json'), '{"seconds": 32}');
+    assert.equal(readStart(times), 32);
+    assert.ok(writeStart(times, [125]));
+    assert.equal(readStart(times), 32);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 export function testRunStartsUpdateTheRememberedStart(): void {
   const dir = mkdtempSync(join(tmpdir(), 'gdharness-start-'));
   try {
