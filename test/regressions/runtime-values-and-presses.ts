@@ -163,9 +163,13 @@ export async function testAWordsWaitLeavesTheGameItsSpeed(): Promise<void> {
           '\t\t\tlabel.text = "row %d cell %d" % [row, cell]\n\t\t\tline.add_child(label)\n' +
           '\t\tvar go: Button = Button.new()\n\t\tgo.text = "Go %d" % row\n\t\tline.add_child(go)\n' +
           '\t\tline.add_child(ColorRect.new())\n' +
-          '\tdate.text = "Day 16"\n\tsmall.add_child(date)\n\n\n' +
-          'func turn_the_day() -> void:\n\tdate.text = "Day 17"\n\n\n' +
-          'func turn_the_week(week: int) -> void:\n\tdate.text = "Week %d" % week\n',
+          '\tvar turner: Turner = Turner.new()\n\tturner.name = "Turner"\n\tturner.date = date\n\tadd_child(turner)\n' +
+          '\tdate.text = "Day 16"\n\tadd_child(date)\n\n\n' +
+          'func turn_the_day_when_read() -> void:\n\t($Turner as Turner).armed = true\n\n\n' +
+          'func turn_the_week(week: int) -> void:\n\tdate.text = "Week %d" % week\n\n\n' +
+          'class Turner extends Control:\n\tvar date: Label\n\tvar armed: bool = false\n' +
+          '\tvar text: String:\n\t\tget:\n\t\t\tif armed:\n\t\t\t\tarmed = false\n' +
+          '\t\t\t\tdate.text = "Day 17"\n\t\t\treturn ""\n',
       );
       writeFileSync(
         join(project, 'main.tscn'),
@@ -226,12 +230,19 @@ export async function testAWordsWaitLeavesTheGameItsSpeed(): Promise<void> {
         `the game runs at ${watchedRate} frames a second while words are waited for, against ${unwatchedRate} while a property is; the looks took ${looking}ms of the ${elapsed}, and the frames between them ran at ${between} a second: ${JSON.stringify({ watched, unwatched })}`,
       );
 
-      const [late] = await Promise.all([
-        call('runtime_wait', { op: 'until', nodePath: '/root/Main', says: 'Day 17', timeoutMs: 300 }),
-        delay(100).then(() =>
-          call('runtime_invoke', { op: 'call', nodePath: '/root/Main', method: 'turn_the_day' }),
-        ),
-      ]);
+      await call('runtime_invoke', { op: 'call', nodePath: '/root/Main', method: 'turn_the_day_when_read' });
+      const armed = await waitOn('/root/Main/Turner', { property: 'armed', value: true });
+      assert.equal(
+        get(armed, 'met'),
+        true,
+        `the words wait for a look to set them: ${JSON.stringify(armed)}`,
+      );
+      const late = await call('runtime_wait', {
+        op: 'until',
+        nodePath: '/root/Main',
+        says: 'Day 17',
+        timeoutMs: 300,
+      });
       assert.equal(
         get(late, 'met'),
         true,
