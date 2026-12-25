@@ -1010,6 +1010,146 @@ export async function testACaptureSendsTheSmallerPicture(): Promise<void> {
   }
 }
 
+export async function testAClipIsStartedCalledBesideAndCollected(): Promise<void> {
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-clip-'));
+  writeFileSync(join(project, 'project.godot'), 'config_version=5\n');
+  const runtimeDir = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-clip-rt-'));
+  const outside = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-clip-out-'));
+  const sheets = [Buffer.alloc(2_000, 1), Buffer.alloc(2_000, 2)];
+  const commands: string[] = [];
+  const game = createServer((socket) => {
+    socket.setEncoding('utf8');
+    socket.write(`${JSON.stringify({ type: 'welcome', protocol: RUNTIME_PROTOCOL })}\n`);
+    let buffered = '';
+    socket.on('data', (chunk: string) => {
+      buffered += chunk;
+      for (let at = buffered.indexOf('\n'); at !== -1; at = buffered.indexOf('\n')) {
+        const request: unknown = JSON.parse(buffered.slice(0, at));
+        buffered = buffered.slice(at + 1);
+        const command = text(get(request, 'command'));
+        const id = get(request, 'id');
+        commands.push(command);
+        if (command === 'capture_clip' && get(request, 'params', 'onNextCall') === true) {
+          socket.write(`${JSON.stringify({ id, type: 'clip_waiting', clip: 1 })}\n`);
+        } else if (command === 'capture_clip' || command === 'collect_clip') {
+          answerAClip(socket, request, sheets);
+        } else {
+          socket.write(`${JSON.stringify({ id, type: 'input_sent' })}\n`);
+        }
+      }
+    });
+    socket.on('error', () => undefined);
+  });
+  const holder = spawnHidden(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  const server = new ServerProcess({
+    env: { GDHARNESS_PROJECT: project, GDHARNESS_RUNTIME_DIR: runtimeDir },
+  });
+  try {
+    await listenOnAReservedPort(game, '127.0.0.1');
+    const pid = holder.pid ?? 0;
+    writeFileSync(
+      join(runtimeDir, `runtime-${pid}.json`),
+      JSON.stringify({
+        protocol: RUNTIME_PROTOCOL,
+        pid,
+        port: portOf(game),
+        address: '127.0.0.1',
+        project: { name: basename(project), path: project },
+        addon_version: SERVER_VERSION,
+        addon_digest: shippedRuntimeDigest(),
+      }),
+      'utf8',
+    );
+    await server.initialize('regression-test');
+    const call = async (
+      name: string,
+      args: Record<string, unknown>,
+    ): Promise<{ text: string; images: unknown[] }> => {
+      const answered = await server.request('tools/call', { name, arguments: args });
+      return {
+        text: textOf(answered) ?? '',
+        images: asArray(get(answered, 'result', 'content'))
+          .filter((chunk) => get(chunk, 'type') === 'image')
+          .map((chunk) => get(chunk, 'data')),
+      };
+    };
+    const capture = (args: Record<string, unknown>): Promise<{ text: string; images: unknown[] }> =>
+      call('runtime_capture', args);
+    const sent = sheets.map((sheet) => sheet.toString('base64'));
+
+    const early = await capture({
+      op: 'clip',
+      seconds: 2,
+      onNextCall: true,
+      outputPath: join(outside, 'a.png'),
+    });
+    assert.match(early.text, /^A clip with onNextCall sends no sheets yet/, early.text);
+
+    writeFileSync(join(outside, 'taken-2.png'), 'kept');
+    const taken = await capture({ op: 'clip', seconds: 3, outputPath: join(outside, 'taken.png') });
+    assert.match(taken.text, /taken-2\.png, which already exists/, taken.text);
+    const inside = await capture({ op: 'clip', seconds: 2, outputPath: join(project, 'walk.png') });
+    assert.match(inside.text, /walk\.png is inside the project/, inside.text);
+    assert.deepEqual(commands, [], 'and the game was asked for none of them');
+
+    const inOneCall = await capture({ op: 'clip', seconds: 2 });
+    assert.deepEqual(inOneCall.images, sent, inOneCall.text);
+    assert.match(
+      inOneCall.text,
+      /^Clip captured: 2 frames, on 2 sheets\. Read each left to right and top to bottom\. The number over a frame is its time in seconds of the game's own time\.\nSheet 1, 1600x900: 0\.00, 0\.13\nSheet 2, 1600x900: \nCalls sent while it recorded: runtime_input key at 0\.10 s \(keycode "Space"\)\nAt 0\.13 s: \/root\/Walker was freed$/,
+      inOneCall.text,
+    );
+
+    const started = await capture({ op: 'clip', seconds: 2, onNextCall: true });
+    assert.equal(get(JSON.parse(started.text), 'clip'), 1, started.text);
+    await call('runtime_input', { op: 'key', keycode: 'Space' });
+    const collected = await capture({ op: 'collect', clip: 1, outputPath: join(outside, 'walk.png') });
+    assert.deepEqual(collected.images, sent, collected.text);
+    assert.deepEqual(
+      [1, 2].map((number) => readFileSync(join(outside, `walk-${String(number)}.png`))),
+      sheets,
+      `the sheets are saved numbered: ${collected.text}`,
+    );
+    assert.match(
+      collected.text,
+      /Sheet 1, .*Saved to .*walk-1\.png\nSheet 2, .*Saved to .*walk-2\.png/,
+      collected.text,
+    );
+    assert.deepEqual(commands.slice(-3), ['capture_clip', 'inject_key', 'collect_clip']);
+  } finally {
+    await server.stop();
+    holder.kill();
+    await new Promise<void>((closed) => {
+      game.close(() => {
+        closed();
+      });
+    });
+    sweep(runtimeDir);
+    sweep(project);
+    sweep(outside);
+  }
+}
+
+function answerAClip(socket: Socket, request: unknown, sheets: readonly Buffer[]): void {
+  const base = text(get(request, 'params', 'output_path')).replace(/\.png$/, '');
+  const saved = sheets.map((sheet, at) => {
+    const path = `${base}-${String(at + 1)}.png`;
+    writeFileSync(path, sheet);
+    return { type: 'screenshot_file', width: 1600, height: 900, path };
+  });
+  socket.write(
+    `${JSON.stringify({
+      id: get(request, 'id'),
+      type: 'clip_sheets',
+      clip: 1,
+      sheets: saved,
+      times: [0, 0.13],
+      calls: [{ call: 'runtime_input key', keycode: 'Space', at: 0.1 }],
+      notes: ['At 0.13 s: /root/Walker was freed'],
+    })}\n`,
+  );
+}
+
 function answerACaptureWithTwoFiles(
   socket: Socket,
   request: unknown,

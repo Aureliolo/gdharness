@@ -218,6 +218,7 @@ const PROVOKED: Readonly<Record<string, readonly RegExp[]>> = {
     /^WARNING: level is high$/,
   ],
   reload_script: [/^SCRIPT ERROR: Parse Error: Expected parameter name\.$/],
+  runtime_clips: [/^ERROR: Parameter "t" is null\.$/],
   shader_include_cache: [/^ERROR: Shader compilation failed\.$/],
   bridge_turned_away: [/ is another project's server, /, / already serves another editor, /],
 };
@@ -245,8 +246,8 @@ function runFixture(godotPath: string, projectDir: string, name: string): unknow
 function testTypedGate(godotPath: string, projectDir: string): void {
   const shipped = shippedScripts();
   const fixtures = fixtureScripts();
-  assert.ok(shipped.length >= 101, `the package ships GDScript: ${shipped.length} files`);
-  assert.ok(fixtures.length >= 36, `the fixtures are GDScript: ${fixtures.length} files`);
+  assert.ok(shipped.length >= 102, `the package ships GDScript: ${shipped.length} files`);
+  assert.ok(fixtures.length >= 37, `the fixtures are GDScript: ${fixtures.length} files`);
   const fixturesDir = join(projectDir, 'fixtures');
   cpSync(join('test', 'support', 'gd'), fixturesDir, { recursive: true });
   try {
@@ -6171,6 +6172,7 @@ async function runEveryCase(godotPath: string, projectDir: string): Promise<void
   runFixture(godotPath, projectDir, 'runtime_lazy');
   runFixture(godotPath, projectDir, 'runtime_lazy_quit');
   runFixture(godotPath, projectDir, 'runtime_capture');
+  runFixture(godotPath, projectDir, 'runtime_clips');
   const follows = runFixture(godotPath, projectDir, 'bridge_follows');
   assert.equal(asNumber(get(follows, 'arrivals')), 2, 'the client should have greeted both servers');
   runFixture(godotPath, projectDir, 'bridge_leftover');

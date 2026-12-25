@@ -32,6 +32,7 @@ import {
 } from '../tool-args.js';
 import { argumentsOf, TOOL_SPECS } from '../tool-definitions.js';
 import { captureSavedAndSent, captureTargetRefused } from './capture.js';
+import { clipAnswer, clipStartRefused, sheetPathsOf } from './clip.js';
 import { describeHalt, editorHasAnotherThan, HOLD_PING_MS } from './editor-connection.js';
 import { ownGameAmong, ownGameThroughTheTree, theRunsAmong } from './game-adopt.js';
 import { currentRun, isTheProcessOf } from './game-pick.js';
@@ -48,6 +49,7 @@ export class RuntimeCallState {
 }
 
 const SLOWEST_FRAME_RATE = 20;
+const CLIP_PATIENCE_MS = 35_000;
 
 export function captureDetail(payload: OperationParams): string {
   const parts: string[] = [];
@@ -438,6 +440,18 @@ function noGameToChoose(
   return server.createErrorResponse(problem);
 }
 
+function picturesAsked(
+  command: string,
+  params: Record<string, unknown>,
+): { expectsSheets: boolean; expectsScreenshot: boolean } {
+  const expectsSheets =
+    command === 'collect_clip' || (command === 'capture_clip' && params['onNextCall'] !== true);
+  return {
+    expectsSheets,
+    expectsScreenshot: expectsSheets || command === 'capture_screenshot' || command === 'capture_viewport',
+  };
+}
+
 async function askTheGame(
   server: GodotServer,
   command: string,
@@ -455,11 +469,12 @@ async function askTheGame(
 ): Promise<ToolResponse> {
   const { params, callArgs, outputPath, timeoutMs, asked, own, chosenAmongSeveral, answeredBy } = call;
   const choice = { endpoint: call.endpoint };
-  const expectsScreenshot = command === 'capture_screenshot' || command === 'capture_viewport';
+  const { expectsSheets, expectsScreenshot } = picturesAsked(command, params);
   const saveTo = expectsScreenshot && typeof outputPath === 'string' ? outputPath : null;
   const sendsThePicture = readBoolean(callArgs, 'inline') !== false;
   const notAsked = refusedBeforeAsking(server, choice.endpoint, {
     expectsScreenshot,
+    sheets: expectsSheets ? sheetPathsOf(params) : undefined,
     saveTo,
     sendsThePicture,
   });
@@ -497,8 +512,8 @@ async function askTheGame(
     if (!expectsScreenshot) {
       return server.jsonTextResponse({ ...payload, ...answeredBy, ...alongside() });
     }
-
-    return screenshotAnswer(server, payload, {
+    return pictureAnswer(server, payload, {
+      expectsSheets,
       screenshotPath,
       saveTo,
       sendsThePicture,
@@ -516,10 +531,15 @@ async function askTheGame(
 function refusedBeforeAsking(
   server: GodotServer,
   endpoint: RuntimeEndpoint,
-  shot: { expectsScreenshot: boolean; saveTo: string | null; sendsThePicture: boolean },
+  shot: {
+    expectsScreenshot: boolean;
+    sheets: ((path: string) => string[]) | undefined;
+    saveTo: string | null;
+    sendsThePicture: boolean;
+  },
 ): ToolResponse | null {
   const placeRefused = shot.expectsScreenshot
-    ? captureTargetRefused(server, shot.saveTo, shot.sendsThePicture, [endpoint.project.path])
+    ? captureTargetRefused(server, shot.saveTo, shot.sendsThePicture, [endpoint.project.path], shot.sheets)
     : null;
   if (placeRefused !== null) {
     return placeRefused;
@@ -568,6 +588,25 @@ async function pendingAnswer(
         ? `${reply.message} ${longerWaitNote(asked.tool, asked.op, timeoutMs)}`
         : `The game is ${heldSince.description}, so it answers once it goes on: debug_control continue lets it go, and runtime_invoke op result with requestId ${requestId} then answers with what the call returned.`,
     ...extra,
+  });
+}
+
+function pictureAnswer(
+  server: GodotServer,
+  payload: Record<string, unknown>,
+  shot: Parameters<typeof screenshotAnswer>[2] & { expectsSheets: boolean },
+): ToolResponse {
+  const { expectsSheets, screenshotPath, saveTo, sendsThePicture, ranWith, fromPid } = shot;
+  if (!expectsSheets || screenshotPath === null) {
+    return screenshotAnswer(server, payload, shot);
+  }
+  const ran = ranWith.join(', ');
+  return clipAnswer(server, payload, {
+    screenshotPath,
+    saveTo,
+    sendsThePicture,
+    from: fromPid === undefined ? '' : ` from pid ${fromPid}, the game this server holds`,
+    suffix: ran === '' ? '' : `\n\nRan alongside ${ran}. ${ALONGSIDE_NOTE}`,
   });
 }
 
@@ -825,6 +864,31 @@ function screenshotScratchFor(expectsScreenshot: boolean): {
 
 export function patienceForFrames(frames: number, atLeast: number): number {
   return Math.max(atLeast, (frames / SLOWEST_FRAME_RATE) * 1000 + atLeast);
+}
+
+export async function handleRuntimeCapture(
+  server: GodotServer,
+  op: string,
+  args: OperationParams,
+): Promise<ToolResponse> {
+  if (op === 'clip' || op === 'collect') {
+    const refused = op === 'clip' ? clipStartRefused(args) : null;
+    if (refused !== null) {
+      return server.createErrorResponse(refused);
+    }
+    const collects = op === 'collect' || readBoolean(args, 'onNextCall') !== true;
+    return await handleRuntimeCommand(server, op === 'clip' ? 'capture_clip' : 'collect_clip', args, {
+      tool: 'runtime_capture',
+      op,
+      ...(collects ? { patience: CLIP_PATIENCE_MS + runtimeTimeoutMs() } : {}),
+    });
+  }
+  return await handleRuntimeCommand(
+    server,
+    op === 'screenshot' ? 'capture_screenshot' : 'capture_viewport',
+    args,
+    { tool: 'runtime_capture', op },
+  );
 }
 
 export function whichGame(args: OperationParams): { projectPath: unknown; pid: unknown } {

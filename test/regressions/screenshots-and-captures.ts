@@ -471,6 +471,130 @@ export function testACaptureSaysWhatPartOfTheWindowItIs(): void {
   assert.equal(captureDetail({ zoom: 2 }), ', enlarged 2 times', 'a zoom of the whole screen says so too');
 }
 
+export async function testAClipShowsANodeMovingAfterAnInvoke(): Promise<void> {
+  const engine = resolveGodotPath();
+  if (!engine) {
+    if (process.env['GDHARNESS_REQUIRE_GODOT']) {
+      throw new Error('GDHARNESS_REQUIRE_GODOT is set and GODOT_PATH names no existing file.');
+    }
+    console.log('clip capture regression skipped (Godot not found)');
+    return;
+  }
+  const refused = windowedRunRefused();
+  if (refused !== null) {
+    console.log(`clip capture regression skipped (${refused})`);
+    return;
+  }
+  const held: { game: ChildProcess | null } = { game: null };
+  const said: string[] = [];
+  await withAPlayingEditor(
+    ({ adapter, project, runtimeDir }) =>
+      (tool) => {
+        if (tool === 'play_scene') {
+          held.game = spawnShown(engine, ['--path', project, '--rendering-method', 'gl_compatibility'], {
+            stdio: ['ignore', 'pipe', 'pipe'],
+            env: {
+              ...process.env,
+              GDHARNESS_RUNTIME_DIR: runtimeDir,
+              GDHARNESS_EDITOR_PID: String(FAKE_EDITOR_PID),
+            },
+          });
+          held.game.stdout?.on('data', (chunk: Buffer) => {
+            said.push(String(chunk));
+          });
+          held.game.stderr?.on('data', (chunk: Buffer) => {
+            said.push(String(chunk));
+          });
+          return { ok: true, playing: true, scenePath: 'res://main.tscn', debugPort: adapter };
+        }
+        if (tool === 'playing_status') {
+          return {
+            ok: true,
+            playing: held.game?.exitCode === null,
+            scenePath: 'res://main.tscn',
+            debugPort: adapter,
+          };
+        }
+        if (tool === 'stop_playing') {
+          held.game?.kill();
+        }
+        return { ok: true };
+      },
+    async ({ server, project, start }) => {
+      writeFileSync(
+        join(project, 'main.tscn'),
+        '[gd_scene format=3]\n\n' +
+          '[node name="Main" type="ColorRect"]\nanchors_preset = 15\nanchor_right = 1.0\n' +
+          'anchor_bottom = 1.0\ncolor = Color(0, 0, 1, 1)\n\n' +
+          '[node name="Walker" type="ColorRect" parent="."]\noffset_left = 20.0\noffset_top = 40.0\n' +
+          'offset_right = 40.0\noffset_bottom = 60.0\ncolor = Color(1, 0, 0, 1)\n',
+      );
+      const saved = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-clip-saved-'));
+      const called = async (name: string, args: Record<string, unknown>): Promise<string> =>
+        textOf(await server.request('tools/call', { name, arguments: args }, ENGINE_CALL_TIMEOUT_MS)) ?? '';
+      try {
+        const started = await start(WINDOWED_BOOT_MS);
+        assert.equal(
+          get(started.answer, 'runtime', 'listening'),
+          true,
+          `${JSON.stringify(started.answer)}\nthe engine said:\n${said.join('')}`,
+        );
+        const begun = await called('runtime_capture', {
+          op: 'clip',
+          seconds: 2,
+          onNextCall: true,
+          region: { x: 0, y: 0, width: 200, height: 100 },
+        });
+        assert.match(begun, /"clip"/, begun);
+        await called('runtime_invoke', {
+          op: 'set',
+          nodePath: '/root/Main/Walker',
+          property: 'position:x',
+          value: 160,
+        });
+        const collected = await called('runtime_capture', {
+          op: 'collect',
+          clip: get(JSON.parse(begun), 'clip'),
+          outputPath: join(saved, 'walk.png'),
+        });
+        const frames = Number(/^Clip captured: (\d+) frames, on 1 sheet\./.exec(collected)?.[1] ?? 0);
+        assert.ok(frames >= 2 && frames <= 16, collected);
+        assert.match(collected, /Calls sent while it recorded: runtime_invoke set at 0\.00 s/, collected);
+
+        const sheet = pngPixels(readFileSync(join(saved, 'walk-1.png')));
+        const cellWidth = Math.floor((sheet.width - 20) / 4);
+        const rows = Math.ceil(frames / 4);
+        const cellHeight = Math.floor((sheet.height - 4 * (rows + 1)) / rows);
+        const redAcross = (frame: number): number => {
+          const left = 4 + (frame % 4) * (cellWidth + 4);
+          const top = 4 + Math.floor(frame / 4) * (cellHeight + 4);
+          let [sum, found] = [0, 0];
+          for (let y = top; y < top + cellHeight; y += 1) {
+            for (let x = left; x < left + cellWidth; x += 1) {
+              if (isRed(sheet.rgb(x, y))) {
+                sum += x - left;
+                found += 1;
+              }
+            }
+          }
+          return found === 0 ? -1 : sum / found / cellWidth;
+        };
+        const [first, last] = [redAcross(0), redAcross(frames - 1)];
+        assert.ok(Math.abs(first - 0.15) < 0.05, `the walker starts at the left: ${String(first)}`);
+        assert.ok(Math.abs(last - 0.85) < 0.05, `and ends where the call put it: ${String(last)}`);
+      } finally {
+        await server.request(
+          'tools/call',
+          { name: 'editor_run', arguments: { op: 'stop' } },
+          ENGINE_CALL_TIMEOUT_MS,
+        );
+        rmSync(saved, { recursive: true, force: true });
+      }
+    },
+    { realAddon: true, engine, held },
+  );
+}
+
 export async function testACaptureOfOneNodeIsThatNodeAtItsOwnPixels(): Promise<void> {
   const engine = resolveGodotPath();
   if (!engine) {
@@ -636,6 +760,10 @@ export async function testACaptureOfOneNodeIsThatNodeAtItsOwnPixels(): Promise<v
     },
     { realAddon: true, engine, held },
   );
+}
+
+function isRed([red = 0, green = 255, blue = 255]: readonly number[]): boolean {
+  return red > 200 && green < 60 && blue < 60;
 }
 
 interface PngPixels {

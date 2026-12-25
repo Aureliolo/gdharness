@@ -2450,6 +2450,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     answer: [
       "A region partly outside the window is cut to it and answered clipped. The answer names the region captured in window pixels. drawnAt is given when the project draws at its own size and stretches it to the window, so the picture has the game's pixels.",
       "nodePath captures what runtime_inspect rect answers for the node: a Control's rectangle, what a 3D node's geometry covers, or what a Sprite2D draws. zoom makes each pixel a square of pixels rather than blending it. An inline picture may be a JPEG, and the text says so. outputPath saves a lossless PNG, and the answer says where.",
+      "clip shows movement: sheets of up to 16 frames, 4 across, each frame under its time in seconds of the game's own time. To see what a press or a call sets off, start the clip with onNextCall, send the call, then collect. The answer lists the calls sent while it recorded and says why a frame is plain or missing. nodePath keeps the node in the middle with a little around it. outputPath x.png saves x-1.png, x-2.png and on.",
     ].join('\n\n'),
     parameters: {
       projectPath: RUNNING_PROJECT_PATH,
@@ -2462,28 +2463,31 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       width: {
         type: 'integer',
         minimum: 1,
-        description: 'Scale to this width. Height follows unless given.',
+        ops: ['screenshot', 'viewport', 'clip'],
+        description: "Scale to this width, or a clip's sheets to it. Height follows unless given.",
       },
       height: {
         type: 'integer',
         minimum: 1,
+        ops: ['screenshot', 'viewport'],
         description: 'Scale to this height. Width follows unless given.',
       },
       region: {
         type: 'object',
-        ops: ['screenshot'],
+        ops: ['screenshot', 'clip'],
         description:
           'Capture only this rectangle: x, y, width and height in window pixels, as runtime_inspect rect answers.',
       },
       nodePath: {
         type: 'string',
-        ops: ['screenshot'],
+        ops: ['screenshot', 'clip'],
         description: 'Capture only where this node is drawn. Not with region.',
       },
       zoom: {
         type: 'integer',
         minimum: 1,
         maximum: 16,
+        ops: ['screenshot', 'viewport'],
         description: 'Enlarge the picture this many times. Not with width or height. Default 1.',
       },
       outputPath: {
@@ -2496,11 +2500,43 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
         description:
           'Send the picture back in the answer. Default true, as a JPEG when smaller than the PNG and nothing is transparent. false needs outputPath.',
       },
+      seconds: {
+        type: 'number',
+        exclusiveMinimum: 0,
+        maximum: 6,
+        ops: ['clip'],
+        description: "How much of the game's own time to record.",
+      },
+      fps: {
+        type: 'integer',
+        minimum: 1,
+        maximum: 16,
+        ops: ['clip'],
+        description: 'Frames a second. Default 8.',
+      },
+      onNextCall: {
+        type: 'boolean',
+        ops: ['clip'],
+        description:
+          'Answer at once with a clip number, and record from the next runtime_input or runtime_invoke set or call. Default false.',
+      },
+      clip: {
+        type: 'integer',
+        minimum: 1,
+        ops: ['collect'],
+        description: 'The number clip answered with onNextCall.',
+      },
     },
     requires: [],
     operations: {
       screenshot: { effect: 'read', summary: 'the screen', requires: [] },
       viewport: { effect: 'read', summary: "one viewport's texture", requires: [] },
+      clip: { effect: 'read', summary: 'sheets of timed frames of movement', requires: ['seconds'] },
+      collect: {
+        effect: 'read',
+        summary: 'the sheets of a clip started with onNextCall',
+        requires: ['clip'],
+      },
     },
     defaultOperation: 'screenshot',
   },
