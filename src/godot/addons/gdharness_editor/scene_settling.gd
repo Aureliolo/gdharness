@@ -11,6 +11,7 @@ static var scripts_changed: bool = false
 
 var restored_by_write: Dictionary = {}
 var _engine_kept: Dictionary = {}
+var _filed: Dictionary = {}
 
 
 static func note_scripts_changed() -> void:

@@ -10,7 +10,6 @@ var loads_as: Dictionary = {}
 var loads_untooled: Dictionary = {}
 var _base_paths: Dictionary = {}
 var _state: SceneState = null
-var _filed: Dictionary = {}
 var _asked: Dictionary = {}
 var _before: Dictionary = {}
 var _was_at: Dictionary = {}

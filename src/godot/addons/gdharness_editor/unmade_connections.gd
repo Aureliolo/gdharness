@@ -176,7 +176,7 @@ func named() -> String:
 	var lacking: PackedStringArray = []
 	for held: Dictionary in entries:
 		var _said: bool = said.append(str(held["said"]))
-		var _lacks: bool = lacking.append(str(held["lacks"]))
+		var _added: bool = lacking.append(str(held["lacks"]))
 	return (
 		"%s the engine cannot make as it loads the scene, %s, since %s"
 		% [
