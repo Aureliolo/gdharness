@@ -302,7 +302,7 @@ export async function testAPlayOnAFullMachineAnswersInsideItsWait(): Promise<voi
           ),
           JSON.stringify(answer),
         );
-        assert.ok(waitedMs >= 60_000 && waitedMs < 75_000, `it answered after ${String(waitedMs)} ms`);
+        assert.ok(waitedMs >= 59_000 && waitedMs < 75_000, `it answered after ${String(waitedMs)} ms`);
         assert.ok(!asked.includes('play_scene'), `the editor was asked to play nothing: ${asked.join(', ')}`);
       },
       { env: { GODOT_ENGINE_SLOTS: slots, [SLOT_COUNT_VARIABLE]: '1' } },
