@@ -706,7 +706,8 @@ A suite that is still running keeps its finished cases and rows too, so a run ki
 through a long suite runs only what is left of it. The engine writes down what it has loaded about
 every two seconds, and only cases that ended before such a record are kept. Once a case of the suite
 fails, raises an error or leaves orphans, nothing of it is kept. It is never recorded as passed whole
-while it runs, since its `after()` is still to come.
+while it runs, since its `after()` is still to come. These cases wait in
+`.godot/gdharness/suite-halfway.json` until the next `--changed-only` run takes them over.
 
 A run of chosen cases, such as `suite.gd:test_one`, records no pass for the suite, since the rest
 of its cases did not run. A failing case still removes the pass its suite had. A run that cannot

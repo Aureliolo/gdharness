@@ -1260,35 +1260,39 @@ export function ranOf(
   handed: HandedSuite,
   ran: readonly { readonly func: string; readonly row: number | null }[],
 ): HandedSuite {
-  const rows: Record<string, { only: number[] }> = {};
-  for (const { func, row } of ran) {
-    if (row !== null) {
-      const held = rows[func] ?? { only: [] };
-      held.only.push(row);
-      rows[func] = held;
-    }
-  }
-  return { ...handed, cases: [...new Set(ran.map(({ func }) => func))], rows };
+  // Cases run one after another, so only the last one can have rows still to come.
+  const last = ran.at(-1)?.func;
+  const only = ran.flatMap(({ func, row }) => (func === last && row !== null ? [row] : []));
+  const cases = [...new Set(ran.map(({ func }) => func))];
+  const rows = Object.fromEntries(
+    Object.entries(handed.rows ?? {}).filter(([func]) => func !== last && cases.includes(func)),
+  );
+  return {
+    ...handed,
+    cases,
+    rows: last === undefined || only.length === 0 ? rows : { ...rows, [last]: { only } },
+  };
 }
 
 export function halfwayOf(printed: RunPrinted, handed: EngineAssignment): Halfway | null {
   const at = printed.lines.findLastIndex((line) => line.startsWith(PART_MARK));
   const path = printed.lines[at]?.slice(PART_MARK.length).trim();
-  if (path === undefined) {
+  const suite = handed.suites.find((one) => one.path === path);
+  if (path === undefined || suite === undefined) {
     return null;
   }
-  const all = new SuitesRead();
+  const read = new SuitesRead();
   let before: SuitePrinted['cases'] = [];
   for (const [index, line] of printed.lines.entries()) {
     if (index === at) {
-      before = casesOf(all.runningRan);
+      before = casesOf(read.runningRan);
     }
-    all.take(line);
+    read.take(line);
   }
-  if (all.result().running !== path) {
+  if (read.result().running !== path) {
     return null;
   }
-  const ran = casesOf(all.runningRan);
+  const ran = casesOf(read.runningRan);
   const suites = new Map(printed.suites).set(path, {
     path,
     cases: ran,
@@ -1302,10 +1306,13 @@ export function halfwayOf(printed: RunPrinted, handed: EngineAssignment): Halfwa
       { ...printed, suites },
       {
         ...handed,
-        suites: handed.suites.map((suite) => (suite.path === path ? ranOf(suite, ran) : suite)),
+        suites: handed.suites.map((one) => (one === suite ? ranOf(suite, ran) : one)),
       },
     ).includes(path);
-  return { path, ran: before, passing };
+  // With no case running, after() may be all that is left, so the last case or row stays open for it.
+  const all =
+    printed.running?.during == null && suite.cases.every((func) => before.some((one) => one.func === func));
+  return { path, ran: all ? before.slice(0, -1) : before, passing };
 }
 
 function casesOf(ran: readonly { readonly name: string; readonly verdict: string }[]): SuitePrinted['cases'] {

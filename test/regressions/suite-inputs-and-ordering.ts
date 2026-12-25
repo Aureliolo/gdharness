@@ -34,7 +34,8 @@ import {
   SuiteInputs,
   walkSeen,
 } from '../../src/suite-inputs.js';
-import { halfwayOf, PART_MARK } from '../../src/suite-judge.js';
+import { halfwayOf, PART_MARK, ranOf } from '../../src/suite-judge.js';
+import { parseKept, withHalfway } from '../../src/suite-kept.js';
 import type { DeclaredSuite, EnginePlan, Unit } from '../../src/suite-plan.js';
 import { cheapestFirst, dealt, ProjectScripts, Shares, windowedEnginesFor } from '../../src/suite-plan.js';
 import {
@@ -2123,6 +2124,32 @@ export function testASuiteStillRunningKeepsTheCasesItsEngineRecorded(): void {
         ['test_b', 1],
       ],
     );
+    const every = found([...ran('test_a'), ...ran('test_b:0 (1)'), ...ran('test_b:1 (2)'), mark]);
+    assert.deepEqual(
+      every?.ran.map(({ func, row }) => [func, row]),
+      [
+        ['test_a', null],
+        ['test_b', 0],
+      ],
+      'the last row stays open while after() is to come',
+    );
+    const waiting = found([
+      ...ran('test_a'),
+      ...ran('test_b:0 (1)'),
+      mark,
+      caseLine(path, 'test_b:1 (2)', 'STARTED'),
+    ]);
+    assert.equal(waiting?.ran.length, 2, 'a row that is running holds the suite open by itself');
+    assert.deepEqual(
+      ranOf(suite, [
+        { func: 'test_a', row: 0 },
+        { func: 'test_a', row: 1 },
+        { func: 'test_b', row: 0 },
+      ]),
+      { ...suite, rows: { test_b: { only: [0] } } },
+      'a parameterised case is whole once a later case has run',
+    );
+    assert.equal(found([...ran('test_a', 'SKIPPED'), mark])?.passing, false);
     assert.equal(found([...ran('test_a', 'FAILED'), mark])?.passing, false);
     assert.equal(found([...ran('test_a'), mark, 'ERROR: raised'])?.passing, false);
 
@@ -2138,7 +2165,16 @@ export function testASuiteStillRunningKeepsTheCasesItsEngineRecorded(): void {
 
     const record = (cases: readonly string[], passing: readonly string[]): void => {
       const share: KeptShare = {
-        plan: { suites: [suite] },
+        plan: {
+          suites: [
+            passing.length > 0
+              ? ranOf(
+                  suite,
+                  cases.map((func) => ({ func, row: null })),
+                )
+              : suite,
+          ],
+        },
         printed: {
           suites: new Map([
             [
@@ -2183,8 +2219,23 @@ export function testASuiteStillRunningKeepsTheCasesItsEngineRecorded(): void {
 
     record(['test_a'], [path]);
     assert.deepEqual(casesKept(), [['test_a']], 'only the case that finished is kept');
-    record(['test_a', 'test_b'], [path]);
-    assert.deepEqual(casesKept(), [['test_a']], 'every case finished still leaves the suite short of whole');
+    const [halfwayEntry] = Object.values(parseKept(JSON.parse(readFileSync(passedFile, 'utf8'))));
+    assert.ok(halfwayEntry);
+    const [share] = halfwayEntry.shares;
+    assert.ok(share);
+    const now = (): string => share.print;
+    const rest = { passes: [], shares: [{ ...share, cases: ['test_b'] }] };
+    assert.deepEqual(withHalfway(undefined, halfwayEntry, suite.cases, now), halfwayEntry);
+    assert.equal(
+      withHalfway(undefined, halfwayEntry, suite.cases, () => 'changed'),
+      undefined,
+      'a case whose inputs changed is not taken over',
+    );
+    assert.equal(
+      withHalfway(rest, halfwayEntry, suite.cases, now),
+      rest,
+      'a case kept half way never passes its suite whole',
+    );
     record(['test_a'], []);
     assert.equal(suitesKeptIn(passedFile)[path], undefined, 'a later failure takes what was kept');
   } finally {

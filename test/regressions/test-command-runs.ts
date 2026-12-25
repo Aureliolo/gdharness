@@ -3,7 +3,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, write
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { HIDDEN_WINDOW_FPS } from '../../src/launch.js';
 import { spawnHidden, spawnSyncHidden } from '../../src/spawn.js';
-import { PASSED_FILE } from '../../src/suite-kept.js';
+import { HALFWAY_FILE, PASSED_FILE } from '../../src/suite-kept.js';
 import { readTimes } from '../../src/suite-plan.js';
 import type { RunResult } from '../../src/suite-run.js';
 import { sharesSaid } from '../../src/suite-run.js';
@@ -111,9 +111,10 @@ async function keptAfterACut(
   waitingMs = 0,
 ): Promise<{ kept: string[]; status: number | null; said: string }> {
   const { project, slots, env } = fixture;
-  const keptFile = join(project, '.godot', 'gdharness', PASSED_FILE);
-  const kept = (): string[] => (existsSync(keptFile) ? Object.keys(suitesKeptIn(keptFile)) : []);
-  for (const file of [...CUT_STATE_FILES, keptFile]) {
+  const keptFiles = [PASSED_FILE, HALFWAY_FILE].map((name) => join(project, '.godot', 'gdharness', name));
+  const kept = (): string[] =>
+    keptFiles.flatMap((file) => (existsSync(file) ? Object.keys(suitesKeptIn(file)) : []));
+  for (const file of [...CUT_STATE_FILES, ...keptFiles]) {
     rmSync(file.includes(sep) ? file : join(project, file), { force: true });
   }
   const child = startingTestCommand(project, slots, env)(...suites, '--order', 'named', '--engines', '1');
@@ -202,7 +203,7 @@ export async function testACutRunKeepsTheSuitesThatFinishedBeforeTheCut(): Promi
 
 const WAITS = [
   '\tvar until: int = Time.get_ticks_msec() + 100000',
-  '\twhile not FileAccess.file_exists("res://release.txt") and Time.get_ticks_msec() < until:',
+  '\twhile OS.has_environment("HOLD_THE_CASE") and Time.get_ticks_msec() < until:',
   '\t\tawait get_tree().process_frame',
 ];
 
@@ -236,6 +237,18 @@ const HALFWAY_SUITES: Record<string, string> = {
     ...WAITS.map((line) => `\t${line}`),
     '',
   ].join('\n'),
+  'tests/later_test.gd': [
+    'extends GdUnitTestSuite',
+    '',
+    '',
+    'func test_rows(value: int, _test_parameters := [[1], [2]]) -> void:',
+    '\tassert_int(value).is_greater(0)',
+    '',
+    '',
+    'func test_waits() -> void:',
+    ...WAITS,
+    '',
+  ].join('\n'),
   'tests/fails_test.gd': cutSuite('\tassert_int(1).is_equal(2)'),
   'tests/errors_test.gd': cutSuite('\tpush_error("raised before the cut")'),
   'tests/orphans_test.gd': cutSuite('\tvar _left: Node = Node.new()'),
@@ -255,11 +268,11 @@ export async function testACutRunKeepsTheCasesThatFinishedBeforeTheCut(): Promis
     writeTree(project, { ...HALFWAY_SUITES, 'data/word.tres': WORD('one') });
     const primed = test('tests/a_test.gd', '--import');
     assert.equal(primed.status, 0, primed.said);
-    const fixture = { project, slots, env };
+    const fixture = { project, slots, env: { ...env, HOLD_THE_CASE: '1' } };
     const after = (suite: string): { status: number | null; said: string } =>
       test(suite, '--order', 'named', '--engines', '1', '--changed-only');
 
-    for (const suite of ['tests/three_test.gd', 'tests/rows_test.gd']) {
+    for (const suite of ['tests/three_test.gd', 'tests/rows_test.gd', 'tests/later_test.gd']) {
       await keptAfterACut(fixture, [suite], [suite], 'SIGKILL');
       const next = after(suite);
       assert.equal(next.status, 0, next.said);
