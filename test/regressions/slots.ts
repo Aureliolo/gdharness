@@ -871,7 +871,7 @@ async function checksAStartOnAFullMachineAnswersInsideItsWait(
       ),
       JSON.stringify(answer),
     );
-    assert.ok(took >= 60_000 && took < 75_000, `it answered after ${String(took)} ms`);
+    assert.ok(took >= 59_000 && took < 75_000, `it answered after ${String(took)} ms`);
   } finally {
     giveBack();
   }

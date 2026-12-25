@@ -873,6 +873,15 @@ func _check_words_held_together_by_a_space_that_does_not_break() -> void:
 		["Two\nlines", "two\\nlines", true],
 		["We lost%sthe match" % nbsp, "won|lost the", true],
 		["We lostXthe match", "won|lost the", false],
+		["Été (1.5) [a]\\d", "éTÉ (?.5) [A]\\d", true],
+		["Books", "book?", true],
+		["Books", "book", true],
+		["Books", "b*k", false],
+		["abcab", "*c*ab", true],
+		["abab", "ab*bab", false],
+		["", "*", false],
+		["ab cd ".repeat(20000), "*zz", false],
+		["ab cd ".repeat(20000), "*a*b*c*d*a*b*zz*", false],
 	]:
 		var said: String = case[0]
 		var wanted: String = case[1]
