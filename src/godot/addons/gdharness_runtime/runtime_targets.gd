@@ -367,7 +367,7 @@ static func _says_exactly(written: String, wanted: String) -> bool:
 	var said: String = GdhSays.spaced(written)
 	for words: String in GdhSays.alternatives(wanted):
 		if not GdhSays.is_plain(words):
-			if said.matchn(words):
+			if GdhSays.globbed(said, words):
 				return true
 			continue
 		var looked_for: String = words.strip_edges()

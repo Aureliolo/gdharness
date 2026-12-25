@@ -5,7 +5,7 @@ const ESCAPED_BAR: String = ""
 const SPLITS_KEPT: int = 8
 
 static var _splits: Dictionary[String, Array] = {}
-static var _globs: Dictionary[String, Array] = {}
+static var _globs: Dictionary[String, RegEx] = {}
 static var _spaces: RegEx = null
 
 
@@ -14,45 +14,73 @@ static func says(node: Node, wanted: String) -> bool:
 
 
 static func matches(said: String, wanted: String) -> bool:
-	for glob: String in _loose(wanted):
-		if said.matchn(glob):
-			var shown: String = spaced(said)
-			for words: String in alternatives(wanted):
-				if shown.containsn(words) if is_plain(words) else shown.matchn(words):
-					return true
-			return false
+	for words: String in alternatives(wanted):
+		var plain: bool = is_plain(words)
+		if plain and not words.contains(" "):
+			if said.containsn(words):
+				return true
+		elif globbed(said, "*%s*" % words if plain else words):
+			return true
 	return false
 
 
-static func _loose(wanted: String) -> Array[String]:
-	var kept: Variant = _globs.get(wanted)
-	if kept != null:
-		var globs: Array[String] = kept
-		return globs
-	var found: Array[String] = []
-	for words: String in alternatives(wanted):
-		found.append((("*%s*" % words) if is_plain(words) else words).replace(" ", "?"))
-	if _globs.size() >= SPLITS_KEPT:
-		_globs.clear()
-	_globs[wanted] = found
-	return found
+# String.matchn calls itself for each character, so a long text overflows the stack in some builds.
+static func globbed(said: String, glob: String) -> bool:
+	if said.is_empty():
+		return false
+	var kept: RegEx = _globs.get(glob)
+	if kept == null:
+		kept = RegEx.create_from_string(_expression(glob.to_lower()))
+		if _globs.size() >= SPLITS_KEPT:
+			_globs.clear()
+		_globs[glob] = kept
+	return kept.search(said.to_lower()) != null
+
+
+static func _expression(glob: String) -> String:
+	var parts: PackedStringArray = glob.split("*")
+	var last: int = parts.size() - 1
+	var written: String = "(?s)\\A" + _literal(parts[0])
+	for index: int in range(1, last):
+		written += "(?>.*?%s)" % _literal(parts[index])
+	if last == 0:
+		return written + "\\z"
+	return written if parts[last].is_empty() else "%s.*%s\\z" % [written, _literal(parts[last])]
+
+
+static func _literal(words: String) -> String:
+	var written: String = ""
+	for at: int in words.length():
+		var character: String = words[at]
+		if character == "?":
+			written += "."
+		elif character == " ":
+			written += "[ %s]" % _separators()
+		elif words.unicode_at(at) < 128 and not character.is_valid_identifier():
+			written += "\\" + character if not character.is_valid_int() else character
+		else:
+			written += character
+	return written
+
+
+static func _separators() -> String:
+	return (
+		String.chr(0x00a0)
+		+ String.chr(0x1680)
+		+ String.chr(0x2000)
+		+ "-"
+		+ String.chr(0x200a)
+		+ String.chr(0x202f)
+		+ String.chr(0x205f)
+		+ String.chr(0x3000)
+	)
 
 
 static func spaced(text: String) -> String:
 	if text.to_utf8_buffer().size() == text.length():
 		return text
 	if _spaces == null:
-		var separators: String = (
-			String.chr(0x00a0)
-			+ String.chr(0x1680)
-			+ String.chr(0x2000)
-			+ "-"
-			+ String.chr(0x200a)
-			+ String.chr(0x202f)
-			+ String.chr(0x205f)
-			+ String.chr(0x3000)
-		)
-		_spaces = RegEx.create_from_string("[%s]" % separators)
+		_spaces = RegEx.create_from_string("[%s]" % _separators())
 	return _spaces.sub(text, " ", true)
 
 
