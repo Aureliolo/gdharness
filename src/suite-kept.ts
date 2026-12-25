@@ -17,6 +17,8 @@ export const KEPT_PASSES = 4;
 
 export const PASSED_FILE = 'suite-passed-2.json';
 
+export const HALFWAY_FILE = 'suite-halfway.json';
+
 export interface KeptEntry {
   readonly passes: readonly PassedSuite[];
   readonly shares: readonly PassedShare[];
@@ -293,6 +295,22 @@ export function withShare(
     return { passes: [pass, ...others].slice(0, KEPT_PASSES), shares: [] };
   }
   return { passes: entry?.passes ?? [], shares };
+}
+
+export function withHalfway(
+  entry: KeptEntry | undefined,
+  halfway: KeptEntry,
+  declared: readonly string[],
+  printOf: (inputs: readonly string[]) => string,
+): KeptEntry | undefined {
+  let merged = entry;
+  for (const share of halfway.shares.filter((one) => holdsNow(one, printOf))) {
+    const next = withShare(merged, share, declared, printOf);
+    if (next.shares.length > 0) {
+      merged = next;
+    }
+  }
+  return merged;
 }
 
 export function withoutFailedTree(

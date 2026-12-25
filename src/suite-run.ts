@@ -51,7 +51,7 @@ import { prependTo, readLog } from './log-read.js';
 import { commandProjectRefusal, isGodotProject } from './paths.js';
 import { isRecord } from './records.js';
 import { gdUnit4Unusable, shippedListedRunner } from './setup.js';
-import { reachedBySuite, SuiteInputs } from './suite-inputs.js';
+import { reachedBySuite, SuiteInputs, type SuiteReached } from './suite-inputs.js';
 import {
   COMPILED_SAID,
   casesRan,
@@ -63,10 +63,13 @@ import {
   exitNamed,
   finishedPassing,
   funcOf,
+  halfwayOf,
   judgeCompile,
   judgeEngineGivingBack,
   named,
+  PART_MARK,
   type RunPrinted,
+  ranOf,
   readExpected,
   readRun,
   rowOf,
@@ -77,6 +80,7 @@ import {
   withFinishedSuites,
 } from './suite-judge.js';
 import {
+  HALFWAY_FILE,
   holdsAny,
   holdsNow,
   type KeptEntry,
@@ -86,6 +90,7 @@ import {
   PASSED_FILE,
   parseKept,
   shareRan,
+  withHalfway,
   withoutFailedTree,
   withoutShare,
   withShare,
@@ -644,11 +649,12 @@ interface Launch extends EngineLaunch {
   readonly suiteFinished?: (share: KeptShare) => void;
 }
 
-interface KeptShare {
+export interface KeptShare {
   readonly plan: Pick<EnginePlan, 'suites'>;
   readonly printed: Pick<RunPrinted, 'suites'>;
   readonly reached: string;
   readonly passing: readonly string[];
+  readonly halfway?: ReadonlyMap<string, SuiteReached>;
 }
 
 function keptOf(engine: EngineRan): KeptShare {
@@ -742,6 +748,7 @@ export async function runTestCommand(options: TestOptions, godotPath: string): P
       state,
       timesFile: options.timesFile ?? join(state, 'suite-times.json'),
       passedFile: join(state, PASSED_FILE),
+      halfwayFile: join(state, HALFWAY_FILE),
       lastRunFile: join(state, LAST_RUN_FILE),
       suites,
       uncollected,
@@ -777,6 +784,7 @@ interface RunContext {
   readonly state: string;
   readonly timesFile: string;
   readonly passedFile: string;
+  readonly halfwayFile: string;
   readonly lastRunFile: string;
   readonly suites: readonly DeclaredSuite[];
   readonly uncollected: readonly string[];
@@ -915,21 +923,34 @@ async function runStages(context: RunContext): Promise<number> {
   let everyShareKept = true;
   const held: PassesHeld = { kept: new Set(), changed: new Map() };
   let recorded: Promise<void> = Promise.resolve();
+  // Its own reads, so a file read for half a suite is read again when the suite is judged whole.
+  const recordingHalfway = new SuiteInputs(loaded, always, digests);
+  const recordIn = (file: string, engine: KeptShare, inputs: SuiteInputs, into: PassesHeld): boolean =>
+    recordShare(
+      file,
+      options.projectPath,
+      engine,
+      inputs,
+      suitesBegan,
+      context.declared,
+      inFull,
+      everySuite,
+      into,
+    );
   const keepShare = (engine: KeptShare): void => {
     recorded = recorded.then(async () => {
+      if (engine.halfway !== undefined) {
+        await recordingHalfway.warm(engine.halfway);
+        recordIn(context.halfwayFile, engine, recordingHalfway, { kept: new Set(), changed: new Map() });
+        return;
+      }
       await recording.warm(reachedBySuite(engine.reached));
-      everyShareKept =
-        recordShare(
-          context.passedFile,
-          options.projectPath,
-          engine,
-          recording,
-          suitesBegan,
-          context.declared,
-          inFull,
-          everySuite,
-          held,
-        ) && everyShareKept;
+      everyShareKept = recordIn(context.passedFile, engine, recording, held) && everyShareKept;
+      dropHalfway(
+        context.halfwayFile,
+        options.projectPath,
+        engine.plan.suites.map((suite) => suite.path),
+      );
     });
     recorded.catch(() => undefined);
   };
@@ -1007,8 +1028,8 @@ async function importedFirst(
 }
 
 function withoutTheUnchanged(context: RunContext, inputs: SuiteInputs): readonly DeclaredSuite[] {
-  const passedBefore = readPassed(context.passedFile);
   const printOf = (list: readonly string[]): string => inputs.printOf(list);
+  const passedBefore = passedWithHalfway(context, printOf);
   const unchanged = new Set(
     context.suites.filter((suite) => holdsAny(passedBefore[suite.path]?.passes ?? [], printOf)),
   );
@@ -1353,6 +1374,10 @@ function readPassed(file: string): Record<string, KeptEntry> {
   }
 }
 
+function loadedIn(engine: KeptShare): ReadonlyMap<string, SuiteReached> {
+  return engine.halfway ?? reachedBySuite(engine.reached);
+}
+
 export function recordShare(
   file: string,
   projectPath: string,
@@ -1366,7 +1391,7 @@ export function recordShare(
 ): boolean {
   const passed = readPassed(file);
   const passing = new Set(engine.passing);
-  const loaded = reachedBySuite(engine.reached);
+  const loaded = loadedIn(engine);
   for (const handed of engine.plan.suites) {
     const { path } = handed;
     const reached = inputsReached(inputs, path, loaded.get(path), suites);
@@ -1449,6 +1474,38 @@ function settlePassed(
     );
   }
   return writeKept(file, projectPath, passed);
+}
+
+function passedWithHalfway(
+  { passedFile, halfwayFile, options, declared }: RunContext,
+  printOf: (inputs: readonly string[]) => string,
+): Record<string, KeptEntry> {
+  const passed = readPassed(passedFile);
+  const halfway = Object.entries(readPassed(halfwayFile)).filter(([path]) => declared.has(path));
+  if (halfway.length === 0) {
+    return passed;
+  }
+  for (const [path, entry] of halfway) {
+    setKept(passed, path, withHalfway(passed[path], entry, declared.get(path) ?? [], printOf));
+  }
+  if (writeKept(passedFile, options.projectPath, passed)) {
+    dropHalfway(
+      halfwayFile,
+      options.projectPath,
+      halfway.map(([path]) => path),
+    );
+  }
+  return passed;
+}
+
+function dropHalfway(file: string, projectPath: string, paths: readonly string[]): void {
+  const halfway = readPassed(file);
+  if (paths.some((path) => halfway[path] !== undefined)) {
+    for (const path of paths) {
+      setKept(halfway, path, undefined);
+    }
+    writeKept(file, projectPath, halfway);
+  }
 }
 
 function setKept(passed: Record<string, KeptEntry>, path: string, entry: KeptEntry | undefined): void {
@@ -2297,6 +2354,7 @@ async function runEngine(
       ...(check === undefined ? {} : { check }),
     },
   };
+  const halfway = new HalfwayShares(launch);
   let end: EngineEnd;
   try {
     end = await watchedEngine(
@@ -2322,6 +2380,12 @@ async function runEngine(
           },
       () => {
         launch.suiteFinished?.(finishedShare(launch, running.share, log));
+      },
+      (text) => {
+        const share = halfway.look(text, running.share, log);
+        if (share !== null) {
+          launch.suiteFinished?.(share);
+        }
       },
     );
   } finally {
@@ -2443,11 +2507,51 @@ function assignmentOf(launch: Launch, share: ShareRun): EngineAssignment {
   };
 }
 
-function finishedShare(launch: Launch, share: ShareRun, log: string): KeptShare {
+const MAY_LOSE_A_PART = /ERROR|WARNING|FAILED|gdharness orphans/;
+
+class HalfwayShares {
+  private readonly launch: Launch;
+  private readonly kept = new Set<string>();
+
+  constructor(launch: Launch) {
+    this.launch = launch;
+  }
+
+  look(text: string, share: ShareRun, log: string): KeptShare | null {
+    if (!(text.includes(PART_MARK) || (this.kept.size > 0 && MAY_LOSE_A_PART.test(text)))) {
+      return null;
+    }
+    const found = halfwayOf(readRun(shareSoFar(share, log)), assignmentOf(this.launch, share));
+    const handed = share.plan.suites.find((suite) => suite.path === found?.path);
+    if (found === null || handed === undefined) {
+      return null;
+    }
+    const { path, ran, passing } = found;
+    if (passing ? ran.length === 0 : !this.kept.delete(path)) {
+      return null;
+    }
+    if (passing) {
+      this.kept.add(path);
+    }
+    return {
+      plan: { suites: [passing ? ranOf(handed, ran) : handed] },
+      printed: {
+        suites: new Map([[path, { path, cases: ran, closed: null, printedClosing: false, setUp: null }]]),
+      },
+      reached: share.files.reached,
+      passing: passing ? [path] : [],
+      halfway: reachedBySuite(share.files.reached, true),
+    };
+  }
+}
+
+function shareSoFar(share: ShareRun, log: string): string {
   const shareLog = join(share.directory, 'engine.log');
-  const printed = withFinishedSuites(
-    readRun(log === shareLog ? readLog(shareLog) : shareText(log, share.from)),
-  );
+  return log === shareLog ? readLog(shareLog) : shareText(log, share.from);
+}
+
+function finishedShare(launch: Launch, share: ShareRun, log: string): KeptShare {
+  const printed = withFinishedSuites(readRun(shareSoFar(share, log)));
   const passing = finishedPassing(printed, assignmentOf(launch, share));
   return {
     plan: { suites: share.plan.suites.filter((suite) => printed.suites.get(suite.path)?.closed != null) },

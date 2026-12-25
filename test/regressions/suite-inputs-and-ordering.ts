@@ -34,12 +34,15 @@ import {
   SuiteInputs,
   walkSeen,
 } from '../../src/suite-inputs.js';
+import { halfwayOf, PART_MARK, ranOf } from '../../src/suite-judge.js';
+import { parseKept, withHalfway } from '../../src/suite-kept.js';
 import type { DeclaredSuite, EnginePlan, Unit } from '../../src/suite-plan.js';
 import { cheapestFirst, dealt, ProjectScripts, Shares, windowedEnginesFor } from '../../src/suite-plan.js';
 import {
   changedSaid,
   compiledPrint,
   compileIsKept,
+  type KeptShare,
   keptCompileOf,
   type PassesHeld,
   reachedAlsoSaid,
@@ -48,7 +51,8 @@ import {
   wholeTreeSaid,
   widenedSaid,
 } from '../../src/suite-run.js';
-import { asArray, asObject } from '../support/json.js';
+import { asArray, asObject, suitesKeptIn } from '../support/json.js';
+import { caseLine, readRun } from '../support/regression/console-reports.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
 import { resolveGodotPath } from '../support/regression/scene-projects.js';
 import { writeTree } from '../support/regression/scene-trees.js';
@@ -2076,6 +2080,164 @@ export function testAFolderReadOfTheCacheKeepsPassesAndSaysWhatChangedOtherwise(
     assert.deepEqual(changedSaid(run('res://reader.gd'), true), [
       'res://reader.gd: 1 of 2 suites that passed.',
     ]);
+  } finally {
+    sweep(project);
+  }
+}
+
+export function testASuiteStillRunningKeepsTheCasesItsEngineRecorded(): void {
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-halfway-'));
+  const path = 'res://tests/a_test.gd';
+  const passedFile = join(project, '.godot', 'gdharness', 'passed.json');
+  const reached = join(project, '.godot', 'gdharness', 'reached.jsonl');
+  const suite = {
+    path,
+    cases: ['test_a', 'test_b'],
+    windowed: false,
+    headless: true,
+    together: false,
+    accessible: false,
+  };
+  const handed = { suites: [suite], expected: { errors: {}, warnings: {} } };
+  const ran = (name: string, verdict = 'PASSED'): string[] => [
+    caseLine(path, name, 'STARTED'),
+    caseLine(path, name, verdict, '5ms'),
+  ];
+  const mark = `${PART_MARK}${path}`;
+  const found = (lines: readonly string[]) =>
+    halfwayOf(readRun([`Run Test Suite: ${path}`, ...lines, ''].join('\n')), handed);
+  try {
+    assert.equal(found(ran('test_a')), null, 'no record, so nothing is covered');
+    const covered = found([...ran('test_a'), mark, ...ran('test_b')]);
+    assert.ok(covered);
+    assert.deepEqual(
+      covered.ran.map(({ name }) => name),
+      ['test_a'],
+      'a case that ended after the record is not covered',
+    );
+    assert.equal(covered.passing, true);
+    const rows = found([...ran('test_b:0 (1)'), ...ran('test_b:1 (2)'), mark]);
+    assert.deepEqual(
+      rows?.ran.map(({ func, row }) => [func, row]),
+      [
+        ['test_b', 0],
+        ['test_b', 1],
+      ],
+    );
+    const every = found([...ran('test_a'), ...ran('test_b:0 (1)'), ...ran('test_b:1 (2)'), mark]);
+    assert.deepEqual(
+      every?.ran.map(({ func, row }) => [func, row]),
+      [
+        ['test_a', null],
+        ['test_b', 0],
+      ],
+      'the last row stays open while after() is to come',
+    );
+    const waiting = found([
+      ...ran('test_a'),
+      ...ran('test_b:0 (1)'),
+      mark,
+      caseLine(path, 'test_b:1 (2)', 'STARTED'),
+    ]);
+    assert.equal(waiting?.ran.length, 2, 'a row that is running holds the suite open by itself');
+    assert.deepEqual(
+      ranOf(suite, [
+        { func: 'test_a', row: 0 },
+        { func: 'test_a', row: 1 },
+        { func: 'test_b', row: 0 },
+      ]),
+      { ...suite, rows: { test_b: { only: [0] } } },
+      'a parameterised case is whole once a later case has run',
+    );
+    assert.equal(found([...ran('test_a', 'SKIPPED'), mark])?.passing, false);
+    assert.equal(found([...ran('test_a', 'FAILED'), mark])?.passing, false);
+    assert.equal(found([...ran('test_a'), mark, 'ERROR: raised'])?.passing, false);
+
+    writeTree(project, {
+      'project.godot': 'config_version=5\n',
+      'word.tres': '[gd_resource type="Resource" format=3]\n',
+      'tests/a_test.gd': 'extends GdUnitTestSuite\n',
+      '.godot/gdharness/reached.jsonl': `${JSON.stringify({ began: path, resident: [] })}\n${JSON.stringify({ part: path, reached: ['res://word.tres'] })}\n`,
+    });
+    assert.equal(reachedBySuite(reached).size, 0, 'a suite that never ended has reached nothing whole');
+    const halfway = reachedBySuite(reached, true);
+    assert.deepEqual(halfway.get(path)?.during, ['res://word.tres']);
+
+    const record = (cases: readonly string[], passing: readonly string[]): void => {
+      const share: KeptShare = {
+        plan: {
+          suites: [
+            passing.length > 0
+              ? ranOf(
+                  suite,
+                  cases.map((func) => ({ func, row: null })),
+                )
+              : suite,
+          ],
+        },
+        printed: {
+          suites: new Map([
+            [
+              path,
+              {
+                path,
+                cases: cases.map((name) => ({
+                  name,
+                  func: name,
+                  row: null,
+                  verdict: 'PASSED',
+                  seconds: 0,
+                  message: null,
+                })),
+                closed: null,
+                printedClosing: false,
+                setUp: null,
+              },
+            ],
+          ]),
+        },
+        reached,
+        passing,
+        halfway,
+      };
+      recordShare(
+        passedFile,
+        project,
+        share,
+        new SuiteInputs(new ProjectScripts(project), ['1']),
+        Date.now() + 60_000,
+        new Map([[path, suite.cases]]),
+        new Set([path]),
+        new Set([path]),
+        { kept: new Set(), changed: new Map() },
+      );
+    };
+    const casesKept = (): unknown[] =>
+      asArray(asObject(suitesKeptIn(passedFile)[path], path)['shares']).map(
+        (share) => asObject(share, path)['cases'],
+      );
+
+    record(['test_a'], [path]);
+    assert.deepEqual(casesKept(), [['test_a']], 'only the case that finished is kept');
+    const [halfwayEntry] = Object.values(parseKept(JSON.parse(readFileSync(passedFile, 'utf8'))));
+    assert.ok(halfwayEntry);
+    const [share] = halfwayEntry.shares;
+    assert.ok(share);
+    const now = (): string => share.print;
+    const rest = { passes: [], shares: [{ ...share, cases: ['test_b'] }] };
+    assert.deepEqual(withHalfway(undefined, halfwayEntry, suite.cases, now), halfwayEntry);
+    assert.equal(
+      withHalfway(undefined, halfwayEntry, suite.cases, () => 'changed'),
+      undefined,
+      'a case whose inputs changed is not taken over',
+    );
+    assert.equal(
+      withHalfway(rest, halfwayEntry, suite.cases, now),
+      rest,
+      'a case kept half way never passes its suite whole',
+    );
+    record(['test_a'], []);
+    assert.equal(suitesKeptIn(passedFile)[path], undefined, 'a later failure takes what was kept');
   } finally {
     sweep(project);
   }

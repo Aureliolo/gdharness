@@ -650,7 +650,9 @@ export function unitsOf(
     known.length === 0 ? undefined : known.reduce((sum, time) => sum + time.seconds, 0) / known.length;
   return suites.flatMap((suite) => {
     const time = times[suite.path];
-    if (time === undefined && meanSuite !== undefined) {
+    const keptRows = suite.keptRows ?? {};
+    const hasKept = Object.keys(keptRows).length > 0;
+    if (time === undefined && meanSuite !== undefined && !hasKept) {
       return [
         {
           suite: suite.path,
@@ -679,8 +681,6 @@ export function unitsOf(
       accessible: suite.accessible,
       headless: suite.headless,
     };
-    const keptRows = suite.keptRows ?? {};
-    const hasKept = Object.keys(keptRows).length > 0;
     if ((suite.windowed && windowedMost < 2) || suite.together || (whole <= splitPast && !hasKept)) {
       return [wholly];
     }
