@@ -26,6 +26,8 @@ const ASK_FOR_THE_TREE: String = "--ask-for-the-tree"
 const TOOL: String = "GdUnitCmdTool.gd"
 const GDUNIT: String = "--gdh-gdunit"
 const FRAME_SLEEP_USEC: int = 1000
+const KEPT_PART: String = "gdharness kept part"
+const PART_EVERY_MS: int = 2000
 const WINDOWS_FRAME_SLEEP_USEC: int = 6000
 const WALK_BEGAN: String = "gdharness: the engine's shutdown began clearing scripts"
 const WALK_ENDED: String = "gdharness: the engine's shutdown cleared every script"
@@ -401,6 +403,8 @@ class GdhRunner:
 	var orphans_from_before: Dictionary[int, bool] = {}
 	var case_began: bool = false
 	var suite_running: String = ""
+	var part_due: bool = false
+	var part_ms: int = 0
 	var minimise_pending: bool = true
 	var compiled_usec: int = 0
 	var hooks_usec: int = 0
@@ -560,12 +564,16 @@ class GdhRunner:
 				var tree: SceneTree = get_tree()
 				if not tree.process_frame.is_connected(drawn_window):
 					var _watched: int = tree.process_frame.connect(drawn_window)
+				if not tree.process_frame.is_connected(keep_part):
+					var _parted: int = tree.process_frame.connect(keep_part)
 			GdUnitEvent.TESTSUITE_BEFORE:
 				suite_began = now
 				drawn_window()
 				if GdhReached.current != null:
 					GdhReached.current.began(event.resource_path())
 				suite_running = event.resource_path()
+				part_due = false
+				part_ms = Time.get_ticks_msec()
 				orphans_at_suite = orphan_ids()
 				orphans_named.clear()
 				orphans_from_before.clear()
@@ -579,8 +587,10 @@ class GdhRunner:
 						orphans_from_before[id] = true
 			GdUnitEvent.TESTCASE_AFTER:
 				cases_ended += 1
+				part_due = true
 		super(event)
 		if event.type() == GdUnitEvent.TESTSUITE_AFTER:
+			part_due = false
 			suite_load_began = Time.get_ticks_usec()
 			minimise_pending = true
 			if GdhReached.current != null:
@@ -600,6 +610,15 @@ class GdhRunner:
 			say_left(
 				"after", left.filter(func(id: int) -> bool: return not orphans_from_before.has(id))
 			)
+
+	func keep_part() -> void:
+		var now: int = Time.get_ticks_msec()
+		if not part_due or GdhReached.current == null or now - part_ms < PART_EVERY_MS:
+			return
+		GdhReached.current.part(suite_running)
+		print("%s %s" % [KEPT_PART, suite_running])
+		part_due = false
+		part_ms = now
 
 	func drawn_window() -> void:
 		if not minimise_pending or DisplayServer.get_name() == "headless":
@@ -1007,6 +1026,18 @@ class GdhReached:
 		written({ "began": suite, "resident": resident })
 
 	func ended(suite: String) -> void:
+		swept()
+		written({ "suite": suite })
+
+	func part(suite: String) -> void:
+		swept()
+		_mutex.lock()
+		var loaded: PackedStringArray = _fresh
+		_fresh = []
+		_mutex.unlock()
+		stored({ "part": suite, "reached": loaded })
+
+	func swept() -> void:
 		_mutex.lock()
 		var unseen: PackedStringArray = []
 		for path: String in _files:
@@ -1023,7 +1054,6 @@ class GdhReached:
 				_seen[path] = true
 				var _held: bool = _fresh.append(path)
 		_mutex.unlock()
-		written({ "suite": suite })
 
 	func written(fields: Dictionary) -> void:
 		_mutex.lock()
@@ -1031,5 +1061,8 @@ class GdhReached:
 		_fresh = []
 		_seen.clear()
 		_mutex.unlock()
+		stored(fields)
+
+	func stored(fields: Dictionary) -> void:
 		var _stored: bool = _file.store_line(JSON.stringify(fields))
 		_file.flush()

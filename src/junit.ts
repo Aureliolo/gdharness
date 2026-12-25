@@ -945,6 +945,10 @@ export class SuitesRead implements LineFold<SuitesPrinted> {
     }
   }
 
+  get runningRan(): readonly { readonly name: string; readonly verdict: string }[] {
+    return this.running === null ? [] : this.ran;
+  }
+
   result(): SuitesPrinted {
     return { finished: [...this.finished], running: this.running };
   }

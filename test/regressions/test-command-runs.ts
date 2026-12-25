@@ -108,6 +108,7 @@ async function keptAfterACut(
   suites: readonly string[],
   keptBeforeTheCut: readonly string[],
   how: 'SIGTERM' | 'SIGKILL',
+  waitingMs = 0,
 ): Promise<{ kept: string[]; status: number | null; said: string }> {
   const { project, slots, env } = fixture;
   const keptFile = join(project, '.godot', 'gdharness', PASSED_FILE);
@@ -126,6 +127,7 @@ async function keptAfterACut(
     arrived,
     `the suites that finished are kept while the run goes on: ${JSON.stringify(kept())} ${said.text()}`,
   );
+  await delay(waitingMs);
   child.kill(how);
   const status = await new Promise<number | null>((done) => {
     child.once('exit', (code) => {
@@ -191,6 +193,101 @@ export async function testACutRunKeepsTheSuitesThatFinishedBeforeTheCut(): Promi
       edited.kept,
       ['res://tests/a_test.gd'],
       `a suite whose input changed during the run is not kept: ${edited.said}`,
+    );
+  } finally {
+    await endEnginesUnder(project);
+    sweep(project, slots, checkouts);
+  }
+}
+
+const WAITS = [
+  '\tvar until: int = Time.get_ticks_msec() + 100000',
+  '\twhile not FileAccess.file_exists("res://release.txt") and Time.get_ticks_msec() < until:',
+  '\t\tawait get_tree().process_frame',
+];
+
+const cutSuite = (first: string): string =>
+  [
+    'extends GdUnitTestSuite',
+    '',
+    '',
+    'func test_a() -> void:',
+    first,
+    '',
+    '',
+    'func test_b() -> void:',
+    '\tassert_int(1).is_equal(1)',
+    '',
+    '',
+    'func test_c() -> void:',
+    ...WAITS,
+    '',
+  ].join('\n');
+
+const HALFWAY_SUITES: Record<string, string> = {
+  'tests/a_test.gd': PASSING('a'),
+  'tests/three_test.gd': cutSuite('\tassert_int(1).is_equal(1)'),
+  'tests/rows_test.gd': [
+    'extends GdUnitTestSuite',
+    '',
+    '',
+    'func test_rows(value: int, _test_parameters := [[1], [2], [3]]) -> void:',
+    '\tif value == 3:',
+    ...WAITS.map((line) => `\t${line}`),
+    '',
+  ].join('\n'),
+  'tests/fails_test.gd': cutSuite('\tassert_int(1).is_equal(2)'),
+  'tests/errors_test.gd': cutSuite('\tpush_error("raised before the cut")'),
+  'tests/orphans_test.gd': cutSuite('\tvar _left: Node = Node.new()'),
+  'tests/loads_test.gd': cutSuite('\tassert_object(load("res://data/%s.tres" % "word")).is_not_null()'),
+};
+
+const WORD = (name: string): string =>
+  `[gd_resource type="Resource" format=3]\n\n[resource]\nresource_name = "${name}"\n`;
+
+export async function testACutRunKeepsTheCasesThatFinishedBeforeTheCut(): Promise<void> {
+  const engines = commandTestEngines();
+  if (engines === null) {
+    return;
+  }
+  const { project, slots, checkouts, env, test } = commandTestProject(engines.godotPath, engines.gdunit);
+  try {
+    writeTree(project, { ...HALFWAY_SUITES, 'data/word.tres': WORD('one') });
+    const primed = test('tests/a_test.gd', '--import');
+    assert.equal(primed.status, 0, primed.said);
+    const fixture = { project, slots, env };
+    const after = (suite: string): { status: number | null; said: string } =>
+      test(suite, '--order', 'named', '--engines', '1', '--changed-only');
+
+    for (const suite of ['tests/three_test.gd', 'tests/rows_test.gd']) {
+      await keptAfterACut(fixture, [suite], [suite], 'SIGKILL');
+      const next = after(suite);
+      assert.equal(next.status, 0, next.said);
+      assert.match(next.said, /^Passed: 1 case in 1 suite /m, `only the case cut runs: ${next.said}`);
+      const last = after(suite);
+      assert.match(last.said, /^1 suite passed on everything /m, `then the suite is whole: ${last.said}`);
+    }
+
+    for (const suite of ['tests/fails_test.gd', 'tests/errors_test.gd', 'tests/orphans_test.gd']) {
+      // Longer than the engine leaves between two records of a running suite.
+      const cut = await keptAfterACut(
+        fixture,
+        ['tests/a_test.gd', suite],
+        ['tests/a_test.gd'],
+        'SIGKILL',
+        6000,
+      );
+      assert.deepEqual(cut.kept, ['res://tests/a_test.gd'], `nothing of ${suite} is kept: ${cut.said}`);
+    }
+
+    await keptAfterACut(fixture, ['tests/loads_test.gd'], ['tests/loads_test.gd'], 'SIGKILL');
+    writeTree(project, { 'data/word.tres': WORD('two') });
+    const loaded = after('tests/loads_test.gd');
+    assert.equal(loaded.status, 0, loaded.said);
+    assert.match(
+      loaded.said,
+      /^Passed: 3 cases in 1 suite /m,
+      `a case that loaded a changed file runs again: ${loaded.said}`,
     );
   } finally {
     await endEnginesUnder(project);

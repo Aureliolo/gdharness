@@ -702,6 +702,12 @@ shares not yet recorded, so a run cut before its last engine ends still counts w
 the shares cover every case, the suite is recorded as passed whole. A share whose own inputs
 changed is forgotten.
 
+A suite that is still running keeps its finished cases and rows too, so a run killed part way
+through a long suite runs only what is left of it. The engine writes down what it has loaded about
+every two seconds, and only cases that ended before such a record are kept. Once a case of the suite
+fails, raises an error or leaves orphans, nothing of it is kept. It is never recorded as passed whole
+while it runs, since its `after()` is still to come.
+
 A run of chosen cases, such as `suite.gd:test_one`, records no pass for the suite, since the rest
 of its cases did not run. A failing case still removes the pass its suite had. A run that cannot
 write that file fails, because the file would go on keeping a suite that failed as passed.

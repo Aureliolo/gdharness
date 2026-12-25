@@ -258,6 +258,7 @@ export async function watchedEngine(
   silenceIn?: (printed: RunPrinted) => number,
   shares?: ShareHandoff,
   suiteFinished?: () => void,
+  printedMore?: (text: string) => void,
 ): Promise<EngineEnd> {
   const user = join(directory, 'user');
   const seedBegan = performance.now();
@@ -277,6 +278,7 @@ export async function watchedEngine(
           silenceIn,
           shares,
           suiteFinished,
+          printedMore,
         ).finally(() => {
           mendAgainNextStart(launch.projectPath);
         }),
@@ -301,6 +303,7 @@ async function engineWatchedOnce(
   silenceIn?: (printed: RunPrinted) => number,
   shares?: ShareHandoff,
   suiteFinished?: () => void,
+  printedMore?: (text: string) => void,
 ): Promise<EngineEnd> {
   const user = join(directory, 'user');
   const env = onTheSlot({ ...process.env, APPDATA: user, XDG_DATA_HOME: user }, lock);
@@ -359,6 +362,7 @@ async function engineWatchedOnce(
       carried: '',
       allowed: { size: -1, seconds: silenceSeconds, clock: silenceSeconds },
       shares,
+      printedMore,
       shareNumber: 0,
       shareFrom: 0,
       shareTail: Buffer.alloc(0),
@@ -535,6 +539,7 @@ interface Watch {
   carried: string;
   allowed: { size: number; seconds: number; clock: number };
   readonly shares: ShareHandoff | undefined;
+  readonly printedMore: ((text: string) => void) | undefined;
   shareNumber: number;
   shareFrom: number;
   shareTail: Buffer;
@@ -642,6 +647,7 @@ function scanWhatTheLogGained(watch: Watch, now: number, at: number): void {
     }
     watch.carried = scanned.slice(-AUTOLOAD_FAILED.length);
     watch.suites.take(chunk.subarray(0, got));
+    watch.printedMore?.(scanned);
     if (watch.shares !== undefined && watch.deciding === null) {
       noticeShareEnd(watch, chunk.subarray(0, got), offset);
     }

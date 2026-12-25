@@ -17,6 +17,7 @@ import {
   orphansLeftOn,
   orphansLeftSaid,
   orphansPrinted,
+  SuitesRead,
   skippedInReport,
   suitesPrinted,
   type TestReport,
@@ -1245,6 +1246,77 @@ export function finishedPassing(
   return verdict.unattributed
     ? []
     : verdict.passedSuites.filter((path) => printed.suites.get(path)?.closed != null);
+}
+
+export const PART_MARK = 'gdharness kept part ';
+
+interface Halfway {
+  readonly path: string;
+  readonly ran: SuitePrinted['cases'];
+  readonly passing: boolean;
+}
+
+export function ranOf(
+  handed: HandedSuite,
+  ran: readonly { readonly func: string; readonly row: number | null }[],
+): HandedSuite {
+  const rows: Record<string, { only: number[] }> = {};
+  for (const { func, row } of ran) {
+    if (row !== null) {
+      const held = rows[func] ?? { only: [] };
+      held.only.push(row);
+      rows[func] = held;
+    }
+  }
+  return { ...handed, cases: [...new Set(ran.map(({ func }) => func))], rows };
+}
+
+export function halfwayOf(printed: RunPrinted, handed: EngineAssignment): Halfway | null {
+  const at = printed.lines.findLastIndex((line) => line.startsWith(PART_MARK));
+  const path = printed.lines[at]?.slice(PART_MARK.length).trim();
+  if (path === undefined) {
+    return null;
+  }
+  const all = new SuitesRead();
+  let before: SuitePrinted['cases'] = [];
+  for (const [index, line] of printed.lines.entries()) {
+    if (index === at) {
+      before = casesOf(all.runningRan);
+    }
+    all.take(line);
+  }
+  if (all.result().running !== path) {
+    return null;
+  }
+  const ran = casesOf(all.runningRan);
+  const suites = new Map(printed.suites).set(path, {
+    path,
+    cases: ran,
+    closed: { verdict: 'PASSED', seconds: 0 },
+    printedClosing: true,
+    setUp: null,
+  });
+  const passing =
+    ran.every(({ verdict }) => verdict === 'PASSED') &&
+    finishedPassing(
+      { ...printed, suites },
+      {
+        ...handed,
+        suites: handed.suites.map((suite) => (suite.path === path ? ranOf(suite, ran) : suite)),
+      },
+    ).includes(path);
+  return { path, ran: before, passing };
+}
+
+function casesOf(ran: readonly { readonly name: string; readonly verdict: string }[]): SuitePrinted['cases'] {
+  return ran.map(({ name, verdict }) => ({
+    name,
+    func: funcOf(name),
+    row: rowOf(name),
+    verdict,
+    seconds: 0,
+    message: null,
+  }));
 }
 
 export function casesRan(printed: Pick<RunPrinted, 'suites'>): number {

@@ -51,7 +51,7 @@ import { prependTo, readLog } from './log-read.js';
 import { commandProjectRefusal, isGodotProject } from './paths.js';
 import { isRecord } from './records.js';
 import { gdUnit4Unusable, shippedListedRunner } from './setup.js';
-import { reachedBySuite, SuiteInputs } from './suite-inputs.js';
+import { type PassedSuite, reachedBySuite, SuiteInputs, type SuiteReached } from './suite-inputs.js';
 import {
   COMPILED_SAID,
   casesRan,
@@ -63,10 +63,14 @@ import {
   exitNamed,
   finishedPassing,
   funcOf,
+  type HandedSuite,
+  halfwayOf,
   judgeCompile,
   judgeEngineGivingBack,
   named,
+  PART_MARK,
   type RunPrinted,
+  ranOf,
   readExpected,
   readRun,
   rowOf,
@@ -644,11 +648,12 @@ interface Launch extends EngineLaunch {
   readonly suiteFinished?: (share: KeptShare) => void;
 }
 
-interface KeptShare {
+export interface KeptShare {
   readonly plan: Pick<EnginePlan, 'suites'>;
   readonly printed: Pick<RunPrinted, 'suites'>;
   readonly reached: string;
   readonly passing: readonly string[];
+  readonly halfway?: ReadonlyMap<string, SuiteReached>;
 }
 
 function keptOf(engine: EngineRan): KeptShare {
@@ -915,20 +920,26 @@ async function runStages(context: RunContext): Promise<number> {
   let everyShareKept = true;
   const held: PassesHeld = { kept: new Set(), changed: new Map() };
   let recorded: Promise<void> = Promise.resolve();
+  let recordingHalfway: SuiteInputs | undefined;
   const keepShare = (engine: KeptShare): void => {
     recorded = recorded.then(async () => {
-      await recording.warm(reachedBySuite(engine.reached));
+      // Its own reads, so a file read for half a suite is read again when the suite is judged whole.
+      if (engine.halfway !== undefined) {
+        recordingHalfway ??= new SuiteInputs(loaded, always, digests);
+      }
+      const inputs = engine.halfway === undefined ? recording : (recordingHalfway ?? recording);
+      await inputs.warm(engine.halfway ?? reachedBySuite(engine.reached));
       everyShareKept =
         recordShare(
           context.passedFile,
           options.projectPath,
           engine,
-          recording,
+          inputs,
           suitesBegan,
           context.declared,
           inFull,
           everySuite,
-          held,
+          engine.halfway === undefined ? held : { kept: new Set(), changed: new Map() },
         ) && everyShareKept;
     });
     recorded.catch(() => undefined);
@@ -1366,7 +1377,7 @@ export function recordShare(
 ): boolean {
   const passed = readPassed(file);
   const passing = new Set(engine.passing);
-  const loaded = reachedBySuite(engine.reached);
+  const loaded = engine.halfway ?? reachedBySuite(engine.reached);
   for (const handed of engine.plan.suites) {
     const { path } = handed;
     const reached = inputsReached(inputs, path, loaded.get(path), suites);
@@ -1384,14 +1395,39 @@ export function recordShare(
     if (!full) {
       continue;
     }
-    const share = shareRan(handed, engine.printed.suites.get(path)?.cases ?? [], {
-      print: inputs.printOf(reached),
-      inputs: reached,
-    });
-    passed[path] = withShare(entry, share, declared.get(path) ?? [], (list) => inputs.printOf(list));
+    passed[path] = mergedShare(
+      entry,
+      handed,
+      engine,
+      { print: inputs.printOf(reached), inputs: reached },
+      declared.get(path) ?? [],
+      (list) => inputs.printOf(list),
+    );
     held.kept.add(path);
   }
   return writeKept(file, projectPath, passed);
+}
+
+function mergedShare(
+  entry: KeptEntry | undefined,
+  handed: HandedSuite,
+  engine: KeptShare,
+  passed: PassedSuite,
+  declared: readonly string[],
+  printOf: (inputs: readonly string[]) => string,
+): KeptEntry {
+  const ran = [...(engine.printed.suites.get(handed.path)?.cases ?? [])];
+  const merged = (): KeptEntry => {
+    const covered = engine.halfway === undefined ? handed : ranOf(handed, ran);
+    return withShare(entry, shareRan(covered, ran, passed), declared, printOf);
+  };
+  let next = merged();
+  // A suite still running has its after() to come, so what ran of it never passes it whole.
+  while (engine.halfway !== undefined && next.shares.length === 0 && ran.length > 0) {
+    ran.pop();
+    next = merged();
+  }
+  return next;
 }
 
 function inputsReached(
@@ -2297,6 +2333,7 @@ async function runEngine(
       ...(check === undefined ? {} : { check }),
     },
   };
+  const halfway = new HalfwayShares(launch);
   let end: EngineEnd;
   try {
     end = await watchedEngine(
@@ -2322,6 +2359,12 @@ async function runEngine(
           },
       () => {
         launch.suiteFinished?.(finishedShare(launch, running.share, log));
+      },
+      (text) => {
+        const share = halfway.look(text, running.share, log);
+        if (share !== null) {
+          launch.suiteFinished?.(share);
+        }
       },
     );
   } finally {
@@ -2443,11 +2486,51 @@ function assignmentOf(launch: Launch, share: ShareRun): EngineAssignment {
   };
 }
 
-function finishedShare(launch: Launch, share: ShareRun, log: string): KeptShare {
+const MAY_LOSE_A_PART = /ERROR|WARNING|FAILED|gdharness orphans/;
+
+class HalfwayShares {
+  private readonly launch: Launch;
+  private readonly kept = new Set<string>();
+
+  constructor(launch: Launch) {
+    this.launch = launch;
+  }
+
+  look(text: string, share: ShareRun, log: string): KeptShare | null {
+    if (!(text.includes(PART_MARK) || (this.kept.size > 0 && MAY_LOSE_A_PART.test(text)))) {
+      return null;
+    }
+    const found = halfwayOf(readRun(shareSoFar(share, log)), assignmentOf(this.launch, share));
+    const handed = share.plan.suites.find((suite) => suite.path === found?.path);
+    if (found === null || handed === undefined) {
+      return null;
+    }
+    const { path, ran, passing } = found;
+    if (!passing && !this.kept.delete(path)) {
+      return null;
+    }
+    if (passing) {
+      this.kept.add(path);
+    }
+    return {
+      plan: { suites: [handed] },
+      printed: {
+        suites: new Map([[path, { path, cases: ran, closed: null, printedClosing: false, setUp: null }]]),
+      },
+      reached: share.files.reached,
+      passing: passing ? [path] : [],
+      halfway: reachedBySuite(share.files.reached, true),
+    };
+  }
+}
+
+function shareSoFar(share: ShareRun, log: string): string {
   const shareLog = join(share.directory, 'engine.log');
-  const printed = withFinishedSuites(
-    readRun(log === shareLog ? readLog(shareLog) : shareText(log, share.from)),
-  );
+  return log === shareLog ? readLog(shareLog) : shareText(log, share.from);
+}
+
+function finishedShare(launch: Launch, share: ShareRun, log: string): KeptShare {
+  const printed = withFinishedSuites(readRun(shareSoFar(share, log)));
   const passing = finishedPassing(printed, assignmentOf(launch, share));
   return {
     plan: { suites: share.plan.suites.filter((suite) => printed.suites.get(suite.path)?.closed != null) },
