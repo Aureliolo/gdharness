@@ -11,7 +11,7 @@ import type { GodotServer } from '../server.js';
 import { asParams, readArray, readString } from '../tool-args.js';
 import { nonEmpty } from './notes.js';
 import { compileScripts, scriptsToDiagnose } from './script-diagnostics.js';
-import { foldedScriptErrors, scriptErrorsNote } from './test-answer.js';
+import { foldedScriptErrors, scriptErrorsNote } from './test-script-errors.js';
 
 function errorsIn(payload: { scripts: unknown[] }): { errors: ScriptError[]; dependencies: string[] } {
   const errors: ScriptError[] = [];

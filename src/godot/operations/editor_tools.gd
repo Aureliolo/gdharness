@@ -5,24 +5,32 @@ const GdhAnimationStates = preload("../addons/gdharness_editor/tools/animation_s
 const GdhAnimationTools = preload("../addons/gdharness_editor/tools/animation_tools.gd")
 const GdhAnimationTracks = preload("../addons/gdharness_editor/tools/animation_tracks.gd")
 const GdhResourceTools = preload("../addons/gdharness_editor/tools/resource_tools.gd")
-const GdhSceneTools = preload("../addons/gdharness_editor/tools/scene_tools.gd")
+const GdhSceneCreateSave = preload("../addons/gdharness_editor/tools/scene_create_save.gd")
+const GdhSceneReads = preload("../addons/gdharness_editor/tools/scene_reads.gd")
+const GdhSceneAdditions = preload("../addons/gdharness_editor/tools/scene_additions.gd")
+const GdhSceneMoves = preload("../addons/gdharness_editor/tools/scene_moves.gd")
+const GdhSceneRetype = preload("../addons/gdharness_editor/tools/scene_retype.gd")
+const GdhScenePropertyWrites = preload("../addons/gdharness_editor/tools/scene_property_writes.gd")
+const GdhSceneBranches = preload("../addons/gdharness_editor/tools/scene_branches.gd")
 const GdhSignalTools = preload("../addons/gdharness_editor/tools/signal_tools.gd")
 const GdhTilesetTools = preload("../addons/gdharness_editor/tools/tileset_tools.gd")
+const GdhEditorFiles = preload("../addons/gdharness_editor/editor_files.gd")
+const GdhUnmadeConnections = preload("../addons/gdharness_editor/unmade_connections.gd")
 const GdhSceneFile = preload("../addons/gdharness_editor/scene_file.gd")
 const GdhSceneUids = preload("../addons/gdharness_editor/scene_uids.gd")
-const SCENE_COMMANDS: Array[String] = [
-	"create_scene",
-	"save_scene",
-	"add_node",
-	"get_node_properties",
-	"set_node_properties",
-	"duplicate_node",
-	"reparent_node",
-	"save_branch",
-	"delete_node",
-	"change_node_type",
-	"bake_navigation",
-]
+const SCENE_COMMANDS: Dictionary[String, GDScript] = {
+	"create_scene": GdhSceneCreateSave,
+	"save_scene": GdhSceneCreateSave,
+	"add_node": GdhSceneAdditions,
+	"get_node_properties": GdhSceneReads,
+	"set_node_properties": GdhScenePropertyWrites,
+	"duplicate_node": GdhSceneAdditions,
+	"reparent_node": GdhSceneMoves,
+	"save_branch": GdhSceneBranches,
+	"delete_node": GdhSceneMoves,
+	"change_node_type": GdhSceneRetype,
+	"bake_navigation": GdhScenePropertyWrites,
+}
 const SIGNAL_COMMANDS: Array[String] = ["connect_signal", "disconnect_signal", "list_connections"]
 const RESOURCE_COMMANDS: Array[String] = [
 	"create_resource",
@@ -54,10 +62,10 @@ static func run(params: Dictionary) -> Dictionary:
 	if not given is Dictionary:
 		return { "ok": false, "error": "arguments must be an object." }
 	var arguments: Dictionary = given
-	GdhSceneFile.operating = true
+	GdhEditorFiles.operating = true
 	var tools: Node = null
 	if command in SCENE_COMMANDS:
-		tools = GdhSceneTools.new()
+		tools = SCENE_COMMANDS[command].new()
 	elif command in SIGNAL_COMMANDS:
 		tools = GdhSignalTools.new()
 	elif command in RESOURCE_COMMANDS:
@@ -88,8 +96,8 @@ static func _with_notes(answered: Dictionary) -> Dictionary:
 		answered["scriptsChangedAtInstance"] = true
 	if not GdhSceneFile.also_saved.is_empty():
 		answered["alsoSaved"] = GdhSceneFile.also_saved.duplicate(true)
-	if not GdhSceneFile.unmade_note.is_empty():
-		answered["unmadeConnections"] = GdhSceneFile.unmade_note
+	if not GdhUnmadeConnections.unmade_note.is_empty():
+		answered["unmadeConnections"] = GdhUnmadeConnections.unmade_note
 	if not GdhSceneUids.by_path.is_empty():
 		var one: bool = GdhSceneUids.by_path.size() == 1
 		answered["namedByPath"] = (

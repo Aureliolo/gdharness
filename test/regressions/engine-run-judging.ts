@@ -2,21 +2,17 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { readExpected } from '../../src/declared-errors.js';
+import { exitNamed } from '../../src/engine-end.js';
 import { WALK_BEGAN, WALK_ENDED, WALK_STOPPED_SENTENCE, walkStoppedPartWay } from '../../src/engine-leaks.js';
 import { howItEnded } from '../../src/engine-run.js';
-import type { LogEntry } from '../../src/game-log.js';
-import { CRASH_HEADER, caseLineOf, GameLog, suiteOpenedBy } from '../../src/game-log.js';
+import { CRASH_HEADER, caseLineOf, GameLog, type LogEntry, suiteOpenedBy } from '../../src/game-log.js';
 import { parseJUnit, suitesPrinted } from '../../src/junit.js';
-import {
-  COMPILED_SAID,
-  exitNamed,
-  judgeCompile,
-  judgeEngine,
-  readExpected,
-  rowsAcross,
-  withNestedErrors,
-} from '../../src/suite-judge.js';
-import { importEnd, importFault, reportsFault } from '../../src/suite-run.js';
+import { withNestedErrors } from '../../src/run-read.js';
+import { reportsFault } from '../../src/suite-engine.js';
+import { importEnd, importFault } from '../../src/suite-import.js';
+import { COMPILED_SAID, judgeCompile, judgeEngine } from '../../src/suite-judge.js';
+import { rowsAcross } from '../../src/suite-rows.js';
 import { cannedRun, caseLine, readRun, S_TEST } from '../support/regression/console-reports.js';
 import { writeTree } from '../support/regression/scene-trees.js';
 import { sweep } from '../support/sweep.js';

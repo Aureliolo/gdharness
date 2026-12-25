@@ -4,8 +4,8 @@ import { cachedClassesAsync, isToolScript } from '../class-cache.js';
 import { errorMessage } from '../errors.js';
 import { type GodotLSPClient, LSPTimeout, normalizeLSPError } from '../lsp_client.js';
 import { resolveWithinProject } from '../paths.js';
-import { applyRewrites } from '../rename.js';
 import { type NameTaken, type RenameOutcome, renameSymbol, writeLeftAloneDetail } from '../rename-symbol.js';
+import { applyRewrites } from '../rewrites.js';
 import type { GodotServer } from '../server.js';
 import {
   asParams,

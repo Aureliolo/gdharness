@@ -61,7 +61,10 @@ import {
 } from './setup.js';
 import { everySkillDirectory, removeSkill, skillDirectories, writeSkill } from './skill.js';
 import { runSpreadCommand, spreadOptionsOf } from './spread-run.js';
-import { runTestCommand, testOptionsOf, wholeTreeSaid, writeRefusedResult } from './suite-run.js';
+import { testOptionsOf } from './suite-options.js';
+import { wholeTreeSaid } from './suite-passes.js';
+import { writeRefusedResult } from './suite-report.js';
+import { runTestCommand } from './suite-run.js';
 import { getLocalVersion } from './version.js';
 import { prepareWholeExits } from './whole-exit.js';
 

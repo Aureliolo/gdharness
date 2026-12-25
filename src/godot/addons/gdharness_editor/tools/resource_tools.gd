@@ -7,7 +7,9 @@ const GdhPropertyPaths = preload("../property_paths.gd")
 const GdhPropertyValues = preload("../property_values.gd")
 const GdhRead = preload("../reading.gd")
 const GdhSame = preload("../same_values.gd")
-const GdhSceneFile = preload("../scene_file.gd")
+const GdhDiskPaths = preload("../disk_paths.gd")
+const GdhEditorFiles = preload("../editor_files.gd")
+const GdhScriptClasses = preload("../script_classes.gd")
 const GdhSceneUids = preload("../scene_uids.gd")
 const GdhSerialisation = preload("../serialisation.gd")
 const GdhUnset = preload("../unset_values.gd")
@@ -48,7 +50,7 @@ func _written(path: String) -> void:
 	if ResourceLoader.has_cached(path):
 		var _replaced: Resource = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_REPLACE)
 	if _editor_plugin:
-		GdhSceneFile.scan_later()
+		GdhEditorFiles.scan_later()
 
 
 func _taken(path: String, op: String, remedy: String = "Change it with op=modify") -> String:
@@ -291,11 +293,11 @@ func _attach_script(resource: Resource, resource_type: String, script_path: Stri
 	if script_path == "":
 		return ""
 	var script_file: String = _ensure_res_path(script_path)
-	var found: Variant = GdhSceneFile.script_at(script_file)
+	var found: Variant = GdhScriptClasses.script_at(script_file)
 	if found is String:
 		return str(found)
 	var script: Script = found
-	var uncompiled: String = GdhSceneFile.uncompiled(script, script_file)
+	var uncompiled: String = GdhScriptClasses.uncompiled(script, script_file)
 	if not uncompiled.is_empty():
 		return uncompiled
 	var base: String = str(script.get_instance_base_type())
@@ -331,7 +333,7 @@ func create_resource(args: Dictionary) -> Dictionary:
 		return { "ok": false, "error": taken }
 
 	var script_path: String = str(args.get("script", ""))
-	var made: Dictionary = GdhSceneFile.made_as(
+	var made: Dictionary = GdhScriptClasses.made_as(
 		resource_type,
 		"" if script_path == "" else _ensure_res_path(script_path),
 		"Resource",
@@ -364,7 +366,7 @@ func create_resource(args: Dictionary) -> Dictionary:
 	var misnamed: String = _extension_refusal(resource, resource_type, res_path)
 	if not misnamed.is_empty():
 		return { "ok": false, "error": misnamed }
-	var folder: String = GdhSceneFile.make_folder_for(res_path)
+	var folder: String = GdhDiskPaths.make_folder_for(res_path)
 	if not folder.is_empty():
 		return { "ok": false, "error": folder }
 	var answer: Dictionary = { "ok": true, "resourcePath": res_path, "resourceType": resource_type }
@@ -568,7 +570,7 @@ func create_shader(args: Dictionary) -> Dictionary:
 	if code == "":
 		code = SHADER_EMPTY % [shader_type, SHADER_ENTRY.get(shader_type, "fragment")]
 
-	var folder: String = GdhSceneFile.make_folder_for(shader_path)
+	var folder: String = GdhDiskPaths.make_folder_for(shader_path)
 	if not folder.is_empty():
 		return { "ok": false, "error": folder }
 	var file: FileAccess = FileAccess.open(shader_path, FileAccess.WRITE)

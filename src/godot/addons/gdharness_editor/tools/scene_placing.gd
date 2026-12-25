@@ -4,6 +4,7 @@ extends RefCounted
 const GdhFileWalk = preload("../file_walk.gd")
 const GdhRead = preload("../reading.gd")
 const GdhSame = preload("../same_values.gd")
+const GdhScriptClasses = preload("../script_classes.gd")
 const POSITION_MODE: int = 0
 const ANCHORS_MODE: int = 1
 
@@ -288,3 +289,26 @@ static func _instancing_cycle(scene_path: String, instanced: String) -> String:
 				if part.begins_with("res://") and part.get_extension() in ["tscn", "scn"]:
 					waiting.append(part)
 	return ""
+
+
+static func resolved_class(node_type: String) -> Dictionary:
+	if node_type.is_empty() or ClassDB.class_exists(node_type):
+		return { "type": node_type, "script": null }
+	var declared: Dictionary = GdhScriptClasses.script_class(node_type, "Node")
+	if declared.has("error"):
+		return { "error": declared["error"] }
+	var held: Variant = declared.get("script")
+	if held is Script:
+		return { "type": str(declared["base"]), "script": held }
+	return { "type": node_type, "script": null }
+
+
+static func placeholder_unkept(saved: Node, at: String, wanted: bool) -> String:
+	var node: Node = saved.get_node_or_null(at)
+	if node == null or _placeholder_of(node) == wanted:
+		return ""
+	return "%s would load with placeholder %s." % [at, not wanted]
+
+
+static func _placeholder_of(node: Node) -> bool:
+	return node is InstancePlaceholder or node.get_scene_instance_load_placeholder()

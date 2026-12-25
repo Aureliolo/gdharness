@@ -51,6 +51,10 @@ recommended, not all there are. Others reach the debugger too, such as
   agent less context.
 - **Every tool is tested against a real Godot** in CI, on Windows, Linux and macOS.
 - **It sends no telemetry.** It asks npm whether a newer release exists, and that is all.
+- **You can check what you install.** Every release is signed, lists what it contains and proves which
+  build made it. [How to verify one](https://github.com/Aureliolo/gdharness/blob/main/.github/release-process.md#verifying-a-release).
+- **It comes out again with one command.** `gdharness uninstall` removes the addons, the settings and
+  its own config entries.
 
 ## Try it
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { RunResult } from '../../../src/suite-run.js';
+import type { RunResult } from '../../../src/suite-report.js';
 import { get } from '../json.js';
 import { isRecord } from '../json-rpc.js';
 import { resolveGodotPath } from './scene-projects.js';

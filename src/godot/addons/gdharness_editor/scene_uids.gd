@@ -1,7 +1,8 @@
 @tool
 extends RefCounted
 
-const GdhSceneFile = preload("scene_file.gd")
+const GdhDiskPaths = preload("disk_paths.gd")
+const GdhEditorFiles = preload("editor_files.gd")
 
 static var by_path: PackedStringArray = []
 
@@ -9,10 +10,10 @@ static var by_path: PackedStringArray = []
 # The loader does not answer a text scene's uid in a headless engine that has not imported the
 # project.
 static func save_keeping_uid(resource: Resource, asked_path: String) -> Error:
-	var file_path: String = GdhSceneFile.written_at(asked_path)
+	var file_path: String = GdhDiskPaths.written_at(asked_path)
 	if file_path.get_extension().to_lower() != asked_path.get_extension().to_lower():
 		return _saved_beside(resource, asked_path, file_path)
-	if GdhSceneFile.editor_serves():
+	if GdhEditorFiles.editor_serves():
 		var saved: Error = ResourceSaver.save(resource, file_path)
 		return saved if saved != OK else _as_the_editor_writes(file_path)
 	var uid: int = uid_in(file_path)
@@ -102,7 +103,7 @@ static func reference_uid(named: String) -> String:
 
 
 static func note_by_path(named: String) -> void:
-	if GdhSceneFile.editor_serves() or not FileAccess.file_exists(named) or by_path.has(named):
+	if GdhEditorFiles.editor_serves() or not FileAccess.file_exists(named) or by_path.has(named):
 		return
 	var own: int = uid_in(named)
 	if own == ResourceUID.INVALID_ID and FileAccess.file_exists(named + ".uid"):

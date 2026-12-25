@@ -19,7 +19,12 @@ import { DEFAULT_LSP_PORT } from './lsp_client.js';
 import { launchOutsideTheTree } from './outside.js';
 import { commandProjectRefusal, isGodotProject } from './paths.js';
 import { freePort, portFromEnvOrNull } from './ports.js';
-import { editorsOfProjectIn, processTree, startTimesOf } from './process-children.js';
+import {
+  editorsOfProjectIn,
+  processTree,
+  startTimesOf,
+  whyTheProcessTreeFailed,
+} from './process-children.js';
 import { type RestartNote, restartOwed, restartSettled } from './restart-note.js';
 import { currentRunner, runLine } from './runner.js';
 import { runtimeDirectory } from './runtime-directories.js';
@@ -363,8 +368,7 @@ export async function openTheEditor(
     const running = await editorsOfProject(projectPath);
     if (running === undefined) {
       return {
-        refused:
-          'The operating system would not list its processes, so whether an editor of this project runs cannot be told.',
+        refused: `The operating system would not list its processes, so whether an editor of this project runs cannot be told. The listing failed: ${whyTheProcessTreeFailed() ?? 'no reason recorded'}.`,
       };
     }
     const [first] = running;

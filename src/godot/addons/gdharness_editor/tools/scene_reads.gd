@@ -1,0 +1,157 @@
+@tool
+extends Node
+
+const GdhDeclared = preload("../declared_values.gd")
+const GdhFileReads = preload("../file_reads.gd")
+const GdhRead = preload("../reading.gd")
+const GdhGroups = preload("scene_groups.gd")
+const GdhSame = preload("../same_values.gd")
+const GdhSceneFile = preload("../scene_file.gd")
+const GdhDiskPaths = preload("../disk_paths.gd")
+const GdhEditorFiles = preload("../editor_files.gd")
+const GdhTilesetTools = preload("tileset_tools.gd")
+const GdhSceneValues = preload("scene_values.gd")
+
+var _shared: GdhSceneValues = GdhSceneValues.new()
+
+
+func list_scene_nodes(args: Dictionary) -> Dictionary:
+	var scene_path: String = GdhDiskPaths.res_path(str(args.get("scenePath", "")))
+	var depth: int = GdhRead.as_int(args.get("depth", -1), -1)
+	var include_properties: bool = GdhRead.as_bool(args.get("includeProperties", false))
+	var include_defaults: bool = GdhRead.as_bool(args.get("includeDefaults", false))
+
+	var read: Dictionary = GdhFileReads.scene_tree(
+		scene_path, depth, include_properties, include_defaults
+	)
+	if read.get("ok", false):
+		read["unsavedInEditor"] = GdhEditorFiles.unsaved(scene_path)
+	return read
+
+
+func get_node_properties(args: Dictionary) -> Dictionary:
+	var scene_path: String = GdhDiskPaths.res_path(str(args.get("scenePath", "")))
+	var node_path: String = str(args.get("nodePath", "."))
+	var include_defaults: bool = GdhRead.as_bool(args.get("includeDefaults", false))
+
+	var opened: Array = GdhSceneValues.open_scene(scene_path, false)
+	var scene: GdhSceneFile = opened[0]
+	var refused: Dictionary = opened[1]
+	if not refused.is_empty():
+		return refused
+
+	var node: Node = GdhSceneFile.node_at(scene.root, node_path)
+	if not node:
+		return scene.refuse(scene.not_found("Node not found: " + node_path, node_path))
+
+	var set_here: Dictionary = scene.set_here(node)
+	var props: Dictionary = _properties_of(node, include_defaults, set_here)
+	var cells: Dictionary = GdhTilesetTools.cells_of(node)
+	var at: String = scene.path_of(node)
+	var here: Array = set_here.keys()
+	here.sort()
+	var answer: Dictionary = { "ok": true, "nodePath": at, "properties": props, "setHere": here }
+	_note_placement(answer, node, props)
+	_note_missing_bus(answer, node, props, set_here, at)
+	var layers: Dictionary = _layers_of(node, props)
+	if not layers.is_empty():
+		answer["layers"] = layers
+	answer.merge(GdhSceneFile.class_of(node))
+	answer.merge(GdhGroups.read(scene, node))
+	var from: String = scene.values_from(node, at)
+	if not from.is_empty():
+		answer["valuesFrom"] = from
+	if node != scene.root and node.owner != null and not node.scene_file_path.is_empty():
+		answer["instanceOf"] = node.scene_file_path
+		answer["editableChildren"] = scene.root.is_editable_instance(node)
+		answer["placeholder"] = node.get_scene_instance_load_placeholder()
+	scene.close()
+	if GdhEditorFiles.editor_serves():
+		answer["unsavedInEditor"] = GdhEditorFiles.unsaved(scene_path)
+	answer.merge(cells)
+	if props.is_empty() and not include_defaults:
+		answer["note"] = (
+			"Every property of this node is at its default, so none is listed. "
+			+ "includeDefaults: true lists them all."
+		)
+	return answer
+
+
+func _properties_of(node: Node, include_defaults: bool, set_here: Dictionary) -> Dictionary:
+	var script: Script = node.get_script()
+	var scripted: Dictionary = {}
+	if script != null:
+		for declared: Dictionary in script.get_script_property_list():
+			scripted[str(declared.get("name", ""))] = true
+	var props: Dictionary = {}
+	_shared.values.with_defaults = include_defaults
+	for p: Dictionary in node.get_property_list():
+		if not (GdhRead.as_int(p.get("usage", 0)) & PROPERTY_USAGE_STORAGE):
+			continue
+		var property: String = str(p.get("name", ""))
+		if property.is_empty():
+			continue
+		var value: Variant = node.get(property)
+		if not include_defaults and not set_here.has(property):
+			var default: Variant = (
+				script.get_property_default_value(property)
+				if scripted.has(property)
+				else ClassDB.class_get_property_default_value(node.get_class(), property)
+			)
+			if GdhSame.same(value, default):
+				continue
+		props[property] = _shared.readable(node, value)
+	_shared.values.with_defaults = false
+	return props
+
+
+func _note_placement(answer: Dictionary, node: Node, props: Dictionary) -> void:
+	var placed: Node3D = node as Node3D
+	var rebuilt: Transform3D = Transform3D()
+	if placed != null:
+		var turned: Basis = Basis.from_euler(placed.rotation, placed.rotation_order)
+		rebuilt = Transform3D(turned * Basis.from_scale(placed.scale), placed.position)
+	if placed != null and props.has("transform") and rebuilt.is_equal_approx(placed.transform):
+		var step: Vector3 = Vector3.ONE * 0.00001
+		answer["placement"] = {
+			"position": _shared.readable(node, placed.position.snapped(step)),
+			"rotation_degrees": _shared.readable(node, placed.rotation_degrees.snapped(step)),
+			"scale": _shared.readable(node, placed.scale.snapped(step)),
+		}
+
+
+func _note_missing_bus(
+	answer: Dictionary, node: Node, props: Dictionary, set_here: Dictionary, at: String
+) -> void:
+	var bus: String = str(set_here.get("bus", ""))
+	var plays: bool = (
+		node is AudioStreamPlayer or node is AudioStreamPlayer2D or node is AudioStreamPlayer3D
+	)
+	if plays and not bus.is_empty() and AudioServer.get_bus_index(bus) == -1:
+		props["bus"] = bus
+		var buses: PackedStringArray = []
+		for index: int in AudioServer.bus_count:
+			var _added: bool = buses.append(AudioServer.get_bus_name(index))
+		answer["busNote"] = (
+			(
+				"%s names the bus %s, which the project's bus layout does not have, so it plays on "
+				+ "%s. The buses are %s."
+			)
+			% [
+				str(node.name) if at == "." else at,
+				bus,
+				AudioServer.get_bus_name(0),
+				", ".join(buses),
+			]
+		)
+
+
+static func _layers_of(node: Node, props: Dictionary) -> Dictionary:
+	var layers: Dictionary = {}
+	for declared: Dictionary in node.get_property_list():
+		var hint: int = GdhRead.as_int(declared.get("hint", PROPERTY_HINT_NONE))
+		var named: String = str(declared.get("name", ""))
+		var mask: Variant = node.get(named) if props.has(named) else null
+		if hint in GdhDeclared.LAYER_NAMES and mask is int:
+			layers[named] = GdhDeclared.layers_in(hint, GdhRead.as_int(mask))
+	return layers

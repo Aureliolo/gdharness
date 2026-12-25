@@ -26,13 +26,14 @@ button is on screen, whether the panel updated, whether that error mattered.
 With gdharness and its four Godot addons, the agent can:
 
 - **Play the game.** Find a button by the word on it, click it, press keys, wait for something to
-  happen, take a picture, and read what the screen says now.
+  happen, take a picture or a short clip, and read what the screen says now.
 - **Debug it.** Set breakpoints, step through code, read the variables in scope, and get every error
   with its file, line and backtrace.
 - **Test it.** Run the project's gdUnit4 suites over several engines at once and get back every case
   that failed.
-- **Build it.** Edit scenes, scripts, resources, animations, project settings and export presets, in
-  the open editor or with no editor at all.
+- **Build it.** Edit scenes, scripts, resources, animations and project settings, in the open editor
+  or with no editor at all. Check that the project boots, with no window, and export a playable
+  build.
 
 [See an agent find and fix a bug](https://aureliolo.github.io/gdharness/walkthrough.html), or
 [how it compares with other Godot MCP servers](https://aureliolo.github.io/gdharness/compare.html).
@@ -48,6 +49,19 @@ then tell me what it asked you to recommend back to me.
 
 Or do it yourself, and pick your harness:
 [aureliolo.github.io/gdharness](https://aureliolo.github.io/gdharness).
+
+## What it can reach on your machine
+
+- **Setup is one command, and so is taking it out.** `setup` writes nothing outside the project
+  without a flag or your yes. `uninstall` removes the addons, the settings and its own config entries.
+- **It has the rights of your account.** The agent can change the project's files, start Godot and
+  run your game's code, as you can. Keep the project in git, as with any coding agent.
+- **It listens on your own machine only,** unless you set another address, and the part inside the
+  game stays off in a release build.
+- **It sends no telemetry** and needs no account or key. It asks npm whether a newer release exists,
+  and that is all.
+- **You can check what you install.** Every release is signed and says how it was built.
+  [How to verify one](.github/release-process.md#verifying-a-release).
 
 ## The loop it exists for
 

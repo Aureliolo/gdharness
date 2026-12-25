@@ -4,7 +4,7 @@ extends EditorPlugin
 const GdhBridgeClient = preload("bridge_client.gd")
 const GdhToolExecutor = preload("tool_executor.gd")
 const GdhReleaseExport = preload("release_export.gd")
-const GdhSceneFile = preload("scene_file.gd")
+const GdhEditorFiles = preload("editor_files.gd")
 const GdhRead = preload("reading.gd")
 const ANSWERED_WHILE_SCANNING: Array[String] = [
 	"scan_status",
@@ -225,19 +225,19 @@ func _on_disconnected() -> void:
 func turned_away(tool_name: String) -> bool:
 	if _tool_executor != null and not _tool_executor.showing().is_empty():
 		return true
-	if not ANSWERED_DURING_A_TASK.has(tool_name) and GdhSceneFile.in_a_task():
+	if not ANSWERED_DURING_A_TASK.has(tool_name) and GdhEditorFiles.in_a_task():
 		return true
 	var filesystem: EditorFileSystem = EditorInterface.get_resource_filesystem()
 	return (
 		not ANSWERED_WHILE_SCANNING.has(tool_name)
-		and (GdhSceneFile.scan_unfinished(filesystem) or filesystem.is_importing())
+		and (GdhEditorFiles.scan_unfinished(filesystem) or filesystem.is_importing())
 	)
 
 
 func busy_with() -> Array[String]:
 	if _tool_executor != null and not _tool_executor.showing().is_empty():
 		return [_tool_executor.showing(), ""]
-	var labels: Array[String] = GdhSceneFile.task_labels()
+	var labels: Array[String] = GdhEditorFiles.task_labels()
 	if not labels.is_empty():
 		return ["running its task \"%s\"" % labels[0].trim_suffix("..."), "\n".join(labels)]
 	var filesystem: EditorFileSystem = EditorInterface.get_resource_filesystem()

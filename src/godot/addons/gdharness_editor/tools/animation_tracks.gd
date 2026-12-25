@@ -25,7 +25,7 @@ const BLENDED_TYPES: Array[int] = [
 
 
 func add_animation_track(args: Dictionary) -> Dictionary:
-	var scene_path: String = GdhSceneFile.res_path(str(args.get("scenePath", "")))
+	var scene_path: String = GdhDiskPaths.res_path(str(args.get("scenePath", "")))
 	var player_node_path: String = str(args.get("playerNodePath", "."))
 	var animation_name: String = str(args.get("animationName", ""))
 	var given_track: Variant = args.get("track", {})
@@ -46,7 +46,7 @@ func add_animation_track(args: Dictionary) -> Dictionary:
 	var homes: Array = _homes(
 		scene,
 		[[_library_of(player, animation_name), "animation library"], [anim, "animation"]],
-		GdhSceneFile.links_out_in(args)
+		GdhDiskPaths.links_out_in(args)
 	)
 	if not homes[0]:
 		return scene.refuse(str(homes[1]))
@@ -558,7 +558,7 @@ static func _removed_track(shape: Array, method: String) -> Dictionary:
 
 
 func remove_animation_track(args: Dictionary) -> Dictionary:
-	var scene_path: String = GdhSceneFile.res_path(str(args.get("scenePath", "")))
+	var scene_path: String = GdhDiskPaths.res_path(str(args.get("scenePath", "")))
 	var player_node_path: String = str(args.get("playerNodePath", "."))
 	var animation_name: String = str(args.get("animationName", ""))
 	var given_track: Variant = args.get("track", {})
@@ -585,7 +585,7 @@ func remove_animation_track(args: Dictionary) -> Dictionary:
 	var homes: Array = _homes(
 		scene,
 		[[_library_of(player, animation_name), "animation library"], [anim, "animation"]],
-		GdhSceneFile.links_out_in(args)
+		GdhDiskPaths.links_out_in(args)
 	)
 	if not homes[0]:
 		return scene.refuse(str(homes[1]))

@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
+import { type EngineEnd, exitNamed } from './engine-end.js';
 import {
   coresNamed,
   type EngineLaunch,
@@ -25,8 +26,9 @@ import { wholeFlag } from './launch.js';
 import { readLog } from './log-read.js';
 import { commandProjectRefusal, isGodotProject } from './paths.js';
 import { isRecord } from './records.js';
+import { readRun } from './run-read.js';
 import { SHARE_SCRIPT } from './setup.js';
-import { type EngineEnd, exitNamed, readRun, versionFault } from './suite-judge.js';
+import { versionFault } from './suite-judge.js';
 
 const SHARE = '--gdh-share=';
 const GATHER = '--gdh-share-gather=';

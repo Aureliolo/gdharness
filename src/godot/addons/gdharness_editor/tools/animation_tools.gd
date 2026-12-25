@@ -5,6 +5,8 @@ const GdhAnimationReads = preload("../animation_reads.gd")
 const GdhHeadlessCheck = preload("../headless_check.gd")
 const GdhPropertyValues = preload("../property_values.gd")
 const GdhRead = preload("../reading.gd")
+const GdhDiskPaths = preload("../disk_paths.gd")
+const GdhEditorFiles = preload("../editor_files.gd")
 const GdhSceneFile = preload("../scene_file.gd")
 const GdhSceneUids = preload("../scene_uids.gd")
 const GdhSerialisation = preload("../serialisation.gd")
@@ -91,7 +93,7 @@ func _finish(
 		var saving: Error = GdhSceneUids.save_keeping_uid(resource, str(file))
 		if saving != OK:
 			return { "ok": false, "error": "Failed to save %s: %s" % [file, error_string(saving)] }
-		if GdhSceneFile.editor_serves():
+		if GdhEditorFiles.editor_serves():
 			EditorInterface.get_resource_filesystem().update_file(str(file))
 	return answer
 
@@ -134,7 +136,7 @@ func _homes(scene: GdhSceneFile, held: Array, links_out: PackedStringArray) -> A
 			and FileAccess.file_exists(at)
 			and not FileAccess.file_exists(at + ".import")
 		):
-			var behind_a_link: String = GdhSceneFile.out_through_link(at, links_out)
+			var behind_a_link: String = GdhDiskPaths.out_through_link(at, links_out)
 			if not behind_a_link.is_empty():
 				return [false, behind_a_link]
 			homes[at] = resource
@@ -198,7 +200,7 @@ func _animated(player: AnimationPlayer, track_path: String) -> Node:
 
 
 func read_animations(args: Dictionary) -> Dictionary:
-	var scene_path: String = GdhSceneFile.res_path(str(args.get("scenePath", "")))
+	var scene_path: String = GdhDiskPaths.res_path(str(args.get("scenePath", "")))
 	var player_node_path: String = str(args.get("playerNodePath", "."))
 	var animation_name: String = str(args.get("animationName", ""))
 	if scene_path.strip_edges() == "res://":
@@ -215,13 +217,13 @@ func read_animations(args: Dictionary) -> Dictionary:
 func _read_in(scene: GdhSceneFile, answer: Dictionary) -> Dictionary:
 	if not answer.get("ok", false):
 		return scene.refuse(str(answer.get("error", "")))
-	answer["unsavedInEditor"] = GdhSceneFile.unsaved(scene.path)
+	answer["unsavedInEditor"] = GdhEditorFiles.unsaved(scene.path)
 	scene.close()
 	return answer
 
 
 func read_animation_states(args: Dictionary) -> Dictionary:
-	var scene_path: String = GdhSceneFile.res_path(str(args.get("scenePath", "")))
+	var scene_path: String = GdhDiskPaths.res_path(str(args.get("scenePath", "")))
 	var anim_tree_path: String = str(args.get("animTreePath", ""))
 	var state_machine_path: String = str(args.get("stateMachinePath", ""))
 	if scene_path.strip_edges() == "res://":
@@ -245,7 +247,7 @@ func read_animation_states(args: Dictionary) -> Dictionary:
 
 
 func create_animation(args: Dictionary) -> Dictionary:
-	var scene_path: String = GdhSceneFile.res_path(str(args.get("scenePath", "")))
+	var scene_path: String = GdhDiskPaths.res_path(str(args.get("scenePath", "")))
 	var player_node_path: String = str(args.get("playerNodePath", "."))
 	var animation_name: String = str(args.get("animationName", ""))
 	var loop_mode_name: String = str(args.get("loopMode", "none"))
@@ -271,7 +273,7 @@ func create_animation(args: Dictionary) -> Dictionary:
 		return scene.refuse(str(library[1]))
 	var anim_lib: AnimationLibrary = library[0]
 	var homes: Array = _homes(
-		scene, [[anim_lib, "animation library"]], GdhSceneFile.links_out_in(args)
+		scene, [[anim_lib, "animation library"]], GdhDiskPaths.links_out_in(args)
 	)
 	if not homes[0]:
 		return scene.refuse(str(homes[1]))
@@ -416,7 +418,7 @@ func _animation_at(scene_path: String, player_node_path: String, animation_name:
 
 
 func set_animation(args: Dictionary) -> Dictionary:
-	var scene_path: String = GdhSceneFile.res_path(str(args.get("scenePath", "")))
+	var scene_path: String = GdhDiskPaths.res_path(str(args.get("scenePath", "")))
 	var player_node_path: String = str(args.get("playerNodePath", "."))
 	var animation_name: String = str(args.get("animationName", ""))
 	var loop_mode_name: String = str(args.get("loopMode", ""))
@@ -444,7 +446,7 @@ func set_animation(args: Dictionary) -> Dictionary:
 	var homes: Array = _homes(
 		scene,
 		[[_library_of(player, animation_name), "animation library"], [anim, "animation"]],
-		GdhSceneFile.links_out_in(args)
+		GdhDiskPaths.links_out_in(args)
 	)
 	if not homes[0]:
 		return scene.refuse(str(homes[1]))
@@ -518,7 +520,7 @@ static func _new_name_refusal(new_name: String, library_name: String) -> String:
 
 
 func rename_animation(args: Dictionary) -> Dictionary:
-	var scene_path: String = GdhSceneFile.res_path(str(args.get("scenePath", "")))
+	var scene_path: String = GdhDiskPaths.res_path(str(args.get("scenePath", "")))
 	var player_node_path: String = str(args.get("playerNodePath", "."))
 	var animation_name: String = str(args.get("animationName", ""))
 	var new_name: String = str(args.get("newName", "")).strip_edges()
@@ -550,7 +552,7 @@ func rename_animation(args: Dictionary) -> Dictionary:
 	var held: Array = [[library, "animation library"]]
 	for state: Array in states:
 		held.append([state[0], "state playing %s" % animation_name])
-	var homes: Array = _homes(scene, held, GdhSceneFile.links_out_in(args))
+	var homes: Array = _homes(scene, held, GdhDiskPaths.links_out_in(args))
 	if not homes[0]:
 		return scene.refuse(str(homes[1]))
 
@@ -577,7 +579,7 @@ func rename_animation(args: Dictionary) -> Dictionary:
 
 
 func remove_animation(args: Dictionary) -> Dictionary:
-	var scene_path: String = GdhSceneFile.res_path(str(args.get("scenePath", "")))
+	var scene_path: String = GdhDiskPaths.res_path(str(args.get("scenePath", "")))
 	var player_node_path: String = str(args.get("playerNodePath", "."))
 	var animation_name: String = str(args.get("animationName", ""))
 	if scene_path.strip_edges() == "res://":
@@ -592,7 +594,7 @@ func remove_animation(args: Dictionary) -> Dictionary:
 	var player: AnimationPlayer = found[1]
 	var library: AnimationLibrary = _library_of(player, animation_name)
 	var homes: Array = _homes(
-		scene, [[library, "animation library"]], GdhSceneFile.links_out_in(args)
+		scene, [[library, "animation library"]], GdhDiskPaths.links_out_in(args)
 	)
 	if not homes[0]:
 		return scene.refuse(str(homes[1]))

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { Expected } from '../../src/declared-errors.js';
+import { unexpectedErrors } from '../../src/declared-errors.js';
 import { watchedEngine } from '../../src/engine-launch.js';
 import { EXIT_LEAK, heldAtExit, walkStoppedPartWay } from '../../src/engine-leaks.js';
 import type { LogEntry } from '../../src/game-log.js';
@@ -15,11 +17,12 @@ import {
   suitesPrinted,
   whyNoReport,
 } from '../../src/junit.js';
+import type { LogRead } from '../../src/run-read.js';
+import { ERRORS_KEPT, withNestedErrors } from '../../src/run-read.js';
 import { compileErrorsIn, withoutListed } from '../../src/script-origins.js';
-import { repeatingScriptError } from '../../src/server/test-answer.js';
+import { repeatingScriptError } from '../../src/server/test-endings.js';
 import { spawnSyncHidden } from '../../src/spawn.js';
-import type { Expected, LogRead } from '../../src/suite-judge.js';
-import { ERRORS_KEPT, SuiteCuts, unexpectedErrors, withNestedErrors } from '../../src/suite-judge.js';
+import { SuiteCuts } from '../../src/suite-cuts.js';
 import { DISTINCT_KEPT, progressRead, TestRunTally } from '../../src/test-tally.js';
 import { asArray, get } from '../support/json.js';
 import { cannedRun, caseLine, readRun, S_TEST } from '../support/regression/console-reports.js';

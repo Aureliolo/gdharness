@@ -3,10 +3,10 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, write
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { HIDDEN_WINDOW_FPS } from '../../src/launch.js';
 import { spawnHidden, spawnSyncHidden } from '../../src/spawn.js';
+import { sharesSaid } from '../../src/suite-deal.js';
 import { HALFWAY_FILE, PASSED_FILE } from '../../src/suite-kept.js';
 import { readTimes } from '../../src/suite-plan.js';
-import type { RunResult } from '../../src/suite-run.js';
-import { sharesSaid } from '../../src/suite-run.js';
+import type { RunResult } from '../../src/suite-report.js';
 import { endEnginesUnder } from '../support/engines.js';
 import { asObject, suitesKeptIn } from '../support/json.js';
 import { ENGINE_CALL_TIMEOUT_MS, windowedRunRefused } from '../support/regression/played-games.js';

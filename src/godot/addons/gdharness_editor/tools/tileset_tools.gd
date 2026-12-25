@@ -1,6 +1,7 @@
 @tool
 extends "resource_tools.gd"
 
+const GdhSceneFile = preload("../scene_file.gd")
 const CELLS_SHOWN: int = 1000
 
 
@@ -85,7 +86,7 @@ func create_tileset(args: Dictionary) -> Dictionary:
 			entry["notInAnyTile"] = spare
 		made.append(entry)
 
-	var folder: String = GdhSceneFile.make_folder_for(tileset_path)
+	var folder: String = GdhDiskPaths.make_folder_for(tileset_path)
 	if not folder.is_empty():
 		return { "ok": false, "error": folder }
 	var saving: Error = GdhSceneUids.save_keeping_uid(tileset, tileset_path)

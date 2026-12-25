@@ -29,6 +29,7 @@ import {
   spawnOnDesktop,
   windowedDesktop,
 } from './desktop.js';
+import type { EngineEnd, EnginePeak } from './engine-end.js';
 import { startedUntilItRuns } from './engine-run.js';
 import { handedOver, type ShareHandoff, shareMarker, shareText } from './engine-shares.js';
 import { onTheSlot } from './engine-slots.js';
@@ -41,9 +42,11 @@ import { logLimitBytes, pastTheLogLimit, readLog } from './log-read.js';
 import { relativeWithin } from './paths.js';
 import { keepPipelineCache, seedPipelineCache } from './pipeline-cache.js';
 import { priorityOf } from './priority.js';
+import type { RunPrinted } from './run-printed.js';
+import { readRun } from './run-read.js';
 import { type ChildProcess, runHidden, spawnHidden } from './spawn.js';
 import { diedAsItStarted, linesAsPrinted } from './start-race.js';
-import { type EngineEnd, type EnginePeak, type RunPrinted, readRun, SuiteCuts } from './suite-judge.js';
+import { SuiteCuts } from './suite-cuts.js';
 import { mendAgainNextStart } from './uid-cache.js';
 
 export const MOST_ENGINES = 4;

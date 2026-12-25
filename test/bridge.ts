@@ -453,13 +453,13 @@ async function checksTheToolList(rig: BridgeRig): Promise<void> {
         'description',
       ),
     );
-  assert.match(described('editor_launch', 'projectPath'), /\. For op open\.$/, 'one op is named');
+  assert.match(described('editor_launch', 'projectPath'), /\. Op open\.$/, 'one op is named');
   assert.match(
     described('scene_node', 'index'),
-    /\. For ops add, duplicate, reparent\.$/,
+    /\. Ops add, duplicate, reparent\.$/,
     'several ops are named',
   );
-  assert.match(described('editor_launch', 'hidden'), /\. For ops open, restart\.$/, 'two of four ops');
+  assert.match(described('editor_launch', 'hidden'), /\. Ops open, restart\.$/, 'two of four ops');
   assert.match(described('scene_node', 'nodePath'), /\. Not for op add\.$/, 'every op but one');
   assert.match(
     described('scene_animation', 'animationName'),
@@ -468,7 +468,7 @@ async function checksTheToolList(rig: BridgeRig): Promise<void> {
   );
   assert.doesNotMatch(
     described('scene_node', 'scenePath'),
-    /(?:^|\. )(?:For|Not for) ops? /,
+    /(?:^|\. )(?:Ops?|Not for ops?) /,
     'an argument every op reads names none',
   );
 }

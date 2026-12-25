@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { parseJUnit } from '../../src/junit.js';
-import { casesRan, judgeEngine } from '../../src/suite-judge.js';
+import { casesRan } from '../../src/run-printed.js';
+import { judgeEngine } from '../../src/suite-judge.js';
 import { asArray, get } from '../support/json.js';
 import { caseLine, readRun } from '../support/regression/console-reports.js';
 import { FED_A, type FedCase, fedCase, fedRunAnswered } from '../support/regression/fed-runs.js';

@@ -170,6 +170,7 @@ checker covers everything Bun runs.
 │   ├── cli.ts             # CLI entry point: the server by default, setup, doctor, runtime, classes, test
 │   ├── setup.ts           # What the CLI does to a project
 │   ├── suite-run.ts       # gdharness test: a game's suites over engines, judged by suite-judge.ts
+│   ├── suite-*.ts         # its options, deal, engines, compile check, kept passes and report
 │   ├── tool-definitions.ts# Tool schemas
 │   ├── headless.ts        # Running one operation of the engine script
 │   ├── godot-path.ts      # Finding the engine

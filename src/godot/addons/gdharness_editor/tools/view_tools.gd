@@ -2,7 +2,8 @@
 extends Node
 
 const GdhRead = preload("../reading.gd")
-const GdhSceneFile = preload("../scene_file.gd")
+const GdhDiskPaths = preload("../disk_paths.gd")
+const GdhEditorFiles = preload("../editor_files.gd")
 const GdhShownScene = preload("../shown_scene.gd")
 const GdhPictures = preload("../picture_saves.gd")
 const HEADLESS_DISPLAY: String = "headless"
@@ -25,7 +26,7 @@ func _on_main_screen_changed(screen_name: String) -> void:
 
 func capture_editor_view(args: Dictionary) -> Dictionary:
 	var output_path: String = str(args.get("output_path", ""))
-	var scene_path: String = GdhSceneFile.res_path(str(args.get("scenePath", "")))
+	var scene_path: String = GdhDiskPaths.res_path(str(args.get("scenePath", "")))
 	var unavailable: Dictionary = _capture_unavailable(output_path, scene_path)
 	if not unavailable.is_empty():
 		return unavailable
@@ -51,7 +52,7 @@ func capture_editor_view(args: Dictionary) -> Dictionary:
 		else EditorInterface.get_editor_viewport_2d()
 	)
 	var image: Image = viewport.get_texture().get_image()
-	var unsaved: bool = GdhSceneFile.unsaved(scene_path)
+	var unsaved: bool = GdhEditorFiles.unsaved(scene_path)
 
 	var left: bool = await GdhShownScene.leave()
 	_restore_screen(screen_before, view)

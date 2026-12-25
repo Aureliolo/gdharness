@@ -16,14 +16,9 @@ import {
   parseJUnit,
 } from '../../src/junit.js';
 import { exportAnswer } from '../../src/server/export.js';
-import {
-  autoloadNotCompiledNote,
-  failedVerdict,
-  foldedScriptErrors,
-  notRunNote,
-  repeatingScriptError,
-  timedOutVerdict,
-} from '../../src/server/test-answer.js';
+import { failedVerdict, repeatingScriptError, timedOutVerdict } from '../../src/server/test-endings.js';
+import { notRunNote } from '../../src/server/test-report-answer.js';
+import { autoloadNotCompiledNote, foldedScriptErrors } from '../../src/server/test-script-errors.js';
 import { asArray, get, text } from '../support/json.js';
 import { parseTextContent, textOf } from '../support/json-rpc.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';

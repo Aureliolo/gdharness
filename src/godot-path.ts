@@ -6,7 +6,7 @@ import { errorMessage } from './errors.js';
 import { envValue } from './launch.js';
 import { plainEngineOf } from './process-children.js';
 import { runHidden as run } from './spawn.js';
-import { engineSaid } from './suite-run.js';
+import { engineSaid } from './suite-passes.js';
 
 export type Judged =
   | { readonly ok: true; readonly path: string; readonly version: string }

@@ -26,31 +26,33 @@ import { GameLog } from '../../src/game-log.js';
 import { isLibraryCopy } from '../../src/library-copies.js';
 import { bytesOf, entriesOf, contentOf as listedContentOf, statOf } from '../../src/listed-reads.js';
 import { spawnHidden, spawnSyncHidden } from '../../src/spawn.js';
-import {
-  EVERY_FILE,
-  EVERY_NAME,
-  FILE_TIME_LAG_MS,
-  reachedBySuite,
-  SuiteInputs,
-  walkSeen,
-} from '../../src/suite-inputs.js';
-import { halfwayOf, PART_MARK, ranOf } from '../../src/suite-judge.js';
+import { compiledPrint, compileIsKept, keptCompileOf } from '../../src/suite-compile.js';
+import { halfwayOf, PART_MARK, ranOf } from '../../src/suite-halfway.js';
+import { EVERY_FILE, EVERY_NAME } from '../../src/suite-input-names.js';
+import { FILE_TIME_LAG_MS, SuiteInputs } from '../../src/suite-inputs.js';
 import { parseKept, withHalfway } from '../../src/suite-kept.js';
-import type { DeclaredSuite, EnginePlan, Unit } from '../../src/suite-plan.js';
-import { cheapestFirst, dealt, ProjectScripts, Shares, windowedEnginesFor } from '../../src/suite-plan.js';
+import type { KeptShare } from '../../src/suite-launch.js';
+import { testOptionsOf } from '../../src/suite-options.js';
 import {
   changedSaid,
-  compiledPrint,
-  compileIsKept,
-  type KeptShare,
-  keptCompileOf,
   type PassesHeld,
   reachedAlsoSaid,
   recordShare,
-  testOptionsOf,
   wholeTreeSaid,
   widenedSaid,
-} from '../../src/suite-run.js';
+} from '../../src/suite-passes.js';
+import {
+  cheapestFirst,
+  type DeclaredSuite,
+  dealt,
+  type EnginePlan,
+  ProjectScripts,
+  Shares,
+  type Unit,
+  windowedEnginesFor,
+} from '../../src/suite-plan.js';
+import { reachedBySuite } from '../../src/suite-reached.js';
+import { walkSeen } from '../../src/suite-walk.js';
 import { asArray, asObject, suitesKeptIn } from '../support/json.js';
 import { caseLine, readRun } from '../support/regression/console-reports.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';

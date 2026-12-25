@@ -1,9 +1,16 @@
 @tool
 extends Node
 
+const GdhUnmadeConnections = preload("unmade_connections.gd")
 const GdhSceneFile = preload("scene_file.gd")
 const GdhShownScene = preload("shown_scene.gd")
-const GdhSceneTools = preload("tools/scene_tools.gd")
+const GdhSceneCreateSave = preload("tools/scene_create_save.gd")
+const GdhSceneReads = preload("tools/scene_reads.gd")
+const GdhSceneAdditions = preload("tools/scene_additions.gd")
+const GdhSceneMoves = preload("tools/scene_moves.gd")
+const GdhSceneRetype = preload("tools/scene_retype.gd")
+const GdhScenePropertyWrites = preload("tools/scene_property_writes.gd")
+const GdhSceneBranches = preload("tools/scene_branches.gd")
 const GdhSignalTools = preload("tools/signal_tools.gd")
 const GdhResourceTools = preload("tools/resource_tools.gd")
 const GdhTilesetTools = preload("tools/tileset_tools.gd")
@@ -18,7 +25,13 @@ const GdhProfileTools = preload("tools/profile_tools.gd")
 const GdhViewTools = preload("tools/view_tools.gd")
 
 var _editor_plugin: EditorPlugin = null
-var _scene_tools: GdhSceneTools = null
+var _scene_create_save: GdhSceneCreateSave = null
+var _scene_reads: GdhSceneReads = null
+var _scene_additions: GdhSceneAdditions = null
+var _scene_moves: GdhSceneMoves = null
+var _scene_retype: GdhSceneRetype = null
+var _scene_property_writes: GdhScenePropertyWrites = null
+var _scene_branches: GdhSceneBranches = null
 var _signal_tools: GdhSignalTools = null
 var _resource_tools: GdhResourceTools = null
 var _tileset_tools: GdhTilesetTools = null
@@ -38,7 +51,6 @@ var _initialized: bool = false
 func set_editor_plugin(plugin: EditorPlugin) -> void:
 	_editor_plugin = plugin
 	_init_tools()
-	_scene_tools.set_editor_plugin(plugin)
 	_resource_tools.set_editor_plugin(plugin)
 	_tileset_tools.set_editor_plugin(plugin)
 	_animation_tools.set_editor_plugin(plugin)
@@ -56,9 +68,33 @@ func _init_tools() -> void:
 		return
 	_initialized = true
 
-	_scene_tools = GdhSceneTools.new()
-	_scene_tools.name = "SceneTools"
-	add_child(_scene_tools)
+	_scene_create_save = GdhSceneCreateSave.new()
+	_scene_create_save.name = "SceneCreateSave"
+	add_child(_scene_create_save)
+
+	_scene_reads = GdhSceneReads.new()
+	_scene_reads.name = "SceneReads"
+	add_child(_scene_reads)
+
+	_scene_additions = GdhSceneAdditions.new()
+	_scene_additions.name = "SceneAdditions"
+	add_child(_scene_additions)
+
+	_scene_moves = GdhSceneMoves.new()
+	_scene_moves.name = "SceneMoves"
+	add_child(_scene_moves)
+
+	_scene_retype = GdhSceneRetype.new()
+	_scene_retype.name = "SceneRetype"
+	add_child(_scene_retype)
+
+	_scene_property_writes = GdhScenePropertyWrites.new()
+	_scene_property_writes.name = "ScenePropertyWrites"
+	add_child(_scene_property_writes)
+
+	_scene_branches = GdhSceneBranches.new()
+	_scene_branches.name = "SceneBranches"
+	add_child(_scene_branches)
 
 	_signal_tools = GdhSignalTools.new()
 	_signal_tools.name = "SignalTools"
@@ -109,18 +145,18 @@ func _init_tools() -> void:
 	add_child(_view_tools)
 
 	_tool_map = {
-		"create_scene": [_scene_tools, "create_scene"],
-		"list_scene_nodes": [_scene_tools, "list_scene_nodes"],
-		"add_node": [_scene_tools, "add_node"],
-		"delete_node": [_scene_tools, "delete_node"],
-		"change_node_type": [_scene_tools, "change_node_type"],
-		"duplicate_node": [_scene_tools, "duplicate_node"],
-		"reparent_node": [_scene_tools, "reparent_node"],
-		"save_branch": [_scene_tools, "save_branch"],
-		"set_node_properties": [_scene_tools, "set_node_properties"],
-		"get_node_properties": [_scene_tools, "get_node_properties"],
-		"bake_navigation": [_scene_tools, "bake_navigation"],
-		"save_scene": [_scene_tools, "save_scene"],
+		"create_scene": [_scene_create_save, "create_scene"],
+		"list_scene_nodes": [_scene_reads, "list_scene_nodes"],
+		"add_node": [_scene_additions, "add_node"],
+		"delete_node": [_scene_moves, "delete_node"],
+		"change_node_type": [_scene_retype, "change_node_type"],
+		"duplicate_node": [_scene_additions, "duplicate_node"],
+		"reparent_node": [_scene_moves, "reparent_node"],
+		"save_branch": [_scene_branches, "save_branch"],
+		"set_node_properties": [_scene_property_writes, "set_node_properties"],
+		"get_node_properties": [_scene_reads, "get_node_properties"],
+		"bake_navigation": [_scene_property_writes, "bake_navigation"],
+		"save_scene": [_scene_create_save, "save_scene"],
 		"connect_signal": [_signal_tools, "connect_signal"],
 		"disconnect_signal": [_signal_tools, "disconnect_signal"],
 		"list_connections": [_signal_tools, "list_connections"],
@@ -190,7 +226,7 @@ func execute_tool(tool_name: String, args: Dictionary) -> Dictionary:
 		if not GdhSceneFile.also_saved.is_empty():
 			answered["alsoSaved"] = GdhSceneFile.also_saved.duplicate(true)
 			GdhSceneFile.also_saved.clear()
-		var unmade: String = GdhSceneFile.take_unmade_note()
+		var unmade: String = GdhUnmadeConnections.take_unmade_note()
 		if not unmade.is_empty():
 			answered["unmadeConnections"] = unmade
 		return answered

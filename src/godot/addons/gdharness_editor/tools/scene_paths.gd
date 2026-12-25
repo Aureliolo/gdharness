@@ -9,6 +9,8 @@ enum {
 
 const GdhHeadlessCheck = preload("../headless_check.gd")
 const GdhRead = preload("../reading.gd")
+const GdhDiskPaths = preload("../disk_paths.gd")
+const GdhEditorFiles = preload("../editor_files.gd")
 const GdhSceneFile = preload("../scene_file.gd")
 const GdhSceneUids = preload("../scene_uids.gd")
 const GdhScriptPaths = preload("script_paths.gd")
@@ -119,7 +121,7 @@ func put_back(scene_path: String, why: String = "") -> void:
 
 func answer(links_out: PackedStringArray) -> Dictionary:
 	for file: String in _homes.keys():
-		var why: String = GdhSceneFile.out_through_link(file, links_out)
+		var why: String = GdhDiskPaths.out_through_link(file, links_out)
 		if why.is_empty():
 			why = _saved(file)
 		if why.is_empty():
@@ -146,7 +148,7 @@ func _saved(file: String) -> String:
 	var saving: Error = GdhSceneUids.save_keeping_uid(resource, file)
 	if saving != OK:
 		return "Failed to save %s: %s" % [file, error_string(saving)]
-	if GdhSceneFile.editor_serves():
+	if GdhEditorFiles.editor_serves():
 		EditorInterface.get_resource_filesystem().update_file(file)
 	return ""
 

@@ -5,7 +5,8 @@ import { Refusal } from './errors.js';
 import { type ClassBody, codeOf, shapeOf } from './gdscript-source.js';
 import { isRecord } from './records.js';
 import { parseProjectGodot } from './resources.js';
-import { type HandedSuite, type RowShare, type RunPrinted, rowsNow } from './suite-judge.js';
+import type { RunPrinted } from './run-printed.js';
+import { type HandedSuite, type RowShare, rowsNow } from './suite-rows.js';
 import { writeWhole, writeWholeAsync } from './whole-file.js';
 
 const SUITE_BASE = 'GdUnitTestSuite';

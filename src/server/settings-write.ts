@@ -4,7 +4,7 @@ import type { ToolResponse } from '../answer-json.js';
 import { errorMessage } from '../errors.js';
 import { AddonOfAnotherRelease } from '../godot-bridge.js';
 import { projectFiles } from '../project-scan.js';
-import { reloadableInTheEditor, SCENE_OR_RESOURCE_EXTENSIONS } from '../rename.js';
+import { reloadableInTheEditor, SCENE_OR_RESOURCE_EXTENSIONS } from '../scene-text.js';
 import type { GodotServer } from '../server.js';
 import { asParams, type OperationParams, readArray, readString } from '../tool-args.js';
 import { editorHasOpen, settingKeysOf } from './editor-connection.js';
