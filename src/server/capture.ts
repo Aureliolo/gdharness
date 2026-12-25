@@ -40,13 +40,17 @@ function kilobytes(bytes: number): string {
   return `${String(Math.max(1, Math.round(bytes / 1024)))} KB`;
 }
 
-export function captureDestinationRefusal(outputPath: string, projects: readonly string[]): string | null {
+export function captureDestinationRefusal(
+  outputPath: string,
+  projects: readonly string[],
+  writes: (where: string) => readonly string[] = (where) => [where],
+): string | null {
   return writtenFileRefusal(outputPath, {
     named: 'outputPath',
     what: 'a capture',
     extensions: ['.png'],
     projects,
-    writes: (where) => [where],
+    writes,
   });
 }
 
@@ -145,6 +149,7 @@ export function captureTargetRefused(
   saveTo: string | null,
   sendsThePicture: boolean,
   projects: readonly string[],
+  writes?: (where: string) => readonly string[],
 ): ToolResponse | null {
   if (!sendsThePicture && saveTo === null) {
     return server.createErrorResponse(
@@ -158,10 +163,11 @@ export function captureTargetRefused(
   if (saveTo === null) {
     return null;
   }
-  const refusal = captureDestinationRefusal(saveTo, [
-    ...projects,
-    ...(server.ownProject === null ? [] : [server.ownProject]),
-  ]);
+  const refusal = captureDestinationRefusal(
+    saveTo,
+    [...projects, ...(server.ownProject === null ? [] : [server.ownProject])],
+    writes,
+  );
   return refusal === null ? null : server.createErrorResponse(refusal);
 }
 

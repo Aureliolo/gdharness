@@ -13,10 +13,11 @@ const PAD: String = "runtime_pad.gd"
 const TOUCH: String = "runtime_touch.gd"
 const CAPTURE: String = "runtime_capture.gd"
 const WAITS: String = "runtime_waits.gd"
+const CLIPS: String = "runtime_clips.gd"
 const ACCESSIBILITY: String = "runtime_accessibility.gd"
 const VALUES: String = "runtime_values.gd"
 const MODULES: PackedStringArray = [
-	VALUES, QUERIES, WAITS, INPUT, TYPING, CHANGES, CAPTURE, PAD, TOUCH, ACCESSIBILITY,
+	VALUES, QUERIES, WAITS, INPUT, TYPING, CHANGES, CAPTURE, CLIPS, PAD, TOUCH, ACCESSIBILITY,
 ]
 const MODULE_COMMANDS: Dictionary = {
 	"get_tree": [QUERIES, "get_tree"],
@@ -30,6 +31,8 @@ const MODULE_COMMANDS: Dictionary = {
 	"get_accessibility": [ACCESSIBILITY, "get_accessibility"],
 	"capture_screenshot": [CAPTURE, "capture_screenshot"],
 	"capture_viewport": [CAPTURE, "capture_viewport"],
+	"capture_clip": [CLIPS, "capture_clip"],
+	"collect_clip": [CLIPS, "collect_clip"],
 	"inject_action": [INPUT, "inject_action"],
 	"inject_key": [INPUT, "inject_key"],
 	"inject_text": [TYPING, "inject_text"],
@@ -650,6 +653,9 @@ func _execute_command(command: String, params: Dictionary) -> Dictionary:
 	var waits: Object = _modules.get(WAITS)
 	if waits != null:
 		var _seen: Variant = waits.call(&"saw_call", command, params)
+	var clips: Object = _modules.get(CLIPS)
+	if clips != null:
+		var _kept: Variant = clips.call(&"saw_call", command, params)
 	var errors: GdhCallErrors.GdhCollected = GdhCallErrors.GdhCollected.new()
 	var before: GdhCallErrors.GdhCollected = GdhCallErrors.bind(errors)
 	# Through the object's callv: the engine refuses a Callable's call of a function that awaits

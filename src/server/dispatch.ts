@@ -55,6 +55,7 @@ import { handleWaitForRun } from './run-wait.js';
 import {
   handleFindRuntimeNodes,
   handleLateAnswer,
+  handleRuntimeCapture,
   handleRuntimeCommand,
   handleRuntimeWait,
   patienceForFrames,
@@ -591,12 +592,7 @@ async function dispatchRuntimeCaptureTool(
 ): Promise<ToolResponse> {
   switch (tool) {
     case 'runtime_capture':
-      return await handleRuntimeCommand(
-        server,
-        op === 'screenshot' ? 'capture_screenshot' : 'capture_viewport',
-        args,
-        { tool: 'runtime_capture', op },
-      );
+      return await handleRuntimeCapture(server, op, args);
     default:
       return await dispatchRuntimeInputTool(server, tool, op, args);
   }

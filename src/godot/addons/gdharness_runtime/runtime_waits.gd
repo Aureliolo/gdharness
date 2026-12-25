@@ -321,9 +321,20 @@ func _record(trace: GdhTrace) -> void:
 			return
 
 
-func saw_call(command: String, params: Dictionary) -> void:
+static func noted_call(command: String, params: Dictionary) -> Dictionary:
 	var named: String = CALLS_NAMED.get(command, "")
 	if named.is_empty():
+		return {}
+	var noted: Dictionary = { "call": named }
+	for field: String in CALL_FIELDS:
+		if params.has(field):
+			noted[field] = params[field]
+	return noted
+
+
+func saw_call(command: String, params: Dictionary) -> void:
+	var call_noted: Dictionary = noted_call(command, params)
+	if call_noted.is_empty():
 		return
 	for trace: GdhTrace in _traces.values():
 		if trace.collected or not trace.ended.is_empty():
@@ -331,10 +342,8 @@ func saw_call(command: String, params: Dictionary) -> void:
 		if trace.calls.size() >= MOST_CHANGES:
 			trace.calls_dropped += 1
 			continue
-		var noted: Dictionary = { "frame": trace.frames, "call": named }
-		for field: String in CALL_FIELDS:
-			if params.has(field):
-				noted[field] = params[field]
+		var noted: Dictionary = { "frame": trace.frames }
+		noted.merge(call_noted)
 		trace.calls.append(noted)
 
 
