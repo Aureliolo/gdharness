@@ -24,7 +24,7 @@ import { asParams, type OperationParams, readArray, readString } from '../tool-a
 import { editorHasOpen } from './editor-connection.js';
 import { headlessOperation, REFRESH_CLASS_CACHE } from './headless-ops.js';
 import { untilTheEditorsScanIsWritten, withScanWait } from './scan-wait.js';
-import { classesAScriptNames, sourceOfClass } from './script-diagnostics.js';
+import { classesAScriptNames, sourceOfClass } from './script-classes.js';
 
 const RELOADS_PER_REQUEST = 64;
 

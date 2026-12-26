@@ -291,7 +291,7 @@ class GdhClip:
 			_gone = "%s was freed" % _path
 		elif not node.is_inside_tree():
 			_gone = "%s had left the tree" % _path
-		elif not GdhQueries.shown(node):
+		elif not GdhScreen.shown(node):
 			_gone = "%s was hidden" % _path
 		else:
 			var placed: Variant = GdhCapture.drawn_rect_of(node)

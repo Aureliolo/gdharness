@@ -11,7 +11,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { carryLaneFile, inTurns, writeLaneFile } from '../../src/engine-launch.js';
+import { carryLaneFile, inTurns, writeLaneFile } from '../../src/engine-lanes.js';
 import { spawnSyncHidden } from '../../src/spawn.js';
 import { RunLogs } from '../../src/suite-launch.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';

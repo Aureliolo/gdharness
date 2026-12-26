@@ -34,6 +34,8 @@ coverage/
 /src/godot/addons/gdharness_editor/animation_reads.gd
 /src/godot/addons/gdharness_editor/declared_values.gd
 /src/godot/addons/gdharness_runtime/declared_values.gd
+/src/godot/addons/gdharness_editor/deserialisation.gd
+/src/godot/addons/gdharness_runtime/deserialisation.gd
 /src/godot/addons/gdharness_editor/file_walk.gd
 /src/godot/addons/gdharness_editor/picture_saves.gd
 /src/godot/addons/gdharness_runtime/picture_saves.gd

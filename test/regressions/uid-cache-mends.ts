@@ -14,12 +14,12 @@ import { join } from 'node:path';
 import { throughHelper } from '../../src/desktop.js';
 import { fileNoCaseCompare } from '../../src/file-order.js';
 import { spawnSyncHidden } from '../../src/spawn.js';
-import type { UidEntry } from '../../src/uid-cache.js';
 import {
   encodedUidCache,
   forgetUidsRead,
   mendBeforeStart,
   mendUidCache,
+  type UidEntry,
   uidCacheEntries,
 } from '../../src/uid-cache.js';
 import { get } from '../support/json.js';

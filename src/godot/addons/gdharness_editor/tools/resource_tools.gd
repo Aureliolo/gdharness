@@ -28,7 +28,7 @@ const SHADER_ENTRY: Dictionary[String, String] = {
 }
 
 var _editor_plugin: EditorPlugin = null
-var _properties: GdhPropertyValues = GdhPropertyValues.new()
+var property_values: GdhPropertyValues = GdhPropertyValues.new()
 var _values: GdhSerialisation = GdhSerialisation.new()
 
 
@@ -36,7 +36,7 @@ func set_editor_plugin(plugin: EditorPlugin) -> void:
 	_editor_plugin = plugin
 
 
-func _ensure_res_path(path: String) -> String:
+func ensure_res_path(path: String) -> String:
 	if path.begins_with("res://"):
 		return path
 	if path.begins_with("/"):
@@ -47,7 +47,7 @@ func _ensure_res_path(path: String) -> String:
 	return "res://" + path
 
 
-func _written(path: String) -> void:
+func note_written(path: String) -> void:
 	if ResourceLoader.has_cached(path):
 		var _replaced: Resource = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_REPLACE)
 	if _editor_plugin:
@@ -78,17 +78,6 @@ func _parse_properties_dict(raw: Variant) -> Dictionary:
 	return {}
 
 
-func _load_theme(theme_path: String) -> Theme:
-	if not ResourceLoader.exists(theme_path, "Theme"):
-		return null
-	var loaded: Resource = ResourceLoader.load(
-		theme_path, "Theme", ResourceLoader.CACHE_MODE_IGNORE
-	)
-	if loaded is Theme:
-		return loaded
-	return null
-
-
 func _save_checked(
 	resource: Resource,
 	path: String,
@@ -104,8 +93,8 @@ func _save_checked(
 	var saving: Error = GdhSceneUids.save_keeping_uid(resource, path)
 	if saving != OK:
 		return "Failed to save %s: %s" % [path, error_string(saving)]
-	var unkept: String = _unkept_headless(
-		resource, path, names + _properties.moved_by_engine.keys(), previous, carried
+	var unkept: String = unkept_headless(
+		resource, path, names + property_values.moved_by_engine.keys(), previous, carried
 	)
 	if not unkept.is_empty():
 		return "Nothing was written: " + unkept + GdhHeadlessCheck.put_back(path, previous)
@@ -122,8 +111,8 @@ func _save_checked(
 	else:
 		for key: Variant in names:
 			var property: String = str(key)
-			var read: Variant = _properties.read_at(loaded, property)
-			var given: Variant = _properties.read_at(resource, property)
+			var read: Variant = property_values.read_at(loaded, property)
+			var given: Variant = property_values.read_at(resource, property)
 			if GdhSame.same(read, given):
 				continue
 			if resource.get_script() != null and _file_gives(resource, saved, property, given):
@@ -134,12 +123,12 @@ func _save_checked(
 					"%s.%s would load from the file as %s: it is not a property the file keeps, "
 					+ "so nothing was changed."
 				)
-				% [path, property, _properties.shown(read)]
+				% [path, property, property_values.shown(read)]
 			)
 			break
 	if not lost.is_empty():
 		return lost + GdhHeadlessCheck.put_back(path, previous)
-	_written(path)
+	note_written(path)
 	_note_loads_as(answer, resource, path, loads_as)
 	if path.ends_with(".tres"):
 		var inside: Array = names.filter(func(key: Variant) -> bool: return not unset.has(str(key)))
@@ -231,7 +220,7 @@ static func _note_not_stored(
 	)
 
 
-func _unkept_headless(
+func unkept_headless(
 	resource: Resource, path: String, names: Array, previous: Variant, carried: Dictionary
 ) -> String:
 	if Engine.is_editor_hint():
@@ -293,7 +282,7 @@ static func _class_refusal(resource_type: String) -> String:
 func _attach_script(resource: Resource, resource_type: String, script_path: String) -> String:
 	if script_path == "":
 		return ""
-	var script_file: String = _ensure_res_path(script_path)
+	var script_file: String = ensure_res_path(script_path)
 	var found: Variant = GdhScriptClasses.script_at(script_file)
 	if found is String:
 		return str(found)
@@ -325,7 +314,7 @@ static func _extension_refusal(
 
 
 func create_resource(args: Dictionary) -> Dictionary:
-	var res_path: String = _ensure_res_path(str(args.get("resourcePath", "")))
+	var res_path: String = ensure_res_path(str(args.get("resourcePath", "")))
 	var resource_type: String = str(args.get("resourceType", "Resource"))
 	if res_path == "res://":
 		return { "ok": false, "error": "resourcePath is required" }
@@ -336,7 +325,7 @@ func create_resource(args: Dictionary) -> Dictionary:
 	var script_path: String = str(args.get("script", ""))
 	var made: Dictionary = GdhScriptClasses.made_as(
 		resource_type,
-		"" if script_path == "" else _ensure_res_path(script_path),
+		"" if script_path == "" else ensure_res_path(script_path),
 		"Resource",
 		"resourceType"
 	)
@@ -354,12 +343,12 @@ func create_resource(args: Dictionary) -> Dictionary:
 		return { "ok": false, "error": unscripted }
 
 	var properties: Dictionary = _parse_properties_dict(args.get("properties", {}))
-	var refused: String = _properties.write_all(resource, properties)
+	var refused: String = property_values.write_all(resource, properties)
 	if not refused.is_empty():
 		return {
 			"ok": false, "error": GdhHeadlessCheck.setter_ran(
 				resource,
-				_properties.unheld,
+				property_values.unheld,
 				refused,
 			),
 		}
@@ -377,7 +366,7 @@ func create_resource(args: Dictionary) -> Dictionary:
 		answer["script"] = attached.resource_path
 		if not attached.get_global_name().is_empty():
 			answer["scriptClass"] = str(attached.get_global_name())
-	_properties.note_write(answer)
+	property_values.note_write(answer)
 	var failed: String = _save_checked(resource, res_path, properties, null, answer)
 	if not failed.is_empty():
 		return { "ok": false, "error": failed }
@@ -388,7 +377,7 @@ func create_resource(args: Dictionary) -> Dictionary:
 
 
 func modify_resource(args: Dictionary) -> Dictionary:
-	var res_path: String = _ensure_res_path(str(args.get("resourcePath", "")))
+	var res_path: String = ensure_res_path(str(args.get("resourcePath", "")))
 	if res_path == "res://":
 		return { "ok": false, "error": "resourcePath is required" }
 	if not FileAccess.file_exists(res_path):
@@ -428,17 +417,17 @@ func modify_resource(args: Dictionary) -> Dictionary:
 	var unsetting: Array[String] = GdhUnset.asked(args)
 	if properties.is_empty() and unsetting.is_empty():
 		return { "ok": false, "error": "modify takes properties, unset or both." }
-	var refused: String = _properties.write_all(resource, properties)
+	var refused: String = property_values.write_all(resource, properties)
 	if refused.is_empty():
 		refused = _holding_itself(resource, res_path, properties.keys())
 	else:
-		refused = GdhHeadlessCheck.setter_ran(resource, _properties.unheld, refused)
+		refused = GdhHeadlessCheck.setter_ran(resource, property_values.unheld, refused)
 	if refused.is_empty():
 		refused = _unset_on(resource, res_path, unsetting, properties)
 	if not refused.is_empty():
 		return { "ok": false, "error": refused }
 	var answer: Dictionary = { "ok": true, "resourcePath": res_path }
-	_properties.note_write(answer)
+	property_values.note_write(answer)
 	var previous: PackedByteArray = FileAccess.get_file_as_bytes(res_path)
 	var checked: Dictionary = properties.duplicate()
 	for path: String in unsetting:
@@ -453,7 +442,7 @@ func modify_resource(args: Dictionary) -> Dictionary:
 	if not also.is_empty():
 		answer["alsoSaved"] = also
 	var kept: Array = properties.keys().filter(
-		func(key: Variant) -> bool: return not _properties.metadata_removed.has(str(key))
+		func(key: Variant) -> bool: return not property_values.metadata_removed.has(str(key))
 	)
 	answer["properties"] = _held(resource, kept)
 	if not unsetting.is_empty():
@@ -490,7 +479,7 @@ func _also_saved(
 	var bytes: PackedByteArray = previous
 	var asked: Dictionary = {}
 	var changed: Dictionary = answer.get("alsoChanged", {})
-	var told: Array = names + _properties.moved_by_engine.keys() + changed.keys()
+	var told: Array = names + property_values.moved_by_engine.keys() + changed.keys()
 	for key: Variant in told:
 		asked[str(key)] = true
 		asked[str(key).get_slice(":", 0)] = true
@@ -517,7 +506,7 @@ func _note_put_back(answer: Dictionary, resource: Resource, path: String) -> voi
 	var noted: Dictionary = answer.get("alsoChanged", {})
 	var restored: Array = []
 	for key: Variant in noted:
-		var now: Variant = _values.serialize_value(_properties.read_at(resource, str(key)))
+		var now: Variant = _values.serialize_value(property_values.read_at(resource, str(key)))
 		var entry: Dictionary = noted[key]
 		if JSON.stringify(now) != JSON.stringify(entry.get("now")):
 			restored.append(key)
@@ -528,7 +517,7 @@ func _holding_itself(resource: Resource, path: String, names: Array) -> String:
 	for key: Variant in names:
 		var property: String = str(key)
 		for held: Resource in GdhHeadlessCheck.resources_in(
-			_properties.read_at(resource, property)
+			property_values.read_at(resource, property)
 		):
 			if held == resource or held.resource_path == path:
 				return (
@@ -544,12 +533,12 @@ func _holding_itself(resource: Resource, path: String, names: Array) -> String:
 func _held(resource: Resource, asked: Array) -> Dictionary:
 	var held: Dictionary = {}
 	for key: Variant in asked:
-		held[str(key)] = _values.serialize_value(_properties.read_at(resource, str(key)))
+		held[str(key)] = _values.serialize_value(property_values.read_at(resource, str(key)))
 	return held
 
 
 func read_resource(args: Dictionary) -> Dictionary:
-	var res_path: String = _ensure_res_path(str(args.get("resourcePath", "")))
+	var res_path: String = ensure_res_path(str(args.get("resourcePath", "")))
 	if res_path == "res://":
 		return { "ok": false, "error": "resourcePath is required" }
 	var inner: String = str(args.get("subResource", ""))
@@ -559,7 +548,7 @@ func read_resource(args: Dictionary) -> Dictionary:
 
 
 func create_shader(args: Dictionary) -> Dictionary:
-	var shader_path: String = _ensure_res_path(str(args.get("resourcePath", "")))
+	var shader_path: String = ensure_res_path(str(args.get("resourcePath", "")))
 	var shader_type: String = str(args.get("shaderType", "canvas_item"))
 	if shader_path == "res://":
 		return { "ok": false, "error": "resourcePath is required" }
@@ -584,244 +573,15 @@ func create_shader(args: Dictionary) -> Dictionary:
 				% [shader_path, error_string(FileAccess.get_open_error())]
 			),
 		}
-	var written: bool = file.store_string(code)
+	var stored: bool = file.store_string(code)
 	file.close()
-	if not written:
+	if not stored:
 		return { "ok": false, "error": "Failed to write the shader file " + shader_path }
 
-	_written(shader_path)
+	note_written(shader_path)
 	var answer: Dictionary = { "ok": true, "shaderPath": shader_path, "shaderType": shader_type }
 	var errors: Array[Dictionary] = GdhShaderCheck.shader_errors(shader_path)
 	answer["compiles"] = errors.is_empty()
 	if not errors.is_empty():
 		answer["compileErrors"] = errors
-	return answer
-
-
-func _save_theme(theme: Theme, theme_path: String, items: Array) -> String:
-	var previous: PackedByteArray = FileAccess.get_file_as_bytes(theme_path)
-	var carried: Dictionary = GdhHeadlessCheck.embedded_in(
-		GdhHeadlessCheck.stored(theme).values(), {}
-	)
-	var saving: Error = GdhSceneUids.save_keeping_uid(theme, theme_path)
-	if saving != OK:
-		return "Failed to save %s: %s" % [theme_path, error_string(saving)]
-	var unkept: String = _unkept_headless(theme, theme_path, items, previous, carried)
-	if not unkept.is_empty():
-		return "Nothing was written: " + unkept + GdhHeadlessCheck.put_back(theme_path, previous)
-	_written(theme_path)
-	return ""
-
-
-func set_theme_color(args: Dictionary) -> Dictionary:
-	var theme_path: String = _ensure_res_path(str(args.get("resourcePath", "")))
-	if theme_path == "res://":
-		return { "ok": false, "error": "resourcePath is required" }
-
-	var color_name: String = str(args.get("colorName", ""))
-	var control_type: String = str(args.get("controlType", ""))
-	if color_name.is_empty() or control_type.is_empty():
-		return { "ok": false, "error": "colorName and controlType are required" }
-
-	var theme: Theme = _load_theme(theme_path)
-	if theme == null:
-		return { "ok": false, "error": "No Theme at %s. Create one there first." % theme_path }
-
-	var parsed: Array = _properties.colour_from(args.get("color", {}), "color")
-	if not parsed[0]:
-		return { "ok": false, "error": parsed[1] }
-	var color: Color = parsed[1]
-	theme.set_color(color_name, control_type, color)
-
-	var unsaved: String = _save_theme(
-		theme, theme_path, ["%s/colors/%s" % [control_type, color_name]]
-	)
-	if not unsaved.is_empty():
-		return { "ok": false, "error": unsaved }
-
-	var saved: Theme = _load_theme(theme_path)
-	if saved == null or not saved.has_color(color_name, control_type):
-		return {
-			"ok": false,
-			"error": "The theme saved without %s/%s" % [control_type, color_name],
-		}
-
-	var stored: Color = saved.get_color(color_name, control_type)
-	return _noting_item(
-		_noting_variation(
-			{
-				"ok": true,
-				"resourcePath": theme_path,
-				"controlType": control_type,
-				"colorName": color_name,
-				"color": { "r": stored.r, "g": stored.g, "b": stored.b, "a": stored.a },
-			}
-		),
-		Theme.DATA_TYPE_COLOR,
-		color_name
-	)
-
-
-func set_theme_font_size(args: Dictionary) -> Dictionary:
-	var theme_path: String = _ensure_res_path(str(args.get("resourcePath", "")))
-	if theme_path == "res://":
-		return { "ok": false, "error": "resourcePath is required" }
-
-	var font_size_name: String = str(args.get("fontSizeName", ""))
-	var control_type: String = str(args.get("controlType", ""))
-	if font_size_name.is_empty() or control_type.is_empty():
-		return { "ok": false, "error": "fontSizeName and controlType are required" }
-
-	var theme: Theme = _load_theme(theme_path)
-	if theme == null:
-		return { "ok": false, "error": "No Theme at %s. Create one there first." % theme_path }
-
-	# Godot reads a size of 0 or less as unset and answers the theme's default, so -3 would be read
-	# back as 16.
-	var pixels: float = GdhRead.as_float(args.get("size"), 0.0)
-	if not is_finite(pixels) or pixels != floorf(pixels):
-		return {
-			"ok": false,
-			"error": "size is a whole number of pixels, and %s is not one." % str(pixels),
-		}
-	if pixels < 1:
-		return {
-			"ok": false,
-			"error":
-			(
-				(
-					"size must be 1 or more, not %d: the theme would hold it, and Godot reads a "
-					+ "size of 0 or less as unset and draws the default size instead."
-				)
-				% int(pixels)
-			),
-		}
-	theme.set_font_size(font_size_name, control_type, int(pixels))
-
-	var unsaved: String = _save_theme(
-		theme, theme_path, ["%s/font_sizes/%s" % [control_type, font_size_name]]
-	)
-	if not unsaved.is_empty():
-		return { "ok": false, "error": unsaved }
-
-	var saved: Theme = _load_theme(theme_path)
-	if saved == null or not saved.has_font_size(font_size_name, control_type):
-		return {
-			"ok": false, "error": "The theme saved without %s/%s" % [control_type, font_size_name],
-		}
-
-	return _noting_item(
-		_noting_variation(
-			{
-				"ok": true,
-				"resourcePath": theme_path,
-				"controlType": control_type,
-				"fontSizeName": font_size_name,
-				"size": saved.get_font_size(font_size_name, control_type),
-			}
-		),
-		Theme.DATA_TYPE_FONT_SIZE,
-		font_size_name
-	)
-
-
-func remove_theme_item(args: Dictionary) -> Dictionary:
-	var theme_path: String = _ensure_res_path(str(args.get("resourcePath", "")))
-	var control_type: String = str(args.get("controlType", ""))
-	var theme: Theme = _load_theme(theme_path)
-	if theme == null:
-		return { "ok": false, "error": "No Theme at %s." % theme_path }
-	if not theme.get_type_list().has(control_type):
-		var types: PackedStringArray = theme.get_type_list()
-		var said: String = "%s holds no type %s" % [theme_path, control_type]
-		return { "ok": false, "error": GdhRead.offered(said, control_type, Array(types)) }
-	var kinds: Array[String] = ["colors", "constants", "fonts", "font_sizes", "icons", "styles"]
-	var item: String = str(args.get("item", ""))
-	var removed: Array[String] = []
-	var held: Array[String] = []
-	for kind: int in kinds.size():
-		for called: String in theme.get_theme_item_list(kind as Theme.DataType, control_type):
-			var entry: String = "%s/%s" % [kinds[kind], called]
-			held.append(entry)
-			if item.is_empty() or item == entry:
-				removed.append("%s/%s" % [control_type, entry])
-				theme.clear_theme_item(kind as Theme.DataType, called, control_type)
-	var base: String = theme.get_type_variation_base(control_type)
-	if item.is_empty():
-		if not base.is_empty():
-			removed.append("%s/base_type" % control_type)
-		theme.remove_type(control_type)
-	elif removed.is_empty() and held.is_empty():
-		var only: String = (
-			"%s holds no items, only the type it varies, %s. "
-			+ "Without item, remove_theme_item takes it out."
-		)
-		return { "ok": false, "error": only % [control_type, base] }
-	elif removed.is_empty():
-		return {
-			"ok": false,
-			"error": GdhRead.offered("%s has no item %s" % [control_type, item], item, held),
-		}
-	var unsaved: String = _save_theme(theme, theme_path, removed)
-	if not unsaved.is_empty():
-		return { "ok": false, "error": unsaved }
-	return {
-		"ok": true,
-		"resourcePath": theme_path,
-		"controlType": control_type,
-		"removed": removed,
-	}
-
-
-func _noting_item(answer: Dictionary, kind: Theme.DataType, item: String) -> Dictionary:
-	var type: String = str(answer.get("controlType", ""))
-	var engine_theme: Theme = ThemeDB.get_default_theme()
-	if answer.has("note") or not engine_theme.get_type_list().has(type):
-		return answer
-	var items: PackedStringArray = engine_theme.get_theme_item_list(kind, type)
-	if items.is_empty() or items.has(item):
-		return answer
-	var words: Dictionary[Theme.DataType, Array] = {
-		Theme.DATA_TYPE_COLOR: ["colour", "colors"],
-		Theme.DATA_TYPE_FONT_SIZE: ["font size", "font_sizes"],
-	}
-	var said: Array = words[kind]
-	var lacking: String = (
-		"The engine's theme gives %s no %s %s, so only a script asking for it by name reads it."
-		% [type, said[0], item]
-	)
-	answer["note"] = (
-		"%s. remove_theme_item with item %s/%s takes it out."
-		% [GdhRead.offered(lacking, item, Array(items)), said[1], item]
-	)
-	return answer
-
-
-func _noting_variation(answer: Dictionary) -> Dictionary:
-	var type: String = str(answer.get("controlType", ""))
-	if (
-		ClassDB.class_exists(type)
-		and (ClassDB.is_parent_class(type, "Control") or ClassDB.is_parent_class(type, "Window"))
-	):
-		return answer
-	answer["note"] = (
-		(
-			"%s is not a Control or Window class, so this is a type variation: it styles only a "
-			+ "control whose theme_type_variation is %s."
-		)
-		% [type, type]
-	)
-	var themed: PackedStringArray = []
-	for known: String in ClassDB.get_class_list():
-		if ClassDB.is_parent_class(known, "Control") or ClassDB.is_parent_class(known, "Window"):
-			var _added: bool = themed.append(known)
-	var close: PackedStringArray = GdhRead.nearest(type, themed)
-	if not close.is_empty():
-		answer["note"] += (
-			(
-				" If a class was meant, the nearest %s, and remove_theme_item with controlType "
-				+ "%s takes this out."
-			)
-			% [GdhRead.are_named(close), type]
-		)
 	return answer

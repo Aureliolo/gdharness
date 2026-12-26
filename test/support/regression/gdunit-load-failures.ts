@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { scriptsFingerprint } from '../../../src/class-fingerprint.js';
 import { updateClassNote } from '../../../src/class-note.js';
-import { scriptsToDiagnose } from '../../../src/server/script-diagnostics.js';
+import { scriptsToDiagnose } from '../../../src/server/script-targets.js';
 import { asArray, get, text } from '../json.js';
 import type { GdUnitRunFixture } from './gdunit-run-answers.js';
 import { ENGINE_CALL_TIMEOUT_MS } from './played-games.js';

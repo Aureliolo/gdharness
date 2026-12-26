@@ -5,9 +5,9 @@ const GdhChanges = preload("runtime_changes.gd")
 const GdhDeclared = preload("declared_values.gd")
 const GdhFitting = preload("runtime_fitting.gd")
 const GdhPaths = preload("runtime_paths.gd")
-const GdhQueries = preload("runtime_queries.gd")
 const GdhRead = preload("reading.gd")
 const GdhSays = preload("runtime_says.gd")
+const GdhScreen = preload("runtime_screen.gd")
 const GdhShapes = preload("value_shapes.gd")
 const GdhSteps = preload("runtime_path_steps.gd")
 const GdhValues = preload("runtime_values.gd")
@@ -484,7 +484,7 @@ class GdhLook:
 			var node: Node = next
 			if GdhSays.says(node, _said):
 				heard = true
-				if _include_hidden or GdhQueries.readable(node):
+				if _include_hidden or GdhScreen.readable(node):
 					found = true
 					_pending.clear()
 					break

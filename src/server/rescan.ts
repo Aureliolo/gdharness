@@ -25,7 +25,7 @@ import {
   noteAShortListEditor,
   noteUnseenBeforeAnUnfinishedScan,
   unseenBeforeAnUnfinishedScan,
-} from './script-diagnostics.js';
+} from './script-classes.js';
 
 const SCAN_SETTLED_MS = 500;
 

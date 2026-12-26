@@ -10,8 +10,8 @@ import {
 } from 'node:fs';
 import { constants, getPriority, setPriority, tmpdir } from 'node:os';
 import { basename, join, sep } from 'node:path';
-import { SLOW_RUN_MARK, sweepRunDirectories } from '../../src/engine-launch.js';
 import { priorityNamed, priorityOf } from '../../src/priority.js';
+import { SLOW_RUN_MARK, sweepRunDirectories } from '../../src/run-directories.js';
 import { spawnHidden, spawnSyncHidden } from '../../src/spawn.js';
 import { RunLogs } from '../../src/suite-launch.js';
 import { slowCasesOf, slowTimeSaid } from '../../src/suite-report.js';

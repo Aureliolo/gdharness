@@ -14,6 +14,7 @@ const GdhScenePropertyWrites = preload("../addons/gdharness_editor/tools/scene_p
 const GdhSceneBranches = preload("../addons/gdharness_editor/tools/scene_branches.gd")
 const GdhSignalTools = preload("../addons/gdharness_editor/tools/signal_tools.gd")
 const GdhTilesetTools = preload("../addons/gdharness_editor/tools/tileset_tools.gd")
+const GdhThemeTools = preload("../addons/gdharness_editor/tools/theme_tools.gd")
 const GdhEditorFiles = preload("../addons/gdharness_editor/editor_files.gd")
 const GdhUnmadeConnections = preload("../addons/gdharness_editor/unmade_connections.gd")
 const GdhSceneFile = preload("../addons/gdharness_editor/scene_file.gd")
@@ -36,6 +37,8 @@ const RESOURCE_COMMANDS: Array[String] = [
 	"create_resource",
 	"modify_resource",
 	"create_shader",
+]
+const THEME_COMMANDS: Array[String] = [
 	"set_theme_color",
 	"set_theme_font_size",
 	"remove_theme_item",
@@ -70,6 +73,8 @@ static func run(params: Dictionary) -> Dictionary:
 		tools = GdhSignalTools.new()
 	elif command in RESOURCE_COMMANDS:
 		tools = GdhResourceTools.new()
+	elif command in THEME_COMMANDS:
+		tools = GdhThemeTools.new()
 	elif command in TILESET_COMMANDS:
 		tools = GdhTilesetTools.new()
 	elif command in ANIMATION_COMMANDS:

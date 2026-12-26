@@ -2,7 +2,7 @@ extends RefCounted
 
 const GdhRead = preload("reading.gd")
 const GdhValues = preload("runtime_values.gd")
-const GdhQueries = preload("runtime_queries.gd")
+const GdhPlaces = preload("runtime_places.gd")
 const GdhScreen = preload("runtime_screen.gd")
 const GdhPictures = preload("picture_saves.gd")
 const ZOOM_MOST: int = 16
@@ -178,7 +178,7 @@ static func drawn_rect_of(node: Node) -> Variant:
 		)
 	if node is Node3D:
 		var spatial: Node3D = node
-		var found: Dictionary = GdhQueries.in_frame(spatial)
+		var found: Dictionary = GdhPlaces.in_frame(spatial)
 		if not found.has("rect"):
 			return (
 				"%s is not drawn by any current camera, so it covers nothing on screen"
@@ -321,7 +321,7 @@ func _node_region(node_path: String, described: Dictionary) -> Variant:
 	if placed is String:
 		var why: String = placed
 		return _refused(why)
-	if not GdhQueries.shown(node):
+	if not GdhScreen.shown(node):
 		described["note"] = (
 			"%s is hidden, so this is what is drawn where it would be rather than the node"
 			% node_path

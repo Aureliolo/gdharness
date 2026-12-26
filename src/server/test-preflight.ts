@@ -9,8 +9,9 @@ import { resolveWithinProject } from '../paths.js';
 import { unresolvedClassIn } from '../script-origins.js';
 import type { GodotServer } from '../server.js';
 import { asParams, readArray, readString } from '../tool-args.js';
+import { compileScripts } from './engine-diagnostics.js';
 import { nonEmpty } from './notes.js';
-import { compileScripts, scriptsToDiagnose } from './script-diagnostics.js';
+import { scriptsToDiagnose } from './script-targets.js';
 import { foldedScriptErrors, scriptErrorsNote } from './test-script-errors.js';
 
 function errorsIn(payload: { scripts: unknown[] }): { errors: ScriptError[]; dependencies: string[] } {

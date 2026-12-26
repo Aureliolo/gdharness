@@ -1,6 +1,6 @@
 import { availableParallelism } from 'node:os';
 import process from 'node:process';
-import { plural, roomFor } from './engine-launch.js';
+import { roomFor } from './engine-lanes.js';
 import type { EngineSlots } from './engine-slots.js';
 import type { DeclaredSuite } from './project-scripts.js';
 import { named } from './run-printed.js';
@@ -23,6 +23,7 @@ import {
   type Unit,
   unitsOf,
 } from './suite-units.js';
+import { plural } from './words.js';
 
 interface DealContext {
   readonly options: TestOptions;

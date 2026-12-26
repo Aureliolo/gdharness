@@ -49,7 +49,7 @@ import { type Checked, checkedProject } from './project-checks.js';
 import { PATH_SOLUTIONS, projectSpelling } from './refusals.js';
 import { exited, howItExited, runCallOf } from './run-facts.js';
 import { runStillGoing } from './run-polling.js';
-import { missingScript } from './script-diagnostics.js';
+import { missingScript } from './script-targets.js';
 
 export class DebugState {
   readonly objectSnapshots = new SnapshotStore();

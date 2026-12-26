@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { versionNamed, versionPrinted } from '../../src/engine-launch.js';
+import { versionNamed, versionPrinted } from '../../src/command-values.js';
 import type { Judged, Located } from '../../src/godot-path.js';
 import { GodotLocator, VERSION_ANSWER_MS, VERSION_STARTS, versionStartOf } from '../../src/godot-path.js';
 import { unmodelledAnswer } from '../../src/server/answers.js';

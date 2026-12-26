@@ -154,9 +154,9 @@ off. So the libraries and the tree root are the ones the file stores, and no scr
 
 A read with no editor uses the reading code above. A scene or resource write runs the editor
 addon's code instead. With no editor, `editor_tools.gd` runs the editor addon's own `scene_*.gd`
-tools, `animation_tools.gd`, `animation_states.gd` or `resource_tools.gd` in a headless engine.
-They are preloaded from beside the operations in the package. So a write passes the checks the
-editor's does and answers in its shape, with `writtenBy` (or `readBy`) added.
+tools, `animation_tools.gd`, `animation_states.gd`, `resource_tools.gd` or `theme_tools.gd` in a
+headless engine. They are preloaded from beside the operations in the package. So a write passes the
+checks the editor's does and answers in its shape, with `writtenBy` (or `readBy`) added.
 
 ### Undoing what scripts did
 

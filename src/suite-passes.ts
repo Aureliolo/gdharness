@@ -1,6 +1,5 @@
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { plural } from './engine-launch.js';
 import { cannotOpen } from './listed-reads.js';
 import { type DeclaredSuite, ProjectScripts } from './project-scripts.js';
 import { named } from './run-printed.js';
@@ -26,6 +25,7 @@ import { reachedBySuite, type SuiteReached } from './suite-reached.js';
 import { selectedSuites } from './suite-selection.js';
 import type { CasesBySuite } from './suite-units.js';
 import { writeJson } from './whole-file.js';
+import { plural } from './words.js';
 
 interface PassContext {
   readonly options: TestOptions;

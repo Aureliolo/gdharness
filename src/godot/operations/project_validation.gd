@@ -3,7 +3,7 @@ extends RefCounted
 const GdhMissingReferences = preload("missing_references.gd")
 const GdhExportPresets = preload("export_presets.gd")
 const GdhFileWalk = preload("file_walk.gd")
-const GdhImportPipeline = preload("import_pipeline.gd")
+const GdhImportableFiles = preload("importable_files.gd")
 const GdhInputActions = preload("input_actions.gd")
 const GdhLog = preload("logger.gd")
 const GdhPatterns = preload("patterns.gd")
@@ -100,7 +100,7 @@ func _check_imports(found: GdhFindings) -> void:
 	found.checks.append("imports")
 	var never: Array[String] = []
 	for path: String in _files.find_files_with_extensions(
-		"res://", GdhImportPipeline.IMPORTABLE_EXTENSIONS
+		"res://", GdhImportableFiles.IMPORTABLE_EXTENSIONS
 	):
 		if not FileAccess.file_exists(path + ".import"):
 			never.append(path)
@@ -108,7 +108,7 @@ func _check_imports(found: GdhFindings) -> void:
 		never.sort()
 		found.warn(
 			"imports",
-			GdhImportPipeline.never_imported_line(never),
+			GdhImportableFiles.never_imported_line(never),
 			(
 				"Run project_import reimport, or open the project in the editor, whose scan "
 				+ "imports them"

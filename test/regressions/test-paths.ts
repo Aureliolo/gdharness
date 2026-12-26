@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { scriptsToDiagnose } from '../../src/server/script-diagnostics.js';
+import { scriptsToDiagnose } from '../../src/server/script-targets.js';
 import { testPathsIn } from '../../src/server/test-paths.js';
 import { sweep } from '../support/sweep.js';
 

@@ -6,6 +6,7 @@ const GdhGdscriptCreation = preload("gdscript_creation.gd")
 const GdhRead = preload("reading.gd")
 const GdhLog = preload("logger.gd")
 const GdhProjectFile = preload("project_file.gd")
+const GdhDeserialisation = preload("deserialisation.gd")
 const GdhSerialisation = preload("serialisation.gd")
 const GdhSettingReads = preload("setting_reads.gd")
 const GdhShapes = preload("value_shapes.gd")
@@ -64,6 +65,7 @@ const GDSCRIPT_KEYWORDS: Array[String] = [
 
 var _log: GdhLog
 var _values: GdhSerialisation = GdhSerialisation.new()
+var _deserialiser: GdhDeserialisation = GdhDeserialisation.new()
 
 
 func _init(p_log: GdhLog) -> void:
@@ -151,9 +153,9 @@ func set_project_setting(params: Dictionary) -> Dictionary:
 
 
 func _fitted_value(setting_path: String, value: Variant, wanted: int) -> Array:
-	var final_value: Variant = _values.deserialize_value(value)
+	var final_value: Variant = _deserialiser.deserialize_value(value)
 	if final_value is Dictionary or (wanted == TYPE_COLOR and final_value is String):
-		final_value = _values.fitted(value, wanted)
+		final_value = _deserialiser.fitted(value, wanted)
 	if wanted == TYPE_INT and final_value is String:
 		var by_name: Array = _enum_named(setting_path, str(final_value))
 		if by_name[0]:
@@ -468,7 +470,7 @@ func _typed_like(current: Variant, given: Variant, setting_path: String) -> Arra
 func _fit_member(value: Variant, type: int) -> Array:
 	if type == TYPE_NIL or typeof(value) == type:
 		return [true, value]
-	if type == TYPE_OBJECT or not GdhSerialisation.acceptable(value, type):
+	if type == TYPE_OBJECT or not GdhDeserialisation.acceptable(value, type):
 		return [false, null]
 	if not _converts_faithfully(value, type):
 		return [false, null]

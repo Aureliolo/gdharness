@@ -62,6 +62,49 @@ static func in_view(node: Node) -> bool:
 	return control == null or shown_part(control) != null
 
 
+static func shown(node: Node) -> bool:
+	var item: CanvasItem = node as CanvasItem
+	if item != null:
+		return item.is_visible_in_tree() and _on_a_shown_canvas(item)
+	var spatial: Node3D = node as Node3D
+	if spatial != null:
+		return spatial.is_visible_in_tree() and _in_shown_windows(spatial)
+	var layer: CanvasLayer = node as CanvasLayer
+	if layer != null:
+		return layer.visible and _in_shown_windows(layer)
+	var window: Window = node as Window
+	if window != null:
+		return window.visible and _in_shown_windows(window.get_parent())
+	var parent: Node = node.get_parent()
+	return parent == null or shown(parent)
+
+
+static func readable(node: Node) -> bool:
+	return shown(node) and in_view(node)
+
+
+static func _on_a_shown_canvas(item: CanvasItem) -> bool:
+	var walk: Node = item.get_parent()
+	while walk != null:
+		var layer: CanvasLayer = walk as CanvasLayer
+		if layer != null:
+			return layer.visible and _in_shown_windows(layer)
+		if walk is Viewport:
+			return _in_shown_windows(walk)
+		walk = walk.get_parent()
+	return true
+
+
+static func _in_shown_windows(node: Node) -> bool:
+	var walk: Node = node
+	while walk != null:
+		var window: Window = walk as Window
+		if window != null and not window.visible:
+			return false
+		walk = walk.get_parent()
+	return true
+
+
 static func shown_part(control: Control) -> Variant:
 	var part: Rect2 = control.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, control.size)
 	var clips: Array[Rect2] = [control.get_viewport().get_visible_rect()]

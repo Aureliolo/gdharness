@@ -27,7 +27,7 @@ import {
   type WalkOptions,
   walkProject,
 } from '../../src/project-walk.js';
-import { scriptsToDiagnose } from '../../src/server/script-diagnostics.js';
+import { scriptsToDiagnose } from '../../src/server/script-targets.js';
 import { encodedUidCache, mendUidCache } from '../../src/uid-cache.js';
 import { linkTo, tmpDir, writeTree } from '../support/regression/scene-trees.js';
 import { sweep } from '../support/sweep.js';

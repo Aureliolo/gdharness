@@ -17,7 +17,7 @@ import { insideProject, linkOutOf, resolveWithinProject } from '../../src/paths.
 import { renameSymbol } from '../../src/rename-symbol.js';
 import { applyRewrites } from '../../src/rewrites.js';
 import { projectSourceOf } from '../../src/server/profile.js';
-import { scriptsToDiagnose } from '../../src/server/script-diagnostics.js';
+import { scriptsToDiagnose } from '../../src/server/script-targets.js';
 import { casesOutOfPath } from '../../src/test-selection.js';
 import { asArray, get, text } from '../support/json.js';
 import type { JsonRpcMessage } from '../support/json-rpc.js';

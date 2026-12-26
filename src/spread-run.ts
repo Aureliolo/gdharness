@@ -2,34 +2,24 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
+import { coresNamed, godotNamed, resPathOf, SILENCE_FLOOR_SECONDS, versionNamed } from './command-values.js';
 import { type EngineEnd, exitNamed } from './engine-end.js';
-import {
-  coresNamed,
-  type EngineLaunch,
-  godotNamed,
-  heldRunSaid,
-  inTurns,
-  KEPT_RUN_DIRECTORIES,
-  plural,
-  resPathOf,
-  roomFor,
-  SILENCE_FLOOR_SECONDS,
-  sweepRunDirectories,
-  versionNamed,
-  WINDOWS_EXCEPTION,
-  watchedEngine,
-} from './engine-launch.js';
+import { inTurns, roomFor } from './engine-lanes.js';
+import { WINDOWS_EXCEPTION, watchedEngine } from './engine-launch.js';
 import { EngineSlots, machineSlots } from './engine-slots.js';
+import type { EngineLaunch } from './engine-spawn.js';
 import { EngineUsageError } from './errors.js';
 import { CONTROL_SEQUENCE } from './game-log.js';
 import { wholeFlag } from './launch.js';
 import { readLog } from './log-read.js';
 import { commandProjectRefusal, isGodotProject } from './paths.js';
 import { isRecord } from './records.js';
+import { heldRunSaid, KEPT_RUN_DIRECTORIES, sweepRunDirectories } from './run-directories.js';
 import { readRun } from './run-read.js';
 import { ownLine } from './server-version.js';
 import { SHARE_SCRIPT } from './setup.js';
 import { versionFault } from './suite-judge.js';
+import { plural } from './words.js';
 
 const SHARE = '--gdh-share=';
 const GATHER = '--gdh-share-gather=';

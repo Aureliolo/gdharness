@@ -1,15 +1,16 @@
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { EnginePeak } from './engine-end.js';
-import { gigabytes, homeOf, KEPT_RUN_DIRECTORIES, plural } from './engine-launch.js';
 import { CONTROL_SEQUENCE } from './game-log.js';
 import { prependTo, readLog } from './log-read.js';
+import { homeOf, KEPT_RUN_DIRECTORIES } from './run-directories.js';
 import { casesRan, type EngineStart, named } from './run-printed.js';
 import { COMPILE_CHECK, type Compiled, printCompiled } from './suite-compile.js';
 import type { EnginePlan } from './suite-engine-plans.js';
 import type { EngineRan, RunLogs } from './suite-launch.js';
 import type { TestOptions } from './suite-options.js';
 import { writeJson } from './whole-file.js';
+import { gigabytes, plural } from './words.js';
 
 export interface RunResult {
   readonly passed: boolean;

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { WebSocket } from 'ws';
 import { VERSION_MARKER } from '../../src/project-scan.js';
-import { scriptsToDiagnose } from '../../src/server/script-diagnostics.js';
+import { scriptsToDiagnose } from '../../src/server/script-targets.js';
 import { asArray, get, text } from '../support/json.js';
 import { parseTextContent, textOf } from '../support/json-rpc.js';
 import { greetAsAStandInEditor } from '../support/regression/fake-editor.js';

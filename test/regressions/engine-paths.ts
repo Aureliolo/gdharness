@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { mainCheckoutOf, worktreeCheckoutsOf } from '../../src/checkouts.js';
-import { versionPrinted } from '../../src/engine-launch.js';
+import { versionPrinted } from '../../src/command-values.js';
 import { GodotLocator } from '../../src/godot-path.js';
 import { recordedEnginePath } from '../../src/harness-recorded.js';
 import { helperFailure, helperStep } from '../../src/helper-files.js';
