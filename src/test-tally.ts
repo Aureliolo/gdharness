@@ -13,8 +13,8 @@ import {
   SuitesRead,
 } from './junit.js';
 import { owned } from './log-read.js';
+import { nestedError } from './run-read.js';
 import { compileErrorsIn, type ListedMarks, listedMarks, listedUnder } from './script-origins.js';
-import { nestedError } from './suite-judge.js';
 
 export const DISTINCT_KEPT = 4096;
 

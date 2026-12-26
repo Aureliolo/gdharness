@@ -105,6 +105,9 @@ function printedBy(command: string, args: readonly string[], env: NodeJS.Process
 
 export const ASK_TIMEOUT_MS = 15_000;
 
+// The first listing also starts PowerShell, which on a loaded machine takes far longer than later ones.
+const WINDOWS_LISTING_TIMEOUT_MS = 45_000;
+
 interface ListedProcess {
   readonly parent: number;
   readonly command: string;
@@ -364,7 +367,7 @@ export async function oneShotOptionOf(pid: number): Promise<string | null | unde
 }
 
 function listWindows(): Promise<string> {
-  return askProcessTable('Table()', ASK_TIMEOUT_MS);
+  return askProcessTable('Table()', WINDOWS_LISTING_TIMEOUT_MS);
 }
 
 async function askPosix(): Promise<string> {

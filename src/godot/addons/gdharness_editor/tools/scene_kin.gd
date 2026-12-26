@@ -4,6 +4,9 @@ extends RefCounted
 const GdhFileReads = preload("../file_reads.gd")
 const GdhFileWalk = preload("../file_walk.gd")
 const GdhPaths = preload("scene_paths.gd")
+const GdhScriptClasses = preload("../script_classes.gd")
+const GdhDiskPaths = preload("../disk_paths.gd")
+const GdhEditorFiles = preload("../editor_files.gd")
 const GdhSceneFile = preload("../scene_file.gd")
 const GdhSceneUids = preload("../scene_uids.gd")
 
@@ -41,11 +44,11 @@ static func inherited(
 		return taken(scene_path)
 	var script: Script = null
 	if not script_path.is_empty():
-		var found: Variant = GdhSceneFile.script_at(script_path)
+		var found: Variant = GdhScriptClasses.script_at(script_path)
 		if found is String:
 			return { "ok": false, "error": found }
 		script = found
-		var uncompiled: String = GdhSceneFile.uncompiled(script, script_path)
+		var uncompiled: String = GdhScriptClasses.uncompiled(script, script_path)
 		if not uncompiled.is_empty():
 			return { "ok": false, "error": uncompiled }
 	return inherit(scene_path, base_path, str(args.get("rootNodeName", "")), script)
@@ -76,7 +79,7 @@ static func inherit(
 					% [script.resource_path, extended, root_type, base_path]
 				),
 			}
-	var folder: String = GdhSceneFile.make_folder_for(scene_path)
+	var folder: String = GdhDiskPaths.make_folder_for(scene_path)
 	if not folder.is_empty():
 		return { "ok": false, "error": folder }
 
@@ -121,7 +124,7 @@ static func inherit(
 				% [scene_path, base_path]
 			),
 		}
-	GdhSceneFile.refresh(scene_path)
+	GdhEditorFiles.refresh(scene_path)
 	var answer: Dictionary = {
 		"ok": true,
 		"scenePath": scene_path,
@@ -189,7 +192,7 @@ static func _follow_scene(scene_path: String, run: GdhFollow) -> void:
 		var moved_to: String = "" if run.new_path.is_empty() else _under(at, run.new_path)
 		moves[_under(at, run.old_path)] = moved_to
 	var text: String = run.scenes.texts[scene_path]
-	var unsaved: String = GdhSceneFile.unsaved_in_editor(scene_path)
+	var unsaved: String = GdhEditorFiles.unsaved_in_editor(scene_path)
 	var vanished: Array[Dictionary] = []
 	var rewritten: String = text
 	if not run.new_path.is_empty():
@@ -211,14 +214,14 @@ static func _store_scene(
 	if not unsaved.is_empty():
 		run.not_followed.append({ "scenePath": scene_path, "reason": unsaved })
 		return false
-	var file: FileAccess = FileAccess.open(GdhSceneFile.written_at(scene_path), FileAccess.WRITE)
+	var file: FileAccess = FileAccess.open(GdhDiskPaths.written_at(scene_path), FileAccess.WRITE)
 	if file == null or not file.store_string(rewritten):
 		run.not_followed.append(
 			{ "scenePath": scene_path, "reason": error_string(FileAccess.get_open_error()) }
 		)
 		return false
 	file.close()
-	GdhSceneFile.refresh(scene_path)
+	GdhEditorFiles.refresh(scene_path)
 	run.followed.append(scene_path)
 	return true
 
@@ -316,12 +319,12 @@ static func enclose(asked: String, at: String, links_out: PackedStringArray) -> 
 				var _marked: bool = marks.append(mark)
 		if marks.is_empty():
 			continue
-		var unsaved: String = GdhSceneFile.unsaved_in_editor(scene_path)
+		var unsaved: String = GdhEditorFiles.unsaved_in_editor(scene_path)
 		if not unsaved.is_empty():
 			not_followed.append({ "scenePath": scene_path, "reason": unsaved })
 			continue
 		var file: FileAccess = FileAccess.open(
-			GdhSceneFile.written_at(scene_path), FileAccess.WRITE
+			GdhDiskPaths.written_at(scene_path), FileAccess.WRITE
 		)
 		if (file == null
 				or not file.store_string(text.rstrip("\n") + "\n\n" + "\n".join(marks) + "\n")):
@@ -330,7 +333,7 @@ static func enclose(asked: String, at: String, links_out: PackedStringArray) -> 
 			)
 			continue
 		file.close()
-		GdhSceneFile.refresh(scene_path)
+		GdhEditorFiles.refresh(scene_path)
 		followed.append(scene_path)
 	not_followed.append_array(_links_left(links_out))
 	var answer: Dictionary = {}
@@ -571,12 +574,12 @@ class GdhScenes:
 
 
 	func _init(links_out: PackedStringArray) -> void:
-		_project = GdhSceneFile.disk_project()
+		_project = GdhDiskPaths.disk_project()
 		_folders["res://"] = _project
 		if not _project.is_empty():
 			_disk = DirAccess.open(_project.get_slice("/", 0) + "/")
 		for path: String in GdhFileWalk.new().find_files("res://", ".tscn", true):
-			if GdhSceneFile.behind_a_link_out(path, links_out):
+			if GdhDiskPaths.behind_a_link_out(path, links_out):
 				continue
 			var file: String = _file(path)
 			var held: String = str(_spelt.get(file, ""))
@@ -611,14 +614,14 @@ class GdhScenes:
 	func _stored(path: String) -> String:
 		if not _kept.has(path):
 			asked += 1
-			_kept[path] = GdhSceneFile.stored_as(path)
+			_kept[path] = GdhDiskPaths.stored_as(path)
 		return _kept[path]
 
 
 	func _file(path: String) -> String:
 		if _disk == null:
 			return ""
-		return GdhSceneFile.disk_entry(_disk, _folder(path.get_base_dir()), path.get_file())
+		return GdhDiskPaths.disk_entry(_disk, _folder(path.get_base_dir()), path.get_file())
 
 
 	func _folder(folder: String) -> String:
@@ -626,7 +629,7 @@ class GdhScenes:
 			return _folders[folder]
 		var parent: String = folder.get_base_dir()
 		var found: String = (
-			"" if parent == folder else GdhSceneFile.disk_entry(
+			"" if parent == folder else GdhDiskPaths.disk_entry(
 				_disk,
 				_folder(parent),
 				folder.get_file(),

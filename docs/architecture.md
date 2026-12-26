@@ -148,9 +148,33 @@ gdharness
 |   |-- setup.ts          the addons, the editor plugins, the autoload
 |   |-- prompt.ts         the questions, and the silence when nobody can answer
 |   `-- suite-run.ts      test: a game's suites over engines, judged line by line
+|       |-- suite-options.ts     its command line
+|       |-- suite-selection.ts   the suites and cases that line names
+|       |-- suite-deal.ts        how they are dealt to engines and said
+|       |-- suite-shares.ts      handing engines a share at a time
+|       |-- suite-engine.ts      one engine started, fed and judged
+|       |-- suite-launch.ts      how an engine is launched, and its logs
+|       |-- suite-import.ts      the import before a run
+|       |-- suite-compile.ts     compiling every script together
+|       |-- suite-passes.ts      what passed, kept for --changed-only
+|       |-- suite-report.ts      what a run prints and writes as its result
 |       |-- suite-plan.ts        which suites, their cost, which engine runs what
-|       |-- suite-judge.ts       an engine's output read case by case
+|       |-- run-read.ts          an engine's output read line by line
+|       |-- run-printed.ts       what was read: suites, cases and errors
+|       |-- suite-judge.ts       an engine's run judged case by case
+|       |-- suite-halfway.ts     what a cut run finished, and may be kept
+|       |-- suite-rows.ts        the rows of one case dealt over engines
+|       |-- declared-errors.ts   declared errors matched to those printed
+|       |-- engine-end.ts        how an engine ended: exit codes and crashes
+|       |-- suite-cuts.ts        what each suite printed, counted as it grows
 |       |-- suite-inputs.ts      what a suite's engine loaded, for --changed-only
+|       |-- suite-reached.ts     the record a suite's engine wrote of what it loaded
+|       |-- suite-input-names.ts an input as a path, a folder or every file
+|       |-- suite-walk.ts        a project's files walked and digested
+|       |-- suite-script-reads.ts what one script preloads, loads and reads
+|       |-- suite-held-paths.ts  the paths a script's argument can hold
+|       |-- suite-script-names.ts what a name in a script stands for
+|       |-- suite-gd-text.ts     GDScript text: arguments, bodies, constants
 |       |-- file-digests.ts      digests of unchanged files, kept between runs
 |       |-- suite-kept.ts        the shares of a suite that passed
 |       |-- engine-slots.ts      the slots every tool starting an engine shares
@@ -1291,7 +1315,7 @@ the libraries and the tree root are the ones the file stores, and no script of t
 ## Headless writes
 
 The scene and resource writes work the other way round. With no editor, `editor_tools.gd` runs the
-editor addon's own `scene_tools.gd`, `animation_tools.gd`, `animation_states.gd` or
+editor addon's own `scene_*.gd` tools, `animation_tools.gd`, `animation_states.gd` or
 `resource_tools.gd` in a headless engine. They are preloaded from beside the operations in the
 package. So a write passes the checks the editor's does and answers in its shape, with `writtenBy`
 (or `readBy`) added.
@@ -1299,7 +1323,7 @@ package. So a write passes the checks the editor's does and answers in its shape
 ### Undoing what scripts did
 
 A write cannot avoid instancing the scene the way a read does. Outside the editor, instancing runs
-every script. The editor gives a script that is not a tool a placeholder. So `scene_file.gd` and
+every script. The editor gives a script that is not a tool a placeholder. So `scene_settling.gd` and
 `headless_check.gd` put back what such scripts did.
 
 On opening, each node with such a script is compared with what the file stores for it. A difference
@@ -1655,7 +1679,8 @@ would stop compiling, and every headless operation would fail at once. So the sh
 written to survive every warning this engine has at error level. Nothing untyped goes to a typed
 parameter, and nothing returned is dropped.
 
-`test/engine-gdscript.ts` asks the engine for its own list of warnings rather than keeping one. It
+The engine suite, `test/engine-gdscript.ts`, asks the engine for its own list of warnings rather
+than keeping one. It
 turns all of them up and empties `directory_rules`, so the addons are held to it too. It then runs
 an operation from outside the project, the way the server does.
 

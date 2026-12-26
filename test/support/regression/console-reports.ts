@@ -1,7 +1,8 @@
 import { CONTROL_SEQUENCE, caseLineOf } from '../../../src/game-log.js';
 import type { TestReport } from '../../../src/junit.js';
 import { parseJUnit } from '../../../src/junit.js';
-import { readRun as readRunOf, secondsOf } from '../../../src/suite-judge.js';
+import { secondsOf } from '../../../src/run-printed.js';
+import { readRun as readRunOf } from '../../../src/run-read.js';
 
 interface ConsoleSuite {
   readonly path: string;

@@ -186,7 +186,7 @@ jobs:
     with:
       # renovate: datasource=github-runners depName=ubuntu
       runner: ubuntu-24.04
-      # Ten on every platform: by the weights in test/support/shards.ts ten parts carry about 904 of
+      # Ten on Linux and Windows: by the weights in test/support/shards.ts ten parts carry about 904 of
       # the 1200 seconds a part's run is given, inside the four fifths the balance check allows.
       regression-parts: '["1/10", "2/10", "3/10", "4/10", "5/10", "6/10", "7/10", "8/10", "9/10", "10/10"]'
 
@@ -227,7 +227,9 @@ jobs:
     with:
       # renovate: datasource=github-runners depName=macos
       runner: macos-26
-      regression-parts: '["1/10", "2/10", "3/10", "4/10", "5/10", "6/10", "7/10", "8/10", "9/10", "10/10"]'
+      # Five macOS jobs run at once for the account, so eight parts and the two fixture jobs are two
+      # waves. The weights are the slowest platform's: here a part takes about 13 of its 20 minutes.
+      regression-parts: '["1/8", "2/8", "3/8", "4/8", "5/8", "6/8", "7/8", "8/8"]'
 
   # One check per platform, named by platform rather than by runner image, because the name is
   # what the branch ruleset requires, and an image bump must not rename a required check out from

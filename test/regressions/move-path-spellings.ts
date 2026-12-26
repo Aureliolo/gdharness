@@ -12,17 +12,14 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { scriptsOf } from '../../src/class-graph.js';
 import { planFileMove } from '../../src/file-move.js';
+import { joinedByTheDisk, reachedAt } from '../../src/path-joins.js';
+import { literalTargets } from '../../src/path-literals.js';
+import { planMove } from '../../src/path-moves.js';
 import type { ProjectText } from '../../src/project-scan.js';
-import {
-  applyRewrites,
-  joinedByTheDisk,
-  literalTargets,
-  planMove,
-  reachedAt,
-  scriptsOf,
-} from '../../src/rename.js';
 import { renameSymbol } from '../../src/rename-symbol.js';
+import { applyRewrites } from '../../src/rewrites.js';
 import { spawnSyncHidden } from '../../src/spawn.js';
 import { asArray, get, text } from '../support/json.js';
 import { MOVE_FIXTURE, movedIn, moveProject } from '../support/regression/move-projects.js';

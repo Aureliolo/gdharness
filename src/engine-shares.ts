@@ -1,7 +1,7 @@
 import { closeSync, fstatSync, openSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { EngineEnd } from './engine-end.js';
 import { bytesAt } from './log-read.js';
-import type { EngineEnd } from './suite-judge.js';
 
 export const SHARES_IN = '--shares-in';
 

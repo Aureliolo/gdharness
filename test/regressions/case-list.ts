@@ -6,6 +6,8 @@ import { REGRESSION_SECONDS, regressionPart, UNMEASURED_SECONDS } from '../suppo
 
 const CI_PARTS = 10;
 
+const MACOS_CI_PARTS = 8;
+
 const CI_BUDGET_SECONDS = 1200;
 
 export async function testRegressionPartsCoverEveryTestOnceAndBalance(): Promise<void> {
@@ -18,7 +20,7 @@ export async function testRegressionPartsCoverEveryTestOnceAndBalance(): Promise
     Array.from({ length: parts }, (_unused, at) =>
       regressionPart(names, at + 1, parts).reduce((total, name) => total + weight(name), 0),
     );
-  for (const parts of [1, 2, 3, 4, 5, CI_PARTS]) {
+  for (const parts of [1, 2, 3, 4, 5, MACOS_CI_PARTS, CI_PARTS]) {
     const split = Array.from({ length: parts }, (_unused, at) => regressionPart(names, at + 1, parts));
     const covered = split.flat();
     assert.equal(covered.length, names.length, `${parts} parts hold each regression once`);

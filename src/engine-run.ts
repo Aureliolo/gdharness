@@ -14,6 +14,7 @@ import {
   helperPid,
   spawnOnDesktop,
 } from './desktop.js';
+import { windowsStatusOf } from './engine-end.js';
 import { inASlot, onTheSlot } from './engine-slots.js';
 import { countedBy, nowSeconds, type Sample, Spent, sampled, watching } from './engine-spent.js';
 import { errorMessage } from './errors.js';
@@ -28,7 +29,6 @@ import {
   START_RETRY_MS,
   START_WINDOW_MS,
 } from './start-race.js';
-import { windowsStatusOf } from './suite-judge.js';
 import { holdChildExit } from './whole-exit.js';
 
 export interface EngineRun {

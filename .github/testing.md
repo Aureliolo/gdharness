@@ -42,6 +42,11 @@ share in `test/support/regression/`. `test/regressions.ts` is the runner. It run
 case that is not exported never runs, and `testEveryFixtureIsCalled` fails on it. Name a helper
 anything but `test…`.
 
+## The engine suite
+
+`test/engine-gdscript.ts` is the runner. Its cases sit in `test/engine/`, one file for each area,
+with what they share in `test/support/engine/`. A case runs once it is in the runner's `CASES` table.
+
 ## What CI runs where
 
 - The engine legs run the newest pinned Godot on every platform, and the oldest on Windows.

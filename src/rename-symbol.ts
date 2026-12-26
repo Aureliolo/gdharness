@@ -1,35 +1,18 @@
 import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
+import { ClassGraph, type ClassId, declaredIn, fileOf, type Script, scriptsOf } from './class-graph.js';
 import { type DeclarationKind, isIdentifier, type Position } from './gdscript-source.js';
 import { LSPTimeout } from './lsp_client.js';
+import { entryAt, joinedByTheDisk, reachedAt } from './path-joins.js';
+import { literalTargets } from './path-literals.js';
+import { planMove } from './path-moves.js';
 import { relativeWithin } from './paths.js';
 import { ignoredTexts, linksOut, type ProjectText, type Reach, scanProject } from './project-scan.js';
-import {
-  ClassGraph,
-  type ClassId,
-  declaredIn,
-  type Edit,
-  type EditKind,
-  entryAt,
-  fileOf,
-  joinedByTheDisk,
-  literalTargets,
-  type Mention,
-  mentionIgnored,
-  NOT_INHERITED,
-  type Plan,
-  planClassRename,
-  planMemberRename,
-  planMove,
-  RESOLVED_ELSEWHERE,
-  type Resolved,
-  type Rewrite,
-  reachedAt,
-  rewritesOf,
-  type Script,
-  scriptsOf,
-} from './rename.js';
+import { planClassRename } from './rename-class.js';
+import { NOT_INHERITED, planMemberRename, RESOLVED_ELSEWHERE, type Resolved } from './rename-member.js';
+import { type Edit, type EditKind, type Mention, mentionIgnored, type Plan } from './rename-plan.js';
 import { parseProjectGodot } from './resources.js';
+import { type Rewrite, rewritesOf } from './rewrites.js';
 
 interface RenameRequest {
   readonly projectPath: string;

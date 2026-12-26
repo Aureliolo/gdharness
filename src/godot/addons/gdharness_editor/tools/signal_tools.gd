@@ -2,6 +2,8 @@
 extends Node
 
 const GdhRead = preload("../reading.gd")
+const GdhDiskPaths = preload("../disk_paths.gd")
+const GdhEditorFiles = preload("../editor_files.gd")
 const GdhSceneFile = preload("../scene_file.gd")
 const GdhSerialisation = preload("../serialisation.gd")
 const FAILS: String = ", so every emission fails to call it."
@@ -26,7 +28,7 @@ var _values: GdhSerialisation = GdhSerialisation.new()
 
 
 func connect_signal(args: Dictionary) -> Dictionary:
-	var scene_path: String = GdhSceneFile.res_path(str(args.get("scenePath", "")))
+	var scene_path: String = GdhDiskPaths.res_path(str(args.get("scenePath", "")))
 	var source_node_path: String = str(args.get("sourceNodePath", ""))
 	var signal_name: String = str(args.get("signalName", ""))
 	var target_node_path: String = str(args.get("targetNodePath", ""))
@@ -78,7 +80,7 @@ func connect_signal(args: Dictionary) -> Dictionary:
 
 	var from: String = scene.path_of(source)
 	var to: String = scene.path_of(target)
-	var _replaced: Dictionary = scene.drop_unmade(from, signal_name, to, method_name)
+	var _replaced: Dictionary = scene.unmade.drop(from, signal_name, to, method_name)
 	var saved: Dictionary = {}
 	var written: Dictionary = scene.write(
 		func(loaded: Node) -> String:
@@ -475,7 +477,7 @@ static func _count(arguments: int) -> String:
 
 
 func disconnect_signal(args: Dictionary) -> Dictionary:
-	var scene_path: String = GdhSceneFile.res_path(str(args.get("scenePath", "")))
+	var scene_path: String = GdhDiskPaths.res_path(str(args.get("scenePath", "")))
 	var source_node_path: String = str(args.get("sourceNodePath", ""))
 	var signal_name: String = str(args.get("signalName", ""))
 	var target_node_path: String = str(args.get("targetNodePath", ""))
@@ -503,7 +505,7 @@ func disconnect_signal(args: Dictionary) -> Dictionary:
 	var from: String = scene.path_of(source)
 	var to: String = scene.path_of(target)
 	var held: Dictionary = _saved(scene.root, from, signal_name, to, method_name)
-	var unmade: Dictionary = scene.drop_unmade(from, signal_name, to, method_name)
+	var unmade: Dictionary = scene.unmade.drop(from, signal_name, to, method_name)
 	if held.is_empty() and not unmade.is_empty():
 		held = { "flags": unmade["flags"], "binds": unmade["binds"], "unbinds": unmade["unbinds"] }
 	elif held.is_empty():
@@ -562,7 +564,7 @@ func disconnect_signal(args: Dictionary) -> Dictionary:
 
 
 func list_connections(args: Dictionary) -> Dictionary:
-	var scene_path: String = GdhSceneFile.res_path(str(args.get("scenePath", "")))
+	var scene_path: String = GdhDiskPaths.res_path(str(args.get("scenePath", "")))
 	var filter_path: String = str(args.get("nodePath", ""))
 
 	var scene: GdhSceneFile = GdhSceneFile.new()
@@ -626,8 +628,8 @@ func list_connections(args: Dictionary) -> Dictionary:
 
 	scene.close()
 	var answer: Dictionary = { "ok": true, "connections": connections }
-	if GdhSceneFile.editor_serves():
-		answer["unsavedInEditor"] = GdhSceneFile.unsaved(scene_path)
+	if GdhEditorFiles.editor_serves():
+		answer["unsavedInEditor"] = GdhEditorFiles.unsaved(scene_path)
 	return answer
 
 

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import type { Expected } from '../src/declared-errors.js';
 import {
   failedCases,
   failedWithin,
@@ -19,7 +20,9 @@ import {
   testProgressMessage,
   whyNoReport,
 } from '../src/junit.js';
-import { casesRan, type Expected, judgeEngine, readRun } from '../src/suite-judge.js';
+import { casesRan } from '../src/run-printed.js';
+import { readRun } from '../src/run-read.js';
+import { judgeEngine } from '../src/suite-judge.js';
 
 const NOTHING_THERE = [
   'Godot Engine v4.7.2.stable.official - https://godotengine.org',

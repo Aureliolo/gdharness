@@ -1,6 +1,8 @@
 @tool
 extends RefCounted
 
+const GdhEditorFiles = preload("editor_files.gd")
+const GdhMissingResources = preload("missing_resources.gd")
 const GdhSceneFile = preload("scene_file.gd")
 const SETTLING_FRAMES: int = 3
 const OPEN_ATTEMPTS: int = 3
@@ -39,9 +41,9 @@ static func settled() -> void:
 		await tree.process_frame
 	var filesystem: EditorFileSystem = EditorInterface.get_resource_filesystem()
 	while (
-		GdhSceneFile.scan_unfinished(filesystem)
+		GdhEditorFiles.scan_unfinished(filesystem)
 		or filesystem.is_importing()
-		or GdhSceneFile.in_a_task()
+		or GdhEditorFiles.in_a_task()
 	):
 		await tree.process_frame
 
@@ -81,7 +83,7 @@ static func loads(scene_path: String, for_writing: bool) -> Dictionary:
 		var as_text: String = (
 			FileAccess.get_file_as_string(scene_path) if scene_path.ends_with(".tscn") else ""
 		)
-		var gone: String = GdhSceneFile.missing_said(scene_path, as_text, false)
+		var gone: String = GdhMissingResources.missing_said(scene_path, as_text, false)
 		if not gone.is_empty():
 			return { "ok": false, "error": gone }
 	var scene: GdhSceneFile = GdhSceneFile.new()

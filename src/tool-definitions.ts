@@ -114,7 +114,7 @@ export const THE_GAME_PICKED_IN_SHORT =
 
 const PROJECT_PATH: JsonSchema = {
   type: 'string',
-  description: 'Absolute project path.',
+  description: 'Absolute path.',
 };
 const RUNNING_PROJECT_PATH: JsonSchema = {
   type: 'string',
@@ -126,7 +126,7 @@ const RUNNING_PID: JsonSchema = {
 };
 const SCENE_PATH: JsonSchema = {
   type: 'string',
-  description: 'Scene file, such as "scenes/main.tscn".',
+  description: 'Such as "scenes/main.tscn".',
 };
 export const WITHOUT_AN_EDITOR =
   'Goes through the editor when one serves the project, and otherwise through a headless engine. writtenBy (readBy for a read) says which.';
@@ -137,9 +137,9 @@ const IMPORTED_FIRST =
   "importedFirst names the files imported before the run because their import was behind, and uidsWrittenFirst the scripts given a .uid. importTookMs is outside the run's time limit.";
 const SCRIPT_PATH: JsonSchema = {
   type: 'string',
-  description: 'Script file inside the project, such as "scripts/player.gd".',
+  description: 'In the project, such as "scripts/player.gd".',
 };
-const RESOURCE_FILE = 'File inside the project, such as "sprites/hero.png" or "materials/steel.tres".';
+const RESOURCE_FILE = 'In the project, such as "sprites/hero.png".';
 const PATHS_LEFT =
   'A relative path stays as written in text, tooltip_text, placeholder_text, resource_name, node names, groups, ; comment lines and .import files. A GDScript comment stays whole.';
 export const EXPORT_PLATFORMS: readonly string[] = [
@@ -153,12 +153,12 @@ export const EXPORT_PLATFORMS: readonly string[] = [
 const RESOURCE_PATH: JsonSchema = { type: 'string', description: RESOURCE_FILE };
 const NODE_PATH: JsonSchema = {
   type: 'string',
-  description: 'Node path from the scene root, such as "Player/Sprite2D". "." is the root.',
+  description: 'From the scene root, such as "Player/Sprite2D". "." is the root.',
 };
 const PROPERTIES: JsonSchema = {
   type: 'object',
   description:
-    'Properties to set, keyed by Godot name. Vectors are {"x": 1, "y": 2} or, as a read answers, {"_type": "Vector2", "x": 1, "y": 2}. A colour may be "#ff8000", an enum takes its name, "position:x" sets one component. A node property takes a path such as "../Player", a Resource property a res:// path or {"_type": "CircleShape2D", "radius": 8}. A map keyed by anything but text is {"_type": "Dictionary", "entries": [[key, value]]}. A whole number of 2^53 or more is {"_type": "int", "value": "9007199254740993"}. A "metadata/" key adds metadata, and null takes it off. A slash path such as "sources/0/0:0/0/probability" writes inside a built-in resource.',
+    'Keyed by Godot name. Vectors are {"x": 1, "y": 2} or {"_type": "Vector2", "x": 1, "y": 2}. A colour may be "#ff8000", an enum takes its name, "position:x" sets one component. A node property takes "../Player", a Resource a res:// path or {"_type": "CircleShape2D", "radius": 8}. A non-text-keyed map is {"_type": "Dictionary", "entries": [[key, value]]}. A whole number of 2^53 or more is {"_type": "int", "value": "9007199254740993"}. A "metadata/" key adds metadata, and null takes it off. A path such as "sources/0/0:0/0/probability" writes inside a built-in resource.',
   additionalProperties: true,
 };
 const XY: JsonSchema = {
@@ -170,7 +170,7 @@ const XY: JsonSchema = {
 
 const ANIMATION_TRACK: JsonSchema = {
   type: 'object',
-  description: 'add_track: the track to add. remove_track: the track to take out, as read answers it.',
+  description: 'add_track: the track to add. remove_track: the one to remove, as read answers it.',
   properties: {
     type: {
       type: 'string',
@@ -190,9 +190,9 @@ const ANIMATION_TRACK: JsonSchema = {
     nodePath: {
       type: 'string',
       description:
-        'Target node, relative to the AnimationPlayer\'s root_node. A property track also takes "Sprite2D:position" in place of property.',
+        'Relative to the player\'s root_node. A property track also takes "Sprite2D:position" instead of property.',
     },
-    property: { type: 'string', description: 'Property tracks: the property to animate.' },
+    property: { type: 'string', description: 'Property tracks only.' },
     update: {
       type: 'string',
       enum: ['continuous', 'discrete', 'capture'],
@@ -211,18 +211,18 @@ const ANIMATION_TRACK: JsonSchema = {
     method: {
       type: 'string',
       description:
-        'Method tracks: the method to call. A missing method or args that do not fit are written too, with methodFound or argumentsFit false. remove_track: only the keys calling it.',
+        'Method tracks. A missing method or args that do not fit are written too, with methodFound or argumentsFit false. remove_track: only keys calling it.',
     },
     keyframes: {
       type: 'array',
-      description: 'add_track: the keys, each at its own time.',
+      description: 'add_track: keys at distinct times.',
       items: {
         type: 'object',
         properties: {
           time: { type: 'number', description: 'Seconds.' },
-          value: { description: 'Property tracks: the value.' },
+          value: { description: 'Property tracks.' },
           transition: { type: 'number', description: 'Property tracks: easing to the next key. Default 1.' },
-          args: { type: 'array', description: 'Method tracks: the arguments.' },
+          args: { type: 'array', description: 'Method tracks.' },
         },
         required: ['time'],
         additionalProperties: false,
@@ -235,7 +235,7 @@ const ANIMATION_TRACK: JsonSchema = {
 
 const SCRIPT_MODIFICATIONS: JsonSchema = {
   type: 'array',
-  description: 'Additions to make, in order.',
+  description: 'Applied in order.',
   items: {
     type: 'object',
     properties: {
@@ -247,38 +247,38 @@ const SCRIPT_MODIFICATIONS: JsonSchema = {
       values: {
         type: 'array',
         items: { type: 'string' },
-        description: 'Enums: the members, each a name or "FLEE = 5".',
+        description: 'Enum members: a name or "FLEE = 5".',
       },
-      params: { type: 'string', description: 'Functions and signals: the parameters, "delta: float".' },
+      params: { type: 'string', description: 'Functions and signals: "delta: float".' },
       returnType: { type: 'string' },
       body: {
         type: 'string',
-        description: 'Functions: the lines separated by \\n.',
+        description: 'Function lines, separated by \\n.',
       },
-      varType: { type: 'string', description: 'Variables and constants: the type annotation.' },
+      varType: { type: 'string', description: 'Variable or constant type.' },
       defaultValue: {
         type: 'string',
-        description: 'Variables and constants: the value as GDScript writes it. A constant needs one.',
+        description: 'Variable or constant value, as GDScript. A constant needs one.',
       },
       isExport: {
         type: 'boolean',
-        description: 'Variables: add @export. Default true with exportHint or exportGroup.',
+        description: 'Add @export. Default true with exportHint or exportGroup.',
       },
       exportHint: {
         type: 'string',
-        description: 'Variables: "range(0, 100)" for @export_range(0, 100).',
+        description: '"range(0, 100)" for @export_range(0, 100).',
       },
       exportGroup: {
         type: 'string',
         description:
-          'Variables: the inspector group, such as "Stats/Loot", or "" for none. Without it, an export joins the group open below the last variable.',
+          'Inspector group, such as "Stats/Loot", or "" for none. Without it, an export joins the group open below the last variable.',
       },
       isOnready: { type: 'boolean' },
       isStatic: { type: 'boolean' },
       position: {
         type: 'string',
         enum: ['end', 'after_ready', 'after_init'],
-        description: 'Functions: where to insert. Default end.',
+        description: 'Where a function goes. Default end.',
       },
     },
     required: ['type', 'name'],
@@ -288,27 +288,25 @@ const SCRIPT_MODIFICATIONS: JsonSchema = {
 
 const INPUT_EVENTS: JsonSchema = {
   type: 'array',
-  description: 'The events that trigger the action, each bound to every device.',
+  description: 'Each event is bound to every device.',
   items: {
     type: 'object',
     properties: {
       type: { type: 'string', enum: ['key', 'mouse_button', 'joypad_button', 'joypad_motion'] },
-      keycode: { type: 'string', description: 'Keys: the key name, such as "Space" or "W".' },
+      keycode: { type: 'string', description: 'Keys: such as "Space" or "W".' },
       button: {
         type: 'number',
-        description:
-          'Mouse and joypad buttons. Mouse: 1 left, 2 right, 3 middle, 4 to 7 the wheel, 8 and 9 the side buttons. Joypad: the button index, 0 being A.',
+        description: 'Mouse: 1 left, 2 right, 3 middle, 4 to 7 wheel, 8 and 9 side. Joypad: index, 0 is A.',
       },
       axis: {
         type: 'number',
-        description:
-          'Joypad axes: the index, 0 and 1 the left stick, 2 and 3 the right, 4 and 5 the triggers.',
+        description: 'Joypad axis: 0 and 1 left stick, 2 and 3 right, 4 and 5 triggers.',
       },
-      axisValue: { type: 'number', description: 'Joypad axes: -1 or 1.' },
+      axisValue: { type: 'number', description: 'Joypad axis: -1 or 1.' },
       ctrl: { type: 'boolean' },
       alt: { type: 'boolean' },
       shift: { type: 'boolean' },
-      physical: { type: 'boolean', description: 'Keys: bind by key position rather than what it types.' },
+      physical: { type: 'boolean', description: 'Keys: bind by position, not by what it types.' },
     },
     required: ['type'],
     additionalProperties: false,
@@ -317,13 +315,13 @@ const INPUT_EVENTS: JsonSchema = {
 
 const TILESET_SOURCES: JsonSchema = {
   type: 'array',
-  description: 'Atlas sources, one per texture. A resourcePath that already exists is refused.',
+  description: 'One per texture. A resourcePath that already exists is refused.',
   items: {
     type: 'object',
     properties: {
       texture: {
         type: 'string',
-        description: 'A texture file inside the project, such as "sprites/tiles.png".',
+        description: 'A texture file, such as "sprites/tiles.png".',
       },
       tileSize: XY,
       separation: XY,
@@ -336,13 +334,13 @@ const TILESET_SOURCES: JsonSchema = {
 
 const TILEMAP_CELLS: JsonSchema = {
   type: 'array',
-  description: 'Cells to place. A cell named twice takes its last entry.',
+  description: 'A cell named twice takes its last entry.',
   items: {
     type: 'object',
     properties: {
       coords: XY,
-      sourceId: { type: 'number', description: 'TileSet source id, or -1 to erase the cell.' },
-      atlasCoords: { ...XY, description: 'The tile in the source. Not needed to erase.' },
+      sourceId: { type: 'number', description: 'TileSet source, -1 erases.' },
+      atlasCoords: { ...XY, description: 'Tile in the source.' },
       alternativeTile: { type: 'number' },
     },
     required: ['coords', 'sourceId'],
@@ -352,7 +350,7 @@ const TILEMAP_CELLS: JsonSchema = {
 
 const COLOUR: JsonSchema = {
   type: ['object', 'string'],
-  description: 'r, g and b from 0 to 1 with a optional, or an html code such as "#ff8000".',
+  description: 'r, g, b (and optional a) from 0 to 1, or "#ff8000".',
   properties: { r: { type: 'number' }, g: { type: 'number' }, b: { type: 'number' }, a: { type: 'number' } },
   required: ['r', 'g', 'b'],
   additionalProperties: false,
@@ -363,7 +361,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     name: 'project_info',
     title: 'Project info',
     effect: 'read',
-    description: `Reads a project's name, main scene and Godot version, and counts its scenes, scripts and assets. Call it first in a project you do not know. include adds sections. Changes no project file. ${CLASSES_REBUILT}`,
+    description: `Reads a project's name, main scene, Godot version and file counts. Call it first in an unfamiliar project. ${CLASSES_REBUILT}`,
     answer:
       'Assets are images, fonts, sound, models, video and shaders, and other counts every remaining file. No count includes the .import and .uid files beside others, or the addons gdharness installed. Nor does one include a file in a folder holding a .gdignore or its own project.godot, or one behind a link out of the project. ' +
       "classes lists each class_name with its script, read from the files. Those an addon declares are counted per addon under inAddons, unless addonClasses names the addon. input_actions lists the project's actions with their events, and an engine ui_ action only when the project rebinds it, as engineAction. export_presets marks as runnable the one preset of its platform the editor's one-click deploy uses. " +
@@ -375,18 +373,18 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
         type: 'array',
         items: { type: 'string', enum: [...PROJECT_INFO_SECTIONS] },
         description:
-          'Extra sections. health and validation compile every script and report broken scripts, missing files, unknown input actions, broken connections and export problems.',
+          'Extra sections. health and validation compile every script and report broken scripts, files and connections, unknown input actions and export problems.',
       },
       addonClasses: {
         type: 'array',
         items: { type: 'string' },
-        description: 'For classes: addon folders under res://addons whose classes are listed, not counted.',
+        description: 'For classes: folders under res://addons to list rather than count.',
       },
-      preset: { type: 'string', description: 'For validation: the export preset to validate against.' },
+      preset: { type: 'string', description: 'The export preset for validation.' },
       detail: {
         type: 'string',
         enum: ['summary', 'full'],
-        description: 'full adds what to do about each validation finding. Needs validation in include.',
+        description: 'full adds a fix for each validation finding. Needs validation in include.',
       },
     },
     requires: ['projectPath'],
@@ -395,7 +393,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     name: 'project_settings',
     title: 'Project settings',
     description:
-      'Reads and changes project.godot and the audio bus layout. Use it instead of editing project.godot by hand. A write with an editor open on the project goes through the editor.',
+      'Reads and changes project.godot and the audio bus layout, through the editor when one is open. Use it, not hand edits.',
     answer: [
       "get answers exists, true for any setting the engine knows. at_default is true when the value is the engine's own default and so has no line in project.godot. default_value is that default, given when the value is not at it. overrides is the value each feature's override holds. Each setting under prefix carries at_default too, and default_value when it is not at it.",
       "get of a setting with no engine default, such as an input action the project added, has no at_default. An override answers override_of, its base setting. One project.godot does not set answers exists false with holds, the base setting's value. A setting an override file sets is answered with the project's value and overridden_in, the file and the value a run reads.",
@@ -410,36 +408,35 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       setting: {
         type: 'string',
         ops: ['get', 'set', 'unset'],
-        description: 'Setting path, such as "display/window/size/viewport_width".',
+        description: 'Such as "display/window/size/viewport_width".',
       },
       from: {
         type: 'string',
         enum: ['disk', 'editor'],
         ops: ['get'],
         description:
-          'Where to read. disk (default) reads project.godot. editor asks the open editor, unsaved changes included.',
+          'disk (default) reads project.godot, editor asks the open editor, unsaved changes included.',
       },
       prefix: {
         type: 'string',
         ops: ['get'],
-        description:
-          'Answer every setting whose name starts with this, such as "debug/gdscript/warnings/", instead of one.',
+        description: 'Every setting starting with this, such as "debug/gdscript/warnings/".',
       },
       value: {
         blank: true,
         ops: ['set'],
         description:
-          'The value, fitted to the registered type: an enum takes its name or number, vectors are {"x": 1, "y": 2}, a colour may be "#ff8000". Infinity is {"_type": "float", "value": "inf"}, and "" writes an empty string. An undeclared setting is written as given, so a packed array is tagged {"_type": "PackedStringArray", "value": ["res://a/"]}.',
+          'Fitted to the registered type: an enum name or number, vectors {"x": 1, "y": 2}, a colour "#ff8000". Infinity is {"_type": "float", "value": "inf"}, and "" writes an empty string. An undeclared setting is written as given, so tag a packed array {"_type": "PackedStringArray", "value": ["res://a/"]}.',
       },
       name: {
         type: 'string',
         ops: ['add_autoload', 'remove_autoload'],
-        description: "The autoload's name. add_autoload replaces one already registered.",
+        description: 'add_autoload replaces one of the same name.',
       },
       path: {
         type: 'string',
         ops: ['add_autoload'],
-        description: "The autoload's script or scene.",
+        description: 'A script or scene.',
       },
       enabled: {
         type: 'boolean',
@@ -450,7 +447,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       global: {
         type: 'boolean',
         ops: ['add_autoload'],
-        description: 'Make the name a global variable. Default true.',
+        description: 'A global variable. Default true.',
       },
       scenePath: { ...SCENE_PATH, ops: ['set_main_scene'] },
       actionName: {
@@ -464,7 +461,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
         ops: ['add_input_action'],
         minimum: 0,
         maximum: 1,
-        description: "Default: the rebound action's, or 0.5.",
+        description: "Default 0.5, or the rebound action's.",
       },
       pluginName: {
         type: 'string',
@@ -474,61 +471,61 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       busName: {
         type: 'string',
         ops: ['add_audio_bus', 'remove_audio_bus', 'rename_audio_bus'],
-        description: 'The bus, by name. add_audio_bus: the new one.',
+        description: 'Bus name. add_audio_bus: the new one.',
       },
       newBusName: {
         type: 'string',
         ops: ['rename_audio_bus'],
         description:
-          'The name the bus takes. Buses sending to it follow, and every scene and resource line giving a node the old bus is rewritten. A script naming it in a string is left as it is and listed under namedInScripts.',
+          'Sends follow, and every scene and resource line giving a node the old bus is rewritten. A script naming it in a string is left as it is and listed under namedInScripts.',
       },
       sendTo: {
         type: 'string',
         ops: ['set_audio_bus_send'],
-        description: 'The bus to send to, by name. It must come before this bus.',
+        description: 'A bus name, which must come before this bus.',
       },
       parentBusIndex: {
         type: 'number',
         ops: ['add_audio_bus'],
         description:
-          'Index of the bus the new bus sends to. Default 0, Master. The new bus goes right after it, so every later bus moves one along.',
+          'Index the new bus sends to. Default 0, Master. It goes right after, so every later bus moves one along.',
       },
       busIndex: {
         type: 'number',
         ops: ['set_audio_bus_effect', 'set_audio_bus_volume', 'set_audio_bus_send'],
-        description: 'The audio bus, by index.',
+        description: 'Bus index.',
       },
       effectIndex: {
         type: 'number',
         ops: ['set_audio_bus_effect'],
         description:
-          'Slot on the bus, where an effect of another class is replaced and one of the same class stays with its settings. One past the last adds one.',
+          'Bus slot: an effect of another class is replaced and one of the same class stays with its settings. One past the last adds.',
       },
       effectType: {
         type: 'string',
         ops: ['set_audio_bus_effect'],
-        description: 'Effect class, such as "AudioEffectReverb".',
+        description: 'Such as "AudioEffectReverb".',
       },
-      volumeDb: { type: 'number', ops: ['set_audio_bus_volume'], description: 'Volume in decibels.' },
-      mute: { type: 'boolean', ops: ['set_audio_bus_volume'], description: 'Mute the bus, or unmute it.' },
+      volumeDb: { type: 'number', ops: ['set_audio_bus_volume'], description: 'Decibels.' },
+      mute: { type: 'boolean', ops: ['set_audio_bus_volume'], description: 'false unmutes.' },
       solo: {
         type: 'boolean',
         ops: ['set_audio_bus_volume'],
-        description: 'Solo the bus. Buses not soloed are silent.',
+        description: 'Buses not soloed go silent.',
       },
       bypassEffects: {
         type: 'boolean',
         ops: ['set_audio_bus_volume'],
-        description: "Skip the bus's effects.",
+        description: 'Skip its effects.',
       },
     },
     requires: ['projectPath'],
     operations: {
-      get: { effect: 'read', summary: 'read one setting, or every setting under prefix', requires: [] },
+      get: { effect: 'read', summary: 'one setting, or all under prefix', requires: [] },
       set: { effect: 'destructive', summary: '', requires: ['setting', 'value'] },
       unset: {
         effect: 'destructive',
-        summary: 'take a setting out, so the engine default holds',
+        summary: 'back to the engine default',
         requires: ['setting'],
       },
       add_autoload: {
@@ -544,7 +541,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       },
       add_input_action: {
         effect: 'destructive',
-        summary: 'register an input action and its events, or rebind one that exists',
+        summary: 'add an input action, or rebind one',
         requires: ['actionName', 'events'],
       },
       remove_input_action: {
@@ -557,22 +554,22 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       add_audio_bus: { effect: 'additive', summary: '', requires: ['busName'] },
       remove_audio_bus: {
         effect: 'destructive',
-        summary: 'remove a bus, sending what sent to it on to where it sent',
+        summary: 'its senders go on to where it sent',
         requires: ['busName'],
       },
       set_audio_bus_effect: {
         effect: 'destructive',
-        summary: 'put an effect in a slot on a bus',
+        summary: 'put an effect in a bus slot',
         requires: ['busIndex', 'effectIndex', 'effectType'],
       },
       set_audio_bus_volume: {
         effect: 'destructive',
-        summary: "set a bus's volume, mute, solo or bypass",
+        summary: 'volume, mute, solo or bypass',
         requires: ['busIndex'],
       },
       rename_audio_bus: {
         effect: 'destructive',
-        summary: 'rename an audio bus, with the sends naming it',
+        summary: 'sends to it follow',
         requires: ['busName', 'newBusName'],
       },
       set_audio_bus_send: {
@@ -587,28 +584,27 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     title: 'Search the project',
     effect: 'read',
     description:
-      'Searches project files for text or a regular expression, one entry per matching line. It skips dot names, addons gdharness installed, and folders holding a .gdignore or their own project.godot.',
+      "Searches project files, one entry per matching line. Skips dot names, gdharness's addons and folders with a .gdignore or their own project.godot.",
     answer:
       'total_matches counts the matching lines, however often each holds the query. Past maxResults truncated is true, and the summary still counts the whole search. A line cut to the 400 characters around its first match carries shownFrom, the column they start at. Its lineLength is the length of the whole line. not_searched names each skipped folder or link the search passed. Among them are a link out of the project and one to a folder the search is inside. A path naming a skipped folder is searched as asked, and note says the whole-project search steps over it. When no file searched has one of fileTypes, note names the extensions there are.',
     parameters: {
       projectPath: PROJECT_PATH,
-      query: { type: 'string', description: 'The text or pattern to find.' },
+      query: { type: 'string', description: 'Text or pattern.' },
       path: {
         type: 'string',
-        description:
-          'A folder or file inside the project to search, such as "res://src". Default: the whole project.',
+        description: 'Folder or file, such as "res://src". Default the whole project.',
       },
       fileTypes: {
         type: 'array',
         items: { type: 'string' },
-        description: 'Extensions to search, such as ["gd", "tscn"]. Default: every text file.',
+        description: 'Such as ["gd", "tscn"]. Default every text file.',
       },
-      regex: { type: 'boolean', description: 'Read the query as a regular expression. Default false.' },
+      regex: { type: 'boolean', description: 'query is a regular expression. Default false.' },
       caseSensitive: { type: 'boolean', description: 'Default false.' },
       maxResults: {
         type: 'integer',
         minimum: 1,
-        description: 'How many matching lines to answer. Default 100.',
+        description: 'Default 100.',
       },
     },
     requires: ['projectPath', 'query'],
@@ -617,7 +613,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     name: 'project_dependencies',
     title: 'Project dependencies',
     effect: 'read',
-    description: `Lists what a resource depends on, or what depends on it. Use it before moving or deleting a file. Changes no project file. ${CLASSES_REBUILT}`,
+    description: `Lists what a resource depends on, or what depends on it. Use it before moving or deleting a file. ${CLASSES_REBUILT}`,
     answer: [
       "forward lists each file this one loads or names by its path. Its kind is ext_resource, extends, preload, load or include. It is path for a path only written in a string, which the file may never load. A reference closing a cycle is marked circular, with the cycle under circular_references. A script's dependencies include every script whose class_name it uses, marked by_class, and the script of every autoload it names, marked by_autoload.",
       "forward follows an ext_resource whose uid names another file than its path to that file, as the engine loads it, with the path under stale_path. One whose uid names no file is followed by its path, with the uid under unknown_uid. A load or preload of an unknown uid is listed under that uid as missing. A shader's #include is followed relative to the shader.",
@@ -632,24 +628,22 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       direction: {
         type: 'string',
         enum: ['forward', 'reverse'],
-        description:
-          'forward: what this resource loads, as a tree. reverse: every file that refers to it. Default forward.',
+        description: 'forward (default): what it loads, as a tree. reverse: every file referring to it.',
       },
       depth: {
         type: 'integer',
         minimum: 1,
-        description: 'forward: levels to follow. Default unlimited, which can be very large. Try 2 or 3.',
+        description: 'forward: levels. Default unlimited, which can be huge: try 2 or 3.',
       },
       includeBuiltin: {
         type: 'boolean',
-        description:
-          'forward: also list files whose path starts res://., such as those under .godot. Default false.',
+        description: 'forward: also list res://. files, such as under .godot. Default false.',
       },
       fileTypes: {
         type: 'array',
         items: { type: 'string' },
         description:
-          'reverse: extensions of the files to read, such as ["gd", "tscn"]. "godot" is project.godot. Default every kind that names a resource.',
+          'reverse: extensions to read, such as ["gd", "tscn"]. "godot" is project.godot. Default all that can name a resource.',
       },
     },
     requires: ['projectPath', 'resourcePath'],
@@ -658,7 +652,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     name: 'project_import',
     title: 'Asset imports',
     description:
-      'Imports assets, and reads or changes how one is imported. reimport and set_options import every file that is behind, not only resourcePath. An open editor scans the project first.',
+      'Imports assets and reads or changes import settings. reimport and set_options import every file that is behind, not only resourcePath. An open editor scans the project first.',
     answer: [
       "options answers remap, deps and params as the .import file holds them, so an enum option such as compress/mode is its number. Godot's documentation of the importer says what each number means.",
       'reimport is answered from a second status read. reimported lists what is current now, and notReimported what is not. Each has one entry per status and reason, with the paths sharing them. via says which of the two did the work. When nothing needed reimporting, the two lists are empty, a note says so, and there is no via.',
@@ -676,69 +670,68 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       includeUpToDate: {
         type: 'boolean',
         ops: ['status'],
-        description: 'List resources that are current as well. Default false.',
+        description: 'List current ones too. Default false.',
       },
       options: {
         type: 'object',
         ops: ['set_options'],
         description:
-          'Import options keyed as the .import file spells them, {"compress/mode": 1}. Number keys are digit strings, and opentype_features also takes a tag: {"opentype_features": {"liga": 0}}.',
+          'Keyed as in the .import file, {"compress/mode": 1}. Number keys are digit strings, and opentype_features also takes a tag: {"opentype_features": {"liga": 0}}.',
         additionalProperties: true,
       },
       importer: {
         type: 'string',
         ops: ['set_options'],
-        description:
-          "The importer to switch to, such as image. The file's options go back to its defaults first.",
+        description: 'Such as image. Options first go back to its defaults.',
       },
       reimport: {
         type: 'boolean',
         ops: ['set_options'],
-        description: 'Reimport afterwards. Default true.',
+        description: 'Default true.',
       },
       force: {
         type: 'boolean',
         ops: ['reimport'],
-        description: 'Reimport even what is current. Default false.',
+        description: 'Even what is current. Default false.',
       },
       timeoutMs: {
         type: 'integer',
         minimum: 1,
         ops: ['reimport', 'set_options'],
-        description: 'How long to wait for the editor to finish reimporting. Default 300000.',
+        description: 'Wait for the editor. Default 300000.',
       },
     },
     requires: ['projectPath'],
     operations: {
       status: {
         effect: 'read',
-        summary: 'which resources are outdated or failed, and why',
+        summary: 'what is outdated or failed, and why',
         requires: [],
       },
-      options: { effect: 'read', summary: 'the import options of one resource', requires: ['resourcePath'] },
+      options: { effect: 'read', summary: "one resource's import options", requires: ['resourcePath'] },
       set_options: {
         effect: 'destructive',
-        summary: 'change import options or the importer, then reimport',
+        summary: 'change options or importer, then reimport',
         requires: ['resourcePath'],
       },
       reimport: {
         effect: 'destructive',
-        summary: 'what status says is outdated or failed, or resourcePath',
+        summary: 'what status lists, or resourcePath',
         requires: [],
       },
       uid: {
         effect: 'read',
-        summary: 'the UID of one file, or null',
+        summary: "one file's UID, or null",
         requires: ['resourcePath'],
       },
       refresh_uids: {
         effect: 'additive',
-        summary: 'give every script and shader a .uid sidecar and fill the uid cache',
+        summary: "write every script and shader's .uid and fill the uid cache",
         requires: [],
       },
       refresh_classes: {
         effect: 'destructive',
-        summary: 'rewrite the class list from the class_name declarations on disk',
+        summary: 'rewrite the class list from class_name on disk',
         requires: [],
       },
     },
@@ -747,7 +740,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     name: 'project_export',
     title: 'Export',
     description:
-      "Exports the project as a playable build, and manages its export presets. A secret option is never answered. set_preset writes one to .godot/export_credentials.cfg, and remove_preset takes the preset's out of it. Removing the runnable preset makes the next of its platform runnable.",
+      "Exports builds and manages export presets. A secret option is never answered. set_preset writes one to .godot/export_credentials.cfg, and remove_preset takes the preset's out of it. Removing the runnable preset makes the next of its platform runnable.",
     answer:
       "add_preset writes the keys the editor's Project > Export writes for a new preset. It writes every option a new preset of its platform shows, at its default. It makes it the platform's runnable preset when the platform has none. set_preset answers under changed what each value held before and holds now, and under unchanged what already held the value given. saved is false when nothing changed, and nothing is written when any of it is refused. Option names are the exporter's own, as the Export dialog's Options tab shows them, such as binary_format/embed_pck. An enum takes the name the dialog shows or its number. Some options show only while another is on, such as codesign/identity behind codesign/enable. Such an option is taken when the preset has that one on or the same call turns it on. A secret option, such as a signing password, is written to .godot/export_credentials.cfg, where the editor keeps secrets out of the committed file. A file an option names that is not there is written and listed under missing_files, or for a secret under secretsNamingNoFile. " +
       "exportFilter's dependencies are what the engine counts as them. A file named only in a string, such as a scene path in an exported property, is left out of the export. So is a script reached only by its class_name, though project_dependencies lists both. " +
@@ -758,86 +751,82 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       preset: {
         type: 'string',
         ops: ['list', 'run', 'add_preset', 'set_preset', 'remove_preset'],
-        description:
-          "Preset name from export_presets.cfg. add_preset: the name of the new one. list: answers this preset's options too.",
+        description: 'Preset name. add_preset: the new one. list: also answers its options.',
       },
       platform: {
         type: 'string',
         ops: ['add_preset'],
         enum: [...EXPORT_PLATFORMS],
-        description: 'The platform the preset exports for.',
+        description: 'Platform.',
       },
       outputPath: {
         type: 'string',
         ops: ['run', 'add_preset', 'set_preset'],
         description:
-          'Inside the project. run: where the export is written, and a missing folder is created. add_preset, set_preset: the path the preset stores.',
+          'In the project. run: where to write, creating folders. add_preset, set_preset: the path the preset stores.',
       },
-      debug: { type: 'boolean', ops: ['run'], description: 'A debug export. Default false.' },
+      debug: { type: 'boolean', ops: ['run'], description: 'Default false.' },
       showWindow: {
         type: 'boolean',
         ops: ['run'],
-        description:
-          "Linux and macOS: let a preset that bakes shaders export with the editor's window showing.",
+        description: 'Linux and macOS: allow the editor window that baking shaders shows.',
       },
       pack: {
         type: 'boolean',
         ops: ['run'],
-        description:
-          'Export the resources alone, as a .pck or .zip by outputPath, with no templates. Not with debug.',
+        description: 'Resources only, a .pck or .zip by outputPath, with no templates. Not with debug.',
       },
       exportFilter: {
         type: 'string',
         ops: ['set_preset'],
         enum: ['all_resources', 'scenes', 'resources', 'exclude'],
         description:
-          'What the preset exports. All but all_resources use files. scenes and resources leave out a file named only in a string or by class_name.',
+          'All but all_resources use files. scenes and resources leave out a file named only in a string or by class_name.',
       },
       files: {
         type: 'array',
         items: { type: 'string' },
         ops: ['set_preset'],
-        description: 'The files the filter lists, as res:// paths.',
+        description: 'res:// paths for exportFilter.',
       },
       includeFilter: {
         type: 'string',
         ops: ['set_preset'],
-        description:
-          'Non-resource files to export too, as comma-separated patterns such as "*.json, data/*".',
+        description: 'Non-resource files to add, comma-separated, such as "*.json, data/*".',
       },
       excludeFilter: {
         type: 'string',
         ops: ['set_preset'],
-        description: 'Files to leave out, as comma-separated patterns such as "*.txt".',
+        description: 'Comma-separated, such as "*.txt".',
       },
       customFeatures: {
         type: 'string',
         ops: ['set_preset'],
-        description: 'Custom feature tags the export carries, comma-separated.',
+        description: 'Comma-separated feature tags.',
       },
       options: {
         type: 'object',
         ops: ['set_preset'],
         description:
-          'Platform options by name, such as {"binary_format/embed_pck": true}. An enum takes the name the dialog shows, or its number.',
+          'Platform options, such as {"binary_format/embed_pck": true}. An enum takes the name the dialog shows, or its number.',
       },
     },
     requires: ['projectPath'],
     operations: {
-      list: { effect: 'read', summary: 'the presets in export_presets.cfg', requires: [] },
+      list: { effect: 'read', summary: 'the presets', requires: [] },
       run: {
         effect: 'destructive',
-        summary: 'import what changed, then export with a preset',
+        summary: 'import what changed, then export',
         requires: ['preset', 'outputPath'],
       },
       add_preset: {
         effect: 'additive',
-        summary: 'add an export preset to export_presets.cfg',
+        summary: 'add to export_presets.cfg',
         requires: ['preset', 'platform'],
       },
       set_preset: {
         effect: 'destructive',
-        summary: "change a preset's path, filters and options",
+        summary: 'change path, filters and options',
         requires: ['preset'],
       },
       remove_preset: {
@@ -853,7 +842,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     effect: 'additive',
     changes: 'Writes under `.godot` and adds `.uid` files. Changes no script or scene.',
     description:
-      "Runs the project's gdUnit4 suites and answers with every case that did not pass. Needs gdUnit4 under addons/gdUnit4. It first updates .godot's class list and imports what is behind. The run's user:// is its own and is deleted after, but on macOS it is the player's. A suite needing a window shows one on Linux and macOS.",
+      "Runs gdUnit4 suites and answers every case that did not pass. Needs addons/gdUnit4. It first updates .godot's class list and imports what is behind. The run's user:// is its own and is deleted after, but on macOS it is the player's. A suite needing a window shows one on Linux and macOS.",
     answer: [
       'passed is the verdict to read. failed has one entry per case that did not pass, with its first report as message and detail. failures counts the cases that failed an assertion, and errors the cases that hit an error. A case that did both counts in both. suites lists only the suites with something to say, and suitesPassed counts the rest.',
       'A case in failed with more than one report has them all under reports, in the order the case met them. A case can fail several assertions and then stop on a runtime error, which makes its status error. Identical reports fold into one with times. At most twenty different ones are kept, and reportsLeftOut counts the rest. Past a million characters the largest cases keep only their first message (failedWithoutDetail).',
@@ -887,38 +876,37 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
         type: ['string', 'array'],
         items: { type: 'string' },
         description:
-          'A test directory or suite file, or a list of them. Default tests and test. "tests/suite.gd:test_name" runs one case.',
+          'Directory, suite file or a list. Default tests and test. "tests/suite.gd:test_name" runs one case.',
       },
       ignore: {
         type: 'array',
         items: { type: 'string' },
         description:
-          'Suites, cases or rows to leave out: "suite", "suite:test", or "suite:test:N" for row N, from 0. suite is the file name without .gd, so a bare test name leaves out nothing.',
+          'Leaves out "suite", "suite:test" or "suite:test:N" (row, from 0). suite is the file name without .gd, so a bare test name leaves out nothing.',
       },
       tests: {
         type: 'array',
         items: { type: 'string' },
-        description:
-          'Only these cases of the suites under path: "test_name", or "suite:test_name" as in ignore.',
+        description: 'Only these: "test_name" or "suite:test_name".',
       },
       engineArgs: {
         type: 'array',
         items: { type: 'string' },
-        description: 'Engine flags, as ["--verbose"].',
+        description: 'Such as ["--verbose"].',
       },
       failFast: {
         type: 'boolean',
-        description: 'Stop each suite at its first failing case. Default false.',
+        description: 'Stop a suite at its first failure. Default false.',
       },
       timeoutMs: {
         type: 'integer',
         minimum: 1,
         description:
-          "How long the run may last from its engine's start before it is killed, and the longest slot wait. Default 600000.",
+          'Kills the run this long after engine start. Also the longest slot wait. Default 600000.',
       },
       printed: {
         type: 'string',
-        description: 'Answer under printed the lines the run printed containing this, ignoring case.',
+        description: 'Return, under printed, output lines containing this, ignoring case.',
       },
     },
     requires: ['projectPath'],
@@ -927,7 +915,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
   {
     name: 'scene_create',
     title: 'Create or save a scene',
-    description: `Creates a scene file, or saves one, in place or as a copy. To add nodes to it, scene_node. create makes any missing folder of the path. ${CLASSES_REBUILT}`,
+    description: `Creates or saves a scene file. Add nodes with scene_node. create makes any missing folder of the path. ${CLASSES_REBUILT}`,
     answer:
       `${WITHOUT_AN_EDITOR} ${ALSO_SAVED} ` +
       "create names a folder it made under madeFolder. It names the root as scene_node get names a node. rootNodeType is its engine class, scriptClass its class_name, and script the script it carries. A root made from a class_name is made as that script's base with the script attached. With inherits, the root is an instance of that scene, so changes there reach it. The answer names the scene under inherits. A save of a scene open in the editor saves the editor's copy, unsaved changes included. save with from editor opens a closed scene in the editor, and gives its @tool scripts and layout their frames. It then saves and closes it, and says so under openedFirst, or stillOpen when it could not close it.",
@@ -937,42 +925,40 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       rootNodeType: {
         type: 'string',
         ops: ['create'],
-        description: 'The root node class, or a class_name a script declares. Default Node.',
+        description: 'Class or class_name. Default Node.',
       },
       rootNodeName: {
         type: 'string',
         ops: ['create'],
-        description: 'The root node name. Default the class name.',
+        description: 'Default the class name.',
       },
       inherits: {
         type: 'string',
         ops: ['create'],
-        description:
-          'A scene for the new one to inherit, such as "parts/crate.tscn". The root takes that scene\'s class, so rootNodeType is not given with it.',
+        description: 'A scene to inherit, such as "parts/crate.tscn". Not with rootNodeType.',
       },
-      script: { type: 'string', ops: ['create'], description: 'A script to attach to the root.' },
+      script: { type: 'string', ops: ['create'], description: 'Attached to the root.' },
       newPath: {
         type: 'string',
         ops: ['save_as'],
-        description: 'Where the copy goes. An existing file is refused.',
+        description: 'An existing file is refused.',
       },
       from: {
         type: 'string',
         enum: ['editor'],
         ops: ['save'],
-        description:
-          'editor opens a closed scene in the editor and saves it from there. Left out, a closed scene is saved as the file loads.',
+        description: 'editor opens a closed scene in the editor and saves it there.',
       },
     },
     requires: ['projectPath', 'scenePath'],
     operations: {
-      create: { effect: 'destructive', summary: 'a new scene with one root node', requires: [] },
+      create: { effect: 'destructive', summary: 'a scene with one root node', requires: [] },
       save: {
         effect: 'destructive',
-        summary: 'save the scene as the editor holds it, or as the file loads when the editor has it closed',
+        summary: 'as the editor holds it, or as the file loads if closed there',
         requires: [],
       },
-      save_as: { effect: 'destructive', summary: 'save a copy under newPath', requires: ['newPath'] },
+      save_as: { effect: 'destructive', summary: 'save a copy', requires: ['newPath'] },
     },
     defaultOperation: 'create',
   },
@@ -980,7 +966,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     name: 'scene_tree',
     title: 'Scene tree',
     effect: 'read',
-    description: `Lists the nodes of a scene file: names, classes and hierarchy, with properties when asked. Needs no editor. Changes no project file. For the nodes of a running game, runtime_inspect tree. ${CLASSES_REBUILT}`,
+    description: `Lists a scene file's nodes: names, classes and hierarchy. Needs no editor. For a running game, runtime_inspect tree. ${CLASSES_REBUILT}`,
     answer:
       'type is the engine class, and a node whose script declares a class_name names it under scriptClass. The nodes listed under an instance come from its file. Its editableChildren says whether this scene, or one it inherits, keeps values of its own for them. One saved as a placeholder answers placeholder true, with InstancePlaceholder as its type. The root of an inheriting scene names the scene under inherits. Every node that scene or one further down makes names its file under inheritedFrom. A node in any group answers groups, sorted, from this file and every scene it comes from. The engine stops reading at a node instancing a scene it cannot load, and notRead lists that node and every one after it. A node at the last level that has children says how many under childrenNotListed. With properties, defaultsLeftOut counts the defaults left out, and on a node another scene makes setHere names the properties this file sets. A TileMapLayer or TileMap whose cells the file sets answers cellCount and cellsListedBy, the scene_node get call that lists them. An editor serving the project answers and says whether it holds unsaved changes to the scene. With none, a headless engine reads the file without making its nodes, so no script of theirs runs.',
     parameters: {
@@ -989,16 +975,15 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       depth: {
         type: 'integer',
         minimum: 0,
-        description: 'Levels to descend, 0 being the root alone. Default: all.',
+        description: '0 is the root alone. Default all.',
       },
       includeProperties: {
         type: 'boolean',
-        description: "Include each node's properties that differ from a new node's. Default false.",
+        description: "Properties that differ from a new node's. Default false.",
       },
       includeDefaults: {
         type: 'boolean',
-        description:
-          'List every stored property, defaults included. A Control has about 80. Turns includeProperties on.',
+        description: 'Every stored property, about 80 on a Control. Turns includeProperties on.',
       },
     },
     requires: ['projectPath', 'scenePath'],
@@ -1006,7 +991,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
   {
     name: 'scene_node',
     title: 'Scene nodes',
-    description: `Adds, reads, changes, moves or deletes one node in a scene file. For a node of a running game, runtime_inspect and runtime_invoke. A set with properties {"name": "Boss"} renames a node. A rename or a reparent rewrites the paths naming the node, here and in the scenes instancing or inheriting this one. That saves an animation library kept in a .tres of its own. A delete rewrites none. ${CLASSES_REBUILT}`,
+    description: `Adds, reads, changes, moves or deletes a node in a scene file. For a running game, runtime_inspect and runtime_invoke. set properties {"name": "Boss"} renames. A rename or a reparent rewrites the paths naming the node, here and in the scenes instancing or inheriting this one, saving an animation library kept in its own .tres. A delete rewrites none. ${CLASSES_REBUILT}`,
     answer: [
       WITHOUT_AN_EDITOR,
       "get answers nodeType, the node's engine class, with scriptClass when its script declares a class_name. nodePath is its path from the root however it was named, and setHere the properties this scene's own file sets on it. valuesFrom is the scene every value outside setHere comes from, when another scene makes the node. An instance of another scene also answers instanceOf, editableChildren and placeholder. groupsHere is the groups this file puts it in, when another scene puts it in others.",
@@ -1050,87 +1035,86 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       newScenePath: {
         type: 'string',
         ops: ['save_branch'],
-        description: 'Where the new scene goes, such as "props/crate.tscn". An existing file is refused.',
+        description: 'Such as "props/crate.tscn". An existing file is refused.',
       },
       parentNodePath: {
         type: 'string',
         ops: ['add', 'duplicate'],
-        description: 'add: where the node goes. Default the root. duplicate: where the copy goes.',
+        description: 'add: the parent, default the root. duplicate: where the copy goes.',
       },
       nodeType: {
         type: 'string',
         ops: ['add', 'change_type'],
-        description: 'The node class, such as "CharacterBody2D", or a declared class_name.',
+        description: 'Such as "CharacterBody2D", or a class_name.',
       },
       instancePath: {
         type: 'string',
         ops: ['add'],
-        description: 'A scene to instance instead of a class, such as "ui/panel.tscn".',
+        description: 'A scene to instance, such as "ui/panel.tscn".',
       },
-      nodeName: { type: 'string', ops: ['add'], description: "The new node's name." },
+      nodeName: { type: 'string', ops: ['add'], description: 'The new node.' },
       properties: { ...PROPERTIES, ops: ['add', 'set'] },
       unset: {
         type: 'array',
         items: { type: 'string' },
         ops: ['set'],
         description:
-          'Properties to remove from this scene\'s file, such as "modulate". Each then takes the value its source gives. An editor\'s next save writes an unset shader parameter back.',
+          "Removes these from this scene's file, such as \"modulate\", leaving the source's value. An editor's next save writes an unset shader parameter back.",
       },
       editableChildren: {
         type: 'boolean',
         ops: ['set'],
         description:
-          'On an instance of another scene: whether its children are editable here. False drops the values and nodes added below it.',
+          'On an instance: whether its children are editable. false drops the values and nodes added below it.',
       },
       placeholder: {
         type: 'boolean',
         ops: ['add', 'set'],
-        description: 'With instancePath on add, or on set for an instance: save it as a placeholder.',
+        description: 'Save an instance as a placeholder (add with instancePath, or set).',
       },
       addGroups: {
         type: 'array',
         items: { type: 'string' },
         ops: ['add', 'set'],
-        description: 'Groups to put the node in.',
+        description: 'Groups to join.',
       },
       removeGroups: {
         type: 'array',
         items: { type: 'string' },
         ops: ['set'],
-        description: 'Groups to take the node out of. One it is not in is refused.',
+        description: 'Groups to leave. One it is not in is refused.',
       },
       newName: {
         type: 'string',
         ops: ['duplicate'],
-        description: "The copy's name. The copy has the original's children and their connections.",
+        description: "The copy's name. It keeps the children's connections.",
       },
       newParentPath: {
         type: 'string',
         ops: ['reparent'],
-        description: 'The new parent, which may be the one it has, to move it among its siblings.',
+        description: 'May be the current parent, to reorder.',
       },
       keepGlobalTransform: {
         type: 'boolean',
         ops: ['reparent'],
         description:
-          "Default true: the node stays where it is drawn, as in the editor, and a Control keeps its position only. false keeps the node's own transform.",
+          'Default true: stays where drawn, as in the editor (a Control keeps position only). false keeps its own transform.',
       },
       index: {
         type: 'integer',
         minimum: 0,
         ops: ['add', 'duplicate', 'reparent'],
-        description:
-          "Where the node goes among the parent's children, 0 for first. Default last, or right after the original for a copy under its parent.",
+        description: '0 is first. Default last, or right after the original for a copy under its parent.',
       },
       includeDefaults: {
         type: 'boolean',
         ops: ['get'],
-        description: 'Include properties still at their default. Default false.',
+        description: 'Include default values. Default false.',
       },
       layer: {
         type: 'number',
         ops: ['set_tilemap_cells'],
-        description: 'The layer of a TileMap. Default 0. A TileMapLayer is one layer.',
+        description: 'TileMap layer. Default 0.',
       },
       cells: { ...TILEMAP_CELLS, ops: ['set_tilemap_cells'] },
     },
@@ -1143,44 +1127,44 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       },
       get: {
         effect: 'read',
-        summary: "read a node's class, properties and where its values come from, and a TileMap's cells",
+        summary: 'class, properties, where values come from, TileMap cells',
         requires: ['nodePath'],
       },
       set: {
         effect: 'destructive',
-        summary: 'set properties, groups, editableChildren or placeholder on a node, any together',
+        summary: 'properties, groups, editableChildren, placeholder, any together',
         requires: ['nodePath'],
       },
       duplicate: {
         effect: 'additive',
-        summary: 'copy a node and its children, right after it or under parentNodePath',
+        summary: 'copies the subtree',
         requires: ['nodePath', 'newName'],
       },
       reparent: {
         effect: 'destructive',
-        summary: 'move a node under another parent, or among its siblings',
+        summary: 'new parent, or new place among siblings',
         requires: ['nodePath', 'newParentPath'],
       },
       delete: { effect: 'destructive', summary: '', requires: ['nodePath'] },
       change_type: {
         effect: 'destructive',
-        summary: 'make a node another class that keeps its name, children, script and matching values',
+        summary: 'keeps name, children, script and matching values',
         requires: ['nodePath', 'nodeType'],
       },
       save_branch: {
         effect: 'destructive',
-        summary: 'a node and its children become a scene of their own, instanced in their place',
+        summary: 'the subtree becomes its own scene, instanced in place',
         requires: ['nodePath', 'newScenePath'],
       },
       set_tilemap_cells: {
         effect: 'destructive',
-        summary: 'place tiles in a TileMapLayer or TileMap',
+        summary: 'tiles in a TileMapLayer or TileMap',
         requires: ['nodePath', 'cells'],
       },
       bake_navigation: {
         effect: 'destructive',
         summary:
-          "bake a NavigationRegion2D or 3D from the geometry under it, into the scene or the navigation resource's own file, which every scene using it shares",
+          "a NavigationRegion2D or 3D from the geometry under it, into the scene or the navigation resource's own file, which every scene using it shares",
         requires: ['nodePath'],
       },
     },
@@ -1188,49 +1172,47 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
   {
     name: 'scene_signal',
     title: 'Scene signals',
-    description: `Connects, disconnects and lists signals in a scene file. A connect to a method the target lacks, or one that cannot take what the signal passes, is written, with methodFound or argumentsFit false. A missing method is refused with binds or unbinds. A write puts back each connection the engine dropped on load, under unmadeConnections. ${CLASSES_REBUILT}`,
+    description: `Connects, disconnects and lists signals in a scene file. A connect to a missing method, or one that cannot take the signal's arguments, is written, with methodFound or argumentsFit false. A missing method is refused with binds or unbinds. A write puts back each connection the engine dropped on load, under unmadeConnections. ${CLASSES_REBUILT}`,
     answer:
       `${WITHOUT_AN_EDITOR} ${ALSO_SAVED} ` +
       'Each connection answers its flags as the number and as flagNames, binds and unbinds only when it has them. persist is on every connection, since a scene saves no other kind, and is added to flags either way. A read can name inherited, 32, on a connection an instanced scene makes. A connect of a pair already connected says alreadyConnected, and keeps what the call does not give. flagsBefore, bindsBefore and unbindsBefore show what it changed. Until a method a connect names exists, the signal fails each time it is emitted. A method may not take what the signal passes, with its unbinds, binds and appended source. Such a connection is written too, and answers argumentsFit false with misfit saying why. list gives each connection its methodFound, and misfit when it has one. It marks editable false on a connection a scene this one instances or inherits makes, and names that scene under madeIn. A file can hold a connection the engine loads the scene without. It binds to a missing method, or its source no longer declares its signal, or its node is gone. Any tool writing the scene, this one included, puts each back as the file held it and names it in its answer under unmadeConnections.',
     parameters: {
       projectPath: PROJECT_PATH,
       scenePath: SCENE_PATH,
-      sourceNodePath: { type: 'string', ops: ['connect', 'disconnect'], description: 'The node that emits.' },
+      sourceNodePath: { type: 'string', ops: ['connect', 'disconnect'], description: 'Emitter.' },
       signalName: {
         type: 'string',
         ops: ['connect', 'disconnect'],
-        description: 'The signal it emits, such as "pressed".',
+        description: 'Such as "pressed".',
       },
       targetNodePath: {
         type: 'string',
         ops: ['connect', 'disconnect'],
-        description: 'The node whose method is called.',
+        description: 'Receiver.',
       },
       methodName: {
         type: 'string',
         ops: ['connect', 'disconnect'],
-        description: 'The method on that node, called when it emits.',
+        description: 'Method on the receiver.',
       },
       flags: {
         type: 'number',
         ops: ['connect'],
         description:
-          'Object.ConnectFlags added together: deferred 1, persist 2, one_shot 4, reference_counted 8, append_source_object 16.',
+          'ConnectFlags summed: deferred 1, persist 2, one_shot 4, reference_counted 8, append_source_object 16.',
       },
       binds: {
         type: 'array',
         ops: ['connect'],
-        description:
-          "The values passed after the signal's own. [] removes the connection's binds. Default: those it has.",
+        description: "Appended after the signal's arguments. [] removes them. Default unchanged.",
       },
       unbinds: {
         type: 'integer',
         minimum: 0,
         ops: ['connect'],
-        description:
-          "How many of the signal's own arguments are dropped from the end. 0 removes the connection's unbinds. Default: what it has.",
+        description: 'Signal arguments dropped from the end. 0 removes. Default unchanged.',
       },
-      nodePath: { type: 'string', ops: ['list'], description: 'Only connections involving this node.' },
+      nodePath: { type: 'string', ops: ['list'], description: "Only this node's." },
     },
     requires: ['projectPath', 'scenePath'],
     operations: {
@@ -1244,13 +1226,13 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
         summary: '',
         requires: ['sourceNodePath', 'signalName', 'targetNodePath', 'methodName'],
       },
-      list: { effect: 'read', summary: 'every connection in the scene', requires: [] },
+      list: { effect: 'read', summary: 'every connection', requires: [] },
     },
   },
   {
     name: 'scene_animation',
     title: 'Animations',
-    description: `Reads and edits the animations of an AnimationPlayer and the states of an AnimationTree in a scene file. scene_node add puts the player or tree in the scene first, and autoplay is scene_node set. ${CLASSES_REBUILT}`,
+    description: `Reads and edits AnimationPlayer animations and AnimationTree states in a scene file. Add the player or tree with scene_node add. Autoplay is scene_node set. ${CLASSES_REBUILT}`,
     answer:
       `${WITHOUT_AN_EDITOR} ${ALSO_SAVED} read and read_states need no editor. ` +
       'add_track on an existing track adds keys to it. remove_track takes out every matching track, or with a method only the keys calling it. ' +
@@ -1262,23 +1244,22 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       playerNodePath: {
         type: 'string',
         ops: ['read', 'create', 'add_track', 'remove_track', 'set', 'rename', 'remove'],
-        description: 'The AnimationPlayer node.',
+        description: 'AnimationPlayer node.',
       },
       animationName: {
         type: 'string',
         ops: ['read', 'create', 'add_track', 'remove_track', 'set', 'rename', 'remove', 'add_state'],
-        description:
-          'The animation, "walk" or "moves/walk" with its library. read: the one to answer whole, else all are listed.',
+        description: '"walk", or "moves/walk" with its library. read: omit to list all.',
       },
       newName: {
         type: 'string',
         ops: ['rename'],
-        description: "The animation's new name. The player's autoplay and the states that play it follow.",
+        description: 'Autoplay and states playing it follow.',
       },
       length: {
         type: 'number',
         ops: ['create', 'set'],
-        description: 'Seconds, more than 0. create: default 1.',
+        description: 'Seconds, above 0. create: default 1.',
       },
       loopMode: {
         type: 'string',
@@ -1289,76 +1270,75 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       step: {
         type: 'number',
         ops: ['create', 'set'],
-        description: 'Keyframe snap in seconds, 0 or more. create: default 0.1.',
+        description: 'Snap seconds, 0 or more. create: default 0.1.',
       },
       track: { ...ANIMATION_TRACK, ops: ['add_track', 'remove_track'] },
       times: {
         type: 'array',
         items: { type: 'number' },
         ops: ['remove_track'],
-        description: 'Seconds of the keys to remove. The rest of the track stays. Default every key.',
+        description: 'Key times to remove. Default every key.',
       },
       replaceKeys: {
         type: 'boolean',
         ops: ['add_track'],
-        description: 'Put a keyframe in place of one at the same time. Default false, which refuses.',
+        description: 'Overwrite a key at the same time. Default false refuses.',
       },
       animTreePath: {
         type: 'string',
         ops: ['read_states', 'add_state', 'remove_state', 'connect_states', 'disconnect_states'],
-        description: 'The AnimationTree node.',
+        description: 'AnimationTree node.',
       },
       stateName: {
         type: 'string',
         ops: ['add_state', 'remove_state'],
-        description: 'The state to add, or to take out with its transitions.',
+        description: 'State name. remove_state takes its transitions too.',
       },
       stateMachinePath: {
         type: 'string',
         ops: ['read_states', 'add_state', 'remove_state', 'connect_states', 'disconnect_states'],
-        description: 'A nested state machine, by the names of the states that lead to it. Default the root.',
+        description: 'Path of state names to a nested state machine. Default the root.',
       },
       fromState: {
         type: 'string',
         ops: ['connect_states', 'disconnect_states'],
-        description: 'The state the transition leaves. One from Start sets the first state.',
+        description: 'Source state. One from Start sets the first state.',
       },
       toState: {
         type: 'string',
         ops: ['connect_states', 'disconnect_states'],
-        description: 'The state it arrives at.',
+        description: 'Target state.',
       },
       transitionType: {
         type: 'string',
         ops: ['connect_states'],
         enum: ['immediate', 'sync', 'at_end'],
         description:
-          "at_end waits for the state's animation to end, sync keeps the playback position. Default immediate.",
+          'at_end waits for the animation to end, sync keeps the playback position. Default immediate.',
       },
       advanceCondition: {
         type: 'string',
         ops: ['connect_states'],
-        description:
-          'The condition parameter that advances it, parameters/conditions/<name>. Only with advanceMode auto.',
+        description: 'Name under parameters/conditions/. Needs advanceMode auto.',
       },
       advanceMode: {
         type: 'string',
         ops: ['connect_states'],
         enum: ['auto', 'enabled', 'disabled'],
         description:
-          'auto advances by itself, enabled only by travel(), disabled never. Default auto with advanceCondition or from Start, otherwise enabled.',
+          'enabled advances only by travel(). Default auto with advanceCondition or from Start, else enabled.',
       },
     },
     requires: ['projectPath', 'scenePath'],
     operations: {
       read: {
         effect: 'read',
-        summary: 'the animations of a player, or one with its tracks in the shape add_track takes',
+        summary: "a player's animations, or one with tracks in add_track's shape",
         requires: ['playerNodePath'],
       },
       read_states: {
         effect: 'read',
-        summary: 'the states and transitions of a state machine',
+        summary: "a state machine's states and transitions",
         requires: ['animTreePath'],
       },
       create: {
@@ -1368,7 +1348,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       },
       add_track: {
         effect: 'additive',
-        summary: 'a property or method track',
+        summary: 'property or method track',
         requires: ['playerNodePath', 'animationName', 'track'],
       },
       remove_track: {
@@ -1418,7 +1398,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     name: 'script_edit',
     title: 'Edit scripts',
     description:
-      "Creates a GDScript file, adds members to one, or renames a class or member across the project. To change an existing line, edit the file's text. Read a rename's leftAlone before calling the rename done. create writes a .uid and puts its class_name in the class list, and an open editor then scans and reloads the changed scripts. ok false after a write leaves the files changed. A rename's lists past 300 lines go to a file under .godot.",
+      "Creates GDScript files, adds members, or renames a class or member project-wide. To change a line, edit the text. Read a rename's leftAlone before calling the rename done. create writes a .uid and puts its class_name in the class list, and an open editor then scans and reloads changed scripts. ok false after a write leaves the files changed. A rename's lists past 300 lines go to a file under .godot.",
     answer: [
       'Each write is loaded and answered with parses. modify makes every addition or none, and rename writes every file or none.',
       "create answers the extends and class_name the engine read (class_name null for a script declaring none). It writes the .uid beside the script and answers it under uid. A class_name is put in the project's class list, and registered says whether it is there. An editor serving the project scans for it (editorRescanned).",
@@ -1440,48 +1420,46 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       className: {
         type: 'string',
         ops: ['create'],
-        description: 'A class_name for the script. Not with content.',
+        description: 'Not with content.',
       },
       extends: {
         type: 'string',
         ops: ['create'],
-        description:
-          "The base class. Default the template's class, or Node with no template. Not with content.",
+        description: "Default the template's class, else Node. Not with content.",
       },
       content: {
         type: 'string',
         ops: ['create'],
-        description: 'The whole file, written as given, instead of a template, className and extends.',
+        description: 'The whole file as given, instead of template, className and extends.',
       },
       template: {
         type: 'string',
         enum: ['singleton', 'state_machine', 'component', 'resource'],
         ops: ['create'],
-        description: 'A starting shape. resource is written for a Resource and the others for a Node.',
+        description: 'resource extends Resource, the others Node.',
       },
       modifications: { ...SCRIPT_MODIFICATIONS, ops: ['modify'] },
       symbol: {
         type: 'string',
         ops: ['rename'],
         description:
-          'What to rename, declared by the script at scriptPath: its class_name, or a top-level method, variable, constant, signal, enum, enum value or inner class. Everything but a class_name needs the editor open.',
+          'Declared by scriptPath: its class_name, or a top-level method, variable, constant, signal, enum, enum value or inner class. All but a class_name need the editor open.',
       },
       newName: {
         type: 'string',
         ops: ['rename'],
-        description: 'The new name. One already taken is refused.',
+        description: 'Must be unused.',
       },
       newScriptPath: {
         type: 'string',
         ops: ['rename'],
         description:
-          'Also move the declaring script here, with its .uid. The paths naming it are rewritten as resource_edit move rewrites them.',
+          'Also moves the script here with its .uid. The paths naming it are rewritten as resource_edit move rewrites them.',
       },
       preview: {
         type: 'boolean',
         ops: ['rename'],
-        description:
-          'Answer with what would change and what would be left alone, and write nothing. Default false.',
+        description: 'Report what would change and be left alone, writing nothing. Default false.',
       },
     },
     requires: ['projectPath', 'scriptPath'],
@@ -1489,12 +1467,12 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       create: { effect: 'additive', summary: 'a new script file', requires: [] },
       modify: {
         effect: 'additive',
-        summary: 'add functions, variables, signals, constants or enums to an existing script',
+        summary: 'add members to an existing script',
         requires: ['modifications'],
       },
       rename: {
         effect: 'destructive',
-        summary: 'rename a class or a member wherever the engine uses it',
+        summary: 'wherever the engine uses it',
         requires: ['symbol', 'newName'],
       },
     },
@@ -1502,8 +1480,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
   {
     name: 'script_info',
     title: 'Script info',
-    description:
-      'Reads what a script contains. It reads .gd files only. For where a class, member or signal is used, project_search.',
+    description: 'Reads a .gd file. To find uses, project_search.',
     answer:
       'structure gives each parameter\'s default as the source text after its =, so = null reads "null". A parameter with none gives null. Static variables are marked is_static. A variable written with := has the type of a literal or built-in constructor it is given, marked inferred, as a constant always does. An export in an inspector group names it under group, as "Stats/Loot" for a subgroup. Each enum has its members under values and their numbers under numbers, counted as the engine counts and left out from one given an expression. inner_classes gives each with its name, line and extends, and its own members in the same fields. It also answers class_name, extends, is_abstract and line_count. dependencies are the paths the script loads or preloads as written, by a constant too, and the paths it or an inner class extends by. Then come the scripts declaring each project class_name its code uses, which classes_used names with the class. autoloads_used names each autoload the code uses, with its script. A member or inner class with a ## comment directly above it carries the text as doc. The script\'s own comment above class_name or extends comes back as class_doc. With includeInherited each inherited member carries inherited_from, the file declaring it. The answer gains inherits_from, the chain walked, and a name the script overrides is listed at both its lines. ' +
       'symbols gives each symbol its kind, the line and column of its name, and lastLine, the end of its declaration. detail is the language server\'s own text, which writes a default through the engine (Callable() as "null::null") and leaves out a signal\'s argument types. completion is narrowed to the part of a name written before the position. symbols, completion and hover name under unseenByEditor each project class the editor cannot see yet, with unseenNote. The language server reads such a class as nothing. A completion after self. in a script extending one comes back empty. editor_rescan brings it in.',
@@ -1514,42 +1491,41 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
         type: 'boolean',
         ops: ['structure'],
         description:
-          "Also list what the script inherits through the project's other scripts. A native base class is read with editor_classes info.",
+          'Also members inherited from project scripts. For a native base class, editor_classes info.',
       },
       line: {
         type: 'integer',
         minimum: 1,
         ops: ['completion', 'hover'],
-        description: 'The line, counted from 1 as the editor shows it.',
+        description: 'From 1, as the editor shows it.',
       },
       character: {
         type: 'integer',
         minimum: 1,
         ops: ['completion', 'hover'],
-        description: 'The column, counted from 1 as the editor shows it, a tab counted as one.',
+        description: 'Column from 1, a tab counts as one.',
       },
     },
     requires: ['projectPath', 'scriptPath'],
     operations: {
       structure: {
         effect: 'read',
-        summary:
-          'functions, variables, signals, constants, enums, class_name, extends and dependencies, from the file',
+        summary: 'members, class_name, extends and dependencies, from the file',
         requires: [],
       },
       symbols: {
         effect: 'read',
-        summary: 'document symbols from the language server, each with its kind and lines',
+        summary: 'language server symbols with kind and lines',
         requires: [],
       },
       completion: {
         effect: 'read',
-        summary: "the language server's completions at a position, at most 100",
+        summary: 'completions at a position, at most 100',
         requires: ['line', 'character'],
       },
       hover: {
         effect: 'read',
-        summary: "the language server's hover text at a position",
+        summary: 'hover text at a position',
         requires: ['line', 'character'],
       },
     },
@@ -1559,7 +1535,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     name: 'script_diagnostics',
     title: 'Script diagnostics',
     effect: 'read',
-    description: `Checks one script or several for errors and warnings with the editor's language server, and answers whether each is clean. Use it after every script edit. Changes no project file. With no editor open, a headless engine compiles instead and checkedBy says engine. Lines and columns count from 1. If staleAnalysis appears, editor_rescan first. ${CLASSES_REBUILT}`,
+    description: `Checks scripts for errors and warnings with the editor's language server. Use after every script edit. With no editor, a headless engine compiles and checkedBy says engine. Lines and columns count from 1. If staleAnalysis appears, run editor_rescan. ${CLASSES_REBUILT}`,
     answer:
       'Each diagnostic carries its severity, its message, and line, column, endLine and endColumn as the editor shows them. One script is answered on its own. Several are answered together, each named by its res:// path. A script with nothing to report is named in nothingReported. Every other is answered under scripts, and a script that could not be read is named with why. A folder skips what the engine skips and the addons gdharness installed. A script named under a folder holding a .gdignore is checked as asked and listed under underGdignore. One under a folder holding its own project.godot is listed under inNestedProject. A class the class cache lacks is put in it first, under classesRebuiltFirst. ' +
       'The engine, with no editor, answers every error up to the first syntax error, at its line with no column. It answers the warnings at the levels the project sets, and warnings is null when it could not. A method or property another class lacks is not a compile error, since the object may be a subclass that has it. dependenciesWithErrors names the other scripts that failed while it loaded. typesMissingFromTheClassCache names a project class the engine could not resolve because the cache lacks it. A language server that stops answering partway leaves the rest to the engine. checkedBy then says language server, then engine, and checkedByLanguageServer counts the scripts it answered. ' +
@@ -1569,8 +1545,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       scriptPath: {
         type: ['string', 'array'],
         items: { type: 'string' },
-        description:
-          'A script, a folder (its .gd files at any depth), or a list of either, such as ["scripts/economy", "ui/shop.gd"].',
+        description: 'Script, folder (all .gd below) or a list, such as ["scripts/economy", "ui/shop.gd"].',
       },
     },
     requires: ['projectPath', 'scriptPath'],
@@ -1579,7 +1554,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
   {
     name: 'resource_edit',
     title: 'Edit resources',
-    description: `Reads, creates, changes and moves resource files, such as materials, themes, tilesets and shaders. Its move works on any file and keeps the paths naming it right. create makes a .tres of any engine resource class, a Material class for a material. read answers in the form modify takes. A Theme item is a property named like \`Button/colors/font_color\`. move and read need no editor. A modify drops the lines read lists under notLoaded. move with no editor writes .uid and .import files, and leaves paths in .scn and .res files (leftAlone). ${PATHS_LEFT} ${CLASSES_REBUILT}`,
+    description: `Reads, creates, changes and moves resource files. move works on any file and fixes paths naming it. create makes a .tres of any resource class (a Material class for a material). read answers in modify's form. Theme items are properties like \`Button/colors/font_color\`. move and read need no editor. A modify drops the lines read lists under notLoaded. move with no editor writes .uid and .import files, and leaves paths in .scn and .res files (leftAlone). ${PATHS_LEFT} ${CLASSES_REBUILT}`,
     answer: [
       WITHOUT_AN_EDITOR,
       'create and modify answer each property given under properties as the file holds it once saved. modify answers each one unset under unset. A property given its default is left out of a .tres file and named under notStored. alsoChanged names what the engine changed in step with a given property. alsoSaved names what the save changed, added or dropped in the main resource, as {property, was, saved}.',
@@ -1596,63 +1571,62 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       projectPath: PROJECT_PATH,
       resourcePath: {
         ...RESOURCE_PATH,
-        description: `${RESOURCE_FILE} move: a directory too. read: also a resource inside a scene file, such as "res://hero.tscn::Animation_jump".`,
+        description: `${RESOURCE_FILE} move: also a directory. read: also a sub-resource, such as "res://hero.tscn::Animation_jump".`,
       },
       resourceType: {
         type: 'string',
         ops: ['create'],
-        description: 'The resource class, such as "PhysicsMaterial", or a declared class_name.',
+        description: 'Such as "PhysicsMaterial", or a class_name.',
       },
       properties: {
         ...PROPERTIES,
         ops: ['create', 'modify'],
-        description: 'Properties to set, keyed by Godot name, in the forms scene_node properties takes.',
+        description: 'Godot names, values as in scene_node properties.',
       },
       unset: {
         type: 'array',
         items: { type: 'string' },
         ops: ['modify'],
         description:
-          'Properties to remove from the file, keyed as in properties, such as "shader_parameter/tint". An editor\'s next save writes an unset shader parameter back.',
+          'Removes these, such as "shader_parameter/tint". An editor\'s next save writes an unset shader parameter back.',
       },
       script: {
         type: 'string',
         ops: ['create'],
-        description: 'A script to attach.',
+        description: 'Script to attach.',
       },
       includeDefaults: {
         type: 'boolean',
         ops: ['read'],
-        description: 'Include properties still at their default. Default false.',
+        description: 'Include default values. Default false.',
       },
       shaderType: {
         type: 'string',
         ops: ['create_shader'],
         enum: ['canvas_item', 'spatial', 'particles', 'sky', 'fog'],
-        description: 'The shader_type line.',
+        description: 'The shader_type.',
       },
       code: {
         type: 'string',
         ops: ['create_shader'],
-        description: 'The shader source, written as given. Default: a minimal shader of that type.',
+        description: 'Default a minimal shader of that type.',
       },
       sources: { ...TILESET_SOURCES, ops: ['create_tileset'] },
       newPath: {
         type: 'string',
         ops: ['move'],
-        description:
-          'Where it goes, inside the project. A file goes with its .import and .uid, and paths naming it are rewritten.',
+        description: 'In the project. .import and .uid go along.',
       },
       preview: {
         type: 'boolean',
         ops: ['move'],
-        description: 'Answer with what would move and change, and write nothing. Default false.',
+        description: 'Report what would move and change, writing nothing. Default false.',
       },
       controlType: {
         type: 'string',
         ops: ['set_theme_color', 'set_theme_font_size', 'remove_theme_item'],
         description:
-          'The theme type, a Control or Window class such as "Button", or the name of a type variation. A name that is no class is set as a variation.',
+          'A Control or Window class such as "Button", or a type variation. A name that is no class is set as a variation.',
       },
       colorName: {
         type: 'string',
@@ -1668,48 +1642,48 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       size: {
         type: 'number',
         ops: ['set_theme_font_size'],
-        description: 'Pixels, a whole number of 1 or more.',
+        description: 'Whole pixels, 1 or more.',
       },
       item: {
         type: 'string',
         ops: ['remove_theme_item'],
         description:
-          'The item to take out, such as `colors/font_color`. Without it, every item of controlType goes, with its base_type when it is a variation.',
+          'Such as `colors/font_color`. Without it, every item of controlType goes, with its base_type when it is a variation.',
       },
     },
     requires: ['projectPath', 'resourcePath'],
     operations: {
-      read: { effect: 'read', summary: 'the properties a resource file sets', requires: [] },
+      read: { effect: 'read', summary: 'the properties a file sets', requires: [] },
       create: { effect: 'destructive', summary: '', requires: ['resourceType'] },
       modify: {
         effect: 'destructive',
-        summary: 'set or unset properties on an existing resource',
+        summary: 'set or unset properties',
         requires: [],
       },
       create_shader: { effect: 'destructive', summary: 'a .gdshader file', requires: ['shaderType'] },
       create_tileset: {
         effect: 'destructive',
-        summary: 'a TileSet from texture atlases, whose layers and tile data modify writes after it',
+        summary: 'a TileSet from atlases, then modify writes layers and tile data',
         requires: ['sources'],
       },
       set_theme_color: {
         effect: 'destructive',
-        summary: 'a colour in a Theme',
+        summary: 'Theme colour',
         requires: ['controlType', 'colorName', 'color'],
       },
       set_theme_font_size: {
         effect: 'destructive',
-        summary: 'a font size in a Theme',
+        summary: 'Theme font size',
         requires: ['controlType', 'fontSizeName', 'size'],
       },
       remove_theme_item: {
         effect: 'destructive',
-        summary: 'take one item, or every item of a type, out of a Theme',
+        summary: 'one item or a whole type',
         requires: ['controlType'],
       },
       move: {
         effect: 'destructive',
-        summary: 'move or rename a file or a directory, and the paths in the project naming it',
+        summary: 'file or directory, rewriting paths naming it',
         requires: ['newPath'],
       },
     },
@@ -1719,7 +1693,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     name: 'editor_launch',
     title: 'Open, restart or close the editor, or bind its debug adapter again',
     description:
-      'Opens, restarts or closes the Godot editor on a project. Most tools need no open editor. open and close save project.godot, dropping keys set to their default. close and restart save the open scenes. Restarting an editor this server opened quits and relaunches it, so ending this server between them, as a reconnect does, leaves no editor. close also ends an unconnected editor this server opened. Games a visible editor plays open a window.',
+      "Opens, restarts or closes a project's editor. Most tools need none. open and close save project.godot, dropping keys set to their default. close and restart save the open scenes. Restarting an editor this server opened quits and relaunches it, so ending this server between them, as a reconnect does, leaves no editor. close also ends an unconnected editor this server opened. Games a visible editor plays open a window.",
     answer: [
       'close answers settingsDropped, what its save took out of project.godot. It is left out when the save took nothing. settingsNote says when the file could not be read to tell. An editor stopped before it connected is answered with beforeConnecting.',
       'close and restart name under savedScenes the open scenes that had unsaved changes and were saved on the way out. The list is empty when none had. A scene that would not save refuses the close or restart and leaves the editor running. Both answer tookMs, how long the editor took to go or to come back.',
@@ -1735,39 +1709,40 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       hidden: {
         type: 'boolean',
         ops: ['open', 'restart'],
-        description: `Open the editor out of sight. Default false, on restart as it was. It quits after ${String(IDLE_CLOSE_MINUTES)} minutes with no call that uses it. ${IDLE_CLOSE_SETTING} changes that, 0 turns it off.`,
+        description: `Out of sight. Default false, on restart as it was. Quits after ${String(IDLE_CLOSE_MINUTES)} idle minutes. ${IDLE_CLOSE_SETTING} changes that, 0 disables.`,
       },
       draws: {
         type: 'boolean',
         ops: ['open', 'restart'],
-        description: 'A renderer for editor_capture, hidden on Windows. Default false, on restart as it was.',
+        description:
+          'Renderer for editor_capture when hidden, on Windows. Default false, on restart as it was.',
       },
       silent: {
         type: 'boolean',
         ops: ['open', 'restart'],
-        description: 'Open the editor with no sound. Default true, on restart as it was.',
+        description: 'No sound. Default true, on restart as it was.',
       },
     },
     requires: [],
     operations: {
       open: {
         effect: 'additive',
-        summary: 'open the editor, answering before it connects',
+        summary: 'answers before it connects',
         requires: ['projectPath'],
       },
       restart: {
         effect: 'destructive',
-        summary: 'restart the connected editor and wait, which applies a gdharness upgrade',
+        summary: 'restart and wait, applying a gdharness upgrade',
         requires: [],
       },
       close: {
         effect: 'destructive',
-        summary: 'quit the connected editor and wait for it to go',
+        summary: 'quit and wait',
         requires: [],
       },
       rebind: {
         effect: 'destructive',
-        summary: "end the connected editor's debug sessions and restart its debug adapter in place",
+        summary: "end the connected editor's debug sessions and restart its debug adapter",
         requires: [],
       },
     },
@@ -1777,173 +1752,169 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     name: 'editor_run',
     title: 'Run the game',
     description:
-      'Runs the project or one scene. What it prints is in editor_output. A scene that prints an answer and quits is start, then wait. A start says under runtime whether runtime_* can reach the game. A start ends the run of its project and user:// folder, and goes beside any other. start and check first import what changed on disk since its import.',
+      'Runs the project or a scene. Output is in editor_output. A scene that prints an answer and quits is start, then wait. start says under runtime whether runtime_* can reach the game. A start ends the run of its project and user:// folder, and goes beside any other. start and check first import what changed on disk since its import.',
     parameters: {
       projectPath: {
         ...PROJECT_PATH,
         ops: ['start', 'check', 'stop', 'wait', 'profile'],
-        description: 'Absolute project path. stop, wait, profile: optional, the project whose run is meant.',
+        description: 'Absolute project path. stop, wait, profile: optional, picks the run.',
       },
       scene: {
         type: 'string',
         ops: ['start', 'check'],
-        description:
-          "A scene to run instead of the main scene. A script is no scene: put it on a scene's root.",
+        description: "Instead of the main scene. A script is no scene: put it on a scene's root.",
       },
       suites: {
         type: ['string', 'array'],
         items: { type: 'string' },
         ops: ['start'],
         description:
-          "gdUnit4 suites to play instead of a scene: a suite file or test directory, or a list. Needs gdUnit4 and this release's tests addon in the project.",
+          "gdUnit4 suite file, directory or list to play instead of a scene. Needs gdUnit4 and this release's tests addon in the project.",
       },
       args: {
         type: 'array',
         items: { type: 'string' },
         ops: ['start', 'check'],
-        description: 'The game\'s own arguments, such as ["--level=2"].',
+        description: 'Game arguments, such as ["--level=2"].',
       },
       engineArgs: {
         type: 'array',
         items: { type: 'string' },
         ops: ['start', 'check'],
         description:
-          'Engine flags, such as ["--verbose"] or ["--max-fps", "60"]. --fixed-fps lets a headless game run faster than the clock.',
+          'Such as ["--max-fps", "60"]. --fixed-fps lets a headless game run faster than the clock.',
       },
       headless: {
         type: 'boolean',
         ops: ['start'],
-        description: 'true runs with no window, false forces one. Default a window where there is a display.',
+        description: 'true runs with no window, false forces one. Default a window if there is a display.',
       },
       visible: {
         type: 'boolean',
         ops: ['start'],
-        description: `Show the window on the desktop in use. By default on Windows it goes on a desktop of its own, with --disable-vsync and --max-fps ${String(HIDDEN_WINDOW_FPS)}. On Linux and macOS the window shows either way.`,
+        description: `Show the window on your desktop. By default on Windows it goes on a desktop of its own, with --disable-vsync and --max-fps ${String(HIDDEN_WINDOW_FPS)}. On Linux and macOS the window shows either way.`,
       },
       silent: {
         type: 'boolean',
         ops: ['start'],
         description:
-          "Default true: this server starts a windowed game muted. false lets a connected editor play it. A headless run is silent already, and the editor plays one only when the project's main_run_args hold --headless. args, engineArgs, env, savesIn, godot or executable make this server start it either way. debug_* cannot reach an executable.",
+          'Default true: this server starts a windowed game muted. false lets a connected editor play it (it plays headless only if main_run_args hold --headless). args, engineArgs, env, savesIn, godot or executable make this server start it either way. debug_* cannot reach an executable.',
       },
       executable: {
         type: 'string',
         ops: ['start'],
-        description:
-          'An exported build to run instead of the project, inside the project or absolute. No scene or profile.',
+        description: 'An exported build to run, in the project or absolute. No scene or profile.',
       },
       godot: {
         type: 'string',
         ops: ['start', 'check'],
-        description: 'An absolute path to another Godot for this run.',
+        description: 'Absolute path to another Godot.',
       },
       savesIn: {
         type: 'string',
         ops: ['start', 'check'],
         description:
-          "An absolute directory to hold this run's user://, whose path runtime.userDir answers. macOS ignores it, so the run writes the player's own saves.",
+          "Absolute directory for user://, whose path runtime.userDir answers. macOS ignores it, so the run writes the player's own saves.",
       },
       env: {
         type: 'object',
         ops: ['start', 'check'],
-        description: 'Environment variables for this run, a map of strings.',
+        description: 'String map.',
       },
       runtimeWaitMs: {
         type: 'integer',
         minimum: 0,
         ops: ['start'],
         description:
-          "How long to wait for the game to announce its runtime. Default half as long again as the slowest of that scene's last five boots, from 5000 to 60000. 0 does not wait.",
+          "Wait for the runtime to announce. Default 1.5x the slowest of the scene's last five boots, 5000 to 60000. 0 does not wait.",
       },
       frames: {
         type: 'integer',
         minimum: 1,
         ops: ['check'],
-        description: 'Frames to run before quitting. Default 3.',
+        description: 'Default 3.',
       },
       timeoutMs: {
         type: 'integer',
         minimum: 1,
         ops: ['check', 'wait'],
-        description:
-          'check: how long before the boot is called hung, and the longest slot wait, default 60000. wait: default 600000.',
+        description: 'check: boot-hung limit and longest slot wait, default 60000. wait: default 600000.',
       },
       profile: {
         type: 'boolean',
         ops: ['start'],
-        description:
-          "Time the run's GDScript from its start, for op profile to read. Needs an engine built with debugging.",
+        description: 'Profile from the start, for op profile. Needs a debug engine.',
       },
       engineCalls: {
         type: 'boolean',
         ops: ['start'],
-        description: 'With profile: also time engine calls. Crashes a threaded game.',
+        description: 'With profile: time engine calls too. Crashes a threaded game.',
       },
       callersOf: {
         type: 'string',
         ops: ['profile'],
-        description: 'Also answer where scripts name this function: its name, or Class.name.',
+        description: 'Also answer where scripts name this function (name or Class.name).',
       },
       mark: {
         type: 'boolean',
         ops: ['profile'],
-        description: 'Set the run\'s mark at these totals, for a later profile with since "mark".',
+        description: 'Mark these totals for a later since "mark".',
       },
       since: {
         type: 'string',
         enum: ['mark'],
         ops: ['profile'],
-        description: 'Answer only what ran after the mark.',
+        description: 'Only what ran after the mark.',
       },
       limit: {
         type: 'integer',
         minimum: 1,
         ops: ['profile'],
-        description: 'Functions to answer with, most self time first. Default 30.',
+        description: 'Most self time first. Default 30.',
       },
       andChildren: {
         type: 'boolean',
         ops: ['stop'],
-        description: 'Also end what the game started for itself, such as workers.',
+        description: 'Also end its own child processes.',
       },
       graceful: {
         type: 'boolean',
         ops: ['start', 'stop'],
-        description: 'Ask the game to close first. Default true. false ends it at once.',
+        description: 'Ask to close first. Default true. false ends it at once.',
       },
       pid: {
         type: 'integer',
         minimum: 1,
         ops: ['stop', 'wait', 'profile'],
         description:
-          "This server's game, by pid. A stop also takes an unkept game of this project, as editor_status lists under runtimes.",
+          "This server's game, by pid. stop also takes an unkept game of this project, as editor_status lists under runtimes.",
       },
     },
     requires: [],
     operations: {
       start: {
         effect: 'additive',
-        summary: 'run the project until it quits or is stopped',
+        summary: 'run until it quits or is stopped',
         requires: ['projectPath'],
       },
       stop: {
         effect: 'destructive',
-        summary: 'end the run and answer with the errors and warnings it printed',
+        summary: 'end it and answer errors and warnings',
         requires: [],
       },
       check: {
         effect: 'additive',
-        summary: 'boot headless, quit after a few frames, and report whether it booted clean',
+        summary: 'boot headless for a few frames and report whether it booted clean',
         requires: ['projectPath'],
       },
       wait: {
         effect: 'read',
-        summary: 'wait for the run to end, stop in its debugger or crash, then answer as editor_output does',
+        summary: 'until it ends, stops in the debugger or crashes, then answers like editor_output',
         requires: [],
       },
       profile: {
         effect: 'read',
-        summary: 'where the run spends its time, by GDScript function',
+        summary: 'time per GDScript function',
         requires: [],
       },
     },
@@ -1989,7 +1960,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     name: 'editor_output',
     title: 'Game and editor output',
     description:
-      'Reads what a game or the editor has printed, each entry with a severity. Op run also answers counts, and clean, true when no error was reported. clean is absent when the console was lost, or when a game the editor played left no runtime report (errorsUnread true). A run that has quit still answers until the next one starts.',
+      'Reads game or editor output, each entry with a severity. run also answers counts and clean (no error reported). clean is absent when the console was lost, or when a game the editor played left no runtime report (errorsUnread true). A quit run answers until the next starts.',
     answer:
       "For a run the editor plays the reports come from the game itself, through the runtime addon. A played game without the runtime addon answers with its prints alone, with errorsUnread true and no clean. A run ended by a signal has no exit code, and exitSignal names the signal. endedBy says whether gdharness ended the run. A transcript that has stopped growing is a run between prints rather than a run that is over. startedAt is when the run began and elapsedMs how long it has been going. For a run that is over, endedAt is when it ended and elapsedMs how long it ran. Both are left out when nobody saw the end. running is asked of the operating system whenever there is a process to ask about. For an editor-played run that never announced, running is the editor's answer, which can lag.\n\n" +
       "An entry with lines under its headline has them as detail. When one of them names a project script, script, line and function say where. That is the at: line when it names one, otherwise the innermost frame of the backtrace that does. A push_error or push_warning has the engine's own push_error as its at: line, so its script and line are the game's call that raised it. Each entry's source says where it was read. transcript is a line of the run's transcript file, which holds both its streams and is how every run with one is read. stdout or stderr is a line of that stream of a run with no transcript. An example is an editor-played run picked up after a reconnect whose first server left no note. debugger is what the editor's debug adapter reported and the game never printed, such as the script error a game stopped on. A printerr line is info: it prints to stderr, and the engine reports no error for it.\n\n" +
@@ -1997,50 +1968,49 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     parameters: {
       projectPath: {
         type: 'string',
-        description: 'The project whose output you mean. Refused unless a run or the editor here is of it.',
+        description: 'Refused unless a run or the editor here is of it.',
       },
       pid: { ...RUNNING_PID, ops: ['run'] },
       severity: {
         type: 'string',
         enum: ['error', 'warning', 'info'],
-        description: 'The least severe entry to include. Default info, which is everything.',
+        description: 'Lowest severity. Default info: all.',
       },
       sinceLastCall: {
         ops: ['run'],
         type: 'boolean',
-        description: 'Only entries not already answered at this severity. Default false.',
+        description: 'Only entries not yet answered at this severity. Default false.',
       },
       cpu: {
         ops: ['run'],
         type: 'boolean',
-        description: 'Also answer with cpuSeconds, the processor time the run has used. Costs a subprocess.',
+        description: 'Also cpuSeconds, the processor time used. Costs a subprocess.',
       },
       contains: {
         type: 'string',
-        description: 'Only entries mentioning this text, matched against everything the run has printed.',
+        description: 'Only entries with this text, searched in everything printed.',
       },
       limit: {
         type: 'integer',
         minimum: 1,
-        description:
-          'The most entries to answer with, newest kept. Identical entries come back as one with times. Default 200.',
+        description: 'Newest kept. Identical entries merge, counted in times. Default 200.',
       },
       before: {
         ops: ['editor'],
         type: 'integer',
         minimum: 0,
-        description: 'How many ordinary lines above a repeated group to carry with it. Default 3.',
+        description: 'Lines above a repeated group. Default 3.',
       },
     },
     operations: {
       run: {
         effect: 'read',
-        summary: 'what the game started by editor_run has printed',
+        summary: "the editor_run game's output",
         requires: [],
       },
       editor: {
         effect: 'read',
-        summary: 'what the editor itself has printed, from its first line',
+        summary: "the editor's own, from its first line",
         requires: [],
       },
     },
@@ -2052,7 +2022,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     title: 'Editor status',
     effect: 'read',
     description:
-      'Tells whether the editor addon is connected, which Godot answers, whether the editor is playing, and which games with the runtime addon are reachable on the machine. connected false with mayYetConnect true can mean not reached yet.',
+      'Says whether the editor addon is connected, which Godot answers, whether it is playing, and which games with the runtime addon are reachable on this machine. connected false with mayYetConnect true can mean not reached yet.',
     answer: [
       'When connected is false, mayYetConnect false is an editor that is not there, and true one that may yet dial in. editorCannotConnect is a project without the gdharness editor addon installed or enabled, and its remedies say how to fix that. restartInterrupted means an earlier server quit the editor and never relaunched it, and editor_launch open finishes it. restartUnderway is a restart in progress, so open no other editor.',
       'closedHere says this server closed the editor, and quitUnused that a hidden editor quit after its idle minutes. Each comes with the scenes the next call reopens. awaitingLaunchedEditor names the pid of an editor this server opened that has not connected yet. editorsNotYetConnected names any other editor of the project running and not yet connected.',
@@ -2077,7 +2047,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     effect: 'additive',
     changes: 'Writes under `.godot` and adds `.uid` files. Changes no script or scene.',
     description:
-      'Makes the running editor scan for files written outside it. Call it again when another tool names a class_name under unseenByEditor. editor_launch restart does it too. Needs the editor connected. A scan rewrites the class list in .godot, writes missing .uid files, and reloads scripts naming a class it brings in.',
+      'Makes the editor scan for files written outside it. Call it again when another tool names a class_name under unseenByEditor. editor_launch restart does it too. Needs the editor connected. A scan rewrites the class list in .godot, writes missing .uid files, and reloads scripts naming a class it brings in.',
     answer: [
       'waitedMs is the whole call. waitedForEditorScanMs is the part spent waiting out a scan or an import already running, given only then. waitedForEditorAnswerMs is given when an idle editor took a second or more to say so, and is how long that took. Such an editor is busy on the thread that answers with an earlier request rather than scanning. So the time is added to timeoutMs rather than taken from it, and the note says so.',
       'stillWorking is true when a scan was still running at the end of the wait. The scan the call started is looked at once even when the wait has run out. So stillWorking is never said of a scan nothing looked at. A hidden editor imports on the thread that answers. So a large addon install can leave the rescan itself unanswered, and when the wait runs out first the answer is stillWorking.',
@@ -2092,17 +2062,17 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       timeoutMs: {
         type: 'integer',
         minimum: 1,
-        description: 'How long to wait for the scan. Default 30000.',
+        description: 'Default 30000.',
       },
       reloadScript: {
         type: ['string', 'array'],
         items: { type: 'string' },
         description:
-          'A script to recompile in the editor after the scan, or a list recompiled in order. A @tool script or one that does not compile is not reloaded. One with unsaved edits in a script tab is reloaded from the file, and saving the tab writes them back over it.',
+          'Script or list to recompile after the scan, in order. A @tool script or one that does not compile is not reloaded. One with unsaved edits in a script tab is reloaded from the file, and saving the tab writes them back over it.',
       },
       listMembers: {
         type: 'boolean',
-        description: 'With reloadScript: also answer the whole member lists. Default false.',
+        description: 'With reloadScript: answer full member lists. Default false.',
       },
     },
     requires: ['projectPath'],
@@ -2112,7 +2082,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     title: "Capture the editor's view of a scene",
     effect: 'read',
     description:
-      "Takes a picture of a scene as the editor's 2D or 3D view draws it, including what its @tool scripts draw, which runtime_capture cannot show. Needs an editor that draws: a visible one, or a hidden one with draws: true.",
+      "Pictures a scene in the editor's 2D or 3D view, with what @tool scripts draw, which runtime_capture cannot show. Needs a visible editor, or a hidden one with draws: true.",
     answer:
       "The picture, with its size in pixels and which view drew it. When width or height scaled the picture, it also gives the size the view drew at. A scene with unsaved changes in the editor is captured as the editor holds it and says so. Other calls to the editor wait for the capture. The view is the editor's own, at its zoom and scroll for that scene, and in 3D with its grid and gizmos.",
     parameters: {
@@ -2121,27 +2091,26 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       view: {
         type: 'string',
         enum: ['2d', '3d'],
-        description: "Which of the editor's views draws the scene. Default 3d for a Node3D root, else 2d.",
+        description: 'Default 3d for a Node3D root, else 2d.',
       },
       width: {
         type: 'integer',
         minimum: 1,
-        description: 'Scale to this width. Height follows unless given.',
+        description: 'Height follows unless given.',
       },
       height: {
         type: 'integer',
         minimum: 1,
-        description: 'Scale to this height. Width follows unless given.',
+        description: 'Width follows unless given.',
       },
       outputPath: {
         type: 'string',
-        description:
-          'Also save a PNG here. Absolute path outside the project, to a file that does not exist.',
+        description: 'Also save a PNG to this new file: absolute, outside the project.',
       },
       inline: {
         type: 'boolean',
         description:
-          'Send the picture back in the answer. Default true, as a JPEG when smaller than the PNG and nothing is transparent. false needs outputPath.',
+          'Return the picture. Default true, as a JPEG when smaller than the PNG and nothing is transparent. false needs outputPath.',
       },
     },
     requires: ['projectPath', 'scenePath'],
@@ -2149,12 +2118,12 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
   {
     name: 'editor_classes',
     title: 'Engine classes',
-    description: `Looks up the engine's classes and those the project's scripts declare. Check an API here before writing code against it. Changes no project file. info reads engine classes only, and script_info structure reads a project class. ${CLASSES_REBUILT}`,
+    description: `Looks up engine and project classes. Check an API before coding against it. info reads engine classes only, script_info structure reads project ones. ${CLASSES_REBUILT}`,
     answer:
       "The project's classes are read from the scripts on disk, so one written a moment ago is there before any scan. query and inheritance answer them under project_classes, project_children and project_descendants, each with its path, what it extends and whether it is abstract. filtered_count, direct_children_count and all_descendants_count count the engine classes in the lists beside them. instantiableOnly leaves out an engine class that cannot be instantiated and a project class that is @abstract or built on one that cannot be, and keeps a class extending an @abstract one. info gives each property of a class that can be made its default, the value a new one holds. includeInherited gives one entry per ancestor, nearest first, with the names of what it declares, and member reads any inherited member in full, looked for on the class and every ancestor. The whole of Control is about a hundred thousand characters.",
     parameters: {
       projectPath: PROJECT_PATH,
-      filter: { type: 'string', ops: ['query'], description: 'A substring of the class name.' },
+      filter: { type: 'string', ops: ['query'], description: 'Substring of the class name.' },
       category: {
         type: 'string',
         ops: ['query'],
@@ -2172,45 +2141,44 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
           'animation',
           'ui',
         ],
-        description: 'Limit to one family.',
+        description: 'One family.',
       },
       instantiableOnly: {
         type: 'boolean',
         ops: ['query'],
-        description: 'Leave out abstract classes. Default false.',
+        description: 'No abstract classes. Default false.',
       },
       className: {
         type: 'string',
         ops: ['info', 'inheritance'],
-        description: 'The class.',
+        description: 'Class.',
       },
       includeInherited: {
         type: 'boolean',
         ops: ['info'],
-        description: 'Also name every member the class inherits, under inherited.',
+        description: 'Also list inherited members, under inherited.',
       },
       member: {
         type: 'string',
         ops: ['info'],
-        description:
-          'One member by name, with its signature and the class that declares it. Cheaper than a whole class.',
+        description: 'With signature and declaring class. Cheaper than the whole class.',
       },
     },
     requires: ['projectPath'],
     operations: {
       query: {
         effect: 'read',
-        summary: 'classes matching a filter or category',
+        summary: 'classes by filter or category',
         requires: [],
       },
       info: {
         effect: 'read',
-        summary: 'methods, properties, signals and enums of one class, or one member of it by name',
+        summary: "one class's members, or one member",
         requires: ['className'],
       },
       inheritance: {
         effect: 'read',
-        summary: 'ancestors and descendants of one class',
+        summary: 'ancestors and descendants',
         requires: ['className'],
       },
     },
@@ -2221,7 +2189,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     name: 'runtime_inspect',
     title: 'Inspect the running game',
     description:
-      'Reads the running game: its live nodes, the text on screen, one property or its performance. For a scene file, scene_tree.',
+      'Reads the running game: nodes, on-screen text, a property or performance. For a scene file, scene_tree.',
     answer: [
       'tree marks a node at the last level that has children with children_not_shown, their count, instead of children. property names a step of its path that is not there, with what was there instead.',
       'text answers lines, count, and under omitted how many lines the limit left behind. out_of_view counts the lines left out for being drawn outside the viewport or a ScrollContainer, and a note says so. A line drawn as a copy under a node saying the same words, as an outline or a glow is, reads once. copies counts those.',
@@ -2244,50 +2212,50 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
         type: 'string',
         ops: ['tree', 'text', 'find', 'rect', 'property', 'accessibility'],
         description:
-          'tree, find, text: where to start, default /root. rect, property, accessibility: the node. A unique name "%Player" works. property also takes an engine singleton, as runtime_invoke does.',
+          'tree, find, text: start here, default /root. rect, property, accessibility: the node, "%Player" works. property also takes an engine singleton, as runtime_invoke does.',
       },
       property: {
         type: 'string',
         ops: ['property', 'find'],
         description:
-          'The property to read, or a script constant. A colon path reads through what a node holds: "_game:clock:speed", "_game:run:roster:0:traits", "size:x". A step written as a call, "get_viewport():gui_get_focus_owner()", calls an engine method marked as only reading, with literal arguments, \'get_theme_constant("separation")\'. It also calls a game method taking no arguments unless declared -> void, even one that changes the game, and runtime_wait until calls it every frame. A negative index counts from the end, and a key holding a colon is quoted, \'stock:"base:water"\'.',
+          'Property or script constant. A colon path reads through held objects: "_game:clock:speed", "_game:run:roster:0:traits", "size:x". A call step, "get_viewport():gui_get_focus_owner()", calls an engine method marked as only reading, with literal arguments, \'get_theme_constant("separation")\'. It also calls a game method taking no arguments unless declared -> void, even one that changes the game, and runtime_wait until calls it every frame. A negative index counts from the end, and a key holding a colon is quoted, \'stock:"base:water"\'.',
       },
       depth: {
         type: 'integer',
         minimum: 0,
         ops: ['tree'],
-        description: 'Levels to descend, 0 for the node alone. Default 3.',
+        description: '0 is the node alone. Default 3.',
       },
       includeProperties: {
         type: 'boolean',
         ops: ['tree'],
-        description: 'Include every stored property. Large, so prefer properties.',
+        description: 'Every stored property. Large: prefer properties.',
       },
       properties: {
         type: 'array',
         items: { type: 'string' },
         ops: ['tree', 'accessibility'],
         description:
-          'tree: properties to read off each node, colon paths allowed. accessibility: the fields to keep, such as ["role", "name"].',
+          'tree: properties to read off each node, colon paths allowed. accessibility: fields to keep, such as ["role", "name"].',
       },
       className: {
         type: 'string',
         ops: ['find'],
-        description: 'A native class, matching its subclasses too, or a class_name.',
+        description: 'Native class (subclasses match) or class_name.',
       },
-      script: { type: 'string', ops: ['find'], description: 'The script file the node carries.' },
+      script: { type: 'string', ops: ['find'], description: 'Script file on the node.' },
       namePattern: {
         type: 'string',
         ops: ['find'],
         description:
-          'A case-insensitive glob on the whole node name, such as "Enemy*", or alternatives split at |, such as "Enemy*|Boss". Write \\| for a bar in a name.',
+          'Case-insensitive glob on the node name, such as "Enemy*", or alternatives split at |, such as "Enemy*|Boss". Write \\| for a bar in a name.',
       },
-      group: { type: 'string', ops: ['find'], description: 'A group the node is in.' },
+      group: { type: 'string', ops: ['find'], description: 'Group name.' },
       says: {
         type: 'string',
         ops: ['find', 'accessibility'],
         description:
-          'The words a node shows, as drawn, case-insensitive. A bare word matches anywhere in the text. * or ? makes a glob over the whole text. | splits alternatives. accessibility: filters elements by name, value or value_text.',
+          'Words a node shows, as drawn, ignoring case. A bare word matches anywhere, * or ? globs the whole text, | splits alternatives. accessibility: filters elements by name, value or value_text.',
       },
       limit: {
         type: 'integer',
@@ -2295,64 +2263,62 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
         maximum: 5000,
         ops: ['find', 'text', 'accessibility'],
         description:
-          'find: most nodes, default 100. text: most lines, default 500. accessibility: most elements, default all. At most 5000.',
+          'find: nodes, default 100. text: lines, default 500. accessibility: elements, default all.',
       },
       includeHidden: {
         type: 'boolean',
         ops: ['text', 'find'],
-        description:
-          'Count hidden nodes and controls outside the viewport. text: default false. find: default true.',
+        description: 'Count hidden and off-viewport nodes. text: default false. find: default true.',
       },
       metrics: {
         type: 'array',
         items: { type: 'string' },
         ops: ['metrics'],
-        description: 'Which to read. Default all.',
+        description: 'Default all.',
       },
       timeoutMs: {
         type: 'integer',
         minimum: 1,
         description:
-          'How long to wait before answering pending with a requestId, which runtime_invoke op result collects. Default 10000, accessibility 75000.',
+          'After this, answers pending with a requestId, which runtime_invoke op result collects. Default 10000, accessibility 75000.',
       },
     },
     requires: [],
     operations: {
       tree: {
         effect: 'read',
-        summary: 'the live scene tree, with current_scene naming the scene shown',
+        summary: 'the live tree, current_scene naming the shown scene',
         requires: [],
       },
       text: {
         effect: 'read',
-        summary: 'every line of text under nodePath in reading order, as drawn, without what is hidden',
+        summary: 'visible text under nodePath, in reading order, as drawn',
         requires: [],
       },
       find: {
         effect: 'read',
-        summary:
-          'the nodes matching className, script, namePattern, group or says, with property read off each',
+        summary: 'nodes matching className, script, namePattern, group or says, reading property off each',
         requires: [],
       },
       rect: {
         effect: 'read',
-        summary: "one node's rectangle or position in canvas and window pixels",
+        summary: "a node's rectangle or position in canvas and window pixels",
         requires: ['nodePath'],
       },
       property: {
         effect: 'read',
-        summary: 'what one property reads on a node, or through the objects it holds',
+        summary: 'a property of a node, or of objects it holds',
         requires: ['nodePath', 'property'],
       },
       metrics: {
         effect: 'read',
-        summary: 'frame time, memory, draw calls and the rest',
+        summary: 'frame time, memory, draw calls and more',
         requires: [],
       },
       accessibility: {
         effect: 'read',
         summary:
-          'what the game tells a screen reader, in a windowed Windows run started with engineArgs ["--accessibility", "always"] or accessibility_support at Always Active',
+          'what a screen reader is told, in a windowed Windows run with engineArgs ["--accessibility", "always"] or accessibility_support at Always Active',
         requires: [],
       },
     },
@@ -2362,7 +2328,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     name: 'runtime_invoke',
     title: 'Set or call in the running game',
     description:
-      'Sets a property or calls a method on a node, or on an engine singleton nodePath names, in the running game. A call that takes longer than timeoutMs is not cancelled: the answer is pending with a requestId, and op result collects it.',
+      'Sets a property or calls a method on a node or engine singleton in the running game. A call past timeoutMs is not cancelled: it answers pending with a requestId.',
     answer: [
       'Errors raised meanwhile come back under errors and warnings. When ended_by_error_at is given, result is not a value the method returned. At most 20 errors and warnings are given, with errors_not_shown and warnings_not_shown counting the rest.',
       'A game this server started that its debugger holds is said so, with where, before a call. heldAt, the object editor_output gives, says when a call reached a breakpoint.',
@@ -2377,50 +2343,50 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
         type: 'string',
         ops: ['set', 'call'],
         description:
-          'Node path such as "/root/Main/Player", a unique name such as "%Player", or an engine singleton such as Engine, Performance, Time or PhysicsServer2D. call: also a class_name or res:// path, for a static function.',
+          'Such as "/root/Main/Player", "%Player", or a singleton such as Engine or PhysicsServer2D. call: also a class_name or res:// path, for a static function.',
       },
       property: {
         type: 'string',
         ops: ['set'],
         description:
-          'The property to write. A colon path goes through what a node holds, "_game:run:day", "_game:run:roster:0:name" or "position:x". Steps are as runtime_inspect property describes.',
+          'A colon path goes through held objects, "_game:run:day", "_game:run:roster:0:name" or "position:x". Steps as in runtime_inspect property.',
       },
       value: {
         ops: ['set'],
         blank: true,
         description:
-          'The value, fitted to the property\'s type. Vectors are {"x": 140, "y": 300}, a colour may be "#ff8000", an enum takes its name or number. An object property takes a path to one the game holds, or the text null to empty it, and a resource its res:// path.',
+          'Fitted to the property\'s type: vectors {"x": 140, "y": 300}, a colour "#ff8000", an enum name or number. An object property takes a path to one the game holds, or the text null to empty it, and a resource its res:// path.',
       },
       method: {
         type: 'string',
         ops: ['call'],
         description:
-          'The method, or a colon path through what a node holds, "_game:run:advance". Change a list or map with set. A 2D physics query is "get_world_2d():direct_space_state:intersect_point".',
+          'Name, or colon path through held objects, "_game:run:advance". Change a list or map with set. A 2D physics query is "get_world_2d():direct_space_state:intersect_point".',
       },
       args: {
         type: 'array',
         ops: ['call'],
         description:
-          'The arguments, fitted to the parameter types. An object parameter takes a path to one the game holds, "/root/Main/Hud", or a resource\'s res:// path. Another engine object is {"_type": its class, and its properties}.',
+          'Fitted to parameter types. An object takes a held one\'s path, "/root/Main/Hud", or a resource\'s res:// path. Another engine object is {"_type": its class, and its properties}.',
       },
       properties: {
         type: ['boolean', 'array'],
         items: { type: 'string' },
         ops: ['call'],
         description:
-          'Read the object the call answered with under result_properties: true for every variable its script declares, or a list of colon paths.',
+          'Read the returned object under result_properties: true for all its script variables, or a list of colon paths.',
       },
       timeoutMs: {
         type: 'integer',
         minimum: 1,
         ops: ['set', 'call'],
-        description: 'How long to wait before answering pending with a requestId. Default 10000.',
+        description: 'Default 10000.',
       },
       requestId: {
         type: 'integer',
         minimum: 1,
         ops: ['result'],
-        description: 'The requestId a pending answer gave.',
+        description: 'From a pending answer.',
       },
     },
     requires: [],
@@ -2432,12 +2398,12 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       },
       call: {
         effect: 'destructive',
-        summary: 'call a method and return its result',
+        summary: 'call a method',
         requires: ['nodePath', 'method'],
       },
       result: {
         effect: 'read',
-        summary: 'collect the reply to any runtime_* call that answered pending, by its requestId',
+        summary: 'collect any pending runtime_* reply',
         requires: ['requestId'],
       },
     },
@@ -2446,7 +2412,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     name: 'runtime_capture',
     title: 'Capture the screen',
     description:
-      "Takes a picture of the running game: the whole screen, one region or node of it at full resolution, or one viewport. The screen is the game's window with its dialogs and popups over it. Needs a running game with a window. A capture before its first frame waits for it.",
+      'Pictures the running game: the screen (window with dialogs and popups), a region or node at full resolution, or a viewport. Needs a game with a window. Waits for the first frame.',
     answer: [
       "A region partly outside the window is cut to it and answered clipped. The answer names the region captured in window pixels. drawnAt is given when the project draws at its own size and stretches it to the window, so the picture has the game's pixels.",
       "nodePath captures what runtime_inspect rect answers for the node: a Control's rectangle, what a 3D node's geometry covers, or what a Sprite2D draws. zoom makes each pixel a square of pixels rather than blending it. An inline picture may be a JPEG, and the text says so. outputPath saves a lossless PNG, and the answer says where.",
@@ -2458,73 +2424,71 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       viewportPath: {
         type: 'string',
         ops: ['viewport'],
-        description: 'The Viewport node. Default the root viewport. A hidden or minimised Window is refused.',
+        description: 'Default the root viewport. A hidden or minimised Window is refused.',
       },
       width: {
         type: 'integer',
         minimum: 1,
         ops: ['screenshot', 'viewport', 'clip'],
-        description: "Scale to this width, or a clip's sheets to it. Height follows unless given.",
+        description: "Scale to this width (a clip's sheets too). Height follows unless given.",
       },
       height: {
         type: 'integer',
         minimum: 1,
         ops: ['screenshot', 'viewport'],
-        description: 'Scale to this height. Width follows unless given.',
+        description: 'Width follows unless given.',
       },
       region: {
         type: 'object',
         ops: ['screenshot', 'clip'],
-        description:
-          'Capture only this rectangle: x, y, width and height in window pixels, as runtime_inspect rect answers.',
+        description: 'x, y, width, height in window pixels, as runtime_inspect rect answers.',
       },
       nodePath: {
         type: 'string',
         ops: ['screenshot', 'clip'],
-        description: 'Capture only where this node is drawn. Not with region.',
+        description: 'Only where this node is drawn. Not with region.',
       },
       zoom: {
         type: 'integer',
         minimum: 1,
         maximum: 16,
         ops: ['screenshot', 'viewport'],
-        description: 'Enlarge the picture this many times. Not with width or height. Default 1.',
+        description: 'Enlargement. Not with width or height. Default 1.',
       },
       outputPath: {
         type: 'string',
-        description:
-          'Also save a PNG here. Absolute path outside the project, to a file that does not exist.',
+        description: 'Also save a PNG to this new file: absolute, outside the project.',
       },
       inline: {
         type: 'boolean',
         description:
-          'Send the picture back in the answer. Default true, as a JPEG when smaller than the PNG and nothing is transparent. false needs outputPath.',
+          'Return the picture. Default true, as a JPEG when smaller than the PNG and nothing is transparent. false needs outputPath.',
       },
       seconds: {
         type: 'number',
         exclusiveMinimum: 0,
         maximum: 6,
         ops: ['clip'],
-        description: "How much of the game's own time to record.",
+        description: 'Game time to record.',
       },
       fps: {
         type: 'integer',
         minimum: 1,
         maximum: 16,
         ops: ['clip'],
-        description: 'Frames a second. Default 8.',
+        description: 'Default 8.',
       },
       onNextCall: {
         type: 'boolean',
         ops: ['clip'],
         description:
-          'Answer at once with a clip number, and record from the next runtime_input or runtime_invoke set or call. Default false.',
+          'Answer a clip number at once and record from the next runtime_input or runtime_invoke set or call. Default false.',
       },
       clip: {
         type: 'integer',
         minimum: 1,
         ops: ['collect'],
-        description: 'The number clip answered with onNextCall.',
+        description: 'The number onNextCall answered.',
       },
     },
     requires: [],
@@ -2534,7 +2498,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       clip: { effect: 'read', summary: 'sheets of timed frames of movement', requires: ['seconds'] },
       collect: {
         effect: 'read',
-        summary: 'the sheets of a clip started with onNextCall',
+        summary: 'sheets of a clip started with onNextCall',
         requires: ['clip'],
       },
     },
@@ -2545,7 +2509,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     title: 'Send input to the game',
     changes: 'Acts on the running game. Writes no file.',
     description:
-      'Sends input to the running game. Works headless. A control hidden in a ScrollContainer is scrolled to first. After a lone wheel press, every click lands on the control that took it.',
+      'Sends input to the running game, headless too. A control hidden in a ScrollContainer is scrolled to first. After a lone wheel press, every click lands on the control that took it.',
     answer: [
       "On the hidden desktop the run's first pointer_note says why that matters. A native window no real pointer has entered gets no hover from Godot, so the runtime supplies it and the answers say hover_supplied.",
       'click answers what was under the pointer, and what became of the control: in_tree, removed or freed. A button answers pressed_signal, whether its pressed signal fired during the click. A control is scrolled into view first, each container out from it a frame after the one inside. scrolled_into_view says whether a scroll value changed.',
@@ -2578,31 +2542,31 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
         type: 'string',
         ops: ['click', 'choose', 'mouse_click', 'mouse_motion', 'mouse_drag', 'touch', 'touch_drag'],
         description:
-          'click: the Control or 3D node. With says, where to look. choose: the PopupMenu, OptionButton or MenuButton. Pointer ops: the node whose space x and y are in, default the window.',
+          'click: Control or 3D node, or with says where to look. choose: the PopupMenu, OptionButton or MenuButton. Pointer ops: the node whose space x and y are in, default the window.',
       },
       says: {
         type: 'string',
         ops: ['click'],
         description:
-          'The words on the control to click, matched as runtime_inspect matches says. The best match is pressed, and index picks among equals.',
+          'Words on the control, matched as runtime_inspect says. Best match wins, index picks among equals.',
       },
       action: {
         type: 'string',
         ops: ['action'],
         description:
-          'The InputMap action name. A button whose Shortcut holds it is pressed too. ui_cancel does not close an AcceptDialog.',
+          'InputMap action. A button whose Shortcut holds it is pressed too. ui_cancel does not close an AcceptDialog.',
       },
       pressed: {
         type: 'boolean',
         ops: ['action', 'key', 'mouse_click', 'joypad_button', 'touch'],
-        description: 'Leave out for a whole press. true holds it down, false lets go of one held.',
+        description: 'Omit for a whole press. true holds, false releases.',
       },
       holdFrames: {
         type: 'integer',
         minimum: 1,
         maximum: 600,
         ops: ['action', 'key', 'mouse_click', 'joypad_button', 'joypad_motion', 'touch'],
-        description: 'Hold a whole press for this many process frames, then let go. Not with pressed.',
+        description: 'Process frames to hold a whole press. Not with pressed.',
       },
       strength: {
         type: 'number',
@@ -2614,35 +2578,31 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       keycode: {
         type: ['string', 'number'],
         ops: ['key'],
-        description: 'The key name, such as "Space" or "A", or its Godot keycode.',
+        description: 'Name such as "Space" or "A", or Godot keycode.',
       },
       text: {
         type: 'string',
         ops: ['text', 'choose'],
         blank: true,
-        description:
-          'text: what to type. A newline is Enter. choose: the item to take, by what it says as drawn.',
+        description: "text: what to type, a newline is Enter. choose: the item's words as drawn.",
       },
       replace: {
         type: 'boolean',
         ops: ['text'],
-        description:
-          'true writes over what the field says, and with text "" empties it. Default false types at the caret.',
+        description: 'true overwrites the field, with text "" empties it. Default false types at the caret.',
       },
       index: {
         type: 'number',
         ops: ['click', 'choose', 'touch', 'touch_drag'],
-        description:
-          'click: which equal match, from 0. choose: the item by place. touch: the finger. Default 0.',
+        description: 'click: which equal match, from 0. choose: item place. touch: finger. Default 0.',
       },
-      shift: { type: 'boolean', ops: ['key'], description: 'Hold Shift with it.' },
-      ctrl: { type: 'boolean', ops: ['key'], description: 'Hold Ctrl with it.' },
-      alt: { type: 'boolean', ops: ['key'], description: 'Hold Alt with it.' },
+      shift: { type: 'boolean', ops: ['key'], description: 'With Shift.' },
+      ctrl: { type: 'boolean', ops: ['key'], description: 'With Ctrl.' },
+      alt: { type: 'boolean', ops: ['key'], description: 'With Alt.' },
       x: {
         type: 'number',
         ops: ['click', 'mouse_click', 'mouse_motion', 'mouse_drag', 'touch', 'touch_drag'],
-        description:
-          "Window pixels, or nodePath's own space when given. click: the point in the control's own space instead of its centre.",
+        description: "Window pixels, or nodePath's space. click: point in the control instead of its centre.",
       },
       y: {
         type: 'number',
@@ -2652,7 +2612,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       toX: {
         type: 'number',
         ops: ['mouse_drag', 'touch_drag'],
-        description: 'Where the release is, in the space x is in.',
+        description: "Release point, in x's space.",
       },
       toY: {
         type: 'number',
@@ -2663,25 +2623,25 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
         type: 'array',
         items: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 },
         ops: ['mouse_drag', 'touch_drag'],
-        description: 'Points the stroke passes through, each [x, y]. Default a straight line.',
+        description: '[x, y] points passed through. Default straight.',
       },
       frames: {
         type: 'integer',
         minimum: 1,
         maximum: 600,
         ops: ['mouse_drag', 'touch_drag'],
-        description: 'Process frames the stroke takes. A hand takes 20 to 60.',
+        description: 'Process frames. A hand takes 20 to 60.',
       },
       button: {
         type: ['string', 'number'],
         ops: ['click', 'mouse_click', 'mouse_drag', 'joypad_button'],
         description:
-          'Mouse: left, right, middle, wheel_up, wheel_down or a button number. Default left. Joypad: a name such as a, start, dpad_up or left_shoulder, or a JoyButton number.',
+          'Mouse: left, right, middle, wheel_up, wheel_down or a button number, default left. Joypad: a, start, dpad_up, left_shoulder, or a JoyButton number.',
       },
       axis: {
         type: ['string', 'number'],
         ops: ['joypad_motion'],
-        description: 'A name such as left_x or trigger_right, or a JoyAxis number.',
+        description: 'left_x, trigger_right, or a JoyAxis number.',
       },
       value: {
         type: 'number',
@@ -2689,23 +2649,23 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
         maximum: 1,
         ops: ['joypad_motion'],
         description:
-          'The axis position. Down and right are positive, and a trigger runs 0 to 1. It stays until another motion moves it, or for holdFrames. 0 lets it go back.',
+          'Down and right positive, a trigger 0 to 1. Holds until another motion, or for holdFrames. 0 releases.',
       },
       device: {
         type: 'number',
         minimum: 0,
         ops: ['joypad_button', 'joypad_motion'],
-        description: 'Controller, from 0.',
+        description: 'Controller from 0.',
       },
       doubleClick: {
         type: 'boolean',
         ops: ['click', 'mouse_click'],
-        description: 'Click twice, the second press marked double_click.',
+        description: 'Second press is marked double_click.',
       },
       relativeX: {
         type: 'number',
         ops: ['mouse_motion'],
-        description: 'The movement carried. Default the distance from the last injected pointer event.',
+        description: 'Default the distance from the last injected pointer event.',
       },
       relativeY: {
         type: 'number',
@@ -2717,7 +2677,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     operations: {
       click: {
         effect: 'additive',
-        summary: 'press and release a Control named by nodePath or says, or a 3D node where it is drawn',
+        summary: 'a Control named by nodePath or says, or a 3D node where drawn',
         requires: [],
       },
       choose: {
@@ -2725,15 +2685,15 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
         summary: 'take an item out of a menu, by its words in text or its place in index',
         requires: ['nodePath'],
       },
-      action: { effect: 'additive', summary: 'press an action, or hold it', requires: ['action'] },
+      action: { effect: 'additive', summary: 'press or hold', requires: ['action'] },
       key: {
         effect: 'additive',
-        summary: 'press a key, or hold it, not for an open menu',
+        summary: 'press or hold, not for an open menu',
         requires: ['keycode'],
       },
       text: {
         effect: 'additive',
-        summary: 'type into the field being edited',
+        summary: 'type into the edited field',
         requires: ['text'],
       },
       mouse_click: {
@@ -2748,27 +2708,27 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       },
       mouse_drag: {
         effect: 'additive',
-        summary: 'press at x, y, move a step each frame, release at toX, toY',
+        summary: 'press at x, y, move each frame, release at toX, toY',
         requires: ['x', 'y', 'toX', 'toY', 'frames'],
       },
       touch: {
         effect: 'additive',
-        summary: 'press a finger at x, y and lift it, or hold it',
+        summary: 'finger tap or hold',
         requires: ['x', 'y'],
       },
       touch_drag: {
         effect: 'additive',
-        summary: 'mouse_drag for one finger',
+        summary: 'one-finger drag',
         requires: ['x', 'y', 'toX', 'toY', 'frames'],
       },
       joypad_button: {
         effect: 'additive',
-        summary: 'press a controller button, or hold it',
+        summary: 'press or hold',
         requires: ['button'],
       },
       joypad_motion: {
         effect: 'additive',
-        summary: 'move a stick or trigger axis to a value',
+        summary: 'move a stick or trigger',
         requires: ['axis', 'value'],
       },
     },
@@ -2777,7 +2737,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     name: 'runtime_wait',
     title: 'Wait in the running game',
     description:
-      'Waits on the running game. Arm a watch, then send the call that sets a change off. A watch records a change over before your next call. A call sent beside a wait can run during it, noted in ranAlongside. A game held by its debugger answers nothing until it resumes.',
+      'Waits on the running game. Arm a watch before the call that causes the change, since a change can be over before your next call. A call sent beside a wait can run during it, noted in ranAlongside. A game held by its debugger answers nothing until it resumes.',
     answer: [
       'until answers met, and value, the last reading of the property when the wait answered, whatever the wait asked for. A wait that was not met also answers waited_for, the value it compared against. elapsed_ms and frames say how long it waited.',
       'until with == or != answers outside_declared when the value waited for is not one the property declares. A number no value of an enum has, or one past an export range, is waited for all the same. A game may store one.',
@@ -2796,77 +2756,74 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
         minimum: 1,
         maximum: 600,
         ops: ['frames'],
-        description: 'How many to let pass.',
+        description: 'Frame count.',
       },
       seconds: {
         type: 'number',
         exclusiveMinimum: 0,
         maximum: 120,
         ops: ['seconds'],
-        description: "The game's own time to let pass, scaled by Engine.time_scale.",
+        description: 'Game time, scaled by Engine.time_scale.',
       },
       nodePath: {
         type: 'string',
         ops: ['signal', 'watch', 'until'],
-        description:
-          'The node, such as "/root/Main/Player" or "%Player". With op until and says, it defaults to /root.',
+        description: 'Such as "/root/Main/Player" or "%Player". until with says defaults to /root.',
       },
       signal: {
         type: 'string',
         ops: ['signal', 'watch'],
-        description: 'The signal name. watch takes it or property, not both.',
+        description: 'watch takes it or property, not both.',
       },
       watch: {
         type: 'integer',
         minimum: 1,
         ops: ['signal', 'recorded'],
         description:
-          'The number an earlier op watch answered, used up by the answer. signal takes it in place of nodePath and signal.',
+          'From an earlier watch, used up by the answer. signal takes it instead of nodePath and signal.',
       },
       property: {
         type: 'string',
         ops: ['until', 'watch'],
-        description:
-          'watch: the property to record every frame. until: the property name or a colon path as runtime_inspect reads one.',
+        description: 'watch: recorded every frame. until: name or colon path as runtime_inspect reads.',
       },
       value: {
         ops: ['until'],
         blank: true,
         description:
-          "The value to wait for, fitted to the property's type and compared at its precision. An enum takes a name or a number, and an object property the text null.",
+          "Fitted to the property's type and compared at its precision. An enum takes a name or a number, and an object property the text null.",
       },
       compare: {
         type: 'string',
         enum: ['==', '!=', '>=', '<=', '>', '<'],
         ops: ['until'],
-        description:
-          'How the property is compared with value. Default ==. Use >= or <= for a counter that steps.',
+        description: 'Default ==. Use >= or <= for a counter that steps.',
       },
       says: {
         type: 'string',
         ops: ['until'],
         description:
-          'Wait for these words to appear instead of for a property, matched as runtime_inspect matches says. Not with property.',
+          'Words to appear instead of a property, matched as runtime_inspect says. Not with property.',
       },
       includeHidden: {
         type: 'boolean',
         ops: ['until'],
-        description: 'With says: count words on a hidden node or one outside the viewport. Default false.',
+        description: 'With says: count hidden and off-viewport words. Default false.',
       },
       timeoutMs: {
         type: 'integer',
         minimum: 1,
         maximum: 120000,
         ops: ['signal', 'until'],
-        description: 'How long to wait before answering anyway. Default 5000.',
+        description: 'Answer anyway after this. Default 5000.',
       },
     },
     requires: [],
     operations: {
-      frames: { effect: 'read', summary: 'let frames pass', requires: ['frames'] },
+      frames: { effect: 'read', summary: 'frames pass', requires: ['frames'] },
       seconds: {
         effect: 'read',
-        summary: "let seconds of the game's own time pass, which a headless game's frames are no measure of",
+        summary: 'game time passes, which headless frames do not measure',
         requires: ['seconds'],
       },
       signal: {
@@ -2880,12 +2837,12 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       },
       watch: {
         effect: 'read',
-        summary: 'record a signal or a property, answering the number signal or recorded takes as watch',
+        summary: 'record a signal or property, answering the number signal or recorded takes as watch',
         requires: ['nodePath'],
       },
       recorded: {
         effect: 'read',
-        summary: 'what a watch of a property recorded since it was armed',
+        summary: 'what a property watch recorded',
         requires: ['watch'],
       },
       until: {
@@ -2905,7 +2862,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     name: 'debug_breakpoint',
     title: 'Breakpoints',
     description:
-      "Sets, removes and lists breakpoints. A breakpoint set before editor_run is in place from the game's first frame. The set is kept in the project until removed. The addon turns on network/debug_adapter/sync_breakpoints. A game this server started does not stop on a script error.",
+      'Sets, removes and lists breakpoints. One set before editor_run holds from the first frame. The set is kept in the project until removed. The addon turns on network/debug_adapter/sync_breakpoints. A game this server started does not stop on a script error.',
     answer: [
       'Every answer lists the whole set under held. With an editor of this project connected, the ones set in its gutter are under setInEditor. A set on a line the engine never stops on is refused. The refusal names the next line it does stop on. A set on a script behind a link that leads out of the project is not read, so its line is not checked. lineNotChecked names the link.',
       "With an editor of this project connected a set goes through the editor's debug adapter. With none, or with an editor that has another project open, it is held here. editor_run start starts the game itself unless silent: false lets a connected editor play it.",
@@ -2918,7 +2875,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     parameters: {
       projectPath: PROJECT_PATH,
       scriptPath: { ...SCRIPT_PATH, ops: ['set', 'remove'] },
-      line: { type: 'integer', minimum: 1, ops: ['set', 'remove'], description: 'One-based line.' },
+      line: { type: 'integer', minimum: 1, ops: ['set', 'remove'], description: 'From 1.' },
       pid: { ...RUNNING_PID, ops: ['set', 'remove'] },
     },
     requires: ['projectPath'],
@@ -2931,8 +2888,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       },
       list: {
         effect: 'read',
-        summary:
-          "held breakpoints under held, and if this project's editor is connected its gutter under setInEditor",
+        summary: "held breakpoints under held, and the connected editor's gutter under setInEditor",
         requires: [],
       },
     },
@@ -2942,7 +2898,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     title: 'Step the debugger',
     changes: 'Acts on the running game. Writes no file.',
     description:
-      'Pauses, resumes and steps the debugged game. For the variables and stack where it stopped, debug_state. A step waits for the game to stop again and answers with the stack, or with heldAgain false after ten seconds. pause and step_out need a game this server started. To stop an editor-played game, set a breakpoint.',
+      'Pauses, resumes and steps the debugged game. Variables and stack: debug_state. A step answers with the stack once stopped again, or heldAgain false after ten seconds. pause and step_out need a game this server started. To stop an editor-played game, set a breakpoint.',
     answer: [
       "A game the editor plays is moved through the editor's debug adapter. It answers a pause by reporting the game stopped while leaving it running, and implements no stepOut. A game this server started itself has its keeper as its debugger, which does both.",
       'pause breaks into the game wherever it is, a script spinning in a loop included. That is how a game hung on its first frame is asked where it is. A pause answers paused false after thirty seconds, with the request still standing. A loop that runs few lines between sleeps can take seconds to stop.',
@@ -2955,19 +2911,19 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     operations: {
       pause: {
         effect: 'additive',
-        summary: 'stop the game where it is and answer with the stack',
+        summary: 'stop now, answer the stack',
         requires: [],
       },
-      continue: { effect: 'additive', summary: 'resume after a breakpoint', requires: [] },
+      continue: { effect: 'additive', summary: 'resume', requires: [] },
       step_over: { effect: 'additive', summary: 'run the current line', requires: [] },
       step_into: {
         effect: 'additive',
-        summary: 'run the current line and stop inside whatever it calls',
+        summary: 'run the line, stopping inside calls',
         requires: [],
       },
       step_out: {
         effect: 'additive',
-        summary: 'run to the end of the current function',
+        summary: 'finish the function',
         requires: [],
       },
     },
@@ -2976,7 +2932,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     name: 'debug_state',
     title: 'Debugger state',
     description:
-      'Reads where the debugged game is stopped. The errors and warnings a game reported are in editor_output. evaluate runs what the expression calls, so a call that changes something changes the game.',
+      "Reads where the debugged game is stopped. Game errors are in editor_output. evaluate runs the expression's calls, which can change the game.",
     answer: [
       "For a game this server started, this server's own debugger answers. held says which thread stopped and why, and output is what the game printed. A typed array or dictionary is typed as declared, such as Array[String]. A list or a dictionary shows its first 20 entries and says how many more it holds. An evaluate such as items.slice(20, 40) reads the rest.",
       "For a game the editor plays, the editor's debug adapter answers. After a reconnect a game still at its breakpoint shows a thread and no frames, and the refusal says held rather than running. debug_control continue lets it go, and the next stop carries its stack. With no runtime addon, the reason an evaluate failed reaches only the editor's Debugger panel. So a null there carries a note saying it may be either.",
@@ -2992,13 +2948,13 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       frameId: {
         type: 'number',
         ops: ['variables', 'evaluate'],
-        description: 'Which frame, from a stack answer. Default the innermost.',
+        description: 'From a stack answer. Default the innermost.',
       },
       expression: {
         type: 'string',
         ops: ['evaluate'],
         description:
-          "A GDScript expression with self's members, locals, autoloads and global classes in scope, such as wave.spawned[0] or Ledger.entries.size().",
+          "GDScript, with self's members, locals, autoloads and global classes in scope, such as wave.spawned[0] or Ledger.entries.size().",
       },
     },
     requires: [],
@@ -3006,16 +2962,15 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       stack: { effect: 'read', summary: 'the stack trace', requires: [] },
       variables: {
         effect: 'read',
-        summary: 'locals, members and globals at a frame, with their values',
+        summary: 'locals, members and globals at a frame',
         requires: [],
       },
       evaluate: {
         effect: 'destructive',
-        summary:
-          'what an expression evaluates to at a frame, run in the stopped game, the first loading every global class',
+        summary: 'an expression at a frame, the first loading every global class',
         requires: ['expression'],
       },
-      output: { effect: 'read', summary: 'console output from the debug adapter', requires: [] },
+      output: { effect: 'read', summary: 'debug adapter console output', requires: [] },
     },
     defaultOperation: 'stack',
   },
@@ -3023,7 +2978,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     name: 'debug_objects',
     title: 'Object snapshots',
     description:
-      'Counts the objects the running game holds by class, and compares two snapshots to show what an action kept alive. Only for a game this server started, whose editor_run start answered through gdharness. Needs an engine with debug features.',
+      "Counts the running game's objects by class and compares snapshots to show what an action kept alive. Only for a game this server started, whose editor_run start answered through gdharness. Needs an engine with debug features.",
     answer:
       "A scripted object is counted under its script's class_name, or under the script's path when it declares none, with its engine class beside it. An inner class is counted apart under its outer script's name and its own, as Gait.Limb, when gait.gd declares class_name Gait, or res://game/gait.gd::Limb when it declares none, and a nested one chains on (Gait.Limb.Deep). An object whose script has no file and that no script in the snapshot declares as an inner class is counted under its native class, and note says how many. kind says whether a class is RefCounted, a Node or neither, and refCounted and nodes total them. The editor's ObjectDB Profiler takes every snapshot a game the editor plays sends, which is why it is only for a game this server started.",
     parameters: {
@@ -3031,24 +2986,24 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
       before: {
         type: 'string',
         ops: ['diff'],
-        description: 'The id of the earlier snapshot, such as s1.',
+        description: 'Earlier snapshot id, such as s1.',
       },
       after: {
         type: 'string',
         ops: ['diff'],
-        description: 'The id of the later snapshot. Default a snapshot taken now, kept and named.',
+        description: 'Later id. Default a new snapshot.',
       },
     },
     requires: [],
     operations: {
       snapshot: {
         effect: 'read',
-        summary: 'count the objects by class, most first, and keep the counts under an id',
+        summary: 'count by class, most first, kept under an id',
         requires: [],
       },
       diff: {
         effect: 'read',
-        summary: 'each class whose count changed between two snapshots of the same run, biggest change first',
+        summary: 'changed classes between two snapshots of a run, biggest first',
         requires: ['before'],
       },
     },
@@ -3076,7 +3031,7 @@ function describeOperations(spec: ToolSpec): string {
     return operation.summary === '' ? `${op}${needs}` : `${op}${needs}: ${operation.summary}`;
   });
   const fallback = spec.defaultOperation ? ` Default ${spec.defaultOperation}.` : '';
-  return `Operations: ${lines.join('; ')}.${fallback}`;
+  return `Ops: ${lines.join('; ')}.${fallback}`;
 }
 
 // Claude Code cuts a tool's description beyond this length.
@@ -3094,7 +3049,7 @@ function onlyForOps(spec: ToolSpec, ops: readonly string[] | undefined): string 
   if (left.length < ops.length) {
     return left.length === 1 ? `Not for op ${left[0]}.` : `Not for ops ${left.join(', ')}.`;
   }
-  return ops.length === 1 ? `For op ${ops[0]}.` : `For ops ${ops.join(', ')}.`;
+  return ops.length === 1 ? `Op ${ops[0]}.` : `Ops ${ops.join(', ')}.`;
 }
 
 export function buildToolDefinitions(): MCPToolDefinition[] {

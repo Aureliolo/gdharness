@@ -5,6 +5,7 @@ import { answerJson, type ToolResponse } from '../answer-json.js';
 import { autoloadNotCompiled, scriptsAutoloaded } from '../autoload-failure.js';
 import { callProgress, callSignal, limitSlotWaits } from '../call-signal.js';
 import { type CutTestRun, cutTestRunNote, keepCutTestRunAsync, takeCutTestRun } from '../cut-test-run.js';
+import { readExpected } from '../declared-errors.js';
 import {
   desktopBoxEnding,
   ensureHelperCompiled,
@@ -24,17 +25,13 @@ import { resolveWithinProject } from '../paths.js';
 import { keepPipelineCache, type SeededFiles, seedPipelineCache } from '../pipeline-cache.js';
 import { scriptsWithoutUid } from '../project-scan.js';
 import { isRecord } from '../records.js';
+import { named } from '../run-printed.js';
+import { type LogRead, readEngineLog } from '../run-read.js';
 import { discard, scratchDirectory } from '../scratch.js';
 import type { GodotServer } from '../server.js';
 import { gdUnit4Unusable, shippedListedRunner } from '../setup.js';
-import {
-  type LogRead,
-  named,
-  readEngineLog,
-  readExpected,
-  SuiteCuts,
-  uncollectedSaid,
-} from '../suite-judge.js';
+import { SuiteCuts } from '../suite-cuts.js';
+import { uncollectedSaid } from '../suite-judge.js';
 import {
   NOT_SEARCHED_SETTING,
   ProjectScripts,
@@ -71,21 +68,19 @@ import { checkedProject, chosenEngine, engineArguments } from './project-checks.
 import { PATH_SOLUTIONS } from './refusals.js';
 import { rebuildClassCache } from './reload.js';
 import { scanWaitAnswer } from './scan-wait.js';
-import {
-  elsewhereIn,
-  type SpawnedTest,
-  TEST_TIMEOUT_MS,
-  type TestBase,
-  type TestCollected,
-  type TestEngine,
-  type TestFlags,
-  type TestPrepared,
-  type TestRan,
-  type TestScanned,
-  testJudged,
-  withoutPassedLog,
-} from './test-answer.js';
+import { elsewhereIn, testJudged, withoutPassedLog } from './test-answer.js';
+import { TEST_TIMEOUT_MS } from './test-endings.js';
 import { scriptsThatDoNotLoad } from './test-preflight.js';
+import type {
+  SpawnedTest,
+  TestBase,
+  TestCollected,
+  TestEngine,
+  TestFlags,
+  TestPrepared,
+  TestRan,
+  TestScanned,
+} from './test-stages.js';
 import { describeValue } from './validation.js';
 
 export class TestRunState {

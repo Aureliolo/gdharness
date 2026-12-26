@@ -877,7 +877,7 @@ export function testAnArgumentScopedInWordsIsScopedInItsSchema(): void {
   assert.equal(read, READ_IN_WORDS, 'the arguments with a sentence opening by naming their ops');
 }
 
-const MOST_LIST_CHARACTERS = 82_300;
+const MOST_LIST_CHARACTERS = 71_930;
 
 const MOST_TOOL_CHARACTERS = 6_500;
 
@@ -943,7 +943,7 @@ export function testTheToolTextSaysWhatTheCodeDoes(): void {
 export function testTheFirstCallRulesAreInTheToolList(): void {
   const operations = (tool: string): string => {
     const described = listedText(tool);
-    return described.slice(described.indexOf('Operations:'));
+    return described.slice(described.indexOf('Ops:'));
   };
   assert.match(
     operations('scene_node'),
@@ -1067,11 +1067,7 @@ const SAID_BEFORE_THE_CALL: readonly (readonly [string, string | undefined, RegE
     'newBusName',
     /every scene and resource line giving a node the old bus is rewritten\./,
   ],
-  [
-    'project_settings',
-    undefined,
-    /remove_audio_bus[^:]*: remove a bus, sending what sent to it on to where it sent/,
-  ],
+  ['project_settings', undefined, /remove_audio_bus[^:]*: its senders go on to where it sent/],
   [
     'project_settings',
     'value',
@@ -1177,7 +1173,7 @@ const SAID_BEFORE_THE_CALL: readonly (readonly [string, string | undefined, RegE
     undefined,
     /bake_navigation[^:]*: [^;]*into the scene or the navigation resource's own file, which every scene using it shares/,
   ],
-  ['scene_node', undefined, /That saves an animation library kept in a \.tres of its own\./],
+  ['scene_node', undefined, /saving an animation library kept in its own \.tres\./],
   ['scene_node', 'unset', /An editor's next save writes an unset shader parameter back\./],
   [
     'project_export',
@@ -1197,7 +1193,7 @@ const SAID_BEFORE_THE_CALL: readonly (readonly [string, string | undefined, RegE
   [
     'scene_signal',
     undefined,
-    /A connect to a method the target lacks, or one that cannot take what the signal passes, is written, with methodFound or argumentsFit false\./,
+    /A connect to a missing method, or one that cannot take the signal's arguments, is written, with methodFound or argumentsFit false\./,
   ],
   [
     'script_edit',

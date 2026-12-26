@@ -3,7 +3,7 @@ extends Node
 
 const GdhFileWalk = preload("../file_walk.gd")
 const GdhRead = preload("../reading.gd")
-const GdhSceneFile = preload("../scene_file.gd")
+const GdhEditorFiles = preload("../editor_files.gd")
 
 var _editor_plugin: EditorPlugin = null
 var _scans_completed: int = 0
@@ -30,7 +30,7 @@ func rescan_filesystem(args: Dictionary) -> Dictionary:
 		return { "ok": false, "error": "Editor plugin unavailable" }
 
 	var filesystem: EditorFileSystem = EditorInterface.get_resource_filesystem()
-	var busy: bool = GdhSceneFile.scan_unfinished(filesystem) or filesystem.is_importing()
+	var busy: bool = GdhEditorFiles.scan_unfinished(filesystem) or filesystem.is_importing()
 	var started: bool = false
 	var completed_before: int = _scans_completed
 	var uids: Dictionary = { "reread": [], "duplicated": [] }
@@ -49,7 +49,7 @@ func rescan_filesystem(args: Dictionary) -> Dictionary:
 	return {
 		"ok": true,
 		"started": started,
-		"scanning": GdhSceneFile.scan_unfinished(filesystem),
+		"scanning": GdhEditorFiles.scan_unfinished(filesystem),
 		"importing": filesystem.is_importing(),
 		"scansCompletedBefore": completed_before,
 		"scansCompleted": _scans_completed,
@@ -100,9 +100,9 @@ func scan_status(_args: Dictionary) -> Dictionary:
 		"openScenes": open,
 		"editedScene": "" if shown == null else shown.scene_file_path,
 		"unsavedScenes": unsaved,
-		"scanning": GdhSceneFile.scan_unfinished(filesystem),
+		"scanning": GdhEditorFiles.scan_unfinished(filesystem),
 		"importing": filesystem.is_importing(),
-		"pending": GdhSceneFile.scan_due,
+		"pending": GdhEditorFiles.scan_due,
 		"sinceScanFinishedMs":
 		-1 if _scan_finished_at_msec < 0 else Time.get_ticks_msec() - _scan_finished_at_msec,
 		"reimportsCompleted": _reimports_completed,
@@ -124,13 +124,13 @@ func reimport_files(args: Dictionary) -> Dictionary:
 	if paths.is_empty():
 		return { "ok": false, "error": "reimport_files needs paths" }
 	var filesystem: EditorFileSystem = EditorInterface.get_resource_filesystem()
-	var busy: bool = GdhSceneFile.scan_unfinished(filesystem) or filesystem.is_importing()
+	var busy: bool = GdhEditorFiles.scan_unfinished(filesystem) or filesystem.is_importing()
 	if not busy:
 		_reimport.call_deferred(PackedStringArray(paths))
 	return {
 		"ok": true,
 		"started": not busy,
-		"scanning": GdhSceneFile.scan_unfinished(filesystem),
+		"scanning": GdhEditorFiles.scan_unfinished(filesystem),
 		"importing": filesystem.is_importing(),
 		"reimportsCompletedBefore": _reimports_completed,
 	}
@@ -203,7 +203,7 @@ func files_moved(args: Dictionary) -> Dictionary:
 
 func _reimport(paths: PackedStringArray) -> void:
 	var filesystem: EditorFileSystem = EditorInterface.get_resource_filesystem()
-	while GdhSceneFile.scan_unfinished(filesystem) or filesystem.is_importing():
+	while GdhEditorFiles.scan_unfinished(filesystem) or filesystem.is_importing():
 		await get_tree().process_frame
 	filesystem.reimport_files(paths)
 	_reimports_completed += 1

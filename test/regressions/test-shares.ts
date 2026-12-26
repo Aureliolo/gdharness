@@ -12,14 +12,28 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import type { EngineEnd } from '../../src/engine-end.js';
 import { carryLaneFile, inTurns, watchedEngine, writeLaneFile } from '../../src/engine-launch.js';
+import type { RunPrinted } from '../../src/run-printed.js';
 import { spawnSyncHidden } from '../../src/spawn.js';
-import type { EngineEnd, EngineVerdict, RunPrinted } from '../../src/suite-judge.js';
-import { judgeEngineGivingBack, rowsAcross } from '../../src/suite-judge.js';
-import type { EnginePlan, Unit } from '../../src/suite-plan.js';
-import { dealt, inEngines, readStart, readTimes, Shares, writeStart } from '../../src/suite-plan.js';
-import type { RunResult, ShareReuse } from '../../src/suite-run.js';
-import { FirstCheck, foundNothingReused, RunLogs, runShares, takenLanes } from '../../src/suite-run.js';
+import { FirstCheck } from '../../src/suite-compile.js';
+import { takenLanes } from '../../src/suite-deal.js';
+import { foundNothingReused } from '../../src/suite-engine.js';
+import { type EngineVerdict, judgeEngineGivingBack } from '../../src/suite-judge.js';
+import { RunLogs } from '../../src/suite-launch.js';
+import {
+  dealt,
+  type EnginePlan,
+  inEngines,
+  readStart,
+  readTimes,
+  Shares,
+  type Unit,
+  writeStart,
+} from '../../src/suite-plan.js';
+import type { RunResult } from '../../src/suite-report.js';
+import { rowsAcross } from '../../src/suite-rows.js';
+import { runShares, type ShareReuse } from '../../src/suite-shares.js';
 import { caseLine, readRun } from '../support/regression/console-reports.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
 import { commandTestEngines, laneFileOf, readRunResult } from '../support/regression/run-results.js';

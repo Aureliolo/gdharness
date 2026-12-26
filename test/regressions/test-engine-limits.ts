@@ -34,7 +34,8 @@ import {
 import { EngineUsageError } from '../../src/errors.js';
 import { LOG_LIMIT_BYTES, prependTo, readLog } from '../../src/log-read.js';
 import { spawnHidden, spawnSyncHidden } from '../../src/spawn.js';
-import { peakSaid, testOptionsOf } from '../../src/suite-run.js';
+import { testOptionsOf } from '../../src/suite-options.js';
+import { peakSaid } from '../../src/suite-report.js';
 import { asObject } from '../support/json.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
 import { resolveGodotPath } from '../support/regression/scene-projects.js';

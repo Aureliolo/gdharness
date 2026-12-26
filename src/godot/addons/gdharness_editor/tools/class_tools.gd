@@ -1,7 +1,7 @@
 @tool
 extends Node
 
-const GdhSceneFile = preload("../scene_file.gd")
+const GdhEditorFiles = preload("../editor_files.gd")
 
 var _editor_plugin: EditorPlugin = null
 
@@ -203,7 +203,7 @@ func global_classes(_args: Dictionary) -> Dictionary:
 	return {
 		"ok": true,
 		"classes": names,
-		"scanning": GdhSceneFile.scan_unfinished(filesystem),
+		"scanning": GdhEditorFiles.scan_unfinished(filesystem),
 		"importing": filesystem.is_importing(),
 	}
 

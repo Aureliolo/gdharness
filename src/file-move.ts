@@ -9,25 +9,15 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, extname, join } from 'node:path';
+import { ClassGraph, declaredIn, scriptsOf } from './class-graph.js';
 import { bytesOf, entriesOf } from './listed-reads.js';
+import { entryAt, joinedByTheDisk, reachedAt } from './path-joins.js';
+import { literalTargets } from './path-literals.js';
+import { planMove } from './path-moves.js';
 import { relativeWithin, sameEntry } from './paths.js';
 import { ignoredTexts, installedByUs, linksOut, type Reach, scanProject } from './project-scan.js';
 import { leftOutsOnPath, walkProject } from './project-walk.js';
-import {
-  ClassGraph,
-  declaredIn,
-  entryAt,
-  joinedByTheDisk,
-  literalTargets,
-  type Mention,
-  mentionIgnored,
-  planMove,
-  type Rewrite,
-  reachedAt,
-  reloadableInTheEditor,
-  rewritesOf,
-  scriptsOf,
-} from './rename.js';
+import { type Mention, mentionIgnored } from './rename-plan.js';
 import {
   asWritten,
   changedReport,
@@ -37,6 +27,8 @@ import {
   resourcePathOf,
   summaryOf,
 } from './rename-symbol.js';
+import { type Rewrite, rewritesOf } from './rewrites.js';
+import { reloadableInTheEditor } from './scene-text.js';
 
 const SIDECARS = ['.uid', '.import'];
 

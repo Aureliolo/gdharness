@@ -10,6 +10,11 @@ export function delay(milliseconds: number): Promise<void> {
   });
 }
 
+export async function lateAfter(ms: number): Promise<'late'> {
+  await delay(ms);
+  return 'late';
+}
+
 export function isAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);

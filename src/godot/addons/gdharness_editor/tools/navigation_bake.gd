@@ -1,6 +1,8 @@
 @tool
 extends RefCounted
 
+const GdhDiskPaths = preload("../disk_paths.gd")
+const GdhEditorFiles = preload("../editor_files.gd")
 const GdhSceneFile = preload("../scene_file.gd")
 const GdhSceneUids = preload("../scene_uids.gd")
 const SOURCE_MODES: Array[String] = [
@@ -28,7 +30,7 @@ static func bake(scene: GdhSceneFile, region: Node, links_out: PackedStringArray
 	if not foreign.is_empty():
 		return foreign
 	var behind_a_link: String = (
-		"" if embedded else GdhSceneFile.out_through_link(file, links_out)
+		"" if embedded else GdhDiskPaths.out_through_link(file, links_out)
 	)
 	if not behind_a_link.is_empty():
 		return scene.refuse(behind_a_link)
@@ -120,7 +122,7 @@ static func _bake_notes(
 		notes["note"] = _why_empty(held, flat, parsed)
 	elif flat and not parsed:
 		notes["note"] = _nothing_read(scene, held)
-	if not flat and not GdhSceneFile.editor_serves() and _reads_meshes(region, held):
+	if not flat and not GdhEditorFiles.editor_serves() and _reads_meshes(region, held):
 		notes["meshesNote"] = (
 			"The engine's warning that it had to parse RenderingServer meshes at runtime is about "
 			+ "a game rebaking as it runs, where reading a mesh back from the GPU stalls a frame. "
@@ -137,7 +139,7 @@ static func _save_to_file(
 	var saving: Error = GdhSceneUids.save_keeping_uid(held, file)
 	if saving != OK:
 		return { "ok": false, "error": "Failed to save %s: %s" % [file, error_string(saving)] }
-	if GdhSceneFile.editor_serves():
+	if GdhEditorFiles.editor_serves():
 		EditorInterface.get_resource_filesystem().update_file(file)
 	answer["savedTo"] = file
 	return answer

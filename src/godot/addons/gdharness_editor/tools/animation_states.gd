@@ -163,7 +163,7 @@ static func _no_state(sm: AnimationNodeStateMachine, state_name: String) -> Stri
 
 
 func _machine_at(args: Dictionary) -> Array:
-	var scene_path: String = GdhSceneFile.res_path(str(args.get("scenePath", "")))
+	var scene_path: String = GdhDiskPaths.res_path(str(args.get("scenePath", "")))
 	var anim_tree_path: String = str(args.get("animTreePath", ""))
 	if scene_path.strip_edges() == "res://":
 		return [null, null, {}, { "ok": false, "error": "Missing scenePath" }]
@@ -178,7 +178,7 @@ func _machine_at(args: Dictionary) -> Array:
 		scene,
 		anim_tree,
 		str(args.get("stateMachinePath", "")),
-		GdhSceneFile.links_out_in(args)
+		GdhDiskPaths.links_out_in(args)
 	)
 	if machine[0] == null:
 		return [scene, null, {}, scene.refuse(str(machine[2]))]

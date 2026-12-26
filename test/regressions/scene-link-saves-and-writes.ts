@@ -20,8 +20,8 @@ import { planFileMove } from '../../src/file-move.js';
 import { runImport } from '../../src/headless.js';
 import { EDITOR_CALLS } from '../../src/headless-operations.js';
 import { insideProject, linkOutOf, resolveWithinProject } from '../../src/paths.js';
-import { applyRewrites } from '../../src/rename.js';
 import { renameSymbol } from '../../src/rename-symbol.js';
+import { applyRewrites } from '../../src/rewrites.js';
 import { projectSourceOf } from '../../src/server/profile.js';
 import { scriptsToDiagnose } from '../../src/server/script-diagnostics.js';
 import { spawnHidden, spawnSyncHidden } from '../../src/spawn.js';
@@ -371,7 +371,7 @@ export function testTheAddonJudgesALinkChainByWhereItEnds(): void {
       [
         'extends SceneTree',
         '',
-        'const GdhSceneFile = preload("res://addons/gdharness_editor/scene_file.gd")',
+        'const GdhDiskPaths = preload("res://addons/gdharness_editor/disk_paths.gd")',
         '',
         '',
         'func _init() -> void:',
@@ -379,7 +379,7 @@ export function testTheAddonJudgesALinkChainByWhereItEnds(): void {
         `\tvar paths: Array[String] = ${JSON.stringify(paths)}`,
         '\tvar refused: Array[bool] = []',
         '\tfor path: String in paths:',
-        '\t\trefused.append(not GdhSceneFile.out_through_link(path, links).is_empty())',
+        '\t\trefused.append(not GdhDiskPaths.out_through_link(path, links).is_empty())',
         '\tprint("CHAIN " + JSON.stringify(refused))',
         '\tquit(0)',
         '',
@@ -452,7 +452,7 @@ function chainJudged(godotPath: string, project: string, paths: readonly string[
     [
       'extends SceneTree',
       '',
-      'const GdhSceneFile = preload("res://addons/gdharness_editor/scene_file.gd")',
+      'const GdhDiskPaths = preload("res://addons/gdharness_editor/disk_paths.gd")',
       '',
       '',
       'func _init() -> void:',
@@ -460,7 +460,7 @@ function chainJudged(godotPath: string, project: string, paths: readonly string[
       `\tvar paths: Array[String] = ${JSON.stringify(paths)}`,
       '\tvar refused: Array[bool] = []',
       '\tfor path: String in paths:',
-      '\t\trefused.append(not GdhSceneFile.out_through_link(path, links).is_empty())',
+      '\t\trefused.append(not GdhDiskPaths.out_through_link(path, links).is_empty())',
       '\tprint("JUDGED " + JSON.stringify(refused))',
       '\tquit(0)',
       '',
@@ -573,7 +573,7 @@ export function testALinkChainTooLongToFollowIsNotSaidToLeadOut(): void {
       [
         'extends SceneTree',
         '',
-        'const GdhSceneFile = preload("res://addons/gdharness_editor/scene_file.gd")',
+        'const GdhDiskPaths = preload("res://addons/gdharness_editor/disk_paths.gd")',
         '',
         '',
         'func _init() -> void:',
@@ -581,7 +581,7 @@ export function testALinkChainTooLongToFollowIsNotSaidToLeadOut(): void {
         `\tvar paths: Array[String] = ${JSON.stringify(paths)}`,
         '\tvar said: Array[String] = []',
         '\tfor given: String in paths:',
-        '\t\tsaid.append(GdhSceneFile.out_through_link(given, links))',
+        '\t\tsaid.append(GdhDiskPaths.out_through_link(given, links))',
         '\tprint("LONG " + JSON.stringify(said))',
         '\tquit(0)',
         '',

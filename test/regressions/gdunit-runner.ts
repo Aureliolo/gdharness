@@ -23,7 +23,7 @@ import { SAVES_NOT_MOVED_NOTE, savesStayPut } from '../../src/launch.js';
 import type { CheckScript } from '../../src/script-origins.js';
 import { originsOf, withoutListed } from '../../src/script-origins.js';
 import { scriptsToDiagnose } from '../../src/server/script-diagnostics.js';
-import { finishedBeforeTheEnd, foldedScriptErrors, scriptErrorsNote } from '../../src/server/test-answer.js';
+import { finishedBeforeTheEnd } from '../../src/server/test-endings.js';
 import {
   aboveTheRunner,
   testPathsIn,
@@ -31,6 +31,7 @@ import {
   withPreviousCut,
   withUidsMissing,
 } from '../../src/server/test-run.js';
+import { foldedScriptErrors, scriptErrorsNote } from '../../src/server/test-script-errors.js';
 import { asArray, asNumber, get, text } from '../support/json.js';
 import type { JsonRpcMessage } from '../support/json-rpc.js';
 import { contentOf, isRecord } from '../support/json-rpc.js';
