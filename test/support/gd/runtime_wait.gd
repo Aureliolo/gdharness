@@ -1,653 +1,18 @@
-extends SceneTree
+extends "runtime_stage.gd"
 
-const Checked = preload("checked.gd")
 const GdhRead = preload("res://addons/gdharness_runtime/reading.gd")
-const Runtime = preload("res://addons/gdharness_runtime/runtime_autoload.gd")
-const ROOM_METRES: float = 10.0
-
-var failures: Array[String] = []
-var node: Runtime
-var button: Button
-var frames_seen: int = 0
-var presses: int = 0
 
 
-func _init() -> void:
-	OS.set_environment(
-		"GDHARNESS_RUNTIME_DIR",
-		OS.get_temp_dir().path_join("gdharness-wait-%d" % OS.get_process_id())
-	)
-	node = Runtime.new()
-	root.add_child(node)
-
-	var panel: Panel = Panel.new()
-	panel.name = "Panel"
-	panel.position = Vector2(10, 20)
-	panel.size = Vector2(300, 200)
-	root.add_child(panel)
-
-	button = Button.new()
-	button.name = "Go"
-	button.position = Vector2(30, 40)
-	button.size = Vector2(80, 30)
-	Checked.done(button.pressed.connect(func() -> void: presses += 1) as Error, "counting presses")
-	panel.add_child(button)
-
-	Checked.done(
-		process_frame.connect(func() -> void: frames_seen += 1) as Error, "counting frames"
-	)
-	Checked.done(
-		process_frame.connect(_run, CONNECT_ONE_SHOT) as Error, "waiting for the next frame"
-	)
-
-
-func _fail(message: String) -> void:
-	failures.append(message)
-
-
-func _run() -> void:
-	# A headless script run's window is 64 by 64 and the GUI delivers nothing outside it. The new
-	# size is in force from the next frame.
-	root.size = Vector2i(640, 480)
-	await process_frame
-
-	await _check_click()
-	await _check_the_room()
-	await _check_a_menu()
-	await _check_a_translated_menu()
+func checks() -> void:
 	await _check_frames()
 	await _check_until()
-
-	node._cleanup()
-	var _removed: Error = DirAccess.remove_absolute(OS.get_environment("GDHARNESS_RUNTIME_DIR"))
-	if failures.is_empty():
-		print(JSON.stringify({ "ok": true }))
-		quit(0)
-		return
-
-	printerr("\n".join(failures))
-	quit(1)
-
-
-func _check_click() -> void:
-	var clicked: Dictionary = await node._execute_command("click", { "path": "/root/Panel/Go" })
-	if clicked.get("type") != "clicked":
-		_fail("click: %s" % str(clicked))
-		return
-	if clicked.get("landed") != true or clicked.get("hovered") != "/root/Panel/Go":
-		_fail("the click should land on the button it was aimed at: %s" % str(clicked))
-	var position: Dictionary = clicked.get("position", {})
-	if position.get("x") != 80.0 or position.get("y") != 75.0:
-		_fail("the click should be at the button's centre in window pixels: %s" % str(clicked))
-	if presses != 1:
-		_fail("one click should press the button once, pressed %d times" % presses)
-
-	var doubled: Dictionary = await node._execute_command(
-		"click", { "path": "/root/Panel/Go", "double": true }
-	)
-	if doubled.get("double") != true:
-		_fail("a double click should say so: %s" % str(doubled))
-
-	button.hide()
-	var hidden: Dictionary = await node._execute_command("click", { "path": "/root/Panel/Go" })
-	if hidden.get("type") != "error":
-		_fail("a hidden control cannot be clicked: %s" % str(hidden))
-	button.show()
-
-	var not_control: Dictionary = await node._execute_command("click", { "path": "/root" })
-	if not_control.get("type") != "error":
-		_fail("a node that is not a Control cannot be clicked: %s" % str(not_control))
-
-	var far: Button = Button.new()
-	far.name = "Far"
-	far.position = Vector2(900, 900)
-	far.size = Vector2(80, 30)
-	button.get_parent().add_child(far)
-	var off_screen: Dictionary = await node._execute_command("click", { "path": "/root/Panel/Far" })
-	if (
-		off_screen.get("type") != "error"
-		or not str(off_screen.get("message", "")).contains("outside the viewport")
-	):
-		_fail(
-			(
-				"a control outside the window cannot be clicked, and the answer says so: %s"
-				% str(off_screen)
-			)
-		)
-	var said: String = str(off_screen.get("message", ""))
-	if not said.contains("This game has no window, and its viewport is 640 by 480"):
-		_fail("and names the viewport the game has: %s" % str(off_screen))
-	if said.contains("run it with a window") or said.contains("64 by 64"):
-		_fail("and neither offers a window nor claims the engine's own size: %s" % str(off_screen))
-	far.free()
-
-	await _check_below_the_fold()
-	await _check_a_dialog()
-
-	if clicked.get("control_afterwards") != "in_tree":
-		_fail("a button that stays put should be reported in the tree: %s" % str(clicked))
-
-	var freed: Dictionary = await _click_a_button_that(
-		func(going: Button) -> void: going.get_parent().queue_free()
-	)
-	if freed.get("type") != "clicked" or freed.get("landed") != true:
-		_fail("a click on a button that frees its panel should still land: %s" % str(freed))
-	if freed.get("control_afterwards") != "freed":
-		_fail("a button freed by its own click should be reported freed: %s" % str(freed))
-
-	var removed: Dictionary = await _click_a_button_that(
-		func(going: Button) -> void: going.get_parent().remove_child(going)
-	)
-	if removed.get("control_afterwards") != "removed":
-		_fail(
-			(
-				"a button taken out of the tree by its own click should be reported removed: %s"
-				% str(removed)
-			)
-		)
-
-
-func _check_the_room() -> void:
-	var eye: Camera3D = Camera3D.new()
-	eye.name = "Eye"
-	eye.projection = Camera3D.PROJECTION_ORTHOGONAL
-	eye.size = ROOM_METRES
-	eye.position = Vector3(0.0, 0.0, 10.0)
-	root.add_child(eye)
-	eye.make_current()
-
-	var body: Node3D = Node3D.new()
-	body.name = "Body"
-	body.position = Vector3(2.5, -3.0, 0.0)
-	root.add_child(body)
-	var shape: MeshInstance3D = MeshInstance3D.new()
-	shape.mesh = BoxMesh.new()
-	shape.position = Vector3(0.0, 1.0, 0.0)
-	body.add_child(shape)
-	await process_frame
-
-	await _check_the_body_is_placed()
-	await _check_the_body_can_be_clicked()
-	await _check_a_panel_over_the_room()
-	await _check_a_body_behind_the_camera(body)
-
-	body.free()
-	eye.free()
-	await _check_a_room_in_a_subviewport()
-
-
-func _check_a_room_in_a_subviewport() -> void:
-	var frame: SubViewportContainer = SubViewportContainer.new()
-	frame.name = "Frame"
-	frame.stretch = true
-	frame.stretch_shrink = 2
-	frame.position = Vector2(100, 50)
-	frame.size = Vector2(200, 200)
-	root.add_child(frame)
-	var room: SubViewport = SubViewport.new()
-	frame.add_child(room)
-	var eye: Camera3D = Camera3D.new()
-	eye.projection = Camera3D.PROJECTION_ORTHOGONAL
-	eye.size = ROOM_METRES
-	eye.position = Vector3(0.0, 0.0, 10.0)
-	room.add_child(eye)
-	eye.make_current()
-	var body: Node3D = Node3D.new()
-	room.add_child(body)
-	var shape: MeshInstance3D = MeshInstance3D.new()
-	shape.mesh = BoxMesh.new()
-	shape.position = Vector3(0.0, 1.0, 0.0)
-	body.add_child(shape)
-	await process_frame
-	await process_frame
-
-	var label: Label = Label.new()
-	label.text = "Here"
-	label.position = Vector2(10, 10)
-	room.add_child(label)
-	await process_frame
-	var screen: Transform2D = root.get_final_transform()
-	var placed: Dictionary = await node._execute_command(
-		"get_rect",
-		{ "path": str(body.get_path()) },
-	)
-	var in_window: Dictionary = placed.get("window", {})
-	var body_at: Vector2 = screen * Vector2(200, 130)
-	if in_window.get("x") != body_at.x or in_window.get("y") != body_at.y:
-		_fail("get_rect gives a body in a SubViewport its place in the window: %s" % str(placed))
-	var framed: Dictionary = await node._execute_command(
-		"get_rect", { "path": str(label.get_path()) }
-	)
-	var framed_window: Dictionary = framed.get("window", {})
-	var framed_at: Dictionary = framed_window.get("position", {})
-	var label_at: Vector2 = screen * Vector2(120, 70)
-	if framed_at.get("x") != label_at.x or framed_at.get("y") != label_at.y:
-		_fail("and a control in one its place in the window, scaled: %s" % str(framed))
-
-	var clicked: Dictionary = await node._execute_command("click", { "path": str(body.get_path()) })
-	var at: Dictionary = clicked.get("position", {})
-	if at.get("x") != 200.0 or at.get("y") != 130.0:
-		_fail(
-			"a body in a SubViewport is clicked where it is drawn on the screen: %s" % str(clicked)
-		)
-	if room.get_mouse_position() != Vector2(50, 40):
-		_fail(
-			(
-				"and the SubViewport reads the pointer at the body: %s, clicked %s"
-				% [room.get_mouse_position(), str(clicked)]
-			)
-		)
-	frame.free()
-
-	var dialog: Window = Window.new()
-	dialog.position = Vector2i(30, 40)
-	dialog.size = Vector2i(120, 80)
-	root.add_child(dialog)
-	var inside: Label = Label.new()
-	inside.text = "Inside"
-	inside.position = Vector2(5, 5)
-	dialog.add_child(inside)
-	await process_frame
-	var boxed: Dictionary = await node._execute_command(
-		"get_rect", { "path": str(inside.get_path()) }
-	)
-	var boxed_window: Dictionary = boxed.get("window", {})
-	var boxed_at: Dictionary = boxed_window.get("position", {})
-	var inside_at: Vector2 = screen * Vector2(35, 45)
-	if (
-		not dialog.is_embedded()
-		or boxed_at.get("x") != inside_at.x
-		or boxed_at.get("y") != inside_at.y
-	):
-		_fail(
-			(
-				"get_rect gives a control in an embedded dialog its place in the window: %s"
-				% str(boxed)
-			)
-		)
-	dialog.free()
-
-
-func _check_the_body_is_placed() -> void:
-	var placed: Dictionary = await node._execute_command("get_rect", { "path": "/root/Body" })
-	if placed.get("type") != "point":
-		_fail("a 3D node should have a place on screen: %s" % str(placed))
-		return
-	var canvas: Dictionary = placed.get("canvas", {})
-	if canvas.get("x") != 440.0 or canvas.get("y") != 336.0:
-		_fail("a 3D node is placed where its mesh is drawn: %s" % str(placed))
-	if placed.get("behind_camera") != false or placed.get("camera") != "/root/Eye":
-		_fail("and says which camera drew it and that it is in front of it: %s" % str(placed))
-	var covered: Dictionary = placed.get("covers", {})
-	var covers: Dictionary = covered.get("canvas", {})
-	var corner: Dictionary = covers.get("position", {})
-	var across: Dictionary = covers.get("size", {})
-	if corner.get("x") != 416.0 or corner.get("y") != 312.0:
-		_fail("and the rectangle it covers starts at the corner of its box: %s" % str(placed))
-	if across.get("x") != 48.0 or across.get("y") != 48.0:
-		_fail("and is as wide as the box is: %s" % str(placed))
-
-
-func _check_the_body_can_be_clicked() -> void:
-	var clicked: Dictionary = await node._execute_command("click", { "path": "/root/Body" })
-	if clicked.get("type") != "clicked":
-		_fail("a 3D node should be clickable: %s" % str(clicked))
-		return
-	var at: Dictionary = clicked.get("position", {})
-	if at.get("x") != 440.0 or at.get("y") != 336.0:
-		_fail("and the click goes where the rect said it is: %s" % str(clicked))
-	if clicked.get("landed") != true or clicked.get("hovered") != null:
-		_fail("and lands when no panel is over it: %s" % str(clicked))
-
-
-func _check_a_panel_over_the_room() -> void:
-	var over: Panel = Panel.new()
-	over.name = "Over"
-	over.position = Vector2(400, 300)
-	over.size = Vector2(100, 100)
-	root.add_child(over)
-	await process_frame
-
-	var swallowed: Dictionary = await node._execute_command("click", { "path": "/root/Body" })
-	if swallowed.get("landed") != false or swallowed.get("hovered") != "/root/Over":
-		_fail("a panel over the room should be named as what took the click: %s" % str(swallowed))
-	over.free()
-
-
-func _check_a_body_behind_the_camera(body: Node3D) -> void:
-	body.position = Vector3(2.5, -3.0, 20.0)
-	await process_frame
-
-	var placed: Dictionary = await node._execute_command("get_rect", { "path": "/root/Body" })
-	if placed.get("behind_camera") != true or placed.has("canvas"):
-		_fail("a node behind the camera has no place on screen and says so: %s" % str(placed))
-
-	var refused: Dictionary = await node._execute_command("click", { "path": "/root/Body" })
-	if (
-		refused.get("type") != "error"
-		or not str(refused.get("message", "")).contains("behind the camera")
-	):
-		_fail("and cannot be clicked: %s" % str(refused))
-	body.position = Vector3(2.5, -3.0, 0.0)
-
-
-func _check_a_menu() -> void:
-	var picker: OptionButton = OptionButton.new()
-	picker.name = "Picker"
-	picker.position = Vector2(350, 200)
-	picker.size = Vector2(160, 30)
-	picker.add_item("Everything", 10)
-	picker.add_item("Heard back", 20)
-	picker.add_item("Problems", 30)
-	picker.set_item_disabled(2, true)
-	var chosen: Array[int] = []
-	Checked.done(
-		picker.item_selected.connect(func(index: int) -> void: chosen.append(index)) as Error,
-		"noting which item was chosen"
-	)
-	root.add_child(picker)
-	await process_frame
-
-	await _check_choosing_by_what_it_says(chosen)
-	await _check_choosing_by_where_it_is()
-	await _check_a_menu_says_no()
-
-	picker.free()
-	await _check_a_heading_is_not_a_choice()
-	await _check_a_pick_that_frees_the_menu()
-
-
-func _check_a_pick_that_frees_the_menu() -> void:
-	var setting: OptionButton = OptionButton.new()
-	setting.name = "Setting"
-	setting.position = Vector2(350, 200)
-	setting.size = Vector2(160, 30)
-	setting.add_item("Windowed", 1)
-	setting.add_item("Fullscreen", 2)
-	var rebuilt: Array[int] = []
-	var rebuild: Callable = func(index: int) -> void:
-		rebuilt.append(index)
-		setting.queue_free()
-	Checked.done(setting.item_selected.connect(rebuild) as Error, "rebuilding the screen on a pick")
-	root.add_child(setting)
-	await process_frame
-
-	var took: Dictionary = await node._execute_command(
-		"choose", { "path": "/root/Setting", "index": 1 }
-	)
-	if (
-		took.get("type") != "chosen"
-		or took.get("text") != "Fullscreen"
-		or took.get("id") != 2
-		or took.get("control_afterwards") != "freed"
-	):
-		_fail(
-			(
-				"a pick that frees its menu answers with the item and says the button went: %s"
-				% str(took)
-			)
-		)
-	if took.has("selected") or took.has("shows"):
-		_fail("and reads nothing off a button that is gone: %s" % str(took))
-	if rebuilt != [1]:
-		_fail("and the pick took: %s" % str(rebuilt))
-
-
-func _check_a_heading_is_not_a_choice() -> void:
-	var filter: OptionButton = OptionButton.new()
-	filter.name = "Filter"
-	filter.position = Vector2(350, 200)
-	filter.size = Vector2(160, 30)
-	filter.add_item("Everything", 10)
-	filter.add_separator("Orders")
-	filter.add_item("Orders", 20)
-	filter.add_separator()
-	filter.add_separator("The tasks")
-	filter.add_item("Staffing", 30)
-	root.add_child(filter)
-	await process_frame
-
-	var took: Dictionary = await node._execute_command(
-		"choose", { "path": "/root/Filter", "text": "Orders" }
-	)
-	if took.get("type") != "chosen" or took.get("index") != 2:
-		_fail("an item sharing its heading's words should be the one chosen: %s" % str(took))
-
-	var heading: Dictionary = await node._execute_command(
-		"choose", { "path": "/root/Filter", "text": "The tasks" }
-	)
-	if not str(heading.get("message", "")).contains("item 4, The tasks, is a separator heading"):
-		_fail("a heading asked for alone should be refused as one: %s" % str(heading))
-
-	var missing: Dictionary = await node._execute_command(
-		"choose", { "path": "/root/Filter", "text": "Nothing like it" }
-	)
-	var listed: String = str(missing.get("message", ""))
-	if not listed.contains(
-		"0: Everything, 1: Orders (a heading), 2: Orders, 4: The tasks (a heading), 5: Staffing"
-	):
-		_fail(
-			"a refusal should list headings as headings and leave out a bare separator: %s" % listed
-		)
-
-	filter.free()
-
-
-func _check_choosing_by_what_it_says(chosen: Array[int]) -> void:
-	var took: Dictionary = await node._execute_command(
-		"choose", { "path": "/root/Picker", "text": "Heard back" }
-	)
-	if took.get("type") != "chosen":
-		_fail("an option should be choosable by what it says: %s" % str(took))
-		return
-	if took.get("index") != 1 or took.get("id") != 20:
-		_fail("and answer with which one it was: %s" % str(took))
-	if took.get("selected") != 1 or took.get("shows") != "Heard back":
-		_fail("and the button should be showing it: %s" % str(took))
-	if chosen != [1]:
-		_fail("and the engine's own signal should have fired once: %s" % str(chosen))
-
-
-func _check_choosing_by_where_it_is() -> void:
-	var took: Dictionary = await node._execute_command(
-		"choose", { "path": "/root/Picker", "index": 0 }
-	)
-	if took.get("type") != "chosen" or took.get("text") != "Everything":
-		_fail("an option should be choosable by where it is in the list: %s" % str(took))
-
-
-func _check_a_menu_says_no() -> void:
-	var greyed: Dictionary = await node._execute_command(
-		"choose", { "path": "/root/Picker", "text": "Problems" }
-	)
-	if greyed.get("type") != "error" or not str(greyed.get("message", "")).contains("disabled"):
-		_fail("a disabled item should be refused and said to be: %s" % str(greyed))
-
-	var missing: Dictionary = await node._execute_command(
-		"choose", { "path": "/root/Picker", "text": "Nothing like it" }
-	)
-	if missing.get("type") != "error" or not str(missing.get("message", "")).contains("Everything"):
-		_fail(
-			"an item that is not there should be refused with the ones that are: %s" % str(missing)
-		)
-
-	var unasked: Dictionary = await node._execute_command("choose", { "path": "/root/Picker" })
-	if (
-		unasked.get("type") != "error"
-		or not str(unasked.get("message", "")).contains("by text or index")
-	):
-		_fail("naming no item at all should say how to name one: %s" % str(unasked))
-
-
-func _check_a_translated_menu() -> void:
-	var words: Translation = Translation.new()
-	words.locale = TranslationServer.get_locale()
-	words.add_message("ACT_ENGAGE", "Hire")
-	words.add_message("ACT_RELEASE", "Let go")
-	words.add_message("ACT_FEE", "Bill")
-	TranslationServer.add_translation(words)
-	var orders: OptionButton = OptionButton.new()
-	orders.name = "Orders"
-	orders.position = Vector2(350, 200)
-	orders.size = Vector2(160, 30)
-	orders.add_item("ACT_ENGAGE", 10)
-	orders.add_item("ACT_RELEASE", 20)
-	orders.add_item("ACT_FEE", 30)
-	orders.set_item_disabled(2, true)
-	root.add_child(orders)
-	await process_frame
-
-	var took: Dictionary = await node._execute_command(
-		"choose", { "path": "/root/Orders", "text": "Let go" }
-	)
-	if took.get("type") != "chosen" or took.get("index") != 1:
-		_fail("a translated item should be chosen by the words it shows: %s" % str(took))
-	elif took.get("text") != "Let go" or took.get("shows") != "Let go":
-		_fail("and the answer should name it as shown: %s" % str(took))
-
-	var by_key: Dictionary = await node._execute_command(
-		"choose", { "path": "/root/Orders", "text": "ACT_ENGAGE" }
-	)
-	if by_key.get("type") != "chosen" or by_key.get("index") != 0:
-		_fail("and still by the key it holds: %s" % str(by_key))
-
-	var missing: Dictionary = await node._execute_command(
-		"choose", { "path": "/root/Orders", "text": "Nothing like it" }
-	)
-	if not str(missing.get("message", "")).contains("0: Hire, 1: Let go, 2: Bill"):
-		_fail("a refusal should list the items as shown: %s" % str(missing))
-
-	var greyed: Dictionary = await node._execute_command(
-		"choose", { "path": "/root/Orders", "text": "Bill" }
-	)
-	if not str(greyed.get("message", "")).contains("item 2, Bill, is disabled"):
-		_fail("a disabled item should be named as shown: %s" % str(greyed))
-
-	orders.free()
-	TranslationServer.remove_translation(words)
-
-
-func _check_a_dialog() -> void:
-	var dialog: ConfirmationDialog = ConfirmationDialog.new()
-	dialog.name = "AreYouSure"
-	dialog.dialog_text = "Do the irreversible thing?"
-	var confirmed: Array[int] = []
-	Checked.done(
-		dialog.confirmed.connect(func() -> void: confirmed.append(1)) as Error, "noting the confirm"
-	)
-	root.add_child(dialog)
-	dialog.popup_centered(Vector2i(240, 120))
-	await process_frame
-
-	var buttons: Dictionary = await node._execute_command(
-		"find_nodes", { "class": "Button", "root": "/root/AreYouSure" }
-	)
-	if GdhRead.as_int(buttons.get("count", 0)) < 2:
-		_fail("a dialog's own buttons should be findable: %s" % str(buttons))
-
-	var answered: Dictionary = await node._execute_command(
-		"click", { "path": str(dialog.get_ok_button().get_path()) }
-	)
-	if answered.get("type") != "clicked" or answered.get("landed") != true:
-		_fail("a click on a dialog's Yes should land on it: %s" % str(answered))
-	if confirmed.size() != 1:
-		_fail("and should confirm it once, confirmed %d times" % confirmed.size())
-
-	dialog.free()
-
-
-func _check_below_the_fold() -> void:
-	var scroller: ScrollContainer = ScrollContainer.new()
-	scroller.name = "Ledger"
-	scroller.position = Vector2(350, 20)
-	scroller.size = Vector2(200, 120)
-	root.add_child(scroller)
-	var column: VBoxContainer = VBoxContainer.new()
-	column.name = "Column"
-	scroller.add_child(column)
-	for filler: int in 20:
-		var spacer: Control = Control.new()
-		spacer.custom_minimum_size = Vector2(180, 40)
-		column.add_child(spacer)
-	var buried: Button = Button.new()
-	buried.name = "Buried"
-	buried.custom_minimum_size = Vector2(180, 40)
-	var pressed: Array[int] = []
-	Checked.done(
-		buried.pressed.connect(func() -> void: pressed.append(1)) as Error, "noting the press"
-	)
-	column.add_child(buried)
-	await process_frame
-
-	var reached: Dictionary = await node._execute_command(
-		"click", { "path": "/root/Ledger/Column/Buried" }
-	)
-
-	if reached.get("type") != "clicked" or reached.get("landed") != true:
-		_fail("a button below the fold should be scrolled to and clicked: %s" % str(reached))
-	if reached.get("scrolled_into_view") != true:
-		_fail("and the answer should say the view moved: %s" % str(reached))
-	if pressed.size() != 1:
-		_fail("a button below the fold should be pressed once, pressed %d times" % pressed.size())
-
-	var first: Button = Button.new()
-	first.name = "Topmost"
-	first.custom_minimum_size = Vector2(180, 40)
-	var early: Array[int] = []
-	Checked.done(
-		first.pressed.connect(func() -> void: early.append(1)) as Error, "noting the early press"
-	)
-	column.add_child(first)
-	column.move_child(first, 0)
-	scroller.set_deferred("scroll_vertical", 400)
-	await process_frame
-	await process_frame
-
-	var above: Dictionary = await node._execute_command(
-		"click", { "path": "/root/Ledger/Column/Topmost" }
-	)
-
-	if above.get("type") != "clicked" or above.get("landed") != true:
-		_fail("a button above the fold should be scrolled to and clicked: %s" % str(above))
-	if early.size() != 1:
-		_fail("a button above the fold should be pressed once, pressed %d times" % early.size())
-
-	var on_screen: Dictionary = await node._execute_command("click", { "path": "/root/Panel/Go" })
-	if on_screen.get("scrolled_into_view") != false:
-		_fail("a control already on screen should not report a scroll: %s" % str(on_screen))
-
-	scroller.free()
-
-
-func _click_a_button_that(to_it: Callable) -> Dictionary:
-	var panel: Panel = Panel.new()
-	panel.name = "Doomed"
-	panel.position = Vector2(10, 250)
-	panel.size = Vector2(300, 100)
-	root.add_child(panel)
-	var going: Button = Button.new()
-	going.name = "Go"
-	going.position = Vector2(30, 20)
-	going.size = Vector2(80, 30)
-	Checked.done(
-		going.pressed.connect(func() -> void: to_it.call(going)) as Error, "noting the press"
-	)
-	panel.add_child(going)
-	await process_frame
-
-	var answer: Dictionary = await node._execute_command("click", { "path": "/root/Doomed/Go" })
-	if is_instance_valid(going) and not going.is_inside_tree():
-		going.free()
-	if is_instance_valid(panel):
-		panel.free()
-	return answer
 
 
 func _check_frames() -> void:
 	var before: int = frames_seen
 	var waited: Dictionary = await node._execute_command("wait_frames", { "frames": 3 })
 	if waited.get("frames") != 3 or frames_seen - before != 3:
-		_fail(
+		fail(
 			(
 				"wait_frames should let exactly that many frames pass: %s, saw %d"
 				% [str(waited), frames_seen - before]
@@ -656,12 +21,12 @@ func _check_frames() -> void:
 
 	var too_many: Dictionary = await node._execute_command("wait_frames", { "frames": 900 })
 	if too_many.get("type") != "error" or not str(too_many.get("message", "")).contains("1 to 600"):
-		_fail(
+		fail(
 			"more frames than it can wait for should be refused with the range: %s" % str(too_many)
 		)
 	var none: Dictionary = await node._execute_command("wait_frames", { "frames": 0 })
 	if none.get("type") != "error":
-		_fail("a wait of no frames should be refused: %s" % str(none))
+		fail("a wait of no frames should be refused: %s" % str(none))
 
 
 func _check_until() -> void:
@@ -674,20 +39,20 @@ func _check_until() -> void:
 		"wait_until", { "path": "/root/Panel/Go", "property": "visible", "value": false }
 	)
 	if met.get("met") != true or met.get("value") != false:
-		_fail("wait_until should see the property change: %s" % str(met))
+		fail("wait_until should see the property change: %s" % str(met))
 
 	var unmet: Dictionary = await node._execute_command(
 		"wait_until",
 		{ "path": "/root/Panel/Go", "property": "visible", "value": true, "timeout_ms": 60 }
 	)
 	if unmet.get("met") != false or unmet.get("value") != false:
-		_fail("wait_until should report the last value when the time runs out: %s" % str(unmet))
+		fail("wait_until should report the last value when the time runs out: %s" % str(unmet))
 
 	var no_value: Dictionary = await node._execute_command(
 		"wait_until", { "path": "/root/Panel/Go", "property": "visible" }
 	)
 	if no_value.get("type") != "error":
-		_fail("wait_until without a value is refused: %s" % str(no_value))
+		fail("wait_until without a value is refused: %s" % str(no_value))
 
 	await _check_until_at_the_precision_kept()
 	await _check_until_a_reference_is_let_go()
@@ -707,7 +72,7 @@ func _check_until_at_the_precision_kept() -> void:
 		{ "path": "/root/Lens", "property": "h_offset", "value": -1.1, "timeout_ms": 1000 }
 	)
 	if met.get("met") != true:
-		_fail("a 32-bit float meets the value it was given: %s" % JSON.stringify(met))
+		fail("a 32-bit float meets the value it was given: %s" % JSON.stringify(met))
 
 	var lines: Label = Label.new()
 	lines.name = "Lines"
@@ -718,7 +83,7 @@ func _check_until_at_the_precision_kept() -> void:
 		{ "path": "/root/Lines", "property": "max_lines_visible", "value": 3.0, "timeout_ms": 200 }
 	)
 	if whole.get("met") != true:
-		_fail("a whole number arriving as a float meets an int: %s" % JSON.stringify(whole))
+		fail("a whole number arriving as a float meets an int: %s" % JSON.stringify(whole))
 	for cut: Variant in [3.5, "3.5"]:
 		var refused: Dictionary = await node._execute_command(
 			"wait_until",
@@ -734,7 +99,7 @@ func _check_until_at_the_precision_kept() -> void:
 			refused.get("type") != "error"
 			or not said.contains("an int cannot hold without changing it")
 		):
-			_fail(
+			fail(
 				(
 					"%s waited on an int is refused, not cut to 3: %s"
 					% [str(cut), JSON.stringify(refused)]
@@ -749,7 +114,7 @@ func _check_until_at_the_precision_kept() -> void:
 		truth.get("type") != "error"
 		or not truth_said.contains("a bool cannot hold without changing it")
 	):
-		_fail("0.2 waited on a bool is refused, not read as true: %s" % JSON.stringify(truth))
+		fail("0.2 waited on a bool is refused, not read as true: %s" % JSON.stringify(truth))
 	lens.queue_free()
 	lines.queue_free()
 
@@ -766,7 +131,7 @@ func _check_until_a_reference_is_let_go() -> void:
 	holding.source_code = declaring + "var quarrel: Walker = null\nvar loose: Variant = null\n"
 	var compiled: Error = holding.reload()
 	if compiled != OK:
-		_fail("the holder script should compile: %s" % error_string(compiled))
+		fail("the holder script should compile: %s" % error_string(compiled))
 		return
 	var holder: Node3D = Node3D.new()
 	holder.name = "Holder"
@@ -799,7 +164,7 @@ func _check_until_a_reference_is_let_go() -> void:
 			or met.get("value") != null
 			or GdhRead.as_int(met.get("frames"), -1) > 5
 		):
-			_fail(
+			fail(
 				(
 					"a reference %s meets a wait for null within frames: %s"
 					% [way, JSON.stringify(met)]
@@ -812,13 +177,13 @@ func _check_until_a_reference_is_let_go() -> void:
 		{ "path": "/root/Holder", "property": "quarrel", "value": "null", "timeout_ms": 1000 }
 	)
 	if as_text.get("met") != true or GdhRead.as_int(as_text.get("frames"), -1) != 0:
-		_fail("the text null on a null object property meets at once: %s" % JSON.stringify(as_text))
+		fail("the text null on a null object property meets at once: %s" % JSON.stringify(as_text))
 	var untyped: Dictionary = await node._execute_command(
 		"wait_until",
 		{ "path": "/root/Holder", "property": "loose", "value": "null", "timeout_ms": 1000 }
 	)
 	if untyped.get("met") != true or GdhRead.as_int(untyped.get("frames"), -1) != 0:
-		_fail(
+		fail(
 			(
 				"the text null on an untyped slot holding null meets at once: %s"
 				% JSON.stringify(untyped)
@@ -831,7 +196,7 @@ func _check_until_a_reference_is_let_go() -> void:
 	)
 	var said: String = str(number.get("message", ""))
 	if number.get("type") != "error" or not said.contains("declared to hold an object"):
-		_fail("a value no object property can hold is refused while it holds null: %s" % said)
+		fail("a value no object property can hold is refused while it holds null: %s" % said)
 
 	var standing: Node3D = Node3D.new()
 	standing.set_script(walker_script)
@@ -846,7 +211,7 @@ func _check_until_a_reference_is_let_go() -> void:
 		{ "path": "/root/Holder", "property": "quarrel", "value": "null", "timeout_ms": 1000 }
 	)
 	if text_on_object.get("met") != true:
-		_fail(
+		fail(
 			"the text null is waited for on an object property: %s" % JSON.stringify(text_on_object)
 		)
 	standing.free()
@@ -874,19 +239,19 @@ func _check_until_something_says_it() -> void:
 		"wait_until", { "path": "/root/Panel", "says": "day 2" }
 	)
 	if came.get("met") != true or came.get("says") != "day 2":
-		_fail("a wait should see words arrive on a panel, whatever the case: %s" % str(came))
+		fail("a wait should see words arrive on a panel, whatever the case: %s" % str(came))
 
 	var globbed: Dictionary = await node._execute_command(
 		"wait_until", { "path": "/root/Panel", "says": "day 2*", "timeout_ms": 500 }
 	)
 	if globbed.get("met") != true:
-		_fail("a glob in says is matched as a find matches one: %s" % str(globbed))
+		fail("a glob in says is matched as a find matches one: %s" % str(globbed))
 
 	var either: Dictionary = await node._execute_command(
 		"wait_until", { "path": "/root/Panel", "says": "*won*|day 2*|lost", "timeout_ms": 500 }
 	)
 	if either.get("met") != true:
-		_fail("any one of several alternatives in says meets a wait: %s" % str(either))
+		fail("any one of several alternatives in says meets a wait: %s" % str(either))
 	var barred: Label = Label.new()
 	barred.text = "left|right"
 	button.get_parent().add_child(barred)
@@ -894,19 +259,19 @@ func _check_until_something_says_it() -> void:
 		"wait_until", { "path": "/root/Panel", "says": "t\\|r", "timeout_ms": 500 }
 	)
 	if literal_bar.get("met") != true:
-		_fail("a bar written as \\| is a bar in the words: %s" % str(literal_bar))
+		fail("a bar written as \\| is a bar in the words: %s" % str(literal_bar))
 	var not_split: Dictionary = await node._execute_command(
 		"wait_until", { "path": "/root/Panel", "says": "zz\\|left", "timeout_ms": 60 }
 	)
 	if not_split.get("met") != false:
-		_fail(
+		fail(
 			"a bar written as \\| does not split the words into alternatives: %s" % str(not_split)
 		)
 	var only_bars: Dictionary = await node._execute_command(
 		"wait_until", { "path": "/root/Panel", "says": "|", "timeout_ms": 60 }
 	)
 	if only_bars.get("met") != false:
-		_fail(
+		fail(
 			(
 				"says with no alternative in it matches nothing rather than everything: %s"
 				% str(only_bars)
@@ -918,17 +283,17 @@ func _check_until_something_says_it() -> void:
 		"wait_until", { "path": "/root/Panel", "says": "Day 9", "timeout_ms": 60 }
 	)
 	if never.get("met") != false or GdhRead.as_int(never.get("elapsed_ms", 0)) < 60:
-		_fail("and give up saying so when they never come: %s" % str(never))
+		fail("and give up saying so when they never come: %s" % str(never))
 
 	var nowhere: Dictionary = await node._execute_command(
 		"wait_until", { "path": "/root/Nowhere", "says": "anything" }
 	)
 	if nowhere.get("type") != "error":
-		_fail("a wait on a screen that is not there is refused: %s" % str(nowhere))
+		fail("a wait on a screen that is not there is refused: %s" % str(nowhere))
 
 	var unasked: Dictionary = await node._execute_command("wait_until", { "path": "/root/Panel" })
 	if unasked.get("type") != "error" or not str(unasked.get("message", "")).contains("says"):
-		_fail("waiting for nothing in particular says what to ask for: %s" % str(unasked))
+		fail("waiting for nothing in particular says what to ask for: %s" % str(unasked))
 
 	await _check_words_on_a_hidden_node_are_not_yet_shown()
 
@@ -944,14 +309,14 @@ func _check_words_on_a_hidden_node_are_not_yet_shown() -> void:
 		"wait_until", { "path": "/root/Panel", "says": "keep going", "timeout_ms": 60 }
 	)
 	if not_yet.get("met") != false or not_yet.get("include_hidden") != false:
-		_fail("words on a hidden button are not shown yet: %s" % str(not_yet))
+		fail("words on a hidden button are not shown yet: %s" % str(not_yet))
 
 	var asked_for: Dictionary = await node._execute_command(
 		"wait_until",
 		{ "path": "/root/Panel", "says": "keep going", "include_hidden": true, "timeout_ms": 60 }
 	)
 	if asked_for.get("met") != true or asked_for.get("include_hidden") != true:
-		_fail("and count when hidden ones are asked for: %s" % str(asked_for))
+		fail("and count when hidden ones are asked for: %s" % str(asked_for))
 
 	var showing: Callable = func() -> void:
 		await process_frame
@@ -962,7 +327,7 @@ func _check_words_on_a_hidden_node_are_not_yet_shown() -> void:
 		"wait_until", { "path": "/root/Panel", "says": "keep going" }
 	)
 	if shown.get("met") != true or GdhRead.as_int(shown.get("elapsed_ms", 0)) < 1:
-		_fail("the wait ends when the button is shown, and not before: %s" % str(shown))
+		fail("the wait ends when the button is shown, and not before: %s" % str(shown))
 
 	keep_going.queue_free()
 	await process_frame

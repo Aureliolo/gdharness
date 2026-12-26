@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { declaredClassLines } from '../../src/class-cache.js';
+import { declaredClassLines } from '../../src/class-declarations.js';
 import { spawnSyncHidden } from '../../src/spawn.js';
 import { runFixture } from '../support/engine/fixtures.js';
 import { createProject, shippedScripts } from '../support/engine/project.js';

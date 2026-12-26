@@ -1,4 +1,4 @@
-import { declaredClassOf, eachScript } from './class-cache.js';
+import { declaredClassOf, eachScript } from './class-declarations.js';
 import { codeOf } from './gdscript-regions.js';
 import { owned } from './log-read.js';
 

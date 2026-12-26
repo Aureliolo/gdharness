@@ -1,19 +1,12 @@
+import { cachedClassesAsync, cacheWrittenAt, classesStartedWithout, declaredSince } from '../class-cache.js';
 import {
-  cachedClassesAsync,
-  cacheWrittenAt,
   classesNamedIn,
-  classesStartedWithout,
   declaredClasses,
-  declaredSince,
-  failedReloadNote,
   isToolScript,
   type NamingScript,
-  type NotReloaded,
-  type ReloadedFirst,
-  reloadDifference,
   scriptsDeclaring,
   scriptsNaming,
-} from '../class-cache.js';
+} from '../class-declarations.js';
 import { cacheFingerprint, scriptsFingerprint } from '../class-fingerprint.js';
 import { readClassNote, updateClassNote } from '../class-note.js';
 import { errorMessage } from '../errors.js';
@@ -21,6 +14,12 @@ import type { LogEntry } from '../game-log.js';
 import { codeOf } from '../gdscript-regions.js';
 import { type HeadlessOutcome, withNotCompiled } from '../headless.js';
 import type { GodotServer } from '../server.js';
+import {
+  failedReloadNote,
+  type NotReloaded,
+  type ReloadedFirst,
+  reloadDifference,
+} from '../stale-class-notes.js';
 import { asParams, type OperationParams, readArray, readString } from '../tool-args.js';
 import { editorHasOpen } from './editor-connection.js';
 import { headlessOperation, REFRESH_CLASS_CACHE } from './headless-ops.js';

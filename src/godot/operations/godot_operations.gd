@@ -6,8 +6,13 @@ const GdhAudioBuses = preload("audio_buses.gd")
 const GdhClassCache = preload("class_cache.gd")
 const GdhClassDbQueries = preload("classdb_queries.gd")
 const GdhDependencies = preload("dependencies.gd")
+const GdhProjectNames = preload("project_names.gd")
+const GdhResourceUsages = preload("resource_usages.gd")
 const GdhExportPresets = preload("export_presets.gd")
-const GdhFileReads = preload("file_reads.gd")
+const GdhExportOptions = preload("export_options.gd")
+const GdhPresetEdits = preload("preset_edits.gd")
+const GdhResourceReads = preload("resource_reads.gd")
+const GdhSceneFileReads = preload("scene_file_reads.gd")
 const GdhGdscriptAnalysis = preload("gdscript_analysis.gd")
 const GdhGdscriptCreation = preload("gdscript_creation.gd")
 const GdhGdscriptModification = preload("gdscript_modification.gd")
@@ -167,7 +172,7 @@ func _run(operation: String, params: Dictionary) -> Dictionary:
 			payload = GdhClassCache.new(_log).refresh_class_cache(params)
 		"read_scene_tree":
 			payload = _read(
-				GdhFileReads.scene_tree(
+				GdhSceneFileReads.scene_tree(
 					str(params.get("scene_path", "")),
 					GdhRead.as_int(params.get("depth", -1), -1),
 					GdhRead.as_bool(params.get("include_properties", false)),
@@ -176,7 +181,7 @@ func _run(operation: String, params: Dictionary) -> Dictionary:
 			)
 		"read_resource":
 			payload = _read(
-				GdhFileReads.resource(
+				GdhResourceReads.resource(
 					str(params.get("resource_path", "")),
 					GdhRead.as_bool(params.get("include_defaults", false))
 				)
@@ -212,20 +217,20 @@ func _run(operation: String, params: Dictionary) -> Dictionary:
 		"add_export_preset":
 			payload = GdhExportPresets.new(_log).add_export_preset(params)
 		"set_export_preset":
-			payload = GdhExportPresets.new(_log).set_export_preset(params)
+			payload = GdhPresetEdits.new(_log).set_export_preset(params)
 		"remove_export_preset":
 			payload = GdhExportPresets.new(_log).remove_export_preset(params)
 		"export_options":
-			payload = GdhExportPresets.new(_log).export_options(params)
+			payload = GdhExportOptions.new(_log).export_options(params)
 		"validate_project":
 			payload = GdhProjectValidation.new(_log).validate_project(params)
 
 		"get_dependencies":
 			payload = GdhDependencies.new(_log).get_dependencies(params)
 		"find_resource_usages":
-			payload = GdhDependencies.new(_log).find_resource_usages(params)
+			payload = GdhResourceUsages.new(_log).find_resource_usages(params)
 		"list_script_classes":
-			payload = GdhDependencies.new(_log).list_script_classes(params)
+			payload = GdhProjectNames.new().list_script_classes(params)
 		"get_project_health":
 			payload = GdhProjectDiagnostics.new(_log).get_project_health(params)
 

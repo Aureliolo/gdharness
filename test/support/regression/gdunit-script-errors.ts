@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { withAddonClassesCounted } from '../../../src/class-cache.js';
+import { withAddonClassesCounted } from '../../../src/addon-counts.js';
 import type { LogEntry } from '../../../src/game-log.js';
 import type { ScriptError } from '../../../src/gdunit-console.js';
 import { type CheckScript, originsOf, withoutListed } from '../../../src/script-origins.js';

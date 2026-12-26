@@ -1,7 +1,7 @@
 @tool
 extends RefCounted
 
-const GdhFileReads = preload("../file_reads.gd")
+const GdhSceneFileReads = preload("../scene_file_reads.gd")
 const GdhFileWalk = preload("../file_walk.gd")
 const GdhPaths = preload("scene_paths.gd")
 const GdhScriptClasses = preload("../script_classes.gd")
@@ -57,7 +57,7 @@ static func inherited(
 static func inherit(
 	scene_path: String, base_path: String, root_name: String, script: Script
 ) -> Dictionary:
-	var base: Dictionary = GdhFileReads.scene_node(base_path, ".")
+	var base: Dictionary = GdhSceneFileReads.scene_node(base_path, ".")
 	if not base.get("ok", false):
 		return {
 			"ok": false,
@@ -182,7 +182,7 @@ static func follow(
 static func _follow_scene(scene_path: String, run: GdhFollow) -> void:
 	if scene_path == run.changed:
 		return
-	var read: Dictionary = GdhFileReads.scene_tree(scene_path, -1, false, false)
+	var read: Dictionary = GdhSceneFileReads.scene_tree(scene_path, -1, false, false)
 	if not read.get("ok", false):
 		run.not_followed.append({ "scenePath": scene_path, "reason": str(read.get("error", "")) })
 		return
@@ -303,7 +303,7 @@ static func enclose(asked: String, at: String, links_out: PackedStringArray) -> 
 	for scene_path: String in _kin_of(changed, scenes):
 		if scene_path == changed:
 			continue
-		var read: Dictionary = GdhFileReads.scene_tree(scene_path, -1, false, false)
+		var read: Dictionary = GdhSceneFileReads.scene_tree(scene_path, -1, false, false)
 		if not read.get("ok", false):
 			not_followed.append({ "scenePath": scene_path, "reason": str(read.get("error", "")) })
 			continue

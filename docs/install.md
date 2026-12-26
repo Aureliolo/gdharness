@@ -93,11 +93,13 @@ them on one line. The skill goes to `.agents/skills/`, which {{shared-skill-coun
 Each of the {{own-skill-count}} that do not gets a copy in its own directory. `--no-skill` leaves it
 out.
 
-[How it works](architecture.html) has every harness, its file and what `setup` decides.
+[What an install writes](what-install-writes.md) has every harness, its file and what `setup` decides.
 
 ## The config entry
 
-The entry is the same everywhere:
+Every harness gets the same entry. This is one to write by hand. `setup` writes the full path of
+the runner where it can, and a Bun install runs `bun x --bun`, as
+[the runner in the entry](what-install-writes.md#the-runner-in-the-entry) explains:
 
 ```jsonc the server, as most harnesses spell it
 {
@@ -119,8 +121,8 @@ match. With `latest` they drift apart. The `editor_status` tool reports that as 
 
 `GDHARNESS_PROJECT` is which project this server was set up for. The server writes the editor
 bridge's port into that project, so the editor finds the server on any port. That lets two projects
-be open at once, as [how it works](architecture.html#connections) explains. Without it, as in a
-config written by hand, the server waits for its configured port, 6505 unless
+be open at once, as [what connects to what](connections.md#connections) explains. Without it, as
+in a config written by hand, the server waits for its configured port, 6505 unless
 `GDHARNESS_BRIDGE_PORT` names another.
 
 No tool call takes its project from the environment. A call that needs one names it in
@@ -290,17 +292,20 @@ upgrade them itself.
 
 ## The rest of the CLI
 
-| Command              | What it does                                                       |
-| -------------------- | ------------------------------------------------------------------ |
-| `setup`              | Addons in, editor plugins on, class list rebuilt                   |
-| `setup --no-connect` | The same, and no harness configuration written                     |
-| `upgrade`            | Reinstalls the addons and re-pins configs at this version          |
-| `uninstall`          | Removes the addons, plugin entries, autoload, skill and configs    |
-| `doctor`             | Checks the install and names each problem. Exits 1 if there is one |
-| `classes`            | Rebuilds the class cache from disk                                 |
-| `runtime on` / `off` | Registers the runtime autoload, or takes it out again              |
-| `harnesses`          | Every harness, its flag and the file it reads                      |
-| `editor open`        | Opens the editor as `editor_launch open` does, unless one runs     |
+| Command              | What it does                                                                              |
+| -------------------- | ----------------------------------------------------------------------------------------- |
+| `setup`              | Addons in, editor plugins on, class list rebuilt                                          |
+| `setup --no-connect` | The same, and no harness configuration written                                            |
+| `upgrade`            | Reinstalls the addons and re-pins configs at this version                                 |
+| `uninstall`          | Removes the addons, plugin entries, autoload, skill and configs                           |
+| `doctor`             | Checks the install and names each problem. Exits 1 if there is one                        |
+| `classes`            | Rebuilds the class cache from disk                                                        |
+| `runtime on` / `off` | Registers the runtime autoload, or takes it out again                                     |
+| `harnesses`          | Every harness, its flag and the file it reads                                             |
+| `editor open`        | Opens the editor as `editor_launch open` does, unless one runs                            |
+| `test`               | Runs the gdUnit4 suites. See [Test runs](test-runs.md)                                    |
+| `spread`             | Plays a bench over several engines. See [Spread benches](spread.md)                       |
+| `lsp`                | Connects an LSP harness to the open editor. See [The LSP bridge](parts.md#the-lsp-bridge) |
 
 `editor open --until PID` opens an editor that saves and quits once that process has gone. A session
 passes its own pid, so its editor ends with it.

@@ -12,7 +12,7 @@ import {
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, sep } from 'node:path';
 import { cacheHome, toolHome } from '../../src/cache-home.js';
-import { mainCheckoutOf, worktreeCheckoutsOf } from '../../src/harnesses.js';
+import { mainCheckoutOf, worktreeCheckoutsOf } from '../../src/checkouts.js';
 import { repositoryNameOf } from '../../src/repository.js';
 import { spawnSyncHidden } from '../../src/spawn.js';
 import { cacheFile } from '../../src/update-check.js';

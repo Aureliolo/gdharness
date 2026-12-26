@@ -1,7 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { classesWithAddonsCounted } from '../addon-counts.js';
 import type { ToolResponse } from '../answer-json.js';
-import { classesWithAddonsCounted, uncachedFor, uncachedForTheEngineNote } from '../class-cache.js';
+import { uncachedFor } from '../class-cache.js';
 import { dictionary } from '../dictionary.js';
 import { errorMessage } from '../errors.js';
 import { engineExtras, type HeadlessOutcome } from '../headless.js';
@@ -9,6 +10,7 @@ import { resolveWithinProject } from '../paths.js';
 import { projectFiles, projectStructure, searchProject } from '../project-scan.js';
 import { parseProjectGodot } from '../resources.js';
 import type { GodotServer } from '../server.js';
+import { uncachedForTheEngineNote } from '../stale-class-notes.js';
 import {
   asParams,
   type OperationParams,

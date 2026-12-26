@@ -5,28 +5,27 @@ import { callProgress, callSignal } from '../call-signal.js';
 import {
   cachedClasses,
   cachedClassesAsync,
-  classesNamedIn,
+  uncachedFor,
+  unknownTypeIn,
+  unloadedTypes,
+} from '../class-cache.js';
+import { classesNamedIn, declaredClasses } from '../class-declarations.js';
+import { readClassNote, updateClassNote } from '../class-note.js';
+import { engineExtras } from '../headless.js';
+import { notAScript } from '../lsp-tools.js';
+import {
   contradictedDiagnostics,
-  declaredClasses,
   EXTERNAL_MEMBER,
   externalMemberIn,
   type MissingMember,
   missingMemberIn,
-  staleAnalysisNote,
-  uncachedClassNote,
-  uncachedFor,
-  uncachedForTheEngineNote,
-  unknownTypeIn,
-  unloadedTypes,
-} from '../class-cache.js';
-import { readClassNote, updateClassNote } from '../class-note.js';
-import { engineExtras } from '../headless.js';
-import { notAScript } from '../lsp-tools.js';
+} from '../missing-members.js';
 import { withNearestFiles } from '../nearest.js';
 import { resolveWithinProject } from '../paths.js';
 import { folderFiles, projectFiles, steppedOverIn } from '../project-scan.js';
 import { type LeftOut, leftOutAt } from '../project-walk.js';
 import type { GodotServer } from '../server.js';
+import { staleAnalysisNote, uncachedClassNote, uncachedForTheEngineNote } from '../stale-class-notes.js';
 import { asParams, type OperationParams, readArray, readString, readStringArray } from '../tool-args.js';
 import { editorHasOpen } from './editor-connection.js';
 import { headlessOperation } from './headless-ops.js';

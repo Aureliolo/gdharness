@@ -322,10 +322,15 @@ async function runEveryCase(godotPath: string, projectDir: string): Promise<void
   runFixture(godotPath, projectDir, 'hidden_window_flags');
   runFixture(godotPath, projectDir, 'runtime_click');
   runFixture(godotPath, projectDir, 'runtime_click_part');
+  runFixture(godotPath, projectDir, 'runtime_click_says');
+  runFixture(godotPath, projectDir, 'runtime_typing');
   runFixture(godotPath, projectDir, 'runtime_items');
   runFixture(godotPath, projectDir, 'runtime_hidden');
   runFixture(godotPath, projectDir, 'runtime_toggle');
   runFixture(godotPath, projectDir, 'runtime_words');
+  runFixture(godotPath, projectDir, 'runtime_click_control');
+  runFixture(godotPath, projectDir, 'runtime_room');
+  runFixture(godotPath, projectDir, 'runtime_choose');
   runFixture(godotPath, projectDir, 'runtime_wait');
   runFixture(godotPath, projectDir, 'runtime_wait_order');
   runFixture(godotPath, projectDir, 'runtime_signal');

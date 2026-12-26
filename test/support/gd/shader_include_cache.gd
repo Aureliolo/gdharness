@@ -1,6 +1,6 @@
 extends SceneTree
 
-const GdhFileReads = preload("res://operations/file_reads.gd")
+const GdhShaderCheck = preload("res://operations/shader_check.gd")
 const SHADER: String = "res://shi_a.gdshader"
 const INCLUDE: String = "res://shi_inc.gdshaderinc"
 const INNER: String = "res://shi_inner.gdshaderinc"
@@ -28,12 +28,12 @@ func _initialize() -> void:
 	_write(INCLUDE, "#include \"%s\"\n" % INNER)
 	_write(INNER, OTHER)
 
-	var before: Array[Dictionary] = GdhFileReads.shader_errors(SHADER)
+	var before: Array[Dictionary] = GdhShaderCheck.shader_errors(SHADER)
 	var held_include: ShaderInclude = load(INCLUDE) as ShaderInclude
 	var held_inner: ShaderInclude = load(INNER) as ShaderInclude
 
 	_write(INNER, LIT)
-	var gained: Array[Dictionary] = GdhFileReads.shader_errors(SHADER)
+	var gained: Array[Dictionary] = GdhShaderCheck.shader_errors(SHADER)
 	var kept_after_gain: bool = (
 		load(INNER) == held_inner and held_inner.resource_path == INNER and held_inner.code == OTHER
 	)
@@ -41,7 +41,7 @@ func _initialize() -> void:
 	_write(INNER, OTHER)
 	held_inner.code = LIT + "// unsaved\n"
 	var unsaved_text: String = held_inner.code
-	var lost: Array[Dictionary] = GdhFileReads.shader_errors(SHADER)
+	var lost: Array[Dictionary] = GdhShaderCheck.shader_errors(SHADER)
 	var kept_after_unsaved: bool = (
 		load(INNER) == held_inner
 		and held_inner.resource_path == INNER
@@ -61,7 +61,7 @@ func _initialize() -> void:
 		MISSING_SHADER,
 		"shader_type canvas_item;\n#include \"res://shi_gone.gdshaderinc\"\n\n%s" % body
 	)
-	var missing_include: Array[Dictionary] = GdhFileReads.shader_errors(MISSING_SHADER)
+	var missing_include: Array[Dictionary] = GdhShaderCheck.shader_errors(MISSING_SHADER)
 
 	var findings: Dictionary = {
 		"ok": true,
@@ -112,14 +112,14 @@ func _relative_include_findings() -> Dictionary:
 	var body: String = "\nvoid fragment() {\n\tCOLOR = vec4(rel());\n}\n"
 	_write(REL_SHADER, "shader_type canvas_item;\n#include \"shi_rel.gdshaderinc\"\n%s" % body)
 	_write(REL_INCLUDE, OTHER)
-	var _before: Array[Dictionary] = GdhFileReads.shader_errors(REL_SHADER)
+	var _before: Array[Dictionary] = GdhShaderCheck.shader_errors(REL_SHADER)
 	var held: ShaderInclude = load(REL_INCLUDE) as ShaderInclude
 	_write(REL_INCLUDE, "float rel() { return 1.0; }\n")
-	var gained: Array[Dictionary] = GdhFileReads.shader_errors(REL_SHADER)
+	var gained: Array[Dictionary] = GdhShaderCheck.shader_errors(REL_SHADER)
 	var kept: bool = load(REL_INCLUDE) == held and held.code == OTHER
 	held.code = "float rel() { return 1.0; }\n"
 	_write(REL_INCLUDE, OTHER)
-	var lost: Array[Dictionary] = GdhFileReads.shader_errors(REL_SHADER)
+	var lost: Array[Dictionary] = GdhShaderCheck.shader_errors(REL_SHADER)
 	return {
 		"gained": gained.is_empty(),
 		"lost": not lost.is_empty() and str(lost).contains("rel"),
@@ -131,10 +131,10 @@ func _odd_spelling_findings() -> Dictionary:
 	var named: String = "res://operations/..//shi_dot.gdshaderinc"
 	_write(DOT_SHADER, "shader_type canvas_item;\n#include \"%s\"\n%s" % [named, CALLS_LIT])
 	_write(DOT_INCLUDE, OTHER)
-	var _before: Array[Dictionary] = GdhFileReads.shader_errors(DOT_SHADER)
+	var _before: Array[Dictionary] = GdhShaderCheck.shader_errors(DOT_SHADER)
 	var held: ShaderInclude = load(DOT_INCLUDE) as ShaderInclude
 	_write(DOT_INCLUDE, LIT)
-	var gained: Array[Dictionary] = GdhFileReads.shader_errors(DOT_SHADER)
+	var gained: Array[Dictionary] = GdhShaderCheck.shader_errors(DOT_SHADER)
 	return {
 		"gained": gained.is_empty(),
 		"kept": load(DOT_INCLUDE) == held and held.resource_path == DOT_INCLUDE,
@@ -147,10 +147,10 @@ func _uid_include_compiles() -> bool:
 	ResourceUID.add_id(id, UID_INCLUDE)
 	var uid: String = ResourceUID.id_to_text(id)
 	_write(UID_SHADER, "shader_type canvas_item;\n#include \"%s\"\n%s" % [uid, CALLS_LIT])
-	var before: Array[Dictionary] = GdhFileReads.shader_errors(UID_SHADER)
+	var before: Array[Dictionary] = GdhShaderCheck.shader_errors(UID_SHADER)
 	var _held: ShaderInclude = load(UID_INCLUDE) as ShaderInclude
 	_write(UID_INCLUDE, LIT)
-	var gained: Array[Dictionary] = GdhFileReads.shader_errors(UID_SHADER)
+	var gained: Array[Dictionary] = GdhShaderCheck.shader_errors(UID_SHADER)
 	ResourceUID.remove_id(id)
 	return not before.is_empty() and gained.is_empty()
 
@@ -158,10 +158,10 @@ func _uid_include_compiles() -> bool:
 func _user_include_compiles() -> bool:
 	_write(USER_INCLUDE, OTHER)
 	_write(USER_SHADER, "shader_type canvas_item;\n#include \"%s\"\n%s" % [USER_INCLUDE, CALLS_LIT])
-	var before: Array[Dictionary] = GdhFileReads.shader_errors(USER_SHADER)
+	var before: Array[Dictionary] = GdhShaderCheck.shader_errors(USER_SHADER)
 	var _held: ShaderInclude = load(USER_INCLUDE) as ShaderInclude
 	_write(USER_INCLUDE, LIT)
-	var gained: Array[Dictionary] = GdhFileReads.shader_errors(USER_SHADER)
+	var gained: Array[Dictionary] = GdhShaderCheck.shader_errors(USER_SHADER)
 	return not before.is_empty() and gained.is_empty()
 
 
@@ -171,10 +171,10 @@ func _deleted_include_findings() -> Dictionary:
 		DELETED_SHADER,
 		"shader_type canvas_item;\n#include \"%s\"\n%s" % [DELETED_INCLUDE, CALLS_LIT],
 	)
-	var before: Array[Dictionary] = GdhFileReads.shader_errors(DELETED_SHADER)
+	var before: Array[Dictionary] = GdhShaderCheck.shader_errors(DELETED_SHADER)
 	var held: ShaderInclude = load(DELETED_INCLUDE) as ShaderInclude
 	var _removed: Error = DirAccess.remove_absolute(ProjectSettings.globalize_path(DELETED_INCLUDE))
-	var gone: Array[Dictionary] = GdhFileReads.shader_errors(DELETED_SHADER)
+	var gone: Array[Dictionary] = GdhShaderCheck.shader_errors(DELETED_SHADER)
 	return {
 		"fails": before.is_empty() and not gone.is_empty(),
 		"kept": ResourceLoader.get_cached_ref(DELETED_INCLUDE) == held,
@@ -186,7 +186,7 @@ func _refusals_reading_a_shader_that_includes_itself() -> int:
 	var _held: Shader = load(SELF_SHADER) as Shader
 	var refusals: Refusals = Refusals.new()
 	OS.add_logger(refusals)
-	var _errors: Array[Dictionary] = GdhFileReads.shader_errors(SELF_SHADER)
+	var _errors: Array[Dictionary] = GdhShaderCheck.shader_errors(SELF_SHADER)
 	OS.remove_logger(refusals)
 	return refusals.count
 

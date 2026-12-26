@@ -1,5 +1,5 @@
 import type { ToolResponse } from '../answer-json.js';
-import { declaredClassLines } from '../class-cache.js';
+import { declaredClassLines } from '../class-declarations.js';
 import { dictionary } from '../dictionary.js';
 import { inOneSlot } from '../engine-slots.js';
 import {

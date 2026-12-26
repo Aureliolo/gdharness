@@ -1,14 +1,15 @@
 extends RefCounted
 
-const GdhDependencies = preload("dependencies.gd")
 const GdhFileWalk = preload("file_walk.gd")
 const GdhPatterns = preload("patterns.gd")
+const GdhProjectNames = preload("project_names.gd")
 const GdhRead = preload("reading.gd")
 const GdhScriptMembers = preload("gdscript_members.gd")
+const GdhSourceText = preload("source_text.gd")
 const GdhLog = preload("logger.gd")
 
 var _log: GdhLog
-var _dependencies: GdhDependencies = null
+var _names: GdhProjectNames = null
 var _reading: String = ""
 
 
@@ -97,7 +98,7 @@ static func _add_loaded_constants(
 	var loads: RegEx = GdhPatterns.compiled(
 		"(?<![\\w.])(?:preload|load)\\s*\\(\\s*([A-Za-z_]\\w*)\\s*\\)"
 	)
-	for code: String in GdhDependencies.code_by_line(content):
+	for code: String in GdhSourceText.code_by_line(content):
 		for loading: RegExMatch in loads.search_all(code):
 			var written: String = str(held.get(loading.get_string(1), ""))
 			if not written.is_empty():
@@ -108,10 +109,10 @@ func _classes_used(
 	content: String, own_path: String, dependencies: Array[String]
 ) -> Array[Dictionary]:
 	var classes_used: Array[Dictionary] = []
-	if _dependencies == null:
-		_dependencies = GdhDependencies.new(_log)
-	var declared_by: Dictionary = _dependencies.classes_declared()
-	for used: String in GdhDependencies.classes_used_in(content, declared_by):
+	if _names == null:
+		_names = GdhProjectNames.new()
+	var declared_by: Dictionary = _names.classes_declared()
+	for used: String in GdhSourceText.classes_used_in(content, declared_by):
 		var declaring: String = str(declared_by[used])
 		if declaring == own_path:
 			continue
@@ -130,7 +131,7 @@ static func _autoloads_used(content: String, own_path: String) -> Array[Dictiona
 		if value.begins_with("*"):
 			global_autoloads[setting.trim_prefix("autoload/")] = value.trim_prefix("*")
 	var autoloads_used: Array[Dictionary] = []
-	for used: String in GdhDependencies.classes_used_in(content, global_autoloads):
+	for used: String in GdhSourceText.classes_used_in(content, global_autoloads):
 		if str(global_autoloads[used]) != own_path:
 			autoloads_used.append({ "name": used, "path": str(global_autoloads[used]) })
 	return autoloads_used

@@ -1,5 +1,5 @@
 import { inflateSync } from 'node:zlib';
-import { declaredClasses } from './class-cache.js';
+import { declaredClasses } from './class-declarations.js';
 import { decodeVariant, type GodotValue } from './godot-variant.js';
 import { isRecord } from './records.js';
 

@@ -1,8 +1,8 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { withAddonPathsCounted } from '../addon-counts.js';
 import type { ToolResponse } from '../answer-json.js';
 import { AddonOfAnotherRelease } from '../bridge-errors.js';
-import { withAddonPathsCounted } from '../class-cache.js';
 import { errorMessage } from '../errors.js';
 import { engineExtras, runImport } from '../headless.js';
 import { importedIntoTheProject } from '../import-freshness.js';

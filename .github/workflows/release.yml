@@ -193,7 +193,7 @@ jobs:
             'your harness spawns this version.' \
             '' \
             '[Install guide](https://aureliolo.github.io/gdharness/install.html)' \
-            '· [What it writes](https://aureliolo.github.io/gdharness/architecture.html)' \
+            '· [What it writes](https://aureliolo.github.io/gdharness/what-install-writes.html)' \
             '· [Tools](https://aureliolo.github.io/gdharness/tools.html)' \
             '' \
             > notes.md

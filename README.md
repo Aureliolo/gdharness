@@ -94,7 +94,7 @@ runtime_inspect { "op": "text", "nodePath": "/root/Shop/Ledger" }   // what the 
 editor_output   { "projectPath": "C:/games/shop" }           // errors and warnings, with backtraces
 ```
 
-The open editor plays the game, so you can set a breakpoint and read the variables in scope when it
+The game runs under a debugger, so you can set a breakpoint and read the variables in scope when it
 stops.
 
 Writes answer with what the engine holds afterwards, never an echo of the request. A tool that

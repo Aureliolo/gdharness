@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import type { ToolResponse } from '../answer-json.js';
-import { cachedClassesAsync, isToolScript } from '../class-cache.js';
+import { cachedClassesAsync } from '../class-cache.js';
+import { isToolScript } from '../class-declarations.js';
 import { errorMessage } from '../errors.js';
 import type { GodotLSPClient } from '../lsp_client.js';
 import { LSPTimeout, normalizeLSPError } from '../lsp-errors.js';

@@ -349,9 +349,9 @@ export function testALentSlotNamingNoFileMakesNone(): void {
 }
 
 function documentedSlotRecipe(): string {
-  const docs = readFileSync(join('docs', 'test-runs.md'), 'utf8');
+  const docs = readFileSync(join('docs', 'engine-slots.md'), 'utf8');
   const recipe = /```python\n([\s\S]*?)```/.exec(docs)?.[1];
-  assert.ok(recipe?.includes('def try_lock'), 'docs/test-runs.md holds the Python recipe');
+  assert.ok(recipe?.includes('def try_lock'), 'docs/engine-slots.md holds the Python recipe');
   return recipe ?? '';
 }
 

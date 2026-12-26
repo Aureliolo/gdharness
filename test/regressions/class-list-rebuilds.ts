@@ -2,13 +2,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import {
-  classDeclarers,
-  declaredClasses,
-  declaredClassLines,
-  staleAgainst,
-  staleClassNames,
-} from '../../src/class-cache.js';
+import { staleAgainst, staleClassNames } from '../../src/class-cache.js';
+import { classDeclarers, declaredClasses, declaredClassLines } from '../../src/class-declarations.js';
 import { runOperation } from '../../src/headless.js';
 import { get } from '../support/json.js';
 import { parseTextContent, textOf } from '../support/json-rpc.js';

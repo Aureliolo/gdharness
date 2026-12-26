@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { cpSync } from 'node:fs';
+import { cpSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { get, lastJsonLine } from '../json.js';
 import { reservePort } from '../server.js';
@@ -29,7 +29,13 @@ process.env[SHUT_PORT] = String(await reservePort());
 export function runFixture(godotPath: string, projectDir: string, name: string): unknown {
   const scriptPath = join(projectDir, `${name}.gd`);
   cpSync(join('test', 'support', 'gd', `${name}.gd`), scriptPath);
-  cpSync(join('test', 'support', 'gd', 'checked.gd'), join(projectDir, 'checked.gd'));
+  const modules = join('test', 'support', 'gd', name);
+  if (existsSync(modules)) {
+    cpSync(modules, join(projectDir, name), { recursive: true });
+  }
+  for (const shared of ['checked.gd', 'runtime_click_base.gd', 'runtime_stage.gd']) {
+    cpSync(join('test', 'support', 'gd', shared), join(projectDir, shared));
+  }
 
   const run = runScript(godotPath, projectDir, scriptPath);
   const output = `${run.stdout}\n${run.stderr}`;

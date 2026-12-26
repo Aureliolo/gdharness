@@ -4,11 +4,9 @@ import {
   cacheChangesBetween,
   cachedClassesAsync,
   cachedEntriesAsync,
-  isToolScript,
-  type NamingScript,
-  type NotReloaded,
   type UnseenClass,
 } from '../class-cache.js';
+import { isToolScript, type NamingScript } from '../class-declarations.js';
 import { errorMessage } from '../errors.js';
 import { applyFileMove, type MoveOutcome, planFileMove } from '../file-move.js';
 import { runImport } from '../headless.js';
@@ -16,6 +14,7 @@ import { resolveWithinProject } from '../paths.js';
 import { projectFiles } from '../project-scan.js';
 import { writeLeftAloneDetail } from '../rename-report.js';
 import type { GodotServer } from '../server.js';
+import type { NotReloaded } from '../stale-class-notes.js';
 import {
   asParams,
   type OperationParams,

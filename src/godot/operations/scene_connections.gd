@@ -1,8 +1,7 @@
 extends RefCounted
 
-const GdhDependencies = preload("dependencies.gd")
+const GdhProjectNames = preload("project_names.gd")
 const GdhFileWalk = preload("file_walk.gd")
-const GdhLog = preload("logger.gd")
 const GdhRead = preload("reading.gd")
 const EXT_RESOURCE: String = '^\\[ext_resource [^\\]]*?path="([^"]+)"[^\\]]*? id="([^"]+)"'
 const NODE: String = "^\\[node ([^\\]]*)\\]"
@@ -23,8 +22,8 @@ var _roots: Dictionary = {}
 var _globals: Dictionary = {}
 
 
-func _init(p_log: GdhLog) -> void:
-	_globals = GdhDependencies.new(p_log).classes_declared()
+func _init() -> void:
+	_globals = GdhProjectNames.new().classes_declared()
 
 
 func broken() -> Array[Dictionary]:

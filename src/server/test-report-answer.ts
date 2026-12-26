@@ -1,5 +1,6 @@
+import { withAddonClassesCounted } from '../addon-counts.js';
 import type { ToolResponse } from '../answer-json.js';
-import { cachedClasses, withAddonClassesCounted } from '../class-cache.js';
+import { cachedClasses } from '../class-cache.js';
 import { declaringAdvice, failedOnPushErrors, pushErrorsFailedSentence } from '../declared-errors.js';
 import { projectSelfTypedExports, selfTypedSentence, WALK_STOPPED_SENTENCE } from '../engine-leaks.js';
 import { gdUnitFailsOnPushErrors } from '../project-settings.js';

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { ToolResponse } from '../answer-json.js';
-import { scriptsInside } from '../class-cache.js';
+import { scriptsInside } from '../class-declarations.js';
 import { isIdentifier } from '../gdscript-names.js';
 import type { GodotProcess } from '../godot-process.js';
 import { isGodotProject, resolveWithinProject } from '../paths.js';

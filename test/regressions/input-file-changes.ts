@@ -11,7 +11,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { eachScript } from '../../src/class-cache.js';
+import { eachScript } from '../../src/class-declarations.js';
 import { DIGESTS_FILE, digestOf, FileDigests } from '../../src/file-digests.js';
 import { isLibraryCopy } from '../../src/library-copies.js';
 import { bytesOf, entriesOf, contentOf as listedContentOf, statOf } from '../../src/listed-reads.js';
