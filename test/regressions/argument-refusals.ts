@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { dictionary, emptyRecord } from '../../src/dictionary.js';
 import { misshapen, outOfBounds } from '../../src/server/validation.js';
 import { asObject } from '../support/json.js';
+import { textOf } from '../support/json-rpc.js';
 import { withStdioServer } from '../support/regression/stdio-server.js';
+import { ServerProcess } from '../support/server.js';
 
 export function testDictionariesHaveNothingBehindThem(): void {
   const table = dictionary({ real: 'yes' });
@@ -471,4 +473,46 @@ export async function testAnArgumentMeantForAnotherOpIsRefused(): Promise<void> 
       );
     }
   });
+}
+
+export async function testAnUnlistedValueIsRefusedRatherThanDefaulted(): Promise<void> {
+  const server = new ServerProcess();
+  try {
+    await server.initialize('regression-test');
+    const misspelled = await server.request('tools/call', {
+      name: 'project_dependencies',
+      arguments: { projectPath: '/p', resourcePath: 'res://a.tscn', direction: 'reversed' },
+    });
+    const refused = textOf(misspelled) ?? JSON.stringify(misspelled);
+    assert.match(refused, /direction as one of forward, reverse/, `the refusal lists the set: ${refused}`);
+    assert.match(refused, /not "reversed"/, `and quotes what arrived: ${refused}`);
+
+    const spelled = await server.request('tools/call', {
+      name: 'project_dependencies',
+      arguments: { projectPath: '/p', resourcePath: 'res://a.tscn', direction: 'reverse' },
+    });
+    const reached = textOf(spelled) ?? JSON.stringify(spelled);
+    assert.match(reached, /Not a Godot project: \/p/, `a listed value is not refused: ${reached}`);
+
+    const sections = await server.request('tools/call', {
+      name: 'project_info',
+      arguments: { projectPath: '/p', include: ['plugins', 'plugin'] },
+    });
+    const named = textOf(sections) ?? JSON.stringify(sections);
+    assert.match(named, /include\[1\] as one of/, `the stray element is named by position: ${named}`);
+    assert.doesNotMatch(named, /include\[0\]/, `and the good one is not: ${named}`);
+
+    const single = await server.request('tools/call', {
+      name: 'editor_run',
+      arguments: { op: 'profile', since: 'later' },
+    });
+    const only = textOf(single) ?? JSON.stringify(single);
+    assert.match(
+      only,
+      /^editor_run takes since only as mark, not "later"\./,
+      `a set of one is named as such: ${only}`,
+    );
+  } finally {
+    await server.stop();
+  }
 }

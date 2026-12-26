@@ -1,18 +1,13 @@
 import type { autoloadNotCompiled, scriptsAutoloaded } from '../autoload-failure.js';
 import type { ErrorsJudged } from '../declared-errors.js';
+import type { failedWithin } from '../failed-cases.js';
 import type { foldedRepeats } from '../game-log.js';
+import type { orphansPrinted, ScriptError, whyNoReport } from '../gdunit-console.js';
 import type { SpawnedGame } from '../godot-process.js';
 import type { HeadlessOutcome } from '../headless.js';
 import type { HelperFiles } from '../helper-files.js';
-import type {
-  failedWithin,
-  ignoredYetRan,
-  leftOutNamed,
-  orphansPrinted,
-  ScriptError,
-  TestReport,
-  whyNoReport,
-} from '../junit.js';
+import type { ignoredYetRan, leftOutNamed } from '../ignored-tests.js';
+import type { TestReport } from '../junit.js';
 import type { ProjectScripts, windowNeedsOf } from '../project-scripts.js';
 import type { LogRead } from '../run-read.js';
 import type { originsOf } from '../script-origins.js';

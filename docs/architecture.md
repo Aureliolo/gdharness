@@ -1,6 +1,7 @@
 # How it works
 
 What an install puts where, and what talks to what once it runs.
+A command written here as `gdharness` stands for `npx -y gdharness@{{version}}`.
 
 ## What an install puts where
 
@@ -201,7 +202,7 @@ gdharness
     |-- lsp_client.ts     tcp, 6005, diagnostics and symbols
     |-- lsp-tools.ts      the lsp_* calls, with lsp-answers.ts and lsp-errors.ts
     |-- dap-client.ts     tcp, 6006, breakpoints, stepping, the console
-    |-- runtime-client.ts tcp, the running game, on a port it announces
+    |-- runtime-client.ts tcp, the running game, found by runtime-announcements.ts
     `-- headless.ts       one short engine per call, nothing open needed
 
 addons, installed into your project
@@ -224,7 +225,8 @@ this site is rendered from the same table.
 
 A CI job runs a project's gdUnit4 suites with `gdharness test`. [Test runs](test-runs.md) describes
 it and the engine slots it shares with other tools. Each of its engines starts the shipped runner,
-`godot/tests/listed.gd`, from outside the project. `project_test` starts the same runner.
+`godot/tests/listed.gd`, from outside the project. The scripts it preloads sit beside it.
+`project_test` starts the same runner.
 
 Both judge the engine's output with `suite-judge.ts`, from one file holding both streams in order.
 They look in the same directories and judge engine errors against the same declarations. So a suite

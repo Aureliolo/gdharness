@@ -4,7 +4,7 @@ import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HIDDEN_WINDOW_FPS } from '../../src/launch.js';
-import { discoverRuntimes } from '../../src/runtime-client.js';
+import { discoverRuntimes } from '../../src/runtime-announcements.js';
 import { SERVER_VERSION } from '../../src/server-version.js';
 import { installedRuntimeDigest, shippedRuntimeDigest } from '../../src/setup.js';
 import { asArray, get, text } from '../support/json.js';

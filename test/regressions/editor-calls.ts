@@ -20,7 +20,8 @@ import { endEnginesUnder } from '../support/engines.js';
 import { greeting } from '../support/greeting.js';
 import { get, text } from '../support/json.js';
 import type { JsonRpcMessage } from '../support/json-rpc.js';
-import { parseTextContent, textOf } from '../support/json-rpc.js';
+import { isRecord, parseTextContent, textOf } from '../support/json-rpc.js';
+import { FAKE_EDITOR_PID } from '../support/regression/playing-editor.js';
 import { resolveGodotPath } from '../support/regression/scene-projects.js';
 import { delay } from '../support/regression/waiting.js';
 import { reservePort, ServerProcess } from '../support/server.js';
@@ -350,5 +351,89 @@ async function theEditorFinishesScanningAndEachSceneKeptItsAdds(
         `${scene} holds ${name}: ${saved}`,
       );
     }
+  }
+}
+
+export async function testTheEditorAnswersOnlyForItsOwnProject(): Promise<void> {
+  const port = await reservePort();
+  const server = new ServerProcess({ env: { GDHARNESS_BRIDGE_PORT: String(port) } });
+  const open = mkdtempSync(join(tmpdir(), 'gdharness-editor-has-this-'));
+  writeFileSync(join(open, 'project.godot'), 'config_version=5\n');
+  const elsewhere = mkdtempSync(join(tmpdir(), 'gdharness-editor-has-not-'));
+  let editor: WebSocket | null = null;
+  try {
+    await server.initialize('regression-test');
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+    editor = socket;
+    await new Promise<void>((settle, reject) => {
+      socket.once('open', () => {
+        settle();
+      });
+      socket.once('error', reject);
+    });
+
+    const asked: string[] = [];
+    socket.on('message', (raw: Buffer) => {
+      const message: unknown = JSON.parse(String(raw));
+      if (!isRecord(message) || message['type'] !== 'tool_invoke') {
+        return;
+      }
+      asked.push(String(message['tool']));
+      socket.send(
+        JSON.stringify({
+          type: 'tool_result',
+          id: message['id'],
+          success: true,
+          result: { ok: true, nodes: [], answered_by: 'the fixture editor' },
+        }),
+      );
+    });
+    socket.send(JSON.stringify(greeting(open, { editor_pid: FAKE_EDITOR_PID })));
+
+    let knows = false;
+    for (let waited = 0; waited < 10_000 && !knows; waited += 100) {
+      await delay(100);
+      const status = await server.request('tools/call', { name: 'editor_status', arguments: {} });
+      knows =
+        text(get(parseTextContent(status), 'editor', 'projectPath')) === open &&
+        get(parseTextContent(status), 'editor', 'connected') === true;
+    }
+    assert.ok(knows, 'the fixture editor should have told the server its project, or this proves nothing');
+
+    const other = await server.request('tools/call', {
+      name: 'project_settings',
+      arguments: { op: 'get', projectPath: elsewhere, setting: 'application/config/name', from: 'editor' },
+    });
+    const refused = textOf(other) ?? JSON.stringify(other);
+    assert.ok(
+      refused.includes(`the editor on this bridge (pid ${FAKE_EDITOR_PID}) has`),
+      `the refusal names the open project and what holds it: ${refused}`,
+    );
+    assert.match(refused, /gdharness-editor-has-not/, `and the one that was asked for: ${refused}`);
+    assert.equal(
+      asked.includes('get_project_setting'),
+      false,
+      'and the editor was never asked about a project it cannot see',
+    );
+
+    const its = await server.request('tools/call', {
+      name: 'scene_node',
+      arguments: { op: 'get', projectPath: open, scenePath: 'res://main.tscn', nodePath: '.' },
+    });
+    assert.equal(
+      text(get(parseTextContent(its), 'answered_by')),
+      'the fixture editor',
+      `the editor's own project is served: ${textOf(its) ?? JSON.stringify(its)}`,
+    );
+    assert.deepEqual(
+      asked.filter((one) => one === 'get_node_properties'),
+      ['get_node_properties'],
+      'and the call reached the editor exactly once',
+    );
+  } finally {
+    editor?.terminate();
+    await server.stop();
+    sweep(elsewhere);
+    sweep(open);
   }
 }

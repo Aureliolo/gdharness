@@ -25,7 +25,7 @@ import { capsFrames } from '../project-settings.js';
 import { parseProjectGodot } from '../resources.js';
 import { readRunRecord } from '../run-record.js';
 import { currentRunner, runLine } from '../runner.js';
-import { ANNOUNCE_BUDGET_MS, discoverRuntimes } from '../runtime-client.js';
+import { ANNOUNCE_BUDGET_MS, discoverRuntimes } from '../runtime-announcements.js';
 import { runtimeDirectory } from '../runtime-directories.js';
 import type { GodotServer } from '../server.js';
 import { SERVER_VERSION } from '../server-version.js';

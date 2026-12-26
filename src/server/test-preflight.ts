@@ -4,7 +4,7 @@ import { callSignal } from '../call-signal.js';
 import { scriptsFingerprint } from '../class-fingerprint.js';
 import { readClassNote, updateClassNote } from '../class-note.js';
 import { withoutASlot } from '../engine-slots.js';
-import type { ScriptError } from '../junit.js';
+import type { ScriptError } from '../gdunit-console.js';
 import { resolveWithinProject } from '../paths.js';
 import { unresolvedClassIn } from '../script-origins.js';
 import type { GodotServer } from '../server.js';

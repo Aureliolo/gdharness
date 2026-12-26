@@ -24,7 +24,7 @@ import {
   walkStoppedPartWay,
   withoutLoadToken,
 } from './engine-leaks.js';
-import { orphansCountedSaid, orphansLeftSaid, orphansPrinted } from './junit.js';
+import { orphansCountedSaid, orphansLeftSaid, orphansPrinted } from './gdunit-console.js';
 import {
   type CaseRan,
   named,

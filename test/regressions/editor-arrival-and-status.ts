@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { WebSocket } from 'ws';
 import { greetingFaults } from '../../src/bridge-messages.js';
+import { SERVER_VERSION } from '../../src/server-version.js';
 import { greeting } from '../support/greeting.js';
 import { asArray, get, text } from '../support/json.js';
 import { isRecord, parseTextContent, textOf } from '../support/json-rpc.js';
@@ -609,5 +610,66 @@ export async function testEditorStatusOnAProjectWithNoAddonIsFinal(): Promise<vo
     assert.equal(get(ready, 'editor', 'editorCannotConnect'), undefined, JSON.stringify(ready));
   } finally {
     sweep(projectPath);
+  }
+}
+
+export async function testAConfigNamingAnotherVersionIsSaid(): Promise<void> {
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-pinned-'));
+  try {
+    writeFileSync(join(project, 'project.godot'), 'config_version=5\n');
+    const named = (version: string): void => {
+      writeFileSync(
+        join(project, '.mcp.json'),
+        JSON.stringify({
+          mcpServers: { gdharness: { command: 'npx', args: ['-y', `gdharness@${version}`] } },
+        }),
+      );
+    };
+
+    named('0.0.1');
+    const stale = new ServerProcess({ env: { GDHARNESS_PROJECT: project } });
+    try {
+      await stale.initialize('regression-test');
+      const asked = await stale.request('tools/call', { name: 'editor_status', arguments: {} });
+      const reported = text(get(parseTextContent(asked), 'editor', 'configIs'));
+      assert.match(
+        reported,
+        /gdharness@0\.0\.1/,
+        `the status should name what the config asks for: ${reported}`,
+      );
+      assert.match(
+        reported,
+        new RegExp(SERVER_VERSION.replaceAll('.', '\\.')),
+        `beside the one that is answering: ${reported}`,
+      );
+      assert.match(reported, /reconnected/, `and what closes the gap: ${reported}`);
+      const said = textOf(asked) ?? '';
+      assert.match(said, /config_names_another_version/, `and the notice should carry it too: ${said}`);
+    } finally {
+      await stale.stop();
+    }
+
+    named(SERVER_VERSION);
+    const agreed = new ServerProcess({ env: { GDHARNESS_PROJECT: project } });
+    try {
+      await agreed.initialize('regression-test');
+      const settled = await agreed.request('tools/call', { name: 'editor_status', arguments: {} });
+      const quiet = textOf(settled) ?? '';
+      assert.equal(
+        get(parseTextContent(settled), 'editor', 'configIs'),
+        undefined,
+        `nothing to say when the two agree: ${quiet}`,
+      );
+      assert.doesNotMatch(quiet, /config_names_another_version/, `and no notice either: ${quiet}`);
+      assert.equal(
+        text(get(parseTextContent(settled), 'editor', 'serverVersion')),
+        SERVER_VERSION,
+        `and it is still the whole status answer: ${quiet}`,
+      );
+    } finally {
+      await agreed.stop();
+    }
+  } finally {
+    sweep(project);
   }
 }

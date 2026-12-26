@@ -1,6 +1,6 @@
 import type { GodotProcess } from '../godot-process.js';
 import { ancestorsIn, descendantsIn, processTree } from '../process-children.js';
-import { runtimesAnnounced } from '../runtime-client.js';
+import { runtimesAnnounced } from '../runtime-announcements.js';
 import type { GodotServer } from '../server.js';
 import { tieThroughTheTree } from './game-adopt.js';
 import { beganBy } from './run-facts.js';

@@ -17,7 +17,7 @@ import {
   readLatestRun,
   readRunRecord,
 } from '../run-record.js';
-import { type RuntimeEndpoint, runtimesAnnounced } from '../runtime-client.js';
+import { type RuntimeEndpoint, runtimesAnnounced } from '../runtime-announcements.js';
 import type { GodotServer } from '../server.js';
 import { editorHasAnotherThan, editorPlayingState } from './editor-connection.js';
 import { drainErrorReport } from './error-report.js';

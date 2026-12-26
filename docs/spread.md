@@ -7,6 +7,8 @@ worker. The outcomes of every run are gathered back in run order before the benc
 
 ## Running it
 
+Here `gdharness` stands for `npx -y gdharness@{{version}}`, or `bunx --bun gdharness@{{version}}`.
+
 ```text
 gdharness spread res://bench/balance.tscn
 gdharness spread res://bench/balance.tscn --workers 4

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { WebSocket } from 'ws';
 import { alive } from '../../src/alive.js';
 import { runRecordPath } from '../../src/run-record.js';
-import { CONSOLE_BOUNDARY, consoleBoundaryAt, reportAlreadyInTranscript } from '../../src/runtime-client.js';
+import { CONSOLE_BOUNDARY, consoleBoundaryAt, reportAlreadyInTranscript } from '../../src/runtime-console.js';
 import type { ChildProcess } from '../../src/spawn.js';
 import { spawnHidden } from '../../src/spawn.js';
 import { greeting } from '../support/greeting.js';

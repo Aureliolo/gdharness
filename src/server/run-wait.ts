@@ -6,13 +6,13 @@ import type { GodotServer } from '../server.js';
 import { type OperationParams, readNonEmptyString, readPositiveNumber } from '../tool-args.js';
 import { drainEditorOutput } from './editor-play.js';
 import { pickUpWhatTheEditorIsPlaying } from './game-adopt.js';
+import { keptHold } from './game-hold.js';
 import { currentRun } from './game-pick.js';
 import { drainTranscript } from './game-spawn.js';
 import { runCallOf } from './run-facts.js';
 import { anotherProjectsRun, noRunToAnswer } from './run-identity.js';
 import { handleGetDebugOutput } from './run-output.js';
 import { RUN_POLL_MS, runStillGoing } from './run-polling.js';
-import { keptHold } from './runtime-calls.js';
 
 const WAIT_FOR_RUN_MS = 600_000;
 

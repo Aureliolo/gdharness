@@ -5,7 +5,7 @@ import type { autoloadNotCompiled } from '../autoload-failure.js';
 import { callSignal } from '../call-signal.js';
 import { cachedClasses, declaredClasses, withAddonClassesCounted } from '../class-cache.js';
 import { keepCutTestRun } from '../cut-test-run.js';
-import type { ScriptError } from '../junit.js';
+import type { ScriptError } from '../gdunit-console.js';
 import { SAVES_NOT_MOVED_NOTE, savesStayPut } from '../launch.js';
 import { isRecord } from '../records.js';
 import { settingKeys } from '../resources.js';

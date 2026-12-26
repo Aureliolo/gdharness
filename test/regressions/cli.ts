@@ -21,6 +21,7 @@ import {
   removeLeftRecords,
 } from '../../src/lsp-bridge.js';
 import { isSameDirectory } from '../../src/paths.js';
+import { ownLine } from '../../src/server-version.js';
 import { loaderState, RUNTIME_AUTOLOAD, RUNTIME_SCRIPT, shippedLoader } from '../../src/setup.js';
 import type { SpawnSyncReturns } from '../../src/spawn.js';
 import { spawnSyncHidden } from '../../src/spawn.js';
@@ -173,9 +174,12 @@ export function testCommandLineSetup(): void {
 
     const before = cli('doctor', projectDir);
     assert.equal(before.status, 1, `doctor fails a bare project:\n${before.stdout}${before.stderr}`);
-    assert.match(
-      before.stdout,
-      /^problem: 4 addons are not installed \(gdharness_editor, gdharness_runtime, auto_reload, gdharness_tests\)\. Run gdharness setup$/m,
+    assert.ok(
+      before.stdout
+        .split(/\r?\n/)
+        .includes(
+          `problem: 4 addons are not installed (gdharness_editor, gdharness_runtime, auto_reload, gdharness_tests). Run  ${ownLine('setup')}`,
+        ),
     );
 
     const setup = cli('setup', projectDir);
@@ -225,9 +229,11 @@ export function testCommandLineSetup(): void {
     writeFileSync(loaderFile, `${readFileSync(loaderFile, 'utf8')}\n# edited by hand\n`);
     const drifted = cli('doctor', projectDir);
     assert.equal(drifted.status, 1, drifted.stdout);
-    assert.match(
+    assert.ok(
+      drifted.stdout.includes(
+        `problem: res://gdharness/loader.gd is not the loader this gdharness ships. Run  ${ownLine('setup')}  to write it again`,
+      ),
       drifted.stdout,
-      /problem: res:\/\/gdharness\/loader\.gd is not the loader this gdharness ships/,
     );
     const rewritten = cli('runtime', 'on', projectDir);
     assert.match(rewritten.stdout, /and the loader written again, since it differed/, rewritten.stdout);
@@ -258,9 +264,10 @@ export function testCommandLineSetup(): void {
     );
     const direct = cli('doctor', projectDir);
     assert.equal(direct.status, 1, direct.stdout);
-    assert.match(
-      direct.stdout,
-      /problem: the GdharnessRuntime autoload names the addon's own script/,
+    assert.ok(
+      direct.stdout.includes(
+        `problem: the GdharnessRuntime autoload names the addon's own script, which a clone or an export without addons/ boots as a missing script. Run  ${ownLine('setup')}  to point it at res://gdharness/loader.gd, the loader it writes`,
+      ),
       direct.stdout,
     );
     const moved = cli('runtime', 'on', projectDir);
@@ -377,9 +384,10 @@ export function testCommandLineSetup(): void {
       'a loader registered under another name is not joined by a second entry',
     );
     assert.match(underAnotherName.stdout, /GdharnessLoader autoload already names/, underAnotherName.stdout);
-    assert.match(
-      underAnotherName.stdout,
-      /gdharness ships a loader that does the same: take the GdharnessLoader entry out of project\.godot's \[autoload\] and delete res:\/\/boot\/gdharness_loader\.gd, then run gdharness runtime on/,
+    assert.ok(
+      underAnotherName.stdout.includes(
+        `gdharness ships a loader that does the same: take the GdharnessLoader entry out of project.godot's [autoload] and delete res://boot/gdharness_loader.gd, then run  ${ownLine('runtime on')}  in a shell, which writes`,
+      ),
       `and it says how to use the shipped loader instead: ${underAnotherName.stdout}`,
     );
 
@@ -444,6 +452,12 @@ export function testCommandLineSetup(): void {
     const stale = cli('doctor', projectDir);
     assert.equal(stale.status, 1, 'a stale class cache is a problem');
     assert.match(stale.stdout, /class cache: stale for LateArrival/);
+    assert.ok(
+      stale.stdout.includes(
+        `the class cache does not list LateArrival. Run project_import refresh_classes or  ${ownLine('classes')}`,
+      ),
+      stale.stdout,
+    );
     assert.equal(cli('classes', projectDir).status, 0);
     assert.equal(cli('doctor', projectDir).status, 0, 'and rebuilding it is the cure');
 
@@ -566,6 +580,46 @@ function answersVersion(command: string): SpawnSyncReturns<string> {
     );
   }
   return spawnSyncHidden(command, ['--version'], options);
+}
+
+export function testSetupClosesOnWhatIsLeftToDo(): void {
+  const godotPath = resolveGodotPath();
+  if (!godotPath) {
+    if (process.env['GDHARNESS_REQUIRE_GODOT']) {
+      throw new Error('GDHARNESS_REQUIRE_GODOT is set and GODOT_PATH names no existing file.');
+    }
+    console.log('setup closing words regression skipped (Godot not found)');
+    return;
+  }
+  const projectDir = mkdtempSync(join(tmpdir(), 'gdharness-closing-'));
+  const closing = (...flags: string[]): string => {
+    const run = spawnSyncHidden(process.execPath, ['build/cli.js', 'setup', projectDir, ...flags], {
+      encoding: 'utf8',
+      timeout: 180000,
+      env: { ...withHome(process.env, join(projectDir, '.home')), GODOT_PATH: godotPath },
+    });
+    assert.equal(run.status, 0, `${run.stdout}${run.stderr}`);
+    return run.stdout.slice(run.stdout.indexOf('\nTwo things')).replaceAll('\r\n', '\n');
+  };
+  const said = (first: string, second: string): string =>
+    `\nTwo things this cannot do for you:\n  1. ${first}\n  2. ${second}\n\nThe runtime autoload names res://gdharness/loader.gd, which brings up the runtime the runtime_*\ntools talk to in a debug build that has the addon. It does nothing in a clone without addons/,\nand a release export leaves it out. Commit it with project.godot.\n`;
+  try {
+    writeFileSync(join(projectDir, 'project.godot'), 'config_version=5\n');
+    const unconnected = closing();
+    const expected = said(
+      'Connect an agent, with a command listed below.',
+      'Restart an open editor, or open the project.',
+    );
+    assert.ok(unconnected.startsWith(`${expected}\n`), unconnected);
+    const restarted = 'Restart an open editor, or open the project. Then editor_status should answer.';
+    assert.equal(closing('--cursor'), said('Restart your agent in this folder.', restarted));
+    assert.equal(
+      closing('--cursor'),
+      said('Reconnect the MCP server in your harness, so it spawns this version.', restarted),
+    );
+  } finally {
+    sweep(projectDir);
+  }
 }
 
 export function testTheWrittenConfigNamesAProgramThatStarts(): void {

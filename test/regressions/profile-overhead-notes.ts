@@ -55,7 +55,7 @@ export function checksOverheadAndThreadNotes(): void {
     'and without the runtime addon there is no measurement to report',
   );
   const served = totals({
-    'res://addons/gdharness_runtime/runtime_changes.gd::565::_argument_count_refused': {
+    'res://addons/gdharness_runtime/runtime_calls.gd::448::_argument_count_refused': {
       calls: 3,
       selfSeconds: 0.006,
       totalSeconds: 0.006,

@@ -1,7 +1,7 @@
 import { statSync } from 'node:fs';
 import { writeBootNote } from '../boot-note.js';
 import type { GodotProcess } from '../godot-process.js';
-import type { RuntimeEndpoint } from '../runtime-client.js';
+import type { RuntimeEndpoint } from '../runtime-announcements.js';
 import type { GodotServer } from '../server.js';
 
 const LONGEST_BOOT_NOTED_MS = 5 * 60_000;

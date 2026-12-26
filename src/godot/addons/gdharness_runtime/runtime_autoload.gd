@@ -7,6 +7,7 @@ const GdhRead = preload("reading.gd")
 const ADDON_DIR: String = "res://addons/gdharness_runtime/"
 const QUERIES: String = "runtime_queries.gd"
 const CHANGES: String = "runtime_changes.gd"
+const CALLS: String = "runtime_calls.gd"
 const INPUT: String = "runtime_input.gd"
 const TYPING: String = "runtime_typing.gd"
 const PAD: String = "runtime_pad.gd"
@@ -17,7 +18,8 @@ const CLIPS: String = "runtime_clips.gd"
 const ACCESSIBILITY: String = "runtime_accessibility.gd"
 const VALUES: String = "runtime_values.gd"
 const MODULES: PackedStringArray = [
-	VALUES, QUERIES, WAITS, INPUT, TYPING, CHANGES, CAPTURE, CLIPS, PAD, TOUCH, ACCESSIBILITY,
+	VALUES, QUERIES, WAITS, INPUT, TYPING, CHANGES, CALLS, CAPTURE, CLIPS, PAD, TOUCH,
+	ACCESSIBILITY,
 ]
 const MODULE_COMMANDS: Dictionary = {
 	"get_tree": [QUERIES, "get_tree"],
@@ -26,7 +28,7 @@ const MODULE_COMMANDS: Dictionary = {
 	"get_rect": [QUERIES, "get_rect"],
 	"get_property": [QUERIES, "get_property"],
 	"set_property": [CHANGES, "set_property"],
-	"call_method": [CHANGES, "call_method"],
+	"call_method": [CALLS, "call_method"],
 	"get_metrics": [QUERIES, "get_metrics"],
 	"get_accessibility": [ACCESSIBILITY, "get_accessibility"],
 	"capture_screenshot": [CAPTURE, "capture_screenshot"],

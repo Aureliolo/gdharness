@@ -6,7 +6,7 @@ import {
   consoleBoundaryAt,
   errorReportOf,
   reportAlreadyInTranscript,
-} from '../runtime-client.js';
+} from '../runtime-console.js';
 import type { GodotServer } from '../server.js';
 import { announcedPidNamedBy, announcedPidOf, playedRun } from './run-identity.js';
 

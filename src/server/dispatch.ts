@@ -52,16 +52,15 @@ import { rebuildClassCache } from './reload.js';
 import { handleRescanFilesystem } from './rescan.js';
 import { handleGetDebugOutput } from './run-output.js';
 import { handleWaitForRun } from './run-wait.js';
+import { handleLateAnswer } from './runtime-ask.js';
+import { handleRuntimeCommand } from './runtime-calls.js';
 import {
   handleFindRuntimeNodes,
-  handleLateAnswer,
   handleRuntimeCapture,
-  handleRuntimeCommand,
   handleRuntimeWait,
-  patienceForFrames,
-  runtimeTimeoutMs,
   whichGame,
-} from './runtime-calls.js';
+} from './runtime-tools.js';
+import { patienceForFrames, runtimeTimeoutMs } from './runtime-waits.js';
 import { readFromFile, saveFromTheEditor, viaEditorOrEngine } from './scene-writes.js';
 import { handleScriptDiagnostics } from './script-diagnostics.js';
 import { handleCreateScript, handleModifyScript, handleRenameSymbol } from './script-edits.js';

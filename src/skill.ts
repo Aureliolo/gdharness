@@ -119,7 +119,8 @@ what it works on, such as \`scene_node\`.
 | Judge how something moves | \`runtime_capture clip\`: sheets of timed frames, which show what a still misses. With \`onNextCall\` it starts on the input you send next |
 | What a scene's @tool scripts draw in the editor | \`editor_capture\`, the editor's own 2D or 3D view of the scene. No game runs their editor branch |
 
-These need the runtime autoload, which \`gdharness setup\` registers. \`runtime_capture\` needs a
+These need the runtime autoload, which \`gdharness setup\` registers. In this file \`gdharness\` stands for
+\`npx -y gdharness@${version}\`, or \`bunx --bun gdharness@${version}\`. \`runtime_capture\` needs a
 window and refuses headless rather than handing back the last frame anything drew. On Windows a
 windowed run this server starts is on a desktop of its own, where it draws and can be captured but
 never shows or takes the keyboard or the pointer.

@@ -10,6 +10,8 @@ does, from `GODOT_PATH` and then the usual places.
 
 ## Running it
 
+Here `gdharness` stands for `npx -y gdharness@{{version}}`, or `bunx --bun gdharness@{{version}}`.
+
 ```text
 gdharness test                         every suite under tests/ and test/
 gdharness test path/to/game            the same, for a project elsewhere

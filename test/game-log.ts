@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { forAnswer, GameLog } from '../src/game-log.js';
-import { suitesPrinted } from '../src/junit.js';
+import { suitesPrinted } from '../src/gdunit-console.js';
 
 function testHeadlinesKeepTheirDetail(): void {
   const log = new GameLog();

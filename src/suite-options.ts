@@ -10,6 +10,7 @@ import {
 import { EngineUsageError } from './errors.js';
 import { ENGINE_ARG_SPELLING, engineFlagsRefusal, wholeFlag } from './launch.js';
 import { commandProjectRefusal, isGodotProject } from './paths.js';
+import { ownLine } from './server-version.js';
 
 export type RunOrder = 'reversed' | 'named' | number;
 
@@ -105,7 +106,7 @@ function sortedArguments(args: readonly string[]): SortedArguments {
       valued.set(arg, [...(valued.get(arg) ?? []), valueAfter(args, at)]);
       at += 1;
     } else {
-      throw new EngineUsageError(`Unknown option ${arg} for gdharness test. Run gdharness help.`);
+      throw new EngineUsageError(`Unknown option ${arg} for gdharness test. Run  ${ownLine('help')}.`);
     }
   }
   return { valued, switches, positional };
@@ -179,7 +180,7 @@ function orderNamed(order: string | undefined, selected: readonly string[]): Run
   }
   if (order === 'named' && selected.length === 0) {
     throw new EngineUsageError(
-      '--order named needs suites named on the command line: gdharness test a_test.gd b_test.gd --order named.',
+      `--order named needs suites named on the command line: ${ownLine('test a_test.gd b_test.gd --order named')}.`,
     );
   }
   return order === 'reversed' || order === 'named' ? order : seedOf(order);

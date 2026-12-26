@@ -5,17 +5,18 @@ import type { StoppedAt } from '../dap-client.js';
 import { desktopBoxEnding, isBoxVerdict } from '../desktop-box.js';
 import { editorHelperEntries } from '../editor-log.js';
 import type { EndedThrough, GodotProcess } from '../godot-process.js';
-import { announcedSince, CONSOLE_BOUNDARY, type RuntimeEndpoint } from '../runtime-client.js';
+import { announcedSince, type RuntimeEndpoint } from '../runtime-announcements.js';
+import { CONSOLE_BOUNDARY } from '../runtime-console.js';
 import type { GodotServer } from '../server.js';
 import { RUNTIME_SCRIPT } from '../setup.js';
 import { theRunsAmong } from './game-adopt.js';
+import { keptHold, theEditorsSessionStoppedOn } from './game-hold.js';
 import { drainTranscript } from './game-spawn.js';
 import { type Ending, stopWaitMs } from './game-stop.js';
 import { runtimeStaleNote } from './notes.js';
 import { stillRunning } from './run-facts.js';
 import { isTheGameOf, tie } from './run-identity.js';
 import { RUN_POLL_MS, runStillGoing } from './run-polling.js';
-import { keptHold, theEditorsSessionStoppedOn } from './runtime-calls.js';
 
 export interface EndedRun {
   readonly pid: number | null;

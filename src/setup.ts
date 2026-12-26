@@ -19,7 +19,7 @@ import { type HeadlessEngine, type HeadlessOutcome, runOperation } from './headl
 import { bytesOf, statOf } from './listed-reads.js';
 import { VERSION_MARKER } from './project-scan.js';
 import { parseProjectGodot } from './resources.js';
-import { SERVER_VERSION } from './server-version.js';
+import { ownLine, SERVER_VERSION } from './server-version.js';
 import { spawnSyncHidden } from './spawn.js';
 import { readString } from './tool-args.js';
 import { uidTargets } from './uid-cache.js';
@@ -577,10 +577,10 @@ export function inspectProject(projectPath: string): ProjectReport {
   });
   const missing = addons.filter((addon) => !addon.installed).map((addon) => addon.name);
   if (missing.length === 1) {
-    problems.unshift(`addons/${missing.join('')} is not installed. Run gdharness setup`);
+    problems.unshift(`addons/${missing.join('')} is not installed. Run  ${ownLine('setup')}`);
   } else if (missing.length > 1) {
     problems.unshift(
-      `${missing.length} addons are not installed (${missing.join(', ')}). Run gdharness setup`,
+      `${missing.length} addons are not installed (${missing.join(', ')}). Run  ${ownLine('setup')}`,
     );
   }
 
@@ -588,10 +588,12 @@ export function inspectProject(projectPath: string): ProjectReport {
   const pluginsEnabled = enabledPlugins(settings);
   const disabled = EDITOR_PLUGINS.filter((name) => !pluginsEnabled.includes(name));
   if (disabled.length === 1) {
-    problems.push(`the ${disabled.join('')} plugin is not enabled in project.godot. Run gdharness setup`);
+    problems.push(
+      `the ${disabled.join('')} plugin is not enabled in project.godot. Run  ${ownLine('setup')}`,
+    );
   } else if (disabled.length > 1) {
     problems.push(
-      `the ${disabled.join(' and ')} plugins are not enabled in project.godot. Run gdharness setup`,
+      `the ${disabled.join(' and ')} plugins are not enabled in project.godot. Run  ${ownLine('setup')}`,
     );
   }
   const runtimeAutoloadPath = registeredRuntimePath(projectPath, settings);
@@ -606,11 +608,11 @@ export function inspectProject(projectPath: string): ProjectReport {
   const staleClasses = cached === null ? [] : staleAgainst(cached, projectPath);
   if (cached === null) {
     problems.push(
-      'no class cache (.godot/global_script_class_cache.cfg), so the engine knows no class_name. Run gdharness classes, or open the editor',
+      `no class cache (.godot/global_script_class_cache.cfg), so the engine knows no class_name. Run  ${ownLine('classes')}, or open the editor`,
     );
   } else if (staleClasses.length > 0) {
     problems.push(
-      `the class cache does not list ${staleClasses.join(', ')}. Run project_import refresh_classes or gdharness classes`,
+      `the class cache does not list ${staleClasses.join(', ')}. Run project_import refresh_classes or  ${ownLine('classes')}`,
     );
   }
 
@@ -637,8 +639,8 @@ function addonState(projectPath: string, name: string): AddonState {
 
 function staleAddonProblem(name: string, version: string | null): string {
   return version === SERVER_VERSION
-    ? `addons/${name} is not the ${SERVER_VERSION} code this gdharness ships. Run gdharness setup`
-    : `addons/${name} is ${version ?? 'of an unknown version'}, this gdharness is ${SERVER_VERSION}. Run gdharness setup`;
+    ? `addons/${name} is not the ${SERVER_VERSION} code this gdharness ships. Run  ${ownLine('setup')}`
+    : `addons/${name} is ${version ?? 'of an unknown version'}, this gdharness is ${SERVER_VERSION}. Run  ${ownLine('setup')}`;
 }
 
 function registeredRuntimePath(
@@ -655,10 +657,10 @@ function registeredRuntimePath(
 
 function runtimeAutoloadProblem(projectPath: string, runtimeAutoloadPath: string | null): string | null {
   if (runtimeAutoloadPath === `res://${RUNTIME_SCRIPT}`) {
-    return `the ${RUNTIME_AUTOLOAD.name} autoload names the addon's own script, which a clone or an export without addons/ boots as a missing script. Run gdharness setup to point it at res://${RUNTIME_AUTOLOAD.path}, the loader it writes`;
+    return `the ${RUNTIME_AUTOLOAD.name} autoload names the addon's own script, which a clone or an export without addons/ boots as a missing script. Run  ${ownLine('setup')}  to point it at res://${RUNTIME_AUTOLOAD.path}, the loader it writes`;
   }
   if (runtimeAutoloadPath === `res://${RUNTIME_AUTOLOAD.path}` && loaderState(projectPath) === 'differs') {
-    return `res://${RUNTIME_AUTOLOAD.path} is not the loader this gdharness ships. Run gdharness setup to write it again`;
+    return `res://${RUNTIME_AUTOLOAD.path} is not the loader this gdharness ships. Run  ${ownLine('setup')}  to write it again`;
   }
   return null;
 }

@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 // biome-ignore lint/performance/noNamespaceImport: fast-check 5 has no default export and the properties read as fc.x
 import * as fc from 'fast-check';
-import { type NameTaken, type RenameServices, renameSymbol } from '../../src/rename-symbol.js';
+import type { NameTaken, RenameServices } from '../../src/rename-context.js';
+import { renameSymbol } from '../../src/rename-symbol.js';
 import { applyRewrites } from '../../src/rewrites.js';
 import { sweep } from '../support/sweep.js';
 import { filesUnder } from './zip-archives.js';

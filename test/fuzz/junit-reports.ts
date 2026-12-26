@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 // biome-ignore lint/performance/noNamespaceImport: fast-check 5 has no default export and the properties read as fc.x
 import * as fc from 'fast-check';
-import { MalformedReportError, parseJUnit } from '../../src/junit.js';
+import { parseJUnit } from '../../src/junit.js';
+import { MalformedReportError } from '../../src/junit-xml.js';
 import { hasControlCharacter } from './game-log.js';
 
 const xmlText = fc

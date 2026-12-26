@@ -2,16 +2,20 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { WebSocket } from 'ws';
 import { forAnswer, GameLog } from '../../src/game-log.js';
 import { currentRunner, runLine } from '../../src/runner.js';
-import { longerWaitNote, patienceForFrames } from '../../src/server/runtime-calls.js';
+import { longerWaitNote, patienceForFrames } from '../../src/server/runtime-waits.js';
 import { SERVER_VERSION } from '../../src/server-version.js';
 import { readNonNegativeNumber, readPositiveNumber } from '../../src/tool-args.js';
 import { argumentsOf, TOOL_SPECS } from '../../src/tool-definitions.js';
-import { get } from '../support/json.js';
+import { greeting } from '../support/greeting.js';
+import { get, text } from '../support/json.js';
 import type { JsonRpcMessage } from '../support/json-rpc.js';
-import { contentOf, isFeedbackBlock, textOf } from '../support/json-rpc.js';
+import { contentOf, isFeedbackBlock, isRecord, parseTextContent, textOf } from '../support/json-rpc.js';
+import { FAKE_EDITOR_PID } from '../support/regression/playing-editor.js';
 import { withStdioServer } from '../support/regression/stdio-server.js';
+import { delay } from '../support/regression/waiting.js';
 import { reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
@@ -236,5 +240,84 @@ export async function testAServerThatDiesMidCallSaysHowItEnded(): Promise<void> 
   } finally {
     await server.stop();
     rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+export async function testAnAnswerTooLargeToSendIsWrittenToAFile(): Promise<void> {
+  const port = await reservePort();
+  const server = new ServerProcess({ env: { GDHARNESS_BRIDGE_PORT: String(port) } });
+  const open = mkdtempSync(join(tmpdir(), 'gdharness-large-answer-'));
+  writeFileSync(join(open, 'project.godot'), 'config_version=5\n');
+  let editor: WebSocket | null = null;
+  try {
+    await server.initialize('regression-test');
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+    editor = socket;
+    await new Promise<void>((settle, reject) => {
+      socket.once('open', () => {
+        settle();
+      });
+      socket.once('error', reject);
+    });
+    const large = 'x'.repeat(5_000_000);
+    socket.on('message', (raw: Buffer) => {
+      const message: unknown = JSON.parse(String(raw));
+      if (!isRecord(message) || message['type'] !== 'tool_invoke') {
+        return;
+      }
+      const args = message['args'];
+      const whole = isRecord(args) && (args['node_path'] ?? args['nodePath']) === '.';
+      socket.send(
+        JSON.stringify({
+          type: 'tool_result',
+          id: message['id'],
+          success: true,
+          result: { ok: true, small: whole ? 'kept' : 'small', large: whole ? large : 'short' },
+        }),
+      );
+    });
+    socket.send(JSON.stringify(greeting(open, { editor_pid: FAKE_EDITOR_PID })));
+    let knows = false;
+    for (let waited = 0; waited < 10_000 && !knows; waited += 100) {
+      await delay(100);
+      const status = parseTextContent(
+        await server.request('tools/call', { name: 'editor_status', arguments: {} }),
+      );
+      knows =
+        text(get(status, 'editor', 'projectPath')) === open && get(status, 'editor', 'connected') === true;
+    }
+    assert.ok(knows, 'the fixture editor should have told the server its project, or this proves nothing');
+
+    const call = (nodePath: string) =>
+      server.request('tools/call', {
+        name: 'scene_node',
+        arguments: { op: 'get', projectPath: open, scenePath: 'res://main.tscn', nodePath },
+      });
+    const ordinary = parseTextContent(await call('Ordinary'));
+    assert.deepEqual(
+      [get(ordinary, 'small'), get(ordinary, 'large'), get(ordinary, 'answerTooLarge')],
+      ['small', 'short', undefined],
+      JSON.stringify(ordinary),
+    );
+
+    const answered = await call('.');
+    const sent = JSON.stringify(answered).length;
+    assert.ok(sent < 100_000, `the answer sent is small: ${sent} characters`);
+    const answer = parseTextContent(answered);
+    assert.equal(get(answer, 'small'), 'kept', `the short fields are kept: ${JSON.stringify(answer)}`);
+    assert.equal(get(answer, 'large'), undefined, 'and the long one is not');
+    assert.deepEqual(get(answer, 'answerTooLarge', 'leftOut'), ['large'], JSON.stringify(answer));
+    const savedAt = get(answer, 'answerTooLarge', 'savedAt');
+    assert.ok(Array.isArray(savedAt) && savedAt.length === 1, JSON.stringify(answer));
+    const whole: unknown = JSON.parse(readFileSync(String(savedAt[0]), 'utf8'));
+    assert.deepEqual(
+      [get(whole, 'small'), text(get(whole, 'large')).length],
+      ['kept', large.length],
+      'the file holds the whole answer',
+    );
+  } finally {
+    editor?.terminate();
+    await server.stop();
+    sweep(open);
   }
 }

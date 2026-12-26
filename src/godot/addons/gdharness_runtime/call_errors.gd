@@ -53,6 +53,14 @@ static func attach(answer: Dictionary, found: GdhCollected) -> void:
 		answer["errors_not_shown"] = hidden
 
 
+static func keep_reported(answer: Dictionary, field: String, reported: Array[String]) -> void:
+	if reported.is_empty():
+		return
+	answer[field] = reported.slice(0, ERRORS_KEPT)
+	if reported.size() > ERRORS_KEPT:
+		answer[field + "_not_shown"] = reported.size() - ERRORS_KEPT
+
+
 func errors() -> Array[String]:
 	var all: Array[String] = []
 	if not refused.is_empty():

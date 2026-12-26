@@ -3,6 +3,7 @@ extends RefCounted
 const GdhCallErrors = preload("call_errors.gd")
 const GdhChanges = preload("runtime_changes.gd")
 const GdhDeclared = preload("declared_values.gd")
+const GdhFitting = preload("runtime_fitting.gd")
 const GdhPaths = preload("runtime_paths.gd")
 const GdhQueries = preload("runtime_queries.gd")
 const GdhRead = preload("reading.gd")
@@ -524,7 +525,7 @@ func _wanted_value(watched: Dictionary, sent: Variant) -> Variant:
 		declared == TYPE_NIL and (current == null or typeof(current) == TYPE_OBJECT)
 	)
 	var holds_objects: bool = declared == TYPE_OBJECT or untyped_object
-	if holds_objects and GdhChanges.names_no_object(wanted):
+	if holds_objects and GdhFitting.names_no_object(wanted):
 		return null
 	return wanted
 

@@ -3,7 +3,8 @@ import { stripVTControlCharacters } from 'node:util';
 import { DeclaredErrors, type ErrorsJudged, type Expected } from './declared-errors.js';
 import { EXIT_LEAK } from './engine-leaks.js';
 import { caseLineOf, GDUNIT_TIME, type LogEntry, suiteOpenedBy } from './game-log.js';
-import { DiscoveryRead, type OrphansLeft, orphansLeftOn, skippedInReport, type TestReport } from './junit.js';
+import { DiscoveryRead, type OrphansLeft, orphansLeftOn } from './gdunit-console.js';
+import { skippedInReport, type TestReport } from './junit.js';
 import { eachLogLine, owned } from './log-read.js';
 import {
   type EngineStart,

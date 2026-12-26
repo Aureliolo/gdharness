@@ -18,7 +18,7 @@ tests and debugging. The repository is public.
 | `bun run format`, `bun run lint:fix`, `bun run format:gd` | Write the fixes.                                                                                                                           |
 | `bun run test:typed`                                      | Shipped scripts and fixtures in Godot, warnings as errors.                                                                                 |
 | `bun test/regressions.ts [name ...]`                      | Every regression. Names select tests, loosely matched.                                                                                     |
-| `bun run test:fast`                                       | The ten fast files.                                                                                                                        |
+| `bun run test:fast`                                       | The twelve fast files.                                                                                                                     |
 | `bun run test:ci`                                         | `test:fast` and the regressions.                                                                                                           |
 | `test:integration`, `test:metadata`, `test:packaging`     | The other four files the `build-and-test` job runs. `test:packaging` refuses on Windows.                                                   |
 | `bun run test:engine`, `bun run test:editor`              | The engine and editor legs. They need a real Godot.                                                                                        |
@@ -70,7 +70,7 @@ picks them. Name a helper anything but `test…`.
 ### CI and local runs
 
 - CI runs the suites, since the repository is public. Before calling a change done, push and read
-  every suite CI runs: `test:ci`, `test:integration`, `test:metadata` and `test:packaging`, fifteen
+  every suite CI runs: `test:ci`, `test:integration`, `test:metadata` and `test:packaging`, seventeen
   files in all, plus the engine and editor legs.
 - Locally, start an engine only to debug a failing test, or to show a new test fails with its fix
   reverted. Every other engine-backed test runs in CI: push, then read the legs. Static gates and

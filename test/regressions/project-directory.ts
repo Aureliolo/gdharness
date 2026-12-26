@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { commandProjectRefusal, isGodotProject, notAGodotProject } from '../../src/paths.js';
+import { ownLine } from '../../src/server-version.js';
 import { spawnSyncHidden } from '../../src/spawn.js';
 import { withHome } from '../support/cli-home.js';
 import { asArray, get, text } from '../support/json.js';
@@ -109,7 +110,7 @@ export function testProjectDefaultsToTheWorkingDirectory(): void {
       const refused = run(typo);
       assert.equal(
         refused.stderr.trim(),
-        `gdharness: Unknown option ${typo[1]}.${offered} gdharness help lists each command's flags, and gdharness harnesses lists the harness flags.`,
+        `gdharness: Unknown option ${typo[1]}.${offered} ${ownLine('help')}  lists each command's flags, and  ${ownLine('harnesses')}  lists the harness flags.`,
         `${typo.join(' ')} should be refused, naming where the flags are listed`,
       );
       assert.equal(refused.status, 2, 'as a usage error');
@@ -131,11 +132,11 @@ export function testProjectDefaultsToTheWorkingDirectory(): void {
     }
     assert.equal(
       run(['runtime']).stderr.trim(),
-      'gdharness: gdharness runtime takes on or off. Example: gdharness runtime on path/to/project',
+      `gdharness: gdharness runtime takes on or off. Example: ${ownLine('runtime on path/to/project')}`,
     );
     assert.equal(
       run(['runtime', 'maybe']).stderr.trim(),
-      'gdharness: gdharness runtime takes on or off, not maybe. Example: gdharness runtime on path/to/project',
+      `gdharness: gdharness runtime takes on or off, not maybe. Example: ${ownLine('runtime on path/to/project')}`,
     );
 
     const nowhere = cli(elsewhere);

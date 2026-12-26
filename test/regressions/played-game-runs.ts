@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EngineSlots, SLOT_COUNT_VARIABLE } from '../../src/engine-slots.js';
 import { tryOsLock } from '../../src/os-lock.js';
-import { RUNTIME_PROTOCOL } from '../../src/runtime-client.js';
+import { RUNTIME_PROTOCOL } from '../../src/runtime-announcements.js';
 import { SERVER_VERSION } from '../../src/server-version.js';
 import { shippedRuntimeDigest } from '../../src/setup.js';
 import type { ChildProcess } from '../../src/spawn.js';

@@ -17,7 +17,7 @@ import { stripVTControlCharacters } from 'node:util';
 import { readProfileMark, writeProfileMark } from '../../src/profile-files.js';
 import { runLine } from '../../src/runner.js';
 import { serverInstructions } from '../../src/server-instructions.js';
-import { runtimeAddonUnknown, SERVER_VERSION } from '../../src/server-version.js';
+import { ownLine, runtimeAddonUnknown, SERVER_VERSION } from '../../src/server-version.js';
 import {
   ADDONS,
   autoloadPaths,
@@ -66,7 +66,7 @@ export function testDoctorJudgesAddonsByTheirCodeAndNotTheirVersionMarker(): voi
       'an old version marker over the same code is current for every addon the digest covers',
     );
     assert.deepEqual(addonProblems(), [
-      `addons/gdharness_tests is 0.0.1, this gdharness is ${SERVER_VERSION}. Run gdharness setup`,
+      `addons/gdharness_tests is 0.0.1, this gdharness is ${SERVER_VERSION}. Run  ${ownLine('setup')}`,
     ]);
 
     for (const name of ['gdharness_tests', 'gdharness_editor', 'auto_reload']) {
@@ -79,8 +79,8 @@ export function testDoctorJudgesAddonsByTheirCodeAndNotTheirVersionMarker(): voi
       'a missing digest marker is not current, for the editor plugins it covers',
     );
     assert.deepEqual(addonProblems(), [
-      `addons/gdharness_editor is not the ${SERVER_VERSION} code this gdharness ships. Run gdharness setup`,
-      `addons/auto_reload is not the ${SERVER_VERSION} code this gdharness ships. Run gdharness setup`,
+      `addons/gdharness_editor is not the ${SERVER_VERSION} code this gdharness ships. Run  ${ownLine('setup')}`,
+      `addons/auto_reload is not the ${SERVER_VERSION} code this gdharness ships. Run  ${ownLine('setup')}`,
     ]);
 
     writeFileSync(join(project, 'addons', 'gdharness_tests', '.gdharness-version'), '\n');

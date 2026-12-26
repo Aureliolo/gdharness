@@ -178,9 +178,13 @@ checker covers everything Bun runs.
 │   ├── godot-path.ts      # Finding the engine
 │   ├── game-log.ts        # What a game prints, read as problems
 │   ├── junit.ts           # The JUnit report a test runner writes, read as cases
+│   ├── junit-xml.ts       # The XML of that report, parsed
+│   ├── failed-cases.ts    # The failing cases of a report, folded to fit an answer
+│   ├── ignored-tests.ts   # What an ignore list left out of a run, and what ran in spite of it
+│   ├── gdunit-console.ts  # What gdUnit4 prints: suites, orphans, hooks, discovery errors
 │   ├── launch.ts          # How a game is started
 │   ├── spawn.ts           # Every process start, each with no window of its own
-│   ├── runtime-client.ts  # Talking to a running game
+│   ├── runtime-*.ts       # Running games: announcements, choosing one, requests
 │   ├── project-scan.ts    # Reading a project directory without the engine
 │   ├── gdscript-*.ts      # Reading GDScript source: regions, shape, names, calls, stops
 │   ├── resources.ts       # MCP resources, and completing their paths

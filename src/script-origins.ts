@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { howItEnded, runEngine } from './engine-run.js';
 import type { LogEntry } from './game-log.js';
-import { discoveryListing, type ScriptError } from './junit.js';
+import { discoveryListing, type ScriptError } from './gdunit-console.js';
 import { discard, scratchDirectory } from './scratch.js';
 
 const UNRESOLVED = /Could not resolve class "([\p{L}_][\p{L}\p{N}_]*)", because of a parser error/u;

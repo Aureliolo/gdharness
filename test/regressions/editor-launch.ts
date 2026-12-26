@@ -9,6 +9,7 @@ import { withoutTrailingSeparator } from '../../src/bridge-messages.js';
 import { editorOpenOptionsOf, openTheEditor } from '../../src/editor-open.js';
 import { freePort } from '../../src/ports.js';
 import { noteRestartBegun, restartNotePath } from '../../src/restart-note.js';
+import { ownLine } from '../../src/server-version.js';
 import { installAddons } from '../../src/setup.js';
 import { spawnHidden, spawnSyncHidden } from '../../src/spawn.js';
 import { greeting } from '../support/greeting.js';
@@ -123,6 +124,10 @@ export function testEditorOpenOptionsRefuseEachMisuse(): void {
     for (const [args, message] of refusals) {
       assert.throws(() => editorOpenOptionsOf(args, project), message, args.join(' '));
     }
+    assert.throws(() => editorOpenOptionsOf(['close'], project), {
+      message: `gdharness editor takes open, not close. Usage: ${ownLine('editor open [project] [--hidden [--draws]] [--silent] [--until PID]')}`,
+    });
+
     const hidden = editorOpenOptionsOf(['open', '--hidden'], project);
     assert.deepEqual(hidden.start, { hidden: true, silent: true, until: null, draws: false });
     assert.equal(hidden.projectPath, project);

@@ -23,10 +23,9 @@ import {
   changedReport,
   type LeftAloneDetail,
   leftAloneReport,
-  onDiskSpelling,
-  resourcePathOf,
   summaryOf,
-} from './rename-symbol.js';
+} from './rename-report.js';
+import { onDiskSpelling, resourcePathOf } from './resource-paths.js';
 import { type Rewrite, rewritesOf } from './rewrites.js';
 import { reloadableInTheEditor } from './scene-text.js';
 

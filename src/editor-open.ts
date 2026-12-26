@@ -28,7 +28,7 @@ import {
 import { type RestartNote, restartOwed, restartSettled } from './restart-note.js';
 import { currentRunner, runLine } from './runner.js';
 import { runtimeDirectory } from './runtime-directories.js';
-import { SERVER_VERSION } from './server-version.js';
+import { ownLine, SERVER_VERSION } from './server-version.js';
 import {
   inspectProject,
   installedAddonVersion,
@@ -207,7 +207,7 @@ interface EditorOpenOptions {
   readonly start: EditorStart;
 }
 
-const EDITOR_OPEN_USAGE = 'gdharness editor open [project] [--hidden [--draws]] [--silent] [--until PID]';
+const EDITOR_OPEN_USAGE = ownLine('editor open [project] [--hidden [--draws]] [--silent] [--until PID]');
 
 export function editorOpenOptionsOf(args: readonly string[], cwd: string): EditorOpenOptions {
   if (args[0] !== 'open') {

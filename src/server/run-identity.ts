@@ -20,8 +20,8 @@ import {
   type RuntimeEndpoint,
   runtimesAnnounced,
   type UnspokenRuntime,
-  whichHalfIsBehind,
-} from '../runtime-client.js';
+} from '../runtime-announcements.js';
+import { whichHalfIsBehind } from '../runtime-choice.js';
 import type { GodotServer } from '../server.js';
 import { type OperationParams, readNonEmptyString, readNumber } from '../tool-args.js';
 import { editorHasAnotherThan } from './editor-connection.js';

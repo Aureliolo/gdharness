@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { planFileMove } from '../../src/file-move.js';
 import { ignoredTexts, linksOut, projectTexts } from '../../src/project-scan.js';
-import type { RenameServices } from '../../src/rename-symbol.js';
+import type { RenameServices } from '../../src/rename-context.js';
 import { renameSymbol } from '../../src/rename-symbol.js';
 import { applyRewrites } from '../../src/rewrites.js';
 import { get } from '../support/json.js';

@@ -1,5 +1,5 @@
 import { configDisagrees } from '../config-pin.js';
-import type { RuntimeEndpoint } from '../runtime-client.js';
+import type { RuntimeEndpoint } from '../runtime-announcements.js';
 import type { GodotServer } from '../server.js';
 import { runtimeMismatch, SERVER_VERSION } from '../server-version.js';
 import { installedAddonVersion, installedRuntimeDigest, shippedRuntimeDigest } from '../setup.js';

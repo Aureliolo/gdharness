@@ -7,7 +7,7 @@ import {
   STARTED_AFTER_ANNOUNCING_MS,
   strangersAmong,
   untilJudged,
-} from '../../src/runtime-client.js';
+} from '../../src/runtime-announcements.js';
 
 let strangerRuns = 0;
 

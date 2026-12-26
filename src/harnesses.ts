@@ -4,6 +4,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:pat
 import process from 'node:process';
 import type { AnnouncedServer } from './bridge-announce.js';
 import {
+  parsedYaml,
   parsedYamlHas,
   removeToml,
   removeYaml,
@@ -20,6 +21,7 @@ import { isGodotProject, isSameDirectory } from './paths.js';
 import { isRecord } from './records.js';
 import { gitCheckoutOf, gitTopOf } from './repository.js';
 import { currentRunner, type Runner, spawnFor } from './runner.js';
+import { ownLine } from './server-version.js';
 
 export const SERVER_KEY = 'gdharness';
 
@@ -760,16 +762,27 @@ export function worktreeCheckoutsOf(projectPath: string): string[] {
 }
 
 function entryEnvironment(harness: Harness, projectPath: string): unknown {
-  if (harness.toml || harness.yaml || harness.snippet) {
+  const path = configPath(harness, projectPath);
+  if (harness.snippet || !existsSync(path)) {
     return undefined;
   }
-  const path = configPath(harness, projectPath);
-  if (!existsSync(path)) {
-    return undefined;
+  const text = readFileSync(path, 'utf8');
+  if (harness.toml) {
+    const block = tomlBlock(text, harness.toml);
+    return block === null
+      ? undefined
+      : {
+          GODOT_PATH: tomlStringAt(block, 'GODOT_PATH'),
+          GDHARNESS_PROJECT: tomlStringAt(block, 'GDHARNESS_PROJECT'),
+        };
+  }
+  if (harness.yaml) {
+    const entry = harness.yaml.path.reduce(reach, parsedYaml(text));
+    return reach(entry, 'env') ?? reach(entry, 'envs');
   }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(readFileSync(path, 'utf8'));
+    parsed = JSON.parse(text);
   } catch {
     return undefined;
   }
@@ -920,8 +933,8 @@ export function harnessNote(
   }
   return (
     '  2. No harness config here names gdharness, so nothing was re-pinned and there is no\n' +
-    '     config for a reconnect to read. Run  gdharness setup  to write one, or point your\n' +
-    `     harness at  ${now}  yourself, then restart it.`
+    '     config for a reconnect to read. Run the command below to write one, or point your\n' +
+    `     harness at  ${now}  yourself, then restart it.\n     ${ownLine('setup')}`
   );
 }
 

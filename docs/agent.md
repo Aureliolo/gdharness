@@ -28,7 +28,8 @@ npx -y gdharness@{{version}} setup --claude-code   # or the flag of the harness 
 ```
 
 Name the harness you run in: `--claude-code`, `--cursor`, `--codex`, or one that
-`gdharness harnesses` lists. Without a flag, a project with no harness files gets no config.
+`gdharness harnesses` lists. Here and below, `gdharness` on its own stands for
+`npx -y gdharness@{{version}}`. Without a flag, a project with no harness files gets no config.
 
 It installs the addons, enables the editor plugins and registers the runtime autoload. It also
 rebuilds the class list, writes the skill and registers the server with that harness. It prints what
@@ -69,8 +70,7 @@ The config carries `GODOT_PATH` and `GDHARNESS_PROJECT`. No tool call takes its 
 environment. A call that takes a project names it in `projectPath`. A project other than
 `GDHARNESS_PROJECT` runs the engine its own config names, such as a second checkout pinned to
 another engine. The answer names that engine under `engineNote`. A `godot://` resource read
-has no arguments, and [the install guide](install.md) says where it looks. Reconnect the harness,
-then confirm the tools are listed.
+has no arguments, and [the install guide](install.md) says where it looks.
 
 The runtime autoload names `res://gdharness/loader.gd`, which setup writes. It brings the runtime up
 only in a debug build that has the addon. It does nothing in a clone without `addons/`, and a
@@ -78,6 +78,10 @@ release export leaves it out. Commit it with `project.godot` and leave it on. Wi
 `runtime_*` has nothing to talk to.
 
 ## 3. Verify
+
+On a first install, the reader has to restart their agent in this folder. After an upgrade, they
+reconnect the MCP server. Verify comes after that, in the new session: confirm the tools are listed,
+then:
 
 1. `editor_status` with nothing open: reports no editor, does not fail.
 2. Open the project in the editor. `editor_status` shows `connected` true and `addonIsStale`

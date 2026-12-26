@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { ANNOUNCE_BUDGET_MS } from './runtime-client.js';
+import { ANNOUNCE_BUDGET_MS } from './runtime-announcements.js';
 import { asParams } from './tool-args.js';
 import { readWhole, readWholeAsync, writeWhole } from './whole-file.js';
 
