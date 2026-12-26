@@ -6,7 +6,6 @@ import { pathToFileURL } from 'node:url';
 interface DesktopModule {
   readonly ensureHelperCompiled: () => Promise<string | null>;
   readonly helperAssembly: () => string;
-  readonly helperPid: (file: string) => number | undefined;
   readonly spawnOnDesktop: (
     how: { directory: string; scratch: string; exit: string; endsWithHelper: boolean },
     command: string,
@@ -24,20 +23,30 @@ interface DesktopModule {
   };
 }
 
+interface HelperFilesModule {
+  readonly helperPid: (file: string) => number | undefined;
+}
+
 function isDesktopModule(value: unknown): value is DesktopModule {
   return (
-    typeof value === 'object' &&
-    value !== null &&
-    typeof Reflect.get(value, 'spawnOnDesktop') === 'function' &&
-    typeof Reflect.get(value, 'helperPid') === 'function'
+    typeof value === 'object' && value !== null && typeof Reflect.get(value, 'spawnOnDesktop') === 'function'
   );
+}
+
+function isHelperFilesModule(value: unknown): value is HelperFilesModule {
+  return typeof value === 'object' && value !== null && typeof Reflect.get(value, 'helperPid') === 'function';
 }
 
 const loaded: unknown = await import(pathToFileURL(resolvePath('build', 'desktop.js')).href);
 if (!isDesktopModule(loaded)) {
   throw new Error('build/desktop.js has no spawnOnDesktop');
 }
-const { ensureHelperCompiled, helperAssembly, helperPid, spawnOnDesktop } = loaded;
+const { ensureHelperCompiled, helperAssembly, spawnOnDesktop } = loaded;
+const helperFiles: unknown = await import(pathToFileURL(resolvePath('build', 'helper-files.js')).href);
+if (!isHelperFilesModule(helperFiles)) {
+  throw new Error('build/helper-files.js has no helperPid');
+}
+const { helperPid } = helperFiles;
 const hidden: unknown = await import(pathToFileURL(resolvePath('build', 'spawn.js')).href);
 const found: unknown =
   typeof hidden === 'object' && hidden !== null ? Reflect.get(hidden, 'spawnSyncHidden') : null;

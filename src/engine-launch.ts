@@ -17,18 +17,9 @@ import type { Readable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
 import { alive, exitOf } from './alive.js';
 import { copiedInto } from './copied-into.js';
-import {
-  desktopBoxEnding,
-  ensureHelperCompiled,
-  HelperRefused,
-  HIDDEN_DESKTOP,
-  helperExit,
-  helperFailure,
-  helperPid,
-  helperStep,
-  spawnOnDesktop,
-  windowedDesktop,
-} from './desktop.js';
+import { ensureHelperCompiled, HIDDEN_DESKTOP, spawnOnDesktop, windowedDesktop } from './desktop.js';
+import { desktopBoxEnding } from './desktop-box.js';
+import { HelperRefused } from './desktop-process.js';
 import type { EngineEnd, EnginePeak } from './engine-end.js';
 import { startedUntilItRuns } from './engine-run.js';
 import { handedOver, type ShareHandoff, shareMarker, shareText } from './engine-shares.js';
@@ -37,6 +28,7 @@ import { countedBy, nowSeconds, type Sample, Spent, STARVED, sampled, watching }
 import { EngineUsageError, errorCode, errorMessage } from './errors.js';
 import { GameLog } from './game-log.js';
 import { mainCheckoutOf } from './harnesses.js';
+import { helperExit, helperFailure, helperPid, helperStep } from './helper-files.js';
 import { isHeadless, wholeFlag } from './launch.js';
 import { logLimitBytes, pastTheLogLimit, readLog } from './log-read.js';
 import { relativeWithin } from './paths.js';

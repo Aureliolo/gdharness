@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { readBreakpointNote } from '../../src/breakpoint-note.js';
-import { GodotDAPClient } from '../../src/dap_client.js';
+import { GodotDAPClient } from '../../src/dap-client.js';
 import { BREAK_LINE } from '../support/editor/project.js';
 import { type Editor, GAME_STOP_TIMEOUT_MS, stackWithin } from '../support/editor/session.js';
 import { asArray, asNumber, get, text } from '../support/json.js';

@@ -1,9 +1,32 @@
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import http from 'node:http';
-import type { RawData } from 'ws';
-import { WebSocket, WebSocketServer } from 'ws';
+import type http from 'node:http';
+import type { RawData, WebSocketServer } from 'ws';
+import { WebSocket } from 'ws';
+import { AddonOfAnotherRelease, BridgeTimeout, EditorClosing, EditorDisconnected } from './bridge-errors.js';
+import { closeServer, closeWithin, listenOn } from './bridge-listener.js';
+import {
+  closeReason,
+  EDITOR_REQUEST_BYTES,
+  type GodotReadyMessage,
+  greetedPid,
+  greetingFaults,
+  type IncomingMessage,
+  isIncomingMessage,
+  ONE_SHOT_CLOSE_CODE,
+  OTHER_PROJECT_CLOSE_CODE,
+  type OutgoingMessage,
+  type PingMessage,
+  replyFaults,
+  SECOND_CONNECTION_CLOSE_CODE,
+  servedPort,
+  type ToolInvokeMessage,
+  type ToolResultMessage,
+  withoutTrailingSeparator,
+} from './bridge-messages.js';
+import type { BridgeStatus, GodotConnectionInfo, TurnedAway } from './bridge-status.js';
 import { callProgress } from './call-signal.js';
+import { BUSY_RETRY_MS, type BusyWait, busyWaitMs, EditorBusy, noteBusy } from './editor-busy.js';
 import { errorCode, errorMessage, Refusal, toError } from './errors.js';
 import { idleClosed } from './idle-close.js';
 import { waitFromEnv } from './launch.js';
@@ -18,75 +41,8 @@ import { Turns } from './turns.js';
 const DEFAULT_PORT = 6505;
 const DEFAULT_HOST = '127.0.0.1';
 const KEEPALIVE_INTERVAL_MS = 10_000;
-const CLOSE_GRACE_MS = 1000;
-const SECOND_CONNECTION_CLOSE_CODE = 4000;
-
-const REPLY_FIELDS: readonly (readonly [field: string, type: 'string' | 'boolean', optional: boolean])[] = [
-  ['id', 'string', false],
-  ['success', 'boolean', false],
-  ['error', 'string', true],
-  ['busy', 'boolean', true],
-  ['busyWith', 'string', true],
-  ['progress', 'string', true],
-  ['closing', 'boolean', true],
-];
-
-function replyFaults(message: Readonly<Record<string, unknown>>): string[] {
-  return REPLY_FIELDS.flatMap(([field, type, optional]) => {
-    const value = message[field];
-    if (typeof value === type || (optional && value === undefined)) {
-      return [];
-    }
-    return [`${field} is ${value === undefined ? 'missing' : JSON.stringify(value)}, not a ${type}`];
-  });
-}
-
-const MOST_CLOSE_REASON_BYTES = 123;
-
-export function closeReason(text: string, keep: 'start' | 'end'): string {
-  if (Buffer.byteLength(text) <= MOST_CLOSE_REASON_BYTES) {
-    return text;
-  }
-  const characters = Array.from(text);
-  const marker = '...';
-  while (Buffer.byteLength(characters.join('')) + marker.length > MOST_CLOSE_REASON_BYTES) {
-    if (keep === 'end') {
-      characters.shift();
-    } else {
-      characters.pop();
-    }
-  }
-  return keep === 'end' ? `${marker}${characters.join('')}` : `${characters.join('')}${marker}`;
-}
-
-const OTHER_PROJECT_CLOSE_CODE = 4001;
-
-const ONE_SHOT_CLOSE_CODE = 4002;
 
 const SECOND_GREETING_WAIT_MS = 5000;
-
-function greetedPid(data: RawData): number | undefined {
-  try {
-    const parsed: unknown = JSON.parse(Buffer.isBuffer(data) ? data.toString('utf8') : '');
-    if (!isRecord(parsed)) {
-      return undefined;
-    }
-    const said = parsed;
-    return said['type'] === 'godot_ready' &&
-      said['opened_by_a_server'] !== true &&
-      typeof said['editor_pid'] === 'number'
-      ? said['editor_pid']
-      : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-interface TurnedAway {
-  readonly pid: number;
-  readonly option: string;
-  readonly at: Date;
-}
 
 type OneShotReader = (pid: number) => Promise<string | null | undefined>;
 
@@ -97,115 +53,6 @@ function resolveDefaultBridgePort(): number {
 function resolveDefaultBridgeHost(): string {
   const host = process.env['GDHARNESS_BRIDGE_HOST']?.trim();
   return host === undefined || host === '' ? DEFAULT_HOST : host;
-}
-
-interface ToolInvokeMessage {
-  type: 'tool_invoke';
-  id: string;
-  tool: string;
-  args: Record<string, unknown>;
-}
-
-interface ToolResultMessage {
-  type: 'tool_result';
-  id: string;
-  success: boolean;
-  result?: unknown;
-  error?: string;
-  busy?: boolean;
-  busyWith?: string;
-  progress?: string;
-  closing?: boolean;
-}
-
-interface PingMessage {
-  type: 'ping';
-}
-
-interface ActivityMessage {
-  type: 'activity';
-}
-
-interface PongMessage {
-  type: 'pong';
-}
-
-interface GodotReadyMessage {
-  type: 'godot_ready';
-  project_path: string;
-  addon_version: string;
-  addon_digest: string;
-  editor_pid: number;
-  lsp_port: number;
-  dap_port: number;
-  debug_port: number;
-  syncs_breakpoints: boolean;
-  hidden: boolean;
-  opened_by_a_server: boolean;
-  started_by_an_editor: boolean;
-}
-
-const GREETING_FIELDS: Readonly<Record<string, 'string' | 'number' | 'boolean'>> = {
-  project_path: 'string',
-  addon_version: 'string',
-  addon_digest: 'string',
-  editor_pid: 'number',
-  lsp_port: 'number',
-  dap_port: 'number',
-  debug_port: 'number',
-  syncs_breakpoints: 'boolean',
-  hidden: 'boolean',
-  opened_by_a_server: 'boolean',
-  started_by_an_editor: 'boolean',
-};
-
-export function greetingFaults(message: object): string[] {
-  const sent = new Map<string, unknown>(Object.entries(message));
-  return Object.entries(GREETING_FIELDS)
-    .filter(([field, type]) => typeof sent.get(field) !== type)
-    .map(([field]) => field);
-}
-
-type IncomingMessage = ToolResultMessage | PongMessage | GodotReadyMessage;
-type OutgoingMessage = ToolInvokeMessage | PingMessage | ActivityMessage;
-
-interface BusyWait {
-  readonly began: number;
-  stillAt: number;
-  lastProgress: string | null;
-  readonly progress: ReturnType<typeof callProgress>;
-  toldDoing: string | null;
-}
-
-function noteBusy(wait: BusyWait, error: EditorBusy, waitMs: number): string | null {
-  const now = Date.now();
-  if (wait.progress !== undefined && error.doing !== wait.toldDoing) {
-    wait.toldDoing = error.doing;
-    wait.progress((now - wait.began) / 1000, `Waiting for the editor, which is ${error.doing}.`);
-  }
-  if (error.progress !== '' && error.progress !== wait.lastProgress) {
-    wait.lastProgress = error.progress;
-    wait.stillAt = now;
-  }
-  return busyGiveUpReason(error.doing, { now, began: wait.began, stillAt: wait.stillAt, waitMs });
-}
-
-function busyGiveUpReason(
-  doing: string,
-  waits: { now: number; began: number; stillAt: number; waitMs: number },
-): string | null {
-  const { now, began, stillAt, waitMs } = waits;
-  if (now - stillAt >= waitMs) {
-    return `The editor was ${doing} and had not moved on in ${Math.round(waitMs / 1000)} s`;
-  }
-  if (now - began >= waitMs * 10) {
-    return `The editor was ${doing} for all of ${Math.round((now - began) / 1000)} s`;
-  }
-  return null;
-}
-
-function servedPort(said: number): number | undefined {
-  return Number.isInteger(said) && said > 0 && said <= 65535 ? said : undefined;
 }
 
 type BridgeAnswer = ToolResultMessage | { readonly unreadable: readonly string[] };
@@ -226,98 +73,6 @@ interface Asked {
   readonly waitMs: number;
 }
 
-interface GodotConnectionInfo {
-  projectPath?: string;
-  connectedAt: Date;
-  lastPongAt?: Date;
-  addonVersion?: string;
-  addonDigest?: string | undefined;
-  editorPid?: number | undefined;
-  lspPort?: number | undefined;
-  dapPort?: number | undefined;
-  debugPort?: number | undefined;
-  openedByAServer?: boolean | undefined;
-  startedByAnEditor?: boolean | undefined;
-  syncsBreakpoints?: boolean | undefined;
-  hidden?: boolean | undefined;
-  identifying?: boolean;
-  greeted?: boolean;
-}
-
-interface BridgeStatus {
-  host: string;
-  port: number | null;
-  connected: boolean;
-  projectPath?: string | undefined;
-  connectedAt?: Date | undefined;
-  lastPongAt?: Date | undefined;
-  addonVersion?: string | undefined;
-  addonDigest?: string | undefined;
-  editorPid?: number | undefined;
-  lspPort?: number | undefined;
-  dapPort?: number | undefined;
-  debugPort?: number | undefined;
-  openedByAServer?: boolean | undefined;
-  startedByAnEditor?: boolean | undefined;
-  syncsBreakpoints?: boolean | undefined;
-  hidden?: boolean | undefined;
-  turnedAway?: TurnedAway | undefined;
-  identifying?: boolean | undefined;
-  pendingRequests: number;
-  queuedResources: number;
-  listeningSince?: Date | undefined;
-  portWanted?: number | undefined;
-}
-
-export const CONNECT_WINDOW_MS = 35_000;
-
-export function mayYetConnect(listeningSince: Date | undefined, now: number = Date.now()): boolean {
-  return listeningSince === undefined || now - listeningSince.getTime() < CONNECT_WINDOW_MS;
-}
-
-export function theEditorHasComeBack(
-  status: { connected: boolean; connectedAt?: Date | undefined },
-  startedAt: number,
-): boolean {
-  return status.connected && (status.connectedAt?.getTime() ?? 0) > startedAt;
-}
-
-export function withoutTrailingSeparator(path: string): string {
-  if (path.length <= 1 || !/[\\/]$/.test(path) || /^[A-Za-z]:[\\/]$/.test(path)) {
-    return path;
-  }
-  return path.slice(0, -1);
-}
-
-export function anEditorIsStillComing(
-  listeningSince: Date | undefined,
-  launchedEditorIsAlive: boolean,
-  now: number = Date.now(),
-): boolean {
-  return mayYetConnect(listeningSince, now) || launchedEditorIsAlive;
-}
-
-export class BridgeTimeout extends Error {
-  readonly toolName: string;
-  readonly waitedMs: number;
-
-  constructor(toolName: string, waitedMs: number) {
-    super(`Tool ${toolName} timed out after ${waitedMs}ms`);
-    this.toolName = toolName;
-    this.waitedMs = waitedMs;
-  }
-}
-
-export class AddonOfAnotherRelease extends Error {}
-
-export class EditorClosing extends Error {}
-
-export class EditorDisconnected extends Error {}
-
-const EDITOR_ANSWER_BYTES = 64 * 1024 * 1024;
-
-export const EDITOR_REQUEST_BYTES = 4 * 1024 * 1024;
-
 const QUIT_UNANSWERED = 'The editor quit after going unused before it answered, so the call was not run.';
 
 function quitUnused(gone: GodotConnectionInfo | null): boolean {
@@ -329,26 +84,9 @@ function quitUnused(gone: GodotConnectionInfo | null): boolean {
 
 const ASKED_OF_ANY_RELEASE: ReadonlySet<string> = new Set(['quit_editor', 'restart_editor']);
 
-class EditorBusy extends Error {
-  readonly doing: string;
-  readonly progress: string;
-
-  constructor(toolName: string, doing: string, progress: string) {
-    super(`The editor was ${doing}, so ${toolName} was not run.`);
-    this.doing = doing;
-    this.progress = progress;
-  }
-}
-
-function busyWaitMs(): number {
-  return waitFromEnv('GDHARNESS_SCAN_WAIT_MS', 30_000);
-}
-
 function answerWaitMs(): number {
   return waitFromEnv('GDHARNESS_ANSWER_WAIT_MS', 30_000);
 }
-
-const BUSY_RETRY_MS = 100;
 
 export class GodotBridge extends EventEmitter {
   private listeningSince: Date | null = null;
@@ -435,56 +173,20 @@ export class GodotBridge extends EventEmitter {
   }
 
   private listenOn(port: number): Promise<void> {
-    return new Promise((resolve, reject) => {
-      const server = http.createServer((_req, res) => {
-        res.writeHead(404);
-        res.end();
-      });
-      const godotWss = new WebSocketServer({ noServer: true, maxPayload: EDITOR_ANSWER_BYTES });
-      let settled = false;
-
-      server.on('upgrade', (request, socket, head) => {
-        if (this.getRequestPathname(request.url) !== '/godot') {
-          socket.destroy();
-          return;
-        }
-        godotWss.handleUpgrade(request, socket, head, (ws) => {
-          godotWss.emit('connection', ws, request);
-        });
-      });
-
-      godotWss.on('connection', (socket) => {
+    return listenOn(this.host, port, {
+      connection: (socket) => {
         this.handleConnection(socket);
-      });
-
-      server.once('listening', () => {
-        settled = true;
+      },
+      listening: (server, sockets, bound) => {
         this.listeningSince = new Date();
         this.httpServer = server;
-        this.godotWss = godotWss;
-        const bound = server.address();
-        this.boundPort = typeof bound === 'object' && bound !== null ? bound.port : port;
+        this.godotWss = sockets;
+        this.boundPort = bound;
         this.log('info', `Editor bridge listening on ${this.host}:${this.port}`);
-        resolve();
-      });
-
-      server.once('error', (error) => {
-        if (!settled) {
-          settled = true;
-          server.close();
-          godotWss.close();
-          reject(error);
-          return;
-        }
-
-        this.log('error', `HTTP server error: ${error.message}`);
-      });
-
-      godotWss.on('error', (error) => {
-        this.log('error', `Godot WebSocket server error: ${error.message}`);
-      });
-
-      server.listen(port, this.host);
+      },
+      log: (level, message) => {
+        this.log(level, message);
+      },
     });
   }
 
@@ -496,7 +198,7 @@ export class GodotBridge extends EventEmitter {
 
     if (this.socket) {
       try {
-        GodotBridge.closeWithin(this.socket);
+        closeWithin(this.socket);
       } catch (error) {
         this.log('debug', `Godot socket did not close cleanly: ${errorMessage(error)}`);
       }
@@ -507,18 +209,18 @@ export class GodotBridge extends EventEmitter {
       const godotWss = this.godotWss;
       for (const client of godotWss.clients) {
         try {
-          GodotBridge.closeWithin(client);
+          closeWithin(client);
         } catch (error) {
           this.log('debug', `Godot client did not close cleanly: ${errorMessage(error)}`);
         }
       }
-      closeTasks.push(this.closeServer(godotWss));
+      closeTasks.push(closeServer(godotWss));
       this.godotWss = null;
     }
 
     if (this.httpServer) {
       const httpServer = this.httpServer;
-      closeTasks.push(this.closeServer(httpServer));
+      closeTasks.push(closeServer(httpServer));
       this.httpServer = null;
     }
 
@@ -650,47 +352,6 @@ export class GodotBridge extends EventEmitter {
     }
   }
 
-  private getRequestPathname(url: string | undefined): string {
-    try {
-      return new URL(url ?? '/', 'http://localhost').pathname;
-    } catch {
-      return '/';
-    }
-  }
-
-  private static closeWithin(socket: WebSocket): void {
-    socket.close();
-    if (socket.readyState === WebSocket.CLOSED) {
-      return;
-    }
-    const ended = setTimeout(() => {
-      socket.terminate();
-    }, CLOSE_GRACE_MS);
-    socket.once('close', () => {
-      clearTimeout(ended);
-    });
-  }
-
-  private closeServer(server: { close(callback: () => void): unknown }): Promise<void> {
-    return new Promise((resolve) => {
-      let settled = false;
-      const finish = () => {
-        if (!settled) {
-          settled = true;
-          resolve();
-        }
-      };
-
-      try {
-        server.close(() => {
-          finish();
-        });
-      } catch {
-        finish();
-      }
-    });
-  }
-
   private handleConnection(nextSocket: WebSocket): void {
     if (this.socket && this.socket.readyState !== WebSocket.CLOSED) {
       this.log('warn', 'Rejecting second Godot connection');
@@ -792,7 +453,7 @@ export class GodotBridge extends EventEmitter {
       return;
     }
 
-    if (!this.isIncomingMessage(parsed)) {
+    if (!isIncomingMessage(parsed)) {
       if (this.refusedUnreadable(parsed)) {
         return;
       }
@@ -1091,27 +752,6 @@ export class GodotBridge extends EventEmitter {
   private getStringArg(args: Record<string, unknown>, key: string): string | undefined {
     const value = args[key];
     return typeof value === 'string' && value.length > 0 ? value : undefined;
-  }
-
-  private isIncomingMessage(message: unknown): message is IncomingMessage {
-    if (!isRecord(message)) {
-      return false;
-    }
-
-    const type = message['type'];
-    if (type !== 'tool_result' && type !== 'pong' && type !== 'godot_ready') {
-      return false;
-    }
-
-    if (type === 'pong') {
-      return true;
-    }
-
-    if (type === 'godot_ready') {
-      return typeof message['project_path'] === 'string';
-    }
-
-    return replyFaults(message).length === 0;
   }
 
   private refusedUnreadable(message: unknown): boolean {

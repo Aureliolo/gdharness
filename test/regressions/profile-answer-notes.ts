@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import type { ProfileTotals } from '../../src/script-profile.js';
+import type { ProfileTotals } from '../../src/profile-totals.js';
 import { type profileAnswer, profileOnStart } from '../../src/server/profile.js';
 import { answer, totals } from '../support/regression/profile-readings.js';
 

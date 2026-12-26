@@ -3,7 +3,7 @@ import { basename, join } from 'node:path';
 import { nearest } from './nearest.js';
 import { resolveWithinProject } from './paths.js';
 import { projectFiles } from './project-scan.js';
-import { ProjectScripts } from './suite-plan.js';
+import { ProjectScripts } from './project-scripts.js';
 
 const CASE_AFTER_SCRIPT = /^(.*\.gd):(\w+)$/;
 

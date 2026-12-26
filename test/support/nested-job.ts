@@ -2,8 +2,9 @@ import { dlopen, FFIType, ptr } from 'bun:ffi';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { engineJobName, ensureHelperCompiled, helperPid, spawnOnDesktop } from '../../src/desktop.js';
+import { engineJobName, ensureHelperCompiled, spawnOnDesktop } from '../../src/desktop.js';
 import { runEngine } from '../../src/engine-run.js';
+import { helperPid } from '../../src/helper-files.js';
 import { openJob } from './job-objects.js';
 
 const [root, mode] = process.argv.slice(2);

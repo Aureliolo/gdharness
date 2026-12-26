@@ -1,7 +1,9 @@
 import type { EngineSlots } from './engine-slots.js';
 import type { RunPrinted } from './run-printed.js';
-import { type CasesBySuite, type EnginePlan, Shares, type Unit } from './suite-plan.js';
+import type { EnginePlan } from './suite-engine-plans.js';
 import { rowsNow } from './suite-rows.js';
+import { Shares } from './suite-share-queue.js';
+import type { CasesBySuite, Unit } from './suite-units.js';
 
 const ENGINE_AGE_LIMIT_SECONDS = 300;
 

@@ -32,6 +32,26 @@ interface ScanState {
   depth: number;
 }
 
+export function tomlString(value: string): string {
+  return JSON.stringify(value).replaceAll(String.fromCharCode(127), `${String.fromCharCode(92)}u007f`);
+}
+
+export function tomlBlock(existing: string, entry: TomlEntry): string | null {
+  const lines = linesOf(splitText(existing));
+  const [found] = findBlocks(scanToml(lines), entry);
+  return found === undefined ? null : lines.slice(found.from, found.to).join('\n');
+}
+
+export function tomlStringAt(block: string, key: string): string | null {
+  const found = new RegExp(`\\b${key}\\s*=\\s*(?:"((?:[^"\\\\]|\\\\.)*)"|'([^']*)')`).exec(block);
+  const basic = found?.[1];
+  if (basic === undefined) {
+    return found?.[2] ?? null;
+  }
+  // An earlier gdharness wrote Windows paths unescaped, and those are read as written.
+  return /^(?:[^\\]|\\[\\"])*$/.test(basic) ? basic.replace(/\\([\\"])/g, '$1') : basic;
+}
+
 function endOfQuoted(text: string, start: number): number {
   const quote = text[start];
   for (let index = start + 1; index < text.length; index += 1) {

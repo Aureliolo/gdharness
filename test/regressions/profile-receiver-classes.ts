@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { callersOf } from '../../src/script-profile.js';
+import { callersOf } from '../../src/profile-callers.js';
 import { totals } from '../support/regression/profile-readings.js';
 
 export function checksReceiverClasses(): void {

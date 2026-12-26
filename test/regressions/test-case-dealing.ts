@@ -16,7 +16,7 @@ import { seedExtensionList } from '../../src/library-copies.js';
 import { spawnSyncHidden } from '../../src/spawn.js';
 import { importNeeded } from '../../src/suite-import.js';
 import { PASSED_FILE } from '../../src/suite-kept.js';
-import type { SuiteTimes } from '../../src/suite-plan.js';
+import type { SuiteTimes } from '../../src/suite-times.js';
 import { asArray, asObject, get, suitesKeptIn } from '../support/json.js';
 import { writeImported } from '../support/regression/imported-files.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';

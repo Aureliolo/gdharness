@@ -1,5 +1,5 @@
 import { posix } from 'node:path';
-import { regionsOf } from './gdscript-source.js';
+import { regionsOf } from './gdscript-regions.js';
 
 export const STRING_ARGUMENT = /^(?:"([^"]*)"|'([^']*)')$/;
 

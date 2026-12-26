@@ -12,7 +12,7 @@ import {
   stillGoingSaid,
   withCallSignal,
 } from './call-signal.js';
-import type { GodotDAPClient } from './dap_client.js';
+import type { GodotDAPClient } from './dap-client.js';
 import { ensureHelperCompiled } from './desktop.js';
 import { emptyRecord } from './dictionary.js';
 import type { EditorStart } from './editor-open.js';
@@ -52,7 +52,8 @@ import { ClassCacheState } from './server/import-scan.js';
 import { AdapterState } from './server/language-servers.js';
 import { ourProject } from './server/run-identity.js';
 import { RuntimeCallState } from './server/runtime-calls.js';
-import { heartbeatMs, TestRunState } from './server/test-run.js';
+import { heartbeatMs } from './server/test-engine.js';
+import { TestRunState } from './server/test-run.js';
 import { validateArguments } from './server/validation.js';
 import { serverInstructions } from './server-instructions.js';
 import { DEBUG_MODE, SERVER_VERSION } from './server-version.js';

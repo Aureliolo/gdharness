@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
 
 import { godotCandidates, scanDirectoryForGodotBinaries } from '../src/detection.js';
+import { GodotLocator } from '../src/godot-path.js';
 import { sweep } from './support/sweep.js';
 
 function testIgnoresEmptyAndMissingDirectories() {
@@ -238,6 +239,45 @@ function testDownloadsAreTriedAfterTheConventionalPaths() {
   }
 }
 
+function testAnUnpackedZipIsFoundOneFolderDownNewestFirst() {
+  const home = mkdtempSync(join(tmpdir(), 'gdharness-detect-unpacked-'));
+  const platform = process.platform === 'win32' || process.platform === 'darwin' ? process.platform : 'linux';
+  const named = (version: string) =>
+    platform === 'win32'
+      ? `Godot_v${version}-stable_win64.exe`
+      : platform === 'linux'
+        ? `Godot_v${version}-stable_linux.x86_64`
+        : join(`Godot_v${version}.app`, 'Contents', 'MacOS', 'Godot');
+  try {
+    const downloads = join(home, 'Downloads');
+    const unpacked = join(downloads, named('4.8').split(/[\\/]/)[0] ?? '', named('4.8'));
+    const top = join(downloads, named('4.7'));
+    const desktop = join(home, 'Desktop', 'godot 4', named('4.8'));
+    const elsewhere = join(downloads, 'other', named('4.9'));
+    layDown(
+      home,
+      [unpacked, top, desktop, elsewhere].map((path) => relative(home, path)),
+    );
+    const found = godotCandidates(platform, home).filter((path) => path.startsWith(home) && existsSync(path));
+    assert.deepEqual(found, [unpacked, top, desktop]);
+
+    if (platform !== 'darwin') {
+      assert.ok(
+        godotCandidates(platform, home).some((path) => /Steam.*Godot Engine.*opt\.tools\.64/.test(path)),
+        "Steam's Godot is looked for",
+      );
+    }
+    const refusal = GodotLocator.refusal({ ok: false, named: null }).advice.join('\n');
+    assert.match(
+      refusal,
+      process.platform === 'win32' ? /\$env:GODOT_PATH = "C:/ : /export GODOT_PATH="/,
+      refusal,
+    );
+  } finally {
+    sweep(home);
+  }
+}
+
 function testNoHomeMeansNoHomeCandidates() {
   for (const platform of ['win32', 'linux', 'darwin'] as const) {
     const candidates = godotCandidates(platform, '');
@@ -260,6 +300,7 @@ function main() {
   testIgnoresDirectoriesMatchingPattern();
   testDownloadsAreTriedAfterTheConventionalPaths();
   testNoHomeMeansNoHomeCandidates();
+  testAnUnpackedZipIsFoundOneFolderDownNewestFirst();
   console.log('godot detection tests passed');
 }
 

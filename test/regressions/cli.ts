@@ -181,6 +181,8 @@ export function testCommandLineSetup(): void {
     const setup = cli('setup', projectDir);
     assert.equal(setup.status, 0, `setup:\n${setup.stdout}${setup.stderr}`);
     assert.match(setup.stdout, /GdharnessRuntime autoload registered at /, setup.stdout);
+    assert.match(setup.stdout, /No agent is connected yet[\s\S]*--<harness>\r?\n$/, setup.stdout);
+    assert.doesNotMatch(setup.stdout, /Reconnect the MCP server/, setup.stdout);
     for (const addon of ['gdharness_editor', 'gdharness_runtime', 'auto_reload']) {
       assert.ok(existsSync(join(projectDir, 'addons', addon, '.gdharness-version')), `${addon} is installed`);
     }

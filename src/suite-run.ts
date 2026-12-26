@@ -6,6 +6,8 @@ import { selfTypedExports } from './engine-leaks.js';
 import { EngineSlots, machineSlots } from './engine-slots.js';
 import { EngineUsageError } from './errors.js';
 import { FileDigests } from './file-digests.js';
+import { type DeclaredSuite, ProjectScripts } from './project-scripts.js';
+import { gdUnitFailsOnPushErrors } from './project-settings.js';
 import { gdUnit4Unusable, shippedListedRunner } from './setup.js';
 import {
   COMPILE_CHECK,
@@ -25,6 +27,7 @@ import {
   takenLanes,
 } from './suite-deal.js';
 import { runEngine, runLane } from './suite-engine.js';
+import { windowedEnginesFor } from './suite-engine-plans.js';
 import { importNeeded, importProject } from './suite-import.js';
 import { SuiteInputs } from './suite-inputs.js';
 import { uncollectedSaid } from './suite-judge.js';
@@ -44,25 +47,16 @@ import {
   widenedSaid,
   withoutTheUnchanged,
 } from './suite-passes.js';
-import {
-  type CasesBySuite,
-  type DeclaredSuite,
-  gdUnitFailsOnPushErrors,
-  ProjectScripts,
-  readStart,
-  readTimes,
-  timesAfter,
-  windowedEnginesFor,
-  writeJson,
-  writeStart,
-} from './suite-plan.js';
 import { reachedBySuite } from './suite-reached.js';
 import { exitAfter, LAST_RUN_FILE, printUncollected, report, writeEarlyResult } from './suite-report.js';
 import { rowsAcross } from './suite-rows.js';
 import { rootsOf, searchedRoots, selectedSuites } from './suite-selection.js';
 import { runShares } from './suite-shares.js';
+import { readStart, readTimes, timesAfter, writeStart } from './suite-times.js';
+import type { CasesBySuite } from './suite-units.js';
 import { shareMends } from './uid-cache.js';
 import { getLocalVersion } from './version.js';
+import { writeJson } from './whole-file.js';
 
 export async function runTestCommand(options: TestOptions, godotPath: string): Promise<number> {
   const unusable = gdUnit4Unusable(options.projectPath);

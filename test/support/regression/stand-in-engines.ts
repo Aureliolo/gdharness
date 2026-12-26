@@ -1,5 +1,13 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { tryOsLock } from '../../../src/os-lock.js';
@@ -116,4 +124,12 @@ export async function untilTrue(done: () => boolean | Promise<boolean>, ms: numb
     await delay(100);
   }
   return await done();
+}
+
+export function startsNoted(marker: string, part: string): number {
+  return existsSync(`${marker}.log`)
+    ? readFileSync(`${marker}.log`, 'utf8')
+        .split('\n')
+        .filter((line) => line.includes(part)).length
+    : 0;
 }

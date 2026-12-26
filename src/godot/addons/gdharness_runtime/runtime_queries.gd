@@ -4,8 +4,10 @@ const GdhCallErrors = preload("call_errors.gd")
 const GdhFrames = preload("runtime_frames.gd")
 const GdhPaths = preload("runtime_paths.gd")
 const GdhRead = preload("reading.gd")
+const GdhRefusals = preload("runtime_refusals.gd")
 const GdhSays = preload("runtime_says.gd")
 const GdhScreen = preload("runtime_screen.gd")
+const GdhSteps = preload("runtime_path_steps.gd")
 const GdhValues = preload("runtime_values.gd")
 const GdhWords = preload("runtime_words.gd")
 const FIND_LIMIT: int = 100
@@ -641,9 +643,9 @@ func get_property(params: Dictionary) -> Dictionary:
 		return { "type": "error", "message": "Node path and property required" }
 
 	var calls: PackedStringArray = []
-	for step: String in GdhPaths.steps_of(property):
-		if not GdhPaths.method_of(step).is_empty():
-			var _added: bool = calls.push_back(GdhPaths.method_of(step))
+	for step: String in GdhSteps.steps_of(property):
+		if not GdhSteps.method_of(step).is_empty():
+			var _added: bool = calls.push_back(GdhSteps.method_of(step))
 	var standing: Dictionary = GdhValues.target_at(_host.get_tree().root, node_path, true, calls)
 	if standing.has("message"):
 		return standing
@@ -658,7 +660,7 @@ func get_property(params: Dictionary) -> Dictionary:
 	if not GdhPaths.can_read(holder, named):
 		return {
 			"type": "error",
-			"message": GdhPaths.nothing_there(holder, named, str(reached["called"])),
+			"message": GdhRefusals.nothing_there(holder, named, str(reached["called"])),
 		}
 
 	return {

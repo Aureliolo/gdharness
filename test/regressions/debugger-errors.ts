@@ -2,8 +2,11 @@ import assert from 'node:assert/strict';
 import { createConnection } from 'node:net';
 import { GameDebugger } from '../../src/game-debugger.js';
 import { ALREADY_HELD, forAnswer, GameLog, raisedMark } from '../../src/game-log.js';
-import { callSitesOf, Lines, shapeOf as scriptShapeOf } from '../../src/gdscript-source.js';
+import { callSitesOf } from '../../src/gdscript-calls.js';
+import { Lines } from '../../src/gdscript-regions.js';
+import { shapeOf as scriptShapeOf } from '../../src/gdscript-shape.js';
 import { framedCommand } from '../../src/godot-variant.js';
+import { withStdioServer } from '../support/regression/stdio-server.js';
 import { delay } from '../support/regression/waiting.js';
 
 export async function testTheDebuggerNamesTheErrorsItsCallsRaise(): Promise<void> {
@@ -279,4 +282,30 @@ export function testAMarkTakesOnlyTheErrorOfItsFile(): void {
       order,
     );
   }
+}
+
+export async function testDebugToolsRefuseWithoutASession(): Promise<void> {
+  await withStdioServer(async (call) => {
+    for (const [tool, args] of [
+      ['debug_state', { op: 'stack' }],
+      ['debug_state', { op: 'variables' }],
+      ['debug_control', { op: 'continue' }],
+      ['debug_control', { op: 'step_over' }],
+      ['debug_control', { op: 'step_into' }],
+      ['debug_control', { op: 'step_out' }],
+      ['debug_control', { op: 'pause' }],
+    ] as [string, Record<string, unknown>][]) {
+      assert.match(
+        await call(tool, args),
+        /No game is running[\s\S]*editor_run start/,
+        `${tool} ${JSON.stringify(args)} should refuse and name the command that starts one`,
+      );
+    }
+
+    assert.match(
+      await call('debug_state', { op: 'output' }),
+      /"lines": 0[\s\S]*"output": \[\]/,
+      'the buffered console is readable without a session, because it outlives the game',
+    );
+  });
 }

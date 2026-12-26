@@ -16,18 +16,11 @@ import { pathToFileURL } from 'node:url';
 import { alive } from '../../src/alive.js';
 import { CompiledHelper } from '../../src/compiled-helper.js';
 import type { DesktopStart } from '../../src/desktop.js';
-import {
-  engineJobName,
-  ensureHelperCompiled,
-  HELPER_SOURCE,
-  helperAssembly,
-  helperFailure,
-  helperPid as pidTheHelperWrote,
-  retireHelper,
-  spawnOnDesktop,
-} from '../../src/desktop.js';
-import { helperFor } from '../../src/desktop-process.js';
+import { engineJobName, ensureHelperCompiled, helperAssembly, spawnOnDesktop } from '../../src/desktop.js';
+import { helperFor, retireHelper } from '../../src/desktop-process.js';
+import { HELPER_SOURCE } from '../../src/desktop-source.js';
 import { runEngine } from '../../src/engine-run.js';
+import { helperFailure, helperPid as pidTheHelperWrote } from '../../src/helper-files.js';
 import { spawnHidden, spawnSyncHidden } from '../../src/spawn.js';
 import { HIDDEN_SPAWN_PRELUDE } from '../support/hidden-spawn.js';
 import { get } from '../support/json.js';

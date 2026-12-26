@@ -1,5 +1,5 @@
 import { declaredClassOf, eachScript } from './class-cache.js';
-import { codeOf } from './gdscript-source.js';
+import { codeOf } from './gdscript-regions.js';
 import { owned } from './log-read.js';
 
 export const EXIT_LEAK =

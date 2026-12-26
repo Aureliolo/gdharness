@@ -1,4 +1,4 @@
-import type { DeclarationKind } from './gdscript-source.js';
+import type { DeclarationKind } from './gdscript-shape.js';
 
 const DOC_LINK_KINDS = new Set([
   'method',

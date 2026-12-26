@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative } from 'node:path';
-import type { HeldBreakpoint } from './dap_client.js';
+import type { HeldBreakpoint } from './dap-breakpoints.js';
 import { errorMessage } from './errors.js';
 import { realAsFarAsItExists, relativeWithin } from './paths.js';
 import { isRecord } from './records.js';

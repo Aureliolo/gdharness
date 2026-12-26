@@ -1,6 +1,8 @@
 import type { ClassGraph, ClassId, Script } from './class-graph.js';
 import { DOC_KIND, docLinkAt } from './doc-links.js';
-import type { DeclarationKind, Occurrence, RegionKind } from './gdscript-source.js';
+import type { Occurrence } from './gdscript-occurrences.js';
+import type { RegionKind } from './gdscript-regions.js';
+import type { DeclarationKind } from './gdscript-shape.js';
 import type { ProjectText } from './project-scan.js';
 import { isWholeString, type Plan, PlanBuilder } from './rename-plan.js';
 import { SCENE_OR_RESOURCE, SceneReader } from './scene-text.js';

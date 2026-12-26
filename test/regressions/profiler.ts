@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { frameFunctionsFor, queuedMessagesOf } from '../../src/script-profile.js';
+import { frameFunctionsFor, queuedMessagesOf } from '../../src/profile-capture.js';
 import { asArray, asNumber, get } from '../support/json.js';
 import { textOf } from '../support/json-rpc.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';

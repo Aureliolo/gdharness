@@ -24,18 +24,17 @@ import { announceBridge, announcementPath } from '../../src/bridge-announce.js';
 import { cachedClassesAsync } from '../../src/class-cache.js';
 import { classNotePath, readClassNote, updateClassNote } from '../../src/class-note.js';
 import { keepCutTestRun, keepCutTestRunAsync } from '../../src/cut-test-run.js';
-import type { Sample } from '../../src/engine-spent.js';
-import { Spent } from '../../src/engine-spent.js';
+import { type Sample, Spent } from '../../src/engine-spent.js';
 import { errorMessage } from '../../src/errors.js';
 import { ownStart } from '../../src/file-lock.js';
 import { freeLibraryCopiesAsync } from '../../src/library-copies.js';
+import { readProfileMark, writeProfileMarkAsync } from '../../src/profile-files.js';
 import { noteRestartBegun, restartNotePath, restartSettled } from '../../src/restart-note.js';
-import { readProfileMark, writeProfileMarkAsync } from '../../src/script-profile.js';
-import { writeJsonAsync } from '../../src/suite-plan.js';
 import {
   notesInTurn,
   removeWhole,
   removeWholeAsync,
+  writeJsonAsync,
   writeWhole,
   writeWholeAsync,
 } from '../../src/whole-file.js';

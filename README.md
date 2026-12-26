@@ -40,22 +40,43 @@ With gdharness and its four Godot addons, the agent can:
 
 ## Install
 
-Hand this to your agent:
+You need Godot 4.7 or 4.8, and Node 22 or newer. The script tools read GDScript, not C#. In your
+project folder, run the line for your agent:
 
-```text
-Install gdharness here by following https://aureliolo.github.io/gdharness/agent.md,
-then tell me what it asked you to recommend back to me.
+```bash
+npx -y gdharness@1.4.66 setup --claude-code
+npx -y gdharness@1.4.66 setup --cursor
+npx -y gdharness@1.4.66 setup --codex
 ```
 
-Or do it yourself, and pick your harness:
-[aureliolo.github.io/gdharness](https://aureliolo.github.io/gdharness).
+[Every other harness has a line of its own](https://aureliolo.github.io/gdharness). Then:
+
+1. Restart your agent in the project folder. Approve gdharness, or trust the project, if it asks.
+2. Open the project in Godot.
+3. Ask your agent: "Run the game and tell me what is on the screen."
+
+If `setup` cannot find Godot, set `GODOT_PATH` to the program's full path and run it again. In
+PowerShell that is `$env:GODOT_PATH = "C:\path\to\godot.exe"`, on macOS or Linux
+`export GODOT_PATH=/path/to/godot`.
+
+Or hand it to your agent:
+
+```text
+Install gdharness in this Godot project by following
+https://aureliolo.github.io/gdharness/agent.md. Set it up for the agent you are.
+Then tell me what is left for me to do.
+```
 
 ## What it can reach on your machine
 
-- **Setup is one command, and so is taking it out.** `setup` writes nothing outside the project
-  without a flag or your yes. `uninstall` removes the addons, the settings and its own config entries.
+- **Setup is one command, and so is taking it out.** `setup` writes no harness config outside
+  the project without a flag or your yes. It keeps a cache folder of its own. `uninstall` removes
+  the addons, the settings and its own config entries.
 - **It has the rights of your account.** The agent can change the project's files, start Godot and
-  run your game's code, as you can. Keep the project in git, as with any coding agent.
+  run your game's code. No tool runs a shell command, but code run in Godot can do what you can. Keep
+  the project in git, as with any coding agent.
+- **You can hold it back.** Tools that only read are marked read-only. Allow those, and have your
+  agent ask before the rest.
 - **It listens on your own machine only,** unless you set another address, and the part inside the
   game stays off in a release build.
 - **It sends no telemetry** and needs no account or key. It asks npm whether a newer release exists,
@@ -81,16 +102,17 @@ cannot answer says which state it is in and what would change it.
 
 ## At a glance
 
-|           |                                                                                           |
-| --------- | ----------------------------------------------------------------------------------------- |
-| Needs     | Godot 4.7 or 4.8, Node 22 or newer. Runs under Bun 1.4 too.                               |
-| Surface   | 32 tools named `domain_verb`, 4 `godot://` resources and 3 prompts                        |
-| Reaches   | The editor that is open, a game it is playing, and the project on disk                    |
-| Harnesses | 35, written inside the project wherever the harness has a project config                  |
-| Skill     | Written to `.agents/skills`, with a copy for Claude Code, Kiro and Cline                  |
-| Install   | npm, or a Sigstore-signed archive with an SBOM, SLSA Build Level 3                        |
-| Proven    | Every tool driven in CI against Godot 4.8 on Windows, Linux and macOS, and 4.7 on Windows |
-| Status    | 1.x: every release is a patch. [What a bump means](.github/CONTRIBUTING.md#versions)      |
+|           |                                                                                                        |
+| --------- | ------------------------------------------------------------------------------------------------------ |
+| Needs     | Godot 4.7 or 4.8, Node 22 or newer. Runs under Bun 1.4 too.                                            |
+| Surface   | 32 tools named `domain_verb`, 4 `godot://` resources and 3 prompts                                     |
+| Reaches   | The editor that is open, a game it is playing, and the project on disk                                 |
+| Harnesses | 35, written inside the project wherever the harness has a project config                               |
+| Skill     | Written to `.agents/skills`, with a copy for Claude Code, Kiro and Cline                               |
+| Install   | npm, or a Sigstore-signed archive with an SBOM, SLSA Build Level 3                                     |
+| Proven    | Every tool driven in CI against Godot 4.8 on Windows, Linux and macOS, and 4.7 on Windows              |
+| Status    | One maintainer, since September 2026. [Every 1.x release is a patch](.github/CONTRIBUTING.md#versions) |
+| Help      | [Discussions](https://github.com/Aureliolo/gdharness/discussions), or open an issue                    |
 
 Godot before 4.7 is not tested, and neither is a release newer than 4.8.
 

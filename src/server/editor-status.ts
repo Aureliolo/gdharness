@@ -1,9 +1,10 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import type { ToolResponse } from '../answer-json.js';
+import { anEditorIsStillComing } from '../bridge-status.js';
 import { howTheEditorEnded } from '../editor-end.js';
 import { editorAddonMissing, restartUnderway } from '../editor-open.js';
 import { errorMessage } from '../errors.js';
-import { anEditorIsStillComing, type GodotBridge } from '../godot-bridge.js';
+import type { GodotBridge } from '../godot-bridge.js';
 import { GodotLocator } from '../godot-path.js';
 import type { GodotProcess } from '../godot-process.js';
 import { IDLE_CLOSE_SETTING, idleClosed, idleStopNotice } from '../idle-close.js';

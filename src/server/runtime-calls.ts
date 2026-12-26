@@ -2,7 +2,7 @@ import { existsSync, statSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import type { ToolResponse } from '../answer-json.js';
 import { MAIN_SCENE, readBootNoteAsync, waitSizedTo } from '../boot-note.js';
-import type { StoppedAt } from '../dap_client.js';
+import type { StoppedAt } from '../dap-client.js';
 import { exitCodeText } from '../engine-run.js';
 import type { EndedThrough, GodotProcess } from '../godot-process.js';
 import { askTheKeepersDebugger } from '../keeper-channel.js';

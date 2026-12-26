@@ -1,5 +1,5 @@
 import { syncSharedGdscript } from '../scripts/sync-shared-gd.js';
-import { retireHelper } from '../src/desktop.js';
+import { retireHelper } from '../src/desktop-process.js';
 import {
   beginWindow,
   describeOpenHandles,

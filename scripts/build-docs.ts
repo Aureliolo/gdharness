@@ -213,11 +213,19 @@ const PARTS = [
   },
 ];
 
+const PASTE = [
+  'Install gdharness in this Godot project by following',
+  'https://aureliolo.github.io/gdharness/agent.md. Set it up for the agent you are.',
+  'Then tell me what is left for me to do.',
+];
+
+const NEEDS = 'You need Godot 4.7 or 4.8, and Node 22 or newer. The script tools read GDScript, not C#.';
+
+const THEN =
+  'Then restart your agent in the project folder and approve gdharness if it asks, open the project in Godot, and ask: "Run the game and tell me what is on the screen." If setup cannot find Godot, set GODOT_PATH to the full path of the program and run it again.';
+
 function renderHome(): string {
-  const paste = [
-    'Install gdharness here by following https://aureliolo.github.io/gdharness/agent.md,',
-    'then tell me what it asked you to recommend back to me.',
-  ].join('\n');
+  const paste = PASTE.join('\n');
 
   const cards = PARTS.map((part) =>
     [
@@ -240,10 +248,11 @@ function renderHome(): string {
     '<section class="install">',
     '<h2 class="step">Hand it to your agent</h2>',
     `<figure class="code"><figcaption>paste this</figcaption><pre><code>${codeText(paste)}</code></pre></figure>`,
-    '<p class="note">It reads the guide, installs the addons, writes the config for the harness it is running in, and reports the two things it cannot do for itself.</p>',
+    '<p class="note">It reads the guide, installs the addons, writes the config for the harness it is running in, and reports what is left for you.</p>',
     '<h2 class="step">Or do it yourself</h2>',
+    `<p class="note">${escaped(NEEDS)}</p>`,
     renderPicker(),
-    '<p class="note">With no harness named it asks about each one it finds, here or on this machine, and writes nothing outside the project directory without a flag or a typed yes. <a href="architecture.html">How it works</a> has every harness it knows.</p>',
+    `<p class="note">${escaped(THEN)} <a href="architecture.html">How it works</a> has every harness it knows.</p>`,
     '</section>',
     '<p class="smallprint">Fork of <a href="https://github.com/HaD0Yun/Doyunha-Gopeak">GoPeak</a> v2.3.9, September 2026, MIT: the original MCP server <a href="https://github.com/Coding-Solo/godot-mcp">godot-mcp</a> by <a href="https://github.com/Coding-Solo">Solomon Elias</a>, GoPeak by <a href="https://github.com/HaD0Yun">HaD0Yun</a>, and completely reworked since to be hardened, condensed and more streamlined. Not affiliated with GoPeak or the Godot Foundation.</p>',
   ].join('\n');
@@ -262,16 +271,15 @@ function renderHomeText(): string {
     '## Install',
     '',
     '```text hand this to an agent',
-    'Install gdharness here by following https://aureliolo.github.io/gdharness/agent.md,',
-    'then tell me what it asked you to recommend back to me.',
+    ...PASTE,
     '```',
     '',
     'Or run it yourself. It is the same command every time; what changes is the file it writes.',
+    NEEDS,
     '',
     '{{picker}}',
     '',
-    'With no harness named it asks about each one it finds, here or on this machine, and writes',
-    'nothing outside the project directory without a flag or a typed yes.',
+    THEN,
     '',
     '## Three parts',
     '',
@@ -563,8 +571,8 @@ function renderLlmsTxt(): string {
     'Pick it when the agent has to check its own work on Godot 4.7 or 4.8. The comparison below says when',
     'another server fits better.',
     '',
-    `Version ${SERVER_VERSION}. Every release is signed and carries a build attestation, and the`,
-    'install guide below refuses to go on without checking it.',
+    `Version ${SERVER_VERSION}. Setup is one command. Every release is signed and carries a build`,
+    'attestation. Checking it is optional, and the install guide below says how.',
     '',
     '## Start here',
     '',

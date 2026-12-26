@@ -2,25 +2,17 @@ import { closeSync, fstatSync, openSync, readSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { callSignal } from '../call-signal.js';
-import {
-  type DesktopStart,
-  ensureHelperCompiled,
-  type HelperFiles,
-  HelperRefused,
-  HIDDEN_DESKTOP,
-  helperExit,
-  helperFailure,
-  helperPid,
-  spawnOnDesktop,
-} from '../desktop.js';
+import { type DesktopStart, ensureHelperCompiled, HIDDEN_DESKTOP, spawnOnDesktop } from '../desktop.js';
+import { HelperRefused } from '../desktop-process.js';
 import { onTheSlot, slotForCall, slotForStart } from '../engine-slots.js';
 import { GameLog } from '../game-log.js';
 import type { GodotProcess, SpawnedGame } from '../godot-process.js';
+import { type HelperFiles, helperExit, helperFailure, helperPid } from '../helper-files.js';
 import { launchOutsideTheTree } from '../outside.js';
 import { type SeededFiles, seedPipelineCache } from '../pipeline-cache.js';
+import { PROFILE_FROM_START } from '../profile-capture.js';
 import { openTranscript, profilePath, readRunRecord, sweepTranscripts } from '../run-record.js';
 import { discard, scratchDirectory } from '../scratch.js';
-import { PROFILE_FROM_START } from '../script-profile.js';
 import type { GodotServer } from '../server.js';
 import { type SpawnOptions, spawnHidden, unstartedChild } from '../spawn.js';
 import { holdChildExit } from '../whole-exit.js';

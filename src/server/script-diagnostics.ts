@@ -21,7 +21,7 @@ import {
 } from '../class-cache.js';
 import { readClassNote, updateClassNote } from '../class-note.js';
 import { engineExtras } from '../headless.js';
-import { notAScript } from '../lsp_client.js';
+import { notAScript } from '../lsp-tools.js';
 import { withNearestFiles } from '../nearest.js';
 import { resolveWithinProject } from '../paths.js';
 import { folderFiles, projectFiles, steppedOverIn } from '../project-scan.js';

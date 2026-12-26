@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { alive } from '../alive.js';
 import type { ToolResponse } from '../answer-json.js';
 import { announceBridge, serverServing } from '../bridge-announce.js';
-import type { StoppedAt } from '../dap_client.js';
+import type { StoppedAt } from '../dap-client.js';
 import {
   type EditorOpened,
   type EditorStart,

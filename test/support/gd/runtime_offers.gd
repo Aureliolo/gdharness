@@ -1,8 +1,8 @@
 extends SceneTree
 
 const GdhInputCommands = preload("res://addons/gdharness_runtime/runtime_input.gd")
+const GdhMembers = preload("res://addons/gdharness_runtime/runtime_members.gd")
 const GdhPad = preload("res://addons/gdharness_runtime/runtime_pad.gd")
-const GdhPaths = preload("res://addons/gdharness_runtime/runtime_paths.gd")
 const GdhTyping = preload("res://addons/gdharness_runtime/runtime_typing.gd")
 const GdhValues = preload("res://addons/gdharness_runtime/runtime_values.gd")
 const Checked = preload("checked.gd")
@@ -242,7 +242,7 @@ func _check_pad_focus(host: Node) -> void:
 
 func _check_methods_offered(scripted: GdhInputCommands) -> void:
 	var plain: Node = Node.new()
-	var near: String = GdhPaths.with_methods_offered(
+	var near: String = GdhMembers.with_methods_offered(
 		"I has no method inject_kye", scripted, "inject_kye"
 	)
 	if (
@@ -250,19 +250,19 @@ func _check_methods_offered(scripted: GdhInputCommands) -> void:
 		or not near.contains("inject_key")
 	):
 		_fail("a misspelt method names the nearest the object has: %s" % near)
-	var far: String = GdhPaths.with_methods_offered("I has no method nobody", scripted, "nobody")
+	var far: String = GdhMembers.with_methods_offered("I has no method nobody", scripted, "nobody")
 	if (
 		not far.begins_with("I has no method nobody. Its script declares ")
 		or not far.contains("inject_mouse_drag, ")
 		or far.contains("get_class")
 	):
 		_fail("with nothing near, the script's own methods and no engine one: %s" % far)
-	var engine_near: String = GdhPaths.with_methods_offered(
+	var engine_near: String = GdhMembers.with_methods_offered(
 		"N has no method get_parnt", plain, "get_parnt"
 	)
 	if not engine_near.contains(". The nearest it has") or not engine_near.contains("get_parent"):
 		_fail("an engine method near the name is offered too: %s" % engine_near)
-	var bare: String = GdhPaths.with_methods_offered("N has no method nobody", plain, "nobody")
+	var bare: String = GdhMembers.with_methods_offered("N has no method nobody", plain, "nobody")
 	if bare != "N has no method nobody":
 		_fail("an object with no script and nothing near is refused as it was: %s" % bare)
 	var accessed: GDScript = GDScript.new()
@@ -273,7 +273,11 @@ func _check_methods_offered(scripted: GdhInputCommands) -> void:
 	var _reloaded: Error = accessed.reload()
 	var holder: Node = Node.new()
 	holder.set_script(accessed)
-	var setters: String = GdhPaths.with_methods_offered("S has no method nobody", holder, "nobody")
+	var setters: String = GdhMembers.with_methods_offered(
+		"S has no method nobody",
+		holder,
+		"nobody",
+	)
 	if setters != "S has no method nobody. Its script declares own":
 		_fail("a setter the engine names is not offered: %s" % setters)
 	holder.free()

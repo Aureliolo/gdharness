@@ -1,7 +1,8 @@
 import { join, posix } from 'node:path';
-import { regionsOf } from './gdscript-source.js';
+import { regionsOf } from './gdscript-regions.js';
 import { bytesOf } from './listed-reads.js';
 import { projectFiles } from './project-scan.js';
+import type { ProjectScripts } from './project-scripts.js';
 import { parseProjectGodot } from './resources.js';
 import { autoloadPaths } from './setup.js';
 import {
@@ -13,7 +14,6 @@ import {
   joinedString,
   uncommented,
 } from './suite-gd-text.js';
-import type { ProjectScripts } from './suite-plan.js';
 
 const CLASS_CONSTANT = /^([A-Za-z_]\w*)\.([A-Za-z_]\w*)$/;
 

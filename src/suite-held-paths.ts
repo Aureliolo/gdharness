@@ -1,3 +1,4 @@
+import type { ProjectScripts } from './project-scripts.js';
 import {
   addedTo,
   argumentsAt,
@@ -12,7 +13,6 @@ import {
   STRING_ARGUMENT,
   setAgain,
 } from './suite-gd-text.js';
-import type { ProjectScripts } from './suite-plan.js';
 import type { ScriptNames } from './suite-script-names.js';
 
 const JOINED_ARGUMENT =

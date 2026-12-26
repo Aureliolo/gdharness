@@ -5,7 +5,7 @@ import { createConnection, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
-import type { DebugAnswer } from '../../src/game-debugger.js';
+import type { DebugAnswer } from '../../src/debug-requests.js';
 import { GameDebugger } from '../../src/game-debugger.js';
 import { DebuggerStream, framedCommand } from '../../src/godot-variant.js';
 import {

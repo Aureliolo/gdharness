@@ -2,24 +2,21 @@ import { readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { ToolResponse } from '../answer-json.js';
 import { scriptsInside } from '../class-cache.js';
-import { isIdentifier } from '../gdscript-source.js';
+import { isIdentifier } from '../gdscript-names.js';
 import type { GodotProcess } from '../godot-process.js';
 import { isGodotProject, resolveWithinProject } from '../paths.js';
-import { profileMarkPath } from '../run-record.js';
+import { callersOf } from '../profile-callers.js';
+import { profileFrameFunctions } from '../profile-capture.js';
 import {
-  callersOf,
-  isEngineMethod,
   type ProfileMark,
-  type ProfileTotals,
-  profiledFunctions,
-  profileFrameFunctions,
   readProfileFile,
   readProfileMark,
-  type SourceOf,
-  totalsSince,
-  UNNAMED_PREFIX,
   writeProfileMarkAsync,
-} from '../script-profile.js';
+} from '../profile-files.js';
+import { profiledFunctions, type SourceOf } from '../profile-rows.js';
+import { isEngineMethod, UNNAMED_PREFIX } from '../profile-signatures.js';
+import { type ProfileTotals, totalsSince } from '../profile-totals.js';
+import { profileMarkPath } from '../run-record.js';
 import type { GodotServer } from '../server.js';
 import { inspectProject } from '../setup.js';
 import {

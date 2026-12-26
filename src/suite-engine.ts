@@ -16,16 +16,18 @@ import { SHARES_IN, type ShareEnded, type ShareNext, shareText } from './engine-
 import { parseJUnit, type TestReport } from './junit.js';
 import { hiddenWindowFlags } from './launch.js';
 import { readLog } from './log-read.js';
+import { capsFrames, viewportOf } from './project-settings.js';
 import { funcOf, type RunPrinted, rowOf } from './run-printed.js';
 import { readRun } from './run-read.js';
 import { shippedListedRunner } from './setup.js';
 import { doneWith, type FirstCheck, type HandedSlot } from './suite-compile.js';
+import type { EnginePlan } from './suite-engine-plans.js';
 import { finishedPassing, halfwayOf, PART_MARK, ranOf, withFinishedSuites } from './suite-halfway.js';
 import { type EngineAssignment, judgeEngineGivingBack } from './suite-judge.js';
 import { type EngineRan, type KeptShare, type Launch, slotOf, uptimeMs } from './suite-launch.js';
-import { capsFrames, type EnginePlan, type SuiteTimes, viewportOf } from './suite-plan.js';
 import { reachedBySuite } from './suite-reached.js';
 import type { ShareReuse } from './suite-shares.js';
+import type { SuiteTimes } from './suite-times.js';
 
 const SILENCE_TIMES_TAKEN = 4;
 

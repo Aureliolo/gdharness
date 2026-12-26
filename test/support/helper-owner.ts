@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { ensureHelperCompiled, helperPid, spawnOnDesktop } from '../../src/desktop.js';
+import { ensureHelperCompiled, spawnOnDesktop } from '../../src/desktop.js';
+import { helperPid } from '../../src/helper-files.js';
 
 const [root] = process.argv.slice(2);
 if (root === undefined) {

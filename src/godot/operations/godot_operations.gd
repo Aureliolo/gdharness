@@ -9,7 +9,8 @@ const GdhDependencies = preload("dependencies.gd")
 const GdhExportPresets = preload("export_presets.gd")
 const GdhFileReads = preload("file_reads.gd")
 const GdhGdscriptAnalysis = preload("gdscript_analysis.gd")
-const GdhGdscriptAuthoring = preload("gdscript_authoring.gd")
+const GdhGdscriptCreation = preload("gdscript_creation.gd")
+const GdhGdscriptModification = preload("gdscript_modification.gd")
 const GdhImportPipeline = preload("import_pipeline.gd")
 const GdhProjectValidation = preload("project_validation.gd")
 const GdhInputActions = preload("input_actions.gd")
@@ -244,9 +245,9 @@ func _run(operation: String, params: Dictionary) -> Dictionary:
 			payload = GdhProjectConfig.new(_log).set_main_scene(params)
 
 		"create_script":
-			payload = GdhGdscriptAuthoring.new(_log).create_gdscript(params)
+			payload = GdhGdscriptCreation.new(_log).create_gdscript(params)
 		"modify_script":
-			payload = GdhGdscriptAuthoring.new(_log).modify_gdscript(params)
+			payload = GdhGdscriptModification.new(_log).modify_gdscript(params)
 		"get_script_info":
 			payload = GdhGdscriptAnalysis.new(_log).get_gdscript_info(params)
 		"names_taken":

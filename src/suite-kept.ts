@@ -1,7 +1,7 @@
+import type { DeclaredSuite } from './project-scripts.js';
 import { isRecord, isStringList } from './records.js';
 import { EVERY_FILE } from './suite-input-names.js';
 import type { PassedSuite } from './suite-inputs.js';
-import type { DeclaredSuite } from './suite-plan.js';
 import type { HandedSuite } from './suite-rows.js';
 
 interface KeptRows {

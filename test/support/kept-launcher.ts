@@ -1,4 +1,5 @@
-import { ensureHelperCompiled, helperPid, spawnOnDesktop } from '../../src/desktop.js';
+import { ensureHelperCompiled, spawnOnDesktop } from '../../src/desktop.js';
+import { helperPid } from '../../src/helper-files.js';
 
 const [scratch, program, argumentList, after] = process.argv.slice(2);
 if (scratch === undefined || program === undefined || argumentList === undefined) {

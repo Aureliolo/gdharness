@@ -91,6 +91,15 @@ export function versionStartOf(error: unknown): VersionStart {
   return exception || printed === '' ? { kind: 'crashed', said } : { kind: 'refused', said };
 }
 
+function godotPathExample(platform: NodeJS.Platform): string {
+  if (platform === 'win32') {
+    return 'in PowerShell: $env:GODOT_PATH = "C:\\Tools\\Godot_v4.8-stable_win64.exe"';
+  }
+  return platform === 'darwin'
+    ? 'for example: export GODOT_PATH="/Applications/Godot.app/Contents/MacOS/Godot"'
+    : 'for example: export GODOT_PATH="$HOME/Godot/Godot_v4.8-stable_linux.x86_64"';
+}
+
 export class GodotLocator {
   private readonly kept = new Map<string, Asked['answer']>();
   private readonly asking = new Map<string, Promise<Asked>>();
@@ -284,7 +293,7 @@ export class GodotLocator {
       return {
         message: 'No Godot executable found.',
         advice: [
-          'Set GODOT_PATH to a Godot 4.7 or newer executable',
+          `Set GODOT_PATH to a Godot 4.7 or newer executable, ${godotPathExample(process.platform)}`,
           'Or install Godot where it is usually found, such as /usr/bin/godot or C:\\Program Files\\Godot',
         ],
       };

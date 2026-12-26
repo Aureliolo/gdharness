@@ -17,13 +17,9 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { alive, exitOf } from '../../src/alive.js';
 import { announcementPath, BRIDGE_ANNOUNCE_PROTOCOL } from '../../src/bridge-announce.js';
-import {
-  anEditorIsStillComing,
-  CONNECT_WINDOW_MS,
-  closeReason,
-  createBridge,
-  mayYetConnect,
-} from '../../src/godot-bridge.js';
+import { closeReason } from '../../src/bridge-messages.js';
+import { anEditorIsStillComing, CONNECT_WINDOW_MS, mayYetConnect } from '../../src/bridge-status.js';
+import { createBridge } from '../../src/godot-bridge.js';
 import type { ProcessTree } from '../../src/process-children.js';
 import { editorsOfProjectIn } from '../../src/process-children.js';
 import { noteRestartBegun, restartNotePath, restartOwed } from '../../src/restart-note.js';

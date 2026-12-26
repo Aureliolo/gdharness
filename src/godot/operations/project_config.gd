@@ -2,7 +2,7 @@ extends RefCounted
 
 const GdhDeclared = preload("declared_values.gd")
 const GdhFileWalk = preload("file_walk.gd")
-const GdhGdscriptAuthoring = preload("gdscript_authoring.gd")
+const GdhGdscriptCreation = preload("gdscript_creation.gd")
 const GdhRead = preload("reading.gd")
 const GdhLog = preload("logger.gd")
 const GdhProjectFile = preload("project_file.gd")
@@ -623,7 +623,7 @@ static func _not_an_autoload(path: String) -> String:
 
 static func _autoload_name_refusal(name: String) -> String:
 	var reason: String = ""
-	var declaring: String = str(GdhGdscriptAuthoring.declared_classes().get(name, ""))
+	var declaring: String = str(GdhGdscriptCreation.declared_classes().get(name, ""))
 	if not name.is_valid_unicode_identifier():
 		reason = "it is not an identifier, which a script could name"
 	elif name in GDSCRIPT_KEYWORDS:

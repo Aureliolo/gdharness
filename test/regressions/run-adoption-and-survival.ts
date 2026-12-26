@@ -17,6 +17,7 @@ import { alive } from '../../src/alive.js';
 import { SLOT_COUNT_VARIABLE } from '../../src/engine-slots.js';
 import { startTimesOf } from '../../src/process-children.js';
 import { askProcessTable } from '../../src/process-table.js';
+import { writeProfileFile } from '../../src/profile-files.js';
 import {
   clearRunRecord,
   couldStillBeTheRecordedRun,
@@ -31,7 +32,6 @@ import {
   writeRunRecord,
 } from '../../src/run-record.js';
 import { RUNTIME_PROTOCOL } from '../../src/runtime-client.js';
-import { writeProfileFile } from '../../src/script-profile.js';
 import { transcriptNote } from '../../src/server/run-output.js';
 import { SERVER_VERSION } from '../../src/server-version.js';
 import { shippedRuntimeDigest } from '../../src/setup.js';

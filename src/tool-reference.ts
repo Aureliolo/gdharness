@@ -1,18 +1,16 @@
 import { ENGINE_PASSES, HEADLESS_OPERATIONS, HEADLESS_TOOLS } from './headless-operations.js';
 import { isRecord } from './records.js';
 import {
-  ALSO_SAVED,
   argumentsOf,
-  CLASSES_REBUILT,
   effectsOf,
   listed,
   projectPathSentence,
   requiredSetsSaid,
   TOOL_SPECS,
-  type ToolSpec,
   theGamePicked,
-  WITHOUT_AN_EDITOR,
 } from './tool-definitions.js';
+import { ALSO_SAVED } from './tools/scene.js';
+import { CLASSES_REBUILT, type ToolSpec, WITHOUT_AN_EDITOR } from './tools/shared.js';
 
 export function namedType(declared: unknown): string {
   if (typeof declared === 'string') {

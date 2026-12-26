@@ -12,19 +12,16 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { alive } from '../../src/alive.js';
-import type { DesktopStart } from '../../src/desktop.js';
 import {
+  type DesktopStart,
   ensureHelperCompiled,
   HIDDEN_DESKTOP,
   helperAssembly,
-  helperExit,
-  helperFailure,
-  helperStep,
-  retireHelper,
   spawnOnDesktop,
 } from '../../src/desktop.js';
-import { HelpedChild, helperFor, ServedHelper } from '../../src/desktop-process.js';
-import { untilStoppedEngineGone } from '../../src/server/test-run.js';
+import { HelpedChild, helperFor, retireHelper, ServedHelper } from '../../src/desktop-process.js';
+import { helperExit, helperFailure, helperStep } from '../../src/helper-files.js';
+import { untilStoppedEngineGone } from '../../src/server/test-engine.js';
 import type { SpawnOptions } from '../../src/spawn.js';
 import {
   exitedWithin,

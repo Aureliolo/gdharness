@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { halfAsLongAgain } from '../boot-note.js';
-import type { StoppedAt } from '../dap_client.js';
-import { desktopBoxEnding, isBoxVerdict } from '../desktop.js';
+import type { StoppedAt } from '../dap-client.js';
+import { desktopBoxEnding, isBoxVerdict } from '../desktop-box.js';
 import { editorHelperEntries } from '../editor-log.js';
 import type { EndedThrough, GodotProcess } from '../godot-process.js';
 import { announcedSince, CONSOLE_BOUNDARY, type RuntimeEndpoint } from '../runtime-client.js';

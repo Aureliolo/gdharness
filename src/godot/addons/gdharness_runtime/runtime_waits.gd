@@ -8,6 +8,7 @@ const GdhQueries = preload("runtime_queries.gd")
 const GdhRead = preload("reading.gd")
 const GdhSays = preload("runtime_says.gd")
 const GdhShapes = preload("value_shapes.gd")
+const GdhSteps = preload("runtime_path_steps.gd")
 const GdhValues = preload("runtime_values.gd")
 const CEILING_MSEC: int = 120000
 const MOST_FRAMES: int = 600
@@ -747,7 +748,7 @@ static func _look(node: Node, node_path: String, property: String) -> Dictionary
 
 
 static func _declared_slot(holder: Variant, named: String) -> Dictionary:
-	if not GdhPaths.method_of(named).is_empty():
+	if not GdhSteps.method_of(named).is_empty():
 		return { "type": TYPE_NIL, "class": "", "script": null, "declared": {} }
 	return GdhValues.slot_declared(holder, named)
 

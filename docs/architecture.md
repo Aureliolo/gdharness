@@ -14,11 +14,12 @@ your-project/
 |-- project.godot              two plugin entries and one autoload
 |-- .mcp.json                  Claude Code, Copilot CLI, Qoder, Command Code
 |-- .cursor/mcp.json           Cursor, and one file per other harness
+|-- .codex/config.toml         Codex, once you trust the project
 |-- .agents/skills/gdharness/  the skill, read by all but three harnesses
 `-- .claude/skills/gdharness/  a copy for each of the three that do not
 
 ~/                             touched only when you say so
-`-- .codex/config.toml         Codex, and the others with no project config
+`-- .codeium/windsurf/         Windsurf, and the others with no project config
 ```
 
 Every config gets the same entry. It runs `gdharness@{{version}}` through the runner that installed
@@ -158,7 +159,12 @@ gdharness
 |       |-- suite-compile.ts     compiling every script together
 |       |-- suite-passes.ts      what passed, kept for --changed-only
 |       |-- suite-report.ts      what a run prints and writes as its result
-|       |-- suite-plan.ts        which suites, their cost, which engine runs what
+|       |-- suite-times.ts       what suites and engine starts took
+|       |-- suite-units.ts       a run cut into units, with their cost
+|       |-- suite-engine-plans.ts which engine runs what
+|       |-- suite-share-queue.ts the units left, cut into shares
+|       |-- project-scripts.ts   the project's scripts read for their suites
+|       |-- project-settings.ts  project.godot settings a run reads
 |       |-- run-read.ts          an engine's output read line by line
 |       |-- run-printed.ts       what was read: suites, cases and errors
 |       |-- suite-judge.ts       an engine's run judged case by case
@@ -182,12 +188,19 @@ gdharness
 |
 `-- server.ts             the MCP server: one call in, one answer out
     |-- server/*.ts       one module per job, layered (see top of server.ts)
-    |-- tool-definitions  every tool, op and argument, in one table
+    |-- tool-definitions  every tool in the order clients are told them
+    |-- tools/*.ts        every tool, op and argument, one module per family
     |-- tool-args.ts      reading arguments of each type
     |
     |-- godot-bridge.ts   websocket, 6505, the editor addon connects in
+    |   |-- bridge-listener.ts  opening and closing the port
+    |   |-- bridge-messages.ts  what each side sends
+    |   |-- bridge-status.ts    what is known of the editor
+    |   |-- bridge-errors.ts    how a call can fail
+    |   `-- editor-busy.ts      waiting for a busy editor
     |-- lsp_client.ts     tcp, 6005, diagnostics and symbols
-    |-- dap_client.ts     tcp, 6006, breakpoints, stepping, the console
+    |-- lsp-tools.ts      the lsp_* calls, with lsp-answers.ts and lsp-errors.ts
+    |-- dap-client.ts     tcp, 6006, breakpoints, stepping, the console
     |-- runtime-client.ts tcp, the running game, on a port it announces
     `-- headless.ts       one short engine per call, nothing open needed
 
@@ -203,9 +216,9 @@ The CLI half never loads the MCP SDK. The server half never reads the harness ta
 the engine locator and the project parsers. So `setup` starts in well under a second on a machine
 that has never run the server.
 
-Every tool is declared in one table and dispatched from it. So every tool the server answers is one
-the documentation lists and a fixture drives. The reference on this site is rendered from the same
-table.
+Every tool is declared once, the families make one table, and the server dispatches from it. So
+every tool the server answers is one the documentation lists and a fixture drives. The reference on
+this site is rendered from the same table.
 
 ### Test runs
 
@@ -577,8 +590,9 @@ printed last. An editor somebody opened by hand has no log and is refused saying
 ### Renaming a class
 
 `script_edit rename` reads the project's files itself, through its own GDScript tokenizer in
-`src/gdscript-source.ts`. For every occurrence of a name, the tokenizer tells code from a string, a
-comment, a `##` doc comment or a node path.
+`src/gdscript-regions.ts`. For every occurrence of a name, the tokenizer tells code from a string, a
+comment, a `##` doc comment or a node path. The other `src/gdscript-*.ts` modules read
+declarations, occurrences, call sites and functions on top of it.
 
 A class is renamed from that alone. A bare identifier in code can name only a global class. The
 exceptions are a script that declares something of its own by that name and a word that follows a
@@ -1077,7 +1091,9 @@ written later does not reach a played game.
 
 The editor's debugger cannot hold a spawned run, so the run's keeper is its debugger. The game starts
 with `--remote-debug` pointed at the keeper, which speaks the engine's own debugger protocol
-(`src/game-debugger.ts`). `debug_*` asks the keeper over its pipe. The keeper hosts it, not the
+(`src/game-debugger.ts`, over `src/debugger-link.ts` for the connection, and
+`src/debug-stepping.ts`, `src/debug-evaluation.ts` and `src/debug-snapshot.ts` for what it
+asks). `debug_*` asks the keeper over its pipe. The keeper hosts it, not the
 server, because the game dials once, as it starts. The keeper is the one process that lives as long
 as the game.
 
@@ -1093,9 +1109,10 @@ as an autoload's does. Either way it is stepped on to the next line of the game'
 pausing a game means to read gdharness's code. Errors do not stop such a game
 (`--ignore-error-breaks`).
 
-A profiled run's profiler reads the same connection. A mark (`editor_run profile` with `mark`) is the
-profile's totals at that moment. It is written beside the run's note, not held in the server. So a
-server that replaces this one counts `since: "mark"` from the same place.
+A profiled run's profiler reads the same connection (`profile-capture.ts`). A mark (`editor_run
+profile` with `mark`) is the profile's totals at that moment. It is written beside the run's note,
+not held in the server. So a server that replaces this one counts `since: "mark"` from the same
+place.
 
 ## Reading a running game
 
@@ -1478,10 +1495,13 @@ cases with the largest reports are named with their first message only.
 
 ### Values arriving to be written
 
-A value arriving to be written goes through `property_values.gd`. The editor addon carries a copy,
-as it does of `file_reads.gd`. It reads the serialiser's tags, so every shape a read answers with is
-a shape a write accepts. It adds what only a property knows, the type wanted. So a dictionary shaped
-like a vector, or a bare pair of numbers, is read as one.
+A value arriving to be written goes through `property_values.gd`, which writes it and reads it back.
+It extends `property_fitting.gd`, which fits a value to the property's declared type and refuses one
+that cannot be. That extends `value_parsing.gd`, which builds a value from the JSON given. The
+editor addon carries a copy of each, as it does of `file_reads.gd`. The parsing reads the
+serialiser's tags, so every shape a read answers with is a shape a write accepts. It adds what only
+a property knows, the type wanted. So a dictionary shaped like a vector, or a bare pair of numbers,
+is read as one.
 
 `scene_node set`, `resource_edit` and `scene_animation` all go through it.
 

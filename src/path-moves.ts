@@ -1,5 +1,5 @@
 import type { Script } from './class-graph.js';
-import { Lines } from './gdscript-source.js';
+import { Lines } from './gdscript-regions.js';
 import { diskPlace, type Literal, literalsOf, type Reading, readingOf, type Span } from './path-literals.js';
 import type { ProjectText } from './project-scan.js';
 import type { Edit, Mention, MentionKind, Plan } from './rename-plan.js';
