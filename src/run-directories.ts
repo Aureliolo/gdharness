@@ -12,6 +12,8 @@ export const KEPT_RUN_DIRECTORIES = 5;
 
 export const SLOW_RUN_MARK = 'slow-run';
 
+const REQUEST_FILE = 'spec';
+
 export function sweepRunDirectories(runs: string, kept = KEPT_RUN_DIRECTORIES): string[] {
   if (!existsSync(runs)) {
     return [];
@@ -43,11 +45,27 @@ export function sweepRunDirectories(runs: string, kept = KEPT_RUN_DIRECTORIES): 
   }
   ended.sort((a, b) => b.started - a.started);
   for (const slow of [false, true]) {
-    for (const { entry } of ended.filter((one) => one.slow === slow).slice(kept)) {
+    const alike = ended.filter((one) => one.slow === slow);
+    for (const { entry } of alike.slice(kept)) {
       remove(entry);
+    }
+    for (const { entry } of alike.slice(0, kept)) {
+      dropRequests(join(runs, entry));
     }
   }
   return held;
+}
+
+function dropRequests(run: string): void {
+  for (const entry of readdirSync(run, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      try {
+        rmSync(join(run, entry.name, REQUEST_FILE), { force: true });
+      } catch {
+        // Still held: the next sweep gets it
+      }
+    }
+  }
 }
 
 export function heldRunSaid(directory: string): string {

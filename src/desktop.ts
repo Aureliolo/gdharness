@@ -70,7 +70,6 @@ export function throughHelper(
     readonly separateErrors?: boolean;
     readonly lane?: { readonly file: string; readonly number: number };
     readonly streams?: readonly [string, string, string];
-    readonly environment?: string;
   },
   command: string,
   args: readonly string[],
@@ -93,7 +92,6 @@ export function throughHelper(
     how.lane?.file ?? '',
     how.lane === undefined ? '' : String(how.lane.number),
     ...(how.streams ?? ['', '', '']),
-    how.environment ?? '',
   ];
   writeFileSync(
     files.spec,
@@ -161,14 +159,8 @@ export function spawnOnDesktop(
     ...(options.env ?? process.env),
     ...(how.desktop === undefined ? {} : { [DESKTOP_VARIABLE]: how.desktop }),
   };
-  const wrapper = throughHelper(
-    { ...how, streams: child.streams, environment: environmentBlock(environment) },
-    command,
-    args,
-    files,
-    assembly,
-  );
-  helper.give(child, requestFor(wrapper.args));
+  const wrapper = throughHelper({ ...how, streams: child.streams }, command, args, files, assembly);
+  helper.give(child, requestFor([...wrapper.args, environmentBlock(environment)]));
   return {
     child,
     files,
@@ -191,6 +183,6 @@ function environmentBlock(environment: NodeJS.ProcessEnv): string {
     .join('');
 }
 
-function requestFor(files: readonly string[]): string {
-  return files.map((file) => Buffer.from(file, 'utf8').toString('base64')).join(' ');
+function requestFor(fields: readonly string[]): string {
+  return fields.map((field) => Buffer.from(field, 'utf8').toString('base64')).join(' ');
 }

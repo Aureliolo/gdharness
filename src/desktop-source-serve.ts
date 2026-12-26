@@ -2,13 +2,13 @@ export const SERVE = `  public static int Main(string[] args) {
     if (args.Length > 1 && args[0] == "--serve") {
       return Serve(int.Parse(args[1]));
     }
-    return Serve1(args[0], args[1], args[2]);
+    return Serve1(args[0], args[1], args[2], "");
   }
 
-  static int Serve1(string spec, string error, string step) {
+  static int Serve1(string spec, string error, string step, string environment) {
     try {
       Step(step, "reading its spec");
-      return RunSpec(spec);
+      return RunSpec(spec, environment);
     } catch (Exception e) {
       WriteText(error, e.Message);
       return 1;
@@ -50,14 +50,15 @@ export const SERVE = `  public static int Main(string[] args) {
     StreamReader reader = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
     for (string line = Next(reader); line != null; line = Next(reader)) {
       string[] parts = line.Split(' ');
-      if (parts[0] == "start" && parts.Length == 5) {
+      if (parts[0] == "start" && parts.Length == 6) {
         string id = parts[1];
         string spec = Decoded(parts[2]);
         string error = Decoded(parts[3]);
         string step = Decoded(parts[4]);
+        string environment = Decoded(parts[5]);
         Thread start = new Thread(delegate() {
           requestId = id;
-          int code = Serve1(spec, error, step);
+          int code = Serve1(spec, error, step, environment);
           Reply(Ending(id, unchecked((uint)code)));
         });
         start.IsBackground = true;
