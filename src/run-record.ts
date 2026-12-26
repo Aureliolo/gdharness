@@ -6,7 +6,7 @@ import { isSameDirectory, realAsFarAsItExists } from './paths.js';
 import { type CommandLineRead, readCommandLine, startTimesOf } from './process-children.js';
 import { askProcessTable } from './process-table.js';
 import { isRecord } from './records.js';
-import { STARTED_AFTER_ANNOUNCING_MS } from './runtime-client.js';
+import { STARTED_AFTER_ANNOUNCING_MS } from './runtime-announcements.js';
 import { runtimeDirectories, runtimeDirectory } from './runtime-directories.js';
 import { runHidden } from './spawn.js';
 import { tableListener } from './tcp-listeners.js';

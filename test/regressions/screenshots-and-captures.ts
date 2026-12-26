@@ -16,7 +16,7 @@ import { join } from 'node:path';
 import { inflateSync } from 'node:zlib';
 import { captureDestinationRefusal } from '../../src/server/capture.js';
 import { movieRefusal } from '../../src/server/project-checks.js';
-import { captureDetail } from '../../src/server/runtime-calls.js';
+import { captureDetail } from '../../src/server/runtime-pictures.js';
 import type { ChildProcess } from '../../src/spawn.js';
 import { spawnShown } from '../../src/spawn.js';
 import { asArray, get } from '../support/json.js';

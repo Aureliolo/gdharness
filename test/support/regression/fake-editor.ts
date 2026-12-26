@@ -91,3 +91,17 @@ export async function greetAsAStandInEditor(
 export function saysHello(socket: FakeSocket, projectPath: string): void {
   socket.emit('message', Buffer.from(JSON.stringify(greeting(projectPath))));
 }
+
+export async function untilTheEditorIsGone(server: ServerProcess, editor: WebSocket): Promise<void> {
+  editor.terminate();
+  for (let waited = 0; waited < 10_000; waited += 100) {
+    const status = parseTextContent(
+      await server.request('tools/call', { name: 'editor_status', arguments: {} }),
+    );
+    if (get(status, 'editor', 'connected') === false) {
+      return;
+    }
+    await delay(100);
+  }
+  throw new Error('the server still shows the editor connected');
+}

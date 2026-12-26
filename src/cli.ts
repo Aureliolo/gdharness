@@ -39,7 +39,7 @@ import { nearest } from './nearest.js';
 import { commandProjectRefusal, isSameDirectory } from './paths.js';
 import { editorsOfProjectIn, processTree } from './process-children.js';
 import { Ask, interactive } from './prompt.js';
-import { DEBUG_MODE } from './server-version.js';
+import { DEBUG_MODE, ownLine } from './server-version.js';
 import {
   autoloadIsOurs,
   disablePlugins,
@@ -150,7 +150,7 @@ function said(outcome: HeadlessOutcome, what: string): void {
 }
 
 function useTheShippedLoader(name: string, path: string): string {
-  return `gdharness ships a loader that does the same: take the ${name} entry out of project.godot's [autoload] and delete res://${path}, then run gdharness runtime on, which writes res://${RUNTIME_AUTOLOAD.path} and points ${RUNTIME_AUTOLOAD.name} at it`;
+  return `gdharness ships a loader that does the same: take the ${name} entry out of project.godot's [autoload] and delete res://${path}, then run  ${ownLine('runtime on')}  in a shell, which writes res://${RUNTIME_AUTOLOAD.path} and points ${RUNTIME_AUTOLOAD.name} at it`;
 }
 
 function registrationLine(named: string | null, before: ReturnType<typeof loaderState>): string {
@@ -234,7 +234,7 @@ function unknownOption(flag: string): UsageError {
   );
   const offered = close === undefined ? '' : ` Did you mean --${close}?`;
   return new UsageError(
-    `Unknown option ${flag}.${offered} gdharness help lists each command's flags, and gdharness harnesses lists the harness flags.`,
+    `Unknown option ${flag}.${offered} ${ownLine('help')}  lists each command's flags, and  ${ownLine('harnesses')}  lists the harness flags.`,
   );
 }
 
@@ -342,16 +342,19 @@ function reportConnection(group: Group, launch: Launch, projectPath: string): Co
   return { kind: 'written', from: written.wasLaunchedBy ?? null };
 }
 
-function nextSteps(projectPath: string, withRuntime: boolean, connected: boolean): void {
-  const editor = 'Restart an open editor, or open the project. Then editor_status should answer.';
-  if (connected) {
-    console.log('\nTwo things this cannot do for you:');
-    console.log('  1. Reconnect the MCP server in your harness, so it spawns this version.');
-    console.log(`  2. ${editor}`);
-  } else {
-    console.log('\nOne thing this cannot do for you:');
-    console.log(`  1. ${editor}`);
-  }
+function nextSteps(
+  projectPath: string,
+  withRuntime: boolean,
+  connected: boolean,
+  wasConnected: boolean,
+): void {
+  const editor = 'Restart an open editor, or open the project.';
+  const agent = wasConnected
+    ? 'Reconnect the MCP server in your harness, so it spawns this version.'
+    : 'Restart your agent in this folder.';
+  console.log('\nTwo things this cannot do for you:');
+  console.log(`  1. ${connected ? agent : 'Connect an agent, with a command listed below.'}`);
+  console.log(`  2. ${editor}${connected ? ' Then editor_status should answer.' : ''}`);
   if (withRuntime && loaderState(projectPath) !== 'missing') {
     console.log(
       `\nThe runtime autoload names res://${RUNTIME_AUTOLOAD.path}, which brings up the runtime the runtime_*\ntools talk to in a debug build that has the addon. It does nothing in a clone without addons/,\nand a release export leaves it out. Commit it with project.godot.`,
@@ -406,13 +409,12 @@ async function connectHarnesses(godot: HeadlessEngine, projectPath: string): Pro
       console.log(`skill: ${written.replaced ? 'replaced' : 'written'} ${written.path}`);
     }
   }
-  return (
-    chosen.harnesses.length > 0 ||
-    HARNESSES.some((harness) => {
-      const served = servedProject(harness, projectPath);
-      return served !== null && isSameDirectory(served, projectPath);
-    })
-  );
+  return chosen.harnesses.length > 0 || HARNESSES.some((harness) => servesProject(harness, projectPath));
+}
+
+function servesProject(harness: Harness, projectPath: string): boolean {
+  const served = servedProject(harness, projectPath);
+  return served !== null && isSameDirectory(served, projectPath);
 }
 
 async function setup(): Promise<void> {
@@ -420,11 +422,16 @@ async function setup(): Promise<void> {
   const withRuntime = !args.includes('--no-runtime');
   const godot = await withoutASlot(async () => await installIntoProject(projectPath, withRuntime));
 
+  const wasConnected = HARNESSES.some(
+    (harness) =>
+      servesProject(harness, projectPath) ||
+      (harness.scope === 'project' && registered(harness, projectPath)),
+  );
   const connected = args.includes('--no-connect') || (await connectHarnesses(godot, projectPath));
 
   doctorReport(projectPath);
   if (!args.includes('--json')) {
-    nextSteps(projectPath, withRuntime, connected);
+    nextSteps(projectPath, withRuntime, connected, wasConnected);
     if (!connected) {
       console.log(`\n${unconnectedNote(projectPath, getLocalVersion())}`);
     }
@@ -482,11 +489,11 @@ async function disableEnabledPlugins(
 }
 
 async function removeRuntimeParts(
-  godot: HeadlessEngine,
+  godot: HeadlessEngine | null,
   projectPath: string,
   before: ReturnType<typeof inspectProject>,
 ): Promise<void> {
-  if (before.runtimeAutoloadPath !== null) {
+  if (before.runtimeAutoloadPath !== null && godot !== null) {
     const hadLoader = loaderState(projectPath) !== 'missing';
     said(await setRuntime(godot, projectPath, false), 'removing the runtime autoload');
     console.log(
@@ -505,7 +512,12 @@ async function removeRuntimeParts(
 
 async function uninstall(): Promise<void> {
   const projectPath = projectArgument(1);
-  const godot = await engine(projectPath);
+  const before = inspectProject(projectPath);
+  const holds =
+    before.addons.some((addon) => addon.installed) ||
+    before.runtimeAutoloadPath !== null ||
+    EDITOR_PLUGINS.some((name) => before.pluginsEnabled.includes(name));
+  const godot = holds ? await engine(projectPath) : null;
 
   const named = namedHarnesses();
   const from = named.length > 0 ? named : HARNESSES;
@@ -518,16 +530,15 @@ async function uninstall(): Promise<void> {
     console.log(`skill: removed ${directory}`);
   }
 
-  const before = inspectProject(projectPath);
-
-  const enabled = await disableEnabledPlugins(godot, projectPath, before.pluginsEnabled);
+  const enabled =
+    godot === null ? [] : await disableEnabledPlugins(godot, projectPath, before.pluginsEnabled);
   await removeRuntimeParts(godot, projectPath, before);
 
   const addons = removeAddons(projectPath);
   for (const path of addons) {
     console.log(`removed ${path}`);
   }
-  if (addons.length > 0) {
+  if (addons.length > 0 && godot !== null) {
     await rebuildClassList(godot, projectPath);
   }
 
@@ -603,7 +614,7 @@ function installedAddon(
   if (present === undefined) {
     const where = projectPath === process.cwd() ? '' : ` ${projectPath}`;
     throw new UsageError(
-      `gdharness is not installed in ${projectPath}. Run  gdharness setup${where}  instead.`,
+      `gdharness is not installed in ${projectPath}. Run  ${ownLine(`setup${where}`)}  instead.`,
     );
   }
   return present;
@@ -686,7 +697,7 @@ function nameTrailingWorktrees(projectPath: string, version: string): void {
   );
   for (const worktree of trailing) {
     console.log(
-      `  ${worktree.path}: ${worktree.version ?? 'an unmarked copy'}. Run  gdharness upgrade ${worktree.path}`,
+      `  ${worktree.path}: ${worktree.version ?? 'an unmarked copy'}. Run  ${ownLine(`upgrade ${worktree.path}`)}`,
     );
   }
 }
@@ -750,7 +761,7 @@ async function runtime(): Promise<void> {
   const state = args[1];
   if (state !== 'on' && state !== 'off') {
     throw new UsageError(
-      `gdharness runtime takes on or off${state === undefined ? '' : `, not ${state}`}. Example: gdharness runtime on path/to/project`,
+      `gdharness runtime takes on or off${state === undefined ? '' : `, not ${state}`}. Example: ${ownLine('runtime on path/to/project')}`,
     );
   }
   const projectPath = projectArgument(2);
@@ -924,6 +935,7 @@ Usage:
 
 The project defaults to the directory you are in, and has to hold a project.godot either way.
 Godot is found through GODOT_PATH, else in the usual places.
+Where this says gdharness, run  ${ownLine('')}
 Docs: https://aureliolo.github.io/gdharness
 `.trim(),
   );
@@ -1053,7 +1065,7 @@ async function main(): Promise<void> {
       }
       const [close] = nearest(command, [...COMMANDS]);
       const offered = close === undefined ? '' : ` Did you mean ${close}?`;
-      throw new UsageError(`Unknown command: ${command}.${offered} Run gdharness help.`);
+      throw new UsageError(`Unknown command: ${command}.${offered} Run  ${ownLine('help')}.`);
     }
   }
 }

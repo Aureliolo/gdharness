@@ -5,7 +5,7 @@ import { engineExtras, type HeadlessOutcome } from '../headless.js';
 import { EDITOR_ANSWERS, EDITOR_CALLS } from '../headless-operations.js';
 import { resolveWithinProject } from '../paths.js';
 import { linksOut } from '../project-scan.js';
-import { resourcePathOf } from '../rename-symbol.js';
+import { resourcePathOf } from '../resource-paths.js';
 import type { GodotServer } from '../server.js';
 import { type OperationParams, readNonEmptyString, readString } from '../tool-args.js';
 import { inTurnFor } from '../write-turns.js';

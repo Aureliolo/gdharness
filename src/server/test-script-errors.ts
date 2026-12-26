@@ -1,4 +1,4 @@
-import type { ScriptError } from '../junit.js';
+import type { ScriptError } from '../gdunit-console.js';
 import { type ScriptOrigin, type UnconfirmedOrigin, unresolvedClassIn } from '../script-origins.js';
 
 const DEPENDED_FAILED = 'Failed to compile depended scripts';

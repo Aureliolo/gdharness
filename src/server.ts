@@ -51,7 +51,7 @@ import { HeadlessState } from './server/headless-ops.js';
 import { ClassCacheState } from './server/import-scan.js';
 import { AdapterState } from './server/language-servers.js';
 import { ourProject } from './server/run-identity.js';
-import { RuntimeCallState } from './server/runtime-calls.js';
+import { RuntimeCallState } from './server/runtime-ask.js';
 import { heartbeatMs } from './server/test-engine.js';
 import { TestRunState } from './server/test-run.js';
 import { validateArguments } from './server/validation.js';

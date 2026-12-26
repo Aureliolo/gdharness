@@ -16,7 +16,7 @@ import { WebSocket } from 'ws';
 import { SLOT_COUNT_VARIABLE } from '../../src/engine-slots.js';
 import { readCommandLine } from '../../src/process-children.js';
 import { judgeAnnouncedGame, judgeRun, runningAs, runRecordPath } from '../../src/run-record.js';
-import { RUNTIME_PROTOCOL } from '../../src/runtime-client.js';
+import { RUNTIME_PROTOCOL } from '../../src/runtime-announcements.js';
 import {
   endedPreviousRun,
   endedToStartThis,

@@ -19,7 +19,7 @@ import {
   sameEntry,
   sameIdentity,
 } from '../../src/paths.js';
-import { resourcePathOf } from '../../src/rename-symbol.js';
+import { resourcePathOf } from '../../src/resource-paths.js';
 import { get, text } from '../support/json.js';
 import { standInEngine } from '../support/regression/playing-editor.js';
 import { withStdioServer } from '../support/regression/stdio-server.js';

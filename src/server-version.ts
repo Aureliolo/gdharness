@@ -6,6 +6,10 @@ export const DEBUG_MODE: boolean = process.env['GDHARNESS_DEBUG'] === '1';
 
 export const SERVER_VERSION = getLocalVersion();
 
+export function ownLine(rest: string): string {
+  return runLine(currentRunner(), SERVER_VERSION, rest);
+}
+
 export function staleAddon(addonDigest: string, shippedDigest: string): boolean {
   return addonDigest !== shippedDigest;
 }

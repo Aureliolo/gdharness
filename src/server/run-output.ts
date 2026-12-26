@@ -30,6 +30,7 @@ import {
 import { launchedEditorIsUp } from './editor-connection.js';
 import { drainEditorOutput } from './editor-play.js';
 import { gameProcessOf, pickUpWhatTheEditorIsPlaying, tieThePlayedGame } from './game-adopt.js';
+import { holdOf } from './game-hold.js';
 import { currentRun } from './game-pick.js';
 import { drainTranscript } from './game-spawn.js';
 import {
@@ -43,7 +44,6 @@ import {
 } from './run-facts.js';
 import { announcedPidOf, noRunToAnswer } from './run-identity.js';
 import { runStillGoing } from './run-polling.js';
-import { holdOf } from './runtime-calls.js';
 
 export function noCodeWillCome(run: Pick<GodotProcess, 'exitCode' | 'exitSignal'>): boolean {
   return !exited(run);

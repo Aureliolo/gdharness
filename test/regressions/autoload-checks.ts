@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { ownLine } from '../../src/server-version.js';
 import type { ProjectReport } from '../../src/setup.js';
 import {
   ADDONS,
@@ -153,7 +154,7 @@ export function testAnAutoloadNamingAFileThatIsNotThere(): void {
     );
     assert.deepEqual(
       said.filter((problem) => problem.includes('not installed')),
-      [`${ADDONS.length} addons are not installed (${ADDONS.join(', ')}). Run gdharness setup`],
+      [`${ADDONS.length} addons are not installed (${ADDONS.join(', ')}). Run  ${ownLine('setup')}`],
       'which is the line that covers it, one line naming every addon',
     );
     const loader = get(report, 'runtimeLoaderAutoload');

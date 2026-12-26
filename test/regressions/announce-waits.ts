@@ -11,7 +11,7 @@ import {
   waitSizedTo,
   writeBootNote,
 } from '../../src/boot-note.js';
-import { ANNOUNCE_BUDGET_MS, RUNTIME_PROTOCOL } from '../../src/runtime-client.js';
+import { ANNOUNCE_BUDGET_MS, RUNTIME_PROTOCOL } from '../../src/runtime-announcements.js';
 import { runtimeVerdict } from '../../src/server/game-announce.js';
 import { SERVER_VERSION } from '../../src/server-version.js';
 import { shippedRuntimeDigest } from '../../src/setup.js';

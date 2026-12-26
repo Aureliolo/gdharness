@@ -11,7 +11,7 @@ import {
   type ScriptError,
   type SuitesPrinted,
   SuitesRead,
-} from './junit.js';
+} from './gdunit-console.js';
 import { owned } from './log-read.js';
 import { nestedError } from './run-read.js';
 import { compileErrorsIn, type ListedMarks, listedMarks, listedUnder } from './script-origins.js';

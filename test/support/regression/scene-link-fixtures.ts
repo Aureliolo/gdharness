@@ -20,6 +20,13 @@ export function deskKin(root: string, deskPath = 'res://desk.tscn'): string {
   );
 }
 
+export function deskHeir(root: string): string {
+  return (
+    '[gd_scene format=3]\n\n[ext_resource type="PackedScene" path="res://desk.tscn" id="1_desk"]\n\n' +
+    `[node name="${root}" instance=ExtResource("1_desk")]\n`
+  );
+}
+
 export interface LinkedProject {
   project: string;
   real: string;

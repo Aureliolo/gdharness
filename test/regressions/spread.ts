@@ -11,6 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { errorMessage } from '../../src/errors.js';
+import { ownLine } from '../../src/server-version.js';
 import { spawnSyncHidden } from '../../src/spawn.js';
 import type { ArmPlayed, EngineLeft } from '../../src/spread-run.js';
 import {
@@ -51,7 +52,7 @@ export function testSpreadRefusesAnEmptyValueAndASceneThatIsNoFile(): void {
     );
     assert.equal(
       refused('bench.tscn', '--nope'),
-      'Unknown option --nope for gdharness spread. Run gdharness help.',
+      `Unknown option --nope for gdharness spread. Run  ${ownLine('help')}.`,
     );
     assert.equal(refused('bench.tscn', '--workers'), '--workers needs a value.');
     assert.equal(

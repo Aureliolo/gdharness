@@ -12,7 +12,8 @@ import { lifecycleLogPath } from '../lifecycle-log.js';
 import { isSameDirectory } from '../paths.js';
 import { acceptsConnections, notListeningNote } from '../port-probe.js';
 import { type RestartNote, restartOwed, restartSettled } from '../restart-note.js';
-import { RUNTIME_PROTOCOL, runtimeRequest, runtimesAnnounced } from '../runtime-client.js';
+import { RUNTIME_PROTOCOL, runtimesAnnounced } from '../runtime-announcements.js';
+import { runtimeRequest } from '../runtime-client.js';
 import type { GodotServer } from '../server.js';
 import { runtimeAddonUnknown, SERVER_VERSION, sameCodeNote } from '../server-version.js';
 import {
@@ -35,6 +36,7 @@ import {
   whatTheLaunchedEditorDropped,
 } from './editor-connection.js';
 import { pickUpWhatTheEditorIsPlaying } from './game-adopt.js';
+import { holdOf, knownHoldOn } from './game-hold.js';
 import { currentRun } from './game-pick.js';
 import { BRIDGE_RETRY_MS, HANDOVER_MS } from './handover.js';
 import { breakpointsAtRisk } from './language-servers.js';
@@ -42,7 +44,6 @@ import { configDisagreement, projectHasMovedOn, runtimeStaleNote } from './notes
 import { type RestartNamed, restartsOf, stillRunning } from './run-facts.js';
 import { announcedPidOf } from './run-identity.js';
 import { runStillGoing } from './run-polling.js';
-import { holdOf, knownHoldOn } from './runtime-calls.js';
 
 const EDITOR_SERVERS_START_MS = 20_000;
 

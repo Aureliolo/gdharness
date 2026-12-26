@@ -407,6 +407,11 @@ export function parsedYamlHas(existing: string, path: readonly string[]): boolea
   return document.errors.length === 0 && document.hasIn([...path]);
 }
 
+export function parsedYaml(existing: string): unknown {
+  const document = parseDocument(splitText(existing).body);
+  return document.errors.length === 0 ? document.toJS() : undefined;
+}
+
 export function removeYaml(existing: string, path: readonly string[]): string {
   const text = splitText(existing);
   const document = parseDocument(text.body);

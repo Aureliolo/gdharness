@@ -3,8 +3,9 @@ import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import type { RuntimeEndpoint } from '../../src/runtime-client.js';
-import { RUNTIME_PROTOCOL, runtimeRequest } from '../../src/runtime-client.js';
+import type { RuntimeEndpoint } from '../../src/runtime-announcements.js';
+import { RUNTIME_PROTOCOL } from '../../src/runtime-announcements.js';
+import { runtimeRequest } from '../../src/runtime-client.js';
 import { SERVER_VERSION } from '../../src/server-version.js';
 import { installAddons, shippedRuntimeDigest } from '../../src/setup.js';
 import type { ChildProcess } from '../../src/spawn.js';

@@ -14,6 +14,7 @@ import { basename, join, sep } from 'node:path';
 import { SLOW_RUN_MARK, sweepRunDirectories } from '../../src/engine-launch.js';
 import { EngineUsageError } from '../../src/errors.js';
 import { priorityNamed, priorityOf } from '../../src/priority.js';
+import { ownLine } from '../../src/server-version.js';
 import { spawnHidden, spawnSyncHidden } from '../../src/spawn.js';
 import { displayFlags } from '../../src/suite-engine.js';
 import { COMPILED_SAID, judgeCompile, judgeEngine } from '../../src/suite-judge.js';
@@ -166,6 +167,12 @@ export function testTheTestCommandReadsItsOwnOptions(): void {
         String(args),
       );
     }
+    assert.throws(() => testOptionsOf(['--bogus'], project), {
+      message: `Unknown option --bogus for gdharness test. Run  ${ownLine('help')}.`,
+    });
+    assert.throws(() => testOptionsOf(['--order', 'named'], project), {
+      message: `--order named needs suites named on the command line: ${ownLine('test a_test.gd b_test.gd --order named')}.`,
+    });
     const outside = join(project, 'outside');
     mkdirSync(outside);
     const said = (args: readonly string[]): string => {

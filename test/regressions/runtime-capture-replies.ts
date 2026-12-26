@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } fr
 import { createServer, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { RUNTIME_PROTOCOL } from '../../src/runtime-client.js';
+import { RUNTIME_PROTOCOL } from '../../src/runtime-announcements.js';
 import { SERVER_VERSION } from '../../src/server-version.js';
 import { shippedRuntimeDigest } from '../../src/setup.js';
 import { spawnHidden } from '../../src/spawn.js';

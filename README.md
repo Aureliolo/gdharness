@@ -70,8 +70,8 @@ Then tell me what is left for me to do.
 ## What it can reach on your machine
 
 - **Setup is one command, and so is taking it out.** `setup` writes no harness config outside
-  the project without a flag or your yes. It keeps a cache folder of its own. `uninstall` removes
-  the addons, the settings and its own config entries.
+  the project without a flag or your yes. It keeps a cache folder of its own.
+  `npx -y gdharness@1.4.66 uninstall` removes the addons, the settings and its own config entries.
 - **It has the rights of your account.** The agent can change the project's files, start Godot and
   run your game's code. No tool runs a shell command, but code run in Godot can do what you can. Keep
   the project in git, as with any coding agent.

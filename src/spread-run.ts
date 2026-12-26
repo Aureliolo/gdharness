@@ -27,6 +27,7 @@ import { readLog } from './log-read.js';
 import { commandProjectRefusal, isGodotProject } from './paths.js';
 import { isRecord } from './records.js';
 import { readRun } from './run-read.js';
+import { ownLine } from './server-version.js';
 import { SHARE_SCRIPT } from './setup.js';
 import { versionFault } from './suite-judge.js';
 
@@ -109,7 +110,7 @@ function ownFlagsOf(own: readonly string[]): { valued: Map<string, string>; posi
       valued.set(arg, value);
       at += 1;
     } else {
-      throw new EngineUsageError(`Unknown option ${arg} for gdharness spread. Run gdharness help.`);
+      throw new EngineUsageError(`Unknown option ${arg} for gdharness spread. Run  ${ownLine('help')}.`);
     }
   }
   return { valued, positional };
@@ -222,7 +223,7 @@ export interface EngineLeft {
 export async function runSpreadCommand(options: SpreadOptions, godotPath: string): Promise<number> {
   if (!existsSync(join(options.projectPath, SHARE_SCRIPT))) {
     throw new EngineUsageError(
-      `res://${SHARE_SCRIPT} is not in the project, so its bench cannot ask GdhShare for outcomes. Run gdharness setup.`,
+      `res://${SHARE_SCRIPT} is not in the project, so its bench cannot ask GdhShare for outcomes. Run  ${ownLine('setup')}.`,
     );
   }
   const startedAt = Date.now();

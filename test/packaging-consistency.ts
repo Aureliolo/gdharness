@@ -78,6 +78,8 @@ const operationsModules = [
   'file_reads.gd',
   'file_walk.gd',
   'gdscript_analysis.gd',
+  'gdscript_declarations.gd',
+  'gdscript_members.gd',
   'gdscript_creation.gd',
   'gdscript_modification.gd',
   'import_pipeline.gd',

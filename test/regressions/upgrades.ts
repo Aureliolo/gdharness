@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
-import { SERVER_VERSION } from '../../src/server-version.js';
+import { basename, dirname, join } from 'node:path';
+import { ownLine, SERVER_VERSION } from '../../src/server-version.js';
 import { editorUpgradeNote, installAddons, loaderState, RUNTIME_AUTOLOAD } from '../../src/setup.js';
 import { spawnSyncHidden } from '../../src/spawn.js';
 import { withHome } from '../support/cli-home.js';
@@ -54,7 +54,12 @@ export function testAnUpgradeReadsTheEngineOutOfTheConfigItRewrites(): void {
     );
     const nothing = cli('upgrade', projectDir);
     assert.notEqual(nothing.status, 0, `with no addons there is nothing to upgrade: ${nothing.output}`);
-    assert.match(nothing.output, /gdharness is not installed in .*gdharness setup/s, nothing.output);
+    assert.ok(
+      nothing.output.includes(
+        `gdharness is not installed in ${projectDir}. Run  ${ownLine(`setup ${projectDir}`)}  instead.`,
+      ),
+      nothing.output,
+    );
 
     const first = cli('setup', projectDir, '--no-connect');
     assert.equal(first.status, 0, `setup should find the engine in the config: ${first.output}`);
@@ -91,7 +96,7 @@ export function testAnUpgradeReadsTheEngineOutOfTheConfigItRewrites(): void {
       `upgrade should not refuse for a path it is holding: ${upgraded.output}`,
     );
     assert.ok(
-      upgraded.output.includes(`  ${behind}: 1.1.32. Run  gdharness upgrade ${behind}`),
+      upgraded.output.includes(`  ${behind}: 1.1.32. Run  ${ownLine(`upgrade ${behind}`)}`),
       `a worktree whose addons trail is named with the command that upgrades it: ${upgraded.output}`,
     );
     assert.ok(!upgraded.output.includes(level), `and one already on this version is not: ${upgraded.output}`);
@@ -194,6 +199,68 @@ export function testAnUpgradeOfUnchangedAddonsStartsNoEngine(): void {
     const changed = cli();
     assert.notEqual(changed.status, 0, `changed code asks the engine: ${changed.output}`);
     assert.match(changed.output, /rebuilding the class list/, changed.output);
+  } finally {
+    sweep(projectDir);
+  }
+}
+
+export function testACodexConfigAloneNamesTheEngineForUpgradeAndUninstall(): void {
+  const godotPath = resolveGodotPath();
+  if (!godotPath) {
+    if (process.env['GDHARNESS_REQUIRE_GODOT']) {
+      throw new Error('GDHARNESS_REQUIRE_GODOT is set and GODOT_PATH names no existing file.');
+    }
+    console.log('codex engine path regression skipped (Godot not found)');
+    return;
+  }
+  const projectDir = mkdtempSync(join(tmpdir(), 'gdharness-codex-engine-'));
+  const { GODOT_PATH: _path, GODOT: _godot, PATH: _search, Path: _windowsPath, ...blind } = process.env;
+  const cli = (env: NodeJS.ProcessEnv, ...cliArgs: string[]): void => {
+    const run = spawnSyncHidden(process.execPath, ['build/cli.js', ...cliArgs], {
+      encoding: 'utf8',
+      timeout: 180000,
+      env: withHome(env, join(projectDir, '.home')),
+    });
+    assert.equal(run.status, 0, `${cliArgs.join(' ')}: ${run.stdout}${run.stderr}`);
+  };
+  try {
+    writeFileSync(join(projectDir, 'project.godot'), 'config_version=5\n');
+    cli({ ...blind, GODOT_PATH: godotPath }, 'setup', projectDir, '--codex');
+    rmSync(join(projectDir, 'addons', 'gdharness_editor', '.gdharness-digest'));
+    cli(blind, 'upgrade', projectDir);
+    cli(blind, 'uninstall', projectDir);
+    assert.ok(!existsSync(join(projectDir, 'addons')), 'uninstall took the addons out');
+  } finally {
+    sweep(projectDir);
+  }
+}
+
+export function testAnUninstallWithNothingForTheEngineAsksForNone(): void {
+  const projectDir = mkdtempSync(join(tmpdir(), 'gdharness-config-only-'));
+  const { GODOT_PATH: _path, GODOT: _godot, PATH: _search, Path: _windowsPath, ...blind } = process.env;
+  const home = join(projectDir, '.home');
+  const windsurf = join(home, '.codeium', 'windsurf', 'mcp_config.json');
+  try {
+    writeFileSync(join(projectDir, 'project.godot'), 'config_version=5\n');
+    mkdirSync(dirname(windsurf), { recursive: true });
+    writeFileSync(
+      windsurf,
+      JSON.stringify({
+        mcpServers: {
+          other: { command: 'theirs' },
+          gdharness: { command: 'npx', env: { GDHARNESS_PROJECT: projectDir } },
+        },
+      }),
+    );
+    const run = spawnSyncHidden(process.execPath, ['build/cli.js', 'uninstall', projectDir, '--windsurf'], {
+      encoding: 'utf8',
+      timeout: 120000,
+      env: withHome(blind, home),
+    });
+    assert.equal(run.status, 0, `${run.stdout}${run.stderr}`);
+    assert.deepEqual(get(JSON.parse(readFileSync(windsurf, 'utf8')), 'mcpServers'), {
+      other: { command: 'theirs' },
+    });
   } finally {
     sweep(projectDir);
   }

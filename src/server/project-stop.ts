@@ -9,7 +9,7 @@ import {
   type RuntimeEndpoint,
   runtimesAnnounced,
   type UnspokenRuntime,
-} from '../runtime-client.js';
+} from '../runtime-announcements.js';
 import type { GodotServer } from '../server.js';
 import { type OperationParams, readBoolean, readNonEmptyString, readNumber } from '../tool-args.js';
 import { drainEditorOutput } from './editor-play.js';

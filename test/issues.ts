@@ -14,6 +14,7 @@ import {
   withoutMachinePaths,
 } from '../src/issues.js';
 import { portFromEnv } from '../src/ports.js';
+import { ownLine } from '../src/server-version.js';
 import { spawnSyncHidden } from '../src/spawn.js';
 import { asObject } from './support/json.js';
 
@@ -195,7 +196,7 @@ assert.doesNotMatch(said, /Do not open an issue/, 'and never read as a defect in
 const nearly = spawnSyncHidden(process.execPath, ['src/cli.ts', 'doctr'], {
   cwd: join(import.meta.dirname, '..'),
 }).stderr.toString();
-assert.match(nearly, /Unknown command: doctr\. Did you mean doctor\? Run gdharness help\./, nearly);
+assert.ok(nearly.includes(`Unknown command: doctr. Did you mean doctor? Run  ${ownLine('help')}.`), nearly);
 
 const log = join(tmpdir(), 'run', 'engine.log');
 const noRoom = (code: string, path?: string): Error =>

@@ -1,14 +1,9 @@
 import { basename } from 'node:path';
 import type { ToolResponse } from '../answer-json.js';
-import {
-  failedCases,
-  failedWithin,
-  ignoredLeftOutAt,
-  ignoredYetRan,
-  leftOutNamed,
-  orphansLeftSaid,
-  type TestReport,
-} from '../junit.js';
+import { failedCases, failedWithin } from '../failed-cases.js';
+import { orphansLeftSaid } from '../gdunit-console.js';
+import { ignoredLeftOutAt, ignoredYetRan, leftOutNamed } from '../ignored-tests.js';
+import type { TestReport } from '../junit.js';
 import { funcOf } from '../run-printed.js';
 import type { GodotServer } from '../server.js';
 import { suiteNotRunFault } from '../suite-judge.js';

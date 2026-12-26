@@ -24,7 +24,6 @@ import {
 import { runRecordPath } from '../../src/run-record.js';
 import {
   CONFIRMED_FOR_MS,
-  chooseRuntime,
   discoverRuntimes,
   JUDGED_AFTER_MS,
   RUNTIME_PROTOCOL,
@@ -32,7 +31,8 @@ import {
   STARTED_AFTER_ANNOUNCING_MS,
   strangersAmong,
   untilJudged,
-} from '../../src/runtime-client.js';
+} from '../../src/runtime-announcements.js';
+import { chooseRuntime } from '../../src/runtime-choice.js';
 import { runtimeDirectories } from '../../src/runtime-directories.js';
 import { SERVER_VERSION } from '../../src/server-version.js';
 import { shippedRuntimeDigest } from '../../src/setup.js';

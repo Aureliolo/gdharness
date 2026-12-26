@@ -1,4 +1,4 @@
-import type { OrphansLeft } from './junit.js';
+import type { OrphansLeft } from './gdunit-console.js';
 
 export interface CaseRan {
   readonly name: string;

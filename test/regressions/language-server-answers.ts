@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { GodotLSPClient } from '../../src/lsp_client.js';
+import { narrowedCompletions, typedBefore } from '../../src/lsp-answers.js';
 import { LSPTimeout } from '../../src/lsp-errors.js';
 import { handleLSPTool } from '../../src/lsp-tools.js';
 import { asArray, get, text } from '../support/json.js';
@@ -546,4 +547,42 @@ export async function testTheLanguageServerOfAnotherProjectIsRefused(): Promise<
   } finally {
     sweep(root);
   }
+}
+
+export function testCompletionsAreNarrowedToWhatWasTyped(): void {
+  const source = 'extends Node\n\nfunc go() -> void:\n\tvar größe := 1\n\tprint(grö\n\tPOW\n';
+  assert.equal(typedBefore(source, 4, 10), 'grö', 'a name in any letters');
+  assert.equal(typedBefore(source, 5, 4), 'POW');
+  assert.equal(typedBefore(source, 3, 1), '', 'nothing typed just past the tab');
+  assert.equal(typedBefore(source, 40, 3), '', 'and nothing on a line past the end');
+
+  const offered = [
+    { label: 'größe', kind: 6 },
+    { label: 'grow()', filterText: 'grow', kind: 3 },
+    { label: 'pow', kind: 3 },
+    { label: 'power', kind: 10 },
+    { label: 'print', kind: 3 },
+  ];
+  assert.deepEqual(narrowedCompletions(offered, 'gr'), {
+    typed: 'gr',
+    completions: [
+      { label: 'größe', kind: 'variable' },
+      { label: 'grow()', filterText: 'grow', kind: 'function' },
+    ],
+    total: 2,
+  });
+  assert.deepEqual(
+    asArray(narrowedCompletions(offered, 'POW')['completions'], 'completions').map((one) =>
+      get(one, 'label'),
+    ),
+    ['pow', 'power'],
+    'regardless of case',
+  );
+  const many = Array.from({ length: 250 }, (_, at) => ({ label: `name${at}`, kind: 6 }));
+  const capped = narrowedCompletions(many, '');
+  assert.equal(asArray(capped['completions'], 'completions').length, 100);
+  assert.equal(capped['total'], 250);
+  assert.equal(capped['omitted'], 150);
+  assert.match(String(capped['note']), /150 more are offered here/);
+  assert.equal(capped['typed'], undefined, 'and nothing said to be typed when nothing was');
 }

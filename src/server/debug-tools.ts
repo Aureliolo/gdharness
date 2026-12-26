@@ -33,6 +33,7 @@ import {
 } from '../tool-args.js';
 import { editorHasAnotherThan } from './editor-connection.js';
 import { evaluateInAPlayedGame } from './editor-play.js';
+import { holdOf } from './game-hold.js';
 import { pickRun } from './game-pick.js';
 import {
   askTheKeptGame,
@@ -48,7 +49,6 @@ import { type Checked, checkedProject } from './project-checks.js';
 import { PATH_SOLUTIONS, projectSpelling } from './refusals.js';
 import { exited, howItExited, runCallOf } from './run-facts.js';
 import { runStillGoing } from './run-polling.js';
-import { holdOf } from './runtime-calls.js';
 import { missingScript } from './script-diagnostics.js';
 
 export class DebugState {

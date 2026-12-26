@@ -1,5 +1,5 @@
 import type { EngineEnd } from './engine-end.js';
-import { SuitesRead, suitesPrinted } from './junit.js';
+import { SuitesRead, suitesPrinted } from './gdunit-console.js';
 import { casesRan, funcOf, type RunPrinted, rowOf, type SuitePrinted } from './run-printed.js';
 import { type EngineAssignment, judgeEngine } from './suite-judge.js';
 import type { HandedSuite } from './suite-rows.js';

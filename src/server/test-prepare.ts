@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { ToolResponse } from '../answer-json.js';
 import type { HelperFiles } from '../helper-files.js';
-import { ignoredForTheRunner } from '../junit.js';
+import { ignoredForTheRunner } from '../ignored-tests.js';
 import type { ProjectScripts } from '../project-scripts.js';
 import { viewportOf } from '../project-settings.js';
 import { scratchDirectory } from '../scratch.js';

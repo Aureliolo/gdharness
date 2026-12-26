@@ -22,10 +22,13 @@ import {
   harnessById,
   harnessNote,
   launchFor,
+  recordedEnginePath,
   SERVER_KEY,
+  servedProject,
   unconnectedNote,
 } from '../src/harnesses.js';
 import { currentRunner, givenExecPath, type Runner, spawnFor } from '../src/runner.js';
+import { ownLine } from '../src/server-version.js';
 import { spawnSyncHidden } from '../src/spawn.js';
 import { withHome } from './support/cli-home.js';
 import { asObject, get } from './support/json.js';
@@ -409,11 +412,12 @@ function testTheUpgradeNoteSeparatesTheThreeWaysNothingMoved(): void {
 
   const none = harnessNote({ moved: [], written: 0, byHand: 0 }, now);
   assert.match(none, /No harness config here names gdharness/, 'nothing found says nothing was found');
-  assert.match(none, /gdharness setup/, 'and offers the command that writes one');
-  assert.match(
+  assert.equal(
     none,
-    new RegExp(now.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')),
-    'and names the line to point at',
+    '  2. No harness config here names gdharness, so nothing was re-pinned and there is no\n' +
+      '     config for a reconnect to read. Run the command below to write one, or point your\n' +
+      `     harness at  ${now}  yourself, then restart it.\n     ${ownLine('setup')}`,
+    'and offers the command that writes one, naming the line to point at',
   );
 
   assert.equal(new Set([written, byHand, none]).size, 3, 'the three states give three answers');
@@ -736,6 +740,26 @@ function testAYamlConfigKeepsItsComments(): void {
   }
 }
 
+function testATomlOrYamlEntrySaysWhichProjectAndEngineItNames(): void {
+  const root = project();
+  const launch = launchFor('9.9.9', process.execPath, root, 'npx');
+  const codex = harnessById('codex');
+  assert.ok(codex);
+  try {
+    connect(codex, root, launch);
+    assert.equal(recordedEnginePath(root), process.execPath);
+    for (const id of ['goose', 'hermes', 'zeroclaw']) {
+      const harness = harnessById(id);
+      assert.ok(harness, id);
+      connect(harness, root, launch);
+      assert.equal(servedProject(harness, root), root, id);
+      disconnect(harness, root);
+    }
+  } finally {
+    sweep(root);
+  }
+}
+
 function testAConfigWeCannotEditIsDescribedRatherThanTouched(): void {
   const harness = harnessById('nanobot');
   assert.ok(harness?.snippet, 'nanobot is one whose key is not documented');
@@ -859,6 +883,7 @@ const TESTS = [
   testAFileThatHeldOnlyUsIsDeleted,
   testThereIsNothingToReportWhenWeWereNeverThere,
   testAConfigWeCannotEditIsDescribedRatherThanTouched,
+  testATomlOrYamlEntrySaysWhichProjectAndEngineItNames,
 ];
 
 // Bun reads the home folder from the environment its process started with, so a change made here

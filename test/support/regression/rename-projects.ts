@@ -1,7 +1,8 @@
+import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { RenameServices } from '../../../src/rename-symbol.js';
+import type { RenameServices } from '../../../src/rename-context.js';
 import { asArray, asNumber, get, text } from '../json.js';
 
 export const RENAME_FIXTURE: Readonly<Record<string, string>> = {
@@ -186,4 +187,63 @@ export function renameProjectWith(extra: Readonly<Record<string, string>>): stri
     writeFileSync(join(project, file), contents);
   }
   return project;
+}
+
+export function fixtureLine(file: string, needle: string, nth = 0): number {
+  const lines = (RENAME_FIXTURE[file] ?? '').split('\n');
+  const found = lines
+    .map((line, index) => (line.includes(needle) ? index + 1 : 0))
+    .filter((line) => line > 0);
+  const line = found[nth];
+  assert.ok(line !== undefined, `${file} holds ${needle}`);
+  return line;
+}
+
+export function fakeLanguageServer(project: string): Pick<RenameServices, 'references' | 'definitions'> {
+  const at = (
+    file: string,
+    needle: string,
+    within: string,
+  ): { file: string; line: number; character: number } => {
+    const line = fixtureLine(file, needle) - 1;
+    const text_ = (RENAME_FIXTURE[file] ?? '').split('\n')[line] ?? '';
+    return { file: join(project, file), line, character: text_.indexOf(needle) + needle.indexOf(within) };
+  };
+  const key = (place: { file: string; line: number; character: number }): string =>
+    `${place.file.replace(/\\/g, '/').toLowerCase()}:${place.line}:${place.character}`;
+  const toldSay = at('told.gd', 'func say', 'say');
+  const loudSay = at('loud.gd', 'func say', 'say');
+  const otherSay = at('other.gd', 'func say', 'say');
+  const methodSet = [
+    toldSay,
+    at('told.gd', '[method say]', 'say'),
+    at('told.gd', '# say it', 'say'),
+    at('told.gd', '\tsay(2)', 'say'),
+    at('told.gd', 'call("say"', 'say'),
+    loudSay,
+    at('loud.gd', 'super.say', 'say'),
+    at('user.gd', 'typed.say', 'say'),
+  ];
+  const overrideSet = [at('loud.gd', '\tsay(1)', 'say')];
+  const references = new Map<string, { file: string; line: number; character: number }[]>([
+    [key(toldSay), methodSet],
+    [key(at('loud.gd', '\tsay(1)', 'say')), overrideSet],
+    [key(otherSay), [otherSay]],
+    [key(at('told.gd', 'var level', 'level')), [at('told.gd', 'var level', 'level')]],
+    [
+      key(at('told.gd', 'signal spoken', 'spoken')),
+      [at('told.gd', 'signal spoken', 'spoken'), at('told.gd', 'spoken.emit', 'spoken')],
+    ],
+  ]);
+  const definitions = new Map<string, { file: string; line: number; character: number }[]>([
+    [key(at('loud.gd', '\tsay(1)', 'say')), [loudSay]],
+    [key(otherSay), [otherSay]],
+    [key(at('user.gd', 'get_node("X").say', 'say')), [toldSay, otherSay]],
+  ]);
+  return {
+    references: async (absolute, _text, position) =>
+      await Promise.resolve(references.get(key({ file: absolute, ...position })) ?? []),
+    definitions: async (absolute, _text, position) =>
+      await Promise.resolve(definitions.get(key({ file: absolute, ...position })) ?? []),
+  };
 }

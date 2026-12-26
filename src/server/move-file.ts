@@ -14,7 +14,7 @@ import { applyFileMove, type MoveOutcome, planFileMove } from '../file-move.js';
 import { runImport } from '../headless.js';
 import { resolveWithinProject } from '../paths.js';
 import { projectFiles } from '../project-scan.js';
-import { writeLeftAloneDetail } from '../rename-symbol.js';
+import { writeLeftAloneDetail } from '../rename-report.js';
 import type { GodotServer } from '../server.js';
 import {
   asParams,

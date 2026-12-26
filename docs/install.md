@@ -38,6 +38,9 @@ npx -y gdharness@{{version}} setup
 That installs the addons, enables the editor plugins and registers the runtime autoload. It also
 rebuilds the class list, writes the gdharness skill and registers the server with your harnesses.
 
+`npx` installs no `gdharness` command. Where this page says `gdharness` on its own, it stands for
+`npx -y gdharness@{{version}}`, or `bunx --bun gdharness@{{version}}`.
+
 Then restart your agent in the project folder, and approve gdharness if it asks. Open the project in
 Godot. Ask your agent: "Run the game and tell me what is on the screen."
 
@@ -141,6 +144,9 @@ The editor prints `Addon ... failed to load. No directory found` once per missin
 
 Commit the `.uid` file beside each script too. Without it, each clone's editor generates its own
 uid.
+
+The harness configs, such as `.mcp.json` or `.codex/config.toml`, hold this machine's paths, so keep
+them out of git, but commit the skill in `.agents/skills` and its copies, which holds none.
 
 ### If your project ignores the addons
 
@@ -312,13 +318,17 @@ startup until it is restarted.
 ## Uninstalling
 
 ```bash
-gdharness uninstall
+npx -y gdharness@{{version}} uninstall
 ```
 
 It removes the addons, the editor plugin entries, the runtime autoload and the skill. It also
 removes gdharness's own entry from every config it can parse. Other servers' entries stay. A file
 left with nothing in it is deleted, as is an `.agents/skills` directory setup created. A harness's
 own directory stays, even when empty.
+
+gdharness keeps a cache folder, which `uninstall` leaves. It is `%LOCALAPPDATA%\gdharness` on
+Windows and `~/.cache/gdharness` on macOS and Linux, or `$XDG_CACHE_HOME/gdharness` where that is
+set.
 
 A machine-wide config may be serving another project, so it is named rather than edited:
 
@@ -337,8 +347,8 @@ the project settings.
 project gets its own copy of the addon and its own entry. `--no-runtime` leaves it out.
 
 ```bash
-gdharness runtime on
-gdharness runtime off
+npx -y gdharness@{{version}} runtime on
+npx -y gdharness@{{version}} runtime off
 ```
 
 ### The loader

@@ -4,12 +4,8 @@ import { createServer, type Server, type Socket } from 'node:net';
 // biome-ignore lint/performance/noNamespaceImport: fast-check 5 has no default export and the properties read as fc.x
 import * as fc from 'fast-check';
 import { isRecord } from '../../src/records.js';
-import {
-  lateAnswer,
-  RUNTIME_PROTOCOL,
-  type RuntimeEndpoint,
-  runtimeRequest,
-} from '../../src/runtime-client.js';
+import { RUNTIME_PROTOCOL, type RuntimeEndpoint } from '../../src/runtime-announcements.js';
+import { lateAnswer, runtimeRequest } from '../../src/runtime-client.js';
 
 type GameMode = 'answers' | 'errors' | 'wrongProtocol' | 'closes' | 'resets' | 'silent';
 
