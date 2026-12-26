@@ -11,7 +11,8 @@ import { basename, join, relative, sep } from 'node:path';
 import process from 'node:process';
 import { readExpected } from './declared-errors.js';
 import type { EngineEnd } from './engine-end.js';
-import { carryLaneFile, plural, watchedEngine } from './engine-launch.js';
+import { carryLaneFile } from './engine-lanes.js';
+import { watchedEngine } from './engine-launch.js';
 import { SHARES_IN, type ShareEnded, type ShareNext, shareText } from './engine-shares.js';
 import { parseJUnit, type TestReport } from './junit.js';
 import { hiddenWindowFlags } from './launch.js';
@@ -28,6 +29,7 @@ import { type EngineRan, type KeptShare, type Launch, slotOf, uptimeMs } from '.
 import { reachedBySuite } from './suite-reached.js';
 import type { ShareReuse } from './suite-shares.js';
 import type { SuiteTimes } from './suite-times.js';
+import { plural } from './words.js';
 
 const SILENCE_TIMES_TAKEN = 4;
 

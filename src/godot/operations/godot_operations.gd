@@ -16,7 +16,8 @@ const GdhSceneFileReads = preload("scene_file_reads.gd")
 const GdhGdscriptAnalysis = preload("gdscript_analysis.gd")
 const GdhGdscriptCreation = preload("gdscript_creation.gd")
 const GdhGdscriptModification = preload("gdscript_modification.gd")
-const GdhImportPipeline = preload("import_pipeline.gd")
+const GdhImportOptions = preload("import_options.gd")
+const GdhImportStatus = preload("import_status.gd")
 const GdhProjectValidation = preload("project_validation.gd")
 const GdhInputActions = preload("input_actions.gd")
 const GdhLog = preload("logger.gd")
@@ -207,11 +208,11 @@ func _run(operation: String, params: Dictionary) -> Dictionary:
 			payload = _read(_editor_tool(params))
 
 		"get_import_status":
-			payload = GdhImportPipeline.new(_log).get_import_status(params)
+			payload = GdhImportStatus.new(_log).get_import_status(params)
 		"get_import_options":
-			payload = GdhImportPipeline.new(_log).get_import_options(params)
+			payload = GdhImportOptions.new(_log).get_import_options(params)
 		"set_import_options":
-			payload = GdhImportPipeline.new(_log).set_import_options(params)
+			payload = GdhImportOptions.new(_log).set_import_options(params)
 		"list_export_presets":
 			payload = GdhExportPresets.new(_log).list_export_presets(params)
 		"add_export_preset":

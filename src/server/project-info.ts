@@ -22,11 +22,11 @@ import {
   readStringArray,
 } from '../tool-args.js';
 import type { ProjectInfoSection } from '../tools/project.js';
+import { compileScripts } from './engine-diagnostics.js';
 import { headlessOperation } from './headless-ops.js';
 import { nonEmpty } from './notes.js';
 import { checkedProject, chosenEngine, type EngineChoice } from './project-checks.js';
 import { isDirectory } from './refusals.js';
-import { compileScripts } from './script-diagnostics.js';
 
 interface Section {
   operation: string;

@@ -4,11 +4,13 @@ extends RefCounted
 const GdhDeclared = preload("declared_values.gd")
 const GdhFileWalk = preload("file_walk.gd")
 const GdhRead = preload("reading.gd")
+const GdhDeserialisation = preload("deserialisation.gd")
 const GdhSerialisation = preload("serialisation.gd")
 const GdhShapes = preload("value_shapes.gd")
 const PACKED_ELEMENTS: Dictionary = GdhShapes.PACKED_ELEMENTS
 
 var _values: GdhSerialisation = GdhSerialisation.new()
+var deserialiser: GdhDeserialisation = GdhDeserialisation.new()
 var _refused: String = ""
 
 
@@ -16,8 +18,8 @@ func parse(value: Variant, expected_type: int = TYPE_NIL, elements: Array = []) 
 	if value is Dictionary:
 		var fields: Dictionary = value
 		if str(fields.get("_type", "")) == "Dictionary":
-			if GdhSerialisation.pairs(fields.get("entries")):
-				var built: Dictionary = _values.deserialize_value(fields)
+			if GdhDeserialisation.pairs(fields.get("entries")):
+				var built: Dictionary = deserialiser.deserialize_value(fields)
 				return _parse_entries(built, elements)
 			_refused = (
 				'The value given is tagged {"_type": "Dictionary"} with no "entries" list of '
@@ -33,7 +35,7 @@ func parse(value: Variant, expected_type: int = TYPE_NIL, elements: Array = []) 
 	if value is Array:
 		var items: Array = value
 		return _parse_array(items, expected_type, elements)
-	return _values.fitted(value, expected_type)
+	return deserialiser.fitted(value, expected_type)
 
 
 func shown(value: Variant) -> String:
@@ -155,7 +157,7 @@ func _parse_tagged_dictionary(value: Dictionary) -> Array:
 	if type_tag == "Resource":
 		return _parse_resource_tag(value)
 
-	var rebuilt: Variant = _values.deserialize_value(value)
+	var rebuilt: Variant = deserialiser.deserialize_value(value)
 	if not rebuilt is Dictionary:
 		return [true, rebuilt]
 
@@ -193,10 +195,10 @@ func _parse_shaped_dictionary(value: Dictionary, expected_type: int, elements: A
 	if expected_type == TYPE_NIL or expected_type == TYPE_DICTIONARY:
 		return _parse_entries(value, elements)
 	var tag: String = type_string(expected_type)
-	if GdhShapes.REQUIRED.has(tag) and GdhSerialisation.untagged_reads_as(value, expected_type):
+	if GdhShapes.REQUIRED.has(tag) and GdhDeserialisation.untagged_reads_as(value, expected_type):
 		var tagged: Dictionary = value.duplicate()
 		tagged["_type"] = tag
-		var built: Variant = _values.deserialize_value(tagged)
+		var built: Variant = deserialiser.deserialize_value(tagged)
 		if typeof(built) == expected_type:
 			return built
 	return value
@@ -210,13 +212,13 @@ func _parse_entries(value: Dictionary, elements: Array) -> Dictionary:
 		value_type = GdhRead.as_int(elements[1], TYPE_NIL)
 	var entries: Dictionary = {}
 	for key: Variant in value:
-		entries[_values.fitted(key, key_type)] = _parse_member(value[key], value_type)
+		entries[deserialiser.fitted(key, key_type)] = _parse_member(value[key], value_type)
 	return _typed_dictionary(entries, key_type, value_type)
 
 
 func _parse_member(item: Variant, type: int) -> Variant:
 	if type == TYPE_NIL and item is float:
-		return _values.untyped_member(item)
+		return deserialiser.untyped_member(item)
 	return parse(item, type)
 
 
@@ -228,7 +230,7 @@ func _typed_dictionary(entries: Dictionary, key_type: int, value_type: int) -> D
 	for key: Variant in entries:
 		if key_type != TYPE_NIL and typeof(key) != key_type:
 			return entries
-		if not GdhSerialisation.acceptable(entries[key], value_type):
+		if not GdhDeserialisation.acceptable(entries[key], value_type):
 			return entries
 	var fitted: Dictionary = {}
 	for key: Variant in entries:
@@ -301,7 +303,7 @@ func _fitted_items(items: Array, element_type: int) -> Variant:
 	if element_type == TYPE_NIL or element_type == TYPE_OBJECT:
 		return items
 	if not items.all(
-		func(item: Variant) -> bool: return GdhSerialisation.acceptable(item, element_type)
+		func(item: Variant) -> bool: return GdhDeserialisation.acceptable(item, element_type)
 	):
 		return items
 	var inner: int = GdhRead.as_int(PACKED_ELEMENTS.get(element_type, TYPE_NIL), TYPE_NIL)
@@ -309,7 +311,7 @@ func _fitted_items(items: Array, element_type: int) -> Variant:
 		for item: Variant in items:
 			var points: Array = item if item is Array else []
 			if not points.all(
-				func(point: Variant) -> bool: return GdhSerialisation.acceptable(point, inner)
+				func(point: Variant) -> bool: return GdhDeserialisation.acceptable(point, inner)
 			):
 				return items
 	var fitted: Array = items.map(

@@ -9,7 +9,7 @@ func cannot_hold(
 ) -> String:
 	var held: String = type_string(expected_type)
 	var cost: String = " Setting it would save a different value than the one asked for."
-	if not GdhSerialisation.acceptable(value, expected_type):
+	if not GdhDeserialisation.acceptable(value, expected_type):
 		var shape: String = "%s.%s is %s and the value given is %s, which cannot become one."
 		var remedy: String = GdhShapes.remedy(value, expected_type)
 		return shape % [holder, property, held, GdhShapes.kind(value)] + remedy + cost
@@ -20,7 +20,7 @@ func cannot_hold(
 	if element != TYPE_NIL and value is Array:
 		var items: Array = value
 		for index: int in items.size():
-			if not GdhSerialisation.acceptable(items[index], element):
+			if not GdhDeserialisation.acceptable(items[index], element):
 				var shape: String = "%s.%s is %s and item %d of the list given is %s, not %s."
 				var named: Array = [
 					holder,
@@ -36,7 +36,7 @@ func cannot_hold(
 				continue
 			var points: Array = items[index]
 			for at: int in points.size():
-				if not GdhSerialisation.acceptable(points[at], inner):
+				if not GdhDeserialisation.acceptable(points[at], inner):
 					var nested: String = (
 						"%s.%s holds lists of %s, and item %d of list %d given is %s, not %s."
 					)
@@ -55,11 +55,11 @@ func cannot_hold(
 		var key_type: int = GdhRead.as_int(elements[0], TYPE_NIL)
 		var value_type: int = GdhRead.as_int(elements[1], TYPE_NIL)
 		for key: Variant in entries:
-			if not GdhSerialisation.acceptable(key, key_type):
+			if not GdhDeserialisation.acceptable(key, key_type):
 				var shape: String = "%s.%s has %s keys, and %s is not one."
 				return shape % [holder, property, type_string(key_type), shown(key)] + cost
 			var entry: Variant = entries[key]
-			if not GdhSerialisation.acceptable(entry, value_type):
+			if not GdhDeserialisation.acceptable(entry, value_type):
 				var shape: String = "%s.%s holds %s values, and the one given for %s is %s."
 				var named: Array = [
 					holder, property, type_string(value_type), shown(key), shown(entry),
@@ -122,7 +122,7 @@ func _parse_plain(target: Object, declared: Dictionary, raw: Variant) -> Array:
 	var elements: Array = _elements_declared(target, declared)
 	if GdhShapes.fraction(raw, expected_type, elements):
 		return [false, _fraction_refusal(target, property, raw)]
-	var rounded: String = GdhSerialisation.inexact(raw, expected_type)
+	var rounded: String = GdhDeserialisation.inexact(raw, expected_type)
 	if not rounded.is_empty():
 		return [
 			false,
@@ -166,7 +166,7 @@ func _node_reference(target: Object, property: String, raw: Variant) -> Array:
 	var node: Node = target as Node
 	if node == null:
 		return [false, "%s holds a node, and only a node can hold one." % property]
-	var rebuilt: Variant = _values.deserialize_value(raw)
+	var rebuilt: Variant = deserialiser.deserialize_value(raw)
 	var path: NodePath = NodePath()
 	if rebuilt is NodePath:
 		path = rebuilt

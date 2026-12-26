@@ -1,12 +1,12 @@
 extends RefCounted
 
 const GdhItems = preload("runtime_items.gd")
-const GdhQueries = preload("runtime_queries.gd")
 const GdhReach = preload("runtime_reach.gd")
 const GdhRead = preload("reading.gd")
 const GdhRefusals = preload("runtime_target_refusals.gd")
 const GdhSayings = preload("runtime_sayings.gd")
 const GdhSays = preload("runtime_says.gd")
+const GdhScreen = preload("runtime_screen.gd")
 const GdhValues = preload("runtime_values.gd")
 const GdhWords = preload("runtime_words.gd")
 
@@ -52,7 +52,7 @@ static func _collect_saying(start: Node, wanted: String, said: GdhSayings) -> vo
 
 
 static func _collect_match(node: Node, wanted: String, said: GdhSayings) -> void:
-	if not GdhQueries.shown(node):
+	if not GdhScreen.shown(node):
 		said.hidden.append(node)
 		if _says_exactly(GdhWords.said_by(node), wanted):
 			said.exact_out_of_reach.append(node)

@@ -14,6 +14,7 @@ const GdhSceneBranches = preload("tools/scene_branches.gd")
 const GdhSignalTools = preload("tools/signal_tools.gd")
 const GdhResourceTools = preload("tools/resource_tools.gd")
 const GdhTilesetTools = preload("tools/tileset_tools.gd")
+const GdhThemeTools = preload("tools/theme_tools.gd")
 const GdhAnimationStates = preload("tools/animation_states.gd")
 const GdhAnimationTools = preload("tools/animation_tools.gd")
 const GdhAnimationTracks = preload("tools/animation_tracks.gd")
@@ -35,6 +36,7 @@ var _scene_branches: GdhSceneBranches = null
 var _signal_tools: GdhSignalTools = null
 var _resource_tools: GdhResourceTools = null
 var _tileset_tools: GdhTilesetTools = null
+var _theme_tools: GdhThemeTools = null
 var _animation_states: GdhAnimationStates = null
 var _animation_tools: GdhAnimationTools = null
 var _animation_tracks: GdhAnimationTracks = null
@@ -53,6 +55,7 @@ func set_editor_plugin(plugin: EditorPlugin) -> void:
 	_init_tools()
 	_resource_tools.set_editor_plugin(plugin)
 	_tileset_tools.set_editor_plugin(plugin)
+	_theme_tools.set_editor_plugin(plugin)
 	_animation_tools.set_editor_plugin(plugin)
 	_animation_states.set_editor_plugin(plugin)
 	_animation_tracks.set_editor_plugin(plugin)
@@ -107,6 +110,10 @@ func _init_tools() -> void:
 	_tileset_tools = GdhTilesetTools.new()
 	_tileset_tools.name = "TilesetTools"
 	add_child(_tileset_tools)
+
+	_theme_tools = GdhThemeTools.new()
+	_theme_tools.name = "ThemeTools"
+	add_child(_theme_tools)
 
 	_animation_tools = GdhAnimationTools.new()
 	_animation_tools.name = "AnimationTools"
@@ -176,9 +183,9 @@ func _init_tools() -> void:
 		"create_shader": [_resource_tools, "create_shader"],
 		"create_tileset": [_tileset_tools, "create_tileset"],
 		"set_tilemap_cells": [_tileset_tools, "set_tilemap_cells"],
-		"set_theme_color": [_resource_tools, "set_theme_color"],
-		"set_theme_font_size": [_resource_tools, "set_theme_font_size"],
-		"remove_theme_item": [_resource_tools, "remove_theme_item"],
+		"set_theme_color": [_theme_tools, "set_theme_color"],
+		"set_theme_font_size": [_theme_tools, "set_theme_font_size"],
+		"remove_theme_item": [_theme_tools, "remove_theme_item"],
 		"play_scene": [_play_tools, "play_scene"],
 		"restart_editor": [_play_tools, "restart_editor"],
 		"quit_editor": [_play_tools, "quit_editor"],

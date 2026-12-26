@@ -1,7 +1,7 @@
 import { existsSync, statSync } from 'node:fs';
 import { isAbsolute, normalize, resolve } from 'node:path';
+import { versionPrinted } from './command-values.js';
 import { godotCandidates, resolveHomeDirectory } from './detection.js';
-import { versionPrinted } from './engine-launch.js';
 import { errorMessage } from './errors.js';
 import { envValue } from './launch.js';
 import { plainEngineOf } from './process-children.js';

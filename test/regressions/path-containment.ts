@@ -10,7 +10,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
-import { resPathOf } from '../../src/engine-launch.js';
+import { resPathOf } from '../../src/command-values.js';
 import { EngineUsageError } from '../../src/errors.js';
 import {
   isWithinRoot,

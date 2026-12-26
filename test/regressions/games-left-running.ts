@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { RUNTIME_PROTOCOL } from '../../src/runtime-announcements.js';
-import { leftRunningNote } from '../../src/server/game-start.js';
+import { leftRunningNote } from '../../src/server/game-start-answer.js';
 import { SERVER_VERSION } from '../../src/server-version.js';
 import { shippedRuntimeDigest } from '../../src/setup.js';
 import { asArray, asNumber, get, text } from '../support/json.js';

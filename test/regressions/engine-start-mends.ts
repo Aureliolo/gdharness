@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { endingWithRunner, heldToCores } from '../../src/engine-launch.js';
+import { endingWithRunner, heldToCores } from '../../src/engine-spawn.js';
 import { spawnSyncHidden } from '../../src/spawn.js';
 import {
   encodedUidCache,

@@ -24,13 +24,14 @@ import {
   readString,
 } from '../tool-args.js';
 import { editorHasOpen, settingKeysOf } from './editor-connection.js';
+import { compileScripts } from './engine-diagnostics.js';
 import { classesTheEditorCannotSee, waitForTheEditorOpenedHere } from './language-servers.js';
 import { orNothing } from './notes.js';
 import { checkedProject, chosenEngine, containProjectFiles } from './project-checks.js';
 import { withRemedyBehindALink } from './refusals.js';
 import { rebuildClassCache, reloadInEditor, scriptsHeldBehind, unsavedInEditorNote } from './reload.js';
 import { handleRescanFilesystem } from './rescan.js';
-import { compileScripts, editorWritesAShortList, sourceOfClass } from './script-diagnostics.js';
+import { editorWritesAShortList, sourceOfClass } from './script-classes.js';
 import { changedSettings, editorTakes } from './settings-write.js';
 
 export async function handleMoveFile(server: GodotServer, given: OperationParams): Promise<ToolResponse> {

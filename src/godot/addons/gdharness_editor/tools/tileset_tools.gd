@@ -33,7 +33,7 @@ func _xy(value: Variant, label: String) -> Array:
 
 
 func create_tileset(args: Dictionary) -> Dictionary:
-	var tileset_path: String = _ensure_res_path(str(args.get("resourcePath", "")))
+	var tileset_path: String = ensure_res_path(str(args.get("resourcePath", "")))
 	if tileset_path == "res://":
 		return { "ok": false, "error": "resourcePath is required" }
 	var taken: String = (
@@ -95,7 +95,7 @@ func create_tileset(args: Dictionary) -> Dictionary:
 			"ok": false, "error": "Failed to save %s: %s" % [tileset_path, error_string(saving)],
 		}
 
-	_written(tileset_path)
+	note_written(tileset_path)
 	return {
 		"ok": true,
 		"tilesetPath": tileset_path,
@@ -152,7 +152,7 @@ func _atlas(entry: Variant, index: int) -> Array:
 func _texture_for(source: Dictionary, index: int) -> Array:
 	var texture_path: String = str(source.get("texture", ""))
 	if not texture_path.begins_with("res://") and not texture_path.begins_with("uid://"):
-		texture_path = _ensure_res_path(texture_path)
+		texture_path = ensure_res_path(texture_path)
 	if texture_path.split("/").has(".."):
 		return [null, "sources[%d].texture leaves the project: %s" % [index, texture_path]]
 	if not ResourceLoader.exists(texture_path):
@@ -279,7 +279,7 @@ static func _place_checked(
 
 
 func set_tilemap_cells(args: Dictionary) -> Dictionary:
-	var scene_path: String = _ensure_res_path(str(args.get("scenePath", "")))
+	var scene_path: String = ensure_res_path(str(args.get("scenePath", "")))
 	var node_path: String = str(args.get("nodePath", ""))
 	if scene_path == "res://":
 		return { "ok": false, "error": "scenePath is required" }

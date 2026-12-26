@@ -2,6 +2,7 @@ extends RefCounted
 
 const GdhDeclared = preload("declared_values.gd")
 const GdhRead = preload("reading.gd")
+const GdhDeserialisation = preload("deserialisation.gd")
 const GdhSerialisation = preload("serialisation.gd")
 const GdhShapes = preload("value_shapes.gd")
 const SINGLETONS: Array[String] = [
@@ -25,6 +26,7 @@ static var _named_keys: PackedStringArray = []
 static var _down_since: Dictionary[String, Dictionary] = {}
 
 var _shared: GdhSerialisation = GdhSerialisation.new()
+var _deserialiser: GdhDeserialisation = GdhDeserialisation.new()
 
 
 func serialize(value: Variant) -> Variant:
@@ -32,7 +34,7 @@ func serialize(value: Variant) -> Variant:
 
 
 func deserialize(value: Variant) -> Variant:
-	return _shared.deserialize_value(value)
+	return _deserialiser.deserialize_value(value)
 
 
 static func node_at(root: Node, path: String) -> Dictionary:
@@ -399,11 +401,11 @@ static func class_at(root: Node, path: String) -> Dictionary:
 
 
 static func comparable(one: Variant, other: Variant) -> bool:
-	return GdhSerialisation.comparable(one, other)
+	return GdhDeserialisation.comparable(one, other)
 
 
 static func acceptable(value: Variant, type: int) -> bool:
-	return GdhSerialisation.acceptable(value, type)
+	return GdhDeserialisation.acceptable(value, type)
 
 
 static func cuts(given: Variant, type: int) -> bool:
@@ -427,7 +429,7 @@ static func cut_by(type: int) -> String:
 
 
 static func inexact(given: Variant, type: int) -> String:
-	return GdhSerialisation.inexact(given, type)
+	return GdhDeserialisation.inexact(given, type)
 
 
 static func remedy(value: Variant, type: int) -> String:
@@ -507,7 +509,7 @@ static func _enum_along(script: Variant, named: String) -> Dictionary:
 
 
 static func packed_template(type: int) -> Variant:
-	if not GdhSerialisation.LIST_TYPES.has(type):
+	if not GdhDeserialisation.LIST_TYPES.has(type):
 		return null
 	var element: int = GdhShapes.PACKED_ELEMENTS[type]
 	return Array([], element, &"", null)
@@ -621,7 +623,7 @@ static func script_named(script: Script) -> String:
 
 
 func fitted(value: Variant, type: int) -> Variant:
-	return _shared.fitted(value, type)
+	return _deserialiser.fitted(value, type)
 
 
 func parameter_container(object: Object, method: String, index: int) -> Variant:

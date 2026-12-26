@@ -1,7 +1,7 @@
 extends "runtime_pointer.gd"
 
 const GdhValues = preload("runtime_values.gd")
-const GdhQueries = preload("runtime_queries.gd")
+const GdhPlaces = preload("runtime_places.gd")
 const GdhRead = preload("reading.gd")
 const GdhItems = preload("runtime_items.gd")
 const GdhScreen = preload("runtime_screen.gd")
@@ -349,7 +349,7 @@ func _click_in_the_world(node_path: String, item: Node3D, params: Dictionary) ->
 			),
 		}
 
-	var found: Dictionary = GdhQueries.in_frame(item)
+	var found: Dictionary = GdhPlaces.in_frame(item)
 	if found.is_empty():
 		return {
 			"type": "error",

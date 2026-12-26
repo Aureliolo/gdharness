@@ -2,9 +2,11 @@ import { copyFileSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'nod
 import { basename, dirname, join, relative, sep } from 'node:path';
 import process from 'node:process';
 import type { EnginePeak } from './engine-end.js';
-import { type EngineLaunch, LANE_FILE, SLOW_RUN_MARK } from './engine-launch.js';
+import { LANE_FILE } from './engine-lanes.js';
 import type { SelfTypedExport } from './engine-leaks.js';
 import type { EngineSlots } from './engine-slots.js';
+import type { EngineLaunch } from './engine-spawn.js';
+import { SLOW_RUN_MARK } from './run-directories.js';
 import type { RunPrinted } from './run-printed.js';
 import type { EnginePlan } from './suite-engine-plans.js';
 import type { EngineVerdict } from './suite-judge.js';

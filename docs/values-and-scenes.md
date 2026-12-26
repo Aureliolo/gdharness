@@ -7,10 +7,10 @@ How values cross JSON, how they are written, and how a scene file is edited.
 
 ### The serialiser
 
-One file, `serialisation.gd`, turns Godot values into JSON, for the editor's answers, the running
-game's and the headless ones. The build and every suite write a copy of it into each addon, because
-an addon is installed as a directory and cannot preload out of one. Git tracks the one beside the
-operations, and a copy changed by hand stops the build.
+`serialisation.gd` turns Godot values into JSON, for the editor's answers, the running game's and the
+headless ones, and `deserialisation.gd` reads them back. The build and every suite write a copy of
+each into each addon, because an addon is installed as a directory and cannot preload out of one.
+Git tracks the ones beside the operations, and a copy changed by hand stops the build.
 
 What is tagged is what JSON cannot carry. JSON does not refuse such a value. It writes the value's
 own text instead. A `Polygon2D`'s points would come back as the string `"[(1.0, 2.0), (3.0, 4.0)]"`

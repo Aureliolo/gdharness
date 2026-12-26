@@ -6,6 +6,8 @@ const GdhFrames = preload("runtime_frames.gd")
 const GdhRead = preload("reading.gd")
 const ADDON_DIR: String = "res://addons/gdharness_runtime/"
 const QUERIES: String = "runtime_queries.gd"
+const TREE: String = "runtime_tree.gd"
+const PLACES: String = "runtime_places.gd"
 const CHANGES: String = "runtime_changes.gd"
 const CALLS: String = "runtime_calls.gd"
 const INPUT: String = "runtime_input.gd"
@@ -18,14 +20,14 @@ const CLIPS: String = "runtime_clips.gd"
 const ACCESSIBILITY: String = "runtime_accessibility.gd"
 const VALUES: String = "runtime_values.gd"
 const MODULES: PackedStringArray = [
-	VALUES, QUERIES, WAITS, INPUT, TYPING, CHANGES, CALLS, CAPTURE, CLIPS, PAD, TOUCH,
+	VALUES, QUERIES, TREE, PLACES, WAITS, INPUT, TYPING, CHANGES, CALLS, CAPTURE, CLIPS, PAD, TOUCH,
 	ACCESSIBILITY,
 ]
 const MODULE_COMMANDS: Dictionary = {
-	"get_tree": [QUERIES, "get_tree"],
-	"find_nodes": [QUERIES, "find_nodes"],
+	"get_tree": [TREE, "get_tree"],
+	"find_nodes": [TREE, "find_nodes"],
 	"read_text": [QUERIES, "read_text"],
-	"get_rect": [QUERIES, "get_rect"],
+	"get_rect": [PLACES, "get_rect"],
 	"get_property": [QUERIES, "get_property"],
 	"set_property": [CHANGES, "set_property"],
 	"call_method": [CALLS, "call_method"],

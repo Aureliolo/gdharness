@@ -1,12 +1,6 @@
 import { resolve } from 'node:path';
-import {
-  coresNamed,
-  godotNamed,
-  MOST_ENGINES,
-  resPathOf,
-  SILENCE_FLOOR_SECONDS,
-  versionNamed,
-} from './engine-launch.js';
+import { coresNamed, godotNamed, resPathOf, SILENCE_FLOOR_SECONDS, versionNamed } from './command-values.js';
+import { MOST_ENGINES } from './engine-lanes.js';
 import { EngineUsageError } from './errors.js';
 import { ENGINE_ARG_SPELLING, engineFlagsRefusal, wholeFlag } from './launch.js';
 import { commandProjectRefusal, isGodotProject } from './paths.js';

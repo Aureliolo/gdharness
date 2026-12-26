@@ -2,7 +2,7 @@ extends RefCounted
 
 const GdhMissingReferences = preload("missing_references.gd")
 const GdhFileWalk = preload("file_walk.gd")
-const GdhImportPipeline = preload("import_pipeline.gd")
+const GdhImportableFiles = preload("importable_files.gd")
 const GdhInputActions = preload("input_actions.gd")
 const GdhLog = preload("logger.gd")
 const GdhPatterns = preload("patterns.gd")
@@ -81,7 +81,7 @@ func _resources() -> Array:
 	var details: Array[String] = []
 	var cost: int = 0
 	var resources: Array[String] = _files.find_files_with_extensions(
-		"res://", GdhImportPipeline.IMPORTABLE_EXTENSIONS
+		"res://", GdhImportableFiles.IMPORTABLE_EXTENSIONS
 	)
 	var missing_imports: Array[String] = []
 	for res: String in resources:
@@ -89,7 +89,7 @@ func _resources() -> Array:
 			missing_imports.append(res)
 	if not missing_imports.is_empty():
 		missing_imports.sort()
-		details.append(GdhImportPipeline.never_imported_line(missing_imports))
+		details.append(GdhImportableFiles.never_imported_line(missing_imports))
 		cost += missing_imports.size()
 	var check: Dictionary = _check("Resources", details)
 	check["importable_files"] = resources.size()

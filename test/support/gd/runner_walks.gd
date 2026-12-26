@@ -16,12 +16,12 @@ func _init() -> void:
 	var file_walk: GDScript = load(operations.path_join("file_walk.gd"))
 	var resource_reads: GDScript = load(operations.path_join("resource_reads.gd"))
 	var export_presets: GDScript = load(operations.path_join("export_presets.gd"))
-	var import_pipeline: GDScript = load(operations.path_join("import_pipeline.gd"))
+	var import_status: GDScript = load(operations.path_join("import_status.gd"))
 	var listings: Dictionary = {
 		"namesakes": file_walk.call("_namesakes", shut.path_join("one.gd")),
 		"imported_from": resource_reads.call("_imported_from", shut.path_join("one.png")),
 		"installed": export_presets.call("_installed", given[3], "Linux"),
-		"editor_cache": import_pipeline.call("_editor_cache_path"),
+		"editor_cache": import_status.call("_editor_cache_path"),
 	}
 	print(JSON.stringify({ "ok": true, "scripts": scripts, "files": files, "listings": listings }))
 	quit(0)

@@ -20,6 +20,7 @@ import {
   readStringArray,
 } from '../tool-args.js';
 import { editorHasOpen, settingKeysOf } from './editor-connection.js';
+import { compileScripts } from './engine-diagnostics.js';
 import { headlessOperation, headlessOutcomeAnswer, runHeadless } from './headless-ops.js';
 import { lsp, waitForTheEditorOpenedHere } from './language-servers.js';
 import {
@@ -36,12 +37,8 @@ import { withRemedyBehindALink } from './refusals.js';
 import { rebuildClassCache, reloadInEditor, unsavedInEditorNote } from './reload.js';
 import { handleRescanFilesystem } from './rescan.js';
 import { writtenOutThroughALink } from './scene-writes.js';
-import {
-  compileScripts,
-  editorWritesAShortList,
-  missingScript,
-  sourceOfClass,
-} from './script-diagnostics.js';
+import { editorWritesAShortList, sourceOfClass } from './script-classes.js';
+import { missingScript } from './script-targets.js';
 
 export function staleCopyNote(problem: string): string {
   return `The editor serving the project still holds the copy of the script it compiled before, since reloading it failed: ${problem.replace(/\.$/, '')}.`;

@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { sweepRunDirectories } from './engine-launch.js';
+import { sweepRunDirectories } from './run-directories.js';
 import { shippedListedRunner } from './setup.js';
 
 export const SUITES_SCENE = 'addons/gdharness_tests/suites.tscn';

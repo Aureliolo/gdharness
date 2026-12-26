@@ -1,11 +1,13 @@
 extends SceneTree
 
+const GdhDeserialisation = preload("res://operations/deserialisation.gd")
 const GdhSerialisation = preload("res://operations/serialisation.gd")
 const DESCRIBED: Array[int] = [TYPE_OBJECT, TYPE_CALLABLE, TYPE_SIGNAL]
 const EXACT: int = 9_007_199_254_740_992
 
 var failures: Array[String] = []
 var values: GdhSerialisation = GdhSerialisation.new()
+var reader: GdhDeserialisation = GdhDeserialisation.new()
 var samples: Dictionary = {}
 
 
@@ -132,8 +134,8 @@ func _check_serialize_plain() -> void:
 	var no_bytes: Variant = values.serialize_value(PackedByteArray())
 	if no_bytes != { "base64": "", "size": 0, "_type": "PackedByteArray" }:
 		_fail("an empty PackedByteArray: %s" % JSON.stringify(no_bytes))
-	elif values.deserialize_value(no_bytes) != PackedByteArray():
-		_fail("an empty PackedByteArray back: %s" % str(values.deserialize_value(no_bytes)))
+	elif reader.deserialize_value(no_bytes) != PackedByteArray():
+		_fail("an empty PackedByteArray back: %s" % str(reader.deserialize_value(no_bytes)))
 
 
 func _check_single_floats() -> void:
@@ -157,7 +159,7 @@ func _check_single_floats() -> void:
 	for held: float in [1.0 / 3.0, 16_777_217.0, 1.0e-30, -123456.789, 3.4e38]:
 		var single: float = PackedFloat32Array([held])[0]
 		var said: Variant = values.serialize_value(Color(single, 0, 0))
-		var back: Variant = values.deserialize_value(said)
+		var back: Variant = reader.deserialize_value(said)
 		var rebuilt: Color = back if back is Color else Color.TRANSPARENT
 		if not back is Color or rebuilt.r != single:
 			_fail("%s shortened is the same 32 bits: %s" % [str(held), JSON.stringify(said)])
@@ -166,7 +168,7 @@ func _check_single_floats() -> void:
 func _check_keys() -> void:
 	var keyed: Dictionary = { 1: "one", Vector2(1, 2): Vector2(3, 4) }
 	var wire: String = JSON.stringify(values.serialize_value(keyed))
-	var back: Variant = values.deserialize_value(JSON.parse_string(wire))
+	var back: Variant = reader.deserialize_value(JSON.parse_string(wire))
 	if not back is Dictionary:
 		_fail("keyed dictionary came back as %s from %s" % [str(back), wire])
 		return
@@ -179,38 +181,38 @@ func _check_keys() -> void:
 		_fail("a dictionary keyed by text should stay plain: %s" % JSON.stringify(texts))
 
 	var malformed: Dictionary = { "_type": "Dictionary", "entries": [[1]] }
-	if values.deserialize_value(malformed) != malformed:
+	if reader.deserialize_value(malformed) != malformed:
 		_fail("entries that are not pairs should come back as they arrived")
 
 
 func _check_deserialize() -> void:
-	if values.deserialize_value(values.serialize_value(Vector2(1.5, -2.5))) != Vector2(1.5, -2.5):
+	if reader.deserialize_value(values.serialize_value(Vector2(1.5, -2.5))) != Vector2(1.5, -2.5):
 		_fail("Vector2 round trip")
-	if values.deserialize_value(values.serialize_value(Vector3(1, 2, 3))) != Vector3(1, 2, 3):
+	if reader.deserialize_value(values.serialize_value(Vector3(1, 2, 3))) != Vector3(1, 2, 3):
 		_fail("Vector3 round trip")
-	if values.deserialize_value(values.serialize_value(Vector2i(4, 5))) != Vector2i(4, 5):
+	if reader.deserialize_value(values.serialize_value(Vector2i(4, 5))) != Vector2i(4, 5):
 		_fail("Vector2i round trip")
-	if values.deserialize_value(values.serialize_value(Vector3i(6, 7, 8))) != Vector3i(6, 7, 8):
+	if reader.deserialize_value(values.serialize_value(Vector3i(6, 7, 8))) != Vector3i(6, 7, 8):
 		_fail("Vector3i round trip")
 	var deep: Dictionary = { "_type": "Vector2", "x": 1, "y": 2, "z": 3 }
-	var deep_back: Variant = values.deserialize_value(deep)
+	var deep_back: Variant = reader.deserialize_value(deep)
 	if typeof(deep_back) != TYPE_DICTIONARY or deep_back != deep:
 		_fail("a Vector2 carrying a z should come back as it arrived, not as %s" % str(deep_back))
 	var framed: Dictionary = {
 		"_type": "Rect2", "position": { "x": 1, "y": 2 }, "size": { "x": 3, "y": 4 },
 	}
-	if values.deserialize_value(framed) != Rect2(1, 2, 3, 4):
-		_fail("a Rect2 by its corners: %s" % str(values.deserialize_value(framed)))
+	if reader.deserialize_value(framed) != Rect2(1, 2, 3, 4):
+		_fail("a Rect2 by its corners: %s" % str(reader.deserialize_value(framed)))
 	var counted: Dictionary = { "_type": "Rect2", "x": 1, "y": 2, "width": 3, "height": 4 }
-	if values.deserialize_value(counted) != Rect2(1, 2, 3, 4):
-		_fail("and by its four numbers: %s" % str(values.deserialize_value(counted)))
+	if reader.deserialize_value(counted) != Rect2(1, 2, 3, 4):
+		_fail("and by its four numbers: %s" % str(reader.deserialize_value(counted)))
 	var colour: Color = Color(0.25, 0.5, 0.75, 1)
-	if values.deserialize_value(values.serialize_value(colour)) != colour:
+	if reader.deserialize_value(values.serialize_value(colour)) != colour:
 		_fail("Color round trip")
-	if values.deserialize_value({ "_type": "Color", "r": 1, "g": 0, "b": 0 }) != Color(1, 0, 0, 1):
+	if reader.deserialize_value({ "_type": "Color", "r": 1, "g": 0, "b": 0 }) != Color(1, 0, 0, 1):
 		_fail("a Color without its alpha is opaque")
 	if (
-		values.deserialize_value(values.serialize_value(NodePath("Root/Child")))
+		reader.deserialize_value(values.serialize_value(NodePath("Root/Child")))
 		!= NodePath("Root/Child")
 	):
 		_fail("NodePath round trip")
@@ -219,29 +221,29 @@ func _check_deserialize() -> void:
 
 func _check_deserialize_containers() -> void:
 	var rect: Rect2 = Rect2(Vector2(1, 2), Vector2(3, 4))
-	if values.deserialize_value(values.serialize_value(rect)) != rect:
-		_fail("Rect2 round trip: %s" % str(values.deserialize_value(values.serialize_value(rect))))
+	if reader.deserialize_value(values.serialize_value(rect)) != rect:
+		_fail("Rect2 round trip: %s" % str(reader.deserialize_value(values.serialize_value(rect))))
 
-	var restored: Array = values.deserialize_value(
+	var restored: Array = reader.deserialize_value(
 		values.serialize_value([Vector2(1, 1), { "inner": Vector3(2, 2, 2) }])
 	)
 	var restored_inner: Dictionary = restored[1]
 	if restored[0] != Vector2(1, 1) or restored_inner["inner"] != Vector3(2, 2, 2):
 		_fail("nested round trip: %s" % str(restored))
 
-	if values.deserialize_value(null) != null:
+	if reader.deserialize_value(null) != null:
 		_fail("null")
-	if values.deserialize_value(42) != 42:
+	if reader.deserialize_value(42) != 42:
 		_fail("passthrough int")
 
 	var tagged_inside: Dictionary = { "a": { "_type": "Vector2", "x": 9, "y": 9 } }
-	var untagged: Dictionary = values.deserialize_value(tagged_inside)
+	var untagged: Dictionary = reader.deserialize_value(tagged_inside)
 	if untagged["a"] != Vector2(9, 9):
 		_fail("untagged dictionary recursion: %s" % str(untagged))
 
 	var unknown: Dictionary = { "_type": "Nonesuch", "x": 1 }
-	if values.deserialize_value(unknown) != unknown:
-		_fail("unknown tag: %s" % str(values.deserialize_value(unknown)))
+	if reader.deserialize_value(unknown) != unknown:
+		_fail("unknown tag: %s" % str(reader.deserialize_value(unknown)))
 
 
 func _check_every_type() -> void:
@@ -259,7 +261,7 @@ func _check_every_type() -> void:
 			JSON.stringify({ "v": values.serialize_value(original) })
 		)
 		var held: Dictionary = carried
-		var rebuilt: Variant = type_convert(values.deserialize_value(held["v"]), kind)
+		var rebuilt: Variant = type_convert(reader.deserialize_value(held["v"]), kind)
 		if var_to_str(rebuilt) != var_to_str(original):
 			_fail(
 				(
@@ -293,7 +295,7 @@ func _check_non_finite() -> void:
 			_fail("%s crossed as %s, which the server reads as null" % [var_to_str(original), wire])
 			continue
 		var rebuilt: Variant = type_convert(
-			values.deserialize_value(JSON.parse_string(wire)), typeof(original)
+			reader.deserialize_value(JSON.parse_string(wire)), typeof(original)
 		)
 		if var_to_str(rebuilt) != var_to_str(original):
 			_fail(
@@ -302,7 +304,7 @@ func _check_non_finite() -> void:
 					% [var_to_str(original), wire, var_to_str(rebuilt)]
 				)
 			)
-	var unnamed: Variant = values.deserialize_value({ "_type": "float", "value": "lots" })
+	var unnamed: Variant = reader.deserialize_value({ "_type": "float", "value": "lots" })
 	if not unnamed is Dictionary:
 		_fail("a float tag naming no number was built into %s" % var_to_str(unnamed))
 
@@ -324,7 +326,7 @@ func _check_exact_ints() -> void:
 	for original: Variant in cases:
 		var wire: String = JSON.stringify(values.serialize_value(original))
 		var rebuilt: Variant = type_convert(
-			values.deserialize_value(JSON.parse_string(wire)), typeof(original)
+			reader.deserialize_value(JSON.parse_string(wire)), typeof(original)
 		)
 		if not _same(rebuilt, original):
 			_fail(
@@ -338,7 +340,7 @@ func _check_exact_ints() -> void:
 
 	var counted: RefCounted = RefCounted.new()
 	var described: Dictionary = JSON.parse_string(JSON.stringify(values.serialize_value(counted)))
-	var id: Variant = values.deserialize_value(described["id"])
+	var id: Variant = reader.deserialize_value(described["id"])
 	if not id is int or id != counted.get_instance_id():
 		_fail(
 			(
@@ -347,7 +349,7 @@ func _check_exact_ints() -> void:
 			)
 		)
 
-	var by_hand: Variant = values.deserialize_value({ "_type": "RID", "id": 81_604_378_624.0 })
+	var by_hand: Variant = reader.deserialize_value({ "_type": "RID", "id": 81_604_378_624.0 })
 	if not _same(by_hand, rid_from_int64(81_604_378_624)):
 		_fail("an RID tag with a number for its id was built into %s" % var_to_str(by_hand))
 	var refused: Array = [
@@ -359,23 +361,23 @@ func _check_exact_ints() -> void:
 		{ "_type": "RID", "id": float(EXACT) * 4 },
 	]
 	for tag: Variant in refused:
-		var built: Variant = values.deserialize_value(tag)
+		var built: Variant = reader.deserialize_value(tag)
 		if not built is Dictionary:
 			_fail("%s was built into %s" % [JSON.stringify(tag), var_to_str(built)])
 
-	var tagged_int: Variant = values.deserialize_value({ "_type": "int", "value": 5 })
+	var tagged_int: Variant = reader.deserialize_value({ "_type": "int", "value": 5 })
 	if not tagged_int is int or tagged_int != 5:
 		_fail("an int tag holding 5 came back %s" % var_to_str(tagged_int))
-	var untagged: Variant = values.fitted({ "value": 5 }, TYPE_INT)
+	var untagged: Variant = reader.fitted({ "value": 5 }, TYPE_INT)
 	if untagged is int:
 		_fail('{"value": 5} fitted to an int was read as %d' % untagged)
 
-	var digits: Variant = values.fitted(str((1 << 62) + 1), TYPE_INT)
+	var digits: Variant = reader.fitted(str((1 << 62) + 1), TYPE_INT)
 	if not digits is int or digits != (1 << 62) + 1:
 		_fail("digits fitted to an int came back %s" % var_to_str(digits))
-	if GdhSerialisation.inexact(float(EXACT) + 2, TYPE_INT).is_empty():
+	if GdhDeserialisation.inexact(float(EXACT) + 2, TYPE_INT).is_empty():
 		_fail("a number past 2^53 for an int was not refused")
-	if not GdhSerialisation.inexact(float(EXACT) - 1, TYPE_INT).is_empty():
+	if not GdhDeserialisation.inexact(float(EXACT) - 1, TYPE_INT).is_empty():
 		_fail("2^53 - 1 for an int was refused")
 
 

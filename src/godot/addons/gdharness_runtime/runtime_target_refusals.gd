@@ -1,9 +1,9 @@
 extends RefCounted
 
-const GdhQueries = preload("runtime_queries.gd")
 const GdhReach = preload("runtime_reach.gd")
 const GdhSayings = preload("runtime_sayings.gd")
 const GdhSays = preload("runtime_says.gd")
+const GdhScreen = preload("runtime_screen.gd")
 const GdhWords = preload("runtime_words.gd")
 const LISTED_CANDIDATES: int = 10
 const NAMED_HIDDEN: int = 3
@@ -204,7 +204,7 @@ static func _offered_note(from: Node, drawn: Array[Node], areas: Array[Rect2]) -
 	var open: Callable = func(button: Control) -> bool:
 		var aim: Vector2 = button.size * 0.5
 		return (
-			GdhQueries.shown(button)
+			GdhScreen.shown(button)
 			and not GdhReach.off_screen(button, aim)
 			and GdhReach.cover_of(button, drawn, areas, aim) == null
 		)

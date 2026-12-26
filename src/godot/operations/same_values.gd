@@ -2,7 +2,7 @@
 extends RefCounted
 
 const GdhRead = preload("reading.gd")
-const GdhSerialisation = preload("serialisation.gd")
+const GdhDeserialisation = preload("deserialisation.gd")
 const FLOAT_SHAPES: Array[int] = [
 	TYPE_VECTOR2,
 	TYPE_VECTOR3,
@@ -42,7 +42,7 @@ static func same(held: Variant, given: Variant) -> bool:
 		return held_none == given_none
 	if held_type == TYPE_OBJECT or given_type == TYPE_OBJECT:
 		return _same_object(held, given)
-	if GdhSerialisation.NUMBERS.has(held_type) and GdhSerialisation.NUMBERS.has(given_type):
+	if GdhDeserialisation.NUMBERS.has(held_type) and GdhDeserialisation.NUMBERS.has(given_type):
 		if held_type == TYPE_BOOL or given_type == TYPE_BOOL:
 			return held_type == given_type and held == given
 		var held_number: float = GdhRead.as_float(held)
@@ -51,7 +51,7 @@ static func same(held: Variant, given: Variant) -> bool:
 			(is_nan(held_number) and is_nan(given_number))
 			or is_equal_approx(held_number, given_number)
 		)
-	if GdhSerialisation.TEXTS.has(held_type) and GdhSerialisation.TEXTS.has(given_type):
+	if GdhDeserialisation.TEXTS.has(held_type) and GdhDeserialisation.TEXTS.has(given_type):
 		return str(held) == str(given)
 	if _listed(held_type) and _listed(given_type):
 		var held_items: Array = type_convert(held, TYPE_ARRAY)

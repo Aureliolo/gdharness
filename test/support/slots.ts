@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
-import { MOST_ENGINES } from '../../src/engine-launch.js';
+import { MOST_ENGINES } from '../../src/engine-lanes.js';
 import {
   PROJECTS_FOLDER,
   SLOT_COUNT_VARIABLE,

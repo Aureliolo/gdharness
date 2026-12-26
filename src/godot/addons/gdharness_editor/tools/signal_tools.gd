@@ -5,6 +5,7 @@ const GdhRead = preload("../reading.gd")
 const GdhDiskPaths = preload("../disk_paths.gd")
 const GdhEditorFiles = preload("../editor_files.gd")
 const GdhSceneFile = preload("../scene_file.gd")
+const GdhDeserialisation = preload("../deserialisation.gd")
 const GdhSerialisation = preload("../serialisation.gd")
 const FAILS: String = ", so every emission fails to call it."
 const CONNECT_INHERITED: int = 32
@@ -25,6 +26,7 @@ const GIVEN_FLAGS: int = (
 )
 
 var _values: GdhSerialisation = GdhSerialisation.new()
+var _deserialiser: GdhDeserialisation = GdhDeserialisation.new()
 
 
 func connect_signal(args: Dictionary) -> Dictionary:
@@ -200,7 +202,7 @@ func _bound_values(
 			break
 	var values: Array = []
 	for at: int in given.size():
-		var value: Variant = _values.deserialize_value(given[at])
+		var value: Variant = _deserialiser.deserialize_value(given[at])
 		var declared: int = TYPE_NIL
 		if passed + at < parameters.size():
 			var parameter: Dictionary = parameters[passed + at]

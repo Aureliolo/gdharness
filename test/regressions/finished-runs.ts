@@ -11,7 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { exitOf } from '../../src/alive.js';
-import { heldRunSaid, KEPT_RUN_DIRECTORIES, sweepRunDirectories } from '../../src/engine-launch.js';
+import { heldRunSaid, KEPT_RUN_DIRECTORIES, sweepRunDirectories } from '../../src/run-directories.js';
 import { spawnHidden, spawnSyncHidden } from '../../src/spawn.js';
 import { asArray, get, text } from '../support/json.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';

@@ -1,13 +1,13 @@
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import process from 'node:process';
-import { heldRunSaid, homeOf, plural, sweepRunDirectories } from './engine-launch.js';
 import { selfTypedExports } from './engine-leaks.js';
 import { EngineSlots, machineSlots } from './engine-slots.js';
 import { EngineUsageError } from './errors.js';
 import { FileDigests } from './file-digests.js';
 import { type DeclaredSuite, ProjectScripts } from './project-scripts.js';
 import { gdUnitFailsOnPushErrors } from './project-settings.js';
+import { heldRunSaid, homeOf, sweepRunDirectories } from './run-directories.js';
 import { gdUnit4Unusable, shippedListedRunner } from './setup.js';
 import {
   COMPILE_CHECK,
@@ -57,6 +57,7 @@ import type { CasesBySuite } from './suite-units.js';
 import { shareMends } from './uid-cache.js';
 import { getLocalVersion } from './version.js';
 import { writeJson } from './whole-file.js';
+import { plural } from './words.js';
 
 export async function runTestCommand(options: TestOptions, godotPath: string): Promise<number> {
   const unusable = gdUnit4Unusable(options.projectPath);
