@@ -8,12 +8,12 @@
     "source": "github"
   },
   "websiteUrl": "https://github.com/Aureliolo/gdharness#readme",
-  "version": "1.4.66",
+  "version": "1.4.67",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "gdharness",
-      "version": "1.4.66",
+      "version": "1.4.67",
       "transport": {
         "type": "stdio"
       },
