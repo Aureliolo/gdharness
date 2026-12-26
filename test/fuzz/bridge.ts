@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // biome-ignore lint/performance/noNamespaceImport: fast-check 5 has no default export and the properties read as fc.x
 import * as fc from 'fast-check';
-import { BridgeTimeout, createBridge, EditorClosing, type GodotBridge } from '../../src/godot-bridge.js';
+import { BridgeTimeout, EditorClosing } from '../../src/bridge-errors.js';
+import { createBridge, type GodotBridge } from '../../src/godot-bridge.js';
 import { PendingRequests } from '../../src/pending-requests.js';
 import { isRecord } from '../../src/records.js';
 import { greeting } from '../support/greeting.js';

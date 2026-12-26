@@ -2,27 +2,27 @@ import { availableParallelism } from 'node:os';
 import process from 'node:process';
 import { plural, roomFor } from './engine-launch.js';
 import type { EngineSlots } from './engine-slots.js';
+import type { DeclaredSuite } from './project-scripts.js';
 import { named } from './run-printed.js';
-import type { RunOrder, TestOptions } from './suite-options.js';
 import {
-  byCodeUnit,
-  type CasesBySuite,
-  type DeclaredSuite,
   dealt,
   type EnginePlan,
   headlessInAWindow,
   inEngines,
   lanesOf,
-  readStart,
-  readTimes,
+  windowedEnginesFor,
+  windowedSaid,
+} from './suite-engine-plans.js';
+import type { RunOrder, TestOptions } from './suite-options.js';
+import { readStart, readTimes, type SuiteTimes } from './suite-times.js';
+import {
+  byCodeUnit,
+  type CasesBySuite,
   SPLIT_PAST_SECONDS,
-  type SuiteTimes,
   splitPastFor,
   type Unit,
   unitsOf,
-  windowedEnginesFor,
-  windowedSaid,
-} from './suite-plan.js';
+} from './suite-units.js';
 
 interface DealContext {
   readonly options: TestOptions;

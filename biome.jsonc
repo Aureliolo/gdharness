@@ -187,7 +187,7 @@
         "noLoopFunc": "off",
         // a for-in with hasOwn over a generic record, whose keys for-of would need a cast to read.
         "noForIn": "off",
-        // a false positive on a send callback that calls itself through the observer: line 555 of src/game-debugger.ts.
+        // a false positive on a send callback that calls itself through the observer: line 75 of src/debugger-link.ts.
         "noParametersOnlyUsedInRecursion": "off"
       }
     }

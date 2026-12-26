@@ -1,9 +1,10 @@
 import { alive } from '../alive.js';
 import type { ToolResponse } from '../answer-json.js';
-import { DEFAULT_DAP_PORT } from '../dap_client.js';
+import { theEditorHasComeBack } from '../bridge-status.js';
+import { DEFAULT_DAP_PORT } from '../dap-wire.js';
 import { type EditorStart, editorRestartTimeoutMs, inTurnToOpen, portsForAnEditor } from '../editor-open.js';
 import { errorMessage } from '../errors.js';
-import { type GodotBridge, theEditorHasComeBack } from '../godot-bridge.js';
+import type { GodotBridge } from '../godot-bridge.js';
 import { resolveSilent, startedAs, waitFromEnv } from '../launch.js';
 import { DEFAULT_LSP_PORT } from '../lsp_client.js';
 import { settingsDroppedReport } from '../resources.js';

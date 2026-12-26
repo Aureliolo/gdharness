@@ -4,14 +4,8 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { alive } from '../../../src/alive.js';
 import type { DesktopStart } from '../../../src/desktop.js';
-import {
-  engineJobName,
-  HIDDEN_DESKTOP,
-  helperAssembly,
-  retireHelper,
-  spawnOnDesktop,
-} from '../../../src/desktop.js';
-import { helperFor } from '../../../src/desktop-process.js';
+import { engineJobName, HIDDEN_DESKTOP, helperAssembly, spawnOnDesktop } from '../../../src/desktop.js';
+import { helperFor, retireHelper } from '../../../src/desktop-process.js';
 import { spawnSyncHidden } from '../../../src/spawn.js';
 import { answeredWithin } from './waiting.js';
 

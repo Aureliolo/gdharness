@@ -14,8 +14,8 @@ import {
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
+import { readProfileMark, writeProfileMark } from '../../src/profile-files.js';
 import { runLine } from '../../src/runner.js';
-import { readProfileMark, writeProfileMark } from '../../src/script-profile.js';
 import { serverInstructions } from '../../src/server-instructions.js';
 import { runtimeAddonUnknown, SERVER_VERSION } from '../../src/server-version.js';
 import {

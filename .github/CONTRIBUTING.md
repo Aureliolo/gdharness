@@ -171,7 +171,9 @@ checker covers everything Bun runs.
 │   ├── setup.ts           # What the CLI does to a project
 │   ├── suite-run.ts       # gdharness test: a game's suites over engines, judged by suite-judge.ts
 │   ├── suite-*.ts         # its options, deal, engines, compile check, kept passes and report
-│   ├── tool-definitions.ts# Tool schemas
+│   ├── tool-definitions.ts# The ordered tool list, as clients get it
+│   ├── tools/             # Tool schemas, one module per family
+│   ├── profile-*.ts       # The profiler: capture, totals, files, rows, callers
 │   ├── headless.ts        # Running one operation of the engine script
 │   ├── godot-path.ts      # Finding the engine
 │   ├── game-log.ts        # What a game prints, read as problems
@@ -180,13 +182,25 @@ checker covers everything Bun runs.
 │   ├── spawn.ts           # Every process start, each with no window of its own
 │   ├── runtime-client.ts  # Talking to a running game
 │   ├── project-scan.ts    # Reading a project directory without the engine
+│   ├── gdscript-*.ts      # Reading GDScript source: regions, shape, names, calls, stops
 │   ├── resources.ts       # MCP resources, and completing their paths
 │   ├── prompts.ts         # MCP prompts, written as the tool calls they make
 │   ├── server-instructions.ts # What a client puts in front of its agent at connect
 │   ├── harnesses.ts       # Which agent harnesses setup can register the server with
-│   ├── godot-bridge.ts    # Bridge transport to the editor addon
+│   ├── godot-bridge.ts    # The connection to the editor addon and the calls over it
+│   ├── bridge-listener.ts # The bridge's port: opening and closing it
+│   ├── bridge-messages.ts # What the bridge and the addon say to each other
+│   ├── bridge-status.ts   # What is known of the editor, and whether one may connect
+│   ├── bridge-errors.ts   # How a call to the editor can fail
+│   ├── editor-busy.ts     # Waiting for a busy editor
 │   ├── lsp_client.ts      # Godot language server client
-│   ├── dap_client.ts      # Godot debug adapter client
+│   ├── lsp-tools.ts       # The LSP tool calls, checked and answered
+│   ├── lsp-answers.ts     # Reading and shaping what the language server sends
+│   ├── lsp-errors.ts      # The LSP failures and how each one reads
+│   ├── dap-wire.ts        # Godot debug adapter connection and requests
+│   ├── dap-breakpoints.ts # The breakpoints held in the adapter
+│   ├── dap-client.ts      # Godot debug adapter client: stepping, stack, values
+│   ├── dap-tools.ts       # What the debug tools answer from that client
 │   └── godot/             # GDScript, copied verbatim into the bundle
 │       ├── addons/        # The Godot addons: editor, runtime, auto reload, tests
 │       ├── operations/    # Headless engine operations

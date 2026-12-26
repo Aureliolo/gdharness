@@ -157,7 +157,8 @@ export function testEveryProcessStartsThroughTheHiddenSpawn(): void {
   assert.deepEqual(
     starting,
     [
-      join('src', 'desktop.ts'),
+      join('src', 'desktop-source-interop.ts'),
+      join('src', 'desktop-source-run.ts'),
       join('src', 'spawn.ts'),
       join('test', 'support', 'crashing-engine.ts'),
       join('test', 'support', 'hidden-spawn.ts'),

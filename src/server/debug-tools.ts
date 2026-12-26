@@ -3,11 +3,13 @@ import { join } from 'node:path';
 import { ProtocolError, ProtocolErrorCode } from '@modelcontextprotocol/server';
 import type { ToolResponse } from '../answer-json.js';
 import { writeBreakpointNoteAsync } from '../breakpoint-note.js';
-import type { GodotDAPClient } from '../dap_client.js';
+import type { GodotDAPClient } from '../dap-client.js';
+import type { DebugRequest } from '../debug-requests.js';
+import { READ_MS } from '../debug-requests.js';
 import { dictionary } from '../dictionary.js';
 import { errorMessage } from '../errors.js';
-import { type DebugRequest, READ_MS } from '../game-debugger.js';
-import { codeOf, neverStopsOn } from '../gdscript-source.js';
+import { codeOf } from '../gdscript-regions.js';
+import { neverStopsOn } from '../gdscript-stops.js';
 import type { GodotProcess } from '../godot-process.js';
 import { askTheKeepersDebugger } from '../keeper-channel.js';
 import {

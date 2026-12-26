@@ -1,4 +1,4 @@
-import type { ProfileTotals } from '../../../src/script-profile.js';
+import type { ProfileTotals } from '../../../src/profile-totals.js';
 import { profileAnswer } from '../../../src/server/profile.js';
 
 export const totals = (functions: ProfileTotals['functions']): ProfileTotals => ({

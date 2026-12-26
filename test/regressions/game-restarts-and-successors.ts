@@ -13,7 +13,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { retireHelper } from '../../src/desktop.js';
+import { retireHelper } from '../../src/desktop-process.js';
 import { startTimesOf } from '../../src/process-children.js';
 import type { ChildProcess } from '../../src/spawn.js';
 import { spawnHidden, spawnSyncHidden } from '../../src/spawn.js';

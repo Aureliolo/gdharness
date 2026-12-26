@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
-import { shownValue } from '../../src/game-debugger.js';
+import { shownValue } from '../../src/debug-values.js';
 import type { GodotValue } from '../../src/godot-variant.js';
 import { containerTypeOf, DebuggerStream, decodeVariant, framedCommand } from '../../src/godot-variant.js';
 import {
   frameFunctionsFor,
   ProfileAggregate,
-  profiledFunctions,
   profilerOn,
   queuedMessagesOf,
-  signatureParts,
   withEngineArguments,
-} from '../../src/script-profile.js';
+} from '../../src/profile-capture.js';
+import { profiledFunctions } from '../../src/profile-rows.js';
+import { signatureParts } from '../../src/profile-signatures.js';
 import { totals } from '../support/regression/profile-readings.js';
 
 export function checksWireDataAndSummedTotals(): void {

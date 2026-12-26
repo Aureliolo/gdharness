@@ -6,9 +6,10 @@ import { CONTROL_SEQUENCE } from './game-log.js';
 import { prependTo, readLog } from './log-read.js';
 import { casesRan, type EngineStart, named } from './run-printed.js';
 import { COMPILE_CHECK, type Compiled, printCompiled } from './suite-compile.js';
+import type { EnginePlan } from './suite-engine-plans.js';
 import type { EngineRan, RunLogs } from './suite-launch.js';
 import type { TestOptions } from './suite-options.js';
-import { type EnginePlan, writeJson } from './suite-plan.js';
+import { writeJson } from './whole-file.js';
 
 export interface RunResult {
   readonly passed: boolean;

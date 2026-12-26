@@ -15,6 +15,7 @@ import {
   disconnect,
   displayPath,
   entryFor,
+  formerEntry,
   groupByFile,
   HARNESSES,
   type Harness,
@@ -22,10 +23,15 @@ import {
   harnessNote,
   launchFor,
   SERVER_KEY,
+  unconnectedNote,
 } from '../src/harnesses.js';
 import { currentRunner, givenExecPath, type Runner, spawnFor } from '../src/runner.js';
+import { withHome } from './support/cli-home.js';
 import { asObject, get } from './support/json.js';
 import { sweep } from './support/sweep.js';
+
+const HOME = mkdtempSync(join(tmpdir(), 'gdharness-harness-home-'));
+Object.assign(process.env, withHome(process.env, HOME));
 
 const LAUNCH = launchFor('9.9.9', '/opt/godot/godot', '/home/you/game', 'npx');
 
@@ -624,6 +630,80 @@ function testATomlConfigIsWrittenAndCarriesTheGodotPath(): void {
   }
 }
 
+function testEveryTomlStringReadsBackAsItWasGiven(): void {
+  const awkward = 'C:\\Program Files\\new "quoted" Gödöt\\tools\u{7f}';
+  const launch = { command: awkward, args: ['-y', awkward], env: { GODOT_PATH: awkward } };
+  for (const harness of HARNESSES.filter((known) => known.toml !== undefined)) {
+    const root = project();
+    try {
+      const { path } = connect(harness, root, launch);
+      const text = readFileSync(path, 'utf8');
+      const parsed = asObject(Bun.TOML.parse(text), harness.id);
+      const [outer = '', inner] = harness.container.split('.');
+      const servers = inner === undefined ? parsed[outer] : asObject(parsed[outer], harness.id)[inner];
+      const entry = asObject(Array.isArray(servers) ? servers[0] : get(servers, SERVER_KEY), harness.id);
+      assert.equal(entry['command'], awkward, `${harness.id}: ${text}`);
+      assert.deepEqual(entry['args'], ['-y', awkward], harness.id);
+      assert.deepEqual(entry['env'], { GODOT_PATH: awkward }, harness.id);
+      if (harness.scope === 'home') {
+        sweep(dirname(path));
+      }
+    } finally {
+      sweep(root);
+    }
+  }
+}
+
+function testCodexMovesItsBrokenMachineWideEntryIntoTheProject(): void {
+  const harness = harnessById('codex');
+  assert.ok(harness, 'codex is in the table');
+  const root = project();
+  const machineWide = join(HOME, '.codex', 'config.toml');
+  const theirs = "# mine\n[mcp_servers.other]\ncommand = 'C:\\other.exe'  # kept\n";
+  const broken = [
+    '[mcp_servers.gdharness]',
+    'command = "C:\\Program Files\\nodejs\\npx.cmd"',
+    'args = ["-y", "gdharness@9.9.8"]',
+    'env = { GODOT_PATH = "C:\\godot.exe", GDHARNESS_PROJECT = "C:\\Users\\x\\game" }',
+  ].join('\n');
+  try {
+    mkdirSync(dirname(machineWide), { recursive: true });
+    writeFileSync(machineWide, `${theirs}\n${broken}\n`, 'utf8');
+    const launch = launchFor('9.9.9', '/opt/godot/godot', root, 'npx');
+
+    const written = connect(harness, root, launch);
+    assert.equal(written.path, join(root, '.codex', 'config.toml'), 'written inside the project');
+    assert.deepEqual(written.tookFrom, { path: machineWide, served: 'C:\\Users\\x\\game' });
+    assert.equal(readFileSync(machineWide, 'utf8'), theirs, 'their entry is left as they wrote it');
+    assert.equal(formerEntry(harness, root), null);
+    assert.equal(connect(harness, root, launch).tookFrom, undefined, 'and there is nothing left to take');
+  } finally {
+    sweep(root);
+    sweep(join(HOME, '.codex'));
+  }
+}
+
+function testAnUnconnectedProjectIsToldTheCommandForEachHarnessFound(): void {
+  const root = project();
+  try {
+    assert.match(unconnectedNote(root, '9.9.9', 'npx'), /no harness was found[\s\S]*--<harness>$/);
+    mkdirSync(join(HOME, '.claude'));
+    mkdirSync(join(HOME, '.codex'));
+    assert.equal(
+      unconnectedNote(root, '9.9.9', 'npx'),
+      [
+        'No agent is connected yet. To connect one, run:',
+        `  Claude Code: npx -y gdharness@9.9.9 setup "${root}" --claude-code`,
+        `  Codex CLI: npx -y gdharness@9.9.9 setup "${root}" --codex`,
+      ].join('\n'),
+    );
+  } finally {
+    sweep(root);
+    sweep(join(HOME, '.claude'));
+    sweep(join(HOME, '.codex'));
+  }
+}
+
 function testAYamlConfigKeepsItsComments(): void {
   const harness = harnessById('hermes');
   assert.ok(harness?.yaml, 'hermes is in the table with a YAML path');
@@ -771,6 +851,9 @@ const TESTS = [
   testAHarnessWeCannotWriteIsNeverWrittenTo,
   testATomlConfigIsWrittenAndCarriesTheGodotPath,
   testAYamlConfigKeepsItsComments,
+  testEveryTomlStringReadsBackAsItWasGiven,
+  testCodexMovesItsBrokenMachineWideEntryIntoTheProject,
+  testAnUnconnectedProjectIsToldTheCommandForEachHarnessFound,
   testRemovingTakesOnlyOurEntry,
   testAFileThatHeldOnlyUsIsDeleted,
   testThereIsNothingToReportWhenWeWereNeverThere,
@@ -781,5 +864,6 @@ for (const test of TESTS) {
   test();
 }
 
+sweep(HOME);
 console.log(`harness table tests passed for ${HARNESSES.length} harnesses`);
 process.exitCode = 0;

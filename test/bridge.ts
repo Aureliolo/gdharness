@@ -9,7 +9,7 @@ import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { type RawData, WebSocket } from 'ws';
 import { syncSharedGdscript } from '../scripts/sync-shared-gd.js';
-import { EDITOR_REQUEST_BYTES } from '../src/godot-bridge.js';
+import { EDITOR_REQUEST_BYTES } from '../src/bridge-messages.js';
 import { currentRunner, runLine } from '../src/runner.js';
 import { RUNTIME_PROTOCOL } from '../src/runtime-client.js';
 import { SERVER_VERSION } from '../src/server-version.js';

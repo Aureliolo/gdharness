@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { alive } from './alive.js';
@@ -299,4 +299,22 @@ function removeAttempt(path: string): Attempt<boolean> {
   } catch (error) {
     return HELD_BY_A_READER.has(errorCode(error) ?? '') ? { held: () => false } : { done: false };
   }
+}
+
+export function writeJson(file: string, value: unknown): boolean {
+  try {
+    mkdirSync(dirname(file), { recursive: true });
+  } catch {
+    return false;
+  }
+  return writeWhole(file, `${JSON.stringify(value, null, 1)}\n`);
+}
+
+export async function writeJsonAsync(file: string, value: unknown): Promise<boolean> {
+  try {
+    mkdirSync(dirname(file), { recursive: true });
+  } catch {
+    return false;
+  }
+  return await writeWholeAsync(file, `${JSON.stringify(value, null, 1)}\n`);
 }

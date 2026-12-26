@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 import { alive } from '../../src/alive.js';
-import { GodotDAPClient } from '../../src/dap_client.js';
+import { GodotDAPClient } from '../../src/dap-client.js';
 import { readLatestRun } from '../../src/run-record.js';
 import { BREAK_LINE } from '../support/editor/project.js';
 import {

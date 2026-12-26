@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { callSitesOf } from '../../src/gdscript-source.js';
-import type { ProfileTotals } from '../../src/script-profile.js';
-import { callersOf, profiledFunctions } from '../../src/script-profile.js';
+import { callSitesOf } from '../../src/gdscript-calls.js';
+import { callersOf } from '../../src/profile-callers.js';
+import { profiledFunctions } from '../../src/profile-rows.js';
+import type { ProfileTotals } from '../../src/profile-totals.js';
 import { get } from '../support/json.js';
 import { answer, totals } from '../support/regression/profile-readings.js';
 

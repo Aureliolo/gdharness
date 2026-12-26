@@ -11,12 +11,14 @@ export const SHARED_GDSCRIPT: Readonly<Record<string, readonly string[]>> = {
   'file_reads.gd': ['gdharness_editor'],
   'file_walk.gd': ['gdharness_editor'],
   'picture_saves.gd': ['gdharness_editor', 'gdharness_runtime'],
+  'property_fitting.gd': ['gdharness_editor'],
   'property_paths.gd': ['gdharness_editor'],
   'property_values.gd': ['gdharness_editor'],
   'reading.gd': ['gdharness_editor', 'gdharness_runtime'],
   'same_values.gd': ['gdharness_editor'],
   'serialisation.gd': ['gdharness_editor', 'gdharness_runtime'],
   'setting_reads.gd': ['gdharness_editor'],
+  'value_parsing.gd': ['gdharness_editor'],
   'value_shapes.gd': ['gdharness_editor', 'gdharness_runtime'],
 };
 

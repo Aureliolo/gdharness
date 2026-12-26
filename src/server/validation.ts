@@ -4,8 +4,9 @@ import { isRecord } from '../records.js';
 import type { GodotServer } from '../server.js';
 import { SERVER_VERSION } from '../server-version.js';
 import { type OperationParams, readString } from '../tool-args.js';
-import { argumentsOf, opTakes, requiredSetsSaid, type ToolSpec } from '../tool-definitions.js';
+import { argumentsOf, opTakes, requiredSetsSaid } from '../tool-definitions.js';
 import { argumentShape } from '../tool-reference.js';
+import type { ToolSpec } from '../tools/shared.js';
 
 function givenInASet(args: OperationParams, field: string): boolean {
   const value = Object.hasOwn(args, field) ? args[field] : undefined;

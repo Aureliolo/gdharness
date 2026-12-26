@@ -6,8 +6,8 @@ import { type EngineLaunch, LANE_FILE, SLOW_RUN_MARK } from './engine-launch.js'
 import type { SelfTypedExport } from './engine-leaks.js';
 import type { EngineSlots } from './engine-slots.js';
 import type { RunPrinted } from './run-printed.js';
+import type { EnginePlan } from './suite-engine-plans.js';
 import type { EngineVerdict } from './suite-judge.js';
-import type { EnginePlan } from './suite-plan.js';
 import type { SuiteReached } from './suite-reached.js';
 
 export interface EngineRan {

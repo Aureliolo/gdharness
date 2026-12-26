@@ -19,7 +19,7 @@ import {
   readString,
   readStringArray,
 } from '../tool-args.js';
-import type { ProjectInfoSection } from '../tool-definitions.js';
+import type { ProjectInfoSection } from '../tools/project.js';
 import { headlessOperation } from './headless-ops.js';
 import { nonEmpty } from './notes.js';
 import { checkedProject, chosenEngine, type EngineChoice } from './project-checks.js';

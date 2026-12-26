@@ -2,19 +2,18 @@ import { join } from 'node:path';
 import { answerJson, type ToolResponse } from '../answer-json.js';
 import { readBreakpointNote, writeBreakpointNote } from '../breakpoint-note.js';
 import { heldButGone, type UnseenClass, unseenByEditor } from '../class-cache.js';
-import {
-  DEFAULT_DAP_PORT,
-  GodotDAPClient,
-  type HeldBreakpoint,
-  handleDAPTool,
-  withoutBreakpoint,
-} from '../dap_client.js';
+import { type HeldBreakpoint, withoutBreakpoint } from '../dap-breakpoints.js';
+import { GodotDAPClient } from '../dap-client.js';
+import { handleDAPTool } from '../dap-tools.js';
+import { DEFAULT_DAP_PORT } from '../dap-wire.js';
+import type { DebugRequest } from '../debug-requests.js';
+import { EVALUATE_MS, PAUSE_MS, READ_MS, STEP_MS } from '../debug-requests.js';
 import { errorMessage } from '../errors.js';
-import { type DebugRequest, EVALUATE_MS, PAUSE_MS, READ_MS, STEP_MS } from '../game-debugger.js';
 import type { GodotProcess } from '../godot-process.js';
 import { idleClosed } from '../idle-close.js';
 import { askTheKeepersDebugger } from '../keeper-channel.js';
-import { DEFAULT_LSP_PORT, GodotLSPClient, handleLSPTool } from '../lsp_client.js';
+import { DEFAULT_LSP_PORT, GodotLSPClient } from '../lsp_client.js';
+import { handleLSPTool } from '../lsp-tools.js';
 import { isSameDirectory, realAsFarAsItExists } from '../paths.js';
 import { listeningPid } from '../run-record.js';
 import type { GodotServer } from '../server.js';

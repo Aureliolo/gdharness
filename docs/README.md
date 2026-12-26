@@ -16,7 +16,7 @@ gitignored. The generator is `scripts/build-docs.ts`, and the theme is in `theme
 | `agent.md`        | The install written for an agent. Markdown only, not in the navigation |
 
 The front page and the tool reference have no file here. Both are rendered at build time, the
-first by `renderHome` and the second from `src/tool-definitions.ts`.
+first by `renderHome` and the second from the tools `src/tool-definitions.ts` lists.
 
 ## What the build publishes
 

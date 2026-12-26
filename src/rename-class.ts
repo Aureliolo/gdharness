@@ -1,6 +1,6 @@
 import { ClassGraph, declaredIn, type Script } from './class-graph.js';
 import { docLinkAt } from './doc-links.js';
-import type { Occurrence } from './gdscript-source.js';
+import type { Occurrence } from './gdscript-occurrences.js';
 import type { ProjectText } from './project-scan.js';
 import {
   type EditKind,

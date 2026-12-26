@@ -7,18 +7,13 @@ import type { Readable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
 import { exitOf } from './alive.js';
 import { copiedInto } from './copied-into.js';
-import {
-  ensureHelperCompiled,
-  HelperRefused,
-  helperExit,
-  helperFailure,
-  helperStep,
-  spawnOnDesktop,
-} from './desktop.js';
+import { ensureHelperCompiled, spawnOnDesktop } from './desktop.js';
+import { HelperRefused } from './desktop-process.js';
 import { takenOverSlot } from './engine-slots.js';
 import { letWindowsReportCrashes } from './error-mode.js';
 import { GameDebugger } from './game-debugger.js';
 import { raisedMark } from './game-log.js';
+import { helperExit, helperFailure, helperStep } from './helper-files.js';
 import { endedOnce, type KeeperListening, listenForTheServer } from './keeper-channel.js';
 import { endWhenOrphaned } from './orphaned-run.js';
 import type { OsLock } from './os-lock.js';
@@ -31,6 +26,8 @@ import {
   withChanges,
 } from './outside.js';
 import { keepPipelineCache } from './pipeline-cache.js';
+import { ProfileObserver, profileFrameFunctions, withEngineArguments } from './profile-capture.js';
+import { profileFileWriter, writeProfileFile } from './profile-files.js';
 import {
   amendRunRecord,
   type RestartedFrom,
@@ -39,13 +36,6 @@ import {
   writeRunRecord,
 } from './run-record.js';
 import { discard, scratchDirectory } from './scratch.js';
-import {
-  ProfileObserver,
-  profileFileWriter,
-  profileFrameFunctions,
-  withEngineArguments,
-  writeProfileFile,
-} from './script-profile.js';
 import { type ChildProcess, spawnHidden, spawnShown } from './spawn.js';
 import { type ExitWatch, followSuccessor, watchExit } from './successor.js';
 import { holdChildExit, holdExit, prepareWholeExits, type WholeExit } from './whole-exit.js';

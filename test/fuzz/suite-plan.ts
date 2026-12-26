@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 // biome-ignore lint/performance/noNamespaceImport: fast-check 5 has no default export and the properties read as fc.x
 import * as fc from 'fast-check';
 import { ordered } from '../../src/suite-deal.js';
+import { dealt } from '../../src/suite-engine-plans.js';
 import type { RunOrder } from '../../src/suite-options.js';
-import { type CasesBySuite, dealt, type Unit } from '../../src/suite-plan.js';
+import type { CasesBySuite, Unit } from '../../src/suite-units.js';
 
 const PLAN_SUITES = [
   'res://a_test.gd',

@@ -8,7 +8,10 @@ import {
   removeToml,
   removeYaml,
   type TomlEntry,
+  tomlBlock,
   tomlHas,
+  tomlString,
+  tomlStringAt,
   writeToml,
   writeYaml,
 } from './config-formats.js';
@@ -57,6 +60,7 @@ export interface Harness {
   readonly file: string | PlatformPaths;
   readonly container: string;
   readonly shape: Shape;
+  readonly formerHomeFile?: string;
   readonly home?: string;
   readonly marker?: string;
   readonly skills?: {
@@ -73,11 +77,11 @@ export interface Harness {
 }
 
 function tomlArray(values: readonly string[]): string {
-  return `[${values.map((value) => `"${value}"`).join(', ')}]`;
+  return `[${values.map(tomlString).join(', ')}]`;
 }
 
 function tomlEnv(launch: Launch): string {
-  const pairs = Object.entries(launch.env).map(([name, value]) => `${name} = "${value}"`);
+  const pairs = Object.entries(launch.env).map(([name, value]) => `${name} = ${tomlString(value)}`);
   return `env = { ${pairs.join(', ')} }`;
 }
 
@@ -96,6 +100,7 @@ export const HARNESSES: readonly Harness[] = [
     home: '.claude',
     marker: '.claude',
     skills: { dir: join('.claude', 'skills'), shared: false },
+    manual: 'Approve the server when Claude Code first asks, or it stays off.',
   },
   {
     id: 'copilot-cli',
@@ -303,7 +308,7 @@ export const HARNESSES: readonly Harness[] = [
           '[[mcp_servers]]',
           `name = "${SERVER_KEY}"`,
           'transport = "stdio"',
-          `command = "${launch.command}"`,
+          `command = ${tomlString(launch.command)}`,
           `args = ${tomlArray(launch.args)}`,
           tomlEnv(launch),
         ].join('\n'),
@@ -326,7 +331,7 @@ export const HARNESSES: readonly Harness[] = [
           '[[mcp.providers]]',
           `name = "${SERVER_KEY}"`,
           'enabled = true',
-          `command = "${launch.command}"`,
+          `command = ${tomlString(launch.command)}`,
           `args = ${tomlArray(launch.args)}`,
           tomlEnv(launch),
         ].join('\n'),
@@ -348,17 +353,19 @@ export const HARNESSES: readonly Harness[] = [
   {
     id: 'codex',
     name: 'Codex CLI',
-    scope: 'home',
+    scope: 'project',
     file: join('.codex', 'config.toml'),
     container: 'mcp_servers',
     shape: 'plain',
-    manual: 'Codex reads its config at startup, so restart it.',
+    home: '.codex',
+    formerHomeFile: join('.codex', 'config.toml'),
+    manual: 'Codex reads this file once you trust the project, so accept that when it asks, then restart it.',
     toml: {
       header: `[mcp_servers.${SERVER_KEY}]`,
       block: (launch) =>
         [
           `[mcp_servers.${SERVER_KEY}]`,
-          `command = "${launch.command}"`,
+          `command = ${tomlString(launch.command)}`,
           `args = ${tomlArray(launch.args)}`,
           tomlEnv(launch),
         ].join('\n'),
@@ -460,7 +467,7 @@ export const HARNESSES: readonly Harness[] = [
         [
           '[[mcp.servers]]',
           `name = "${SERVER_KEY}"`,
-          `command = "${launch.command}"`,
+          `command = ${tomlString(launch.command)}`,
           `args = ${tomlArray(launch.args)}`,
           tomlEnv(launch),
         ].join('\n'),
@@ -623,6 +630,27 @@ export function candidates(projectPath: string): readonly Candidate[] {
     }
   }
   return found;
+}
+
+export function unconnectedNote(
+  projectPath: string,
+  version: string,
+  runner: Runner = currentRunner(),
+): string {
+  const gdharness = `${runner === 'bunx' ? 'bunx --bun' : 'npx -y'} gdharness@${version}`;
+  const where = projectPath === process.cwd() ? '' : ` "${projectPath}"`;
+  const found = candidates(projectPath);
+  if (found.length === 0) {
+    return (
+      'No agent is connected yet, and no harness was found on this machine.\n' +
+      `  List the flags:  ${gdharness} harnesses\n` +
+      `  Connect one:     ${gdharness} setup${where} --<harness>`
+    );
+  }
+  return [
+    'No agent is connected yet. To connect one, run:',
+    ...found.map(({ harness }) => `  ${harness.name}: ${gdharness} setup${where} --${harness.id}`),
+  ].join('\n');
 }
 
 export interface Group {
@@ -814,6 +842,31 @@ export interface Written {
   readonly command?: readonly string[];
   readonly snippet?: string;
   readonly wasLaunchedBy?: string;
+  readonly tookFrom?: FormerEntry;
+}
+
+export interface FormerEntry {
+  readonly path: string;
+  readonly served: string | null;
+}
+
+export function formerEntry(harness: Harness, projectPath: string): FormerEntry | null {
+  if (harness.formerHomeFile === undefined || harness.toml === undefined) {
+    return null;
+  }
+  const path = join(homedir(), harness.formerHomeFile);
+  if (!existsSync(path) || isSameDirectory(dirname(path), dirname(configPath(harness, projectPath)))) {
+    return null;
+  }
+  const block = tomlBlock(readFileSync(path, 'utf8'), harness.toml);
+  return block === null ? null : { path, served: tomlStringAt(block, 'GDHARNESS_PROJECT') };
+}
+
+export function dropFormerEntry(harness: Harness, former: FormerEntry): void {
+  if (harness.toml !== undefined) {
+    const text = readFileSync(former.path, 'utf8');
+    taken(harness, former.path, text, removeToml(text, harness.toml));
+  }
 }
 
 interface Repinned {
@@ -893,7 +946,13 @@ export function connect(harness: Harness, projectPath: string, launch: Launch): 
 
   if (harness.toml !== undefined) {
     const already = tomlHas(held, harness.toml);
-    return put(harness, path, writeToml(held, harness.toml, launch), already);
+    const former = formerEntry(harness, projectPath);
+    const written = put(harness, path, writeToml(held, harness.toml, launch), already);
+    if (former === null) {
+      return written;
+    }
+    dropFormerEntry(harness, former);
+    return { ...written, tookFrom: former };
   }
   if (harness.yaml !== undefined) {
     const already = parsedYamlHas(held, harness.yaml.path);

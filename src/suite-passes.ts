@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'n
 import { join, relative, sep } from 'node:path';
 import { plural } from './engine-launch.js';
 import { cannotOpen } from './listed-reads.js';
+import { type DeclaredSuite, ProjectScripts } from './project-scripts.js';
 import { named } from './run-printed.js';
 import { withFinishedSuites } from './suite-halfway.js';
 import { SuiteInputs } from './suite-inputs.js';
@@ -21,9 +22,10 @@ import {
 } from './suite-kept.js';
 import type { EngineRan, KeptShare } from './suite-launch.js';
 import type { TestOptions } from './suite-options.js';
-import { type CasesBySuite, type DeclaredSuite, ProjectScripts, writeJson } from './suite-plan.js';
 import { reachedBySuite, type SuiteReached } from './suite-reached.js';
 import { selectedSuites } from './suite-selection.js';
+import type { CasesBySuite } from './suite-units.js';
+import { writeJson } from './whole-file.js';
 
 interface PassContext {
   readonly options: TestOptions;

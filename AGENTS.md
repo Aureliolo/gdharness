@@ -38,7 +38,8 @@ it before running an engine-backed suite or changing the server's handshake.
 ## Layout
 
 `src/` is the TypeScript MCP server. Its entry point is `cli.ts`, which serves stdio when given no
-command. Every tool is one entry in `src/tool-definitions.ts`. The server dispatches from it. The
+command. Every tool is one entry in a family file under `src/tools/`, and
+`src/tool-definitions.ts` lists the families in order. The server dispatches from that list. The
 site and the skill render their tool reference from it.
 
 `src/godot/addons/` holds the editor, runtime and auto-reload addons. `src/godot/operations/` holds

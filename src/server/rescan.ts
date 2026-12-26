@@ -1,4 +1,5 @@
 import type { ToolResponse } from '../answer-json.js';
+import { BridgeTimeout } from '../bridge-errors.js';
 import {
   cachedAtMissingPaths,
   cachedClassesAsync,
@@ -10,7 +11,6 @@ import {
   reloadDifference,
   type UnseenClass,
 } from '../class-cache.js';
-import { BridgeTimeout } from '../godot-bridge.js';
 import type { GodotServer } from '../server.js';
 import { asParams, type OperationParams, readArray, readNumber, readPositiveNumber } from '../tool-args.js';
 import { askViaBridge } from './bridge-calls.js';

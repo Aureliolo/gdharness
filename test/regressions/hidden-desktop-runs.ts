@@ -18,11 +18,11 @@ import {
   ensureHelperCompiled,
   HIDDEN_DESKTOP,
   helperAssembly,
-  helperPid as pidTheHelperWrote,
   spawnOnDesktop,
   throughHelper,
 } from '../../src/desktop.js';
 import { runEngine } from '../../src/engine-run.js';
+import { helperPid as pidTheHelperWrote } from '../../src/helper-files.js';
 import { askTheKeepersDebugger, askTheKeeperToStop } from '../../src/keeper-channel.js';
 import { runRecordPath } from '../../src/run-record.js';
 import { runHidden, runSyncHidden, spawnHidden, spawnShown, spawnSyncHidden } from '../../src/spawn.js';

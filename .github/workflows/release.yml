@@ -163,14 +163,15 @@ jobs:
             'Hand this to your agent:' \
             '' \
             '```text' \
-            'Install gdharness here by following https://aureliolo.github.io/gdharness/agent.md,' \
-            'then tell me what it asked you to recommend back to me.' \
+            'Install gdharness in this Godot project by following' \
+            'https://aureliolo.github.io/gdharness/agent.md. Set it up for the agent you are.' \
+            'Then tell me what is left for me to do.' \
             '```' \
             '' \
-            'Or do it yourself, from the project directory:' \
+            'Or do it yourself, from the project directory, with the flag of your agent:' \
             '' \
             '```bash' \
-            "npx -y gdharness@${VERSION} setup" \
+            "npx -y gdharness@${VERSION} setup --claude-code" \
             '```' \
             '' \
             '## Upgrade from an earlier version' \

@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { digestOf, FileDigests } from './file-digests.js';
 import { bytesOf, cannotOpen, entriesOf, statOf } from './listed-reads.js';
+import type { ProjectScripts } from './project-scripts.js';
 import {
   ADDON,
   CACHE_HELD,
@@ -14,7 +15,6 @@ import {
   listed,
   TREE,
 } from './suite-input-names.js';
-import type { ProjectScripts } from './suite-plan.js';
 import type { SuiteReached } from './suite-reached.js';
 import { ScriptNames } from './suite-script-names.js';
 import { ScriptReads, type Unfollowed } from './suite-script-reads.js';

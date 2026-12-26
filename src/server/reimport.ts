@@ -1,9 +1,9 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ToolResponse } from '../answer-json.js';
+import { AddonOfAnotherRelease } from '../bridge-errors.js';
 import { withAddonPathsCounted } from '../class-cache.js';
 import { errorMessage } from '../errors.js';
-import { AddonOfAnotherRelease } from '../godot-bridge.js';
 import { engineExtras, runImport } from '../headless.js';
 import { importedIntoTheProject } from '../import-freshness.js';
 import { pathsInUidCache, scriptsWithoutUid } from '../project-scan.js';

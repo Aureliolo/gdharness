@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { connect, createServer, type Server } from 'node:net';
 import { join } from 'node:path';
 import process from 'node:process';
+import { type DebugAnswer, type DebugRequest, debugRequestOf } from './debug-requests.js';
 import { errorMessage } from './errors.js';
-import { type DebugAnswer, type DebugRequest, debugRequestOf } from './game-debugger.js';
 import { isRecord } from './records.js';
 import { discard, scratchDirectory } from './scratch.js';
 

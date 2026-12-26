@@ -572,7 +572,15 @@ export async function testARealGamesMainThreadBoxEndsIt(): Promise<void> {
     if (run === null) {
       return;
     }
-    assert.match(run.failure ?? '', /message box on the hidden desktop/, `the ${how} box ends the game`);
+    const last = run.log.all
+      .slice(-8)
+      .map((entry) => entry.text)
+      .join(' | ');
+    assert.match(
+      run.failure ?? '',
+      /message box on the hidden desktop/,
+      `the ${how} box ends the game: ${run.failure}, exit code ${run.exitCode}, after ${last}`,
+    );
   }
 }
 

@@ -20,6 +20,8 @@ import {
   savesStayPut,
 } from '../launch.js';
 import { exportedBuild, resolveWithinProject } from '../paths.js';
+import { ProjectScripts } from '../project-scripts.js';
+import { capsFrames } from '../project-settings.js';
 import { parseProjectGodot } from '../resources.js';
 import { readRunRecord } from '../run-record.js';
 import { currentRunner, runLine } from '../runner.js';
@@ -30,7 +32,6 @@ import { SERVER_VERSION } from '../server-version.js';
 import { gdUnit4Unusable } from '../setup.js';
 import { ENGINE_STARTS, START_RETRY_MS } from '../start-race.js';
 import { endedAsItStarted } from '../start-watch.js';
-import { capsFrames, ProjectScripts } from '../suite-plan.js';
 import { hasSuitesScene, SUITES_SCENE, suitesSceneArgs } from '../suites-scene.js';
 import { caseInSuites, scriptsWithoutCases } from '../test-selection.js';
 import {
@@ -81,7 +82,9 @@ import {
 import { foldedEntriesAnswer } from './run-output.js';
 import { runStillGoing } from './run-polling.js';
 import { type ScanWait, scanWaitAnswer, untilTheEditorsScanIsWritten } from './scan-wait.js';
-import { gdUnit4From, testPathsIn, whenEnded } from './test-run.js';
+import { gdUnit4From } from './test-checks.js';
+import { whenEnded } from './test-engine.js';
+import { testPathsIn } from './test-paths.js';
 
 const OWN_DEBUGGER =
   ' Its debugger is the keeper holding it rather than the editor, so the debug_* tools answer for it all the same: breakpoints stop it, and debug_control pause breaks into it wherever it is, which the editor offers no way to do.';

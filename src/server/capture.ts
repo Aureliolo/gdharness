@@ -1,8 +1,8 @@
 import { constants, copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import type { ToolResponse } from '../answer-json.js';
+import { BridgeTimeout } from '../bridge-errors.js';
 import { errorMessage } from '../errors.js';
-import { BridgeTimeout } from '../godot-bridge.js';
 import { isRecord } from '../records.js';
 import { discard, scratchDirectory } from '../scratch.js';
 import type { GodotServer } from '../server.js';

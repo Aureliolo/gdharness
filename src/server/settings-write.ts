@@ -1,8 +1,8 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ToolResponse } from '../answer-json.js';
+import { AddonOfAnotherRelease } from '../bridge-errors.js';
 import { errorMessage } from '../errors.js';
-import { AddonOfAnotherRelease } from '../godot-bridge.js';
 import { projectFiles } from '../project-scan.js';
 import { reloadableInTheEditor, SCENE_OR_RESOURCE_EXTENSIONS } from '../scene-text.js';
 import type { GodotServer } from '../server.js';

@@ -1,9 +1,9 @@
 import type { autoloadNotCompiled, scriptsAutoloaded } from '../autoload-failure.js';
 import type { ErrorsJudged } from '../declared-errors.js';
-import type { HelperFiles } from '../desktop.js';
 import type { foldedRepeats } from '../game-log.js';
 import type { SpawnedGame } from '../godot-process.js';
 import type { HeadlessOutcome } from '../headless.js';
+import type { HelperFiles } from '../helper-files.js';
 import type {
   failedWithin,
   ignoredYetRan,
@@ -13,9 +13,9 @@ import type {
   TestReport,
   whyNoReport,
 } from '../junit.js';
+import type { ProjectScripts, windowNeedsOf } from '../project-scripts.js';
 import type { LogRead } from '../run-read.js';
 import type { originsOf } from '../script-origins.js';
-import type { ProjectScripts, windowNeedsOf } from '../suite-plan.js';
 import type { selectTests } from '../test-selection.js';
 import type { TestRunTally } from '../test-tally.js';
 import type { OperationParams } from '../tool-args.js';

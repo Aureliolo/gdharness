@@ -1,10 +1,15 @@
 extends RefCounted
 
 const GdhCallErrors = preload("call_errors.gd")
+const GdhContainers = preload("runtime_containers.gd")
 const GdhDeclared = preload("declared_values.gd")
+const GdhMembers = preload("runtime_members.gd")
+const GdhNamed = preload("runtime_named_objects.gd")
 const GdhPaths = preload("runtime_paths.gd")
 const GdhRead = preload("reading.gd")
+const GdhRefusals = preload("runtime_refusals.gd")
 const GdhShapes = preload("value_shapes.gd")
+const GdhSteps = preload("runtime_path_steps.gd")
 const GdhValues = preload("runtime_values.gd")
 const ERRORS_KEPT: int = 20
 
@@ -47,7 +52,7 @@ func set_property(params: Dictionary) -> Dictionary:
 		return fitting
 	var given: Variant = fitting["value"]
 	var chain: Array[Dictionary] = reached["chain"]
-	var copied: bool = GdhPaths.composite(holder)
+	var copied: bool = GdhContainers.composite(holder)
 	if copied:
 		var unwritable: String = GdhPaths.unwritable_copy(chain)
 		if not unwritable.is_empty():
@@ -105,14 +110,14 @@ func _note_outside(answer: Dictionary, owner: Object, slot: Dictionary, now: Var
 static func _no_place(reached: Dictionary) -> String:
 	var holder: Variant = reached["holder"]
 	var named: String = reached["name"]
-	if not GdhPaths.method_of(named).is_empty():
+	if not GdhSteps.method_of(named).is_empty():
 		return (
 			"%s:%s is a call, and a call is not a place to write: name a property"
 			% [reached["called"], named]
 		)
 	if not GdhPaths.can_read(holder, named):
-		return GdhPaths.nothing_there(holder, named, str(reached["called"]))
-	if GdhPaths.is_constant(holder, named):
+		return GdhRefusals.nothing_there(holder, named, str(reached["called"]))
+	if GdhMembers.is_constant(holder, named):
 		return (
 			"%s:%s is a constant its script declares, and a constant cannot be set"
 			% [reached["called"], named]
@@ -364,17 +369,17 @@ static func held_already(given: Variant, held: Variant) -> bool:
 
 
 static func _instead_of_a_call(reached: Dictionary, method: String, sort: String) -> String:
-	var own: String = GdhPaths.method_of(str(reached["name"]))
+	var own: String = GdhSteps.method_of(str(reached["name"]))
 	if own.is_empty():
 		own = str(reached["name"])
-	var steps: PackedStringArray = GdhPaths.steps_of(method)
+	var steps: PackedStringArray = GdhSteps.steps_of(method)
 	var _shortened: int = steps.resize(steps.size() - 1)
 	var holding: String = ":".join(steps)
 	var through_a_call: bool = false
 	for step: String in steps:
-		through_a_call = through_a_call or not GdhPaths.method_of(step).is_empty()
+		through_a_call = through_a_call or not GdhSteps.method_of(step).is_empty()
 	var the: String = "the " + sort.trim_prefix("a ")
-	match GdhPaths.container_method(reached["holder"], own):
+	match GdhContainers.container_method(reached["holder"], own):
 		"changes":
 			if through_a_call:
 				return (
@@ -433,8 +438,8 @@ func call_method(params: Dictionary) -> Dictionary:
 	var not_called: String = _not_callable(holder, named, str(reached["called"]))
 	if not not_called.is_empty():
 		return { "type": "error", "message": not_called }
-	if not GdhPaths.method_of(named).is_empty():
-		named = GdhPaths.method_of(named)
+	if not GdhSteps.method_of(named).is_empty():
+		named = GdhSteps.method_of(named)
 
 	# Checked before the call: callv raises inside the game on an argument that cannot be converted.
 	var count: String = _argument_count_refused(holder, named, args.size())
@@ -493,7 +498,7 @@ static func _awaiting(result: Variant) -> bool:
 
 
 func _not_callable(holder: Object, named: String, called: String) -> String:
-	var method: String = GdhPaths.method_of(named)
+	var method: String = GdhSteps.method_of(named)
 	var not_called: String = _instance_method(
 		holder, named if method.is_empty() else method, called
 	)
@@ -549,7 +554,7 @@ func _called_on_value(reached: Dictionary, params: Dictionary) -> Dictionary:
 	var args: Array = params.get("args", [])
 	var called_on: Variant = reached["holder"]
 	var spelled: String = str(reached["name"])
-	if GdhPaths.method_of(spelled).is_empty():
+	if GdhSteps.method_of(spelled).is_empty():
 		spelled += "()"
 	var answers: bool = GdhPaths.can_read(called_on, spelled)
 	if args.is_empty() and answers:
@@ -570,14 +575,14 @@ func _called_on_value(reached: Dictionary, params: Dictionary) -> Dictionary:
 	var why: String = (
 		"%s:%s takes no arguments" % [reached["called"], spelled]
 		if answers
-		else GdhPaths.nothing_there(called_on, spelled, str(reached["called"]))
+		else GdhRefusals.nothing_there(called_on, spelled, str(reached["called"]))
 	)
-	if GdhPaths.composite(called_on) or GdhPaths.textual(called_on):
+	if GdhContainers.composite(called_on) or GdhContainers.textual(called_on):
 		return { "type": "error", "message": why }
 	var sort: String = "a list"
 	if called_on is Dictionary:
 		sort = "a map"
-	elif GdhPaths.packed(called_on):
+	elif GdhContainers.packed(called_on):
 		sort = "a packed list"
 	var method: String = str(params.get("method", ""))
 	return {
@@ -658,8 +663,8 @@ static func _keep_reported(answer: Dictionary, field: String, reported: Array[St
 
 static func _not_a_method_to_call(holder: Object, named: String, called: String) -> String:
 	var method: String = named
-	if not GdhPaths.method_of(named).is_empty():
-		var bracketed: Dictionary = GdhPaths.arguments_of(named)
+	if not GdhSteps.method_of(named).is_empty():
+		var bracketed: Dictionary = GdhSteps.arguments_of(named)
 		var in_brackets: Array = bracketed.get("args", [])
 		if bracketed.has("message") or not in_brackets.is_empty():
 			return (
@@ -669,10 +674,10 @@ static func _not_a_method_to_call(holder: Object, named: String, called: String)
 				)
 				% [called, named]
 			)
-		method = GdhPaths.method_of(named)
+		method = GdhSteps.method_of(named)
 	if holder.has_method(method):
 		return ""
-	return GdhPaths.with_methods_offered("%s has no method %s" % [called, method], holder, method)
+	return GdhMembers.with_methods_offered("%s has no method %s" % [called, method], holder, method)
 
 
 static func _instance_method(holder: Object, method: String, called: String) -> String:
@@ -806,8 +811,8 @@ static func _script_variables(object: Object) -> Array[String]:
 static func _walk_from(object: Object, path: String) -> Dictionary:
 	var holder: Variant = object
 	var called: String = "the result"
-	for named: String in GdhPaths.steps_of(path):
-		if not GdhPaths.can_hold(holder):
+	for named: String in GdhSteps.steps_of(path):
+		if not GdhContainers.can_hold(holder):
 			return {
 				"message":
 				(
@@ -816,7 +821,7 @@ static func _walk_from(object: Object, path: String) -> Dictionary:
 				),
 			}
 		if not GdhPaths.can_read(holder, named):
-			return { "message": GdhPaths.nothing_there(holder, named, called) }
+			return { "message": GdhRefusals.nothing_there(holder, named, called) }
 		holder = GdhPaths.read_under(holder, named)
 		called = "%s:%s" % [called, named]
 	return { "value": holder }
@@ -868,7 +873,7 @@ func _object_named(
 	var found: Dictionary = (
 		_built(given, node, node_path)
 		if buildable(given, inside_built)
-		else GdhPaths.object_at(_host.get_tree().root, node, node_path, given)
+		else GdhNamed.object_at(_host.get_tree().root, node, node_path, given)
 	)
 	if found.has("message"):
 		return found
@@ -921,7 +926,7 @@ func _built(given: Variant, node: Node, node_path: String) -> Dictionary:
 		if named == "_type":
 			continue
 		if not GdhPaths.can_read(made, named):
-			return { "message": GdhPaths.nothing_there(made, named, tag) }
+			return { "message": GdhRefusals.nothing_there(made, named, tag) }
 		var reached: Dictionary = {
 			"holder": made, "name": named, "called": tag, "chain": [], "built": true,
 		}

@@ -2,24 +2,16 @@ import { join } from 'node:path';
 import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { callSignal } from './call-signal.js';
-import {
-  childBoxNote,
-  desktopBoxEnding,
-  ensureHelperCompiled,
-  type HelperFiles,
-  HelperRefused,
-  HIDDEN_DESKTOP,
-  helperExit,
-  helperFailure,
-  helperPid,
-  spawnOnDesktop,
-} from './desktop.js';
+import { ensureHelperCompiled, HIDDEN_DESKTOP, spawnOnDesktop } from './desktop.js';
+import { childBoxNote, desktopBoxEnding } from './desktop-box.js';
+import { HelperRefused } from './desktop-process.js';
 import { windowsStatusOf } from './engine-end.js';
 import { inASlot, onTheSlot } from './engine-slots.js';
 import { countedBy, nowSeconds, type Sample, Spent, sampled, watching } from './engine-spent.js';
 import { errorMessage } from './errors.js';
 import { GameLog } from './game-log.js';
 import type { SpawnedGame } from './godot-process.js';
+import { type HelperFiles, helperExit, helperFailure, helperPid } from './helper-files.js';
 import { discard, scratchDirectory } from './scratch.js';
 import { type ChildProcess, type SpawnOptions, spawnHidden } from './spawn.js';
 import {

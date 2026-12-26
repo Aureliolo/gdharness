@@ -21,7 +21,7 @@ npx -y gdharness@{{version}} setup
 ```
 
 It installs the addons and asks which MCP client to connect, such as Claude Code, Codex or Cursor.
-Restart the client afterwards.
+Restart the client afterwards, approve gdharness if it asks, and open the project in Godot.
 
 ## The game
 

@@ -13,7 +13,7 @@ import { discard, scratchDirectory } from '../scratch.js';
 import type { GodotServer } from '../server.js';
 import { DEBUG_MODE } from '../server-version.js';
 import { type OperationParams, readBoolean, readNonEmptyString, readString } from '../tool-args.js';
-import { EXPORT_PLATFORMS } from '../tool-definitions.js';
+import { EXPORT_PLATFORMS } from '../tools/project.js';
 import { editorHasOpen } from './editor-connection.js';
 import { headlessOperation, headlessOutcomeAnswer } from './headless-ops.js';
 import { importWhatChanged } from './import-scan.js';

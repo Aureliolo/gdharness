@@ -3,6 +3,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { WebSocket } from 'ws';
+import { theEditorHasComeBack } from '../../src/bridge-status.js';
 import type { Contradicted, FailedReload, MissingMember } from '../../src/class-cache.js';
 import {
   cachedClasses,
@@ -20,7 +21,7 @@ import {
   unloadedTypes,
   unseenByEditor,
 } from '../../src/class-cache.js';
-import { createBridge, theEditorHasComeBack } from '../../src/godot-bridge.js';
+import { createBridge } from '../../src/godot-bridge.js';
 import { addonMismatch, SERVER_VERSION, sameCodeNote, staleAddon } from '../../src/server-version.js';
 import { installAddons, installedEditorDigest, shippedEditorDigest } from '../../src/setup.js';
 import { skillFiles } from '../../src/skill.js';

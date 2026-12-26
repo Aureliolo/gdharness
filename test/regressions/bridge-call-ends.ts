@@ -5,20 +5,17 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { WebSocket } from 'ws';
-import { GodotDAPClient } from '../../src/dap_client.js';
+import { EditorClosing } from '../../src/bridge-errors.js';
+import { EDITOR_REQUEST_BYTES } from '../../src/bridge-messages.js';
+import { GodotDAPClient } from '../../src/dap-client.js';
 import { errorMessage } from '../../src/errors.js';
-import {
-  createBridge,
-  EDITOR_REQUEST_BYTES,
-  EditorClosing,
-  type GodotBridge,
-} from '../../src/godot-bridge.js';
-import { GodotLSPClient, LSPTimeout, normalizeLSPError } from '../../src/lsp_client.js';
+import { createBridge, type GodotBridge } from '../../src/godot-bridge.js';
+import { GodotLSPClient } from '../../src/lsp_client.js';
+import { LSPTimeout, normalizeLSPError } from '../../src/lsp-errors.js';
 import { numbering, PendingRequests } from '../../src/pending-requests.js';
 import { runHidden } from '../../src/spawn.js';
 import { asString, get } from '../support/json.js';
-import type { JsonRpcMessage } from '../support/json-rpc.js';
-import { isRecord, parseTextContent, textOf } from '../support/json-rpc.js';
+import { isRecord, type JsonRpcMessage, parseTextContent, textOf } from '../support/json-rpc.js';
 import {
   connectFake,
   FakeSocket,

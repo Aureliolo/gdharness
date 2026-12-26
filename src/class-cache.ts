@@ -3,7 +3,8 @@
 
 import { existsSync, statSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import { codeOf, shapeOf } from './gdscript-source.js';
+import { codeOf } from './gdscript-regions.js';
+import { shapeOf } from './gdscript-shape.js';
 import { bytesOf } from './listed-reads.js';
 import { walkProject } from './project-walk.js';
 import { isRecord } from './records.js';

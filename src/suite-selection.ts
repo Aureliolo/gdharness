@@ -1,8 +1,8 @@
 import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { EngineUsageError } from './errors.js';
+import { type DeclaredSuite, type ProjectScripts, TEST_DIRECTORIES } from './project-scripts.js';
 import type { TestOptions } from './suite-options.js';
-import { type DeclaredSuite, type ProjectScripts, TEST_DIRECTORIES } from './suite-plan.js';
 
 export function rootsOf(options: TestOptions): readonly string[] {
   return options.roots.length > 0

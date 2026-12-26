@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { GodotDAPClient } from '../../src/dap_client.js';
+import { GodotDAPClient } from '../../src/dap-client.js';
 import { GodotLSPClient } from '../../src/lsp_client.js';
 import { runHidden, spawnHidden, spawnSyncHidden } from '../../src/spawn.js';
 import { Turns } from '../../src/turns.js';

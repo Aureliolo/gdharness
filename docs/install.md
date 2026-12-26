@@ -10,16 +10,20 @@
 You need one of the two runtimes. `npx` ships with Node and `bunx` with Bun. The server runs under
 either.
 
-`setup` finds Godot itself, in the usual install locations. Set `GODOT_PATH` to the binary if yours
-is somewhere else. Then `setup` writes that path into the config it generates. Without either,
+`setup` looks for Godot on your PATH and in the usual install folders. On Windows and Linux that
+includes Downloads and the Desktop, also a folder you unpacked there.
+If it finds none, set `GODOT_PATH` to the program's full path and run `setup` again. In PowerShell
+that is `$env:GODOT_PATH = "C:\path\to\godot.exe"`, on macOS or Linux
+`export GODOT_PATH=/path/to/godot`. `setup` writes the path into the config it generates. Without it,
 `upgrade` and the other commands use the engine the project's own config names. In a git worktree
 with no config of its own, they use the one the main checkout's config names.
 
 ## Hand it to your agent
 
 ```text hand this to an agent
-Install gdharness here by following https://aureliolo.github.io/gdharness/agent.md,
-then tell me what it asked you to recommend back to me.
+Install gdharness in this Godot project by following
+https://aureliolo.github.io/gdharness/agent.md. Set it up for the agent you are.
+Then tell me what is left for me to do.
 ```
 
 The agent reads [agent.md](agent.md) and runs the one command below. It answers the questions the
@@ -34,7 +38,8 @@ npx -y gdharness@{{version}} setup
 That installs the addons, enables the editor plugins and registers the runtime autoload. It also
 rebuilds the class list, writes the gdharness skill and registers the server with your harnesses.
 
-Then reconnect the harness so it spawns the server. Check that `editor_status` answers.
+Then restart your agent in the project folder, and approve gdharness if it asks. Open the project in
+Godot. Ask your agent: "Run the game and tell me what is on the screen."
 
 ## It asks
 
@@ -44,8 +49,8 @@ did not answer for:
 ```text
 Claude Code is set up here. Add gdharness to it? [Y/n]
 Cursor is installed. Set it up for this project? [Y/n]
-Codex CLI is on this machine and has no project-level config.
-Write ~/.codex/config.toml? That affects every project. [y/N]
+Windsurf is on this machine and has no project-level config.
+Write ~/.codeium/windsurf/mcp_config.json? That affects every project. [y/N]
 ```
 
 Name harnesses by flag and it asks nothing. That is how a script or an agent runs it. With no
@@ -56,7 +61,7 @@ terminal and no flags, it writes the harnesses this project already uses and nam
 npx -y gdharness@{{version}} setup --cursor --vscode
 
 # yes, write the machine-wide one
-npx -y gdharness@{{version}} setup --codex
+npx -y gdharness@{{version}} setup --windsurf
 
 # no questions, and nothing outside the project
 npx -y gdharness@{{version}} setup --yes
@@ -67,9 +72,12 @@ npx -y gdharness@{{version}} setup --no-connect
 
 ## What it writes, and where
 
-Nothing outside the project directory is written without a flag or a typed yes. {{home-count}} of the
+No harness config outside the project is written without a flag or a typed yes. {{home-count}} of the
 {{harness-count}} have no project-level config at all. For those, a yes writes the machine-wide
 file, because they read no other.
+
+Codex reads `.codex/config.toml` once you trust the project. `setup --codex` also removes
+gdharness's own old entry from `~/.codex/config.toml`.
 
 ```text
 Claude Code, Copilot CLI, Qoder, Command Code: written /home/you/game/.mcp.json
@@ -315,8 +323,8 @@ own directory stays, even when empty.
 A machine-wide config may be serving another project, so it is named rather than edited:
 
 ```text
-Codex CLI: left alone. Its config is machine-wide and may serve
-another project; pass --codex to remove it.
+Windsurf: left alone. Its config is machine-wide and may serve
+another project. Pass --windsurf to remove it.
 ```
 
 Writes to `project.godot` go through the engine, so the file is written the way the editor writes

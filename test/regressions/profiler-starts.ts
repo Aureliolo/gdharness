@@ -8,11 +8,11 @@ import {
   frameFunctionsFor,
   PROFILE_FROM_START,
   ProfileAggregate,
-  profiledFunctions,
   profilerOn,
   queuedMessagesOf,
-  UNNAMED_PREFIX,
-} from '../../src/script-profile.js';
+} from '../../src/profile-capture.js';
+import { profiledFunctions } from '../../src/profile-rows.js';
+import { UNNAMED_PREFIX } from '../../src/profile-signatures.js';
 import { spawnHidden } from '../../src/spawn.js';
 import { asArray, asNumber, get } from '../support/json.js';
 import { textOf } from '../support/json-rpc.js';

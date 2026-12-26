@@ -12,36 +12,40 @@ For an agent. Version `{{version}}`. MCP server plus four Godot addons.
 ## 1. Requirements
 
 ```bash
-godot --version   # >= 4.7.0
+godot --version   # >= 4.7.0, when godot is on PATH
 node --version    # >= 22, for npx; or bun --version >= 1.4, for bunx
 ```
 
-You need one of the two runtimes. `setup` finds Godot itself. Set `GODOT_PATH` to the binary if it is
-somewhere unusual.
+You need one of the two runtimes. `setup` looks for Godot on your PATH and in the usual install
+folders. On Windows and Linux that includes Downloads and the Desktop, also a folder you unpacked
+there. If it finds none, set `GODOT_PATH` to the program's full path and run it again.
 
 ## 2. Install
 
 ```bash
 cd /absolute/path/to/project
-npx -y gdharness@{{version}} setup
+npx -y gdharness@{{version}} setup --claude-code   # or the flag of the harness you run in
 ```
 
-It installs the addons, enables the editor plugins and registers the runtime autoload. It also
-rebuilds the class list, writes the skill and registers the server with the harnesses this project
-already uses. It prints what it wrote and where. Anything it hands back as a command or a block to
-paste is yours to apply.
+Name the harness you run in: `--claude-code`, `--cursor`, `--codex`, or one that
+`gdharness harnesses` lists. Without a flag, a project with no harness files gets no config.
 
-Some harnesses want something from the reader after the file is written. That can be a folder to
-trust, a server to trust, a toggle or a restart. `setup` prints that line under the harness it
-applies to. Pass it on rather than reporting the install as finished. Until it is done, the config
+It installs the addons, enables the editor plugins and registers the runtime autoload. It also
+rebuilds the class list, writes the skill and registers the server with that harness. It prints what
+it wrote and where. Anything it hands back as a command or a block to paste is yours to apply.
+
+Some harnesses want something from the reader after the file is written. Claude Code asks them to
+approve the server, and Codex reads it once they trust the project. Others want a toggle or a
+restart. `setup` prints that line under the harness it applies to. Pass it on rather than reporting
+the install as finished. Until it is done, the config
 is written and nothing answers.
 
 ### Outside the project
 
-Nothing outside the project directory is written without a flag or an answered prompt. Run from
-a pipe, as you are, it asks nothing. It writes the harnesses this project already uses and names
-the rest. Do not pass a machine-wide harness's flag on the reader's behalf, since it changes every
-other project they open with that harness. Report what it named and let them choose.
+No harness config outside the project is written without a flag or an answered prompt. Run from a
+pipe, as you are, it asks nothing. `--codex` also removes gdharness's own old entry from
+`~/.codex/config.toml`. Do not pass a machine-wide harness's flag on the reader's behalf, since it
+changes every other project they open with that harness. Report what it named and let them choose.
 
 ### The skill and the flags
 

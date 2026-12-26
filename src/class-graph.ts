@@ -1,14 +1,6 @@
-import {
-  type ClassBody,
-  type DeclarationKind,
-  Lines,
-  type Occurrence,
-  occurrencesOf,
-  type Region,
-  regionsOf,
-  type ScriptShape,
-  shapeOf,
-} from './gdscript-source.js';
+import { type Occurrence, occurrencesOf } from './gdscript-occurrences.js';
+import { Lines, type Region, regionsOf } from './gdscript-regions.js';
+import { type ClassBody, type DeclarationKind, type ScriptShape, shapeOf } from './gdscript-shape.js';
 import type { ProjectText } from './project-scan.js';
 import { resolvedPath } from './resource-paths.js';
 

@@ -13,13 +13,7 @@ import { availableParallelism, getPriority, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { alive, exitOf } from '../../src/alive.js';
-import {
-  ensureHelperCompiled,
-  helperExit,
-  helperStep,
-  spawnOnDesktop,
-  throughHelper,
-} from '../../src/desktop.js';
+import { ensureHelperCompiled, spawnOnDesktop, throughHelper } from '../../src/desktop.js';
 import { endingWithRunner, heldToCores, watchedEngine } from '../../src/engine-launch.js';
 import { WALK_BEGAN, WALK_ENDED } from '../../src/engine-leaks.js';
 import { howItEnded, runEngine } from '../../src/engine-run.js';
@@ -32,6 +26,7 @@ import {
   STARVED,
 } from '../../src/engine-spent.js';
 import { EngineUsageError } from '../../src/errors.js';
+import { helperExit, helperStep } from '../../src/helper-files.js';
 import { LOG_LIMIT_BYTES, prependTo, readLog } from '../../src/log-read.js';
 import { spawnHidden, spawnSyncHidden } from '../../src/spawn.js';
 import { testOptionsOf } from '../../src/suite-options.js';

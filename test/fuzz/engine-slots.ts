@@ -7,8 +7,10 @@ import { basename, join } from 'node:path';
 import * as fc from 'fast-check';
 import { EngineSlots } from '../../src/engine-slots.js';
 import { tryOsLock } from '../../src/os-lock.js';
-import { type CasesBySuite, type DeclaredSuite, type SuiteTimes, unitsOf } from '../../src/suite-plan.js';
+import type { DeclaredSuite } from '../../src/project-scripts.js';
 import { runShares } from '../../src/suite-shares.js';
+import type { SuiteTimes } from '../../src/suite-times.js';
+import { type CasesBySuite, unitsOf } from '../../src/suite-units.js';
 import { sweep } from '../support/sweep.js';
 
 const IDLE_STEPS_BEFORE_HUNG = 100;

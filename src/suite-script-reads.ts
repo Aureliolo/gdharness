@@ -1,8 +1,8 @@
 import { classesNamedIn } from './class-cache.js';
+import type { ProjectScripts } from './project-scripts.js';
 import { argumentsAt, CALLED, chainBefore, lineAt, resolvedFrom, STRING_ARGUMENT } from './suite-gd-text.js';
 import { type Held, HeldPaths, sharedStart } from './suite-held-paths.js';
 import { CACHE_HELD, EVERY_NAME, TREE } from './suite-input-names.js';
-import type { ProjectScripts } from './suite-plan.js';
 import type { ScriptNames } from './suite-script-names.js';
 
 const PRELOAD = /\bpreload\(/g;

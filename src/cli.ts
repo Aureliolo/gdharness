@@ -15,6 +15,8 @@ import {
   connect,
   disconnect,
   displayPath,
+  dropFormerEntry,
+  formerEntry,
   type Group,
   groupByFile,
   HARNESSES,
@@ -27,6 +29,7 @@ import {
   recordedEnginePath,
   registered,
   servedProject,
+  unconnectedNote,
   worktreeCheckoutsOf,
 } from './harnesses.js';
 import { type HeadlessEngine, type HeadlessOutcome, runOperation } from './headless.js';
@@ -319,6 +322,14 @@ function reportConnection(group: Group, launch: Launch, projectPath: string): Co
     return { kind: 'byHand' };
   }
   console.log(`${who}: ${written.action} ${written.path}`);
+  if (written.tookFrom !== undefined) {
+    const { path, served } = written.tookFrom;
+    const elsewhere =
+      served === null || isSameDirectory(served, projectPath)
+        ? ''
+        : `. It served ${served}, so run setup --${group.writer.id} there too`;
+    console.log(`  took the old gdharness entry out of ${path}${elsewhere}`);
+  }
   if (written.wasLaunchedBy !== undefined) {
     console.log(`  it was launched by  ${written.wasLaunchedBy}`);
     console.log(`  now by              ${[launch.command, ...launch.args].join(' ')}`);
@@ -331,10 +342,16 @@ function reportConnection(group: Group, launch: Launch, projectPath: string): Co
   return { kind: 'written', from: written.wasLaunchedBy ?? null };
 }
 
-function nextSteps(projectPath: string, withRuntime: boolean): void {
-  console.log('\nTwo things this cannot do for you:');
-  console.log('  1. Reconnect the MCP server in your harness, so it spawns this version.');
-  console.log('  2. Restart an open editor, or open the project. Then editor_status should answer.');
+function nextSteps(projectPath: string, withRuntime: boolean, connected: boolean): void {
+  const editor = 'Restart an open editor, or open the project. Then editor_status should answer.';
+  if (connected) {
+    console.log('\nTwo things this cannot do for you:');
+    console.log('  1. Reconnect the MCP server in your harness, so it spawns this version.');
+    console.log(`  2. ${editor}`);
+  } else {
+    console.log('\nOne thing this cannot do for you:');
+    console.log(`  1. ${editor}`);
+  }
   if (withRuntime && loaderState(projectPath) !== 'missing') {
     console.log(
       `\nThe runtime autoload names res://${RUNTIME_AUTOLOAD.path}, which brings up the runtime the runtime_*\ntools talk to in a debug build that has the addon. It does nothing in a clone without addons/,\nand a release export leaves it out. Commit it with project.godot.`,
@@ -368,7 +385,7 @@ async function installIntoProject(projectPath: string, withRuntime: boolean): Pr
   return found;
 }
 
-async function connectHarnesses(godot: HeadlessEngine, projectPath: string): Promise<void> {
+async function connectHarnesses(godot: HeadlessEngine, projectPath: string): Promise<boolean> {
   const launch = launchFor(getLocalVersion(), godot.godotPath, projectPath);
   const ask = new Ask();
   let chosen: { harnesses: readonly Harness[]; skipped: readonly Candidate[] };
@@ -383,16 +400,19 @@ async function connectHarnesses(godot: HeadlessEngine, projectPath: string): Pro
   for (const candidate of chosen.skipped) {
     reportSkipped(candidate);
   }
-  if (chosen.harnesses.length === 0) {
-    console.log('no harness configured. Pass one by flag. gdharness harnesses lists them');
-  }
-
   if (!args.includes('--no-skill')) {
     const directories = skillDirectories(chosen.harnesses, projectPath, existsSync);
     for (const written of writeSkill(directories, getLocalVersion())) {
       console.log(`skill: ${written.replaced ? 'replaced' : 'written'} ${written.path}`);
     }
   }
+  return (
+    chosen.harnesses.length > 0 ||
+    HARNESSES.some((harness) => {
+      const served = servedProject(harness, projectPath);
+      return served !== null && isSameDirectory(served, projectPath);
+    })
+  );
 }
 
 async function setup(): Promise<void> {
@@ -400,13 +420,14 @@ async function setup(): Promise<void> {
   const withRuntime = !args.includes('--no-runtime');
   const godot = await withoutASlot(async () => await installIntoProject(projectPath, withRuntime));
 
-  if (!args.includes('--no-connect')) {
-    await connectHarnesses(godot, projectPath);
-  }
+  const connected = args.includes('--no-connect') || (await connectHarnesses(godot, projectPath));
 
   doctorReport(projectPath);
   if (!args.includes('--json')) {
-    nextSteps(projectPath, withRuntime);
+    nextSteps(projectPath, withRuntime, connected);
+    if (!connected) {
+      console.log(`\n${unconnectedNote(projectPath, getLocalVersion())}`);
+    }
   }
 }
 
@@ -418,6 +439,17 @@ function disconnectHarness(harness: Harness, wasNamed: boolean, projectPath: str
       );
     }
     return;
+  }
+  const former = formerEntry(harness, projectPath);
+  if (former !== null) {
+    if (wasNamed) {
+      dropFormerEntry(harness, former);
+      console.log(`${harness.name}: took the old gdharness entry out of ${former.path}`);
+    } else {
+      console.log(
+        `${harness.name}: left alone ${former.path}. Its entry is machine-wide and may serve another project. Pass --${harness.id} to remove it.`,
+      );
+    }
   }
   const removal = disconnect(harness, projectPath);
   if (removal.action === 'absent') {
@@ -588,8 +620,20 @@ function reinstallAddons(projectPath: string): void {
   }
 }
 
+function movesHere(harness: Harness, projectPath: string, named: readonly Harness[]): boolean {
+  const former = formerEntry(harness, projectPath);
+  if (former === null) {
+    return false;
+  }
+  const { served } = former;
+  return named.includes(harness) || (served !== null && isSameDirectory(served, projectPath));
+}
+
 function harnessesToRepin(projectPath: string, named: readonly Harness[]): Harness[] {
   return HARNESSES.filter((harness) => {
+    if (movesHere(harness, projectPath, named)) {
+      return true;
+    }
     if (!registered(harness, projectPath)) {
       return false;
     }

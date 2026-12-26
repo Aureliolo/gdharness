@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import type { ProfileTotals, SourceOf } from '../../src/script-profile.js';
-import { profiledFunctions } from '../../src/script-profile.js';
+import type { SourceOf } from '../../src/profile-rows.js';
+import { profiledFunctions } from '../../src/profile-rows.js';
+import type { ProfileTotals } from '../../src/profile-totals.js';
 import { profileAnswer } from '../../src/server/profile.js';
 import { get } from '../support/json.js';
 import { answer, totals } from '../support/regression/profile-readings.js';

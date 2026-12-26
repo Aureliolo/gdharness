@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { frameFunctionsFor, queuedMessagesOf } from '../../src/script-profile.js';
+import { frameFunctionsFor, queuedMessagesOf } from '../../src/profile-capture.js';
 import { SERVER_VERSION } from '../../src/server-version.js';
 import { hook } from '../support/editor/hook.js';
 import { type Editor, GAME_STOP_TIMEOUT_MS } from '../support/editor/session.js';

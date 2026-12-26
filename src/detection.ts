@@ -18,6 +18,14 @@ const NOT_AN_ENGINE =
   /\.(?:exe|zip|tpz|tar(?:\.\w+)?|7z|gz|xz|sh|png|txt|md|json|sig|sha\d*)$|export_templates/i;
 
 export function scanDirectoryForGodotBinaries(directory: string, platform: NodeJS.Platform): string[] {
+  return newestFirst(engineFiles(directory, platform));
+}
+
+function newestFirst(found: { path: string; mtime: number }[]): string[] {
+  return found.toSorted((a, b) => b.mtime - a.mtime).map((one) => one.path);
+}
+
+function engineFiles(directory: string, platform: NodeJS.Platform): { path: string; mtime: number }[] {
   const entries = entriesIn(directory);
   if (entries === null) {
     return [];
@@ -45,8 +53,16 @@ export function scanDirectoryForGodotBinaries(directory: string, platform: NodeJ
     }
   }
 
-  matches.sort((a, b) => b.mtime - a.mtime);
-  return matches.map((m) => m.path);
+  return matches;
+}
+
+/** Downloads and Desktop also hold Godot one folder down, where an unpacked zip leaves it. */
+function withUnpackedFolders(directory: string): string[] {
+  if (!/[\\/](?:Downloads|Desktop)$/.test(directory)) {
+    return [directory];
+  }
+  const inside = (entriesIn(directory) ?? []).filter((name) => /^godot/i.test(name));
+  return [directory, ...inside.map((name) => join(directory, name))];
 }
 
 function entriesIn(directory: string): string[] | null {
@@ -98,10 +114,18 @@ function conventionalPaths(platform: NodeJS.Platform, home: string): string[] {
     if (home) {
       paths.push(`${home}\\Godot\\Godot.exe`);
     }
+    paths.push(
+      'C:\\Program Files (x86)\\Steam\\steamapps\\common\\Godot Engine\\godot.windows.opt.tools.64.exe',
+    );
   } else if (platform === 'linux') {
     paths.push('/usr/bin/godot', '/usr/local/bin/godot', '/snap/bin/godot');
     if (home) {
-      paths.push(`${home}/.local/bin/godot`);
+      const steam = `${home}/.local/share/Steam/steamapps/common/Godot Engine`;
+      paths.push(
+        `${home}/.local/bin/godot`,
+        `${steam}/godot.x11.opt.tools.64`,
+        `${steam}/godot.linuxbsd.opt.tools.64`,
+      );
     }
   }
 
@@ -124,7 +148,7 @@ function downloadDirectories(platform: NodeJS.Platform, home: string): string[] 
   } else if (platform === 'darwin') {
     directories.push('/Applications');
     if (home) {
-      directories.push(`${home}/Applications`);
+      directories.push(`${home}/Applications`, `${home}/Downloads`, `${home}/Desktop`);
     }
   } else if (platform === 'linux') {
     directories.push('/usr/bin', '/usr/local/bin', '/snap/bin');
@@ -140,7 +164,7 @@ export function godotCandidates(platform: NodeJS.Platform, home: string): string
   return [
     ...conventionalPaths(platform, home),
     ...downloadDirectories(platform, home).flatMap((directory) =>
-      scanDirectoryForGodotBinaries(directory, platform),
+      newestFirst(withUnpackedFolders(directory).flatMap((folder) => engineFiles(folder, platform))),
     ),
   ];
 }

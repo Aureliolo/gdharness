@@ -7,13 +7,14 @@ import { splitAtLine } from './engine-shares.js';
 import type { EngineSlots } from './engine-slots.js';
 import type { FileDigests } from './file-digests.js';
 import { readLog } from './log-read.js';
+import type { DeclaredSuite, ProjectScripts } from './project-scripts.js';
 import { isRecord } from './records.js';
 import { readRun } from './run-read.js';
 import { shippedListedRunner } from './setup.js';
 import { SuiteInputs } from './suite-inputs.js';
 import { COMPILED_SAID, judgeCompile } from './suite-judge.js';
 import type { Launch, RunLogs } from './suite-launch.js';
-import { type DeclaredSuite, type ProjectScripts, writeJsonAsync } from './suite-plan.js';
+import { writeJsonAsync } from './whole-file.js';
 
 export const COMPILED_FILE = 'compiled-together.json';
 

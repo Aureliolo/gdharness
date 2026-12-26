@@ -1,5 +1,6 @@
 import type { Script } from './class-graph.js';
-import { Lines, type Occurrence, occurrencesOf, type RegionKind } from './gdscript-source.js';
+import { type Occurrence, occurrencesOf } from './gdscript-occurrences.js';
+import { Lines, type RegionKind } from './gdscript-regions.js';
 import type { IgnoredText, ProjectText } from './project-scan.js';
 import { sceneOrText } from './scene-text.js';
 

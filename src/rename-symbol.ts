@@ -1,8 +1,10 @@
 import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { ClassGraph, type ClassId, declaredIn, fileOf, type Script, scriptsOf } from './class-graph.js';
-import { type DeclarationKind, isIdentifier, type Position } from './gdscript-source.js';
-import { LSPTimeout } from './lsp_client.js';
+import { isIdentifier } from './gdscript-names.js';
+import type { Position } from './gdscript-regions.js';
+import type { DeclarationKind } from './gdscript-shape.js';
+import { LSPTimeout } from './lsp-errors.js';
 import { entryAt, joinedByTheDisk, reachedAt } from './path-joins.js';
 import { literalTargets } from './path-literals.js';
 import { planMove } from './path-moves.js';

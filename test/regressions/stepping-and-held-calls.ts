@@ -13,10 +13,10 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { breakpointNotePath, readBreakpointNote } from '../../src/breakpoint-note.js';
+import { evaluatesWithoutAnInstance } from '../../src/debug-requests.js';
 import { versionPrinted } from '../../src/engine-launch.js';
 import { errorCode, errorMessage, toError } from '../../src/errors.js';
 import { FrameReader, OversizedStreamError, frame as wireFrame } from '../../src/framing.js';
-import { evaluatesWithoutAnInstance } from '../../src/game-debugger.js';
 import { listedSpelling, realAsFarAsItExists, resolveWithinProject } from '../../src/paths.js';
 import { spawnSyncHidden } from '../../src/spawn.js';
 import { asArray, asString, get, text } from '../support/json.js';

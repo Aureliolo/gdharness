@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { alive } from '../alive.js';
 import type { ToolResponse } from '../answer-json.js';
+import { AddonOfAnotherRelease, BridgeTimeout, EditorClosing, EditorDisconnected } from '../bridge-errors.js';
 import { howTheEditorEnded, readEditorExit } from '../editor-end.js';
 import { editorLogPath } from '../editor-log.js';
 import {
@@ -10,7 +11,6 @@ import {
   portsForAnEditor,
 } from '../editor-open.js';
 import { errorMessage } from '../errors.js';
-import { AddonOfAnotherRelease, BridgeTimeout, EditorClosing, EditorDisconnected } from '../godot-bridge.js';
 import { idleClosed, idleSettled, portsIn, stillQuitting } from '../idle-close.js';
 import { startedAs } from '../launch.js';
 import { isSameDirectory } from '../paths.js';

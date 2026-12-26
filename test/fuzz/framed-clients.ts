@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { createServer, type Socket } from 'node:net';
 // biome-ignore lint/performance/noNamespaceImport: fast-check 5 has no default export and the properties read as fc.x
 import * as fc from 'fast-check';
-import { GodotDAPClient } from '../../src/dap_client.js';
+import { GodotDAPClient } from '../../src/dap-client.js';
 import { type Frame, FrameReader, frame } from '../../src/framing.js';
-import { GodotLSPClient, LSPTimeout, normalizeLSPError } from '../../src/lsp_client.js';
+import { GodotLSPClient } from '../../src/lsp_client.js';
+import { LSPTimeout, normalizeLSPError } from '../../src/lsp-errors.js';
 import { PendingRequests } from '../../src/pending-requests.js';
 import { isRecord } from '../../src/records.js';
 import { eventually } from './runtime-requests.js';

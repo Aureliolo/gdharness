@@ -78,10 +78,12 @@ const operationsModules = [
   'file_reads.gd',
   'file_walk.gd',
   'gdscript_analysis.gd',
-  'gdscript_authoring.gd',
+  'gdscript_creation.gd',
+  'gdscript_modification.gd',
   'import_pipeline.gd',
   'input_actions.gd',
   'logger.gd',
+  'member_placement.gd',
   'patterns.gd',
   'picture_saves.gd',
   'plugins.gd',
@@ -89,6 +91,7 @@ const operationsModules = [
   'project_diagnostics.gd',
   'project_file.gd',
   'project_validation.gd',
+  'property_fitting.gd',
   'property_paths.gd',
   'property_values.gd',
   'reading.gd',
@@ -99,7 +102,9 @@ const operationsModules = [
   'script_check.gd',
   'serialisation.gd',
   'setting_reads.gd',
+  'value_parsing.gd',
   'value_shapes.gd',
+  'watched_load.gd',
 ];
 
 for (const requiredFile of [
