@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import type { Contradicted, FailedReload } from '../../src/class-cache.js';
-import { failedReloadNote, staleAnalysisNote, uncachedClassNote } from '../../src/class-cache.js';
+import type { Contradicted } from '../../src/missing-members.js';
 import { skillFiles } from '../../src/skill.js';
+import type { FailedReload } from '../../src/stale-class-notes.js';
+import { failedReloadNote, staleAnalysisNote, uncachedClassNote } from '../../src/stale-class-notes.js';
 import { toolSpec } from '../../src/tool-definitions.js';
 
 export function testTheCureIsWrittenWhole(): void {

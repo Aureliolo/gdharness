@@ -61,7 +61,7 @@ best known servers, not all there are. gdharness was forked from GoPeak.
 - **Breakpoints hold from the first frame.** Set one, start the game, and read the stack and the
   variables when it stops. `debug_control` then steps through the code.
 - **Tests are judged on everything they print**, not on the exit code alone. A suite that crashed,
-  hung or never ran counts as a failure. See [Test runs](test-runs.md).
+  hung or never ran counts as a failure. See [Failed runs](test-failures.md).
 - **Writes are read back.** A change answers with what the engine holds afterwards.
 - **It has 32 tools, not hundreds.** Each covers one area and takes an `op`, so the list stays short.
 - **Every tool is tested against a real Godot** in CI, on Windows, Linux and macOS.

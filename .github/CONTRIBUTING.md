@@ -168,6 +168,7 @@ checker covers everything Bun runs.
 │   ├── server.ts          # The MCP server: its state and wiring
 │   ├── server/            # One module per job of the server: dispatch, answers, editor, games, tests
 │   ├── cli.ts             # CLI entry point: the server by default, setup, doctor, runtime, classes, test
+│   ├── cli/               # One module per command: setup, upgrade, uninstall, doctor, runtime, help
 │   ├── setup.ts           # What the CLI does to a project
 │   ├── suite-run.ts       # gdharness test: a game's suites over engines, judged by suite-judge.ts
 │   ├── suite-*.ts         # its options, deal, engines, compile check, kept passes and report
@@ -191,6 +192,12 @@ checker covers everything Bun runs.
 │   ├── prompts.ts         # MCP prompts, written as the tool calls they make
 │   ├── server-instructions.ts # What a client puts in front of its agent at connect
 │   ├── harnesses.ts       # Which agent harnesses setup can register the server with
+│   ├── harness-entry.ts   # The server entry a harness config is given
+│   ├── harness-detection.ts # Where each config lives, and which harnesses are here
+│   ├── harness-connect.ts # Writing the server into a config and taking it out
+│   ├── harness-recorded.ts # What a project's configs already name
+│   ├── harness-notes.ts   # What setup and upgrade say about harnesses
+│   ├── checkouts.ts       # A project's main checkout and worktrees
 │   ├── godot-bridge.ts    # The connection to the editor addon and the calls over it
 │   ├── bridge-listener.ts # The bridge's port: opening and closing it
 │   ├── bridge-messages.ts # What the bridge and the addon say to each other
@@ -219,9 +226,10 @@ checker covers everything Bun runs.
 [release-process.md](./release-process.md) says how a release is cut, signed and verified.
 
 The site at <https://aureliolo.github.io/gdharness> is built from `docs/` by
-`scripts/build-docs.ts` and published by `.github/workflows/docs.yml`. The tool reference is
-rendered from `src/tool-definitions.ts` at build time, so it says what the server says. A page added
-to `docs/` has to be listed in the generator, which stops one publishing with nothing linking to it.
+`scripts/build-docs.ts` and the modules in `scripts/docs/`, and published by
+`.github/workflows/docs.yml`. The tool reference is rendered from `src/tool-definitions.ts` at build
+time, so it says what the server says. A page added to `docs/` has to be listed in the generator,
+which stops one publishing with nothing linking to it.
 
 ## Style
 

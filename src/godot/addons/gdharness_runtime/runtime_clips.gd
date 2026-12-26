@@ -1,7 +1,7 @@
 extends "runtime_capture.gd"
 
 const GdhCapture = preload("runtime_capture.gd")
-const GdhWaits = preload("runtime_waits.gd")
+const GdhRecordings = preload("runtime_recordings.gd")
 const MOST_CLIP_SECONDS: float = 6.0
 const DEFAULT_FPS: int = 8
 const MOST_FPS: int = 16
@@ -135,7 +135,7 @@ func collect_clip(params: Dictionary) -> Dictionary:
 func saw_call(command: String, params: Dictionary) -> void:
 	if _clip == null or _clip.done:
 		return
-	var noted: Dictionary = GdhWaits.noted_call(command, params)
+	var noted: Dictionary = GdhRecordings.noted_call(command, params)
 	if noted.is_empty():
 		return
 	if not _clip.begun:

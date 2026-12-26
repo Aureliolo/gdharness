@@ -1,9 +1,11 @@
 import { copyFileSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { withAddonClassesCounted } from '../addon-counts.js';
 import { answerJson, type ToolResponse } from '../answer-json.js';
 import type { autoloadNotCompiled } from '../autoload-failure.js';
 import { callSignal } from '../call-signal.js';
-import { cachedClasses, declaredClasses, withAddonClassesCounted } from '../class-cache.js';
+import { cachedClasses } from '../class-cache.js';
+import { declaredClasses } from '../class-declarations.js';
 import { keepCutTestRun } from '../cut-test-run.js';
 import type { ScriptError } from '../gdunit-console.js';
 import { SAVES_NOT_MOVED_NOTE, savesStayPut } from '../launch.js';

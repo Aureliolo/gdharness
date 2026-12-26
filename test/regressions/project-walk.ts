@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { declaredClasses, eachScript, scriptsInside } from '../../src/class-cache.js';
+import { declaredClasses, eachScript, scriptsInside } from '../../src/class-declarations.js';
 import { projectSelfTypedExports, selfTypedExports, selfTypedSentence } from '../../src/engine-leaks.js';
 import { staleImports } from '../../src/import-freshness.js';
 import { seedExtensionList } from '../../src/library-copies.js';

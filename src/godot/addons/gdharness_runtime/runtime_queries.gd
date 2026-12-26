@@ -3,6 +3,7 @@ extends RefCounted
 const GdhCallErrors = preload("call_errors.gd")
 const GdhFrames = preload("runtime_frames.gd")
 const GdhPaths = preload("runtime_paths.gd")
+const GdhReach = preload("runtime_reach.gd")
 const GdhRead = preload("reading.gd")
 const GdhRefusals = preload("runtime_refusals.gd")
 const GdhSays = preload("runtime_says.gd")
@@ -485,15 +486,9 @@ func get_rect(params: Dictionary) -> Dictionary:
 				)
 			),
 		}
-		# Loaded here, since runtime_targets preloads this script.
 		if answer["visible"] and answer["in_view"]:
-			var own: Script = get_script()
-			var targets: GDScript = load(
-				own.resource_path.get_base_dir().path_join("runtime_targets.gd")
-			)
-			var over: Variant = targets.call("drawn_over", control)
-			if over is Node:
-				var cover: Node = over
+			var cover: Node = GdhReach.drawn_over(control)
+			if cover != null:
 				answer["drawn_over"] = str(cover.get_path())
 		return answer
 	if node is Node2D:

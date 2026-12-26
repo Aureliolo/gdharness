@@ -1,7 +1,8 @@
 @tool
 extends Node
 
-const GdhFileReads = preload("../file_reads.gd")
+const GdhResourceReads = preload("../resource_reads.gd")
+const GdhShaderCheck = preload("../shader_check.gd")
 const GdhHeadlessCheck = preload("../headless_check.gd")
 const GdhPropertyPaths = preload("../property_paths.gd")
 const GdhPropertyValues = preload("../property_values.gd")
@@ -554,7 +555,7 @@ func read_resource(args: Dictionary) -> Dictionary:
 	var inner: String = str(args.get("subResource", ""))
 	if not inner.is_empty():
 		res_path += "::" + inner
-	return GdhFileReads.resource(res_path, GdhRead.as_bool(args.get("includeDefaults", false)))
+	return GdhResourceReads.resource(res_path, GdhRead.as_bool(args.get("includeDefaults", false)))
 
 
 func create_shader(args: Dictionary) -> Dictionary:
@@ -590,7 +591,7 @@ func create_shader(args: Dictionary) -> Dictionary:
 
 	_written(shader_path)
 	var answer: Dictionary = { "ok": true, "shaderPath": shader_path, "shaderType": shader_type }
-	var errors: Array[Dictionary] = GdhFileReads.shader_errors(shader_path)
+	var errors: Array[Dictionary] = GdhShaderCheck.shader_errors(shader_path)
 	answer["compiles"] = errors.is_empty()
 	if not errors.is_empty():
 		answer["compileErrors"] = errors

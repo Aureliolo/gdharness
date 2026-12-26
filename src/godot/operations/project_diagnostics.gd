@@ -1,6 +1,6 @@
 extends RefCounted
 
-const GdhDependencies = preload("dependencies.gd")
+const GdhMissingReferences = preload("missing_references.gd")
 const GdhFileWalk = preload("file_walk.gd")
 const GdhImportPipeline = preload("import_pipeline.gd")
 const GdhInputActions = preload("input_actions.gd")
@@ -137,8 +137,8 @@ static func _noted_work_count(script_files: Array[String]) -> int:
 
 func _references() -> Array:
 	var details: Array[String] = []
-	for entry: Dictionary in GdhDependencies.new(_log).missing_references():
-		details.append(GdhDependencies.missing_line(entry))
+	for entry: Dictionary in GdhMissingReferences.new().missing_references():
+		details.append(GdhMissingReferences.missing_line(entry))
 	for entry: Dictionary in GdhInputActions.new(_log).undefined_in_scripts():
 		details.append(GdhInputActions.undefined_line(entry))
 	return [_check("References", details), details.size() * 5]
@@ -151,7 +151,7 @@ func _scenes() -> Array:
 	if scene_files.size() == 0:
 		details.append("No scene files found in project")
 		cost += 5
-	for entry: Dictionary in GdhSceneConnections.new(_log).broken():
+	for entry: Dictionary in GdhSceneConnections.new().broken():
 		details.append(GdhSceneConnections.broken_line(entry))
 		cost += 5
 	var check: Dictionary = _check("Scenes", details)

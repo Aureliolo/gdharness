@@ -1,8 +1,8 @@
 extends RefCounted
 
 const GdhMenus = preload("runtime_menus.gd")
+const GdhReach = preload("runtime_reach.gd")
 const GdhRead = preload("reading.gd")
-const GdhTargets = preload("runtime_targets.gd")
 const GdhValues = preload("runtime_values.gd")
 const GdhWords = preload("runtime_words.gd")
 const NEWLINE: int = 10
@@ -228,7 +228,7 @@ func choose(params: Dictionary) -> Dictionary:
 			"message":
 			(
 				"%s is not visible%s, so its menu cannot be opened"
-				% [node_path, GdhTargets.why_hidden(holder)]
+				% [node_path, GdhReach.why_hidden(holder)]
 			),
 		}
 

@@ -1,8 +1,8 @@
 extends RefCounted
 
+const GdhReach = preload("runtime_reach.gd")
 const GdhRead = preload("reading.gd")
 const GdhScreen = preload("runtime_screen.gd")
-const GdhTargets = preload("runtime_targets.gd")
 const GdhValues = preload("runtime_values.gd")
 
 
@@ -195,12 +195,12 @@ static func takes_no_click(control: Control, node_path: String, paused: bool) ->
 	if not control.is_visible_in_tree():
 		return (
 			"%s is not visible%s, so nothing can click it"
-			% [node_path, GdhTargets.why_hidden(control)]
+			% [node_path, GdhReach.why_hidden(control)]
 		)
 	var button: BaseButton = control as BaseButton
 	if button != null and button.disabled:
 		return "%s is disabled, so clicking it presses nothing" % node_path
-	var turned_off: Control = GdhTargets.pointer_turned_off_by(control)
+	var turned_off: Control = GdhReach.pointer_turned_off_by(control)
 	if turned_off != null:
 		var on: String = "itself" if turned_off == control else str(turned_off.get_path())
 		return (
@@ -211,8 +211,8 @@ static func takes_no_click(control: Control, node_path: String, paused: bool) ->
 			% [node_path, on]
 		)
 	if not control.can_process():
-		var why: String = GdhTargets.why_it_does_not_process(control, node_path)
-		var over: Node = GdhTargets.drawn_over(control)
+		var why: String = GdhReach.why_it_does_not_process(control, node_path)
+		var over: Node = GdhReach.drawn_over(control)
 		var cover: String = "" if over == null else ", and %s is drawn over it" % over.get_path()
 		if paused:
 			return (

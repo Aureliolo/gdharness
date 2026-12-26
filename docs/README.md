@@ -1,19 +1,32 @@
 # Documentation
 
 Source of <https://aureliolo.github.io/gdharness>. `bun run docs` renders it into `site/`, which is
-gitignored. The generator is `scripts/build-docs.ts`, and the theme is in `theme/`.
+gitignored. The generator is `scripts/build-docs.ts` with its modules in
+`scripts/docs/`, and the theme is in `theme/`.
 
 ## Pages
 
-| File              | Page                                                                   |
-| ----------------- | ---------------------------------------------------------------------- |
-| `install.md`      | Install, verify, configure, update                                     |
-| `walkthrough.md`  | One bug found by playing, stopped in the debugger, tested and fixed    |
-| `architecture.md` | What an install writes, what connects to what, and every harness       |
-| `test-runs.md`    | `gdharness test`, what fails a run, and the engine slots it shares     |
-| `spread.md`       | `gdharness spread`, a bench over several engines gathered back whole   |
-| `compare.md`      | How it compares with the other Godot MCP servers                       |
-| `agent.md`        | The install written for an agent. Markdown only, not in the navigation |
+| File                     | Page                                                                   |
+| ------------------------ | ---------------------------------------------------------------------- |
+| `install.md`             | Install, verify, configure, update                                     |
+| `walkthrough.md`         | One bug found by playing, stopped in the debugger, tested and fixed    |
+| `architecture.md`        | How it works: the entry to the seven pages below                       |
+| `what-install-writes.md` | What an install writes, what setup decides, and every harness          |
+| `parts.md`               | The CLI, the server and addons, failed calls and test checks           |
+| `connections.md`         | Ports, protocols, the server log and which tools use which             |
+| `project-files.md`       | Renames, the class cache, warnings and project walks                   |
+| `running-games.md`       | Played and spawned runs, the keeper and reading a game                 |
+| `headless.md`            | Headless operations, and reads and writes with no editor               |
+| `values-and-scenes.md`   | Values over JSON and scene writes                                      |
+| `test-runs.md`           | `gdharness test`, and which of the next five pages holds what          |
+| `test-options.md`        | Its command, options and result file                                   |
+| `test-suites.md`         | Which suites run, and what a suite can declare and use                 |
+| `test-dealing.md`        | How suites are shared between engines, and `--changed-only`            |
+| `test-failures.md`       | What fails a run, and what a failed run prints                         |
+| `engine-slots.md`        | The limit on engines that every tool on the machine shares             |
+| `spread.md`              | `gdharness spread`, a bench over several engines gathered back whole   |
+| `compare.md`             | How it compares with the other Godot MCP servers                       |
+| `agent.md`               | The install written for an agent. Markdown only, not in the navigation |
 
 The front page and the tool reference have no file here. Both are rendered at build time, the
 first by `renderHome` and the second from the tools `src/tool-definitions.ts` lists.

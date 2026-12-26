@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import { declaredClassOf, eachScript } from './class-cache.js';
+import { declaredClassOf, eachScript } from './class-declarations.js';
 import { Refusal } from './errors.js';
 import { codeOf } from './gdscript-regions.js';
 import { type ClassBody, shapeOf } from './gdscript-shape.js';

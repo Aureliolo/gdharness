@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { declaredClasses } from '../../src/class-cache.js';
+import { declaredClasses } from '../../src/class-declarations.js';
 import { SAVES_NOT_MOVED_NOTE, savesStayPut } from '../../src/launch.js';
 import { asArray, get, text } from '../support/json.js';
 import { suitesThatDoNotLoad } from '../support/regression/gdunit-load-failures.js';

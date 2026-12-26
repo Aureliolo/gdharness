@@ -4,14 +4,16 @@ import {
   cachedAtMissingPaths,
   cachedClassesAsync,
   cacheWrittenAt,
-  declaredClasses,
+  type UnseenClass,
+} from '../class-cache.js';
+import { declaredClasses } from '../class-declarations.js';
+import type { GodotServer } from '../server.js';
+import {
   type NotReloaded,
   notReloadedNote,
   type ReloadedFirst,
   reloadDifference,
-  type UnseenClass,
-} from '../class-cache.js';
-import type { GodotServer } from '../server.js';
+} from '../stale-class-notes.js';
 import { asParams, type OperationParams, readArray, readNumber, readPositiveNumber } from '../tool-args.js';
 import { askViaBridge } from './bridge-calls.js';
 import { editorIsScanningOrImporting } from './capture.js';

@@ -1,6 +1,6 @@
 extends RefCounted
 
-const GdhDependencies = preload("dependencies.gd")
+const GdhMissingReferences = preload("missing_references.gd")
 const GdhExportPresets = preload("export_presets.gd")
 const GdhFileWalk = preload("file_walk.gd")
 const GdhImportPipeline = preload("import_pipeline.gd")
@@ -191,10 +191,10 @@ func _check_code(found: GdhFindings, params: Dictionary) -> void:
 		)
 
 	found.checks.append("references")
-	for entry: Dictionary in GdhDependencies.new(_log).missing_references():
+	for entry: Dictionary in GdhMissingReferences.new().missing_references():
 		found.fail(
 			"references",
-			GdhDependencies.missing_line(entry),
+			GdhMissingReferences.missing_line(entry),
 			"Restore the file, or point the reference at the file that replaced it"
 		)
 
@@ -207,7 +207,7 @@ func _check_code(found: GdhFindings, params: Dictionary) -> void:
 		)
 
 	found.checks.append("connections")
-	for entry: Dictionary in GdhSceneConnections.new(_log).broken():
+	for entry: Dictionary in GdhSceneConnections.new().broken():
 		found.warn("connections", GdhSceneConnections.broken_line(entry), CONNECTION_FIX)
 
 

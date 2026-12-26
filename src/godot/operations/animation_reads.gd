@@ -1,6 +1,6 @@
 extends RefCounted
 
-const GdhFileReads = preload("file_reads.gd")
+const GdhSceneFileReads = preload("scene_file_reads.gd")
 const GdhRead = preload("reading.gd")
 const GdhSerialisation = preload("serialisation.gd")
 const LOOP_MODE_NAMES: Dictionary[int, String] = {
@@ -91,7 +91,7 @@ static func scene_states(
 
 
 static func _bare(scene_path: String, node_path: String, kind: String) -> Array:
-	var read: Dictionary = GdhFileReads.scene_node_of_kind(scene_path, node_path, kind)
+	var read: Dictionary = GdhSceneFileReads.scene_node_of_kind(scene_path, node_path, kind)
 	if not read.get("ok", false):
 		return [null, read]
 	var bare: Node = ClassDB.instantiate(str(read["type"]))

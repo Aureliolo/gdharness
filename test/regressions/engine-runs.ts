@@ -284,7 +284,7 @@ export async function testTheHeadlessNodePathReaderResolvesWhatTheEngineResolves
   };
   const probe = `extends SceneTree
 
-const FileReads = preload("res://operations/file_reads.gd")
+const SceneFileReads = preload("res://operations/scene_file_reads.gd")
 
 
 func _init() -> void:
@@ -294,9 +294,9 @@ func _init() -> void:
 		"./Body/Player", "Body/../Body/Player", "Body/Gone/Player", "%Nowhere", "/root/Other/Body/Player",
 		"Inst/%Deep", " Body/Player", "Body/Player:speed_scale",
 	]:
-		var answer: Dictionary = FileReads.scene_node_of_kind("res://main.tscn", path, "AnimationPlayer")
+		var answer: Dictionary = SceneFileReads.scene_node_of_kind("res://main.tscn", path, "AnimationPlayer")
 		out[path] = "ok " + str(answer.get("name")) if answer.get("ok", false) else str(answer.get("error"))
-	var node: Dictionary = FileReads.scene_node("res://main.tscn", "Body/%Uniq/")
+	var node: Dictionary = SceneFileReads.scene_node("res://main.tscn", "Body/%Uniq/")
 	out["scene_node"] = node.get("name", "")
 	print("@@" + JSON.stringify(out))
 	quit()

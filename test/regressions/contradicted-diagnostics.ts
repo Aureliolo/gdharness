@@ -1,12 +1,8 @@
 import assert from 'node:assert/strict';
-import type { Contradicted, MissingMember } from '../../src/class-cache.js';
-import {
-  classesNamedIn,
-  contradictedDiagnostics,
-  declaresMember,
-  missingMemberIn,
-  staleAnalysisNote,
-} from '../../src/class-cache.js';
+import { classesNamedIn } from '../../src/class-declarations.js';
+import type { Contradicted, MissingMember } from '../../src/missing-members.js';
+import { contradictedDiagnostics, declaresMember, missingMemberIn } from '../../src/missing-members.js';
+import { staleAnalysisNote } from '../../src/stale-class-notes.js';
 
 export function testADiagnosticTheFileContradictsIsNamed(): void {
   const present = missingMemberIn(

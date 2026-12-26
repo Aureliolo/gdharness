@@ -2,7 +2,7 @@
 extends Node
 
 const GdhDeclared = preload("../declared_values.gd")
-const GdhFileReads = preload("../file_reads.gd")
+const GdhSceneFileReads = preload("../scene_file_reads.gd")
 const GdhRead = preload("../reading.gd")
 const GdhGroups = preload("scene_groups.gd")
 const GdhSame = preload("../same_values.gd")
@@ -21,7 +21,7 @@ func list_scene_nodes(args: Dictionary) -> Dictionary:
 	var include_properties: bool = GdhRead.as_bool(args.get("includeProperties", false))
 	var include_defaults: bool = GdhRead.as_bool(args.get("includeDefaults", false))
 
-	var read: Dictionary = GdhFileReads.scene_tree(
+	var read: Dictionary = GdhSceneFileReads.scene_tree(
 		scene_path, depth, include_properties, include_defaults
 	)
 	if read.get("ok", false):

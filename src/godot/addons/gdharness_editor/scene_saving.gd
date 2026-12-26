@@ -3,7 +3,7 @@ extends RefCounted
 
 const GdhDiskPaths = preload("disk_paths.gd")
 const GdhEditorFiles = preload("editor_files.gd")
-const GdhFileReads = preload("file_reads.gd")
+const GdhSceneLaying = preload("scene_laying.gd")
 const GdhSceneUids = preload("scene_uids.gd")
 
 
@@ -16,7 +16,7 @@ static func header_of(at: NodePath) -> String:
 static func filed_id(text: String, header: String) -> String:
 	for line: String in text.split("\n"):
 		if line.begins_with(header + " ") or line.begins_with(header + "]"):
-			var found: int = GdhFileReads.unique_id_of(line)
+			var found: int = GdhSceneLaying.unique_id_of(line)
 			return "" if found < 0 else str(found)
 	return ""
 
@@ -37,7 +37,7 @@ static func _keep_ids(file_path: String, keep: Dictionary) -> Error:
 			if not opening.contains(" parent=") and lines[index].contains(" parent="):
 				continue
 			if lines[index].begins_with(opening + " ") or lines[index].begins_with(opening + "]"):
-				var filed: int = GdhFileReads.unique_id_of(lines[index])
+				var filed: int = GdhSceneLaying.unique_id_of(lines[index])
 				if filed >= 0:
 					lines[index] = lines[index].replace(
 						" unique_id=%d" % filed, " unique_id=" + str(keep[header])

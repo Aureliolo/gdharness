@@ -1,4 +1,4 @@
-import { classesNamedIn } from './class-cache.js';
+import { classesNamedIn } from './class-declarations.js';
 import type { ProjectScripts } from './project-scripts.js';
 import { argumentsAt, CALLED, chainBefore, lineAt, resolvedFrom, STRING_ARGUMENT } from './suite-gd-text.js';
 import { type Held, HeldPaths, sharedStart } from './suite-held-paths.js';

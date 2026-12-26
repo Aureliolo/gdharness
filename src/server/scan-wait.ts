@@ -1,4 +1,5 @@
-import { cacheWrittenAt, withAddonPathsCounted } from '../class-cache.js';
+import { withAddonPathsCounted } from '../addon-counts.js';
+import { cacheWrittenAt } from '../class-cache.js';
 import { withTheSlotFree } from '../engine-slots.js';
 import type { HeadlessOutcome } from '../headless.js';
 import { waitFromEnv } from '../launch.js';

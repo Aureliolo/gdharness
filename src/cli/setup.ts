@@ -1,0 +1,71 @@
+import { withoutASlot } from '../engine-slots.js';
+import { registered } from '../harness-connect.js';
+import { unconnectedNote } from '../harness-notes.js';
+import { HARNESSES } from '../harnesses.js';
+import type { HeadlessEngine } from '../headless.js';
+import { EDITOR_PLUGINS, enablePlugins, installAddons, loaderState, RUNTIME_AUTOLOAD } from '../setup.js';
+import { getLocalVersion } from '../version.js';
+import { args, projectArgument } from './arguments.js';
+import { connectHarnesses, servesProject } from './connections.js';
+import { doctorReport } from './doctor.js';
+import { engine, rebuildClassList, said } from './engine.js';
+import { registerRuntime } from './runtime.js';
+
+async function installIntoProject(projectPath: string, withRuntime: boolean): Promise<HeadlessEngine> {
+  const found = await engine(projectPath);
+  for (const addon of installAddons(projectPath)) {
+    console.log(`${addon.replaced ? 'replaced' : 'installed'} ${addon.path}`);
+  }
+  const enabled = await enablePlugins(found, projectPath, EDITOR_PLUGINS);
+  for (const [index, outcome] of enabled.entries()) {
+    const name = EDITOR_PLUGINS[index] ?? '';
+    said(outcome, `enabling ${name}`);
+    console.log(`${name}: ${outcome.ok ? String(outcome.payload['action']) : 'failed'}`);
+  }
+  if (withRuntime) {
+    await registerRuntime(found, projectPath);
+  }
+  await rebuildClassList(found, projectPath);
+  return found;
+}
+
+function nextSteps(
+  projectPath: string,
+  withRuntime: boolean,
+  connected: boolean,
+  wasConnected: boolean,
+): void {
+  const editor = 'Restart an open editor, or open the project.';
+  const agent = wasConnected
+    ? 'Reconnect the MCP server in your harness, so it spawns this version.'
+    : 'Restart your agent in this folder.';
+  console.log('\nTwo things this cannot do for you:');
+  console.log(`  1. ${connected ? agent : 'Connect an agent, with a command listed below.'}`);
+  console.log(`  2. ${editor}${connected ? ' Then editor_status should answer.' : ''}`);
+  if (withRuntime && loaderState(projectPath) !== 'missing') {
+    console.log(
+      `\nThe runtime autoload names res://${RUNTIME_AUTOLOAD.path}, which brings up the runtime the runtime_*\ntools talk to in a debug build that has the addon. It does nothing in a clone without addons/,\nand a release export leaves it out. Commit it with project.godot.`,
+    );
+  }
+}
+
+export async function setup(): Promise<void> {
+  const projectPath = projectArgument(1);
+  const withRuntime = !args.includes('--no-runtime');
+  const godot = await withoutASlot(async () => await installIntoProject(projectPath, withRuntime));
+
+  const wasConnected = HARNESSES.some(
+    (harness) =>
+      servesProject(harness, projectPath) ||
+      (harness.scope === 'project' && registered(harness, projectPath)),
+  );
+  const connected = args.includes('--no-connect') || (await connectHarnesses(godot, projectPath));
+
+  doctorReport(projectPath);
+  if (!args.includes('--json')) {
+    nextSteps(projectPath, withRuntime, connected, wasConnected);
+    if (!connected) {
+      console.log(`\n${unconnectedNote(projectPath, getLocalVersion())}`);
+    }
+  }
+}

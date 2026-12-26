@@ -129,8 +129,9 @@ If a check fails, stop. Do not unpack or run the archive. Without `gh`, `install
 
 ## Rules
 
-- Use `editor_run start` / `editor_output` / `editor_run stop`. The editor plays the game, so the
-  `debug_*` tools can answer through its debugger.
+- Use `editor_run start` / `editor_output` / `editor_run stop`. The `debug_*` tools answer for the
+  game whether the server starts it, as it does by default, or the editor plays it
+  (`silent: false`).
 - Breakpoints set before running hold for every start until `debug_breakpoint remove`, reconnects
   included. Each start answer lists them.
 - Read `editor_output` after every run.
@@ -161,6 +162,8 @@ If a check fails, stop. Do not unpack or run the archive. Without `gh`, `install
 ## Reference
 
 - `tools.md`: every tool, op and argument.
-- `architecture.md`: what an install writes, what connects to what, and every harness.
+- `architecture.md`: how it works, with a page for each subject.
+- `what-install-writes.md`: what an install writes, and every harness.
+- `connections.md`: what connects to what.
 
 All at <https://aureliolo.github.io/gdharness>.

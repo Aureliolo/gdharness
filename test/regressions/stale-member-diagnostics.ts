@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { contradictedDiagnostics, externalMemberIn } from '../../src/class-cache.js';
+import { contradictedDiagnostics, externalMemberIn } from '../../src/missing-members.js';
 import { get } from '../support/json.js';
 import { parseTextContent } from '../support/json-rpc.js';
 import { withFakeLanguageServer } from '../support/regression/fake-language-server.js';

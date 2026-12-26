@@ -100,12 +100,12 @@ const WRITTEN_COUNTS: readonly [string, RegExp, number][] = [
     readdirSync(new URL('../src/godot/addons', import.meta.url)).length,
   ],
   [
-    'docs/architecture.md',
+    'docs/what-install-writes.md',
     /read by all but (\w+) harnesses/,
     HARNESSES.filter((harness) => harness.skills !== undefined && !harness.skills.shared).length,
   ],
   [
-    'docs/architecture.md',
+    'docs/what-install-writes.md',
     /a copy for each of the (\w+) that do not/,
     HARNESSES.filter((harness) => harness.skills !== undefined && !harness.skills.shared).length,
   ],
