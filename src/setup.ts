@@ -515,6 +515,25 @@ function trackedByGit(projectPath: string, wanted: readonly string[]): Set<strin
   return new Set(asked.stdout.split('\0').filter(Boolean));
 }
 
+export function uncommittedProblem(name: string, path: string): string {
+  return `the ${name} autoload names res://${path}, which git does not carry, so a clone boots with a missing script. Commit that file, or point the autoload at one the project tracks`;
+}
+
+export function inGitOrIgnored(projectPath: string, path: string): boolean {
+  return trackedByGit(projectPath, [path])?.has(path) === true || ignoredByGit(projectPath, [path]).has(path);
+}
+
+export function projectState(projectPath: string): readonly string[] {
+  const engine = join(projectPath, '.godot');
+  if (!existsSync(engine)) {
+    return [];
+  }
+  return readdirSync(engine)
+    .filter((name) => name === 'gdharness' || name.startsWith('gdharness-'))
+    .toSorted()
+    .map((name) => join(engine, name));
+}
+
 function ignoredByGit(projectPath: string, wanted: readonly string[]): Set<string> {
   if (wanted.length === 0) {
     return new Set();
@@ -699,9 +718,7 @@ function checkAutoloads(
     if (ignored.has(path)) {
       ignoredAutoloads.push({ name, path });
     } else if (tracked !== null && !tracked.has(path)) {
-      problems.push(
-        `the ${name} autoload names res://${path}, which git does not carry, so a clone boots with a missing script. Commit that file, or point the autoload at one the project tracks`,
-      );
+      problems.push(uncommittedProblem(name, path));
     }
   }
   return { runtimeLoaderAutoload, ignoredAutoloads };

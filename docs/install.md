@@ -42,7 +42,8 @@ rebuilds the class list, writes the gdharness skill and registers the server wit
 `npx -y gdharness@{{version}}`, or `bunx --bun gdharness@{{version}}`.
 
 Then restart your agent in the project folder, and approve gdharness if it asks. Open the project in
-Godot. Ask your agent: "Run the game and tell me what is on the screen."
+Godot. Ask your agent: "Run the game and tell me what is on the screen." On Windows the game runs
+out of sight, so ask for a visible run to watch it.
 
 ## It asks
 
@@ -101,7 +102,7 @@ Every harness gets the same entry. This is one to write by hand. `setup` writes 
 the runner where it can, and a Bun install runs `bun x --bun`, as
 [the runner in the entry](what-install-writes.md#the-runner-in-the-entry) explains:
 
-```jsonc the server, as most harnesses spell it
+```json the server, as most harnesses spell it
 {
   "mcpServers": {
     "gdharness": {
@@ -109,10 +110,10 @@ the runner where it can, and a Bun install runs `bun x --bun`, as
       "args": ["-y", "gdharness@{{version}}"],
       "env": {
         "GODOT_PATH": "/path/to/godot",
-        "GDHARNESS_PROJECT": "/path/to/project",
-      },
-    },
-  },
+        "GDHARNESS_PROJECT": "/path/to/project"
+      }
+    }
+  }
 }
 ```
 
@@ -164,7 +165,8 @@ A clone or CI runner without `addons/` boots cleanly. The runtime entry names
 `project.godot`, as [the runtime autoload](#the-runtime-autoload) explains.
 
 To check, `gdharness doctor` asks git which of the files your autoloads name are in the index,
-since those are what a clone gets. A file nobody added is a problem that fails `setup` and `doctor`.
+since those are what a clone gets. A file nobody added is a problem that fails `setup` and `doctor`,
+except the loader `setup` wrote, which `setup` only asks you to commit.
 A file your `.gitignore` matches is named on a line of its own and is not a problem. Ignoring it
 says your own install step puts it there before `setup` runs. Outside a repository, or with no git
 on the machine, it says nothing rather than guessing.
@@ -334,6 +336,12 @@ own directory stays, even when empty.
 gdharness keeps a cache folder, which `uninstall` leaves. It is `%LOCALAPPDATA%\gdharness` on
 Windows and `~/.cache/gdharness` on macOS and Linux, or `$XDG_CACHE_HOME/gdharness` where that is
 set.
+
+`uninstall` also leaves what gdharness wrote to the system's temporary folder, `%TEMP%` on Windows.
+The `gdharness` folder there holds run logs and `servers.log`. Where `XDG_RUNTIME_DIR` is set, that
+folder is under it instead. On Windows `gdharness-desktop-<code>.exe` and
+`gdharness-processes-<code>.dll` sit in the temporary folder too. All of them are safe to delete once
+no gdharness server, game or editor is running.
 
 A machine-wide config may be serving another project, so it is named rather than edited:
 

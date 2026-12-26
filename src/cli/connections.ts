@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { relative } from 'node:path';
 import { connect } from '../harness-connect.js';
 import { type Candidate, candidates, displayPath, type Group, groupByFile } from '../harness-detection.js';
 import type { Launch } from '../harness-entry.js';
@@ -8,6 +9,7 @@ import { HARNESSES, type Harness } from '../harnesses.js';
 import type { HeadlessEngine } from '../headless.js';
 import { isSameDirectory } from '../paths.js';
 import { Ask, interactive } from '../prompt.js';
+import { inGitOrIgnored } from '../setup.js';
 import { skillDirectories, writeSkill } from '../skill.js';
 import { getLocalVersion } from '../version.js';
 import { args, namedHarnesses } from './arguments.js';
@@ -64,7 +66,20 @@ function reportSkipped(candidate: Candidate): void {
 
 type Connection = { readonly kind: 'byHand' } | { readonly kind: 'written'; readonly from: string | null };
 
-export function reportConnection(group: Group, launch: Launch, projectPath: string): Connection {
+function reportApprovals(group: Group): void {
+  for (const harness of group.harnesses) {
+    if (harness.manual !== undefined) {
+      console.log(`  ${harness.name}: ${harness.manual}`);
+    }
+  }
+}
+
+export function reportConnection(
+  group: Group,
+  launch: Launch,
+  projectPath: string,
+  { upgrading = false }: { readonly upgrading?: boolean } = {},
+): Connection {
   const who = group.harnesses.map((harness) => harness.name).join(', ');
   const written = connect(group.writer, projectPath, launch);
   if (written.action === 'command') {
@@ -91,12 +106,17 @@ export function reportConnection(group: Group, launch: Launch, projectPath: stri
     console.log(`  it was launched by  ${written.wasLaunchedBy}`);
     console.log(`  now by              ${[launch.command, ...launch.args].join(' ')}`);
   }
-  for (const harness of group.harnesses) {
-    if (harness.manual !== undefined) {
-      console.log(`  ${harness.name}: ${harness.manual}`);
-    }
+  if (!(upgrading && written.action === 'replaced')) {
+    reportApprovals(group);
   }
   return { kind: 'written', from: written.wasLaunchedBy ?? null };
+}
+
+function nameAsLocal(group: Group, projectPath: string): void {
+  const file = relative(projectPath, group.path).replaceAll('\\', '/');
+  if (!inGitOrIgnored(projectPath, file)) {
+    console.log(`  keep ${file} out of git, since it holds this machine's engine and project paths`);
+  }
 }
 
 export async function connectHarnesses(godot: HeadlessEngine, projectPath: string): Promise<boolean> {
@@ -109,7 +129,10 @@ export async function connectHarnesses(godot: HeadlessEngine, projectPath: strin
     ask.close();
   }
   for (const group of groupByFile(chosen.harnesses, projectPath)) {
-    reportConnection(group, launch, projectPath);
+    const { kind } = reportConnection(group, launch, projectPath);
+    if (kind === 'written' && group.writer.scope === 'project') {
+      nameAsLocal(group, projectPath);
+    }
   }
   for (const candidate of chosen.skipped) {
     reportSkipped(candidate);

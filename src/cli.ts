@@ -181,7 +181,7 @@ async function main(): Promise<void> {
       await setup();
       return;
     case 'doctor':
-      doctorReport(projectArgument(1));
+      doctorReport(projectArgument(1), { namesConfigs: true });
       return;
     case 'runtime':
       await withoutASlot(runtime);

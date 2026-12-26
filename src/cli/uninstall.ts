@@ -1,8 +1,19 @@
+import { rmSync } from 'node:fs';
 import { disconnect, dropFormerEntry, formerEntry, registered } from '../harness-connect.js';
 import { HARNESSES, type Harness } from '../harnesses.js';
 import type { HeadlessEngine } from '../headless.js';
-import { disablePlugins, EDITOR_PLUGINS, inspectProject, removeAddons } from '../setup.js';
+import { editorsOfProjectIn, processTree } from '../process-children.js';
+import {
+  ADDONS,
+  disablePlugins,
+  EDITOR_PLUGINS,
+  inspectProject,
+  projectState,
+  RUNTIME_AUTOLOAD,
+  removeAddons,
+} from '../setup.js';
 import { everySkillDirectory, removeSkill } from '../skill.js';
+import { countGoneFilesOf } from '../uid-cache.js';
 import { namedHarnesses, projectArgument } from './arguments.js';
 import { engine, rebuildClassList, said } from './engine.js';
 import { removeRuntimeParts } from './runtime.js';
@@ -57,8 +68,39 @@ async function disableEnabledPlugins(
   return enabled;
 }
 
+function isOwnFile(path: string): boolean {
+  return (
+    path === `res://${RUNTIME_AUTOLOAD.path}` ||
+    ADDONS.some((name) => path.startsWith(`res://addons/${name}/`))
+  );
+}
+
+async function removeProjectState(projectPath: string): Promise<boolean> {
+  const state = projectState(projectPath);
+  if (state.length === 0) {
+    return false;
+  }
+  const tree = await processTree();
+  if (tree === undefined || editorsOfProjectIn(tree, projectPath).length > 0) {
+    const why =
+      tree === undefined
+        ? 'whether an editor of this project is open could not be read'
+        : 'an editor of this project is open';
+    console.log(
+      `left gdharness's own files in .godot, since ${why}. Close the editor and run uninstall again to delete them.`,
+    );
+    return false;
+  }
+  for (const path of state) {
+    rmSync(path, { recursive: true, force: true });
+    console.log(`removed ${path}`);
+  }
+  return true;
+}
+
 export async function uninstall(): Promise<void> {
   const projectPath = projectArgument(1);
+  countGoneFilesOf(isOwnFile);
   const before = inspectProject(projectPath);
   const holds =
     before.addons.some((addon) => addon.installed) ||
@@ -89,7 +131,10 @@ export async function uninstall(): Promise<void> {
     await rebuildClassList(godot, projectPath);
   }
 
-  const anything = addons.length > 0 || before.runtimeAutoloadPath !== null || enabled.length > 0;
+  const stateRemoved = await removeProjectState(projectPath);
+
+  const anything =
+    stateRemoved || addons.length > 0 || before.runtimeAutoloadPath !== null || enabled.length > 0;
   console.log(
     anything
       ? '\nReconnect your harness so it stops spawning a server that is no longer installed.'
