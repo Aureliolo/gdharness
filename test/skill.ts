@@ -3,8 +3,9 @@
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { parse as parseYaml } from 'yaml';
+import { renderPicker } from '../scripts/docs/setup-blocks.js';
 import { HARNESSES, harnessById } from '../src/harnesses.js';
 import { isRecord } from '../src/records.js';
 import {
@@ -211,7 +212,37 @@ function testAnotherSkillBesideOursSurvives(): void {
   }
 }
 
+function testTheSiteNamesTheFoldersSetupWrites(): void {
+  const panels = renderPicker();
+  for (const harness of HARNESSES) {
+    const panel = panels.split(`<div class="panel panel-${harness.id}">`)[1]?.split('</div>')[0] ?? '';
+    const sentence = panel.split('The skill goes to ')[1]?.split('</p>')[0] ?? '';
+    const [always = '', ifThere = ''] = sentence.split(', and to ');
+    const named = (text: string): string[] =>
+      [...text.matchAll(/<code>([^<]+\/gdharness)<\/code>/g)].map((match) => match[1] ?? '');
+    const root = project();
+    try {
+      const written = (): string[] =>
+        writeSkill(skillDirectories([harness], root, existsSync), '9.9.9').map(({ path }) =>
+          relative(root, path).replaceAll('\\', '/'),
+        );
+      assert.deepEqual(named(always), written(), `${harness.id}: the folders of a fresh project`);
+      if (harness.skills !== undefined) {
+        mkdirSync(join(root, harness.skills.dir), { recursive: true });
+      }
+      assert.deepEqual(
+        [...named(always), ...named(ifThere)],
+        written(),
+        `${harness.id}: the folders once its skills folder is there`,
+      );
+    } finally {
+      sweep(root);
+    }
+  }
+}
+
 const TESTS = [
+  testTheSiteNamesTheFoldersSetupWrites,
   testTheSkillMeetsTheFormat,
   testTheReferenceIsTheServersOwnToolList,
   testItLandsWhereTheChosenHarnessesLook,

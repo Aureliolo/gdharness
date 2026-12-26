@@ -453,6 +453,21 @@ export function mendBeforeStart(args: readonly string[], cwd: string | URL | und
   }
 }
 
+let ownFile: ((path: string) => boolean) | undefined;
+
+export function countGoneFilesOf(isOwn: (path: string) => boolean): () => void {
+  ownFile = isOwn;
+  return () => {
+    ownFile = undefined;
+  };
+}
+
+function goneNames(gone: readonly (readonly [named: string, path: string])[]): string {
+  const named = gone.filter(([, path]) => ownFile?.(path) !== true).map(([name]) => name);
+  const own = gone.length - named.length;
+  return [...named, ...(own === 0 ? [] : [`${String(own)} of gdharness's own scripts`])].join(', ');
+}
+
 function mendNow(project: string): void {
   const where = join(project, CACHE);
   try {
@@ -466,7 +481,7 @@ function mendNow(project: string): void {
       process.stderr.write(`uid cache: moved what names a file gone in ${where}: ${named}\n`);
     }
     if (dropped.length > 0) {
-      const named = dropped.map(([, path]) => path).join(', ');
+      const named = goneNames(dropped.map(([, path]) => [path, path]));
       process.stderr.write(`uid cache: dropped what names a file gone from ${where}: ${named}\n`);
     }
   } catch (error) {
@@ -481,7 +496,7 @@ function mendClassListBeforeStart(project: string): void {
   try {
     const dropped = mendClassList(project);
     if (dropped.length > 0) {
-      const named = dropped.map(([name, path]) => `${name} at ${path}`).join(', ');
+      const named = goneNames(dropped.map(([name, path]) => [`${name} at ${path}`, path]));
       process.stderr.write(`class list: dropped what names a file gone from ${where}: ${named}\n`);
     }
   } catch (error) {

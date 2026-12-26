@@ -599,7 +599,12 @@ export function testSetupClosesOnWhatIsLeftToDo(): void {
       env: { ...withHome(process.env, join(projectDir, '.home')), GODOT_PATH: godotPath },
     });
     assert.equal(run.status, 0, `${run.stdout}${run.stderr}`);
-    return run.stdout.slice(run.stdout.indexOf('\nTwo things')).replaceAll('\r\n', '\n');
+    assert.equal(
+      run.stdout.includes('keep .cursor/mcp.json out of git'),
+      flags.includes('--cursor'),
+      run.stdout,
+    );
+    return run.stdout.slice(run.stdout.search(/\n(Two|Three) things/)).replaceAll('\r\n', '\n');
   };
   const said = (first: string, second: string): string =>
     `\nTwo things this cannot do for you:\n  1. ${first}\n  2. ${second}\n\nThe runtime autoload names res://gdharness/loader.gd, which brings up the runtime the runtime_*\ntools talk to in a debug build that has the addon. It does nothing in a clone without addons/,\nand a release export leaves it out. Commit it with project.godot.\n`;
@@ -617,6 +622,13 @@ export function testSetupClosesOnWhatIsLeftToDo(): void {
       closing('--cursor'),
       said('Reconnect the MCP server in your harness, so it spawns this version.', restarted),
     );
+    if (spawnSyncHidden('git', ['init'], { cwd: projectDir, encoding: 'utf8' }).status === 0) {
+      const inGit = closing('--no-connect');
+      assert.match(
+        inGit,
+        /3\. Commit res:\/\/gdharness\/loader\.gd with project\.godot, since git does not carry it yet\./,
+      );
+    }
   } finally {
     sweep(projectDir);
   }

@@ -22,7 +22,7 @@ export const SKILL_NAME = 'gdharness';
 export const SHARED_SKILLS = join('.agents', 'skills');
 
 const SKILL_DESCRIPTION =
-  'Drive a Godot 4 project through the gdharness MCP server: run the game from the open editor, ' +
+  'Drive a Godot 4 project through the gdharness MCP server: run the game, ' +
   'read what is on screen, set breakpoints, and edit scenes, scripts and resources. Use whenever ' +
   'the question is what the engine or the running game actually does, rather than what the source ' +
   'says it should do.';

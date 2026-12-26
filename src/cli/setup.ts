@@ -34,17 +34,23 @@ function nextSteps(
   withRuntime: boolean,
   connected: boolean,
   wasConnected: boolean,
+  commitLoader: boolean,
 ): void {
   const editor = 'Restart an open editor, or open the project.';
   const agent = wasConnected
     ? 'Reconnect the MCP server in your harness, so it spawns this version.'
     : 'Restart your agent in this folder.';
-  console.log('\nTwo things this cannot do for you:');
+  console.log(`\n${commitLoader ? 'Three' : 'Two'} things this cannot do for you:`);
   console.log(`  1. ${connected ? agent : 'Connect an agent, with a command listed below.'}`);
   console.log(`  2. ${editor}${connected ? ' Then editor_status should answer.' : ''}`);
+  if (commitLoader) {
+    console.log(
+      `  3. Commit res://${RUNTIME_AUTOLOAD.path} with project.godot, since git does not carry it yet.`,
+    );
+  }
   if (withRuntime && loaderState(projectPath) !== 'missing') {
     console.log(
-      `\nThe runtime autoload names res://${RUNTIME_AUTOLOAD.path}, which brings up the runtime the runtime_*\ntools talk to in a debug build that has the addon. It does nothing in a clone without addons/,\nand a release export leaves it out. Commit it with project.godot.`,
+      `\nThe runtime autoload names res://${RUNTIME_AUTOLOAD.path}, which brings up the runtime the runtime_*\ntools talk to in a debug build that has the addon. It does nothing in a clone without addons/,\nand a release export leaves it out.${commitLoader ? '' : ' Commit it with project.godot.'}`,
     );
   }
 }
@@ -61,9 +67,9 @@ export async function setup(): Promise<void> {
   );
   const connected = args.includes('--no-connect') || (await connectHarnesses(godot, projectPath));
 
-  doctorReport(projectPath);
+  const { commitLoader } = doctorReport(projectPath, { settingUp: true });
   if (!args.includes('--json')) {
-    nextSteps(projectPath, withRuntime, connected, wasConnected);
+    nextSteps(projectPath, withRuntime, connected, wasConnected, commitLoader);
     if (!connected) {
       console.log(`\n${unconnectedNote(projectPath, getLocalVersion())}`);
     }

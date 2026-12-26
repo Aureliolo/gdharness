@@ -150,7 +150,7 @@ function repinHarnesses(
   let written = 0;
   let byHand = 0;
   for (const group of groupByFile(already, projectPath)) {
-    const took = reportConnection(group, launch, projectPath);
+    const took = reportConnection(group, launch, projectPath, { upgrading: true });
     if (took.kind === 'byHand') {
       byHand += 1;
       continue;

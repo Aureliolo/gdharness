@@ -53,7 +53,8 @@ npx -y gdharness@1.4.67 setup --codex
 
 1. Restart your agent in the project folder. Approve gdharness, or trust the project, if it asks.
 2. Open the project in Godot.
-3. Ask your agent: "Run the game and tell me what is on the screen."
+3. Ask your agent: "Run the game and tell me what is on the screen." On Windows the game runs out of
+   sight, so ask for a visible run to watch it.
 
 If `setup` cannot find Godot, set `GODOT_PATH` to the program's full path and run it again. In
 PowerShell that is `$env:GODOT_PATH = "C:\path\to\godot.exe"`, on macOS or Linux
@@ -74,7 +75,8 @@ Then tell me what is left for me to do.
   `npx -y gdharness@1.4.67 uninstall` removes the addons, the settings and its own config entries.
 - **It has the rights of your account.** The agent can change the project's files, start Godot and
   run your game's code. No tool runs a shell command, but code run in Godot can do what you can. Keep
-  the project in git, as with any coding agent.
+  the project in git, as with any coding agent, and keep your agent's config, such as `.mcp.json`,
+  out of it, since it holds this PC's paths.
 - **You can hold it back.** Tools that only read are marked read-only. Allow those, and have your
   agent ask before the rest.
 - **It listens on your own machine only,** unless you set another address, and the part inside the

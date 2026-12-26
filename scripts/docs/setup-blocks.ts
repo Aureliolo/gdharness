@@ -2,6 +2,7 @@ import { displayPath } from '../../src/harness-detection.js';
 import { HARNESSES, type Harness } from '../../src/harnesses.js';
 import { runLine } from '../../src/runner.js';
 import { SERVER_VERSION } from '../../src/server-version.js';
+import { skillDirectories } from '../../src/skill.js';
 import { codeText, escaped } from './markup.js';
 
 export function renderHarnesses(): string {
@@ -74,6 +75,20 @@ function bothRunners(rest: string): string {
   return [runLine('npx', SERVER_VERSION, rest), runLine('bunx', SERVER_VERSION, rest)].join('\n');
 }
 
+function skillFolders(harness: Harness): string {
+  const named = (ownExists: boolean): string[] =>
+    skillDirectories([harness], '', () => ownExists).map(
+      (directory) => `<code>${escaped(directory.replaceAll('\\', '/'))}</code>`,
+    );
+  const written = named(false);
+  const alsoWritten = named(true).find((directory) => !written.includes(directory));
+  const extra =
+    alsoWritten === undefined
+      ? ''
+      : `, and to ${alsoWritten} as well if the project already has that <code>skills</code> folder`;
+  return `${written.join(' and ')}${extra}`;
+}
+
 function pickable(): readonly Harness[] {
   return [...HARNESSES].toSorted((left, right) => left.name.localeCompare(right.name, 'en'));
 }
@@ -97,11 +112,10 @@ export function renderPicker(): string {
         ? ''
         : ' Its file is documented but the key it holds servers under is not, so this prints the block rather than guessing.';
     const left = harness.manual === undefined ? '' : ` ${escaped(harness.manual)}`;
-    const skill = harness.skills === undefined ? '.agents/skills' : harness.skills.dir.replaceAll('\\', '/');
     return [
       `<div class="panel panel-${harness.id}">`,
       `<pre><code>${codeText(command)}</code></pre>`,
-      `<p>${where}${how} The skill goes to <code>${escaped(skill)}</code>.${left}</p>`,
+      `<p>${where}${how} The skill goes to ${skillFolders(harness)}.${left}</p>`,
       '</div>',
     ].join('');
   });

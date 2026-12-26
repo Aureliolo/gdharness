@@ -87,7 +87,8 @@ then:
 2. Open the project in the editor. `editor_status` shows `connected` true and `addonIsStale`
    false (when it is true, run `editor_launch restart`).
 3. `project_info`: returns the project name and main scene.
-4. `editor_run`, `editor_output`, `editor_run stop`.
+4. `editor_run`, `editor_output`, `editor_run stop`. On Windows the game runs out of sight. To show
+   it to the reader, start it with `visible: true`.
 
 ## Updating
 
