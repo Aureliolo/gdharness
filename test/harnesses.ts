@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, join } from 'node:path';
 import process from 'node:process';
 import { type BridgeAnnouncement, serverBehind } from '../src/bridge-announce.js';
@@ -26,12 +26,13 @@ import {
   unconnectedNote,
 } from '../src/harnesses.js';
 import { currentRunner, givenExecPath, type Runner, spawnFor } from '../src/runner.js';
+import { spawnSyncHidden } from '../src/spawn.js';
 import { withHome } from './support/cli-home.js';
 import { asObject, get } from './support/json.js';
 import { sweep } from './support/sweep.js';
 
-const HOME = mkdtempSync(join(tmpdir(), 'gdharness-harness-home-'));
-Object.assign(process.env, withHome(process.env, HOME));
+const GIVEN_HOME = process.argv[2];
+const HOME = GIVEN_HOME ?? mkdtempSync(join(tmpdir(), 'gdharness-harness-home-'));
 
 const LAUNCH = launchFor('9.9.9', '/opt/godot/godot', '/home/you/game', 'npx');
 
@@ -860,10 +861,20 @@ const TESTS = [
   testAConfigWeCannotEditIsDescribedRatherThanTouched,
 ];
 
-for (const test of TESTS) {
-  test();
+// Bun reads the home folder from the environment its process started with, so a change made here
+// would leave these tests writing to the real one.
+if (GIVEN_HOME === undefined) {
+  const { status } = spawnSyncHidden(process.execPath, [import.meta.filename, HOME], {
+    env: withHome(process.env, HOME),
+    stdio: 'inherit',
+  });
+  sweep(HOME);
+  process.exitCode = status ?? 1;
+} else {
+  assert.equal(homedir(), HOME, 'the home folder is the stand-in');
+  for (const test of TESTS) {
+    test();
+  }
+  console.log(`harness table tests passed for ${HARNESSES.length} harnesses`);
+  process.exitCode = 0;
 }
-
-sweep(HOME);
-console.log(`harness table tests passed for ${HARNESSES.length} harnesses`);
-process.exitCode = 0;
