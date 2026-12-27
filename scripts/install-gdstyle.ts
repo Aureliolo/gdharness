@@ -7,7 +7,7 @@ import { extract, releaseAsset } from './install-godot.js';
 
 const REPOSITORY = 'atelico/gdstyle';
 // renovate: datasource=github-releases depName=atelico/gdstyle
-export const GDSTYLE_VERSION = 'v0.8.0';
+export const GDSTYLE_VERSION = 'v0.8.1';
 
 const ASSETS: Record<string, { asset: string; digest: string }> = {
   'win32-x64': {
