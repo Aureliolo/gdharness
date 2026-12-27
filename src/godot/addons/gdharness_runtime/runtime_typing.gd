@@ -277,11 +277,12 @@ func choose(params: Dictionary) -> Dictionary:
 	var _listening: int = menu.index_pressed.connect(hear)
 	menu.scroll_to_item(index)
 	menu.set_focused_item(index)
-	# Pushed through Input: a popup is a Window that takes the focus, and an event pushed
-	# straight at the menu did nothing.
-	Input.parse_input_event(_accept(true))
+	# Through Input, since pushing straight at the menu did nothing. A key can name the menu's
+	# window, and an action event cannot, so that one reaches every native window.
+	var window: int = menu.get_window_id()
+	Input.parse_input_event(_accept(true, window))
 	await _host.get_tree().process_frame
-	Input.parse_input_event(_accept(false))
+	Input.parse_input_event(_accept(false, window))
 	await _host.get_tree().process_frame
 	if is_instance_valid(menu) and menu.index_pressed.is_connected(hear):
 		menu.index_pressed.disconnect(hear)
@@ -335,8 +336,27 @@ static func _not_a_choice(node_path: String, menu: PopupMenu, index: int) -> Str
 	return ""
 
 
-static func _accept(pressed: bool) -> InputEventAction:
-	var event: InputEventAction = InputEventAction.new()
-	event.action = "ui_accept"
-	event.pressed = pressed
-	return event
+static func _accept(pressed: bool, window: int) -> InputEvent:
+	var bound: InputEventKey = _accept_key()
+	if bound == null:
+		var action: InputEventAction = InputEventAction.new()
+		action.action = "ui_accept"
+		action.pressed = pressed
+		return action
+	var key: InputEventKey = bound.duplicate()
+	key.pressed = pressed
+	key.window_id = window
+	return key
+
+
+static func _accept_key() -> InputEventKey:
+	var first: InputEventKey = null
+	for held: InputEvent in InputMap.action_get_events("ui_accept"):
+		var key: InputEventKey = held as InputEventKey
+		if key == null:
+			continue
+		if key.keycode == KEY_ENTER or key.physical_keycode == KEY_ENTER:
+			return key
+		if first == null:
+			first = key
+	return first
