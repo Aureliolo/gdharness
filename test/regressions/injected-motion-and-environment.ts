@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SAVES_NOT_MOVED_NOTE, savesStayPut } from '../../src/launch.js';
@@ -336,6 +336,60 @@ export async function testARunCanBeGivenItsOwnEnvironment(): Promise<void> {
     );
   } finally {
     sweep(saves);
+  }
+}
+
+export async function testChoosingFromANativeMenuLeavesTheWindowBehindAlone(): Promise<void> {
+  const engine = resolveGodotPath();
+  if (!engine) {
+    if (process.env['GDHARNESS_REQUIRE_GODOT']) {
+      throw new Error('GDHARNESS_REQUIRE_GODOT is set and GODOT_PATH names no existing file.');
+    }
+    console.log('native menu regression skipped (Godot not found)');
+    return;
+  }
+  const refused = windowedRunRefused();
+  if (refused !== null) {
+    console.log(`native menu regression skipped (${refused})`);
+    return;
+  }
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-native-menu-'));
+  try {
+    writeFileSync(join(project, 'project.godot'), 'config_version=5\n');
+    cpSync(
+      join('src', 'godot', 'addons', 'gdharness_runtime'),
+      join(project, 'addons', 'gdharness_runtime'),
+      { recursive: true },
+    );
+    for (const script of ['checked.gd', 'runtime_stage.gd', 'runtime_choose_behind.gd']) {
+      cpSync(join('test', 'support', 'gd', script), join(project, script));
+    }
+    const game = spawnShown(
+      engine,
+      [
+        '--path',
+        project,
+        '--rendering-method',
+        'gl_compatibility',
+        '--script',
+        'res://runtime_choose_behind.gd',
+      ],
+      { stdio: ['ignore', 'pipe', 'pipe'], timeout: ENGINE_CALL_TIMEOUT_MS },
+    );
+    let said = '';
+    for (const stream of [game.stdout, game.stderr]) {
+      stream?.on('data', (chunk: Buffer) => {
+        said += String(chunk);
+      });
+    }
+    const status = await new Promise<number | null>((done, failed) => {
+      game.on('error', failed);
+      game.on('close', done);
+    });
+    assert.equal(status, 0, `the fixture should pass with a native menu:\n${said}`);
+    assert.match(said, /^\{"ok":true\}/m, said);
+  } finally {
+    sweep(project);
   }
 }
 

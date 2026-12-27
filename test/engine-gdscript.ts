@@ -331,6 +331,7 @@ async function runEveryCase(godotPath: string, projectDir: string): Promise<void
   runFixture(godotPath, projectDir, 'runtime_click_control');
   runFixture(godotPath, projectDir, 'runtime_room');
   runFixture(godotPath, projectDir, 'runtime_choose');
+  runFixture(godotPath, projectDir, 'runtime_choose_behind');
   runFixture(godotPath, projectDir, 'runtime_wait');
   runFixture(godotPath, projectDir, 'runtime_wait_order');
   runFixture(godotPath, projectDir, 'runtime_signal');
