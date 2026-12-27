@@ -40,7 +40,7 @@ export const RUN = `  static readonly object desktops = new object();
   }
 
   // The exit code is also written whole to exitFile, since Bun hands a parent on Windows only the low byte.
-  public static int RunSpec(string specFile) {
+  public static int RunSpec(string specFile, string environment) {
     string[] lines = ReadLines(specFile);
     Func<int, string> field = delegate(int index) { return Encoding.UTF8.GetString(Convert.FromBase64String(lines[index])); };
     string affinity = field(7);
@@ -50,7 +50,6 @@ export const RUN = `  static readonly object desktops = new object();
     string laneFile = lines.Length > 12 ? field(11) : "";
     string lane = lines.Length > 12 ? field(12) : "";
     bool described = lines.Length > 15;
-    string environment = lines.Length > 16 ? field(16) : "";
     Stdio io = new Stdio();
     try {
       io.input = io.Open(described ? field(13) : "", true, -10);

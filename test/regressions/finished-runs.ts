@@ -144,6 +144,7 @@ export async function testAFailedRunsLogsOutlastTheNextRun(): Promise<void> {
     for (const entry of [...endedRuns, live, 'stray']) {
       mkdirSync(join(runs, entry, 'engine-0'), { recursive: true });
       writeFileSync(join(runs, entry, 'engine-0', 'engine.log'), entry);
+      writeFileSync(join(runs, entry, 'engine-0', 'spec'), entry);
     }
     assert.deepEqual(sweepRunDirectories(runs), [], 'nothing holds a directory, so none is left');
     assert.deepEqual(
@@ -155,6 +156,11 @@ export async function testAFailedRunsLogsOutlastTheNextRun(): Promise<void> {
       readFileSync(join(runs, endedRuns.at(-1) ?? '', 'engine-0', 'engine.log'), 'utf8'),
       endedRuns.at(-1),
       'with their logs',
+    );
+    assert.deepEqual(
+      readdirSync(runs).filter((entry) => existsSync(join(runs, entry, 'engine-0', 'spec'))),
+      [live],
+      'and without the request that started each engine',
     );
 
     // Windows refuses to remove a directory a process runs in.

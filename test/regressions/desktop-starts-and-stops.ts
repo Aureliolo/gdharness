@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import {
   cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   renameSync,
@@ -40,6 +42,19 @@ function standInSaid(start: DesktopStart): () => string {
   return () => heard;
 }
 
+function assertHoldsNo(scratch: string, secret: string): void {
+  const spec = readFileSync(join(scratch, 'spec'), 'utf8');
+  const fields = spec.split('\n').map((field) => Buffer.from(field, 'base64').toString('utf8'));
+  assert.ok(
+    fields.some((field) => field.includes(process.execPath)),
+    'the spec names the command',
+  );
+  for (const name of readdirSync(scratch)) {
+    assert.ok(!readFileSync(join(scratch, name), 'utf8').includes(secret), `${name} holds no environment`);
+  }
+  assert.ok(!fields.some((field) => field.includes(secret)), 'the spec holds no environment, encoded or not');
+}
+
 export async function testADesktopStartIsOneCall(): Promise<void> {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-one-call-'));
   const kept = join(root, 'kept');
@@ -51,10 +66,12 @@ export async function testADesktopStartIsOneCall(): Promise<void> {
   const piped: SpawnOptions = { stdio: ['ignore', 'pipe', 'pipe'] };
   const waiting = [
     '-e',
-    "console.log(process.env['GDHARNESS_DESKTOP'] ?? 'none'); setInterval(() => undefined, 1000);",
+    "console.log(process.env['GDHARNESS_DESKTOP'] ?? 'none', process.env['GDHARNESS_TEST_SECRET'] ?? 'none'); setInterval(() => undefined, 1000);",
   ];
   const noDesktop = { ...process.env };
   delete noDesktop['GDHARNESS_DESKTOP'];
+  const secret = `kept-off-disk-${randomUUID()}`;
+  const withSecret = { ...process.env, GDHARNESS_TEST_SECRET: secret };
   try {
     const missing = join(root, 'no-helper');
     const beside = spawnOnDesktop(
@@ -67,7 +84,7 @@ export async function testADesktopStartIsOneCall(): Promise<void> {
       },
       process.execPath,
       ['-e', ''],
-      { stdio: 'ignore' },
+      { stdio: 'ignore', env: withSecret },
       missing,
     );
     const failed = new Promise<Error>((settle) => {
@@ -78,7 +95,7 @@ export async function testADesktopStartIsOneCall(): Promise<void> {
     }
     assert.equal(beside.files.stop, join(kept, 'stop-missing'), 'the stop file is as handed');
     assert.equal(beside.files.exit, join(kept, 'exit-missing'), 'the exit file is as handed');
-    assert.ok(existsSync(beside.files.spec), 'the spec is written');
+    assertHoldsNo(scratch, secret);
     assert.equal(beside.pid(), undefined, 'a helper that never ran wrote no pid');
     assert.ok((await failed) instanceof Error, 'a helper that is not there ends the child in an error');
 
@@ -114,6 +131,7 @@ export async function testADesktopStartIsOneCall(): Promise<void> {
       },
       process.execPath,
       waiting,
+      { ...piped, env: withSecret },
     );
     const firstSaid = standInSaid(first);
     const firstPid = await named(first);
@@ -124,6 +142,8 @@ export async function testADesktopStartIsOneCall(): Promise<void> {
       true,
       `the process is told its desktop: ${firstSaid()}`,
     );
+    assert.ok(firstSaid().includes(secret), 'and gets the environment it was started with');
+    assertHoldsNo(scratch, secret);
     rmSync(scratch, { recursive: true, force: true });
     first.stop();
     assert.ok(await exitedWithin(first.child, 60_000), 'the stop file ends the helper');
