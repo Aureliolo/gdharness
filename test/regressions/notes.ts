@@ -39,7 +39,7 @@ import {
   writeWholeAsync,
 } from '../../src/whole-file.js';
 import { watchTheLoop } from '../support/loop-gaps.js';
-import { heldOpenByAReader } from '../support/regression/held-reader.js';
+import { heldOpenByAReader, metTheHold, untilTheReaderIsInTime } from '../support/regression/held-reader.js';
 import { delay } from '../support/regression/waiting.js';
 import { sweep } from '../support/sweep.js';
 
@@ -216,18 +216,15 @@ async function withAHeldNote(
   file: string,
   forMs: number,
   body: (pause: () => Promise<void>) => Promise<void>,
-): Promise<void> {
-  const reader = await heldOpenByAReader(file, 'Read', forMs, 'ReadWrite');
-  try {
-    await body(
-      () =>
-        new Promise((settle) => {
-          setTimeout(settle, 100);
-        }),
-    );
-  } finally {
-    await reader.letGo();
-  }
+): Promise<boolean> {
+  const reader = await heldOpenByAReader(file, 'Read', forMs, 'ReadWrite', { releases: {} });
+  const pause = (): Promise<void> =>
+    new Promise((settle) => {
+      setTimeout(settle, 100);
+    });
+  return await metTheHold(reader, async () => {
+    await body(pause);
+  });
 }
 
 export async function testABreakpointClearedWhileAnEarlierWriteWaitsStaysCleared(): Promise<void> {
@@ -235,25 +232,33 @@ export async function testABreakpointClearedWhileAnEarlierWriteWaitsStaysCleared
     console.log('held breakpoint note regression ran on Windows alone: elsewhere no rename is refused');
     return;
   }
-  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-cleared-'));
-  try {
-    const note = breakpointNotePath(project);
-    mkdirSync(dirname(note), { recursive: true });
-    writeFileSync(note, '{"breakpoints":[]}\n');
-    await withAHeldNote(note, 500, async (pause) => {
-      const written = writeBreakpointNoteAsync(project, [{ scriptPath: join(project, 'a.gd'), lines: [1] }]);
-      await pause();
-      writeBreakpointNote(project, []);
-      await written;
-    });
-    assert.equal(
-      existsSync(note),
-      false,
-      'the note cleared stays cleared once the earlier write is let through',
-    );
-  } finally {
-    rmSync(project, { recursive: true, force: true });
-  }
+  await untilTheReaderIsInTime(async () => {
+    const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-cleared-'));
+    try {
+      const note = breakpointNotePath(project);
+      mkdirSync(dirname(note), { recursive: true });
+      writeFileSync(note, '{"breakpoints":[]}\n');
+      const met = await withAHeldNote(note, 500, async (pause) => {
+        const written = writeBreakpointNoteAsync(project, [
+          { scriptPath: join(project, 'a.gd'), lines: [1] },
+        ]);
+        await pause();
+        writeBreakpointNote(project, []);
+        await written;
+      });
+      if (!met) {
+        return false;
+      }
+      assert.equal(
+        existsSync(note),
+        false,
+        'the note cleared stays cleared once the earlier write is let through',
+      );
+      return true;
+    } finally {
+      rmSync(project, { recursive: true, force: true });
+    }
+  });
 }
 
 export async function testTwoWritesOfOneNoteAtOnceBothLandInOrder(): Promise<void> {
@@ -261,23 +266,29 @@ export async function testTwoWritesOfOneNoteAtOnceBothLandInOrder(): Promise<voi
     console.log('held note regression ran on Windows alone: elsewhere no rename is refused');
     return;
   }
-  const directory = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-two-writes-'));
-  try {
-    const note = join(directory, 'note.json');
-    writeFileSync(note, 'old');
-    const answers: boolean[] = [];
-    await withAHeldNote(note, 500, async (pause) => {
-      const first = writeWholeAsync(note, 'first');
-      await pause();
-      const second = writeWholeAsync(note, 'second');
-      answers.push(await first, await second);
-    });
-    assert.deepEqual(answers, [true, true]);
-    assert.equal(readFileSync(note, 'utf8'), 'second');
-    assert.deepEqual(readdirSync(directory), ['note.json'], 'no partial file is left beside the note');
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
+  await untilTheReaderIsInTime(async () => {
+    const directory = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-two-writes-'));
+    try {
+      const note = join(directory, 'note.json');
+      writeFileSync(note, 'old');
+      const answers: boolean[] = [];
+      const met = await withAHeldNote(note, 500, async (pause) => {
+        const first = writeWholeAsync(note, 'first');
+        await pause();
+        const second = writeWholeAsync(note, 'second');
+        answers.push(await first, await second);
+      });
+      if (!met) {
+        return false;
+      }
+      assert.deepEqual(answers, [true, true]);
+      assert.equal(readFileSync(note, 'utf8'), 'second');
+      assert.deepEqual(readdirSync(directory), ['note.json'], 'no partial file is left beside the note');
+      return true;
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
 }
 
 export async function testAWriteMadeAfterARemovalWaitsIsNotRemovedByIt(): Promise<void> {
@@ -314,31 +325,37 @@ export async function testARestartSettledWhileTheNoteWaitsStaysSettled(): Promis
     console.log('held restart note regression ran on Windows alone: elsewhere no rename is refused');
     return;
   }
-  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-settled-'));
-  try {
-    const note = restartNotePath(project);
-    mkdirSync(dirname(note), { recursive: true });
-    writeFileSync(note, '{}\n');
-    await withAHeldNote(note, 500, async (pause) => {
-      const begun = noteRestartBegun({
-        projectPath: project,
-        editorPid: 1,
-        ports: { lsp: 6005, dap: 6006 },
-        quitAt: '2026-10-08T11:42:49.000Z',
-        byPid: 1,
+  await untilTheReaderIsInTime(async () => {
+    const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-settled-'));
+    try {
+      const note = restartNotePath(project);
+      mkdirSync(dirname(note), { recursive: true });
+      writeFileSync(note, '{}\n');
+      const met = await withAHeldNote(note, 500, async (pause) => {
+        const begun = noteRestartBegun({
+          projectPath: project,
+          editorPid: 1,
+          ports: { lsp: 6005, dap: 6006 },
+          quitAt: '2026-10-08T11:42:49.000Z',
+          byPid: 1,
+        });
+        await pause();
+        restartSettled(project);
+        await begun;
       });
-      await pause();
-      restartSettled(project);
-      await begun;
-    });
-    assert.equal(
-      existsSync(note),
-      false,
-      'the note settled stays settled once the earlier write is let through',
-    );
-  } finally {
-    rmSync(project, { recursive: true, force: true });
-  }
+      if (!met) {
+        return false;
+      }
+      assert.equal(
+        existsSync(note),
+        false,
+        'the note settled stays settled once the earlier write is let through',
+      );
+      return true;
+    } finally {
+      rmSync(project, { recursive: true, force: true });
+    }
+  });
 }
 
 export async function testAMarkSetBesideALaterOneAnswersWhatBecameOfIt(): Promise<void> {
@@ -375,21 +392,29 @@ export async function testABreakpointClearedUnderAnotherSpellingOfTheProjectStay
     console.log('respelled breakpoint note regression ran on Windows alone: elsewhere no rename is refused');
     return;
   }
-  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-Respelled-'));
-  try {
-    const note = breakpointNotePath(project);
-    mkdirSync(dirname(note), { recursive: true });
-    writeFileSync(note, '{"breakpoints":[]}\n');
-    await withAHeldNote(note, 500, async (pause) => {
-      const written = writeBreakpointNoteAsync(project, [{ scriptPath: join(project, 'a.gd'), lines: [1] }]);
-      await pause();
-      writeBreakpointNote(project.toLowerCase().replaceAll('\\', '/'), []);
-      await written;
-    });
-    assert.equal(existsSync(note), false, 'the note cleared under another spelling stays cleared');
-  } finally {
-    rmSync(project, { recursive: true, force: true });
-  }
+  await untilTheReaderIsInTime(async () => {
+    const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-Respelled-'));
+    try {
+      const note = breakpointNotePath(project);
+      mkdirSync(dirname(note), { recursive: true });
+      writeFileSync(note, '{"breakpoints":[]}\n');
+      const met = await withAHeldNote(note, 500, async (pause) => {
+        const written = writeBreakpointNoteAsync(project, [
+          { scriptPath: join(project, 'a.gd'), lines: [1] },
+        ]);
+        await pause();
+        writeBreakpointNote(project.toLowerCase().replaceAll('\\', '/'), []);
+        await written;
+      });
+      if (!met) {
+        return false;
+      }
+      assert.equal(existsSync(note), false, 'the note cleared under another spelling stays cleared');
+      return true;
+    } finally {
+      rmSync(project, { recursive: true, force: true });
+    }
+  });
 }
 
 export async function testANoteNoCallWaitsOnKeepsNoEntry(): Promise<void> {
@@ -397,40 +422,49 @@ export async function testANoteNoCallWaitsOnKeepsNoEntry(): Promise<void> {
     console.log('waiting-calls regression ran on Windows alone: elsewhere no rename is refused');
     return;
   }
-  const directory = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-entries-'));
-  try {
-    const before = notesInTurn();
-    const [timed, slept] = [join(directory, 'timed.json'), join(directory, 'slept.json')];
-    writeFileSync(timed, 'old');
-    writeFileSync(slept, 'old');
-    assert.equal(await writeWholeAsync(join(directory, 'free.json'), 'text'), true);
-    assert.equal(notesInTurn(), before, 'a write that lands at once leaves no entry');
-    await withAHeldNote(timed, 500, async () => {
-      const calls = [
-        writeWholeAsync(timed, 'first'),
-        writeWholeAsync(timed, 'second'),
-        removeWholeAsync(timed),
-      ];
-      assert.equal(notesInTurn(), before + 1, 'three calls on one held note wait under one entry');
-      assert.deepEqual(await Promise.all(calls), [true, true, true]);
-    });
-    assert.equal(notesInTurn(), before, 'the entry goes with the last call answered on a timer');
-    await withAHeldNote(slept, 500, async () => {
-      const waiting = writeWholeAsync(slept, 'first');
-      assert.equal(notesInTurn(), before + 1);
-      assert.equal(writeWhole(slept, 'second'), true);
-      assert.equal(
-        notesInTurn(),
-        before,
-        'the entry goes once a call that sleeps the thread has finished it',
-      );
-      assert.equal(await waiting, true, 'the write finished ahead of the later one answers that it landed');
-    });
-    assert.equal(readFileSync(slept, 'utf8'), 'second');
-    assert.equal(existsSync(timed), false);
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
+  await untilTheReaderIsInTime(async () => {
+    const directory = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-entries-'));
+    try {
+      const before = notesInTurn();
+      const [timed, slept] = [join(directory, 'timed.json'), join(directory, 'slept.json')];
+      writeFileSync(timed, 'old');
+      writeFileSync(slept, 'old');
+      assert.equal(await writeWholeAsync(join(directory, 'free.json'), 'text'), true);
+      assert.equal(notesInTurn(), before, 'a write that lands at once leaves no entry');
+      const met = await withAHeldNote(timed, 500, async () => {
+        const calls = [
+          writeWholeAsync(timed, 'first'),
+          writeWholeAsync(timed, 'second'),
+          removeWholeAsync(timed),
+        ];
+        assert.equal(notesInTurn(), before + 1, 'three calls on one held note wait under one entry');
+        assert.deepEqual(await Promise.all(calls), [true, true, true]);
+      });
+      if (!met) {
+        return false;
+      }
+      assert.equal(notesInTurn(), before, 'the entry goes with the last call answered on a timer');
+      const metAgain = await withAHeldNote(slept, 500, async () => {
+        const waiting = writeWholeAsync(slept, 'first');
+        assert.equal(notesInTurn(), before + 1);
+        assert.equal(writeWhole(slept, 'second'), true);
+        assert.equal(
+          notesInTurn(),
+          before,
+          'the entry goes once a call that sleeps the thread has finished it',
+        );
+        assert.equal(await waiting, true, 'the write finished ahead of the later one answers that it landed');
+      });
+      if (!metAgain) {
+        return false;
+      }
+      assert.equal(readFileSync(slept, 'utf8'), 'second');
+      assert.equal(existsSync(timed), false);
+      return true;
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
 }
 
 export async function testTwoUpdatesOfTheClassNoteUnderTwoSpellingsBothStay(): Promise<void> {
@@ -438,24 +472,30 @@ export async function testTwoUpdatesOfTheClassNoteUnderTwoSpellingsBothStay(): P
     console.log('respelled class note regression ran on Windows alone: elsewhere no rename is refused');
     return;
   }
-  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-Class-Note-'));
-  try {
-    const note = classNotePath(project);
-    mkdirSync(dirname(note), { recursive: true });
-    writeFileSync(note, JSON.stringify({ rebuiltWith: ['Old'] }));
-    const adding = (name: string) => (held: ReturnType<typeof readClassNote>) => ({
-      rebuiltWith: [...(held?.rebuiltWith ?? []), name],
-    });
-    await withAHeldNote(note, 500, async (pause) => {
-      const first = updateClassNote(project, adding('First'));
-      await pause();
-      const second = updateClassNote(project.toLowerCase().replaceAll('\\', '/'), adding('Second'));
-      await Promise.all([first, second, updateClassNote(project, () => null)]);
-    });
-    assert.deepEqual(readClassNote(project)?.rebuiltWith, ['Old', 'First', 'Second']);
-  } finally {
-    rmSync(project, { recursive: true, force: true });
-  }
+  await untilTheReaderIsInTime(async () => {
+    const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-Class-Note-'));
+    try {
+      const note = classNotePath(project);
+      mkdirSync(dirname(note), { recursive: true });
+      writeFileSync(note, JSON.stringify({ rebuiltWith: ['Old'] }));
+      const adding = (name: string) => (held: ReturnType<typeof readClassNote>) => ({
+        rebuiltWith: [...(held?.rebuiltWith ?? []), name],
+      });
+      const met = await withAHeldNote(note, 500, async (pause) => {
+        const first = updateClassNote(project, adding('First'));
+        await pause();
+        const second = updateClassNote(project.toLowerCase().replaceAll('\\', '/'), adding('Second'));
+        await Promise.all([first, second, updateClassNote(project, () => null)]);
+      });
+      if (!met) {
+        return false;
+      }
+      assert.deepEqual(readClassNote(project)?.rebuiltWith, ['Old', 'First', 'Second']);
+      return true;
+    } finally {
+      rmSync(project, { recursive: true, force: true });
+    }
+  });
 }
 
 export async function testAnUnreadableClassNoteLeavesTheUpdateAnsweringWithoutAThrow(): Promise<void> {
@@ -490,7 +530,8 @@ export async function testASyncWriteBehindThreeWaitingWritesBlocksForOneWaitInAl
     };
     for (const [name, call] of Object.entries(syncCalls)) {
       writeFileSync(note, 'old');
-      await withAHeldNote(note, 3000, async () => {
+      const reader = await heldOpenByAReader(note, 'Read');
+      try {
         const waiting = [writeWholeAsync(note, 'a'), writeWholeAsync(note, 'b'), writeWholeAsync(note, 'c')];
         await new Promise((settle) => {
           setTimeout(settle, 20);
@@ -505,7 +546,9 @@ export async function testASyncWriteBehindThreeWaitingWritesBlocksForOneWaitInAl
           `the note is still held, so the sync ${name} answers that it did not land`,
         );
         assert.deepEqual(await Promise.all(waiting), [false, false, false]);
-      });
+      } finally {
+        await reader.letGo();
+      }
       assert.equal(readFileSync(note, 'utf8'), 'old');
     }
   } finally {

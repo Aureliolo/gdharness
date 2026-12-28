@@ -15,7 +15,7 @@ import { renameSymbol } from '../../src/rename-symbol.js';
 import type { Rewrite } from '../../src/rewrites.js';
 import { applyRewrites } from '../../src/rewrites.js';
 import { asArray, get, text } from '../support/json.js';
-import { heldOpenByAReader } from '../support/regression/held-reader.js';
+import { heldOpenByAReader, metTheHold, untilTheReaderIsInTime } from '../support/regression/held-reader.js';
 import {
   engineSaying,
   NO_LANGUAGE_SERVER,
@@ -202,26 +202,32 @@ export async function testAFileHeldForAMomentIsStillRenamed(): Promise<void> {
     return;
   }
   for (const held of Object.keys(HELD_RENAME)) {
-    const { project, rewrites } = heldRenameProject();
-    const reached: [string, string] =
-      held === 'a.gd' ? [join(project, 'a.gd.gdharness-rename'), 'new a'] : [join(project, 'c.gd'), 'new c'];
-    try {
-      const reader = await heldOpenByAReader(join(project, held), 'Read', 300, 'ReadWrite', {
-        countsFrom: reached,
-      });
-      try {
-        applyRewrites(rewrites);
-      } finally {
-        await reader.letGo();
-      }
-      assert.deepEqual(
-        filesOf(project),
-        { 'a.gd': 'new a\n', 'c.gd': 'new c\n', 'c.gd.uid': 'uid://b\n' },
-        `${held} held for a moment`,
-      );
-    } finally {
-      rmSync(project, { recursive: true, force: true });
+    await untilTheReaderIsInTime(async () => await renamedPastAHold(held));
+  }
+}
+
+async function renamedPastAHold(held: string): Promise<boolean> {
+  const { project, rewrites } = heldRenameProject();
+  const reached: [string, string] =
+    held === 'a.gd' ? [join(project, 'a.gd.gdharness-rename'), 'new a'] : [join(project, 'c.gd'), 'new c'];
+  try {
+    const reader = await heldOpenByAReader(join(project, held), 'Read', 300, 'ReadWrite', {
+      releases: { seen: reached },
+    });
+    const met = await metTheHold(reader, () => {
+      applyRewrites(rewrites);
+    });
+    if (!met) {
+      return false;
     }
+    assert.deepEqual(
+      filesOf(project),
+      { 'a.gd': 'new a\n', 'c.gd': 'new c\n', 'c.gd.uid': 'uid://b\n' },
+      `${held} held for a moment`,
+    );
+    return true;
+  } finally {
+    rmSync(project, { recursive: true, force: true });
   }
 }
 
@@ -257,12 +263,7 @@ export async function testAWrittenFileHeldForAMomentIsStillPutBack(): Promise<vo
     console.log('held put-back regression ran on Windows alone: elsewhere no rename is refused');
     return;
   }
-  for (let attempt = 1; attempt <= 5; attempt += 1) {
-    if (await putBackMetTheHold()) {
-      return;
-    }
-  }
-  assert.fail('the reader never opened a.gd in time to hold it against the put-back');
+  await untilTheReaderIsInTime(putBackMetTheHold);
 }
 
 // False when the reader says it was too late for the put-back to outlast its hold, or says nothing.
@@ -275,6 +276,7 @@ async function putBackMetTheHold(): Promise<boolean> {
     });
     let took: number;
     try {
+      written.calls();
       const began = Date.now();
       assert.throws(() => {
         applyRewrites(rewrites);
@@ -285,7 +287,7 @@ async function putBackMetTheHold(): Promise<boolean> {
       await stuck.letGo();
     }
     // The put-back gives up 2000 ms after the write, so a 1500 ms hold has to start well within 500.
-    const lag = written.openedAfterMs();
+    const lag = written.lagMs();
     if (lag === undefined || lag > 400) {
       console.log(`the reader was late (${String(lag ?? 'nothing said')}), trying again`);
       return false;

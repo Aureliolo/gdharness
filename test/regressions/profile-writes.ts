@@ -8,6 +8,7 @@ import type { ChildProcess } from '../../src/spawn.js';
 import { spawnHidden } from '../../src/spawn.js';
 import { asObject, get, text } from '../support/json.js';
 import { textOf } from '../support/json-rpc.js';
+import { heldOpenByAReader, metTheHold, untilTheReaderIsInTime } from '../support/regression/held-reader.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
 import { resolveGodotPath } from '../support/regression/scene-projects.js';
 import { answeredWithin, delay } from '../support/regression/waiting.js';
@@ -58,10 +59,25 @@ export async function testAProfileIsWrittenPastAReader(): Promise<void> {
   try {
     assert.equal(writeProfileFile(path, waiting), true, 'a file nobody holds is written');
 
-    const briefly = await heldFor(300);
-    assert.equal(writeProfileFile(path, summed(5)), true, 'a reader holding the file briefly is waited out');
+    const writtenPast = (): void => {
+      assert.equal(
+        writeProfileFile(path, summed(5)),
+        true,
+        'a reader holding the file briefly is waited out',
+      );
+    };
+    if (process.platform === 'win32') {
+      await untilTheReaderIsInTime(
+        async () =>
+          await metTheHold(
+            await heldOpenByAReader(path, 'Read', 300, 'ReadWrite', { releases: {} }),
+            writtenPast,
+          ),
+      );
+    } else {
+      writtenPast();
+    }
     assert.equal(get(readProfileFile(path), 'frames'), 5, 'and the file is the one written');
-    await finished(briefly);
 
     const long = await heldFor(4000);
     const began = Date.now();
