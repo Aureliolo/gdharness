@@ -100,10 +100,11 @@ jobs:
         if: '!cancelled()'
         run: bun run lint:gd:complexity
 
-  # Whether the engine legs and the regressions have anything to test. A release changes only the
-  # version lines of package.json and server.json, so its tree is its parent's with those lines, in
-  # the pull request and again on main. Where main's own run passed on that parent, none of them
-  # runs again. Judged from the diff, so a change of one more line takes them all.
+  # Whether the engine legs and the regressions have anything to test. A release raises the version
+  # in package.json, server.json and README.md and changes nothing else, so its tree is its
+  # parent's with that version replaced, in the pull request and again on main. Where main's own run
+  # passed on that parent, none of them runs again. Judged by scripts/release-diff.ts, so any other
+  # change takes them all.
   scope:
     name: scope
     runs-on: ubuntu-24.04
@@ -123,6 +124,9 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
+
+      - name: Install Bun
+        uses: ./.github/actions/install-bun # zizmor: ignore[self-repository]
 
       - name: Judge the diff
         id: scope
@@ -144,24 +148,16 @@ jobs:
           fi
           parent="$(git rev-parse HEAD^1)"
           # A push of several commits is more than its last one's diff.
-          if [[ "${EVENT}" == pull_request || "${BEFORE}" == "${parent}" ]]; then
-            changed="$(git diff --name-only HEAD^1 HEAD | sort | tr '\n' ' ')"
-            if [[ "${changed}" == "package.json server.json " ]]; then
-              # Every added or removed line, headers aside, has to be a version line.
-              others="$(git diff -U0 HEAD^1 HEAD -- package.json server.json \
-                | grep -E '^[+-]' | grep -vE '^(\+\+\+|---) ' \
-                | grep -vE '^[+-][[:space:]]*"version": "[0-9]+\.[0-9]+\.[0-9]+",?$' || true)"
-              if [[ -z "${others}" ]]; then
-                green="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${parent}&event=push&status=success" \
-                  --jq .total_count || echo 0)"
-                if [[ "${green}" =~ ^[1-9][0-9]*$ ]]; then
-                  passed=true
-                  engine=false
-                  macos=false
-                elif [[ "${EVENT}" == pull_request ]]; then
-                  engine=false
-                fi
-              fi
+          if [[ "${EVENT}" == pull_request || "${BEFORE}" == "${parent}" ]] &&
+            bun scripts/release-diff.ts; then
+            green="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${parent}&event=push&status=success" \
+              --jq .total_count || echo 0)"
+            if [[ "${green}" =~ ^[1-9][0-9]*$ ]]; then
+              passed=true
+              engine=false
+              macos=false
+            elif [[ "${EVENT}" == pull_request ]]; then
+              engine=false
             fi
           fi
           echo "Engine legs needed: ${engine}. Already passed on the parent: ${passed}"

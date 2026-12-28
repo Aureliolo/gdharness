@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { serviceDidNotAnswer } from '../../scripts/audit-production.js';
+import { onlyTheVersionChanged } from '../../scripts/release-diff.js';
 import { counterpart, pullRequestNumbers, shipsToUsers } from '../../scripts/release-notes.js';
 
 export function testChangelogReach(): void {
@@ -76,4 +77,36 @@ export function testAnAuditThatCouldNotAskIsNotAnAuditThatPassed(): void {
     false,
     'a reported vulnerability is the audit working, and retrying it would be waiting out a real finding',
   );
+}
+
+export function testAReleaseIsNothingButItsVersion(): void {
+  const parent: Record<string, string> = {
+    'package.json': '{ "version": "1.2.3", "dependencies": { "a": "4.0.0" } }\n',
+    'server.json': '{ "version": "1.2.3", "packages": [{ "version": "1.2.3" }] }\n',
+    'README.md': 'Run `npx -y gdharness@1.2.3 setup`.\n',
+  };
+  const release = Object.fromEntries(
+    Object.entries(parent).map(([file, text]) => [file, text.replaceAll('1.2.3', '1.2.4')]),
+  );
+  const judged = (changed: Record<string, string>): boolean => {
+    const head = { ...parent, ...changed };
+    return onlyTheVersionChanged(
+      Object.keys(head).filter((file) => head[file] !== parent[file]),
+      (file) => parent[file] ?? '',
+      (file) => head[file] ?? '',
+    );
+  };
+
+  assert.equal(judged(release), true, 'a version bump');
+  assert.equal(
+    judged({ ...release, 'README.md': `${release['README.md']}Another line.\n` }),
+    false,
+    'a README line beside the version',
+  );
+  assert.equal(
+    judged({ ...release, 'package.json': release['package.json']?.replace('4.0.0', '4.0.1') ?? '' }),
+    false,
+    'a dependency beside the version',
+  );
+  assert.equal(judged({ ...release, 'src/cli.ts': 'changed\n' }), false, 'a file a release does not write');
 }

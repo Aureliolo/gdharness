@@ -69,8 +69,8 @@ not a gate.
 
 The engine legs run in parts on separate machines. Each platform's `engine (...)` check passes only
 when every one of its parts did. It also passes when the `scope` job finds the pull request changes
-nothing but the version lines a release bumps, and the parts are skipped. A `scope` that fails fails
-those checks with it.
+nothing but the version a release raises, and the parts are skipped. A `scope` that fails fails those
+checks with it.
 
 ## Downloads and pins
 
