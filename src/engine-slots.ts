@@ -17,6 +17,7 @@ import {
 import { Refusal } from './errors.js';
 import { wholeFlag } from './launch.js';
 import { type OsLock, tryOsLock } from './os-lock.js';
+import { Ticket, waitingAhead } from './slot-line.js';
 
 const HELD_VARIABLE = 'GODOT_ENGINE_HELD';
 
@@ -168,26 +169,33 @@ export class EngineSlots {
     wrote: (now: number) => void,
   ): Promise<string> {
     let said = Number.NEGATIVE_INFINITY;
-    let blockedTold = false;
-    for (;;) {
-      signal?.throwIfAborted();
-      const lock = this.takeFree();
-      if (lock !== null) {
-        return lock;
+    let ticket: Ticket | undefined;
+    try {
+      for (;;) {
+        signal?.throwIfAborted();
+        const lock = this.takeFree(ticket);
+        if (lock !== null) {
+          return lock;
+        }
+        if (ticket === undefined) {
+          ticket = new Ticket(this.directory, began);
+          ticket.keep();
+          blocked?.();
+        } else {
+          ticket.keep();
+        }
+        const now = Date.now();
+        wrote(now);
+        said = this.sayWaiting(now, began, said, waiting);
+        const sayAt = this.nextSayAt(began, said, waiting !== undefined);
+        await delay(
+          Math.max(0, Math.min(SLOT_LOOK_MS, sayAt - Date.now())),
+          undefined,
+          signal === undefined ? {} : { signal },
+        ).catch(() => undefined);
       }
-      if (!blockedTold) {
-        blockedTold = true;
-        blocked?.();
-      }
-      const now = Date.now();
-      wrote(now);
-      said = this.sayWaiting(now, began, said, waiting);
-      const sayAt = this.nextSayAt(began, said, waiting !== undefined);
-      await delay(
-        Math.max(0, Math.min(SLOT_LOOK_MS, sayAt - Date.now())),
-        undefined,
-        signal === undefined ? {} : { signal },
-      ).catch(() => undefined);
+    } finally {
+      ticket?.leave();
     }
   }
 
@@ -232,14 +240,16 @@ export class EngineSlots {
     return waited;
   }
 
-  takeFree(): string | null {
+  takeFree(ticket?: Ticket): string | null {
     mkdirSync(this.directory, { recursive: true });
     this.cap = slotCountFileOf(this.directory) ?? this.configured;
     const inherited = this.inheritedByOne();
     if (inherited !== null) {
       return inherited;
     }
-    if (this.heldNow() >= this.cap) {
+    // Counted before the slots, so a waiter that takes one in between is never counted as neither.
+    const ahead = waitingAhead(this.directory, ticket?.name);
+    if (this.cap - this.heldNow() <= ahead) {
       return null;
     }
     for (let slot = 0; slot < this.cap; slot += 1) {

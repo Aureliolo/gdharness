@@ -63,6 +63,7 @@ gdharness
 |       |-- file-digests.ts      digests of unchanged files, kept between runs
 |       |-- suite-kept.ts        the shares of a suite that passed
 |       |-- engine-slots.ts      the slots every tool starting an engine shares
+|       |-- slot-line.ts         the waiting takes, served in the order they began
 |       `-- os-lock.ts           the operating system lock a slot is
 |
 `-- server.ts             the MCP server: one call in, one answer out
