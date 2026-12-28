@@ -1,4 +1,3 @@
-import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { availableParallelism, homedir } from 'node:os';
@@ -15,7 +14,7 @@ import {
   type SlotWaits,
 } from './call-signal.js';
 import { Refusal } from './errors.js';
-import { wholeFlag } from './launch.js';
+import { waitFromEnv, wholeFlag } from './launch.js';
 import { type OsLock, tryOsLock } from './os-lock.js';
 import { Ticket, waitingAhead } from './slot-line.js';
 
@@ -381,6 +380,12 @@ export function slotWaitedSaid(waitedMs: number, count: number, directory: strin
 
 const START_SLOT_WAIT_MS = 60_000;
 
+export function callSlotLimitMs(): number {
+  return waitFromEnv('GDHARNESS_CALL_SLOT_WAIT_MS', 180_000);
+}
+
+export class SlotRefusal extends Refusal {}
+
 export async function slotForStart(runtimeWaitMs: number): Promise<CallSlot | { readonly busy: string }> {
   const withinMs = Math.max(runtimeWaitMs, START_SLOT_WAIT_MS);
   const timer = new AbortController();
@@ -389,7 +394,10 @@ export async function slotForStart(runtimeWaitMs: number): Promise<CallSlot | { 
   }, withinMs);
   const call = callSignal();
   try {
-    return await slotForCall(call === undefined ? timer.signal : AbortSignal.any([call, timer.signal]));
+    return await slotForCall(
+      call === undefined ? timer.signal : AbortSignal.any([call, timer.signal]),
+      false,
+    );
   } catch (error) {
     if (!timer.signal.aborted || call?.aborted === true) {
       throw error;
@@ -426,27 +434,35 @@ async function withinTheLimit<T>(
     if (!timer.signal.aborted || signal?.aborted === true) {
       throw error;
     }
-    throw new Refusal(
-      `Nothing ran: this call waited ${String(Math.round(limitMs / 1000))} s for engine slots, as long as its timeoutMs, and ${what()}. Call again when the machine is less busy, or give a longer timeoutMs to wait longer.`,
+    waits.ms = limitMs;
+    const began =
+      waits.ran === true ? 'An earlier engine of this call ran, and the next was not started' : 'Nothing ran';
+    const asLongAs = waits.byTimeout === true ? 'its timeoutMs' : 'a call waits';
+    const longer = waits.byTimeout === true ? ', or give a longer timeoutMs to wait longer' : '';
+    throw new SlotRefusal(
+      `${began}: this call waited ${String(Math.round(limitMs / 1000))} s to start an engine, as long as ${asLongAs}, and ${what()}. Call again when the machine is less busy${longer}.`,
     );
   } finally {
     clearTimeout(timeout);
   }
 }
 
-export async function slotForCall(signal: AbortSignal | undefined = callSignal()): Promise<CallSlot> {
+export async function slotForCall(
+  signal: AbortSignal | undefined = callSignal(),
+  limited = true,
+): Promise<CallSlot> {
   const slots = processSlots();
   const progress = callProgress();
   const waits = callSlotWaits();
   const began = Date.now();
   const wait = { blocked: false };
   const lock = await withinTheLimit(
-    waits,
+    limited ? waits : undefined,
     signal,
     () => `${slotsSaid(slots.count, slots.directory)} stayed in use`,
-    async (limited) =>
+    async (bounded) =>
       await slots.take(
-        limited,
+        bounded,
         progress === undefined
           ? undefined
           : (waitedMs) => {
@@ -460,6 +476,9 @@ export async function slotForCall(signal: AbortSignal | undefined = callSignal()
   if (waits !== undefined && wait.blocked) {
     waits.ms += Date.now() - began;
     waits.said ??= (waitedMs) => slotWaitedSaid(waitedMs, slots.count, slots.directory);
+  }
+  if (waits !== undefined) {
+    waits.ran = true;
   }
   let released = false;
   const release = (): void => {
@@ -524,9 +543,6 @@ export interface CallSlot {
   readonly heldUntilGone: (pid: number) => void;
   readonly leave: () => void;
 }
-
-const withoutSlots = new AsyncLocalStorage<true>();
-const keptForSteps = new AsyncLocalStorage<{ held: Promise<CallSlot> | null }>();
 
 export const PROJECTS_FOLDER = 'projects';
 
@@ -661,6 +677,9 @@ async function inTheProjectsTurn<T>(body: () => Promise<T>, project: string | un
       waits.said ??= (waitedMs) =>
         `This call waited ${String(Math.round(waitedMs / 1000))} s for a short-step engine place in all.`;
     }
+    if (waits !== undefined) {
+      waits.ran = true;
+    }
     try {
       return await body();
     } finally {
@@ -676,13 +695,8 @@ export async function inASlot<T>(
   project?: string,
   free = false,
 ): Promise<T> {
-  if ((free || withoutSlots.getStore() === true) && nonEmpty(process.env[HELD_VARIABLE]) === undefined) {
+  if (free && nonEmpty(process.env[HELD_VARIABLE]) === undefined) {
     return await inTheProjectsTurn(async () => await body(null), project);
-  }
-  const kept = keptForSteps.getStore();
-  if (kept !== undefined) {
-    kept.held ??= slotForCall();
-    return await body((await kept.held).lock);
   }
   const held = await slotForCall();
   try {
@@ -690,35 +704,4 @@ export async function inASlot<T>(
   } finally {
     held.release();
   }
-}
-
-export async function withoutASlot<T>(body: () => Promise<T>): Promise<T> {
-  return await withoutSlots.run(true, body);
-}
-
-export async function inOneSlot<T>(body: () => Promise<T>): Promise<T> {
-  if (keptForSteps.getStore() !== undefined) {
-    return await body();
-  }
-  const kept: { held: Promise<CallSlot> | null } = { held: null };
-  try {
-    return await keptForSteps.run(kept, body);
-  } finally {
-    await givenBack(kept);
-  }
-}
-
-export async function withTheSlotFree<T>(wait: () => Promise<T>): Promise<T> {
-  const kept = keptForSteps.getStore();
-  if (kept !== undefined) {
-    await givenBack(kept);
-  }
-  return await wait();
-}
-
-async function givenBack(kept: { held: Promise<CallSlot> | null }): Promise<void> {
-  const taken = kept.held;
-  kept.held = null;
-  const held = await taken?.catch(() => null);
-  held?.release();
 }

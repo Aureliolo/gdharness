@@ -6,7 +6,7 @@ import { ensureHelperCompiled, HIDDEN_DESKTOP, spawnOnDesktop } from './desktop.
 import { childBoxNote, desktopBoxEnding } from './desktop-box.js';
 import { HelperRefused } from './desktop-process.js';
 import { windowsStatusOf } from './engine-end.js';
-import { inASlot, onTheSlot } from './engine-slots.js';
+import { inASlot, onTheSlot, SlotRefusal } from './engine-slots.js';
 import { countedBy, nowSeconds, type Sample, Spent, sampled, watching } from './engine-spent.js';
 import { errorMessage } from './errors.js';
 import { GameLog } from './game-log.js';
@@ -29,6 +29,7 @@ export interface EngineRun {
   readonly exitSignal: string | null;
   readonly failure: string | null;
   readonly crashedStarts?: number;
+  readonly refused?: true;
 }
 
 export { CONSOLE_CLOSED, ENGINE_STARTS };
@@ -112,6 +113,9 @@ export async function runEngine(
     );
   } catch (error) {
     const said = errorMessage(error);
+    if (error instanceof SlotRefusal) {
+      return { log: new GameLog(), exitCode: null, exitSignal: null, failure: said, refused: true };
+    }
     return {
       log: new GameLog(),
       exitCode: null,

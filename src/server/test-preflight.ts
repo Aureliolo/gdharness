@@ -3,7 +3,6 @@ import { answerJson, type ToolResponse } from '../answer-json.js';
 import { callSignal } from '../call-signal.js';
 import { scriptsFingerprint } from '../class-fingerprint.js';
 import { readClassNote, updateClassNote } from '../class-note.js';
-import { withoutASlot } from '../engine-slots.js';
 import type { ScriptError } from '../gdunit-console.js';
 import { resolveWithinProject } from '../paths.js';
 import { unresolvedClassIn } from '../script-origins.js';
@@ -55,7 +54,7 @@ export async function scriptsThatDoNotLoad(
   if (known?.scripts === fingerprint && scripts.every((script) => known.checked.includes(script))) {
     return null;
   }
-  const compiled = await withoutASlot(async () => await compileScripts(server, projectPath, scripts));
+  const compiled = await compileScripts(server, projectPath, scripts);
   if (!compiled.ok || callSignal()?.aborted === true) {
     return null;
   }
@@ -75,10 +74,7 @@ export async function scriptsThatDoNotLoad(
     return null;
   }
   const causes = [...new Set(dependencies)].filter((path) => !scripts.includes(path));
-  const through =
-    causes.length === 0
-      ? null
-      : await withoutASlot(async () => await compileScripts(server, projectPath, causes));
+  const through = causes.length === 0 ? null : await compileScripts(server, projectPath, causes);
   const all = [...errors, ...(through?.ok === true ? errorsIn(through.payload).errors : [])];
   const folded = foldedScriptErrors(all);
   const broken = new Set(all.map((error) => error.path)).size;

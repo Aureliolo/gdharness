@@ -8,7 +8,6 @@ import { type EngineRun, howItEnded, runEngine } from './engine-run.js';
 import type { Sample } from './engine-spent.js';
 import { errorMessage } from './errors.js';
 import type { GameLog, LogEntry } from './game-log.js';
-import { HEADLESS_OPERATIONS } from './headless-operations.js';
 import { IMPORTABLE_EXTENSIONS } from './import-freshness.js';
 import { freeLibraryCopiesAsync, seedExtensionList } from './library-copies.js';
 import { realAsFarAsItExists } from './paths.js';
@@ -51,6 +50,7 @@ export type HeadlessOutcome =
       readonly ok: false;
       readonly message: string;
       readonly scriptsChanged?: true;
+      readonly slotRefused?: true;
     });
 
 function snakeCased(params: OperationParams): OperationParams {
@@ -389,10 +389,6 @@ export async function runOperation(
 
 const REFRESH_CLASS_LIST = 'refresh_class_cache';
 
-const SLOTLESS_OPERATIONS: ReadonlySet<string> = new Set(
-  Object.values(HEADLESS_OPERATIONS['project_import'] ?? {}),
-);
-
 function answeredAgainst(
   outcome: HeadlessOutcome,
   listedBefore: ReadonlyMap<string, string>,
@@ -466,7 +462,7 @@ async function operationOutcome(
     ran = await runEngine(engine.godotPath, args, {
       timeout: engine.ceiling ?? OPERATION_CEILING,
       project: engine.project ?? projectPath,
-      ...(SLOTLESS_OPERATIONS.has(operation) ? { slotless: true } : {}),
+      ...(operation === 'run_editor_tool' ? {} : { slotless: true }),
       ...(engine.sample === undefined ? {} : { sample: engine.sample }),
     });
     answer = answerIn(answerFile);
@@ -577,6 +573,9 @@ function asidesOf(after: readonly LogEntry[], startup: readonly LogEntry[]): Asi
 
 function unansweredOutcome(operation: string, ran: EngineRun, seen: OperationLog): HeadlessOutcome {
   const { problems, startup, waiting, begun, afterAnswered } = seen;
+  if (ran.refused === true) {
+    return { ok: false, message: ran.failure ?? '', messages: [], slotRefused: true };
+  }
   if (waiting !== -1 && begun === -1) {
     return {
       ok: false,

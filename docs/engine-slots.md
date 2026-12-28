@@ -13,16 +13,16 @@ game the server started, its [keeper](running-games.md#the-keeper), which outliv
 system frees the lock when that process ends, however it ends. Nothing is written to a slot file and
 nothing is read from one.
 
-The MCP server's own engines take them too. Each headless operation, script check, export,
-`project_test` run and `editor_run check` waits for a slot before its engine starts. So does a game
-started with `editor_run start`, whether the server starts it or the editor plays it. The game
-keeps the slot for as long as it runs.
+The MCP server's own engines take them too. Each export, `project_test` run, `editor_run check` and
+`run_editor_tool` waits for a slot before its engine starts. So does a game started with
+`editor_run start`, whether the server starts it or the editor plays it. The game keeps the slot for
+as long as it runs.
 
-An import takes none. That covers every `project_import` op and its status reads, the import
-another call starts first, the class cache rebuild an import or an operation runs first, and the
-engines of `gdharness setup`, `runtime`, `upgrade` and `uninstall`. They are short steps every
-other call waits behind. A test run's own engines, and the import passes it hands to its suites,
-still take a slot. Inside an engine's slot (`GODOT_ENGINE_HELD`) an import runs on that slot as any
+A short step takes none. Every headless operation is one except `run_editor_tool`, which runs the
+project's own code for as long as it likes. An import is one too: every `project_import` op and its
+status reads, the import another call starts first, and the class cache rebuild an import or an
+operation runs first. A test run's own engines, and the import passes it hands to its suites, still
+take a slot. Inside an engine's slot (`GODOT_ENGINE_HELD`) a short step runs on that slot as any
 engine does.
 
 These engines of one project run one at a time across the machine, since each writes the project's
@@ -31,11 +31,11 @@ as a slot's is, and waits while another process holds it. The key is the first 1
 SHA-256 of the project's resolved path, lower-cased on Windows. An engine for another project does
 not wait. A tool call waiting for the lock is told as for a slot, below.
 
-Across projects these engines share a small pool of their own, so many projects importing at once
-cannot crowd the machine. Its places are `<directory>/slotless/<n>.held`, taken as slots are, after
-the project's lock. Its count is the file `<directory>/slotless/count` when it holds a whole number
-above 0, and otherwise a quarter of the default slot count, at least one. A wait for a place is told
-as a slot wait is.
+Across projects these engines share a small pool of their own, so many projects running short steps
+at once cannot crowd the machine. Its places are `<directory>/slotless/<n>.held`, taken as slots
+are, after the project's lock. Its count is the file `<directory>/slotless/count` when it holds a
+whole number above 0, and otherwise a quarter of the default slot count, at least one. A wait for a
+place is told as a slot wait is.
 
 ## Games and their slots
 
@@ -59,12 +59,12 @@ block. It holds `waitedMs` and a note saying that every slot was in use when it 
 every slot stays in use that long, it starts nothing and answers so, since a client may show no
 progress. Its wait for the game to announce counts from the slot.
 
-`project_test` and `editor_run check` wait for a slot at most as long as their `timeoutMs`,
-counted over all the call's waits together: the class rebuild's slot, the import's project lock
-and place, and the test engine's slot. Past it they start nothing more and answer that nothing
-ran, with the seconds waited, the count and the directory, and that a longer `timeoutMs` waits
-longer. The engine's own limit still counts from its start, and an engine already running is
-never cut by this. Other tools and the commands wait without limit.
+Every other tool call waits at most 3 minutes, counted over all the call's waits together: each
+slot, project lock and short-step place. `project_test` and `editor_run check` wait at most as long
+as their `timeoutMs` instead. Past the limit the call starts no further engine and answers what it
+waited for, for how long, and whether an earlier engine of the call had run. The engine's own limit
+still counts from its start, and an engine already running is never cut by this. The commands wait
+without limit, since they print what they wait for.
 
 `gdharness test` and `gdharness spread` print a line once the wait passes 2 seconds, and again
 every 20 seconds while it lasts. It is one line however many of its engines are waiting. Every

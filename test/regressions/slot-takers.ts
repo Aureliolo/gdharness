@@ -11,7 +11,6 @@ import {
   withServersOnAFullMachine,
 } from '../support/regression/full-machine.js';
 import { sayingOf, untilTrue } from '../support/regression/stand-in-engines.js';
-import { OS_LOCK_URL } from '../support/regression/test-command-projects.js';
 import { delay, lateAfter } from '../support/regression/waiting.js';
 
 function waitSaid(printed: string): boolean {
@@ -84,24 +83,22 @@ export async function testSetupTakesNoSlotOnAFullMachine(): Promise<void> {
     const out = await ranToTheEnd(
       machine,
       [
-        'await slots.withoutASlot(async () => {',
-        "  const first = await headless.runOperation({ godotPath: engine, script: 'operations.gd', debug: false }, 'enable_plugin', { pluginName: 'x' }, project);",
-        "  const second = await run.runEngine(engine, ['--headless', '--path', project], { project });",
-        "  console.log('steps ' + String(first.ok) + ' ' + String(second.exitCode));",
-        '});',
+        "const first = await headless.runOperation({ godotPath: engine, script: 'operations.gd', debug: false }, 'enable_plugin', { pluginName: 'x' }, project);",
+        "const second = await headless.runOperation({ godotPath: engine, script: 'operations.gd', debug: false }, 'check_scripts', {}, project);",
+        "console.log('steps ' + String(first.ok) + ' ' + String(second.ok));",
       ].join('\n'),
     );
     assert.ok(out !== null, 'the steps never ended: they waited for a slot');
-    assert.match(out, /^steps true 0$/m, out);
+    assert.match(out, /^steps true true$/m, out);
     assert.deepEqual(slotEntries(machine.directory), before);
     assert.deepEqual(projectLocksIn(machine.directory), []);
   });
 }
 
-export async function testATestRunsEnginesAndScriptDiagnosticsStillTakeSlots(): Promise<void> {
+export async function testATestRunsEngineAndAnEditorToolStillTakeSlots(): Promise<void> {
   const bodies = [
     "await run.runEngine(engine, ['--headless', '--path', project], { project });",
-    "await headless.runOperation({ godotPath: engine, script: 'operations.gd', debug: false }, 'script_diagnostics', {}, project);",
+    "await headless.runOperation({ godotPath: engine, script: 'operations.gd', debug: false }, 'run_editor_tool', {}, project);",
   ];
   for (const body of bodies) {
     await onAFullMachine(async (machine) => {
@@ -241,35 +238,33 @@ export async function testProjectTestsImportFirstStartsAtOnceAndItsEngineTakesAS
   );
 }
 
-export async function testInOneSlotHoldsOneSlotAndAWaitGivesItBack(): Promise<void> {
-  await onAFullMachine(async (machine) => {
-    machine.holder.releaseAll();
-    const out = await ranToTheEnd(
-      machine,
-      [
-        `const { tryOsLock } = await import(${JSON.stringify(OS_LOCK_URL)});`,
-        'const slot = directory + "/0.held";',
-        'const held = () => { const taken = tryOsLock(slot); taken?.release(); return taken === null; };',
-        'const locks = [];',
-        'await slots.inOneSlot(async () => {',
-        '  await slots.inASlot(async (lock) => { locks.push(lock); });',
-        "  console.log('between ' + held());",
-        '  await slots.inASlot(async (lock) => { locks.push(lock); });',
-        '  await slots.withTheSlotFree(async () => {',
-        "    console.log('waiting ' + held());",
-        '  });',
-        "  console.log('after ' + held());",
-        '  await slots.inASlot(async (lock) => { locks.push(lock); });',
-        '});',
-        "console.log('end ' + held() + ' ' + new Set(locks.map((lock) => String(lock).replaceAll('\\\\', '/'))).size);",
-      ].join('\n'),
+export async function testAResourceReadAnswersWithEverySlotHeld(): Promise<void> {
+  await withServersOnAFullMachine(1, 0, async (machine) => {
+    const [server] = machine.servers;
+    const [project] = machine.projects;
+    assert.ok(server !== undefined && project !== undefined);
+    writeFileSync(join(project, 'look.tres'), '[gd_resource type="Resource" format=3]\n\n[resource]\n');
+    const before = slotEntries(machine.directory);
+    const answered = await Promise.race([
+      machine.call(server, 'resource_edit', {
+        projectPath: project,
+        op: 'read',
+        resourcePath: 'res://look.tres',
+      }),
+      lateAfter(60_000),
+    ]);
+    assert.notEqual(
+      answered,
+      'late',
+      `the read waited for a slot: ${JSON.stringify(engineSpans(machine.log))}`,
     );
-    assert.ok(out !== null, 'the program never ended');
+    const spans = engineSpans(machine.log);
     assert.deepEqual(
-      out.split('\n').filter((line) => /^(between|waiting|after|end) /.test(line)),
-      ['between true', 'waiting false', 'after false', 'end false 1'],
-      out,
+      spans.map((span) => [span.kind, span.held]),
+      [['op:read_resource', '-']],
+      JSON.stringify(answered),
     );
+    assert.deepEqual(slotEntries(machine.directory), before, 'no slot lock and no waiting mark was written');
   });
 }
 

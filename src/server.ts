@@ -16,6 +16,7 @@ import type { GodotDAPClient } from './dap-client.js';
 import { ensureHelperCompiled } from './desktop.js';
 import { emptyRecord } from './dictionary.js';
 import type { EditorStart } from './editor-open.js';
+import { callSlotLimitMs } from './engine-slots.js';
 import { errorCode, errorMessage } from './errors.js';
 import { type GodotBridge, getDefaultBridge } from './godot-bridge.js';
 import { GodotLocator } from './godot-path.js';
@@ -483,7 +484,7 @@ export class GodotServer {
         startedAt: Date.now(),
         project: calledOn,
       });
-      const slotWaits: SlotWaits = { ms: 0, said: undefined };
+      const slotWaits: SlotWaits = { ms: 0, said: undefined, limitMs: callSlotLimitMs() };
       const notes = newCallNotes();
       try {
         const answered = await withCallSignal(
