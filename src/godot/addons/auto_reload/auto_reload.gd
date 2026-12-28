@@ -90,6 +90,8 @@ func _check_for_changes() -> void:
 		if current_time == last.time and now - current_time >= SAME_SECOND_SECONDS:
 			continue
 		var current_md5: String = _md5_of(path)
+		if current_md5.is_empty():
+			continue
 		_watched_files[path] = GdhSeen.new(current_time, current_md5)
 		if current_md5 == last.md5:
 			continue
