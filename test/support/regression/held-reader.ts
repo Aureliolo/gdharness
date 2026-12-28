@@ -1,3 +1,4 @@
+import { once } from 'node:events';
 import { exitOf } from '../../../src/alive.js';
 import { spawnHidden } from '../../../src/spawn.js';
 
@@ -7,7 +8,7 @@ export async function heldOpenByAReader(
   forMs?: number,
   sharing: 'ReadWrite' | 'Read' | 'None' = 'ReadWrite',
   marks: { opensOnce?: readonly [string, string]; countsFrom?: readonly [string, string] } = {},
-): Promise<{ letGo(): Promise<void> }> {
+): Promise<{ letGo(): Promise<void>; openedAfterMs(): number | undefined }> {
   const quoted = (value: string): string => `'${value.replaceAll("'", "''")}'`;
   const file = quoted(path);
   const seen = (mark: readonly [string, string] | undefined): string =>
@@ -15,7 +16,13 @@ export async function heldOpenByAReader(
       ? ''
       : `while (-not $(try { [IO.File]::ReadAllText(${quoted(mark[0])}).Contains(${quoted(mark[1])}) } catch { $false })) { [System.Threading.Thread]::Sleep(2) }; `;
   const open = `$f = [IO.File]::Open(${file}, 'Open', '${access}', '${sharing}'); `;
-  const said = marks.opensOnce === undefined ? `${open}'held'; ` : `'held'; ${seen(marks.opensOnce)}${open}`;
+  // The mark's own write time is read before its text, so the lag is never counted short.
+  const opensAfter = ([marked, text]: readonly [string, string]): string => {
+    const look = `$w = [IO.File]::GetLastWriteTimeUtc(${quoted(marked)}); $m = [IO.File]::ReadAllText(${quoted(marked)}).Contains(${quoted(text)})`;
+    const walked = `$m = $false; try { ${look} } catch {}; `;
+    return `${walked}${open}$f.Close(); 'held'; do { [System.Threading.Thread]::Sleep(2); ${walked}} while (-not $m); ${open}[int]([DateTime]::UtcNow - $w).TotalMilliseconds; `;
+  };
+  const said = marks.opensOnce === undefined ? `${open}'held'; ` : opensAfter(marks.opensOnce);
   const held = `${said}${seen(marks.countsFrom)}`;
   const reader = spawnHidden(
     'powershell.exe',
@@ -29,9 +36,19 @@ export async function heldOpenByAReader(
     ],
     { stdio: ['ignore', 'pipe', 'ignore'] },
   );
+  let printed = '';
+  reader.stdout.on('data', (chunk: Buffer) => {
+    printed += chunk.toString();
+  });
+  const drained = once(reader.stdout, 'close');
   const letGo = async (): Promise<void> => {
     reader.kill();
     await exitOf(reader);
+    await drained;
+  };
+  const openedAfterMs = (): number | undefined => {
+    const lag = /^(\d+)\r?$/m.exec(printed)?.[1];
+    return lag === undefined ? undefined : Number(lag);
   };
   try {
     await new Promise<void>((settle, fail) => {
@@ -46,5 +63,5 @@ export async function heldOpenByAReader(
     await letGo();
     throw error;
   }
-  return { letGo };
+  return { letGo, openedAfterMs };
 }

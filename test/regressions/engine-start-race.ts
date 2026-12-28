@@ -50,6 +50,29 @@ export async function testAnEngineThatCrashesAsItStartsIsStartedAgain(): Promise
     'only an exception status before the banner, and not Ctrl+C, a missing library or an end this server made',
   );
 
+  const windowed = [
+    'Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org',
+    'WARNING: Your video card drivers seem not to support the required OpenGL 3.3 version, switching to ANGLE.',
+    '     at: DisplayServerWindows (platform/windows/display_server_windows.cpp:8227)',
+    'OpenGL API OpenGL ES 3.0 (ANGLE 2.1.1 git hash: aaebda1c5a40) - Compatibility - Using Device: Google Inc.',
+  ].join('\n');
+  assert.deepEqual(
+    [
+      crashedAtStart(run(0xc06d007f, printed(windowed))),
+      crashedAtStart(run(0xc06d007f, printed(`${windowed}\nready`))),
+      crashedAtStart(run(0xc0000005, printed(windowed))),
+      diedAsItStarted(0xc06d007f, linesAsPrinted(windowed)),
+      diedAsItStarted(
+        0xc06d007f,
+        linesAsPrinted(
+          `${ENGINE_BANNER_LINE}\nVulkan 1.3.280 - Forward+ - Using Device #0: NVIDIA - GeForce`,
+        ),
+      ),
+    ],
+    [true, false, false, true, true],
+    'a window prints its display driver before the project runs, so a race after those lines is still a start',
+  );
+
   const sequence = async (
     runs: readonly EngineRun[],
     signal?: AbortSignal,
@@ -135,7 +158,7 @@ export async function testAnEngineThatCrashesAsItStartsIsStartedAgain(): Promise
     const verdict = judgeEngine(readRun(''), { suites: [], expected: { errors: {}, warnings: {} } }, end);
     assert.ok(
       verdict.notes.includes(
-        'It died as it started once, before printing past its banner, and was started again.',
+        'It died as it started once, before printing past its start-up lines, and was started again.',
       ),
       `and its run says so: ${verdict.notes.join(' | ')}`,
     );
@@ -251,7 +274,7 @@ export function testTheEndOfAStartedAgainEngineSaysWhatEachStartDid(): void {
   const raced = howItEnded(runThatPrinted(banner, START_RACE_STATUS, 2));
   assert.equal(
     raced,
-    "exit code 0xC06D007F, a start that failed on a missing procedure, and died as it started on each of its 3 starts, printing nothing past its banner. Either the engine's start race or a library the project loads causes that",
+    "exit code 0xC06D007F, a start that failed on a missing procedure, and died as it started on each of its 3 starts, printing nothing past its start-up lines. Either the engine's start race or a library the project loads causes that",
     'every start died with the banner alone: both causes are named',
   );
   assert.equal(
@@ -266,17 +289,17 @@ export function testTheEndOfAStartedAgainEngineSaysWhatEachStartDid(): void {
   );
   assert.equal(
     howItEnded(runThatPrinted(`${banner}the operation failed\n`, 1, 1)),
-    'exit code 1, and the start before it died as it started, printing nothing past the banner',
+    'exit code 1, and the start before it died as it started, printing nothing past its start-up lines',
     'the last start printed, so only the one before it is described',
   );
   assert.equal(
     howItEnded(runThatPrinted(`${banner}more\n`, 1, 2)),
-    'exit code 1, and the 2 starts before it died as they started, printing nothing past the banner',
+    'exit code 1, and the 2 starts before it died as they started, printing nothing past its start-up lines',
     'the earlier starts are counted',
   );
   assert.equal(
     howItEnded(runThatPrinted(`${banner}more\n`, START_RACE_STATUS, 1)),
-    'exit code 0xC06D007F, a start that failed on a missing procedure, and the start before it died as it started, printing nothing past the banner',
+    'exit code 0xC06D007F, a start that failed on a missing procedure, and the start before it died as it started, printing nothing past its start-up lines',
     'a last start that died past its banner is not called a banner-alone death',
   );
   assert.equal(

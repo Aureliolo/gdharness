@@ -1,11 +1,27 @@
 import assert from 'node:assert/strict';
-import { readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { NOT_INHERITED, RESOLVED_ELSEWHERE } from '../../src/rename-member.js';
 import { hook, writeWatched } from '../support/editor/hook.js';
 import type { Editor } from '../support/editor/session.js';
 import { asArray, asString, get } from '../support/json.js';
+import { heldOpenByAReader } from '../support/regression/held-reader.js';
+
+async function madeUnreadable(file: string): Promise<() => Promise<void>> {
+  if (process.platform === 'win32') {
+    const reader = await heldOpenByAReader(file, 'Read', undefined, 'None');
+    return async () => {
+      await reader.letGo();
+    };
+  }
+  chmodSync(file, 0o000);
+  return () => {
+    chmodSync(file, 0o644);
+    return Promise.resolve();
+  };
+}
 
 export async function testAutoReloadMissesNoWrite({ project, printed }: Editor): Promise<void> {
   const script = join(project, 'watched', 'watched.gd');
@@ -53,6 +69,20 @@ export async function testAutoReloadLeavesAGoneScene({ call, project, printed }:
       `the reload kept its tab: ${JSON.stringify(reopened)}`,
     );
     const reloads = printed().split(`reloading: ${path}`).length;
+    // A time ahead of now has the file read at every look, so the hold is sure to be looked at.
+    const ahead = new Date(Date.now() + 60_000);
+    utimesSync(file, ahead, ahead);
+    const readable = await madeUnreadable(file);
+    try {
+      await delay(3000);
+      assert.equal(
+        printed().split(`reloading: ${path}`).length,
+        reloads,
+        `a scene that cannot be read is not reloaded:\n${printed().slice(-2000)}`,
+      );
+    } finally {
+      await readable();
+    }
     // Retried: on Windows the editor can still hold the file open from that reload.
     rmSync(file, { maxRetries: 20, retryDelay: 100 });
     await delay(3000);
