@@ -46,8 +46,10 @@ nothing would see it end. An editor, and a game played from it by hand, take non
 
 ## Waiting for a slot
 
-A take opens each slot file in turn and keeps the first it can lock. When none is free it looks
-again about once a second.
+Slots go to takes in the order they began. A take that gets no slot at once joins the line and
+looks again about once a second. It keeps a slot only when more slots are free than there are
+waiting takes older than it, so two free slots go to the two oldest at once. A take that has just
+arrived stands behind every waiting one. So does a test run taking the slots free as it begins.
 
 A wait for a slot is announced. A tool call that asked for progress hears it at once and every 20
 seconds after. A call that waited a second or more in all is answered with an `engine_slot_wait`
@@ -98,9 +100,9 @@ Unset or empty writes nothing, and a failed write is ignored.
 ## Taking a slot from another program
 
 A program that wants to count against the same slots locks the same files, the same way. The slots
-are `<directory>/<n>.held` for `n` from 0 below the count. Try each in turn and keep the first you
-lock without waiting. Hold it, open, for as long as your engine runs. When none is free, look again
-about a second later.
+are `<directory>/<n>.held` for `n` from 0 below the count. When more are free than there are
+waiting takes older than yours, as below, try each in turn and keep the first you lock without
+waiting. Hold it, open, for as long as your engine runs. Otherwise look again about a second later.
 
 Open the file for reading and writing, creating it when it is missing, and write nothing to it.
 The lock each system takes, and so the one to take, is:
@@ -144,6 +146,22 @@ def try_lock(path):
 
 The regression suite runs this snippet against gdharness's lock on every system CI uses, in both
 directions.
+
+The line is the folder `<directory>/line`, one ticket file for each waiting take. The slots under
+`slotless` have a line of their own, `<directory>/slotless/line`.
+
+- A take that gets no slot at once makes `line/<time>-<pid>-<n>.held`. `time` is when the take
+  began, in nanoseconds since the epoch, padded to 20 digits. `n` tells the takes of one process
+  apart. Tickets are ordered by `time`, then `pid`, then `n`, each as a number.
+- It locks the ticket as it would a slot, with `try_lock`, trying again at its next look if that
+  fails. At each look it sets the ticket's modification time to now, as `os.utime(path)` does.
+- It removes the ticket when it takes a slot or stops waiting.
+- A ticket counts while it is locked and was modified under 30 seconds ago. Whoever finds one
+  unlocked and older than that removes it. A younger one is left, since its maker may not have
+  locked it yet.
+
+A program that runs on a slot lent to it, as below, does not join the line. One that keeps no
+ticket can still take slots, but must count the others' tickets as older than its take.
 
 Read the count as described above, at every take. A program started inside an engine's slot that
 runs one engine on it, instead of taking a second slot, reads `GODOT_ENGINE_HELD` as the next
