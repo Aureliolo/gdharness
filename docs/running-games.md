@@ -182,9 +182,10 @@ regression reads each engine's mode from outside it, under both runtimes.
 ### Engines that die as they start
 
 Godot 4.7.2 on Windows can die with 0xC06D007F in its constructor, in a race of its input library's
-hook. gdharness starts such an engine again, up to three starts, when it printed nothing or only its
-banner. This covers only the engines gdharness starts itself that have this race, such as the official
-4.7.2 build. A game's exported build and an engine started some other way are unchanged.
+hook. gdharness starts such an engine again, up to three starts, when it printed nothing, or only its
+banner and, in a window, its display driver's lines. This covers only the engines gdharness starts
+itself that have this race, such as the official 4.7.2 build. A game's
+exported build and an engine started some other way are unchanged.
 
 `editor_run start` starts a kept game again only when it dies inside the wait it already makes for the
 runtime. A start that dies after the call has answered is not started again, and its run note and

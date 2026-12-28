@@ -333,10 +333,10 @@ export function howItEnded(
   const lines = run.log === undefined ? null : linesOfLog(run.log);
   if (lines === null || !diedAsItStarted(run.exitCode, lines)) {
     const earlier = crashed === 1 ? 'start' : `${String(crashed)} starts`;
-    return `${code}, and the ${earlier} before it died as ${crashed === 1 ? 'it' : 'they'} started, printing nothing past the banner`;
+    return `${code}, and the ${earlier} before it died as ${crashed === 1 ? 'it' : 'they'} started, printing nothing past its start-up lines`;
   }
   if (lines.length === 0) {
     return `${code}, and printed nothing on any of its ${String(crashed + 1)} starts`;
   }
-  return `${code}, and died as it started on each of its ${String(crashed + 1)} starts, printing nothing past its banner. Either the engine's start race or a library the project loads causes that`;
+  return `${code}, and died as it started on each of its ${String(crashed + 1)} starts, printing nothing past its start-up lines. Either the engine's start race or a library the project loads causes that`;
 }
