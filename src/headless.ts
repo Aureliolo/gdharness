@@ -462,7 +462,7 @@ async function operationOutcome(
     ran = await runEngine(engine.godotPath, args, {
       timeout: engine.ceiling ?? OPERATION_CEILING,
       project: engine.project ?? projectPath,
-      ...(operation === 'run_editor_tool' ? {} : { slotless: true }),
+      slotless: true,
       ...(engine.sample === undefined ? {} : { sample: engine.sample }),
     });
     answer = answerIn(answerFile);

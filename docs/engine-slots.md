@@ -13,17 +13,16 @@ game the server started, its [keeper](running-games.md#the-keeper), which outliv
 system frees the lock when that process ends, however it ends. Nothing is written to a slot file and
 nothing is read from one.
 
-The MCP server's own engines take them too. Each export, `project_test` run, `editor_run check` and
-`run_editor_tool` waits for a slot before its engine starts. So does a game started with
-`editor_run start`, whether the server starts it or the editor plays it. The game keeps the slot for
-as long as it runs.
+The MCP server's own engines take them too. Each export, `project_test` run and `editor_run check`
+waits for a slot before its engine starts. So does a game started with `editor_run start`, whether
+the server starts it or the editor plays it. The game keeps the slot for as long as it runs.
 
-A short step takes none. Every headless operation is one except `run_editor_tool`, which runs the
-project's own code for as long as it likes. An import is one too: every `project_import` op and its
-status reads, the import another call starts first, and the class cache rebuild an import or an
-operation runs first. A test run's own engines, and the import passes it hands to its suites, still
-take a slot. Inside an engine's slot (`GODOT_ENGINE_HELD`) a short step runs on that slot as any
-engine does.
+A short step takes none. Every headless operation is one, with no exception. An import is one too:
+every `project_import` op and its status reads, the import another call starts first, and the class
+cache rebuild an import or an operation runs first. So are the engine that writes the script docs
+cache before a hidden editor starts, and the script check behind a `project_test` answer. A test
+run's own engines, and the import passes it hands to its suites, still take a slot. Inside an
+engine's slot (`GODOT_ENGINE_HELD`) a short step runs on that slot as any engine does.
 
 These engines of one project run one at a time across the machine, since each writes the project's
 `.godot`. Each takes the project's lock, `<directory>/projects/<key>.held`, an operating system lock

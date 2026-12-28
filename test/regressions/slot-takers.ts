@@ -95,21 +95,16 @@ export async function testSetupTakesNoSlotOnAFullMachine(): Promise<void> {
   });
 }
 
-export async function testATestRunsEngineAndAnEditorToolStillTakeSlots(): Promise<void> {
-  const bodies = [
-    "await run.runEngine(engine, ['--headless', '--path', project], { project });",
-    "await headless.runOperation({ godotPath: engine, script: 'operations.gd', debug: false }, 'run_editor_tool', {}, project);",
-  ];
-  for (const body of bodies) {
-    await onAFullMachine(async (machine) => {
-      const printed = sayingOf(machine.program(`${body}\nconsole.log('done');`));
-      assert.ok(
-        await untilTrue(() => waitSaid(printed.text()), 30_000),
-        `no wait said for ${body}: ${printed.text()}`,
-      );
-      assert.doesNotMatch(printed.text(), /done/, 'it waits for the held slot');
-    });
-  }
+export async function testAnEngineNotAskedForAsAShortStepWaitsForASlot(): Promise<void> {
+  await onAFullMachine(async (machine) => {
+    const printed = sayingOf(
+      machine.program(
+        "await run.runEngine(engine, ['--headless', '--path', project], { project });\nconsole.log('done');",
+      ),
+    );
+    assert.ok(await untilTrue(() => waitSaid(printed.text()), 30_000), `no wait said: ${printed.text()}`);
+    assert.doesNotMatch(printed.text(), /done/, 'it waits for the held slot');
+  });
 }
 
 export async function testAnImportInsideAHeldSlotRunsOnIt(): Promise<void> {
@@ -238,31 +233,38 @@ export async function testProjectTestsImportFirstStartsAtOnceAndItsEngineTakesAS
   );
 }
 
-export async function testAResourceReadAnswersWithEverySlotHeld(): Promise<void> {
+export async function testAResourceReadCreateAndModifyAnswerWithEverySlotHeld(): Promise<void> {
   await withServersOnAFullMachine(1, 0, async (machine) => {
     const [server] = machine.servers;
     const [project] = machine.projects;
     assert.ok(server !== undefined && project !== undefined);
     writeFileSync(join(project, 'look.tres'), '[gd_resource type="Resource" format=3]\n\n[resource]\n');
     const before = slotEntries(machine.directory);
-    const answered = await Promise.race([
-      machine.call(server, 'resource_edit', {
-        projectPath: project,
-        op: 'read',
-        resourcePath: 'res://look.tres',
-      }),
-      lateAfter(60_000),
-    ]);
-    assert.notEqual(
-      answered,
-      'late',
-      `the read waited for a slot: ${JSON.stringify(engineSpans(machine.log))}`,
-    );
+    const calls = [
+      { op: 'read', resourcePath: 'res://look.tres' },
+      { op: 'create', resourcePath: 'res://made.tres', resourceType: 'Resource' },
+      { op: 'modify', resourcePath: 'res://look.tres', properties: { resource_name: 'seen' } },
+    ];
+    for (const call of calls) {
+      const answered = await Promise.race([
+        machine.call(server, 'resource_edit', { projectPath: project, ...call }),
+        lateAfter(60_000),
+      ]);
+      assert.notEqual(
+        answered,
+        'late',
+        `${call.op} waited for a slot: ${JSON.stringify(engineSpans(machine.log))}`,
+      );
+    }
     const spans = engineSpans(machine.log);
     assert.deepEqual(
       spans.map((span) => [span.kind, span.held]),
-      [['op:read_resource', '-']],
-      JSON.stringify(answered),
+      [
+        ['op:read_resource', '-'],
+        ['op:run_editor_tool', '-'],
+        ['op:run_editor_tool', '-'],
+      ],
+      JSON.stringify(spans),
     );
     assert.deepEqual(slotEntries(machine.directory), before, 'no slot lock and no waiting mark was written');
   });

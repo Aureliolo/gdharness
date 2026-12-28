@@ -353,18 +353,21 @@ export async function testACallWithoutALimitOfItsOwnIsRefusedAtTheDefault(): Pro
       const [server] = machine.servers;
       const [project] = machine.projects;
       assert.ok(server !== undefined && project !== undefined);
-      writeFileSync(join(project, 'look.tres'), '[gd_resource type="Resource" format=3]\n\n[resource]\n');
+      writeFileSync(
+        join(project, 'export_presets.cfg'),
+        '[preset.0]\nname="Kept"\nplatform="Windows Desktop"\n\n[preset.0.options]\n',
+      );
       const answered = await Promise.race([
-        machine.call(server, 'resource_edit', {
+        machine.call(server, 'project_export', {
           projectPath: project,
-          op: 'modify',
-          resourcePath: 'res://look.tres',
-          properties: { resource_name: 'seen' },
+          op: 'run',
+          preset: 'Kept',
+          outputPath: 'out/kept.exe',
         }),
         lateAfter(30_000),
       ]);
       const said = JSON.stringify(answered);
-      assert.notEqual(answered, 'late', 'the write is refused at the limit');
+      assert.notEqual(answered, 'late', 'the export is refused at the limit');
       assert.ok(
         said.includes(
           'Nothing ran: this call waited 3 s to start an engine, as long as a call waits, and the one engine slot on this machine',
