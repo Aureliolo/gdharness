@@ -1,7 +1,6 @@
 import type { ToolResponse } from '../answer-json.js';
 import { declaredClassLines } from '../class-declarations.js';
 import { dictionary } from '../dictionary.js';
-import { inOneSlot } from '../engine-slots.js';
 import {
   DEPENDENCY_OPERATIONS,
   EDITOR_ANSWERS,
@@ -341,7 +340,7 @@ async function dispatchAnimationAndScriptTool(
     case 'script_info':
       return await askScriptInfo(server, ...(SCRIPT_INFO_CALLS[op] ?? ['lsp_get_hover', 'Hover']), args);
     case 'script_diagnostics':
-      return await inOneSlot(() => handleScriptDiagnostics(server, args));
+      return await handleScriptDiagnostics(server, args);
 
     default:
       return await dispatchResourceTool(server, tool, op, args);

@@ -1,4 +1,3 @@
-import { withoutASlot } from '../engine-slots.js';
 import { registered } from '../harness-connect.js';
 import { unconnectedNote } from '../harness-notes.js';
 import { HARNESSES } from '../harnesses.js';
@@ -58,7 +57,7 @@ function nextSteps(
 export async function setup(): Promise<void> {
   const projectPath = projectArgument(1);
   const withRuntime = !args.includes('--no-runtime');
-  const godot = await withoutASlot(async () => await installIntoProject(projectPath, withRuntime));
+  const godot = await installIntoProject(projectPath, withRuntime);
 
   const wasConnected = HARNESSES.some(
     (harness) =>

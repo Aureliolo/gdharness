@@ -126,7 +126,9 @@ async function rebuildAnUnreadableClassList(
     return undefined;
   }
   const failure = mended.outcome.ok ? 'the rebuild gave no reason' : mended.outcome.message;
-  server.headless.failedListRebuilds.set(projectPath, { file: fileState(), failure });
+  if (mended.outcome.ok || mended.outcome.slotRefused !== true) {
+    server.headless.failedListRebuilds.set(projectPath, { file: fileState(), failure });
+  }
   return failure;
 }
 
@@ -155,6 +157,9 @@ export async function rebuildStaleClasses(
   if (running !== undefined) {
     const joined = await running;
     if (!joined.ok) {
+      if (!joined.outcome.ok && joined.outcome.slotRefused === true) {
+        return await rebuildStaleClasses(server, projectPath);
+      }
       return joined;
     }
     const after = await rebuildStaleClasses(server, projectPath);

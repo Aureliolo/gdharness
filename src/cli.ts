@@ -10,7 +10,7 @@ import { setup } from './cli/setup.js';
 import { uninstall } from './cli/uninstall.js';
 import { upgrade } from './cli/upgrade.js';
 import { editorOpenOptionsOf, holdTheEditors, openTheEditor } from './editor-open.js';
-import { sayWaitsTo, withoutASlot } from './engine-slots.js';
+import { sayWaitsTo } from './engine-slots.js';
 import { letWindowsReportCrashes } from './error-mode.js';
 import { EngineUsageError, Refusal } from './errors.js';
 import { runOperation } from './headless.js';
@@ -184,16 +184,16 @@ async function main(): Promise<void> {
       doctorReport(projectArgument(1), { namesConfigs: true });
       return;
     case 'runtime':
-      await withoutASlot(runtime);
+      await runtime();
       return;
     case 'classes':
       await classes();
       return;
     case 'upgrade':
-      await withoutASlot(upgrade);
+      await upgrade();
       return;
     case 'uninstall':
-      await withoutASlot(uninstall);
+      await uninstall();
       return;
     default: {
       if (ranPrintingCommand(command)) {

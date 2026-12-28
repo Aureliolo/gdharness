@@ -1,6 +1,5 @@
 import { withAddonPathsCounted } from '../addon-counts.js';
 import { cacheWrittenAt } from '../class-cache.js';
-import { withTheSlotFree } from '../engine-slots.js';
 import type { HeadlessOutcome } from '../headless.js';
 import { waitFromEnv } from '../launch.js';
 import type { GodotServer } from '../server.js';
@@ -125,7 +124,7 @@ export async function untilTheEditorsScanIsWritten(
   if (!editorHasOpen(server, projectPath)) {
     return { waitedMs: 0, stillScanning: false };
   }
-  return await withTheSlotFree(async () => await untilTheScanIsWritten(server, projectPath));
+  return await untilTheScanIsWritten(server, projectPath);
 }
 
 async function untilTheScanIsWritten(server: GodotServer, projectPath: string): Promise<ScanWait> {

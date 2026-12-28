@@ -277,7 +277,7 @@ export async function testACallWaitsForSlotsNoLongerThanItsTimeoutMs(): Promise<
     );
     assert.equal(
       refused[2],
-      `Nothing ran: this call waited 3 s for engine slots, as long as its timeoutMs, and the one engine slot on this machine (${machine.directory}) stayed in use. ${SLOT_WAIT_ADVICE}`,
+      `Nothing ran: this call waited 3 s to start an engine, as long as its timeoutMs, and the one engine slot on this machine (${machine.directory}) stayed in use. ${SLOT_WAIT_ADVICE}`,
     );
     machine.holder.releaseAll();
     await delay(1500);
@@ -309,7 +309,7 @@ export async function testTheLimitCountsTheWaitForTheProjectsLockToo(): Promise<
       );
       assert.equal(
         refused[2],
-        `Nothing ran: this call waited 3 s for engine slots, as long as its timeoutMs, and the one short-step engine place on this machine stayed in use. ${SLOT_WAIT_ADVICE}`,
+        `Nothing ran: this call waited 3 s to start an engine, as long as its timeoutMs, and the one short-step engine place on this machine stayed in use. ${SLOT_WAIT_ADVICE}`,
       );
     } finally {
       held.release();
@@ -318,16 +318,103 @@ export async function testTheLimitCountsTheWaitForTheProjectsLockToo(): Promise<
   });
 }
 
-export async function testACallWithoutALimitWaitsUntilASlotFrees(): Promise<void> {
+export async function testARefusalAfterAnEngineRanDoesNotSayNothingRan(): Promise<void> {
   await onAFullMachine(async (machine) => {
-    const printed = sayingOf(machine.program(waitingCall(null, false)));
-    await delay(4000);
-    assert.ok(
-      !/^(ran|refused) /mu.test(printed.text()),
-      `still waiting past a limit's length: ${printed.text()}`,
+    const callModule = JSON.stringify(pathToFileURL(resolve('src', 'call-signal.ts')).href);
+    const printed = sayingOf(
+      machine.program(
+        [
+          `const call = await import(${callModule});`,
+          'try {',
+          '  await call.withCallSignal(undefined, async () => {',
+          '    call.limitSlotWaits(2000);',
+          '    await slots.inASlot(async () => undefined, project, true);',
+          '    await slots.inASlot(async () => undefined, project);',
+          '  }, undefined, undefined, { ms: 0, said: undefined });',
+          '} catch (error) {',
+          "  console.log('refused ' + error.message);",
+          '}',
+        ].join('\n'),
+      ),
     );
-    machine.holder.releaseAll();
-    assert.ok(await untilTrue(() => /^ran /mu.test(printed.text()), 20_000), printed.text());
-    assert.ok(!/^refused /mu.test(printed.text()), printed.text());
+    assert.ok(await untilTrue(() => /^refused /mu.test(printed.text()), 20_000), printed.text());
+    assert.equal(
+      /^refused (.*)$/mu.exec(printed.text())?.[1],
+      `An earlier engine of this call ran, and the next was not started: this call waited 2 s to start an engine, as long as its timeoutMs, and the one engine slot on this machine (${machine.directory}) stayed in use. ${SLOT_WAIT_ADVICE}`,
+    );
   });
+}
+
+export async function testACallWithoutALimitOfItsOwnIsRefusedAtTheDefault(): Promise<void> {
+  await withServersOnAFullMachine(
+    1,
+    0,
+    async (machine) => {
+      const [server] = machine.servers;
+      const [project] = machine.projects;
+      assert.ok(server !== undefined && project !== undefined);
+      writeFileSync(
+        join(project, 'export_presets.cfg'),
+        '[preset.0]\nname="Kept"\nplatform="Windows Desktop"\n\n[preset.0.options]\n',
+      );
+      const answered = await Promise.race([
+        machine.call(server, 'project_export', {
+          projectPath: project,
+          op: 'run',
+          preset: 'Kept',
+          outputPath: 'out/kept.exe',
+        }),
+        lateAfter(30_000),
+      ]);
+      const said = JSON.stringify(answered);
+      assert.notEqual(answered, 'late', 'the export is refused at the limit');
+      assert.ok(
+        said.includes(
+          'Nothing ran: this call waited 3 s to start an engine, as long as a call waits, and the one engine slot on this machine',
+        ),
+        said,
+      );
+      assert.ok(said.includes('stayed in use. Call again when the machine is less busy.'), said);
+      assert.doesNotMatch(said, /timeoutMs/);
+      assert.deepEqual(engineSpans(machine.log), [], 'no engine ran');
+    },
+    { GDHARNESS_CALL_SLOT_WAIT_MS: '3000' },
+  );
+}
+
+export async function testTheDefaultLimitDoesNotCutAStartShort(): Promise<void> {
+  await withServersOnAFullMachine(
+    1,
+    500,
+    async (machine) => {
+      const [server] = machine.servers;
+      const [project] = machine.projects;
+      assert.ok(server !== undefined && project !== undefined);
+      const asked = machine.call(server, 'editor_run', {
+        projectPath: project,
+        op: 'start',
+        headless: true,
+        runtimeWaitMs: 8000,
+      });
+      await delay(5000);
+      assert.deepEqual(
+        engineSpans(machine.log).filter((span) => span.kind === 'run'),
+        [],
+        'the game waits for its slot',
+      );
+      machine.holder.releaseAll();
+      const said = await asked;
+      assert.equal(
+        get(said, 'started'),
+        true,
+        `the game started past the default limit: ${JSON.stringify(said)}`,
+      );
+      assert.ok(
+        await untilTrue(() => engineSpans(machine.log).some((span) => span.kind === 'run'), 20_000),
+        JSON.stringify(engineSpans(machine.log)),
+      );
+      await machine.call(server, 'editor_run', { projectPath: project, op: 'stop' });
+    },
+    { GDHARNESS_CALL_SLOT_WAIT_MS: '2000' },
+  );
 }

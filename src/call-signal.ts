@@ -6,12 +6,15 @@ export interface SlotWaits {
   ms: number;
   said: ((waitedMs: number) => string) | undefined;
   limitMs?: number;
+  byTimeout?: true;
+  ran?: true;
 }
 
 export function limitSlotWaits(limitMs: number): void {
   const waits = current.getStore()?.slotWaits;
   if (waits !== undefined) {
     waits.limitMs = limitMs;
+    waits.byTimeout = true;
   }
 }
 

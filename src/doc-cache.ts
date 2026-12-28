@@ -101,6 +101,7 @@ export async function placeEmptyScriptDocs(
         {
           timeout: { ms: 120_000, said: 'it ran for two minutes' },
           project: projectPath,
+          slotless: true,
         },
       );
       if (ran.exitCode !== 0 || !existsSync(partial) || statSync(partial).size === 0) {
