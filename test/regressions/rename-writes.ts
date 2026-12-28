@@ -257,23 +257,42 @@ export async function testAWrittenFileHeldForAMomentIsStillPutBack(): Promise<vo
     console.log('held put-back regression ran on Windows alone: elsewhere no rename is refused');
     return;
   }
+  for (let attempt = 1; attempt <= 5; attempt += 1) {
+    if (await putBackMetTheHold()) {
+      return;
+    }
+  }
+  assert.fail('the reader never opened a.gd in time to hold it against the put-back');
+}
+
+// False when the reader says it was too late for the put-back to outlast its hold, or says nothing.
+async function putBackMetTheHold(): Promise<boolean> {
   const { project, rewrites } = heldRenameProject();
   try {
     const stuck = await heldOpenByAReader(join(project, 'b.gd'), 'Read');
     const written = await heldOpenByAReader(join(project, 'a.gd'), 'Read', 1500, 'Read', {
       opensOnce: [join(project, 'a.gd'), 'new a'],
     });
+    let took: number;
     try {
       const began = Date.now();
       assert.throws(() => {
         applyRewrites(rewrites);
       }, /EPERM|EACCES|EBUSY/);
-      assert.ok(Date.now() - began > 1300, 'the put-back met the hold and waited it out');
+      took = Date.now() - began;
     } finally {
       await written.letGo();
       await stuck.letGo();
     }
+    // The put-back gives up 2000 ms after the write, so a 1500 ms hold has to start well within 500.
+    const lag = written.openedAfterMs();
+    if (lag === undefined || lag > 400) {
+      console.log(`the reader was late (${String(lag ?? 'nothing said')}), trying again`);
+      return false;
+    }
+    assert.ok(took > 1300, 'the put-back met the hold and waited it out');
     assert.deepEqual(filesOf(project), HELD_RENAME);
+    return true;
   } finally {
     rmSync(project, { recursive: true, force: true });
   }
