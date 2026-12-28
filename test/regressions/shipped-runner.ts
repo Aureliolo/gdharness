@@ -386,7 +386,7 @@ export async function testAReusedEngineReadsAShareFileHeldForAMoment(): Promise<
           '-Command',
           "$s = [IO.File]::Open($env:HELD_FILE, 'CreateNew', 'Write', 'None'); " +
             '$b = [Text.Encoding]::UTF8.GetBytes($env:HELD_TEXT); $s.Write($b, 0, $b.Length); ' +
-            '$s.Flush(); Start-Sleep -Milliseconds 700; $s.Close()',
+            '$s.Flush(); [System.Threading.Thread]::Sleep(700); $s.Close()',
         ],
         {
           stdio: 'ignore',

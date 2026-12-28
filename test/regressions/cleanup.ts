@@ -13,6 +13,7 @@ import {
 } from '../../src/scratch.js';
 import type { ChildProcess } from '../../src/spawn.js';
 import { spawnHidden } from '../../src/spawn.js';
+import { heldOpenByAReader, metTheHold, untilTheReaderIsInTime } from '../support/regression/held-reader.js';
 import { endGame } from '../support/regression/playing-editor.js';
 import { sweep } from '../support/sweep.js';
 
@@ -105,6 +106,10 @@ export async function testAClassCacheHeldShutIsReadOnceLetGo(): Promise<void> {
     console.log('held class cache regression skipped (root reads what it likes)');
     return;
   }
+  await untilTheReaderIsInTime(readPastAHeldClassCache);
+}
+
+async function readPastAHeldClassCache(): Promise<boolean> {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-held-cache-'));
   mkdirSync(join(project, '.godot'));
   const cache = join(project, '.godot', 'global_script_class_cache.cfg');
@@ -112,40 +117,44 @@ export async function testAClassCacheHeldShutIsReadOnceLetGo(): Promise<void> {
     cache,
     'list=[{\n"base": &"Node",\n"class": &"Held",\n"icon": "",\n"is_abstract": false,\n"is_tool": false,\n"language": &"GDScript",\n"path": "res://held.gd"\n}]\n',
   );
-  const letGo = join(project, 'let-go');
   let holder: ChildProcess | null = null;
   try {
-    holder =
-      process.platform === 'win32'
-        ? spawnHidden(
-            'powershell',
-            [
-              '-NoProfile',
-              '-Command',
-              `$f = [System.IO.File]::Open('${cache}', 'Open', 'Read', 'None'); $until = [DateTime]::UtcNow.AddSeconds(30); [Console]::Out.WriteLine('holding'); while (-not [System.IO.File]::Exists('${letGo}') -and [DateTime]::UtcNow -lt $until) { [System.Threading.Thread]::Sleep(10) }; $f.Close()`,
-            ],
-            { stdio: ['ignore', 'pipe', 'ignore'] },
-          )
-        : spawnHidden(
-            'sh',
-            [
-              '-c',
-              `chmod 000 '${cache}'; echo holding; i=0; while [ ! -e '${letGo}' ] && [ $i -lt 3000 ]; do sleep 0.01; i=$((i+1)); done; chmod 644 '${cache}'`,
-            ],
-            { stdio: ['ignore', 'pipe', 'ignore'] },
-          );
-    const holding = holder;
-    await new Promise<void>((settle, reject) => {
-      holding.stdout?.once('data', () => {
-        settle();
+    const read = (): void => {
+      assert.deepEqual([...(cachedClasses(project) ?? [])], [['Held', 'res://held.gd']]);
+    };
+    const plain = (): void => {
+      assert.throws(() => readFileSync(cache, 'utf8'), 'a plain read is refused while the cache is held');
+    };
+    if (process.platform === 'win32') {
+      const reader = await heldOpenByAReader(cache, 'Read', 0, 'None', { releases: {} });
+      plain();
+      if (!(await metTheHold(reader, read))) {
+        return false;
+      }
+    } else {
+      const letGo = join(project, 'let-go');
+      holder = spawnHidden(
+        'sh',
+        [
+          '-c',
+          `chmod 000 '${cache}'; echo holding; i=0; while [ ! -e '${letGo}' ] && [ $i -lt 3000 ]; do sleep 0.01; i=$((i+1)); done; chmod 644 '${cache}'`,
+        ],
+        { stdio: ['ignore', 'pipe', 'ignore'] },
+      );
+      const holding = holder;
+      await new Promise<void>((settle, reject) => {
+        holding.stdout?.once('data', () => {
+          settle();
+        });
+        holding.once('exit', () => {
+          reject(new Error('the process meant to hold the cache exited before it held it'));
+        });
       });
-      holding.once('exit', () => {
-        reject(new Error('the process meant to hold the cache exited before it held it'));
-      });
-    });
-    assert.throws(() => readFileSync(cache, 'utf8'), 'a plain read is refused while the cache is held');
-    writeFileSync(letGo, '');
-    assert.deepEqual([...(cachedClasses(project) ?? [])], [['Held', 'res://held.gd']]);
+      plain();
+      writeFileSync(letGo, '');
+      read();
+    }
+    return true;
   } finally {
     await endGame(holder);
     sweep(project);
