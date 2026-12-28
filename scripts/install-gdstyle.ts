@@ -7,24 +7,24 @@ import { extract, releaseAsset } from './install-godot.js';
 
 const REPOSITORY = 'atelico/gdstyle';
 // renovate: datasource=github-releases depName=atelico/gdstyle
-export const GDSTYLE_VERSION = 'v0.8.0';
+export const GDSTYLE_VERSION = 'v0.8.1';
 
 const ASSETS: Record<string, { asset: string; digest: string }> = {
   'win32-x64': {
     asset: 'gdstyle-x86_64-pc-windows-msvc.zip',
-    digest: '9ee5e6e80f2589b4bcd6250286a46614c8a0d7b7aa9800dd9e5a4a79f98aeb31',
+    digest: 'aa30707c4d667d329e92bdeef70092583210c41e63b5eb9a76a996f21abec536',
   },
   'linux-x64': {
     asset: 'gdstyle-x86_64-unknown-linux-gnu.tar.gz',
-    digest: '2d6611eef86fbdb8bac80685bedb9d936d8ceb4ad701995e34f50a558846f64f',
+    digest: '1557ea564190eac2b46867114af3a6c481a4d436f6d3939b0299e8463f8293d3',
   },
   'darwin-x64': {
     asset: 'gdstyle-x86_64-apple-darwin.tar.gz',
-    digest: 'cf540cb0f708ddd183ec9fd46892787b24e8f8483c234726da66578b878620f5',
+    digest: '474c533a538f755f3aaeebd1eb2d9694cd0957a6e5d7472787371f198a111978',
   },
   'darwin-arm64': {
     asset: 'gdstyle-aarch64-apple-darwin.tar.gz',
-    digest: '1e83a5407cdc8383757f6c8f4846d282d265da18a55b1a0d5eb5771f5de77d88',
+    digest: '009c77ee0adad8d7717dbb782dca69c034198a06a71ea275697cfca3989167a7',
   },
 };
 
