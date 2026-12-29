@@ -19,6 +19,7 @@ const WAITS: String = "runtime_waits.gd"
 const CLIPS: String = "runtime_clips.gd"
 const ACCESSIBILITY: String = "runtime_accessibility.gd"
 const REPLAY: String = "runtime_replay.gd"
+const RUN: String = "runtime_run.gd"
 const VALUES: String = "runtime_values.gd"
 const STEPS: String = "runtime_steps.gd"
 const STRETCH: String = "runtime_stretch.gd"
@@ -26,7 +27,7 @@ const INPUT_MODULES: PackedStringArray = [INPUT, TYPING, PAD, TOUCH]
 const MODULES: PackedStringArray = [
 	VALUES, QUERIES, TREE, PLACES, WAITS, INPUT, TYPING, CHANGES, CALLS, CAPTURE, CLIPS, PAD, TOUCH,
 	ACCESSIBILITY, STEPS, REPLAY,
-	STRETCH,
+	STRETCH, RUN,
 ]
 const MODULE_COMMANDS: Dictionary = {
 	"get_tree": [TREE, "get_tree"],
@@ -36,6 +37,7 @@ const MODULE_COMMANDS: Dictionary = {
 	"get_property": [QUERIES, "get_property"],
 	"set_property": [CHANGES, "set_property"],
 	"call_method": [CALLS, "call_method"],
+	"run_code": [RUN, "run_code"],
 	"get_metrics": [QUERIES, "get_metrics"],
 	"get_accessibility": [ACCESSIBILITY, "get_accessibility"],
 	"capture_screenshot": [CAPTURE, "capture_screenshot"],

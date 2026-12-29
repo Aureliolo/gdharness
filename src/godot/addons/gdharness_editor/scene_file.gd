@@ -154,6 +154,10 @@ func _note_loaded(top: Node) -> void:
 			_loaded[node.get_instance_id()] = path_of(node)
 
 
+func removed_by_id(id: int) -> void:
+	_removed[id] = true
+
+
 func removed(top: Node) -> void:
 	_removed[top.get_instance_id()] = true
 	for node: Node in top.find_children("*", "", true, true):

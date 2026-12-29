@@ -118,6 +118,7 @@ const operationsModules = [
   'serialisation.gd',
   'setting_reads.gd',
   'shader_check.gd',
+  'snippet.gd',
   'value_parsing.gd',
   'value_shapes.gd',
   'watched_load.gd',

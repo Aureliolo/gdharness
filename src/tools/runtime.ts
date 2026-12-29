@@ -163,15 +163,16 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
   },
   {
     name: 'runtime_invoke',
-    title: 'Set or call in the running game',
+    title: 'Set, call or run in the running game',
     description:
-      'Sets a property or calls a method on a node or engine singleton in the running game, or freezes and steps it. A call past timeoutMs is not cancelled: it answers pending with a requestId.',
+      'Sets a property, calls a method or runs GDScript in the running game, or freezes and steps it. A call past timeoutMs is not cancelled: it answers pending with a requestId.',
     answer: [
       'freeze pauses the SceneTree, and the game still answers every runtime_* call. Nodes that process while paused keep running, and so does a timer made with process_always, which create_timer does by default. set Engine time_scale changes the speed, frozen or not.',
       'step answers the physics_frames and process_frames that ran, then the game is frozen again. A step of physics frames ends after one more process frame, so what moved is drawn. runtime_input sent while frozen answers input_held, and the next step or resume sends it and carries its result under input.',
       'Errors raised meanwhile come back under errors and warnings. When ended_by_error_at is given, result is not a value the method returned. At most 20 errors and warnings are given, with errors_not_shown and warnings_not_shown counting the rest.',
       'A game this server started that its debugger holds is said so, with where, before a call. heldAt, the object editor_output gives, says when a call reached a breakpoint.',
       'call names under result_named the result of a method declared to return an enum, such as PROCESS_MODE_INHERIT. An Error is named as the engine words it, such as Unavailable for 2. A path that reaches no object, or an object of another class than the parameter declares, is refused. So are too few or too many arguments.',
+      "run takes code as a function body, such as var p := scene.get_node('Player') then return p.position. scene is the current scene, and get_tree() and /root paths work. The node running it is freed once it answers. Errors name the line of code. timeoutMs ends its loops, drops an await still waiting, and answers timedOut. A single engine call that blocks cannot be ended, and answers pending.",
       "call checks a parameter typed as a script class without class_name as the class it extends. An object of another script passes the check and the engine refuses the call. The answer then says the method did not run, with the engine's reason.",
       'set refuses a write a setter kept from changing anything, with what it reported. A write of the value the property already holds, at its own precision, answers unchanged: true. A number past the range a property is exported with, or one none of its enum values has, is written. The answer says so under outside_declared.',
     ].join('\n\n'),
@@ -208,17 +209,22 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
         description:
           'Fitted to parameter types. An object takes a held one\'s path, "/root/Main/Hud", or a resource\'s res:// path. Another engine object is {"_type": its class, and its properties}.',
       },
+      code: {
+        type: 'string',
+        ops: ['run'],
+        description: 'GDScript statements, run as a function body. return gives the result. await works.',
+      },
       properties: {
         type: ['boolean', 'array'],
         items: { type: 'string' },
-        ops: ['call'],
+        ops: ['call', 'run'],
         description:
           'Read the returned object under result_properties: true for all its script variables, or a list of colon paths.',
       },
       timeoutMs: {
         type: 'integer',
         minimum: 1,
-        ops: ['set', 'call'],
+        ops: ['set', 'call', 'run'],
         description: 'Default 10000.',
       },
       requestId: {
@@ -268,6 +274,11 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
         requiresOneOf: [['frames'], ['seconds']],
       },
       resume: { effect: 'additive', summary: 'unfreeze', requires: [] },
+      run: {
+        effect: 'destructive',
+        summary: 'run GDScript',
+        requires: ['code'],
+      },
       result: {
         effect: 'read',
         summary: 'collect any pending runtime_* reply',
@@ -349,7 +360,7 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
         type: 'boolean',
         ops: ['clip'],
         description:
-          'Answer a clip number at once and record from the next runtime_input or runtime_invoke set or call. Default false.',
+          'Answer a clip number at once and record from the next runtime_input or runtime_invoke set, call or run. Default false.',
       },
       clip: {
         type: 'integer',

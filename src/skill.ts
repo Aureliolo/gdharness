@@ -137,7 +137,7 @@ windowed run this server starts is on a desktop of its own, where it draws and c
 never shows or takes the keyboard or the pointer.
 
 The autoload reads these settings and no others. \`${BIND_ADDRESS_SETTING}\` is \`127.0.0.1\`.
-Keep it there. The runtime takes unauthenticated \`call_method\`, \`set_property\` and input, and
+Keep it there. The runtime takes unauthenticated \`run_code\`, \`call_method\`, \`set_property\` and input, and
 Godot's \`listen()\` defaults to every interface. \`${PORT_SETTING}\` is 0, so the operating system
 picks a port and the game announces it. Fix it only for a client that cannot read the announcement.
 

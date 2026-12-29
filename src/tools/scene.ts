@@ -175,7 +175,7 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
   {
     name: 'scene_node',
     title: 'Scene nodes',
-    description: `Adds, reads, changes, moves or deletes a node in a scene file. For a running game, runtime_inspect and runtime_invoke. set properties {"name": "Boss"} renames. A rename or a reparent rewrites the paths naming the node, here and in the scenes instancing or inheriting this one, saving an animation library kept in its own .tres. A delete rewrites none. ${CLASSES_REBUILT}`,
+    description: `Adds, reads, changes, moves or deletes a node in a scene file, or runs GDScript against the scene. For a running game, runtime_inspect and runtime_invoke. set properties {"name": "Boss"} renames. A rename or a reparent rewrites the paths naming the node, here and in the scenes instancing or inheriting this one, saving an animation library kept in its own .tres. A delete rewrites none. ${CLASSES_REBUILT}`,
     answer: [
       WITHOUT_AN_EDITOR,
       "get answers nodeType, the node's engine class, with scriptClass when its script declares a class_name. nodePath is its path from the root however it was named, and setHere the properties this scene's own file sets on it. valuesFrom is the scene every value outside setHere comes from, when another scene makes the node. An instance of another scene also answers instanceOf, editableChildren and placeholder. groupsHere is the groups this file puts it in, when another scene puts it in others.",
@@ -197,6 +197,7 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
       'set_tilemap_cells answers placed and erased. They count the cells as they end.',
       "bake_navigation answers polygons, vertices and savedTo, the polygon's file. made is true when the region had none and was given one. A note says why when none came out, and meshesNote gives the engine's mesh warning. A 2D bake that read no obstacle says in its note that all its outlines enclose is walkable. It names the nodes giving obstacles that sit under no region.",
       "A node this scene inherits takes values of this scene's own. So does a node inside an instance once that instance's editableChildren is true. editableChildren false answers the nodes whose values went under droppedValues and the added nodes under droppedNodes. unset of a shader parameter is written back at the shader's default by an editor with a renderer on its next save.",
+      'run takes code as a function body with scene, the root of the scene loaded from its file and not in a tree, so get_tree() and await do not work. return gives result, a node as its path from the root. The file is written only with save true, and not when the code raised an error or was still looping at timeoutMs. A node the code adds under the root is saved. With an editor serving the project the code runs in the editor, where scripts that are not tools do not run.',
       ALSO_SAVED,
     ].join('\n\n'),
     parameters: {
@@ -301,6 +302,23 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
         description: 'TileMap layer. Default 0.',
       },
       cells: { ...TILEMAP_CELLS, ops: ['set_tilemap_cells'] },
+      code: {
+        type: 'string',
+        ops: ['run'],
+        description: 'GDScript statements, run as a function body. return gives the result.',
+      },
+      save: {
+        type: 'boolean',
+        ops: ['run'],
+        description: 'Write the scene as the code left it. Default false.',
+      },
+      timeoutMs: {
+        type: 'integer',
+        minimum: 1,
+        maximum: 20000,
+        ops: ['run'],
+        description: 'Default 5000.',
+      },
     },
     requires: ['projectPath', 'scenePath'],
     operations: {
@@ -351,6 +369,7 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
           "a NavigationRegion2D or 3D from the geometry under it, into the scene or the navigation resource's own file, which every scene using it shares",
         requires: ['nodePath'],
       },
+      run: { effect: 'destructive', summary: 'run GDScript against the scene', requires: ['code'] },
     },
   },
   {

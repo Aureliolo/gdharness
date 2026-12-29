@@ -70,7 +70,7 @@ export async function checksTheToolList(rig: BridgeRig): Promise<void> {
     'several ops are named',
   );
   assert.match(described('editor_launch', 'hidden'), /\. Ops open, restart\.$/, 'two of many ops');
-  assert.match(described('scene_node', 'nodePath'), /\. Not for op add\.$/, 'every op but one');
+  assert.match(described('scene_node', 'nodePath'), /\. Not for ops add, run\.$/, 'every op but two');
   assert.match(
     described('scene_animation', 'animationName'),
     /\. Not for ops read_states, remove_state, connect_states, disconnect_states\.$/,

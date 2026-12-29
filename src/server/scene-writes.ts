@@ -30,6 +30,7 @@ const LINKS_OUT_COMMANDS: ReadonlySet<string> = new Set([
   'set_node_properties',
   'save_branch',
   'bake_navigation',
+  'run_scene_script',
   ...Object.values(EDITOR_CALLS['scene_animation'] ?? {})
     .filter(([, effect]) => effect === 'writes')
     .map(([command]) => command),

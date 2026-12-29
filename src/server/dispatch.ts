@@ -81,6 +81,7 @@ const CSHARP_CALLS = dictionary<typeof handleCsharpInfo>({
   create_script: handleCreateCsharp,
   modify_script: handleModifyCsharp,
 });
+const RUN_ANSWER_MARGIN_MS = 3000;
 
 const SCRIPT_INFO_CALLS = dictionary<readonly [request: string, label: string]>({
   symbols: ['lsp_get_symbols', 'Symbols'],
@@ -596,6 +597,49 @@ async function inspectRuntimeMore(
         { tool: 'runtime_inspect', op, patience },
       );
   }
+}
+
+async function invokeInGame(server: GodotServer, op: string, args: OperationParams): Promise<ToolResponse> {
+  if (op === 'result') {
+    return handleLateAnswer(server, args);
+  }
+  const patience = readPositiveNumber(args, 'timeoutMs') ?? runtimeTimeoutMs();
+  const asked = { tool: 'runtime_invoke', op, patience };
+  const read = args['properties'] === undefined ? {} : { properties: args['properties'] };
+  if (op === 'run') {
+    return await handleRuntimeCommand(
+      server,
+      'run_code',
+      { ...whichGame(args), code: readString(args, 'code') ?? '', timeoutMs: patience, ...read },
+      // The game ends the code at timeoutMs itself, so its answer is waited for a little longer.
+      { ...asked, patience: patience + RUN_ANSWER_MARGIN_MS },
+    );
+  }
+  if (op === 'set') {
+    return await handleRuntimeCommand(
+      server,
+      'set_property',
+      {
+        ...whichGame(args),
+        path: readNonEmptyString(args, 'nodePath') ?? '',
+        property: readString(args, 'property') ?? '',
+        value: args['value'],
+      },
+      asked,
+    );
+  }
+  return await handleRuntimeCommand(
+    server,
+    'call_method',
+    {
+      ...whichGame(args),
+      path: readNonEmptyString(args, 'nodePath') ?? '',
+      method: readString(args, 'method') ?? '',
+      args: readArray(args, 'args') ?? [],
+      ...read,
+    },
+    asked,
+  );
 }
 
 async function dispatchRuntimeTool(

@@ -68,6 +68,7 @@ export const EDITOR_CALLS: Readonly<Record<string, Readonly<Record<string, Edito
     change_type: ['change_node_type', 'writes'],
     bake_navigation: ['bake_navigation', 'writes'],
     set_tilemap_cells: ['set_tilemap_cells', 'writes'],
+    run: ['run_scene_script', 'writes'],
   }),
   scene_signal: dictionary<EditorCall>({
     connect: ['connect_signal', 'writes'],

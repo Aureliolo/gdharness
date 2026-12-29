@@ -5,6 +5,7 @@ const MOST_CHANGES: int = 1000
 const CALLS_NAMED: Dictionary[String, String] = {
 	"set_property": "runtime_invoke set",
 	"call_method": "runtime_invoke call",
+	"run_code": "runtime_invoke run",
 	"click": "runtime_input click",
 	"choose": "runtime_input choose",
 	"inject_action": "runtime_input action",

@@ -10,6 +10,7 @@ const GdhSceneReads = preload("../addons/gdharness_editor/tools/scene_reads.gd")
 const GdhSceneAdditions = preload("../addons/gdharness_editor/tools/scene_additions.gd")
 const GdhSceneMoves = preload("../addons/gdharness_editor/tools/scene_moves.gd")
 const GdhSceneRetype = preload("../addons/gdharness_editor/tools/scene_retype.gd")
+const GdhScriptRun = preload("../addons/gdharness_editor/tools/script_run.gd")
 const GdhScenePropertyWrites = preload("../addons/gdharness_editor/tools/scene_property_writes.gd")
 const GdhSceneBranches = preload("../addons/gdharness_editor/tools/scene_branches.gd")
 const GdhSignalTools = preload("../addons/gdharness_editor/tools/signal_tools.gd")
@@ -31,6 +32,7 @@ const SCENE_COMMANDS: Dictionary[String, GDScript] = {
 	"delete_node": GdhSceneMoves,
 	"change_node_type": GdhSceneRetype,
 	"bake_navigation": GdhScenePropertyWrites,
+	"run_scene_script": GdhScriptRun,
 }
 const SIGNAL_COMMANDS: Array[String] = ["connect_signal", "disconnect_signal", "list_connections"]
 const RESOURCE_COMMANDS: Array[String] = [

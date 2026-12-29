@@ -11,6 +11,9 @@ import { runtimeStaleNote } from './notes.js';
 import { ALONGSIDE_NOTE, pictureAnswer, picturesAsked, screenshotScratchFor } from './runtime-pictures.js';
 import { longerWaitNote } from './runtime-waits.js';
 
+const BLOCKED_BY_THE_CODE =
+  'The code is still holding the main thread, in a call timeoutMs cannot end: the game draws no frames and answers nothing else until it returns. editor_run stop ends the game.';
+
 export class RuntimeCallState {
   readonly heldWhilePending = new Set<number>();
   readonly evaluatedWhilePending = new Set<number>();
@@ -156,7 +159,7 @@ async function pendingAnswer(
     ...(heldSince === null ? {} : { heldAt: heldSince }),
     note:
       heldSince === null
-        ? `${reply.message} ${longerWaitNote(asked.tool, asked.op, timeoutMs)}`
+        ? `${reply.message} ${command === 'run_code' ? BLOCKED_BY_THE_CODE : longerWaitNote(asked.tool, asked.op, timeoutMs)}`
         : `The game is ${heldSince.description}, so it answers once it goes on: debug_control continue lets it go, and runtime_invoke op result with requestId ${requestId} then answers with what the call returned.`,
     ...extra,
   });

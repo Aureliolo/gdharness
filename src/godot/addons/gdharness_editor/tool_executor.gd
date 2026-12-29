@@ -25,6 +25,7 @@ const GdhFilesystemTools = preload("tools/filesystem_tools.gd")
 const GdhProfileTools = preload("tools/profile_tools.gd")
 const GdhViewTools = preload("tools/view_tools.gd")
 const GdhWorkspaceTools = preload("tools/workspace_tools.gd")
+const GdhScriptRun = preload("tools/script_run.gd")
 
 var _editor_plugin: EditorPlugin = null
 var _scene_create_save: GdhSceneCreateSave = null
@@ -48,6 +49,7 @@ var _filesystem_tools: GdhFilesystemTools = null
 var _profile_tools: GdhProfileTools = null
 var _view_tools: GdhViewTools = null
 var _workspace_tools: GdhWorkspaceTools = null
+var _script_run: GdhScriptRun = null
 var _tool_map: Dictionary = {}
 var _initialized: bool = false
 
@@ -156,9 +158,13 @@ func _init_tools() -> void:
 	_workspace_tools = GdhWorkspaceTools.new()
 	_workspace_tools.name = "WorkspaceTools"
 	add_child(_workspace_tools)
+	_script_run = GdhScriptRun.new()
+	_script_run.name = "ScriptRun"
+	add_child(_script_run)
 
 	_tool_map = {
 		"create_scene": [_scene_create_save, "create_scene"],
+		"run_scene_script": [_script_run, "run_scene_script"],
 		"list_scene_nodes": [_scene_reads, "list_scene_nodes"],
 		"add_node": [_scene_additions, "add_node"],
 		"delete_node": [_scene_moves, "delete_node"],
