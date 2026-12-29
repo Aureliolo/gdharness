@@ -149,8 +149,10 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
     name: 'runtime_invoke',
     title: 'Set or call in the running game',
     description:
-      'Sets a property or calls a method on a node or engine singleton in the running game. A call past timeoutMs is not cancelled: it answers pending with a requestId.',
+      'Sets a property or calls a method on a node or engine singleton in the running game, or freezes and steps it. A call past timeoutMs is not cancelled: it answers pending with a requestId.',
     answer: [
+      'freeze pauses the SceneTree, and the game still answers every runtime_* call. Nodes that process while paused keep running, and so does a timer made with process_always, which create_timer does by default. set Engine time_scale changes the speed, frozen or not.',
+      'step answers the physics_frames and process_frames that ran, then the game is frozen again. A step of physics frames ends after one more process frame, so what moved is drawn. runtime_input sent while frozen answers input_held, and the next step or resume sends it and carries its result under input.',
       'Errors raised meanwhile come back under errors and warnings. When ended_by_error_at is given, result is not a value the method returned. At most 20 errors and warnings are given, with errors_not_shown and warnings_not_shown counting the rest.',
       'A game this server started that its debugger holds is said so, with where, before a call. heldAt, the object editor_output gives, says when a call reached a breakpoint.',
       'call names under result_named the result of a method declared to return an enum, such as PROCESS_MODE_INHERIT. An Error is named as the engine words it, such as Unavailable for 2. A path that reaches no object, or an object of another class than the parameter declares, is refused. So are too few or too many arguments.',
@@ -209,6 +211,26 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
         ops: ['result'],
         description: 'From a pending answer.',
       },
+      frames: {
+        type: 'integer',
+        minimum: 1,
+        maximum: 600,
+        ops: ['step'],
+        description: 'Frames of frameKind.',
+      },
+      seconds: {
+        type: 'number',
+        exclusiveMinimum: 0,
+        maximum: 120,
+        ops: ['step'],
+        description: 'Or game time.',
+      },
+      frameKind: {
+        type: 'string',
+        enum: ['physics', 'process'],
+        ops: ['step'],
+        description: 'Default physics.',
+      },
     },
     requires: [],
     operations: {
@@ -222,6 +244,14 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
         summary: 'call a method',
         requires: ['nodePath', 'method'],
       },
+      freeze: { effect: 'additive', summary: 'pause the tree', requires: [] },
+      step: {
+        effect: 'destructive',
+        summary: 'run while frozen',
+        requires: [],
+        requiresOneOf: [['frames'], ['seconds']],
+      },
+      resume: { effect: 'additive', summary: 'unfreeze', requires: [] },
       result: {
         effect: 'read',
         summary: 'collect any pending runtime_* reply',

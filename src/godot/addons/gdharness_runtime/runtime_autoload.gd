@@ -19,9 +19,11 @@ const WAITS: String = "runtime_waits.gd"
 const CLIPS: String = "runtime_clips.gd"
 const ACCESSIBILITY: String = "runtime_accessibility.gd"
 const VALUES: String = "runtime_values.gd"
+const STEPS: String = "runtime_steps.gd"
+const INPUT_MODULES: PackedStringArray = [INPUT, TYPING, PAD, TOUCH]
 const MODULES: PackedStringArray = [
 	VALUES, QUERIES, TREE, PLACES, WAITS, INPUT, TYPING, CHANGES, CALLS, CAPTURE, CLIPS, PAD, TOUCH,
-	ACCESSIBILITY,
+	ACCESSIBILITY, STEPS,
 ]
 const MODULE_COMMANDS: Dictionary = {
 	"get_tree": [TREE, "get_tree"],
@@ -55,6 +57,9 @@ const MODULE_COMMANDS: Dictionary = {
 	"watch_signal": [WAITS, "watch_signal"],
 	"watch_recorded": [WAITS, "recorded"],
 	"wait_until": [WAITS, "wait_until"],
+	"freeze_time": [STEPS, "freeze"],
+	"step_time": [STEPS, "step"],
+	"resume_time": [STEPS, "resume"],
 }
 const HEADLESS_VIEWPORT: Vector2 = Vector2(64, 64)
 const PROTOCOL: int = 3
@@ -250,6 +255,8 @@ func _module(file: String) -> Object:
 			made = script.new(self, values, _frames)
 		TYPING, PAD, TOUCH, ACCESSIBILITY:
 			made = script.new(self)
+		STEPS:
+			made = script.new(self, _execute_command)
 		_:
 			made = script.new(self, values)
 	_modules[file] = made
@@ -654,6 +661,10 @@ func _execute_command(command: String, params: Dictionary) -> Dictionary:
 			"type": "error",
 			"message": "Unknown command: %s. Commands: %s" % [command, ", ".join(_command_names())],
 		}
+	var steps: Object = _modules.get(STEPS)
+	var answered_by: Array = MODULE_COMMANDS.get(command, [""])
+	if steps != null and INPUT_MODULES.has(str(answered_by[0])) and steps.call(&"holds_input"):
+		return steps.call(&"hold_input", command, params)
 	var waits: Object = _modules.get(WAITS)
 	if waits != null:
 		var _seen: Variant = waits.call(&"saw_call", command, params)

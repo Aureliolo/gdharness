@@ -56,6 +56,7 @@ import { handleRuntimeCommand } from './runtime-calls.js';
 import {
   handleFindRuntimeNodes,
   handleRuntimeCapture,
+  handleRuntimeClock,
   handleRuntimeWait,
   whichGame,
 } from './runtime-tools.js';
@@ -547,39 +548,45 @@ async function dispatchRuntimeTool(
   args: OperationParams,
 ): Promise<ToolResponse> {
   switch (tool) {
-    case 'runtime_invoke': {
-      if (op === 'result') {
-        return handleLateAnswer(server, args);
-      }
-      const patience = readPositiveNumber(args, 'timeoutMs') ?? runtimeTimeoutMs();
-      return op === 'set'
-        ? await handleRuntimeCommand(
-            server,
-            'set_property',
-            {
-              ...whichGame(args),
-              path: readNonEmptyString(args, 'nodePath') ?? '',
-              property: readString(args, 'property') ?? '',
-              value: args['value'],
-            },
-            { tool: 'runtime_invoke', op, patience },
-          )
-        : await handleRuntimeCommand(
-            server,
-            'call_method',
-            {
-              ...whichGame(args),
-              path: readNonEmptyString(args, 'nodePath') ?? '',
-              method: readString(args, 'method') ?? '',
-              args: readArray(args, 'args') ?? [],
-              ...(args['properties'] === undefined ? {} : { properties: args['properties'] }),
-            },
-            { tool: 'runtime_invoke', op, patience },
-          );
-    }
+    case 'runtime_invoke':
+      return await invokeInGame(server, op, args);
     default:
       return await dispatchRuntimeCaptureTool(server, tool, op, args);
   }
+}
+
+async function invokeInGame(server: GodotServer, op: string, args: OperationParams): Promise<ToolResponse> {
+  if (op === 'result') {
+    return handleLateAnswer(server, args);
+  }
+  if (op === 'freeze' || op === 'step' || op === 'resume') {
+    return await handleRuntimeClock(server, op, args);
+  }
+  const patience = readPositiveNumber(args, 'timeoutMs') ?? runtimeTimeoutMs();
+  return op === 'set'
+    ? await handleRuntimeCommand(
+        server,
+        'set_property',
+        {
+          ...whichGame(args),
+          path: readNonEmptyString(args, 'nodePath') ?? '',
+          property: readString(args, 'property') ?? '',
+          value: args['value'],
+        },
+        { tool: 'runtime_invoke', op, patience },
+      )
+    : await handleRuntimeCommand(
+        server,
+        'call_method',
+        {
+          ...whichGame(args),
+          path: readNonEmptyString(args, 'nodePath') ?? '',
+          method: readString(args, 'method') ?? '',
+          args: readArray(args, 'args') ?? [],
+          ...(args['properties'] === undefined ? {} : { properties: args['properties'] }),
+        },
+        { tool: 'runtime_invoke', op, patience },
+      );
 }
 
 async function dispatchRuntimeCaptureTool(
