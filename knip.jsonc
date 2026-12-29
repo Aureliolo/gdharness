@@ -5,8 +5,8 @@
   // pages, Windows does, and on a 32-core machine the reservation fails outright.
   // helper-lost-owner.ts, helper-owner.ts, inflight-owner.ts, keep-cache.ts, keep-rounds.ts, kept-launcher.ts, memory-engine.ts,
   // nested-job.ts, run-engine-and-leave.ts, run-engine-once.ts and
-  // stopped-engine.ts are started as processes by the fuzz properties and regressions, so nothing
-  // imports them. The area files of test/regressions are loaded by name from that folder, so nothing
+  // stopped-engine.ts are started as processes by the fuzz properties and regressions, and
+  // kill-nothing.ts is preloaded into one, so nothing imports them. The area files of test/regressions are loaded by name from that folder, so nothing
   // imports them either.
   // Entries marked ! are the production entries: what the package ships and starts. The second run
   // of `lint:dead` reads only those, under --strict, for unused files and dependencies. It does not
@@ -25,6 +25,7 @@
     "test/support/inflight-owner.ts",
     "test/support/keep-cache.ts",
     "test/support/keep-rounds.ts",
+    "test/support/kill-nothing.ts",
     "test/support/kept-launcher.ts",
     "test/support/memory-engine.ts",
     "test/support/nested-job.ts",

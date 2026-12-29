@@ -17,6 +17,8 @@ import { shippedAddonsDirectory } from './setup.js';
 const PAUSE_TRIES = 3;
 const ADDON_FRAMES = 5;
 const ADDON_LINES = 200;
+const LET_GO = 'The game was let go again before its stack could be read.';
+const UNANSWERED = `The stack could not be read: the game did not answer within ${READ_MS / 1000}s. debug_state stack asks again.`;
 export const RUNTIME_ADDON = 'res://addons/gdharness_runtime/';
 const RUNTIME_AUTOLOAD = `${RUNTIME_ADDON}runtime_autoload.gd`;
 let frameEnd: number | null = null;
@@ -87,7 +89,7 @@ export class DebugStepping {
     return { sent: true, taken: await this.link.taken() };
   }
 
-  async pause(): Promise<DebugAnswer> {
+  async pause(attempt = 1): Promise<DebugAnswer> {
     // A break sent to a game a breakpoint just stopped makes the engine log "Got break when already broke!" and leave its debug loop.
     for (let tries = 0; this.link.held === null && tries < PAUSE_TRIES; tries += 1) {
       this.link.forget('debug_enter');
@@ -125,7 +127,10 @@ export class DebugStepping {
       };
     }
     this.link.stoppedBy('Paused');
-    const stack = past.frames ?? [];
+    const stack = past.frames;
+    if (stack === null) {
+      return await this.pausedUnread(attempt);
+    }
     return {
       paused: true,
       held: this.link.heldState(),
@@ -140,6 +145,14 @@ export class DebugStepping {
             }
           : {}),
     };
+  }
+
+  private async pausedUnread(attempt: number): Promise<DebugAnswer> {
+    if (this.link.held !== null) {
+      return { paused: true, held: this.link.heldState(), note: UNANSWERED };
+    }
+    // A breakpoint that stops the game before the break arrives is let go by it, so it is asked to stop again.
+    return attempt < PAUSE_TRIES ? await this.pause(attempt + 1) : { paused: false, note: LET_GO };
   }
 
   async resume(how: 'continue' | 'next' | 'step' | 'out'): Promise<DebugAnswer> {
@@ -174,7 +187,10 @@ export class DebugStepping {
       };
     }
     this.link.stoppedBy('Stepped');
-    const stack = past.frames ?? [];
+    const stack = past.frames;
+    if (stack === null) {
+      return this.steppedUnread();
+    }
     const top = stack[0];
     // The engine names every stop Breakpoint, so a step into one cannot be told from a step that ended on its line.
     const onBreakpoint = top !== undefined && this.breakpointLines.has(`${top.script}:${String(top.line)}`);
@@ -189,6 +205,12 @@ export class DebugStepping {
             note: `The step went on through gdharness's runtime addon, whose _process runs first in every frame, for ${STEP_MS / 1000}s without the game running a line of its own script, and is held in the addon. debug_control continue lets the game go, and a breakpoint in its script stops it there.`,
           }),
     };
+  }
+
+  private steppedUnread(): DebugAnswer {
+    return this.link.held === null
+      ? { stepped: true, heldAgain: false, note: LET_GO }
+      : { stepped: true, heldAgain: true, held: this.link.heldState(), note: UNANSWERED };
   }
 
   private async pastTheAddon(
@@ -259,12 +281,13 @@ export class DebugStepping {
 
   private async steppedInside(): Promise<DebugAnswer> {
     this.link.stoppedBy('Stepped');
+    const stack = await this.link.stack();
+    const inside = `The function the engine called was stepped through for ${STEP_MS / 1000}s without returning, so the step out stopped inside it. debug_control step_out goes on from here.`;
     return {
       stepped: true,
       heldAgain: true,
       held: this.link.heldState(),
-      stack: (await this.link.stack()) ?? [],
-      note: `The function the engine called was stepped through for ${STEP_MS / 1000}s without returning, so the step out stopped inside it. debug_control step_out goes on from here.`,
+      ...(stack === null ? { note: `${inside} ${UNANSWERED}` } : { stack, note: inside }),
     };
   }
 

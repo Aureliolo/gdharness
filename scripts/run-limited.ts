@@ -8,6 +8,7 @@ if (!(limitMs > 0) || command === undefined) {
 }
 
 const KILL_AFTER_MS = 30_000;
+const GIVE_UP_AFTER_MS = 10_000;
 const child = spawnHidden(command, args, {
   stdio: 'inherit',
   detached: process.platform !== 'win32',
@@ -19,7 +20,10 @@ function endTree(): void {
     return;
   }
   if (process.platform === 'win32') {
-    spawnSyncHidden('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+    spawnSyncHidden('taskkill', ['/PID', String(child.pid), '/T', '/F'], {
+      stdio: 'ignore',
+      timeout: KILL_AFTER_MS,
+    });
   } else {
     try {
       process.kill(-child.pid, 'SIGKILL');
@@ -27,6 +31,7 @@ function endTree(): void {
       // Already gone.
     }
   }
+  setTimeout(() => process.exit(124), GIVE_UP_AFTER_MS);
 }
 
 const limit = setTimeout(() => {

@@ -162,6 +162,7 @@ export function testEveryProcessStartsThroughTheHiddenSpawn(): void {
       join('src', 'spawn.ts'),
       join('test', 'support', 'crashing-engine.ts'),
       join('test', 'support', 'hidden-spawn.ts'),
+      join('test', 'support', 'kill-nothing.ts'),
       join('test', 'support', 'memory-engine.ts'),
       join('test', 'support', 'renderer-less-engine.ts'),
     ],
