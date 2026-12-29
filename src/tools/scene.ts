@@ -21,7 +21,7 @@ const ANIMATION_TRACK: JsonSchema = {
   properties: {
     type: {
       type: 'string',
-      description: 'add_track: property or method. remove_track: any of these types.',
+      description: 'add_track: property, method, bezier or audio. remove_track: any of these types.',
       enum: [
         'property',
         'method',
@@ -37,9 +37,12 @@ const ANIMATION_TRACK: JsonSchema = {
     nodePath: {
       type: 'string',
       description:
-        'Relative to the player\'s root_node. A property track also takes "Sprite2D:position" instead of property.',
+        'Relative to the player\'s root_node. A property track also takes "Sprite2D:position" instead of property. Audio: a player node.',
     },
-    property: { type: 'string', description: 'Property tracks only.' },
+    property: {
+      type: 'string',
+      description: 'Property tracks, and bezier ones, which key one number.',
+    },
     update: {
       type: 'string',
       enum: ['continuous', 'discrete', 'capture'],
@@ -67,7 +70,12 @@ const ANIMATION_TRACK: JsonSchema = {
         type: 'object',
         properties: {
           time: { type: 'number', description: 'Seconds.' },
-          value: { description: 'Property tracks.' },
+          value: { description: 'Property and bezier.' },
+          inHandle: { ...XY, description: 'Bezier: x seconds and y value from the key. Default 0.' },
+          outHandle: XY,
+          stream: { type: 'string', description: 'Audio: res:// path.' },
+          startOffset: { type: 'number', description: 'Audio: seconds cut.' },
+          endOffset: { type: 'number' },
           transition: { type: 'number', description: 'Property tracks: easing to the next key. Default 1.' },
           args: { type: 'array', description: 'Method tracks.' },
         },
@@ -440,7 +448,8 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
       `${WITHOUT_AN_EDITOR} ${ALSO_SAVED} read and read_states need no editor. ` +
       'add_track on an existing track adds keys to it. remove_track takes out every matching track, or with a method only the keys calling it. ' +
       "read without animationName lists the animations, each with the number of its tracks under tracks. add_track on a path the animation already has a track of that type for answers existingTrack true, and keysAdded beside keys, the track's count. replaceKeys names each key it replaced under keysReplaced, its time and the value it held, and keysAdded then counts only the new times. A key written past the animation's end, by add_track or by a set that shortens it, is kept. pastLength names it, since it never plays. To move a key, remove it with times and add it at the new time. create names a library it made under libraryMade, an empty name being the player's default library. rename renames the player's autoplay and every state playing the animation, named under autoplay and statesFollowed. remove clears the player's autoplay when it named the animation. statesPlayingNothing names the states that played it, which stay until remove_state takes them out. " +
-      'read_states gives each state that plays an animation animationFound, and animationMissing saying why when the player lacks it. add_state writes a state for an animation the player lacks all the same, and answers animationFound false. It puts the state right of the rightmost state in the graph, answered under position. remove_state names the transitions it took out under transitionsRemoved. Every state machine has Start and End, which cannot be added or removed. A transition from Start sets the first state. An immediate auto transition with no advanceCondition leaves its state the frame the state is reached. advanceMode defaults to auto for a transition leaving Start, since a machine leaves Start only through an auto one.',
+      'read_states gives each state that plays an animation animationFound, and animationMissing saying why when the player lacks it. add_state writes a state for an animation the player lacks all the same, and answers animationFound false. It puts the state right of the rightmost state in the graph, answered under position. remove_state names the transitions it took out under transitionsRemoved. Every state machine has Start and End, which cannot be added or removed. A transition from Start sets the first state. An immediate auto transition with no advanceCondition leaves its state the frame the state is reached. advanceMode defaults to auto for a transition leaving Start, since a machine leaves Start only through an auto one. ' +
+      'read_states also reads a blend tree or space. scene_node set tree_root gives the tree its root. Blend amounts are under parameters/ on the AnimationTree.',
     parameters: {
       projectPath: PROJECT_PATH,
       scenePath: SCENE_PATH,
@@ -451,7 +460,18 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
       },
       animationName: {
         type: 'string',
-        ops: ['read', 'create', 'add_track', 'remove_track', 'set', 'rename', 'remove', 'add_state'],
+        ops: [
+          'read',
+          'create',
+          'add_track',
+          'remove_track',
+          'set',
+          'rename',
+          'remove',
+          'add_state',
+          'add_blend_node',
+          'add_blend_point',
+        ],
         description: '"walk", or "moves/walk" with its library. read: omit to list all.',
       },
       newName: {
@@ -489,7 +509,16 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
       },
       animTreePath: {
         type: 'string',
-        ops: ['read_states', 'add_state', 'remove_state', 'connect_states', 'disconnect_states'],
+        ops: [
+          'read_states',
+          'add_state',
+          'remove_state',
+          'connect_states',
+          'disconnect_states',
+          'add_blend_node',
+          'add_blend_point',
+          'connect_blend',
+        ],
         description: 'AnimationTree node.',
       },
       stateName: {
@@ -499,8 +528,60 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
       },
       stateMachinePath: {
         type: 'string',
-        ops: ['read_states', 'add_state', 'remove_state', 'connect_states', 'disconnect_states'],
-        description: 'Path of state names to a nested state machine. Default the root.',
+        ops: [
+          'read_states',
+          'add_state',
+          'remove_state',
+          'connect_states',
+          'disconnect_states',
+          'add_blend_node',
+          'add_blend_point',
+          'connect_blend',
+        ],
+        description: 'Names down to a nested machine, tree or space. Default the root.',
+      },
+      nodeName: {
+        type: 'string',
+        ops: ['add_blend_node', 'add_blend_point'],
+        description: 'Name of the node. add_blend_point: default after the animation.',
+      },
+      nodeType: {
+        type: 'string',
+        ops: ['add_blend_node', 'add_blend_point'],
+        enum: [
+          'Animation',
+          'Blend2',
+          'Blend3',
+          'Add2',
+          'Add3',
+          'Sub2',
+          'OneShot',
+          'TimeScale',
+          'TimeSeek',
+          'BlendTree',
+          'StateMachine',
+          'BlendSpace1D',
+          'BlendSpace2D',
+        ],
+        description: 'Default Animation.',
+      },
+      position: {
+        ops: ['add_blend_point'],
+        description: 'Number (1D) or {x, y} (2D). The range widens to it.',
+      },
+      fromNode: {
+        type: 'string',
+        ops: ['connect_blend'],
+        description: 'Node whose result is fed in.',
+      },
+      toNode: {
+        type: 'string',
+        ops: ['connect_blend'],
+        description: 'Node fed. "output" is the tree\'s result.',
+      },
+      input: {
+        ops: ['connect_blend'],
+        description: 'Index or name. Default the first free one.',
       },
       fromState: {
         type: 'string',
@@ -541,7 +622,7 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
       },
       read_states: {
         effect: 'read',
-        summary: "a state machine's states and transitions",
+        summary: "a state machine's states and transitions, or a blend tree's or space's parts",
         requires: ['animTreePath'],
       },
       create: {
@@ -578,6 +659,21 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
         effect: 'additive',
         summary: 'a state playing an animation, written even when the player lacks it',
         requires: ['animTreePath', 'stateName', 'animationName'],
+      },
+      add_blend_node: {
+        effect: 'additive',
+        summary: 'a node in a blend tree or state machine',
+        requires: ['animTreePath', 'nodeName'],
+      },
+      add_blend_point: {
+        effect: 'additive',
+        summary: 'a point in a blend space',
+        requires: ['animTreePath', 'position'],
+      },
+      connect_blend: {
+        effect: 'additive',
+        summary: 'one blend tree node into another or into output',
+        requires: ['animTreePath', 'fromNode', 'toNode'],
       },
       remove_state: {
         effect: 'destructive',

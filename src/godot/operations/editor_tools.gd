@@ -1,6 +1,7 @@
 @tool
 extends RefCounted
 
+const GdhAnimationBlends = preload("../addons/gdharness_editor/tools/animation_blends.gd")
 const GdhAnimationStates = preload("../addons/gdharness_editor/tools/animation_states.gd")
 const GdhAnimationTools = preload("../addons/gdharness_editor/tools/animation_tools.gd")
 const GdhAnimationTracks = preload("../addons/gdharness_editor/tools/animation_tracks.gd")
@@ -53,6 +54,9 @@ const ANIMATION_COMMANDS: Array[String] = [
 	"remove_animation",
 ]
 const ANIMATION_TRACK_COMMANDS: Array[String] = ["add_animation_track", "remove_animation_track"]
+const ANIMATION_BLEND_COMMANDS: Array[String] = [
+	"add_blend_node", "add_blend_point", "connect_blend",
+]
 const ANIMATION_STATE_COMMANDS: Array[String] = [
 	"add_animation_state",
 	"connect_animation_states",
@@ -83,6 +87,8 @@ static func run(params: Dictionary) -> Dictionary:
 		tools = GdhAnimationTools.new()
 	elif command in ANIMATION_TRACK_COMMANDS:
 		tools = GdhAnimationTracks.new()
+	elif command in ANIMATION_BLEND_COMMANDS:
+		tools = GdhAnimationBlends.new()
 	elif command in ANIMATION_STATE_COMMANDS:
 		tools = GdhAnimationStates.new()
 	else:

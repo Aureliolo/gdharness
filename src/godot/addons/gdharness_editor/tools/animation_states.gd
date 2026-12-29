@@ -19,10 +19,6 @@ func add_animation_state(args: Dictionary) -> Dictionary:
 	var anim_tree: AnimationTree = machine[4]
 	if sm.has_node(StringName(state_name)):
 		return scene.refuse("The state machine already has a state named %s." % state_name)
-	var reached: Node = anim_tree.get_node_or_null(anim_tree.anim_player)
-	var player: AnimationPlayer = reached as AnimationPlayer
-	var found: bool = player != null and player.has_animation(StringName(animation_name))
-
 	var anim_node: AnimationNodeAnimation = AnimationNodeAnimation.new()
 	anim_node.animation = StringName(animation_name)
 	var rightmost: Vector2 = Vector2.ZERO
@@ -38,18 +34,9 @@ func add_animation_state(args: Dictionary) -> Dictionary:
 	var answer: Dictionary = {
 		"ok": true,
 		"stateName": state_name,
-		"animationName": animation_name,
-		"animationFound": found,
 		"position": GdhSerialisation.new().serialize_value(position),
 	}
-	if player == null:
-		answer["animationMissing"] = GdhAnimationReads.no_player(
-			str(anim_tree.anim_player), reached
-		)
-	elif not found:
-		answer["animationMissing"] = GdhAnimationReads.missing_animation(
-			player, scene.path_of(player), animation_name
-		)
+	_say_played(answer, scene, anim_tree, animation_name)
 	var files: Dictionary = machine[2]
 	return _finish(scene, Callable(), files, answer)
 

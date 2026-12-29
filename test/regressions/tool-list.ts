@@ -11,7 +11,7 @@ import { ServerProcess } from '../support/server.js';
 
 const MOST_LIST_CHARACTERS = 74_500;
 
-const MOST_TOOL_CHARACTERS = 6_500;
+const MOST_TOOL_CHARACTERS = 7_700;
 
 export function testTheToolListStaysSmall(): void {
   const sizes = buildToolDefinitions().map((tool) => ({

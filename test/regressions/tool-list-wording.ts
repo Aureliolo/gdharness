@@ -77,7 +77,10 @@ export function testTheFirstCallRulesAreInTheToolList(): void {
   );
   assert.match(listedText('scene_animation', 'track'), /add_track: the track to add/);
   const track = toolSpec('scene_animation')?.parameters['track'];
-  assert.match(text(get(track, 'properties', 'type', 'description')), /add_track: property or method/);
+  assert.match(
+    text(get(track, 'properties', 'type', 'description')),
+    /add_track: property, method, bezier or audio/,
+  );
   assert.match(
     listedText('project_export', 'outputPath'),
     /add_preset, set_preset: the path the preset stores/,

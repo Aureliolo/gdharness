@@ -192,6 +192,38 @@ func _machine(
 	return [sm, homes[1], ""]
 
 
+static func _say_played(
+	answer: Dictionary,
+	scene: GdhSceneFile,
+	anim_tree: AnimationTree,
+	animation_name: String
+) -> void:
+	var reached: Node = anim_tree.get_node_or_null(anim_tree.anim_player)
+	var player: AnimationPlayer = reached as AnimationPlayer
+	var found: bool = player != null and player.has_animation(StringName(animation_name))
+	answer["animationName"] = animation_name
+	answer["animationFound"] = found
+	if player == null:
+		answer["animationMissing"] = GdhAnimationReads.no_player(
+			str(anim_tree.anim_player), reached
+		)
+	elif not found:
+		answer["animationMissing"] = GdhAnimationReads.missing_animation(
+			player, scene.path_of(player), animation_name
+		)
+
+
+static func _point(given: Variant) -> Variant:
+	if not given is Dictionary:
+		return null
+	var held: Dictionary = given
+	var x: Variant = held.get("x")
+	var y: Variant = held.get("y")
+	if not (x is float or x is int) or not (y is float or y is int):
+		return null
+	return Vector2(GdhRead.as_float(x), GdhRead.as_float(y))
+
+
 func _animated(player: AnimationPlayer, track_path: String) -> Node:
 	var from: Node = player.get_node_or_null(player.root_node)
 	if from == null:

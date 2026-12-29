@@ -86,6 +86,9 @@ export const EDITOR_CALLS: Readonly<Record<string, Readonly<Record<string, Edito
     remove_state: ['remove_animation_state', 'writes'],
     connect_states: ['connect_animation_states', 'writes'],
     disconnect_states: ['disconnect_animation_states', 'writes'],
+    add_blend_node: ['add_blend_node', 'writes'],
+    add_blend_point: ['add_blend_point', 'writes'],
+    connect_blend: ['connect_blend', 'writes'],
   }),
   resource_edit: dictionary<EditorCall>({
     create: ['create_resource', 'writes'],

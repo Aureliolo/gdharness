@@ -73,7 +73,7 @@ export async function checksTheToolList(rig: BridgeRig): Promise<void> {
   assert.match(described('scene_node', 'nodePath'), /\. Not for ops add, run\.$/, 'every op but two');
   assert.match(
     described('scene_animation', 'animationName'),
-    /\. Not for ops read_states, remove_state, connect_states, disconnect_states\.$/,
+    /\. Not for ops read_states, connect_blend, remove_state, connect_states, disconnect_states\.$/,
     'the fewer ops are named, whichever way round',
   );
   assert.doesNotMatch(

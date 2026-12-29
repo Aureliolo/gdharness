@@ -15,6 +15,7 @@ const GdhSignalTools = preload("tools/signal_tools.gd")
 const GdhResourceTools = preload("tools/resource_tools.gd")
 const GdhTilesetTools = preload("tools/tileset_tools.gd")
 const GdhThemeTools = preload("tools/theme_tools.gd")
+const GdhAnimationBlends = preload("tools/animation_blends.gd")
 const GdhAnimationStates = preload("tools/animation_states.gd")
 const GdhAnimationTools = preload("tools/animation_tools.gd")
 const GdhAnimationTracks = preload("tools/animation_tracks.gd")
@@ -39,6 +40,7 @@ var _signal_tools: GdhSignalTools = null
 var _resource_tools: GdhResourceTools = null
 var _tileset_tools: GdhTilesetTools = null
 var _theme_tools: GdhThemeTools = null
+var _animation_blends: GdhAnimationBlends = null
 var _animation_states: GdhAnimationStates = null
 var _animation_tools: GdhAnimationTools = null
 var _animation_tracks: GdhAnimationTracks = null
@@ -62,6 +64,7 @@ func set_editor_plugin(plugin: EditorPlugin) -> void:
 	_theme_tools.set_editor_plugin(plugin)
 	_animation_tools.set_editor_plugin(plugin)
 	_animation_states.set_editor_plugin(plugin)
+	_animation_blends.set_editor_plugin(plugin)
 	_animation_tracks.set_editor_plugin(plugin)
 	_play_tools.set_editor_plugin(plugin)
 	_class_tools.set_editor_plugin(plugin)
@@ -122,6 +125,10 @@ func _init_tools() -> void:
 	_animation_tools = GdhAnimationTools.new()
 	_animation_tools.name = "AnimationTools"
 	add_child(_animation_tools)
+
+	_animation_blends = GdhAnimationBlends.new()
+	_animation_blends.name = "AnimationBlends"
+	add_child(_animation_blends)
 
 	_animation_states = GdhAnimationStates.new()
 	_animation_states.name = "AnimationStates"
@@ -223,6 +230,9 @@ func _init_tools() -> void:
 		"set_animation": [_animation_tools, "set_animation"],
 		"rename_animation": [_animation_tools, "rename_animation"],
 		"remove_animation": [_animation_tools, "remove_animation"],
+		"add_blend_node": [_animation_blends, "add_blend_node"],
+		"add_blend_point": [_animation_blends, "add_blend_point"],
+		"connect_blend": [_animation_blends, "connect_blend"],
 		"add_animation_state": [_animation_states, "add_animation_state"],
 		"connect_animation_states": [_animation_states, "connect_animation_states"],
 		"remove_animation_state": [_animation_states, "remove_animation_state"],
