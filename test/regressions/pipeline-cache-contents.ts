@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -451,6 +453,45 @@ export async function testAShaderFileAtAnotherSizeIsTheRunsCopy(): Promise<void>
       'a.bin': 'NEW',
       'b.bin': 'bb',
     });
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+export async function testAKeptSetOverItsCeilingLosesTheFilesWrittenLongestAgo(): Promise<void> {
+  const { scratch, home, project, godot } = pipelineScratch();
+  try {
+    const keep = (
+      name: string,
+      files: Readonly<Record<string, string>>,
+      ceiling?: number,
+    ): Promise<unknown> =>
+      keepPipelineCache(
+        shaderRunIn(join(scratch, name), files),
+        project,
+        godot,
+        home,
+        {},
+        cpSync,
+        renameSync,
+        ceiling,
+      );
+    await keep('one', { 'old.bin': 'aaaa', 'newer.bin': 'bbbb' });
+    const [key] = readdirSync(join(home, 'pipeline-caches'));
+    const shaders = join(home, 'pipeline-caches', key ?? '', 'shader_cache');
+    const age = (name: string, days: number): void => {
+      const then = new Date(Date.now() - days * 86_400_000);
+      utimesSync(join(shaders, name), then, then);
+    };
+    age('old.bin', 2);
+    age('newer.bin', 1);
+    await keep('two', { 'newer.bin': 'bbbb' }, 6);
+    assert.deepEqual(readdirSync(shaders), ['newer.bin'], 'a keep that adds nothing still shrinks the set');
+    age('newer.bin', 1);
+    await keep('three', { 'newest.bin': 'cccc' }, 6);
+    assert.deepEqual(readdirSync(shaders), ['newest.bin'], 'the newest stays');
+    const record: unknown = JSON.parse(readFileSync(join(shaders, '..', 'kept.json'), 'utf8'));
+    assert.equal(get(record, 'bytes'), 4);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }

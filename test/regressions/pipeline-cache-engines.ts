@@ -420,6 +420,7 @@ function hasKept(home: string): boolean {
 
 async function shaderStandInRuns(
   extra: (scratch: string) => Record<string, unknown>[],
+  ended: (scratch: string) => Promise<void> = () => Promise.resolve(),
 ): Promise<{ reports: string[]; kept: boolean; player: string }> {
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-saves-cache-'));
   const before = process.env['XDG_CACHE_HOME'];
@@ -469,6 +470,7 @@ async function shaderStandInRuns(
           while (!hasKept(keptHome) && Date.now() < kept) {
             await delay(50);
           }
+          await ended(scratch);
         }
       },
       {
@@ -500,6 +502,23 @@ export async function testAGameStartedWithSavesInStartsWithTheLastGamesShaderCac
   ]);
   assert.deepEqual(reports, ['cold', 'seeded'], 'the second fresh savesIn starts with what the first built');
   assert.ok(kept, 'the shader cache is kept');
+}
+
+export async function testAnEndedGameLeavesNoShaderCacheInItsSavesInFolder(): Promise<void> {
+  const left: boolean[] = [];
+  const { reports } = await shaderStandInRuns(
+    (scratch) => [{ savesIn: join(scratch, 'saves') }, { savesIn: join(scratch, 'saves') }],
+    async (scratch) => {
+      const built = join(scratch, 'saves', 'Godot', 'app_userdata', 'Game', 'shader_cache', 'variants.bin');
+      const deadline = Date.now() + 15_000;
+      while (existsSync(built) && Date.now() < deadline) {
+        await delay(50);
+      }
+      left.push(existsSync(built));
+    },
+  );
+  assert.deepEqual(left, [false, false], 'the folder gives the cache back');
+  assert.deepEqual(reports, ['cold', 'seeded'], 'the second start in the same folder is seeded');
 }
 
 export async function testAGameStartedWithoutSavesInSeedsNothingIntoThePlayersFolder(): Promise<void> {

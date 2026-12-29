@@ -17,6 +17,7 @@ interface OutsideSpec {
     readonly serverPid?: number;
     readonly savesIn?: string;
     readonly seeded?: SeededFiles;
+    readonly claim?: string;
     readonly profile?: string;
     readonly engineCalls?: boolean;
     readonly breakpoints?: readonly string[];
@@ -132,6 +133,7 @@ type OptionalRunFields = Pick<
   | 'serverPid'
   | 'savesIn'
   | 'seeded'
+  | 'claim'
   | 'profile'
   | 'engineCalls'
   | 'breakpoints'
@@ -151,13 +153,24 @@ function isStamps(value: unknown): value is SeededFiles {
 function optionalRunFieldsAreTyped(
   value: Readonly<Record<string, unknown>>,
 ): value is Readonly<Record<string, unknown>> & OptionalRunFields {
-  const { servedBy, serverPid, savesIn, seeded, profile, engineCalls, breakpoints, debugged, engineVersion } =
-    value;
+  const {
+    servedBy,
+    serverPid,
+    savesIn,
+    seeded,
+    claim,
+    profile,
+    engineCalls,
+    breakpoints,
+    debugged,
+    engineVersion,
+  } = value;
   return (
     (servedBy === undefined || typeof servedBy === 'string') &&
     (serverPid === undefined || typeof serverPid === 'number') &&
     (savesIn === undefined || typeof savesIn === 'string') &&
     (seeded === undefined || isStamps(seeded)) &&
+    (claim === undefined || typeof claim === 'string') &&
     (profile === undefined || typeof profile === 'string') &&
     (engineCalls === undefined || typeof engineCalls === 'boolean') &&
     (breakpoints === undefined || isStringList(breakpoints)) &&
@@ -170,13 +183,24 @@ function optionalRunFieldsOf(value: Readonly<Record<string, unknown>>): Optional
   if (!optionalRunFieldsAreTyped(value)) {
     return null;
   }
-  const { servedBy, serverPid, savesIn, seeded, profile, engineCalls, breakpoints, debugged, engineVersion } =
-    value;
+  const {
+    servedBy,
+    serverPid,
+    savesIn,
+    seeded,
+    claim,
+    profile,
+    engineCalls,
+    breakpoints,
+    debugged,
+    engineVersion,
+  } = value;
   return {
     ...(servedBy === undefined ? {} : { servedBy }),
     ...(serverPid === undefined ? {} : { serverPid }),
     ...(savesIn === undefined ? {} : { savesIn }),
     ...(seeded === undefined ? {} : { seeded }),
+    ...(claim === undefined ? {} : { claim }),
     ...(profile === undefined ? {} : { profile }),
     ...(engineCalls === undefined ? {} : { engineCalls }),
     ...(breakpoints === undefined ? {} : { breakpoints }),

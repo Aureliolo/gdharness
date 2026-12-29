@@ -16,7 +16,12 @@ import { copyFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, relative, resolve, sep } from 'node:path';
 import { ownStart } from '../../src/file-lock.js';
-import { keepPipelineCache, seedPipelineCache } from '../../src/pipeline-cache.js';
+import {
+  claimPipelineCache,
+  keepPipelineCache,
+  returnPipelineCache,
+  seedPipelineCache,
+} from '../../src/pipeline-cache.js';
 import { spawnHidden } from '../../src/spawn.js';
 import { tryTake } from '../../src/write-turns.js';
 import {
@@ -417,6 +422,111 @@ export async function testAProcessAsksItsOwnStartOnceAndKeepsItsOwnLock(): Promi
     assert.equal(await tryTake(lock, holder, starts), false, 'a lock this process holds stays held');
     assert.equal(starts.get(process.pid), ownStart(), 'its own start comes from the one ask');
     assert.equal(readFileSync(lock, 'utf8'), holder);
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+const SAVES_SHADERS = join('Godot', 'app_userdata', 'Game', 'shader_cache');
+
+async function savedRun(
+  scratch: string,
+  home: string,
+  project: string,
+  godot: string,
+): Promise<{ user: string; claim: string | undefined }> {
+  const user = pipelineRunIn(join(scratch, 'saves'), 10, { [PIPELINE_FILE_NAME]: Buffer.from('pp') });
+  const claim = await claimPipelineCache(user);
+  await keepPipelineCache(user, project, godot, home);
+  return { user, claim };
+}
+
+export async function testASavedRunsFolderGivesTheCacheBackAndTheNextStartIsSeeded(): Promise<void> {
+  const { scratch, home, project, godot } = pipelineScratch();
+  try {
+    const user = join(scratch, 'saves', 'user');
+    const claim = await claimPipelineCache(user);
+    pipelineRunIn(join(scratch, 'saves'), 10, { [PIPELINE_FILE_NAME]: Buffer.from('pp') });
+    const save = join(user, 'Godot', 'app_userdata', 'Game', 'save.dat');
+    const editors = join(user, 'Godot', 'app_userdata', 'Game', 'vulkan', 'pipelines.gpu.editor.cache');
+    writeFileSync(save, 'progress');
+    writeFileSync(editors, 'editor');
+    await returnPipelineCache(user, project, godot, claim, {}, home);
+    assert.deepEqual(readdirSync(join(user, SAVES_SHADERS)), [], 'no shader file is left');
+    assert.deepEqual(Object.keys(pipelineFilesOf(user)), [basename(editors)], 'nor a pipeline file');
+    assert.equal(readFileSync(save, 'utf8'), 'progress', 'the save stays');
+    await claimPipelineCache(user);
+    await seedPipelineCache(user, project, godot, home);
+    assert.equal(readFileSync(join(user, SAVES_SHADERS, 'a.bin'), 'utf8'), 'x'.repeat(10));
+    assert.equal(pipelineFilesOf(user)[PIPELINE_FILE_NAME]?.toString(), 'pp');
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+export async function testALaterStartInTheSameSavesFolderKeepsItsCache(): Promise<void> {
+  const { scratch, home, project, godot } = pipelineScratch();
+  try {
+    const { user, claim } = await savedRun(scratch, home, project, godot);
+    const release = holdTheKeptLock(home);
+    const returning = returnPipelineCache(user, project, godot, claim, {}, home);
+    await claimPipelineCache(user);
+    release();
+    await returning;
+    assert.ok(existsSync(join(user, SAVES_SHADERS, 'a.bin')), 'the later start keeps its shaders');
+    assert.equal(pipelineFilesOf(user)[PIPELINE_FILE_NAME]?.toString(), 'pp');
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+export async function testAKeepThatCouldNotTakeTheLockLeavesTheSavesFolderItsCache(): Promise<void> {
+  const { scratch, home, project, godot } = pipelineScratch();
+  try {
+    const { user, claim } = await savedRun(scratch, home, project, godot);
+    writeFileSync(join(user, SAVES_SHADERS, 'b.bin'), 'new');
+    const release = holdTheKeptLock(home);
+    const returning = returnPipelineCache(user, project, godot, claim, {}, home);
+    // Past the keep's own wait for the lock, so only a later step could still take it.
+    await delay(11_000);
+    release();
+    await returning;
+    assert.deepEqual(readdirSync(join(user, SAVES_SHADERS)).toSorted(), ['a.bin', 'b.bin']);
+    assert.equal(pipelineFilesOf(user)[PIPELINE_FILE_NAME]?.toString(), 'pp');
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+export async function testARunAtTheCeilingLeavesNoShaderTheKeptSetDropped(): Promise<void> {
+  const { scratch, home, project, godot } = pipelineScratch();
+  try {
+    await keepPipelineCache(
+      shaderRunIn(join(scratch, 'first'), { 'old.bin': 'aaaa', 'newer.bin': 'bbbb' }),
+      project,
+      godot,
+      home,
+    );
+    const [key] = readdirSync(join(home, 'pipeline-caches'));
+    const kept = join(home, 'pipeline-caches', key ?? '', 'shader_cache');
+    for (const [name, days] of [
+      ['old.bin', 2],
+      ['newer.bin', 1],
+    ] as const) {
+      const then = new Date(Date.now() - days * 86_400_000);
+      utimesSync(join(kept, name), then, then);
+    }
+    const user = join(scratch, 'saves', 'user');
+    const claim = await claimPipelineCache(user);
+    await seedPipelineCache(user, project, godot, home);
+    shaderRunIn(join(scratch, 'saves'), { 'new.bin': 'cccc' });
+    await returnPipelineCache(user, project, godot, claim, {}, home, 8);
+    assert.deepEqual(readdirSync(join(user, SAVES_SHADERS)), [], 'no shader file is left');
+    assert.deepEqual(
+      readdirSync(kept).toSorted(),
+      ['new.bin', 'newer.bin'],
+      'the kept set holds the new one',
+    );
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
