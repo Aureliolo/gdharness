@@ -1,5 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join } from 'node:path';
+import { protectedRefusal } from '../access.js';
 import type { ToolResponse } from '../answer-json.js';
 import { binaryMentions, filesUnder, keptInPlaceReason, planFileMove } from '../file-move.js';
 import { resolveWithinProject } from '../paths.js';
@@ -515,6 +516,13 @@ export async function handleReplace(server: GodotServer, given: OperationParams)
   }
   if (found.length === 0) {
     return server.jsonTextResponse({ written: false, ...report });
+  }
+  const kept = protectedRefusal(
+    projectPath,
+    found.map((one) => one.path),
+  );
+  if (kept !== null) {
+    return server.createErrorResponse(kept);
   }
   const settled = await writeReplacements(server, projectPath, found);
   return answeredSettled(

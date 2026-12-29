@@ -1,5 +1,6 @@
 import { constants, copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { extname, isAbsolute } from 'node:path';
+import { protectedRefusal } from '../access.js';
 import type { ToolResponse } from '../answer-json.js';
 import { errorMessage } from '../errors.js';
 import { changedAreas, markedPicture } from '../picture-compare.js';
@@ -29,6 +30,18 @@ export function comparisonAsked(args: OperationParams): Comparison | null {
       };
 }
 
+function savingRefusal(server: GodotServer, baseline: string, projects: readonly string[]): string | null {
+  const { readOnly } = server.access;
+  if (readOnly !== null) {
+    return `createMissing saves a picture, and this server is read-only, as ${readOnly} says. Name a baseline that exists, or take ${readOnly} out of where this server is configured and reconnect.`;
+  }
+  return (
+    [...projects, ...(server.ownProject === null ? [] : [server.ownProject])]
+      .map((project) => protectedRefusal(project, [baseline], server.access))
+      .find((refused) => refused !== null) ?? null
+  );
+}
+
 export function comparisonRefused(
   server: GodotServer,
   comparison: Comparison | null,
@@ -50,6 +63,10 @@ export function comparisonRefused(
     return server.createErrorResponse(
       `There is no saved picture at ${baseline}, so nothing was compared and the check did not pass. createMissing: true saves this capture there.`,
     );
+  }
+  const kept = savingRefusal(server, baseline, projects);
+  if (kept !== null) {
+    return server.createErrorResponse(kept);
   }
   const refusal = writtenFileRefusal(baseline, {
     named: 'baseline',

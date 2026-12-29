@@ -21,6 +21,15 @@ export async function testAReadOnlyServerRefusesWritesAndStillReads(): Promise<v
         scriptPath: 'a.gd',
       });
       assert.match(refused, /script_edit create changes something.*GDHARNESS_READ_ONLY/);
+      assert.match(
+        await call('editor_capture', {
+          projectPath: '/nowhere',
+          scenePath: 'main.tscn',
+          baseline: join(tmpdir(), 'gdharness-absent.png'),
+          createMissing: true,
+        }),
+        /createMissing saves a picture.*GDHARNESS_READ_ONLY/,
+      );
       assert.doesNotMatch(await call('editor_status', {}), /read-only/);
     },
     { GDHARNESS_READ_ONLY: '1' },
@@ -69,6 +78,31 @@ export async function testAProtectedFolderIsNotWrittenByAWriteOrAMove(): Promise
             scriptPath: 'vendor/kept.gd',
           }),
           /GDHARNESS_PROTECT/,
+        );
+        // Copying out of the folder writes nothing in it, and a replace is judged by the files it finds.
+        const replace = { op: 'replace', projectPath: project, resourcePath: 'res://', replacement: 'other' };
+        assert.match(await call('resource_edit', { ...replace, query: 'mine', write: true }), refusal);
+        assert.doesNotMatch(
+          await call('resource_edit', { ...replace, query: 'extends Node2D', write: true }),
+          /GDHARNESS_PROTECT/,
+        );
+        assert.match(
+          await call('project_import', {
+            op: 'fetch_asset',
+            projectPath: project,
+            asset: 'polyhaven/brick',
+            into: 'res://vendor/brick',
+          }),
+          refusal,
+        );
+        assert.match(
+          await call('editor_capture', {
+            projectPath: project,
+            scenePath: 'main.tscn',
+            baseline: join(project, 'vendor', 'menu.png'),
+            createMissing: true,
+          }),
+          refusal,
         );
         assert.match(await call('editor_rescan', { projectPath: project }), /An import writes beside/);
         assert.equal(existsSync(join(project, 'mine.gd')), true);

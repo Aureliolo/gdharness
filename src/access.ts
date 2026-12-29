@@ -117,23 +117,36 @@ function isRecording(spec: ToolSpec, op: string): boolean {
   return spec.name === 'runtime_input' && op === 'record';
 }
 
+// The editor's selection and tabs name files and write none. A replace is checked against the files
+// it finds.
+function writesNoNamedFile(spec: ToolSpec, op: string, args: OperationParams): boolean {
+  if (spec.name === 'editor_launch' || spec.name.startsWith('debug_') || spec.name.startsWith('runtime_')) {
+    return true;
+  }
+  return (
+    (spec.name === 'resource_edit' && op === 'replace') ||
+    (spec.name === 'scene_node' && op === 'run' && readBoolean(args, 'save') !== true)
+  );
+}
+
 function writtenBy(spec: ToolSpec, op: string, args: OperationParams): string[] {
   if (isRecording(spec, op)) {
     const file = readNonEmptyString(args, 'file');
     return file === undefined || file.startsWith('user://') ? [] : [file];
   }
-  // The editor's selection and tabs name files and write none.
-  if (spec.name === 'editor_launch' || spec.name.startsWith('debug_') || spec.name.startsWith('runtime_')) {
+  if (writesNoNamedFile(spec, op, args)) {
     return [];
   }
   if (spec.name === 'project_settings') {
     return ['project.godot'];
   }
-  if (spec.name === 'project_export' && op !== 'run') {
+  if (spec.name === 'project_export' && op !== 'run' && op !== 'deploy') {
     return ['export_presets.cfg'];
   }
   const copies =
-    op === 'save_as' || (spec.name === 'scene_create' && readNonEmptyString(args, 'newPath') !== undefined);
+    op === 'save_as' ||
+    op === 'copy' ||
+    (spec.name === 'scene_create' && readNonEmptyString(args, 'newPath') !== undefined);
   const renames = spec.name === 'script_edit' && op === 'rename';
   const names = copies ? ['newPath'] : renames ? ['newScriptPath'] : WRITTEN_ARGUMENTS;
   return names.flatMap((name) => readNonEmptyString(args, name) ?? []);

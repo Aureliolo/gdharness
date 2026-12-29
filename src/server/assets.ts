@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { protectedRefusal } from '../access.js';
 import type { ToolResponse } from '../answer-json.js';
 import { AssetError } from '../assets/download.js';
 import { assetNamed, fetchAsset, searchAssets } from '../assets/library.js';
@@ -21,6 +22,10 @@ async function fetchInto(server: GodotServer, project: string, args: OperationPa
     return server.createErrorResponse(`${folder} already exists, and an asset goes only into a new folder.`, [
       'Pass into with a folder that does not exist yet',
     ]);
+  }
+  const kept = protectedRefusal(project, [folder]);
+  if (kept !== null) {
+    return server.createErrorResponse(kept);
   }
   const fetched = await fetchAsset(asset, readNonEmptyString(args, 'resolution') ?? '1k', into.absolutePath);
   return server.jsonTextResponse({
