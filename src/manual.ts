@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { inflateSync } from 'node:zlib';
 import { cacheHome } from './cache-home.js';
 import { callSignal } from './call-signal.js';
+import { cappedBody } from './capped-body.js';
 import { errorMessage } from './errors.js';
 
 const MANUAL_ROOT = 'https://docs.godotengine.org/en';
@@ -55,16 +56,8 @@ async function download(url: string): Promise<Fetched> {
     if (!response.ok || response.body === null) {
       return { missing: response.status === 404, reason: `HTTP ${String(response.status)}` };
     }
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    for await (const chunk of response.body) {
-      size += chunk.byteLength;
-      if (size > MAX_BODY_BYTES) {
-        return { missing: false, reason: 'the answer is too large' };
-      }
-      chunks.push(chunk);
-    }
-    return { body: Buffer.concat(chunks) };
+    const body = await cappedBody(response.body, MAX_BODY_BYTES);
+    return body === null ? { missing: false, reason: 'the answer is too large' } : { body };
   } catch (error) {
     return { missing: false, reason: errorMessage(error) };
   }

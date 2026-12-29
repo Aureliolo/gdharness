@@ -1,4 +1,5 @@
 import { callSignal } from '../call-signal.js';
+import { cappedBody } from '../capped-body.js';
 import { errorMessage } from '../errors.js';
 
 export class AssetError extends Error {
@@ -36,16 +37,11 @@ export async function download(url: string, mostBytes: number, timeoutMs: number
     if (!response.ok || response.body === null) {
       throw new Error(`HTTP ${String(response.status)}`);
     }
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    for await (const chunk of response.body) {
-      size += chunk.byteLength;
-      if (size > mostBytes) {
-        throw new Error(`it is larger than the ${String(mostBytes >> 20)} MiB left for it`);
-      }
-      chunks.push(chunk);
+    const body = await cappedBody(response.body, mostBytes);
+    if (body === null) {
+      throw new Error(`it is larger than the ${String(mostBytes >> 20)} MiB left for it`);
     }
-    return Buffer.concat(chunks);
+    return body;
   } catch (error) {
     throw new AssetError(`${new URL(url).host} did not give ${url}: ${errorMessage(error)}.`, [
       'Ask again with a network, or take a smaller resolution',

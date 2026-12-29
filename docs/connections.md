@@ -25,9 +25,21 @@ The agent's side is MCP over stdio. The client's first message decides the revis
 `initialize`, as Cursor and Codex do, is served the 2025 revision it asks for. The tools, resources
 and prompts are the same in both.
 
-`editor_classes page` reads the official manual from `docs.godotengine.org` over https, and only
-when asked. What it read is kept for a week in gdharness's cache folder, and longer while the site
-cannot be reached.
+## What leaves the machine
+
+The connections above stay on this machine. These reach outside it.
+
+- The server asks the npm registry for a newer release, as it starts and every ten minutes while in
+  use. [Updating](install.md#updating) says how to stop it.
+- `editor_classes page` reads the official manual from `docs.godotengine.org` over https, when
+  asked. A redirect is refused. What it read is kept for a week in gdharness's cache folder, and
+  longer while the site cannot be reached.
+- `project_import search_assets` and `fetch_asset` ask Poly Haven and ambientCG and download from
+  the addresses they give, when asked. Every address and every redirect has to be https.
+- `project_export deploy` and `device_log` talk to an Android device through `adb`, over USB or
+  the network, whichever the device is connected by.
+- `script_diagnostics` on a `.cs` script runs `dotnet build`, which restores packages from the
+  feeds the project names.
 
 ### What the server offers beside the tools
 
@@ -228,7 +240,7 @@ printed last. An editor somebody opened by hand has no log and is refused saying
 
 | Tools                                                                                                                                                           | Route                                                                                                                                  | Needs running                                   |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| `editor_rescan`, `editor_capture`, `editor_launch` but `open` and `rebind`                                                                                      | Editor bridge                                                                                                                          | The editor, addon enabled                       |
+| `editor_rescan`, `editor_capture`, `editor_launch` but `open` and `rebind`, `project_settings` with `scope: "editor"`                                           | Editor bridge                                                                                                                          | The editor, addon enabled                       |
 | `scene_tree`, `scene_animation read` and `read_states`, `resource_edit read`                                                                                    | Editor bridge when an editor serves the project, otherwise headless operations                                                         | Nothing                                         |
 | `scene_create`, `scene_node`, `scene_signal`, `scene_animation` but its reads, `resource_edit` but `read`, `move`, `copy`, `delete`, `replace` and `write_text` | Editor bridge when an editor serves the project, otherwise the editor addon's own tool in headless operations                          | Nothing                                         |
 | `script_diagnostics`                                                                                                                                            | Language server when this project's editor is open, otherwise headless operations, which report errors without columns and no warnings | Nothing                                         |
