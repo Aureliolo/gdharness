@@ -104,6 +104,7 @@ import {
   testAWriteBesideAViewportTextureSaysNothingOfItsPath,
   testSceneNodes,
 } from './editor/scene-nodes.js';
+import { testTheOpenEditorIsReadAndDriven } from './editor/workspace.js';
 import {
   testABakeReadsOnlyItsOwnScene,
   testAHeldSceneIsWrittenFromItsFile,
@@ -226,6 +227,7 @@ async function main(): Promise<void> {
     ['testAutoReloadMissesNoWrite', testAutoReloadMissesNoWrite],
     ['testAutoReloadKeepsUnsavedEdits', testAutoReloadKeepsUnsavedEdits],
     ['testAutoReloadLeavesAGoneScene', testAutoReloadLeavesAGoneScene],
+    ['testTheOpenEditorIsReadAndDriven', testTheOpenEditorIsReadAndDriven],
     ['testAShownSceneIsSavedAsTheEditorHoldsIt', testAShownSceneIsSavedAsTheEditorHoldsIt],
     ['testACaptureOfASceneThatDoesNotLoadIsRefusedFirst', testACaptureOfASceneThatDoesNotLoadIsRefusedFirst],
     ['testASaveFromTheEditorIsAskedByName', testASaveFromTheEditorIsAskedByName],

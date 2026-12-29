@@ -76,6 +76,16 @@ const SCRIPT_INFO_CALLS = dictionary<readonly [request: string, label: string]>(
   completion: ['lsp_get_completions', 'Completion'],
 });
 
+const EDITOR_WORKSPACE_CALLS = dictionary<string>({
+  selection: 'read_selection',
+  select: 'select_nodes',
+  scenes: 'list_open_scenes',
+  open_scene: 'open_scene',
+  close_scene: 'close_scene',
+  script: 'read_open_script',
+  open_script: 'open_script',
+});
+
 export async function dispatch(
   server: GodotServer,
   tool: string,
@@ -384,6 +394,25 @@ async function dispatchResourceTool(
   }
 }
 
+async function dispatchEditorLaunch(
+  server: GodotServer,
+  tool: string,
+  op: string,
+  args: OperationParams,
+): Promise<ToolResponse> {
+  const inEditor = EDITOR_WORKSPACE_CALLS[op];
+  if (inEditor !== undefined) {
+    return await editorCallers(server, tool, op, args).bridge(inEditor);
+  }
+  if (op === 'close') {
+    return await handleCloseEditor(server);
+  }
+  if (op === 'rebind') {
+    return await handleRebindEditorServers(server);
+  }
+  return op === 'restart' ? await handleRestartEditor(server, args) : await handleLaunchEditor(server, args);
+}
+
 async function dispatchEditorTool(
   server: GodotServer,
   tool: string,
@@ -392,15 +421,7 @@ async function dispatchEditorTool(
 ): Promise<ToolResponse> {
   switch (tool) {
     case 'editor_launch':
-      if (op === 'close') {
-        return await handleCloseEditor(server);
-      }
-      if (op === 'rebind') {
-        return await handleRebindEditorServers(server);
-      }
-      return op === 'restart'
-        ? await handleRestartEditor(server, args)
-        : await handleLaunchEditor(server, args);
+      return await dispatchEditorLaunch(server, tool, op, args);
     case 'editor_run':
       if (op === 'stop') {
         return await handleStopProject(server, args);

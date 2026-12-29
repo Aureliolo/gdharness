@@ -178,6 +178,10 @@ otherwise. The headless engine runs the scene's scripts, so the answer puts back
 changed. It refuses a file where it cannot, such as a scene whose script does not compile. For
 those, open the editor (\`editor_launch\` with \`hidden: true\`) and ask again.
 
+"What I have selected" and "show me that line" are the open editor's. \`editor_launch selection\`,
+\`select\`, \`scenes\`, \`open_scene\` and \`close_scene\` work its selection and scene tabs, and
+\`script\` and \`open_script\` say where the cursor stands and put it on a line. None raises the window.
+
 A hidden editor is headless and draws nothing, so \`editor_capture\` refuses it. On Windows
 \`editor_launch\` with \`hidden: true\` and \`draws: true\` opens one with a renderer on its own desktop.
 

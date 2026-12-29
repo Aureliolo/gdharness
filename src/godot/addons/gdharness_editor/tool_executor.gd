@@ -24,6 +24,7 @@ const GdhSettingsTools = preload("tools/settings_tools.gd")
 const GdhFilesystemTools = preload("tools/filesystem_tools.gd")
 const GdhProfileTools = preload("tools/profile_tools.gd")
 const GdhViewTools = preload("tools/view_tools.gd")
+const GdhWorkspaceTools = preload("tools/workspace_tools.gd")
 
 var _editor_plugin: EditorPlugin = null
 var _scene_create_save: GdhSceneCreateSave = null
@@ -46,6 +47,7 @@ var _settings_tools: GdhSettingsTools = null
 var _filesystem_tools: GdhFilesystemTools = null
 var _profile_tools: GdhProfileTools = null
 var _view_tools: GdhViewTools = null
+var _workspace_tools: GdhWorkspaceTools = null
 var _tool_map: Dictionary = {}
 var _initialized: bool = false
 
@@ -151,6 +153,10 @@ func _init_tools() -> void:
 	_view_tools.name = "ViewTools"
 	add_child(_view_tools)
 
+	_workspace_tools = GdhWorkspaceTools.new()
+	_workspace_tools.name = "WorkspaceTools"
+	add_child(_workspace_tools)
+
 	_tool_map = {
 		"create_scene": [_scene_create_save, "create_scene"],
 		"list_scene_nodes": [_scene_reads, "list_scene_nodes"],
@@ -196,6 +202,13 @@ func _init_tools() -> void:
 		"profile_read": [_profile_tools, "profile_read"],
 		"error_breaks": [_profile_tools, "error_breaks"],
 		"capture_editor_view": [_view_tools, "capture_editor_view"],
+		"read_selection": [_workspace_tools, "read_selection"],
+		"select_nodes": [_workspace_tools, "select_nodes"],
+		"list_open_scenes": [_workspace_tools, "list_open_scenes"],
+		"open_scene": [_workspace_tools, "open_scene"],
+		"close_scene": [_workspace_tools, "close_scene"],
+		"read_open_script": [_workspace_tools, "read_open_script"],
+		"open_script": [_workspace_tools, "open_script"],
 		"read_animations": [_animation_tools, "read_animations"],
 		"read_animation_states": [_animation_tools, "read_animation_states"],
 		"create_animation": [_animation_tools, "create_animation"],
