@@ -25,6 +25,10 @@ The agent's side is MCP over stdio. The client's first message decides the revis
 `initialize`, as Cursor and Codex do, is served the 2025 revision it asks for. The tools, resources
 and prompts are the same in both.
 
+`editor_classes page` reads the official manual from `docs.godotengine.org` over https, and only
+when asked. What it read is kept for a week in gdharness's cache folder, and longer while the site
+cannot be reached.
+
 ### What the server offers beside the tools
 
 - The `godot://` resources, with their paths completed from the project.
@@ -233,6 +237,7 @@ printed last. An editor somebody opened by hand has no log and is refused saying
 | `runtime_*`                                                                                                          | Runtime                                                                                                                                | A game with the runtime autoload                |
 | `project_*`, `editor_classes`, `script_info structure`, `script_edit` otherwise, `resource_edit move`                | Headless operations                                                                                                                    | Nothing                                         |
 | `editor_run`                                                                                                         | A game the server starts, or the editor bridge when a connected editor plays it (`silent: false`, or a `--headless` project)           | Nothing, though the editor changes what it does |
+| `editor_classes page`                                                                                                | `docs.godotengine.org` or the kept copy, and no engine                                                                                 | A network the first time                        |
 | `editor_status`                                                                                                      | All of them, to report what answers                                                                                                    | Nothing                                         |
 
 ## Finding a running game

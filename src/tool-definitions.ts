@@ -173,6 +173,6 @@ function annotationsOf(spec: ToolSpec): ToolAnnotations {
   return {
     readOnlyHint: readOnly,
     ...(readOnly ? {} : { destructiveHint: effects.includes('destructive') }),
-    openWorldHint: false,
+    openWorldHint: spec.openWorld ?? false,
   };
 }

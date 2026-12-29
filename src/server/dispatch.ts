@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { ToolResponse } from '../answer-json.js';
 import { declaredClassLines } from '../class-declarations.js';
 import { dictionary } from '../dictionary.js';
@@ -8,6 +10,7 @@ import {
   ENGINE_PASSES,
   HEADLESS_OPERATIONS,
 } from '../headless-operations.js';
+import { askManual, manualVersion } from '../manual.js';
 import { keptInside } from '../paths.js';
 import type { GodotServer } from '../server.js';
 import {
@@ -243,6 +246,22 @@ function editorCallers(
   return { bridge, editorOrEngine, editorCall };
 }
 
+async function handleManualPage(server: GodotServer, args: OperationParams): Promise<ToolResponse> {
+  const project = checkedProject(server, args);
+  if (!project.ok) {
+    return project.response;
+  }
+  const settings = readFileSync(join(project.value.path, 'project.godot'), 'utf8');
+  const asked = await askManual(manualVersion(settings, server.locator.ownVersion()), {
+    words: readNonEmptyString(args, 'words'),
+    page: readNonEmptyString(args, 'page'),
+    part: readNumber(args, 'part') ?? 1,
+  });
+  return asked.ok
+    ? server.jsonTextResponse(asked.payload)
+    : server.createErrorResponse(asked.message, asked.solutions);
+}
+
 async function dispatchTool(
   server: GodotServer,
   tool: string,
@@ -251,6 +270,8 @@ async function dispatchTool(
 ): Promise<ToolResponse> {
   const { editorOrEngine } = editorCallers(server, tool, op, args);
   switch (tool) {
+    case 'editor_classes':
+      return await handleManualPage(server, args);
     case 'project_info':
       return await handleProjectInfo(server, args);
     case 'project_search':

@@ -9,7 +9,7 @@ import { get, text } from '../support/json.js';
 import { isRecord } from '../support/json-rpc.js';
 import { ServerProcess } from '../support/server.js';
 
-const MOST_LIST_CHARACTERS = 73_900;
+const MOST_LIST_CHARACTERS = 78_000;
 
 const MOST_TOOL_CHARACTERS = 6_500;
 
@@ -63,7 +63,11 @@ export async function testEveryToolTellsAClientWhatItCanChange(): Promise<void> 
         typeof title === 'string' && title.length > 0 && title !== name,
         `${name} has a title of its own`,
       );
-      assert.equal(annotations['openWorldHint'], false, `${name} works on the project and this machine only`);
+      assert.equal(
+        annotations['openWorldHint'],
+        name === 'editor_classes',
+        `${name}: only editor_classes page reaches past this machine`,
+      );
     }
 
     assert.equal(classOf('editor_status'), 'read', 'a status read changes nothing');

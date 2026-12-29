@@ -23,6 +23,7 @@ interface ToolSpecBase {
   readonly parameters: Readonly<Record<string, Parameter>>;
   readonly requires: readonly string[];
   readonly defaultOperation?: string;
+  readonly openWorld?: true;
 }
 
 export type ToolSpec = ToolSpecBase &

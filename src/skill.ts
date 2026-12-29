@@ -118,6 +118,7 @@ what it works on, such as \`scene_node\`.
 | See a tween or an animation partway | \`runtime_wait watch\` with \`nodePath\` and \`property\` ("position:x"), then the call or click that starts it, then \`runtime_wait recorded\` with the watch: every change, each with its frame and game time. Send the watch before the click. One sent after it can miss a short animation |
 | What every label on a screen says | \`runtime_inspect tree\` with \`properties\` naming \`text\`, which reads it off every node that has one. \`includeProperties\` returns every stored property of every node, tens of thousands of characters for one row |
 | Whether this engine has a method or property, and what it takes | \`editor_classes info\` with \`member\`, which answers that one member and which class declares it rather than the whole class |
+| How to use a feature, as the manual explains it | \`editor_classes page\` with \`words\`, then with \`page\` |
 | Wait for a run to finish | \`editor_run wait\`, never a sleep or a shell loop on the pid: it answers as \`editor_output\` does, once the run is over |
 | Find which GDScript makes a run slow | \`editor_run start\` with \`profile\` set, then \`editor_run profile\`: the engine's own script profiler, per function with calls and self and total milliseconds, by self time, never \`Time.get_ticks_usec()\` laps edited into the game. A scene that does its work in \`_ready\` and quits is covered whole when the runtime autoload is registered, and a game the editor is already playing is profiled from the moment it is asked. For one action, a press or a commit, set \`mark\` on a profile before it and pass \`since: "mark"\` after it, which answers only what the action added. \`callersOf\` names where the project's scripts call one function, each place with its function's numbers, since the engine records no callers |
 | End a bench and the workers it opened | \`editor_run stop\` with \`andChildren\`, never a process listing by scene name: it ends every process under the run's, to any depth, that is a game of the project, announced as one or the project's engine run with \`--path\` on it, names them under \`endedChildren\` with what identified each, and leaves and names any other |
@@ -207,7 +208,7 @@ the file, and \`script_diagnostics\` runs \`dotnet build\`, so it needs the .NET
 \`project_info\`, \`project_dependencies\`, \`project_settings\`, \`project_import\`,
 \`project_export\`, \`project_test\`, \`script_edit\`, \`script_info structure\` and
 \`editor_classes\` need nothing open: they run a short headless engine and are gone before the
-answer is printed. The exception is \`script_edit rename\` of a method, variable, signal or other
+answer is printed, except \`editor_classes page\`, which reads the manual and starts none. The exception is \`script_edit rename\` of a method, variable, signal or other
 member, which asks the editor's language server which uses are that class's. A setting absent
 from \`project.godot\` comes back from \`project_settings get\` with the engine's default.
 

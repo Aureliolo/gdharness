@@ -494,9 +494,10 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
   {
     name: 'editor_classes',
     title: 'Engine classes',
+    openWorld: true,
     description: `Looks up engine and project classes. Check an API before coding against it. info reads engine classes only, script_info structure reads project ones. ${CLASSES_REBUILT}`,
     answer:
-      "The project's classes are read from the scripts on disk, so one written a moment ago is there before any scan. query and inheritance answer them under project_classes, project_children and project_descendants, each with its path, what it extends and whether it is abstract. filtered_count, direct_children_count and all_descendants_count count the engine classes in the lists beside them. instantiableOnly leaves out an engine class that cannot be instantiated and a project class that is @abstract or built on one that cannot be, and keeps a class extending an @abstract one. info gives each property of a class that can be made its default, the value a new one holds. includeInherited gives one entry per ancestor, nearest first, with the names of what it declares, and member reads any inherited member in full, looked for on the class and every ancestor. The whole of Control is about a hundred thousand characters.",
+      "The project's classes are read from the scripts on disk, so one written a moment ago is there before any scan. query and inheritance answer them under project_classes, project_children and project_descendants, each with its path, what it extends and whether it is abstract. filtered_count, direct_children_count and all_descendants_count count the engine classes in the lists beside them. instantiableOnly leaves out an engine class that cannot be instantiated and a project class that is @abstract or built on one that cannot be, and keeps a class extending an @abstract one. info gives each property of a class that can be made its default, the value a new one holds. includeInherited gives one entry per ancestor, nearest first, with the names of what it declares, and member reads any inherited member in full, looked for on the class and every ancestor. The whole of Control is about a hundred thousand characters. page answers the manual of the project's Godot version as plain text, from docs.godotengine.org, and keeps what it read. With words it lists pages whose title, path or headings have them all. A long page comes in parts, and headings says which part holds each.",
     parameters: {
       projectPath: PROJECT_PATH,
       filter: { type: 'string', ops: ['query'], description: 'Substring of the class name.' },
@@ -539,6 +540,22 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
         ops: ['info'],
         description: 'With signature and declaring class. Cheaper than the whole class.',
       },
+      words: {
+        type: 'string',
+        ops: ['page'],
+        description: 'Find a page by these.',
+      },
+      page: {
+        type: 'string',
+        ops: ['page'],
+        description: 'Read one, such as tutorials/2d/2d_movement.',
+      },
+      part: {
+        type: 'integer',
+        ops: ['page'],
+        minimum: 1,
+        description: 'Of a long one. Default 1.',
+      },
     },
     requires: ['projectPath'],
     operations: {
@@ -556,6 +573,11 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
         effect: 'read',
         summary: 'ancestors and descendants',
         requires: ['className'],
+      },
+      page: {
+        effect: 'read',
+        summary: 'the official manual',
+        requires: [],
       },
     },
     defaultOperation: 'query',
