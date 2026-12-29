@@ -61,6 +61,7 @@ import { DEBUG_MODE, SERVER_VERSION } from './server-version.js';
 import { shippedOperationsScript } from './setup.js';
 import { asParams, type OperationParams } from './tool-args.js';
 import { buildToolDefinitions, type MCPToolDefinition, TOOL_SPECS, toolSpec } from './tool-definitions.js';
+import { listingNote, takenCall, toolListing } from './tool-listing.js';
 import { UpdateCheck } from './update-check.js';
 
 const PARENT_ASKED_AFTER_MS = 5_000;
@@ -93,7 +94,8 @@ export class GodotServer {
   readonly locator = new GodotLocator();
   readonly operationsScript = shippedOperationsScript();
   readonly godotBridge: GodotBridge;
-  private readonly tools: MCPToolDefinition[] = buildToolDefinitions();
+  private readonly listing = toolListing();
+  private readonly tools: MCPToolDefinition[] = buildToolDefinitions(this.listing.specs);
   readonly runs: GodotProcess[] = [];
   readonly updates = new UpdateCheck(SERVER_VERSION);
   lspClient: GodotLSPClient | null = null;
@@ -403,7 +405,7 @@ export class GodotServer {
     const mcp = new McpServer(
       { name: 'gdharness', version: SERVER_VERSION },
       {
-        instructions: serverInstructions(),
+        instructions: serverInstructions(listingNote(this.listing)),
         // What a 2026 client may cache, keyed by server name and version: five minutes covers a
         // same-version build adding a tool.
         cacheHints: {
@@ -444,15 +446,24 @@ export class GodotServer {
     protocol.setRequestHandler('tools/call', async (request, ctx) => {
       this.logDebug(`Handling tool request: ${request.params.name}`);
       this.noteTheClient(clientOf(ctx.mcpReq.envelope));
-      const spec = toolSpec(request.params.name);
+      const taken = takenCall(
+        this,
+        this.listing,
+        request.params.name,
+        ownArguments(request.params.arguments),
+      );
+      if ('response' in taken) {
+        return taken.response;
+      }
+      const spec = toolSpec(taken.name);
       if (!spec) {
         throw new ProtocolError(
           ProtocolErrorCode.MethodNotFound,
-          `Unknown tool: ${request.params.name}. Tools: ${TOOL_SPECS.map((tool) => tool.name).join(', ')}`,
+          `Unknown tool: ${taken.name}. Tools: ${TOOL_SPECS.map((tool) => tool.name).join(', ')}`,
         );
       }
 
-      const args = ownArguments(request.params.arguments);
+      const args = ownArguments(taken.args);
       const checked = validateArguments(this, spec, args);
       if (!checked.ok) {
         return checked.response;

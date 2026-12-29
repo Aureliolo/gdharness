@@ -1,7 +1,8 @@
 import { projectPathSentence, THE_GAME_PICKED_IN_SHORT } from './tool-definitions.js';
 
-export function serverInstructions(): string {
+export function serverInstructions(listing = ''): string {
   return [
+    ...(listing === '' ? [] : [listing]),
     `${projectPathSentence()}.`,
     'A path inside the project is written either way, "scenes/main.tscn" or "res://scenes/main.tscn".',
     "Call editor_status first. It says whether an editor is connected and runs this server's addon.",

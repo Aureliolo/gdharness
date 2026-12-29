@@ -24,6 +24,7 @@ import { testOptionsOf } from './suite-options.js';
 import { wholeTreeSaid } from './suite-passes.js';
 import { writeRefusedResult } from './suite-report.js';
 import { runTestCommand } from './suite-run.js';
+import { TOOLS_FLAG } from './tool-listing.js';
 import { getLocalVersion } from './version.js';
 import { prepareWholeExits } from './whole-exit.js';
 
@@ -167,16 +168,16 @@ async function main(): Promise<void> {
       console.error(`gdharness: ${line}`);
     });
   }
+  if (command === undefined || command === TOOLS_FLAG || command.startsWith(`${TOOLS_FLAG}=`)) {
+    const { runGodotServer } = await import('./server.js');
+    await runGodotServer();
+    return;
+  }
   if (await ranOwnOptionsCommand()) {
     return;
   }
   checkFlags();
   switch (command) {
-    case undefined: {
-      const { runGodotServer } = await import('./server.js');
-      await runGodotServer();
-      return;
-    }
     case 'setup':
       await setup();
       return;

@@ -9,7 +9,11 @@ export function printHelp(): void {
 gdharness v${getLocalVersion()}, a harness for driving a Godot 4 project from an agent
 
 Usage:
-  gdharness                          Start the MCP server (default)
+  gdharness [--tools LIST]           Start the MCP server (default). It lists every tool unless
+                                     --tools, else GDHARNESS_TOOLS, names families from project,
+                                     scene, script-and-resource, editor, runtime and debug, with
+                                     commas between, or says lean: the list is then tool_help and
+                                     tool_call, which find and run all the others.
   gdharness setup [project] [--no-runtime] [--no-connect] [--no-skill] [--yes] [--<harness>]
                                      Install the addons into the project, enable the editor
                                      ones, register the runtime autoload unless --no-runtime,

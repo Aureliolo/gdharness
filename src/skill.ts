@@ -43,6 +43,8 @@ that is running, and the project on disk. ${TOOL_SPECS.length} tools, each named
 what it works on, such as \`scene_node\`.
 
 \`references/tools.md\` is every tool, op and argument, and what each answer's fields mean.
+\`GDHARNESS_TOOLS\` in the server's environment narrows the tool list: family names, or \`lean\` for
+\`tool_help\` and \`tool_call\`, which run every tool by name.
 
 ## Start here
 

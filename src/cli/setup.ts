@@ -69,6 +69,9 @@ export async function setup(): Promise<void> {
   const { commitLoader } = doctorReport(projectPath, { settingUp: true });
   if (!args.includes('--json')) {
     nextSteps(projectPath, withRuntime, connected, wasConnected, commitLoader);
+    console.log(
+      '\nTo list fewer tools, set GDHARNESS_TOOLS in the server entry: lean, or families such as scene,editor.',
+    );
     if (!connected) {
       console.log(`\n${unconnectedNote(projectPath, getLocalVersion())}`);
     }

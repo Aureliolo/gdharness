@@ -130,6 +130,21 @@ No tool call takes its project from the environment. A call that needs one names
 `projectPath`. A `godot://` resource read has no arguments, so it reads `GDHARNESS_PROJECT`, then the
 connected editor's project, then the last `projectPath` a call named.
 
+### Listing fewer tools
+
+The server lists all 32 tools. A client that caps the number of tools, or a model with a small
+context, can be given fewer through `GDHARNESS_TOOLS` in the server's `env`:
+
+- `lean` lists two tools. `tool_help` lists and describes every tool, and `tool_call` runs one by
+  name. The whole list is then about 400 tokens instead of about 18,000. A harness that approves
+  calls by tool name sees only `tool_call`.
+- Family names with commas between, such as `scene,editor`, list those families. The families are
+  `project`, `scene`, `script-and-resource`, `editor`, `runtime` and `debug`.
+
+A call to a tool that is not listed is refused with the setting that lists it. A server started by
+hand also takes `gdharness --tools lean`. In a config, use the variable, because `upgrade` rewrites
+`args`.
+
 An existing config keeps everything already in it, including other servers. One that does not
 parse is refused rather than replaced.
 
