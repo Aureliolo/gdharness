@@ -47,8 +47,10 @@ import { handleRunProject } from './game-start.js';
 import { headlessOutcomeAnswer, REFRESH_CLASS_CACHE, runHeadless } from './headless-ops.js';
 import { askScriptInfo } from './language-servers.js';
 import { alsoSayWhatTheEditorCannotSee, handleMoveFile } from './move-file.js';
+import { createProject } from './new-project.js';
 import { handleRunProfile } from './profile.js';
 import { checkedProject, containProjectFiles } from './project-checks.js';
+import { handleCopyFile, handleDeleteFile, handleReplace, handleWriteText } from './project-files.js';
 import { handleProjectInfo, handleSearchProject } from './project-info.js';
 import { handleStopProject } from './project-stop.js';
 import { handleRefreshUids, handleReimport, handleSetImportOptions } from './reimport.js';
@@ -294,6 +296,8 @@ async function dispatchTool(
       return await handleProjectInfo(server, args);
     case 'project_search':
       return handleSearchProject(server, args);
+    case 'project_settings':
+      return await createProject(server, args);
     case 'project_dependencies':
       return await runHeadless(
         server,
@@ -422,6 +426,14 @@ async function dispatchResourceTool(
       switch (op) {
         case 'move':
           return await handleMoveFile(server, args);
+        case 'copy':
+          return await handleCopyFile(server, args);
+        case 'delete':
+          return await handleDeleteFile(server, args);
+        case 'replace':
+          return await handleReplace(server, args);
+        case 'write_text':
+          return await handleWriteText(server, args);
         case 'read': {
           const { file, inner } = keptInside(readString(args, 'resourcePath') ?? '');
           const kept: OperationParams = inner === undefined ? {} : { resourcePath: file, subResource: inner };

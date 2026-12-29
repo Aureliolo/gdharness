@@ -182,7 +182,7 @@ this server started, not one the editor plays.
 
 \`scene_tree\` reads what a scene holds, rather than what the \`.tscn\` text implies, and
 \`resource_edit read\` reads a resource. Writes go through \`scene_create\`, \`scene_node\`,
-\`scene_signal\`, \`scene_animation\` and every \`resource_edit\` op but \`move\`. All of them use
+\`scene_signal\`, \`scene_animation\` and every \`resource_edit\` op that changes a resource. All of them use
 the editor when one serves the project, so the files keep their formatting, and a headless engine
 otherwise. The headless engine runs the scene's scripts, so the answer puts back what they
 changed. It refuses a file where it cannot, such as a scene whose script does not compile. For
@@ -234,6 +234,13 @@ every occurrence it did not change:
 A common name's lines go to the file \`leftAloneDetail\` names. Pass \`preview\` first on a large
 rename. If the answer has \`ok: false\` beside \`written: true\`, the files were changed and a
 script did not compile afterwards.
+
+Use \`resource_edit delete\` rather than removing a file: it names every file that still refers to it
+and deletes nothing unless \`force\`. \`resource_edit copy\` gives a copy uids of its own.
+\`resource_edit replace\` previews a text replacement across the project and makes it with
+\`write: true\`. \`project_search\` without \`query\` lists the files under \`path\`,
+\`project_info\` with \`findProjects\` lists the projects in a folder, and
+\`project_settings create_project\` starts a new one.
 
 To move or rename a scene, a resource, an image or a directory, use \`resource_edit move\` rather
 than moving the file: it takes the \`.import\` and \`.uid\` along, rewrites every path naming what

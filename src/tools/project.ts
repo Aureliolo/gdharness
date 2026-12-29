@@ -73,6 +73,10 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
         description:
           'Extra sections. health and validation compile every script and report broken scripts, files and connections, unknown input actions and export problems.',
       },
+      findProjects: {
+        type: 'boolean',
+        description: 'List the projects under projectPath instead.',
+      },
       addonClasses: {
         type: 'array',
         items: { type: 'string' },
@@ -100,6 +104,7 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
       "unset answers removed, old_value and default_value, the value that holds now. default_value is null for a setting the engine does not declare. unset of an override, such as name.feature, also answers override_of and holds, the base setting's value that builds with the feature now read. On a setting the file does not set, unset answers removed false. Its note names the nearest settings when the engine does not declare it either.",
       'add_input_action on an existing action replaces its events, and its deadzone when one is given, and answers was_new false with old_events and old_deadzone. add_autoload on a name already registered replaces its entry and answers action updated with old_path.',
       'rename_audio_bus answers resent, the buses sending to the old name. rewritten lists the scene and resource lines giving a node the old bus. namedInScripts lists the scripts naming it in a string, which are left as they are. add_audio_bus lists every bus after the new one moves.',
+      'add_autoload with index answers autoloads, the names in their new load order. create_project writes project.godot and a .gitignore, and refuses a folder that already holds a project.',
       "Every write changes only the lines of the settings it names, apart from the header comment and config_version. An enabled plugin's code loads on the editor's next start. editorNote, on any write, is an editor that could not take the write, or one on another release's addon that was not asked. That editor still holds the old values until editor_launch restart.",
     ].join('\n\n'),
     parameters: {
@@ -135,8 +140,9 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
       },
       name: {
         type: 'string',
-        ops: ['add_autoload', 'remove_autoload'],
-        description: 'add_autoload replaces one of the same name.',
+        ops: ['add_autoload', 'remove_autoload', 'create_project'],
+        description:
+          "add_autoload replaces one of the same name. create_project: the game's name, default the folder's.",
       },
       path: {
         type: 'string',
@@ -148,6 +154,12 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
         ops: ['add_autoload', 'set_audio_bus_effect'],
         description:
           'set_audio_bus_effect: whether the effect is on, a kept one too. Default true. add_autoload refuses false.',
+      },
+      index: {
+        type: 'integer',
+        minimum: 0,
+        ops: ['add_autoload'],
+        description: 'Load order, from 0.',
       },
       global: {
         type: 'boolean',
@@ -227,6 +239,11 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
     requires: ['projectPath'],
     operations: {
       get: { effect: 'read', summary: 'one setting, or all under prefix', requires: [] },
+      create_project: {
+        effect: 'additive',
+        summary: 'a new project in the folder projectPath names',
+        requires: [],
+      },
       set: { effect: 'destructive', summary: '', requires: ['setting', 'value'] },
       unset: {
         effect: 'destructive',
@@ -289,15 +306,15 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
     title: 'Search the project',
     effect: 'read',
     description:
-      "Searches project files, one entry per matching line. Skips dot names, gdharness's addons and folders with a .gdignore or their own project.godot.",
+      "Searches project files, one entry per matching line, or lists them when query is left out. Skips dot names, gdharness's addons and folders with a .gdignore or their own project.godot.",
     answer:
-      'total_matches counts the matching lines, however often each holds the query. Past maxResults truncated is true, and the summary still counts the whole search. A line cut to the 400 characters around its first match carries shownFrom, the column they start at. Its lineLength is the length of the whole line. not_searched names each skipped folder or link the search passed. Among them are a link out of the project and one to a folder the search is inside. A path naming a skipped folder is searched as asked, and note says the whole-project search steps over it. When no file searched has one of fileTypes, note names the extensions there are.',
+      'A listing answers files, their total, and truncated. It leaves out .uid and .import unless fileTypes names them. total_matches counts the matching lines, however often each holds the query. Past maxResults truncated is true, and the summary still counts the whole search. A line cut to the 400 characters around its first match carries shownFrom, the column they start at. Its lineLength is the length of the whole line. not_searched names each skipped folder or link the search passed. Among them are a link out of the project and one to a folder the search is inside. A path naming a skipped folder is searched as asked, and note says the whole-project search steps over it. When no file searched has one of fileTypes, note names the extensions there are.',
     parameters: {
       projectPath: PROJECT_PATH,
-      query: { type: 'string', description: 'Text or pattern.' },
+      query: { type: 'string', description: 'Left out: list the files under path.' },
       path: {
         type: 'string',
-        description: 'Folder or file, such as "res://src". Default the whole project.',
+        description: 'Folder or file, such as "res://src". Default the whole project. A listing needs it.',
       },
       fileTypes: {
         type: 'array',
@@ -309,10 +326,10 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
       maxResults: {
         type: 'integer',
         minimum: 1,
-        description: 'Default 100.',
+        description: 'Default 100 matches, or 500 files listed.',
       },
     },
-    requires: ['projectPath', 'query'],
+    requires: ['projectPath'],
   },
   {
     name: 'project_dependencies',

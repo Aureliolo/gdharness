@@ -150,7 +150,25 @@ func adopt_project_settings(args: Dictionary) -> Dictionary:
 		else:
 			ProjectSettings.set_setting(setting, null)
 		adopted.append(setting)
+	if adopted.any(func(setting: String) -> bool: return setting.begins_with("autoload/")):
+		_order_autoloads(file)
 	return { "ok": true, "adopted": adopted }
+
+
+# The editor saves autoloads in its own order, so it takes the file's.
+func _order_autoloads(file: ConfigFile) -> void:
+	if not file.has_section("autoload"):
+		return
+	var names: PackedStringArray = []
+	var orders: Array[int] = []
+	for key: String in file.get_section_keys("autoload"):
+		var setting: String = "autoload/" + key
+		if ProjectSettings.has_setting(setting):
+			var _named: bool = names.append(setting)
+			orders.append(ProjectSettings.get_order(setting))
+	orders.sort()
+	for at: int in range(names.size()):
+		ProjectSettings.set_order(names[at], orders[at])
 
 
 func adopt_audio_bus_layout(_args: Dictionary) -> Dictionary:

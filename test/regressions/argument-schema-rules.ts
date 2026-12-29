@@ -172,7 +172,7 @@ export function testEveryRuleOfAnArgumentsSchemaIsChecked(): void {
   assert.ok(broken > 400, `${broken} rules were broken, of the hundreds the schemas hold`);
 }
 
-const READ_IN_WORDS = 24;
+const READ_IN_WORDS = 25;
 
 export function testAnArgumentScopedInWordsIsScopedInItsSchema(): void {
   let read = 0;

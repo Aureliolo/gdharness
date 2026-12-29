@@ -7,7 +7,7 @@ import { dictionary } from '../dictionary.js';
 import { errorMessage } from '../errors.js';
 import { engineExtras, type HeadlessOutcome } from '../headless.js';
 import { resolveWithinProject } from '../paths.js';
-import { projectFiles, projectStructure, searchProject } from '../project-scan.js';
+import { listProject, projectFiles, projectStructure, searchProject } from '../project-scan.js';
 import { parseProjectGodot } from '../resources.js';
 import type { GodotServer } from '../server.js';
 import { uncachedForTheEngineNote } from '../stale-class-notes.js';
@@ -24,6 +24,7 @@ import {
 import type { ProjectInfoSection } from '../tools/project.js';
 import { compileScripts } from './engine-diagnostics.js';
 import { headlessOperation } from './headless-ops.js';
+import { findProjects } from './new-project.js';
 import { nonEmpty } from './notes.js';
 import { checkedProject, chosenEngine, type EngineChoice } from './project-checks.js';
 import { isDirectory } from './refusals.js';
@@ -96,6 +97,14 @@ function sectionParamsOf(
 
 export async function handleProjectInfo(server: GodotServer, args: OperationParams): Promise<ToolResponse> {
   const include = readStringArray(args, 'include') ?? [];
+  if (readBoolean(args, 'findProjects') === true) {
+    const unread = ['include', 'addonClasses', 'preset', 'detail'].filter((name) => args[name] !== undefined);
+    return unread.length > 0
+      ? server.createErrorResponse(
+          `findProjects reads none of ${unread.join(', ')}: leave them out, or ask project_info about one of the projects it finds.`,
+        )
+      : findProjects(server, args);
+  }
   const forValidation = ['preset', 'detail'].filter((name) => args[name] !== undefined);
   if (forValidation.length > 0 && !include.includes('validation')) {
     return server.createErrorResponse(
@@ -223,6 +232,12 @@ export function handleSearchProject(server: GodotServer, args: OperationParams):
     );
   }
   const given = readNonEmptyString(args, 'path');
+  const listing = (readString(args, 'query') ?? '') === '' && args['query'] === undefined;
+  if (listing && given === undefined) {
+    return server.createErrorResponse(
+      'With no query, project_search lists the files of the folder path names: give path, such as "res://" for the whole project, or a query to search for.',
+    );
+  }
   const place = given === undefined ? null : resolveWithinProject(project.value.path, given, { root: true });
   if (place !== null && !place.ok) {
     return server.createErrorResponse(place.reason);
@@ -240,6 +255,14 @@ function runProjectSearch(
   place: { readonly absolutePath: string } | null,
 ): ToolResponse {
   try {
+    if (args['query'] === undefined && place !== null) {
+      return server.jsonTextResponse(
+        listProject(projectPath, place.absolutePath, {
+          ...fileTypes(args),
+          maxResults: readPositiveNumber(args, 'maxResults') ?? 500,
+        }),
+      );
+    }
     return server.jsonTextResponse(
       searchProject(projectPath, {
         query: readString(args, 'query') ?? '',

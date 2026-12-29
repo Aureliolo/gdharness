@@ -7,7 +7,13 @@ import { errorMessage } from '../errors.js';
 import { projectFiles } from '../project-scan.js';
 import { reloadableInTheEditor, SCENE_OR_RESOURCE_EXTENSIONS } from '../scene-text.js';
 import type { GodotServer } from '../server.js';
-import { asParams, type OperationParams, readArray, readString } from '../tool-args.js';
+import {
+  asParams,
+  type OperationParams,
+  readArray,
+  readNonNegativeNumber,
+  readString,
+} from '../tool-args.js';
 import { editorHasOpen, settingKeysOf } from './editor-connection.js';
 import { runHeadless } from './headless-ops.js';
 import { checkedProject } from './project-checks.js';
@@ -62,6 +68,34 @@ function busRename(projectPath: string, from: string, to: string): BusRename {
     writes,
     report: { rewritten, ...(namedInScripts.length > 0 ? { namedInScripts } : {}) },
     changed: rewritten.map((one) => one.file),
+  };
+}
+
+// One autoload is one line of its section, so moving the line moves it in the load order.
+function orderAutoload(projectPath: string, name: string, index: number): Record<string, unknown> {
+  const file = join(projectPath, 'project.godot');
+  const lines = readFileSync(file, 'utf8').split('\n');
+  const header = lines.findIndex((line) => line.trim() === '[autoload]');
+  const rest = header === -1 ? [] : lines.slice(header + 1);
+  const end = rest.findIndex((line) => line.startsWith('['));
+  const entries = rest
+    .slice(0, end === -1 ? rest.length : end)
+    .flatMap((line, at) => (/^[^;\s][^=]*=/.test(line) ? [header + 1 + at] : []));
+  const before = entries.map((at) => lines[at] ?? '');
+  const held = before.find((line) => line.startsWith(`${name}=`));
+  if (held === undefined) {
+    return {};
+  }
+  const after = before.filter((line) => line !== held);
+  after.splice(index, 0, held);
+  for (const [position, at] of entries.entries()) {
+    lines[at] = after[position] ?? '';
+  }
+  writeFileSync(file, lines.join('\n'));
+  const moved = after.some((line, at) => line !== before[at]);
+  return {
+    autoloads: after.map((line) => line.slice(0, line.indexOf('='))),
+    ...(moved ? { saved: true } : {}),
   };
 }
 
@@ -154,13 +188,21 @@ export async function handleProjectSettingsWrite(
   }
   const served = editorHasOpen(server, projectPath);
   const before = served ? settingKeysOf(projectPath) : null;
-  const written = await runHeadless(server, operation, args);
-  if (written.isError === true) {
-    return written;
+  const headless = await runHeadless(server, operation, args);
+  if (headless.isError === true) {
+    return headless;
   }
   for (const write of renamed?.writes ?? []) {
     writeFileSync(write.absolute, write.text);
   }
+  const index = op === 'add_autoload' ? readNonNegativeNumber(args, 'index') : undefined;
+  const written =
+    index === undefined
+      ? headless
+      : server.jsonTextResponse({
+          ...asParams(JSON.parse(headless.content[0]?.text ?? '{}')),
+          ...orderAutoload(projectPath, readString(args, 'name') ?? '', index),
+        });
   if (!served) {
     return renamed === null
       ? written

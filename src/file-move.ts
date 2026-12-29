@@ -52,7 +52,7 @@ export type MoveOutcome =
     }
   | { readonly ok: false; readonly reason: string; readonly advice?: string[] };
 
-function filesUnder(directory: string): string[] {
+export function filesUnder(directory: string): string[] {
   return entriesOf(directory).flatMap((entry) => {
     const path = join(directory, entry.name);
     if (entry.isSymbolicLink()) {
@@ -161,7 +161,7 @@ function checkedMove(projectPath: string, absoluteFrom: string, absoluteTo: stri
   return reason === null ? { from, to, isDirectory } : { reason };
 }
 
-function keptInPlaceReason(projectPath: string, from: string): string | null {
+export function keptInPlaceReason(projectPath: string, from: string): string | null {
   if (from === 'res://project.godot') {
     return `${from} belongs to the engine where it is: it marks the project's root, so the project is wherever it sits.`;
   }
@@ -245,7 +245,7 @@ function collisionReason(projectPath: string, moves: ReadonlyMap<string, string>
   return null;
 }
 
-function binaryMentions(projectPath: string, moves: ReadonlyMap<string, string>): Mention[] {
+export function binaryMentions(projectPath: string, moves: ReadonlyMap<string, string>): Mention[] {
   const binaries: Mention[] = [];
   for (const path of binaryResources(projectPath)) {
     const bytes = bytesOf(join(projectPath, path.slice('res://'.length)));

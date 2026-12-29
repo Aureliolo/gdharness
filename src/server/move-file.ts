@@ -113,10 +113,10 @@ export function noteOfASettling(
   return settled.ok ? said : [writtenNote, ...(said === undefined ? [] : [said])].join(' ');
 }
 
-async function settleMoveInEditor(
+export async function settleMoveInEditor(
   server: GodotServer,
   projectPath: string,
-  outcome: Extract<MoveOutcome, { ok: true }>,
+  outcome: Pick<Extract<MoveOutcome, { ok: true }>, 'moved' | 'scenesChanged' | 'scriptsInOrder'>,
   settingsBefore: ReadonlyMap<string, unknown> | null,
 ): Promise<{ ok: boolean; report: Record<string, unknown> }> {
   const moved = outcome.moved.map(({ from, to }) => ({ from, to }));

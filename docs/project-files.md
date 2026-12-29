@@ -44,6 +44,16 @@ changed scripts are compiled in a fresh engine.
 file's `.import` and `.uid` move beside it. Like the rename, it reads and writes the files itself. A
 scene or resource saved as `.scn` or `.res` cannot be rewritten and is refused.
 
+### Copying, deleting and replacing
+
+`resource_edit copy`, `delete`, `replace` and `write_text` (`src/server/project-files.ts`)
+read and write the files themselves, then settle as a move does. A copy is planned as a move, so
+what the copied files say of each other points at the copies. It takes no `.uid`, so the engine
+gives it its own, and it drops a copied `class_name`.
+
+A delete asks the engine what refers to each file that goes, with those files left out as
+referrers. A `.scn` or `.res` naming one counts too.
+
 ### Telling the editor about a move
 
 An editor serving the project is then told what moved, as its own FileSystem dock tells itself.

@@ -256,7 +256,7 @@ export const SCRIPT_AND_RESOURCE_TOOLS: readonly ToolSpec[] = [
   {
     name: 'resource_edit',
     title: 'Edit resources',
-    description: `Reads, creates, changes and moves resource files. move works on any file and fixes paths naming it. create makes a .tres of any resource class (a Material class for a material). read answers in modify's form. Theme items are properties like \`Button/colors/font_color\`. move and read need no editor. A modify drops the lines read lists under notLoaded. move with no editor writes .uid and .import files, and leaves paths in .scn and .res files (leftAlone). ${PATHS_LEFT} ${CLASSES_REBUILT}`,
+    description: `Reads, creates and changes resources. Moves, copies, deletes, searches-and-replaces and writes files. move works on any file and fixes paths naming it. create makes a .tres of any resource class (a Material class for a material). read answers in modify's form. Theme items are properties like \`Button/colors/font_color\`. move and read need no editor. A modify drops the lines read lists under notLoaded. move with no editor writes .uid and .import files, and leaves paths in .scn and .res files (leftAlone). ${PATHS_LEFT} ${CLASSES_REBUILT}`,
     answer: [
       WITHOUT_AN_EDITOR,
       'create and modify answer each property given under properties as the file holds it once saved. modify answers each one unset under unset. A property given its default is left out of a .tres file and named under notStored. alsoChanged names what the engine changed in step with a given property. alsoSaved names what the save changed, added or dropped in the main resource, as {property, was, saved}.',
@@ -267,13 +267,14 @@ export const SCRIPT_AND_RESOURCE_TOOLS: readonly ToolSpec[] = [
       "set_theme_color and set_theme_font_size set a controlType that is no Control or Window class as a type variation, with a note saying so. A colorName or fontSizeName the engine's theme gives the class none by is set, and its note names the nearest one the theme has. remove_theme_item without item takes the type with every item, and its base_type when it is a variation. The answer names each one removed.",
       'move rewrites every path naming what moved in a scene, resource, script, project.godot or other text file. It keeps the style each was written in, res:// or relative. It rewrites the relative paths inside a moved file too. leftAlone answers what this cannot rewrite: a .scn or .res file, and a string naming it any other way, such as the start of a path built at run time. A preview is refused when the move would be.',
       'move leaves a relative string as written in the text, tooltip_text, placeholder_text and resource_name of a scene or resource. So does one in node names and groups, on a ; comment line and in a .import file. A GDScript comment stays whole.',
+      'delete names each file still referring to what goes, with its lines, and deletes nothing unless force. .uid and .import go with a file. copy gives the copy uids of its own, points what the copied files say of each other at the copies, and drops a copied class_name, listed under classNamesDropped. replace answers each changed line as was and now, at most 100. It is a preview unless write is true.',
       "move with an editor open brings it up to date as after a move in the FileSystem dock. With none, an import pass rebuilds the uid cache. uidTable says whether it ran, and writtenByImport names the .uid and .import files it gave. A directory's answer names each file moved.",
     ].join('\n\n'),
     parameters: {
       projectPath: PROJECT_PATH,
       resourcePath: {
         ...RESOURCE_PATH,
-        description: `${RESOURCE_FILE} move: also a directory. read: also a sub-resource, such as "res://hero.tscn::Animation_jump".`,
+        description: `${RESOURCE_FILE} move, copy, delete: also a directory. replace: the folder or file, "res://" for all. read: also a sub-resource, such as "res://hero.tscn::Animation_jump".`,
       },
       resourceType: {
         type: 'string',
@@ -316,8 +317,48 @@ export const SCRIPT_AND_RESOURCE_TOOLS: readonly ToolSpec[] = [
       sources: { ...TILESET_SOURCES, ops: ['create_tileset'] },
       newPath: {
         type: 'string',
-        ops: ['move'],
+        ops: ['move', 'copy'],
         description: 'In the project. .import and .uid go along.',
+      },
+      force: {
+        type: 'boolean',
+        ops: ['delete'],
+        description: 'Although still referred to.',
+      },
+      query: { type: 'string', ops: ['replace'], description: 'Matched within one line.' },
+      replacement: {
+        type: 'string',
+        blank: true,
+        ops: ['replace'],
+        description: 'With regex, $1 is a group.',
+      },
+      regex: {
+        type: 'boolean',
+        ops: ['replace'],
+        description: 'Default false.',
+      },
+      caseSensitive: { type: 'boolean', ops: ['replace'], description: 'Default false.' },
+      fileTypes: {
+        type: 'array',
+        items: { type: 'string' },
+        ops: ['replace'],
+        description: 'Default every text file.',
+      },
+      write: {
+        type: 'boolean',
+        ops: ['replace'],
+        description: 'Default false: preview.',
+      },
+      content: {
+        type: 'string',
+        blank: true,
+        ops: ['write_text'],
+        description: 'The whole file.',
+      },
+      overwrite: {
+        type: 'boolean',
+        ops: ['write_text'],
+        description: 'Default false.',
       },
       preview: {
         type: 'boolean',
@@ -387,6 +428,26 @@ export const SCRIPT_AND_RESOURCE_TOOLS: readonly ToolSpec[] = [
         effect: 'destructive',
         summary: 'file or directory, rewriting paths naming it',
         requires: ['newPath'],
+      },
+      copy: {
+        effect: 'additive',
+        summary: 'file or directory, its copies naming each other',
+        requires: ['newPath'],
+      },
+      delete: {
+        effect: 'destructive',
+        summary: 'file or directory, refused while referred to',
+        requires: [],
+      },
+      replace: {
+        effect: 'destructive',
+        summary: 'text in every file under resourcePath, previewed unless write',
+        requires: ['query', 'replacement'],
+      },
+      write_text: {
+        effect: 'destructive',
+        summary: 'a .json, .md, .cfg or other text file',
+        requires: ['content'],
       },
     },
   },
