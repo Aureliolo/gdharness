@@ -2,7 +2,12 @@ import { extname, isAbsolute, join } from 'node:path';
 import type { ToolResponse } from '../answer-json.js';
 import { GodotLocator } from '../godot-path.js';
 import { recordedEnginePath } from '../harness-recorded.js';
-import { ENGINE_ARGS_SPELLING, engineFlagsRefusal, RESERVED_VARIABLE_PREFIX } from '../launch.js';
+import {
+  ENGINE_ARGS_SPELLING,
+  engineFlagsRefusal,
+  RECORDING_VARIABLES,
+  RESERVED_VARIABLE_PREFIX,
+} from '../launch.js';
 import { isSameDirectory, keptInside, notAGodotProject, resolveWithinProject } from '../paths.js';
 import { isRecord } from '../records.js';
 import type { GodotServer } from '../server.js';
@@ -218,7 +223,7 @@ export function runEnvironment(server: GodotServer, args: OperationParams): Chec
         ]),
       };
     }
-    if (name.toUpperCase().startsWith(RESERVED_VARIABLE_PREFIX)) {
+    if (name.toUpperCase().startsWith(RESERVED_VARIABLE_PREFIX) && !RECORDING_VARIABLES.includes(name)) {
       return {
         ok: false,
         response: server.createErrorResponse(

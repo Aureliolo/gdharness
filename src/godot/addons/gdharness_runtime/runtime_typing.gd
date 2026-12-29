@@ -2,6 +2,7 @@ extends RefCounted
 
 const GdhMenus = preload("runtime_menus.gd")
 const GdhReach = preload("runtime_reach.gd")
+const GdhReplay = preload("runtime_replay.gd")
 const GdhRead = preload("reading.gd")
 const GdhValues = preload("runtime_values.gd")
 const GdhWords = preload("runtime_words.gd")
@@ -154,9 +155,11 @@ static func _shut_to_typing(focused: Control) -> String:
 
 
 static func _press(viewport: Viewport, down: InputEventKey) -> void:
+	GdhReplay.pushed(viewport, down)
 	viewport.push_input(down)
 	var up: InputEventKey = down.duplicate()
 	up.pressed = false
+	GdhReplay.pushed(viewport, up)
 	viewport.push_input(up)
 
 

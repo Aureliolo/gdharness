@@ -108,6 +108,7 @@ what it works on, such as \`scene_node\`.
 | Click a 3D node | \`runtime_input click\` on the Node3D, which aims at what it draws |
 | Pick something out of a dropdown | \`runtime_input choose\` on it, by what the item says, rather than a click and keys: the menu opens as a window of its own that an injected key never reaches, so Enter closes it with nothing chosen |
 | Answer a dialog | \`runtime_input click\` on its button, or \`runtime_input key\` with \`keycode\` \`Escape\` to dismiss it: an \`AcceptDialog\` reads that key itself and never asks the InputMap, so \`ui_cancel\` leaves it standing |
+| Show a bug again | \`runtime_input record\` with a new \`file\`, play or send the input, \`save_recording\`, then \`replay\` in a fresh run from the same state. From the first frame, pass \`env\` \`{"GDHARNESS_RECORD": file}\` to \`editor_run start\`, and \`GDHARNESS_REPLAY\` next time |
 | Press a bound key | \`runtime_input action\` with the action's name, or \`runtime_input key\` with \`keycode\`, a whole press unless you hold it |
 | Drag, stir, paint or draw a line | \`runtime_input mouse_drag\` from \`x\`, \`y\` to \`toX\`, \`toY\` over \`frames\`, with \`via\` for the points between: one call sends a motion a frame, as a hand does, where a press, a few motions and a release as separate calls is a stroke a game sees as a handful of jumps |
 | Where a 3D node is on screen | \`runtime_inspect\` \`rect\`, rather than unprojecting by hand |

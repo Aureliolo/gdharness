@@ -18,12 +18,13 @@ const CAPTURE: String = "runtime_capture.gd"
 const WAITS: String = "runtime_waits.gd"
 const CLIPS: String = "runtime_clips.gd"
 const ACCESSIBILITY: String = "runtime_accessibility.gd"
+const REPLAY: String = "runtime_replay.gd"
 const VALUES: String = "runtime_values.gd"
 const STEPS: String = "runtime_steps.gd"
 const INPUT_MODULES: PackedStringArray = [INPUT, TYPING, PAD, TOUCH]
 const MODULES: PackedStringArray = [
 	VALUES, QUERIES, TREE, PLACES, WAITS, INPUT, TYPING, CHANGES, CALLS, CAPTURE, CLIPS, PAD, TOUCH,
-	ACCESSIBILITY, STEPS,
+	ACCESSIBILITY, STEPS, REPLAY,
 ]
 const MODULE_COMMANDS: Dictionary = {
 	"get_tree": [TREE, "get_tree"],
@@ -49,6 +50,9 @@ const MODULE_COMMANDS: Dictionary = {
 	"inject_joypad_motion": [PAD, "inject_joypad_motion"],
 	"inject_touch": [TOUCH, "inject_touch"],
 	"inject_touch_drag": [TOUCH, "inject_touch_drag"],
+	"inject_record": [REPLAY, "inject_record"],
+	"inject_save_recording": [REPLAY, "inject_save_recording"],
+	"inject_replay": [REPLAY, "inject_replay"],
 	"click": [INPUT, "click"],
 	"choose": [TYPING, "choose"],
 	"wait_frames": [WAITS, "wait_frames"],
@@ -141,9 +145,13 @@ func _ready() -> void:
 			push_error("gdharness could not watch for the game's tree ending: %d" % noted)
 	_report_errors()
 	_start_server()
+	_record_or_replay_from_the_start()
 
 
 func _exit_tree() -> void:
+	var recorder: Object = _modules.get(REPLAY)
+	if recorder != null:
+		var _saved: Variant = recorder.call(&"close")
 	if _errors != null:
 		OS.remove_logger(_errors)
 		_errors.close()
@@ -253,7 +261,7 @@ func _module(file: String) -> Object:
 	match file:
 		QUERIES:
 			made = script.new(self, values, _frames)
-		TYPING, PAD, TOUCH, ACCESSIBILITY:
+		TYPING, PAD, TOUCH, ACCESSIBILITY, REPLAY:
 			made = script.new(self)
 		STEPS:
 			made = script.new(self, _execute_command)
@@ -321,6 +329,15 @@ func _wait_for_the_profiler() -> void:
 		for _poll: int in POLLS_PER_READ:
 			EngineDebugger.line_poll()
 		OS.delay_msec(1)
+
+
+func _record_or_replay_from_the_start() -> void:
+	if not OS.is_debug_build():
+		return
+	for name_of: String in ["GDHARNESS_RECORD", "GDHARNESS_REPLAY", "GDHARNESS_SEED"]:
+		if not OS.get_environment(name_of).is_empty():
+			var _begun: Variant = _module(REPLAY).call(&"from_environment")
+			return
 
 
 func serving() -> bool:
@@ -671,6 +688,9 @@ func _execute_command(command: String, params: Dictionary) -> Dictionary:
 	var clips: Object = _modules.get(CLIPS)
 	if clips != null:
 		var _kept: Variant = clips.call(&"saw_call", command, params)
+	var recorder: Object = _modules.get(REPLAY)
+	if recorder != null:
+		var _passed: Variant = recorder.call(&"saw_call", command, params)
 	var errors: GdhCallErrors.GdhCollected = GdhCallErrors.GdhCollected.new()
 	var before: GdhCallErrors.GdhCollected = GdhCallErrors.bind(errors)
 	# Through the object's callv: the engine refuses a Callable's call of a function that awaits

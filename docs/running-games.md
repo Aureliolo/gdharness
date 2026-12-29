@@ -396,6 +396,25 @@ profile` with `mark`) is the profile's totals at that moment. It is written besi
 not held in the server. So a server that replaces this one counts `since: "mark"` from the same
 place.
 
+## Recording input and replaying it
+
+`runtime_input record` saves each input event the game gets, sent by a tool or by a player, with the
+frame it arrived on, into a new `file`, until `save_recording` or the game ends. `replay` sends the
+events again on the same frames, counted from its own start, so put the game in the state the
+recording began in first. To cover a game from its first frame, pass `editor_run start`
+`env {"GDHARNESS_RECORD": file}`, then `{"GDHARNESS_REPLAY": file}` in a fresh run.
+`GDHARNESS_SEED` beside it, or `seed` on `record`, seeds Godot's global generator, and the replay
+seeds it the same.
+
+A replay repeats the input, not the game. These can differ between the two runs:
+
+- random numbers from a `RandomNumberGenerator` of the game's own, or after `randomize()`
+- threads, the network, the clock and files under `user://`
+- anything that moves by `delta` or physics, since a frame takes no set time. Starting both runs with
+  `engineArgs ["--fixed-fps", "60"]` gives every frame the same delta.
+- what `runtime_invoke set` and `call`, `runtime_input choose` and the scrolling of a click did,
+  since none of them is input
+
 ## Reading a running game
 
 ### Reading the console
