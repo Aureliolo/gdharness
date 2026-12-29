@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { ProjectText } from './project-scan.js';
+import { noteWrite } from './recording.js';
 import type { Edit, Plan } from './rename-plan.js';
 import { actOnHeld, removeWhole } from './whole-file.js';
 
@@ -55,6 +56,7 @@ export function applyRewrites(rewrites: readonly Rewrite[]): void {
   for (const rewrite of rewrites) {
     refuseIfStale(rewrite);
   }
+  noteWrite(...rewrites.flatMap((rewrite) => [rewrite.absolute, rewrite.writeTo]));
   const done: { rewrite: Rewrite; movedUid: boolean }[] = [];
   try {
     for (const rewrite of rewrites) {

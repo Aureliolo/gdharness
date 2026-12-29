@@ -5,12 +5,15 @@ import {
   mkdtempSync,
   readFileSync,
   realpathSync,
+  rmSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { pruneHistory } from '../../src/history.js';
+import { beginRecording, endRecording, noteWrite } from '../../src/recording.js';
 import { asArray, get } from '../support/json.js';
 import { type ToolCall, withStdioServer } from '../support/regression/stdio-server.js';
 import { sweep } from '../support/sweep.js';
@@ -68,6 +71,48 @@ export async function testAFileTheAgentChangedIsListedComparedAndRestoredWithNoE
       { XDG_CACHE_HOME: join(root, 'cache') },
     );
   } finally {
+    sweep(root);
+  }
+}
+
+export async function testAFileWrittenUnannouncedIsListedWithoutItsEarlierContent(): Promise<void> {
+  const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-history-'));
+  const projectPath = join(root, 'game');
+  const cache = process.env['XDG_CACHE_HOME'];
+  process.env['XDG_CACHE_HOME'] = join(root, 'cache');
+  mkdirSync(join(projectPath, 'sub'), { recursive: true });
+  writeFileSync(join(projectPath, 'project.godot'), 'config_version=5\n');
+  for (const name of ['named.md', 'noted.md', 'sub/other.md', 'gone.md', 'read.md']) {
+    writeFileSync(join(projectPath, name), 'before');
+  }
+  try {
+    await delay(200);
+    const recording = beginRecording(projectPath, 'call', ['res://named.md']);
+    noteWrite(join(projectPath, 'noted.md'));
+    for (const name of ['named.md', 'noted.md', 'sub/other.md', 'new.md']) {
+      writeFileSync(join(projectPath, name), 'after');
+    }
+    rmSync(join(projectPath, 'gone.md'));
+    readFileSync(join(projectPath, 'read.md'));
+    const change = await endRecording(recording);
+
+    assert.deepEqual(
+      change?.files.map((file) => [file.path, file.before === null, file.unknownBefore === true]),
+      [
+        ['res://gone.md', true, true],
+        ['res://named.md', false, false],
+        ['res://new.md', true, false],
+        ['res://noted.md', false, false],
+        ['res://sub/other.md', true, true],
+      ],
+    );
+    assert.equal(change.othersMayBeMissing, undefined);
+  } finally {
+    if (cache === undefined) {
+      delete process.env['XDG_CACHE_HOME'];
+    } else {
+      process.env['XDG_CACHE_HOME'] = cache;
+    }
     sweep(root);
   }
 }

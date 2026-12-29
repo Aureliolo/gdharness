@@ -9,13 +9,11 @@ import {
   changeIn,
   changesIn,
   diffLines,
-  type Held,
   hashOf,
   historyOf,
-  keepChange,
-  snapshotOf,
 } from '../history.js';
 import { resolveWithinProject } from '../paths.js';
+import { beginRecording, endRecording, noteWrite, type Recording } from '../recording.js';
 import { reloadableInTheEditor } from '../scene-text.js';
 import type { GodotServer } from '../server.js';
 import { type OperationParams, readBoolean, readNonEmptyString, readString } from '../tool-args.js';
@@ -71,15 +69,6 @@ const CLASS_NAME = /^[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*class_name[ \t]+(\w+)/
 const SHOWN_CHANGES = 50;
 const SHOWN_DIFF_LINES = 200;
 
-interface Recording {
-  open: number;
-  readonly before: Map<string, Held>;
-  readonly named: Set<string>;
-  readonly calls: string[];
-}
-
-const recordings = new Map<string, Recording>();
-
 function callName(tool: string, op: string, args: OperationParams): string {
   const said = (names: readonly string[]): string | undefined =>
     names.map((name) => readNonEmptyString(args, name)).find((value) => value !== undefined);
@@ -102,48 +91,19 @@ function recordedProject(tool: string, op: string, args: OperationParams): strin
   return projectPath;
 }
 
-/** Calls that overlap on one project are kept as one change, since their writes cannot be told apart. */
-function begin(projectPath: string, call: string, named: readonly string[]): Recording {
-  const key = historyOf(projectPath);
-  const fresh: Recording = { open: 0, before: new Map(), named: new Set(), calls: [] };
-  const recording = recordings.get(key) ?? fresh;
-  recordings.set(key, recording);
-  for (const name of named) {
-    recording.named.add(name);
-  }
-  for (const [path, held] of snapshotOf(projectPath, recording.named)) {
-    if (recording.open === 0 || !recording.before.has(path)) {
-      recording.before.set(path, held);
-    }
-  }
-  recording.open += 1;
-  recording.calls.push(call);
-  return recording;
-}
-
-function end(projectPath: string, recording: Recording): Change | null {
-  recording.open -= 1;
-  if (recording.open > 0) {
-    return null;
-  }
-  recordings.delete(historyOf(projectPath));
-  const after = snapshotOf(projectPath, recording.named);
-  const made = {
-    call: recording.calls.join(', '),
-    sidecarsAlone: recording.calls.some((call) => call.startsWith('project_import ')),
-  };
-  return keepChange(projectPath, made, recording.before, after);
-}
-
 async function offerUndo(server: GodotServer, projectPath: string, change: Change): Promise<void> {
   if (!editorHasOpen(server, projectPath)) {
+    return;
+  }
+  const files = change.files.filter((file) => !file.unknownBefore);
+  if (files.length === 0) {
     return;
   }
   const history = historyOf(projectPath);
   const kept = (hash: string | null): string => (hash === null ? '' : blobPath(history, hash));
   await server.godotBridge.invokeTool('record_undo', {
     name: `gdharness: ${change.call}`,
-    files: change.files.map((file) => ({
+    files: files.map((file) => ({
       path: file.path,
       before: kept(file.before),
       after: kept(file.after),
@@ -162,10 +122,12 @@ export async function recorded(
   if (projectPath === null) {
     return await run();
   }
-  const named = PATH_ARGUMENTS.flatMap((name) => readNonEmptyString(args, name) ?? []);
+  // A replacement names where it searches, and notes each file it then writes.
+  const named =
+    op === 'replace' ? [] : PATH_ARGUMENTS.flatMap((name) => readNonEmptyString(args, name) ?? []);
   let recording: Recording | null = null;
   try {
-    recording = begin(projectPath, callName(tool, op, args), named);
+    recording = beginRecording(projectPath, callName(tool, op, args), named);
   } catch (error) {
     console.error(`[SERVER] No history kept of ${tool} ${op}: ${errorMessage(error)}`);
   }
@@ -174,7 +136,7 @@ export async function recorded(
   } finally {
     if (recording !== null) {
       try {
-        const change = end(projectPath, recording);
+        const change = await endRecording(recording);
         if (change !== null) {
           await offerUndo(server, projectPath, change);
         }
@@ -207,7 +169,7 @@ function filterOf(projectPath: string, args: OperationParams): ((path: string) =
 }
 
 function kindOf(file: ChangedFile): string {
-  if (file.before === null) {
+  if (file.before === null && !file.unknownBefore) {
     return 'added';
   }
   return file.after === null ? 'removed' : 'changed';
@@ -224,8 +186,11 @@ function comparedFile(projectPath: string, history: string, file: ChangedFile): 
     path: file.path,
     change: kindOf(file),
     changedSince: hash !== file.after,
-    ...(hash === file.before ? { asBefore: true } : {}),
+    ...(hash === file.before && !file.unknownBefore ? { asBefore: true } : {}),
   };
+  if (file.unknownBefore) {
+    return { ...said, earlierContent: 'not kept' };
+  }
   const was = textOf(file.before === null ? null : readFileSync(blobPath(history, file.before)));
   const is = textOf(now);
   if (was === null || is === null) {
@@ -285,6 +250,7 @@ export function handleHistory(server: GodotServer, args: OperationParams): ToolR
         .filter((file) => wanted(file.path))
         .map((file) => comparedFile(projectPath, history, file)),
       ...(change.notKept.length > 0 ? { tooLargeToKeep: change.notKept } : {}),
+      ...(change.othersMayBeMissing ? { othersMayBeMissing: true } : {}),
     });
   }
   const found = changesIn(history).filter((change) => change.files.some((file) => wanted(file.path)));
@@ -293,8 +259,13 @@ export function handleHistory(server: GodotServer, args: OperationParams): ToolR
       id: change.id,
       at: new Date(change.at).toISOString(),
       call: change.call,
-      files: change.files.map((file) => ({ path: file.path, change: kindOf(file) })),
+      files: change.files.map((file) => ({
+        path: file.path,
+        change: kindOf(file),
+        ...(file.unknownBefore ? { earlierContent: 'not kept' } : {}),
+      })),
       ...(change.notKept.length > 0 ? { tooLargeToKeep: change.notKept } : {}),
+      ...(change.othersMayBeMissing ? { othersMayBeMissing: true } : {}),
     })),
     ...(found.length > SHOWN_CHANGES ? { olderLeftOut: found.length - SHOWN_CHANGES } : {}),
   });
@@ -347,10 +318,11 @@ function plannedPuts(
   projectPath: string,
   history: string,
   files: readonly ChangedFile[],
-): { puts: Put[]; since: string[] } {
+): { puts: Put[]; since: string[]; unknown: string[] } {
+  const unknown = files.filter((file) => file.unknownBefore).map((file) => file.path);
   const puts: Put[] = [];
   const since: string[] = [];
-  for (const file of files) {
+  for (const file of files.filter((one) => !one.unknownBefore)) {
     const now = currentBytes(projectPath, file.path);
     const hash = now === null ? null : hashOf(now);
     if (hash === file.before) {
@@ -362,12 +334,13 @@ function plannedPuts(
     const to = file.before === null ? null : readFileSync(blobPath(history, file.before));
     puts.push({ path: file.path, from: now, to });
   }
-  return { puts, since };
+  return { puts, since, unknown };
 }
 
 function writePuts(projectPath: string, puts: readonly Put[]): void {
   for (const put of puts) {
     const absolute = join(projectPath, put.path.slice('res://'.length));
+    noteWrite(absolute, `${absolute}.uid`, `${absolute}.import`);
     if (put.to === null) {
       for (const file of [absolute, `${absolute}.uid`, `${absolute}.import`]) {
         rmSync(file, { force: true });
@@ -394,7 +367,7 @@ export async function handleRestore(server: GodotServer, args: OperationParams):
   if (waited !== null) {
     return waited;
   }
-  const { puts, since } = plannedPuts(
+  const { puts, since, unknown } = plannedPuts(
     projectPath,
     history,
     change.files.filter((one) => wanted(one.path)),
@@ -407,6 +380,12 @@ export async function handleRestore(server: GodotServer, args: OperationParams):
         'resourcePath restores only the files under it',
         'overwrite: true restores over those changes, and the restore is kept in the history too',
       ],
+    );
+  }
+  if (puts.length === 0 && unknown.length > 0) {
+    return server.createErrorResponse(
+      `Nothing was restored: what ${unknown.join(', ')} held before that call was not kept.`,
+      ['git, or an earlier change in resource_edit history, may hold it'],
     );
   }
   if (puts.length === 0) {
@@ -426,6 +405,7 @@ export async function handleRestore(server: GodotServer, args: OperationParams):
     restored: puts.filter((put) => put.to !== null).map((put) => put.path),
     removed: puts.filter((put) => put.to === null).map((put) => put.path),
     ...(since.length > 0 ? { overwrote: since } : {}),
+    ...(unknown.length > 0 ? { notRestored: unknown, earlierContent: 'not kept' } : {}),
     ...settled.report,
     ...(note === undefined ? {} : { note }),
   });

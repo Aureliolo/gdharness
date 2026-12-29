@@ -12,30 +12,31 @@ import {
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { cacheHome } from './cache-home.js';
-import { filesUnder } from './file-move.js';
-import { resolveWithinProject } from './paths.js';
-import { walkProject } from './project-walk.js';
-import { resourcePathOf } from './resource-paths.js';
+import { errorMessage } from './errors.js';
 import { asParams, readArray, readNumber, readString } from './tool-args.js';
 import { writeJson } from './whole-file.js';
 
-const TRACKED =
-  /\.(tscn|scn|tres|res|gd|cs|godot|cfg|import|uid|gdshader|gdshaderinc|shader|gdextension|json|md|txt|csv|tsv|xml|yaml|yml|ini|po|pot|svg|csproj|sln|translation)$/i;
-
 const HISTORY_LIMITS = { bytes: 200 * 1024 * 1024, ageMs: 14 * 24 * 60 * 60 * 1000 };
-const SIDECAR = /\.(uid|import)$/i;
 const MOST_FILE_BYTES = 8 * 1024 * 1024;
 const BLOB_GRACE_MS = 60 * 60 * 1000;
+const PRUNE_EVERY_MS = 5 * 60 * 1000;
 const CHANGE_ID = /^\d+-[0-9a-f]{6}$/;
 const MOST_DIFF_CELLS = 1_000_000;
 
 export type Held = { readonly bytes: Buffer } | { readonly large: string };
-type Snapshot = ReadonlyMap<string, Held>;
+
+/** One changed file. Without `before` it was there and was not read before the call. */
+export interface Seen {
+  readonly path: string;
+  readonly before: Held | null | undefined;
+  readonly after: Held | null;
+}
 
 export interface ChangedFile {
   readonly path: string;
   readonly before: string | null;
   readonly after: string | null;
+  readonly unknownBefore?: true;
 }
 
 export interface Change {
@@ -44,6 +45,7 @@ export interface Change {
   readonly call: string;
   readonly files: readonly ChangedFile[];
   readonly notKept: readonly string[];
+  readonly othersMayBeMissing?: true;
 }
 
 export function historyOf(projectPath: string): string {
@@ -60,15 +62,7 @@ export function blobPath(history: string, hash: string): string {
   return join(history, 'blobs', hash);
 }
 
-function namedFiles(projectPath: string, named: string): string[] {
-  const found = resolveWithinProject(projectPath, named);
-  if (!(found.ok && existsSync(found.absolutePath))) {
-    return [];
-  }
-  return statSync(found.absolutePath).isDirectory() ? filesUnder(found.absolutePath) : [found.absolutePath];
-}
-
-function held(absolute: string): Held | null {
+export function heldAt(absolute: string): Held | null {
   try {
     const found = statSync(absolute);
     if (!found.isFile()) {
@@ -82,37 +76,8 @@ function held(absolute: string): Held | null {
   }
 }
 
-function trackedFiles(projectPath: string, named: Iterable<string>): Set<string> {
-  const files = new Set<string>();
-  for (const folder of walkProject(projectPath).folders) {
-    for (const file of folder.files) {
-      if (!file.twin && TRACKED.test(file.name)) {
-        files.add(join(folder.path, file.name));
-      }
-    }
-  }
-  for (const name of named) {
-    for (const file of namedFiles(projectPath, name)) {
-      files.add(file);
-    }
-  }
-  return files;
-}
-
-export function snapshotOf(projectPath: string, named: Iterable<string>): Map<string, Held> {
-  const snapshot = new Map<string, Held>();
-  for (const absolute of trackedFiles(projectPath, named)) {
-    const path = resourcePathOf(projectPath, absolute);
-    const found = path === null ? null : held(absolute);
-    if (path !== null && found !== null) {
-      snapshot.set(path, found);
-    }
-  }
-  return snapshot;
-}
-
-function same(a: Held | undefined, b: Held | undefined): boolean {
-  if (a === undefined || b === undefined) {
+export function sameHeld(a: Held | null, b: Held | null): boolean {
+  if (a === null || b === null) {
     return a === b;
   }
   if ('large' in a || 'large' in b) {
@@ -121,8 +86,8 @@ function same(a: Held | undefined, b: Held | undefined): boolean {
   return a.bytes.equals(b.bytes);
 }
 
-function keptBlob(history: string, one: Held | undefined): string | null {
-  if (one === undefined || 'large' in one) {
+function keptBlob(history: string, one: Held | null | undefined): string | null {
+  if (one === null || one === undefined || 'large' in one) {
     return null;
   }
   const hash = hashOf(one.bytes);
@@ -136,46 +101,56 @@ function keptBlob(history: string, one: Held | undefined): string | null {
   return hash;
 }
 
-function changedPaths(before: Snapshot, after: Snapshot, sidecarsAlone: boolean): string[] {
-  const changed = new Set(
-    [...new Set([...before.keys(), ...after.keys()])].filter(
-      (path) => !same(before.get(path), after.get(path)),
-    ),
-  );
-  // The engine rewrites sidecars on its own while a call runs, and that is not the call's change.
-  return [...changed]
-    .filter((path) => sidecarsAlone || !SIDECAR.test(path) || changed.has(path.replace(SIDECAR, '')))
-    .toSorted();
-}
+const pruned = new Map<string, number>();
+
+const tooLarge = (one: Held | null | undefined): boolean =>
+  one !== null && one !== undefined && 'large' in one;
 
 export function keepChange(
   projectPath: string,
-  made: { call: string; sidecarsAlone: boolean },
-  before: Snapshot,
-  after: Snapshot,
+  made: { call: string; missed: boolean },
+  seen: readonly Seen[],
 ): Change | null {
-  const { call, sidecarsAlone } = made;
-  const paths = changedPaths(before, after, sidecarsAlone);
-  if (paths.length === 0) {
+  if (seen.length === 0) {
     return null;
   }
   const history = historyOf(projectPath);
   mkdirSync(join(history, 'blobs'), { recursive: true });
   const files: ChangedFile[] = [];
   const notKept: string[] = [];
-  for (const path of paths) {
-    const was = before.get(path);
-    const is = after.get(path);
-    if ((was !== undefined && 'large' in was) || (is !== undefined && 'large' in is)) {
+  for (const { path, before, after } of seen) {
+    if (tooLarge(before) || tooLarge(after)) {
       notKept.push(path);
     } else {
-      files.push({ path, before: keptBlob(history, was), after: keptBlob(history, is) });
+      files.push({
+        path,
+        before: keptBlob(history, before),
+        after: keptBlob(history, after),
+        ...(before === undefined ? { unknownBefore: true as const } : {}),
+      });
     }
   }
   const at = Date.now();
-  const change: Change = { id: `${at}-${randomBytes(3).toString('hex')}`, at, call, files, notKept };
+  const change: Change = {
+    id: `${at}-${randomBytes(3).toString('hex')}`,
+    at,
+    call: made.call,
+    files,
+    notKept,
+    ...(made.missed ? { othersMayBeMissing: true as const } : {}),
+  };
   writeJson(join(history, 'changes', `${change.id}.json`), change);
-  pruneHistory(history);
+  // Pruning reads every kept change, so it is not done after each one.
+  if (at - (pruned.get(history) ?? 0) > PRUNE_EVERY_MS) {
+    pruned.set(history, at);
+    setImmediate(() => {
+      try {
+        pruneHistory(history);
+      } catch (error) {
+        console.error(`[SERVER] The history was not pruned: ${errorMessage(error)}`);
+      }
+    });
+  }
   return change;
 }
 
@@ -189,6 +164,7 @@ export function changeIn(history: string, id: string): Change | null {
       path: readString(file, 'path') ?? '',
       before: readString(file, 'before') ?? null,
       after: readString(file, 'after') ?? null,
+      ...(file['unknownBefore'] === true ? { unknownBefore: true as const } : {}),
     }));
     return {
       id,
@@ -196,6 +172,7 @@ export function changeIn(history: string, id: string): Change | null {
       call: readString(read, 'call') ?? '',
       files,
       notKept: (readArray(read, 'notKept') ?? []).map(String),
+      ...(read['othersMayBeMissing'] === true ? { othersMayBeMissing: true as const } : {}),
     };
   } catch {
     return null;
@@ -213,6 +190,9 @@ export function changesIn(history: string): Change[] {
 }
 
 export function pruneHistory(history: string, limits = HISTORY_LIMITS): void {
+  if (!existsSync(history)) {
+    return;
+  }
   forgetOldProjects(history, limits.ageMs);
   const blobs = join(history, 'blobs');
   const wanted = new Set<string>();

@@ -5,6 +5,7 @@ import type { ToolResponse } from '../answer-json.js';
 import { binaryMentions, filesUnder, keptInPlaceReason, planFileMove } from '../file-move.js';
 import { resolveWithinProject } from '../paths.js';
 import { projectTexts } from '../project-scan.js';
+import { noteWrite } from '../recording.js';
 import { resourcePathOf } from '../resource-paths.js';
 import { reloadableInTheEditor } from '../scene-text.js';
 import type { GodotServer } from '../server.js';
@@ -465,6 +466,7 @@ export async function writeReplacements(
 ): Promise<{ ok: boolean; report: Record<string, unknown> }> {
   const served = editorHasOpen(server, projectPath);
   const settingsBefore = served ? settingKeysOf(projectPath) : null;
+  noteWrite(...found.map((one) => one.absolute));
   for (const one of found) {
     writeFileSync(one.absolute, one.after, 'utf8');
   }
