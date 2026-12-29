@@ -38,5 +38,9 @@ export async function testTheOpenSceneIsReadWithItsUnsavedChanges({ call, projec
     from: 'editor',
   });
   assert.equal(get(measured, 'distance'), 50, text(measured));
+  const counted = { ...scene, op: 'run', code: 'return scene.get_children().map(func(n): return n.name)' };
+  const ran = await call('scene_node', { ...counted, from: 'editor' });
+  assert.equal(get(ran, 'readFrom'), 'editor', text(ran));
+  assert.deepEqual(get(ran, 'result'), ['Saved', 'Late'], text(ran));
   await hook(project, { op: 'close_all' });
 }

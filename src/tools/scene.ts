@@ -242,7 +242,7 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
       from: {
         type: 'string',
         enum: ['editor'],
-        ops: ['get', 'measure'],
+        ops: ['get', 'measure', 'run'],
         description: 'editor reads the open scene, unsaved changes included.',
       },
       global: {

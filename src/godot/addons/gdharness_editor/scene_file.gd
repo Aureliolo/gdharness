@@ -64,6 +64,14 @@ func hold(scene_path: String) -> Dictionary:
 	return {}
 
 
+func hold_copy(scene_path: String) -> Dictionary:
+	var refused: Dictionary = hold(scene_path)
+	if refused.is_empty():
+		root = held_pack.instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE)
+		_borrowed = false
+	return refused
+
+
 func open(scene_path: String, for_writing: bool) -> Dictionary:
 	path = scene_path
 	if not FileAccess.file_exists(path):

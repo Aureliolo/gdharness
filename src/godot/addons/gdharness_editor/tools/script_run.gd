@@ -18,9 +18,19 @@ func run_scene_script(args: Dictionary) -> Dictionary:
 	if not made["compiled"]:
 		var unparsed: Array = made["errors"]
 		return _failed("The code did not compile, so none of it ran", unparsed)
-	var opened: Array = GdhSceneValues.open_scene(scene_path, save)
-	var scene: GdhSceneFile = opened[0]
-	var refused: Dictionary = opened[1]
+	var from_editor: bool = str(args.get("from", "")) == "editor"
+	if from_editor and save:
+		return _failed(
+			(
+				"from editor runs on a copy of what the editor holds, which save cannot write: "
+				+ "leave out save, or leave out from to run on the file"
+			),
+			[]
+		)
+	var scene: GdhSceneFile = GdhSceneFile.new()
+	var refused: Dictionary = (
+		scene.hold_copy(scene_path) if from_editor else scene.open(scene_path, save)
+	)
 	if not refused.is_empty():
 		return refused
 
@@ -59,6 +69,7 @@ func run_scene_script(args: Dictionary) -> Dictionary:
 
 	var answer: Dictionary = {
 		"ok": true, "result": _shared.readable(scene.root, result), "saved": save,
+		"readFrom": "editor" if from_editor else "file",
 	}
 	if not caught.found.is_empty():
 		answer["errors"] = caught.found
