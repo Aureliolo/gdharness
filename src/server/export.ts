@@ -25,16 +25,24 @@ export class ExportState {
   readonly exportOptionsRead = new Map<string, ExportOptions>();
 }
 
-function presetsIn(projectPath: string): { name: string; platform: string; bakes: boolean }[] | null {
+export interface Preset {
+  name: string;
+  platform: string;
+  bakes: boolean;
+  path: string;
+  packageName: string;
+}
+
+export function presetsIn(projectPath: string): Preset[] | null {
   let text: string;
   try {
     text = readFileSync(join(projectPath, 'export_presets.cfg'), 'utf8');
   } catch {
     return null;
   }
-  const presets: { name: string; platform: string; bakes: boolean }[] = [];
-  const byNumber = new Map<string, { name: string; platform: string; bakes: boolean }>();
-  let held: { name: string; platform: string; bakes: boolean } | null = null;
+  const presets: Preset[] = [];
+  const byNumber = new Map<string, Preset>();
+  let held: Preset | null = null;
   let options: string | null = null;
   for (const line of text.split(/\r?\n/)) {
     const section = /^\s*\[([^\]]+)\]/.exec(line)?.[1]?.trim();
@@ -46,25 +54,23 @@ function presetsIn(projectPath: string): { name: string; platform: string; bakes
     if (held !== null) {
       held.name = quotedPresetValue(line, 'name') ?? held.name;
       held.platform = quotedPresetValue(line, 'platform') ?? held.platform;
+      held.path = quotedPresetValue(line, 'export_path') ?? held.path;
     }
     const owner = options === null ? undefined : byNumber.get(options);
-    if (owner !== undefined && /^\s*shader_baker\/enabled\s*=\s*true\s*$/.test(line)) {
-      owner.bakes = true;
+    if (owner !== undefined) {
+      owner.packageName = quotedPresetValue(line, 'package/unique_name') ?? owner.packageName;
+      owner.bakes ||= /^\s*shader_baker\/enabled\s*=\s*true\s*$/.test(line);
     }
   }
   return presets;
 }
 
-function openedPreset(
-  section: string,
-  presets: { name: string; platform: string; bakes: boolean }[],
-  byNumber: Map<string, { name: string; platform: string; bakes: boolean }>,
-): { name: string; platform: string; bakes: boolean } | null {
+function openedPreset(section: string, presets: Preset[], byNumber: Map<string, Preset>): Preset | null {
   const number = /^preset\.(\d+)$/.exec(section)?.[1];
   if (number === undefined) {
     return null;
   }
-  const held = { name: '', platform: '', bakes: false };
+  const held = { name: '', platform: '', bakes: false, path: '', packageName: '' };
   presets.push(held);
   byNumber.set(number, held);
   return held;

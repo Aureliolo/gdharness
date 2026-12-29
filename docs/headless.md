@@ -233,6 +233,13 @@ of its Export dialog writes its own list over the file.
 The answer says so when an editor is connected. An export through `project_export run` starts an
 engine of its own, which reads the file.
 
+### Android devices
+
+`project_export deploy` and `device_log` run no engine. They call `adb`, looked for under
+`ANDROID_HOME`, `ANDROID_SDK_ROOT`, `PATH` and the standard SDK folder. The package name is the
+preset's `package/unique_name`. Only lines logged by that app's user id are read, which takes a
+device whose `logcat` has `--uid`. The first call starts adb's own server, which keeps running.
+
 ### Export templates
 
 Whether templates are installed is read per platform, from the files in the engine version's

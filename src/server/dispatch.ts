@@ -28,6 +28,7 @@ import { handleViaBridge, noEditorYet } from './bridge-calls.js';
 import { handleEditorCapture } from './capture.js';
 import { handleCreateCsharp, handleCsharpInfo, handleModifyCsharp, isCsharp } from './csharp-scripts.js';
 import { dispatchDebugTool } from './debug-tools.js';
+import { handleAndroid } from './deploy.js';
 import { waitForBridge } from './editor-connection.js';
 import {
   greetingWaitMs,
@@ -285,7 +286,9 @@ async function dispatchTool(
         args,
       );
     case 'project_export':
-      return await handleExportProject(server, args);
+      return op === 'run'
+        ? await handleExportProject(server, args)
+        : await handleAndroid(server, op === 'deploy' ? 'deploy' : 'device_log', args);
     case 'project_test':
       return await handleRunTests(server, args);
 

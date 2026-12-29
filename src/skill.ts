@@ -210,7 +210,8 @@ the file, and \`script_diagnostics\` runs \`dotnet build\`, so it needs the .NET
 \`project_info\`, \`project_dependencies\`, \`project_settings\`, \`project_import\`,
 \`project_export\`, \`project_test\`, \`script_edit\`, \`script_info structure\` and
 \`editor_classes\` need nothing open: they run a short headless engine and are gone before the
-answer is printed, except \`editor_classes page\`, which reads the manual and starts none. The exception is \`script_edit rename\` of a method, variable, signal or other
+answer is printed, except \`editor_classes page\`, which reads the manual and starts none. To try an Android build on a phone, export the .apk with \`project_export run\`, then
+\`project_export deploy\`; \`device_log\` reads the app's log again after you have played. The exception is \`script_edit rename\` of a method, variable, signal or other
 member, which asks the editor's language server which uses are that class's. A setting absent
 from \`project.godot\` comes back from \`project_settings get\` with the engine's default.
 

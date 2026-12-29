@@ -438,17 +438,18 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
     name: 'project_export',
     title: 'Export',
     description:
-      "Exports builds and manages export presets. A secret option is never answered. set_preset writes one to .godot/export_credentials.cfg, and remove_preset takes the preset's out of it. Removing the runnable preset makes the next of its platform runnable.",
+      "Exports builds, runs an Android one on a phone and manages export presets. A secret option is never answered. set_preset writes one to .godot/export_credentials.cfg, and remove_preset takes the preset's out of it. Removing the runnable preset makes the next of its platform runnable.",
     answer:
       "add_preset writes the keys the editor's Project > Export writes for a new preset. It writes every option a new preset of its platform shows, at its default. It makes it the platform's runnable preset when the platform has none. set_preset answers under changed what each value held before and holds now, and under unchanged what already held the value given. saved is false when nothing changed, and nothing is written when any of it is refused. Option names are the exporter's own, as the Export dialog's Options tab shows them, such as binary_format/embed_pck. An enum takes the name the dialog shows or its number. Some options show only while another is on, such as codesign/identity behind codesign/enable. Such an option is taken when the preset has that one on or the same call turns it on. A secret option, such as a signing password, is written to .godot/export_credentials.cfg, where the editor keeps secrets out of the committed file. A file an option names that is not there is written and listed under missing_files, or for a secret under secretsNamingNoFile. " +
       "exportFilter's dependencies are what the engine counts as them. A file named only in a string, such as a scene path in an exported property, is left out of the export. So is a script reached only by its class_name, though project_dependencies lists both. " +
       "remove_preset names under runnableNow the next preset of the platform that becomes runnable, or null, and takes a secret the preset held with it. A preset op answers where this engine's export templates belong and whether the preset's platform has them, and list says so for every preset. An editor open on the project does not see a preset added this way until it restarts. " +
-      'run names under importedFirst what it imported first. A preset with shader_baker/enabled on, whose platform draws with Forward+ or Mobile, is exported by an editor. That editor draws with the renderer the platform uses, named under bakedWith, since a headless one bakes no shader. On Windows that editor draws out of sight. Elsewhere its window shows, which showWindow allows. run answers bytes, the size of the output. alsoWritten is what the export wrote beside it, such as the .pck a Windows or Linux build needs. Its entries are the newest two hundred distinct errors and warnings it printed. One printed more than once carries times, and errors and warnings count them. exported is true only when this run wrote the output and printed no error.',
+      'run names under importedFirst what it imported first. A preset with shader_baker/enabled on, whose platform draws with Forward+ or Mobile, is exported by an editor. That editor draws with the renderer the platform uses, named under bakedWith, since a headless one bakes no shader. On Windows that editor draws out of sight. Elsewhere its window shows, which showWindow allows. run answers bytes, the size of the output. alsoWritten is what the export wrote beside it, such as the .pck a Windows or Linux build needs. Its entries are the newest two hundred distinct errors and warnings it printed. One printed more than once carries times, and errors and warnings count them. exported is true only when this run wrote the output and printed no error. ' +
+      "deploy installs an Android preset's .apk over adb, restarts the app, waits five seconds and answers its log alone, the newest 200 lines, with running false when the app is gone. device_log reads that log again without touching the app.",
     parameters: {
       projectPath: PROJECT_PATH,
       preset: {
         type: 'string',
-        ops: ['list', 'run', 'add_preset', 'set_preset', 'remove_preset'],
+        ops: ['list', 'run', 'deploy', 'device_log', 'add_preset', 'set_preset', 'remove_preset'],
         description: 'Preset name. add_preset: the new one. list: also answers its options.',
       },
       platform: {
@@ -459,9 +460,14 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
       },
       outputPath: {
         type: 'string',
-        ops: ['run', 'add_preset', 'set_preset'],
+        ops: ['run', 'deploy', 'add_preset', 'set_preset'],
         description:
-          'In the project. run: where to write, creating folders. add_preset, set_preset: the path the preset stores.',
+          'In the project. run: where to write, creating folders. deploy: the .apk, else the preset path. add_preset, set_preset: the path the preset stores.',
+      },
+      device: {
+        type: 'string',
+        ops: ['deploy', 'device_log'],
+        description: 'Serial from adb devices, needed when several are connected.',
       },
       debug: { type: 'boolean', ops: ['run'], description: 'Default false.' },
       showWindow: {
@@ -517,6 +523,12 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
         summary: 'import what changed, then export',
         requires: ['preset', 'outputPath'],
       },
+      deploy: {
+        effect: 'destructive',
+        summary: 'install and start on an Android device',
+        requires: ['preset'],
+      },
+      device_log: { effect: 'read', summary: "the Android app's log", requires: ['preset'] },
       add_preset: {
         effect: 'additive',
         summary: 'add to export_presets.cfg',
