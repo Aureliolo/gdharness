@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { runHidden } from '../../src/spawn.js';
@@ -33,6 +33,73 @@ function plan(expected: number): object {
       { frames: 1 },
     ],
   };
+}
+
+const BREAKS = [
+  'extends Control',
+  '',
+  'var home: String = ProjectSettings.globalize_path("res://")',
+  '',
+  '',
+  'func _ready() -> void:',
+  '\tvar buy := Button.new()',
+  '\tbuy.size = Vector2(200, 100)',
+  '\tbuy.pressed.connect(_buy)',
+  '\tadd_child(buy)',
+  '',
+  '',
+  'func _buy() -> void:',
+  '\tvar stock: Dictionary = {}',
+  '\tprint(stock["missing"])',
+  '',
+].join('\n');
+
+export async function testExploringSavesTheStepsToAScriptErrorAsAPlayTest(): Promise<void> {
+  await withAHeadlessProbeGame('explore', PROBE_SCENE_HEAD, { 'main.gd': BREAKS }, async (call) => {
+    const project = String(
+      get(
+        await call('runtime_inspect', { op: 'property', nodePath: '/root/Main', property: 'home' }),
+        'value',
+      ),
+    );
+    await call('editor_run', { projectPath: project, op: 'stop' });
+    const asked = { op: 'explore', projectPath: project, seed: 5, runs: 2, frames: 600 };
+    const first = await call('editor_run', asked);
+    assert.equal(get(first, 'found', 1), undefined, JSON.stringify(first));
+    assert.equal(get(first, 'found', 0, 'times'), 2, JSON.stringify(first));
+    assert.match(String(get(first, 'found', 0, 'fault')), /missing.*main\.gd:15/);
+    const file = String(get(first, 'found', 0, 'file'));
+    const saved = readFileSync(file, 'utf8');
+    await call('editor_run', asked);
+    assert.equal(readFileSync(file, 'utf8'), saved, 'the same seed sends the same input');
+
+    const rerun = await runHidden(process.execPath, [resolve('build', 'cli.js'), 'playtest', project], {
+      env: { ...process.env, GODOT_PATH: resolveGodotPath() ?? '' },
+    }).then(
+      (done) => done.stdout,
+      (error: unknown) => String(get(error, 'stdout')),
+    );
+    assert.match(rerun, /1 play test, 1 failed/);
+    assert.match(rerun, /missing/);
+  });
+}
+
+export async function testExploringNamesAGameLeftPaused(): Promise<void> {
+  const pauses = BREAKS.replace(
+    '\tvar stock: Dictionary = {}\n\tprint(stock["missing"])',
+    '\tget_tree().paused = true',
+  );
+  await withAHeadlessProbeGame('explore-paused', PROBE_SCENE_HEAD, { 'main.gd': pauses }, async (call) => {
+    const project = String(
+      get(
+        await call('runtime_inspect', { op: 'property', nodePath: '/root/Main', property: 'home' }),
+        'value',
+      ),
+    );
+    await call('editor_run', { projectPath: project, op: 'stop' });
+    const answer = await call('editor_run', { op: 'explore', projectPath: project, seed: 5 });
+    assert.match(String(get(answer, 'found', 0, 'fault')), /stayed paused through 600 frames/);
+  });
 }
 
 export async function testASavedPlayTestPassesOrFailsWithTheValueSeen(): Promise<void> {

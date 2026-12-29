@@ -167,12 +167,12 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
     parameters: {
       projectPath: {
         ...PROJECT_PATH,
-        ops: ['start', 'check', 'save_damage', 'stop', 'wait', 'profile'],
+        ops: ['start', 'check', 'save_damage', 'stop', 'wait', 'profile', 'explore'],
         description: 'Absolute project path. stop, wait, profile: optional, picks the run.',
       },
       scene: {
         type: 'string',
-        ops: ['start', 'check', 'save_damage'],
+        ops: ['start', 'check', 'save_damage', 'explore'],
         description: "Instead of the main scene. A script is no scene: put it on a scene's root.",
       },
       suites: {
@@ -259,14 +259,27 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
       frames: {
         type: 'integer',
         minimum: 1,
-        ops: ['check', 'save_damage'],
-        description: 'Default 3.',
+        ops: ['check', 'save_damage', 'explore'],
+        description: 'check, save_damage: default 3. explore: physics frames each game plays, default 1800.',
+      },
+      seed: {
+        type: 'integer',
+        ops: ['explore'],
+        description: 'The same seed on the same build sends the same input. Default 1.',
+      },
+      runs: {
+        type: 'integer',
+        minimum: 1,
+        maximum: 20,
+        ops: ['explore'],
+        description: 'Games to play, on seed, seed+1 and so on. Default 1.',
       },
       timeoutMs: {
         type: 'integer',
         minimum: 1,
-        ops: ['check', 'save_damage', 'wait'],
-        description: 'check, save_damage: per boot and slot wait, default 60000. wait: 600000.',
+        ops: ['check', 'save_damage', 'wait', 'explore'],
+        description:
+          'check, save_damage: per boot and slot wait, default 60000. wait: 600000. explore: hang limit per game, default 120000.',
       },
       file: {
         type: 'string',
@@ -360,6 +373,11 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
         summary: 'until it ends, stops in the debugger or crashes, then answers like editor_output',
         requires: [],
       },
+      explore: {
+        effect: 'additive',
+        summary: 'random input in headless games, saving what breaks',
+        requires: ['projectPath'],
+      },
       profile: {
         effect: 'read',
         summary: 'time per GDScript function',
@@ -394,6 +412,7 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
       "check calls an engine crash an error whatever it prints after. The crash handler's report is the entry, and the engine version and the native and GDScript backtraces are its detail. So a crashed run is never booted or clean. A crash that printed no report is an error entry, read off its exit code or signal.",
       "save_damage boots headless once per case, each on a fresh copy of the user:// folder, so the player's own saves are only read. cases has intact, the save as it is, then truncated (the first half), empty, flipped (up to eight bytes inverted) and older when given. outcome is hung (killed at timeoutMs), crashed (a non-zero exit or a signal), errors (it printed some, under entries) or started. Read a case against intact. A save read later than the first frames needs more frames.",
       'start and check wait first for a scan the open editor is running, and for the class cache it writes just after, since a game booted in between resolves no global class. waitedForEditorScanMs and scanNote say how long, and when a scan ran past thirty seconds. They are left out when no scan was waited for.',
+      "explore plays each game headless, with a user:// of its own, clicking buttons on screen, pressing the game's actions and common keys, and clicking anywhere. It looks for a script or engine error, a crash, a hang and a tree left paused through 600 frames. found has each distinct fault once, with the seed, the times it happened and the file under res://playtests holding the steps that led there, which gdharness playtest reruns. quitEarly counts games that quit cleanly before their frames were up, which is no fault. It needs the runtime addon.",
       "profile answers a row per function with its script and the function (Class.name when the script declares a class_name). Each row has the line its body's first statement is on, and for a lambda the named function it is written in (within). It has calls, and self and total milliseconds. A property's get and set blocks are named Class.@name_getter and Class.@name_setter, and their rows carry property.",
       "profile adds functionsCounted, scriptMs (the self time of them all) and coveredMs. The functions of gdharness's own runtime are not among them. Their self time is runtimeAddonMs, over runtimeAddonFunctions functions.",
       "complete is true when the engine's own totals arrived, which it sends only when the profiler is switched off. The runtime addon does that as a game quits, so a scene that does its work in _ready and quits is covered whole. Otherwise the answer is the frames summed so far and the note says what that misses.",

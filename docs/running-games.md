@@ -483,6 +483,23 @@ errors, crashes, hangs or ends before its last step. It needs the runtime addon.
 running is the one `runtime_input sequence` plays, so `scene` and `seed` count only for
 `gdharness playtest`.
 
+### Random playtest
+
+`editor_run explore` plays the game with random input and keeps what breaks it:
+
+```json
+{ "op": "explore", "projectPath": "/path/to/game", "seed": 1, "runs": 5 }
+```
+
+Each game is headless, starts from the main scene (or `scene`) with a `user://` of its own, and
+plays `frames` physics frames (1800). It clicks buttons on screen, presses the game's input
+actions and common keys, and clicks anywhere. It reports a script or engine error, a crash, a
+hang (`timeoutMs`) and a scene tree left paused through 600 frames.
+
+The answer lists each distinct fault once, with its seed and a file under `res://playtests`
+holding the steps that led there. `gdharness playtest` reruns that file. The same seed on the
+same build sends the same input. The steps are cut off at the fault and not shrunk further.
+
 ## Reading a running game
 
 ### Commands a game offers

@@ -1,5 +1,6 @@
 extends RefCounted
 
+const GdhExplore = preload("runtime_explore.gd")
 const GdhRead = preload("reading.gd")
 const PLAN_VARIABLE: String = "GDHARNESS_PLAYTEST"
 const SETTLING_FRAMES: int = 2
@@ -14,7 +15,7 @@ func _init(host: Node, execute: Callable) -> void:
 
 
 func run(params: Dictionary) -> Dictionary:
-	return await _play(params, "")
+	return await _play(params, "", GdhExplore.new(_host, {}))
 
 
 func from_environment() -> void:
@@ -25,25 +26,38 @@ func from_environment() -> void:
 		push_error("[gdharness] no play test to run at " + file)
 		_host.get_tree().quit(1)
 		return
+	var held: Dictionary = plan
+	var explorer: GdhExplore = GdhExplore.new(_host, held)
 	# The main scene enters the tree after the autoloads.
 	for _frame: int in SETTLING_FRAMES:
 		await _host.get_tree().process_frame
-	var held: Dictionary = plan
-	var _answer: Dictionary = await _play(held, str(held.get("result", "")))
+	var _answer: Dictionary = await _play(held, str(held.get("result", "")), explorer)
 	_host.get_tree().quit()
 
 
-func _play(plan: Dictionary, result_file: String) -> Dictionary:
+func _play(plan: Dictionary, result_file: String, explorer: GdhExplore) -> Dictionary:
 	var steps: Array = plan.get("steps", [])
 	var watch: Array = plan.get("watch", [])
 	var done: Array[Dictionary] = []
 	var passed: bool = true
 	var before: Dictionary = await _watched(watch)
-	for index: int in steps.size():
+	# What the main scene raised as it started.
+	var early: String = explorer.trouble()
+	passed = early.is_empty()
+	while passed:
+		var index: int = done.size()
+		if explorer.exploring() and index == steps.size() and not explorer.played_enough():
+			steps.append(explorer.next_step())
+		if index >= steps.size():
+			break
 		var step: Dictionary = steps[index]
 		var said: Dictionary = { "step": index + 1, "did": step["label"] }
-		_keep(result_file, done, said, steps.size())
+		_keep(result_file, done, said, steps.size(), explorer.taken)
 		said.merge(await _take(step))
+		var trouble: String = explorer.trouble()
+		if said["ok"] and not trouble.is_empty():
+			said["ok"] = false
+			said["error"] = trouble
 		var after: Dictionary = await _watched(watch)
 		var changed: Dictionary = {}
 		for name: String in after:
@@ -54,14 +68,15 @@ func _play(plan: Dictionary, result_file: String) -> Dictionary:
 			said["changed"] = changed
 		done.append(said)
 		passed = said["ok"]
-		if not passed:
-			break
 	var answer: Dictionary = {
 		"type": "sequence",
 		"passed": passed,
 		"steps": done,
 		"not_run": steps.size() - done.size(),
 	}
+	if explorer.exploring():
+		answer["taken"] = explorer.taken
+		answer["early"] = early
 	_write(result_file, answer)
 	return answer
 
@@ -109,11 +124,21 @@ func _watched(watch: Array) -> Dictionary:
 
 
 # Written before each step, so a game that dies or hangs leaves which step it was on.
-func _keep(file: String, done: Array[Dictionary], running: Dictionary, total: int) -> void:
-	_write(
-		file,
-		{ "steps": done, "running": running.duplicate(), "not_run": total - done.size() },
-	)
+func _keep(
+	file: String,
+	done: Array[Dictionary],
+	running: Dictionary,
+	total: int,
+	taken: Array[Dictionary],
+) -> void:
+	var kept: Dictionary = {
+		"steps": done,
+		"running": running.duplicate(),
+		"not_run": total - done.size(),
+	}
+	if not taken.is_empty():
+		kept["taken"] = taken
+	_write(file, kept)
 
 
 static func _write(path: String, content: Dictionary) -> void:

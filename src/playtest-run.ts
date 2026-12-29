@@ -77,42 +77,15 @@ export async function runPlayTests(options: PlayTestOptions, godotPath: string):
       `No *${SUFFIX} file in ${projectPath}. Write one, {"steps": [...]}, or name the files to run.`,
     );
   }
-  if (!existsSync(join(projectPath, RUNTIME_SCRIPT))) {
-    throw new EngineUsageError(
-      `A play test runs through the runtime addon, which is not in the project. Run  ${ownLine('setup')}.`,
-    );
+  const missing = noRuntimeAddon(projectPath);
+  if (missing !== null) {
+    throw new EngineUsageError(missing);
   }
-  const runs = join(projectPath, '.godot', 'gdharness', 'playtest-runs');
-  sweepRunDirectories(runs);
-  const runDirectory = join(runs, `${Date.now()}-${process.pid}`);
-  mkdirSync(join(runDirectory, 'import', 'user'), { recursive: true });
-  const chosen = machineSlots({ directory: null, count: null });
-  const slots = new EngineSlots(chosen.directory, chosen.count, (line) => {
+  const say = (line: string): void => {
     console.log(`[playtest] ${line}`);
-  });
-  const launch: EngineLaunch = {
-    godotPath,
-    projectPath,
-    deadlineSeconds: options.deadlineSeconds,
-    running: new Set(),
-    cores: null,
   };
-  const interrupted = (): void => {
-    for (const end of launch.running) {
-      end();
-    }
-    slots.releaseAll();
-    process.exit(130);
-  };
-  process.once('SIGINT', interrupted);
-  process.once('SIGTERM', interrupted);
-  const lock = await slots.take();
-  try {
-    const unimported = await imported(launch, lock, join(runDirectory, 'import'));
-    if (unimported !== null) {
-      console.log(unimported);
-      return 1;
-    }
+  const games = { projectPath, godotPath, deadlineSeconds: options.deadlineSeconds, say, ownsProcess: true };
+  const outcome = await withPlayGames(games, async ({ launch, lock, directory: runDirectory }) => {
     let failed = 0;
     for (const [index, file] of files.entries()) {
       const directory = join(runDirectory, String(index));
@@ -130,6 +103,64 @@ export async function runPlayTests(options: PlayTestOptions, godotPath: string):
     }
     console.log(`What each game printed is under ${runDirectory}.`);
     return 1;
+  });
+  if (!outcome.ok) {
+    console.log(outcome.message);
+    return 1;
+  }
+  return outcome.value;
+}
+
+export function noRuntimeAddon(projectPath: string): string | null {
+  return existsSync(join(projectPath, RUNTIME_SCRIPT))
+    ? null
+    : `A play test runs through the runtime addon, which is not in the project. Run  ${ownLine('setup')}.`;
+}
+
+interface PlayGames {
+  readonly projectPath: string;
+  readonly godotPath: string;
+  readonly deadlineSeconds: number;
+  readonly say: (line: string) => void;
+  readonly ownsProcess: boolean;
+}
+
+export interface PlayRun {
+  readonly launch: EngineLaunch;
+  readonly lock: string;
+  readonly directory: string;
+}
+
+export async function withPlayGames<T>(
+  games: PlayGames,
+  body: (run: PlayRun) => Promise<T>,
+): Promise<{ readonly ok: true; readonly value: T } | { readonly ok: false; readonly message: string }> {
+  const { projectPath, godotPath, deadlineSeconds } = games;
+  const runs = join(projectPath, '.godot', 'gdharness', 'playtest-runs');
+  sweepRunDirectories(runs);
+  const runDirectory = join(runs, `${Date.now()}-${process.pid}`);
+  mkdirSync(join(runDirectory, 'import', 'user'), { recursive: true });
+  const chosen = machineSlots({ directory: null, count: null });
+  const slots = new EngineSlots(chosen.directory, chosen.count, games.say);
+  const launch: EngineLaunch = { godotPath, projectPath, deadlineSeconds, running: new Set(), cores: null };
+  const interrupted = (): void => {
+    for (const end of launch.running) {
+      end();
+    }
+    slots.releaseAll();
+    process.exit(130);
+  };
+  if (games.ownsProcess) {
+    process.once('SIGINT', interrupted);
+    process.once('SIGTERM', interrupted);
+  }
+  const lock = await slots.take();
+  try {
+    const unimported = await imported(launch, lock, join(runDirectory, 'import'));
+    if (unimported !== null) {
+      return { ok: false, message: unimported };
+    }
+    return { ok: true, value: await body({ launch, lock, directory: runDirectory }) };
   } finally {
     slots.release(lock);
     process.off('SIGINT', interrupted);
@@ -174,10 +205,24 @@ async function played(
     }
     throw error;
   }
+  const { result, left } = await playedGame(launch, lock, directory, {
+    plan: { steps: plan.steps, watch: plan.watch, maxPausedFrames: plan.maxPausedFrames ?? 0 },
+    scene: plan.scene,
+    seed: plan.seed,
+  });
+  return [...stepFaults(result, plan), ...engineFaults(left, null)];
+}
+
+export async function playedGame(
+  launch: EngineLaunch,
+  lock: string,
+  directory: string,
+  game: { readonly plan: object; readonly scene: string | null; readonly seed: number | null },
+): Promise<{ readonly result: string | null; readonly left: Parameters<typeof engineFaults>[0] }> {
   mkdirSync(join(directory, 'user'), { recursive: true });
   const handed = join(directory, 'plan.json');
   const result = join(directory, 'result.json');
-  writeFileSync(handed, JSON.stringify({ steps: plan.steps, watch: plan.watch, result }));
+  writeFileSync(handed, JSON.stringify({ ...game.plan, result }));
   const log = join(directory, 'engine.log');
   const args = [
     '--headless',
@@ -187,18 +232,18 @@ async function played(
     '60',
     '--path',
     launch.projectPath,
-    ...(plan.scene === null ? [] : [plan.scene]),
+    ...(game.scene === null ? [] : [game.scene]),
   ];
   const env = {
     GDHARNESS_PLAYTEST: handed,
     GDHARNESS_RUNTIME_DIR: join(directory, 'runtime'),
-    ...(plan.seed === null ? {} : { GDHARNESS_SEED: String(plan.seed) }),
+    ...(game.seed === null ? {} : { GDHARNESS_SEED: String(game.seed) }),
   };
   const end = await watchedEngine({ ...launch, env }, lock, args, directory, log, SILENCE_FLOOR_SECONDS);
-  return [
-    ...stepFaults(existsSync(result) ? readFileSync(result, 'utf8') : null, plan),
-    ...engineFaults({ name: 'the game', log, end, seconds: 0 }, null),
-  ];
+  return {
+    result: existsSync(result) ? readFileSync(result, 'utf8') : null,
+    left: { name: 'the game', log, end, seconds: 0 },
+  };
 }
 
 function stepFaults(written: string | null, plan: PlayPlan): string[] {

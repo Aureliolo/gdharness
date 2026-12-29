@@ -39,6 +39,7 @@ import {
   handleRestartEditor,
 } from './editor-launch.js';
 import { handleEditorStatus, handleRebindEditorServers } from './editor-status.js';
+import { handleExplore } from './explore.js';
 import {
   handleAddExportPreset,
   handleExportProject,
@@ -507,6 +508,9 @@ async function dispatchEditorTool(
       }
       if (op === 'profile') {
         return await handleRunProfile(server, args);
+      }
+      if (op === 'explore') {
+        return await handleExplore(server, args);
       }
       return await handleRunProject(server, args, op);
     case 'editor_output':

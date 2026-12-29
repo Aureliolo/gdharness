@@ -14,13 +14,14 @@ export interface PlayPlan {
   readonly watch: ReadonlyArray<{ readonly path: string; readonly property: string }>;
   readonly scene: string | null;
   readonly seed: number | null;
+  readonly maxPausedFrames: number | null;
 }
 
 export class PlayTestError extends Error {}
 
 const STEP_KINDS = ['input', 'frames', 'seconds', 'expect', 'capture'] as const;
 const NOT_A_STEP = new Set(['record', 'save_recording', 'sequence']);
-const PLAN_KEYS = new Set(['steps', 'watch', 'scene', 'seed']);
+const PLAN_KEYS = new Set(['steps', 'watch', 'scene', 'seed', 'maxPausedFrames']);
 const EXPECT_KEYS = new Set(['nodePath', 'property', 'value', 'compare', 'says', 'includeHidden']);
 const MOST_FRAMES = 600;
 
@@ -44,12 +45,13 @@ export function playPlanOf(given: unknown, folder: string | null): PlayPlan {
   if (unknown !== undefined) {
     throw new PlayTestError(`A play test takes ${[...PLAN_KEYS].join(', ')}, not ${unknown}.`);
   }
-  const { scene, seed } = given;
+  const { scene, seed, maxPausedFrames } = given;
   return {
     steps: given['steps'].map((step, at) => stepOf(step, at + 1, folder)),
     watch: watchOf(given['watch']),
     scene: typeof scene === 'string' ? scene : null,
     seed: typeof seed === 'number' ? seed : null,
+    maxPausedFrames: typeof maxPausedFrames === 'number' ? maxPausedFrames : null,
   };
 }
 
