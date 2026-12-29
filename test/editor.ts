@@ -99,6 +99,7 @@ import {
   testAScenesInstancedAndPlaced,
 } from './editor/scene-instances-and-moves.js';
 import {
+  testABatchIsWrittenToAnOpenSceneWholeOrNotAtAll,
   testABranchIsSavedAsItsOwnScene,
   testACreateMakesWhatWasAsked,
   testALargeValueCrossesTheEditorsSocket,
@@ -156,6 +157,7 @@ async function main(): Promise<void> {
     ],
     ['testALargeValueCrossesTheEditorsSocket', testALargeValueCrossesTheEditorsSocket],
     ['testABranchIsSavedAsItsOwnScene', testABranchIsSavedAsItsOwnScene],
+    ['testABatchIsWrittenToAnOpenSceneWholeOrNotAtAll', testABatchIsWrittenToAnOpenSceneWholeOrNotAtAll],
     ['testValuesSurviveBeingRead', testValuesSurviveBeingRead],
     ['testAValueTheSceneCannotHoldIsRefused', testAValueTheSceneCannotHoldIsRefused],
     ['testAPathWritesOneComponent', testAPathWritesOneComponent],

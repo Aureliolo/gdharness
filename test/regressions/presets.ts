@@ -55,6 +55,25 @@ export async function testEveryPresetIsWrittenByTheEngine(): Promise<void> {
     assert.equal(get(parseTextContent(own), 'properties', 'amount'), 7, textOf(own) ?? '');
     assert.equal(get(parseTextContent(own), 'properties', 'lifetime'), 3, textOf(own) ?? '');
 
+    const batched = await node({
+      op: 'batch',
+      preview: true,
+      operations: [
+        { op: 'add', nodeName: 'Smoke', preset: 'smoke_2d' },
+        { op: 'set', nodePath: 'Smoke', preset: 'fire_2d', properties: { amount: 9 } },
+      ],
+    });
+    assert.equal(
+      get(parseTextContent(batched), 'results', 0, 'properties', 'lifetime'),
+      3,
+      textOf(batched) ?? '',
+    );
+    assert.equal(
+      get(parseTextContent(batched), 'results', 1, 'properties', 'amount'),
+      9,
+      textOf(batched) ?? '',
+    );
+
     for (const preset of RESOURCE_PRESET_NAMES) {
       answered(
         await call('resource_edit', { op: 'create', resourcePath: `res://${preset}.tres`, preset }),

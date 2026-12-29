@@ -70,6 +70,7 @@ export const EDITOR_CALLS: Readonly<Record<string, Readonly<Record<string, Edito
     bake_navigation: ['bake_navigation', 'writes'],
     set_tilemap_cells: ['set_tilemap_cells', 'writes'],
     run: ['run_scene_script', 'writes'],
+    batch: ['batch_nodes', 'writes'],
   }),
   scene_signal: dictionary<EditorCall>({
     connect: ['connect_signal', 'writes'],

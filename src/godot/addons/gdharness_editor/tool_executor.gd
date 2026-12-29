@@ -11,6 +11,7 @@ const GdhSceneMoves = preload("tools/scene_moves.gd")
 const GdhSceneRetype = preload("tools/scene_retype.gd")
 const GdhScenePropertyWrites = preload("tools/scene_property_writes.gd")
 const GdhSceneBranches = preload("tools/scene_branches.gd")
+const GdhSceneBatch = preload("tools/scene_batch.gd")
 const GdhSignalTools = preload("tools/signal_tools.gd")
 const GdhResourceTools = preload("tools/resource_tools.gd")
 const GdhTilesetTools = preload("tools/tileset_tools.gd")
@@ -36,6 +37,7 @@ var _scene_moves: GdhSceneMoves = null
 var _scene_retype: GdhSceneRetype = null
 var _scene_property_writes: GdhScenePropertyWrites = null
 var _scene_branches: GdhSceneBranches = null
+var _scene_batch: GdhSceneBatch = null
 var _signal_tools: GdhSignalTools = null
 var _resource_tools: GdhResourceTools = null
 var _tileset_tools: GdhTilesetTools = null
@@ -105,6 +107,10 @@ func _init_tools() -> void:
 	_scene_branches = GdhSceneBranches.new()
 	_scene_branches.name = "SceneBranches"
 	add_child(_scene_branches)
+
+	_scene_batch = GdhSceneBatch.new()
+	_scene_batch.name = "SceneBatch"
+	add_child(_scene_batch)
 
 	_signal_tools = GdhSignalTools.new()
 	_signal_tools.name = "SignalTools"
@@ -179,6 +185,7 @@ func _init_tools() -> void:
 		"duplicate_node": [_scene_additions, "duplicate_node"],
 		"reparent_node": [_scene_moves, "reparent_node"],
 		"save_branch": [_scene_branches, "save_branch"],
+		"batch_nodes": [_scene_batch, "batch_nodes"],
 		"set_node_properties": [_scene_property_writes, "set_node_properties"],
 		"get_node_properties": [_scene_reads, "get_node_properties"],
 		"measure_nodes": [_scene_reads, "measure_nodes"],

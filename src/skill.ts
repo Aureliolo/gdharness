@@ -206,6 +206,9 @@ as \`fire_2d\`, and \`set\` takes it on a node already there. \`resource_edit cr
 material or shader, and \`scene_animation add_track\` for a fade or a pulse. \`properties\` win over
 it, and the answer names what was set, so the next call can change one.
 
+For more than one edit to a scene, use \`scene_node batch\`. It builds a node tree or sets a value on
+every node of a type in one call, writes all the edits or none, and \`preview: true\` writes nothing.
+
 A hidden editor is headless and draws nothing, so \`editor_capture\` refuses it. On Windows
 \`editor_launch\` with \`hidden: true\` and \`draws: true\` opens one with a renderer on its own desktop.
 

@@ -264,7 +264,40 @@ export function containProjectFiles(server: GodotServer, args: OperationParams):
     }
     contained[key] = `res://${location.relativePath}`;
   }
+  const operations = containEachEdit(server, projectPath, args['operations']);
+  if (!operations.ok) {
+    return operations;
+  }
+  if (operations.value !== undefined) {
+    contained['operations'] = operations.value;
+  }
   return containNestedFiles(server, args, projectPath, contained);
+}
+
+function containEachEdit(
+  server: GodotServer,
+  projectPath: string,
+  operations: unknown,
+): Checked<unknown[] | undefined> {
+  if (!Array.isArray(operations)) {
+    return { ok: true, value: undefined };
+  }
+  const listed: readonly unknown[] = operations;
+  const resolved: unknown[] = [];
+  for (const [place, operation] of listed.entries()) {
+    if (!isRecord(operation)) {
+      resolved.push(operation);
+      continue;
+    }
+    const inside = containProjectFiles(server, { ...operation, projectPath });
+    if (!inside.ok) {
+      inside.response.content.push({ type: 'text', text: `Nothing was written: operations[${place}].` });
+      return inside;
+    }
+    const { projectPath: _projectPath, ...kept } = inside.value;
+    resolved.push(kept);
+  }
+  return { ok: true, value: resolved };
 }
 
 function containNestedFiles(

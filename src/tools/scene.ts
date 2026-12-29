@@ -104,6 +104,41 @@ const TILEMAP_CELLS: JsonSchema = {
   },
 };
 
+const NODE_EDIT: JsonSchema = {
+  type: 'object',
+  properties: {
+    op: { type: 'string', enum: ['add', 'set', 'duplicate', 'reparent', 'delete'] },
+    nodePath: { type: 'string' },
+    parentNodePath: { type: 'string' },
+    nodeType: { type: 'string' },
+    instancePath: { type: 'string' },
+    nodeName: { type: 'string' },
+    preset: { type: 'string', enum: [...NODE_PRESET_NAMES] },
+    properties: { type: 'object' },
+    unset: { type: 'array', items: { type: 'string' } },
+    editableChildren: { type: 'boolean' },
+    placeholder: { type: 'boolean' },
+    addGroups: { type: 'array', items: { type: 'string' } },
+    removeGroups: { type: 'array', items: { type: 'string' } },
+    newName: { type: 'string' },
+    newParentPath: { type: 'string' },
+    keepGlobalTransform: { type: 'boolean' },
+    index: { type: 'integer', minimum: 0 },
+    match: {
+      type: 'object',
+      description: 'set: not nodePath.',
+      properties: {
+        type: { type: 'string' },
+        group: { type: 'string' },
+        name: { type: 'string', description: 'Takes * and ?.' },
+      },
+      additionalProperties: false,
+    },
+  },
+  required: ['op'],
+  additionalProperties: false,
+};
+
 export const SCENE_TOOLS: readonly ToolSpec[] = [
   {
     name: 'scene_create',
@@ -217,6 +252,7 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
       "save_branch's connectionsLost lists each connection from inside the new scene to outside it that the file cannot hold. namesOutside lists each node path or node in the new scene that reaches a node outside it, as {nodePath, property, path, names}. A path reaches it only where the scene is instanced as here, and a node is cleared (cleared: true). A %unique path across the branch edge is written as the plain path, under retargeted, and scriptsNaming gives each script line naming a node that way. A scene that instances or inherits this one and keeps values below the branch gets the instance marked editable there, named under followed.",
       'set_tilemap_cells answers placed and erased. They count the cells as they end.',
       "bake_navigation answers polygons, vertices and savedTo, the polygon's file. made is true when the region had none and was given one. A note says why when none came out, and meshesNote gives the engine's mesh warning. A 2D bake that read no obstacle says in its note that all its outlines enclose is walkable. It names the nodes giving obstacles that sit under no region.",
+      'batch saves once, all edits or none, and a later edit sees earlier ones. set with match answers matched, and notWritten for matches in closed instances.',
       "A node this scene inherits takes values of this scene's own. So does a node inside an instance once that instance's editableChildren is true. editableChildren false answers the nodes whose values went under droppedValues and the added nodes under droppedNodes. unset of a shader parameter is written back at the shader's default by an editor with a renderer on its next save.",
       'run takes code as a function body with scene, the root of the scene loaded from its file and not in a tree, so get_tree() and await do not work. return gives result, a node as its path from the root. The file is written only with save true, and not when the code raised an error or was still looping at timeoutMs. A node the code adds under the root is saved. With an editor serving the project the code runs in the editor, where scripts that are not tools do not run.',
       ALSO_SAVED,
@@ -224,6 +260,12 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
     parameters: {
       projectPath: PROJECT_PATH,
       scenePath: SCENE_PATH,
+      operations: { type: 'array', items: NODE_EDIT, ops: ['batch'], description: 'In order.' },
+      preview: {
+        type: 'boolean',
+        ops: ['batch'],
+        description: 'Write nothing.',
+      },
       nodePath: {
         ...NODE_PATH,
         ops: [
@@ -407,6 +449,11 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
         effect: 'destructive',
         summary: 'the subtree becomes its own scene, instanced in place',
         requires: ['nodePath', 'newScenePath'],
+      },
+      batch: {
+        effect: 'destructive',
+        summary: 'many edits, all or none',
+        requires: ['operations'],
       },
       set_tilemap_cells: {
         effect: 'destructive',

@@ -1,5 +1,5 @@
 import { isRecord } from './records.js';
-import { type OperationParams, readString } from './tool-args.js';
+import { type OperationParams, readArray, readString } from './tool-args.js';
 
 type Fields = Readonly<Record<string, unknown>>;
 
@@ -282,8 +282,19 @@ export const TRACK_PRESET_NAMES: readonly string[] = Object.keys(TRACK_PRESETS);
 
 const given = (value: unknown): Fields => (isRecord(value) ? value : {});
 
+// Only add and set take a preset. Any other edit keeps it, and is refused by name.
+function inBatch(edit: unknown): unknown {
+  if (isRecord(edit) && (edit['op'] === 'add' || edit['op'] === 'set')) {
+    return withPreset('scene_node', edit['op'], edit);
+  }
+  return edit;
+}
+
 // What the caller gave beside a preset is written over what it sets.
 export function withPreset(tool: string, op: string, args: OperationParams): OperationParams {
+  if (tool === 'scene_node' && op === 'batch') {
+    return { ...args, operations: (readArray(args, 'operations') ?? []).map(inBatch) };
+  }
   const name = readString(args, 'preset');
   if (name === undefined) {
     return args;
