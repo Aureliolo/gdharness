@@ -1,3 +1,4 @@
+import { NODE_PRESET_NAMES, TRACK_PRESET_NAMES } from '../presets.js';
 import {
   CLASSES_REBUILT,
   type JsonSchema,
@@ -276,6 +277,12 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
         description: 'A scene to instance, such as "ui/panel.tscn".',
       },
       nodeName: { type: 'string', ops: ['add'], description: 'The new node.' },
+      preset: {
+        type: 'string',
+        enum: [...NODE_PRESET_NAMES],
+        ops: ['add', 'set'],
+        description: 'A ready-made set of properties, and on add the nodeType. properties win over it.',
+      },
       properties: { ...PROPERTIES, ops: ['add', 'set'] },
       unset: {
         type: 'array',
@@ -536,6 +543,12 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
         items: { type: 'number' },
         ops: ['remove_track'],
         description: 'Key times to remove. Default every key.',
+      },
+      preset: {
+        type: 'string',
+        enum: [...TRACK_PRESET_NAMES],
+        ops: ['add_track'],
+        description: 'Property and keyframes of a 2D or Control track, given type and nodePath.',
       },
       replaceKeys: {
         type: 'boolean',

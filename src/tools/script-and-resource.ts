@@ -1,3 +1,4 @@
+import { RESOURCE_PRESET_NAMES } from '../presets.js';
 import {
   CLASSES_REBUILT,
   type JsonSchema,
@@ -309,6 +310,13 @@ export const SCRIPT_AND_RESOURCE_TOOLS: readonly ToolSpec[] = [
         ops: ['create'],
         description: 'Script to attach.',
       },
+      preset: {
+        type: 'string',
+        enum: [...RESOURCE_PRESET_NAMES],
+        ops: ['create'],
+        description:
+          'A ready-made 3D material, or a 2D ShaderMaterial (flash, outline). properties win over it.',
+      },
       includeDefaults: {
         type: 'boolean',
         ops: ['read'],
@@ -408,7 +416,12 @@ export const SCRIPT_AND_RESOURCE_TOOLS: readonly ToolSpec[] = [
     requires: ['projectPath', 'resourcePath'],
     operations: {
       read: { effect: 'read', summary: 'the properties a file sets', requires: [] },
-      create: { effect: 'destructive', summary: '', requires: ['resourceType'] },
+      create: {
+        effect: 'destructive',
+        summary: '',
+        requires: [],
+        requiresOneOf: [['resourceType'], ['preset']],
+      },
       modify: {
         effect: 'destructive',
         summary: 'set or unset properties',

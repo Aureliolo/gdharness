@@ -201,6 +201,11 @@ toast and \`main_screen\` switches to 2D, 3D, Script, Game or AssetLib. None rai
 project of theirs shares, so tell them what you changed. The editor's gdharness panel at the bottom
 shows the connection and the last calls, and copies a report without local paths.
 
+For a common effect, camera, light, sky or anchor layout, \`scene_node add\` takes \`preset\`, such
+as \`fire_2d\`, and \`set\` takes it on a node already there. \`resource_edit create\` takes one for a
+material or shader, and \`scene_animation add_track\` for a fade or a pulse. \`properties\` win over
+it, and the answer names what was set, so the next call can change one.
+
 A hidden editor is headless and draws nothing, so \`editor_capture\` refuses it. On Windows
 \`editor_launch\` with \`hidden: true\` and \`draws: true\` opens one with a renderer on its own desktop.
 

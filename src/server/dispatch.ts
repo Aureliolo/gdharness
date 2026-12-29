@@ -12,6 +12,7 @@ import {
 } from '../headless-operations.js';
 import { askManual, manualVersion } from '../manual.js';
 import { keptInside } from '../paths.js';
+import { withPreset } from '../presets.js';
 import type { GodotServer } from '../server.js';
 import {
   type OperationParams,
@@ -114,7 +115,7 @@ export async function dispatch(
   if (tool !== 'editor_status' && server.godotBridge.isArriving()) {
     await waitForBridge(() => !server.godotBridge.isArriving(), Date.now() + greetingWaitMs());
   }
-  return await dispatchPasses(server, tool, op, args);
+  return await dispatchPasses(server, tool, op, withPreset(tool, op, args));
 }
 
 async function dispatchPasses(
