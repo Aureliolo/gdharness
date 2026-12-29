@@ -19,6 +19,7 @@ import {
   readString,
   readStringArray,
 } from '../tool-args.js';
+import { isCsharp } from './csharp-scripts.js';
 import { editorHasOpen, settingKeysOf } from './editor-connection.js';
 import { compileScripts } from './engine-diagnostics.js';
 import { headlessOperation, headlessOutcomeAnswer, runHeadless } from './headless-ops.js';
@@ -195,6 +196,11 @@ export async function handleRenameSymbol(server: GodotServer, given: OperationPa
   const project = checkedProject(server, given);
   if (!project.ok) {
     return project.response;
+  }
+  if (isCsharp(readString(given, 'scriptPath'))) {
+    return server.createErrorResponse(
+      'rename does not cover C#: edit the text, with project_search finding the uses, then script_diagnostics compiles it.',
+    );
   }
   const contained = containProjectFiles(server, given);
   if (!contained.ok) {

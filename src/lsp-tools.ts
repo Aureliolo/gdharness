@@ -56,6 +56,9 @@ export function notAScript(relativePath: string): string | null {
   }
   const said = `res://${relativePath} is not a GDScript file, and the language server reads .gd files only`;
   const kind = extname(relativePath).toLowerCase();
+  if (kind === '.cs') {
+    return `${said}: script_info structure reads a C# file's members, and script_diagnostics compiles it.`;
+  }
   return kind === '.tscn' || kind === '.scn'
     ? `${said}: scene_tree reads a scene's nodes, and with properties the script each carries.`
     : kind === '.tres' || kind === '.res'

@@ -32,7 +32,8 @@ const PASTE = [
   'Then tell me what is left for me to do.',
 ];
 
-const NEEDS = 'You need Godot 4.7 or 4.8, and Node 22 or newer. The script tools read GDScript, not C#.';
+const NEEDS =
+  'You need Godot 4.7 or 4.8, and Node 22 or newer. C# needs the .NET build of Godot and the .NET SDK.';
 
 const THEN =
   'Then restart your agent in the project folder and approve gdharness if it asks, open the project in Godot, and ask: "Run the game and tell me what is on the screen." On Windows the game runs out of sight, so ask for a visible run to watch it. If setup cannot find Godot, set GODOT_PATH to the full path of the program and run it again.';

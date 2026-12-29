@@ -23,6 +23,7 @@ import {
 } from '../tool-args.js';
 import { handleViaBridge, noEditorYet } from './bridge-calls.js';
 import { handleEditorCapture } from './capture.js';
+import { handleCreateCsharp, handleCsharpInfo, handleModifyCsharp, isCsharp } from './csharp-scripts.js';
 import { dispatchDebugTool } from './debug-tools.js';
 import { waitForBridge } from './editor-connection.js';
 import {
@@ -70,6 +71,12 @@ import { handleRunTests } from './test-run.js';
 function withDefined(fields: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
 }
+
+const CSHARP_CALLS = dictionary<typeof handleCsharpInfo>({
+  get_script_info: handleCsharpInfo,
+  create_script: handleCreateCsharp,
+  modify_script: handleModifyCsharp,
+});
 
 const SCRIPT_INFO_CALLS = dictionary<readonly [request: string, label: string]>({
   symbols: ['lsp_get_symbols', 'Symbols'],
@@ -176,6 +183,10 @@ async function dispatchHeadlessOperation(
   answerable: OperationParams,
   args: OperationParams,
 ): Promise<ToolResponse> {
+  const csharp = isCsharp(readString(answerable, 'scriptPath')) ? CSHARP_CALLS[headless] : undefined;
+  if (csharp !== undefined) {
+    return await csharp(server, answerable);
+  }
   if (headless === 'create_script') {
     return await handleCreateScript(server, answerable);
   }

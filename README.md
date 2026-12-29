@@ -40,8 +40,8 @@ With gdharness and its four Godot addons, the agent can:
 
 ## Install
 
-You need Godot 4.7 or 4.8, and Node 22 or newer. The script tools read GDScript, not C#. In your
-project folder, run the line for your agent:
+You need Godot 4.7 or 4.8, and Node 22 or newer. C# needs the .NET build of Godot and
+the .NET SDK. In your project folder, run the line for your agent:
 
 ```bash
 npx -y gdharness@1.4.74 setup --claude-code

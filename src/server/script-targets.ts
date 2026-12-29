@@ -1,6 +1,7 @@
 import { type Dirent, existsSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { ToolResponse } from '../answer-json.js';
+import { csprojOf } from '../csharp-build.js';
 import { notAScript } from '../lsp-tools.js';
 import { withNearestFiles } from '../nearest.js';
 import { resolveWithinProject } from '../paths.js';
@@ -64,7 +65,7 @@ function scriptsNamedBy(
   if (!isDirectory(location.absolutePath)) {
     return { ok: true, scripts: [`res://${fromRoot}`], empty: [] };
   }
-  const inside = folderFiles(projectPath, location.absolutePath, ['.gd']).map((script) =>
+  const inside = scriptsIn(projectPath, location.absolutePath).map((script) =>
     fromRoot === '' ? `res://${script}` : `res://${fromRoot}/${script}`,
   );
   return {
@@ -72,6 +73,14 @@ function scriptsNamedBy(
     scripts: inside,
     empty: inside.length === 0 ? [noScriptUnder(projectPath, entry, location.absolutePath, fromRoot)] : [],
   };
+}
+
+// .cs only where dotnet has a project to build, or where there is nothing else to check.
+function scriptsIn(projectPath: string, folder: string): string[] {
+  const gdscript = folderFiles(projectPath, folder, ['.gd']);
+  return gdscript.length === 0 || csprojOf(projectPath) !== null
+    ? folderFiles(projectPath, folder, ['.gd', '.cs'])
+    : gdscript;
 }
 
 export function unreadableScript(projectPath: string, scriptPath: string): string | null {
@@ -86,11 +95,12 @@ export function unreadableScript(projectPath: string, scriptPath: string): strin
       `Script file does not exist: res://${location.relativePath}`,
     );
   }
-  return notAScript(location.relativePath);
+  return location.relativePath.toLowerCase().endsWith('.cs') ? null : notAScript(location.relativePath);
 }
 
 function missingScriptReason(projectPath: string, relativePath: string, said: string): string {
-  const scripts = projectFiles(projectPath, ['.gd']).map((script) => `res://${script}`);
+  const language = relativePath.toLowerCase().endsWith('.cs') ? '.cs' : '.gd';
+  const scripts = projectFiles(projectPath, [language]).map((script) => `res://${script}`);
   const folder = dirname(relativePath.replaceAll('\\', '/'));
   const inFolder = join(projectPath, folder);
   let listed: Dirent[];

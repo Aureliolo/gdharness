@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { owned } from './log-read.js';
 
@@ -134,8 +136,25 @@ function reported(entry: LogEntry): ReportedEntry {
 
 const LOCATION = /^(?:at: |\[\d+\] )(.+) \((res:\/\/.+):(\d+)\)$/;
 
+// A frame of an exception as .NET prints it, which names the file by its path on disk.
+const DOTNET_FRAME = /^at (.+) in (.+\.cs):line (\d+)$/;
+
+function projectScript(path: string): string | null {
+  const file = path.replaceAll('\\', '/');
+  if (file.includes('/.godot/')) return null;
+  for (let at = dirname(file); at !== dirname(at); at = dirname(at)) {
+    if (existsSync(join(at, 'project.godot'))) return `res://${file.slice(at.length + 1)}`;
+  }
+  return null;
+}
+
 function scriptRaising(detail: readonly string[]): Pick<ReportedEntry, 'script' | 'line' | 'function'> {
   for (const line of detail) {
+    const thrown = DOTNET_FRAME.exec(line);
+    const script = thrown === null ? null : projectScript(thrown[2] ?? '');
+    if (script !== null) {
+      return { script, line: Number(thrown?.[3]), function: thrown?.[1] ?? '' };
+    }
     const match = LOCATION.exec(line);
     if (match?.[1] !== undefined && match[2] !== undefined && match[3] !== undefined) {
       return { script: match[2], line: Number(match[3]), function: match[1] };

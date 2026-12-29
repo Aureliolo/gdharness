@@ -4,6 +4,7 @@ import { callProgress, callSignal } from '../call-signal.js';
 import { resolveWithinProject } from '../paths.js';
 import type { GodotServer } from '../server.js';
 import { asParams, type OperationParams, readArray, readString } from '../tool-args.js';
+import { type CsharpCheck, csharpDiagnostics, isCsharp } from './csharp-scripts.js';
 import { editorHasOpen } from './editor-connection.js';
 import { engineChecked, engineDiagnostics, type Unanswered } from './engine-diagnostics.js';
 import {
@@ -112,10 +113,93 @@ export async function handleScriptDiagnostics(
   if (scripts !== null && !scripts.ok) {
     return server.createErrorResponse(scripts.reason);
   }
+  const asked = scripts?.value ?? [readString(args, 'scriptPath') ?? ''];
+  if (project.ok && asked.some(isCsharp)) {
+    return await diagnoseWithCsharp(server, args, project.value, asked, scripts?.value == null);
+  }
   if (scripts?.value == null) {
     return await diagnoseOneScript(server, args, project);
   }
   return await diagnoseSeveralScripts(server, args, project, scripts.value);
+}
+
+async function diagnoseWithCsharp(
+  server: GodotServer,
+  args: OperationParams,
+  project: { path: string; file: string },
+  scripts: readonly string[],
+  one: boolean,
+): Promise<ToolResponse> {
+  const unread = new Map<string, string>();
+  for (const script of scripts.filter(isCsharp)) {
+    const why = unreadableScript(project.path, script);
+    if (why !== null) {
+      unread.set(script, why);
+    }
+  }
+  const [firstUnread] = unread.values();
+  if (one && firstUnread !== undefined) {
+    return server.createErrorResponse(firstUnread, PATH_SOLUTIONS);
+  }
+  const built = await csharpDiagnostics(
+    server,
+    project.path,
+    scripts.filter((script) => isCsharp(script) && !unread.has(script)),
+  );
+  if ('refusal' in built) {
+    return built.refusal;
+  }
+  if (one) {
+    return server.jsonTextResponse({
+      ...built.answers[0],
+      clean: built.answers[0]?.['errors'] === 0 && built.errorsElsewhere.length === 0,
+      ...nonEmpty({ errorsElsewhere: built.errorsElsewhere }),
+      checkedBy: 'dotnet build',
+    });
+  }
+  const gdscript = scripts.filter((script) => !isCsharp(script));
+  const answered =
+    gdscript.length === 0
+      ? null
+      : await diagnoseSeveralScripts(server, args, { ok: true, value: project }, gdscript);
+  if (answered?.isError === true) {
+    return answered;
+  }
+  const before = asParams(JSON.parse(answered?.content[0]?.text ?? '{}'));
+  return server.jsonTextResponse(withCsharp(before, built, unread, scripts.length));
+}
+
+function withCsharp(
+  before: OperationParams,
+  built: CsharpCheck,
+  unread: ReadonlyMap<string, string>,
+  checked: number,
+): OperationParams {
+  const sum = (key: string): number =>
+    built.answers.reduce((total, answer) => total + Number(answer[key]), Number(before[key] ?? 0));
+  const reported = built.answers.filter((answer) => readArray(answer, 'diagnostics')?.length !== 0);
+  const clean = built.answers.filter((answer) => !reported.includes(answer));
+  const notRead = Number(before['scriptsNotRead'] ?? 0) + unread.size;
+  return {
+    ...before,
+    clean: sum('errors') === 0 && built.errorsElsewhere.length === 0 && notRead === 0,
+    scriptsChecked: checked,
+    errors: sum('errors'),
+    warnings: before['warnings'] === null ? null : sum('warnings'),
+    ...(notRead > 0 ? { scriptsNotRead: notRead } : {}),
+    scripts: [
+      ...(readArray(before, 'scripts') ?? []),
+      ...reported,
+      ...[...unread].map(([scriptPath, error]) => ({ scriptPath, error })),
+    ],
+    nothingReported: [
+      ...(readArray(before, 'nothingReported') ?? []),
+      ...clean.map((answer) => answer['scriptPath']),
+    ],
+    ...nonEmpty({ errorsElsewhere: built.errorsElsewhere }),
+    checkedBy:
+      typeof before['checkedBy'] === 'string' ? `${before['checkedBy']}, then dotnet build` : 'dotnet build',
+  };
 }
 
 async function diagnoseOneScript(

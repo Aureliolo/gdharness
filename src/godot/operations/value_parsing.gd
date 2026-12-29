@@ -98,6 +98,18 @@ func _resource_at(path: String, property: String) -> Array:
 					% [path, importer, property, path, path]
 				),
 			]
+	if path.get_extension() == "cs" and not ClassDB.class_exists(&"CSharpScript"):
+		return [
+			false,
+			(
+				(
+					"%s is a C# script and this Godot has no C# support, so it cannot be given to "
+					+ "%s. Point GODOT_PATH at Godot's .NET build, from "
+					+ "https://godotengine.org/download."
+				)
+				% [path, property]
+			),
+		]
 	if not ResourceLoader.exists(path):
 		if path.begins_with("res://") and FileAccess.file_exists(path):
 			return [
