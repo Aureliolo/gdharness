@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { protectedRefusal } from '../access.js';
 import type { ToolResponse } from '../answer-json.js';
 import { cachedClassesAsync } from '../class-cache.js';
 import { isToolScript } from '../class-declarations.js';
@@ -329,6 +330,13 @@ async function writeTheRename(
     return server.jsonTextResponse({ preview: true, ...outcome.report });
   }
 
+  const kept = protectedRefusal(
+    projectPath,
+    outcome.rewrites.flatMap((rewrite) => [rewrite.absolute, rewrite.writeTo]),
+  );
+  if (kept !== null) {
+    return server.createErrorResponse(kept);
+  }
   const settingsBefore = editorHasOpen(server, projectPath) ? settingKeysOf(projectPath) : null;
   try {
     applyRewrites(outcome.rewrites);

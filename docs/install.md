@@ -145,6 +145,27 @@ A call to a tool that is not listed is refused with the setting that lists it. A
 hand also takes `gdharness --tools lean`. In a config, use the variable, because `upgrade` rewrites
 `args`.
 
+### Read-only mode and protected folders
+
+Two settings in the server's `env` hold back what it writes:
+
+- `GDHARNESS_READ_ONLY=1` refuses every op that changes something, by the effect each op is tagged
+  with in the tool reference. Ops that only read work. Running the game or calling a method in it
+  counts as a change: `editor_run start` and `check`, `runtime_invoke` `set` and `call`,
+  `runtime_input`, `debug_control`, `debug_state evaluate`, `project_test` and `editor_launch`
+  are all refused. Reading a game that someone else runs works, and so do captures, which write only
+  outside the project. A read may still refresh Godot's own cache under `.godot/`.
+- `GDHARNESS_PROTECT="addons,assets/source"` names folders of the project that the server does not
+  write to. A scene or resource write, a move, a rename, a reference repair or an export that would
+  touch a file in one is refused before anything is written. An import pass writes beside every file
+  it imports, so none runs while a file in a protected folder is behind or a script there has no uid:
+  that refuses a reimport, an export, a test run and an editor launch or rescan until the folder is
+  imported.
+
+This guards against an agent's slip and is no sandbox, since code run in Godot, a running game or an
+open editor can write whatever you can. A server started by hand also takes `--read-only` and
+`--protect LIST`. In a config, use the variables, because `upgrade` rewrites `args`.
+
 An existing config keeps everything already in it, including other servers. One that does not
 parse is refused rather than replaced.
 

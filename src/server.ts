@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { McpServer, ProtocolError, ProtocolErrorCode } from '@modelcontextprotocol/server';
 import { type StdioServerHandle, serveStdio } from '@modelcontextprotocol/server/stdio';
+import { accessRefusal, accessSettings } from './access.js';
 import { alive } from './alive.js';
 import { answerJson, type ToolResponse } from './answer-json.js';
 import { announcementPath, readAnnouncement, withdrawBridge } from './bridge-announce.js';
@@ -79,6 +80,8 @@ function ownArguments(params: unknown): OperationParams {
 const STATIC_LIST_HINT = { ttlMs: 5 * 60_000, cacheScope: 'private' } as const;
 
 export class GodotServer {
+  // Read as the server is built, so a setting that does not parse stops the start.
+  readonly access = accessSettings();
   readonly answers = new AnswerState();
   readonly exports = new ExportState();
   readonly classCache = new ClassCacheState();
@@ -489,6 +492,10 @@ export class GodotServer {
       const checked = validateArguments(this, spec, args);
       if (!checked.ok) {
         return checked.response;
+      }
+      const refused = await accessRefusal(spec, checked.op, args);
+      if (refused !== null) {
+        return this.createErrorResponse(refused);
       }
       const project = args['projectPath'];
       if (typeof project === 'string' && isGodotProject(project)) {

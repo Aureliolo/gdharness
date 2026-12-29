@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { importRefusal } from '../access.js';
 import { withAddonPathsCounted } from '../addon-counts.js';
 import type { ToolResponse } from '../answer-json.js';
 import { AddonOfAnotherRelease } from '../bridge-errors.js';
@@ -430,6 +431,13 @@ export async function reimport(
     };
   }
 
+  const behind = importStatuses(before.payload, 'project')
+    .filter((one) => one.status !== 'up_to_date' && one.status !== 'missing_source')
+    .map((one) => one.path);
+  const kept = await importRefusal(projectPath, [...targets, ...behind]);
+  if (kept !== null) {
+    return { ok: false, response: server.createErrorResponse(kept) };
+  }
   return await reimportTargets(server, {
     projectPath,
     resourcePath,

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { fileURLToPath } from 'node:url';
+import { PROTECT_FLAG, READ_ONLY_FLAG } from './access.js';
 import { args, asksForHelp, checkFlags, projectArgument, UsageError } from './cli/arguments.js';
 import { doctorReport } from './cli/doctor.js';
 import { engine, said } from './cli/engine.js';
@@ -173,7 +174,8 @@ async function main(): Promise<void> {
       console.error(`gdharness: ${line}`);
     });
   }
-  if (command === undefined || command === TOOLS_FLAG || command.startsWith(`${TOOLS_FLAG}=`)) {
+  const serverFlags = [TOOLS_FLAG, READ_ONLY_FLAG, PROTECT_FLAG];
+  if (command === undefined || serverFlags.includes(command.split('=', 1)[0] ?? '')) {
     const { runGodotServer } = await import('./server.js');
     await runGodotServer();
     return;

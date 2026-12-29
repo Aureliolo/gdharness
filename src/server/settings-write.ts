@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { protectedRefusal } from '../access.js';
 import type { ToolResponse } from '../answer-json.js';
 import { AddonOfAnotherRelease } from '../bridge-errors.js';
 import { errorMessage } from '../errors.js';
@@ -20,14 +21,17 @@ const AUDIO_BUS_OPS: ReadonlySet<string> = new Set([
   'set_audio_bus_send',
 ]);
 
-function rewriteBusNamed(
-  projectPath: string,
-  from: string,
-  to: string,
-): { report: Record<string, unknown>; changed: string[] } {
+interface BusRename {
+  readonly writes: readonly { readonly absolute: string; readonly text: string }[];
+  readonly report: Record<string, unknown>;
+  readonly changed: string[];
+}
+
+function busRename(projectPath: string, from: string, to: string): BusRename {
   const quoted = (name: string): string => name.replaceAll('\\', '\\\\').replaceAll('"', '\\"');
   const giving = new Set([`bus = &"${quoted(from)}"`, `bus = "${quoted(from)}"`]);
   const rewritten: { file: string; lines: number[] }[] = [];
+  const writes: { absolute: string; text: string }[] = [];
   for (const file of projectFiles(projectPath, SCENE_OR_RESOURCE_EXTENSIONS)) {
     const absolute = join(projectPath, file);
     const lines = readFileSync(absolute, 'utf8').split('\n');
@@ -41,7 +45,7 @@ function rewriteBusNamed(
       return `bus = &"${quoted(to)}"${ending}`;
     });
     if (at.length > 0) {
-      writeFileSync(absolute, after.join('\n'));
+      writes.push({ absolute, text: after.join('\n') });
       rewritten.push({ file: `res://${file}`, lines: at });
     }
   }
@@ -55,6 +59,7 @@ function rewriteBusNamed(
     }
   }
   return {
+    writes,
     report: { rewritten, ...(namedInScripts.length > 0 ? { namedInScripts } : {}) },
     changed: rewritten.map((one) => one.file),
   };
@@ -111,7 +116,24 @@ interface SettingsWrite {
   readonly projectPath: string;
   readonly before: Parameters<typeof changedSettings>[0];
   readonly written: ToolResponse;
-  readonly renamed: ReturnType<typeof rewriteBusNamed> | null;
+  readonly renamed: BusRename | null;
+}
+
+function plannedRename(projectPath: string, op: string, args: OperationParams): BusRename | null {
+  return op === 'rename_audio_bus'
+    ? busRename(projectPath, readString(args, 'busName') ?? '', readString(args, 'newBusName') ?? '')
+    : null;
+}
+
+function busRefusal(projectPath: string, op: string, renamed: BusRename | null): string | null {
+  if (!AUDIO_BUS_OPS.has(op)) {
+    return null;
+  }
+  const layout = settingKeysOf(projectPath)?.get('audio/buses/default_bus_layout');
+  return protectedRefusal(projectPath, [
+    typeof layout === 'string' ? layout.replace(/^"(.*)"$/, '$1') : 'res://default_bus_layout.tres',
+    ...(renamed?.writes.map((write) => write.absolute) ?? []),
+  ]);
 }
 
 export async function handleProjectSettingsWrite(
@@ -125,16 +147,20 @@ export async function handleProjectSettingsWrite(
     return project.response;
   }
   const projectPath = project.value.path;
+  const renamed = plannedRename(projectPath, op, args);
+  const kept = busRefusal(projectPath, op, renamed);
+  if (kept !== null) {
+    return server.createErrorResponse(kept);
+  }
   const served = editorHasOpen(server, projectPath);
   const before = served ? settingKeysOf(projectPath) : null;
   const written = await runHeadless(server, operation, args);
   if (written.isError === true) {
     return written;
   }
-  const renamed =
-    op === 'rename_audio_bus'
-      ? rewriteBusNamed(projectPath, readString(args, 'busName') ?? '', readString(args, 'newBusName') ?? '')
-      : null;
+  for (const write of renamed?.writes ?? []) {
+    writeFileSync(write.absolute, write.text);
+  }
   if (!served) {
     return renamed === null
       ? written

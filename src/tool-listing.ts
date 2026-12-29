@@ -45,8 +45,8 @@ export interface ToolListing {
   readonly lean: boolean;
 }
 
-function flagValue(args: readonly string[]): string | undefined {
-  const at = args.findIndex((arg) => arg === TOOLS_FLAG || arg.startsWith(`${TOOLS_FLAG}=`));
+export function flagValue(flag: string, args: readonly string[]): string | undefined {
+  const at = args.findIndex((arg) => arg === flag || arg.startsWith(`${flag}=`));
   if (at === -1) {
     return undefined;
   }
@@ -58,7 +58,7 @@ export function toolListing(
   args: readonly string[] = process.argv.slice(2),
   variables: NodeJS.ProcessEnv = process.env,
 ): ToolListing {
-  const flag = flagValue(args);
+  const flag = flagValue(TOOLS_FLAG, args);
   const setting = (flag ?? envValue(TOOLS_VARIABLE, variables) ?? 'all').trim();
   if (setting === 'all') {
     return { setting, specs: TOOL_SPECS, lean: false };

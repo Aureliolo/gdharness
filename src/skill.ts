@@ -46,6 +46,8 @@ what it works on, such as \`scene_node\`.
 \`references/tools.md\` is every tool, op and argument, and what each answer's fields mean.
 \`GDHARNESS_TOOLS\` in the server's environment narrows the tool list: family names, or \`lean\` for
 \`tool_help\` and \`tool_call\`, which run every tool by name.
+\`GDHARNESS_READ_ONLY=1\` there refuses every op that changes something, and
+\`GDHARNESS_PROTECT\` names project folders it does not write to. Neither is a sandbox.
 
 ## Start here
 

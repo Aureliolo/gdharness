@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { protectedRefusal } from '../access.js';
 import type { ToolResponse } from '../answer-json.js';
 import {
   cacheChangesBetween,
@@ -34,6 +35,14 @@ import { handleRescanFilesystem } from './rescan.js';
 import { editorWritesAShortList, sourceOfClass } from './script-classes.js';
 import { changedSettings, editorTakes } from './settings-write.js';
 
+function moveRefusal(projectPath: string, plan: Extract<MoveOutcome, { ok: true }>): string | null {
+  return protectedRefusal(projectPath, [
+    ...plan.inPlace.map((rewrite) => rewrite.absolute),
+    ...plan.moved.flatMap((file) => [file.absoluteFrom, file.absoluteTo]),
+    ...(plan.directory === null ? [] : [plan.directory.absoluteFrom]),
+  ]);
+}
+
 export async function handleMoveFile(server: GodotServer, given: OperationParams): Promise<ToolResponse> {
   const project = checkedProject(server, given);
   if (!project.ok) {
@@ -66,6 +75,10 @@ export async function handleMoveFile(server: GodotServer, given: OperationParams
     return server.jsonTextResponse({ preview: true, ...outcome.report });
   }
 
+  const kept = moveRefusal(projectPath, outcome);
+  if (kept !== null) {
+    return server.createErrorResponse(kept);
+  }
   const served = editorHasOpen(server, projectPath);
   const settingsBefore = served ? settingKeysOf(projectPath) : null;
   try {

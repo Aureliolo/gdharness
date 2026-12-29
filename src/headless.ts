@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { importRefusal } from './access.js';
 import { cachedClasses, cachedClassesAsync } from './class-cache.js';
 import { emptyRecord } from './dictionary.js';
 import { docCacheCrash, docCachesWritten, editorCacheDirectory } from './doc-cache.js';
@@ -276,6 +277,10 @@ export async function runImport(
     readonly engine?: ImportEngine;
   } = {},
 ): Promise<ImportOutcome> {
+  const refused = await importRefusal(projectPath, options.forcing);
+  if (refused !== null) {
+    return { ok: false, message: refused, ...reported([]) };
+  }
   const engine = options.engine ?? defaultImportEngine(godotPath, projectPath);
   const caches = editorCacheDirectory(godotPath);
   let listed: readonly string[] | undefined;
