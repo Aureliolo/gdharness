@@ -3,6 +3,8 @@
 import { fileURLToPath } from 'node:url';
 import { PROTECT_FLAG, READ_ONLY_FLAG } from './access.js';
 import { args, asksForHelp, checkFlags, projectArgument, UsageError } from './cli/arguments.js';
+import { check } from './cli/check.js';
+import { ci } from './cli/ci.js';
 import { doctorReport } from './cli/doctor.js';
 import { engine, said } from './cli/engine.js';
 import { printHarnesses, printHelp } from './cli/help.js';
@@ -39,6 +41,8 @@ const COMMANDS = [
   'uninstall',
   'harnesses',
   'hook',
+  'check',
+  'ci',
   'doctor',
   'runtime',
   'classes',
@@ -196,6 +200,12 @@ async function main(): Promise<void> {
       return;
     case 'doctor':
       doctorReport(projectArgument(1), { namesConfigs: true });
+      return;
+    case 'check':
+      await check();
+      return;
+    case 'ci':
+      await ci();
       return;
     case 'runtime':
       await runtime();

@@ -369,6 +369,8 @@ upgrade them itself.
 | `doctor --report`    | The same for a bug report, without the project and home paths                             |
 | `hook`               | The plugin's check of an edited `.gd` file. Reads a Claude Code event                     |
 | `classes`            | Rebuilds the class cache from disk                                                        |
+| `check`              | Compiles every script. Exits 1 if one does not compile                                    |
+| `ci`                 | Writes a GitHub Actions workflow. See [CI for your game](#ci-for-your-game)               |
 | `runtime on` / `off` | Registers the runtime autoload, or takes it out again                                     |
 | `harnesses`          | Every harness, its flag and the file it reads                                             |
 | `editor open`        | Opens the editor as `editor_launch open` does, unless one runs                            |
@@ -401,6 +403,19 @@ driver cannot read with certainty gets git's own text merge.
 repository's git config. The driver runs the gdharness that set it up and downloads nothing. A clone
 without it merges as git always has. `upgrade` points the driver at the new version, and
 `uninstall` takes both out.
+
+### CI for your game
+
+```bash
+npx -y gdharness@{{version}} ci
+```
+
+It writes `.github/workflows/gdharness.yml` at the root of the repository. On each pull request, and
+on each push to `main` or `master`, the workflow installs the Godot release you ran this with and
+this gdharness, imports the project and compiles every script. Where the project has gdUnit4 and
+suites under `tests/` or `test/`, it runs them too. It reads the repository only and needs no
+secret. Commit the addons your scripts and tests use. A file already there is kept unless you add
+`--overwrite`, which also picks up newer versions and new suites.
 
 ### Addon versions
 

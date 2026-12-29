@@ -50,6 +50,15 @@
   ],
   "customManagers": [
     {
+      "description": "The actions pinned in the workflow that gdharness ci writes into a game.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^src/cli/ci\\.ts$/"],
+      "matchStrings": [
+        "'(?<depName>[\\w.-]+/[\\w.-]+)@(?<currentDigest>[0-9a-f]{40}) # (?<currentValue>v[\\d.]+)'"
+      ],
+      "datasourceTemplate": "github-tags"
+    },
+    {
       "description": "A version with the SHA-256 or SHA-512 of the file it names on the next line: Bun, uv, actionlint, mcp-publisher, syft and the engine. The tag and the digest move together, and the datasource finds the new digest in the checksum file the release publishes.",
       "customType": "regex",
       "managerFilePatterns": ["/^\\.github/.+\\.ya?ml$/", "/^scripts/.+\\.ts$/"],

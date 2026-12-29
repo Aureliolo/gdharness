@@ -5,6 +5,7 @@ import { staleClassNames } from '../class-cache.js';
 import { Refusal } from '../errors.js';
 import { runOperation } from '../headless.js';
 import { asParams, readArray, readString } from '../tool-args.js';
+import { compileFaults } from './compile-faults.js';
 import { engine } from './engine.js';
 
 function editedScript(event: string): string | null {
@@ -48,13 +49,7 @@ export async function hook(): Promise<void> {
   if (errors.length === 0) {
     return;
   }
-  console.error(`${path} does not compile:`);
-  for (const error of errors) {
-    const { line, message } = asParams(error);
-    console.error(
-      typeof line === 'number' && line > 0 ? `  line ${line}: ${String(message)}` : `  ${String(message)}`,
-    );
-  }
+  console.error(compileFaults(path, errors));
   // Claude Code hands a hook's standard error to the model on exit 2 alone.
   process.exitCode = 2;
 }

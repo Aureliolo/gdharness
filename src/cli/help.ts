@@ -53,6 +53,13 @@ Usage:
   gdharness runtime on|off [project] Register or remove the runtime autoload. A release export
                                      leaves it out
   gdharness classes [project]        Rebuild .godot/global_script_class_cache.cfg from disk
+  gdharness check [project]          Compile every script of the project. Exit 1 when one does
+                                     not compile.
+  gdharness ci [project] [--overwrite]
+                                     Write .github/workflows/gdharness.yml at the repository's
+                                     root: it installs this Godot and this gdharness, checks the
+                                     scripts, and runs the gdUnit4 suites where there are some.
+                                     A file already there is kept unless --overwrite.
   gdharness test [project] [suite ...] [--engines N] [--slots DIR] [--slot-count N]
                  [--silence S] [--deadline S] [--memory-budget GB] [--tests DIR] [--changed-only]
                  [--reach-also PATH] [--whole-tree] [--import] [--godot PATH] [--godot-version V]

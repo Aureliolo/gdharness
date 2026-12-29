@@ -33,6 +33,7 @@ const SETUP_FLAGS = new Set([
 const ONE_COMMAND_FLAGS: ReadonlyMap<string, string> = new Map([
   ['--dry-run', 'setup'],
   ['--report', 'doctor'],
+  ['--overwrite', 'ci'],
 ]);
 
 function unknownOption(flag: string): UsageError {
