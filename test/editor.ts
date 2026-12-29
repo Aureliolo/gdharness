@@ -38,6 +38,7 @@ import {
   testAWriteThroughTheEditorBehindALinkOutIsRefused,
 } from './editor/file-links.js';
 import { testLanguageServer, testTheLspCommandBridgesToTheEditor } from './editor/language-server.js';
+import { testA3DLevelIsBuiltInTheEditor } from './editor/level-building.js';
 import {
   testAPathWritesOneComponent,
   testASetIsReadBack,
@@ -181,6 +182,7 @@ async function main(): Promise<void> {
     ['testAnimationEditsLandWhereKept', testAnimationEditsLandWhereKept],
     ['testTilesDrawWhatTheyName', testTilesDrawWhatTheyName],
     ['testABakeReadsOnlyItsOwnScene', testABakeReadsOnlyItsOwnScene],
+    ['testA3DLevelIsBuiltInTheEditor', testA3DLevelIsBuiltInTheEditor],
     ['testAWriteThroughTheEditorBehindALinkOutIsRefused', testAWriteThroughTheEditorBehindALinkOutIsRefused],
     ['testAKinSceneThatIsAFileLinkKeepsItsLink', testAKinSceneThatIsAFileLinkKeepsItsLink],
     ['testAChangeOfTypeThroughAFileLinkKeepsTheLink', testAChangeOfTypeThroughAFileLinkKeepsTheLink],

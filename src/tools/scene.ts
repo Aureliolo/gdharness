@@ -139,6 +139,46 @@ const NODE_EDIT: JsonSchema = {
   additionalProperties: false,
 };
 
+const XYZ: JsonSchema = { type: 'object' };
+const GRIDMAP_CELLS: JsonSchema = {
+  type: 'array',
+  description: 'coords and to are {x, y, z}. to fills the box from coords.',
+  items: {
+    type: 'object',
+    properties: {
+      coords: XYZ,
+      to: XYZ,
+      item: { type: 'integer', description: '-1 erases.' },
+      yaw: { type: 'number', description: 'Degrees, a multiple of 90.' },
+      orientation: { type: 'integer', description: 'As get answers it.' },
+    },
+    required: ['coords', 'item'],
+    additionalProperties: false,
+  },
+};
+const INSTANCES: JsonSchema = {
+  type: 'array',
+  description: 'Each {position, rotationDegrees, scale}, as {x, y, z}. Replaces all. Or scatter.',
+  items: XYZ,
+};
+const SCATTER: JsonSchema = {
+  type: 'object',
+  description: 'Random places on onNodePath, or between min and max. A seed repeats.',
+  properties: {
+    count: { type: 'integer' },
+    seed: { type: 'integer' },
+    onNodePath: { type: 'string', description: 'A MeshInstance3D.' },
+    min: XYZ,
+    max: XYZ,
+    minScale: { type: 'number' },
+    maxScale: { type: 'number' },
+    randomYaw: { type: 'boolean', description: 'Default true.' },
+    alignToNormal: { type: 'boolean' },
+  },
+  required: ['count'],
+  additionalProperties: false,
+};
+
 export const SCENE_TOOLS: readonly ToolSpec[] = [
   {
     name: 'scene_create',
@@ -251,6 +291,8 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
       "save_branch writes the node and its children to newScenePath, .tscn when it has no extension. They keep their values, built-in resources, groups and the connections among them. The instance put in its place keeps the node's name, place among its siblings, position, rotation, scale and unique_id. It answers nodePath, newScenePath and index.",
       "save_branch's connectionsLost lists each connection from inside the new scene to outside it that the file cannot hold. namesOutside lists each node path or node in the new scene that reaches a node outside it, as {nodePath, property, path, names}. A path reaches it only where the scene is instanced as here, and a node is cleared (cleared: true). A %unique path across the branch edge is written as the plain path, under retargeted, and scriptsNaming gives each script line naming a node that way. A scene that instances or inherits this one and keeps values below the branch gets the instance marked editable there, named under followed.",
       'set_tilemap_cells answers placed and erased. They count the cells as they end.',
+      "get also answers a GridMap's cells and library items, and a MeshInstance3D's meshFacts: aabb, surfaces and problems. An imported model is a scenePath too.",
+      'add_collision shapes the body above the mesh, or a new StaticBody3D under it. bake_csg takes the top CSG shape and keeps it.',
       "bake_navigation answers polygons, vertices and savedTo, the polygon's file. made is true when the region had none and was given one. A note says why when none came out, and meshesNote gives the engine's mesh warning. A 2D bake that read no obstacle says in its note that all its outlines enclose is walkable. It names the nodes giving obstacles that sit under no region.",
       'batch saves once, all edits or none, and a later edit sees earlier ones. set with match answers matched, and notWritten for matches in closed instances.',
       "A node this scene inherits takes values of this scene's own. So does a node inside an instance once that instance's editableChildren is true. editableChildren false answers the nodes whose values went under droppedValues and the added nodes under droppedNodes. unset of a shader parameter is written back at the shader's default by an editor with a renderer on its next save.",
@@ -279,6 +321,10 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
           'set_tilemap_cells',
           'bake_navigation',
           'measure',
+          'set_gridmap_cells',
+          'add_collision',
+          'bake_csg',
+          'set_multimesh',
         ],
       },
       toNodePath: { type: 'string', ops: ['measure'], description: 'The other node.' },
@@ -406,6 +452,21 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
         ops: ['run'],
         description: 'Default 5000.',
       },
+      gridCells: { ...GRIDMAP_CELLS, ops: ['set_gridmap_cells'] },
+      clear: { type: 'boolean', ops: ['set_gridmap_cells'], description: 'Empty it first.' },
+      shape: {
+        type: 'string',
+        enum: ['trimesh', 'convex', 'box', 'sphere', 'capsule'],
+        ops: ['add_collision'],
+        description: 'Default trimesh, for still geometry.',
+      },
+      mesh: {
+        type: 'string',
+        ops: ['set_multimesh'],
+        description: 'A mesh file or MeshInstance3D. Default what it draws.',
+      },
+      instances: { ...INSTANCES, ops: ['set_multimesh'] },
+      scatter: { ...SCATTER, ops: ['set_multimesh'] },
     },
     requires: ['projectPath', 'scenePath'],
     operations: {
@@ -416,7 +477,7 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
       },
       get: {
         effect: 'read',
-        summary: 'class, properties, where values come from, TileMap cells',
+        summary: 'class, properties, where values come from, cells, mesh facts',
         requires: ['nodePath'],
       },
       set: {
@@ -459,6 +520,26 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
         effect: 'destructive',
         summary: 'tiles in a TileMapLayer or TileMap',
         requires: ['nodePath', 'cells'],
+      },
+      set_gridmap_cells: {
+        effect: 'destructive',
+        summary: 'MeshLibrary items in a GridMap',
+        requires: ['nodePath'],
+      },
+      add_collision: {
+        effect: 'destructive',
+        summary: "a shape from a MeshInstance3D's mesh. Again replaces it",
+        requires: ['nodePath'],
+      },
+      bake_csg: {
+        effect: 'destructive',
+        summary: 'a CSG shape into a MeshInstance3D beside it',
+        requires: ['nodePath'],
+      },
+      set_multimesh: {
+        effect: 'destructive',
+        summary: 'the instances of a MultiMeshInstance3D',
+        requires: ['nodePath'],
       },
       bake_navigation: {
         effect: 'destructive',

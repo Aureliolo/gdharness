@@ -18,6 +18,8 @@ const GdhSceneBatch = preload("../addons/gdharness_editor/tools/scene_batch.gd")
 const GdhSignalTools = preload("../addons/gdharness_editor/tools/signal_tools.gd")
 const GdhTilesetTools = preload("../addons/gdharness_editor/tools/tileset_tools.gd")
 const GdhThemeTools = preload("../addons/gdharness_editor/tools/theme_tools.gd")
+const GdhGridmapTools = preload("../addons/gdharness_editor/tools/gridmap_tools.gd")
+const GdhMeshTools = preload("../addons/gdharness_editor/tools/mesh_tools.gd")
 const GdhEditorFiles = preload("../addons/gdharness_editor/editor_files.gd")
 const GdhUnmadeConnections = preload("../addons/gdharness_editor/unmade_connections.gd")
 const GdhSceneFile = preload("../addons/gdharness_editor/scene_file.gd")
@@ -50,6 +52,8 @@ const THEME_COMMANDS: Array[String] = [
 	"remove_theme_item",
 ]
 const TILESET_COMMANDS: Array[String] = ["create_tileset", "set_tilemap_cells"]
+const GRIDMAP_COMMANDS: Array[String] = ["set_gridmap_cells", "create_mesh_library"]
+const MESH_COMMANDS: Array[String] = ["add_collision", "bake_csg", "set_multimesh"]
 const ANIMATION_COMMANDS: Array[String] = [
 	"create_animation",
 	"set_animation",
@@ -86,6 +90,10 @@ static func run(params: Dictionary) -> Dictionary:
 		tools = GdhThemeTools.new()
 	elif command in TILESET_COMMANDS:
 		tools = GdhTilesetTools.new()
+	elif command in GRIDMAP_COMMANDS:
+		tools = GdhGridmapTools.new()
+	elif command in MESH_COMMANDS:
+		tools = GdhMeshTools.new()
 	elif command in ANIMATION_COMMANDS:
 		tools = GdhAnimationTools.new()
 	elif command in ANIMATION_TRACK_COMMANDS:

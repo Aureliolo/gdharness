@@ -17,6 +17,8 @@ const GdhResourceTools = preload("tools/resource_tools.gd")
 const GdhTilesetTools = preload("tools/tileset_tools.gd")
 const GdhThemeTools = preload("tools/theme_tools.gd")
 const GdhAnimationBlends = preload("tools/animation_blends.gd")
+const GdhGridmapTools = preload("tools/gridmap_tools.gd")
+const GdhMeshTools = preload("tools/mesh_tools.gd")
 const GdhAnimationStates = preload("tools/animation_states.gd")
 const GdhAnimationTools = preload("tools/animation_tools.gd")
 const GdhAnimationTracks = preload("tools/animation_tracks.gd")
@@ -43,6 +45,8 @@ var _resource_tools: GdhResourceTools = null
 var _tileset_tools: GdhTilesetTools = null
 var _theme_tools: GdhThemeTools = null
 var _animation_blends: GdhAnimationBlends = null
+var _gridmap_tools: GdhGridmapTools = null
+var _mesh_tools: GdhMeshTools = null
 var _animation_states: GdhAnimationStates = null
 var _animation_tools: GdhAnimationTools = null
 var _animation_tracks: GdhAnimationTracks = null
@@ -64,6 +68,7 @@ func set_editor_plugin(plugin: EditorPlugin) -> void:
 	_resource_tools.set_editor_plugin(plugin)
 	_tileset_tools.set_editor_plugin(plugin)
 	_theme_tools.set_editor_plugin(plugin)
+	_gridmap_tools.set_editor_plugin(plugin)
 	_animation_tools.set_editor_plugin(plugin)
 	_animation_states.set_editor_plugin(plugin)
 	_animation_blends.set_editor_plugin(plugin)
@@ -127,6 +132,14 @@ func _init_tools() -> void:
 	_theme_tools = GdhThemeTools.new()
 	_theme_tools.name = "ThemeTools"
 	add_child(_theme_tools)
+
+	_gridmap_tools = GdhGridmapTools.new()
+	_gridmap_tools.name = "GridmapTools"
+	add_child(_gridmap_tools)
+
+	_mesh_tools = GdhMeshTools.new()
+	_mesh_tools.name = "MeshTools"
+	add_child(_mesh_tools)
 
 	_animation_tools = GdhAnimationTools.new()
 	_animation_tools.name = "AnimationTools"
@@ -212,6 +225,11 @@ func _init_tools() -> void:
 		"create_shader": [_resource_tools, "create_shader"],
 		"create_tileset": [_tileset_tools, "create_tileset"],
 		"set_tilemap_cells": [_tileset_tools, "set_tilemap_cells"],
+		"set_gridmap_cells": [_gridmap_tools, "set_gridmap_cells"],
+		"create_mesh_library": [_gridmap_tools, "create_mesh_library"],
+		"add_collision": [_mesh_tools, "add_collision"],
+		"bake_csg": [_mesh_tools, "bake_csg"],
+		"set_multimesh": [_mesh_tools, "set_multimesh"],
 		"set_theme_color": [_theme_tools, "set_theme_color"],
 		"set_theme_font_size": [_theme_tools, "set_theme_font_size"],
 		"remove_theme_item": [_theme_tools, "remove_theme_item"],

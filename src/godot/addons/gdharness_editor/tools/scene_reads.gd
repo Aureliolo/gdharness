@@ -3,6 +3,7 @@ extends Node
 
 const GdhDeclared = preload("../declared_values.gd")
 const GdhSceneFileReads = preload("../scene_file_reads.gd")
+const GdhGridmapTools = preload("gridmap_tools.gd")
 const GdhRead = preload("../reading.gd")
 const GdhGroups = preload("scene_groups.gd")
 const GdhSame = preload("../same_values.gd")
@@ -167,6 +168,7 @@ func get_node_properties(args: Dictionary) -> Dictionary:
 	var set_here: Dictionary = scene.set_here(node)
 	var props: Dictionary = _properties_of(node, include_defaults, set_here)
 	var cells: Dictionary = GdhTilesetTools.cells_of(node)
+	var level: Dictionary = GdhGridmapTools.facts(node)
 	var at: String = scene.path_of(node)
 	var here: Array = set_here.keys()
 	here.sort()
@@ -190,6 +192,7 @@ func get_node_properties(args: Dictionary) -> Dictionary:
 	scene.close()
 	_note_unsaved(answer, scene_path)
 	answer.merge(cells)
+	answer.merge(level)
 	if props.is_empty() and not include_defaults:
 		answer["note"] = (
 			"Every property of this node is at its default, so none is listed. "

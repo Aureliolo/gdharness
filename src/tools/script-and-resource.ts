@@ -275,7 +275,7 @@ export const SCRIPT_AND_RESOURCE_TOOLS: readonly ToolSpec[] = [
       'create and modify name under loadsAs and setByScript (with setByScriptNote) what a script of the resource changes as the file loads. When a headless engine writes a resource whose script is not a tool, what that script changes is put back before the save. One where that cannot be done is refused with the file left as it was.',
       'A resource built into a scene becomes a file of its own in two calls. First create it with its _type and the rest of what a read answers for it as properties. Then set the property to the new file.',
       'read lists under notLoaded the lines the engine does not load, which a modify drops. read of a shader says whether it compiles under compiles, with compileErrors. A Curve reads as the inspector shows it (point_count, point_0/position). A file never imported is refused with the reimport that imports it.',
-      'create_tileset gives a wholly transparent cell no tile and lists it under leftBlank. It describes a strip no whole tile reaches under notInAnyTile. It answers tileSize, the size the first source sets. A custom data layer written with modify after it takes a type name such as "int". create_shader answers compiles, and compileErrors with each error\'s line.',
+      'create_tileset gives a wholly transparent cell no tile and lists it under leftBlank. It describes a strip no whole tile reaches under notInAnyTile. It answers tileSize, the size the first source sets. A custom data layer written with modify after it takes a type name such as "int". create_shader answers compiles, and compileErrors with each error\'s line. create_mesh_library takes shapes and navigation below each child, and names under skipped those with no mesh.',
       "set_theme_color and set_theme_font_size set a controlType that is no Control or Window class as a type variation, with a note saying so. A colorName or fontSizeName the engine's theme gives the class none by is set, and its note names the nearest one the theme has. remove_theme_item without item takes the type with every item, and its base_type when it is a variation. The answer names each one removed.",
       'move rewrites every path naming what moved in a scene, resource, script, project.godot or other text file. It keeps the style each was written in, res:// or relative. It rewrites the relative paths inside a moved file too. leftAlone answers what this cannot rewrite: a .scn or .res file, and a string naming it any other way, such as the start of a path built at run time. A preview is refused when the move would be.',
       'move leaves a relative string as written in the text, tooltip_text, placeholder_text and resource_name of a scene or resource. So does one in node names and groups, on a ; comment line and in a .import file. A GDScript comment stays whole.',
@@ -334,6 +334,11 @@ export const SCRIPT_AND_RESOURCE_TOOLS: readonly ToolSpec[] = [
         description: 'Default a minimal shader of that type.',
       },
       sources: { ...TILESET_SOURCES, ops: ['create_tileset'] },
+      scenePath: {
+        type: 'string',
+        ops: ['create_mesh_library'],
+        description: 'Each child of its root is an item.',
+      },
       newPath: {
         type: 'string',
         ops: ['move', 'copy'],
@@ -432,6 +437,11 @@ export const SCRIPT_AND_RESOURCE_TOOLS: readonly ToolSpec[] = [
         effect: 'destructive',
         summary: 'a TileSet from atlases, then modify writes layers and tile data',
         requires: ['sources'],
+      },
+      create_mesh_library: {
+        effect: 'destructive',
+        summary: 'a MeshLibrary for GridMap, from a scene of meshes',
+        requires: ['scenePath'],
       },
       set_theme_color: {
         effect: 'destructive',

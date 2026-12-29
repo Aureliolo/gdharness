@@ -469,3 +469,139 @@ async function bakeOfAnEmptyRegionAndOfAnInheritedOne(fixture: NavigationBakeFix
     'neither scene was written',
   );
 }
+
+export async function testA3DLevelIsBuiltWithNoEditor(): Promise<void> {
+  const engine = resolveGodotPath();
+  if (!engine) {
+    if (process.env['GDHARNESS_REQUIRE_GODOT']) {
+      throw new Error('GDHARNESS_REQUIRE_GODOT is set and GODOT_PATH names no existing file.');
+    }
+    console.log('3D level building regression skipped (Godot not found)');
+    return;
+  }
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-build-'));
+  const runtimeDir = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-build-rt-'));
+  writeTree(project, {
+    'project.godot': 'config_version=5\n\n[application]\n\nconfig/name="Built"\n',
+    'kit.tscn': [
+      '[gd_scene format=3]\n',
+      '[sub_resource type="BoxMesh" id="BoxMesh_a"]\nsize = Vector3(2, 2, 2)\n',
+      '[sub_resource type="BoxShape3D" id="BoxShape3D_a"]\nsize = Vector3(2, 2, 2)\n',
+      '[node name="Kit" type="Node3D"]\n',
+      '[node name="Wall" type="MeshInstance3D" parent="."]\nmesh = SubResource("BoxMesh_a")\n',
+      '[node name="Body" type="StaticBody3D" parent="Wall"]\n',
+      '[node name="Shape" type="CollisionShape3D" parent="Wall/Body"]\nshape = SubResource("BoxShape3D_a")\n',
+      '[node name="Spawn" type="Marker3D" parent="."]\n',
+    ].join('\n'),
+    'level.tscn': [
+      '[gd_scene format=3]\n',
+      '[sub_resource type="PlaneMesh" id="PlaneMesh_g"]\nsize = Vector2(8, 8)\n',
+      '[node name="Level" type="Node3D"]\n',
+      '[node name="Grid" type="GridMap" parent="."]\n',
+      '[node name="Ground" type="MeshInstance3D" parent="."]\nmesh = SubResource("PlaneMesh_g")\n',
+      '[node name="Rocks" type="MultiMeshInstance3D" parent="."]\n',
+      '[node name="Block" type="CSGBox3D" parent="."]\n',
+      '[node name="Hole" type="CSGSphere3D" parent="Block"]\noperation = 2\n',
+    ].join('\n'),
+  });
+  const server = new ServerProcess({
+    env: { GODOT_PATH: engine, GDHARNESS_RUNTIME_DIR: runtimeDir, GDHARNESS_PROJECT: project },
+  });
+  const call = async (name: string, args: Record<string, unknown>): Promise<JsonRpcMessage> =>
+    await server.request(
+      'tools/call',
+      { name, arguments: { projectPath: project, ...args } },
+      ENGINE_CALL_TIMEOUT_MS,
+    );
+  const node = async (args: Record<string, unknown>): Promise<JsonRpcMessage> =>
+    await call('scene_node', { scenePath: 'level.tscn', ...args });
+  const answer = (message: JsonRpcMessage): unknown => {
+    said.push(textOf(message) ?? '');
+    return parseTextContent(message);
+  };
+  const said: string[] = [];
+  const cell = (x: number): Record<string, number> => ({ x, y: 0, z: 0 });
+  try {
+    await server.initialize('regression-test');
+
+    assert.match(
+      textOf(
+        await node({ op: 'set_gridmap_cells', nodePath: 'Grid', gridCells: [{ coords: cell(0), item: 0 }] }),
+      ) ?? '',
+      /Grid has no MeshLibrary.*create_mesh_library.*Nothing was written/,
+    );
+    const library = answer(
+      await call('resource_edit', {
+        op: 'create_mesh_library',
+        resourcePath: 'res://kit.meshlib.tres',
+        scenePath: 'res://kit.tscn',
+      }),
+    );
+    assert.deepEqual(get(library, 'items'), [{ item: 0, name: 'Wall', mesh: 'BoxMesh', shapes: 1 }]);
+    assert.deepEqual(get(library, 'skipped'), ['Spawn']);
+
+    answer(
+      await node({ op: 'set', nodePath: 'Grid', properties: { mesh_library: 'res://kit.meshlib.tres' } }),
+    );
+    const painted = answer(
+      await node({
+        op: 'set_gridmap_cells',
+        nodePath: 'Grid',
+        gridCells: [
+          { coords: cell(0), to: cell(3), item: 0 },
+          { coords: cell(1), item: -1 },
+          { coords: cell(2), item: 0, yaw: 90 },
+        ],
+      }),
+    );
+    assert.deepEqual(
+      [get(painted, 'placed'), get(painted, 'erased'), get(painted, 'cellCount')],
+      [3, 1, 3],
+      said.at(-1),
+    );
+    const grid = answer(await node({ op: 'get', nodePath: 'Grid' }));
+    assert.equal(get(grid, 'cellCount'), 3, said.at(-1));
+    assert.match(said.at(-1) ?? '', /"name":\s*"Wall"/);
+    assert.match(
+      textOf(
+        await node({ op: 'set_gridmap_cells', nodePath: 'Grid', gridCells: [{ coords: cell(9), item: 7 }] }),
+      ) ?? '',
+      /no item 7\. It has 0 Wall/,
+    );
+
+    for (const refreshed of [false, true]) {
+      const solid = answer(await node({ op: 'add_collision', nodePath: 'Ground' }));
+      assert.deepEqual(
+        [get(solid, 'collisionPath'), get(solid, 'shapeType'), get(solid, 'refreshed')],
+        ['Ground/GroundBody/GroundShape', 'ConcavePolygonShape3D', refreshed],
+        said.at(-1),
+      );
+    }
+
+    const scattered = answer(
+      await node({
+        op: 'set_multimesh',
+        nodePath: 'Rocks',
+        mesh: 'Ground',
+        scatter: { count: 20, seed: 4, onNodePath: 'Ground', alignToNormal: true },
+      }),
+    );
+    assert.equal(get(scattered, 'instanceCount'), 20, said.at(-1));
+    const size = (axis: string): number => asNumber(get(scattered, 'originBounds', 'size', axis));
+    assert.ok(size('x') > 1 && size('x') <= 8 && size('y') === 0, said.at(-1));
+    assert.equal(get(answer(await node({ op: 'get', nodePath: 'Rocks' })), 'instanceCount'), 20);
+    assert.match(readFileSync(join(project, 'level.tscn'), 'utf8'), /buffer = PackedFloat32Array\(/);
+
+    const baked = answer(await node({ op: 'bake_csg', nodePath: 'Block' }));
+    assert.equal(get(baked, 'meshPath'), 'BlockMesh', said.at(-1));
+    assert.ok(asNumber(get(baked, 'mesh', 'surfaces', 0, 'triangles')) > 12, said.at(-1));
+
+    const facts = answer(await node({ op: 'get', nodePath: 'Ground' }));
+    assert.deepEqual(get(facts, 'meshFacts', 'aabb', 'size'), { x: 8, y: 0, z: 8 }, said.at(-1));
+    assert.deepEqual(get(facts, 'meshFacts', 'problems'), ['surface 0 has no material'], said.at(-1));
+  } finally {
+    await server.stop();
+    sweep(project);
+    sweep(runtimeDir);
+  }
+}

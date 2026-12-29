@@ -71,6 +71,10 @@ export const EDITOR_CALLS: Readonly<Record<string, Readonly<Record<string, Edito
     set_tilemap_cells: ['set_tilemap_cells', 'writes'],
     run: ['run_scene_script', 'writes'],
     batch: ['batch_nodes', 'writes'],
+    set_gridmap_cells: ['set_gridmap_cells', 'writes'],
+    add_collision: ['add_collision', 'writes'],
+    bake_csg: ['bake_csg', 'writes'],
+    set_multimesh: ['set_multimesh', 'writes'],
   }),
   scene_signal: dictionary<EditorCall>({
     connect: ['connect_signal', 'writes'],
@@ -97,6 +101,7 @@ export const EDITOR_CALLS: Readonly<Record<string, Readonly<Record<string, Edito
     modify: ['modify_resource', 'writes'],
     create_shader: ['create_shader', 'writes'],
     create_tileset: ['create_tileset', 'writes'],
+    create_mesh_library: ['create_mesh_library', 'writes'],
     set_theme_color: ['set_theme_color', 'writes'],
     set_theme_font_size: ['set_theme_font_size', 'writes'],
     remove_theme_item: ['remove_theme_item', 'writes'],
