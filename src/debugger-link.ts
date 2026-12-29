@@ -1,6 +1,6 @@
 import type { Socket } from 'node:net';
 import { type DebugAnswer, READ_MS } from './debug-requests.js';
-import { type DebugFrame, framesOf } from './debug-values.js';
+import { type DebugFrame, framesOf, shownValue } from './debug-values.js';
 import {
   type DebuggerMessage,
   DebuggerStream,
@@ -28,6 +28,19 @@ const REPLIES: ReadonlySet<string> = new Set([
 ]);
 const INBOX_KEPT = 10_000;
 const OUTPUT_KEPT = 1000;
+const MESSAGES_KEPT = 200;
+// What the engine and gdharness send under a prefix. Any other prefixed message is the game's own.
+const ENGINE_PREFIXES: ReadonlySet<string> = new Set([
+  'filesystem',
+  'game_view',
+  'gdharness',
+  'multiplayer',
+  'performance',
+  'scene',
+  'servers',
+  'visual',
+  'window',
+]);
 
 export interface Held {
   readonly thread: number;
@@ -55,6 +68,8 @@ export class DebuggerLink {
   private readonly onClosed: (() => void)[] = [];
   private readonly output: string[] = [];
   private outputDropped = 0;
+  private readonly custom: { message: string; data: readonly string[] }[] = [];
+  private customDropped = 0;
   connectedAt = 0;
   framed = false;
   private readonly inspections = new Map<number, { sent: number; answered: number }>();
@@ -156,6 +171,7 @@ export class DebuggerLink {
       counted.answered += 1;
       this.inspections.set(received.thread, counted);
     }
+    this.keepCustom(received);
     this.deliver(received);
   }
 
@@ -180,6 +196,25 @@ export class DebuggerLink {
         this.inbox.shift();
       }
     }
+  }
+
+  private keepCustom({ message, data }: Extract<DebuggerMessage, { message: string }>): void {
+    const colon = message.indexOf(':');
+    if (colon < 1 || ENGINE_PREFIXES.has(message.slice(0, colon))) {
+      return;
+    }
+    this.custom.push({ message, data: data.map((value) => shownValue(value, '', true)) });
+    if (this.custom.length > MESSAGES_KEPT) {
+      this.custom.shift();
+      this.customDropped += 1;
+    }
+  }
+
+  messages(): DebugAnswer {
+    return {
+      messages: [...this.custom],
+      ...(this.customDropped > 0 ? { dropped: this.customDropped } : {}),
+    };
   }
 
   private takeOutput(data: readonly GodotValue[]): void {

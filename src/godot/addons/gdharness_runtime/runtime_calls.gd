@@ -248,6 +248,15 @@ static func _instead_of_a_call(reached: Dictionary, method: String, sort: String
 	)
 
 
+func fitted_arguments(reached: Dictionary, named: String, args: Array) -> Dictionary:
+	var given: GdhArguments = GdhArguments.new(named, _host.get_tree().root, "/root")
+	for index: int in args.size():
+		var refused: Dictionary = _take_argument(given, args[index], index, reached)
+		if not refused.is_empty():
+			return refused
+	return { "values": given.values }
+
+
 func _take_argument(
 	given: GdhArguments, arg: Variant, index: int, reached: Dictionary
 ) -> Dictionary:

@@ -110,6 +110,9 @@ export class GameDebugger {
     if (request.op === 'output') {
       return this.link.printed();
     }
+    if (request.op === 'messages') {
+      return this.link.messages();
+    }
     const unreachable = this.link.unreachableRefusal();
     if (unreachable !== null) {
       return unreachable;

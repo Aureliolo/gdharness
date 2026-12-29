@@ -20,6 +20,7 @@ const CLIPS: String = "runtime_clips.gd"
 const ACCESSIBILITY: String = "runtime_accessibility.gd"
 const REPLAY: String = "runtime_replay.gd"
 const RUN: String = "runtime_run.gd"
+const OFFERED: String = "runtime_offered.gd"
 const VALUES: String = "runtime_values.gd"
 const STEPS: String = "runtime_steps.gd"
 const STRETCH: String = "runtime_stretch.gd"
@@ -27,7 +28,7 @@ const INPUT_MODULES: PackedStringArray = [INPUT, TYPING, PAD, TOUCH]
 const MODULES: PackedStringArray = [
 	VALUES, QUERIES, TREE, PLACES, WAITS, INPUT, TYPING, CHANGES, CALLS, CAPTURE, CLIPS, PAD, TOUCH,
 	ACCESSIBILITY, STEPS, REPLAY,
-	STRETCH, RUN,
+	STRETCH, RUN, OFFERED,
 ]
 const MODULE_COMMANDS: Dictionary = {
 	"get_tree": [TREE, "get_tree"],
@@ -69,6 +70,8 @@ const MODULE_COMMANDS: Dictionary = {
 	"step_time": [STEPS, "step"],
 	"resume_time": [STEPS, "resume"],
 	"record_frames": [STRETCH, "record"],
+	"list_commands": [OFFERED, "list_commands"],
+	"run_command": [OFFERED, "run_command"],
 }
 const HEADLESS_VIEWPORT: Vector2 = Vector2(64, 64)
 const PROTOCOL: int = 3
@@ -95,6 +98,8 @@ const EXIT_NOTES_VARIABLE: String = "GDHARNESS_EXIT_NOTES"
 const ERROR_REPORT_NAME: String = "runtime-%d.log"
 const VERSION_MARKER: String = "res://addons/gdharness_runtime/.gdharness-version"
 const DIGEST_MARKER: String = "res://addons/gdharness_runtime/.gdharness-digest"
+
+var offered_commands: Dictionary[String, Dictionary] = {}
 
 var values: RefCounted:
 	get:
@@ -214,6 +219,13 @@ func _process(_delta: float) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and _takes_the_close():
 		_cleanup()
+
+
+func add_command(called: String, description: String, run: Callable) -> void:
+	if called.is_empty() or not run.is_valid():
+		push_error("gdharness: add_command needs a name and a method to run, and got '%s'" % called)
+		return
+	offered_commands[called] = { "description": description, "run": run }
 
 
 static func _loaded(file: String) -> GDScript:

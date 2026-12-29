@@ -639,6 +639,24 @@ async function inspectRuntimeMore(
   }
 }
 
+function inGame(op: string, args: OperationParams): { command: string; params: OperationParams } {
+  const read = args['properties'] === undefined ? {} : { properties: args['properties'] };
+  if (op === 'commands') {
+    return { command: 'list_commands', params: {} };
+  }
+  if (op === 'command') {
+    const offered = { command: readString(args, 'command') ?? '', args: readArray(args, 'args') ?? [] };
+    return { command: 'run_command', params: offered };
+  }
+  const path = readNonEmptyString(args, 'nodePath') ?? '';
+  if (op === 'set') {
+    const property = readString(args, 'property') ?? '';
+    return { command: 'set_property', params: { path, property, value: args['value'] } };
+  }
+  const method = readString(args, 'method') ?? '';
+  return { command: 'call_method', params: { path, method, args: readArray(args, 'args') ?? [], ...read } };
+}
+
 async function invokeInGame(server: GodotServer, op: string, args: OperationParams): Promise<ToolResponse> {
   if (op === 'result') {
     return handleLateAnswer(server, args);
@@ -648,8 +666,8 @@ async function invokeInGame(server: GodotServer, op: string, args: OperationPara
   }
   const patience = readPositiveNumber(args, 'timeoutMs') ?? runtimeTimeoutMs();
   const asked = { tool: 'runtime_invoke', op, patience };
-  const read = args['properties'] === undefined ? {} : { properties: args['properties'] };
   if (op === 'run') {
+    const read = args['properties'] === undefined ? {} : { properties: args['properties'] };
     return await handleRuntimeCommand(
       server,
       'run_code',
@@ -658,31 +676,8 @@ async function invokeInGame(server: GodotServer, op: string, args: OperationPara
       { ...asked, patience: patience + RUN_ANSWER_MARGIN_MS },
     );
   }
-  if (op === 'set') {
-    return await handleRuntimeCommand(
-      server,
-      'set_property',
-      {
-        ...whichGame(args),
-        path: readNonEmptyString(args, 'nodePath') ?? '',
-        property: readString(args, 'property') ?? '',
-        value: args['value'],
-      },
-      asked,
-    );
-  }
-  return await handleRuntimeCommand(
-    server,
-    'call_method',
-    {
-      ...whichGame(args),
-      path: readNonEmptyString(args, 'nodePath') ?? '',
-      method: readString(args, 'method') ?? '',
-      args: readArray(args, 'args') ?? [],
-      ...read,
-    },
-    asked,
-  );
+  const { command, params } = inGame(op, args);
+  return await handleRuntimeCommand(server, command, { ...whichGame(args), ...params }, asked);
 }
 
 async function dispatchRuntimeTool(

@@ -6,6 +6,7 @@ const CALLS_NAMED: Dictionary[String, String] = {
 	"set_property": "runtime_invoke set",
 	"call_method": "runtime_invoke call",
 	"run_code": "runtime_invoke run",
+	"run_command": "runtime_invoke command",
 	"click": "runtime_input click",
 	"choose": "runtime_input choose",
 	"inject_action": "runtime_input action",
@@ -18,7 +19,7 @@ const CALLS_NAMED: Dictionary[String, String] = {
 	"inject_joypad_motion": "runtime_input joypad_motion",
 }
 const CALL_FIELDS: Array[String] = [
-	"path", "method", "property", "action", "keycode", "button", "pressed", "says",
+	"path", "method", "command", "property", "action", "keycode", "button", "pressed", "says",
 ]
 
 var _watches: Dictionary[int, GdhWatch] = {}

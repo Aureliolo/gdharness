@@ -78,6 +78,7 @@ export const DEBUG_TOOLS: readonly ToolSpec[] = [
       "Reads where the debugged game is stopped. Game errors are in editor_output. evaluate runs the expression's calls, which can change the game.",
     answer: [
       "For a game this server started, this server's own debugger answers. held says which thread stopped and why, and output is what the game printed. A typed array or dictionary is typed as declared, such as Array[String]. A list or a dictionary shows its first 20 entries and says how many more it holds. An evaluate such as items.slice(20, 40) reads the rest.",
+      'messages lists what a game this server started sent with EngineDebugger.send_message under a prefix of its own, such as "inventory:changed", the newest 200. Its values are given as text. The engine lists no threads: the one a game is held on is held.thread.',
       "For a game the editor plays, the editor's debug adapter answers. After a reconnect a game still at its breakpoint shows a thread and no frames, and the refusal says held rather than running. debug_control continue lets it go, and the next stop carries its stack. With no runtime addon, the reason an evaluate failed reaches only the editor's Debugger panel. So a null there carries a note saying it may be either.",
       "stack names each frame's script as the project spells it under script and on this machine under path. A function that awaited is resumed with no caller below it, so its frame is the only one.",
       "variables lists members, the script's variables and not its constants, which an evaluate reads by name. An object is given as its class and instance id only, and evaluate reads into it. The compiler's own locals, named with @ such as a for loop's @counter_pos, are left out. A frame the stack no longer holds is refused. A scope whose values did not arrive in time answers variables null and is named under valuesMissing.",
@@ -114,6 +115,7 @@ export const DEBUG_TOOLS: readonly ToolSpec[] = [
         requires: ['expression'],
       },
       output: { effect: 'read', summary: 'debug adapter console output', requires: [] },
+      messages: { effect: 'read', summary: "the game's own EngineDebugger messages", requires: [] },
     },
     defaultOperation: 'stack',
   },

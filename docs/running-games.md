@@ -419,6 +419,31 @@ A replay repeats the input, not the game. These can differ between the two runs:
 
 ## Reading a running game
 
+### Commands a game offers
+
+A game or an addon offers the agent an action of its own, such as saving and restoring state, with
+one call. Without the addon the node is absent and the call is skipped, as in a release export.
+
+```gdscript
+func _ready() -> void:
+    var gdh: Node = get_node_or_null(^"/root/GdharnessRuntime")
+    if gdh:
+        gdh.call(&"add_command", "save_state", "Saves the run to a slot", save_state)
+
+
+func save_state(slot: int) -> String:
+    return "saved to %d" % slot
+```
+
+`runtime_invoke commands` lists each with its description and the arguments the method declares.
+`runtime_invoke command` runs one and answers its result. A command fails by calling
+`push_error` or by raising a script error, and the call answers that error.
+
+### Debugger messages
+
+`debug_state messages` lists what a game this server started sent with
+`EngineDebugger.send_message` under a prefix of its own.
+
 ### Reading the console
 
 `editor_output` answers with entries rather than lines. Each `ERROR:`, `SCRIPT ERROR:` and `WARNING:`

@@ -54,7 +54,7 @@ export async function testToolAndOpLookupsCannotReachThePrototype(): Promise<voi
       assert.match(
         await call('runtime_invoke', { op: asked }),
         new RegExp(
-          `^runtime_invoke has no op "${asked}"\\. Valid ops: set, call, freeze, step, resume, run, result\\. A value is read with runtime_inspect property\\.`,
+          `^runtime_invoke has no op "${asked}"\\. Valid ops: set, call, freeze, step, resume, run, commands, command, result\\. A value is read with runtime_inspect property\\.`,
         ),
       );
     }
