@@ -1,14 +1,19 @@
 import assert from 'node:assert/strict';
-import { existsSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { HALFWAY_FILE, PASSED_FILE } from '../../src/suite-kept.js';
+import { readTimes } from '../../src/suite-times.js';
 import { endEnginesUnder } from '../support/engines.js';
 import { suitesKeptIn } from '../support/json.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
 import { commandTestEngines } from '../support/regression/run-results.js';
 import { writeTree } from '../support/regression/scene-trees.js';
 import { cameTrue, sayingOf } from '../support/regression/stand-in-engines.js';
-import { commandTestProject, startingTestCommand } from '../support/regression/test-command-projects.js';
+import {
+  commandTestProject,
+  startingTestCommand,
+  timesWritten,
+} from '../support/regression/test-command-projects.js';
 import { delay } from '../support/regression/waiting.js';
 import { sweep } from '../support/sweep.js';
 
@@ -253,4 +258,132 @@ export async function testACutRunKeepsTheCasesThatFinishedBeforeTheCut(): Promis
     await endEnginesUnder(project);
     sweep(project, slots, checkouts);
   }
+}
+
+const GUESSED_SECONDS = 100;
+
+export async function testACutRunKeepsTheTimesOfTheSharesThatEnded(): Promise<void> {
+  const engines = commandTestEngines();
+  if (engines === null) {
+    return;
+  }
+  const { project, slots, checkouts, env, test } = commandTestProject(engines.godotPath, engines.gdunit);
+  try {
+    writeTree(project, {
+      ...CUT_SUITES,
+      // Past eight times the run's limit, which is as long as a busy machine can stretch it.
+      'tests/c_test.gd': (CUT_SUITES['tests/c_test.gd'] ?? '').replace('100000', '300000'),
+    });
+    const primed = test('tests/a_test.gd', '--import');
+    assert.equal(primed.status, 0, primed.said);
+    const four = ['a', 'b', 'c', 'd'].map((name) => `tests/${name}_test.gd`);
+    const file = join(project, 'times.json');
+    const guessed = Object.fromEntries(
+      four.map((path) => [`res://${path}`, { seconds: GUESSED_SECONDS, cases: {} }]),
+    );
+    const measured = (): string[] =>
+      Object.entries(readTimes(file))
+        .filter(([, time]) => time.seconds < GUESSED_SECONDS)
+        .map(([path]) => path)
+        .toSorted();
+    const ended = ['res://tests/a_test.gd', 'res://tests/b_test.gd', 'res://tests/d_test.gd'];
+    const started = (...more: string[]): ReturnType<ReturnType<typeof startingTestCommand>> => {
+      rmSync(join(project, 'release.txt'), { force: true });
+      writeFileSync(file, JSON.stringify(guessed));
+      return startingTestCommand(project, slots, env)(...four, '--engines', '2', '--times', file, ...more);
+    };
+    const exited = async (child: ReturnType<typeof started>): Promise<void> => {
+      await new Promise((done) => {
+        child.once('exit', done);
+      });
+    };
+
+    const killed = started();
+    const said = sayingOf(killed);
+    const arrived = await cameTrue(() => measured().length === 3, 2 * ENGINE_CALL_TIMEOUT_MS);
+    assert.ok(
+      arrived,
+      `each share's times are written as it ends: ${JSON.stringify(measured())} ${said.text()}`,
+    );
+    killed.kill('SIGKILL');
+    await exited(killed);
+    writeFileSync(join(project, 'release.txt'), '');
+    await endEnginesUnder(project);
+    assert.deepEqual(measured(), ended, `the killed run keeps them: ${said.text()}`);
+    assert.equal(timesWritten(file)['res://tests/c_test.gd']?.seconds, GUESSED_SECONDS);
+
+    const limited = started('--deadline', '15');
+    const told = sayingOf(limited);
+    await exited(limited);
+    assert.match(told.text(), /ran past the 15 s deadline/, told.text());
+    assert.deepEqual(measured(), ended, `a run its own limit ended keeps them: ${told.text()}`);
+  } finally {
+    await endEnginesUnder(project);
+    sweep(project, slots, checkouts);
+  }
+}
+
+async function keepsTheTimesOfTheSuitesThatClosed(
+  end: (run: ReturnType<ReturnType<typeof startingTestCommand>>, measured: () => string[]) => Promise<void>,
+  ...more: string[]
+): Promise<void> {
+  const engines = commandTestEngines();
+  if (engines === null) {
+    return;
+  }
+  const { project, slots, checkouts, env, test } = commandTestProject(engines.godotPath, engines.gdunit);
+  try {
+    writeTree(project, {
+      ...CUT_SUITES,
+      // Past eight times the run's limit, which is as long as a busy machine can stretch it.
+      'tests/c_test.gd': (CUT_SUITES['tests/c_test.gd'] ?? '').replace('100000', '300000'),
+    });
+    const primed = test('tests/a_test.gd', '--import');
+    assert.equal(primed.status, 0, primed.said);
+    const file = join(project, 'times.json');
+    const measured = (): string[] => Object.keys(readTimes(file)).toSorted();
+    const four = ['a', 'b', 'd', 'c'].map((name) => `tests/${name}_test.gd`);
+    const run = startingTestCommand(project, slots, env);
+    const child = run(...four, '--order', 'named', '--engines', '1', '--times', file, ...more);
+    const said = sayingOf(child);
+    await end(child, measured);
+    assert.deepEqual(
+      measured(),
+      ['res://tests/a_test.gd', 'res://tests/b_test.gd', 'res://tests/d_test.gd'],
+      `the closed suites are timed and the hung one is not: ${said.text()}`,
+    );
+    assert.ok(
+      Object.values(timesWritten(file)).every(
+        (time) => time.seconds > 0 && Object.keys(time.cases).length === 1,
+      ),
+      readFileSync(file, 'utf8'),
+    );
+  } finally {
+    writeFileSync(join(project, 'release.txt'), '');
+    await endEnginesUnder(project);
+    sweep(project, slots, checkouts);
+  }
+}
+
+export async function testAKilledRunKeepsTheTimesOfTheSuitesThatClosed(): Promise<void> {
+  await keepsTheTimesOfTheSuitesThatClosed(async (run, measured) => {
+    const arrived = await cameTrue(() => measured().length === 3, 2 * ENGINE_CALL_TIMEOUT_MS);
+    assert.ok(arrived, `a suite's times are written as it closes: ${JSON.stringify(measured())}`);
+    run.kill('SIGKILL');
+    await new Promise((done) => {
+      run.once('exit', done);
+    });
+  });
+}
+
+export async function testARunEndedByItsLimitKeepsTheTimesOfTheSuitesThatClosed(): Promise<void> {
+  await keepsTheTimesOfTheSuitesThatClosed(
+    async (run) => {
+      await new Promise((done) => {
+        run.once('exit', done);
+      });
+    },
+    '--deadline',
+    '15',
+  );
 }

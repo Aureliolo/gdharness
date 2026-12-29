@@ -11,8 +11,8 @@ handed at one time. A gate is a script that runs the suites before a push or a m
 
 What each case took is kept in `.godot/gdharness/suite-times.json`. A git worktree uses the main
 checkout's copy. With `--times`, the times go to the file it names, and the run deals by that file
-too. Each engine's times are written as it ends, so a run killed part way keeps what its finished
-engines measured. A gate that keeps a record of its own runs names it, so hand runs and benches
+too. A suite's times are written as it closes, so a run killed part way keeps those of every suite that
+closed. A gate that keeps a record of its own runs names it, so hand runs and benches
 never change how the gate deals:
 
 ```json
@@ -152,6 +152,11 @@ counted shares, an old engine is replaced as soon as it is old.
 The shares shrink as the work runs out. A slot freed partway through takes on part of what is
 left, rather than a part fixed when the run began. Once everything is handed out, the run stops
 waiting for slots.
+
+In a run with both timed and untimed suites, no share holds both, since a suite with no time may
+be slow. Untimed suites share with each other, at most half of those left divided by the engines,
+so their shares shrink to one suite each. For windowed suites the engines are the windowed ones the
+run may have at once.
 
 ## Leaving out what passed
 

@@ -165,7 +165,11 @@ export class Shares {
     const start = this.startSeconds();
     const even = Shares.work(this.windowed) / Math.min(this.windowedMost, this.lanes);
     const floor = Math.min(SHARE_FLOOR_STARTS * start, Math.max(LEAST_FLOOR_STARTS * start, even));
-    const { share, rest } = Shares.cut(kind, Math.max(floor, slowest(kind)));
+    const { share, rest } = Shares.cut(
+      kind,
+      Math.max(floor, slowest(kind)),
+      this.untimedMost(kind, Math.min(this.windowedMost, this.lanes)),
+    );
     return { share, rest: [...rest, ...kinds.filter((one) => one !== kind).flat()] };
   }
 
@@ -179,10 +183,22 @@ export class Shares {
       return Shares.cut(
         this.headless,
         Shares.work(this.headless) / this.lanes,
+        this.untimedMost(this.headless, this.lanes),
         (unit) => unit.around !== undefined,
       );
     }
-    return Shares.cut(this.headless, Math.min(most, Math.max(longest, this.startSeconds(), floor, even)));
+    return Shares.cut(
+      this.headless,
+      Math.min(most, Math.max(longest, this.startSeconds(), floor, even)),
+      this.untimedMost(this.headless, this.lanes),
+    );
+  }
+
+  private untimedMost(units: readonly Unit[], lanes: number): number {
+    const mixed = this.all.some((unit) => unit.timed) && this.all.some((unit) => !unit.timed);
+    return mixed
+      ? Math.ceil(units.filter((unit) => !unit.timed).length / (2 * lanes))
+      : Number.POSITIVE_INFINITY;
   }
 
   private static work(units: readonly Unit[]): number {
@@ -198,6 +214,7 @@ export class Shares {
   private static cut(
     units: readonly Unit[],
     target: number,
+    untimedMost: number,
     whole: (unit: Unit) => boolean = () => false,
   ): { share: Unit[]; rest: Unit[] } {
     const share: Unit[] = [];
@@ -207,11 +224,11 @@ export class Shares {
     const first = units[0]?.suite;
     const ordered = [...units.filter((u) => u.suite === first), ...units.filter((u) => u.suite !== first)];
     const taken = new Set<Unit>();
-    const mixed = units.some((u) => u.timed) && units.some((u) => !u.timed);
+    const timed = ordered[0]?.timed;
     for (const unit of ordered) {
       const own = suites.has(unit.suite) ? unit.cost - (unit.around ?? 0) : unit.cost;
-      const apart = mixed && (!unit.timed || ordered[0]?.timed === false);
-      if (taken.size === 0 || (!apart && (whole(unit) || cost + own <= target))) {
+      const joins = unit.timed === timed && (unit.timed || taken.size < untimedMost);
+      if (taken.size === 0 || (joins && (whole(unit) || cost + own <= target))) {
         taken.add(unit);
         suites.add(unit.suite);
         cost += own;

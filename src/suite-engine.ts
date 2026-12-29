@@ -407,6 +407,7 @@ function finishedShare(launch: Launch, share: ShareRun, log: string): KeptShare 
   return {
     plan: { suites: share.plan.suites.filter((suite) => printed.suites.get(suite.path)?.closed != null) },
     printed,
+    measured: printed,
     reached: share.files.reached,
     passing,
   };

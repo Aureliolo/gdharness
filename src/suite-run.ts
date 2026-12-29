@@ -405,7 +405,12 @@ async function ranEngines(
       timesWritten(context, loaded, finished, everyCase);
       keepShare(keptOf(engine));
     },
-    suiteFinished: keepShare,
+    suiteFinished: (share) => {
+      if (share.measured !== undefined) {
+        timesKept(context, loaded, [...finished, { plan: share.plan, printed: share.measured }], everyCase);
+      }
+      keepShare(share);
+    },
   };
   const { units, times } = deal;
   const { lanes, taken, shared } = started;
@@ -460,12 +465,19 @@ function timesWritten(
   ran: readonly EngineRan[],
   cutShort: ReadonlySet<string>,
 ): boolean {
-  const { timesFile } = context;
   const starts = ran.flatMap((engine) => engine.printed.started?.seconds ?? []);
-  return (
-    writeJson(
-      timesFile,
-      timesAfter(readTimes(timesFile), context.wholeSuites, ran, (path) => loaded.suite(path), cutShort),
-    ) && writeStart(timesFile, starts)
+  return timesKept(context, loaded, ran, cutShort) && writeStart(context.timesFile, starts);
+}
+
+function timesKept(
+  context: RunContext,
+  loaded: ProjectScripts,
+  runs: Parameters<typeof timesAfter>[2],
+  cutShort: ReadonlySet<string>,
+): boolean {
+  const { timesFile } = context;
+  return writeJson(
+    timesFile,
+    timesAfter(readTimes(timesFile), context.wholeSuites, runs, (path) => loaded.suite(path), cutShort),
   );
 }

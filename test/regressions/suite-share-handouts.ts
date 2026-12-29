@@ -43,6 +43,50 @@ export function testAnUntimedSuiteIsNeverBatchedWithTimedOnes(): void {
   );
 }
 
+function handedToTheEnd(shares: Shares, reuse: 'headless' | { readonly accessible: boolean }): string[][] {
+  const handed: string[][] = [];
+  for (let plan = shares.next(0); plan !== null; plan = shares.next(0, reuse)) {
+    handed.push(plan.suites.map((suite) => suite.path));
+  }
+  return handed;
+}
+
+const guess = (name: string): Unit => ({ ...timedUnit(name, 1), timed: false });
+const guesses = (count: number): Unit[] =>
+  Array.from({ length: count }, (_, at) => guess(`new${String(at).padStart(3, '0')}`));
+
+export function testManyUntimedSuitesGoOutAFewSharesAtATime(): void {
+  const timed = [30, 30, 0.5, 0.5].map((cost, at) => timedUnit(`old${String(at)}`, cost));
+  const units = [...timed, ...guesses(200)];
+  const shares = new Shares(units, new Map(units.map((u) => [u.suite, u.cases])), 4, 1, 40);
+  const handed = handedToTheEnd(shares, 'headless');
+  const kinds = handed.map((paths) => new Set(paths.map((path) => path.includes('/new'))));
+  assert.ok(
+    kinds.every((kind) => kind.size === 1),
+    'no share holds both a timed suite and an untimed one',
+  );
+  const untimed = handed.filter((paths) => paths[0]?.includes('/new')).map((paths) => paths.length);
+  assert.deepEqual(untimed.slice(0, 3), [25, 22, 20], 'an eighth of what is left, on 4 engines');
+  assert.deepEqual(untimed.slice(-3), [1, 1, 1], 'and the last few one each');
+  assert.ok(untimed.length < 40, `200 untimed suites go out in few shares: ${String(untimed.length)}`);
+  assert.deepEqual(
+    handed.flat().toSorted(),
+    units.map((u) => u.suite).toSorted(),
+    'every suite handed out once',
+  );
+}
+
+export function testUntimedWindowedSuitesAreSharedByTheWindowedEngines(): void {
+  const windowed = [timedUnit('old', 0.5), ...guesses(12)].map((unit) => ({ ...unit, windowed: true }));
+  const sizes = (windowedMost: number): number[] => {
+    const declared = new Map(windowed.map((u) => [u.suite, u.cases]));
+    const shares = new Shares(windowed, declared, 4, windowedMost, 40);
+    return handedToTheEnd(shares, { accessible: false }).map((paths) => paths.length);
+  };
+  assert.deepEqual(sizes(1), [6, 3, 2, 1, 1], 'one window takes half of what is left each time');
+  assert.deepEqual(sizes(3), [2, 2, 2, 1, 1, 1, 1, 1, 1, 1], 'three windows take a sixth');
+}
+
 export function testTheSlowestSuiteLeftIsHandedToEachSlotAsItFrees(): void {
   const quickDeclared = new Map(quick.map((u) => [u.suite, u.cases]));
   const starts = [0, 0, 121];

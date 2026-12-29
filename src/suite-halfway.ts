@@ -1,11 +1,15 @@
 import type { EngineEnd } from './engine-end.js';
-import { SuitesRead, suitesPrinted } from './gdunit-console.js';
+import { caseLineOf, GDUNIT_TIME, gdunitSeconds, suiteOpenedBy } from './game-log.js';
+import { finishesASuite, SuitesRead, suitesPrinted } from './gdunit-console.js';
 import { casesRan, funcOf, type RunPrinted, rowOf, type SuitePrinted } from './run-printed.js';
 import { type EngineAssignment, judgeEngine } from './suite-judge.js';
 import type { HandedSuite } from './suite-rows.js';
 
+const LAST_TIME = new RegExp(`${GDUNIT_TIME}$`);
+
 export function withFinishedSuites(printed: RunPrinted): RunPrinted {
   const suites = new Map(printed.suites);
+  const spent = secondsPrinted(printed.lines);
   for (const done of suitesPrinted(printed.lines).finished) {
     const held = suites.get(done.path);
     if (held?.closed != null) {
@@ -13,20 +17,48 @@ export function withFinishedSuites(printed: RunPrinted): RunPrinted {
     }
     suites.set(done.path, {
       path: done.path,
-      cases: done.ran.map(({ name, verdict }) => ({
+      cases: done.ran.map(({ name, verdict }, at) => ({
         name,
         func: funcOf(name),
         row: rowOf(name),
         verdict: verdict === 'FAILED' ? 'FAILED' : verdict === 'SKIPPED' ? 'SKIPPED' : 'PASSED',
-        seconds: 0,
+        seconds: spent.get(done.path)?.cases[at] ?? 0,
         message: null,
       })),
-      closed: { verdict: done.failures + done.errors > 0 ? 'FAILED' : 'PASSED', seconds: 0 },
+      closed: {
+        verdict: done.failures + done.errors > 0 ? 'FAILED' : 'PASSED',
+        seconds: spent.get(done.path)?.whole ?? 0,
+      },
       printedClosing: true,
       setUp: held?.setUp ?? null,
     });
   }
   return { ...printed, suites };
+}
+
+function secondsPrinted(lines: readonly string[]): Map<string, { readonly cases: number[]; whole: number }> {
+  const spent = new Map<string, { readonly cases: number[]; whole: number }>();
+  let open: { readonly cases: number[]; whole: number } | undefined;
+  for (const line of lines) {
+    const opened = suiteOpenedBy(line);
+    if (opened !== null) {
+      open = { cases: [], whole: 0 };
+      spent.set(opened, open);
+      continue;
+    }
+    if (open === undefined) {
+      continue;
+    }
+    const ended = caseLineOf(line);
+    if (ended !== null && ended.verdict !== 'STARTED') {
+      open.cases.push(gdunitSeconds(ended.time));
+    }
+    if (finishesASuite(line)) {
+      open.whole = gdunitSeconds(LAST_TIME.exec(line.trimEnd())?.[0] ?? '');
+      open = undefined;
+    }
+  }
+  return spent;
 }
 
 export function finishedPassing(
