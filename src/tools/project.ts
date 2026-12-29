@@ -1,3 +1,4 @@
+import { ASSET_KINDS, ASSET_RESOLUTIONS } from '../assets/sources.js';
 import {
   CLASSES_REBUILT,
   IMPORTED_FIRST,
@@ -374,7 +375,7 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
     name: 'project_import',
     title: 'Asset imports',
     description:
-      'Imports assets and reads or changes import settings. reimport and set_options import every file that is behind, not only resourcePath. An open editor scans the project first.',
+      'Imports assets and reads or changes import settings. reimport and set_options import every file that is behind, not only resourcePath. An open editor scans the project first. search_assets and fetch_asset get CC0 assets from Poly Haven and ambientCG over the network.',
     answer: [
       "options answers remap, deps and params as the .import file holds them, so an enum option such as compress/mode is its number. Godot's documentation of the importer says what each number means.",
       'reimport is answered from a second status read. reimported lists what is current now, and notReimported what is not. Each has one entry per status and reason, with the paths sharing them. via says which of the two did the work. When nothing needed reimporting, the two lists are empty, a note says so, and there is no via.',
@@ -385,6 +386,7 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
       "refresh_classes answers added. For a running editor it also answers three lists. unseenByEditor is a class it cannot resolve, and heldBehindInEditor one it holds from an older text. lostSinceLastRebuild is one the editor's own save dropped from the cache, until it restarts. staleInThisEngine names a class the rebuild added that the autoloads' engine did not know.",
       "refresh_classes's twiceDeclared names a class several scripts declare, so rename it in all but one. unreadableList says the old list could not be read and every class was added.",
       'refresh_uids names under uidsCreated the sidecars it made, and under uidsCached the files the cache newly took. stillWithoutUid names the ones the engine would not import. It writes no scene and no script.',
+      'search_assets names under unreachable a library that did not answer. fetch_asset writes SOURCE.txt naming the source and licence. It keeps only image, sound, model and text files, and dropped names the rest. A Poly Haven texture comes as a glTF with its maps.',
     ].join('\n\n'),
     parameters: {
       projectPath: PROJECT_PATH,
@@ -410,6 +412,32 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
         type: 'boolean',
         ops: ['set_options'],
         description: 'Default true.',
+      },
+      query: { type: 'string', ops: ['search_assets'], description: 'Words, all of which must match.' },
+      kind: {
+        type: 'string',
+        enum: [...ASSET_KINDS],
+        ops: ['search_assets'],
+        description: 'Default all.',
+      },
+      maxResults: {
+        type: 'integer',
+        minimum: 1,
+        maximum: 100,
+        ops: ['search_assets'],
+        description: 'Per library. Default 10.',
+      },
+      asset: { type: 'string', ops: ['fetch_asset'], description: 'As search_assets answers it.' },
+      resolution: {
+        type: 'string',
+        enum: [...ASSET_RESOLUTIONS],
+        ops: ['fetch_asset'],
+        description: 'Default 1k.',
+      },
+      into: {
+        type: 'string',
+        ops: ['fetch_asset'],
+        description: 'A new folder. Default res://assets/<id>.',
       },
       force: {
         type: 'boolean',
@@ -456,6 +484,12 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
         summary: 'rewrite the class list from class_name on disk',
         requires: [],
       },
+      search_assets: {
+        effect: 'read',
+        summary: 'find free CC0 textures, skies and models',
+        requires: ['query'],
+      },
+      fetch_asset: { effect: 'additive', summary: 'download one into a new folder', requires: ['asset'] },
     },
   },
   {

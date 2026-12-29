@@ -24,6 +24,7 @@ import {
   readString,
   readStringArray,
 } from '../tool-args.js';
+import { handleAssets } from './assets.js';
 import { handleViaBridge, noEditorYet } from './bridge-calls.js';
 import { handleEditorCapture } from './capture.js';
 import { handleCreateCsharp, handleCsharpInfo, handleModifyCsharp, isCsharp } from './csharp-scripts.js';
@@ -293,6 +294,8 @@ async function dispatchTool(
   switch (tool) {
     case 'editor_classes':
       return await handleManualPage(server, args);
+    case 'project_import':
+      return await handleAssets(server, op, args);
     case 'project_info':
       return await handleProjectInfo(server, args);
     case 'project_search':

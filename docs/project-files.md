@@ -1,7 +1,7 @@
 # The project's files
 
-Renames and moves, the class cache, the project's warnings and names, and what boots and walks
-leave alone.
+Renames and moves, fetched assets, the class cache, the project's warnings and names, and
+what boots and walks leave alone.
 [How it works](architecture.md) lists the other pages.
 
 ## Renames and moves
@@ -64,6 +64,17 @@ autoload's script. Each of those holds an old path the editor would otherwise sa
 The editor keeps a tab's path twice, on the scene's root and in its own list of scenes. A script can
 set only the first. Reading the tab again renews the second. With no editor, an import pass rebuilds
 the UID table and the class cache. Then the changed scripts are compiled.
+
+## Fetched assets
+
+`project_import search_assets` and `fetch_asset` use the APIs of
+[Poly Haven](https://github.com/Poly-Haven/Public-API/blob/master/ToS.md) and
+[ambientCG](https://docs.ambientcg.com/api/), whose assets are CC0. Nothing is asked of either
+until one of these is called, and a request carries the name `gdharness` and what was asked for.
+
+A download is https only and at most 256 MiB, packed or unpacked. It goes into a folder that did
+not exist. Only image, sound, model and text files are kept, and an archive naming a path outside
+its folder is refused whole. `SOURCE.txt` beside the files names the source and licence.
 
 ## The class cache
 

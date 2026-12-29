@@ -244,6 +244,9 @@ and deletes nothing unless \`force\`. \`resource_edit copy\` gives a copy uids o
 \`project_info\` with \`findProjects\` lists the projects in a folder, and
 \`project_settings create_project\` starts a new one.
 
+For placeholder art, \`project_import search_assets\` finds CC0 textures, skies and models at Poly
+Haven and ambientCG, and \`fetch_asset\` writes one into a new folder with its source and licence.
+
 To move or rename a scene, a resource, an image or a directory, use \`resource_edit move\` rather
 than moving the file: it takes the \`.import\` and \`.uid\` along, rewrites every path naming what
 moved in scenes, resources, scripts and \`project.godot\`, and brings an open editor up to it so the
