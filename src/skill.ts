@@ -7,6 +7,7 @@ import {
   IDLE_STOP_MINUTES,
   IDLE_STOP_SETTING,
 } from './idle-close.js';
+import { PITFALLS } from './pitfalls.js';
 import {
   BIND_ADDRESS_SETTING,
   PORT_SETTING,
@@ -280,6 +281,7 @@ what they report while starting comes back under \`engine_messages_before_operat
 ## More
 
 - \`references/tools.md\`: every tool, generated from the server.
+- \`references/pitfalls.md\`: common mistakes in Godot 4 scripts and scenes.
 - <https://aureliolo.github.io/gdharness>: what an install writes, and what talks to what.
 `;
 }
@@ -288,6 +290,7 @@ export function skillFiles(version: string): ReadonlyMap<string, string> {
   return new Map([
     ['SKILL.md', skillMarkdown(version)],
     [join('references', 'tools.md'), renderToolsMarkdown()],
+    [join('references', 'pitfalls.md'), PITFALLS],
   ]);
 }
 

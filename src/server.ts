@@ -17,7 +17,7 @@ import { ensureHelperCompiled } from './desktop.js';
 import { emptyRecord } from './dictionary.js';
 import type { EditorStart } from './editor-open.js';
 import { callSlotLimitMs } from './engine-slots.js';
-import { errorCode, errorMessage } from './errors.js';
+import { errorCode, errorMessage, Refusal } from './errors.js';
 import { type GodotBridge, getDefaultBridge } from './godot-bridge.js';
 import { GodotLocator } from './godot-path.js';
 import type { GodotProcess } from './godot-process.js';
@@ -59,6 +59,7 @@ import { validateArguments } from './server/validation.js';
 import { serverInstructions } from './server-instructions.js';
 import { DEBUG_MODE, SERVER_VERSION } from './server-version.js';
 import { shippedOperationsScript } from './setup.js';
+import { skillFiles } from './skill.js';
 import { asParams, type OperationParams } from './tool-args.js';
 import { buildToolDefinitions, type MCPToolDefinition, TOOL_SPECS, toolSpec } from './tool-definitions.js';
 import { listingNote, takenCall, toolListing } from './tool-listing.js';
@@ -420,11 +421,32 @@ export class GodotServer {
     protocol.registerCapabilities({ tools: {}, resources: {}, completions: {}, prompts: {} });
     this.setupToolHandlers(protocol);
     setupPromptHandlers(protocol);
-    setupResourceHandlers(protocol, () => ourProject(this) ?? this.lastProjectPath);
+    setupResourceHandlers(protocol, {
+      projectPath: () => ourProject(this) ?? this.lastProjectPath,
+      guide: (file) => skillFiles(SERVER_VERSION).get(join(...file.split('/'))) ?? '',
+      call: async (tool, op, args) => await this.answerForResource(tool, op, args),
+    });
     protocol.onerror = (error) => {
       console.error('[MCP Error]', error);
     };
     return mcp;
+  }
+
+  private async answerForResource(tool: string, op: string, args: Record<string, unknown>): Promise<string> {
+    const project = projectOfCall(args);
+    const call = this.takeCall(tool, project);
+    this.inFlight.set(call, { tool, op, startedAt: Date.now(), project });
+    try {
+      const answered = await answeredWithNotes(this, tool, op, args);
+      const said = answered.content.flatMap((item) => (item.type === 'text' ? [item.text] : [])).join('\n');
+      if (answered.isError === true) {
+        throw new Refusal(said);
+      }
+      return said;
+    } finally {
+      this.inFlight.delete(call);
+      this.noteGameUse(tool);
+    }
   }
 
   private setupToolHandlers(protocol: ProtocolServer): void {

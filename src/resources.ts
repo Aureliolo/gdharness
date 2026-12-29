@@ -14,7 +14,61 @@ const STATIC_RESOURCES = [
     description: 'Parsed Godot project.godot metadata as JSON.',
     mimeType: 'application/json',
   },
+  {
+    uri: 'godot://guide/gdharness',
+    name: 'gdharness Guide',
+    description: 'How to run, measure, debug and edit a Godot project with these tools.',
+    mimeType: 'text/markdown',
+  },
+  {
+    uri: 'godot://guide/tools',
+    name: 'Tool Reference',
+    description: 'Every tool, op and argument, and what each answer says.',
+    mimeType: 'text/markdown',
+  },
+  {
+    uri: 'godot://guide/pitfalls',
+    name: 'Godot Pitfalls',
+    description: 'Common mistakes in Godot 4 scripts and scenes.',
+    mimeType: 'text/markdown',
+  },
+  {
+    uri: 'godot://editor/status',
+    name: 'Editor Status',
+    description: 'What editor_status answers now.',
+    mimeType: 'application/json',
+  },
+  {
+    uri: 'godot://editor/output',
+    name: 'Run Output',
+    description: 'What editor_output run answers now.',
+    mimeType: 'application/json',
+  },
+  {
+    uri: 'godot://game/tree',
+    name: 'Running Game Tree',
+    description: 'What runtime_inspect tree answers now.',
+    mimeType: 'application/json',
+  },
 ];
+
+const GUIDES: Readonly<Record<string, string>> = {
+  'godot://guide/gdharness': 'SKILL.md',
+  'godot://guide/tools': 'references/tools.md',
+  'godot://guide/pitfalls': 'references/pitfalls.md',
+};
+
+const LIVE: Readonly<Record<string, { tool: string; op: string; ofProject: boolean }>> = {
+  'godot://editor/status': { tool: 'editor_status', op: '', ofProject: false },
+  'godot://editor/output': { tool: 'editor_output', op: 'run', ofProject: false },
+  'godot://game/tree': { tool: 'runtime_inspect', op: 'tree', ofProject: true },
+};
+
+export interface ResourceSources {
+  readonly projectPath: () => string | null;
+  readonly guide: (file: string) => string;
+  readonly call: (tool: string, op: string, args: Record<string, unknown>) => Promise<string>;
+}
 
 const RESOURCE_TEMPLATES = [
   {
@@ -368,7 +422,26 @@ function readResourceText(
   };
 }
 
-export function setupResourceHandlers(server: ProtocolServer, getProjectPath: () => string | null): void {
+async function readAnyResource(
+  uri: string,
+  sources: ResourceSources,
+): Promise<{ mimeType: string; text: string }> {
+  const guide = GUIDES[uri];
+  if (guide !== undefined) {
+    return { mimeType: 'text/markdown', text: sources.guide(guide) };
+  }
+  const live = LIVE[uri];
+  if (live !== undefined) {
+    const args: Record<string, unknown> = live.op === '' ? {} : { op: live.op };
+    if (live.ofProject) {
+      args['projectPath'] = ensureProjectPath(sources.projectPath);
+    }
+    return { mimeType: 'application/json', text: await sources.call(live.tool, live.op, args) };
+  }
+  return readResourceText(uri, sources.projectPath);
+}
+
+export function setupResourceHandlers(server: ProtocolServer, sources: ResourceSources): void {
   server.setRequestHandler('resources/list', () => ({
     resources: STATIC_RESOURCES,
   }));
@@ -383,14 +456,14 @@ export function setupResourceHandlers(server: ProtocolServer, getProjectPath: ()
     if (ref.type !== 'ref/resource' || argument.name !== 'path') {
       return empty;
     }
-    return { completion: completeResourcePath(ref.uri, argument.value, getProjectPath) };
+    return { completion: completeResourcePath(ref.uri, argument.value, sources.projectPath) };
   });
 
-  server.setRequestHandler('resources/read', (request) => {
+  server.setRequestHandler('resources/read', async (request) => {
     const uri = request.params.uri;
 
     try {
-      const { mimeType, text } = readResourceText(uri, getProjectPath);
+      const { mimeType, text } = await readAnyResource(uri, sources);
 
       return {
         contents: [

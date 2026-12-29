@@ -28,7 +28,11 @@ and prompts are the same in both.
 ### What the server offers beside the tools
 
 - The `godot://` resources, with their paths completed from the project.
-- Three prompts, written as the tool calls they make.
+- Guides under `godot://guide/`: the skill, the tool reference and common Godot pitfalls.
+- What the editor and the game answer now: `godot://editor/status`, `godot://editor/output` and
+  `godot://game/tree`.
+- Seven prompts, written as the tool calls they make: run and check, diagnose, run tests, start a
+  scene, triage an error, review a scene and check motion.
 - A few lines of instructions a client puts in front of its agent.
 
 Each tool tells a client whether it reads, adds or can destroy, worked out from its ops. A client

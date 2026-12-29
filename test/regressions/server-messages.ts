@@ -182,6 +182,9 @@ export function testTheSkillWritesNoEscapedBackticks(): void {
   for (const [name, contents] of written) {
     const offending = contents.split('\n').filter((line) => line.includes('\\`'));
     assert.deepEqual(offending, [], `${name} renders backslashes where it means code spans`);
+    if (name.endsWith('pitfalls.md')) {
+      continue;
+    }
     const sentence = contents.split('\n').find((line) => line.includes('Every call takes'));
     assert.ok(sentence, `${name} should carry the generated sentence`);
     assert.match(sentence, /`projectPath`/, `${name} should render its code spans as code spans`);
