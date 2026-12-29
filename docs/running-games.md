@@ -36,6 +36,32 @@ caller's variables go over that.
 announces from the temporary directory. So a run given its own temporary directory would otherwise
 announce where nothing looks. Names beginning with `GDHARNESS_` are refused for the same reason.
 
+### A network between two games
+
+`network` on `editor_run start` tests netcode on one PC with delay and loss, with no administrator
+rights and no setting outside the server. Start the host, then the client with a `savesIn` of its
+own, since a start ends the run of its project and `user://` folder:
+
+```json
+{
+  "op": "start",
+  "projectPath": "/games/arena",
+  "savesIn": "/tmp/arena-client",
+  "args": ["--port={relayPort}"],
+  "network": { "hostPort": 7000, "delayMs": 80, "loss": 0.05 }
+}
+```
+
+The server opens a relay on 127.0.0.1 that forwards to `hostPort` there, and writes its port where
+`{relayPort}` stands in `args` or `env`. The client connects to that port on 127.0.0.1. `delayMs` is
+added each way, and `loss` is the share lost each way. `protocol` is `udp` for ENet, or `tcp` for
+WebSocket. A stream cannot lose bytes, so over `tcp` a loss holds a chunk and all behind it back by
+a resend, 200ms and a round trip. WebRTC and Steam are not relayed.
+
+The answers of `start`, `editor_output`, `wait` and `stop` carry `network`, with `toHost` and
+`toClient` counting what the relay `passed`, still has `held` and `dropped`. The relay goes when the
+client's run ends, or the server does.
+
 ### How long a start waits
 
 A start waits for the game to announce its runtime. The usual budget is five seconds, and

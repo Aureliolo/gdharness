@@ -168,6 +168,7 @@ checker covers everything Bun runs.
 ├── src/
 │   ├── server.ts          # The MCP server: its state and wiring
 │   ├── server/            # One module per job of the server: dispatch, answers, editor, games, tests
+│   ├── netplay/           # The relay between a host game and a client, with delay and loss
 │   ├── cli.ts             # CLI entry point: the server by default, setup, doctor, runtime, classes, test
 │   ├── cli/               # One module per command: setup, upgrade, uninstall, doctor, runtime, help
 │   ├── setup.ts           # What the CLI does to a project

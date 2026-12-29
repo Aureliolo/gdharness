@@ -141,7 +141,7 @@ export async function testAnArgumentMeantForAnotherOpIsRefused(): Promise<void> 
     );
     assert.match(
       await call('editor_run', { op: 'start', projectPath: '/p', frames: 3 }),
-      /start takes: projectPath, scene, suites, args, engineArgs, headless, visible, silent, executable, godot, savesIn, env, runtimeWaitMs/,
+      /start takes: projectPath, scene, suites, args, engineArgs, headless, visible, silent, executable, godot, savesIn, env, network, runtimeWaitMs/,
       'and the refusal says what start takes instead',
     );
     assert.match(

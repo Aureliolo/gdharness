@@ -232,6 +232,23 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
         ops: ['start', 'check', 'save_damage'],
         description: 'String map.',
       },
+      network: {
+        type: 'object',
+        ops: ['start'],
+        description:
+          'Relay to a host game on this PC, adding delay and loss. args or env name its port as {relayPort}.',
+        properties: {
+          hostPort: { type: 'integer', minimum: 1, maximum: 65535, description: "The host game's port." },
+          delayMs: { type: 'integer', minimum: 0, maximum: 60000, description: 'Each way. Default 0.' },
+          loss: { type: 'number', minimum: 0, maximum: 1, description: 'Share lost each way. Default 0.' },
+          protocol: {
+            type: 'string',
+            enum: ['udp', 'tcp'],
+            description: 'udp (ENet, default) or tcp (WebSocket).',
+          },
+        },
+        required: ['hostPort'],
+      },
       runtimeWaitMs: {
         type: 'integer',
         minimum: 0,
@@ -359,6 +376,7 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
         String(HIDDEN_WINDOW_FPS) +
         ". engineArgs, the project's editor/run/main_run_args or its application/run/max_fps can cap its frames instead. A game that turns vsync on as it runs slows to two frames a second again. A headless run with --fixed-fps runs faster than the clock, and its start says so under framesNote. --accessibility always has the game build the tree runtime_inspect accessibility reads.",
       "--write-movie takes an absolute path outside the project ending in .avi or .png, and a run with headless: false. Its directory must exist, with nothing it would write already there. It records at the project's editor/movie_writer/fps unless --fixed-fps says otherwise. Its frames take the project's viewport size, or its display/window/size/window_width_override and window_height_override when the stretch mode is not viewport. --resolution sizes the window and not the movie. A check given --verbose answers with everything printed rather than only errors and warnings.",
+      "network is for two games on this PC: start the host, then the client with a savesIn of its own, since a start ends the run of its project and user:// folder. The client connects to 127.0.0.1 on the port written where {relayPort} stands. The relay listens on 127.0.0.1 only and goes when the client's run or this server ends. start, editor_output, wait and stop answer network: relayPort, listening, and toHost and toClient, each counting passed, held (still waiting) and dropped. Over tcp nothing is dropped: a loss holds a chunk back a resend's time, at least 200ms, counted under resent, and refusedByHost counts connections the host's port refused. A toHost that passes with nothing toClient means the host is not answering. WebRTC and Steam are not relayed.",
       'savesIn need not exist. The engine makes Godot/app_userdata/<project> under it, and runtime.userDir names the directory user:// is. On macOS the engine ignores it, and savesNote says so.',
       "stop answers endedPid, for a run the editor plays the pid its game announced under, read at the stop. A pid can be reused, so it can equal the previous game's. exitedBeforeStop is true when the run was already over when the stop came, so nothing was ended. exitCode is then the one it ended with, when anything collected it.",
       'stop answers stopped false in two cases. With the pid under notSignalled, the pid no longer answered as the process the run was started as, so nothing was signalled. The note names the property it failed on. With the pid under stillGoing, what was told to end was still running ten seconds later.',

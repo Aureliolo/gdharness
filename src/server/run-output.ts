@@ -367,6 +367,7 @@ async function outputOfTheRun(
     ...whoseRunFields(run),
     ...timingOfARun(run),
     cpuSeconds,
+    network: run.network?.report(),
     note: notes.length > 0 ? notes.join(' ') : undefined,
     omitted: selected.omitted,
     entries: selected.entries,

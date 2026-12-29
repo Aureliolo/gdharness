@@ -4,6 +4,7 @@ import type { ToolResponse } from '../answer-json.js';
 import { limitSlotWaits } from '../call-signal.js';
 import { runtimeAddonOfAnotherRelease } from '../editor-open.js';
 import { resolveHeadless } from '../launch.js';
+import { linkAsked, namesTheRelay, RELAY_PORT } from '../netplay/run-network.js';
 import { exportedBuild, resolveWithinProject } from '../paths.js';
 import { ProjectScripts } from '../project-scripts.js';
 import { currentRunner, runLine } from '../runner.js';
@@ -180,6 +181,14 @@ async function runEnvironmentAndEngine(server: GodotServer, run: RunOptions): Pr
       'Choose the main scene with project_settings set_main_scene',
     ]);
   }
+  if (op === 'start' && linkAsked(args) !== undefined && !namesTheRelay(run.given, asked.value.env)) {
+    return server.createErrorResponse(
+      `network puts a relay between this game and the host, and nothing tells the game its port: write ${RELAY_PORT} in args or env where the game reads the port to connect to.`,
+      [
+        `Such as args ["--port=${RELAY_PORT}"] or env {"GAME_PORT": "${RELAY_PORT}"}, with the game connecting to 127.0.0.1`,
+      ],
+    );
+  }
   const anotherRuntime =
     exported === null && op === 'start' ? runtimeAddonOfAnotherRelease(project.value.path) : null;
   if (anotherRuntime !== null) {
@@ -244,5 +253,11 @@ async function runAfterTheEngine(server: GodotServer, run: RunEngine): Promise<T
       engine.note,
     );
   }
-  return await startAfterTheCheck(server, { ...run, refreshed: refreshed.value, scanned, sceneArgument });
+  return await startAfterTheCheck(server, {
+    ...run,
+    refreshed: refreshed.value,
+    scanned,
+    sceneArgument,
+    link: linkAsked(args),
+  });
 }

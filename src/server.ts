@@ -266,6 +266,9 @@ export class GodotServer {
     for (const folder of this.godotBridge.alsoServed) {
       withdrawBridge(announcementPath(folder));
     }
+    for (const run of this.runs) {
+      run.network?.close();
+    }
     this.runs.length = 0;
     if (this.lspClient) {
       try {

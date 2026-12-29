@@ -15,6 +15,9 @@ import { scanWaitAnswer } from './scan-wait.js';
 const OWN_DEBUGGER =
   ' Its debugger is the keeper holding it rather than the editor, so the debug_* tools answer for it all the same: breakpoints stop it, and debug_control pause breaks into it wherever it is, which the editor offers no way to do.';
 
+const HOST_ENDED_NOTE =
+  ' If the run this ended was the host the relay leads to, give the client a savesIn of its own, so that its start goes beside the host.';
+
 export function leftRunningNote(
   stranded: readonly { pid: number; protocol: number | null }[],
   project?: string,
@@ -134,6 +137,7 @@ export async function spawnedStartAnswer(
     argsNote: engineFlagsNote(own),
     framesNote: racingNote(headless, flags),
     transcript: started.transcript,
+    network: started.network?.report(),
     breakpoints:
       started.keeper === undefined || handed.length === 0
         ? undefined
@@ -146,6 +150,6 @@ export async function spawnedStartAnswer(
     previousRunLeft: previousRunLeft(ended),
     ...previousRunHow(ended),
     runtime,
-    message: `Use editor_output for what it prints and editor_run stop to end it.${started.keeper !== undefined && handed.length > 0 ? ' It stops at the lines under breakpoints, and debug_state stack reads where it is held.' : ''}${run.stopOnError ? ' It stops at the first script error, where debug_state reads the stack and variables and debug_control continue goes on.' : ''}${spawnedInstead}${endedForThis}${alsoRunning}`,
+    message: `Use editor_output for what it prints and editor_run stop to end it.${started.keeper !== undefined && handed.length > 0 ? ' It stops at the lines under breakpoints, and debug_state stack reads where it is held.' : ''}${run.stopOnError ? ' It stops at the first script error, where debug_state reads the stack and variables and debug_control continue goes on.' : ''}${spawnedInstead}${endedForThis}${endedForThis !== '' && started.network !== undefined ? HOST_ENDED_NOTE : ''}${alsoRunning}`,
   });
 }

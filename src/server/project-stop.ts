@@ -273,6 +273,9 @@ function stopAnswer(
   ended: ChildrenEnded | null,
   wasRunning: boolean,
 ): ToolResponse {
+  if (verdict.stopped) {
+    stopped.network?.close();
+  }
   return server.jsonTextResponse({
     stopped: verdict.stopped,
     through: stopped.throughEditor ? 'editor' : 'gdharness',
@@ -289,6 +292,7 @@ function stopAnswer(
     warnings: stopped.log.count('warning'),
     clean: verdict.clean,
     errorsUnread: errorsUnread(stopped) ? true : undefined,
+    network: stopped.network?.report(),
     note: verdict.withChildren
       ? `${verdict.note} ${aboutTheChildren(ended, stopped.throughEditor)}`
       : verdict.note,
