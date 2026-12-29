@@ -224,7 +224,7 @@ export async function testAnUnknownArgumentSaysWhichServerSaysSo(): Promise<void
       textOf(
         await server.request('tools/call', { name: 'project_settings', arguments: { nosuchargument: 1 } }),
       ) ?? '';
-    assert.match(unasked, /\bop \(get, set[^)]*\)/, unasked);
+    assert.match(unasked, /\bop \(get, create_project, set[^)]*\)/, unasked);
     const snaked =
       textOf(
         await server.request('tools/call', {
@@ -248,7 +248,7 @@ export async function testAnUnknownArgumentSaysWhichServerSaysSo(): Promise<void
       assert.match(refusal, /^project_settings does not take nosuchargument\. It takes: /, refusal);
       assert.match(
         refusal,
-        /\bop \(get, set[^)]*\)/,
+        /\bop \(get, create_project, set[^)]*\)/,
         `${inherited} is not an op, so the ops are listed: ${refusal}`,
       );
     }

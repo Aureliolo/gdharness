@@ -601,6 +601,7 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
         description: 'Default Animation.',
       },
       position: {
+        type: ['number', 'object'],
         ops: ['add_blend_point'],
         description: 'Number (1D) or {x, y} (2D). The range widens to it.',
       },
@@ -615,6 +616,7 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
         description: 'Node fed. "output" is the tree\'s result.',
       },
       input: {
+        type: ['number', 'string'],
         ops: ['connect_blend'],
         description: 'Index or name. Default the first free one.',
       },
