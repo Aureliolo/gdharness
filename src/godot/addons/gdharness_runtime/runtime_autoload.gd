@@ -24,11 +24,12 @@ const OFFERED: String = "runtime_offered.gd"
 const VALUES: String = "runtime_values.gd"
 const STEPS: String = "runtime_steps.gd"
 const STRETCH: String = "runtime_stretch.gd"
+const SEQUENCE: String = "runtime_sequence.gd"
 const INPUT_MODULES: PackedStringArray = [INPUT, TYPING, PAD, TOUCH]
 const MODULES: PackedStringArray = [
 	VALUES, QUERIES, TREE, PLACES, WAITS, INPUT, TYPING, CHANGES, CALLS, CAPTURE, CLIPS, PAD, TOUCH,
 	ACCESSIBILITY, STEPS, REPLAY,
-	STRETCH, RUN, OFFERED,
+	STRETCH, RUN, OFFERED, SEQUENCE,
 ]
 const MODULE_COMMANDS: Dictionary = {
 	"get_tree": [TREE, "get_tree"],
@@ -58,6 +59,7 @@ const MODULE_COMMANDS: Dictionary = {
 	"inject_record": [REPLAY, "inject_record"],
 	"inject_save_recording": [REPLAY, "inject_save_recording"],
 	"inject_replay": [REPLAY, "inject_replay"],
+	"inject_sequence": [SEQUENCE, "run"],
 	"click": [INPUT, "click"],
 	"choose": [TYPING, "choose"],
 	"wait_frames": [WAITS, "wait_frames"],
@@ -285,7 +287,7 @@ func _module(file: String) -> Object:
 			made = script.new(self, values, _frames)
 		TYPING, PAD, TOUCH, ACCESSIBILITY, REPLAY:
 			made = script.new(self)
-		STEPS:
+		STEPS, SEQUENCE:
 			made = script.new(self, _execute_command)
 		STRETCH:
 			made = script.new(self, _frozen_now)
@@ -358,6 +360,8 @@ func _wait_for_the_profiler() -> void:
 func _record_or_replay_from_the_start() -> void:
 	if not OS.is_debug_build():
 		return
+	if not OS.get_environment("GDHARNESS_PLAYTEST").is_empty():
+		var _playing: Variant = _module(SEQUENCE).call(&"from_environment")
 	for name_of: String in ["GDHARNESS_RECORD", "GDHARNESS_REPLAY", "GDHARNESS_SEED"]:
 		if not OS.get_environment(name_of).is_empty():
 			var _begun: Variant = _module(REPLAY).call(&"from_environment")
@@ -695,13 +699,13 @@ func _handle_message(client: StreamPeerTCP, line: String) -> void:
 		_send_response(client, result)
 
 
-# A recording and a replay count the frames that pass, which a frozen game spends doing nothing.
+# A recording, a replay and a sequence count the frames that pass, which a frozen game spends doing nothing.
 func _clock_refusal(command: String) -> String:
 	var recorder: Object = _modules.get(REPLAY)
 	if command == "freeze_time" and recorder != null:
 		return str(recorder.call(&"keeps_time"))
 	var steps: Object = _modules.get(STEPS)
-	if command in ["inject_record", "inject_replay"] and steps != null and steps.call(&"frozen"):
+	if command in ["inject_record", "inject_replay", "inject_sequence"] and steps != null and steps.call(&"frozen"):
 		return "The game is frozen: runtime_invoke resume first, then send this again."
 	return ""
 

@@ -443,6 +443,46 @@ A replay repeats the input, not the game. These can differ between the two runs:
 - what `runtime_invoke set` and `call`, `runtime_input choose` and the scrolling of a click did,
   since none of them is input
 
+## Saved play tests
+
+`runtime_input sequence` runs a list of steps against the running game and says whether it
+passed. The same list in a file named `*.play.json` is a play test that
+`gdharness playtest` reruns:
+
+```json
+{
+  "scene": "res://main.tscn",
+  "seed": 7,
+  "watch": [{ "nodePath": "/root/Main", "property": "jumps" }],
+  "steps": [
+    { "expect": { "says": "Ready" } },
+    { "input": "action", "action": "ui_accept", "holdFrames": 3 },
+    { "frames": 5 },
+    { "expect": { "nodePath": "/root/Main", "property": "jumps", "value": 1 } },
+    { "capture": "after_jump.png" }
+  ]
+}
+```
+
+A step is one of these:
+
+- `input`, naming an op of `runtime_input`, with that op's arguments. `replay` with a
+  `file` plays a recording, found beside the test file.
+- `frames` or `seconds`, which lets the game run that long.
+- `expect`, a `nodePath`, `property` and `value`, or `says`, the text a control on screen
+  shows. `timeoutMs` waits for it to come true.
+- `capture`, a new `.png`. A headless game draws nothing, so the step is noted and skipped.
+
+The answer lists each step with what it did, what it saw when it failed, and which watched
+values it changed. The first step that fails ends the run.
+
+`gdharness playtest [project] [file ...]` runs the files named, or every `*.play.json` in the
+project. Each gets a headless game of its own at a fixed 60 frames a second, started from
+`scene` (the main scene without one) with `seed`. It exits 1 when a step fails, or the game
+errors, crashes, hangs or ends before its last step. It needs the runtime addon. A game already
+running is the one `runtime_input sequence` plays, so `scene` and `seed` count only for
+`gdharness playtest`.
+
 ## Reading a running game
 
 ### Commands a game offers

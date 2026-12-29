@@ -63,6 +63,7 @@ import { handleGetDebugOutput } from './run-output.js';
 import { handleWaitForRun } from './run-wait.js';
 import { handleLateAnswer } from './runtime-ask.js';
 import { handleRuntimeCommand } from './runtime-calls.js';
+import { handleRuntimeSequence } from './runtime-sequence.js';
 import {
   handleFindRuntimeNodes,
   handleFrameRecord,
@@ -719,6 +720,9 @@ async function dispatchRuntimeInputTool(
     case 'runtime_input':
       if (op === 'click') {
         return await clickInGame(server, op, args);
+      }
+      if (op === 'sequence') {
+        return await handleRuntimeSequence(server, args);
       }
       return await chooseOrInjectInput(server, op, args);
     case 'runtime_wait':

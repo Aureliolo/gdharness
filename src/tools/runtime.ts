@@ -499,8 +499,21 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
       alt: { type: 'boolean', ops: ['key'], description: 'With Alt.' },
       file: {
         type: 'string',
-        ops: ['record', 'replay'],
-        description: 'The recording: absolute, res:// or user://.',
+        ops: ['record', 'replay', 'sequence'],
+        description: 'The recording: absolute, res:// or user://. A saved play test: absolute or res://.',
+      },
+      steps: {
+        type: 'array',
+        items: { type: 'object' },
+        ops: ['sequence'],
+        description:
+          'Each one of {"input": op, its arguments}, {"frames": physics frames}, {"seconds": game time}, {"expect": {nodePath, property, value, compare} or {says}, "timeoutMs"}, {"capture": "x.png"}.',
+      },
+      watch: {
+        type: 'array',
+        items: { type: 'object' },
+        ops: ['sequence'],
+        description: '{nodePath, property} to report when a step changes it.',
       },
       seed: {
         type: 'integer',
@@ -649,6 +662,12 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
         effect: 'additive',
         summary: 'send a recording again',
         requires: ['file'],
+      },
+      sequence: {
+        effect: 'additive',
+        summary: 'run timed steps and expectations, pass or fail',
+        requires: [],
+        requiresOneOf: [['steps'], ['file']],
       },
     },
   },

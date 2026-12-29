@@ -22,6 +22,7 @@ import { defectReport } from './issues.js';
 import { lspOptionsOf, runLspBridge } from './lsp-bridge.js';
 import { runMergeDriver } from './merge-driver.js';
 import { nearest } from './nearest.js';
+import { playTestOptionsOf, runPlayTests } from './playtest-run.js';
 import { ownLine } from './server-version.js';
 import { shippedListedRunner } from './setup.js';
 import { runSpreadCommand, spreadOptionsOf } from './spread-run.js';
@@ -47,6 +48,7 @@ const COMMANDS = [
   'runtime',
   'classes',
   'test',
+  'playtest',
   'lsp',
   'editor',
   'version',
@@ -74,6 +76,12 @@ export async function test(): Promise<void> {
     writeRefusedResult(options, startedAt, error);
     throw error;
   }
+}
+
+async function playtest(): Promise<void> {
+  const options = playTestOptionsOf(args.slice(1), process.cwd());
+  const godotPath = (await engine(options.projectPath, options.godotPath ?? undefined)).godotPath;
+  process.exitCode = await runPlayTests(options, godotPath);
 }
 
 export async function spread(): Promise<void> {
@@ -134,6 +142,10 @@ async function ranOwnOptionsCommand(): Promise<boolean> {
   }
   if (command === 'test') {
     await test();
+    return true;
+  }
+  if (command === 'playtest') {
+    await playtest();
     return true;
   }
   if (command === 'spread') {

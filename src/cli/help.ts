@@ -88,6 +88,13 @@ Usage:
                                      times. --runner prints the shipped runner's path.
                                      https://aureliolo.github.io/gdharness/test-options.html has the
                                      rest.
+  gdharness playtest [project] [file ...] [--godot PATH] [--deadline S]
+                                     Run saved play tests, the files named or every *.play.json
+                                     of the project, each in a headless game of its own: exit 1
+                                     when a step fails or errors, or the game crashes, hangs
+                                     past S seconds (300) or ends before its last step. A file
+                                     is {"steps": [...]}, with "watch", "scene" and "seed", its
+                                     steps as runtime_input sequence takes them.
   gdharness spread [project] SCENE [--workers N] [--slots DIR] [--slot-count N] [--silence S]
                    [--deadline S] [--godot PATH] [--godot-version V] [--cores N] [-- ARGS]
                                      Play a bench scene's runs over several headless engines,
