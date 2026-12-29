@@ -33,10 +33,19 @@ function cli(
   command: string,
   ...flags: string[]
 ): { status: number | null; stdout: string; stderr: string } {
+  return cliAtHome(join(project, '.home'), project, command, ...flags);
+}
+
+function cliAtHome(
+  home: string,
+  project: string,
+  command: string,
+  ...flags: string[]
+): { status: number | null; stdout: string; stderr: string } {
   return spawnSyncHidden(
     process.execPath,
     [join(process.cwd(), 'build', 'cli.js'), command, project, ...flags],
-    { encoding: 'utf8', timeout: 60000, env: withHome(process.env, join(project, '.home')) },
+    { encoding: 'utf8', timeout: 60000, env: withHome(process.env, home) },
   );
 }
 
@@ -68,10 +77,11 @@ export function testADryRunOfSetupWritesNothing(): void {
     return;
   }
   const project = mkdtempSync(join(tmpdir(), 'gdharness-dry-run-'));
+  const home = mkdtempSync(join(tmpdir(), 'gdharness-dry-run-home-'));
   try {
     const settings = 'config_version=5\n';
     writeFileSync(join(project, 'project.godot'), settings);
-    const ran = cli(project, 'setup', '--dry-run', '--qwen');
+    const ran = cliAtHome(home, project, 'setup', '--dry-run', '--qwen');
     assert.equal(ran.status, 0, ran.stderr);
     assert.match(ran.stdout, /install addons\/gdharness_editor/);
     assert.match(ran.stdout, /Qwen Code: would add this to .*settings\.json/);
@@ -80,6 +90,7 @@ export function testADryRunOfSetupWritesNothing(): void {
     assert.equal(readFileSync(join(project, 'project.godot'), 'utf8'), settings);
   } finally {
     sweep(project);
+    sweep(home);
   }
 }
 
