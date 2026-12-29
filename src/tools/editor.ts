@@ -135,7 +135,7 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
         type: 'string',
         ops: ['start', 'check'],
         description:
-          "Absolute directory for user://, whose path runtime.userDir answers. macOS ignores it, so the run writes the player's own saves.",
+          "Absolute directory for user://, whose path runtime.userDir answers; the game's end removes the shader cache from it. macOS ignores it, so the run writes the player's own saves.",
       },
       env: {
         type: 'object',

@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   closeSync,
   copyFileSync,
@@ -372,11 +372,11 @@ export async function keepPipelineCache(
   seeded: SeededFiles = {},
   copy: CopyFile = cpSync,
   rename: RenameFile = renameSync,
-): Promise<void> {
+): Promise<boolean> {
   const engine = engineBuild(godotPath, home);
   const where = cacheUnder(user);
   if (engine === null || where === null) {
-    return;
+    return false;
   }
   const kept = keptFor(projectPath, home);
   const left = join(user, where);
@@ -391,7 +391,7 @@ export async function keepPipelineCache(
     const shaders = listing(left);
     const bytes = bytesIn(shaders);
     if (bytes === 0 && all.length === 0) {
-      return;
+      return false;
     }
     const made: Kept = {
       project: resolve(projectPath),
@@ -402,7 +402,7 @@ export async function keepPipelineCache(
     };
     const verdict = firstLook(kept, made, files, vulkan, shaders);
     if (!verdict.whole && verdict.add.length === 0 && !verdict.changed) {
-      return;
+      return true;
     }
     const building = `${kept}.${process.pid}.${Date.now()}`;
     mkdirSync(building, { recursive: true });
@@ -411,10 +411,10 @@ export async function keepPipelineCache(
       mkdirSync(join(building, PIPELINES), { recursive: true });
       copy(join(vulkan, file), join(building, PIPELINES, file));
     }
-    const swapped = await underLock(`${kept}.lock`, () => {
+    const held = await underLock(`${kept}.lock`, () => {
       const run = { files, all, left, vulkan, copy, shaders, complete: verdict.whole };
       if (!settled(kept, building, made, run)) {
-        return false;
+        return true;
       }
       rmSync(kept, { recursive: true, force: true });
       try {
@@ -424,13 +424,75 @@ export async function keepPipelineCache(
       }
       return true;
     });
-    if (swapped !== true) {
-      rmSync(building, { recursive: true, force: true });
-    }
+    rmSync(building, { recursive: true, force: true });
     forgetUnused(home);
+    return held === true;
   } catch {
     // Not kept, so the next run builds its pipelines again.
+    return false;
   }
+}
+
+const CLAIM = '.gdharness-seed';
+
+export async function claimPipelineCache(user: string): Promise<string | undefined> {
+  const claim = randomUUID();
+  const file = join(user, CLAIM);
+  try {
+    mkdirSync(user, { recursive: true });
+    const written = await underLock(`${file}.lock`, () => {
+      writeFileSync(file, claim);
+      return true;
+    });
+    return written === true ? claim : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export async function returnPipelineCache(
+  user: string,
+  projectPath: string,
+  godotPath: string,
+  claim: string | undefined,
+  seeded: SeededFiles = {},
+  home: string = cacheHome(),
+): Promise<void> {
+  const held = await keepPipelineCache(user, projectPath, godotPath, home, seeded);
+  if (held && claim !== undefined) {
+    await removeKept(user, keptFor(projectPath, home), engineBuild(godotPath, home), claim);
+  }
+}
+
+async function removeKept(user: string, kept: string, engine: string | null, claim: string): Promise<void> {
+  const where = cacheUnder(user);
+  if (where === null) {
+    return;
+  }
+  const shaders = join(user, where);
+  const vulkan = join(dirname(shaders), PIPELINES);
+  const copies = await underLock(`${kept}.lock`, () => {
+    if (keptRecord(kept)?.engine !== engine) {
+      return [];
+    }
+    const have = listing(join(kept, NAME));
+    return [
+      ...[...listing(shaders)]
+        .filter(([path, size]) => have.get(path) === size)
+        .map(([path]) => join(shaders, path)),
+      ...pipelineFilesIn(vulkan)
+        .filter((file) => sameFile(join(kept, PIPELINES, file), join(vulkan, file)))
+        .map((file) => join(vulkan, file)),
+    ];
+  });
+  const file = join(user, CLAIM);
+  await underLock(`${file}.lock`, () => {
+    if (readFileSync(file, 'utf8') === claim) {
+      for (const copy of copies ?? []) {
+        rmSync(copy, { force: true });
+      }
+    }
+  });
 }
 
 function sameFile(a: string, b: string): boolean {

@@ -25,7 +25,7 @@ import {
   sendSpec,
   withChanges,
 } from './outside.js';
-import { keepPipelineCache } from './pipeline-cache.js';
+import { returnPipelineCache } from './pipeline-cache.js';
 import { ProfileObserver, profileFrameFunctions, withEngineArguments } from './profile-capture.js';
 import { profileFileWriter, writeProfileFile } from './profile-files.js';
 import {
@@ -620,7 +620,7 @@ async function keepTheShaderCache(command: string, run: KeptRun | undefined): Pr
     return;
   }
   try {
-    await keepPipelineCache(run.savesIn, run.projectPath, command, undefined, run.seeded);
+    await returnPipelineCache(run.savesIn, run.projectPath, command, run.claim, run.seeded);
   } catch {
     // The next run then builds its shaders again.
   }

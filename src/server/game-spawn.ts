@@ -9,7 +9,7 @@ import { GameLog } from '../game-log.js';
 import type { GodotProcess, SpawnedGame } from '../godot-process.js';
 import { type HelperFiles, helperExit, helperFailure, helperPid } from '../helper-files.js';
 import { launchOutsideTheTree } from '../outside.js';
-import { type SeededFiles, seedPipelineCache } from '../pipeline-cache.js';
+import { claimPipelineCache, type SeededFiles, seedPipelineCache } from '../pipeline-cache.js';
 import { PROFILE_FROM_START } from '../profile-capture.js';
 import { openTranscript, profilePath, readRunRecord, sweepTranscripts } from '../run-record.js';
 import { discard, scratchDirectory } from '../scratch.js';
@@ -279,10 +279,15 @@ async function seededRun(
   debugged: boolean,
   projectPath: string,
   godotPath: string,
-): Promise<{ seeded?: SeededFiles }> {
-  return savesIn !== undefined && debugged
-    ? { seeded: await seedPipelineCache(savesIn, projectPath, godotPath) }
-    : {};
+): Promise<{ claim?: string; seeded?: SeededFiles }> {
+  if (savesIn === undefined || !debugged) {
+    return {};
+  }
+  const claim = await claimPipelineCache(savesIn);
+  return {
+    ...(claim === undefined ? {} : { claim }),
+    seeded: await seedPipelineCache(savesIn, projectPath, godotPath),
+  };
 }
 
 export async function launchKeptGame(

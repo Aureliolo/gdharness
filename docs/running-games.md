@@ -18,7 +18,7 @@ Some arguments have the server start the game even then, because the editor cann
 - `args`, the game's own flags ([Game arguments](#game-arguments)).
 - `engineArgs`, flags for the engine.
 - `savesIn`, a directory for this run's `user://`. Godot takes no flag for it, so it goes in the
-  environment.
+  environment. Once the game ends and its shader cache is kept, the folder's copy is removed.
 - `env`, variables for this run alone.
 - `godot`, another engine, or `executable`, an exported build.
 
