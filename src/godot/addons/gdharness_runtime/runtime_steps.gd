@@ -26,6 +26,10 @@ func _init(host: Node, execute: Callable) -> void:
 	_execute = execute
 
 
+func frozen() -> bool:
+	return _frozen
+
+
 func holds_input() -> bool:
 	return _frozen and not _moving
 

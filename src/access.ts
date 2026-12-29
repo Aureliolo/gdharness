@@ -113,8 +113,17 @@ const WRITTEN_ARGUMENTS = [
   'outputPath',
 ];
 
+function isRecording(spec: ToolSpec, op: string): boolean {
+  return spec.name === 'runtime_input' && op === 'record';
+}
+
 function writtenBy(spec: ToolSpec, op: string, args: OperationParams): string[] {
-  if (spec.name.startsWith('debug_') || spec.name.startsWith('runtime_')) {
+  if (isRecording(spec, op)) {
+    const file = readNonEmptyString(args, 'file');
+    return file === undefined || file.startsWith('user://') ? [] : [file];
+  }
+  // The editor's selection and tabs name files and write none.
+  if (spec.name === 'editor_launch' || spec.name.startsWith('debug_') || spec.name.startsWith('runtime_')) {
     return [];
   }
   if (spec.name === 'project_settings') {
@@ -128,6 +137,24 @@ function writtenBy(spec: ToolSpec, op: string, args: OperationParams): string[] 
   const renames = spec.name === 'script_edit' && op === 'rename';
   const names = copies ? ['newPath'] : renames ? ['newScriptPath'] : WRITTEN_ARGUMENTS;
   return names.flatMap((name) => readNonEmptyString(args, name) ?? []);
+}
+
+function unplacedRecordRefusal(
+  spec: ToolSpec,
+  op: string,
+  args: OperationParams,
+  access: ReturnType<typeof accessSettings>,
+): string | null {
+  return isRecording(spec, op) && writtenBy(spec, op, args).length > 0
+    ? `Nothing was written: pass projectPath with record, so file can be checked against ${access.foldersFrom}, or name a file under user://.`
+    : null;
+}
+
+// An open editor imports on its own when it starts or scans.
+function makesTheEditorImport(spec: ToolSpec, op: string): boolean {
+  return (
+    spec.name === 'editor_rescan' || (spec.name === 'editor_launch' && (op === 'open' || op === 'restart'))
+  );
 }
 
 export async function accessRefusal(
@@ -145,15 +172,15 @@ export async function accessRefusal(
     return `${called} changes something, and this server is read-only, as ${access.readOnly} says. Ops that only read work. To run this one, take ${access.readOnly} out of where this server is configured and reconnect.`;
   }
   const projectPath = readNonEmptyString(args, 'projectPath');
-  if (access.folders.length === 0 || projectPath === undefined || readBoolean(args, 'preview') === true) {
+  if (access.folders.length === 0 || readBoolean(args, 'preview') === true) {
     return null;
+  }
+  if (projectPath === undefined) {
+    return unplacedRecordRefusal(spec, op ?? '', args, access);
   }
   const refused = protectedRefusal(projectPath, writtenBy(spec, op ?? '', args), access);
   if (refused !== null) {
     return refused;
   }
-  // An open editor imports on its own when it starts or scans.
-  return spec.name === 'editor_rescan' || spec.name === 'editor_launch'
-    ? await importRefusal(projectPath)
-    : null;
+  return makesTheEditorImport(spec, op ?? '') ? await importRefusal(projectPath) : null;
 }

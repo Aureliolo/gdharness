@@ -9,7 +9,7 @@ import { get, text } from '../support/json.js';
 import { isRecord } from '../support/json-rpc.js';
 import { ServerProcess } from '../support/server.js';
 
-const MOST_LIST_CHARACTERS = 78_000;
+const MOST_LIST_CHARACTERS = 74_500;
 
 const MOST_TOOL_CHARACTERS = 6_500;
 

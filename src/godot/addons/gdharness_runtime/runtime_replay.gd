@@ -37,6 +37,14 @@ func saw_call(command: String, _params: Dictionary) -> void:
 		var _added: bool = _passed_over.append(command)
 
 
+func keeps_time() -> String:
+	if _playing:
+		return "A replay is running: freeze once it has answered."
+	if _file != null:
+		return "A recording is running: end it with runtime_input save_recording, then freeze."
+	return ""
+
+
 func inject_record(params: Dictionary) -> Dictionary:
 	var path: String = str(params.get("file", ""))
 	var seeded: Variant = null

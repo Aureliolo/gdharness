@@ -42,7 +42,7 @@ export function testTheCureIsWrittenWhole(): void {
     },
     ...installed,
   ];
-  assert.equal(offered.length, 4, `the places offering a remedy should all be found, not ${offered.length}`);
+  assert.equal(offered.length, 5, `the places offering a remedy should all be found, not ${offered.length}`);
 
   for (const { where, text: offering } of offered) {
     const found =

@@ -53,6 +53,23 @@ export async function testAProtectedFolderIsNotWrittenByAWriteOrAMove(): Promise
           }),
           refusal,
         );
+        assert.match(
+          await call('runtime_input', { op: 'record', projectPath: project, file: 'res://vendor/run.jsonl' }),
+          refusal,
+        );
+        assert.match(
+          await call('runtime_input', { op: 'record', file: 'res://vendor/run.jsonl' }),
+          /pass projectPath with record/,
+        );
+        // Opening a tab writes nothing, so the folder does not refuse it.
+        assert.doesNotMatch(
+          await call('editor_launch', {
+            op: 'open_script',
+            projectPath: project,
+            scriptPath: 'vendor/kept.gd',
+          }),
+          /GDHARNESS_PROTECT/,
+        );
         assert.match(await call('editor_rescan', { projectPath: project }), /An import writes beside/);
         assert.equal(existsSync(join(project, 'mine.gd')), true);
         assert.match(readFileSync(join(project, 'vendor', 'uses.gd'), 'utf8'), /res:\/\/mine\.gd/);

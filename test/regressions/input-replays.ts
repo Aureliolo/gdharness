@@ -31,7 +31,7 @@ export async function testARecordingReplaysOnTheSameFramesInAFreshRun(): Promise
   const kept = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-recording-'));
   const file = join(kept, 'bug.jsonl').replaceAll('\\', '/');
   try {
-    await withAHeadlessProbeGame('replay', SCENE, { 'main.gd': GAME }, async (call) => {
+    await withAHeadlessProbeGame('replay', SCENE, { 'main.gd': GAME }, async (call, said) => {
       const read = async (property: string): Promise<unknown> =>
         get(await call('runtime_inspect', { op: 'property', nodePath: '/root/Main', property }), 'value');
       const recording = await call('runtime_input', { op: 'record', file, seed: 7 });
@@ -39,6 +39,7 @@ export async function testARecordingReplaysOnTheSameFramesInAFreshRun(): Promise
       await call('runtime_input', { op: 'click', nodePath: '/root/Main/Field' });
       await call('runtime_input', { op: 'text', text: 'ab' });
       await call('runtime_wait', { op: 'frames', frames: 20 });
+      assert.match(await said('runtime_invoke', { op: 'freeze' }), /A recording is running/);
       await call('runtime_input', { op: 'action', action: 'ui_down', holdFrames: 5 });
       const saved = await call('runtime_input', { op: 'save_recording' });
       assert.equal(get(saved, 'type'), 'recording_saved', JSON.stringify(saved));
@@ -52,6 +53,9 @@ export async function testARecordingReplaysOnTheSameFramesInAFreshRun(): Promise
       const project = await read('home');
       await call('editor_run', { projectPath: project, op: 'stop' });
       await call('editor_run', { projectPath: project, op: 'start', headless: true });
+      await call('runtime_invoke', { op: 'freeze' });
+      assert.match(await said('runtime_input', { op: 'replay', file }), /runtime_invoke resume first/);
+      await call('runtime_invoke', { op: 'resume' });
       const replayed = await call('runtime_input', { op: 'replay', file });
       assert.equal(get(replayed, 'events'), get(saved, 'events'), JSON.stringify(replayed));
       assert.deepEqual(await read('seen'), seen, readFileSync(file, 'utf8'));

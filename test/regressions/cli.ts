@@ -607,7 +607,7 @@ export function testSetupClosesOnWhatIsLeftToDo(): void {
     return run.stdout.slice(run.stdout.search(/\n(Two|Three) things/)).replaceAll('\r\n', '\n');
   };
   const said = (first: string, second: string): string =>
-    `\nTwo things this cannot do for you:\n  1. ${first}\n  2. ${second}\n\nThe runtime autoload names res://gdharness/loader.gd, which brings up the runtime the runtime_*\ntools talk to in a debug build that has the addon. It does nothing in a clone without addons/,\nand a release export leaves it out. Commit it with project.godot.\n`;
+    `\nTwo things this cannot do for you:\n  1. ${first}\n  2. ${second}\n\nThe runtime autoload names res://gdharness/loader.gd, which brings up the runtime the runtime_*\ntools talk to in a debug build that has the addon. It does nothing in a clone without addons/,\nand a release export leaves it out. Commit it with project.godot.\n\nTo list fewer tools, set GDHARNESS_TOOLS in the server entry: lean, or families such as scene,editor.\n`;
   try {
     writeFileSync(join(projectDir, 'project.godot'), 'config_version=5\n');
     const unconnected = closing();

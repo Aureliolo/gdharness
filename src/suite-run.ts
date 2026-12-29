@@ -8,7 +8,7 @@ import { FileDigests } from './file-digests.js';
 import { type DeclaredSuite, ProjectScripts } from './project-scripts.js';
 import { gdUnitFailsOnPushErrors } from './project-settings.js';
 import { heldRunSaid, homeOf, sweepRunDirectories } from './run-directories.js';
-import { gdUnit4Unusable, shippedListedRunner } from './setup.js';
+import { gdUnit4Unusable, shippedListedRunner, testRunnerOf } from './setup.js';
 import {
   COMPILE_CHECK,
   COMPILED_FILE,
@@ -62,6 +62,11 @@ import { plural } from './words.js';
 export async function runTestCommand(options: TestOptions, godotPath: string): Promise<number> {
   const unusable = gdUnit4Unusable(options.projectPath);
   if (unusable !== null) {
+    if (testRunnerOf(options.projectPath, undefined) === 'gut') {
+      throw new EngineUsageError(
+        `gdharness test runs gdUnit4 suites. Run this project's GUT suites with the project_test tool.`,
+      );
+    }
     throw new EngineUsageError(`${unusable.reason}. Install gdUnit4 6.0 or later under addons/gdUnit4.`);
   }
   const startedAt = Date.now();
