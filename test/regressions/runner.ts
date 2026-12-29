@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { GodotDAPClient } from '../../src/dap-client.js';
@@ -87,6 +87,39 @@ export function testTheLimitedRunEndsACommandThatWillNotEndAndKeepsTheCodeOfOneT
   assert.match(stuck.stderr, /still running after 0\.03 minutes/);
   assert.equal(limited('1', 'process.exit(7)').status, 7, 'a command that ends keeps its own code');
   assert.equal(limited('1', '0').status, 0);
+}
+
+function endLeftProcess(pidFile: string): void {
+  try {
+    process.kill(Number(readFileSync(pidFile, 'utf8')), 'SIGKILL');
+  } catch {
+    // Already gone, or never started.
+  }
+}
+
+export function testTheLimitedRunGivesUpWhenItsKillEndsNothing(): void {
+  const folder = mkdtempSync(join(tmpdir(), 'gdharness-unkilled-'));
+  const pidFile = join(folder, 'pid');
+  const lives = `require('node:fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setTimeout(() => {}, 120000)`;
+  try {
+    const gaveUp = spawnSyncHidden(
+      process.execPath,
+      [
+        '--preload',
+        './test/support/kill-nothing.ts',
+        'scripts/run-limited.ts',
+        '0.03',
+        process.execPath,
+        '-e',
+        lives,
+      ],
+      { stdio: 'ignore', timeout: 60_000 },
+    );
+    assert.equal(gaveUp.status, 124, 'the run ends although its command never did');
+  } finally {
+    endLeftProcess(pidFile);
+    rmSync(folder, { recursive: true, force: true });
+  }
 }
 
 export async function testACaseRunPastItsTimeNamesTheCallsStillUnanswered(): Promise<void> {
