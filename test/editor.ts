@@ -105,8 +105,8 @@ import {
   testAWriteBesideAViewportTextureSaysNothingOfItsPath,
   testSceneNodes,
 } from './editor/scene-nodes.js';
-import { testTheOpenEditorIsReadAndDriven } from './editor/workspace.js';
 import { testTheOpenSceneIsReadWithItsUnsavedChanges } from './editor/scene-reading.js';
+import { testTheOpenEditorIsReadAndDriven } from './editor/workspace.js';
 import {
   testABakeReadsOnlyItsOwnScene,
   testAHeldSceneIsWrittenFromItsFile,

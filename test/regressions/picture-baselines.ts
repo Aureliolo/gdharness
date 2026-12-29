@@ -120,7 +120,8 @@ export async function testACaptureIsComparedWithItsSavedPicture(): Promise<void>
     assert.match(textOf(await capture({ inline: false })) ?? '', /\. MATCHES .*menu\.png\. Not sent/);
 
     drawn = greyWith([[20, 30, 8, 9]]);
-    const differs = await capture({ createMissing: true });    assert.match(
+    const differs = await capture({ createMissing: true });
+    assert.match(
       textOf(differs) ?? '',
       /DIFFERS from .*menu\.png: 72 pixels \(0\.72%\) in 1 area: 8x9 at 20,30\. The picture sent marks/,
     );
