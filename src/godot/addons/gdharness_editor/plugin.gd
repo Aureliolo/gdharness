@@ -15,6 +15,7 @@ const ANSWERED_WHILE_SCANNING: Array[String] = [
 	"stop_playing",
 	"profile_read",
 	"error_breaks",
+	"record_undo",
 ]
 const ANSWERED_DURING_A_TASK: Array[String] = [
 	"scan_status",
@@ -22,6 +23,7 @@ const ANSWERED_DURING_A_TASK: Array[String] = [
 	"stop_playing",
 	"profile_read",
 	"error_breaks",
+	"record_undo",
 ]
 const UNTIL_MARK: String = "--gdharness-until="
 const QUITS_FOLDER: String = "res://.godot/gdharness-editor-quits/"

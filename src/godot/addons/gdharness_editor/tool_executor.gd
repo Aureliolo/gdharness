@@ -30,6 +30,7 @@ const GdhProfileTools = preload("tools/profile_tools.gd")
 const GdhViewTools = preload("tools/view_tools.gd")
 const GdhWorkspaceTools = preload("tools/workspace_tools.gd")
 const GdhScriptRun = preload("tools/script_run.gd")
+const GdhUndoTools = preload("tools/undo_tools.gd")
 
 var _editor_plugin: EditorPlugin = null
 var _scene_create_save: GdhSceneCreateSave = null
@@ -58,6 +59,7 @@ var _profile_tools: GdhProfileTools = null
 var _view_tools: GdhViewTools = null
 var _workspace_tools: GdhWorkspaceTools = null
 var _script_run: GdhScriptRun = null
+var _undo_tools: GdhUndoTools = null
 var _tool_map: Dictionary = {}
 var _initialized: bool = false
 
@@ -78,6 +80,7 @@ func set_editor_plugin(plugin: EditorPlugin) -> void:
 	_filesystem_tools.set_editor_plugin(plugin)
 	_profile_tools.set_editor_plugin(plugin)
 	_view_tools.set_editor_plugin(plugin)
+	_undo_tools.set_editor_plugin(plugin, _settings_tools)
 
 
 func _init_tools() -> void:
@@ -187,6 +190,9 @@ func _init_tools() -> void:
 	_script_run = GdhScriptRun.new()
 	_script_run.name = "ScriptRun"
 	add_child(_script_run)
+	_undo_tools = GdhUndoTools.new()
+	_undo_tools.name = "UndoTools"
+	add_child(_undo_tools)
 
 	_tool_map = {
 		"create_scene": [_scene_create_save, "create_scene"],
@@ -252,6 +258,7 @@ func _init_tools() -> void:
 		"open_script": [_workspace_tools, "open_script"],
 		"show_message": [_workspace_tools, "show_message"],
 		"show_main_screen": [_workspace_tools, "show_main_screen"],
+		"record_undo": [_undo_tools, "record_undo"],
 		"read_animations": [_animation_tools, "read_animations"],
 		"read_animation_states": [_animation_tools, "read_animation_states"],
 		"create_animation": [_animation_tools, "create_animation"],

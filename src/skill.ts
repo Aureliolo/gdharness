@@ -264,6 +264,10 @@ and deletes nothing unless \`force\`. \`resource_edit copy\` gives a copy uids o
 For placeholder art, \`project_import search_assets\` finds CC0 textures, skies and models at Poly
 Haven and ambientCG, and \`fetch_asset\` writes one into a new folder with its source and licence.
 
+\`resource_edit history\` lists what each writing call changed, and with \`id\` shows how the files
+differ now. \`resource_edit restore\` puts them back, and refuses a file changed since unless
+\`overwrite\` is true. With an editor open, Ctrl+Z there takes a call back too.
+
 To move or rename a scene, a resource, an image or a directory, use \`resource_edit move\` rather
 than moving the file: it takes the \`.import\` and \`.uid\` along, rewrites every path naming what
 moved in scenes, resources, scripts and \`project.godot\`, and brings an open editor up to it so the

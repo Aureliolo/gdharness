@@ -437,7 +437,7 @@ own directory stays, even when empty.
 
 gdharness keeps a cache folder, which `uninstall` leaves. It is `%LOCALAPPDATA%\gdharness` on
 Windows and `~/.cache/gdharness` on macOS and Linux, or `$XDG_CACHE_HOME/gdharness` where that is
-set.
+set. Its `history` folder holds the copies `resource_edit restore` reads.
 
 `uninstall` also leaves what gdharness wrote to the system's temporary folder, `%TEMP%` on Windows.
 The `gdharness` folder there holds run logs and `servers.log`. Where `XDG_RUNTIME_DIR` is set, that

@@ -49,6 +49,7 @@ import {
 import { handleFixWarnings } from './fix-warnings.js';
 import { handleRunProject } from './game-start.js';
 import { headlessOutcomeAnswer, REFRESH_CLASS_CACHE, runHeadless } from './headless-ops.js';
+import { handleHistory, handleRestore, recorded } from './history.js';
 import { askScriptInfo } from './language-servers.js';
 import { alsoSayWhatTheEditorCannotSee, handleMoveFile } from './move-file.js';
 import { createProject } from './new-project.js';
@@ -118,7 +119,8 @@ export async function dispatch(
   if (tool !== 'editor_status' && server.godotBridge.isArriving()) {
     await waitForBridge(() => !server.godotBridge.isArriving(), Date.now() + greetingWaitMs());
   }
-  return await dispatchPasses(server, tool, op, withPreset(tool, op, args));
+  const passed = withPreset(tool, op, args);
+  return await recorded(server, tool, op, passed, async () => await dispatchPasses(server, tool, op, passed));
 }
 
 async function dispatchPasses(
@@ -454,6 +456,10 @@ async function dispatchResourceTool(
           return await handleReplace(server, args);
         case 'write_text':
           return await handleWriteText(server, args);
+        case 'history':
+          return handleHistory(server, args);
+        case 'restore':
+          return await handleRestore(server, args);
         case 'read': {
           const { file, inner } = keptInside(readString(args, 'resourcePath') ?? '');
           const kept: OperationParams = inner === undefined ? {} : { resourcePath: file, subResource: inner };

@@ -87,6 +87,29 @@ A download is https only and at most 256 MiB, packed or unpacked. It goes into a
 not exist. Only image, sound, model and text files are kept, and an archive naming a path outside
 its folder is refused whole. `SOURCE.txt` beside the files names the source and licence.
 
+## What a call changed
+
+Every call that writes the project's files is kept as one change: each file it added, changed or
+removed, as it was and as it became (`src/history.ts`). The server reads the files before and after
+the call, so no op says what it writes. Calls that overlap on one project are kept as one change.
+`resource_edit history` lists the changes and compares one with the files now.
+`resource_edit restore` puts its files back. It writes nothing when a file changed after the call,
+unless `overwrite` is true. A restore is a change of its own.
+
+Git is the history of a project. This covers what git does not hold: a project without git, a file
+it ignores or does not track, and the uncommitted work a call wrote over.
+
+The copies are in `history` under gdharness's cache folder, never in the project. A project keeps
+200 MB of them for 14 days, and its newest change whatever its size. A file over 8 MB is named
+under `tooLargeToKeep` and not copied. Read are the files a project walk finds with a text or
+resource extension, and whatever file or folder the call names. A `.uid` or `.import` file written
+by the engine, with its own file unchanged, is left out.
+
+With an editor serving the project, each change is also a step in its undo history, named for the
+call. Ctrl+Z writes the files back and Ctrl+Shift+Z puts them again. The step is in the editor's
+global history, since reloading a scene clears the scene's own. It leaves the files alone, with a
+warning, when one of them changed since or has unsaved edits open.
+
 ## The class cache
 
 ### What the editor has not seen

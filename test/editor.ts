@@ -109,6 +109,7 @@ import {
 } from './editor/scene-nodes.js';
 import { testTheOpenSceneIsReadWithItsUnsavedChanges } from './editor/scene-reading.js';
 import { testTheOpenEditorIsReadAndDriven } from './editor/workspace.js';
+import { testCtrlZTakesBackAWriteAndPutsItAgain } from './editor/undo.js';
 import {
   testABakeReadsOnlyItsOwnScene,
   testAHeldSceneIsWrittenFromItsFile,
@@ -193,6 +194,7 @@ async function main(): Promise<void> {
     ['testASaveThroughAFileLinkToAnotherNameIsMade', testASaveThroughAFileLinkToAnotherNameIsMade],
     ['testACreateMakesWhatWasAsked', testACreateMakesWhatWasAsked],
     ['testEditorRescan', testEditorRescan],
+    ['testCtrlZTakesBackAWriteAndPutsItAgain', testCtrlZTakesBackAWriteAndPutsItAgain],
     ['testAReimportGoesThroughTheEditor', testAReimportGoesThroughTheEditor],
     ['testAReimportTakesInFilesTheEditorHasNotSeen', testAReimportTakesInFilesTheEditorHasNotSeen],
     ['testARunImportsThroughTheEditorFirst', testARunImportsThroughTheEditorFirst],
