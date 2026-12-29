@@ -153,6 +153,11 @@ The shares shrink as the work runs out. A slot freed partway through takes on pa
 left, rather than a part fixed when the run began. Once everything is handed out, the run stops
 waiting for slots.
 
+In a run with both timed and untimed suites, no share holds both, since a suite with no time may
+be slow. Untimed suites share with each other, at most half of those left divided by the engines,
+so their shares shrink to one suite each. For windowed suites the engines are the windowed ones the
+run may have at once.
+
 ## Leaving out what passed
 
 `--changed-only` leaves out every suite that passed last time on inputs that are all unchanged. It
