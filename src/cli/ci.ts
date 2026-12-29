@@ -4,7 +4,7 @@ import { errorCode, Refusal } from '../errors.js';
 import { GodotLocator } from '../godot-path.js';
 import { ProjectScripts, TEST_DIRECTORIES } from '../project-scripts.js';
 import { ownLine } from '../server-version.js';
-import { gdUnit4Unusable } from '../setup.js';
+import { gdUnit4Unusable, testRunnerOf } from '../setup.js';
 import { getLocalVersion } from '../version.js';
 import { args, projectArgument } from './arguments.js';
 import { engine } from './engine.js';
@@ -36,6 +36,9 @@ function releaseTag(godotVersion: string): string {
 }
 
 function testsNote(projectPath: string): string | null {
+  if (testRunnerOf(projectPath, undefined) === 'gut') {
+    return 'The workflow does not run GUT suites: gdharness test runs gdUnit4 only. It checks the scripts, and a step of your own runs the GUT suites.';
+  }
   const unusable = gdUnit4Unusable(projectPath);
   if (unusable !== null) {
     return `${unusable.reason}. With gdUnit4 6.0 or later under addons/gdUnit4 and suites under ${TEST_DIRECTORIES.join('/ or ')}/, --overwrite adds a test step.`;

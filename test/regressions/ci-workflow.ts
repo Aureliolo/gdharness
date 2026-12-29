@@ -37,6 +37,20 @@ export function testCiWritesAtTheRepositoryRootAndKeepsAFileThere(): void {
   }
 }
 
+export function testCiSaysItRunsNoGutSuites(): void {
+  const root = mkdtempSync(join(tmpdir(), 'gdharness-ci-gut-'));
+  try {
+    writeFileSync(join(root, 'project.godot'), 'config_version=5\n');
+    mkdirSync(join(root, 'addons', 'gut'), { recursive: true });
+    writeFileSync(join(root, 'addons', 'gut', 'plugin.cfg'), '');
+    const said = writeWorkflow(root, GODOT, false).join('\n');
+    assert.match(said, /does not run GUT suites/);
+    assert.ok(!written(root).includes('gdharness test'));
+  } finally {
+    sweep(root);
+  }
+}
+
 export function testCiRunsTheSuitesAProjectHas(): void {
   const root = mkdtempSync(join(tmpdir(), 'gdharness-ci-suites-'));
   try {
