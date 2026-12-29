@@ -354,6 +354,10 @@ async function dispatchSceneTool(
           depth: readNumber(args, 'depth') ?? -1,
           includeProperties: properties,
           includeDefaults: defaults,
+          from: readString(args, 'from') ?? '',
+          className: readString(args, 'className') ?? '',
+          namePattern: readString(args, 'namePattern') ?? '',
+          group: readString(args, 'group') ?? '',
         }),
         async () => await bridge('list_scene_nodes', { includeProperties: properties }),
       );

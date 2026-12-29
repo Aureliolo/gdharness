@@ -26,6 +26,7 @@ const SCENE_COMMANDS: Dictionary[String, GDScript] = {
 	"save_scene": GdhSceneCreateSave,
 	"add_node": GdhSceneAdditions,
 	"get_node_properties": GdhSceneReads,
+	"measure_nodes": GdhSceneReads,
 	"set_node_properties": GdhScenePropertyWrites,
 	"duplicate_node": GdhSceneAdditions,
 	"reparent_node": GdhSceneMoves,

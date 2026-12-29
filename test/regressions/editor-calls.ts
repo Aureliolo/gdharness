@@ -126,9 +126,12 @@ export function testTheEditorIsOfferedWhereItCanAnswer(): void {
       }
     }
   }
-  const answerable = new Set(
-    Object.entries(EDITOR_ANSWERS).flatMap(([tool, ops]) => Object.keys(ops).map((op) => `${tool} ${op}`)),
-  );
+  const answerable = new Set([
+    ...Object.entries(EDITOR_ANSWERS).flatMap(([tool, ops]) => Object.keys(ops).map((op) => `${tool} ${op}`)),
+    // These read the open scene through their editor call.
+    'scene_node get',
+    'scene_node measure',
+  ]);
   assert.ok(answerable.size > 0, 'no op has an editor side, so this compared two empty sets');
   assert.deepEqual([...offered].toSorted(), [...answerable].toSorted());
 }

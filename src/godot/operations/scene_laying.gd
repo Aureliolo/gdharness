@@ -25,6 +25,13 @@ static func laid(scene_path: String) -> Dictionary:
 			"%s is %s, not a scene: resource_edit read reads its properties." % [scene_path, sort],
 		}
 	var packed: PackedScene = loaded
+	var laid_out: Dictionary = laid_packed(packed, scene_path)
+	if laid_out.get("ok", false):
+		laid_out["unread"] = _unread(scene_path, packed.get_state())
+	return laid_out
+
+
+static func laid_packed(packed: PackedScene, scene_path: String) -> Dictionary:
 	var nodes: Dictionary = {}
 	var refused: String = _lay(packed.get_state(), ".", nodes, [scene_path], packed)
 	if not refused.is_empty():
@@ -34,7 +41,7 @@ static func laid(scene_path: String) -> Dictionary:
 	var base: SceneState = packed.get_state().get_base_scene_state()
 	if base != null:
 		nodes["."]["inherits"] = base.get_path()
-	return { "ok": true, "nodes": nodes, "unread": _unread(scene_path, packed.get_state()) }
+	return { "ok": true, "nodes": nodes, "unread": {} }
 
 
 static func _unread(scene_path: String, state: SceneState) -> Dictionary:

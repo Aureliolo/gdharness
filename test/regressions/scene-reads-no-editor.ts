@@ -139,7 +139,7 @@ export async function testAReadWithNoEditorAnswersFromTheFile(): Promise<void> {
       Object.keys(asObject(answer))
         .filter((key) => !key.startsWith('engine_'))
         .toSorted();
-    assert.deepEqual(answerKeys(tree), ['readBy', 'tree'], JSON.stringify(tree));
+    assert.deepEqual(answerKeys(tree), ['readBy', 'readFrom', 'tree'], JSON.stringify(tree));
     assert.ok(!existsSync(join(project, 'init_ran.txt')), 'the read ran a node script of the scene');
 
     const shown = get(

@@ -160,7 +160,7 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
     effect: 'read',
     description: `Lists a scene file's nodes: names, classes and hierarchy. Needs no editor. For a running game, runtime_inspect tree. ${CLASSES_REBUILT}`,
     answer:
-      'type is the engine class, and a node whose script declares a class_name names it under scriptClass. The nodes listed under an instance come from its file. Its editableChildren says whether this scene, or one it inherits, keeps values of its own for them. One saved as a placeholder answers placeholder true, with InstancePlaceholder as its type. The root of an inheriting scene names the scene under inherits. Every node that scene or one further down makes names its file under inheritedFrom. A node in any group answers groups, sorted, from this file and every scene it comes from. The engine stops reading at a node instancing a scene it cannot load, and notRead lists that node and every one after it. A node at the last level that has children says how many under childrenNotListed. With properties, defaultsLeftOut counts the defaults left out, and on a node another scene makes setHere names the properties this file sets. A TileMapLayer or TileMap whose cells the file sets answers cellCount and cellsListedBy, the scene_node get call that lists them. An editor serving the project answers and says whether it holds unsaved changes to the scene. With none, a headless engine reads the file without making its nodes, so no script of theirs runs.',
+      'type is the engine class, and a node whose script declares a class_name names it under scriptClass. The nodes listed under an instance come from its file. Its editableChildren says whether this scene, or one it inherits, keeps values of its own for them. One saved as a placeholder answers placeholder true, with InstancePlaceholder as its type. The root of an inheriting scene names the scene under inherits. Every node that scene or one further down makes names its file under inheritedFrom. A node in any group answers groups, sorted, from this file and every scene it comes from. The engine stops reading at a node instancing a scene it cannot load, and notRead lists that node and every one after it. A node at the last level that has children says how many under childrenNotListed. With properties, defaultsLeftOut counts the defaults left out, and on a node another scene makes setHere names the properties this file sets. A TileMapLayer or TileMap whose cells the file sets answers cellCount and cellsListedBy, the scene_node get call that lists them. An editor serving the project answers and says whether it holds unsaved changes to the scene. With none, a headless engine reads the file without making its nodes, so no script of theirs runs. readFrom says editor or file. With from editor the scene has to be open there. The tree is what a save would write, and notSaved lists the nodes a save leaves out, as {path, type}. className, namePattern and group answer matches, a flat list in tree order, in place of tree, with matchCount. matches and notSaved hold 100 at most, and matchesNotListed and notSavedNotListed count the rest.',
     parameters: {
       projectPath: PROJECT_PATH,
       scenePath: SCENE_PATH,
@@ -177,6 +177,17 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
         type: 'boolean',
         description: 'Every stored property, about 80 on a Control. Turns includeProperties on.',
       },
+      from: {
+        type: 'string',
+        enum: ['editor'],
+        description: 'editor reads the open scene, unsaved changes included.',
+      },
+      className: {
+        type: 'string',
+        description: 'Only nodes of this class or class_name, subclasses included.',
+      },
+      namePattern: { type: 'string', description: 'Only names matching, with * and ?, such as "Enemy*".' },
+      group: { type: 'string', description: 'Only nodes in this group.' },
     },
     requires: ['projectPath', 'scenePath'],
   },
@@ -187,6 +198,7 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
     answer: [
       WITHOUT_AN_EDITOR,
       "get answers nodeType, the node's engine class, with scriptClass when its script declares a class_name. nodePath is its path from the root however it was named, and setHere the properties this scene's own file sets on it. valuesFrom is the scene every value outside setHere comes from, when another scene makes the node. An instance of another scene also answers instanceOf, editableChildren and placeholder. groupsHere is the groups this file puts it in, when another scene puts it in others.",
+      "get and measure say readFrom, editor or file. From the file, scripts run as the headless or editor instance runs them. global is {position, rotation_degrees, scale} with the scene placed at the origin, and a Control's size. bounds is {position, size, center, end, nodesMeasured} over meshes and other 3D geometry, or over Controls, sprites, polygons, 2D collision shapes and TileMapLayers. measure answers fromPosition, toPosition, offset and distance between the origins of two 3D nodes, or two 2D or Control nodes. layoutNote says a container arranges the node only in a tree, which from editor reads.",
       "get's layers gives each layer mask (collision_layer, collision_mask, visibility_layer) as the layers it holds, {layer, name}, with the name project.godot gives the layer. placement is a Node3D's position, rotation_degrees and scale from its transform. Each list is answered only when it names anything. groups lists, sorted, every group a node is in, on a get, an add that gave addGroups and every set that changes them.",
       'add and set answer each property given under properties as the node holds it once written. set answers each one unset under unset, and unsetNote names the scene an unset value now follows. An add with instancePath saves the node as an instance of that file, as Instantiate Child Scene does, and properties set its root.',
       'add and set leave out of the file a value the node has without it, as the editor does. That is what the scene it comes from gives, or its default. notStored names it, and notStoredNote says what it follows now.',
@@ -223,7 +235,25 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
           'save_branch',
           'set_tilemap_cells',
           'bake_navigation',
+          'measure',
         ],
+      },
+      toNodePath: { type: 'string', ops: ['measure'], description: 'The other node.' },
+      from: {
+        type: 'string',
+        enum: ['editor'],
+        ops: ['get', 'measure'],
+        description: 'editor reads the open scene, unsaved changes included.',
+      },
+      global: {
+        type: 'boolean',
+        ops: ['get'],
+        description: 'Position, rotation and scale with every parent applied.',
+      },
+      bounds: {
+        type: 'boolean',
+        ops: ['get'],
+        description: 'The box around the node and everything under it that has a size.',
       },
       newScenePath: {
         type: 'string',
@@ -344,6 +374,11 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
         effect: 'destructive',
         summary: 'properties, groups, editableChildren, placeholder, any together',
         requires: ['nodePath'],
+      },
+      measure: {
+        effect: 'read',
+        summary: 'the offset and distance between two nodes',
+        requires: ['nodePath', 'toNodePath'],
       },
       duplicate: {
         effect: 'additive',

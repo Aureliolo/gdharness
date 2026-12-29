@@ -181,6 +181,7 @@ func _init_tools() -> void:
 		"save_branch": [_scene_branches, "save_branch"],
 		"set_node_properties": [_scene_property_writes, "set_node_properties"],
 		"get_node_properties": [_scene_reads, "get_node_properties"],
+		"measure_nodes": [_scene_reads, "measure_nodes"],
 		"bake_navigation": [_scene_property_writes, "bake_navigation"],
 		"save_scene": [_scene_create_save, "save_scene"],
 		"connect_signal": [_signal_tools, "connect_signal"],

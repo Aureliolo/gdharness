@@ -9,11 +9,14 @@ const GdhStaleParameters = preload("stale_parameters.gd")
 const GdhUnmadeConnections = preload("unmade_connections.gd")
 const GdhSceneFile = preload("scene_file.gd")
 const GdhFileWalk = preload("file_walk.gd")
+const GdhSceneFileReads = preload("scene_file_reads.gd")
 const GdhSerialisation = preload("serialisation.gd")
 
 static var also_saved: Array[Dictionary] = []
 
 var written_pack: PackedScene = null
+var held_pack: PackedScene = null
+var _borrowed: bool = false
 var _checked_pack: PackedScene = null
 var _opened_with: Dictionary = {}
 var _text: String = ""
@@ -31,6 +34,34 @@ var unmade: GdhUnmadeConnections = GdhUnmadeConnections.new()
 static func clear_call_notes() -> void:
 	also_saved.clear()
 	GdhUnmadeConnections.clear_note()
+
+
+# The editor's own nodes, unsaved changes and all. They stay the editor's, so close leaves them.
+func hold(scene_path: String) -> Dictionary:
+	path = scene_path
+	if not GdhEditorFiles.editor_serves():
+		return { "ok": false, "error": GdhSceneFileReads.NEEDS_EDITOR }
+	for open_root: Node in EditorInterface.get_open_scene_roots():
+		if open_root.scene_file_path == scene_path:
+			root = open_root
+	if root == null:
+		return {
+			"ok": false,
+			"error":
+			(
+				"%s is not open in the editor, so there is nothing unsaved to read: leave from out "
+				+ "to read the saved file, or open it in the editor first."
+			)
+			% scene_path,
+		}
+	_borrowed = true
+	held_pack = PackedScene.new()
+	var packing: Error = held_pack.pack(root)
+	if packing != OK:
+		return refuse("Failed to pack %s: %s" % [scene_path, error_string(packing)])
+	_state = held_pack.get_state()
+	_base_paths = makers(_state)
+	return {}
 
 
 func open(scene_path: String, for_writing: bool) -> Dictionary:
@@ -392,7 +423,7 @@ func refuse(error: String) -> Dictionary:
 
 
 func close() -> void:
-	if root != null:
+	if root != null and not _borrowed:
 		root.free()
 		root = null
 

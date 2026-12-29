@@ -106,6 +106,7 @@ import {
   testSceneNodes,
 } from './editor/scene-nodes.js';
 import { testTheOpenEditorIsReadAndDriven } from './editor/workspace.js';
+import { testTheOpenSceneIsReadWithItsUnsavedChanges } from './editor/scene-reading.js';
 import {
   testABakeReadsOnlyItsOwnScene,
   testAHeldSceneIsWrittenFromItsFile,
@@ -148,6 +149,7 @@ async function main(): Promise<void> {
 
   const CASES: [string, (editor: Editor) => Promise<void>][] = [
     ['testSceneNodes', testSceneNodes],
+    ['testTheOpenSceneIsReadWithItsUnsavedChanges', testTheOpenSceneIsReadWithItsUnsavedChanges],
     [
       'testAWriteBesideAViewportTextureSaysNothingOfItsPath',
       testAWriteBesideAViewportTextureSaysNothingOfItsPath,

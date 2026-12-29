@@ -60,6 +60,7 @@ export const EDITOR_CALLS: Readonly<Record<string, Readonly<Record<string, Edito
   scene_node: dictionary<EditorCall>({
     add: ['add_node', 'writes'],
     get: ['get_node_properties', 'reads'],
+    measure: ['measure_nodes', 'reads'],
     set: ['set_node_properties', 'writes'],
     duplicate: ['duplicate_node', 'writes'],
     reparent: ['reparent_node', 'writes'],
