@@ -1,6 +1,7 @@
 extends RefCounted
 
 const GdhRead = preload("reading.gd")
+const GdhShaderCheck = preload("shader_check.gd")
 const RELOAD: String = "GDScript::reload"
 const RAISED: String = " (Warning treated as error.)"
 const DEPENDED_FAILED: String = "Failed to compile depended scripts"
@@ -25,6 +26,8 @@ static func failure_line(failure: Dictionary) -> String:
 
 func check_scripts(params: Dictionary) -> Dictionary:
 	var asked: Array = params.get("paths", [])
+	if params.has("content") and str(asked[0]).ends_with(".gdshader"):
+		return check_shader_text(str(asked[0]), str(params["content"]))
 	var caught: GdhCaught = GdhCaught.new()
 	OS.add_logger(caught)
 	var checked: Array[String] = []
@@ -34,7 +37,7 @@ func check_scripts(params: Dictionary) -> Dictionary:
 		var path: String = str(entry)
 		checked.append(path)
 		caught.raised.clear()
-		var loaded: Resource = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE)
+		var loaded: Resource = _compiled(path, params)
 		var errors: Array[Dictionary] = []
 		var others: Array[String] = []
 		for error: Dictionary in caught.raised:
@@ -63,6 +66,26 @@ func check_scripts(params: Dictionary) -> Dictionary:
 			_forget(other)
 	OS.remove_logger(caught)
 	return { "checked": checked, "failed": failed, "scripts": scripts }
+
+
+static func _compiled(path: String, params: Dictionary) -> Resource:
+	if not params.has("content"):
+		return ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE)
+	var script: GDScript = GDScript.new()
+	script.source_code = str(params["content"])
+	script.take_over_path(path)
+	var _compiles: Error = script.reload()
+	return script
+
+
+func check_shader_text(path: String, content: String) -> Dictionary:
+	var errors: Array[Dictionary] = GdhShaderCheck.shader_errors(path, content)
+	var scripts: Array[Dictionary] = []
+	var failed: Array[String] = []
+	if not errors.is_empty():
+		failed.append(path)
+		scripts.append({ "path": path, "errors": errors })
+	return { "checked": [path], "failed": failed, "scripts": scripts }
 
 
 # A failed script stays in the engine's script cache, and scripts using it then compile in silence.
@@ -94,7 +117,7 @@ func check_warnings(params: Dictionary) -> Dictionary:
 		var path: String = str(entry)
 		checked.append(path)
 		caught.raised.clear()
-		var _loaded: Resource = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE)
+		var _loaded: Resource = _compiled(path, params)
 		var warnings: Array[Dictionary] = []
 		for error: Dictionary in caught.raised:
 			var message: String = str(error["message"])

@@ -208,6 +208,8 @@ the games of the project it had started, and \`${IDLE_STOP_SETTING}\` changes th
 \`script_info\` comes from the editor's own language server, and so does
 \`script_diagnostics\` when this project's editor is open. Without it a headless engine compiles the
 scripts and reports their errors, with lines but no columns and no warnings.
+\`script_diagnostics\` with \`content\` checks a script or shader before it is written, and
+\`script_edit fix_warnings\` prefixes unused locals and parameters with \`_\`.
 
 On a C# script, \`script_info structure\`, \`script_edit create\` and \`modify\` work on the text of
 the file, and \`script_diagnostics\` runs \`dotnet build\`, so it needs the .NET SDK and the project's

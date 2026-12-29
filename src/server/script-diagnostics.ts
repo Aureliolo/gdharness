@@ -109,6 +109,12 @@ export async function handleScriptDiagnostics(
   args: OperationParams,
 ): Promise<ToolResponse> {
   const project = checkedProject(server, args);
+  const content = args['content'];
+  if (typeof content === 'string') {
+    return project.ok
+      ? await diagnoseText(server, project.value.path, args['scriptPath'], content)
+      : project.response;
+  }
   const scripts = project.ok ? scriptsToDiagnose(project.value.path, args['scriptPath']) : null;
   if (scripts !== null && !scripts.ok) {
     return server.createErrorResponse(scripts.reason);
@@ -121,6 +127,38 @@ export async function handleScriptDiagnostics(
     return await diagnoseOneScript(server, args, project);
   }
   return await diagnoseSeveralScripts(server, args, project, scripts.value);
+}
+
+async function diagnoseText(
+  server: GodotServer,
+  projectPath: string,
+  scriptPath: unknown,
+  content: string,
+): Promise<ToolResponse> {
+  const location = typeof scriptPath === 'string' ? resolveWithinProject(projectPath, scriptPath) : null;
+  if (location !== null && !location.ok) {
+    return server.createErrorResponse(location.reason, PATH_SOLUTIONS);
+  }
+  if (location === null || !/\.(?:gd|gdshader)$/.test(location.relativePath)) {
+    return server.createErrorResponse(
+      'content is checked as one script: give scriptPath as the .gd or .gdshader file it is meant for. A .cs file is checked once written.',
+    );
+  }
+  const checked = await engineDiagnostics(
+    server,
+    projectPath,
+    [location.relativePath],
+    { reason: 'Unwritten text is compiled by a headless engine', solutions: [] },
+    { content },
+  );
+  return 'refusal' in checked
+    ? checked.refusal
+    : server.jsonTextResponse({
+        ...checked.answers[0],
+        checkedBy: 'engine',
+        note: 'The text given was compiled and nothing was written. Errors and warnings have lines and no columns.',
+        ...nonEmpty({ classesRebuiltFirst: checked.classesRebuiltFirst }),
+      });
 }
 
 async function diagnoseWithCsharp(

@@ -43,6 +43,7 @@ import {
   handleRemoveExportPreset,
   handleSetExportPreset,
 } from './export.js';
+import { handleFixWarnings } from './fix-warnings.js';
 import { handleRunProject } from './game-start.js';
 import { headlessOutcomeAnswer, REFRESH_CLASS_CACHE, runHeadless } from './headless-ops.js';
 import { askScriptInfo } from './language-servers.js';
@@ -403,7 +404,9 @@ async function dispatchAnimationAndScriptTool(
       }
 
     case 'script_edit':
-      return await handleRenameSymbol(server, args);
+      return op === 'fix_warnings'
+        ? await handleFixWarnings(server, args)
+        : await handleRenameSymbol(server, args);
     case 'script_info':
       return await askScriptInfo(server, ...(SCRIPT_INFO_CALLS[op] ?? ['lsp_get_hover', 'Hover']), args);
     case 'script_diagnostics':

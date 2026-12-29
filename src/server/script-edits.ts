@@ -164,33 +164,43 @@ export async function handleModifyScript(server: GodotServer, args: OperationPar
   }
   const written = await runHeadless(server, 'modify_script', args);
   const scriptPath = readNonEmptyString(args, 'scriptPath');
-  if (
-    written.isError === true ||
-    !project.ok ||
-    scriptPath === undefined ||
-    !editorHasOpen(server, project.value.path)
-  ) {
+  if (written.isError === true || !project.ok || scriptPath === undefined) {
+    return written;
+  }
+  const reloaded = await reloadWritten(server, project.value.path, scriptPath);
+  if (reloaded === null) {
     return written;
   }
   const answer = asParams(JSON.parse(written.content[0]?.text ?? '{}'));
-  const source = sourceOfClass(project.value.path, scriptPath);
+  return server.jsonTextResponse({ ...answer, ...reloaded });
+}
+
+// What an open editor made of a script written under it, or null with no editor serving the project.
+export async function reloadWritten(
+  server: GodotServer,
+  projectPath: string,
+  scriptPath: string,
+): Promise<OperationParams | null> {
+  if (!editorHasOpen(server, projectPath)) {
+    return null;
+  }
+  const source = sourceOfClass(projectPath, scriptPath);
   const done = await reloadInEditor(
     server,
     [{ script: scriptPath, tool: source !== null && isToolScript(source) }],
-    project.value.path,
+    projectPath,
   );
   const problem = done.notReloaded[0]?.problem;
   const notes = [
     ...(problem === undefined ? [] : [staleCopyNote(problem)]),
     ...(done.unsavedInEditor.length > 0 ? [unsavedInEditorNote(done.unsavedInEditor)] : []),
   ];
-  return server.jsonTextResponse({
-    ...answer,
+  return {
     editorReloaded: done.reloaded.length > 0,
     ...(done.reloadedFirst.length > 0 ? { reloadedFirst: done.reloadedFirst } : {}),
     ...(done.unsavedInEditor.length > 0 ? { unsavedInEditor: true } : {}),
     ...(notes.length > 0 ? { editorNote: notes.join(' ') } : {}),
-  });
+  };
 }
 
 export async function handleRenameSymbol(server: GodotServer, given: OperationParams): Promise<ToolResponse> {

@@ -96,8 +96,9 @@ export const SCRIPT_AND_RESOURCE_TOOLS: readonly ToolSpec[] = [
     name: 'script_edit',
     title: 'Edit scripts',
     description:
-      "Creates GDScript and C# files, adds members, or renames a GDScript class or member project-wide. To change a line, edit the text. Read a rename's leftAlone before calling the rename done. create writes a .uid and puts its class_name in the class list, and an open editor then scans and reloads changed scripts. ok false after a write leaves the files changed. A rename's lists past 300 lines go to a file under .godot.",
+      "Creates GDScript and C# files, adds members, renames a GDScript class or member project-wide, or fixes safe warnings. To change a line, edit the text. Read a rename's leftAlone before calling the rename done. create writes a .uid and puts its class_name in the class list, and an open editor then scans and reloads changed scripts. ok false after a write leaves the files changed. A rename's lists past 300 lines go to a file under .godot.",
     answer: [
+      'fix_warnings reads the warnings of one .gd script as script_diagnostics does and prefixes with _ each unused variable, local constant and parameter. fixed lists each change with its line, was and now. left names every other warning, and why. The script is checked again, and put back when it no longer compiles.',
       'Each GDScript write is loaded and answered with parses. modify makes every addition or none, and rename writes every file or none.',
       'A .cs scriptPath writes C#, and nothing is compiled: script_diagnostics does that. create writes a partial class named as the file, deriving from extends, and takes the resource template only. modify adds members to that class: params, varType, returnType, values, defaultValue and body are C#. add_variable and add_constant need varType. exportHint takes range(a, b). There is no isOnready, and rename does not cover C#.',
       "create answers the extends and class_name the engine read (class_name null for a script declaring none). It writes the .uid beside the script and answers it under uid. A class_name is put in the project's class list, and registered says whether it is there. An editor serving the project scans for it (editorRescanned).",
@@ -174,6 +175,11 @@ export const SCRIPT_AND_RESOURCE_TOOLS: readonly ToolSpec[] = [
         summary: 'wherever the engine uses it',
         requires: ['symbol', 'newName'],
       },
+      fix_warnings: {
+        effect: 'destructive',
+        summary: 'prefix unused locals and parameters with _, then check',
+        requires: [],
+      },
     },
   },
   {
@@ -235,8 +241,9 @@ export const SCRIPT_AND_RESOURCE_TOOLS: readonly ToolSpec[] = [
     name: 'script_diagnostics',
     title: 'Script diagnostics',
     effect: 'read',
-    description: `Checks scripts for errors and warnings with the editor's language server. Use after every script edit. With no editor, a headless engine compiles and checkedBy says engine. C# is checked by dotnet build. Lines and columns count from 1. If staleAnalysis appears, run editor_rescan. ${CLASSES_REBUILT}`,
+    description: `Checks scripts for errors and warnings with the editor's language server. Use after every script edit. With no editor, a headless engine compiles and checkedBy says engine. C# is checked by dotnet build. Lines and columns count from 1. content checks text not yet written. If staleAnalysis appears, run editor_rescan. ${CLASSES_REBUILT}`,
     answer:
+      'With content, a headless engine compiles that text as the .gd or .gdshader at scriptPath, which need not exist, and writes nothing to it. Errors and warnings come with lines and no columns. ' +
       'A .cs script is checked by dotnet build on the .csproj beside project.godot, which needs the .NET SDK and no engine. Its diagnostics carry severity, code, message, line and column. errorsElsewhere lists the errors the build found outside the scripts asked for, each with its file. A folder takes in .cs files where the project has a .csproj. ' +
       'Each diagnostic carries its severity, its message, and line, column, endLine and endColumn as the editor shows them. One script is answered on its own. Several are answered together, each named by its res:// path. A script with nothing to report is named in nothingReported. Every other is answered under scripts, and a script that could not be read is named with why. A folder skips what the engine skips and the addons gdharness installed. A script named under a folder holding a .gdignore is checked as asked and listed under underGdignore. One under a folder holding its own project.godot is listed under inNestedProject. A class the class cache lacks is put in it first, under classesRebuiltFirst. ' +
       'The engine, with no editor, answers every error up to the first syntax error, at its line with no column. It answers the warnings at the levels the project sets, and warnings is null when it could not. A method or property another class lacks is not a compile error, since the object may be a subclass that has it. dependenciesWithErrors names the other scripts that failed while it loaded. typesMissingFromTheClassCache names a project class the engine could not resolve because the cache lacks it. A language server that stops answering partway leaves the rest to the engine. checkedBy then says language server, then engine, and checkedByLanguageServer counts the scripts it answered. ' +
@@ -248,6 +255,10 @@ export const SCRIPT_AND_RESOURCE_TOOLS: readonly ToolSpec[] = [
         items: { type: 'string' },
         description:
           'Script, folder (all .gd and .cs below) or a list, such as ["scripts/economy", "ui/shop.gd"].',
+      },
+      content: {
+        type: 'string',
+        description: 'Text to check instead of the file: one .gd or .gdshader scriptPath.',
       },
     },
     requires: ['projectPath', 'scriptPath'],
