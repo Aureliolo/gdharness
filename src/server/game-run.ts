@@ -57,4 +57,5 @@ export interface RunPlayed extends RunReady {
   silent: boolean;
   silentOnlyHere: boolean;
   profiled: boolean;
+  stopOnError: boolean;
 }

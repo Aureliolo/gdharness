@@ -341,6 +341,7 @@ async function openDebuggerFor(
       }
     },
     run.engineVersion ?? null,
+    run.stopOnError ?? false,
   );
 }
 

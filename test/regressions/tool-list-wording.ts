@@ -238,7 +238,7 @@ const SAID_BEFORE_THE_CALL: readonly (readonly [string, string | undefined, RegE
   ['runtime_wait', undefined, /A game held by its debugger answers nothing until it resumes\./],
   ['debug_breakpoint', undefined, /The set is kept in the project until removed\./],
   ['debug_breakpoint', undefined, /The addon turns on network\/debug_adapter\/sync_breakpoints\./],
-  ['debug_breakpoint', undefined, /A game this server started does not stop on a script error\./],
+  ['editor_run', 'stopOnError', /^Stop at the first script error\. Default false\./],
   [
     'debug_breakpoint',
     undefined,

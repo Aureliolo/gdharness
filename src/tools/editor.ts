@@ -216,6 +216,11 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
         ops: ['check', 'wait'],
         description: 'check: boot-hung limit and longest slot wait, default 60000. wait: default 600000.',
       },
+      stopOnError: {
+        type: 'boolean',
+        ops: ['start'],
+        description: 'Stop at the first script error. Default false.',
+      },
       profile: {
         type: 'boolean',
         ops: ['start'],

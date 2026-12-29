@@ -23,6 +23,7 @@ interface OutsideSpec {
     readonly breakpoints?: readonly string[];
     readonly debugged?: boolean;
     readonly engineVersion?: string;
+    readonly stopOnError?: boolean;
     readonly slot?: { readonly lock: string };
   };
   readonly desktop?: string;
@@ -139,6 +140,7 @@ type OptionalRunFields = Pick<
   | 'breakpoints'
   | 'debugged'
   | 'engineVersion'
+  | 'stopOnError'
 >;
 
 function isStamps(value: unknown): value is SeededFiles {
@@ -164,6 +166,7 @@ function optionalRunFieldsAreTyped(
     breakpoints,
     debugged,
     engineVersion,
+    stopOnError,
   } = value;
   return (
     (servedBy === undefined || typeof servedBy === 'string') &&
@@ -175,7 +178,8 @@ function optionalRunFieldsAreTyped(
     (engineCalls === undefined || typeof engineCalls === 'boolean') &&
     (breakpoints === undefined || isStringList(breakpoints)) &&
     (debugged === undefined || typeof debugged === 'boolean') &&
-    (engineVersion === undefined || typeof engineVersion === 'string')
+    (engineVersion === undefined || typeof engineVersion === 'string') &&
+    (stopOnError === undefined || typeof stopOnError === 'boolean')
   );
 }
 
@@ -194,6 +198,7 @@ function optionalRunFieldsOf(value: Readonly<Record<string, unknown>>): Optional
     breakpoints,
     debugged,
     engineVersion,
+    stopOnError,
   } = value;
   return {
     ...(servedBy === undefined ? {} : { servedBy }),
@@ -206,6 +211,7 @@ function optionalRunFieldsOf(value: Readonly<Record<string, unknown>>): Optional
     ...(breakpoints === undefined ? {} : { breakpoints }),
     ...(debugged === undefined ? {} : { debugged }),
     ...(engineVersion === undefined ? {} : { engineVersion }),
+    ...(stopOnError === undefined ? {} : { stopOnError }),
   };
 }
 

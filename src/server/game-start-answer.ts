@@ -50,6 +50,12 @@ function racingNote(headless: boolean, engineArgs: readonly string[]): string | 
   return `--fixed-fps ${fps} gives every frame 1/${fps} of a second of game time and stops holding frames to the clock, and a headless game has no window's refresh to wait on, so its game time races ahead: one given --fixed-fps 60 ran about two hours of game time in a second, and an animation or timer is over before the next call reaches it. --max-fps does not hold it back. Start it without --fixed-fps to keep it to the clock, and with --max-fps alone to cap its frames.`;
 }
 
+function stoppingNote(server: GodotServer, run: RunPlayed): string | undefined {
+  return run.stopOnError && server.godotBridge.isConnected()
+    ? ` The editor's game cannot be told to stop on a script error, so this one was started here.${OWN_DEBUGGER}`
+    : undefined;
+}
+
 function spawnedInsteadNote(server: GodotServer, run: RunPlayed): string {
   const { exported, given, flags, asked, otherGodot, editorWouldPlay, silentOnlyHere } = run;
   if (exported !== null) {
@@ -106,7 +112,7 @@ export async function spawnedStartAnswer(
     exported !== null
       ? { started: first, runtime: undefined }
       : await runtimeOfTheStart(server, run, first, launch);
-  const spawnedInstead = spawnedInsteadNote(server, run);
+  const spawnedInstead = stoppingNote(server, run) ?? spawnedInsteadNote(server, run);
   const endedForThis = endedToStartThis(ended);
   const stranded = wereHereFirst.filter((one) => one.pid !== ended?.pid && alive(one.pid));
   const handed = dapHoldingBreakpointsOf(server, project.value.path).breakpointsHeld();
@@ -140,6 +146,6 @@ export async function spawnedStartAnswer(
     previousRunLeft: previousRunLeft(ended),
     ...previousRunHow(ended),
     runtime,
-    message: `Use editor_output for what it prints and editor_run stop to end it.${started.keeper !== undefined && handed.length > 0 ? ' It stops at the lines under breakpoints, and debug_state stack reads where it is held.' : ''}${spawnedInstead}${endedForThis}${alsoRunning}`,
+    message: `Use editor_output for what it prints and editor_run stop to end it.${started.keeper !== undefined && handed.length > 0 ? ' It stops at the lines under breakpoints, and debug_state stack reads where it is held.' : ''}${run.stopOnError ? ' It stops at the first script error, where debug_state reads the stack and variables and debug_control continue goes on.' : ''}${spawnedInstead}${endedForThis}${alsoRunning}`,
   });
 }

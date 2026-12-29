@@ -163,6 +163,9 @@ move. A game the editor plays cannot be paused or stepped out of, because Godot'
 implements neither. Hold it with a breakpoint. A game this server started takes
 \`debug_control pause\` and \`step_out\`.
 
+To read what caused a script error, start with \`editor_run start stopOnError: true\`. The game
+stops at the first one, \`debug_state\` reads it there and \`debug_control continue\` goes on.
+
 A held game draws nothing and answers no \`runtime_*\` call. The server says so at once when it
 knows, naming why the game is held and \`debug_control continue\` as what lets it go, and
 \`editor_output\` and \`editor_status\` carry the same under \`heldAt\`. A breakpoint set with

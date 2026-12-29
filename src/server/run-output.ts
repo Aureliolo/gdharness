@@ -341,6 +341,7 @@ async function outputOfTheRun(
   const notes: string[] = [
     ...cpuNotes(run, wanted && cpuSeconds === undefined, processToAsk),
     ...waitNotes(waited),
+    ...heldNotes(hold, waited),
     ...restartNotes(run),
     ...endedNotes(run),
     ...unwatchedNotes(run, announced !== undefined || run.announcedPid !== undefined),
@@ -483,6 +484,12 @@ function waitNotes(
   return [
     `The wait answered after ${waited.crashedAfterMs}ms because the game crashed and printed its crash report, under entries. Its process has not ended yet, since the system can hold a crashed process while it reports the crash, as Windows Error Reporting does. Nothing more will come from the game. editor_run stop ends it now.`,
   ];
+}
+
+function heldNotes(hold: { heldAt: unknown }, waited: object | undefined): string[] {
+  return waited === undefined && typeof hold.heldAt === 'object' && hold.heldAt !== null
+    ? ['The game is held where heldAt says and runs nothing until debug_control continue lets it go.']
+    : [];
 }
 
 function restartNotes(run: GodotProcess): string[] {

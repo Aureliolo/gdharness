@@ -389,7 +389,9 @@ script loop on its first frame can be broken into and asked where it is.
 A pause can land between frames, or in the runtime addon, whose `_process` runs first in every frame
 as an autoload's does. Either way it is stepped on to the next line of the game's own script. Nobody
 pausing a game means to read gdharness's code. Errors do not stop such a game
-(`--ignore-error-breaks`).
+(`--ignore-error-breaks`) unless `editor_run start` took `stopOnError: true`. That leaves the
+flag off, and the debugger sets it for the length of an `evaluate`, so an expression that fails
+does not stop the game a second time.
 
 A profiled run's profiler reads the same connection (`profile-capture.ts`). A mark (`editor_run
 profile` with `mark`) is the profile's totals at that moment. It is written beside the run's note,

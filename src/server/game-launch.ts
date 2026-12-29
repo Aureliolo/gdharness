@@ -93,6 +93,7 @@ async function startFreshRun(
   const silent = resolveSilent(args['silent']) && !headless;
   const silentOnlyHere = silent && !editorPlaysHeadless(project.value.file);
   const profiled = readBoolean(args, 'profile') === true;
+  const stopOnError = readBoolean(args, 'stopOnError') === true;
   return await playOrSpawn(server, {
     ...run,
     ended,
@@ -104,6 +105,7 @@ async function startFreshRun(
     silent,
     silentOnlyHere,
     profiled,
+    stopOnError,
   });
 }
 
@@ -126,6 +128,7 @@ async function playOrSpawn(server: GodotServer, run: RunPlayed): Promise<ToolRes
     headless,
     silent,
     profiled,
+    stopOnError,
   } = run;
   if (theEditorPlaysIt(server, run)) {
     return await playThroughEditor(
@@ -170,6 +173,7 @@ async function playOrSpawn(server: GodotServer, run: RunPlayed): Promise<ToolRes
       exported === null,
       engineCalls,
       runtimeWaitMs.ms,
+      stopOnError,
       asked.savesIn,
       engine.version,
     );
@@ -199,6 +203,7 @@ function theEditorPlaysIt(server: GodotServer, run: RunPlayed): boolean {
     flags.length === 0 &&
     !needsItsOwnProcess(asked) &&
     !silentOnlyHere &&
+    !run.stopOnError &&
     otherGodot === undefined
   );
 }

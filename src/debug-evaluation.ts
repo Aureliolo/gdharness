@@ -31,12 +31,15 @@ export class DebugEvaluation {
   private readonly link: DebuggerLink;
   private readonly raised: (by: RaisedBy, text: string, file: string) => void;
   private readonly engineVersion: string | null;
+  private readonly stopOnError: boolean;
 
   constructor(
     link: DebuggerLink,
     raised: (by: RaisedBy, text: string, file: string) => void,
     engineVersion: string | null,
+    stopOnError: boolean,
   ) {
+    this.stopOnError = stopOnError;
     this.link = link;
     this.raised = raised;
     this.engineVersion = engineVersion;
@@ -124,6 +127,7 @@ export class DebugEvaluation {
     this.expressionErrors.length = 0;
     this.loadedScripts.clear();
     this.evaluating = 'debug_state evaluate';
+    this.breakOnErrors(false);
     try {
       const answer = await this.evaluated(frame, expression, held.thread);
       const unparsed = await this.afterTheGlobalClasses();
@@ -133,7 +137,15 @@ export class DebugEvaluation {
       const said = answer['note'];
       return { ...answer, note: typeof said === 'string' ? `${said} ${unparsed}` : unparsed };
     } finally {
+      this.breakOnErrors(true);
       this.evaluating = null;
+    }
+  }
+
+  // A run that stops on errors would otherwise stop again inside the expression and never answer it.
+  private breakOnErrors(on: boolean): void {
+    if (this.stopOnError) {
+      this.link.send('set_ignore_error_breaks', [!on]);
     }
   }
 

@@ -136,6 +136,11 @@ async function runBuildChecks(server: GodotServer, base: RunBase): Promise<ToolR
 
 async function runEngineArguments(server: GodotServer, run: RunExported): Promise<ToolResponse> {
   const { args, op, project, suites } = run;
+  if (run.exported !== null && readBoolean(args, 'stopOnError') === true) {
+    return server.createErrorResponse(
+      'An exported build is started without the debugger, so it cannot stop on a script error. Leave out executable to run the project, or leave out stopOnError.',
+    );
+  }
   const engineCalls = readBoolean(args, 'engineCalls') === true;
   if (engineCalls && readBoolean(args, 'profile') !== true) {
     return server.createErrorResponse(

@@ -301,6 +301,7 @@ export async function launchKeptGame(
   debugged: boolean,
   engineCalls: boolean,
   slotWaitMs: number,
+  stopOnError: boolean,
   savesIn?: string,
   engineVersion?: string,
 ): Promise<GodotProcess | { error: string; readonly busy?: true }> {
@@ -334,6 +335,7 @@ export async function launchKeptGame(
         ...profileOfAKeptRun(profile, engineCalls),
         ...(debugged ? { breakpoints: breakpointsForAGame(server, projectPath) } : { debugged: false }),
         ...(engineVersion === undefined ? {} : { engineVersion }),
+        stopOnError,
         slot: { lock: slot.lock },
       },
       ...(desktop === undefined ? {} : { desktop }),
