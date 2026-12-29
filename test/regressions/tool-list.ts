@@ -65,8 +65,8 @@ export async function testEveryToolTellsAClientWhatItCanChange(): Promise<void> 
       );
       assert.equal(
         annotations['openWorldHint'],
-        name === 'editor_classes',
-        `${name}: only editor_classes page reaches past this machine`,
+        name === 'editor_classes' || name === 'project_import',
+        `${name}: only the manual pages and the asset libraries reach past this machine`,
       );
     }
 

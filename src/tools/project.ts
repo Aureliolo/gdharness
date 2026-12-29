@@ -374,6 +374,7 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
   {
     name: 'project_import',
     title: 'Asset imports',
+    openWorld: true,
     description:
       'Imports assets and reads or changes import settings. reimport and set_options import every file that is behind, not only resourcePath. An open editor scans the project first. search_assets and fetch_asset get CC0 assets from Poly Haven and ambientCG over the network.',
     answer: [
