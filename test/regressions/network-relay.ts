@@ -10,9 +10,11 @@ import { openRelay } from '../../src/netplay/relay.js';
 import { spawnSyncHidden } from '../../src/spawn.js';
 import { asArray, asNumber, get, text } from '../support/json.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
+import { resolveGodotPath } from '../support/regression/scene-projects.js';
 import { writeTree } from '../support/regression/scene-trees.js';
 import { withStdioServer } from '../support/regression/stdio-server.js';
 import { delay } from '../support/regression/waiting.js';
+import { reservePort } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
 const HERE = '127.0.0.1';
@@ -41,6 +43,15 @@ function waitingEngine(directory: string): string {
   });
   assert.equal(built.status, 0, `the waiting engine is compiled: ${built.stdout}${built.stderr}`);
   return program;
+}
+
+async function freeUdpPort(): Promise<number> {
+  const socket = createSocket('udp4');
+  socket.bind(0, HERE);
+  await once(socket, 'listening');
+  const { port } = socket.address();
+  socket.close();
+  return port;
 }
 
 async function echoingHost(): Promise<{ port: number; close: () => void }> {
@@ -189,4 +200,162 @@ export async function testALossOverTcpHoldsTheStreamBackInOrder(): Promise<void>
     relay.close();
     host.close();
   }
+}
+
+const PEERS = `extends Node
+
+const PINGS := 5
+const NOISE := 100
+
+var _heard := 0
+var _sent_at := 0
+var _best := 1000000
+var _pings := 0
+var _noise := 0
+
+
+func _ready() -> void:
+	Engine.max_fps = 60
+	var args := {}
+	for one: String in OS.get_cmdline_user_args():
+		var pair := one.split("=")
+		args[pair[0]] = pair[1]
+	var socket := str(args.get("--transport")) == "tcp"
+	var port := int(str(args.get("--port")))
+	var hosting := str(args.get("--role")) == "host"
+	var peer: MultiplayerPeer
+	var failed: Error
+	if socket:
+		var web := WebSocketMultiplayerPeer.new()
+		failed = web.create_server(port, "127.0.0.1") if hosting else web.create_client("ws://127.0.0.1:%d" % port)
+		peer = web
+	else:
+		var enet := ENetMultiplayerPeer.new()
+		failed = enet.create_server(port) if hosting else enet.create_client("127.0.0.1", port)
+		peer = enet
+	multiplayer.multiplayer_peer = peer
+	print("hosting" if hosting else "joining", " ", error_string(failed))
+	if not hosting:
+		multiplayer.connected_to_server.connect(_ping)
+	get_tree().create_timer(60.0).timeout.connect(get_tree().quit.bind(1))
+
+
+func _ping() -> void:
+	_sent_at = Time.get_ticks_msec()
+	_asked.rpc_id(1)
+
+
+@rpc("any_peer", "reliable")
+func _asked() -> void:
+	_answered.rpc_id(multiplayer.get_remote_sender_id())
+
+
+@rpc("authority", "reliable")
+func _answered() -> void:
+	_best = mini(_best, Time.get_ticks_msec() - _sent_at)
+	_pings += 1
+	if _pings < PINGS:
+		_ping()
+		return
+	print("round trip ms: %d" % _best)
+	set_process(true)
+
+
+func _process(_delta: float) -> void:
+	if _pings < PINGS or _noise > NOISE:
+		return
+	if _noise < NOISE:
+		_noisy.rpc_id(1)
+	else:
+		_done.rpc_id(1)
+	_noise += 1
+
+
+@rpc("any_peer", "unreliable")
+func _noisy() -> void:
+	_heard += 1
+
+
+@rpc("any_peer", "reliable")
+func _done() -> void:
+	_count.rpc_id(multiplayer.get_remote_sender_id(), _heard)
+
+
+@rpc("authority", "reliable")
+func _count(heard: int) -> void:
+	print("host heard %d of %d" % [heard, NOISE])
+	get_tree().quit()
+`;
+
+async function twoGamesThroughTheRelay(protocol: 'udp' | 'tcp', engine: string): Promise<void> {
+  const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-network-game-'));
+  const project = join(root, 'game');
+  writeTree(project, {
+    'project.godot':
+      '; Engine configuration file.\nconfig_version=5\n\n[application]\nconfig/name="Netplay"\nrun/main_scene="res://main.tscn"\n',
+    'main.tscn':
+      '[gd_scene format=3]\n\n[ext_resource type="Script" path="res://main.gd" id="1"]\n\n[node name="Main" type="Node"]\nscript = ExtResource("1")\n',
+    'main.gd': PEERS,
+  });
+  const hostPort = protocol === 'tcp' ? await reservePort() : await freeUdpPort();
+  try {
+    await withStdioServer(
+      async (call) => {
+        const run = async (args: Record<string, unknown>): Promise<unknown> =>
+          JSON.parse(await call('editor_run', args, ENGINE_CALL_TIMEOUT_MS));
+        const start = { projectPath: project, op: 'start', headless: true, runtimeWaitMs: 0 };
+        const transport = `--transport=${protocol}`;
+        const host = asNumber(
+          get(await run({ ...start, args: ['--role=host', `--port=${hostPort}`, transport] }), 'pid'),
+        );
+        let said = '';
+        for (let waited = 0; waited < 30_000 && !said.includes('hosting OK'); waited += 250) {
+          await delay(250);
+          said = await call('editor_output', { pid: host });
+        }
+        assert.ok(said.includes('hosting OK'), said);
+
+        const client = await run({
+          ...start,
+          savesIn: join(root, 'client-saves'),
+          args: ['--role=client', '--port={relayPort}', transport],
+          network: { hostPort, protocol, delayMs: 100, loss: 0.1 },
+        });
+        const ended = await run({ op: 'wait', pid: asNumber(get(client, 'pid')), timeoutMs: 90_000 });
+        const told = JSON.stringify(ended);
+        assert.equal(get(ended, 'exitCode'), 0, told);
+        const roundTrip = Number(/round trip ms: (\d+)/.exec(told)?.[1]);
+        const heard = Number(/host heard (\d+) of 100/.exec(told)?.[1]);
+        console.log(
+          `${protocol}: round trip ${roundTrip}ms, host heard ${heard} of 100, ${JSON.stringify(get(ended, 'network'))}`,
+        );
+        assert.ok(roundTrip >= 199, `100ms each way reaches the game: ${told}`);
+        const toHost = (count: string): number => asNumber(get(ended, 'network', 'toHost', count));
+        assert.ok(toHost('passed') > 0, told);
+        if (protocol === 'udp') {
+          assert.ok(toHost('dropped') > 0 && heard < 100, `what was dropped is counted: ${told}`);
+        } else {
+          assert.deepEqual([toHost('dropped'), heard], [0, 100], told);
+          assert.ok(toHost('resent') > 0, told);
+        }
+        await run({ op: 'stop', pid: host });
+      },
+      { GODOT_PATH: engine, GDHARNESS_RUNTIME_DIR: join(root, 'runtime') },
+    );
+  } finally {
+    sweep(root);
+  }
+}
+
+export async function testTwoRealGamesMeetTheDelayAndLossOfTheRelay(): Promise<void> {
+  const engine = resolveGodotPath();
+  if (!engine) {
+    if (process.env['GDHARNESS_REQUIRE_GODOT']) {
+      throw new Error('GDHARNESS_REQUIRE_GODOT is set and GODOT_PATH names nothing usable.');
+    }
+    console.log('netplay regression skipped (Godot not found)');
+    return;
+  }
+  await twoGamesThroughTheRelay('udp', engine);
+  await twoGamesThroughTheRelay('tcp', engine);
 }
