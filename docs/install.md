@@ -313,8 +313,9 @@ upgrade them itself.
 | -------------------- | ----------------------------------------------------------------------------------------- |
 | `setup`              | Addons in, editor plugins on, class list rebuilt                                          |
 | `setup --no-connect` | The same, and no harness configuration written                                            |
+| `setup --merge`      | The same, and the [merge driver](#merging-scenes-in-git) for scenes and settings          |
 | `upgrade`            | Reinstalls the addons and re-pins configs at this version                                 |
-| `uninstall`          | Removes the addons, plugin entries, autoload, skill and configs                           |
+| `uninstall`          | Removes the addons, plugin entries, autoload, skill, configs and merge driver             |
 | `doctor`             | Checks the install and names each problem. Exits 1 if there is one                        |
 | `classes`            | Rebuilds the class cache from disk                                                        |
 | `runtime on` / `off` | Registers the runtime autoload, or takes it out again                                     |
@@ -330,6 +331,25 @@ passes its own pid, so its editor ends with it.
 Each of these except `harnesses` takes the project directory as its argument. It defaults to the one
 you are in. The directory must hold a `project.godot`. An unknown flag stops the command before it
 does anything. `gdharness help` lists each command's flags.
+
+### Merging scenes in git
+
+```bash
+npx -y gdharness@{{version}} setup --merge
+```
+
+This gives git a merge driver for `.tscn`, `.tres` and `project.godot`. It merges nodes,
+properties, connections and resources instead of lines. Two branches that each add a node to one
+scene merge by themselves. Resource ids that clash are renumbered.
+
+One property changed two ways is an ordinary git conflict on that property, between `<<<<<<< ours`
+and `>>>>>>> theirs`. So is a node that one branch removed and the other still needs. A file the
+driver cannot read with certainty gets git's own text merge.
+
+`setup --merge` adds three lines to `.gitattributes`, for you to commit, and one driver to the
+repository's git config. The driver runs the gdharness that set it up and downloads nothing. A clone
+without it merges as git always has. `upgrade` points the driver at the new version, and
+`uninstall` takes both out.
 
 ### Addon versions
 

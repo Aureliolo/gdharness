@@ -2,6 +2,7 @@ import { rmSync } from 'node:fs';
 import { disconnect, dropFormerEntry, formerEntry, registered } from '../harness-connect.js';
 import { HARNESSES, type Harness } from '../harnesses.js';
 import type { HeadlessEngine } from '../headless.js';
+import { removeMergeDriver } from '../merge-driver.js';
 import { editorsOfProjectIn, processTree } from '../process-children.js';
 import {
   ADDONS,
@@ -131,10 +132,19 @@ export async function uninstall(): Promise<void> {
     await rebuildClassList(godot, projectPath);
   }
 
+  const mergeRemoved = removeMergeDriver(projectPath);
+  if (mergeRemoved) {
+    console.log('merge driver: taken out of .gitattributes and git config');
+  }
+
   const stateRemoved = await removeProjectState(projectPath);
 
   const anything =
-    stateRemoved || addons.length > 0 || before.runtimeAutoloadPath !== null || enabled.length > 0;
+    mergeRemoved ||
+    stateRemoved ||
+    addons.length > 0 ||
+    before.runtimeAutoloadPath !== null ||
+    enabled.length > 0;
   console.log(
     anything
       ? '\nReconnect your harness so it stops spawning a server that is no longer installed.'

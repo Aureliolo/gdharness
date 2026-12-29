@@ -14,7 +14,7 @@ Usage:
                                      scene, script-and-resource, editor, runtime and debug, with
                                      commas between, or says lean: the list is then tool_help and
                                      tool_call, which find and run all the others.
-  gdharness setup [project] [--no-runtime] [--no-connect] [--no-skill] [--yes] [--<harness>]
+  gdharness setup [project] [--no-runtime] [--no-connect] [--no-skill] [--merge] [--yes] [--<harness>]
                                      Install the addons into the project, enable the editor
                                      ones, register the runtime autoload unless --no-runtime,
                                      and rebuild the class list. Then register the server with your
@@ -25,13 +25,15 @@ Usage:
                                      questions and does the same. Nothing outside the project is
                                      written without a flag or a typed yes. It also writes the
                                      gdharness skill into .agents/skills, unless --no-skill.
+                                     --merge also sets a git merge driver that merges scenes,
+                                     resources and project.godot by node and property, not by line.
   gdharness upgrade [project]        Reinstall the addons at this version and re-pin every config
                                      that already names gdharness. Asks nothing, and touches no
                                      other config. Then reconnect the MCP server, and restart an
                                      open editor when the upgrade output asks for it.
   gdharness uninstall [project] [--<harness>]
                                      Remove the addons, the editor plugins, the runtime
-                                     autoload, the skill and gdharness's entry in every config
+                                     autoload, the skill, the merge driver and gdharness's entry in every config
                                      it can parse. Other servers in those files are
                                      untouched. A machine-wide config may serve another project,
                                      so it is named rather than edited unless you ask by flag.

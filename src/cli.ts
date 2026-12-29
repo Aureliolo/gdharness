@@ -16,6 +16,7 @@ import { EngineUsageError, Refusal } from './errors.js';
 import { runOperation } from './headless.js';
 import { defectReport } from './issues.js';
 import { lspOptionsOf, runLspBridge } from './lsp-bridge.js';
+import { runMergeDriver } from './merge-driver.js';
 import { nearest } from './nearest.js';
 import { ownLine } from './server-version.js';
 import { shippedListedRunner } from './setup.js';
@@ -116,6 +117,10 @@ export async function classes(): Promise<void> {
 }
 
 async function ranOwnOptionsCommand(): Promise<boolean> {
+  if (command === 'merge-driver') {
+    process.exitCode = runMergeDriver(args.slice(1));
+    return true;
+  }
   if (command !== undefined && asksForHelp()) {
     printHelp();
     return true;

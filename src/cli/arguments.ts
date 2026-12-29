@@ -19,7 +19,15 @@ export function projectArgument(at: number): string {
   return projectPath;
 }
 
-const SETUP_FLAGS = new Set(['--runtime', '--no-runtime', '--no-connect', '--no-skill', '--json', '--yes']);
+const SETUP_FLAGS = new Set([
+  '--runtime',
+  '--no-runtime',
+  '--no-connect',
+  '--no-skill',
+  '--json',
+  '--yes',
+  '--merge',
+]);
 
 function unknownOption(flag: string): UsageError {
   const known = [...SETUP_FLAGS, ...HARNESSES.map((harness) => `--${harness.id}`)];

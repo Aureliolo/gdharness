@@ -2,6 +2,7 @@ import { registered } from '../harness-connect.js';
 import { unconnectedNote } from '../harness-notes.js';
 import { HARNESSES } from '../harnesses.js';
 import type { HeadlessEngine } from '../headless.js';
+import { installMergeDriver, requireRepository } from '../merge-driver.js';
 import { EDITOR_PLUGINS, enablePlugins, installAddons, loaderState, RUNTIME_AUTOLOAD } from '../setup.js';
 import { getLocalVersion } from '../version.js';
 import { args, projectArgument } from './arguments.js';
@@ -57,7 +58,15 @@ function nextSteps(
 export async function setup(): Promise<void> {
   const projectPath = projectArgument(1);
   const withRuntime = !args.includes('--no-runtime');
+  const merge = args.includes('--merge');
+  if (merge) {
+    requireRepository(projectPath);
+  }
   const godot = await installIntoProject(projectPath, withRuntime);
+  if (merge) {
+    installMergeDriver(projectPath);
+    console.log('merge driver: set in git config and .gitattributes. Commit .gitattributes.');
+  }
 
   const wasConnected = HARNESSES.some(
     (harness) =>
