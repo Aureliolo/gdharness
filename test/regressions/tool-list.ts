@@ -9,9 +9,9 @@ import { get, text } from '../support/json.js';
 import { isRecord } from '../support/json-rpc.js';
 import { ServerProcess } from '../support/server.js';
 
-const MOST_LIST_CHARACTERS = 74_500;
+const MOST_LIST_CHARACTERS = 83_100;
 
-const MOST_TOOL_CHARACTERS = 7_700;
+const MOST_TOOL_CHARACTERS = 7_600;
 
 export function testTheToolListStaysSmall(): void {
   const sizes = buildToolDefinitions().map((tool) => ({

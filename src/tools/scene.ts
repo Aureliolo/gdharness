@@ -512,7 +512,7 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
       newName: {
         type: 'string',
         ops: ['rename'],
-        description: 'Autoplay and states playing it follow.',
+        description: 'The new name.',
       },
       length: {
         type: 'number',
@@ -559,7 +559,7 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
       stateName: {
         type: 'string',
         ops: ['add_state', 'remove_state'],
-        description: 'State name. remove_state takes its transitions too.',
+        description: 'State name.',
       },
       stateMachinePath: {
         type: 'string',

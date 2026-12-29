@@ -96,7 +96,7 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
     name: 'project_settings',
     title: 'Project settings',
     description:
-      'Reads and changes project.godot and the audio bus layout, through the editor when one is open. Use it, not hand edits. With scope: editor, get and set the Editor Settings of this user.',
+      'Reads and changes project.godot and the audio bus layout, through the editor when one is open. Use it, not hand edits.',
     answer: [
       "get answers exists, true for any setting the engine knows. at_default is true when the value is the engine's own default and so has no line in project.godot. default_value is that default, given when the value is not at it. overrides is the value each feature's override holds. Each setting under prefix carries at_default too, and default_value when it is not at it.",
       "get of a setting with no engine default, such as an input action the project added, has no at_default. An override answers override_of, its base setting. One project.godot does not set answers exists false with holds, the base setting's value. A setting an override file sets is answered with the project's value and overridden_in, the file and the value a run reads.",

@@ -131,6 +131,7 @@ export function testTheEditorIsOfferedWhereItCanAnswer(): void {
     // These read the open scene through their editor call.
     'scene_node get',
     'scene_node measure',
+    'scene_node run',
   ]);
   assert.ok(answerable.size > 0, 'no op has an editor side, so this compared two empty sets');
   assert.deepEqual([...offered].toSorted(), [...answerable].toSorted());
