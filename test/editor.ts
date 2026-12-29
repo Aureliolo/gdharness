@@ -46,6 +46,7 @@ import {
   testSignalsAreTheFilesOwn,
   testValuesSurviveBeingRead,
 } from './editor/node-values-and-signals.js';
+import { testEditorSettingsMessagesAndThePanel } from './editor/panel.js';
 import {
   testAnEditDoesNotReachTheRunningGame,
   testAPlayedGameIsProfiled,
@@ -228,6 +229,7 @@ async function main(): Promise<void> {
     ['testAutoReloadKeepsUnsavedEdits', testAutoReloadKeepsUnsavedEdits],
     ['testAutoReloadLeavesAGoneScene', testAutoReloadLeavesAGoneScene],
     ['testTheOpenEditorIsReadAndDriven', testTheOpenEditorIsReadAndDriven],
+    ['testEditorSettingsMessagesAndThePanel', testEditorSettingsMessagesAndThePanel],
     ['testAShownSceneIsSavedAsTheEditorHoldsIt', testAShownSceneIsSavedAsTheEditorHoldsIt],
     ['testACaptureOfASceneThatDoesNotLoadIsRefusedFirst', testACaptureOfASceneThatDoesNotLoadIsRefusedFirst],
     ['testASaveFromTheEditorIsAskedByName', testASaveFromTheEditorIsAskedByName],

@@ -5,6 +5,7 @@ const GdhBridgeClient = preload("bridge_client.gd")
 const GdhToolExecutor = preload("tool_executor.gd")
 const GdhReleaseExport = preload("release_export.gd")
 const GdhEditorFiles = preload("editor_files.gd")
+const GdhStatusDock = preload("status_dock.gd")
 const GdhRead = preload("reading.gd")
 const ANSWERED_WHILE_SCANNING: Array[String] = [
 	"scan_status",
@@ -33,6 +34,7 @@ const IDLE_LOOK_S: float = 30.0
 var _client: GdhBridgeClient
 var _tool_executor: GdhToolExecutor
 var _status_label: Label
+var _dock: GdhStatusDock
 var _release_export: GdhReleaseExport
 var _quit_look: Timer
 var _loaded_at: int = 0
@@ -54,10 +56,14 @@ func _enter_tree() -> void:
 	_tool_executor.set_editor_plugin(self)
 
 	_listen(_client.connected, _on_connected)
+	_listen(_client.server_named, _on_server_named)
 	_listen(_client.disconnected, _on_disconnected)
 	_listen(_client.tool_requested, _on_tool_requested)
 
 	_setup_status_indicator()
+	_dock = GdhStatusDock.new()
+	_dock.show_server(false, _client.version_at_load, "")
+	add_dock(_dock)
 	_client.connect_to_server()
 	_look_for_a_quit_request()
 	_look_for_idleness()
@@ -87,6 +93,11 @@ func _exit_tree() -> void:
 		remove_control_from_container(CONTAINER_TOOLBAR, _status_label)
 		_status_label.queue_free()
 		_status_label = null
+
+	if _dock:
+		remove_dock(_dock)
+		_dock.queue_free()
+		_dock = null
 
 
 # OS.is_process_running answers false for any pid Godot did not start, so a holder outside the
@@ -212,12 +223,26 @@ func _on_connected() -> void:
 	if _status_label:
 		_status_label.text = "gdharness: connected"
 		_status_label.add_theme_color_override("font_color", Color.GREEN)
+	if _dock:
+		_dock.show_server(true, _client.version_at_load, "")
+
+
+func _on_server_named(version: String) -> void:
+	if _dock:
+		_dock.show_server(true, _client.version_at_load, version)
 
 
 func _on_disconnected() -> void:
 	if _status_label:
 		_status_label.text = "gdharness: disconnected"
 		_status_label.add_theme_color_override("font_color", Color.RED)
+	if _dock:
+		_dock.show_server(false, _client.version_at_load, "")
+
+
+func _record(tool_name: String, error: String) -> void:
+	if _dock:
+		_dock.record(tool_name, error)
 
 
 # A save during a scan crashed class registration, since a task runs editor frames from inside
@@ -251,16 +276,19 @@ func _on_tool_requested(request_id: String, tool_name: String, args: Dictionary)
 		return
 
 	if _closing:
+		_record(tool_name, "not run: the editor is quitting")
 		_client.send_closing(request_id, tool_name)
 		return
 
 	if turned_away(tool_name):
 		var busy: Array[String] = busy_with()
+		_record(tool_name, "not run: the editor is %s" % busy[0])
 		_client.send_busy(request_id, tool_name, busy[0], busy[1])
 		return
 
 	var result: Dictionary = await _tool_executor.execute_tool(tool_name, args)
 	var success: bool = result.get("ok", false)
+	_record(tool_name, "" if success else str(result.get("error", "Unknown error")))
 
 	if success:
 		var payload: Dictionary = result.duplicate(true)

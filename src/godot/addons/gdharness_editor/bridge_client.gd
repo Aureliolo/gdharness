@@ -3,6 +3,7 @@ extends Node
 
 signal connected
 signal disconnected
+signal server_named(version: String)
 signal tool_requested(request_id: String, tool_name: String, args: Dictionary)
 
 const GdhRead = preload("reading.gd")
@@ -498,6 +499,9 @@ func _handle_message(json_string: String) -> void:
 	match message.get("type", ""):
 		"ping":
 			_send_message({ "type": "pong" })
+
+		"server_ready":
+			server_named.emit(str(message.get("version", "")))
 
 		"activity":
 			last_heard = Time.get_unix_time_from_system()

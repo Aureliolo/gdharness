@@ -181,6 +181,25 @@ func open_script(args: Dictionary) -> Dictionary:
 	return read_open_script({})
 
 
+func show_message(args: Dictionary) -> Dictionary:
+	var severities: Dictionary = {
+		"info": EditorToaster.SEVERITY_INFO,
+		"warning": EditorToaster.SEVERITY_WARNING,
+		"error": EditorToaster.SEVERITY_ERROR,
+	}
+	var severity: String = str(args.get("severity", "info"))
+	var message: String = str(args.get("message", ""))
+	var level: EditorToaster.Severity = severities.get(severity, EditorToaster.SEVERITY_INFO)
+	EditorInterface.get_editor_toaster().push_toast(message, level)
+	return { "ok": true, "shown": message, "severity": severity }
+
+
+func show_main_screen(args: Dictionary) -> Dictionary:
+	var screen: String = str(args.get("screen", ""))
+	EditorInterface.set_main_screen_editor(screen)
+	return { "ok": true, "screen": screen }
+
+
 static func _current_code() -> CodeEdit:
 	var shown: ScriptEditorBase = EditorInterface.get_script_editor().get_current_editor()
 	return null if shown == null else shown.get_base_editor() as CodeEdit

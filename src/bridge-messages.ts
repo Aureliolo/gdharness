@@ -132,7 +132,12 @@ export function greetingFaults(message: object): string[] {
 }
 
 export type IncomingMessage = ToolResultMessage | PongMessage | GodotReadyMessage;
-export type OutgoingMessage = ToolInvokeMessage | PingMessage | ActivityMessage;
+interface ServerReadyMessage {
+  type: 'server_ready';
+  version: string;
+}
+
+export type OutgoingMessage = ToolInvokeMessage | PingMessage | ActivityMessage | ServerReadyMessage;
 
 export function isIncomingMessage(message: unknown): message is IncomingMessage {
   if (!isRecord(message)) {

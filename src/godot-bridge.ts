@@ -498,6 +498,7 @@ export class GodotBridge extends EventEmitter {
     info.hidden = message.hidden;
     this.log('info', `Godot ready: ${message.project_path}`);
     info.greeted = true;
+    this.sendMessage({ type: 'server_ready', version: SERVER_VERSION });
     if (!message.opened_by_a_server && this.oneShotReader !== null) {
       this.identify(message.editor_pid, info, this.oneShotReader);
       return;

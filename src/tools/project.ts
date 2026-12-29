@@ -91,11 +91,12 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
     name: 'project_settings',
     title: 'Project settings',
     description:
-      'Reads and changes project.godot and the audio bus layout, through the editor when one is open. Use it, not hand edits.',
+      'Reads and changes project.godot and the audio bus layout, through the editor when one is open. Use it, not hand edits. With scope: editor, get and set the Editor Settings of this user.',
     answer: [
       "get answers exists, true for any setting the engine knows. at_default is true when the value is the engine's own default and so has no line in project.godot. default_value is that default, given when the value is not at it. overrides is the value each feature's override holds. Each setting under prefix carries at_default too, and default_value when it is not at it.",
       "get of a setting with no engine default, such as an input action the project added, has no at_default. An override answers override_of, its base setting. One project.godot does not set answers exists false with holds, the base setting's value. A setting an override file sets is answered with the project's value and overridden_in, the file and the value a run reads.",
       "set answers old_value and new_value. was_new is true when project.godot did not set the setting before. was_default is true when what it held was the engine's own default, which old_value then is. It adds overrides with overridesNote when a feature's override still replaces the setting, and overriddenNote when an override file does. A set that writes nothing answers unchanged true and saved false.",
+      'With scope: editor, get and set work on Editor Settings through the connected editor, which every project of this user shares. set answers old_value, new_value and a note saying so, and writes only a setting the editor already has. Give old_value to set again to put it back.',
       "unset answers removed, old_value and default_value, the value that holds now. default_value is null for a setting the engine does not declare. unset of an override, such as name.feature, also answers override_of and holds, the base setting's value that builds with the feature now read. On a setting the file does not set, unset answers removed false. Its note names the nearest settings when the engine does not declare it either.",
       'add_input_action on an existing action replaces its events, and its deadzone when one is given, and answers was_new false with old_events and old_deadzone. add_autoload on a name already registered replaces its entry and answers action updated with old_path.',
       'rename_audio_bus answers resent, the buses sending to the old name. rewritten lists the scene and resource lines giving a node the old bus. namedInScripts lists the scripts naming it in a string, which are left as they are. add_audio_bus lists every bus after the new one moves.',
@@ -107,6 +108,12 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
         type: 'string',
         ops: ['get', 'set', 'unset'],
         description: 'Such as "display/window/size/viewport_width".',
+      },
+      scope: {
+        type: 'string',
+        enum: ['project', 'editor'],
+        ops: ['get', 'set'],
+        description: "Default project. editor: this user's Editor Settings, shared by all their projects.",
       },
       from: {
         type: 'string',

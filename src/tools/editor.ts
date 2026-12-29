@@ -15,7 +15,7 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
     name: 'editor_launch',
     title: 'The editor: open, restart, close, and what it has open',
     description:
-      "Opens, restarts or closes a project's editor, and works with its selection, scene tabs and script editor without raising its window. Most tools need none. open and close save project.godot, dropping keys set to their default. close and restart save the open scenes. Restarting an editor this server opened quits and relaunches it, so ending this server between them, as a reconnect does, leaves no editor. close also ends an unconnected editor this server opened. Games a visible editor plays open a window.",
+      "Opens, restarts or closes a project's editor, and works with its selection, scene tabs, script editor and main screen without raising its window. Most tools need none. open and close save project.godot, dropping keys set to their default. close and restart save the open scenes. Restarting an editor this server opened quits and relaunches it, so ending this server between them, as a reconnect does, leaves no editor. close also ends an unconnected editor this server opened. Games a visible editor plays open a window.",
     answer: [
       'close answers settingsDropped, what its save took out of project.godot. It is left out when the save took nothing. settingsNote says when the file could not be read to tell. An editor stopped before it connected is answered with beforeConnecting.',
       'close and restart name under savedScenes the open scenes that had unsaved changes and were saved on the way out. The list is empty when none had. A scene that would not save refuses the close or restart and leaves the editor running. Both answer tookMs, how long the editor took to go or to come back.',
@@ -24,13 +24,24 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
       "rebind ends the debug adapter's sessions and answers rebound, with lspListening and dapListening. Its serversSaid holds the lines that rebind made the panel print.",
       "A restart that a server's end interrupted shows as restartInterrupted in editor_status. The open that finishes it says so under finishesRestart. An editor a server opened is started again by the server as it was started, once the old one has gone. It waits 90 seconds for that, or GDHARNESS_EDITOR_RESTART_TIMEOUT_MS. One opened by hand restarts itself and comes back with a window, so one with no window is refused unless hidden: false accepts one.",
       'open starts an ordinary visible editor on the desktop in use, shown on Windows without being activated. hidden: true opens it out of sight and headless, with its servers as usual. On Windows it sits on a desktop of its own, where the games it plays open too.',
-      "selection answers the current scene's scenePath, the selected nodes with nodePath from its root and type, and the files selected in the FileSystem dock. select replaces the node selection, and an empty list clears it. scenes lists the tabs with current and unsaved, a scene never saved having an empty scenePath. close_scene closes the current tab unless scenePath names another, and leaves the current one in front. script answers scriptPath, line, column (from 1), lineText, selectedText, unsaved and openScripts, with an empty scriptPath when the script editor shows none. open_script answers the same.",
+      "selection answers the current scene's scenePath, the selected nodes with nodePath from its root and type, and the files selected in the FileSystem dock. select replaces the node selection, and an empty list clears it. scenes lists the tabs with current and unsaved, a scene never saved having an empty scenePath. close_scene closes the current tab unless scenePath names another, and leaves the current one in front. script answers scriptPath, line, column (from 1), lineText, selectedText, unsaved and openScripts, with an empty scriptPath when the script editor shows none. open_script answers the same. message shows a toast in the editor's corner and takes no focus. main_screen switches between the views named along the top of the editor.",
       "A game a visible editor plays opens as a window on the desktop in use. open refuses while an editor of the project is already running and has not reached this server, and names its pid. It refuses when the editor it would start could never reach this server. That is a folder that is neither the project this server serves nor a git worktree of it, or one without the gdharness editor addon installed and enabled. It is also a project whose editor a restart is already bringing back, or one whose editor addon on disk is another release's.",
     ].join('\n\n'),
     parameters: {
       projectPath: {
         ...PROJECT_PATH,
-        ops: ['open', 'selection', 'select', 'scenes', 'open_scene', 'close_scene', 'script', 'open_script'],
+        ops: [
+          'open',
+          'selection',
+          'select',
+          'scenes',
+          'open_scene',
+          'close_scene',
+          'script',
+          'open_script',
+          'message',
+          'main_screen',
+        ],
       },
       scenePath: { ...SCENE_PATH, ops: ['select', 'open_scene', 'close_scene'] },
       nodePaths: {
@@ -47,6 +58,19 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
       scriptPath: { ...SCRIPT_PATH, ops: ['open_script'] },
       line: { type: 'integer', minimum: 1, ops: ['open_script'], description: 'Counted from 1.' },
       column: { type: 'integer', minimum: 1, ops: ['open_script'], description: 'With line. Default 1.' },
+      message: { type: 'string', ops: ['message'], description: 'The text to show.' },
+      severity: {
+        type: 'string',
+        enum: ['info', 'warning', 'error'],
+        ops: ['message'],
+        description: 'Default info.',
+      },
+      screen: {
+        type: 'string',
+        enum: ['2D', '3D', 'Script', 'Game', 'AssetLib'],
+        ops: ['main_screen'],
+        description: 'The view to switch to.',
+      },
       hidden: {
         type: 'boolean',
         ops: ['open', 'restart'],
@@ -120,6 +144,16 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
         effect: 'additive',
         summary: 'show a script, at a line',
         requires: ['projectPath', 'scriptPath'],
+      },
+      message: {
+        effect: 'additive',
+        summary: 'show a short message in the editor',
+        requires: ['projectPath', 'message'],
+      },
+      main_screen: {
+        effect: 'additive',
+        summary: 'switch the main screen',
+        requires: ['projectPath', 'screen'],
       },
     },
     defaultOperation: 'open',

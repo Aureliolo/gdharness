@@ -97,6 +97,8 @@ const EDITOR_WORKSPACE_CALLS = dictionary<string>({
   close_scene: 'close_scene',
   script: 'read_open_script',
   open_script: 'open_script',
+  message: 'show_message',
+  main_screen: 'show_main_screen',
 });
 
 export async function dispatch(
@@ -120,10 +122,8 @@ async function dispatchPasses(
   if (ENGINE_PASSES[tool]?.includes(op) === true) {
     return op === 'reimport' ? await handleReimport(server, args) : await handleRefreshUids(server, args);
   }
-  const settingsWrite =
-    tool === 'project_settings' && op !== 'get' ? HEADLESS_OPERATIONS[tool]?.[op] : undefined;
-  if (settingsWrite !== undefined) {
-    return await handleProjectSettingsWrite(server, op, settingsWrite, args);
+  if (tool === 'project_settings') {
+    return await dispatchProjectSettings(server, op, args);
   }
   if (tool === 'project_import' && op === 'set_options') {
     return await handleSetImportOptions(server, args);
@@ -138,6 +138,21 @@ async function dispatchPasses(
     return await handleRemoveExportPreset(server, args);
   }
   return await dispatchHeadless(server, tool, op, args);
+}
+
+async function dispatchProjectSettings(
+  server: GodotServer,
+  op: string,
+  args: OperationParams,
+): Promise<ToolResponse> {
+  const tool = 'project_settings';
+  if (args['scope'] === 'editor') {
+    return await editorCallers(server, tool, op, args).bridge(`${op}_editor_setting`);
+  }
+  const write = op === 'get' ? undefined : HEADLESS_OPERATIONS[tool]?.[op];
+  return write === undefined
+    ? await dispatchHeadless(server, tool, op, args)
+    : await handleProjectSettingsWrite(server, op, write, args);
 }
 
 async function dispatchHeadless(
