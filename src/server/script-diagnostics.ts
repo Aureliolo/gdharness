@@ -4,7 +4,7 @@ import { callProgress, callSignal } from '../call-signal.js';
 import { resolveWithinProject } from '../paths.js';
 import type { GodotServer } from '../server.js';
 import { asParams, type OperationParams, readArray, readString } from '../tool-args.js';
-import { type CsharpCheck, csharpDiagnostics, isCsharp } from './csharp-scripts.js';
+import { type CsharpCheck, csharpDiagnostics, elsewhereNote, isCsharp } from './csharp-scripts.js';
 import { editorHasOpen } from './editor-connection.js';
 import { engineChecked, engineDiagnostics, type Unanswered } from './engine-diagnostics.js';
 import {
@@ -192,6 +192,9 @@ async function diagnoseWithCsharp(
       ...built.answers[0],
       clean: built.answers[0]?.['errors'] === 0 && built.errorsElsewhere.length === 0,
       ...nonEmpty({ errorsElsewhere: built.errorsElsewhere }),
+      ...(built.answers[0]?.['errors'] === 0 && built.errorsElsewhere.length > 0
+        ? { note: elsewhereNote(built.errorsElsewhere) }
+        : {}),
       checkedBy: 'dotnet build',
     });
   }

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { diagnosticsIn } from '../../src/csharp-build.js';
 import { foldedRepeats, GameLog } from '../../src/game-log.js';
 import { spawnSyncHidden } from '../../src/spawn.js';
 import { get } from '../support/json.js';
@@ -86,7 +87,7 @@ export async function testACsharpScriptIsReadAndChanged(): Promise<void> {
 
 export async function testACsharpErrorIsReportedByFileAndLine(): Promise<void> {
   await inProject(
-    { 'Broken.cs': 'class Broken\n{\n    int Count() => missing;\n}\n' },
+    { 'Broken.cs': 'class Broken\n{\n    int Count() => missing;\n}\n', 'Fine.cs': 'class Fine\n{\n}\n' },
     async (call, project) => {
       const unbuildable = textOf(await call('script_diagnostics', { scriptPath: 'Broken.cs' }));
       assert.match(unbuildable ?? '', /no \.csproj.*godotengine\.org\/download/s);
@@ -103,11 +104,36 @@ export async function testACsharpErrorIsReportedByFileAndLine(): Promise<void> {
           '</PropertyGroup></Project>\n',
       );
       const built = parseTextContent(await call('script_diagnostics', { scriptPath: 'Broken.cs' }));
-      assert.equal(get(built, 'clean'), false);
-      assert.equal(get(built, 'diagnostics', 0, 'code'), 'CS0103');
-      assert.equal(get(built, 'diagnostics', 0, 'line'), 3);
+      const answered = JSON.stringify(built);
+      assert.equal(get(built, 'clean'), false, answered);
+      assert.equal(get(built, 'diagnostics', 0, 'code'), 'CS0103', answered);
+      assert.equal(get(built, 'diagnostics', 0, 'line'), 3, answered);
+
+      const other = parseTextContent(await call('script_diagnostics', { scriptPath: 'Fine.cs' }));
+      assert.equal(get(other, 'clean'), false, JSON.stringify(other));
+      assert.match(String(get(other, 'note')), /errors in res:\/\/Broken\.cs/, JSON.stringify(other));
     },
   );
+}
+
+export async function testABuildPathSpelledAnotherWayIsTheProjectsScript(): Promise<void> {
+  await inProject({ 'Broken.cs': '' }, (_call, project) => {
+    const linked = `${project}-linked`;
+    symlinkSync(project, linked, 'junction');
+    try {
+      for (const [asked, printed] of [
+        [linked, project],
+        [project, linked],
+      ] as const) {
+        const line = `${join(printed, 'Broken.cs')}(3,20): error CS0103: no such name [${join(printed, 'game.csproj')}]`;
+        const [found] = diagnosticsIn(asked, line);
+        assert.equal(found?.file, 'res://Broken.cs', line);
+      }
+    } finally {
+      rmSync(linked, { recursive: true, force: true });
+    }
+    return Promise.resolve();
+  });
 }
 
 export async function testACsharpExceptionNamesTheProjectScript(): Promise<void> {

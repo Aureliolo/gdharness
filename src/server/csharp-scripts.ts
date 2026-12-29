@@ -7,6 +7,7 @@ import { type CsType, scriptClassOf } from '../csharp.js';
 import { type BuildDiagnostic, buildCsharp } from '../csharp-build.js';
 import { modifiedCsScript, newCsScript } from '../csharp-edit.js';
 import { resolveWithinProject } from '../paths.js';
+import { resourcePathOf } from '../resource-paths.js';
 import type { GodotServer } from '../server.js';
 import {
   type OperationParams,
@@ -190,6 +191,11 @@ function answerFor(scriptPath: string, resPath: string, built: readonly BuildDia
   return { scriptPath, clean: errors === 0, errors, warnings: diagnostics.length - errors, diagnostics };
 }
 
+export function elsewhereNote(errorsElsewhere: readonly BuildDiagnostic[]): string {
+  const files = [...new Set(errorsElsewhere.map((one) => one.file ?? 'the project itself'))];
+  return `The build fails on errors in ${files.join(', ')}, listed under errorsElsewhere, so nothing was compiled.`;
+}
+
 export async function csharpDiagnostics(
   server: GodotServer,
   projectPath: string,
@@ -202,7 +208,9 @@ export async function csharpDiagnostics(
   const asked = new Set<string>();
   const answers = scripts.map((scriptPath) => {
     const location = resolveWithinProject(projectPath, scriptPath);
-    const resPath = location.ok ? `res://${location.relativePath}` : scriptPath;
+    const resPath = location.ok
+      ? (resourcePathOf(projectPath, location.absolutePath) ?? `res://${location.relativePath}`)
+      : scriptPath;
     asked.add(resPath.toLowerCase());
     return answerFor(scriptPath, resPath, built.diagnostics);
   });

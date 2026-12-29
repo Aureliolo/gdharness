@@ -1,5 +1,6 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+import { resourcePathOf } from './resource-paths.js';
 import { spawnHidden } from './spawn.js';
 
 export interface BuildDiagnostic {
@@ -28,16 +29,23 @@ function dotnetProgram(): string {
   return own !== '' && existsSync(own) ? own : 'dotnet';
 }
 
-function diagnosticsIn(projectPath: string, printed: string): BuildDiagnostic[] {
+// dotnet may print the project folder in another spelling: a short name, or past a junction.
+function printedFile(projectPath: string, source: string): string {
+  const absolute = resolve(projectPath, source);
+  return (
+    resourcePathOf(projectPath, absolute) ?? `res://${relative(projectPath, absolute).replaceAll('\\', '/')}`
+  );
+}
+
+export function diagnosticsIn(projectPath: string, printed: string): BuildDiagnostic[] {
   const found = new Map<string, BuildDiagnostic>();
   for (const line of printed.split(/\r?\n/)) {
     const [, source = '', row, column, severity, code = '', message = ''] = REPORTED.exec(line) ?? [];
     if (severity !== 'error' && severity !== 'warning') {
       continue;
     }
-    const inside = relative(projectPath, resolve(projectPath, source)).replaceAll('\\', '/');
     const at = row === undefined ? {} : { line: Number(row), column: Number(column) };
-    const file = /\.cs$/i.test(source) ? `res://${inside}` : null;
+    const file = /\.cs$/i.test(source) ? printedFile(projectPath, source) : null;
     found.set(`${source}${row}${column}${code}${message}`, { file, severity, code, message, ...at });
   }
   return [...found.values()];
