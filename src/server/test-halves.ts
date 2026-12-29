@@ -6,7 +6,7 @@ import { type CutTestRun, keepCutTestRunAsync, takeCutTestRun } from '../cut-tes
 import { envValue } from '../launch.js';
 import { ProjectScripts } from '../project-scripts.js';
 import { isRecord } from '../records.js';
-import { gdUnit4Unusable } from '../setup.js';
+import { testRunnerOf, testRunnerUnusable } from '../setup.js';
 import { splitByWindow } from '../suite-engine-plans.js';
 import { uncollectedSaid } from '../suite-judge.js';
 import { scriptsWithoutCases, selectTests } from '../test-selection.js';
@@ -56,17 +56,18 @@ export function enginesOfTestRun(
 ): TestEnginePlan | null {
   const present = paths.filter((path) => existsSync(join(root, path.slice('res://'.length))));
   const missing = paths.filter((path) => !present.includes(path));
-  const scripts = new ProjectScripts(root);
+  const runner = testRunnerOf(root, args['runner']);
+  const scripts = new ProjectScripts(root, runner);
   const asked = scripts.searchedAsTold(present);
   const uncollected = scripts.uncollectedUnder(present);
   const refused =
     (present.some((path) => !path.endsWith('.gd')) && envValue('GDHARNESS_SUITE_FILES_ONLY') !== undefined) ||
     asked.length === 0 ||
-    gdUnit4Unusable(root) !== null ||
-    scriptsWithoutCases(root, asked).length > 0 ||
+    testRunnerUnusable(root, runner) !== null ||
+    scriptsWithoutCases(root, asked, runner).length > 0 ||
     uncollected.some((one) => present.includes(one.path)) ||
     present.some((path) => !path.endsWith('.gd') && scripts.suitesUnder([path]).length === 0);
-  const selection = refused ? null : selectTests(root, asked, args['tests']);
+  const selection = refused ? null : selectTests(root, asked, args['tests'], runner);
   if (!selection?.ok) {
     return null;
   }

@@ -3,7 +3,7 @@ import { basename, join } from 'node:path';
 import { nearest } from './nearest.js';
 import { resolveWithinProject } from './paths.js';
 import { projectFiles } from './project-scan.js';
-import { ProjectScripts } from './project-scripts.js';
+import { ProjectScripts, type TestRunner } from './project-scripts.js';
 
 const CASE_AFTER_SCRIPT = /^(.*\.gd):(\w+)$/;
 
@@ -68,15 +68,19 @@ interface TestSelection {
 }
 
 function casesIn(scripts: ProjectScripts, suite: string): readonly string[] {
-  return (
-    scripts.suite(suite)?.cases ??
-    scripts.script(suite)?.funcs.filter((name) => name.startsWith('test_')) ??
-    []
-  );
+  const declared = scripts.suite(suite)?.cases;
+  if (declared !== undefined || scripts.runner === 'gut') {
+    return declared ?? [];
+  }
+  return scripts.script(suite)?.funcs.filter((name) => name.startsWith('test_')) ?? [];
 }
 
-export function scriptsWithoutCases(projectPath: string, asked: readonly string[]): string[] {
-  const scripts = new ProjectScripts(projectPath);
+export function scriptsWithoutCases(
+  projectPath: string,
+  asked: readonly string[],
+  runner: TestRunner = 'gdunit4',
+): string[] {
+  const scripts = new ProjectScripts(projectPath, runner);
   return asked.filter(
     (path) =>
       path.endsWith('.gd') &&
@@ -85,8 +89,12 @@ export function scriptsWithoutCases(projectPath: string, asked: readonly string[
   );
 }
 
-export function suiteFilesUnder(projectPath: string, folders: readonly string[]): string[] {
-  const scripts = new ProjectScripts(projectPath);
+export function suiteFilesUnder(
+  projectPath: string,
+  folders: readonly string[],
+  runner: TestRunner = 'gdunit4',
+): string[] {
+  const scripts = new ProjectScripts(projectPath, runner);
   return suitesUnder(projectPath, scripts, folders)
     .filter((path) => casesIn(scripts, path).length > 0)
     .toSorted();
@@ -101,6 +109,9 @@ function suitesUnder(projectPath: string, scripts: ProjectScripts, asked: readon
           return existsSync(join(projectPath, path.slice('res://'.length))) ? [scripts.spelled(path)] : [];
         }
         const folder = path.replace(/\/+$/, '');
+        if (scripts.runner === 'gut') {
+          return scripts.suitesUnder([folder]).map((suite) => suite.path);
+        }
         return files.filter((file) => scripts.holds(folder, file));
       }),
     ),
@@ -171,6 +182,7 @@ export function selectTests(
   projectPath: string,
   asked: readonly string[],
   given: unknown,
+  runner: TestRunner = 'gdunit4',
 ): { ok: true; value: TestSelection | null } | { ok: false; reason: string } {
   if (given === undefined || given === null) {
     return { ok: true, value: null };
@@ -179,7 +191,7 @@ export function selectTests(
   if (entries.length === 0) {
     return { ok: false, reason: 'tests is an empty list: name a case, or leave tests out to run every one.' };
   }
-  const scripts = new ProjectScripts(projectPath);
+  const scripts = new ProjectScripts(projectPath, runner);
   const declared = suitesUnder(projectPath, scripts, asked).flatMap((suite) =>
     casesIn(scripts, suite).map((test) => ({ suite, test })),
   );

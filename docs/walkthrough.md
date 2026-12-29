@@ -188,7 +188,6 @@ And `project_test` answers:
 
 - It is not tested below Godot 4.7.
 - Its renames and symbol lookups work on GDScript only, not C#.
-- It runs gdUnit4 suites, not GUT.
 - It does not record your input and replay it later.
 - It gives no pictures of a headless game. Screenshots need a window.
 - It adds addons to your project. A release export leaves out the part that runs inside the game.

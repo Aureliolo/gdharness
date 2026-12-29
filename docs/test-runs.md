@@ -7,8 +7,9 @@ as well as on its exit code.
 
 An agent runs suites with the `project_test` tool instead. It starts the same runner and judges the
 output the same way, in one engine, or in two when the suites named mix windowed and headless ones.
-[Tools](tools.html) has its arguments. From a terminal, `gdharness test` with no arguments runs every
-suite under `tests/` and `test/`.
+It runs GUT suites too, which
+`gdharness test` does not. [Tools](tools.html) has its arguments. From a terminal, `gdharness test`
+with no arguments runs every suite under `tests/` and `test/`.
 
 It needs gdUnit4 6.0 or later under `addons/gdUnit4`. It uses the Godot that `GODOT_PATH`
 names. Without that, it looks in the usual places, then at the engine the project's own harness

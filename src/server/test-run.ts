@@ -5,7 +5,7 @@ import { envValue, resolveHeadless } from '../launch.js';
 import { scriptsWithoutUid } from '../project-scan.js';
 import { isRecord } from '../records.js';
 import type { GodotServer } from '../server.js';
-import { shippedListedRunner } from '../setup.js';
+import { shippedListedRunner, testRunnerOf } from '../setup.js';
 import { casesOutOfPath, suiteFilesUnder } from '../test-selection.js';
 import { type OperationParams, readPositiveNumber } from '../tool-args.js';
 import { checkedProject } from './project-checks.js';
@@ -128,7 +128,11 @@ async function runTests(server: GodotServer, args: OperationParams): Promise<Too
   }
   const folders = paths.value.filter((path) => !path.endsWith('.gd'));
   if (folders.length > 0 && envValue('GDHARNESS_SUITE_FILES_ONLY') !== undefined) {
-    const suites = suiteFilesUnder(project.value.path, folders);
+    const suites = suiteFilesUnder(
+      project.value.path,
+      folders,
+      testRunnerOf(project.value.path, args['runner']),
+    );
     const shown = suites.slice(0, SUITES_NAMED);
     const more = suites.length - shown.length;
     const next =

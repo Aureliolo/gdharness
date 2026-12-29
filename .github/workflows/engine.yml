@@ -58,6 +58,10 @@ jobs:
       - name: Install gdUnit4
         run: bun scripts/install-gdunit4.ts
 
+      # The other runner project_test drives. It exports GUT_PATH.
+      - name: Install GUT
+        run: bun scripts/install-gut.ts
+
       - name: Install dependencies
         run: bun scripts/install-packages.ts
 

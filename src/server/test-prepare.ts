@@ -22,6 +22,7 @@ import { rebuildClassCache } from './reload.js';
 import { scanWaitAnswer } from './scan-wait.js';
 import { TEST_TIMEOUT_MS } from './test-endings.js';
 import { testRunning } from './test-engine.js';
+import { gutArguments } from './test-gut.js';
 import { testPathsIn } from './test-paths.js';
 import { scriptsThatDoNotLoad } from './test-preflight.js';
 import type { TestEngine, TestScanned } from './test-stages.js';
@@ -62,7 +63,7 @@ export async function testRebuilt(server: GodotServer, run: TestEngine): Promise
   const importedAt = Date.now();
   const preflightPaths = testPathsIn(project.value.path, run.args['path']);
   const unloadable = preflightPaths.ok
-    ? await scriptsThatDoNotLoad(server, project.value.path, preflightPaths.value)
+    ? await scriptsThatDoNotLoad(server, project.value.path, preflightPaths.value, run.scripts.runner)
     : null;
   if (unloadable !== null) {
     return unloadable;
@@ -76,6 +77,36 @@ export async function testRebuilt(server: GodotServer, run: TestEngine): Promise
   };
 
   return await testPrepared(server, { ...run, began, classes, rebuiltAt, importedAt, scanned });
+}
+
+function runnerArguments(
+  server: GodotServer,
+  plan: TestScanned,
+  files: Readonly<Record<'userData' | 'reports' | 'suitesFile' | 'skippingFile' | 'expectedFile', string>>,
+): string[] {
+  if (plan.scripts.runner === 'gut') {
+    return gutArguments(plan, files.userData);
+  }
+  const { args, windowed, accessible } = plan;
+  return [
+    '-s',
+    server.testRuns.listedRunner,
+    ...(windowed ? [] : ['--ignoreHeadlessMode']),
+    ...(readBoolean(args, 'failFast') === true ? [] : ['-c']),
+    '-rd',
+    files.reports,
+    '-rc',
+    '1',
+    '--',
+    ...(windowed && accessible.length > 0 ? ['--ask-for-the-tree'] : []),
+    '--suites-in',
+    files.suitesFile,
+    '--skipping-in',
+    files.skippingFile,
+    '--html-report-off',
+    '--expected-out',
+    files.expectedFile,
+  ];
 }
 
 async function testPrepared(server: GodotServer, plan: TestScanned): Promise<ToolResponse> {
@@ -123,23 +154,7 @@ async function testPrepared(server: GodotServer, plan: TestScanned): Promise<Too
     ...flags.value,
     '--log-file',
     engineLog,
-    '-s',
-    server.testRuns.listedRunner,
-    ...(windowed ? [] : ['--ignoreHeadlessMode']),
-    ...(readBoolean(args, 'failFast') === true ? [] : ['-c']),
-    '-rd',
-    reports,
-    '-rc',
-    '1',
-    '--',
-    ...(windowed && accessible.length > 0 ? ['--ask-for-the-tree'] : []),
-    '--suites-in',
-    suitesFile,
-    '--skipping-in',
-    skippingFile,
-    '--html-report-off',
-    '--expected-out',
-    expectedFile,
+    ...runnerArguments(server, plan, { userData, reports, suitesFile, skippingFile, expectedFile }),
   ];
   const timeoutMs = readPositiveNumber(args, 'timeoutMs') ?? TEST_TIMEOUT_MS;
   server.logDebug(`Running tests: ${engine.value} ${cmdArgs.join(' ')}`);

@@ -21,6 +21,7 @@ import { progressRead, TestRunTally } from '../test-tally.js';
 import { readNonEmptyString } from '../tool-args.js';
 import { spawnGame } from './game-spawn.js';
 import { untilGone } from './game-stop.js';
+import { GUT_CASES_VARIABLE, gutAnswer, gutCasesFile } from './test-gut.js';
 import { testRead } from './test-read.js';
 import type { SpawnedTest, TestPrepared } from './test-stages.js';
 
@@ -116,7 +117,8 @@ export async function testRunning(server: GodotServer, prepared: TestPrepared): 
     discard(join(project.value.path, '.godot', ...ours.split('/')), userData);
     return server.createErrorResponse(`The tests did not finish: ${onABox}`);
   }
-  return await testRead(server, {
+  const read = prepared.scripts.runner === 'gut' ? gutAnswer : testRead;
+  return await read(server, {
     ...prepared,
     run,
     tally,
@@ -163,7 +165,7 @@ async function testEngineRan(
     server,
     engine.value,
     cmdArgs,
-    userDataIn(userData),
+    { ...userDataIn(userData), [GUT_CASES_VARIABLE]: gutCasesFile(userData) },
     onDesktop ? { directory: project.value.path, files: helperFiles } : undefined,
     log,
   );

@@ -18,6 +18,7 @@ import { cachedClasses, staleAgainst } from './class-cache.js';
 import { type HeadlessEngine, type HeadlessOutcome, runOperation } from './headless.js';
 import { bytesOf, statOf } from './listed-reads.js';
 import { VERSION_MARKER } from './project-scan.js';
+import type { TestRunner } from './project-scripts.js';
 import { parseProjectGodot } from './resources.js';
 import { ownLine, SERVER_VERSION } from './server-version.js';
 import { spawnSyncHidden } from './spawn.js';
@@ -228,6 +229,32 @@ export function gdUnit4Unusable(projectPath: string): { missing: boolean; reason
     };
   }
   return null;
+}
+
+const GUT_MARKER = 'addons/gut/plugin.cfg';
+
+export function testRunnerOf(projectPath: string, asked: unknown): TestRunner {
+  if (asked === 'gdunit4' || asked === 'gut') {
+    return asked;
+  }
+  const has = (marker: string): boolean => existsSync(join(projectPath, ...marker.split('/')));
+  return !has('addons/gdUnit4/plugin.cfg') && has(GUT_MARKER) ? 'gut' : 'gdunit4';
+}
+
+export function testRunnerUnusable(
+  projectPath: string,
+  runner: TestRunner,
+): { missing: boolean; reason: string } | null {
+  if (runner === 'gdunit4') {
+    return gdUnit4Unusable(projectPath);
+  }
+  return existsSync(join(projectPath, ...GUT_MARKER.split('/')))
+    ? null
+    : { missing: true, reason: `GUT is not installed in this project: no ${GUT_MARKER}` };
+}
+
+export function shippedGutRunner(): string {
+  return join(dirname(fileURLToPath(import.meta.url)), 'godot', 'tests', 'gut_listed.gd');
 }
 
 interface InstalledAddon {

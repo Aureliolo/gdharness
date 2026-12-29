@@ -29,8 +29,8 @@ With gdharness and its four Godot addons, the agent can:
   happen, take a picture or a short clip, and read what the screen says now.
 - **Debug it.** Set breakpoints, step through code, read the variables in scope, and get every error
   with its file, line and backtrace.
-- **Test it.** Run the project's gdUnit4 suites over several engines at once and get back every case
-  that failed.
+- **Test it.** Run the project's gdUnit4 suites or its GUT suites, at once and get back every
+  case that failed.
 - **Build it.** Edit scenes, scripts, resources, animations and project settings, in the open editor
   or with no editor at all. Check that the project boots, with no window, and export a playable
   build.

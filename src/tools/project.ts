@@ -540,7 +540,7 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
     effect: 'additive',
     changes: 'Writes under `.godot` and adds `.uid` files. Changes no script or scene.',
     description:
-      "Runs gdUnit4 suites and answers every case that did not pass. Needs addons/gdUnit4. It first updates .godot's class list and imports what is behind. The run's user:// is its own and is deleted after, but on macOS it is the player's. A suite needing a window shows one on Linux and macOS.",
+      "Runs gdUnit4 or GUT suites and answers every case that did not pass. Needs addons/gdUnit4 or addons/gut. It first updates .godot's class list and imports what is behind. The run's user:// is its own and is deleted after, but on macOS it is the player's. A suite needing a window shows one on Linux and macOS.",
     answer: [
       'passed is the verdict to read. failed has one entry per case that did not pass, with its first report as message and detail. failures counts the cases that failed an assertion, and errors the cases that hit an error. A case that did both counts in both. suites lists only the suites with something to say, and suitesPassed counts the rest.',
       'A case in failed with more than one report has them all under reports, in the order the case met them. A case can fail several assertions and then stop on a runtime error, which makes its status error. Identical reports fold into one with times. At most twenty different ones are kept, and reportsLeftOut counts the rest. Past a million characters the largest cases keep only their first message (failedWithoutDetail).',
@@ -567,6 +567,7 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
       'An ignore entry that named a case which ran all the same comes back under ignoreNotApplied, with the form that would have left the case out. Every case the list left out comes back under ignored as suite_name:test_name, and every row as suite_name:test_name:N. An entry naming no suite, case or row under path comes back under ignoreUnmatched.',
       'A run killed at the limit answers timedOut and silentForMs, how long it had printed nothing. It is called hung only when that was half the limit, or thirty seconds of a longer one. Otherwise it was still running and wants a longer timeoutMs or a narrower path. The limit is counted from the engine starting, and the class rebuild and any import before it are outside it, though tookMs counts them. Waits for engine slots share the limit, and past it nothing runs and the call says so.',
       'With failFast the counts cover only what ran, and notRun counts the cases left. printed holds the lines matched, ignoring case, in the text and the backtrace, at most 200, the newest kept. printedOmitted counts the rest.',
+      "GUT suites run when the project has addons/gut and no addons/gdUnit4, or when runner is \"gut\". What is said above of gdUnit4's exit codes, reports, orphans, declared errors and skips is gdUnit4's alone. A GUT run fails on a failed case, a pending one (casesSkipped), any script error (uncaughtScriptErrors), a case GUT never ran (testsNotRun) or no report. A folder is searched for suite files named as .gutconfig.json's prefix and suffix say, and that file cannot narrow what was asked for. gdharness test and failFast are gdUnit4 only.",
     ].join('\n\n'),
     parameters: {
       projectPath: PROJECT_PATH,
@@ -575,6 +576,11 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
         items: { type: 'string' },
         description:
           'Directory, suite file or a list. Default tests and test. "tests/suite.gd:test_name" runs one case.',
+      },
+      runner: {
+        type: 'string',
+        enum: ['gdunit4', 'gut'],
+        description: 'Which suites to run when the project has both addons. Default gdunit4.',
       },
       ignore: {
         type: 'array',
