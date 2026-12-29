@@ -366,6 +366,12 @@ function stampOf(path: string): Stamp | null {
 
 export type SeededFiles = Readonly<Record<string, Stamp>>;
 
+interface Listed {
+  readonly left: string;
+  readonly shaders: ReadonlyMap<string, number>;
+  readonly pipelines: readonly string[];
+}
+
 export async function keepPipelineCache(
   user: string,
   projectPath: string,
@@ -375,11 +381,11 @@ export async function keepPipelineCache(
   copy: CopyFile = cpSync,
   rename: RenameFile = renameSync,
   ceiling: number = SHADER_CEILING,
-): Promise<boolean> {
+): Promise<Listed | null> {
   const engine = engineBuild(godotPath, home);
   const where = cacheUnder(user);
   if (engine === null || where === null) {
-    return false;
+    return null;
   }
   const kept = keptFor(projectPath, home);
   const left = join(user, where);
@@ -394,8 +400,9 @@ export async function keepPipelineCache(
     const shaders = listing(left);
     const bytes = bytesIn(shaders);
     if (bytes === 0 && all.length === 0) {
-      return false;
+      return null;
     }
+    const listed = { left, shaders, pipelines: all.map((file) => join(vulkan, file)) };
     const made: Kept = {
       project: resolve(projectPath),
       engine,
@@ -405,7 +412,7 @@ export async function keepPipelineCache(
     };
     const verdict = firstLook(kept, made, files, vulkan, shaders, ceiling);
     if (!verdict.whole && verdict.add.length === 0 && !verdict.changed) {
-      return true;
+      return listed;
     }
     const building = `${kept}.${process.pid}.${Date.now()}`;
     mkdirSync(building, { recursive: true });
@@ -429,10 +436,10 @@ export async function keepPipelineCache(
     });
     rmSync(building, { recursive: true, force: true });
     forgetUnused(home);
-    return held === true;
+    return held === true ? listed : null;
   } catch {
     // Not kept, so the next run builds its pipelines again.
-    return false;
+    return null;
   }
 }
 
@@ -460,40 +467,33 @@ export async function returnPipelineCache(
   claim: string | undefined,
   seeded: SeededFiles = {},
   home: string = cacheHome(),
+  ceiling: number = SHADER_CEILING,
 ): Promise<void> {
-  const held = await keepPipelineCache(user, projectPath, godotPath, home, seeded);
-  if (held && claim !== undefined) {
-    await removeKept(user, keptFor(projectPath, home), engineBuild(godotPath, home), claim);
-  }
-}
-
-async function removeKept(user: string, kept: string, engine: string | null, claim: string): Promise<void> {
-  const where = cacheUnder(user);
-  if (where === null) {
+  const listed = await keepPipelineCache(
+    user,
+    projectPath,
+    godotPath,
+    home,
+    seeded,
+    cpSync,
+    renameSync,
+    ceiling,
+  );
+  if (listed === null || claim === undefined) {
     return;
   }
-  const shaders = join(user, where);
-  const vulkan = join(dirname(shaders), PIPELINES);
-  const copies = await underLock(`${kept}.lock`, () => {
-    if (keptRecord(kept)?.engine !== engine) {
-      return [];
-    }
-    const have = listing(join(kept, NAME));
-    return [
-      ...[...listing(shaders)]
-        .filter(([path, size]) => have.get(path) === size)
-        .map(([path]) => join(shaders, path)),
-      ...pipelineFilesIn(vulkan)
-        .filter((file) => sameFile(join(kept, PIPELINES, file), join(vulkan, file)))
-        .map((file) => join(vulkan, file)),
-    ];
-  });
   const file = join(user, CLAIM);
   await underLock(`${file}.lock`, () => {
-    if (readFileSync(file, 'utf8') === claim) {
-      for (const copy of copies ?? []) {
-        rmSync(copy, { force: true });
+    if (readFileSync(file, 'utf8') !== claim) {
+      return;
+    }
+    for (const [path, size] of listed.shaders) {
+      if (stampOf(join(listed.left, path))?.[0] === size) {
+        rmSync(join(listed.left, path), { force: true });
       }
+    }
+    for (const path of listed.pipelines) {
+      rmSync(path, { force: true });
     }
   });
 }

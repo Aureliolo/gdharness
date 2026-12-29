@@ -465,7 +465,7 @@ export async function testAKeptSetOverItsCeilingLosesTheFilesWrittenLongestAgo()
       name: string,
       files: Readonly<Record<string, string>>,
       ceiling?: number,
-    ): Promise<boolean> =>
+    ): Promise<unknown> =>
       keepPipelineCache(
         shaderRunIn(join(scratch, name), files),
         project,

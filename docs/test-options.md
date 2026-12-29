@@ -148,8 +148,8 @@ runs at once, the keep that finishes last wins each pipeline file it wrote, so p
 earlier run built are built again by the next run. A project whose name or user folder setting
 changed, in `project.godot` or `override.cfg`, is a new identity and gets no seed from the old
 cache. A cache that no run has seeded from or kept for 30 days is removed. Deleting a project's
-folder does not remove it. A game started with `savesIn` gives back the shader and pipeline files the
-kept set holds once it ends, unless a later start has claimed the folder.
+folder does not remove it. A game started with `savesIn` gives back its shader and pipeline files once
+it ends and they are kept, unless a later start has claimed the folder.
 
 ## The result file
 

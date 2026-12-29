@@ -497,3 +497,37 @@ export async function testAKeepThatCouldNotTakeTheLockLeavesTheSavesFolderItsCac
     rmSync(scratch, { recursive: true, force: true });
   }
 }
+
+export async function testARunAtTheCeilingLeavesNoShaderTheKeptSetDropped(): Promise<void> {
+  const { scratch, home, project, godot } = pipelineScratch();
+  try {
+    await keepPipelineCache(
+      shaderRunIn(join(scratch, 'first'), { 'old.bin': 'aaaa', 'newer.bin': 'bbbb' }),
+      project,
+      godot,
+      home,
+    );
+    const [key] = readdirSync(join(home, 'pipeline-caches'));
+    const kept = join(home, 'pipeline-caches', key ?? '', 'shader_cache');
+    for (const [name, days] of [
+      ['old.bin', 2],
+      ['newer.bin', 1],
+    ] as const) {
+      const then = new Date(Date.now() - days * 86_400_000);
+      utimesSync(join(kept, name), then, then);
+    }
+    const user = join(scratch, 'saves', 'user');
+    const claim = await claimPipelineCache(user);
+    await seedPipelineCache(user, project, godot, home);
+    shaderRunIn(join(scratch, 'saves'), { 'new.bin': 'cccc' });
+    await returnPipelineCache(user, project, godot, claim, {}, home, 8);
+    assert.deepEqual(readdirSync(join(user, SAVES_SHADERS)), [], 'no shader file is left');
+    assert.deepEqual(
+      readdirSync(kept).toSorted(),
+      ['new.bin', 'newer.bin'],
+      'the kept set holds the new one',
+    );
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
