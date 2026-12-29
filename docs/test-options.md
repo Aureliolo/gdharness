@@ -136,7 +136,8 @@ too. Each release whose record
 reads differently keeps a set of its own, so a gate trying a newer release beside builders on an
 older one does not undo either. The shader files of every run are kept in gdharness's cache
 folder as a union: a run adds each shader file the kept set lacks, and a
-file both hold at different sizes is the run's copy. There is one set per project identity: the name
+file both hold at different sizes is the run's copy. Past 1 GB of shader files, a keep drops the ones
+written longest ago. There is one set per project identity: the name
 and user folder settings the engine picks `user://` by.
 Two checkouts of one game, such as a fresh temporary folder each night, share one cache. A project
 whose `project.godot` cannot be read is kept by its path. Each pipeline file is kept by name, and a

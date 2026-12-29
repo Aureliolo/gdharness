@@ -47,6 +47,8 @@ function pipelineFilesIn(folder: string): string[] {
 
 const DEPTH = 4;
 
+const SHADER_CEILING = 1024 ** 3;
+
 const RECORD = 'kept.json';
 
 const RECORD_FORMAT = 2;
@@ -372,6 +374,7 @@ export async function keepPipelineCache(
   seeded: SeededFiles = {},
   copy: CopyFile = cpSync,
   rename: RenameFile = renameSync,
+  ceiling: number = SHADER_CEILING,
 ): Promise<boolean> {
   const engine = engineBuild(godotPath, home);
   const where = cacheUnder(user);
@@ -400,7 +403,7 @@ export async function keepPipelineCache(
       bytes,
       layout: layoutOf(projectPath),
     };
-    const verdict = firstLook(kept, made, files, vulkan, shaders);
+    const verdict = firstLook(kept, made, files, vulkan, shaders, ceiling);
     if (!verdict.whole && verdict.add.length === 0 && !verdict.changed) {
       return true;
     }
@@ -412,7 +415,7 @@ export async function keepPipelineCache(
       copy(join(vulkan, file), join(building, PIPELINES, file));
     }
     const held = await underLock(`${kept}.lock`, () => {
-      const run = { files, all, left, vulkan, copy, shaders, complete: verdict.whole };
+      const run = { files, all, left, vulkan, copy, shaders, ceiling, complete: verdict.whole };
       if (!settled(kept, building, made, run)) {
         return true;
       }
@@ -525,6 +528,7 @@ function judge(
   files: readonly string[],
   vulkan: string,
   shaders: ReadonlyMap<string, number>,
+  ceiling: number,
 ): Verdict {
   const record = keptRecord(kept);
   if (
@@ -539,7 +543,9 @@ function judge(
   return {
     whole: false,
     add: [...shaders].filter(([path, size]) => have.get(path) !== size).map(([path]) => path),
-    changed: files.some((file) => !sameFile(join(kept, PIPELINES, file), join(vulkan, file))),
+    changed:
+      bytesIn(have) > ceiling ||
+      files.some((file) => !sameFile(join(kept, PIPELINES, file), join(vulkan, file))),
   };
 }
 
@@ -550,11 +556,12 @@ interface Run {
   readonly vulkan: string;
   readonly copy: CopyFile;
   readonly shaders: ReadonlyMap<string, number>;
+  readonly ceiling: number;
   readonly complete: boolean;
 }
 
 function settled(kept: string, building: string, made: Kept, run: Run): boolean {
-  const verdict = judge(kept, made, run.files, run.vulkan, run.shaders);
+  const verdict = judge(kept, made, run.files, run.vulkan, run.shaders, run.ceiling);
   if (!verdict.whole && verdict.add.length === 0 && !verdict.changed) {
     return false;
   }
@@ -570,7 +577,8 @@ function settled(kept: string, building: string, made: Kept, run: Run): boolean 
       mkdirSync(join(building, PIPELINES), { recursive: true });
       run.copy(join(run.vulkan, file), join(building, PIPELINES, file));
     }
-    writeFileSync(join(building, RECORD), JSON.stringify(made));
+    const bytes = trimmed(join(building, NAME), run.ceiling);
+    writeFileSync(join(building, RECORD), JSON.stringify({ ...made, bytes }));
     return true;
   }
   const shaders = join(building, NAME);
@@ -593,9 +601,28 @@ function settled(kept: string, building: string, made: Kept, run: Run): boolean 
   const record = keptRecord(kept);
   writeFileSync(
     join(building, RECORD),
-    JSON.stringify({ ...made, where: record?.where ?? made.where, bytes: bytesIn(listing(shaders)) }),
+    JSON.stringify({ ...made, where: record?.where ?? made.where, bytes: trimmed(shaders, run.ceiling) }),
   );
   return true;
+}
+
+function trimmed(folder: string, ceiling: number): number {
+  const sizes = listing(folder);
+  let total = bytesIn(sizes);
+  if (total > ceiling) {
+    const oldest = [...sizes]
+      .map(([path, size]) => ({ path: join(folder, path), size }))
+      .map((file) => ({ ...file, written: statSync(file.path).mtimeMs }))
+      .toSorted((a, b) => a.written - b.written);
+    for (const { path, size } of oldest) {
+      if (total <= ceiling) {
+        break;
+      }
+      rmSync(path, { force: true });
+      total -= size;
+    }
+  }
+  return total;
 }
 
 const LOCK_WAIT_MS = 10_000;
