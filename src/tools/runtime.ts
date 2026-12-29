@@ -21,6 +21,8 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
       'rect of a Control answers visible and in_view. in_view is false when it is drawn wholly outside its viewport or a ScrollContainer holding it. drawn_over names what a pointer at its centre would reach instead, such as a dialog over the screen. What a ScrollContainer holds out of its sight is not in the tree until it is scrolled to.',
       'metrics answers frame_time, the mean wall time of up to the last 120 frames (frames_timed). It includes the game, physics and the wait for the display. frame_time_max is the slowest. Both are in seconds, and null before a frame has passed. vsync says whether a frame waits for the display, and max_fps is the frame-rate cap, 0 for none.',
       "metrics counts frames and physics steps since the start under process_frames and physics_frames. physics_steps_per_second falls below physics_ticks_per_second when a frame needs more than max_physics_steps_per_frame or the editor's Game view slows it. fps, process_time_max and physics_time are the engine's monitors over the last second. memory_static is the engine's CPU-side allocation in bytes. render_video_mem_used, render_texture_mem_used and render_buffer_mem_used are the renderer's GPU memory in bytes.",
+      'metrics with frames or seconds records that stretch and answers then: frames, seconds, frame_time_median, frame_time_p99 (one frame in a hundred is slower), frame_time_worst, memory_static at start and end, max_fps, vsync and the five slowest frames. Each has at (seconds into the recording), physics_steps and physics_time, nodes_added, nodes_removed, added (what was added most, by scene or class), objects_change and memory_change. Frames of a game frozen by runtime_invoke are left out. A recording ends after 120 seconds.',
+      'To act while it records, give a small timeoutMs, make the calls, then collect with runtime_invoke result. A call made meanwhile takes its own time on the frame it lands in.',
       'accessibility answers windows, each element with its role, name, value, description and placeholder. role is text for static text, button, check_box, or group for a control holding others. value_text is a range\'s spoken words, such as "75%". bounds is in the window\'s pixels. actions lists what a reader is offered (click, focus, toggle, set_value, select, expand_collapse, scroll_into_view), and focused marks the focused one.',
       'accessibility names under node the node that made each element. A part a node made of itself has part_of, the node drawn around it that holds its words, or part_of_candidates where several are. part: announcement marks the text a window announces through. An empty name reads as nothing. Static text takes its name from accessibility_update_set_value, and _note counts the text elements on screen with none.',
       "accessibility answers tooltip, the node's tooltip_text, which a Windows reader is not told. With nothing focused, the engine calls GdharnessRuntime focused. A read stopped at its deadline says which step it had reached.",
@@ -97,11 +99,25 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
         ops: ['metrics'],
         description: 'Default all.',
       },
+      frames: {
+        type: 'integer',
+        minimum: 1,
+        maximum: 36000,
+        ops: ['metrics'],
+        description: 'Record this many frames: spread and slowest.',
+      },
+      seconds: {
+        type: 'number',
+        exclusiveMinimum: 0,
+        maximum: 120,
+        ops: ['metrics'],
+        description: 'Or this much wall time.',
+      },
       timeoutMs: {
         type: 'integer',
         minimum: 1,
         description:
-          'After this, answers pending with a requestId, which runtime_invoke op result collects. Default 10000, accessibility 75000.',
+          'After this, answers pending with a requestId, which runtime_invoke op result collects. Default 10000, accessibility 75000, a recording 130000.',
       },
     },
     requires: [],
@@ -133,7 +149,7 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
       },
       metrics: {
         effect: 'read',
-        summary: 'frame time, memory, draw calls and more',
+        summary: 'frame time, memory, draw calls, or a recording of stutter',
         requires: [],
       },
       accessibility: {

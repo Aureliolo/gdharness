@@ -59,6 +59,7 @@ import { handleLateAnswer } from './runtime-ask.js';
 import { handleRuntimeCommand } from './runtime-calls.js';
 import {
   handleFindRuntimeNodes,
+  handleFrameRecord,
   handleRuntimeCapture,
   handleRuntimeClock,
   handleRuntimeWait,
@@ -585,6 +586,9 @@ async function inspectRuntimeMore(
         },
       );
     default:
+      if (args['frames'] !== undefined || args['seconds'] !== undefined) {
+        return await handleFrameRecord(server, args);
+      }
       return await handleRuntimeCommand(
         server,
         'get_metrics',

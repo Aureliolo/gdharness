@@ -21,10 +21,12 @@ const ACCESSIBILITY: String = "runtime_accessibility.gd"
 const REPLAY: String = "runtime_replay.gd"
 const VALUES: String = "runtime_values.gd"
 const STEPS: String = "runtime_steps.gd"
+const STRETCH: String = "runtime_stretch.gd"
 const INPUT_MODULES: PackedStringArray = [INPUT, TYPING, PAD, TOUCH]
 const MODULES: PackedStringArray = [
 	VALUES, QUERIES, TREE, PLACES, WAITS, INPUT, TYPING, CHANGES, CALLS, CAPTURE, CLIPS, PAD, TOUCH,
 	ACCESSIBILITY, STEPS, REPLAY,
+	STRETCH,
 ]
 const MODULE_COMMANDS: Dictionary = {
 	"get_tree": [TREE, "get_tree"],
@@ -64,6 +66,7 @@ const MODULE_COMMANDS: Dictionary = {
 	"freeze_time": [STEPS, "freeze"],
 	"step_time": [STEPS, "step"],
 	"resume_time": [STEPS, "resume"],
+	"record_frames": [STRETCH, "record"],
 }
 const HEADLESS_VIEWPORT: Vector2 = Vector2(64, 64)
 const PROTOCOL: int = 3
@@ -242,6 +245,7 @@ func _advance_modules() -> void:
 
 
 func _compiled(file: String) -> GDScript:
+	var started: int = Time.get_ticks_usec()
 	var path: String = ADDON_DIR + file
 	var cached: bool = ResourceLoader.has_cached(path)
 	if not cached:
@@ -250,7 +254,11 @@ func _compiled(file: String) -> GDScript:
 		var _taken: Resource = ResourceLoader.load_threaded_get(_in_flight)
 		_in_flight = ""
 	_queued.erase(path)
-	return _loaded(file)
+	var script: GDScript = _loaded(file)
+	var stretch: Object = _modules.get(STRETCH)
+	if stretch != null and not cached:
+		var _left_out: Variant = stretch.call(&"leave_out", Time.get_ticks_usec() - started)
+	return script
 
 
 func _module(file: String) -> Object:
@@ -265,6 +273,8 @@ func _module(file: String) -> Object:
 			made = script.new(self)
 		STEPS:
 			made = script.new(self, _execute_command)
+		STRETCH:
+			made = script.new(self, _frozen_now)
 		_:
 			made = script.new(self, values)
 	_modules[file] = made
@@ -719,6 +729,11 @@ func _execute_command(command: String, params: Dictionary) -> Dictionary:
 	var result: Dictionary = answer
 	GdhCallErrors.attach(result, errors)
 	return result
+
+
+func _frozen_now() -> bool:
+	var steps: Object = _modules.get(STEPS)
+	return steps != null and steps.call(&"holds_input")
 
 
 func _ping(_params: Dictionary) -> Dictionary:

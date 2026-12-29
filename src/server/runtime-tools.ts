@@ -69,6 +69,28 @@ export async function handleRuntimeClock(
   );
 }
 
+export async function handleFrameRecord(server: GodotServer, args: OperationParams): Promise<ToolResponse> {
+  if (args['metrics'] !== undefined) {
+    return server.createErrorResponse(
+      'runtime_inspect metrics with frames or seconds answers the recording: leave metrics out.',
+    );
+  }
+  return await handleRuntimeCommand(
+    server,
+    'record_frames',
+    {
+      ...whichGame(args),
+      ...(args['frames'] === undefined ? {} : { frames: args['frames'] }),
+      ...(args['seconds'] === undefined ? {} : { seconds: args['seconds'] }),
+    },
+    {
+      tool: 'runtime_inspect',
+      op: 'metrics',
+      patience: readPositiveNumber(args, 'timeoutMs') ?? 120_000 + runtimeTimeoutMs(),
+    },
+  );
+}
+
 export async function handleRuntimeWait(
   server: GodotServer,
   op: string,

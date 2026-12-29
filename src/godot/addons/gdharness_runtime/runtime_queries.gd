@@ -146,7 +146,7 @@ func get_property(params: Dictionary) -> Dictionary:
 	}
 
 
-static func _vsync() -> String:
+static func vsync() -> String:
 	if DisplayServer.get_name() == "headless":
 		return "none, headless"
 	match DisplayServer.window_get_vsync_mode():
@@ -192,7 +192,7 @@ func get_metrics(params: Dictionary) -> Dictionary:
 		"time_scale": Engine.time_scale,
 		"process_time_max": Performance.get_monitor(Performance.TIME_PROCESS),
 		"physics_time": Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS),
-		"vsync": _vsync(),
+		"vsync": vsync(),
 		"max_fps": Engine.max_fps,
 		"memory_static": Performance.get_monitor(Performance.MEMORY_STATIC),
 		"memory_static_max": Performance.get_monitor(Performance.MEMORY_STATIC_MAX),
