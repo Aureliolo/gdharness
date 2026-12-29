@@ -11,8 +11,8 @@ handed at one time. A gate is a script that runs the suites before a push or a m
 
 What each case took is kept in `.godot/gdharness/suite-times.json`. A git worktree uses the main
 checkout's copy. With `--times`, the times go to the file it names, and the run deals by that file
-too. Each engine's times are written as it ends, so a run killed part way keeps what its finished
-engines measured. A gate that keeps a record of its own runs names it, so hand runs and benches
+too. A suite's times are written as it closes, so a run killed part way keeps those of every suite that
+closed. A gate that keeps a record of its own runs names it, so hand runs and benches
 never change how the gate deals:
 
 ```json

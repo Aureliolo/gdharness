@@ -112,6 +112,7 @@ export interface KeptShare {
   readonly printed: Pick<RunPrinted, 'suites'>;
   readonly reached: string;
   readonly passing: readonly string[];
+  readonly measured?: RunPrinted;
   readonly halfway?: ReadonlyMap<string, SuiteReached>;
 }
 

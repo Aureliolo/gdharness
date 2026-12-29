@@ -53,6 +53,14 @@ export const CRASH_HEADER =
 
 export const GDUNIT_TIME = String.raw`(?:\d+h )?(?:\d+min )?(?:\d+s )?\d+ms`;
 
+export function gdunitSeconds(printed: string): number {
+  const units: Readonly<Record<string, number>> = { h: 3600, min: 60, s: 1, ms: 0.001 };
+  return [...printed.matchAll(/(\d+)(h|min|ms|s)/g)].reduce(
+    (sum, [, count, unit = '']) => sum + Number(count) * (units[unit] ?? 0),
+    0,
+  );
+}
+
 const SUITE_OPENED = /Run Test Suite:\s*(res:\/\/.+?\.gd)(?=\s|$)/;
 
 export function suiteOpenedBy(line: string): string | null {
