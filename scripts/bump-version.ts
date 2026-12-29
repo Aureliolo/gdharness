@@ -10,7 +10,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 const ROOT = process.cwd();
 const PACKAGE_JSON_PATH = path.join(ROOT, 'package.json');
 const SERVER_JSON_PATH = path.join(ROOT, 'server.json');
-const VERSION_REFERENCE_PATHS = ['README.md'];
+const VERSION_REFERENCE_PATHS = [
+  'README.md',
+  'plugins/gdharness/.claude-plugin/plugin.json',
+  'plugins/gdharness/hooks/hooks.json',
+];
 const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z-.]+)?(?:\+[0-9A-Za-z-.]+)?$/;
 const SEMVER_SOURCE = String.raw`\d+\.\d+\.\d+(?:-[0-9A-Za-z-.]+)?(?:\+[0-9A-Za-z-.]+)?`;
 
@@ -42,6 +46,7 @@ function bumpVersion(currentVersion: string, bumpType: 'major' | 'minor' | 'patc
 
 function replaceReleaseVersionReferences(content: string, nextVersion: string, packageName: string): string {
   return content
+    .replace(new RegExp(`("version": ")${SEMVER_SOURCE}(")`, 'g'), `$1${nextVersion}$2`)
     .replace(
       new RegExp(`(releases/download/v)${SEMVER_SOURCE}(/${packageName}-)${SEMVER_SOURCE}(\\.tgz)`, 'g'),
       `$1${nextVersion}$2${nextVersion}$3`,

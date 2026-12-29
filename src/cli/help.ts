@@ -17,7 +17,8 @@ Usage:
                                      --read-only, else GDHARNESS_READ_ONLY=1, refuses every op
                                      that changes something. --protect LIST, else
                                      GDHARNESS_PROTECT, names project folders it does not write.
-  gdharness setup [project] [--no-runtime] [--no-connect] [--no-skill] [--merge] [--yes] [--<harness>]
+  gdharness setup [project] [--no-runtime] [--no-connect] [--no-skill] [--merge] [--yes]
+                  [--dry-run] [--<harness>]
                                      Install the addons into the project, enable the editor
                                      ones, register the runtime autoload unless --no-runtime,
                                      and rebuild the class list. Then register the server with your
@@ -30,6 +31,7 @@ Usage:
                                      gdharness skill into .agents/skills, unless --no-skill.
                                      --merge also sets a git merge driver that merges scenes,
                                      resources and project.godot by node and property, not by line.
+                                     --dry-run prints what it would write, and writes nothing.
   gdharness upgrade [project]        Reinstall the addons at this version and re-pin every config
                                      that already names gdharness. Asks nothing, and touches no
                                      other config. Then reconnect the MCP server, and restart an
@@ -41,9 +43,13 @@ Usage:
                                      untouched. A machine-wide config may serve another project,
                                      so it is named rather than edited unless you ask by flag.
   gdharness harnesses                Every harness, its flag and the file it reads
-  gdharness doctor [project] [--json]
+  gdharness doctor [project] [--json] [--report]
                                      Check the install and name each problem. Exits 1 if there
-                                     is one
+                                     is one. --report writes the project and home folders as
+                                     <project> and ~, for a bug report.
+  gdharness hook                     Claude Code's PostToolUse hook: reads the event on standard
+                                     input, compiles the edited .gd file and exits 2 with its
+                                     errors.
   gdharness runtime on|off [project] Register or remove the runtime autoload. A release export
                                      leaves it out
   gdharness classes [project]        Rebuild .godot/global_script_class_cache.cfg from disk

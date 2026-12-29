@@ -1,0 +1,20 @@
+{
+  "name": "gdharness",
+  "version": "1.4.74",
+  "description": "Godot MCP server: agents read, run, test and debug a Godot 4.7 project, and each edit of a .gd file is compiled.",
+  "author": {
+    "name": "Aureliolo",
+    "url": "https://github.com/Aureliolo"
+  },
+  "repository": "https://github.com/Aureliolo/gdharness",
+  "license": "MIT",
+  "mcpServers": {
+    "gdharness": {
+      "command": "npx",
+      "args": ["-y", "gdharness@1.4.74"],
+      "env": {
+        "GDHARNESS_PROJECT": "${CLAUDE_PROJECT_DIR}"
+      }
+    }
+  }
+}

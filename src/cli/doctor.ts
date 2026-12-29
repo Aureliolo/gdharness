@@ -2,6 +2,7 @@ import { formerEntry, registered } from '../harness-connect.js';
 import { configPath } from '../harness-detection.js';
 import { servedProject } from '../harness-recorded.js';
 import { HARNESSES, type Harness } from '../harnesses.js';
+import { defectRuntime as runtime, withoutMachinePaths } from '../issues.js';
 import { isSameDirectory } from '../paths.js';
 import { ownLine } from '../server-version.js';
 import {
@@ -11,6 +12,7 @@ import {
   RUNTIME_SCRIPT,
   uncommittedProblem,
 } from '../setup.js';
+import { getLocalVersion } from '../version.js';
 import { args } from './arguments.js';
 
 function runtimeAutoloadLine(report: ReturnType<typeof inspectProject>): string {
@@ -54,29 +56,33 @@ function agentConfigLine(projectPath: string): string {
   return `agent config: no agent of this project is connected. Run  ${ownLine(`setup${where} --<harness>`)}`;
 }
 
-function printDoctorReport(report: ReturnType<typeof inspectProject>, namesConfigs: boolean): void {
+function printDoctorReport(
+  report: ReturnType<typeof inspectProject>,
+  namesConfigs: boolean,
+  print: (line: string) => void,
+): void {
   for (const addon of report.addons) {
-    console.log(
+    print(
       `addons/${addon.name}: ${addon.installed ? `installed, ${addon.version ?? 'unknown version'}${addon.current ? '' : ' (not this version)'}` : 'missing'}`,
     );
   }
-  console.log(`editor plugins enabled: ${report.pluginsEnabled.join(', ') || 'none'}`);
-  console.log(`runtime autoload: ${runtimeAutoloadLine(report)}`);
-  console.log(
+  print(`editor plugins enabled: ${report.pluginsEnabled.join(', ') || 'none'}`);
+  print(`runtime autoload: ${runtimeAutoloadLine(report)}`);
+  print(
     report.classCacheExists
       ? `class cache: ${report.staleClasses.length === 0 ? 'current' : `stale for ${report.staleClasses.join(', ')}`}`
       : 'class cache: missing',
   );
   for (const { name, path } of report.ignoredAutoloads) {
-    console.log(
+    print(
       `autoload ${name}: res://${path} is ignored by git, so a clone has it only once the project's own install step has put it there`,
     );
   }
   if (namesConfigs) {
-    console.log(agentConfigLine(report.projectPath));
+    print(agentConfigLine(report.projectPath));
   }
   for (const problem of report.problems) {
-    console.log(`problem: ${problem}`);
+    print(`problem: ${problem}`);
   }
 }
 
@@ -92,10 +98,19 @@ export function doctorReport(projectPath: string, options: DoctorOptions = {}): 
   const report = commitLoader
     ? { ...inspected, problems: inspected.problems.filter((problem) => problem !== uncommitted) }
     : inspected;
+  const shareable = args.includes('--report');
+  const scrubbed = (text: string): string => (shareable ? withoutMachinePaths(text) : text);
   if (args.includes('--json')) {
-    console.log(JSON.stringify(report, null, 2));
+    console.log(
+      JSON.stringify(report, (_, value: unknown) => (typeof value === 'string' ? scrubbed(value) : value), 2),
+    );
   } else {
-    printDoctorReport(report, options.namesConfigs === true);
+    if (shareable) {
+      console.log(`gdharness ${getLocalVersion()} on ${runtime()}, ${process.platform} ${process.arch}`);
+    }
+    printDoctorReport(report, options.namesConfigs === true, (line) => {
+      console.log(scrubbed(line));
+    });
   }
   if (report.problems.length > 0) {
     process.exitCode = 1;

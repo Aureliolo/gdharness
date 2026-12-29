@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { reportConnection } from '../../src/cli/connections.js';
 import { doctorReport } from '../../src/cli/doctor.js';
 import { groupByFile } from '../../src/harness-detection.js';
@@ -11,6 +11,7 @@ import { RUNTIME_AUTOLOAD, writeLoader } from '../../src/setup.js';
 import { spawnSyncHidden } from '../../src/spawn.js';
 import { countGoneFilesOf, encodedUidCache, mendBeforeStart } from '../../src/uid-cache.js';
 import { withHome } from '../support/cli-home.js';
+import { resolveGodotPath } from '../support/regression/scene-projects.js';
 import { sweep } from '../support/sweep.js';
 
 function printedBy(act: () => void): string {
@@ -27,12 +28,59 @@ function printedBy(act: () => void): string {
   return said.join('\n');
 }
 
-function cli(project: string, command: string): { status: number | null; stdout: string } {
-  return spawnSyncHidden(process.execPath, [join(process.cwd(), 'build', 'cli.js'), command, project], {
-    encoding: 'utf8',
-    timeout: 60000,
-    env: withHome(process.env, join(project, '.home')),
-  });
+function cli(
+  project: string,
+  command: string,
+  ...flags: string[]
+): { status: number | null; stdout: string; stderr: string } {
+  return spawnSyncHidden(
+    process.execPath,
+    [join(process.cwd(), 'build', 'cli.js'), command, project, ...flags],
+    { encoding: 'utf8', timeout: 60000, env: withHome(process.env, join(project, '.home')) },
+  );
+}
+
+export function testDoctorReportForABugNamesNoLocalPath(): void {
+  const project = mkdtempSync(join(tmpdir(), 'gdharness-report-'));
+  try {
+    writeFileSync(join(project, 'project.godot'), 'config_version=5\n');
+    writeFileSync(join(project, '.mcp.json'), JSON.stringify({ mcpServers: { gdharness: {} } }));
+    for (const flags of [['--report'], ['--report', '--json']]) {
+      const { stdout } = cli(project, 'doctor', ...flags);
+      assert.ok(stdout.includes('<project>'), stdout);
+      assert.ok(!stdout.includes(basename(project)), stdout);
+    }
+    const refused = cli(project, 'uninstall', '--dry-run');
+    assert.equal(refused.status, 2, refused.stderr);
+    assert.match(refused.stderr, /--dry-run is a flag of setup alone, so nothing was done/);
+    assert.ok(existsSync(join(project, '.mcp.json')), 'and nothing was taken out');
+  } finally {
+    sweep(project);
+  }
+}
+
+export function testADryRunOfSetupWritesNothing(): void {
+  if (!resolveGodotPath()) {
+    if (process.env['GDHARNESS_REQUIRE_GODOT']) {
+      throw new Error('GDHARNESS_REQUIRE_GODOT is set and GODOT_PATH names no existing file.');
+    }
+    console.log('setup dry run regression skipped (Godot not found)');
+    return;
+  }
+  const project = mkdtempSync(join(tmpdir(), 'gdharness-dry-run-'));
+  try {
+    const settings = 'config_version=5\n';
+    writeFileSync(join(project, 'project.godot'), settings);
+    const ran = cli(project, 'setup', '--dry-run', '--qwen');
+    assert.equal(ran.status, 0, ran.stderr);
+    assert.match(ran.stdout, /install addons\/gdharness_editor/);
+    assert.match(ran.stdout, /Qwen Code: would add this to .*settings\.json/);
+    assert.match(ran.stdout, /"GDHARNESS_PROJECT"/);
+    assert.deepEqual(readdirSync(project), ['project.godot']);
+    assert.equal(readFileSync(join(project, 'project.godot'), 'utf8'), settings);
+  } finally {
+    sweep(project);
+  }
 }
 
 export function testDoctorNamesTheAgentConfigsOfAProject(): void {

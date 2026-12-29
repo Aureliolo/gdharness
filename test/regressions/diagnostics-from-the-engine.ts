@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { spawnSyncHidden } from '../../src/spawn.js';
 import { asArray, get, text } from '../support/json.js';
 import type { JsonRpcMessage } from '../support/json-rpc.js';
 import { parseTextContent, textOf } from '../support/json-rpc.js';
@@ -528,5 +529,38 @@ export async function testCallsSentTogetherShareOneClassRebuild(): Promise<void>
   } finally {
     await server.stop();
     sweep(project, runtimeDir);
+  }
+}
+
+export function testThePluginHookHandsBackAnEditsCompileErrors(): void {
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-hook-'));
+  const edited = (file: string): { status: number | null; stderr: string } =>
+    spawnSyncHidden(process.execPath, [join(process.cwd(), 'build', 'cli.js'), 'hook'], {
+      input: JSON.stringify({ cwd: project, tool_name: 'Edit', tool_input: { file_path: file } }),
+      encoding: 'utf8',
+      timeout: ENGINE_CALL_TIMEOUT_MS,
+    });
+  try {
+    writeFileSync(join(project, 'project.godot'), 'config_version=5\n');
+    writeFileSync(join(project, 'notes.md'), 'func (\n');
+    writeFileSync(join(project, 'broken.gd'), 'extends Node\n\n\nfunc hit() -> void:\n\trage()\n');
+    writeFileSync(join(project, 'whole.gd'), 'extends Node\n');
+    const other = edited(join(project, 'notes.md'));
+    assert.equal(other.status, 0, other.stderr);
+    assert.equal(other.stderr, '');
+    if (!resolveGodotPath()) {
+      if (process.env['GDHARNESS_REQUIRE_GODOT']) {
+        throw new Error('GDHARNESS_REQUIRE_GODOT is set and GODOT_PATH names no existing file.');
+      }
+      console.log('plugin hook regression skipped (Godot not found)');
+      return;
+    }
+    const broken = edited('broken.gd');
+    assert.equal(broken.status, 2, broken.stderr);
+    assert.match(broken.stderr, /res:\/\/broken\.gd does not compile:\n {2}line 5: .*rage/);
+    const whole = edited(join(project, 'whole.gd'));
+    assert.equal(whole.status, 0, whole.stderr);
+  } finally {
+    sweep(project);
   }
 }

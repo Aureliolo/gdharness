@@ -101,7 +101,7 @@ jobs:
         run: bun run lint:gd:complexity
 
   # Whether the engine legs and the regressions have anything to test. A release raises the version
-  # in package.json, server.json and README.md and changes nothing else, so its tree is its
+  # in package.json, server.json, README.md and the plugin's two files and changes nothing else, so its tree is its
   # parent's with that version replaced, in the pull request and again on main. Where main's own run
   # passed on that parent, none of them runs again. Judged by scripts/release-diff.ts, so any other
   # change takes them all.

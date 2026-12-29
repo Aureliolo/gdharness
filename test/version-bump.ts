@@ -11,6 +11,7 @@ import { get } from './support/json.js';
 const root = path.join(import.meta.dirname, '..');
 const fixtureRoot = await mkdtemp(path.join(os.tmpdir(), 'gdharness-version-bump-'));
 const maintainedFiles = ['README.md'];
+const pluginFiles = ['plugins/gdharness/.claude-plugin/plugin.json', 'plugins/gdharness/hooks/hooks.json'];
 
 try {
   await mkdir(path.join(fixtureRoot, 'scripts'), { recursive: true });
@@ -29,6 +30,14 @@ try {
       'https://github.com/Aureliolo/gdharness/releases/download/v0.1.0/gdharness-0.1.0.tgz\n' +
         'gdharness-0.1.0.tgz.sha256\nbun add -g "$PWD/gdharness-0.1.0.tgz"\n' +
         'npx -y gdharness@0.1.0 setup . --runtime\n',
+    );
+  }
+
+  for (const fileName of pluginFiles) {
+    await mkdir(path.join(fixtureRoot, path.dirname(fileName)), { recursive: true });
+    await writeFile(
+      path.join(fixtureRoot, fileName),
+      '{"version": "0.1.0", "command": "npx -y gdharness@0.1.0 hook"}\n',
     );
   }
 
@@ -52,6 +61,13 @@ try {
     assert.match(content, /gdharness-0\.2\.0\.tgz\.sha256/);
     assert.match(content, /\$PWD\/gdharness-0\.2\.0\.tgz/);
     assert.match(content, /npx -y gdharness@0\.2\.0 setup \./);
+  }
+  for (const fileName of pluginFiles) {
+    assert.equal(
+      await readFile(path.join(fixtureRoot, fileName), 'utf8'),
+      '{"version": "0.2.0", "command": "npx -y gdharness@0.2.0 hook"}\n',
+      fileName,
+    );
   }
 } finally {
   await rm(fixtureRoot, { recursive: true, force: true });

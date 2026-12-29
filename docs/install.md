@@ -76,6 +76,13 @@ npx -y gdharness@{{version}} setup --no-connect
 
 ## What it writes, and where
 
+To see it first, `--dry-run` prints what `setup` would install and add to each config, and writes
+nothing:
+
+```bash
+npx -y gdharness@{{version}} setup --dry-run --qwen
+```
+
 No harness config outside the project is written without a flag or a typed yes. {{home-count}} of the
 {{harness-count}} have no project-level config at all. For those, a yes writes the machine-wide
 file, because they read no other.
@@ -95,6 +102,27 @@ Each of the {{own-skill-count}} that do not gets a copy in its own directory. `-
 out.
 
 [What an install writes](what-install-writes.md) has every harness, its file and what `setup` decides.
+
+## Claude Desktop, as one file
+
+Each release carries `gdharness-{{version}}.mcpb`. Open it in Claude Desktop, which asks for the
+folder holding `project.godot` and for the Godot program. It serves that one project. The addons
+still go into the project with `setup --no-connect`. Use the bundle or `setup --claude-desktop`,
+not both.
+
+## Claude Code, as a plugin
+
+This repository is a Claude Code marketplace:
+
+```bash
+claude plugin marketplace add Aureliolo/gdharness
+claude plugin install gdharness@gdharness --scope project
+```
+
+The plugin starts the server for the folder Claude Code is open in, and compiles each `.gd` file
+Claude edits, so an error comes back right after the edit. It runs `npx`, finds Godot as the server
+does, and needs the addons from `setup --no-connect`. Use the plugin or `setup --claude-code`, not
+both.
 
 ## The config entry
 
@@ -338,6 +366,8 @@ upgrade them itself.
 | `upgrade`            | Reinstalls the addons and re-pins configs at this version                                 |
 | `uninstall`          | Removes the addons, plugin entries, autoload, skill, configs and merge driver             |
 | `doctor`             | Checks the install and names each problem. Exits 1 if there is one                        |
+| `doctor --report`    | The same for a bug report, without the project and home paths                             |
+| `hook`               | The plugin's check of an edited `.gd` file. Reads a Claude Code event                     |
 | `classes`            | Rebuilds the class cache from disk                                                        |
 | `runtime on` / `off` | Registers the runtime autoload, or takes it out again                                     |
 | `harnesses`          | Every harness, its flag and the file it reads                                             |

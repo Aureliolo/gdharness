@@ -109,7 +109,7 @@ cannot answer says which state it is in and what would change it.
 | Needs     | Godot 4.7 or 4.8, Node 22 or newer. Runs under Bun 1.4 too.                                            |
 | Surface   | 32 tools named `domain_verb`, 10 `godot://` resources and 7 prompts                                    |
 | Reaches   | The editor that is open, a game it is playing, and the project on disk                                 |
-| Harnesses | 35, written inside the project wherever the harness has a project config                               |
+| Harnesses | 38, written inside the project wherever the harness has a project config                               |
 | Skill     | Written to `.agents/skills`, with a copy for Claude Code, Kiro and Cline                               |
 | Install   | npm, or a Sigstore-signed archive with an SBOM, SLSA Build Level 3                                     |
 | Proven    | Every tool driven in CI against Godot 4.8 on Windows, Linux and macOS, and 4.7 on Windows              |

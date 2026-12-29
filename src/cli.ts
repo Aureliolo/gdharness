@@ -6,6 +6,7 @@ import { args, asksForHelp, checkFlags, projectArgument, UsageError } from './cl
 import { doctorReport } from './cli/doctor.js';
 import { engine, said } from './cli/engine.js';
 import { printHarnesses, printHelp } from './cli/help.js';
+import { hook } from './cli/hook.js';
 import { runtime } from './cli/runtime.js';
 import { setup } from './cli/setup.js';
 import { uninstall } from './cli/uninstall.js';
@@ -37,6 +38,7 @@ const COMMANDS = [
   'upgrade',
   'uninstall',
   'harnesses',
+  'hook',
   'doctor',
   'runtime',
   'classes',
@@ -137,6 +139,10 @@ async function ranOwnOptionsCommand(): Promise<boolean> {
   if (command === 'lsp') {
     // Exited rather than returned: the piped standard input holds the process open.
     process.exit(await runLspBridge(lspOptionsOf(args.slice(1), process.cwd())));
+  }
+  if (command === 'hook') {
+    await hook();
+    return true;
   }
   if (command === 'editor') {
     await editorOpen();

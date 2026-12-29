@@ -22,6 +22,19 @@ export function testEveryIdIsUniqueAndFindable(): void {
   assert.equal(harnessById('no-such-harness'), undefined, 'an unknown id finds nothing');
 }
 
+export function testTheSharedSkillFolderIsNoAntigravityProject(): void {
+  const root = project();
+  try {
+    mkdirSync(join(root, '.agents', 'skills'), { recursive: true });
+    const ids = (): string[] => detect(root).map((harness) => harness.id);
+    assert.ok(!ids().includes('antigravity'), 'the folder every skill goes to names no harness');
+    writeFileSync(join(root, '.agents', 'mcp_config.json'), '{}');
+    assert.ok(ids().includes('antigravity'), 'its own config file does');
+  } finally {
+    sweep(root);
+  }
+}
+
 export function testHarnessesSharingAFileAreWrittenOnce(): void {
   const root = project();
   try {
@@ -69,7 +82,10 @@ export function testEveryHarnessHasAReadablePathOnEveryPlatform(): void {
 function makeEveryProjectHarnessPresent(root: string): void {
   for (const harness of HARNESSES.filter((known) => known.scope === 'project')) {
     const path = configPath(harness, root);
-    if (dirname(path) !== root) {
+    if (dirname(path) === join(root, '.agents')) {
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, '', 'utf8');
+    } else if (dirname(path) !== root) {
       mkdirSync(dirname(path), { recursive: true });
     } else if (harness.marker !== undefined) {
       mkdirSync(join(root, harness.marker), { recursive: true });

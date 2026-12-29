@@ -118,6 +118,15 @@ export function installMergeDriver(projectPath: string): void {
   writeFileSync(file, `${text}${gap}${missing.map((line) => line + eol).join('')}`);
 }
 
+export function previewMergeDriver(projectPath: string): string[] {
+  const { lines } = attributeLines(projectPath);
+  const missing = ATTRIBUTES.filter((wanted) => !lines.some((line) => line.trim() === wanted));
+  return [
+    `set ${SECTION}.driver in git config: ${driverCommand()}`,
+    ...missing.map((line) => `add to .gitattributes: ${line}`),
+  ];
+}
+
 /** Points an installed driver at this gdharness. */
 export function refreshMergeDriver(projectPath: string): boolean {
   if (!git(projectPath, ['config', '--local', '--get', `${SECTION}.driver`]).ok) {

@@ -57,7 +57,8 @@ function present(harness: Harness, projectPath: string): boolean {
   }
   const root = harness.scope === 'project' ? projectPath : homedir();
   const own = dirname(path);
-  if (own !== root && existsSync(own)) {
+  // The shared skills live in .agents, so that directory names no harness.
+  if (own !== root && own !== join(root, '.agents') && existsSync(own)) {
     return true;
   }
   return harness.marker !== undefined && existsSync(join(root, harness.marker));

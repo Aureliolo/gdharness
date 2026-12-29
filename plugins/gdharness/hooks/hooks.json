@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "npx -y gdharness@1.4.74 hook",
+            "timeout": 120
+          }
+        ]
+      }
+    ]
+  }
+}
