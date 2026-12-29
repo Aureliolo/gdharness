@@ -15,6 +15,7 @@ import {
   readString,
 } from '../tool-args.js';
 import { handleViaBridge } from './bridge-calls.js';
+import { type Comparison, comparisonAsked, comparisonRefused, judgeAgainst } from './picture-baseline.js';
 import { writtenFileRefusal } from './refusals.js';
 
 function pictureToSend(
@@ -70,12 +71,11 @@ export async function handleEditorCapture(server: GodotServer, args: OperationPa
   const projectPath = readNonEmptyString(args, 'projectPath') ?? '';
   const saveTo = readNonEmptyString(args, 'outputPath') ?? null;
   const sendsThePicture = readBoolean(args, 'inline') !== false;
-  const placeRefused = captureTargetRefused(
-    server,
-    saveTo,
-    sendsThePicture,
-    projectPath === '' ? [] : [projectPath],
-  );
+  const comparison = comparisonAsked(args);
+  const projects = projectPath === '' ? [] : [projectPath];
+  const placeRefused =
+    captureTargetRefused(server, saveTo, sendsThePicture || comparison !== null, projects) ??
+    comparisonRefused(server, comparison, projects);
   if (placeRefused !== null) {
     return placeRefused;
   }
@@ -102,6 +102,7 @@ export async function handleEditorCapture(server: GodotServer, args: OperationPa
       saveTo,
       sendsThePicture,
       readString(payload, 'jpegPath'),
+      comparison,
     );
     if (!kept.ok) {
       return kept.response;
@@ -132,6 +133,16 @@ function captureAnswerRefused(
 }
 
 function captureSentence(payload: OperationParams, said: string): string {
+  const size = `${String(readNumber(payload, 'width') ?? 0)}x${String(readNumber(payload, 'height') ?? 0)} png`;
+  const scenePath = readString(payload, 'scenePath') ?? 'the scene';
+  const angles = payload['angles'];
+  if (Array.isArray(angles)) {
+    const stale =
+      payload['unsavedInEditor'] === true
+        ? ". The editor holds unsaved changes to the scene, which these pictures of the saved file don't show"
+        : '';
+    return `${scenePath} from ${angles.join(', ')}, one labelled sheet: ${size}${stale}${said}`;
+  }
   const view = readString(payload, 'view') === '3d' ? '3D' : '2D';
   const drawnAt = payload['drawnAt'];
   const scaled = isRecord(drawnAt)
@@ -141,7 +152,7 @@ function captureSentence(payload: OperationParams, said: string): string {
     payload['unsavedInEditor'] === true
       ? ". The picture includes the scene's unsaved changes in the editor"
       : '';
-  return `The editor's ${view} view of ${readString(payload, 'scenePath') ?? 'the scene'}: ${String(readNumber(payload, 'width') ?? 0)}x${String(readNumber(payload, 'height') ?? 0)} png${scaled}${unsaved}${said}`;
+  return `The editor's ${view} view of ${scenePath}: ${size}${scaled}${unsaved}${said}`;
 }
 
 export function captureTargetRefused(
@@ -171,12 +182,39 @@ export function captureTargetRefused(
   return refusal === null ? null : server.createErrorResponse(refusal);
 }
 
+function sentAndSaid(
+  picture: string,
+  jpegPath: string | undefined,
+  sendsThePicture: boolean,
+  { marked, saved }: { marked: Buffer | null; saved: boolean },
+): { image: ToolResponse['content']; how: string } {
+  if (!sendsThePicture) {
+    return { image: [], how: '. Not sent, as inline: false asked' };
+  }
+  if (marked !== null) {
+    return {
+      image: [{ type: 'image', data: marked.toString('base64'), mimeType: 'image/png' }],
+      how: '. The picture sent marks the changed areas',
+    };
+  }
+  const sent = pictureToSend(picture, jpegPath);
+  const beside = saved ? ', and the saved PNG is lossless' : '';
+  return {
+    image: [{ type: 'image', data: sent.data, mimeType: sent.mimeType }],
+    how:
+      sent.mimeType === 'image/jpeg'
+        ? `. Sent as JPEG, ${kilobytes(sent.bytes)} against the PNG's ${kilobytes(sent.pngBytes)}${beside}`
+        : '',
+  };
+}
+
 export function captureSavedAndSent(
   server: GodotServer,
   picture: string,
   saveTo: string | null,
   sendsThePicture: boolean,
   jpegPath: string | undefined,
+  comparison: Comparison | null = null,
 ): { ok: true; said: string; images: ToolResponse['content'] } | { ok: false; response: ToolResponse } {
   if (saveTo !== null) {
     try {
@@ -190,16 +228,17 @@ export function captureSavedAndSent(
       };
     }
   }
-  const sent = sendsThePicture ? pictureToSend(picture, jpegPath) : null;
-  const how =
-    sent === null
-      ? '. Not sent, as inline: false asked'
-      : sent.mimeType === 'image/jpeg'
-        ? `. Sent as JPEG, ${kilobytes(sent.bytes)} against the PNG's ${kilobytes(sent.pngBytes)}${saveTo === null ? '' : ', and the saved PNG is lossless'}`
-        : '';
+  const judged = comparison === null ? null : judgeAgainst(picture, comparison);
+  if (judged !== null && !judged.ok) {
+    return { ok: false, response: server.createErrorResponse(judged.message) };
+  }
+  const { image, how } = sentAndSaid(picture, jpegPath, sendsThePicture, {
+    marked: judged?.marked ?? null,
+    saved: saveTo !== null,
+  });
   return {
     ok: true,
-    said: `${saveTo === null ? '' : `. Saved to ${saveTo}`}${how}`,
-    images: sent === null ? [] : [{ type: 'image' as const, data: sent.data, mimeType: sent.mimeType }],
+    said: `${saveTo === null ? '' : `. Saved to ${saveTo}`}${judged?.said ?? ''}${how}`,
+    images: image,
   };
 }

@@ -3,6 +3,7 @@ import { HIDDEN_WINDOW_FPS } from '../launch.js';
 import {
   CLASSES_REBUILT,
   IMPORTED_FIRST,
+  PICTURE_CHECK,
   PROJECT_PATH,
   RUNNING_PID,
   SCENE_PATH,
@@ -497,9 +498,9 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
     title: "Capture the editor's view of a scene",
     effect: 'read',
     description:
-      "Pictures a scene in the editor's 2D or 3D view, with what @tool scripts draw, which runtime_capture cannot show. Needs a visible editor, or a hidden one with draws: true.",
+      "Pictures a scene in the editor's 2D or 3D view, with what @tool scripts draw, which runtime_capture cannot show, or a 3D scene or model from chosen angles. Needs a visible editor, or a hidden one with draws: true.",
     answer:
-      "The picture, with its size in pixels and which view drew it. When width or height scaled the picture, it also gives the size the view drew at. A scene with unsaved changes in the editor is captured as the editor holds it and says so. Other calls to the editor wait for the capture. The view is the editor's own, at its zoom and scroll for that scene, and in 3D with its grid and gizmos.",
+      "angles answers one sheet of the saved file, each cell labelled, orthographic, the whole scene or frame fitted, lit by its own lights or a neutral one. width and height then size a cell, 512 square by default. baseline answers MATCHES, DIFFERS with each changed area in pixels and the picture that marks them, or NOT COMPARED for another size. A view's picture depends on the editor's zoom and scroll, so an angles sheet compares more reliably. The picture, with its size in pixels and which view drew it. When width or height scaled the picture, it also gives the size the view drew at. A scene with unsaved changes in the editor is captured as the editor holds it and says so. Other calls to the editor wait for the capture. The view is the editor's own, at its zoom and scroll for that scene, and in 3D with its grid and gizmos.",
     parameters: {
       projectPath: PROJECT_PATH,
       scenePath: SCENE_PATH,
@@ -507,6 +508,15 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
         type: 'string',
         enum: ['2d', '3d'],
         description: 'Default 3d for a Node3D root, else 2d.',
+      },
+      angles: {
+        type: 'array',
+        items: { type: 'string', enum: ['front', 'back', 'left', 'right', 'top', 'bottom', 'corner'] },
+        description: "3D, instead of the view, named as the editor's views.",
+      },
+      frame: {
+        type: 'string',
+        description: 'With angles, fit this node, a path below the root.',
       },
       width: {
         type: 'integer',
@@ -525,8 +535,9 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
       inline: {
         type: 'boolean',
         description:
-          'Return the picture. Default true, as a JPEG when smaller than the PNG and nothing is transparent. false needs outputPath.',
+          'Return the picture. Default true, as a JPEG when smaller than the PNG and nothing is transparent. false needs outputPath or baseline.',
       },
+      ...PICTURE_CHECK,
     },
     requires: ['projectPath', 'scenePath'],
   },

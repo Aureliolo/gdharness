@@ -129,6 +129,8 @@ what it works on, such as \`scene_node\`.
 | A picture, for a person who asked to see one | \`runtime_capture\` |
 | Judge how something moves | \`runtime_capture clip\`: sheets of timed frames, which show what a still misses. With \`onNextCall\` it starts on the input you send next |
 | What a scene's @tool scripts draw in the editor | \`editor_capture\`, the editor's own 2D or 3D view of the scene. No game runs their editor branch |
+| A 3D scene or model from several sides | \`editor_capture\` with \`angles\`, one labelled sheet, no game needed |
+| Has the screen changed | \`runtime_capture\` or \`editor_capture\` with \`baseline\`, a saved PNG: it answers the changed areas and marks them. \`createMissing\` saves the first one |
 
 These need the runtime autoload, which \`gdharness setup\` registers. In this file \`gdharness\` stands for
 \`npx -y gdharness@${version}\`, or \`bunx --bun gdharness@${version}\`. \`runtime_capture\` needs a

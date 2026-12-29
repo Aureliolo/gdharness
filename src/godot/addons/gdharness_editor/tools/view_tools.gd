@@ -6,6 +6,7 @@ const GdhDiskPaths = preload("../disk_paths.gd")
 const GdhEditorFiles = preload("../editor_files.gd")
 const GdhShownScene = preload("../shown_scene.gd")
 const GdhPictures = preload("../picture_saves.gd")
+const GdhAngleSheet = preload("../angle_sheet.gd")
 const HEADLESS_DISPLAY: String = "headless"
 
 var _editor_plugin: EditorPlugin = null
@@ -30,6 +31,8 @@ func capture_editor_view(args: Dictionary) -> Dictionary:
 	var unavailable: Dictionary = _capture_unavailable(output_path, scene_path)
 	if not unavailable.is_empty():
 		return unavailable
+	if args.has("angles"):
+		return await _capture_angles(args, output_path, scene_path)
 	var view: String = str(args.get("view", ""))
 	var screen_before: String = _screen
 
@@ -60,6 +63,29 @@ func capture_editor_view(args: Dictionary) -> Dictionary:
 		push_warning("gdharness: %s is still open after its capture" % scene_path)
 
 	return _save_capture(image, args, output_path, [scene_path, view], unsaved)
+
+
+func _capture_angles(args: Dictionary, output_path: String, scene_path: String) -> Dictionary:
+	var given: Variant = args.get("angles", [])
+	var angles: Array = given if given is Array else [given]
+	var width: int = GdhRead.as_int(args.get("width", 0))
+	var height: int = GdhRead.as_int(args.get("height", 0))
+	var cell: Vector2i = Vector2i(width if width > 0 else GdhAngleSheet.CELL, height)
+	if cell.y <= 0:
+		cell.y = cell.x
+	var sheet: Dictionary = await GdhAngleSheet.taken(
+		self, scene_path, angles, str(args.get("frame", "")), cell
+	)
+	if not sheet["ok"]:
+		return sheet
+	var image: Image = sheet["image"]
+	var shown: Array[String] = [scene_path, "3d"]
+	var answer: Dictionary = _save_capture(
+		image, {}, output_path, shown, GdhEditorFiles.unsaved(scene_path)
+	)
+	if answer["ok"]:
+		answer["angles"] = angles
+	return answer
 
 
 static func _switch_view(view: String) -> void:

@@ -1,4 +1,4 @@
-import { type JsonSchema, RUNNING_PID, type ToolSpec } from './shared.js';
+import { type JsonSchema, PICTURE_CHECK, RUNNING_PID, type ToolSpec } from './shared.js';
 
 const RUNNING_PROJECT_PATH: JsonSchema = {
   type: 'string',
@@ -294,6 +294,7 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
     answer: [
       "A region partly outside the window is cut to it and answered clipped. The answer names the region captured in window pixels. drawnAt is given when the project draws at its own size and stretches it to the window, so the picture has the game's pixels.",
       "nodePath captures what runtime_inspect rect answers for the node: a Control's rectangle, what a 3D node's geometry covers, or what a Sprite2D draws. zoom makes each pixel a square of pixels rather than blending it. An inline picture may be a JPEG, and the text says so. outputPath saves a lossless PNG, and the answer says where.",
+      'baseline answers MATCHES, DIFFERS with each changed area in picture pixels and the picture that marks them, or NOT COMPARED for another size.',
       "clip shows movement: sheets of up to 16 frames, 4 across, each frame under its time in seconds of the game's own time. To see what a press or a call sets off, start the clip with onNextCall, send the call, then collect. The answer lists the calls sent while it recorded and says why a frame is plain or missing. nodePath keeps the node in the middle with a little around it. outputPath x.png saves x-1.png, x-2.png and on.",
     ].join('\n\n'),
     parameters: {
@@ -340,8 +341,14 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
       inline: {
         type: 'boolean',
         description:
-          'Return the picture. Default true, as a JPEG when smaller than the PNG and nothing is transparent. false needs outputPath.',
+          'Return the picture. Default true, as a JPEG when smaller than the PNG and nothing is transparent. false needs outputPath or baseline.',
       },
+      ...Object.fromEntries(
+        Object.entries(PICTURE_CHECK).map(([name, schema]) => [
+          name,
+          { ...schema, ops: ['screenshot', 'viewport'] },
+        ]),
+      ),
       seconds: {
         type: 'number',
         exclusiveMinimum: 0,

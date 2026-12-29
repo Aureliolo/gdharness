@@ -142,6 +142,7 @@ export async function testTheEditorsViewShowsWhatToolScriptsDrawThere(): Promise
     }
     await theEditorsViewHoldsWhatTheScriptDrawsThere({ call, captured, picture, shown });
     await theEditorsViewIsScaledAndAWrongFolderNamesTheScene({ call, project, saved });
+    await aSceneIsPicturedFromAnglesAsOneSheet({ call, project, saved });
   } finally {
     await call('editor_launch', { op: 'close' }).catch(() => undefined);
     await server.stop();
@@ -170,6 +171,47 @@ async function theEditorsViewRefusesABrokenScene(fixture: {
     /^The editor answered editor_capture with an error: Failed to load res:\/\/broken\.tscn as a scene$/,
     textOf(refused) ?? '',
   );
+}
+
+async function aSceneIsPicturedFromAnglesAsOneSheet(fixture: {
+  call: (name: string, args: Record<string, unknown>) => Promise<JsonRpcMessage>;
+  project: string;
+  saved: string;
+}): Promise<void> {
+  const { call, project, saved } = fixture;
+  writeFileSync(
+    join(project, 'cube.tscn'),
+    '[gd_scene format=3]\n\n[sub_resource type="StandardMaterial3D" id="red"]\nshading_mode = 0\n' +
+      'albedo_color = Color(1, 0, 0, 1)\n\n[sub_resource type="BoxMesh" id="box"]\n' +
+      'material = SubResource("red")\n\n[node name="Cube" type="Node3D"]\n\n' +
+      '[node name="Box" type="MeshInstance3D" parent="."]\nmesh = SubResource("box")\n',
+  );
+  const picture = join(saved, 'sheet.png');
+  const answered = await call('editor_capture', {
+    projectPath: project,
+    scenePath: 'cube.tscn',
+    angles: ['front', 'top', 'corner'],
+    frame: 'Box',
+    width: 128,
+    outputPath: picture,
+  });
+  assert.match(
+    textOf(answered) ?? '',
+    /^res:\/\/cube\.tscn from front, top, corner, one labelled sheet: 268x268 png/,
+    textOf(answered) ?? '',
+  );
+  const sheet = readPng(readFileSync(picture));
+  for (const [x, y] of [
+    [68, 68],
+    [200, 68],
+    [68, 200],
+  ] as const) {
+    assert.deepEqual(
+      sheet.pixel(x, y),
+      [255, 0, 0, 255],
+      `the cube fills the cell at ${String(x)},${String(y)}`,
+    );
+  }
 }
 
 interface EditorViewCapture {
