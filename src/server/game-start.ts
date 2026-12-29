@@ -25,6 +25,7 @@ import {
   runEnvironment,
 } from './project-checks.js';
 import { PATH_SOLUTIONS } from './refusals.js';
+import { damageSave, saveRefusal } from './save-damage.js';
 import { untilTheEditorsScanIsWritten } from './scan-wait.js';
 import { gdUnit4From } from './test-checks.js';
 import { testPathsIn } from './test-paths.js';
@@ -88,12 +89,16 @@ export async function handleRunProject(
   args: OperationParams,
   op: string,
 ): Promise<ToolResponse> {
-  if (op === 'check') {
+  if (op !== 'start') {
     limitSlotWaits(bootLimits(args).timeoutMs);
   }
   const project = checkedProject(server, args);
   if (!project.ok) {
     return project.response;
+  }
+  const refusedSave = op === 'save_damage' ? saveRefusal(args) : null;
+  if (refusedSave !== null) {
+    return server.createErrorResponse(refusedSave);
   }
   const suites = suitesToPlay(server, args, project.value.path);
   if (!suites.ok) {
@@ -153,7 +158,7 @@ async function runEngineArguments(server: GodotServer, run: RunExported): Promis
   const flags = engineArguments(server, args, {
     projectPath: project.value.path,
     headless:
-      op === 'check' ||
+      op !== 'start' ||
       resolveHeadless(args['headless'], { platform: process.platform, variables: process.env }),
     judged: false,
   });
@@ -176,7 +181,7 @@ async function runEnvironmentAndEngine(server: GodotServer, run: RunOptions): Pr
     ]);
   }
   const anotherRuntime =
-    exported === null && op !== 'check' ? runtimeAddonOfAnotherRelease(project.value.path) : null;
+    exported === null && op === 'start' ? runtimeAddonOfAnotherRelease(project.value.path) : null;
   if (anotherRuntime !== null) {
     return server.createErrorResponse(
       `${anotherRuntime.why}, so a game started on it would be asked nothing.`,
@@ -212,6 +217,19 @@ async function runAfterTheEngine(server: GodotServer, run: RunEngine): Promise<T
   const scanned = await afterTheImport(server, project.value.path, waited, imported);
 
   const sceneArgument = sceneToRun?.ok ? sceneToRun.relativePath : null;
+  if (op === 'save_damage') {
+    return await damageSave(server, {
+      godotPath: engine.value,
+      projectPath: project.value.path,
+      scene: sceneArgument,
+      args,
+      userArgs: given,
+      engineArgs: flags,
+      engineNote: engine.note,
+      scanned,
+      asked,
+    });
+  }
   if (op === 'check') {
     return await checkBoot(
       server,

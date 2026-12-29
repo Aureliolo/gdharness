@@ -167,12 +167,12 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
     parameters: {
       projectPath: {
         ...PROJECT_PATH,
-        ops: ['start', 'check', 'stop', 'wait', 'profile'],
+        ops: ['start', 'check', 'save_damage', 'stop', 'wait', 'profile'],
         description: 'Absolute project path. stop, wait, profile: optional, picks the run.',
       },
       scene: {
         type: 'string',
-        ops: ['start', 'check'],
+        ops: ['start', 'check', 'save_damage'],
         description: "Instead of the main scene. A script is no scene: put it on a scene's root.",
       },
       suites: {
@@ -185,7 +185,7 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
       args: {
         type: 'array',
         items: { type: 'string' },
-        ops: ['start', 'check'],
+        ops: ['start', 'check', 'save_damage'],
         description: 'Game arguments, such as ["--level=2"].',
       },
       engineArgs: {
@@ -229,7 +229,7 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
       },
       env: {
         type: 'object',
-        ops: ['start', 'check'],
+        ops: ['start', 'check', 'save_damage'],
         description: 'String map.',
       },
       runtimeWaitMs: {
@@ -242,14 +242,24 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
       frames: {
         type: 'integer',
         minimum: 1,
-        ops: ['check'],
+        ops: ['check', 'save_damage'],
         description: 'Default 3.',
       },
       timeoutMs: {
         type: 'integer',
         minimum: 1,
-        ops: ['check', 'wait'],
-        description: 'check: boot-hung limit and longest slot wait, default 60000. wait: default 600000.',
+        ops: ['check', 'save_damage', 'wait'],
+        description: 'check, save_damage: per boot and slot wait, default 60000. wait: 600000.',
+      },
+      file: {
+        type: 'string',
+        ops: ['save_damage'],
+        description: 'Such as user://save.dat.',
+      },
+      older: {
+        type: 'string',
+        ops: ['save_damage'],
+        description: "An old version's save to try too, absolute or user://.",
       },
       stopOnError: {
         type: 'boolean',
@@ -323,6 +333,11 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
         summary: 'boot headless for a few frames and report whether it booted clean',
         requires: ['projectPath'],
       },
+      save_damage: {
+        effect: 'additive',
+        summary: 'boot on damaged copies of a save',
+        requires: ['projectPath', 'file'],
+      },
       wait: {
         effect: 'read',
         summary: 'until it ends, stops in the debugger or crashes, then answers like editor_output',
@@ -359,6 +374,7 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
       "andChildren ends processes announced as games of this project, or this project's engine run with --path on it, and identifiedBy says which. Any other process under the run is left and named under childrenLeft. childrenUnknown is true when nothing could be listed. A pid is ended only when it announced itself for this project, and the operating system describes it as this project's engine run. That is --path on the project and no editor flag, started before it announced.",
       "check answers hung for a run killed at timeoutMs. errors and warnings count what it printed, which comes back under entries with repeats folded together. printed holds the ordinary lines the run printed, the newest 50 kept, and printedLinesNotShown counts those left out. arguments is the engine command line the check ran, and durationMs runs from that engine's start to the check's answer. A check keeps no run for editor_output to read afterwards, so editor_run start then editor_output reads everything.",
       "check calls an engine crash an error whatever it prints after. The crash handler's report is the entry, and the engine version and the native and GDScript backtraces are its detail. So a crashed run is never booted or clean. A crash that printed no report is an error entry, read off its exit code or signal.",
+      "save_damage boots headless once per case, each on a fresh copy of the user:// folder, so the player's own saves are only read. cases has intact, the save as it is, then truncated (the first half), empty, flipped (up to eight bytes inverted) and older when given. outcome is hung (killed at timeoutMs), crashed (a non-zero exit or a signal), errors (it printed some, under entries) or started. Read a case against intact. A save read later than the first frames needs more frames.",
       'start and check wait first for a scan the open editor is running, and for the class cache it writes just after, since a game booted in between resolves no global class. waitedForEditorScanMs and scanNote say how long, and when a scan ran past thirty seconds. They are left out when no scan was waited for.',
       "profile answers a row per function with its script and the function (Class.name when the script declares a class_name). Each row has the line its body's first statement is on, and for a lambda the named function it is written in (within). It has calls, and self and total milliseconds. A property's get and set blocks are named Class.@name_getter and Class.@name_setter, and their rows carry property.",
       "profile adds functionsCounted, scriptMs (the self time of them all) and coveredMs. The functions of gdharness's own runtime are not among them. Their self time is runtimeAddonMs, over runtimeAddonFunctions functions.",
