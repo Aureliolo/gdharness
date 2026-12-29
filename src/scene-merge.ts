@@ -169,7 +169,6 @@ function conflicted(merge: Merge, key: string): Part | null {
   return block === undefined ? null : part(key, block, conflict(merge, whole(ours), whole(theirs)), '');
 }
 
-/** Sections both sides may add to at once; a node or a connection added twice is two things. */
 function addsUp(merge: Merge, key: string): boolean {
   return merge.format === 'settings' || ['gd_scene', 'gd_resource', 'resource'].includes(key);
 }
