@@ -308,14 +308,23 @@ export class DebuggerLink {
   }
 
   async stack(): Promise<DebugFrame[] | null> {
-    const held = this.held;
-    if (held === null) {
-      return null;
+    const until = Date.now() + READ_MS;
+    const answers = (received: DebuggerMessage): boolean =>
+      named('stack_dump')(received) || named('debug_enter')(received);
+    for (let held = this.held; held !== null; held = this.held) {
+      this.forget('stack_dump');
+      this.forget('debug_enter');
+      this.send('get_stack_dump', [], held.thread);
+      const heard = await this.next(answers, Math.max(1, until - Date.now()));
+      if (heard === null || !('data' in heard)) {
+        break;
+      }
+      // A game that stopped anew while being read may have dropped the request on its way there.
+      if (heard.message === 'stack_dump') {
+        return framesOf(heard.data);
+      }
     }
-    this.forget('stack_dump');
-    this.send('get_stack_dump', [], held.thread);
-    const dumped = await this.next(named('stack_dump'), READ_MS);
-    return dumped !== null && 'data' in dumped ? framesOf(dumped.data) : null;
+    return null;
   }
 
   stoppedBy(cause: 'Paused' | 'Stepped'): void {

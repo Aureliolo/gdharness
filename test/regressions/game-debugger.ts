@@ -270,6 +270,89 @@ export async function testAPauseAnswersWithTheGamesOwnScript(): Promise<void> {
   }
 }
 
+type UnansweredRead = 'stopped anew' | 'let go' | 'silent';
+
+function answerWithStopsLetGo(message: string, game: Socket, reads: UnansweredRead[], moved: string[]): void {
+  const enter = framedCommand('debug_enter', [true, 'Breakpoint', true]);
+  const exit = framedCommand('debug_exit', []);
+  if (message === 'break' || message === 'next') {
+    moved.push(message);
+    game.write(enter);
+  } else if (message === 'continue') {
+    game.write(exit);
+  } else if (message === 'get_stack_dump') {
+    const read = reads.shift();
+    if (read === undefined) {
+      game.write(framedCommand('stack_dump', [3, 'res://walker.gd', 7, '_process']));
+    } else if (read === 'stopped anew') {
+      game.write(Buffer.concat([exit, enter]));
+    } else if (read === 'let go') {
+      game.write(exit);
+    }
+  }
+}
+
+export async function testAStackTheGameDidNotGiveIsNeverAnsweredAsEmpty(): Promise<void> {
+  let reads: UnansweredRead[] = [];
+  const moved: string[] = [];
+  let accepted: () => void = () => undefined;
+  const taken = new Promise<void>((settle) => {
+    accepted = settle;
+  });
+  const peer = await GameDebugger.open(
+    [],
+    [
+      {
+        connected: () => {
+          accepted();
+        },
+        message: () => undefined,
+      },
+    ],
+  );
+  const game = createConnection({ host: '127.0.0.1', port: peer.port });
+  try {
+    const stream = new DebuggerStream();
+    game.on('data', (chunk: Buffer) => {
+      for (const received of stream.push(chunk)) {
+        if ('message' in received) {
+          answerWithStopsLetGo(received.message, game, reads, moved);
+        }
+      }
+    });
+    await taken;
+    const real = [{ id: 0, name: '_process', line: 7, script: 'res://walker.gd' }];
+
+    reads = ['stopped anew'];
+    const anew = await peer.ask({ op: 'pause' });
+    assert.deepEqual([get(anew, 'paused'), get(anew, 'stack')], [true, real], JSON.stringify(anew));
+    await peer.ask({ op: 'resume', how: 'continue' });
+
+    moved.length = 0;
+    reads = ['let go'];
+    const again = await peer.ask({ op: 'pause' });
+    assert.deepEqual([get(again, 'paused'), get(again, 'stack')], [true, real], JSON.stringify(again));
+    assert.deepEqual(moved, ['break', 'break'], 'a game the break let go is asked to stop again');
+    await peer.ask({ op: 'resume', how: 'continue' });
+
+    const unread =
+      'The stack could not be read: the game did not answer within 5s. debug_state stack asks again.';
+    const held = { thread: 1, reason: 'Paused' };
+    reads = ['silent'];
+    assert.deepEqual(await peer.ask({ op: 'pause' }), { paused: true, held, note: unread });
+    reads = ['silent'];
+    assert.deepEqual(await peer.ask({ op: 'resume', how: 'next' }), {
+      stepped: true,
+      heldAgain: true,
+      held: { thread: 1, reason: 'Stepped' },
+      note: unread,
+    });
+  } finally {
+    game.destroy();
+    peer.close();
+  }
+}
+
 type GameMessage = Extract<DebuggerMessage, { readonly message: string }>;
 
 interface PausedGameView {
