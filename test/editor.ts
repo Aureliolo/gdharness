@@ -108,8 +108,8 @@ import {
   testSceneNodes,
 } from './editor/scene-nodes.js';
 import { testTheOpenSceneIsReadWithItsUnsavedChanges } from './editor/scene-reading.js';
-import { testTheOpenEditorIsReadAndDriven } from './editor/workspace.js';
 import { testCtrlZTakesBackAWriteAndPutsItAgain } from './editor/undo.js';
+import { testTheOpenEditorIsReadAndDriven } from './editor/workspace.js';
 import {
   testABakeReadsOnlyItsOwnScene,
   testAHeldSceneIsWrittenFromItsFile,

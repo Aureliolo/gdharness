@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { protectedRefusal } from '../access.js';
 import type { ToolResponse } from '../answer-json.js';
 import { errorMessage } from '../errors.js';
 import {
@@ -352,6 +353,39 @@ function writePuts(projectPath: string, puts: readonly Put[]): void {
   }
 }
 
+function restoreRefusal(
+  server: GodotServer,
+  args: OperationParams,
+  {
+    puts,
+    since,
+    unknown: notKept,
+    id,
+  }: { puts: readonly Put[]; since: readonly string[]; unknown: readonly string[]; id: string },
+): ToolResponse | null {
+  if (since.length > 0 && readBoolean(args, 'overwrite') !== true) {
+    return server.createErrorResponse(
+      `Nothing was restored: ${since.join(', ')} changed since that call, and restoring would drop what was done to ${since.length === 1 ? 'it' : 'them'} since.`,
+      [
+        `resource_edit history with id ${id} shows the difference`,
+        'resourcePath restores only the files under it',
+        'overwrite: true restores over those changes, and the restore is kept in the history too',
+      ],
+    );
+  }
+  if (puts.length === 0 && notKept.length > 0) {
+    return server.createErrorResponse(
+      `Nothing was restored: what ${notKept.join(', ')} held before that call was not kept.`,
+      ['git, or an earlier change in resource_edit history, may hold it'],
+    );
+  }
+  const kept = protectedRefusal(
+    readString(args, 'projectPath') ?? '',
+    puts.map((put) => put.path),
+  );
+  return kept === null ? null : server.createErrorResponse(kept);
+}
+
 export async function handleRestore(server: GodotServer, args: OperationParams): Promise<ToolResponse> {
   const asked = askedOf(server, args);
   if (!('history' in asked)) {
@@ -372,21 +406,9 @@ export async function handleRestore(server: GodotServer, args: OperationParams):
     history,
     change.files.filter((one) => wanted(one.path)),
   );
-  if (since.length > 0 && readBoolean(args, 'overwrite') !== true) {
-    return server.createErrorResponse(
-      `Nothing was restored: ${since.join(', ')} changed since that call, and restoring would drop what was done to ${since.length === 1 ? 'it' : 'them'} since.`,
-      [
-        `resource_edit history with id ${id} shows the difference`,
-        'resourcePath restores only the files under it',
-        'overwrite: true restores over those changes, and the restore is kept in the history too',
-      ],
-    );
-  }
-  if (puts.length === 0 && unknown.length > 0) {
-    return server.createErrorResponse(
-      `Nothing was restored: what ${unknown.join(', ')} held before that call was not kept.`,
-      ['git, or an earlier change in resource_edit history, may hold it'],
-    );
+  const refused = restoreRefusal(server, args, { puts, since, unknown, id });
+  if (refused !== null) {
+    return refused;
   }
   if (puts.length === 0) {
     return server.jsonTextResponse({

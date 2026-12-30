@@ -400,6 +400,7 @@ export function planFileMove(projectPath: string, absoluteFrom: string, absolute
 export function applyFileMove(outcome: Extract<MoveOutcome, { ok: true }>): void {
   checkUnchangedOnDisk(outcome);
   noteWrite(...outcome.inPlace.map((rewrite) => rewrite.absolute));
+  noteWrite(...outcome.moved.flatMap((file) => [file.absoluteFrom, file.absoluteTo]));
   const undo: (() => void)[] = [];
   const staged: string[] = [];
   try {

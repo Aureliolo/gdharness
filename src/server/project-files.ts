@@ -300,6 +300,7 @@ type Planned = Extract<ReturnType<typeof planFileMove>, { ok: true }>['moved'][n
 
 function writeCopy(file: Planned, uids: ReadonlyMap<string, string>, copy: Copy): void {
   mkdirSync(dirname(file.absoluteTo), { recursive: true });
+  noteWrite(file.absoluteTo);
   const before = TEXT_FILE.test(file.from)
     ? (file.text?.after ?? readFileSync(file.absoluteFrom, 'utf8'))
     : null;

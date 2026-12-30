@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import type { ToolResponse } from '../answer-json.js';
 import { fixWarnings } from '../fixes.js';
 import { resolveWithinProject } from '../paths.js';
+import { noteWrite } from '../recording.js';
 import type { GodotServer } from '../server.js';
 import { asParams, type OperationParams, readArray, readString } from '../tool-args.js';
 import { readWhole, writeWhole } from '../whole-file.js';
@@ -75,6 +76,7 @@ export async function handleFixWarnings(server: GodotServer, args: OperationPara
   if (fixed.length === 0) {
     return told(before.answer, { written: false, fixed });
   }
+  noteWrite(absolutePath);
   if (!writeWhole(absolutePath, text)) {
     return server.createErrorResponse(
       `res://${relativePath} could not be written: close what holds it open.`,

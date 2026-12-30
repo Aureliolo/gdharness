@@ -1,6 +1,7 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join } from 'node:path';
 import { errorMessage } from '../errors.js';
+import { noteWrite } from '../recording.js';
 import { contentsOf, entriesOf } from '../zip.js';
 import { AssetError, download } from './download.js';
 import { type AssetKind, type Found, type Located, SOURCES } from './sources.js';
@@ -143,6 +144,7 @@ export async function fetchAsset(asset: string, resolution: string, folder: stri
     for (const { path, contents } of [...files, { path: 'SOURCE.txt', contents: Buffer.from(note) }]) {
       const target = join(folder, path);
       mkdirSync(dirname(target), { recursive: true });
+      noteWrite(target);
       writeFileSync(target, contents);
     }
   } catch (error) {

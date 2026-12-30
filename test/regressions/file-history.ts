@@ -75,6 +75,37 @@ export async function testAFileTheAgentChangedIsListedComparedAndRestoredWithNoE
   }
 }
 
+export async function testACopiedFolderIsTakenBackWithItsPicturesAndAProtectedFileIsNot(): Promise<void> {
+  const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-history-'));
+  const projectPath = join(root, 'game');
+  const picture = join(projectPath, 'twin', 'art.png');
+  const environment = { XDG_CACHE_HOME: join(root, 'cache') };
+  mkdirSync(join(projectPath, 'art'), { recursive: true });
+  writeFileSync(join(projectPath, 'project.godot'), 'config_version=5\n');
+  writeFileSync(join(projectPath, 'art', 'art.png'), 'not really a picture');
+  let id = '';
+  try {
+    await withStdioServer(async (call) => {
+      await answered(call, { op: 'copy', projectPath, resourcePath: 'res://art', newPath: 'res://twin' });
+      id = String(get(await answered(call, { op: 'history', projectPath }), 'changes', 0, 'id'));
+    }, environment);
+    await withStdioServer(
+      async (call) => {
+        const refused = await call('resource_edit', { op: 'restore', projectPath, id });
+        assert.match(refused, /res:\/\/twin\/art\.png is in res:\/\/twin, which GDHARNESS_PROTECT/);
+        assert.equal(existsSync(picture), true);
+      },
+      { ...environment, GDHARNESS_PROTECT: 'twin' },
+    );
+    await withStdioServer(async (call) => {
+      await answered(call, { op: 'restore', projectPath, id });
+      assert.equal(existsSync(picture), false);
+    }, environment);
+  } finally {
+    sweep(root);
+  }
+}
+
 export async function testAFileWrittenUnannouncedIsListedWithoutItsEarlierContent(): Promise<void> {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-history-'));
   const projectPath = join(root, 'game');

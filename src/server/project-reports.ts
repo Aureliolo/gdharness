@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { protectedRefusal } from '../access.js';
 import type { ToolResponse } from '../answer-json.js';
 import { scriptsOf } from '../class-graph.js';
 import { binaryMentions } from '../file-move.js';
@@ -11,7 +12,6 @@ import { asParams, type OperationParams, readArray, readBoolean, readString } fr
 import { headlessOperation } from './headless-ops.js';
 import { waitForTheEditorOpenedHere } from './language-servers.js';
 import { checkedProject } from './project-checks.js';
-import { protectedRefusal } from '../access.js';
 import { answeredSettled, type Replacement, reportOf, writeReplacements } from './project-files.js';
 
 const SHOWN = 300;
