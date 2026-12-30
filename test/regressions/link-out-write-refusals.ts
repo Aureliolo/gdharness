@@ -14,7 +14,8 @@ function placeholderFor(parameter: object | undefined): unknown {
   if (Array.isArray(choices)) {
     return choices[0];
   }
-  switch (parameter === undefined ? undefined : Reflect.get(parameter, 'type')) {
+  const type: unknown = parameter === undefined ? undefined : Reflect.get(parameter, 'type');
+  switch (Array.isArray(type) ? type[0] : type) {
     case 'object': {
       const fields = schemaOf(schemaOf(parameter)['properties']);
       return Object.fromEntries(
@@ -52,7 +53,9 @@ function writingCallsBehindTheLink(scene: string, resource: string): [string, Re
     assert.ok(spec, `${tool} is a tool`);
     for (const [op] of Object.entries(ops).filter(([, [, effect]]) => effect === 'writes')) {
       const given: Record<string, unknown> = { op };
-      for (const name of [...spec.requires, ...(spec.operations?.[op]?.requires ?? [])]) {
+      const operation = spec.operations?.[op];
+      const either = operation?.requiresOneOf?.[0] ?? [];
+      for (const name of [...spec.requires, ...(operation?.requires ?? []), ...either]) {
         given[name] = valueOfARequiredArgument(name, spec.parameters[name], { scene, resource });
       }
       delete given['projectPath'];

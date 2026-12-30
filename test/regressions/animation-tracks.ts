@@ -345,7 +345,18 @@ export async function testATrackAndItsKeysComeOutWithNoEditor(): Promise<void> {
           track: { type: 'bezier', nodePath: 'Body', keyframes: [{ time: 0, value: 1 }] },
         }),
       ),
-      'add_track makes property and method tracks, and track.type is bezier. remove_track takes any.',
+      'track.property is required for bezier track',
+    );
+    assert.equal(
+      textOf(
+        await call({
+          op: 'add_track',
+          playerNodePath: 'Player',
+          animationName: 'sway',
+          track: { type: 'animation', nodePath: 'Body', keyframes: [{ time: 0, value: 1 }] },
+        }),
+      ),
+      'add_track makes property, method, bezier and audio tracks, and track.type is animation. remove_track takes any.',
     );
     const stepped = await written({
       op: 'add_track',
