@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { ToolResponse } from '../answer-json.js';
 import { MAIN_SCENE, readBootNoteAsync, waitSizedTo } from '../boot-note.js';
 import { HIDDEN_DESKTOP } from '../desktop.js';
@@ -177,8 +178,9 @@ async function playOrSpawn(server: GodotServer, run: RunPlayed): Promise<ToolRes
         ? environmentFor({
             ...asked,
             ...(env === undefined ? {} : { env }),
-            runtimeDirectory: runtimeDirectory(),
-            ...(exported === null ? {} : { exportedFrom: project.value.path }),
+            ...(exported === null
+              ? { runtimeDirectory: runtimeDirectory() }
+              : { runtimeDirectory: resolve(runtimeDirectory()), exportedFrom: resolve(project.value.path) }),
           })
         : undefined,
       onTheHiddenDesktop ? HIDDEN_DESKTOP : undefined,

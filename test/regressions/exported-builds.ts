@@ -281,6 +281,26 @@ export async function testAnExportedBuildOutsideTheProjectIsStarted(): Promise<v
     const stopped = parseTextContent(await call({ op: 'stop' }));
     assert.equal(get(stopped, 'stopped'), true, JSON.stringify(stopped));
     assert.equal(await met.gone(pid, 15_000), true, `stop ended it: ${JSON.stringify(stopped)}`);
+
+    // cmd passes over the window flags a hidden desktop start adds, which Node refuses.
+    const shell = join(builds, 'shell.exe');
+    cpSync(join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'cmd.exe'), shell);
+    const hidden = parseTextContent(
+      await call({
+        op: 'start',
+        executable: shell,
+        headless: false,
+        silent: false,
+        args: ['/c', 'cd>cwd.txt'],
+      }),
+    );
+    await met.meet(asNumber(get(hidden, 'pid'), JSON.stringify(hidden)));
+    const wrote = join(builds, 'cwd.txt');
+    const deadline = Date.now() + 30_000;
+    while (!existsSync(wrote) && Date.now() < deadline) {
+      await delay(100);
+    }
+    assert.ok(existsSync(wrote), `on the hidden desktop too: ${JSON.stringify(hidden)}`);
   } finally {
     await met.end();
     await server.stop();
@@ -475,7 +495,7 @@ export async function testAnExportedBuildIsStartedAndStopped(): Promise<void> {
     "const { renameSync, writeFileSync } = require('node:fs');\n" +
       'const [, , saves, out] = process.argv;\n' +
       'const holding = Object.entries(process.env).filter(([, value]) => value.includes(saves)).map(([name]) => name);\n' +
-      "writeFileSync(out + '.part', JSON.stringify({ argv: process.argv.slice(2), holding, from: process.env.GDHARNESS_RUN_PROJECT }));\n" +
+      "writeFileSync(out + '.part', JSON.stringify({ argv: process.argv.slice(2), holding, from: process.env.GDHARNESS_RUN_PROJECT, cwd: process.cwd() }));\n" +
       "renameSync(out + '.part', out);\n" +
       'setInterval(() => {}, 1000);\n',
   );
@@ -570,6 +590,11 @@ export async function testAnExportedBuildIsStartedAndStopped(): Promise<void> {
     const read: unknown = JSON.parse(readFileSync(said, 'utf8'));
     assert.deepEqual(get(read, 'argv'), [saves, said], JSON.stringify(read));
     assert.equal(get(read, 'from'), project, "it is handed its project's folder");
+    assert.equal(
+      realpathSync.native(text(get(read, 'cwd'))),
+      realpathSync.native(join(project, 'export')),
+      'it starts in its own folder',
+    );
     assert.ok(
       asArray(get(read, 'holding')).length > 0,
       `its saves are moved to savesIn: ${JSON.stringify(read)}`,

@@ -2,7 +2,7 @@
 
 import { appendFileSync, closeSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { Readable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
 import { exitOf } from './alive.js';
@@ -48,13 +48,19 @@ interface StartedGame {
   readonly copied?: Promise<void> | undefined;
 }
 
+// Godot looks for a GDExtension library in the working folder first, so an export started elsewhere
+// loads that folder's libraries.
+function gameDirectory(spec: SentSpec): string {
+  return spec.run?.debugged === false ? dirname(spec.command) : process.cwd();
+}
+
 async function startDirectly(
   spec: SentSpec,
   output: number | 'ignore',
   hidden: boolean,
   detached = true,
   errors: number | 'ignore' = output,
-  directory: string = process.cwd(),
+  directory: string = gameDirectory(spec),
 ): Promise<StartedGame | { error: string }> {
   return await new Promise((resolve) => {
     const child = (hidden ? spawnHidden : spawnShown)(spec.command, spec.args, {
@@ -133,7 +139,7 @@ async function startedThroughHelper(
       {
         ...(spec.desktop === undefined ? {} : { desktop: spec.desktop }),
         ...(spec.noActivate === undefined ? {} : { noActivate: spec.noActivate }),
-        directory: process.cwd(),
+        directory: gameDirectory(spec),
         scratch,
         stop: stopFile,
         exit: exitFile,
