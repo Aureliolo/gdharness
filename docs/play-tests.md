@@ -69,7 +69,8 @@ runtime_invoke {"op": "step", "frames": 10}
 runtime_invoke {"op": "resume"}
 ```
 
-`step` also takes game time. Input sent while frozen goes in with the next step. Nodes and timers
+`step` also takes game time. Input sent while frozen goes in with the next step, in order,
+and what a step has no frames for waits for the one after. Nodes and timers
 set to run while paused still run.
 
 ## Record a bug and replay it
