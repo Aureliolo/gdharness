@@ -103,7 +103,7 @@ export const HOOKS_GD = [
   '\t\t"press_undo", "press_redo":',
   '\t\t\tvar pressed: InputEventKey = InputEventKey.new()',
   '\t\t\tpressed.keycode = KEY_Z',
-  '\t\t\tpressed.ctrl_pressed = true',
+  '\t\t\tpressed.command_or_control_autoremap = true',
   '\t\t\tpressed.shift_pressed = str(fields.get("op")) == "press_redo"',
   '\t\t\tpressed.pressed = true',
   '\t\t\tEditorInterface.get_base_control().get_viewport().push_input(pressed)',

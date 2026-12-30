@@ -111,7 +111,8 @@ under `tooLargeToKeep` and not copied. A `.uid` or `.import` file written by the
 own file unchanged, is left out.
 
 With an editor serving the project, each change is also a step in its undo history, named for the
-call. Ctrl+Z writes the files back and Ctrl+Shift+Z puts them again. The step is in the editor's
+call. Ctrl+Z writes the files back and Ctrl+Shift+Z puts them again, or Cmd+Z and Cmd+Shift+Z on
+macOS. The step is in the editor's
 global history, since reloading a scene clears the scene's own. It leaves the files alone, with a
 warning, when one of them changed since or has unsaved edits open.
 
