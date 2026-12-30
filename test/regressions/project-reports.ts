@@ -69,6 +69,17 @@ export async function testMovedFilesAreRepairedOnlyWhereProvenAndTheRestOfThePro
   try {
     await withStdioServer(
       async (call) => {
+        const write = { op: 'repair', projectPath: project, write: true };
+        const stamp = { op: 'refresh_uids', projectPath: project, resources: true };
+        assert.match(await call('resource_edit', write, ENGINE_CALL_MS), /res:\/\/moved\/player\.gd is in/);
+        assert.match(await call('project_import', stamp, ENGINE_CALL_MS), /res:\/\/dead\.tres is in/);
+        assert.equal(text('main.tscn'), MAIN);
+        assert.equal(text('dead.tres'), PROJECT['dead.tres']);
+      },
+      { GODOT_PATH: godotPath, GDHARNESS_PROTECT: 'moved,dead.tres' },
+    );
+    await withStdioServer(
+      async (call) => {
         const repair = { op: 'repair', projectPath: project };
         const preview = await answered(call, 'resource_edit', repair);
         assert.deepEqual(column(preview, 'repairs', 'from'), [

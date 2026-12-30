@@ -150,6 +150,21 @@ export function scriptsWithoutUid(projectPath: string): string[] {
   return found.toSorted();
 }
 
+// The files stamp_uids writes a UID into.
+export function resourcesWithoutUid(projectPath: string): string[] {
+  return [...walkProject(projectPath, { inside: projectPath }).folders]
+    .flatMap((folder) =>
+      folder.files
+        .filter((file) => !file.twin && ['tscn', 'tres'].includes(extensionOf(file.name)))
+        .map((file) => (folder.folder === '' ? file.name : `${folder.folder}/${file.name}`)),
+    )
+    .filter((path) => {
+      const header = readFileSync(join(projectPath, path), 'utf8').split('\n', 1)[0] ?? '';
+      return !path.startsWith('addons/') && header.startsWith('[gd_') && !header.includes(' uid=');
+    })
+    .toSorted();
+}
+
 export function pathsInUidCache(projectPath: string): Set<string> | null {
   let data: Buffer;
   try {

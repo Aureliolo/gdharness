@@ -11,6 +11,7 @@ import { asParams, type OperationParams, readArray, readBoolean, readString } fr
 import { headlessOperation } from './headless-ops.js';
 import { waitForTheEditorOpenedHere } from './language-servers.js';
 import { checkedProject } from './project-checks.js';
+import { protectedRefusal } from '../access.js';
 import { answeredSettled, type Replacement, reportOf, writeReplacements } from './project-files.js';
 
 const SHOWN = 300;
@@ -198,6 +199,13 @@ async function repair(server: GodotServer, args: OperationParams, read: Read): P
   }
   if (found.length === 0) {
     return server.jsonTextResponse({ written: false, ...report });
+  }
+  const kept = protectedRefusal(
+    projectPath,
+    found.map((one) => one.path),
+  );
+  if (kept !== null) {
+    return server.createErrorResponse(kept);
   }
   const settled = await writeReplacements(server, projectPath, found);
   return answeredSettled(

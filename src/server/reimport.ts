@@ -1,13 +1,13 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { importRefusal } from '../access.js';
+import { importRefusal, protectedRefusal } from '../access.js';
 import { withAddonPathsCounted } from '../addon-counts.js';
 import type { ToolResponse } from '../answer-json.js';
 import { AddonOfAnotherRelease } from '../bridge-errors.js';
 import { errorMessage } from '../errors.js';
 import { engineExtras, runImport } from '../headless.js';
 import { importedIntoTheProject } from '../import-freshness.js';
-import { pathsInUidCache, scriptsWithoutUid } from '../project-scan.js';
+import { pathsInUidCache, resourcesWithoutUid, scriptsWithoutUid } from '../project-scan.js';
 import { isRecord } from '../records.js';
 import type { GodotServer } from '../server.js';
 import {
@@ -116,6 +116,10 @@ async function stampResources(
 ): Promise<{ report: Record<string, unknown> } | { refusal: ToolResponse }> {
   if (readBoolean(args, 'resources') !== true) {
     return { report: {} };
+  }
+  const kept = protectedRefusal(projectPath, resourcesWithoutUid(projectPath));
+  if (kept !== null) {
+    return { refusal: server.createErrorResponse(`${kept} Or leave resources out.`) };
   }
   const outcome = await headlessOperation(server, 'stamp_uids', {}, projectPath);
   if (!outcome.ok) {
