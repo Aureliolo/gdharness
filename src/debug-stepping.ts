@@ -227,16 +227,15 @@ export class DebugStepping {
     let frames = await this.link.stack();
     const left = { frames: ADDON_FRAMES, lines: ADDON_LINES };
     while (frames !== null && this.link.held !== null && topIsTheAddon(frames)) {
-      const inProcess = frames.some(
-        (frame) => frame.script === RUNTIME_AUTOLOAD && frame.name === '_process',
-      );
-      const kind = inProcess ? 'frames' : 'lines';
+      // A game with no addon runs the server's own copy, so the script is named as its stack names it.
+      const processing = frames.find((frame) => frame.name === '_process' && isRuntimeScript(frame.script));
+      const kind = processing === undefined ? 'lines' : 'frames';
       const gaveUp = spentAddonBudget(left, kind, until);
       if (gaveUp !== null) {
         return { frames, gaveUp };
       }
-      if (inProcess) {
-        const reached = await this.toTheFrameEnd();
+      if (processing !== undefined) {
+        const reached = await this.toTheFrameEnd(processing.script);
         if (reached === 'lost') {
           return 'lost';
         }
@@ -253,21 +252,21 @@ export class DebugStepping {
     return { frames };
   }
 
-  private async toTheFrameEnd(): Promise<DebugFrame[] | null | 'lost'> {
+  private async toTheFrameEnd(script: string): Promise<DebugFrame[] | null | 'lost'> {
     const held = this.link.held;
     if (held === null) {
       return null;
     }
     const line = frameEndLine();
-    const theirs = this.breakpointLines.has(`${RUNTIME_AUTOLOAD}:${String(line)}`);
+    const theirs = this.breakpointLines.has(`${script}:${String(line)}`);
     if (!theirs) {
-      this.link.send('breakpoint', [RUNTIME_AUTOLOAD, line, true], held.thread);
+      this.link.send('breakpoint', [script, line, true], held.thread);
     }
     this.link.forget('debug_enter');
     this.link.send('continue', [], held.thread);
     const stopped = await this.link.next(named('debug_enter'), STEP_MS);
     if (!theirs) {
-      this.link.send('breakpoint', [RUNTIME_AUTOLOAD, line, false], this.link.held?.thread ?? MAIN_THREAD);
+      this.link.send('breakpoint', [script, line, false], this.link.held?.thread ?? MAIN_THREAD);
     }
     return stopped === null ? 'lost' : await this.link.stack();
   }

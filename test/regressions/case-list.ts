@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { areaFiles, declaredCases, regressionCases } from '../support/regression/cases.js';
 import { REGRESSION_SECONDS, regressionPart, UNMEASURED_SECONDS } from '../support/shards.js';
 
-const CI_PARTS = 10;
+const CI_PARTS = 11;
 
 const MACOS_CI_PARTS = 8;
 

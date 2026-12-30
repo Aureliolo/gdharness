@@ -271,7 +271,7 @@ Haven and ambientCG, and \`fetch_asset\` writes one into a new folder with its s
 
 \`resource_edit history\` lists what each writing call changed, and with \`id\` shows how the files
 differ now. \`resource_edit restore\` puts them back, and refuses a file changed since unless
-\`overwrite\` is true. With an editor open, Ctrl+Z there takes a call back too.
+\`overwrite\` is true. With an editor open, its undo (Ctrl+Z, Cmd+Z on macOS) takes a call back too.
 
 To move or rename a scene, a resource, an image or a directory, use \`resource_edit move\` rather
 than moving the file: it takes the \`.import\` and \`.uid\` along, rewrites every path naming what
