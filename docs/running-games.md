@@ -46,7 +46,7 @@ Some arguments have the server start the game even then, because the editor cann
 
 A debug export of a project with the runtime addon answers `runtime_*` when started with
 `executable`. It holds the addon it was exported with, so export it again after an upgrade. A release
-export holds no addon and cannot be read.
+export holds no addon and cannot be read, and `runtimeWaitMs` 0 skips the wait for it.
 
 A headless run is started by the server too, unless `editor/run/main_run_args` holds `--headless`.
 

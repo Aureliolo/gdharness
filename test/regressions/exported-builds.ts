@@ -579,6 +579,35 @@ export async function testAnExportedBuildIsStartedAndStopped(): Promise<void> {
     const stopped = parseTextContent(await call({ op: 'stop' }));
     assert.equal(get(stopped, 'stopped'), true, JSON.stringify(stopped));
     assert.equal(await met.gone(pid, 15_000), true, `stop ended it: ${JSON.stringify(stopped)}`);
+
+    mkdirSync(join(project, 'addons', 'gdharness_runtime'), { recursive: true });
+    writeFileSync(join(project, 'addons', 'gdharness_runtime', 'runtime_autoload.gd'), 'extends Node\n');
+    writeFileSync(
+      join(project, 'project.godot'),
+      'config_version=5\n\n[application]\nconfig/name="Exported"\n\n' +
+        '[autoload]\n\nGdharnessRuntime="*res://addons/gdharness_runtime/runtime_autoload.gd"\n',
+    );
+    for (const waited of [0, 300]) {
+      const silent = parseTextContent(
+        await call({
+          op: 'start',
+          executable: build,
+          headless: false,
+          silent: false,
+          visible: true,
+          args: [script, saves, said],
+          runtimeWaitMs: waited,
+        }),
+      );
+      await met.meet(asNumber(get(silent, 'pid'), JSON.stringify(silent)));
+      assert.deepEqual(get(silent, 'runtime'), {
+        listening: false,
+        mayYetAnnounce: true,
+        note: `nothing announced itself within ${waited}ms and the game is still running. A debug export may announce a moment from now: editor_status says whether it has, and editor_run start takes runtimeWaitMs to wait longer. A release export holds no runtime addon and never announces: runtimeWaitMs 0 skips this wait.`,
+        heldAt: null,
+      });
+      await call({ op: 'stop' });
+    }
   } finally {
     await met.end();
     await server.stop();

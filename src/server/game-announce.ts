@@ -172,7 +172,7 @@ function silentVerdict(after: AfterWaiting, sized: string, state: string): Recor
     return {
       listening: false,
       mayYetAnnounce: true,
-      note: `nothing announced itself within ${after.budgetMs}ms${sized} and the game is still running. A debug export may announce a moment from now: editor_status says whether it has, and editor_run start takes runtimeWaitMs to wait longer. A release export holds no runtime addon and never announces.`,
+      note: `nothing announced itself within ${after.budgetMs}ms${sized} and the game is still running. A debug export may announce a moment from now: editor_status says whether it has, and editor_run start takes runtimeWaitMs to wait longer. A release export holds no runtime addon and never announces: runtimeWaitMs 0 skips this wait.`,
       heldAt: null,
     };
   }
