@@ -173,11 +173,12 @@ async function playOrSpawn(server: GodotServer, run: RunPlayed): Promise<ToolRes
       engine.value,
       cmdArgs,
       project.value.path,
-      needsItsOwnProcess(asked)
+      needsItsOwnProcess(asked) || exported !== null
         ? environmentFor({
             ...asked,
             ...(env === undefined ? {} : { env }),
             runtimeDirectory: runtimeDirectory(),
+            ...(exported === null ? {} : { exportedFrom: project.value.path }),
           })
         : undefined,
       onTheHiddenDesktop ? HIDDEN_DESKTOP : undefined,

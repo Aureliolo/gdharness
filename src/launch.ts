@@ -326,6 +326,8 @@ export const OPENED_BY_A_SERVER = 'GDHARNESS_OPENED_BY_A_SERVER';
 
 export const EDITOR_PID_VARIABLE = 'GDHARNESS_EDITOR_PID';
 
+const RUN_PROJECT_VARIABLE = 'GDHARNESS_RUN_PROJECT';
+
 export function userDataIn(home: string, variables: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const moved = ['APPDATA', 'XDG_DATA_HOME'];
   const carried: NodeJS.ProcessEnv = {};
@@ -355,7 +357,12 @@ export const RECORDING_VARIABLES: readonly string[] = [
 ];
 
 export function environmentFor(
-  options: { savesIn?: string; env?: Readonly<Record<string, string>>; runtimeDirectory: string },
+  options: {
+    savesIn?: string;
+    env?: Readonly<Record<string, string>>;
+    runtimeDirectory: string;
+    exportedFrom?: string;
+  },
   variables: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform,
 ): NodeJS.ProcessEnv {
@@ -375,6 +382,9 @@ export function environmentFor(
     set(name, value);
   }
   set('GDHARNESS_RUNTIME_DIR', options.runtimeDirectory);
+  if (options.exportedFrom !== undefined) {
+    set(RUN_PROJECT_VARIABLE, options.exportedFrom);
+  }
   return environment;
 }
 

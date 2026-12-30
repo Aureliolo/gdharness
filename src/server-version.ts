@@ -59,6 +59,22 @@ export function runtimeAddonUnknown(addon: { readonly version: string; readonly 
   return addon.version === '' && addon.digest === '';
 }
 
+function remedyForAnExport(
+  serverVersion: string,
+  shippedDigest: string,
+  onDisk: string | null | undefined,
+  projectPath: string,
+): string {
+  const again = 'export it again with project_export run and debug: true, then start the new build.';
+  const held = 'This is an exported build, which holds the addon it was exported with';
+  if (onDisk === shippedDigest) {
+    return `${held}, and the project now holds this server's: ${again}`;
+  }
+  const upgrade = onDisk === undefined ? 'upgrade' : `upgrade "${projectPath}"`;
+  const where = onDisk === undefined ? ' in its project directory' : '';
+  return `${held}: run  ${runLine(currentRunner(), serverVersion, upgrade)}  in a shell${where}, which installs the ${serverVersion} addons, then ${again}`;
+}
+
 export function runtimeMismatch(
   pid: number,
   addon: { readonly version: string; readonly digest: string },
@@ -66,6 +82,7 @@ export function runtimeMismatch(
   shippedDigest: string,
   onDisk: string | null | undefined,
   projectPath: string,
+  exported = false,
 ): string | undefined {
   if (runtimeAddonUnknown(addon) || !staleAddon(addon.digest, shippedDigest)) {
     return undefined;
@@ -83,7 +100,9 @@ export function runtimeMismatch(
     loaded = `the ${addon.version} runtime addon, while this server ships ${serverVersion}`;
   }
   let remedy: string;
-  if (onDisk === undefined) {
+  if (exported) {
+    remedy = remedyForAnExport(serverVersion, shippedDigest, onDisk, projectPath);
+  } else if (onDisk === undefined) {
     remedy = `The game reported no project, so what it loads when it next starts is not known. Run  ${runLine(currentRunner(), serverVersion, 'upgrade')}  in a shell in its project directory, which installs the ${serverVersion} addons, then start the game again.`;
   } else if (onDisk !== shippedDigest) {
     remedy = `The project's own runtime addon is not this server's either, so starting the game again loads the same code: run  ${runLine(currentRunner(), serverVersion, `upgrade "${projectPath}"`)}  in a shell, which installs the ${serverVersion} addons, and the game picks them up when it next starts.`;

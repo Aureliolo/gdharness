@@ -9,6 +9,10 @@ const LEFT_OUT: Array[String] = [
 	"res://addons/gdharness_tests/",
 	"res://addons/auto_reload/",
 ]
+const MARKERS: Array[String] = [
+	"res://addons/gdharness_runtime/.gdharness-version",
+	"res://addons/gdharness_runtime/.gdharness-digest",
+]
 
 var _values: Dictionary[String, Variant] = {}
 var _orders: Dictionary[String, int] = {}
@@ -28,6 +32,10 @@ func _export_begin(
 	_values.clear()
 	_orders.clear()
 	if not _release:
+		# The export packs no file it does not know as a resource.
+		for marker: String in MARKERS:
+			if FileAccess.file_exists(marker):
+				add_file(marker, FileAccess.get_file_as_bytes(marker), false)
 		return
 	# The export writes project.binary from the settings as they stand, and the editor saves
 	# project.godot only from its dialog.

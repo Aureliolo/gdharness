@@ -113,6 +113,7 @@ interface AfterWaiting {
   readonly playingSeen?: boolean;
   readonly runtimeCameUp?: boolean;
   readonly endedOnABox?: string;
+  readonly exported?: boolean;
 }
 
 export function runtimeVerdict(
@@ -160,6 +161,18 @@ export function runtimeVerdict(
       listening: false,
       mayYetAnnounce: false,
       note: "the game's runtime came up and the game quit before this start could reach it, so there is nothing to talk to: editor_output has what it printed, and a scene that is to be inspected has to stay running past its first frame",
+      heldAt: null,
+    };
+  }
+  return silentVerdict(after, sized, state);
+}
+
+function silentVerdict(after: AfterWaiting, sized: string, state: string): Record<string, unknown> {
+  if (after.exported === true && after.running) {
+    return {
+      listening: false,
+      mayYetAnnounce: true,
+      note: `nothing announced itself within ${after.budgetMs}ms${sized} and the game is still running. A debug export may announce a moment from now: editor_status says whether it has, and editor_run start takes runtimeWaitMs to wait longer. A release export holds no runtime addon and never announces: runtimeWaitMs 0 skips this wait.`,
       heldAt: null,
     };
   }
@@ -332,6 +345,7 @@ async function verdictOnTheAnnouncement(
     withArgs,
     servesAProject: server.ownProject !== null,
     ...(going.throughEditor ? { playingSeen: going.seenPlaying === true } : {}),
+    ...(going.exported === true ? { exported: true } : {}),
     runtimeCameUp: !running && going.log.all.some((entry) => entry.text.startsWith(CONSOLE_BOUNDARY)),
   });
   const staleNote = endpoint === null ? undefined : runtimeStaleNote(endpoint);

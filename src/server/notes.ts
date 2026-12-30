@@ -31,6 +31,8 @@ export function runtimeStaleNote(endpoint: RuntimeEndpoint): string | undefined 
     shippedRuntimeDigest(),
     project === '' ? undefined : installedRuntimeDigest(project),
     project,
+    // Only an exported game announces no project.
+    endpoint.exported === true || project === '',
   );
 }
 

@@ -20,6 +20,7 @@ export interface RuntimeEndpoint {
   readonly editorPid?: number;
   readonly announcedAt?: number;
   readonly userDir?: string;
+  readonly exported?: true;
   readonly addon: LoadedAddon;
 }
 
@@ -42,6 +43,7 @@ export interface UnspokenRuntime {
   readonly protocol: number;
   readonly project: { readonly name: string; readonly path: string };
   readonly announcedAt?: number;
+  readonly exported?: true;
 }
 
 function announcedFields(file: string): Record<string, unknown> | null {
@@ -85,8 +87,12 @@ function parseAnnouncement(file: string, pid: number): Announced {
     path: readString(project, 'path') ?? '',
   };
   const when = announcedAtOf(file);
+  const exported = fields['exported'] === true ? { exported: true as const } : {};
   if (protocol !== RUNTIME_PROTOCOL) {
-    return { kind: 'unspoken', unspoken: { pid, protocol: protocol ?? 0, project: named, ...when } };
+    return {
+      kind: 'unspoken',
+      unspoken: { pid, protocol: protocol ?? 0, project: named, ...when, ...exported },
+    };
   }
   const addonVersion = readString(fields, 'addon_version');
   const addonDigest = readString(fields, 'addon_digest');
@@ -103,6 +109,7 @@ function parseAnnouncement(file: string, pid: number): Announced {
       file,
       ...editorPidAndUserDirOf(fields),
       ...when,
+      ...exported,
       addon: { version: addonVersion, digest: addonDigest },
     },
   };

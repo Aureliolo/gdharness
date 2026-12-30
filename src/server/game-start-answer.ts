@@ -4,7 +4,13 @@ import type { GodotProcess } from '../godot-process.js';
 import { engineFlagsAmongGameArgs, SAVES_NOT_MOVED_NOTE, savesStayPut } from '../launch.js';
 import type { GodotServer } from '../server.js';
 import { editorHasAnotherThan, editorOnTheBridge } from './editor-connection.js';
-import { endedPreviousRun, endedToStartThis, previousRunHow, previousRunLeft } from './game-announce.js';
+import {
+  endedPreviousRun,
+  endedToStartThis,
+  previousRunHow,
+  previousRunLeft,
+  runtimeUp,
+} from './game-announce.js';
 import { runtimeOfTheStart } from './game-retry.js';
 import { mainSceneOf, needsItsOwnProcess, type RunPlayed } from './game-run.js';
 import { breakpointsAsProjectSpells, dapHoldingBreakpointsOf } from './language-servers.js';
@@ -107,6 +113,17 @@ function startedMessage(
   return `Use editor_output for what it prints and editor_run stop to end it.${held}${stops}${spawnedInstead}${said.endedForThis}${hostEnded}${said.alsoRunning}`;
 }
 
+async function runtimeOfTheExport(
+  server: GodotServer,
+  run: RunPlayed,
+  started: GodotProcess,
+): Promise<Record<string, unknown> | undefined> {
+  const { project, alreadyPlaying, runtimeWaitMs, own } = run;
+  return runtimeAddonRegistered(project.value.path)
+    ? await runtimeUp(server, started, project.value.path, alreadyPlaying, runtimeWaitMs, own.length > 0)
+    : undefined;
+}
+
 export async function spawnedStartAnswer(
   server: GodotServer,
   run: RunPlayed,
@@ -131,7 +148,7 @@ export async function spawnedStartAnswer(
   } = run;
   const { started, runtime } =
     exported !== null
-      ? { started: first, runtime: undefined }
+      ? { started: first, runtime: await runtimeOfTheExport(server, run, first) }
       : await runtimeOfTheStart(server, run, first, launch);
   const endedForThis = endedToStartThis(ended);
   const stranded = wereHereFirst.filter((one) => one.pid !== ended?.pid && alive(one.pid));
