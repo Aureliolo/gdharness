@@ -19,6 +19,7 @@ import { greeting } from '../support/greeting.js';
 import { asArray, get, text } from '../support/json.js';
 import { isRecord, parseTextContent, textOf } from '../support/json-rpc.js';
 import { withFakeLanguageServer } from '../support/regression/fake-language-server.js';
+import { untilGreeted } from '../support/regression/greeted.js';
 import { godotClassList } from '../support/regression/imported-files.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
 import { resolveGodotPath } from '../support/regression/scene-projects.js';
@@ -103,18 +104,7 @@ export async function testTheDiagnosticsRemedyKnowsAnEditorThatWritesAShortList(
             socket.send(JSON.stringify({ type: 'tool_result', id: message['id'], success: true, result }));
           });
           socket.send(JSON.stringify(greeting(project, { editor_pid: editorPid })));
-          let known = false;
-          for (let waited = 0; waited < 10_000 && !known; waited += 100) {
-            await delay(100);
-            const status = parseTextContent(
-              await server.request('tools/call', { name: 'editor_status', arguments: {} }),
-            );
-            known = get(status, 'editor', 'editorPid') === editorPid;
-          }
-          assert.ok(
-            known,
-            `the editor with pid ${editorPid} should have reached the server, or this proves nothing: ${server.stderr.slice(-2000)}`,
-          );
+          await untilGreeted(server, project, editorPid);
         };
         const diagnose = async (server: ServerProcess): Promise<unknown> =>
           parseTextContent(
@@ -251,13 +241,7 @@ export async function testAClassWhoseScriptCameBackIsNotTheEditorsLoss(): Promis
       socket.send(JSON.stringify({ type: 'tool_result', id: message['id'], success: true, result }));
     });
     socket.send(JSON.stringify(greeting(project)));
-    let knows = false;
-    for (let waited = 0; waited < 10_000 && !knows; waited += 100) {
-      await delay(100);
-      const status = await server.request('tools/call', { name: 'editor_status', arguments: {} });
-      knows = text(get(parseTextContent(status), 'editor', 'projectPath')) === project;
-    }
-    assert.ok(knows, 'the fixture editor should have reached the server, or this proves nothing');
+    await untilGreeted(server, project);
 
     const refresh = async (): Promise<unknown> =>
       parseTextContent(
@@ -357,13 +341,7 @@ export async function testAShortenedCacheIsRebuilt(): Promise<void> {
     });
     socket.send(JSON.stringify(greeting(project)));
 
-    let knows = false;
-    for (let waited = 0; waited < 10_000 && !knows; waited += 100) {
-      await delay(100);
-      const status = await server.request('tools/call', { name: 'editor_status', arguments: {} });
-      knows = text(get(parseTextContent(status), 'editor', 'projectPath')) === project;
-    }
-    assert.ok(knows, 'the fixture editor should have reached the server, or this proves nothing');
+    await untilGreeted(server, project);
 
     const refresh = async (): Promise<unknown> =>
       parseTextContent(

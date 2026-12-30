@@ -10,6 +10,7 @@ import { settingsDroppedReport } from '../../src/resources.js';
 import { greeting } from '../support/greeting.js';
 import { asArray, asNumber, get, text } from '../support/json.js';
 import { isRecord, parseTextContent, textOf } from '../support/json-rpc.js';
+import { untilGreeted } from '../support/regression/greeted.js';
 import { jsonOf } from '../support/regression/other-project-editor.js';
 import { standInEngine } from '../support/regression/playing-editor.js';
 import { delay } from '../support/regression/waiting.js';
@@ -216,13 +217,7 @@ export async function testARestartSaysWhatTheEditorDropped(): Promise<void> {
 
     editor = new WebSocket(`ws://127.0.0.1:${port}/godot`);
     await greet(editor, { hidden: false });
-    let knows = false;
-    for (let waited = 0; waited < 10_000 && !knows; waited += 100) {
-      await delay(100);
-      const status = await server.request('tools/call', { name: 'editor_status', arguments: {} });
-      knows = text(get(parseTextContent(status), 'editor', 'projectPath')) === project;
-    }
-    assert.ok(knows, 'the fixture editor should have reached the server, or this proves nothing');
+    await untilGreeted(server, project);
 
     const restarting = server.request(
       'tools/call',
@@ -340,13 +335,7 @@ export async function testARestartBindsAnAdapterThatCameBackWithoutItsPort(): Pr
 
     editor = new WebSocket(`ws://127.0.0.1:${port}/godot`);
     await greet(editor, { hidden: false });
-    let knows = false;
-    for (let waited = 0; waited < 10_000 && !knows; waited += 100) {
-      await delay(100);
-      const status = await server.request('tools/call', { name: 'editor_status', arguments: {} });
-      knows = text(get(parseTextContent(status), 'editor', 'projectPath')) === project;
-    }
-    assert.ok(knows, 'the fixture editor should have reached the server, or this proves nothing');
+    await untilGreeted(server, project);
 
     const restarting = server.request(
       'tools/call',

@@ -7,8 +7,8 @@ import { readClassNote } from '../../src/class-note.js';
 import { greeting } from '../support/greeting.js';
 import { asArray, asNumber, get, text } from '../support/json.js';
 import { isRecord, parseTextContent, textOf } from '../support/json-rpc.js';
+import { untilGreeted } from '../support/regression/greeted.js';
 import { reloadsNamed } from '../support/regression/reload-replies.js';
-import { delay } from '../support/regression/waiting.js';
 import { reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
@@ -137,13 +137,7 @@ export async function testARescanTheEditorDidNotAnswerIsFinishedByTheNext(): Pro
       }
     });
     socket.send(JSON.stringify(greeting(project, { editor_pid: editorPid })));
-    let knows = false;
-    for (let waited = 0; waited < 10_000 && !knows; waited += 100) {
-      await delay(100);
-      const status = await server.request('tools/call', { name: 'editor_status', arguments: {} });
-      knows = text(get(parseTextContent(status), 'editor', 'projectPath')) === project;
-    }
-    assert.ok(knows, 'the fixture editor should have reached the server, or this proves nothing');
+    await untilGreeted(server, project);
 
     const rescan = async (budget?: number): Promise<{ said: string; answer: unknown }> => {
       const response = await server.request(
@@ -312,13 +306,7 @@ export async function testARepairThatCouldNotRunIsNotReported(): Promise<void> {
     });
     socket.send(JSON.stringify(greeting(project)));
 
-    let knows = false;
-    for (let waited = 0; waited < 10_000 && !knows; waited += 100) {
-      await delay(100);
-      const status = await server.request('tools/call', { name: 'editor_status', arguments: {} });
-      knows = text(get(parseTextContent(status), 'editor', 'projectPath')) === project;
-    }
-    assert.ok(knows, 'the fixture editor should have reached the server, or this proves nothing');
+    await untilGreeted(server, project);
 
     const shortened = await server.request('tools/call', {
       name: 'editor_rescan',

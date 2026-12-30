@@ -14,18 +14,16 @@ import type { Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { WebSocket } from 'ws';
-import { HELPER_COMPILE_MS } from '../../../src/compiled-helper.js';
 import { PROJECTS_FOLDER, SLOTS_VARIABLE } from '../../../src/engine-slots.js';
-import { ASK_TIMEOUT_MS } from '../../../src/process-children.js';
 import type { ChildProcess } from '../../../src/spawn.js';
 import { spawnSyncHidden } from '../../../src/spawn.js';
 import { greeting } from '../greeting.js';
-import { get, text } from '../json.js';
+import { get } from '../json.js';
 import { isRecord, parseTextContent, textOf } from '../json-rpc.js';
 import { reservePort, ServerProcess } from '../server.js';
 import { sweep } from '../sweep.js';
 import { type FramedPeerHandler, frameJsonRpc, withFramedPeer } from './fake-language-server.js';
-import { delay } from './waiting.js';
+import { untilGreeted } from './greeted.js';
 
 let standInEngineBuilt: string | null = null;
 
@@ -190,16 +188,7 @@ export async function withAPlayingEditor(
             greeting(project, { dap_port: adapter, editor_pid: options.editorPid ?? FAKE_EDITOR_PID }),
           ),
         );
-        const identifyingBudgetMs = HELPER_COMPILE_MS + ASK_TIMEOUT_MS;
-        let greeted = false;
-        for (let waited = 0; waited < identifyingBudgetMs && !greeted; waited += 100) {
-          await delay(100);
-          const seen = parseTextContent(
-            await server.request('tools/call', { name: 'editor_status', arguments: {} }),
-          );
-          greeted = text(get(seen, 'editor', 'projectPath')) === project;
-        }
-        assert.ok(greeted, 'the fake editor should have been greeted, or nothing below is reached');
+        await untilGreeted(server, project);
 
         const start = async (runtimeWaitMs: number): Promise<{ answer: unknown; waitedMs: number }> => {
           const began = Date.now();

@@ -6,9 +6,9 @@ import { WebSocket } from 'ws';
 import { greeting } from '../support/greeting.js';
 import { asArray, get, text } from '../support/json.js';
 import { isRecord, parseTextContent, textOf } from '../support/json-rpc.js';
+import { untilGreeted } from '../support/regression/greeted.js';
 import { reloadsAnswered, reloadsNamed } from '../support/regression/reload-replies.js';
 import { resolveGodotPath } from '../support/regression/scene-projects.js';
-import { delay } from '../support/regression/waiting.js';
 import { reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
@@ -128,13 +128,7 @@ export async function testAScriptFailingOnAClassHeldBehindIsReloadedAfterIt(): P
       socket.send(JSON.stringify({ type: 'tool_result', id: message['id'], success: true, result }));
     });
     socket.send(JSON.stringify(greeting(project)));
-    let knows = false;
-    for (let waited = 0; waited < 10_000 && !knows; waited += 100) {
-      await delay(100);
-      const status = await server.request('tools/call', { name: 'editor_status', arguments: {} });
-      knows = text(get(parseTextContent(status), 'editor', 'projectPath')) === project;
-    }
-    assert.ok(knows, 'the fixture editor should have reached the server, or this proves nothing');
+    await untilGreeted(server, project);
     const rescan = async (more: Record<string, unknown> = {}): Promise<{ said: string; answer: unknown }> => {
       const response = await server.request('tools/call', {
         name: 'editor_rescan',
@@ -323,13 +317,7 @@ export async function testARebuildSaysWhatItsOwnEngineCouldNotKnow(): Promise<vo
       socket.send(JSON.stringify({ type: 'tool_result', id: message['id'], success: true, result }));
     });
     socket.send(JSON.stringify(greeting(project)));
-    let knows = false;
-    for (let waited = 0; waited < 10_000 && !knows; waited += 100) {
-      await delay(100);
-      const status = await server.request('tools/call', { name: 'editor_status', arguments: {} });
-      knows = text(get(parseTextContent(status), 'editor', 'projectPath')) === project;
-    }
-    assert.ok(knows, 'the fixture editor should have reached the server, or this proves nothing');
+    await untilGreeted(server, project);
     const withEditor = await refresh();
     assert.deepEqual(
       get(withEditor.answer, 'heldBehindInEditor'),
