@@ -11,6 +11,16 @@ interface Preset {
 const xyz = (x: number, y: number, z = 0): Fields => ({ x, y, z });
 const xy = (x: number, y: number): Fields => ({ x, y });
 
+// A thin drop, clear at its tail.
+const STREAK: Fields = {
+  _type: 'GradientTexture2D',
+  gradient: ramp([0, '#ffffff00'], [1, '#ffffffff']),
+  fill_from: xy(0, 0),
+  fill_to: xy(0, 1),
+  width: 3,
+  height: 32,
+};
+
 function ramp(...stops: readonly (readonly [number, string])[]): Fields {
   return {
     _type: 'Gradient',
@@ -42,6 +52,8 @@ interface Particles {
   readonly spread: number;
   readonly rise: number;
   readonly sphere?: number;
+  readonly damping?: readonly [number, number];
+  readonly streak?: boolean;
   readonly box?: readonly [number, number];
 }
 
@@ -52,7 +64,7 @@ function process(particles: Particles, flat: boolean): Fields {
   const unit = flat ? PIXELS : 1;
   const up = flat ? -1 : 1;
   const scale = flat ? PIXELS / DOT_PIXELS : 1;
-  const { speed, size, sphere, box } = particles;
+  const { speed, size, sphere, damping, box } = particles;
   return {
     _type: 'ParticleProcessMaterial',
     direction: xyz(0, up * particles.direction),
@@ -63,6 +75,7 @@ function process(particles: Particles, flat: boolean): Fields {
     scale_min: size[0] * scale,
     scale_max: size[1] * scale,
     color_ramp: { _type: 'GradientTexture1D', gradient: ramp(...particles.colours) },
+    ...(damping === undefined ? {} : { damping_min: damping[0] * unit, damping_max: damping[1] * unit }),
     ...(sphere === undefined
       ? {}
       : { emission_shape: 'EMISSION_SHAPE_SPHERE', emission_sphere_radius: sphere * unit }),
@@ -84,7 +97,7 @@ function particlePair(name: string, particles: Particles): Record<string, Preset
       type: 'GPUParticles2D',
       properties: {
         ...common,
-        texture: SOFT_DOT,
+        texture: particles.streak === true ? STREAK : SOFT_DOT,
         ...(particles.additive === true ? { material: { _type: 'CanvasItemMaterial', ...blend } } : {}),
         visibility_rect: { x: -1000, y: -1000, width: 2000, height: 2000 },
         process_material: process(particles, true),
@@ -96,15 +109,17 @@ function particlePair(name: string, particles: Particles): Record<string, Preset
         ...common,
         draw_pass_1: {
           _type: 'QuadMesh',
-          size: xy(1, 1),
+          size: particles.streak === true ? xy(0.12, 1.2) : xy(1, 1),
           material: {
             _type: 'StandardMaterial3D',
             transparency: 'TRANSPARENCY_ALPHA',
             shading_mode: 'SHADING_MODE_UNSHADED',
             vertex_color_use_as_albedo: true,
-            billboard_mode: 'BILLBOARD_PARTICLES',
+            // Without it the ramp is read as linear and drawn paler than the 2D one.
+            vertex_color_is_srgb: true,
+            billboard_mode: particles.streak === true ? 'BILLBOARD_FIXED_Y' : 'BILLBOARD_PARTICLES',
             billboard_keep_scale: true,
-            albedo_texture: SOFT_DOT,
+            albedo_texture: particles.streak === true ? STREAK : SOFT_DOT,
             ...blend,
           },
         },
@@ -120,67 +135,70 @@ const layout = (anchors: number): Preset => ({ type: 'Control', properties: { an
 
 const NODE_PRESETS: Readonly<Record<string, Preset>> = {
   ...particlePair('fire', {
-    amount: 48,
+    amount: 64,
     lifetime: 1,
     colours: [
-      [0, '#fff3a0ff'],
-      [0.4, '#ff7a1acc'],
-      [1, '#80100000'],
+      [0, '#ffc840b0'],
+      [0.4, '#ff5a0ca0'],
+      [1, '#90100000'],
     ],
     additive: true,
-    speed: [0.4, 1],
-    size: [0.25, 0.55],
+    speed: [0.5, 1.3],
+    size: [0.45, 0.8],
     direction: 1,
     spread: 12,
     rise: 1,
-    sphere: 0.2,
+    sphere: 0.22,
   }),
   ...particlePair('smoke', {
-    amount: 32,
+    amount: 40,
     lifetime: 3,
     colours: [
-      [0, '#55555500'],
-      [0.2, '#66666699'],
-      [1, '#99999900'],
+      [0, '#a8a8a800'],
+      [0.15, '#b0b0b0c0'],
+      [1, '#d0d0d000'],
     ],
     speed: [0.4, 0.8],
-    size: [0.5, 1.1],
+    size: [0.7, 1.4],
     direction: 1,
     spread: 18,
     rise: 0.2,
     sphere: 0.2,
   }),
   ...particlePair('explosion', {
-    amount: 64,
+    amount: 80,
     lifetime: 0.8,
     colours: [
-      [0, '#ffffffff'],
-      [0.3, '#ffb020ff'],
-      [1, '#c0200000'],
+      [0, '#fff4b0ff'],
+      [0.3, '#ff9018e0'],
+      [0.65, '#c02808a0'],
+      [1, '#40100000'],
     ],
     additive: true,
     extra: { one_shot: true, explosiveness: 1 },
-    speed: [2, 5],
-    size: [0.15, 0.4],
+    speed: [0.5, 5],
+    size: [0.5, 1.1],
     direction: 1,
     spread: 180,
-    rise: -3,
-    sphere: 0.1,
+    rise: -1,
+    sphere: 0.2,
+    damping: [3, 6],
   }),
   ...particlePair('rain', {
-    amount: 400,
+    amount: 600,
     lifetime: 1,
     colours: [
-      [0, '#a8c8ffaa'],
-      [1, '#a8c8ffaa'],
+      [0, '#c4daffe0'],
+      [1, '#c4daffe0'],
     ],
     extra: { preprocess: 1 },
     speed: [8, 10],
-    size: [0.03, 0.06],
+    size: [0.25, 0.4],
     direction: -1,
     spread: 0,
     rise: -2,
     box: [6, 6],
+    streak: true,
   }),
   follow_camera_2d: {
     type: 'Camera2D',
@@ -241,11 +259,12 @@ const material = (properties: Fields): Preset => ({ type: 'StandardMaterial3D', 
 const RESOURCE_PRESETS: Readonly<Record<string, Preset>> = {
   metal: material({ albedo_color: '#b8bcc2', metallic: 1, roughness: 0.3 }),
   glass: material({ transparency: 'TRANSPARENCY_ALPHA', albedo_color: '#cfe8ff40', roughness: 0.05 }),
+  // A dark surface keeps the emitted colour from washing out to white.
   glow: material({
-    albedo_color: '#ffb347',
+    albedo_color: '#2a1400',
     emission_enabled: true,
-    emission: '#ffb347',
-    emission_energy_multiplier: 2,
+    emission: '#ff8a1f',
+    emission_energy_multiplier: 1.4,
   }),
   flash: shader(`uniform vec4 flash_color : source_color = vec4(1.0);
 uniform float flash_amount : hint_range(0.0, 1.0) = 0.0;
